@@ -54,6 +54,7 @@ import {
   type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
+import { episodeMapping, matchesEpisode } from './episode-mapping'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   isUnlisted,
@@ -3021,7 +3022,9 @@ async function resolveThrough(
 /** A listed position alone can alias the first file of a season pack. */
 function wrongEpisode(media: Media, opened: OpenedRanked) {
   if (media.episode === undefined || !('selected' in opened)) return false
-  const expected = [media.season, media.episode].join(':')
+  const alternate = verifiedAlternate(media, opened.selected)
+  const { season, episode } = alternate ?? media
+  const expected = [season, episode].join(':')
   const listed = episodeCode(opened.selected.filename)
   const actual = opened.episodeIdentity
   for (const identity of [listed, actual]) {
@@ -3029,7 +3032,18 @@ function wrongEpisode(media: Media, opened: OpenedRanked) {
     if (identity?.kind === 'identified' && identity.code !== expected)
       return true
   }
-  return !opened.selected.exactFilename && actual?.kind !== 'identified'
+  return !actual || (actual.kind === 'absent' && !alternate)
+}
+
+// Only mapped listings require chooseFile to match the physical basename exactly.
+function verifiedAlternate(
+  media: Media,
+  { exactFilename, filename }: Candidate,
+) {
+  if (!exactFilename || !filename) return
+  const mapping = episodeMapping(media)
+  if (mapping && matchesEpisode(mapping, filename, media.catalogEpisode))
+    return mapping.provider
 }
 
 function resolvedFile(
