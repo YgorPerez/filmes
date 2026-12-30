@@ -6,7 +6,7 @@ import { imageQualityReference } from '../playback-image-quality.ts'
 import { profiles, videoId, videoTimeline } from '../lab-video/index.ts'
 import { evaluateControl, regression } from './index.ts'
 import { checkInventory, controls, profile, type Control } from './media.ts'
-import { assess } from './observe.ts'
+import { assess, callbackCoverage } from './observe.ts'
 
 function fixture(control: Control) {
   const { rgb } = imageQualityReference()
@@ -34,6 +34,27 @@ function fixture(control: Control) {
     referenceSha256: 'a'.repeat(64),
   }
 }
+
+it('keeps missing media slots even with 50 callbacks and no browser drops', () => {
+  const frames = Array.from({ length: 50 }, (_, index) => ({
+    seconds: index / 25,
+    presented: index + 1,
+  }))
+  expect(callbackCoverage(frames)).toMatchObject({ gaps: [], jumps: [] })
+  frames[1].seconds = 0
+  expect(callbackCoverage(frames)).toMatchObject({ gaps: [1], repeats: 1 })
+  const partial = frames.slice(1, -1).filter((f) => f.presented !== 3)
+  expect(callbackCoverage(partial)).toEqual({
+    gaps: [1, 2, 49],
+    first: 0,
+    last: 48,
+    repeats: 0,
+    jumps: [
+      { slot: 0, presented: 2, skipped: 1 },
+      { slot: 3, presented: 4, skipped: 1 },
+    ],
+  })
+})
 
 it('separates encoded faults, lost samples and additional rendered damage', () => {
   const source = fixture('impaired')
@@ -65,6 +86,7 @@ it('requires retained observed output and a plain rerun for the impaired control
     startupMs: 400,
     lastMs: 2360,
     frames: 50,
+    callbacks: { gaps: [] },
     stalls: 1,
     result: phase === 'capture' ? 'source' : 'passed',
     summary: { bytes: 5632050, removal: null },
@@ -77,6 +99,10 @@ it('requires retained observed output and a plain rerun for the impaired control
       'impaired',
     ),
   ).toBe('incomplete')
+  const missing = rows.map((row) =>
+    row.phase === 'plain' ? { ...row, callbacks: { gaps: [1] } } : row,
+  )
+  expect(evaluateControl(missing, 'impaired')).toBe('incomplete')
   rows[3].replay = 'capture-gap'
   expect(evaluateControl(rows, 'impaired')).toBe('incomplete')
 })

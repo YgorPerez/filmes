@@ -2,6 +2,27 @@ import { compareFidelity } from '../lab-fidelity/index.ts'
 import { videoTimeline } from '../lab-video/index.ts'
 import { profile, type Control, type sourceFrames } from './media.ts'
 
+// Media time identifies a slot even when the encoded picture repeats.
+export function callbackCoverage(
+  frames: { seconds: number; presented: number }[],
+) {
+  const slots = frames.map((frame) => Math.round(frame.seconds * profile.fps))
+  const seen = new Set(slots)
+  const gaps = videoTimeline(profile, 'clean')
+    .map((_, index) => index)
+    .filter((index) => !seen.has(index))
+  return {
+    gaps,
+    repeats: slots.length - seen.size,
+    first: slots[0],
+    last: slots.at(-1),
+    jumps: frames.flatMap(({ presented }, index) => {
+      const skipped = presented - (frames[index - 1]?.presented ?? 0) - 1
+      return skipped > 0 ? [{ slot: slots[index], presented, skipped }] : []
+    }),
+  }
+}
+
 function sample(frame: Buffer) {
   if (frame.length !== 160 * 176 * 4) return
   function counter(row: number) {

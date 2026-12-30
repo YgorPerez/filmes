@@ -25,8 +25,18 @@ test.beforeEach(async ({ page }) => {
 
 // Keep browser times on one monotonic clock. A presented frame is evidence
 // from Chrome's compositor, not a measurement of the physical display.
-type Frame = { at: number; width: number; seconds: number }
-type Observation = { frames: Frame[]; fault?: number; pause?: number }
+type Frame = {
+  at: number
+  width: number
+  seconds: number
+  presented: number
+}
+type Observation = {
+  frames: Frame[]
+  fault?: number
+  pause?: number
+  ended?: boolean
+}
 type LabWindow = Window & typeof globalThis & { lab: Observation }
 
 test.beforeEach(async ({ page }) => {
@@ -43,8 +53,12 @@ test.beforeEach(async ({ page }) => {
       video.addEventListener('pause', () => {
         log.pause ??= performance.now()
       })
+      video.addEventListener('ended', () => {
+        log.ended = true
+      })
       const observe: VideoFrameRequestCallback = (_, frame) => {
         log.frames.push({
+          presented: frame.presentedFrames,
           at: frame.presentationTime,
           width: frame.width,
           seconds: frame.mediaTime,
