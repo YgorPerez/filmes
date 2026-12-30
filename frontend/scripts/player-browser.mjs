@@ -133,6 +133,13 @@ function residentKiB(id) {
     return 0
   }
 }
+function cpuDelta(before, after) {
+  return [...after.cpu].reduce(
+    (sum, [id, time]) => sum + time - (before.cpu.get(id) ?? 0),
+    0,
+  )
+}
+
 async function trial(context, player, path, seconds, phase) {
   const page = await context.newPage()
   requests = []
@@ -168,10 +175,7 @@ async function trial(context, player, path, seconds, phase) {
     })
     clearInterval(poll)
     const after = await resources()
-    const cpu = [...after.cpu].reduce(
-      (sum, [id, time]) => sum + time - (before.cpu.get(id) ?? 0),
-      0,
-    )
+    const cpu = cpuDelta(before, after)
     await sleep(1000)
     console.log(
       JSON.stringify({
