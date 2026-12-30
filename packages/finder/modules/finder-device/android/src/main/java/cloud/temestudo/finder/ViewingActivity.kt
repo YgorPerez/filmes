@@ -5377,8 +5377,12 @@ open class ViewingActivity : Activity() {
                     keepReplay(source)
                     refreshSubtitles(self.key, source, body)
                 }
-            // The server would play another file now: the next play asks it first.
-            } else lastPlays.forget(self.key)
+            } else {
+                // The server would play another file now: the next play asks it first.
+                lastPlays.forget(self.key)
+                // This one goes on, and may have been kept before its subtitles came (#5870).
+                if (playing.subtitles.none { !it.asked }) refreshSubtitles(self.key, playing, body, keeps = false)
+            }
             self.settle()
         }
     }
@@ -5449,8 +5453,11 @@ open class ViewingActivity : Activity() {
         if (controls.prepared != null) keepReplay(playing)
     }
 
-    /** The subtitles may be newer than the ones kept: they are looked up again, for the next play and the times this one lacks. */
-    private fun refreshSubtitles(key: String, source: Source, body: JSONObject) {
+    /**
+     * The subtitles may be newer than the ones kept: they are looked up again, for the times this play lacks and, if it
+     * [keeps] the film, for the next one.
+     */
+    private fun refreshSubtitles(key: String, source: Source, body: JSONObject, keeps: Boolean = true) {
         val profile = session.optJSONObject("playbackProfile")
         val wanted = profile?.optString("subtitleLanguage").orEmpty()
         val device = token ?: return
@@ -5468,7 +5475,7 @@ open class ViewingActivity : Activity() {
                     val without = playback.subtitles.none { !it.asked }
                     playing.data.put("subtitles", JSONArray(playback.timed(found.subtitles).map { it.json() }))
                     found.file?.let { playing.data.put("subtitleFile", it.json()) }
-                    keepReplay(playing)
+                    if (keeps) keepReplay(playing)
                     val player = titleView?.player
                     // It was kept before they had come.
                     if (without && player != null) {
@@ -6236,14 +6243,21 @@ open class ViewingActivity : Activity() {
     internal open val delaySaver: java.util.concurrent.Executor by lazy { Executors.newSingleThreadExecutor() }
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
-    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video) { error ->
+    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        var answered = true
+        val found = findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video, unanswered = { error ->
+            answered = false
+            main.post { trace.note("track", "subtitles_" + error.kind(), "status" to error.status()) }
+        }) { error ->
             main.post {
                 trace.note("track", "chapter_" + error.kind())
                 // Optional, they cost only the skip button when the network does not bring them (#5285).
                 if (error !is java.io.IOException) tellUnread()
             }
         }
+        if (answered && found.subtitles.isEmpty()) main.post { trace.note("track", "subtitles_none_found") }
+        return found
+    }
 
     /** The app could not read the chapters of the file. The play goes on, and the failure on the screen stays. */
     private fun tellUnread() {

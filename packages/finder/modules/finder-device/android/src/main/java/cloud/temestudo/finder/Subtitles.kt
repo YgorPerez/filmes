@@ -250,13 +250,14 @@ internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSO
  */
 internal fun findSubtitles(
     requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
-    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null, chapterFailed: (Exception) -> Unit = {}
+    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null,
+    unanswered: (Throwable) -> Unit = {}, chapterFailed: (Exception) -> Unit = {}
 ): FoundSubtitles {
     val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
     val query = JSONObject(body.toString()).put("language", language)
     var chapters: JSONObject? = null
     runCatching { fileHash(quick, url, video, chapterFailed) { chapters = it } }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
-    val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
+    val answer = runCatching { requests.subtitles(token, query) }.onFailure(unanswered).getOrNull()
     val needs = answer?.optJSONArray("local")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
     return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer), needs, chapters)
 }

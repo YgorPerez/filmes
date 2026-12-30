@@ -74,6 +74,8 @@ class FailureReportTest {
         var linkType = "video/x-matroska"
         val asked = mutableListOf<List<String?>>()
         val sent = mutableListOf<JSONObject>()
+        /** The server's list of subtitles; none, and it answers 503. */
+        var subtitles: String? = null
         val linksRead = mutableListOf<String>()
         /** Whether the button takes a text and an image, and what each of its reports is answered. */
         var words = true
@@ -86,11 +88,12 @@ class FailureReportTest {
                 if (falhas && req.method == "GET") asked += req.url.queryParameterValues("quem")
                 if (falhas && req.method == "POST")
                     sent += JSONObject(okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8())
+                val list = subtitles?.takeIf { req.url.encodedPath == "/api/tv/legendas" }
                 val link = req.header("Range") != null
                 if (link) linksRead += req.url.toString()
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture")
-                    .code(if (link) 206 else if (req.url.queryParameter("botao") != null) answers.removeAt(0) else if (falhas) status else 503)
-                    .body((if (falhas) """{"automatic":$automatic,"words":$words}""" else "x").toResponseBody(
+                    .code(if (link) 206 else if (list != null) 200 else if (req.url.queryParameter("botao") != null) answers.removeAt(0) else if (falhas) status else 503)
+                    .body((list ?: if (falhas) """{"automatic":$automatic,"words":$words}""" else "x").toResponseBody(
                         if (link) okhttp3.MediaType.Companion.run { linkType.toMediaType() } else null)).build()
             }.build(), store)
         }
@@ -250,6 +253,36 @@ class FailureReportTest {
         val steps = said.getJSONArray("steps")
         assertTrue(steps.toString(), List(steps.length(), steps::getJSONObject).any {
             it.getString("step") == "track" && it.getString("reason").startsWith("chapter_") })
+    }
+
+    /** What the report says of a look for subtitles that brought none (#5870). */
+    private fun noSubtitles(list: String?): JSONObject {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        screen.subtitles = list
+        screen.chapters = okhttp3.mockwebserver.MockWebServer().apply { enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(404)) }
+        try {
+            screen.lookUpSubtitles("fixture", JSONObject().put("film", "tt9000101"), "", "pt", null)
+        } finally {
+            screen.chapters!!.shutdown()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val steps = reportedNow().getJSONArray("steps")
+        return List(steps.length(), steps::getJSONObject).single {
+            it.getString("step") == "track" && it.getString("reason").startsWith("subtitles_") }
+    }
+
+    @Test fun subtitlesTheServerRefusedLeaveItsStatus() {
+        val said = noSubtitles(null)
+        assertEquals("subtitles_refusal", said.getString("reason"))
+        assertEquals(503, said.getInt("status"))
+    }
+
+    @Test fun subtitlesNobodyHasAreToldApart() {
+        assertEquals("subtitles_none_found", noSubtitles("""{"subtitles":[]}""").getString("reason"))
     }
 
     /** Reported failure 107: they cost the skip button, and no play failed. */
