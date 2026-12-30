@@ -107,10 +107,14 @@ internal class SourceRace<C, T>(
 
     private var challenger: Any? = null
     private var slots = 1
+    private var openingPaused = false
 
     fun start() {
         if (episodeTap != null && candidates.isNotEmpty()) {
-            challenger = timers.schedule((episodeTap + StallWatch.TROUBLE_MS - clock()).coerceAtLeast(0)) {
+            val remaining = episodeTap + StallWatch.TROUBLE_MS - clock()
+            if (remaining <= 0) slots = 2
+            else challenger = timers.schedule(remaining) {
+                challenger = null
                 slots = 2
                 if (!paused) launch()
             }
@@ -141,6 +145,7 @@ internal class SourceRace<C, T>(
             return
         }
         done = true
+        challenger?.let(timers::cancel)
         states.forEachIndexed { i, state ->
             if (state !is State.Playing) {
                 stopOf(state)?.cancel()
@@ -182,13 +187,27 @@ internal class SourceRace<C, T>(
             release(i)
             states[i] = State.Failed
         }
+        if (openingEpisode && !openingPaused) launch()
     }
 
-    val openingEpisode get() = episodeTap != null && playing
+    private val openingEpisode get() = episodeTap != null && playing
 
     /** The decoder has actually advanced, so startup no longer owns a backup. */
     fun confirmed() {
         if (openingEpisode) cancel(AnotherFileWon())
+    }
+
+    /** A first frame can be ready before the playback position advances. */
+    fun observeOpening(active: Boolean, readyFrame: Boolean, moving: Boolean, position: Int?, initial: Int): Boolean {
+        if (!openingEpisode) return false
+        if (moving && position != null && position > initial) {
+            confirmed()
+            return false
+        }
+        val resumed = openingPaused && active
+        openingPaused = !active
+        if (resumed) launch()
+        return active && readyFrame
     }
 
     /** Buffer growth can delay a stall, never the deadline measured from the episode tap. */
@@ -236,8 +255,8 @@ internal class SourceRace<C, T>(
         return true
     }
 
-    /** Over, or waiting to see whether the winner plays: nothing starts and nobody is told. */
-    private val paused get() = done || (playing && !hurried)
+    /** Until motion, an automatic episode still fills its two slots unless the player is paused. */
+    private val paused get() = done || (playing && (if (episodeTap != null) openingPaused else !hurried))
 
     /** Closes what [i] has open; it may start again. */
     private fun release(i: Int) {
@@ -275,7 +294,7 @@ internal class SourceRace<C, T>(
 
     /** An episode keeps its one challenger, including a torrent still checking for peers. */
     private fun play(i: Int, won: State.Ready<T>) {
-        challenger?.let(timers::cancel)
+        openingPaused = false
         timer?.let(timers::cancel)
         timer = null
         states[i] = State.Playing(won.stop, won.value)
@@ -320,8 +339,6 @@ internal class SourceRace<C, T>(
             limit?.let(timers::cancel)
             if (result.isSuccess) {
                 states[i] = State.Checked(stop)
-                // The episode owns this slot until motion, even while new starts are paused.
-                if (episodeTap != null && playing) startPreparing(i)
             } else {
                 stop.cancel()
                 lose(i, result.exceptionOrNull()!!, silent = !secondRound)

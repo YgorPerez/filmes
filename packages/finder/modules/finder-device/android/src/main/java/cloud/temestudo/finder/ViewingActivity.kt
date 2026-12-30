@@ -3735,9 +3735,11 @@ open class ViewingActivity : Activity() {
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         // Media3 can be ready without advancing. Observe motion before deciding the tap deadline.
-        val current = controls.prepared
-        if (player.isPlaying && current != null && current.currentPosition > openingPosition) race?.confirmed()
-        val opening = waiting || (race?.openingEpisode == true && !replacing && player.playWhenReady && player.playbackState == Player.STATE_READY)
+        val readyOpening = race?.observeOpening(
+            !replacing && player.playWhenReady, player.playbackState == Player.STATE_READY,
+            player.isPlaying, controls.prepared?.currentPosition, openingPosition,
+        ) == true
+        val opening = waiting || readyOpening
         // A ready dub must neither shorten the wait nor win the handoff.
         if (opening && (controls.prepared != null || episode != null && language.originalOnly) && race?.ready == true) {
             (if (episode != null) episodeVoice() else originals().firstOrNull())?.let { original ->

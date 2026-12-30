@@ -100,6 +100,125 @@ class SourceRaceTest {
         assertEquals(listOf("UHD"), sources.aborted)
     }
 
+    @Test fun readyFirstFrameWithoutMotionKeepsTheTapDeadlines() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), de("HD"), de("third")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            uhd = { it.name == "UHD" })
+        race.start()
+        clock.advance(1000)
+        sources.ready("UHD")
+        fun observe() = race.observeOpening(true, true, true, 500, 500)
+        assertTrue(observe())
+        clock.advance(1999)
+        assertEquals(listOf("UHD"), sources.started)
+        clock.advance(1)
+        assertEquals(listOf("UHD", "HD"), sources.started)
+        sources.ready("HD")
+        clock.advance(4999)
+        assertTrue(observe())
+        assertFalse(race.mayReplaceOpening(0))
+        clock.advance(1)
+        assertTrue(observe() && race.mayReplaceOpening(0))
+        race.lost(Exception("stalled"))
+        assertEquals("url:HD", play.winner)
+        assertEquals(8000L, play.at)
+    }
+
+    @Test fun rejectionBesideAnOpeningWinnerRefillsOnlyItsOwnSlotUntilMotion() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true)
+        race.start()
+        clock.advance(3000)
+        sources.ready("A")
+        sources.fail("B")
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        repeat(2) { assertFalse(race.observeOpening(true, true, true, 501, 500)) }
+        sources.fail("C")
+        clock.advance(50000)
+        assertEquals(listOf("C"), sources.aborted)
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        assertEquals("url:A", play.winner)
+    }
+
+    @Test fun droppedDubMakesRoomForAnotherOriginalBeforeTheDeadline() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), en("dub"), de("HD")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            uhd = { it.name == "UHD" })
+        race.start()
+        sources.ready("UHD")
+        clock.advance(3000)
+        sources.ready("dub")
+        race.drop { it.language != "de" }
+        assertEquals(listOf("dub"), sources.aborted)
+        assertFalse(race.ready)
+        sources.ready("HD")
+        clock.advance(5000)
+        assertTrue(race.mayReplaceOpening(0))
+        race.lost(Exception("stalled"))
+        assertEquals("url:HD", play.winner)
+    }
+
+    @Test fun earlyMotionEndsOnlyAutomaticStartup() {
+        for (tap in listOf(0L, null)) {
+            val clock = Clock()
+            val sources = Preparing(listOf(de("A")))
+            val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+                finished = Play(clock).finished, clock = { clock.now }, episodeTap = tap, keepsOthers = true)
+            race.start()
+            sources.ready("A")
+            assertFalse(race.observeOpening(true, true, true, 1, 0))
+            race.join(listOf(de("B")))
+            clock.advance(8000)
+            assertEquals(listOf("A"), sources.started)
+            assertEquals(tap == null, race.playing)
+        }
+    }
+
+    @Test fun pausedOpeningDoesNotLaunchOrReplaceUntilResumed() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = Play(clock).finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true)
+        race.start()
+        sources.ready("A")
+        assertFalse(race.observeOpening(false, true, false, 0, 0))
+        clock.advance(8000)
+        assertEquals(listOf("A"), sources.started)
+        assertTrue(race.observeOpening(true, true, false, 0, 0))
+        assertEquals(listOf("A", "B"), sources.started)
+    }
+
+    @Test fun lateEpisodeListFillsBothSlotsAndStillOpensTheFirstReadyAtFortyTwoSeconds() {
+        val clock = Clock()
+        clock.advance(6200)
+        val sources = Preparing((0..16).map { de("$it") })
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            uhd = { it.name == "0" })
+        race.start()
+        assertEquals(listOf("0", "1"), sources.started)
+        for (i in 1..15) {
+            clock.advance(2000)
+            sources.fail("$i")
+            assertEquals((0..i + 1).map { "$it" }, sources.started)
+        }
+        clock.advance(5800)
+        assertNull(play.winner)
+        sources.ready("16")
+        assertEquals("url:16", play.winner)
+        assertEquals(42000L, play.at)
+    }
+
     @Test fun anEpisodeKeepsTheSameTorrentCheckThroughDecoderStartup() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD")))
