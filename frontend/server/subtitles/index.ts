@@ -17,7 +17,7 @@ import { AnswerError, outsideFailed } from '../outside-failure'
 import {
   openSubtitlesV3,
   resource,
-  type Offer,
+  type Offer as ProviderOffer,
   type SubtitleQuery,
 } from './opensubtitles-v3'
 import {
@@ -52,8 +52,10 @@ export { translationId } from './store'
  * account, which pays the downloads the list leads to. */
 export type ForHousehold = { household: string; login?: LoginReader }
 
+type Offer = Omit<ProviderOffer, 'names'> & { release?: string }
+
 /** A subtitle as the players get it. */
-export type Subtitle = Omit<Offer, 'source' | 'filename'> & {
+export type Subtitle = Omit<Offer, 'source'> & {
   id: string
   url: string
 }
@@ -139,7 +141,8 @@ async function lookup(
   cancel?: AbortSignal,
 ): Promise<Offer[] | null> {
   const target = name === V3 ? query : { ...query, release: undefined }
-  const key = `v6 ${name} ${language} ${identity} ${fileId(resource(target))}`
+  // v6 discarded conflicting names before checking episode identity.
+  const key = `v7 ${name} ${language} ${identity} ${fileId(resource(target))}`
   const known = store().lookup(key, LOOKUP_AGE)
   // Older servers cached missing credentials as an empty search for a week.
   if (known && known !== '[]') return JSON.parse(known) as Offer[]
@@ -183,7 +186,7 @@ async function offersOf(
   name: string,
   query: SubtitleQuery,
   language: string,
-  ask: (target: SubtitleQuery, signal: AbortSignal) => Promise<Offer[]>,
+  ask: (target: SubtitleQuery, signal: AbortSignal) => Promise<ProviderOffer[]>,
   cancel?: AbortSignal,
 ) {
   const { imdb: film, season, episode, catalogEpisode } = query
@@ -206,11 +209,9 @@ async function offersOf(
         request,
         language,
         async () =>
-          (await ask(request, signal)).flatMap(({ filename, ...offer }) => {
-            const names = [offer.release ?? '']
-            if (filename && filename !== offer.release) names.push(filename)
+          (await ask(request, signal)).flatMap(({ names, ...offer }) => {
             if (!names.every((name) => forEpisode(target, name))) return []
-            return accepts(names) ? [offer] : []
+            return accepts(names) ? [{ ...offer, release: names[0] }] : []
           }),
         signal,
         cancel,
@@ -220,8 +221,8 @@ async function offersOf(
     const plain = { imdb: film, season: target.season, episode: target.episode }
     return resource(plain) === resource(target) ? offers : run(plain)
   }
-  // One name must identify the episode on its own. Check both together
-  // for contradictions even when the other name is just a filename.
+  // One name must identify the episode on its own. Check all together
+  // for contradictions even when another name is just a filename.
   const canonical = search(query, (names) => {
     if (former)
       return (

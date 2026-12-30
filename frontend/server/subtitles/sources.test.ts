@@ -871,10 +871,17 @@ test('private episode copies stay distinct and expire with their Casa', async ()
   expect(await subtitleFile(two)).toBeNull()
 })
 
-test.each(['v3', 'com'])(
-  '%s checks both subtitle names before caching an alternate',
-  async (provider) => {
+test.each([
+  ['v3', 2],
+  ['com', 4],
+  ['subdl', 4],
+  ['subsource', 6],
+] as const)(
+  '%s checks all subtitle names before caching an alternate',
+  async (provider, requests) => {
     const title = 'Black Clover S02E13 Final Declaration'
+    vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', provider === 'com' ? 'key' : '')
+    vi.stubEnv('FILMES_SUBDL_CHAVE', provider === 'subdl' ? 'key' : '')
     const valid = 'Black Clover S02E13 183'
     const names = [
       [title, 'Black Clover S02E13 2018.srt'],
@@ -899,6 +906,33 @@ test.each(['v3', 'com'])(
                 }))
               : [],
         })
+      if (url.host === 'api.subdl.com')
+        return Response.json({
+          subtitles:
+            url.searchParams.get('season_number') === '2'
+              ? names.map(([release_name, name], i) => ({
+                  language: 'BR_PT',
+                  release_name,
+                  name,
+                  url: '/subtitle/' + i + '.zip',
+                }))
+              : [],
+        })
+      if (url.host === 'api.subsource.net') {
+        const season = Number(url.searchParams.get('season'))
+        if (season)
+          return Response.json({ data: [{ season, movieId: season }] })
+        return Response.json({
+          data:
+            url.searchParams.get('movieId') === '2'
+              ? names.map(([first, last], subtitleId) => ({
+                  language: 'brazilian_portuguese',
+                  subtitleId,
+                  releaseInfo: [first, 'WEB', last],
+                }))
+              : [],
+        })
+      }
       return Response.json({
         data:
           url.searchParams.get('season_number') === '2'
@@ -918,9 +952,11 @@ test.each(['v3', 'com'])(
         (s) => s.release,
       )
     const expected = [valid, 'Black Clover S02E13']
-    expect(await list()).toEqual(expected)
-    expect(await list()).toEqual(expected)
-    expect(asked).toHaveLength(provider === 'v3' ? 2 : 4)
+    const cold = await list()
+    expect(asked).toHaveLength(requests)
+    const warm = await list()
+    expect(asked).toHaveLength(requests)
+    expect({ cold, warm }).toEqual({ cold: expected, warm: expected })
   },
 )
 

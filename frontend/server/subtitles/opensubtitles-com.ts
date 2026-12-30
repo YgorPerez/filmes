@@ -201,7 +201,7 @@ export async function openSubtitlesCom(
 const madeBy = (a: NonNullable<Listed['attributes']>) => ({
   provider: 'OpenSubtitles',
   fps: frameRate(a.fps),
-  ...subtitleNames(a.release, a.files?.[0]?.file_name),
+  names: subtitleNames(a.release, a.files?.[0]?.file_name),
   hearingImpaired: a.hearing_impaired === true,
 })
 
