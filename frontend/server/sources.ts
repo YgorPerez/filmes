@@ -14,7 +14,7 @@ import {
   namedLikeness,
 } from './equivalent-files'
 import type { Copy, ResumeCount } from './resume-counts'
-import { withLinks, type Place } from './direct-rank'
+import { conversionCost, withLinks, type Place } from './direct-rank'
 import {
   askedLanguages,
   lacksAudio,
@@ -643,7 +643,7 @@ function browserPlays(stream: Pick<Stream, 'filename'>) {
   return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
 }
 
-type Delivery = 'direct' | 'converted' | undefined
+type Delivery = Place['delivery']
 
 const containerOf = (stream: Stream) =>
   /\.(\w+)$/.exec(stream.filename ?? '')?.[1].toLowerCase() ?? ''
@@ -710,7 +710,8 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   if (!decoded && !convertsVideo(stream, capabilities)) return undefined
   const converted = audioConversion(stream, capabilities)
   if (converted === undefined) return undefined
-  return repackaged || converted || !decoded ? 'converted' : 'direct'
+  if (converted || !decoded) return 'converted'
+  return repackaged ? 'remux' : 'direct'
 }
 
 /** Whether a browser plays the stream with nothing converted for it: its
@@ -779,7 +780,16 @@ export const opensLink = (stream: Stream, capabilities?: Capabilities) =>
 const remuxedDelivery = (
   stream: Stream,
   capabilities: Capabilities = {},
-): Delivery => (showsWrong(stream, capabilities) ? undefined : 'direct')
+): Delivery => {
+  if (showsWrong(stream, capabilities)) return undefined
+  if (!capabilities.skipUnplayable) return 'direct'
+  if (
+    !showsVideo(stream, capabilities) ||
+    audioConversion(stream, capabilities) !== false
+  )
+    return 'converted'
+  return browserPlays(stream) ? 'direct' : 'remux'
+}
 
 /** How a page beside the Motor plays the stream (#2763): the Motor remuxes a
  * link, and never its own torrents. */
@@ -1341,7 +1351,7 @@ export const beatsPeers = (
 /** A Cast receiver asks for conversion even when the browser would decode
  * the codecs, e.g. for surround sound. Keep uncertain releases as fallbacks. */
 function preferredDelivery(
-  s: Stream,
+  s: Ranked,
   asked: Ranking,
   way: Delivery,
   route: PlaybackRoute,
@@ -1349,8 +1359,13 @@ function preferredDelivery(
   const { capabilities } = asked
   if (!way || !asked.browser || !capabilities?.skipUnplayable) return way
   if (capabilities.cast && onCast(s) !== 'plays') return 'converted'
+  if (asked.remux || route === 'torrent') return way
+  if (!isDirect(s) && asked.debrid && usesConverter(asked, asked.debrid)) {
+    if (!ownDelivery(s, capabilities)) return 'converted'
+    return needsTrackSelection(s) ? 'select' : 'direct'
+  }
   // A TV may decode MKV itself. Only break ties between eligible routes.
-  return route === 'debrid' ? (ownDelivery(s, capabilities) ?? way) : way
+  return ownDelivery(s, capabilities) ?? way
 }
 
 function browserDelivery(s: Ranked, asked: Ranking): Delivery {
@@ -1359,10 +1374,10 @@ function browserDelivery(s: Ranked, asked: Ranking): Delivery {
     if (linkUnproven(s, asked)) return undefined
     return preferredDelivery(s, asked, pageDelivery(s, asked), 'debrid')
   }
-  const way = s.selfSufficient
-    ? 'direct'
-    : delivery(s, throughKey(s, asked), 'debrid')
-  return preferredDelivery(s, asked, way, 'debrid')
+  if (s.selfSufficient) return 'direct'
+  const ranking = throughKey(s, asked)
+  const way = delivery(s, ranking, 'debrid')
+  return preferredDelivery(s, ranking, way, 'debrid')
 }
 
 /** Where a file or a link stands for the links to find their place among
@@ -1535,7 +1550,7 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
  * a quality she picked and a torrent > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
- * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
+ * to have, over one the server still has to read (#3778) > lower conversion cost > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * a language the listing states, with someone sharing it, over one it leaves
@@ -1600,7 +1615,7 @@ function rankFiles(
       need,
       last(unstated),
       last(!alone),
-      last(preferredDelivery(s, ranking, way, route) === 'converted'),
+      conversionCost(preferredDelivery(s, ranking, way, route)),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
@@ -1738,7 +1753,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           place.heaviness,
           qualityOrder(s),
           last(linkUnproven(s, asked)),
-          last(place.delivery === 'converted'),
+          conversionCost(place.delivery),
         ],
       }
     })
