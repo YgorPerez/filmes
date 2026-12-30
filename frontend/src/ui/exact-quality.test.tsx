@@ -131,6 +131,7 @@ it.each([
   const resolver = fetch
   const endpoint = 'http://127.0.0.1:11471/filmes'
   const calls: string[] = []
+  const leases: string[] = []
   originalAudio = ['en']
   files = [file(1, 'a', 720, ['en'])]
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -141,12 +142,17 @@ it.each([
         remux: true,
         episodes: true,
       })
+    if (url.startsWith(endpoint + '/episodes/')) {
+      leases.push(init.method ?? 'GET')
+      return new Response(null, { status: 204 })
+    }
     if (url === endpoint + '/episodes') {
-      const request = JSON.parse(String(init.body))
-      calls.push(request.language)
+      const request = JSON.parse(String(init.body)) as Body
+      calls.push(String(request.language))
       return Response.json({
         ...request,
         id: 'A'.repeat(26),
+        manifest: '#EXTM3U\n',
         height: 720,
         track: 1,
         duration: 32,
@@ -163,7 +169,7 @@ it.each([
     const answer = await resolver(url, init)
     if (!url.endsWith('resolver')) return answer
     return Response.json({
-      ...(await answer.json()),
+      ...((await answer.json()) as Body),
       remux: true,
       episodeRenditions: [{ uri: 'untrusted' }],
     })
@@ -174,14 +180,28 @@ it.each([
     profile: { ...props.profile, preferredAudioLanguage: 'original' },
   })
   await act(() => player.current.play(0))
-  expect(calls).toEqual(['en'])
   const source = player.current.source
+  expect(source?.url).toContain('/hlsv2/')
+  expect(calls).toEqual([])
+  const controller = new AbortController()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const adapted = await source?.prepareEpisode?.(controller.signal)
+  expect(calls).toEqual(['en'])
   const root = endpoint + '/episodes/' + 'A'.repeat(26) + '/'
-  expect(source?.episodeRenditions?.map((r) => r.uri)).toEqual(
+  expect(adapted?.episodeRenditions.map((r) => r.uri)).toEqual(
     kind === 'aligned' ? [root + 'low.m3u8', root + 'high.m3u8'] : undefined,
   )
-  expect(source?.url).toContain(
-    kind === 'aligned' ? root + 'master.m3u8' : '/hlsv2/',
+  expect(adapted?.url).toBe(
+    kind === 'aligned' ? root + 'master.m3u8' : undefined,
+  )
+  await vi.advanceTimersByTimeAsync(12 * 60000)
+  const renewals = () => leases.filter((method) => method === 'GET').length
+  expect(renewals()).toBe(kind === 'aligned' ? 6 : 0)
+  controller.abort()
+  await vi.advanceTimersByTimeAsync(12 * 60000)
+  expect(renewals()).toBe(kind === 'aligned' ? 6 : 0)
+  expect(leases.includes('DELETE')).toBe(
+    ['aligned', 'duplicate', 'embedded'].includes(kind),
   )
 })
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,11 +23,9 @@ import (
 )
 
 const episodePath = "/filmes/episodes"
-const episodeLimit = 128 << 20
 const fragmentSeconds = 8
 
-// A private snapshot, never a second read of a mutable media URL. The two
-// video encoders consume the same decoded frames, including after a seek.
+// Every read must match the same strong entity tag, including after seeks.
 type Episodes struct {
 	FFmpeg, Probe    string
 	Engine           func() *url.URL
@@ -36,6 +35,7 @@ type Episodes struct {
 }
 type episodeRequest struct{ URL, Episode, Language, Session string }
 type episodeProof struct {
+	Manifest  string    `json:"manifest"`
 	Variants  [2]string `json:"variants"`
 	Audio     string    `json:"audio"`
 	Subtitles string    `json:"subtitles"`
@@ -57,7 +57,11 @@ type episodeSession struct {
 	cancel      context.CancelFunc
 	timer       *time.Timer
 	mu          sync.Mutex
-	cached      int
+	input, tag  string
+	size        int64
+	cached      []int
+	failed      map[string]bool
+	high, low   map[int]bool
 }
 
 var episodeKey = regexp.MustCompile("^[0-9a-f]{32}$")
@@ -115,13 +119,68 @@ func (e *Episodes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // A stalled browser must not hold the session lock or prevent deletion.
 func (s *episodeSession) fragment(ctx context.Context, bin string, n int, kind string) ([]byte, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 9*time.Second)
+	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ctx.Err() != nil || s.ctx.Err() != nil || s.cached != n && !s.encode(ctx, bin, n) {
+	if ctx.Err() != nil || s.ctx.Err() != nil {
 		return nil, false
 	}
-	data, err := os.ReadFile(filepath.Join(s.dir, kind+".ts"))
+	cached := false
+	for _, i := range s.cached {
+		if i == n {
+			cached = true
+			break
+		}
+	}
+	high := kind == "high"
+	prefix := strconv.Itoa(n) + "-"
+	if !cached || high && !s.high[n] || kind == "low" && !s.low[n] {
+		key := prefix + "low"
+		if high {
+			key = prefix + "high"
+		}
+		if s.failed[key] {
+			return nil, false
+		}
+		if !s.encode(ctx, bin, n, high, !cached, prefix) {
+			// A retry cannot rescue an encoder that exceeded the fragment
+			// budget. A seek, however, can legitimately return to this cut.
+			if ctx.Err() != context.Canceled {
+				s.failed[key] = true
+			}
+			removePart(s.dir, key)
+			if !cached {
+				removePart(s.dir, prefix+"audio")
+			}
+			return nil, false
+		}
+		if high {
+			s.high[n] = true
+		} else {
+			s.low[n] = true
+		}
+		if !cached {
+			s.cached = append(s.cached, n)
+			if len(s.cached) > 6 {
+				old := s.cached[0]
+				s.cached = s.cached[1:]
+				delete(s.high, old)
+				delete(s.low, old)
+				for _, part := range []string{"low", "high", "audio"} {
+					removePart(s.dir, strconv.Itoa(old)+"-"+part)
+				}
+			}
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(s.dir, prefix+kind+".ts"))
 	return data, err == nil && len(data) > 0 && len(data) < 12000000
+}
+
+func removePart(dir, part string) {
+	if err := os.Remove(filepath.Join(dir, part+".ts")); err != nil && !os.IsNotExist(err) {
+		logf("episode: eviction failed")
+	}
 }
 
 func (e *Episodes) shutdown() {
@@ -190,23 +249,23 @@ func (e *Episodes) open(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
-	digest, ok := episodeSnapshot(ctx, input, dir)
-	if !ok {
+	s := &episodeSession{dir: dir, origin: r.Header.Get("Origin"), input: input, high: make(map[int]bool), low: make(map[int]bool), failed: make(map[string]bool)}
+	if !s.identify(ctx) {
 		removeEpisode(dir)
-		jsonError(w, 422, "episode snapshot")
+		jsonError(w, 422, "episode identity")
 		return
 	}
-	s := &episodeSession{dir: dir, origin: r.Header.Get("Origin"), cached: -1}
 	s.ID = rand.Text()
 	s.Variants = [2]string{"low", "high"}
 	s.Audio = "audio"
 	s.Subtitles = "external-or-off"
 	s.Session, s.Episode, s.Language = ask.Session, ask.Episode, ask.Language
-	if !s.inspect(ctx, e.Probe, digest) || ctx.Err() != nil {
+	if !s.inspect(ctx, e.Probe, s.tag) || ctx.Err() != nil {
 		removeEpisode(dir)
 		jsonError(w, 422, "episode tracks")
 		return
 	}
+	s.Manifest = s.playlist("master.m3u8")
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	e.mu.Lock()
 	if e.stopped || ctx.Err() != nil {
@@ -225,34 +284,90 @@ func (e *Episodes) open(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.episodeProof)
 }
 
-func episodeSnapshot(ctx context.Context, input, dir string) (string, bool) {
-	req, err := http.NewRequestWithContext(ctx, "GET", input, nil)
+var episodeClient = http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var strongTag = regexp.MustCompile(`^"[^"[:cntrl:]]+"$`)
+
+func (s *episodeSession) identify(ctx context.Context) bool {
+	req, err := http.NewRequestWithContext(ctx, "GET", s.input, nil)
 	if err != nil {
-		return "", false
+		return false
 	}
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Do(req)
+	req.Header.Set("Range", "bytes=0-0")
+	res, err := episodeClient.Do(req)
 	if err != nil {
-		logf("episode: relay unavailable or timed out")
-		return "", false
+		logf("episode: identity request failed")
+		return false
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 || res.ContentLength > episodeLimit {
-		logf("episode: relay status %d or size limit", res.StatusCode)
-		return "", false
+	s.tag = res.Header.Get("ETag")
+	total, ok := strings.CutPrefix(res.Header.Get("Content-Range"), "bytes 0-0/")
+	s.size, err = strconv.ParseInt(total, 10, 64)
+	if res.StatusCode != 206 || !ok || err != nil || s.size < 1 || !strongTag.MatchString(s.tag) {
+		logf("episode: no stable range identity, status %d", res.StatusCode)
+		return false
 	}
-	f, err := os.Create(filepath.Join(dir, "input"))
+	return true
+}
+
+// Expose only this command's pinned ranges to ffmpeg. No upstream URL,
+// redirects or credentials on the command line or in the browser.
+func (s *episodeSession) reader(ctx context.Context) (string, func(), error) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		return "", false
+		return "", nil, err
 	}
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(res.Body, episodeLimit+1))
-	closed := f.Close()
-	return fmt.Sprintf("%x", hash.Sum(nil)), err == nil && closed == nil && n > 0 && n <= episodeLimit
+	path := "/" + rand.Text()
+	server := &http.Server{ReadHeaderTimeout: 2 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		span := r.Header.Get("Range")
+		if r.Method != "GET" || r.URL.Path != path || r.Header.Get("Origin") != "" || !strings.HasPrefix(span, "bytes=") {
+			http.NotFound(w, r)
+			return
+		}
+		req, err := http.NewRequestWithContext(r.Context(), "GET", s.input, nil)
+		if err != nil {
+			w.WriteHeader(502)
+			return
+		}
+		req.Header.Set("Range", span)
+		req.Header.Set("If-Match", s.tag)
+		res, err := episodeClient.Do(req)
+		if err != nil {
+			logf("episode: range request failed")
+			w.WriteHeader(502)
+			return
+		}
+		defer res.Body.Close()
+		content := res.Header.Get("Content-Range")
+		if res.StatusCode != 206 || res.Header.Get("ETag") != s.tag || !strings.HasSuffix(content, "/"+strconv.FormatInt(s.size, 10)) {
+			logf("episode: inconsistent range, status %d", res.StatusCode)
+			w.WriteHeader(412)
+			return
+		}
+		for _, k := range []string{"Content-Length", "Content-Range", "Accept-Ranges"} {
+			if v := res.Header.Get(k); v != "" {
+				w.Header().Set(k, v)
+			}
+		}
+		w.WriteHeader(206)
+		if _, err := io.Copy(w, res.Body); err != nil && r.Context().Err() == nil {
+			logf("episode: range interrupted")
+		}
+	}), BaseContext: func(net.Listener) context.Context { return ctx }}
+	go func() {
+		if err := server.Serve(l); err != nil && err != http.ErrServerClosed {
+			logf("episode: reader failed")
+		}
+	}()
+	return "http://" + l.Addr().String() + path, func() { server.Close() }, nil
 }
 
 func (s *episodeSession) inspect(ctx context.Context, probe, digest string) bool {
-	cmd := exec.CommandContext(ctx, probe, "-v", "error", "-protocol_whitelist", "file", "-f", "matroska", "-show_entries", "format=duration:stream=index,codec_type,width,height,time_base,start_pts,pix_fmt:stream_tags=language,DURATION:stream_disposition=dub,comment,visual_impaired,attached_pic", "-of", "json", "input")
+	input, closeReader, err := s.reader(ctx)
+	if err != nil {
+		return false
+	}
+	defer closeReader()
+	cmd := exec.CommandContext(ctx, probe, "-v", "error", "-protocol_whitelist", "http,tcp", "-f", "matroska", "-show_entries", "format=duration:stream=index,codec_type,width,height,time_base,start_pts,pix_fmt:stream_tags=language,DURATION:stream_disposition=dub,comment,visual_impaired,attached_pic", "-of", "json", input)
 	cmd.Dir = s.dir
 	hideChild(cmd)
 	out, err := cmd.Output()
@@ -289,7 +404,7 @@ func (s *episodeSession) inspect(ctx context.Context, probe, digest string) bool
 		}
 		switch v.Kind {
 		case "video":
-			if s.Timeline != "" || v.Start == nil || *v.Start != 0 || v.Clock == "" || v.Pixels != "yuv420p" || v.Disposition["attached_pic"] != 0 || !(v.Height == 720 || v.Height == 1080) || v.Width*9 != v.Height*16 {
+			if s.Timeline != "" || v.Start == nil || *v.Start != 0 || v.Clock == "" || v.Pixels != "yuv420p" || v.Disposition["attached_pic"] != 0 || !(v.Height == 720 || v.Height == 1080 || v.Height == 2160) || v.Width*9 != v.Height*16 {
 				return false
 			}
 			s.video, s.Height = v.Index, v.Height
@@ -314,15 +429,19 @@ func (s *episodeSession) inspect(ctx context.Context, probe, digest string) bool
 
 func (s *episodeSession) playlist(name string) string {
 	if name == "master.m3u8" {
+		codec, bandwidth := "avc1.42c028", 5500000
+		if s.Height == 2160 {
+			codec, bandwidth = "avc1.42c034", 10500000
+		}
 		return fmt.Sprintf(`#EXTM3U
 #EXT-X-VERSION:3
 #EXT-X-INDEPENDENT-SEGMENTS
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="original",LANGUAGE="%s",DEFAULT=YES,AUTOSELECT=YES,URI="audio.m3u8"
-#EXT-X-STREAM-INF:BANDWIDTH=1600000,RESOLUTION=640x360,CODECS="avc1.42c028,mp4a.40.2",AUDIO="a"
+#EXT-X-STREAM-INF:BANDWIDTH=1600000,RESOLUTION=640x360,CODECS="%s,mp4a.40.2",AUDIO="a"
 low.m3u8
-#EXT-X-STREAM-INF:BANDWIDTH=5500000,RESOLUTION=%dx%d,CODECS="avc1.42c028,mp4a.40.2",AUDIO="a"
+#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d,CODECS="%s,mp4a.40.2",AUDIO="a"
 high.m3u8
-`, s.Language, s.Height*16/9, s.Height)
+`, s.Language, codec, bandwidth, s.Height*16/9, s.Height, codec)
 	}
 	if name != "low.m3u8" && name != "high.m3u8" && name != "audio.m3u8" {
 		return ""
@@ -335,25 +454,40 @@ high.m3u8
 	return b.String() + "#EXT-X-ENDLIST\n"
 }
 
-func (s *episodeSession) encode(parent context.Context, bin string, n int) bool {
-	s.cached = -1
-	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+func (s *episodeSession) encode(parent context.Context, bin string, n int, high, audio bool, prefix string) bool {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	input, closeReader, err := s.reader(ctx)
+	if err != nil {
+		return false
+	}
+	defer closeReader()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	start := strconv.Itoa(n * fragmentSeconds)
-	args := []string{"-nostdin", "-y", "-xerror", "-abort_on", "empty_output_stream", "-loglevel", "error", "-threads", "2", "-filter_complex_threads", "1", "-protocol_whitelist", "file", "-ss", start, "-t", strconv.Itoa(fragmentSeconds), "-f", "matroska", "-i", "input", "-filter_complex", fmt.Sprintf("[0:%d]split[base][high];[base]scale=640:360[low]", s.video)}
-	output := func(name string) {
-		args = append(args, "-output_ts_offset", start, "-muxdelay", "0", "-fs", "12000000", "-f", "mpegts", name+".ts")
+	args := []string{"-nostdin", "-y", "-xerror", "-abort_on", "empty_output_stream", "-loglevel", "error", "-threads", "2", "-filter_complex_threads", "1", "-protocol_whitelist", "http,tcp", "-ss", start, "-t", strconv.Itoa(fragmentSeconds), "-f", "matroska", "-i", input, "-map", "0:" + strconv.Itoa(s.video)}
+	name, rate, level := "low", "1200k", "4.0"
+	if s.Height == 2160 {
+		level = "5.2"
 	}
-	for _, v := range []struct{ name, rate string }{{"low", "1200k"}, {"high", "4500k"}} {
-		args = append(args, "-map", "["+v.name+"]", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-profile:v", "baseline", "-level", "4.0", "-maxrate", v.rate, "-bufsize", v.rate, "-fps_mode", "passthrough")
-		output(v.name)
+	if high {
+		name, rate = "high", "4500k"
+		if s.Height == 2160 {
+			rate = "9000k"
+		}
+	} else {
+		args = append(args, "-vf", "scale=640:360")
 	}
-	// Eight seconds are exactly 375 AAC frames at 48 kHz. Drop the encoder
-	// priming packet so adjacent segments never overlap by one frame.
-	args = append(args, "-map", "0:"+strconv.Itoa(s.Track), "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k", "-bsf:a", `noise=drop=eq(n\,0)`)
-	output("audio")
+	output := func(kind string) {
+		args = append(args, "-output_ts_offset", start, "-muxdelay", "0", "-fs", "12000000", "-f", "mpegts", prefix+kind+".ts")
+	}
+	args = append(args, "-c:v", "libx264", "-threads", "4", "-preset", "ultrafast", "-profile:v", "baseline", "-level", level, "-maxrate", rate, "-bufsize", rate, "-fps_mode", "passthrough")
+	output(name)
+	if audio {
+		// Drop the priming packet. Eight seconds contain 375 AAC frames.
+		args = append(args, "-map", "0:"+strconv.Itoa(s.Track), "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k", "-bsf:a", `noise=drop=eq(n\,0)`)
+		output("audio")
+	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = s.dir
 	hideChild(cmd)
@@ -361,6 +495,5 @@ func (s *episodeSession) encode(parent context.Context, bin string, n int) bool 
 		logf("episode: encoder failed or cancelled")
 		return false
 	}
-	s.cached = n
 	return true
 }

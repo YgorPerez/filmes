@@ -1177,7 +1177,7 @@ export type FilmPlayerProps = {
 export type { EpisodeMarkers } from './skip-markers.ts'
 import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
-  episodeRenditions?: readonly import('./media-reading').EpisodeRendition[]
+  prepareEpisode?: (signal: AbortSignal) => ReturnType<typeof openEpisode>
   deliveryAttempt?: string
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
@@ -7035,25 +7035,7 @@ function useEngineService(reached: Reached) {
     opened.current.get(url)?.()
     opened.current.delete(url)
   }
-  async function episode(
-    local: LocalService,
-    ask: Parameters<typeof openEpisode>[1],
-    signal: AbortSignal,
-    note: Note,
-  ) {
-    const result = await openEpisode(local, ask, signal, (reason, status) =>
-      note({ step: 'episode_remux', reason, status }),
-    )
-    if (signal.aborted) {
-      void result?.close()
-      signal.throwIfAborted()
-    }
-    if (!result) return
-    const { url, episodeRenditions, close } = result
-    opened.current.set(url, () => void close())
-    return { url, episodeRenditions }
-  }
-  return { find, known, open, openBrowser, close, activate, episode }
+  return { find, known, open, openBrowser, close, activate }
 }
 
 type Advance = {
@@ -7491,7 +7473,8 @@ function useLocalEngine(
       }
     signal.throwIfAborted()
     // Only the current loopback session can attest to its own output.
-    delete (value as Partial<Source>).episodeRenditions
+    delete (value as Partial<Source>).prepareEpisode
+    delete (value as { episodeRenditions?: unknown }).episodeRenditions
     remember(value.failures)
     listed(value)
     const { fileId, audio } = value
@@ -7699,6 +7682,7 @@ function useLocalEngine(
     rememberRemux(browserStorage(), local?.remux === true)
     if (!local?.remux) return { ...source, file, container: 'direct' }
     const session = crypto.randomUUID().replaceAll('-', '')
+    const url = await engine.open(local, { remux: file, session }, signal)
     const wanted = recovery.requestedAudio ?? automaticLanguage(props, source)
     if (
       local.episodes &&
@@ -7715,22 +7699,31 @@ function useLocalEngine(
       wanted &&
       source.originalAudio?.includes(wanted)
     ) {
-      const adapted = await engine.episode(
-        local,
-        {
-          url: file,
-          session,
-          episode: props.episode.episodeId,
-          language: language(wanted),
-          ceiling,
-        },
-        signal,
-        note,
-      )
-      if (adapted)
-        return { ...source, ...adapted, file, local: true, container: 'remux' }
+      const ask = {
+        url: file,
+        session,
+        episode: props.episode.episodeId,
+        language: language(wanted),
+        ceiling,
+      }
+      source.prepareEpisode = async (attached) => {
+        const result = await openEpisode(
+          local,
+          ask,
+          attached,
+          (reason, status) => note({ step: 'episode_remux', reason, status }),
+        )
+        if (!result) return
+        if (attached.aborted) {
+          void result.close()
+          return
+        }
+        attached.addEventListener('abort', () => void result.close(), {
+          once: true,
+        })
+        return result
+      }
     }
-    const url = await engine.open(local, { remux: file, session }, signal)
     return { ...source, url, file, local: true, container: 'remux' }
   }
   async function playTorrent(

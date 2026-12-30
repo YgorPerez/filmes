@@ -18,7 +18,7 @@ const source = await openEpisode(
     episode: 'ep1',
     language: 'en',
     session: '0123456789abcdef0123456789abcdef',
-    ceiling: 1080,
+    ceiling: 2160,
   },
   signal,
   () => assert.fail('unexpected fallback'),
@@ -43,7 +43,7 @@ const [, groupId, lang, path] = manifest.match(
 )
 const media = Object.assign(new EventTarget(), {
   currentTime: 2,
-  duration: 32,
+  duration: 64,
   paused: false,
   readyState: 4,
   buffered: { length: 1, start: () => 0, end: () => 24 },
@@ -54,7 +54,7 @@ const engine = {
   firstAutoLevel: 0,
   currentLevel: 0,
   autoLevelCapping: -1,
-  bandwidthEstimate: 9_000_000,
+  bandwidthEstimate: 18_000_000,
   audioTrack: 0,
   audioTracks: [{ groupId, lang, url: new URL(path, source.url).href }],
   removeLevel(i) {
@@ -66,7 +66,7 @@ const stop = followEpisode(
   'ep1',
   ['en'],
   source.episodeRenditions,
-  1080,
+  2160,
 )
 assert.equal(engine.autoLevelCapping, 0)
 async function readFragment(url, index) {
@@ -104,7 +104,7 @@ const other = await openEpisode(
     episode: 'ep1',
     language: 'en',
     session: '1'.repeat(32),
-    ceiling: 1080,
+    ceiling: 2160,
   },
   signal,
   () => assert.fail('recut failed'),
@@ -125,10 +125,177 @@ const release = followEpisode(
   'ep1',
   ['en'],
   [source.episodeRenditions[0], other.episodeRenditions[1]],
-  1080,
+  2160,
 )
 assert.equal(levels.length, 1)
 release()
 await other.close()
 await source.close()
 assert.equal((await request(source.url)).status, 404)
+
+if (process.env.EPISODE_CHROME) {
+  const { createRequire, stripTypeScriptTypes } = await import('node:module')
+  const { readFile } = await import('node:fs/promises')
+  const require = createRequire(
+    new URL('../../frontend/package.json', import.meta.url),
+  )
+  const { chromium } = require('playwright')
+  const hls = createRequire(require.resolve('@videojs/hlsjs-video')).resolve(
+    'hls.js',
+  )
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' })
+  try {
+    const page = await browser.newPage()
+    await page.context().grantPermissions(['local-network-access'])
+    await page.route('http://127.0.0.1:9876/**', async (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/')
+        return route.fulfill({
+          contentType: 'text/html',
+          body: '<video muted></video>',
+        })
+      if (path === '/ordinary.m3u8') return
+      if (path === '/fast.m3u8')
+        return route.fulfill({
+          contentType: 'application/vnd.apple.mpegurl',
+          body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nregular.m3u8\n',
+        })
+      const file =
+        path === '/episode-loader.ts'
+          ? '../../frontend/src/ui/episode-loader.ts'
+          : '../finder' + path
+      const body = stripTypeScriptTypes(
+        await readFile(new URL(file, import.meta.url), 'utf8'),
+      )
+      await route.fulfill({ contentType: 'text/javascript', body })
+    })
+    await page.goto('http://127.0.0.1:9876/')
+    await page.addScriptTag({ path: hls })
+    const result = await page.evaluate(async (base) => {
+      const { raceEpisode } = await import('/episode-loader.ts')
+      const { followEpisode } = await import('/media-reading.ts')
+      const { openEpisode } = await import('/local-service.ts')
+      const ordinary = new window.Hls({ autoStartLoad: false })
+      let abandoned
+      const release = raceEpisode(
+        ordinary,
+        (signal) => {
+          abandoned = signal
+          return new Promise((resolve) =>
+            signal.addEventListener('abort', () => resolve(undefined)),
+          )
+        },
+        () => {
+          throw Error('unexpected grant')
+        },
+      )
+      const parsed = new Promise((resolve) =>
+        ordinary.once('hlsManifestParsed', resolve),
+      )
+      ordinary.loadSource('http://127.0.0.1:9876/fast.m3u8')
+      await Promise.race([
+        parsed,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(Error('blocked startup')), 3000),
+        ),
+      ])
+      if (!abandoned?.aborted)
+        throw Error('pending grant survived ordinary startup')
+      release()
+      ordinary.destroy()
+      const video = document.querySelector('video')
+      const engine = new window.Hls({
+        capLevelToPlayerSize: false,
+        maxBufferLength: 24,
+      })
+      const errors = []
+      const heights = []
+      let grant
+      let stop
+      engine.on('hlsError', (_, data) => {
+        errors.push([data.details, data.frag?.sn, data.frag?.type, data.fatal])
+        stop?.()
+      })
+      engine.on('hlsManifestParsed', () => {
+        stop = followEpisode(
+          engine,
+          'ep1',
+          ['en'],
+          grant.episodeRenditions,
+          2160,
+        )
+        video.playbackRate = 1
+        void video.play()
+      })
+      let maxCap = -1
+      let maxHeld = 0
+      video.ontimeupdate = () => {
+        maxCap = Math.max(maxCap, engine.autoLevelCapping)
+        if (video.buffered.length)
+          maxHeld = Math.max(maxHeld, video.buffered.end(0) - video.currentTime)
+        if (
+          video.currentTime > 12 &&
+          heights.length > 1 &&
+          video.playbackRate === 1
+        )
+          video.playbackRate = 3
+      }
+      video.onresize = () => heights.push(video.videoHeight)
+      engine.attachMedia(video)
+      const detach = raceEpisode(
+        engine,
+        (signal) =>
+          openEpisode(
+            { kind: 'motor', base, episodes: true, remux: true },
+            {
+              url: 'https://example.invalid/show.mkv',
+              episode: 'ep1',
+              language: 'en',
+              session: 'a'.repeat(32),
+              ceiling: 2160,
+            },
+            signal,
+            (reason) => errors.push(reason),
+          ),
+        (result) => {
+          grant = result
+          engine.startLevel = 0
+          engine.autoLevelCapping = 0
+        },
+      )
+      engine.loadSource('http://127.0.0.1:9876/ordinary.m3u8')
+      await Promise.race([
+        new Promise((resolve) => (video.onended = resolve)),
+        new Promise((resolve) => setTimeout(resolve, 78000)),
+      ])
+      const observation = {
+        maxCap,
+        maxHeld,
+        duration: video.duration,
+        heights,
+        errors,
+        time: video.currentTime,
+        frames: video.getVideoPlaybackQuality().totalVideoFrames,
+        audio: video.webkitAudioDecodedByteCount,
+        cap: engine.autoLevelCapping,
+        rate: engine.bandwidthEstimate,
+      }
+      stop?.()
+      detach()
+      engine.destroy()
+      await grant?.close()
+      return observation
+    }, base)
+    console.log(result)
+    assert.ok(!result.errors.some((error) => error[3] === true))
+    assert.ok(
+      result.frames > 0 &&
+        result.audio > 0 &&
+        result.time > 60 &&
+        result.heights.includes(360) &&
+        result.heights.includes(process.env.EPISODE_UHD ? 2160 : 720),
+    )
+  } finally {
+    await browser.close()
+  }
+}

@@ -175,6 +175,7 @@ export function pinEpisode(
  * the source clock, edits the full ordered cut list. Never infer either from
  * durations, filenames, group labels or nominal fragment start times. */
 export type EpisodeRendition = {
+  local?: boolean
   uri: string
   episode: string
   duration: number
@@ -189,6 +190,7 @@ type EpisodeEngine = {
   firstAutoLevel: number
   currentLevel: number
   autoLevelCapping: number
+  nextAutoLevel?: number
   bandwidthEstimate: number
   audioTrack: number
   audioTracks: readonly { groupId: string; url: string; lang?: string }[]
@@ -244,6 +246,7 @@ export function followEpisode(
     const item = evidence(level.uri)
     if (
       !item ||
+      item.local !== base.local ||
       item.timeline !== base.timeline ||
       item.edits !== base.edits ||
       item.audio !== base.audio ||
@@ -264,8 +267,10 @@ export function followEpisode(
   function cancel() {
     video?.removeEventListener('timeupdate', check)
     for (const event of events) video?.removeEventListener(event, cancel)
-    if (engine.media === video)
+    if (engine.media === video) {
       engine.autoLevelCapping = Math.max(0, engine.currentLevel)
+      if (base?.local) engine.nextAutoLevel = engine.autoLevelCapping
+    }
   }
   function check() {
     if (
@@ -277,14 +282,24 @@ export function followEpisode(
       video.paused
     )
       return cancel()
+    const reserve = heldTo(video) - video.currentTime * 1000
+    if (
+      base?.local &&
+      reserve < 20000 &&
+      video.duration - video.currentTime > 20
+    ) {
+      engine.autoLevelCapping = 0
+      engine.nextAutoLevel = 0
+    }
     const voice = engine.audioTracks[engine.audioTrack]
     if (
       !base ||
       video.readyState < 3 ||
-      video.duration !== base.duration ||
+      !Number.isFinite(video.duration) ||
+      Math.abs(video.duration - base.duration) > 0.00001 ||
       !(video.currentTime > 0) ||
       video.currentTime >= video.duration ||
-      heldTo(video) - video.currentTime * 1000 < 20000 ||
+      reserve < 20000 ||
       engine.currentLevel < 0 ||
       !Number.isFinite(engine.bandwidthEstimate)
     )
@@ -298,6 +313,14 @@ export function followEpisode(
       !originals.some((tag) => languageBase(tag) === spoken)
     )
       return cancel()
+    // The loopback rate includes encoding time. A solid-colour picture
+    // can cost as much to decode but transfer almost no bytes. Both tiers
+    // read the same input. Spend only the reserve already in the element.
+    if (base.local && engine.levels.length === 2) {
+      engine.autoLevelCapping = 1
+      engine.nextAutoLevel = 1
+      return
+    }
     let cap = 0
     while (
       engine.levels[cap + 1] &&

@@ -265,13 +265,13 @@ test('only the requested episode rendition remains available to the reader', () 
   expect(pinEpisode(engine, 1080, 2160)).toBe(false)
 })
 
-test.each(['pause', 'seeking', 'error', 'emptied', 'detach'])(
+test.each(['pause', 'seeking', 'error', 'emptied', 'detach', 'local'])(
   'a verified episode can improve until %s',
   (event) => {
     const video = document.createElement('video')
     Object.defineProperties(video, {
       currentTime: { value: 7 },
-      duration: { value: 90 },
+      duration: { value: event === 'local' ? 89.999999 : 90 },
       paused: { value: false },
       readyState: { value: 4 },
       buffered: { value: { length: 1, start: () => 0, end: () => 45 } },
@@ -290,7 +290,8 @@ test.each(['pause', 'seeking', 'error', 'emptied', 'detach'])(
       firstAutoLevel: 0,
       currentLevel: 0,
       autoLevelCapping: -1,
-      bandwidthEstimate: 5_000_000,
+      bandwidthEstimate: event === 'local' ? 1000 : 5_000_000,
+      nextAutoLevel: 0,
       audioTrack: 0,
       audioTracks: [
         { groupId: 'a', url: 'https://vod.example/de', lang: 'de' },
@@ -302,6 +303,7 @@ test.each(['pause', 'seeking', 'error', 'emptied', 'detach'])(
     const proof = levels.map(({ uri, height }) => ({
       uri,
       episode: 'tt123',
+      local: event === 'local',
       duration: 90,
       timeline: 'source-clock',
       edits: height === 2160 ? 'recut' : 'theatrical',
@@ -313,8 +315,10 @@ test.each(['pause', 'seeking', 'error', 'emptied', 'detach'])(
     expect(engine.autoLevelCapping).toBe(0)
     video.dispatchEvent(new Event('timeupdate'))
     expect(engine.autoLevelCapping).toBe(1)
+    expect(engine.nextAutoLevel).toBe(event === 'local' ? 1 : 0)
     if (event === 'detach') release?.()
-    else video.dispatchEvent(new Event(event))
+    else video.dispatchEvent(new Event(event === 'local' ? 'seeking' : event))
+    expect(engine.nextAutoLevel).toBe(0)
     video.dispatchEvent(new Event('timeupdate'))
     expect(engine.autoLevelCapping).toBe(0)
     release?.()

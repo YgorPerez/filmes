@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -25,7 +27,7 @@ func TestEpisodeHLS(t *testing.T) {
 	}
 	dir := t.TempDir()
 	file := filepath.Join(dir, "source.mkv")
-	cmd := exec.Command(ff, "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=24:d=32,drawbox=color=red:t=fill:enable='gte(t,16)'", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=32", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=por", "-disposition:a:0", "dub", "-metadata:s:a:1", "language=eng", "-c:a", "pcm_s16le", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", file)
+	cmd := exec.Command(ff, "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=24:d=64,drawbox=color=red:t=fill:enable='gte(t,16)'", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=64", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=por", "-disposition:a:0", "dub", "-metadata:s:a:1", "language=eng", "-c:a", "pcm_s16le", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", file)
 	hideChild(cmd)
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
@@ -36,7 +38,30 @@ func TestEpisodeHLS(t *testing.T) {
 	if err := change.Run(); err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("EPISODE_UHD") != "" {
+		large := filepath.Join(dir, "large.mkv")
+		resize := exec.Command(ff, "-loglevel", "error", "-i", file, "-map", "0", "-vf", "scale=3840:2160", "-c:v", "libx264", "-threads", "4", "-preset", "ultrafast", "-ac", "6", "-c:a", "pcm_s32le", large)
+		hideChild(resize)
+		if err := resize.Run(); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(large)
+		if err != nil || info.Size() <= 128<<20 {
+			t.Fatal("expected large input")
+		}
+		t.Log("source bytes", info.Size())
+		file = large
+	}
+	var changed atomic.Bool
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"v1"`)
+		if changed.Load() {
+			w.Header().Set("ETag", `"recut"`)
+		}
+		if r.Header.Get("Range") == "" {
+			http.Error(w, "range required", 400)
+			return
+		}
 		if r.URL.Path == "/proxy/stream" && r.URL.Query().Get("d") == "https://example.invalid/recut.mkv" {
 			http.ServeFile(w, r, recut)
 			return
@@ -75,7 +100,7 @@ func TestEpisodeHLS(t *testing.T) {
 		Variants            []string
 		Duration            float64
 	}
-	if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Track != 2 || strings.Join(result.Variants, ",") != "low,high" || result.Duration != 32 || result.Timeline == "" || result.Edits == "" || result.ID == "" {
+	if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Track != 2 || strings.Join(result.Variants, ",") != "low,high" || result.Duration != 64 || result.Timeline == "" || result.Edits == "" || result.ID == "" {
 		t.Fatal("missing proof")
 	}
 	path := "/filmes/episodes/" + result.ID + "/"
@@ -96,10 +121,16 @@ func TestEpisodeHLS(t *testing.T) {
 	if bytes.Count(master, []byte("#EXT-X-STREAM-INF")) != 2 || !bytes.Contains(master, []byte(`LANGUAGE="en"`)) {
 		t.Fatal("missing variants or dialogue")
 	}
+	read("low0.ts")
+	read("low1.ts")
+	episodes.FFmpeg = "unavailable"
+	read("audio0.ts")
+	read("audio1.ts")
+	episodes.FFmpeg = ff
 	var clock []byte
 	for _, name := range []string{"low", "high", "audio"} {
 		playlist := read(name + ".m3u8")
-		if bytes.Count(playlist, []byte("#EXTINF:")) != 4 {
+		if bytes.Count(playlist, []byte("#EXTINF:")) != 8 {
 			t.Fatal("wrong cut")
 		}
 		part := read(name + "1.ts")
@@ -121,6 +152,11 @@ func TestEpisodeHLS(t *testing.T) {
 		}
 		clock = pts
 	}
+	changed.Store(true)
+	if request(g, "GET", path+"low5.ts", origin).Code != 502 {
+		t.Fatal("accepted a changed source")
+	}
+	changed.Store(false)
 	if request(g, "DELETE", path, origin).Code != 204 || request(g, "GET", path+"master.m3u8", origin).Code != 404 {
 		t.Fatal("session survived close")
 	}
@@ -130,11 +166,14 @@ func TestEpisodeHLS(t *testing.T) {
 	}
 	server := httptest.NewUnstartedServer(g)
 	g.Port = server.Listener.Addr().(*net.TCPAddr).Port
+	g.Origins["http://127.0.0.1:9876"] = true
 	server.Start()
 	defer server.Close()
 	reader := exec.Command(node, "episode-reader.mjs", "http://127.0.0.1:"+strconv.Itoa(g.Port)+"/")
 	hideChild(reader)
 	if out, err := reader.CombinedOutput(); err != nil {
 		t.Fatalf("reader: %v %s", err, out)
+	} else {
+		t.Log(string(out))
 	}
 }

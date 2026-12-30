@@ -92,7 +92,7 @@ async function findStremio(fetcher: Fetch): Promise<LocalService | null> {
   return null
 }
 
-/** Only a Motor with the snapshot packager can prove the common edit.
+/** Only a Motor with the range packager can prove the common edit.
  * Never accept child addresses from a resolver or reuse a prior grant. */
 export async function openEpisode(
   service: LocalService,
@@ -129,6 +129,7 @@ export async function openEpisode(
       return
     }
     const proof = (await response.json()) as {
+      manifest: string
       variants: unknown
       audio: string
       subtitles: string
@@ -167,6 +168,8 @@ export async function openEpisode(
     }
     if (
       signal.aborted ||
+      typeof proof.manifest !== 'string' ||
+      !proof.manifest.startsWith('#EXTM3U\n') ||
       !Array.isArray(proof.variants) ||
       proof.variants.length !== 2 ||
       proof.variants[0] !== 'low' ||
@@ -177,7 +180,7 @@ export async function openEpisode(
       proof.duration <= 0 ||
       !Number.isInteger(proof.track) ||
       proof.track < 0 ||
-      ![720, 1080].includes(proof.height) ||
+      ![720, 1080, 2160].includes(proof.height) ||
       proof.height > ask.ceiling ||
       typeof proof.timeline !== 'string' ||
       !proof.timeline ||
@@ -188,16 +191,41 @@ export async function openEpisode(
       if (!signal.aborted) refused('episode_proof')
       return
     }
-    const episodeRenditions = proof.variants.map((name: string) => ({
+    const episodeRenditions = ['low', 'high'].map((name) => ({
       uri: root + name + '.m3u8',
       episode: ask.episode,
+      local: true,
       duration: proof.duration,
       timeline: proof.timeline,
       edits: proof.edits,
       audio: root + proof.audio + '.m3u8',
       subtitles: null,
     }))
-    return { url: root + 'master.m3u8', episodeRenditions, close }
+    const url = root + 'master.m3u8'
+    // A paused or fully buffered element makes no fragment requests.
+    // Detaching stops renewal. A lost tab still expires at the Motor.
+    const renewal = setInterval(async () => {
+      try {
+        const response = await fetcher(url, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        })
+        if (!response.ok) refused('episode_renew', response.status)
+        await response.body?.cancel()
+      } catch {
+        refused('episode_renew_network')
+      }
+    }, 120000)
+    return {
+      url,
+      manifest: proof.manifest,
+      height: proof.height,
+      episodeRenditions,
+      close() {
+        clearInterval(renewal)
+        return close()
+      },
+    }
   } catch {
     if (!signal.aborted) refused('episode_unavailable')
   }
