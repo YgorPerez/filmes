@@ -3382,8 +3382,13 @@ open class ViewingActivity : Activity() {
         cancelEpisodeUpgrade = {
             if (player === shownMedia) {
                 val now = player.trackSelectionParameters
-                if (now.overrides[group.mediaTrackGroup] == adaptive)
-                    player.trackSelectionParameters = now.buildUpon().clearOverride(group.mediaTrackGroup).build()
+                if (now.overrides[group.mediaTrackGroup] == adaptive) {
+                    // Clearing the override would reopen every rendition to Media3.
+                    val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
+                    val safe = playing?.takeIf { it in adaptive.trackIndices } ?: index
+                    val pinned = TrackSelectionOverride(group.mediaTrackGroup, safe)
+                    player.trackSelectionParameters = now.buildUpon().addOverride(pinned).build()
+                }
             }
         }
         player.trackSelectionParameters = settings.buildUpon().setOverrideForType(adaptive).build()

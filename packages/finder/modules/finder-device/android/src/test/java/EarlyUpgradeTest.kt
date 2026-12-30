@@ -13,6 +13,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -197,15 +198,16 @@ class EarlyUpgradeTest {
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
 
-    @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
+    private fun improvingEpisode(): Pair<Player, TrackGroup> {
         val viewing = playing(fullHd, fourK, original = "de", episode = true)
         val player = viewing.player()
         fun picture(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc")
             .setWidth(width).setHeight(height).setAverageBitrate(height * 1000).build()
-        val video = TrackGroup(picture(1920, 1080), picture(3840, 2160))
+        val video = TrackGroup(picture(1920, 1080), picture(3840, 2160),
+            picture(7680, 4320), picture(2560, 1440).buildUpon().setCodecs("avc1.640033").build())
         val sound = TrackGroup(Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build())
         Waiting.episodeTracks = Tracks(listOf(
-            Tracks.Group(video, true, intArrayOf(C.FORMAT_HANDLED, C.FORMAT_HANDLED), booleanArrayOf(true, false)),
+            Tracks.Group(video, true, IntArray(video.length) { C.FORMAT_HANDLED }, BooleanArray(video.length) { it == 0 }),
             Tracks.Group(sound, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
         Waiting.wantsPlay = false
         viewing.watch(2)
@@ -216,9 +218,23 @@ class EarlyUpgradeTest {
         assertEquals(fullHd.url, player.url)
         assertEquals(4000L, player.currentPosition)
         assertTrue(viewing.beside.isEmpty())
+        return player to video
+    }
+
+    @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
+        val (player, video) = improvingEpisode()
         Waiting.wantsPlay = false
         Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-        assertNull(player.trackSelectionParameters.overrides[video])
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+    }
+
+    @Test fun pausingLeavesANewerManualEpisodeSelectionAlone() {
+        val (player, video) = improvingEpisode()
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(video, 1)).build()
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides[video]?.trackIndices)
     }
 
     @Test fun aBetterFilePreparedAtAnOldSceneLeavesTheFilmPlaying() {
