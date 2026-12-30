@@ -5,6 +5,7 @@
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
+import { episodeEntry } from './episode-mapping'
 import type { Entry } from './check-entries'
 import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
@@ -14,7 +15,14 @@ import type { SourceKind } from './source-kind'
 /** A file to open, as the addons list it. */
 export type DebridSource = Pick<
   Stream,
-  'kind' | 'hash' | 'nzb' | 'index' | 'filename' | 'exactFilename'
+  | 'kind'
+  | 'hash'
+  | 'nzb'
+  | 'index'
+  | 'filename'
+  | 'exactFilename'
+  | 'episodeCode'
+  | 'uncertainFile'
 >
 
 /** A file of an entry the service has ready to open. */
@@ -305,12 +313,22 @@ export function chooseFile<File extends { path: string }>(
   files: readonly File[],
   source: DebridSource,
 ) {
-  const videos = videosIn(files)
+  const { episodeCode: expected } = source
+  const videos = videosIn(files).filter(
+    (video) => !expected || episodeEntry(video.path, expected) !== 'other',
+  )
   const byName = videos.filter(
     (f) => f.path.split('/').at(-1) === source.filename,
   )
   if (byName.length === 1) return byName[0]
   if (source.exactFilename) throw noSource()
+  if (expected) {
+    const matching = videos.filter(
+      (v) => episodeEntry(v.path, expected) === 'match',
+    )
+    if (matching.length === 1) return matching[0]
+    throw noSource()
+  }
   // A pack index can point at a different episode after a service reorders
   // its files. Accept a renamed video only with the same episode code.
   const code = episodeCode(source.filename)

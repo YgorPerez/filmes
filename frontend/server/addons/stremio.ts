@@ -29,6 +29,10 @@ export type Stream = {
   /** The link of a Direct HTTP stream, and of no other. */
   direct?: DirectHttp
   index?: number
+  /** The requested episode in provider numbering. */
+  episodeCode?: string
+  /** Isolate an unconfirmed pack entry until the service lists its files. */
+  uncertainFile?: string
   /** Its place, when an addon gave it only after the play had sent the file
    * without one (`source-numbers.ts`). `index` is what its id goes by, and stays
    * missing. */

@@ -1067,3 +1067,39 @@ test.each(
     expect(next.found).toHaveProperty('error', 'no_source')
   },
 )
+
+test('Play identifies the opened episode when the provider omitted its pack index', async () => {
+  const filename = 'Show.S01E03.mkv'
+  const addon = held('pack')
+  addon.answer(stream('e', { filename, audio: ['en'] }))
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const path = new URL(input).pathname
+    if (path.endsWith('/torrents')) return Response.json([])
+    if (path.endsWith('/addMagnet')) return Response.json({ id: 'pack' })
+    if (path.includes('/info/'))
+      return Response.json({
+        status: 'downloaded',
+        files: [
+          { id: 1, path: '/Show.S01E04.mkv', selected: 1 },
+          { id: 2, path: '/' + filename, selected: 1 },
+        ],
+        links: [
+          'https://real-debrid.com/d/wrong',
+          'https://real-debrid.com/d/right',
+        ],
+      })
+    const link = (init.body as URLSearchParams).get('link')
+    return Response.json({
+      download: 'https://cdn.example/' + link?.split('/').at(-1),
+    })
+  })
+  const answer = await play(
+    [addon.addon],
+    { ...pt, language: 'en' },
+    { ...film, season: 1, episode: 3 },
+  )
+  expect(answer).toMatchObject({
+    url: 'https://cdn.example/right',
+    file: { infoHash: 'e'.repeat(40), fileIdx: 1 },
+  })
+})
