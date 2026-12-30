@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.C
@@ -9,12 +10,16 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.BaseRenderer
 import androidx.media3.exoplayer.RendererCapabilities
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.shadows.ShadowMediaCodecList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -26,6 +31,33 @@ class TitleRenderersTest {
         val names = renderers.map { it.name }
         assertTrue(names.toString(), "FfmpegAudioRenderer" in names)
         assertTrue(names.toString(), renderers.filter { it.trackType == C.TRACK_TYPE_TEXT }.all { it is DelayedText })
+    }
+
+    @Test fun mp3SkipsTheDecoderThatTakesThePictureDown() {
+        val app = RuntimeEnvironment.getApplication()
+        for (backstage in listOf(null, Backstage(app))) {
+            soundDecoders("audio/mpeg", "c2.mtk.mp3.decoder", "c2.android.mp3.decoder")
+            assertEquals(listOf("c2.android.mp3.decoder", "c2.mtk.mp3.decoder"), TitleRenderers(app, null, backstage).decoders.getDecoderInfos("audio/mpeg", false, false).map { it.name })
+            // Alone, it still beats silence.
+            soundDecoders("audio/mpeg", "c2.mtk.mp3.decoder")
+            assertEquals(listOf("c2.mtk.mp3.decoder"), TitleRenderers(app, null, backstage).decoders.getDecoderInfos("audio/mpeg", false, false).map { it.name })
+            // Any other keeps the phone's order.
+            soundDecoders("audio/mp4a-latm", "c2.mtk.aac.decoder", "c2.android.aac.decoder")
+            assertEquals(listOf("c2.mtk.aac.decoder", "c2.android.aac.decoder"), TitleRenderers(app, null, backstage).decoders.getDecoderInfos("audio/mp4a-latm", false, false).map { it.name })
+        }
+    }
+
+    private fun soundDecoders(mime: String, vararg names: String) {
+        ShadowMediaCodecList.reset()
+        for (name in names) ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(name).setIsHardwareAccelerated("mtk" in name)
+            .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
+                .setMediaFormat(MediaFormat.createAudioFormat(mime, 48_000, 2)).build()).build())
+        MediaCodecUtil.clearDecoderInfoCache()
+    }
+
+    @After fun noDecoders() {
+        ShadowMediaCodecList.reset()
+        MediaCodecUtil.clearDecoderInfoCache()
     }
 
     @Test fun theDelayedTextReadsTheClockLateOrEarly() {
