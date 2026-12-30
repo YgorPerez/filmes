@@ -4,6 +4,7 @@
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { filmingVideo } from './filming-video.fixture'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown>
@@ -62,6 +63,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -300,4 +302,59 @@ it('a quality kept above what Ajustes allows now is not asked for', async () => 
   await act(() => limited.current.play(0))
   expect(asked.at(-1)).toMatchObject({ maxResolution: 1080 })
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+})
+
+async function pendingSwitch() {
+  vi.useFakeTimers()
+  const player = open()
+  await act(() => player.current.play(0))
+  const screen = filmingVideo()
+  screen.film.picture = false
+  const load = vi.spyOn(screen.video, 'load')
+  await act(async () => {
+    player.current.attach(screen.video)
+    player.current.loaded(screen.video)
+    await screen.video.play()
+    player.current.playingVideo(screen.video)
+  })
+  await act(() => screen.run(12_000))
+  const { promise, resolve } = Promise.withResolvers<void>()
+  held = promise
+  first = id('c')
+  act(() => void player.current.chooseQuality(720))
+  await act(() => screen.run(5_000))
+  expect(player.current.pending).toBe(true)
+  expect(load).not.toHaveBeenCalled()
+  return { player, screen, load, resolve }
+}
+
+it('retries the missing picture once after a failed quality switch', async () => {
+  const { player, screen, load, resolve } = await pendingSwitch()
+  broken = new Set([id('c'), id('d')])
+  await act(async () => resolve())
+  expect(player.current.pending).toBe(false)
+  expect(player.current.source?.fileId).toBe(id('a'))
+  await act(() => screen.run(4_000))
+  expect(load).toHaveBeenCalledTimes(1)
+  screen.film.picture = true
+  await act(() => screen.run(32_000))
+  expect(load).toHaveBeenCalledTimes(1)
+})
+
+it('leaves the previous file alone after a successful quality switch', async () => {
+  const { player, screen, load, resolve } = await pendingSwitch()
+  await act(async () => resolve())
+  await ready(player)
+  expect(player.current.source?.fileId).toBe(id('c'))
+  await act(async () => void player.current.attach(filmingVideo().video))
+  await act(() => screen.run(32_000))
+  expect(load).not.toHaveBeenCalled()
+})
+
+it('forgets the missing picture when stopped during a quality switch', async () => {
+  const { screen, load, resolve } = await pendingSwitch()
+  cleanup()
+  await act(async () => resolve())
+  await screen.run(32_000)
+  expect(load).not.toHaveBeenCalled()
 })

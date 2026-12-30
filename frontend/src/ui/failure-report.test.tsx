@@ -654,28 +654,47 @@ const playThrough = async ({ playTo }: Awaited<ReturnType<typeof screen>>) => {
 // happy-dom leaves the element's constants out.
 Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
 
-it('reports a ready decoder without moving frames separately from transport', async () => {
-  using _ = reporting()
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
-  try {
-    const { player } = open()
-    await act(() => player().play(0))
-    const { video, film } = filmingVideo()
-    film.picture = false
-    await act(async () => {
-      player().attach(video)
-      await video.play()
+it.each(['picture', 'transport'])(
+  'reports the missing first frame once, followed by a %s timeout',
+  async (timeout) => {
+    using _ = reporting()
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'performance'],
     })
-    await act(async () => void vi.advanceTimersByTime(16_000))
-    await settled()
-    expect(codes()).toContain('media_first_frame')
-    expect((posted as Sent[])[0]?.report.steps).toContainEqual(
-      expect.objectContaining({ step: 'first_frame', reason: 'timeout' }),
-    )
-  } finally {
-    vi.useRealTimers()
-  }
-})
+    try {
+      const { player } = open()
+      await act(() => player().play(0))
+      const { video, film } = filmingVideo({ frames: 'none' })
+      film.picture = false
+      await act(async () => {
+        player().attach(video)
+        await video.play()
+      })
+      await act(async () => void vi.advanceTimersByTime(16_000))
+      await settled()
+      expect(codes()).toEqual(['media_first_frame'])
+      expect((posted as Sent[])[0]?.report.steps).toContainEqual(
+        expect.objectContaining({ step: 'first_frame', reason: 'timeout' }),
+      )
+      if (timeout === 'transport') {
+        Object.defineProperties(video, {
+          readyState: { value: 2 },
+          buffered: { value: { length: 0 } },
+        })
+      }
+      await act(async () => void vi.advanceTimersByTime(16_000))
+      await settled()
+      expect(player().source?.next).toBe(2)
+      expect(codes()).toEqual(
+        timeout === 'transport'
+          ? ['media_first_frame', 'media_stalled']
+          : ['media_first_frame'],
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
 
 it('a stall is reported at once, with the link read, and once for the file', async () => {
   using _ = reporting()
