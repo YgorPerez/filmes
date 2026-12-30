@@ -33,17 +33,30 @@ function counts() {
   }
 }
 
+function overlap<T>(a: Set<T>, b: Set<T>) {
+  return [...a].some((value) => b.has(value))
+}
+
 function inventory(
   queries: readonly Query[],
   totals: ReturnType<typeof counts>,
 ) {
-  const files = new Map<string, { pack: number; providers: Set<number> }>()
-  const losses = new Map<string, Stage>()
+  const files = new Map<
+    string,
+    {
+      pack: number
+      providers: Set<number>
+      scopes: Set<number | null>
+      origins: Set<string>
+    }
+  >()
+  const losses = new Map<string, Map<Stage, Set<number | null>>>()
   const uncertain = new Set<number | null>()
   const origins = new Set<string>()
   let unidentifiedRows = 0
   for (const { provider, scope, rows } of queries) {
-    origins.add([provider, scope].join(':'))
+    const origin = [provider, scope].join(':')
+    origins.add(origin)
     for (const { pack, fileIdx, loss } of rows) {
       if (loss === undefined) totals.displayed++
       if (!known(pack) || !known(fileIdx)) {
@@ -55,16 +68,21 @@ function inventory(
       }
       const key = [pack, fileIdx].join(':')
       if (loss !== undefined) {
-        const previous = losses.get(key)
-        if (
-          stages.includes(loss) &&
-          (!previous || stages.indexOf(loss) < stages.indexOf(previous))
-        ) {
-          losses.set(key, loss)
-        }
+        const byStage = losses.get(key) ?? new Map<Stage, Set<number | null>>()
+        const scopes = byStage.get(loss) ?? new Set<number | null>()
+        scopes.add(scope)
+        byStage.set(loss, scopes)
+        losses.set(key, byStage)
         continue
       }
-      const file = files.get(key) ?? { pack, providers: new Set<number>() }
+      const file = files.get(key) ?? {
+        pack,
+        providers: new Set<number>(),
+        scopes: new Set<number | null>(),
+        origins: new Set<string>(),
+      }
+      file.scopes.add(scope)
+      file.origins.add(origin)
       file.providers.add(provider)
       files.set(key, file)
     }
@@ -133,9 +151,12 @@ export function compareInventories(
       const a = left.files.get(key)
       const b = right.files.get(key)
       if (a && b) {
+        if (!overlap(a.scopes, b.scopes)) {
+          report.indeterminate.scope += 2
+          continue
+        }
         report.shared++
-        if (![...a.providers].some((provider) => b.providers.has(provider)))
-          report.crossProviderOnly++
+        if (!overlap(a.origins, b.origins)) report.crossProviderOnly++
         continue
       }
       const missing = a ? right : left
@@ -150,7 +171,12 @@ export function compareInventories(
       } else {
         report[a ? 'finderOnly' : 'stremioOnly']++
         const { losses } = a ? report.stremio : report.finder
-        const reason = missing.losses.get(key) ?? 'unknown'
+        const evidence = missing.losses.get(key)
+        const reason =
+          stages.find((stage) => {
+            const scopes = evidence?.get(stage)
+            return scopes && overlap(file.scopes, scopes)
+          }) ?? 'unknown'
         losses[reason] = (losses[reason] ?? 0) + 1
       }
     }

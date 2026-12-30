@@ -122,3 +122,49 @@ it('does not infer a loss from 27 cold and 26 warm rows with unverified settings
   })
   expect(report.finder.losses).toEqual({})
 })
+
+it('only shares a file when its observations overlap in scope', () => {
+  const one = { ...query, scope: 1, rows: [{ pack: 1, fileIdx: 0 }] }
+  const two = { ...one, scope: 2 }
+  const left = [one, { ...two, rows: [] }]
+  const right = [{ ...one, rows: [] }, two]
+  for (const report of [
+    compareInventories(left, right),
+    compareInventories(right, left),
+  ]) {
+    expect(report).toMatchObject({
+      shared: 0,
+      crossProviderOnly: 0,
+      finderOnly: 0,
+      stremioOnly: 0,
+      indeterminate: { scope: 2 },
+    })
+    expect(JSON.stringify(report)).not.toMatch(/901|provider"|"pack"|"fileIdx"/)
+  }
+  expect(compareInventories(left, left)).toMatchObject({
+    shared: 1,
+    indeterminate: { scope: 0 },
+  })
+})
+
+it('attributes losses only within the scope that displayed the file', () => {
+  const other = { ...query, scope: 906 }
+  const report = compareInventories(
+    [
+      { ...query, rows: [first, next] },
+      { ...other, rows: [] },
+    ],
+    [
+      { ...query, rows: [{ ...first, loss: 'selection' }] },
+      {
+        ...other,
+        rows: [
+          { ...first, loss: 'filter' },
+          { ...next, loss: 'filter' },
+        ],
+      },
+    ],
+  )
+  expect(report.stremio.losses).toEqual({ selection: 1, unknown: 1 })
+  expect(JSON.stringify(report)).not.toMatch(/90[1-6]/)
+})
