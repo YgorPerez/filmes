@@ -763,7 +763,7 @@ test('a stalled probe releases its connection for a full foreground retry', asyn
   const { timing, probes, pieces, link } = await baseline(true, 'stalled')
   await advance(19_500)
   expect(probes[0]?.hasAttribute('src')).toBe(true)
-  expect(pieces[0]?.aborted).toBe(false)
+  expect(pieces.map((signal) => signal.aborted)).toEqual([true, false])
   await advance(7500)
   expect(probes[0]?.hasAttribute('src')).toBe(false)
   expect(timing.copies).toMatchObject([
@@ -1025,14 +1025,16 @@ test('a promoted silent copy gives way once at its current position', async () =
   })
 })
 
-test('Cast reports the missing first byte after metadata and one silent request', async () => {
+test('Cast reports a missing first byte once and stops both silent reads', async () => {
   const { pieces, troubles } = await baseline(true, 'stalled')
   await advance(21000)
-  expect(pieces).toHaveLength(1)
-  expect(troubles).toContainEqual({
-    trouble: 'first_byte',
-    reason: 'no_answer',
-  })
+  expect(pieces.map((signal) => signal.aborted)).toEqual([true, true])
+  expect(troubles.filter(({ trouble }) => trouble === 'first_byte')).toEqual([
+    {
+      trouble: 'first_byte',
+      reason: 'no_answer',
+    },
+  ])
 })
 
 test('a rejected subtitle skips duplicate files without replacing the promoted picture', async () => {

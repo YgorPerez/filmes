@@ -1055,6 +1055,54 @@ async function refuseConversion(tv: Page) {
   return () => failures
 }
 
+test('Cast retries a silent media request after successful metadata without another tap (#5831)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const { room, tv, shutdown, sessions } = await besideChromecast(
+    browser,
+    page,
+    baseURL!,
+  )
+  try {
+    const attempt = await unavailable(tv)
+    await offerConversion(tv)
+    const reads: string[] = []
+    await tv.route('**/converted/**', (route) => {
+      reads.push(route.request().url())
+      // Leave the first response pending until the receiver cancels it.
+      if (reads.length > 1) return route.continue()
+    })
+    const dropped = tv.waitForEvent(
+      'requestfailed',
+      (request) => request.url() === reads[0],
+    )
+    await page.goto(episodePath)
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    await dropped
+    const video = tv.locator('video')
+    const first = await advancingVideo(video, 20)
+    expect(reads[0]).toContain('/converted/eng1/none/aac/full.mp4?t=20')
+    expect(reads[1]).toBe(reads[0])
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBeGreaterThan(0)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+        timeout: 13_000,
+      })
+      .toBeGreaterThan(first + 10)
+    expect(attempt.searches).toHaveLength(1)
+    expect(sessions()).toBe(1)
+    await shutdown()
+  } finally {
+    await room.close()
+  }
+})
+
 test('the title the app opens in Chrome recovers from a Cast outage in the same session (#5540)', async ({
   page,
   browser,

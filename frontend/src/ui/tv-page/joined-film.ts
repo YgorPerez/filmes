@@ -40,6 +40,17 @@ const RETRY_MS = 1000
 const SILENCE_MS = 10_000
 const CHECK_MS = 250
 
+/** Leave up to seven seconds for a second connection, after the usual backoff.
+ * A short opening splits the available read time equally. Only silence before
+ * the first byte gives up this time, never a fragment already in flight. */
+function firstByteWait(deadline: number, retry: boolean) {
+  if (deadline === Infinity) return SILENCE_MS
+  const left = deadline - Date.now()
+  if (!retry || left <= RETRY_MS) return left
+  const reading = left - RETRY_MS
+  return reading - Math.min(7000, reading / 2)
+}
+
 const reasonOf = (error: unknown) => errorCode((error as Error).name)
 /** Why a piece brought nothing: this page gave up on it, or it was cut. */
 const emptyOf = (error: unknown, { aborted }: AbortSignal) =>
@@ -234,7 +245,7 @@ export class JoinedFilm {
     while (!run.over) {
       this._asked = at
       const piece = this._request(at, from, empty, run)
-      const reached = await this._piece(piece.start, run, late)
+      const reached = await this._piece(piece.start, run, late, empty === 0)
       at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
       if (run.over || this._isWhole(at, from, reached, empty, run.answer)) break
@@ -319,12 +330,12 @@ export class JoinedFilm {
 
   /** Buffers the piece from the second `at` on, and gives how far the film now
    * goes. An answer cut short is how a piece ends. */
-  private async _piece(at: number, run: Run, late: number) {
+  private async _piece(at: number, run: Run, late: number, first: boolean) {
     const request = new AbortController()
     run.leave = () => request.abort()
     const patience = pieceTimeout(run.leave)
     try {
-      patience(late === Infinity ? SILENCE_MS : late - Date.now())
+      patience(firstByteWait(late, first && !this._heard.motor))
       const response = this._heard.motor
         ? await this._heard.motor(this._track, at, request.signal)
         : await fetch(pieceAddress(this._file, this._track, at), {
@@ -356,7 +367,8 @@ export class JoinedFilm {
     for (;;) {
       const { done, value } = await readFilm(this._video, run, reader)
       if (done || run.over) break
-      if (value.length) run.answer.stage = 'fragment'
+      if (!value.length) continue
+      run.answer.stage = 'fragment'
       patience()
       for (const bytes of fragments.add(value)) {
         await this._append(bytes, at, !brought, run)
