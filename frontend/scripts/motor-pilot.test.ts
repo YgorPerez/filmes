@@ -128,3 +128,10 @@ it('never captures a comparison, fallback or a hidden trial', () => {
   )
   expect(pilotModes(['--capture', '--window'])).toEqual(['stop'])
 })
+
+it('runs only the matched pair for the short resource control', () => {
+  expect(pilotModes(['--resources', '--window'])).toEqual(['absent', 'stop'])
+  expect(() => pilotModes(['--resources', '--capture', '--window'])).toThrow(
+    'capture requires one visible Stop trial',
+  )
+})

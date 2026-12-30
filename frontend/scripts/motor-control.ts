@@ -70,12 +70,14 @@ export function pilotModes(args: readonly string[]) {
     args.includes('--capture') &&
     (!args.includes('--window') ||
       args.includes('--compare') ||
+      args.includes('--resources') ||
       args.includes('--fallback-only'))
   )
     throw new Error('capture requires one visible Stop trial')
   const fallback = ['absent', 'download', 'pending', 'revoke'] as const
   if (args.includes('--fallback-only')) return fallback
-  if (args.includes('--compare')) return ['absent', 'stop'] as const
+  if (args.includes('--compare') || args.includes('--resources'))
+    return ['absent', 'stop'] as const
   if (args.includes('--window')) return ['stop'] as const
   return ['html', 'stop', 'crash', 'html', ...fallback] as const
 }

@@ -21,8 +21,9 @@ import { pilotModes, type Action } from './motor-control.ts'
 
 const binary = resolve(process.argv[2]!)
 const cwd = join(tmpdir(), 'motor-pilot-' + randomUUID())
+const resources = process.argv.includes('--resources')
 const compare =
-  process.argv.includes('--compare') &&
+  (process.argv.includes('--compare') || resources) &&
   !process.argv.includes('--fallback-only')
 const capture = process.argv.includes('--capture')
 const captions = !process.argv.includes('--no-captions')
@@ -197,6 +198,8 @@ async function bundle() {
 // Report the actual span and longest poll gap alongside the media delta.
 async function observe(sample: () => Promise<number>, name: string) {
   const first = await sample()
+  const duration = resources ? 30_000 : 600_000
+  if (resources) console.log('measure ' + name)
   const start = performance.now()
   let previous = first
   let last = start
@@ -204,8 +207,8 @@ async function observe(sample: () => Promise<number>, name: string) {
   let stationary = 0
   let samples = 0
   let minute = 1
-  while (last - start < 600_000) {
-    await delay(Math.min(500, start + 600_000 - last))
+  while (last - start < duration) {
+    await delay(Math.min(500, start + duration - last))
     const next = await sample()
     const now = performance.now()
     longest = Math.max(longest, now - last)
@@ -213,7 +216,19 @@ async function observe(sample: () => Promise<number>, name: string) {
     samples++
     previous = next
     last = now
-    if (now - start >= minute * 60_000) {
+    if (resources) {
+      if (now - start < duration) console.log('sample')
+      else {
+        console.log('end')
+        console.log(
+          name,
+          'elapsed ms',
+          Math.round(now - start),
+          'advanced ms',
+          Math.round((next - first) * 1000),
+        )
+      }
+    } else if (now - start >= minute * 60_000) {
       console.log(name, {
         minute,
         elapsedMs: Math.round(now - start),
@@ -567,7 +582,15 @@ try {
             readFileSync(join(source, 'manifest.json'), 'utf8'),
           )
           assert.ok(
-            manifest.frames.length &&
+            manifest !== null &&
+              typeof manifest === 'object' &&
+              'frames' in manifest &&
+              Array.isArray(manifest.frames) &&
+              manifest.frames.length &&
+              'audio' in manifest &&
+              Array.isArray(manifest.audio) &&
+              'closedAtMs' in manifest &&
+              typeof manifest.closedAtMs === 'number' &&
               manifest.audio.length &&
               manifest.closedAtMs,
           )

@@ -43,3 +43,18 @@ O PrintWindow pede só a área cliente de 320 × 180 do próprio processo. Não 
 - Uma primeira versão tinha a barra transparente. Havia movimento e áudio corretos, mas a posição era indeterminada e `seekOk` falhou. Não aceite só o contador de tempo, o texto de legenda ou o pico de áudio.
 - Sem opções, o script roda os controles e a recuperação sem janela. `--fallback-only` exercita a ausência e o cancelamento sem binário. `--no-captions` retira a legenda. `--window` sozinho abre somente o ensaio de Stop.
 - `--compare --window` reserva cerca de 21 minutos. O mesmo WebM sintético de 620 s passa pelo HTML após ausência simulada e pelo Motor visível. Cada medição começa com a posição já avançando e dura 600 s. Há um tom breve por minuto. Não combine com `--capture`. Registre hash, ordem, tempo até avanço, tempo real, avanço de mídia, amostras repetidas e maior intervalo. O script consulta a posição a cada meio segundo mais o custo da chamada. Esperas menores podem passar despercebidas. O HTML usa um Blob local e o Motor lê o arquivo e calcula hashes de quadros. A gravação de progresso é simulada. CPU, GPU, cache e preparação da página afetam os tempos. Um par local não mede rede, estabilidade em produção nem superioridade de um player.
+
+## CPU e memória em um controle separado (#5578)
+
+Reserve a máquina para outro par curto. Da raiz, com o mesmo ambiente, execute os comandos abaixo. O segundo abre a janela do Motor depois do HTML. Não rode o observador externo junto.
+
+```powershell
+clang++ -O2 -static -municode frontend/scripts/motor-resources.cpp -o "$d/meter.exe" -lpsapi
+& "$d/meter.exe" "$d/motor-pilot.exe"
+```
+
+O lançador põe o Node suspenso em um Job Object anônimo antes de iniciar os filhos. O modo `--resources --window` usa a mesma receita de 620 s do ensaio longo, com um novo WebM compartilhado pelas duas tentativas curtas. Compare os hashes dentro do par. Depois que a posição avança, cada modo mede 30 s. O intervalo exclui a criação do arquivo e a abertura inicial.
+
+- A CPU da árvore é o delta dos tempos de usuário e kernel do Job, em segundos e como porcentagem da capacidade total do PC no intervalo. Inclui Node, Chromium e, no segundo modo, o Motor. A CPU ocupada do PC vem dos deltas de GetSystemTimes. A diferença estima a carga de fora da árvore. Não se consulta o consumo de outros processos.
+- A cada consulta, some as áreas residentes (working sets) dos membros ativos. A média e o pico dessas somas podem contar páginas compartilhadas várias vezes e perder picos entre consultas. A RAM física usada no PC inclui tudo. Subtrair dela a soma dos working sets não dá a memória dos demais aplicativos.
+- Registre os totais da máquina e da árvore em colunas separadas. O navegador continua aberto no segundo modo, os caches podem mudar e a carga externa varia. O medidor não separa GPU nem consumo por componente. Não atribua estes resultados aos 600 s.
