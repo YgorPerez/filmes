@@ -1401,6 +1401,7 @@ const leadsAlone = (
 const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
 const UPSCALED = 1
+const BELOW_FULL_HD = 2
 
 // Other profiles keep the cached HD preference over a torrent or a link.
 // A known upscale still yields to ready HD.
@@ -1413,7 +1414,7 @@ function uhdOrder(s: Stream, asked: Ranking) {
   if (hasPicked(asked)) return 0
   const origin = uhdOriginOf(s)
   if (origin === 'upscaled') return UPSCALED
-  if ((s.resolution ?? 0) < 1080) return 2
+  if ((s.resolution ?? 0) < 1080) return BELOW_FULL_HD
   if (!origin) return 0
   return origin === 'native' ? -2 : -1
 }
@@ -1987,6 +1988,8 @@ function rankFiles(
     const leads =
       wanted(s, language, ranking) ||
       (unstated && (s.resolution ?? 0) > inLanguage)
+    const exact = asked.atExact && heldAtExact(s, route, ranking)
+    const received = leads && readyInBrowser(ranking, seen)
     return [
       last(way === undefined),
       last(lacksDecoder(s, ranking.capabilities)),
@@ -2006,12 +2009,12 @@ function rankFiles(
       last(!(alone && uhd !== UPSCALED && leadsAlone(s, ranking))),
       last(!measured && !sustainable(s, seen)),
       heaviness,
-      beforeCache(uhd, ranking),
-      last(!(asked.atExact && heldAtExact(s, route, ranking))),
-      last(
-        !leads ||
-          !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
-      ),
+      // A browser may already be receiving a lower resolution (#2638).
+      (received || exact) && uhd === BELOW_FULL_HD
+        ? 0
+        : beforeCache(uhd, ranking),
+      last(!exact),
+      last(!(received || (leads && heldInFullHd(s, route, ranking)))),
       uhd,
       qualityOrder(s),
       need,

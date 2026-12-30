@@ -1385,6 +1385,18 @@ const observedAt = (
   )
 const german = { ...pt, requestedAudio: 'de', browser: true }
 
+test('A browser prefers a received 720p torrent over an unobserved 1080p torrent', async () => {
+  const streams = [
+    { name: '720p', title: 'Film 🇩🇪', file: 'ready.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪', file: 'unknown.mp4' },
+  ]
+  const observed = observedAt({ 0: { throughput: 1_000_000, peers: 3 } })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'ready.mp4',
+    'unknown.mp4',
+  ])
+})
+
 test('Peers the device reached and the throughput it saw come before the seeds an addon advertises', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'no-peers.mp4' },
