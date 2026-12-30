@@ -90,7 +90,10 @@ function sendFilm(
   response: ServerResponse,
 ) {
   const [, name = '', number] = /^\/medir-([A-Z])-(\d+)\./.exec(pathname) ?? []
-  if (!there.includes(name)) return response.writeHead(404).end()
+  // The app starts a title from the link it last played, kept for a week, while
+  // it lives (kept-links.ts). After /medir/nova the one from before is gone.
+  if (!there.includes(name) || Number(number) !== numberOf(name))
+    return response.writeHead(404).end()
   const path = fileOf(name)
   const tail = tailOf(name, Number(number))
   const film = statSync(path).size
