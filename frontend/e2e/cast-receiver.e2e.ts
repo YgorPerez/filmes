@@ -1154,12 +1154,11 @@ test('cancelling a Cast retry discards a late source without saving progress (#5
       )
       document.addEventListener('playing', () => seen.plays++, true)
       window.fetch = async (input, init) => {
-        if (
-          input === '/api/tv/posicao' &&
-          typeof init?.body === 'string' &&
-          'position' in JSON.parse(init.body)
-        )
-          seen.writes++
+        if (input === '/api/tv/posicao' && typeof init?.body === 'string') {
+          const body = JSON.parse(init.body)
+          if (typeof body === 'object' && body !== null && 'position' in body)
+            seen.writes++
+        }
         const response = await request(input, init)
         if (input !== '/api/tv/resolver') return response
         const file = (await response.json()) as { url: string }
