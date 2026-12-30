@@ -1,4 +1,4 @@
-import { useCallback, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import {
   playlistReading,
   readBy,
@@ -175,32 +175,47 @@ export function protectNextFragment(engine: Engine) {
 
 type Attach = (video: HTMLVideoElement | null) => (() => void) | undefined
 
-// Promotion replaces the callback ref, not the video or its HLS reader.
-// Carry the reading across that handoff, including the original deadline.
+function bindPlaylist(video: HTMLVideoElement, reader: RefObject<Playlist>) {
+  const over = readBy(
+    video,
+    playlistReading(video, () => reader.current),
+  )
+  let detach: ReturnType<Attach>
+  let mounted = true
+  return {
+    connect(owner: Attach) {
+      if (!mounted) return
+      detach?.()
+      detach = owner(video)
+    },
+    close() {
+      mounted = false
+      // The final checkpoint still needs the playlist's duration.
+      detach?.()
+      over()
+    },
+  }
+}
+
+// Video.js composes the element and adapter refs. Replacing either one
+// releases the reader before the preview can hand off its pending request.
 export function usePlaylistRef(reader: RefObject<Playlist>, attach: Attach) {
-  const previous = useRef<{
-    video: HTMLVideoElement
-    media: Playlist
-    reading: ReturnType<typeof playlistReading>
-  } | null>(null)
+  const [binding, setBinding] = useState<ReturnType<
+    typeof bindPlaylist
+  > | null>(null)
+  useLayoutEffect(() => {
+    binding?.connect(attach)
+  }, [binding, attach])
   return useCallback(
     (video: HTMLVideoElement | null) => {
       if (!video) return
-      const last = previous.current
-      previous.current = null
-      const reading =
-        last?.video === video && last.media === reader.current
-          ? last.reading
-          : playlistReading(video, () => reader.current)
-      const over = readBy(video, reading)
-      const detach = attach(video)
+      const current = bindPlaylist(video, reader)
+      setBinding(current)
       return () => {
-        // The final checkpoint still needs the playlist's duration.
-        detach?.()
-        over()
-        previous.current = { video, media: reader.current, reading }
+        current.close()
+        setBinding(null)
       }
     },
-    [reader, attach],
+    [reader],
   )
 }

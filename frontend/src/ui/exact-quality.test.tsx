@@ -7,6 +7,7 @@ import {
   playlistReading,
   readBy,
 } from '@filmes/finder/media-reading'
+import { HlsJsVideo, type HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import {
   act,
@@ -1081,7 +1082,11 @@ it.each(['standalone', 'download'])(
   },
 )
 
-function remuxReader(video: HTMLVideoElement, firstByte = 26_500) {
+function remuxReader(
+  video: HTMLVideoElement,
+  firstByte = 26_500,
+  bound = false,
+) {
   const budgets: number[] = []
   const stopLoad = vi.fn<() => void>()
   const startLoad = vi.fn<(at?: number) => void>()
@@ -1110,10 +1115,12 @@ function remuxReader(video: HTMLVideoElement, firstByte = 26_500) {
     stopLoad,
     startLoad,
   }
-  const detach = readBy(
-    video,
-    playlistReading(video, () => ({ engine })),
-  )
+  const detach = bound
+    ? undefined
+    : readBy(
+        video,
+        playlistReading(video, () => ({ engine })),
+      )
   const release = protectNextFragment(
     engine as unknown as Parameters<typeof protectNextFragment>[0],
   )
@@ -1136,7 +1143,7 @@ function remuxReader(video: HTMLVideoElement, firstByte = 26_500) {
     startLoad,
     close() {
       release()
-      detach()
+      detach?.()
     },
   }
 }
@@ -1263,41 +1270,59 @@ it.each(['pagehide', 'pause'])(
   },
 )
 
-it.each(['timeout', 'replace', 'pause'])(
-  'preserves the pending Motor segment during preview promotion (%s)',
+it.each(['timeout', 'replace', 'pause', 'unmount'])(
+  'keeps the original Motor deadline through Video.js promotion (%s)',
   async (action) => {
     const { player } = await openRemux('hung')
-    const { video } = filmingVideo()
-    const reader = remuxReader(video, 16_452)
-    const adapter = { current: { engine: reader.engine } }
-    const preload = () => undefined
-    const binding = renderHook(
-      (active: boolean) =>
-        usePlaylistRef(adapter, active ? player.current.attach : preload),
-      { initialProps: false },
-    )
-    const endPreview = binding.result.current(video)
-    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
-    reader.load(1)
-    await pass(6_000)
-    binding.rerender(true)
-    endPreview?.()
-    let detach: (() => void) | undefined
-    await act(async () => {
-      detach = binding.result.current(video)
-    })
-    await act(async () => player.current.loaded(video))
-    Object.defineProperty(video, 'readyState', { get: () => 2 })
-    first = id('b')
-    expect(waitingForFragment(video)).toBe(true)
-    if (action === 'replace') {
-      await act(async () => {
-        detach?.()
-      })
-      reader.close()
-      await act(async () => void player.current.attach(filmingVideo().video))
+    const adapter: { current: HlsJsAdapter | null } = { current: null }
+    const events: string[] = []
+    let reader: ReturnType<typeof remuxReader> | undefined
+    const expose = (media: HlsJsAdapter | null) => {
+      adapter.current = media
+      events.push('reader')
+      return () => {
+        events.push('release')
+        reader?.close()
+        adapter.current = null
+      }
     }
-    if (action === 'pause') act(() => video.pause())
+    const preload = () => {
+      events.push('preview')
+      return () => {
+        events.push('unpreview')
+      }
+    }
+    const active = (video: HTMLVideoElement | null) => {
+      events.push('active')
+      return player.current.attach(video)
+    }
+    function Film({ preview, file }: { preview: boolean; file: string }) {
+      const ref = usePlaylistRef(adapter, preview ? preload : active)
+      return <HlsJsVideo key={file} mediaRef={expose} ref={ref} />
+    }
+    const view = render(<Film preview file="a" />)
+    const video = view.container.querySelector('video')!
+    const initial = adapter.current
+    Object.defineProperties(video, {
+      readyState: { get: () => 2 },
+      paused: { get: () => false },
+      duration: { get: () => 6000 },
+      play: { value: async () => {} },
+    })
+    reader = remuxReader(video, 16_452, true)
+    reader.load(1)
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    await pass(6_000)
+    view.rerender(<Film preview={false} file="a" />)
+    expect(events).toEqual(['reader', 'preview', 'unpreview', 'active'])
+    expect(view.container.querySelector('video')).toBe(video)
+    expect(adapter.current).toBe(initial)
+    expect(waitingForFragment(video)).toBe(true)
+    await act(async () => player.current.loaded(video))
+    first = id('b')
+    if (action === 'replace') view.rerender(<Film preview file="b" />)
+    if (action === 'unmount') view.unmount()
+    if (action === 'pause') fireEvent.pause(video)
     await pass(23_999)
     expect(asked).toHaveLength(1)
     await pass(1)
@@ -1305,12 +1330,12 @@ it.each(['timeout', 'replace', 'pause'])(
     expect(asked).toHaveLength(action === 'timeout' ? 2 : 1)
     await pass(6_000)
     expect(asked).toHaveLength(action === 'timeout' ? 2 : 1)
-    if (action !== 'replace') {
-      await act(async () => {
-        detach?.()
-      })
-      reader.close()
-    }
+    if (action !== 'unmount') view.unmount()
+    expect(adapter.current).toBeNull()
+    expect(events.filter((e) => e === 'active')).toHaveLength(1)
+    expect(events.filter((e) => e === 'release')).toHaveLength(
+      action === 'replace' ? 2 : 1,
+    )
   },
 )
 
@@ -1319,19 +1344,25 @@ it('starts a fresh reading when a different HLS reader takes the same video', ()
   const { video } = filmingVideo()
   const old = remuxReader(video, 16_452)
   const adapter = { current: { engine: old.engine } }
-  const binding = renderHook(() => usePlaylistRef(adapter, () => undefined))
-  const detach = binding.result.current(video)
+  const preload = () => undefined
+  const binding = renderHook(() => usePlaylistRef(adapter, preload))
+  let detach: (() => void) | undefined
+  act(() => {
+    detach = binding.result.current(video)
+  })
   old.load(1)
   expect(waitingForFragment(video)).toBe(true)
-  detach?.()
+  act(() => detach?.())
   const replacement = remuxReader(video)
   adapter.current = { engine: replacement.engine }
-  const close = binding.result.current(video)
+  act(() => {
+    detach = binding.result.current(video)
+  })
   expect(waitingForFragment(video)).toBe(false)
   old.close()
   replacement.load(1)
   expect(waitingForFragment(video)).toBe(true)
-  close?.()
+  act(() => detach?.())
   replacement.close()
   expect(vi.getTimerCount()).toBe(0)
 })
