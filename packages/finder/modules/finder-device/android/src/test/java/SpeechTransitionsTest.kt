@@ -201,7 +201,13 @@ class SpeechTransitionsTest {
         tracks(false, false)
         val overrides = player.trackSelectionParameters.overrides
         assertEquals(!sameEdition, SimulatedTracks.tracks.groups[2].mediaTrackGroup in overrides)
-        assertEquals(sameEdition, SimulatedTracks.tracks.groups.last().mediaTrackGroup in overrides)
+        val second = SimulatedTracks.tracks.groups.last().mediaTrackGroup in overrides
+        assertEquals(sameEdition, second)
+        // SimulatedTracks does not apply overrides. Media3 reports a changed selection in a second callback.
+        if (second) {
+            tracks(false, true)
+            checkChoice()
+        }
         collect().run()
         main.idle()
         val expected = if (sameEdition) "b" else "c"
