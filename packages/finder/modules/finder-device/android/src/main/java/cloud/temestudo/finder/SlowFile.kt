@@ -14,12 +14,23 @@ import org.json.JSONObject
 internal const val SLOW_WINDOW_MS = 8_000L
 /** What another file usually takes to be ready beside the film. */
 internal const val OTHER_READY_MS = 20_000L
+/** What it takes of that once its link is there: a link may take a window. */
+internal const val OTHER_OPENS_MS = OTHER_READY_MS - SLOW_WINDOW_MS
 /** What the other file holds before it takes over. */
 internal const val CANDIDATE_HELD_MS = 4_000L
 /** How many files of a quality are tried in the place of one, and for how long: then the next quality down has the same,
  * once (#5000), and after it the network is slow, not the file. */
 internal const val SLOW_FILES_TRIED = 3
+/** How many files of the quality below get their links and first bytes beside the search of its own (#5304), so one bad file
+ * costs no time: one that brought nothing in a window has another beside it, and this many are asked for in all. */
+internal const val SLOW_BELOW_READY = 2
+internal const val SLOW_BELOW_ASKED = 5
+/** With no byte for this long, a file on trial gives way to another of its quality whose host already answered. */
+internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
+/** Read for this long and still behind, a file on trial has the next one asked for (#5304): most that keep up are never
+ * behind for so long. */
+internal const val SLOW_BEHIND_MS = 2_000L
 /** With less than this held, the film's own reading comes before the other file's: another is looked for in time to
  * leave it this much. */
 internal const val FILM_LITTLE_MS = 5_000L
@@ -104,12 +115,56 @@ internal class SlowFileWatch {
     }
 }
 
+/** How long the film goes on by itself while others are tried in its place (#5304). [before] is its pace alone. */
+internal class FilmTime(before: Double) {
+    private val pace = FilmPace(SLOW_WINDOW_MS)
+    private var rate = before
+    var held: Long? = null
+        private set
+    private var speed = 1f
+    var stands = false
+        private set
+    /** It stood as others began to be looked for, and has stood since. */
+    private var stood = true
+    /** It stopped while others were tried: the quality below has its turn. One that stood from the start still has a first
+     * try at its own. */
+    val stopped get() = stands && !stood
+
+    fun look(now: Long, at: Long, held: Long, speed: Float, stands: Boolean) {
+        this.held = held
+        this.speed = speed
+        this.stands = stands
+        if (!stands) stood = false
+        pace.look(now, at + held)
+        pace.rate(now)?.let { rate = maxOf(it, checkNotNull(pace.rate(now, SLOW_WINDOW_MS / 2))) }
+    }
+
+    /** Whether it lasts for one more whole try at its quality, which would begin [after] ms from now. */
+    fun fits(after: Long = 0) = lasts(OTHER_READY_MS + after)
+
+    /** Whether it goes on for that many [ms] as it arrives now. */
+    fun lasts(ms: Long): Boolean {
+        val held = held
+        if (stands || held == null) return !stands
+        val loses = speed - rate
+        return loses <= 0 || held / loses >= ms
+    }
+}
+
 /** Whether the file got ready beside the film would keep up in its place. */
 internal class CandidatePace {
     private var last: Pair<Long, Long>? = null
     private var sent = false
     private var arrived = 0L
     private var took = 0L
+    private var speed = 1f
+    /** Something arrived, as fast as it plays or faster. */
+    val fast get() = arrived > 0 && arrived >= took * speed
+    /** It would keep up no better so far, and is likely to be left. */
+    val behind get() = took >= SLOW_BEHIND_MS && !fast
+    val silent get() = arrived == 0L
+    /** How long it still has to keep up. */
+    val left get() = (SLOW_WINDOW_MS - took).coerceAtLeast(0)
     /** None while nobody knows. */
     @Volatile var keeps: Boolean? = null
         private set
@@ -121,6 +176,7 @@ internal class CandidatePace {
     fun look(now: Long, held: Long, speed: Float, waits: Boolean, full: Boolean) {
         val before = last
         last = now to held
+        this.speed = speed
         if (keeps == true) return
         // What it holds at another place may have come before.
         if (sent) return Unit.also { sent = false }
@@ -128,9 +184,8 @@ internal class CandidatePace {
         // The time until its first bytes is the opening's, which has a limit of its own.
         if (before != null && arrived > 0 && !waits && !full) took += now - before.first
         arrived += came
-        val fast = arrived >= took * speed
-        if (arrived > 0 && fast && (held >= CANDIDATE_HELD_MS || full)) keeps = true
-        else if (!fast && took >= SLOW_WINDOW_MS) keeps = false
+        if (fast && (held >= CANDIDATE_HELD_MS || full)) keeps = true
+        else if (arrived < took * speed && took >= SLOW_WINDOW_MS) keeps = false
     }
 }
 
@@ -173,6 +228,10 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     private val pace = CandidatePace()
     val waits get() = first.waits
     val keeps get() = pace.keeps
+    val fast get() = pace.fast
+    val behind get() = pace.behind
+    val silent get() = pace.silent
+    val left get() = pace.left
 
     fun sent() = pace.sent()
 

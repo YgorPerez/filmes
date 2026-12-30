@@ -9,6 +9,8 @@ import type { SourceDetail } from './source-details.ts'
 export const WINDOW_MS = 8000
 /** What another file usually takes to be ready beside the film. */
 export const READY_MS = 20_000
+/** What it takes of that once its link is there: a link may take a window. */
+export const OPENS_MS = READY_MS - WINDOW_MS
 /** What the other file holds before it takes over. */
 export const ENOUGH_MS = 4000
 /** How often a play leaves a slow file: then the network is slow. */
@@ -17,6 +19,14 @@ export const CHANGES = 2
  * long; the next quality down has the same, once. */
 export const FILES = 3
 export const LIMIT_MS = 60_000
+/** How many files of the quality below get their links beside the search of the
+ * film's own (#5304), so one bad file costs no time: one that is silent for a
+ * window has another beside it, and this many are asked for in all. */
+export const BELOW_READY = 2
+export const BELOW_ASKED = 5
+/** Read for this long and still behind, a file on trial has the next one asked
+ * for (#5304): most that keep up are never behind for so long. */
+export const BEHIND_MS = 2000
 /** With less than this held, the film's own reading comes before the other
  * file's: another is looked for in time to leave it this much. */
 export const FILM_LITTLE_MS = 5000
@@ -44,8 +54,8 @@ export function lastsOther(
 
 /** Those of `files` with the `height` of the slow one, in the language she
  * hears: none when nobody knows one of the two. */
-export const ofQuality = (
-  files: readonly SourceDetail[],
+export const ofQuality = <F extends SourceDetail>(
+  files: readonly F[],
   height: number | undefined,
   voice: string | undefined,
 ) =>
@@ -73,15 +83,6 @@ export function nextDown(
     )
   return below.length ? Math.max(...below) : undefined
 }
-
-/** The first of `files` to try in the place of one of `height`: another of
- * that quality, or of the next one down when it is to be `below`. */
-export const fileToTry = (
-  files: readonly SourceDetail[],
-  height: number | undefined,
-  voice: string | undefined,
-  below: boolean,
-) => ofQuality(files, below ? nextDown(files, height, voice) : height, voice)[0]
 
 type Listed = readonly Pick<SourceDetail, 'fileId'>[]
 
@@ -179,14 +180,77 @@ export class SlowFileWatch {
   }
 }
 
+/** How long the film goes on by itself while others are tried in its place
+ * (#5304). */
+export class FilmTime {
+  private readonly pace = new FilmPace(WINDOW_MS)
+  private rate: number
+  private film?: FilmLook
+  stands = false
+  /** It stood as others began to be looked for, and has stood since. */
+  private stood = true
+
+  /** `before`: the film's pace alone. */
+  constructor(before: number) {
+    this.rate = before
+  }
+
+  look(now: number, film: FilmLook, stands: boolean) {
+    this.film = film
+    this.stands = stands
+    if (!stands) this.stood = false
+    this.pace.look(now, film.at + film.held)
+    const whole = this.pace.rate(now)
+    if (whole !== undefined)
+      this.rate = Math.max(whole, this.pace.rate(now, WINDOW_MS / 2)!)
+  }
+
+  /** It stopped while others were tried: the quality below has its turn. One
+   * that stood from the start still has a first try at its own. */
+  get stopped() {
+    return this.stands && !this.stood
+  }
+
+  /** Whether it lasts for one more whole try at its quality, which would begin
+   * `after` ms from now. */
+  fits(after = 0) {
+    return this.lasts(READY_MS + after)
+  }
+
+  /** Whether it goes on for that many `ms` as it arrives now. */
+  lasts(ms: number) {
+    if (this.stands || !this.film) return !this.stands
+    const { held, speed } = this.film
+    const loses = speed - this.rate
+    return loses <= 0 || held / loses >= ms
+  }
+}
+
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
   private last?: { now: number; held: number }
   private moved = false
   private arrived = 0
   private took = 0
+  private speed = 1
   /** None while nobody knows. */
   keeps?: boolean
+
+  /** Something arrived, as fast as it plays or faster. */
+  get fast() {
+    return this.arrived > 0 && this.arrived >= this.took * this.speed
+  }
+  /** It would keep up no better so far, and is likely to be left. */
+  get behind() {
+    return this.took >= BEHIND_MS && !this.fast
+  }
+  get silent() {
+    return this.arrived === 0
+  }
+  /** How long it still has to keep up. */
+  get left() {
+    return Math.max(0, WINDOW_MS - this.took)
+  }
 
   /** It reads from another place now. */
   sent() {
@@ -202,6 +266,7 @@ export class CandidatePace {
   ) {
     const before = this.last
     this.last = { now, held }
+    this.speed = speed
     if (this.keeps) return
     // What it holds at another place may have come before.
     if (this.moved) {
@@ -213,10 +278,9 @@ export class CandidatePace {
     if (before && this.arrived > 0 && !waits && !full)
       this.took += now - before.now
     this.arrived += Math.max(0, held - (before?.held ?? 0))
-    const fast = this.arrived >= this.took * speed
-    if (this.arrived > 0 && fast && (held >= ENOUGH_MS || full))
-      this.keeps = true
-    else if (!fast && this.took >= WINDOW_MS) this.keeps = false
+    if (this.fast && (held >= ENOUGH_MS || full)) this.keeps = true
+    else if (this.arrived < this.took * speed && this.took >= WINDOW_MS)
+      this.keeps = false
   }
 }
 
