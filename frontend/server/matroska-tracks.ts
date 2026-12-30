@@ -4,6 +4,7 @@
 // not state (#3110).
 import { elements, child, text, uint } from '@filmes/finder/matroska'
 import { audioRole } from '@filmes/finder/embedded-audio'
+import { headerBytes } from './public-fetch'
 import type { FileTracks } from './file-tracks'
 
 const EBML = 0x1a45dfa3
@@ -123,26 +124,58 @@ function videoTrack(entry: Uint8Array): FileTracks['video'] {
   }
 }
 
-/** The list of tracks, when all of it is in `start`: part of one could pass
- * the second track for the last. */
-function trackList(start: Uint8Array) {
-  const [header, segment] = elements(start)
-  if (header?.id !== EBML || segment?.id !== SEGMENT) return undefined
-  for (const { id, body, whole } of elements(segment.body)) {
-    if (id === TRACKS) return whole ? body : undefined
-    if (id === CLUSTER) return undefined
+/** Read each element header once, except for a split ID or size (at most
+ * twelve bytes). Jump over payloads and never look beyond a finite Segment. */
+export async function matroskaTracks(reply: Response) {
+  let at = 0
+  let expected: number | undefined = EBML
+  let limit = Infinity
+  let listStart: number | undefined
+
+  function complete(prefix: Uint8Array) {
+    while (listStart === undefined && at < Math.min(prefix.length, limit)) {
+      const [element] = elements(prefix.subarray(at, limit))
+      if (!element) {
+        // A full ID and size can never need more than 4 + 8 bytes.
+        if (prefix.length - at >= 12) at = Infinity
+        return false
+      }
+      const { id, body, size } = element
+      const start = body.byteOffset - prefix.byteOffset
+      const end = start + size
+      if (
+        (expected !== undefined && id !== expected) ||
+        id === CLUSTER ||
+        end > limit
+      ) {
+        // Invalid layout or no Tracks before the first Cluster. Keep the
+        // ordinary bounded read and its error handling.
+        at = Infinity
+        return false
+      }
+      if (expected === SEGMENT) {
+        expected = undefined
+        limit = end
+        at = start
+      } else {
+        if (id === TRACKS) listStart = start
+        if (expected === EBML) expected = SEGMENT
+        at = end
+      }
+    }
+    return listStart !== undefined && at <= prefix.length
   }
-  return undefined
+
+  const bytes = await headerBytes(reply, undefined, complete)
+  if (!bytes) return undefined
+  const tracks =
+    listStart !== undefined && at <= bytes.length
+      ? parseTracks(bytes.subarray(listStart, at))
+      : undefined
+  return { length: bytes.length, tracks }
 }
 
-/** The tracks of the file that begins with `start`, in file order; undefined
- * when it is no Matroska, its list of tracks is not all there, or it has no
- * audio. */
-export function matroskaTracks(
-  start: Uint8Array,
-): Omit<FileTracks, 'source'> | undefined {
-  const list = trackList(start)
-  if (!list) return undefined
+function parseTracks(list: Uint8Array): Omit<FileTracks, 'source'> | undefined {
   const entries = [...elements(list)]
     .filter(({ id }) => id === TRACK_ENTRY)
     .map(({ body }) => body)

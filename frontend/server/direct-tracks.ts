@@ -11,7 +11,6 @@ import { matroskaTracks } from './matroska-tracks'
 import {
   fetchPublic,
   HEADER_REQUEST,
-  headerBytes,
   LinkFailure,
   linkFailureOf,
 } from './public-fetch'
@@ -89,9 +88,9 @@ async function readTracks(
     signal,
   })
   if (playlist) return readPlaylist(reply)
-  const start = await headerBytes(reply)
+  const start = await matroskaTracks(reply)
   if (!start) throw new LinkFailure('status', reply.status)
-  return matroskaTracks(start) ?? null
+  return start.tracks ?? null
 }
 
 /** Learns the tracks of the link that answered at `found`, unless they are

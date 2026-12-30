@@ -25,11 +25,13 @@ async function headerTracks(
       : HEADER_REQUEST,
     ours: true,
   })
-  const start = await headerBytes(reply, knownHeader ? 1 : undefined)
+  const start = knownHeader
+    ? await headerBytes(reply, 1)
+    : await matroskaTracks(reply)
   if (!start) throw new AnswerError(reply.status)
   if (!start.length) throw new AnswerError('empty')
-  if (knownHeader) return knownHeader
-  const tracks = matroskaTracks(start)
+  if (!('tracks' in start)) return knownHeader
+  const { tracks } = start
   if (!tracks) console.warn('Finder resolver debrid tracks unreadable')
   return tracks && { source: 'header', ...tracks }
 }

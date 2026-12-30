@@ -118,7 +118,11 @@ export const HEADER_REQUEST = {
 
 /** The first bytes of a reply, at most `most`: the rest is refused. Undefined
  * for a reply that is not the start of the file. */
-export async function headerBytes(reply: Response, most = READ_BYTES) {
+export async function headerBytes(
+  reply: Response,
+  most = READ_BYTES,
+  complete?: (prefix: Uint8Array) => boolean,
+) {
   const fromStart =
     reply.status === 200 ||
     (reply.status === 206 &&
@@ -127,13 +131,24 @@ export async function headerBytes(reply: Response, most = READ_BYTES) {
     await reply.body?.cancel()
     return undefined
   }
-  const chunks: Uint8Array[] = []
+  // Grow geometrically so even byte-sized chunks cost linear work. Clip
+  // before copying or checking completion if the host ignored Range.
+  let bytes = new Uint8Array()
   let length = 0
   // Leaving the loop cancels the body.
   for await (const chunk of reply.body ?? []) {
-    chunks.push(chunk)
-    length += chunk.length
-    if (length >= most) break
+    const part = chunk.subarray(0, most - length)
+    const next = length + part.length
+    if (next > bytes.length) {
+      const larger = new Uint8Array(
+        Math.min(most, Math.max(next, bytes.length * 2)),
+      )
+      larger.set(bytes)
+      bytes = larger
+    }
+    bytes.set(part, length)
+    length = next
+    if (complete?.(bytes.subarray(0, length)) || length >= most) break
   }
-  return new Uint8Array(Buffer.concat(chunks).subarray(0, most))
+  return bytes.subarray(0, length)
 }
