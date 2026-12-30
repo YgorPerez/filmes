@@ -149,12 +149,15 @@ import {
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
 import {
-  playlistReading,
-  readBy,
+  fragmentLoading,
   pinEpisode,
   followEpisode,
 } from '@filmes/finder/media-reading'
-import { raceEpisode } from './episode-loader'
+import {
+  protectNextFragment,
+  raceEpisode,
+  usePlaylistRef,
+} from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
@@ -1930,6 +1933,7 @@ function holdEpisode(
     let proof:
       | import('@filmes/finder/media-reading').EpisodeRendition[]
       | undefined
+    const unprotect = opening.remux && protectNextFragment(engine)
     const detach =
       prepare && !engine.url && opening.picked === undefined
         ? raceEpisode(engine, prepare, (grant) => {
@@ -1962,12 +1966,25 @@ function holdEpisode(
     }
     // Rivulet cancels generation when its request closes. A ten-second
     // first-byte timeout can therefore restart the same work indefinitely.
+    const fragment = 'hlsFragLoading' as Extract<
+      Parameters<typeof engine.on>[0],
+      'hlsFragLoading'
+    >
+    const requested = (
+      _: typeof fragment,
+      { frag }: { frag: Parameters<typeof fragmentLoading>[1] },
+    ) => {
+      if (engine.media instanceof HTMLVideoElement && media.engine === engine)
+        fragmentLoading(engine.media, frag)
+    }
     const policy = engine.config.fragLoadPolicy
     const restore = () => {
+      engine.off(fragment, requested)
       engine.config.fragLoadPolicy = policy
       media.removeEventListener('loadedmetadata', restore)
     }
     if (opening.remux) {
+      engine.on(fragment, requested)
       engine.config.fragLoadPolicy = {
         default: {
           ...policy.default,
@@ -1978,6 +1995,7 @@ function holdEpisode(
     }
     engine.once(parsed, pin)
     cancel = () => {
+      if (unprotect) unprotect()
       if (opening.remux) restore()
       detach?.()
       engine.off(parsed, pin)
@@ -2055,31 +2073,19 @@ function Media({
       if (!media) return
       const stop = holdsWithNetwork(media)
       const release = opening && holdEpisode(media, opening)
+      // Video.js applies the source prop during render and queues a load
+      // even if React discards that render. Only the attached adapter
+      // should open the playlist, after its load listeners are installed.
+      media.source = playlist
       return () => {
         release?.()
         stop?.()
         reader.current = null
       }
     },
-    [opening],
+    [opening, playlist],
   )
-  const playlistRef = useCallback(
-    (video: HTMLVideoElement | null) => {
-      const over =
-        video &&
-        readBy(
-          video,
-          playlistReading(video, () => reader.current),
-        )
-      const detach = attach(video)
-      return () => {
-        // The final checkpoint still needs the playlist's duration.
-        detach?.()
-        over?.()
-      }
-    },
-    [attach],
-  )
+  const playlistRef = usePlaylistRef(reader, attach)
   const { converted, proxy } = source
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
@@ -2164,7 +2170,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} source={playlist} mediaRef={readerRef} />
+      <HlsJsVideo {...props} mediaRef={readerRef} />
     </Suspense>
   ) : (
     <Video {...props} />

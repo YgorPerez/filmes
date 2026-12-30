@@ -4,12 +4,12 @@ import {
   keepPositionsInPage,
   stubAudioTracks,
   openPlayerPanel,
-  reportWholeEpisode,
+  serveWholeEpisode,
   wholePlayer,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page, Request } from '@playwright/test'
 import { createHousehold, pairTv, tvPosition, personView } from '@filmes/engine'
 import {
   engineRun,
@@ -569,15 +569,17 @@ async function completeAndRewind(page: Page) {
   const reports = playbackRequests(page, 'assistida')
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
-    v.currentTime = 55
+    v.currentTime = v.duration - 5
   })
   await expect(page.getByText('Episódio visto.')).toBeVisible()
   await video.evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 59
+    v.currentTime = v.duration - 1
   })
   await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBe(59)
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.duration - v.currentTime),
+    )
+    .toBe(1)
   expect(reports).toEqual([])
   const rewind = page.waitForResponse(
     (r) =>
@@ -609,7 +611,7 @@ test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
   await episodeAudio(page)
-  await reportWholeEpisode(page)
+  await serveWholeEpisode(page)
   await openSeriesResult(page)
   const html = await (await page.reload())!.text()
   await browseSeason(page, 2)
@@ -673,6 +675,44 @@ async function playEpisode(page: Page) {
   return video
 }
 
+test('a real minute-long file is rejected before the next full episode plays', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await episodeAudio(page)
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'durationchange',
+      (event) => {
+        const video = event.target
+        if (video instanceof HTMLVideoElement && video.duration === 60)
+          document.documentElement.dataset.shortEpisode = 'seen'
+      },
+      true,
+    )
+  })
+  const attempts: number[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/api/tv/resolver')) return
+    const body = request.postDataJSON() as Asked & { list?: boolean }
+    if (!body.list) attempts.push(body.from)
+  })
+  // Leave the first file at its real 60s. Only the fallback is a full episode.
+  await page.route('**/fixture-96.webm', (route) =>
+    route.continue({ url: new URL('/long.webm', route.request().url()).href }),
+  )
+  const video = await playEpisode(page)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.duration))
+    .toBe(2520)
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-short-episode',
+    'seen',
+  )
+  expect(attempts).toEqual([0, 1])
+})
+
 test('the home shelf resumes the same episode at the confirmed seek', async ({
   page,
   context,
@@ -680,6 +720,7 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   await loginAsBruno(page)
   // Start away from 0:23, so a retry over the same data seeks there again.
   await saveEpisodePosition(page, context, 5000)
+  await serveWholeEpisode(page)
   const video = await playEpisode(page)
   const failed = page.waitForEvent(
     'requestfailed',
@@ -753,7 +794,7 @@ for (const detached of [false, true]) {
       }
       const { revisions } = await position()
       await position({ position: detached ? 23000 : 17000, revisions })
-      await reportWholeEpisode(page, true)
+      await serveWholeEpisode(page)
       const video = await playEpisode(page)
       await closeDuringPause(page, video, '/api/tv/posicao', detached)
       await expect.poll(async () => (await position()).position).toBe(31000)
@@ -830,6 +871,7 @@ async function preferOtherHouseholdForNextEpisode() {
 test('a gap requires a deliberate skip even with autoplay enabled @layout', async ({
   page,
 }, info) => {
+  await serveWholeEpisode(page)
   await loginAsBruno(page)
   await page.clock.install()
   // The synthetic gap's writes never reach Bruno's shared history.
@@ -879,6 +921,7 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   page,
 }, info) => {
   await preferOtherHouseholdForNextEpisode()
+  await serveWholeEpisode(page)
   await loginAsBruno(page)
   await page.clock.install()
   await page.goto('/serie/tt9050703')
@@ -926,9 +969,30 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   ])
 })
 
+// The recorded IntroDB markers describe the one-minute release. Keep
+// its recap and intro, and place the credits in the final minute of long.webm.
+async function fullEpisodeMarkers(page: Page) {
+  await serveWholeEpisode(page)
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    for (const key of ['recap', 'intro', 'credits']) {
+      const marker = json.markers?.[key]
+      if (marker?.source !== 'introdb' || marker.duration !== 60) continue
+      marker.duration = 2520
+      if (key === 'credits') {
+        marker.start = 2460
+        marker.end = 2520
+      }
+    }
+    return route.fulfill({ response, json })
+  })
+}
+
 test('IntroDB markers skip the recap and the intro and start the countdown at the credits; an episode without them shows nothing', async ({
   page,
 }, info) => {
+  await fullEpisodeMarkers(page)
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   await browseSeason(page, 1)
@@ -954,7 +1018,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
   await intro.click()
   await expect(intro).toHaveCount(0)
   expect(await time()).toBeGreaterThanOrEqual(30)
-  await at(51)
+  await at(2461)
   const countdown = page
     .getByRole('status')
     .filter({ hasText: /Próximo episódio/u })
@@ -971,7 +1035,7 @@ test('IntroDB markers skip the recap and the intro and start the countdown at th
   await reactHydrated(second)
   await second.click()
   const unmarked = page.getByLabel('Reprodução de T2E1')
-  for (const seconds of [1, 12, 51]) {
+  for (const seconds of [1, 12, 2461]) {
     await unmarked.evaluate(async (v: HTMLVideoElement, s) => {
       v.muted = true
       await v.play()
@@ -999,6 +1063,7 @@ function playbackRequestsForNext(page: Page) {
 test('auto-skip jumps past the recap and intro without a tap', async ({
   page,
 }) => {
+  await fullEpisodeMarkers(page)
   await loginAsBruno(page)
   await page.goto('/reproducao')
   await page
@@ -1031,6 +1096,7 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
 test('disabling autoplay leaves the next episode available manually', async ({
   page,
 }, info) => {
+  await serveWholeEpisode(page)
   await loginAsBruno(page)
   await page.goto('/reproducao')
   await page
@@ -1682,10 +1748,36 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   expect(asked.map((a) => a.from)).toEqual([0, 1, 0])
 })
 
+async function episodePlaylist(page: Page) {
+  const headers = { 'access-control-allow-origin': new URL(page.url()).origin }
+  const playlist = (body: string) => ({
+    headers,
+    contentType: 'application/vnd.apple.mpegurl',
+    body,
+  })
+  await page.route('**/text.m3u8', (route) =>
+    route.fulfill(
+      playlist(
+        '#EXTM3U\n#EXT-X-TARGETDURATION:1430\n#EXTINF:1430,\ntext.vtt\n#EXT-X-ENDLIST\n',
+      ),
+    ),
+  )
+  // Only the first segment is available at startup.
+  const rest = Array.from(
+    { length: 237 },
+    (_, index) => '#EXTINF:6,\nsegment' + (index + 1) + '.m4s\n',
+  ).join('')
+  const media = hlsFixture('media.m3u8')
+    .toString()
+    .replace('#EXT-X-ENDLIST', rest + '#EXT-X-ENDLIST')
+  await page.route('**/media.m3u8', (route) => route.fulfill(playlist(media)))
+}
+
 for (const dry of [false, true]) {
   test(`a known Motor opens a slow episode fragment or recovers once (dry=${dry})`, async ({
     page,
   }) => {
+    await serveWholeEpisode(page)
     await loginAsBruno(page)
     await page.clock.install()
     await page.addInitScript(() => {
@@ -1740,13 +1832,8 @@ for (const dry of [false, true]) {
       refused++
       return route.fulfill({ headers: cors, status: 422 })
     })
-    await page.route('**/text.m3u8', (route) =>
-      route.fulfill({
-        headers: cors,
-        contentType: 'application/vnd.apple.mpegurl',
-        body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ntext.vtt\n#EXT-X-ENDLIST\n',
-      }),
-    )
+    await episodePlaylist(page)
+    await page.route('**/segment1.m4s', () => {})
     let captions = 0
     await page.route('**/text.vtt', () => {
       captions++
@@ -1782,3 +1869,126 @@ for (const dry of [false, true]) {
     expect(relayed).toEqual([original])
   })
 }
+
+test('a surviving remux starts after the foreground expires with subtitles and the next segment pending', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('finder-motor', '1')
+    localStorage.setItem('finder-motor-remux', '1')
+  })
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await remuxingMotor(page, true)
+  const files = ['a', 'b'].map((letter, index) => ({
+    next: index + 1,
+    fileId: letter.repeat(64),
+    resolution: 1080,
+    audio: ['ja'],
+    url: 'https://example.invalid/' + letter + '.mkv',
+  }))
+  const asked: number[] = []
+  await page.route('https://example.invalid/**', (route) =>
+    route.fulfill({ status: 404 }),
+  )
+  await page.route('**/api/tv/resolver', (route) => {
+    const { from, list } = route.request().postDataJSON() as Asked & {
+      list?: boolean
+    }
+    if (!list) asked.push(from)
+    return route.fulfill({
+      json: {
+        ...files[from],
+        remux: true,
+        originalAudio: ['ja'],
+        remaining: 1 - from,
+        sources: [1, 2],
+        sourceDetails: files,
+      },
+    })
+  })
+  await episodePlaylist(page)
+  let captions = 0
+  await page.route('**/text.vtt', () => {
+    captions++
+  })
+  const generation = Promise.withResolvers<void>()
+  const pending = new Set<Request>()
+  const settled = (request: Request) => {
+    pending.delete(request)
+  }
+  page.on('requestfinished', settled)
+  page.on('requestfailed', settled)
+  const sessions: string[] = []
+  const closed: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/text.vtt') || path.endsWith('/segment1.m4s'))
+      pending.add(request)
+    if (request.method() === 'DELETE' && path.startsWith('/hlsv2/'))
+      closed.push(path)
+  })
+  await page.route('**/segment0.m4s', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    sessions.push(path.slice(0, path.lastIndexOf('/')))
+    if (sessions.length === 1) return
+    await generation.promise
+    await route.fallback()
+  })
+  let next = 0
+  await page.route('**/segment1.m4s', () => {
+    next++
+  })
+  await start.click()
+  await expect.poll(() => sessions.length).toBe(1)
+  await page.clock.fastForward(4_000)
+  await expect.poll(() => sessions.length).toBe(2)
+  expect(sessions[1]).not.toBe(sessions[0])
+  await expect.poll(() => captions).toBe(2)
+  const aborted = page.waitForEvent(
+    'requestfailed',
+    (request) =>
+      new URL(request.url()).pathname === sessions[0] + '/segment0.m4s',
+  )
+  await page.clock.fastForward(27_000)
+  await aborted
+  generation.resolve()
+  await expect.poll(() => next).toBe(1)
+  const video = page.locator('[data-player] video')
+  await expect(page.locator('video')).toHaveCount(1)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(3)
+  const survivor = await video.evaluateHandle((v: HTMLVideoElement) => v)
+  const initial = await survivor.evaluate((v) => {
+    if (v.paused || v.muted) return null
+    return v.currentTime
+  })
+  expect(initial).not.toBeNull()
+  await expect
+    .poll(() =>
+      survivor.evaluate(
+        (v, start) =>
+          v.isConnected &&
+          !v.paused &&
+          !v.muted &&
+          v.currentTime >= start + 0.25,
+        initial!,
+      ),
+    )
+    .toBe(true)
+  const outstanding = [...pending].map(
+    (request) => new URL(request.url()).pathname,
+  )
+  expect(outstanding).toContain(sessions[1] + '/text.vtt')
+  expect(outstanding).toContain(sessions[1] + '/segment1.m4s')
+  expect(next).toBe(1)
+  expect(asked).toEqual([0, 1])
+  expect(sessions).toHaveLength(2)
+  await expect.poll(() => closed).toEqual([sessions[0]])
+  expect(captions).toBe(2)
+})

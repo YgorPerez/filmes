@@ -68,21 +68,13 @@ export function keepPositionsInPage(page: Page) {
   })
 }
 
-/** The one-minute clip stands in for a 30-minute episode. Short substitutes
- * cannot mark it watched (#5130) or update its pause (#5931). */
-export function reportWholeEpisode(page: Page, includePauses = false) {
-  return page.addInitScript((pauses) => {
-    const request = window.fetch.bind(window)
-    window.fetch = (input, init) => {
-      if (input !== '/api/tv/posicao' || typeof init?.body !== 'string')
-        return request(input, init)
-      const report = JSON.parse(init.body) as { completed?: boolean }
-      if (!report.completed && !(pauses && 'position' in report))
-        return request(input, init)
-      const body = JSON.stringify({ ...report, duration: 30 * 60_000 })
-      return request(input, { ...init, body })
-    }
-  }, includePauses)
+/** Keep the resolver's source selection, but serve real full-length media
+ * for episode tests. The normal 60s film clips are too short for an
+ * episode, even before the player sends progress to the server. */
+export function serveWholeEpisode(page: Page) {
+  return page.route(/\/fixture(?:-96)?\.webm$/, (route) =>
+    route.continue({ url: new URL('/long.webm', route.request().url()).href }),
+  )
 }
 
 /** Holds the next source lookup until the returned function lets it go. */

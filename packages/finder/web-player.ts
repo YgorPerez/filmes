@@ -23,6 +23,9 @@ import { playbackAttempt } from './playback-attempt'
 import { measure } from './playback-start-guard'
 import {
   deliveryOf,
+  firstFragmentAt,
+  REMUX_FRAGMENT_TIMEOUT,
+  waitingForFragment,
   episodeLength,
   episodeSeconds,
   holdReading,
@@ -130,6 +133,7 @@ import {
   attemptNote,
   JUMP_MS,
   EPISODE_METADATA_MS,
+  QUIET_MS,
   languageNote,
   missedNote,
   watchStalls,
@@ -6232,9 +6236,54 @@ function useSource(
       if (!found) throw failed
       return found
     }
+    // The list may only assume English (#5940). Ask for inspected tracks
+    // once, leaving even a lone file eligible for the server to verify.
+    function needsInspection(found: Source) {
+      if (
+        !props.episode ||
+        !fixed ||
+        mediaFailed ||
+        !automatic ||
+        avoided.current
+      )
+        return false
+      const detail = detailOf(found)
+      return (
+        detail?.resolution === fixed &&
+        (props.profile.preferredAudioLanguage === 'original' ||
+          onlyOriginal(onlyAudio(props.profile))) &&
+        (!original || speaks(originals ?? found.originalAudio, original)) &&
+        (detail.assumedAudio ||
+          detail.ambiguousAudio ||
+          detail.audioEvidence === 'advertised' ||
+          !(found.audio ?? detail.audio)?.length)
+      )
+    }
     async function find() {
-      const searched = await (newQuality ? searchAgain() : search())
-      if (fixed && heightOf(searched) !== fixed) {
+      let searched = await (newQuality ? searchAgain() : search())
+      const titleAudio = originals ?? searched.originalAudio
+      if (needsInspection(searched)) {
+        searched.converted?.leave()
+        work.signal.throwIfAborted()
+        recovery.verifyOriginal = true
+        searched = await engine.resolve(0, maxResolution, {
+          ...recovery,
+          waits: waitFor,
+          trace: trace.begin('retry'),
+        })
+      }
+      const detail = detailOf(searched)
+      const checkTrack =
+        recovery.verifyOriginal ||
+        (switching && detail?.audioEvidence === 'confirmed')
+      if (
+        (fixed && heightOf(searched) !== fixed) ||
+        (checkTrack &&
+          (!searched.fileId ||
+            detail?.fileId !== searched.fileId ||
+            detail.audioEvidence !== 'confirmed' ||
+            detail.ambiguousAudio))
+      ) {
         searched.converted?.leave()
         throw new NoSource()
       }
@@ -6244,14 +6293,20 @@ function useSource(
         exact.current &&
         !exact.current.anyAudio &&
         heightOf(searched) !== exact.current.height
-      const titleAudio = originals ?? searched.originalAudio
-      const detail = detailOf(searched)
       const audio = searched.audio ?? detail?.audio
-      // On a cold start the first answer can be our first evidence of the
-      // episode's original. A profile preference need not be that language.
+      // A cold start may first learn the originals here. Another copy can
+      // speak a higher-ranked one. Check this file, keeping a chosen voice.
+      const requireOriginal =
+        switching &&
+        (rememberedFallback ||
+          recovery.verifyOriginal ||
+          (!original &&
+            props.profile.preferredAudioLanguage === 'original' &&
+            detail?.audioEvidence === 'confirmed') ||
+          onlyOriginal(onlyAudio(props.profile)))
       const dialogue =
         original ??
-        (rememberedFallback
+        (requireOriginal
           ? titleAudio?.find(
               (code) =>
                 namesLanguage(code) &&
@@ -6261,18 +6316,15 @@ function useSource(
           : switching
             ? automaticLanguage(props, searched)
             : undefined)
-      if (
-        switching &&
-        (rememberedFallback || onlyOriginal(onlyAudio(props.profile))) &&
-        (!dialogue || !speaks(titleAudio, dialogue))
-      ) {
+      if (requireOriginal && (!dialogue || !speaks(titleAudio, dialogue))) {
         searched.converted?.leave()
         throw new NoSource()
       }
       if (dialogue) {
         if (
           guessedAudio(searched) ||
-          (rememberedFallback && detail?.assumedAudio) ||
+          (requireOriginal && detail?.assumedAudio) ||
+          (checkTrack && !speaks(detail?.audio, dialogue)) ||
           !speaks(audio, dialogue)
         ) {
           searched.converted?.leave()
@@ -6392,7 +6444,12 @@ function useSource(
           ? findBeside(filmInPlay)
           : find().catch((error: unknown) => {
               const stopped = comeBack.current
-              if (!stopped.size || !(error instanceof NoSource)) throw error
+              if (
+                recovery.verifyOriginal ||
+                !stopped.size ||
+                !(error instanceof NoSource)
+              )
+                throw error
               for (const file of stopped) {
                 setAside.current.delete(file)
                 slow.current.files.delete(file)
@@ -6501,6 +6558,7 @@ function useSource(
         if (
           automatic &&
           !pick &&
+          !recovery.verifyOriginal &&
           error instanceof NoSource &&
           !notAiredOf(error)
         ) {
@@ -6679,9 +6737,11 @@ function useSource(
   }
   function stalledVideo(
     video: HTMLVideoElement,
-    stage?: 'metadata' | 'picture',
+    stage?: 'metadata' | 'picture' | 'fragment',
   ) {
-    const firstFrame = Boolean(stage)
+    const firstFrame = stage === 'metadata' || stage === 'picture'
+    if (stage === 'fragment')
+      trace.note({ step: 'episode_remux', reason: 'timeout' })
     if (!source || pending || failure) return
     if (firstFrame) {
       const format =
@@ -6702,21 +6762,22 @@ function useSource(
       over &&
       (asideFiles().some((id) => id !== source.fileId) ||
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
-    // Before metadata, reloading the same link or MediaSource can leave
-    // the element paused forever. Allow one resolver recovery per play.
-    const unopened = stage === 'metadata'
-    if (unopened && source.container === 'remux') holdReading(video, true)
+    // Reloading the same unopened file or regenerating a stalled Motor
+    // fragment repeats the same work. Allow one resolver recovery per play.
+    const skipReload = stage === 'metadata' || stage === 'fragment'
+    if (skipReload && source.container === 'remux') holdReading(video, true)
     const stop =
       source.manual ||
-      (unopened && retriedOpening.current) ||
+      (skipReload && retriedOpening.current) ||
       (over && tried.current > 0 && !comeBack)
-    if (stop || unopened || stalled.current > 0) tellDelivery(source, 'stalled')
+    if (stop || skipReload || stalled.current > 0)
+      tellDelivery(source, 'stalled')
     if (stop) {
       mediaFailure('stalled', firstFrame)
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
-    if (attempt === 0 && !unopened) {
+    if (attempt === 0 && !skipReload) {
       trace.media('stalled')
       testFile(source)
       tell(firstFrame ? 'media_first_frame' : 'media_stalled')
@@ -6730,8 +6791,8 @@ function useSource(
       video.load()
       starts.retry()
       starts.watch(video)
-    } else if (unopened || comeBack || (attempt === 1 && !over)) {
-      if (unopened) retriedOpening.current = true
+    } else if (skipReload || comeBack || (attempt === 1 && !over)) {
+      if (skipReload) retriedOpening.current = true
       setRecovering('Tentando outra fonte compatível.')
       void requestPlay({
         from: source.next,
@@ -7283,6 +7344,7 @@ type SaidOfFailure = Pick<
 >
 
 type RecoveryOptions = {
+  verifyOriginal?: boolean
   retainTorrent?: (link: GoingLink) => void
   episodeTap?: number
   remaining?: number
@@ -7577,6 +7639,7 @@ function useLocalEngine(
     {
       trace,
       episodeTap,
+      verifyOriginal,
       expectedFile,
       requestedAudio,
       avoidAudio,
@@ -7626,8 +7689,9 @@ function useLocalEngine(
         expectedFile,
         requestedAudio,
         // "Só estes": the server starts no other language by itself (#3937).
-        acceptedAudio:
-          manual || requestedAudio || avoidAudio
+        acceptedAudio: verifyOriginal
+          ? ['original']
+          : manual || requestedAudio || avoidAudio
             ? undefined
             : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,
@@ -8603,6 +8667,8 @@ export function usePlayer(
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const stutters = useRef<ReturnType<typeof watchStutter>>(undefined)
   const recover = useEffectEvent((video: HTMLVideoElement) => {
+    if (waitingForFragment(video)) return
+    controls.cancelRescue()
     // While another file opens, nothing is told as `media_stalled`: the stop counts.
     if (!controls.pending) stutters.current?.stalled()
     stalledVideo(video)
@@ -8992,29 +9058,50 @@ export function usePlayer(
     !controls.pending && !askedFirst && !waitingForConversion && openingEpisode
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
-  const unopened = useEffectEvent((element: HTMLVideoElement) => {
-    if (
-      ownsVideo(element) &&
-      attachedAttempt.current === deliveryAttempt &&
-      life.playing &&
-      !element.readyState &&
-      !element.error &&
-      !controls.failure &&
-      activeOpening
-    ) {
-      // stopLoad cannot retract events already queued by the decoder.
-      // Revoke ownership before waiting for a challenger or the resolver.
-      expiredOpening.current = activeOpening
-      current.current = null
-      setVideo(null)
-      life.replace()
-      stalledVideo(element, 'metadata')
-    }
-  })
+  const openingExpired = useEffectEvent(
+    (element: HTMLVideoElement, stage: 'metadata' | 'fragment') => {
+      if (
+        ownsVideo(element) &&
+        attachedAttempt.current === deliveryAttempt &&
+        life.playing &&
+        (stage === 'metadata'
+          ? !element.readyState
+          : element.readyState && !element.paused) &&
+        !element.error &&
+        !controls.failure &&
+        activeOpening
+      ) {
+        if (stage === 'fragment') rememberPosition(element)
+        // stopLoad cannot retract events already queued by the decoder.
+        // Revoke ownership before waiting for a challenger or the resolver.
+        expiredOpening.current = activeOpening
+        current.current = null
+        setVideo(null)
+        life.replace()
+        stalledVideo(element, stage)
+      }
+    },
+  )
   useEffect(() => {
     if (!video || !activeOpening || video.readyState) return
-    const timer = window.setTimeout(() => unopened(video), EPISODE_METADATA_MS)
-    const cancel = () => window.clearTimeout(timer)
+    // A late playlist can leave the Motor too little time to generate
+    // even one fragment. Credit that progress once, capped at 45 s total.
+    const limit = performance.now() + EPISODE_METADATA_MS + QUIET_MS
+    const timers: number[] = []
+    const check = () => {
+      const first = firstFragmentAt(video)
+      const left =
+        first === undefined
+          ? 0
+          : Math.min(limit, first + EPISODE_METADATA_MS) - performance.now()
+      if (left > 0)
+        timers.push(
+          window.setTimeout(() => openingExpired(video, 'metadata'), left),
+        )
+      else openingExpired(video, 'metadata')
+    }
+    timers.push(window.setTimeout(check, EPISODE_METADATA_MS))
+    const cancel = () => timers.forEach((timer) => window.clearTimeout(timer))
     video.addEventListener('loadedmetadata', cancel)
     window.addEventListener('pagehide', cancel)
     return () => {
@@ -9023,6 +9110,12 @@ export function usePlayer(
       video.removeEventListener('loadedmetadata', cancel)
     }
   }, [video, activeOpening])
+  useEffect(() => {
+    if (!video || shown?.container !== 'remux') return
+    const expire = () => openingExpired(video, 'fragment')
+    video.addEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
+    return () => video.removeEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
+  }, [video, shown?.container])
   // A failed switch keeps the same element without an emptied event.
   // Suspend the deadline while recovery cannot act on it.
   const expectsPicture = useEffectEvent(
@@ -9030,6 +9123,7 @@ export function usePlayer(
       ownsVideo(element) &&
       attachedAttempt.current === deliveryAttempt &&
       Boolean(shown) &&
+      !waitingForFragment(element) &&
       !controls.pending &&
       !controls.failure &&
       (Boolean(element.videoWidth) || began.current === element),

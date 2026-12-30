@@ -196,6 +196,37 @@ test('The resolver accepts December 26 and rejects December 29 for Final Declara
   })
 })
 
+test('an exact web pick can verify the original in the only episode file', async () => {
+  const { ask, rd } = await replay(useFixture(), 'jpn')
+  await ask({ list: true })
+  const response = await ask({
+    browser: true,
+    capabilities: {
+      nativeContainers: ['mkv', 'mp4', 'webm'],
+      video: ['H.264'],
+      audio: [],
+      repackage: ['mkv'],
+      convertLinks: true,
+      proxy: true,
+      skipUnplayable: true,
+    },
+    anyAudio: true,
+    marksAudio: true,
+    pickedQuality: false,
+    maxResolution: 720,
+    step: true,
+    failedFiles: [],
+  })
+  expect(await response.json()).toMatchObject({
+    audio: ['ja'],
+    originalAudio: ['ja'],
+    sourceDetails: [
+      { resolution: 720, audio: ['ja'], audioEvidence: 'confirmed' },
+    ],
+  })
+  expect(rd.reads).toContain('a')
+})
+
 test('Final Declaration opens the mapped pack only after confirming Japanese', async () => {
   const { ask, rd, post } = await replay(useFixture(), 'jpn')
   const list = await ask({ list: true })

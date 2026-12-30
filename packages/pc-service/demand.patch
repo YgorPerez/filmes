@@ -1,36 +1,37 @@
 --- a/internal/media/hls.go
 +++ b/internal/media/hls.go
-@@ -79,8 +79,10 @@
+@@ -79,4 +79,5 @@
  // playlist computed from the media duration lists every segment up front.
  type hlsSession struct {
-+	series          demandSeries
- 	opening         sessionRead
- 	mediaURL        string
++	series  demandSeries
+ 	opening sessionRead
+ 	// Protected by the manager mutex. A deadline is local to this opening.
+@@ -86,4 +87,5 @@
  	dir             string
  	mu              sync.RWMutex
 +	frameRate       float64
  	duration        float64
  	audioStreams    []audioStream          // probed once in StartHLS; nil until then
-@@ -488,4 +490,5 @@
+@@ -491,4 +493,5 @@
  // probeMediaResult carries the output of a combined ffprobe run.
  type probeMediaResult struct {
 +	frameRate       float64
+ 	timedOut        bool
  	duration        float64
- 	audioStreams    []audioStream
-@@ -542,4 +545,5 @@
+@@ -546,4 +549,5 @@
  		} `json:"format"`
  		Streams []struct {
 +			Rate      string `json:"avg_frame_rate"`
  			Index     int    `json:"index"`
  			CodecType string `json:"codec_type"`
-@@ -584,5 +588,5 @@
+@@ -588,5 +592,5 @@
  	var color videoColor
  	var sawVideo, hasVideo bool
 -	var videoEnd float64
 +	var videoEnd, frameRate float64
  	for _, st := range r.Streams {
  		switch st.CodecType {
-@@ -617,4 +621,8 @@
+@@ -621,4 +625,8 @@
  				if hasVideo {
  					videoEnd = parseStreamDuration(st.Duration, st.Tags.Duration)
 +					var num, den int64
@@ -39,26 +40,26 @@
 +					}
  				}
  				// Colour metadata (HDR detection) from the first video stream.
-@@ -646,5 +654,5 @@
+@@ -650,5 +658,5 @@
  	}
  	return probeMediaResult{
 -		duration: d, audioStreams: audio, subtitleStreams: subs, highBitDepth: highBit,
 +		frameRate: frameRate, duration: d, audioStreams: audio, subtitleStreams: subs, highBitDepth: highBit,
  		width: width, height: height, hasVideo: hasVideo, videoEnd: videoEnd,
  		isTS: strings.Contains(r.Format.FormatName, "mpegts"), color: color,
-@@ -849,4 +857,5 @@
+@@ -890,4 +898,5 @@
  		if s.duration == 0 {
  			stored = true
 +			s.frameRate = res.frameRate
  			s.duration = res.duration
  			s.audioStreams = res.audioStreams
-@@ -1562,4 +1571,5 @@
+@@ -1603,4 +1612,5 @@
  	s.mu.RLock()
  	sessionDur := s.duration
 +	rate := s.frameRate
  	highBitDepth := s.highBitDepth
  	srcWidth, srcHeight := s.srcWidth, s.srcHeight
-@@ -1593,18 +1603,11 @@
+@@ -1634,18 +1644,11 @@
  	defer l.Unlock()
  	if fi, err := os.Stat(segFile); err == nil && fi.Size() > 0 {
 +		if !bg && kind == segMuxed {
@@ -80,7 +81,7 @@
 -
  	start := float64(n) * segDur
  	dur := segDur
-@@ -1663,4 +1666,46 @@
+@@ -1704,4 +1707,46 @@
  		tm:           tm,
  	}
 +	attemptStart := time.Now()
@@ -127,14 +128,14 @@
 +
  	// run executes one transcode with the given encoder and input-seek
  	// pre-roll (argv from buildSegmentArgs). enc is either m.enc (hardware
-@@ -1822,4 +1867,6 @@
+@@ -1863,4 +1908,6 @@
  // hardware encode, the libx264 fallback and the longer-pre-roll retry).
  type segmentJob struct {
 +	aligned           bool
 +	continuous        bool
  	kind              segKind
  	audioIdx          int
-@@ -1878,4 +1925,7 @@
+@@ -1919,4 +1966,7 @@
  		a = append(a, "-ss", ftoa(inputSeek))
  	}
 +	if j.continuous {
@@ -142,7 +143,7 @@
 +	}
  	a = append(a, "-protocol_whitelist", j.protoWL, "-i", j.inputURL)
  	// Output seek: precise, decodes from inputSeek and discards until start.
-@@ -1906,7 +1956,20 @@
+@@ -1947,7 +1997,20 @@
  	switch kind {
  	case segMuxed:
 +		filter := "aresample=async=1:first_pts=0,apad"
@@ -164,7 +165,7 @@
 +			"-af", filter,
  			"-sn", // drop subtitle streams from the output
  		)
-@@ -1926,12 +1989,42 @@
+@@ -1967,12 +2030,42 @@
  	//   which would otherwise pad indefinitely in audio-only segments (no video
  	//   reference to signal EOF). Also acts as a safety ceiling for all paths.
 +	offset := ftoa(start)
@@ -212,19 +213,19 @@
 +	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
  }
  
-@@ -2099,4 +2192,5 @@
+@@ -2140,4 +2233,5 @@
  	m.mu.Lock()
  	for _, session := range m.sessions {
 +		session.series.close()
  		session.opening.close()
  	}
-@@ -2169,4 +2263,5 @@
+@@ -2210,4 +2304,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.series.close()
  	s.opening.close()
  	delete(m.sessions, id)
-@@ -2301,4 +2396,5 @@
+@@ -2342,4 +2437,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.series.close()
