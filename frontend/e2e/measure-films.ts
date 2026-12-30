@@ -27,7 +27,9 @@ import './finder-fixture.ts'
 const HOUSEHOLD = 'casa-do-bruno'
 const MEDIA = process.env.MEASURE_MEDIA!
 const LOGIN = { identifier: 'casa-fixture', password: '246810' }
-const RELEASE = 'Film.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRP'
+// A browser refuses a file whose name says a sound it does not decode: for the
+// page of a TV, the name says what the sound of A is.
+const RELEASE = `Film.2024.1080p.AMZN.WEB-DL.${process.env.MEASURE_SOUND ?? 'DDP5.1'}.H.264-GRP`
 
 type Case = {
   film: string
