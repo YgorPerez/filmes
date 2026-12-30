@@ -41,25 +41,33 @@ class SlowFileTest {
 
     private fun Film.each(look: (JSONObject) -> Unit) {
         for (step in case.getJSONArray("steps").let { list -> List(list.length()) { list.getJSONObject(it) } })
-            repeat((step.getLong("forMs") / LOOK_MS).toInt()) { look(step) }
+            repeat((step.getLong("forMs") / LOOK_MS).toInt()) {
+                if (it == 0) now += step.optLong("gapMs", 0L)
+                look(step)
+            }
     }
 
     @Test fun aFileSlowerThanTheFilmIsFoundBeforeItRunsDry() {
         for (case in golden.objects("slow")) {
-            val watch = SlowFileWatch()
+            val watch = SlowFileWatch(case.optBoolean("constrained"))
+            case.time("preparedMs")?.let(watch::prepared)
             val film = Film(case)
-            var slowAt: Long? = null
+            val warnings = mutableListOf<Long>()
             fun look(step: JSONObject) {
                 val counts = !step.optBoolean("paused") && !step.optBoolean("spared") && step.optBoolean("reads", true)
-                if (watch.slow(film.now, film.at.toLong(), film.held.toLong(), film.left(), film.speed.toFloat(), counts) && slowAt == null)
-                    slowAt = film.now
+                if (watch.slow(film.now, film.at.toLong(), film.held.toLong(), film.left(), film.speed.toFloat(), counts,
+                        defer = step.optBoolean("defer")))
+                    warnings += film.now
             }
             look(case.objects("steps").first())
             film.each { step ->
                 film.moves(step, plays = !step.optBoolean("paused"))
                 look(step)
             }
-            assertEquals(case.getString("name"), case.time("slowAtMs"), slowAt)
+            assertEquals(case.getString("name"), case.time("slowAtMs"), warnings.firstOrNull())
+            case.optJSONArray("warnings")?.let { times ->
+                assertEquals(case.getString("name"), List(times.length()) { times.getLong(it) }, warnings)
+            }
         }
     }
 

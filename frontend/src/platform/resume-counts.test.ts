@@ -117,15 +117,15 @@ test('a slow file kept for want of an equivalent says what the others lack', asy
       copies,
     })
   }
-  // Cast goes straight to the single voice. The TV browser keeps its order.
+  // Both receivers prefer the direct single voice over track selection.
   services({ a: { seeds: 90, name: DUAL }, b: {} })
   expect(await counted(post, slow('a'))).toEqual({
     resumes: ['cast unseen no-equivalent unseen 1'],
     copies: ['unsettled'],
   })
   expect(await counted(post, slow('a'), { capabilities: TV })).toEqual({
-    resumes: ['browser slow first-unfit slow 1'],
-    copies: ['ranked-apart'],
+    resumes: ['browser unseen no-equivalent unseen 1'],
+    copies: ['unsettled'],
   })
   // As a TV asks: by the languages of the profile, and not for a single one.
   services(beside('Film.2021.1080p.H264.AAC.Italian.mp4'))

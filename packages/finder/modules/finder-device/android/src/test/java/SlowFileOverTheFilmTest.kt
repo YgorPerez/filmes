@@ -187,6 +187,10 @@ class PacedPlayer {
         itself<Unit>("release")
     }
     @Implementation fun seekTo(index: Int, place: Long, command: Int, again: Boolean) = go(place)
+    @Implementation fun getCurrentTracks(): Tracks {
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build()
+        return Tracks(listOf(Tracks.Group(TrackGroup(audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+    }
     @Implementation fun getTotalBufferedDuration() = held.toLong()
     @Implementation fun getBufferedPosition() = (at + held).toLong()
     @Implementation fun getCurrentPosition() = if (file == null) itself("getCurrentPosition") else at.toLong()
@@ -1040,8 +1044,7 @@ class SlowFileOverTheFilmTest {
 
     private fun PickOverTheFilmTest.Searching.kept() = store.qualities.of("home", "bruno", "tt9050701")
 
-    /** She picked 1080p, whose only two files are slow, and 720p plays. */
-    private fun wentDownFromHerPick(): PickOverTheFilmTest.Searching {
+    @Test fun aSlowFileCannotLowerTheQualitySheFixedForThisPlay() {
         files = listOf(playing, second, lower)
         good(playing, lower)
         slow(second)
@@ -1052,23 +1055,22 @@ class SlowFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         slow(playing, .8)
         viewing.film().held = 20_000.0
-        repeat(160) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
-        assertEquals(lower.url, viewing.player().url)
-        viewing.goesOn(5_000)
-        return viewing
-    }
-
-    @Test fun herChoiceHoldsForTheNextTitleAndTheQualityStaysDown() {
-        val viewing = wentDownFromHerPick()
+        viewing.goesOn(80_000)
+        assertEquals(playing.url, viewing.player().url)
         assertEquals(1080, viewing.kept())
         good(playing, second)
-        assertEquals(listOf(lower.url), viewing.plays(60_000))
-        assertEquals("Qualidade: 720p", viewing.says())
+        assertEquals(listOf(playing.url), viewing.plays(60_000))
+        assertEquals("Qualidade: 1080p", viewing.says())
         assertEquals(1080, viewing.kept())
     }
 
     @Test fun shePicksTheHigherQualityAgainThoughItsFilesWereSlow() {
-        val viewing = wentDownFromHerPick()
+        files = listOf(playing, second, lower)
+        slow(playing, .8)
+        slow(second)
+        good(lower)
+        val viewing = watching(held = 9_000)
+        assertEquals(listOf(playing.url, lower.url), viewing.plays(60_000))
         good(playing)
         viewing.quality("1080p")
         assertEquals("Mudando para 1080p…", viewing.notice())
@@ -1079,8 +1081,8 @@ class SlowFileOverTheFilmTest {
         PacedPlayer.players.removeAll { it.opened == second.url }
         slow(playing, .8)
         viewing.film().held = 9_000.0
-        repeat(100) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
-        assertEquals(lower.url, viewing.player().url)
+        viewing.goesOn(30_000)
+        assertEquals(playing.url, viewing.player().url)
         assertFalse(second.url in tried)
     }
 

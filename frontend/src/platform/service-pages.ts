@@ -489,14 +489,17 @@ export async function handleServiceRequest(
  * keeps the real time, this only spares it the question. */
 const nextRead = new Map<string, number>()
 const EVERY_MS = 15 * 60_000
+/** From her visit to the sync (#5581): it holds the server's only thread, so
+ * it starts after the page she opened. */
+const AFTER_VISIT_MS = 10_000
 
-/** She opened the Finder: reads what changed there since, and sends what
- * could not go before, at most once in 15
- * minutes, and nobody waits for it. */
+/** She opened the Finder: a little later, reads what changed there since, and
+ * sends what could not go before, at most once in 15 minutes. A restart before
+ * it starts loses it until she next opens the Finder. */
 export function readServicesSoon(person: string, now = Date.now()) {
   if (now < (nextRead.get(person) ?? 0)) return
   const env = serverEnv()
   if (!SERVICE_IDS.some((service) => connectionOf(service, env))) return
   nextRead.set(person, now + EVERY_MS)
-  void syncServicesOf({ person })
+  setTimeout(() => void syncServicesOf({ person }), AFTER_VISIT_MS).unref()
 }

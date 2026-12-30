@@ -56,6 +56,7 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  deliveryAttempt?: string
   castMedia?: string
   adapted?: boolean
   brazilianRating?: import('@filmes/finder/details-panel').AgeRating
@@ -140,6 +141,7 @@ export type Files = Sources & {
 const MOST = 8
 
 type Resolved = {
+  deliveryAttempt?: string
   castMedia?: string
   details?: { brazilianRating?: Found['brazilianRating'] | null }
   url: string
@@ -193,6 +195,7 @@ function fileOf(said: Resolved, wanted: string): Found {
     sourceDetails.find((each) => each.next === next) ?? {}
   return {
     url,
+    deliveryAttempt: said.deliveryAttempt,
     castMedia: said.castMedia,
     brazilianRating: said.details?.brazilianRating ?? undefined,
     converts: {

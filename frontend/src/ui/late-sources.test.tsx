@@ -129,3 +129,68 @@ it('what a play goes on to ask keeps the quality she picked, beside her ceiling 
   await act(() => player.current.chooseQuality())
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
 })
+
+it.each([
+  ['profile', { ...film, person: 'ana' }],
+  [
+    'episode',
+    {
+      ...film,
+      episode: {
+        episodeId: 'tt9000102',
+        season: 1,
+        episode: 2,
+        code: 'S01E02',
+      },
+    },
+  ],
+] as const)(
+  'ignores a late reserve after changing %s without another Play',
+  async (_, next) => {
+    const { result, rerender } = renderHook(
+      (props: FilmPlayerProps) => usePlayer(props, () => {}),
+      { initialProps: film },
+    )
+    await act(() => result.current.play(0))
+    rerender(next)
+    await act(async () => list.resolve(Response.json(listing(3, 1, 2))))
+    expect(result.current.source?.sources).toEqual([1, 2])
+  },
+)
+
+it('one Play continues to a new original after the only early file fails', async () => {
+  const waiting = Promise.withResolvers<void>()
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1] })
+    asked.push(JSON.parse(init.body as string) as Body)
+    if (asked.length === 1)
+      return Response.json({
+        ...listing(1),
+        advance: {
+          next: 1,
+          fileId: file(1).fileId,
+          remaining: 100,
+          reason: 'no_source',
+        },
+      })
+    waiting.resolve()
+    return list.promise
+  })
+  const player = open()
+  await act(async () => {
+    const play = player.current.play(0)
+    await waiting.promise
+    list.resolve(Response.json({ ...answer(2), originalAudio: ['pt-BR'] }))
+    await play
+  })
+  expect(asked).toHaveLength(2)
+  expect(asked[1]).toMatchObject({
+    play: asked[0]!.play,
+    failedFiles: [file(1).fileId],
+  })
+  expect(player.current.source).toMatchObject({
+    fileId: file(2).fileId,
+    audio: ['pt-BR'],
+  })
+})

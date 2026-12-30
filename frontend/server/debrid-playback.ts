@@ -16,7 +16,7 @@ import {
 } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
-import { observed, timed } from './playback-stages'
+import { observed, observeFiles, timed } from './playback-stages'
 import {
   follow,
   isFollowed,
@@ -43,6 +43,7 @@ import {
 import {
   DebridFailure,
   debridKind,
+  episodeIdentity,
   Failure,
   fail,
   notReady,
@@ -53,6 +54,7 @@ import {
   type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
+import { episodeMapping, matchesEpisode } from './episode-mapping'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   isUnlisted,
@@ -79,6 +81,7 @@ import {
 } from './key-pool'
 import {
   beatsPeers,
+  canPlayIndependently,
   debridWays,
   discoverUntil,
   goodEnough,
@@ -286,7 +289,7 @@ async function numberedList(
       (c) =>
         compatibleTorrent(c, media, { ...options, resolution }) &&
         (expectedFile !== undefined ||
-          (manual ? numbers.sent(c.hash) : good(c, options, limit))),
+          (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
   const found = await discoverUntil(
@@ -2614,6 +2617,12 @@ export async function resolveAddon(
   authorize: Authorize,
   from: readonly Addon[] = listed,
 ): Promise<Response | (Played & { error?: undefined }) | Unplayed> {
+  const { independent } = options
+  if (independent)
+    options = {
+      ...options,
+      independent: (s) => canPlayIndependently(s, independent),
+    }
   const turn = playTurn()
   const { lists = listTime() } = options
   const played = await throughPool(
@@ -2632,17 +2641,13 @@ export async function resolveAddon(
         authorize,
         from,
         done.signal,
-      )
-        .finally(() => done.abort())
-        .catch((error: unknown) => {
-          // The play asks the key itself, and it rests for that one alone.
-          if (error instanceof KeyFailed) options.ahead?.giveUp('a key failed')
-          throw error
-        })
+      ).finally(() => done.abort())
     },
+    Boolean(options.ahead),
   ).finally(() => turn.end())
   if ('answer' in played) return played.answer
   const { error, failure } = played
+  options.ahead?.giveUp('no key opened the file')
   return {
     error: reason(error),
     failure,
@@ -2724,7 +2729,16 @@ function playedFile(played: Opened, options: SourceOptions) {
     ...playbackMode(selected, tracksIds, options),
     /** The torrent file behind the link, which names it for the
      * Impressão do áudio (#1947): the link itself changes. */
-    file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+    file: {
+      infoHash: selected.hash,
+      fileIdx:
+        selected.episodeCode ||
+        opened.episodeIdentity?.kind === 'identified' ||
+        episodeIdentity(selected.filename).kind === 'identified' ||
+        selected.exactFilename
+          ? opened.position
+          : (selected.index ?? 0),
+    },
     /** The ids its Faixas do arquivo are kept by (#3314), when it has any. */
     tracksIds,
     checkedTracks: opened.checkedTracks,
@@ -2783,7 +2797,9 @@ export async function directOrPeerFile(
   files: readonly Candidate[],
   options: SourceOptions,
 ) {
+  observeFiles('eligible', files)
   const { file, link, failed } = await firstAnswering(files, options)
+  if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
   return {
     selected: link ? undefined : file,
@@ -2971,6 +2987,7 @@ async function resolveThrough(
   )
   const { allowed, compatible, signal, waiting, playsNow } = candidates
   observeCandidates(candidates)
+  observeFiles('eligible', compatible)
   const [first] = compatible
   if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
   const denied = await authorize()
@@ -3002,7 +3019,56 @@ async function resolveThrough(
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
+  if (options.expectedFile && wrongEpisode(media, opened)) {
+    beside?.answered(undefined)
+    return fail('no_source')
+  }
   return resolvedFile(opened, opening, candidates, options)
+}
+
+/** A listed position alone can alias the first file of a season pack. */
+function wrongEpisode(media: Media, opened: OpenedRanked) {
+  if (media.episode === undefined || !('selected' in opened)) return false
+  const actual = opened.episodeIdentity
+  const alternate = verifiedAlternate(media, opened.selected)
+  const { season, episode } = alternate ?? media
+  const expected = [season, episode].join(':')
+  const listed = episodeIdentity(opened.selected.filename)
+  return (
+    contradictsEpisode(listed, expected) ||
+    !verifiedEpisode(actual, expected, Boolean(alternate))
+  )
+}
+
+function contradictsEpisode(
+  identity: ReturnType<typeof episodeIdentity>,
+  expected: string,
+) {
+  return (
+    identity.kind === 'conflicting' ||
+    (identity.kind === 'identified' && identity.code !== expected)
+  )
+}
+
+function verifiedEpisode(
+  actual: ReadyFile['episodeIdentity'],
+  expected: string,
+  alternate: boolean,
+) {
+  if (!actual) return false
+  if (actual.kind === 'absent') return alternate
+  return !contradictsEpisode(actual, expected)
+}
+
+// Only mapped listings require chooseFile to match the physical basename exactly.
+function verifiedAlternate(
+  media: Media,
+  { exactFilename, filename }: Candidate,
+) {
+  if (!exactFilename || !filename) return
+  const mapping = episodeMapping(media)
+  if (mapping && matchesEpisode(mapping, filename, media.catalogEpisode))
+    return mapping.provider
 }
 
 function resolvedFile(
@@ -3013,6 +3079,13 @@ function resolvedFile(
 ) {
   const { beside } = opening
   if ('url' in opened) observed('opened')
+  observeFiles('selected', [
+    'url' in opened
+      ? opened.selected
+      : 'direct' in opened
+        ? opened.direct
+        : opened.independent,
+  ])
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
     opened.rejected,

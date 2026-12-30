@@ -203,6 +203,7 @@ export async function casa(
     (hosts[new URL(input).host] ?? toTorBox)(input, init),
   )
   type Answer = {
+    deliveryAttempt?: string
     url?: string
     error?: string
     fileId?: string
@@ -257,6 +258,7 @@ export async function casa(
     /** Answers a request that waited, even one given up. */
     answerLate: (name: string) => late.get(name)!(),
     /** The phone or the TV. */
+    outcome: (body: object) => api('desfecho', deviceToken, body),
     device: (body: object = stepped) => timed(() => ask(body)),
     /** The same, while the test moves the clock. */
     asking: (body: object = stepped) => ask(body).then(read),
