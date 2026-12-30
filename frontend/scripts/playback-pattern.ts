@@ -66,6 +66,19 @@ function requestedBytes(header?: string) {
   if (start <= end) return { start, end, range: true }
 }
 
+function headers(start: number, end: number, range: boolean) {
+  return {
+    'Content-Type': 'video/mp4',
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store',
+    ...(range
+      ? { 'Content-Range': 'bytes ' + start + '-' + end + '/' + clip.length }
+      : {}),
+  }
+}
+
 const server = createServer((request, response) => {
   if (request.url !== '/control.mp4') {
     response.writeHead(404).end()
@@ -77,16 +90,7 @@ const server = createServer((request, response) => {
     return
   }
   const { start, end, range } = bytes
-  response.writeHead(range ? 206 : 200, {
-    'Content-Type': 'video/mp4',
-    'Content-Length': end - start + 1,
-    'Accept-Ranges': 'bytes',
-    'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'no-store',
-    ...(range
-      ? { 'Content-Range': 'bytes ' + start + '-' + end + '/' + clip.length }
-      : {}),
-  })
+  response.writeHead(range ? 206 : 200, headers(start, end, range))
   response.end(clip.subarray(start, end + 1))
 })
 server.listen(0, '127.0.0.1', () => {

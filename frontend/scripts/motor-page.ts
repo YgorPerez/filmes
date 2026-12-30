@@ -48,12 +48,21 @@ async function download(url: string, signal: AbortSignal) {
   }
 }
 
-function show(blob: Blob, signal: AbortSignal) {
+// Keep the blob available for later range reads until this playback stops.
+async function playBlob(blob: Blob, signal: AbortSignal) {
   const src = URL.createObjectURL(blob)
-  signal.addEventListener('abort', () => URL.revokeObjectURL(src), {
-    once: true,
-  })
-  video.src = src
+  try {
+    video.src = src
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) resolve()
+      else signal.addEventListener('abort', () => resolve(), { once: true })
+    })
+  } finally {
+    URL.revokeObjectURL(src)
+  }
+}
+
+function firstFrame(signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const frame = video.requestVideoFrameCallback(() => {
       signal.removeEventListener('abort', cancel)
@@ -75,10 +84,22 @@ function watchProfile(stop: () => void) {
   return () => profile.disconnect()
 }
 
-function connect(
-  url: string,
-  latest: { current: ReturnType<typeof usePlayer> },
-) {
+type PlayerRef = { current: ReturnType<typeof usePlayer> }
+
+function attachVideo(latest: PlayerRef, paired: () => boolean) {
+  latest.current.attach(video)
+  video.onloadedmetadata = () => {
+    if (paired()) latest.current.loaded(video)
+  }
+  video.onpause = () => {
+    if (paired()) latest.current.save(video)
+  }
+  video.ontimeupdate = () => {
+    if (paired()) latest.current.track(video)
+  }
+}
+
+function connect(url: string, latest: PlayerRef) {
   const attempt = new AbortController()
   const paired = () =>
     !attempt.signal.aborted &&
@@ -102,17 +123,11 @@ function connect(
       const blob = await download(url, attempt.signal)
       if (!blob || !paired()) return
       host.transfers = (host.transfers ?? 0) + 1
-      latest.current.attach(video)
-      video.onloadedmetadata = () => {
-        if (paired()) latest.current.loaded(video)
-      }
-      video.onpause = () => {
-        if (paired()) latest.current.save(video)
-      }
-      video.ontimeupdate = () => {
-        if (paired()) latest.current.track(video)
-      }
-      await show(blob, attempt.signal)
+      attachVideo(latest, paired)
+      await Promise.race([
+        playBlob(blob, attempt.signal),
+        firstFrame(attempt.signal),
+      ])
     },
   })
   const disconnect = watchProfile(() => {
@@ -120,11 +135,14 @@ function connect(
     stop()
     void dispatch('stop')
   })
+  async function saveProgress(seconds?: number) {
+    if (paired() && seconds !== undefined && seconds > 0)
+      await latest.current.motorProgress(seconds)
+  }
   host.motor = async (action) => {
     if (action === 'stop' || !paired()) stop()
     const seconds = await dispatch(action)
-    if (paired() && seconds !== undefined && seconds > 0)
-      await latest.current.motorProgress(seconds)
+    await saveProgress(seconds)
     return seconds
   }
   return () => {
