@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, type Page } from 'playwright'
 import { build } from 'vite'
-import type { Action } from './motor-control.ts'
+import { pilotModes, type Action } from './motor-control.ts'
 
 const binary = resolve(process.argv[2]!)
 const cwd = join(tmpdir(), 'motor-pilot-' + randomUUID())
@@ -74,7 +74,7 @@ function bounded<T>(operation: Promise<T>) {
   ])
 }
 
-function motor(data: Buffer, absent: boolean) {
+function motor(data: Buffer, absent: boolean, visible: boolean) {
   const key = randomUUID()
   const child = spawn(absent ? join(cwd, 'absent') : binary, [], {
     cwd,
@@ -85,7 +85,7 @@ function motor(data: Buffer, absent: boolean) {
       PILOT_KEY: key,
       PILOT_DIGEST: createHash('sha256').update(data).digest('hex'),
       PILOT_CAPTIONS: captions ? '1' : '0',
-      PILOT_WINDOW: process.argv.includes('--window') ? '1' : '0',
+      PILOT_WINDOW: visible ? '1' : '0',
     },
   })
   const closed = new Promise<void>((done) => child.once('close', () => done()))
@@ -270,7 +270,8 @@ async function trial(
   await page.goto('https://pilot.invalid/')
   const start = performance.now()
   const absent = mode !== 'crash' && mode !== 'stop'
-  const native = motor(data, absent)
+  const visible = mode === 'stop' && process.argv.includes('--window')
+  const native = motor(data, absent, visible)
   try {
     await page.exposeBinding('command', ({ frame }, action: Action) => {
       assert.equal(frame, page.mainFrame())
@@ -350,16 +351,19 @@ async function trial(
         native.rate(),
       )
       assert.equal(native.rate(), 48000)
+      if (visible) await delay(3000)
       await send('pause')
       await delay(100)
       const paused = await send('position')
-      await delay(150)
+      await delay(visible ? 1800 : 150)
       assert.equal(await send('position'), paused)
       await send('seek')
       const sought = await until(3.95)
       assert.ok(sought < 4.1)
+      if (visible) await delay(1200)
       await send('resume')
       const last = await until(4.25)
+      if (visible) await delay(4000)
       console.log(mode, 'subtitle text observed', native.cue())
       console.log('distinct decoded frames', native.frames.size)
       assert.ok(native.frames.size >= 2)
@@ -431,11 +435,7 @@ try {
   const data = fixture()
   const browser = await chromium.launch({ headless: true })
   try {
-    const fallback = ['absent', 'download', 'pending', 'revoke'] as const
-    const modes = process.argv.includes('--fallback-only')
-      ? fallback
-      : (['html', 'stop', 'crash', 'html', ...fallback] as const)
-    for (const mode of modes) {
+    for (const mode of pilotModes(process.argv)) {
       const page = await browser.newPage({ offline: true })
       page.on('pageerror', (error) => console.warn('page', error.name))
       try {

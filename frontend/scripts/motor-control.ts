@@ -64,3 +64,10 @@ export function control(port: {
     }
   }
 }
+
+export function pilotModes(args: readonly string[]) {
+  const fallback = ['absent', 'download', 'pending', 'revoke'] as const
+  if (args.includes('--fallback-only')) return fallback
+  if (args.includes('--window')) return ['stop'] as const
+  return ['html', 'stop', 'crash', 'html', ...fallback] as const
+}

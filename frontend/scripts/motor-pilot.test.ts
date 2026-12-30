@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { control, matchesFixture } from './motor-control.ts'
+import { control, matchesFixture, pilotModes } from './motor-control.ts'
 
 it('resumes HTML only after the crashed Motor has released playback', async () => {
   const events: string[] = []
@@ -106,4 +106,10 @@ it('keeps a fixed height and rejects an unpaired profile or a different source',
   expect(matchesFixture({ ...fixture, originalAudio: ['ja'] }, 'pilot')).toBe(
     false,
   )
+})
+
+it('opens only the Stop trial on explicit opt-in and keeps fallback silent', () => {
+  expect(pilotModes(['--window'])).toEqual(['stop'])
+  expect(pilotModes(['--fallback-only', '--window'])).not.toContain('stop')
+  expect(pilotModes([])).toContain('crash')
 })
