@@ -4,13 +4,16 @@
 // network-speed-golden.json holds the numbers and the cases of both.
 
 import { NETWORK_SPEED_KEY } from './forget-links.ts'
-import type { FilmLook } from './slow-file.ts'
+import { FILM_LITTLE_MS, type FilmLook } from './slow-file.ts'
 import type { SourceDetail } from './source-details.ts'
 
 export const WINDOW_MS = 8000
 export const LEAST_BYTES = 64 * 1024
 export const PLAYS = 5
 export const NETWORKS = 8
+/** How long the search for a file in place of a slow one waits for the first
+ * measure: hosts take a second or so to send the first bytes. */
+export const MEASURE_WAIT_MS = 2000
 const DAY_MS = 24 * 60 * 60_000
 export const KEEPS_MS = 7 * DAY_MS
 /** A computer or a phone goes from one network to another, and most browsers do
@@ -50,6 +53,15 @@ export class NetworkSpeedWatch {
     if (speed < this.said * BETTER) return undefined
     this.said = speed
     return speed
+  }
+
+  /** The first measure is whole in a moment, and the film holds enough to wait
+   * for it: another file on its way would end it (#5560). */
+  almost(now: number, held: number) {
+    const { looks, best } = this
+    if (best > 0 || looks.length < 2 || held < FILM_LITTLE_MS) return false
+    const left = WINDOW_MS - (now - looks[0]!.now)
+    return left > 0 && left <= MEASURE_WAIT_MS
   }
 }
 
@@ -156,6 +168,10 @@ export class FilmSpeedWatch {
       ? undefined
       : found
   }
+
+  almost(now: number, held: number) {
+    return this.watch.almost(now, held)
+  }
 }
 
 /** The network of one play in a browser: what it sends with each search of the
@@ -189,6 +205,11 @@ export class PlayNetwork {
     this.place = place
     const found = this.film.look(now, look, file?.size, counts)
     if (found !== undefined) this.speeds.saw(network, this.play, found)
+  }
+
+  /** The search for another file waits for the measure. */
+  almost(now: number, { held }: FilmLook) {
+    return this.film.almost(now, held)
   }
 }
 

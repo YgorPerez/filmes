@@ -3991,7 +3991,11 @@ function useSource(
       pictured.current === source.url &&
       converting !== source.fileId &&
       slow.current.mayLeave(source)
-    if (slow.current.watch.slow(now, film, counts)) leaveSlow(source!, now)
+    if (
+      slow.current.watch.slow(now, film, counts) &&
+      !network().almost(now, film)
+    )
+      leaveSlow(source!, now)
   }
   /** What the network brings, by a film that the browser reads by itself from
    * the debrid, with nothing else on its way (#5448). */

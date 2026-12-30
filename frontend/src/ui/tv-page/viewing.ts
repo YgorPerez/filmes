@@ -132,6 +132,7 @@ type Now =
   | {
       at: 'ask'
       asks: Pick<AskedLanguage, 'message'> & { languages: Answers }
+      retry?: boolean
       last?: LastAired
       /** She picks one of these gravações de cinema (#4331). */
       recordings?: SourceDetail[]
@@ -218,6 +219,7 @@ type Given = {
   over: (why?: NoSource) => void
 }
 
+const RETRY = 'Tentar de novo'
 const COUNTDOWN = 10
 const STEP_MS = 10_000
 /** How often it looks at how the film arrives (#5001). */
@@ -928,6 +930,7 @@ export class Viewing {
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,
       now: this.now,
+      measures: (now, film) => this._network.almost(now, film),
       takes: (ready, told) => this._takeOver(ready, told),
     })
     // Where the sender stopped is newer than what was saved.
@@ -962,10 +965,17 @@ export class Viewing {
   private _listing() {
     const { ask, sources = titleSources } = this._given
     const request = this._request(this._opens)
-    return sources(
-      ask,
-      this._held ? this._heldRequest(this._held, request) : request,
-    )
+    if (this._held) return sources(ask, this._heldRequest(this._held, request))
+    const voice = this._voice
+    if (!voice || voice === this._accepted?.code) return sources(ask, request)
+    return sources(ask, {
+      ...request,
+      audio: voice,
+      fallback: voice,
+      requestedAudio: voice,
+      acceptedAudio: undefined,
+      avoidAudio: undefined,
+    })
   }
   /** The files of the quality she picked, without the ones it went through. */
   private _heldRequest(
@@ -1114,7 +1124,7 @@ export class Viewing {
     this._starts?.asks()
     // The language she takes goes on from here.
     this._title = { ...this._title, position }
-    return this._show({ at: 'ask', asks })
+    return this._show({ at: 'ask', asks, retry: this._casting })
   }
   /** Only recordings are left: she picks one, or none plays. */
   private _offerRecordings(
@@ -1370,9 +1380,16 @@ export class Viewing {
     }
     this._starts?.begin({ trigger: 'play' })
     this._pressed = true
-    this._accepted = view.asks.languages.find((each) => each.label === label)
     this._search = undefined
-    this._voice = this._accepted?.code
+    if (view.retry && label === RETRY) {
+      this._broken.clear()
+      this._blocked.clear()
+      this._tried.clear()
+      this._conversions = conversionMemory()
+    } else {
+      this._accepted = view.asks.languages.find((each) => each.label === label)
+      this._voice = this._accepted?.code
+    }
     void this._open()
   }
   private async _nextFile() {
@@ -2352,11 +2369,11 @@ export class Viewing {
   report(): PlayerReport {
     const view = this._view
     if (view.at === 'loading') return 'loading'
-    if (view.at === 'ask')
-      return {
-        choices: view.asks.languages.map(({ label }) => label),
-        pick: view.asks.message,
-      }
+    if (view.at === 'ask') {
+      const choices = view.asks.languages.map(({ label }) => label)
+      if (view.retry) choices.unshift(RETRY)
+      return { choices, pick: view.asks.message }
+    }
     return {
       ...this.now(),
       hasNext: this._next() !== undefined,
