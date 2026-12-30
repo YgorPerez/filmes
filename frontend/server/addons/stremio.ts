@@ -4,7 +4,7 @@
 // this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
-import { directOf, showsAddon, type DirectHttp } from '../direct-http'
+import { directOf, type DirectHttp } from '../direct-http'
 import { streamOffers, type InlineOffers } from '../subtitles/inline'
 import type { SourceKind } from '../source-kind'
 import { addonAddress } from './address'
@@ -412,16 +412,9 @@ function isNotice(value: unknown) {
   const url = URL.parse(text(value.url))
   return url !== null && url.pathname === '/' && !url.search
 }
-/** Whether the stream is a link left out for its address, which shows the
- * addon's. */
-function hidesLink(value: unknown, base: string) {
-  if (!record(value) || sourceOf(value)) return false
-  const url = URL.parse(text(value.url))
-  return url !== null && showsAddon(url, base)
-}
 /** The torrent, the NZB or else the link of a stream, with the name of its
  * file. */
-function fileOf(value: Record<string, unknown>, base: string) {
+function fileOf(value: Record<string, unknown>, base: string, addon: string) {
   const named = fileName(value.behaviorHints)
   const source = validIndex(value.fileIdx) ? sourceOf(value) : undefined
   if (source)
@@ -430,12 +423,12 @@ function fileOf(value: Record<string, unknown>, base: string) {
       // Some name the NZB, and not the video in it.
       filename: named?.replace(/\.nzb$/i, ''),
     }
-  const link = directOf(value, base)
+  const link = directOf(value, base, addon)
   return link && { source: link.source, filename: named ?? link.named }
 }
 function parse(value: unknown, addon: string, base: string): Stream[] {
   if (!record(value) || isNotice(value)) return []
-  const found = fileOf(value, base)
+  const found = fileOf(value, base, addon)
   if (!found || notTheFilm(found.filename)) return []
   const { source, filename } = found
   const label = text(value.name)
@@ -586,9 +579,6 @@ export function stremioAddon(
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
       throw new ListingNotice(data.streams.length)
-    const hidden = streams.filter((s) => hidesLink(s, base)).length
-    if (hidden)
-      console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
     const parsed = streams.flatMap((s) => parse(s, name, base))
     rows.set(parsed, data.streams.length)
     return parsed

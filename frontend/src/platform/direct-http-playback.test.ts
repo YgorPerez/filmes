@@ -23,7 +23,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { stremioAddon } from '../../server/addons/stremio'
-import { forgetDirectLinks } from '../../server/direct-probe'
+import { firstAnswering, forgetDirectLinks } from '../../server/direct-probe'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
@@ -639,7 +639,7 @@ test('the website takes only a link its browser opens as it is', async () => {
   expect(JSON.stringify(none)).not.toContain('SECRET')
 })
 
-test('a link under the address of the addon, which may carry a key, is left out', async () => {
+test('discovery retains configured links without resolving them', async () => {
   const base = 'https://addon.example/SECRET-key/'
   vi.stubGlobal('fetch', async () =>
     Response.json({
@@ -655,10 +655,13 @@ test('a link under the address of the addon, which may carry a key, is left out'
     { film: 'tt9000102', from: 0 },
     new AbortController().signal,
   )
-  expect(streams.map(({ direct }) => direct?.url)).toEqual([
-    'https://addon.example/play/two.mp4',
+  expect(streams.map(({ direct }) => direct?.serverOnly)).toEqual([
+    true,
+    undefined,
+    true,
+    true,
   ])
-  expect(logged).toEqual(['Addon one: links left out: addon address, 3'])
+  expect(logged).toEqual([])
 })
 
 test('the key alone, out of the settings in the address of the addon, is found too', async () => {
@@ -671,10 +674,147 @@ test('the key alone, out of the settings in the address of the addon, is found t
     'one',
     'https://addon.example/sort=size%7Cdebrid=SECRETKEY/',
   ).streams({ film: 'tt9000102', from: 0 }, new AbortController().signal)
-  expect(streams).toEqual([])
+  expect(streams[0]?.direct?.serverOnly).toBe(true)
 })
 
-test('a link that ends at the address of its addon is dead, and the log names the addon', async () => {
+test('only the winning configured link is followed to its independent video', async () => {
+  const base = 'https://mediafusion.test/public/SECRET/'
+  const final = 'https://video.example/episode.mp4'
+  const { device, asked } = await casa(useFixture(), [], {
+    theirs: ['one', 'two', 'three'].map((id) =>
+      link('', { url: base + id + '.mp4' }),
+    ),
+    probe: ({ method, url }) => {
+      if (method === 'HEAD') return found({ status: 501 })
+      return url === final ? video() : redirect(final)
+    },
+  })
+  const played = await device()
+  expect(played.url).toBe(final)
+  expect(
+    asked.map(({ method, url, headers }) => [method, url, headers.range]),
+  ).toEqual([
+    ['HEAD', base + 'one.mp4', undefined],
+    ['GET', base + 'one.mp4', 'bytes=0-0'],
+    ['GET', final, 'bytes=0-0'],
+  ])
+  expect(JSON.stringify([played, logged])).not.toContain('SECRET')
+})
+
+test('Torrentio warning clips are skipped only on its own video routes', async () => {
+  const host = 'https://provider.example'
+  const base = host + '/SECRET-key/'
+  const path = '/videos/downloading_v3.mp4'
+  const other = 'https://movie.example' + path
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith(base + 'stream/'))
+      return Response.json({
+        streams: [
+          link('', { url: base + 'play' }),
+          link('', { url: host + '/videos/failed_access_v3.mp4' }),
+          link('', { url: other }),
+          link('', { url: host + '/films' + path }),
+        ],
+      })
+    return url === base + 'play' ? redirect(path) : video()
+  })
+  const streams = await stremioAddon('torrentio', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  const asked = { language: 'pt-BR' }
+  const result = await firstAnswering(streams, asked)
+  expect(result.link?.url).toBe(other)
+  expect(logged.filter((line) => line.endsWith(' notice'))).toHaveLength(2)
+  expect((await firstAnswering(streams.slice(-1), asked)).link?.url).toBe(
+    host + '/films' + path,
+  )
+})
+
+test('cancellation stops the range fallback without resting the configured link', async () => {
+  const url = 'https://addon.example/SECRET-key/play.mp4'
+  const stop = new AbortController()
+  const methods: string[] = []
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    if (!init.method) return Response.json({ streams: [link('', { url })] })
+    methods.push(init.method)
+    stop.abort()
+    return found({ status: 405 })
+  })
+  const addon = stremioAddon('one', 'https://addon.example/SECRET-key/')
+  const streams = await addon.streams(
+    { film: 'tt9000102', from: 0 },
+    stop.signal,
+  )
+  const asked = { language: 'pt-BR', signal: stop.signal }
+  const cancelled = firstAnswering(streams, asked)
+  await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
+  expect(methods).toEqual(['HEAD'])
+  vi.stubGlobal('fetch', async (input: string) =>
+    input === url ? redirect(at('episode.mp4')) : video(),
+  )
+  expect((await firstAnswering(streams, { language: 'pt-BR' })).link?.url).toBe(
+    at('episode.mp4'),
+  )
+})
+
+test('a private playlist cannot expose its segments, even behind a video name', async () => {
+  const { device } = await casa(useFixture(), [torrent('a')], {
+    theirs: [link('', { url: 'https://mediafusion.test/public/SECRET/a.mp4' })],
+    probe: () =>
+      found({ headers: { 'content-type': 'application/vnd.apple.mpegurl' } }),
+  })
+  expect((await device()).torrent?.infoHash).toBe(hashOf('a'))
+  expect(logged).toContain('Finder resolver direct unplayable')
+})
+
+test('a redirect cannot publish the addon key in another host or a header', async () => {
+  const base = 'https://addon.example/SECRET-key/'
+  const safe = 'https://movie.example/episode.mp4'
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith(base + 'stream/'))
+      return Response.json({
+        streams: [
+          link('', { url: base + 'one' }),
+          link('', { url: base + 'two', headers: { Referer: base } }),
+          link('', { url: safe }),
+        ],
+      })
+    if (url === base + 'one') return redirect(safe + '?key=SECRET%2Dkey')
+    if (url === base + 'two') return redirect(safe)
+    return video()
+  })
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  const result = await firstAnswering(streams, { language: 'pt-BR' })
+  expect(result.link?.url).toBe(safe)
+  expect(result.link?.headers).toBeUndefined()
+  expect(JSON.stringify(result.link)).not.toContain('SECRET')
+})
+
+test('a configured loop, DASH redirect and JSON error give way to video', async () => {
+  const base = 'https://mediafusion.test/public/SECRET/'
+  const final = 'https://movie.example/episode.mp4'
+  const { device, asked } = await casa(useFixture(), [], {
+    theirs: ['loop', 'dash', 'error', 'video'].map((id) =>
+      link('', { url: base + id }),
+    ),
+    probe: ({ url }) => {
+      if (url === base + 'loop') return redirect(url)
+      if (url === base + 'dash') return redirect(final + '.mpd')
+      if (url.endsWith('.mpd')) return video()
+      if (url === base + 'error') return Response.json({ error: true })
+      return url === final ? video() : redirect(final)
+    },
+  })
+  expect((await device()).url).toBe(final)
+  expect(asked.filter(({ url }) => url === base + 'loop')).toHaveLength(4)
+  expect(logged).toContain('Finder resolver direct page')
+})
+
+test('a private destination is skipped with only the failure kind in the log', async () => {
   const { device } = await casa(useFixture(), [torrent('a')], {
     theirs: [link('one.mp4')],
     probe: ({ url }) =>
@@ -685,7 +825,7 @@ test('a link that ends at the address of its addon is dead, and the log names th
   const played = await device()
   expect(played).toMatchObject({ torrent: { infoHash: hashOf('a') } })
   expect(JSON.stringify(played)).not.toContain('SECRET')
-  expect(logged).toContain('Finder resolver direct addon mediafusion')
+  expect(logged).toContain('Finder resolver direct addon')
 })
 
 test('a play that goes file by file hears that links are left after the last file of the debrid', async () => {

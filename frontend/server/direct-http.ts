@@ -7,6 +7,8 @@ import { addressOf, publicAddress } from './public-address'
 
 export type DirectHttp = {
   url: string
+  /** Only the server may use this address. Recheck after redirects. */
+  serverOnly?: boolean
   /** The request headers the stream asks for, of the ones that may be sent.
    * There, and maybe empty, whenever it asks for any: a client that sends
    * none does not play it. */
@@ -18,6 +20,7 @@ export type DirectHttp = {
   /** Whether an address shows the one of the addon that lists the link. Only
    * the server asks: a function goes into no answer and no log. */
   showsAddon: (url: URL) => boolean
+  isNotice?: (url: URL) => boolean
 }
 
 /** Whether the stream is a link, and not a file somebody has to open. */
@@ -48,7 +51,9 @@ const SENT = ['Referer', 'Origin', 'User-Agent']
 
 /** What `proxyHeaders` asks for: a key or a cookie an addon put there goes no
  * further than this. */
-function headersOf(hints: Record<string, unknown>) {
+function headersOf(
+  hints: Record<string, unknown>,
+): Record<string, string> | undefined {
   const { proxyHeaders } = hints
   const asked = object(proxyHeaders) ? proxyHeaders.request : undefined
   if (!object(asked)) return
@@ -109,22 +114,41 @@ const videoName = ({ pathname }: URL) =>
 
 export const isHls = ({ pathname }: URL) => /\.m3u8?$/i.test(pathname)
 
+export const unsupportedLink = ({ pathname }: URL) =>
+  /\.(?:mpd|nzb)$/i.test(pathname)
+
 /** The Direct HTTP stream in `value`, which the addon at `addon` lists; none
  * for anything else. Its hash is its address's. */
-export function directOf(value: unknown, addon: string) {
+export function directOf(value: unknown, addon: string, provider: string) {
   if (!object(value)) return
   const url = safeAddress(value.url)
   // No player here opens DASH, and an NZB is no video: it plays only through a
   // debrid, from `nzbUrl` (#3603).
-  if (!url || showsAddon(url, addon) || /\.(?:mpd|nzb)$/i.test(url.pathname))
-    return
+  if (!url || unsupportedLink(url)) return
   const hints = object(value.behaviorHints) ? value.behaviorHints : {}
+  const headers = headersOf(hints)
+  const own = URL.parse(addon)
+  const keys = keysIn(own?.pathname ?? '')
+  // A redirect can copy the configuration into a different host's query.
+  const sensitive = (at: URL) =>
+    showsAddon(at, addon) || keys.some((key) => says(at, key))
+  // These headers would follow every redirect, including off the addon's host.
+  for (const value of Object.values(headers ?? {})) {
+    const address = URL.parse(value)
+    if (address && sensitive(address)) return
+    if (keys.some((key) => decoded(value).includes(key))) return
+  }
   const direct: DirectHttp = {
     url: url.href,
-    headers: headersOf(hints),
+    serverOnly: sensitive(url) || undefined,
+    headers,
     hls: isHls(url) || undefined,
     notWebReady: hints.notWebReady === true || undefined,
-    showsAddon: (at) => showsAddon(at, addon),
+    showsAddon: sensitive,
+    isNotice: (at) =>
+      provider === 'torrentio' &&
+      at.origin === own?.origin &&
+      /^\/videos\/(?:failed_access|downloading)_v3\.mp4$/.test(at.pathname),
   }
   return {
     source: {
