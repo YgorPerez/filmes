@@ -1395,6 +1395,19 @@ it('counts the files in her language and goes on in another when she asks (#2703
   expect(result.current.source?.fileId).toBe('4')
 })
 
+function audioTracks(video: HTMLVideoElement) {
+  const dub = { language: 'en', enabled: true }
+  const original = { language: 'ger', enabled: false }
+  Object.defineProperty(video, 'audioTracks', {
+    value: Object.assign(new EventTarget(), {
+      length: 2,
+      0: dub,
+      1: original,
+    }),
+  })
+  return { original, dub }
+}
+
 it('plays the original track of a file with a dub, not the one the file starts (#2702)', async () => {
   vi.stubGlobal('fetch', async (path: string) =>
     path.endsWith('resolver')
@@ -1410,16 +1423,8 @@ it('plays the original track of a file with a dub, not the one the file starts (
   const { result } = renderHook(() => usePlayer({ ...film, profile }, () => {}))
   await act(() => result.current.play(0))
   const video = document.createElement('video')
-  const dub = { language: 'en', enabled: true }
-  const original = { language: 'ger', enabled: false }
+  const { original, dub } = audioTracks(video)
   Object.defineProperties(video, {
-    audioTracks: {
-      value: Object.assign(new EventTarget(), {
-        length: 2,
-        0: dub,
-        1: original,
-      }),
-    },
     textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
   })
   let detach: (() => void) | undefined
@@ -1519,24 +1524,42 @@ it.each([
   await act(async () => detach?.())
 })
 
-it.each(['showing', 'disabled'])(
-  'hands off the current external subtitle choice (%s)',
-  async (mode) => {
+it.each([
+  { motor: true, mode: 'showing' },
+  { motor: true, mode: 'disabled' },
+  { motor: false, mode: 'showing' },
+  { motor: false, mode: 'disabled' },
+])(
+  'keeps original audio and hands off PT-BR ($mode) with Motor available: $motor',
+  async ({ motor, mode }) => {
+    localStorage.setItem('finder-motor', '1')
+    const requests: { motor?: boolean }[] = []
     const url = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
-    vi.stubGlobal('fetch', async (path: string) =>
-      path.endsWith('resolver')
-        ? Response.json({
-            url: 'https://fixture.test/movie.mkv',
-            next: 1,
-            sources: [1],
-            remaining: 0,
-            subtitles: [{ language: 'pt-BR', match: 'imdb', url }],
-          })
-        : Response.json({ position: 2220000, revisions: [0] }),
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (path === 'http://127.0.0.1:11471/filmes')
+        return motor
+          ? Response.json({ service: 'filmes-motor', ready: true, remux: true })
+          : Response.error()
+      if (path.endsWith('resolver')) {
+        requests.push(JSON.parse(String(init?.body)) as { motor?: boolean })
+        return Response.json({
+          originalAudio: ['de'],
+          url: 'https://fixture.test/movie.mkv',
+          next: 1,
+          sources: [1],
+          remaining: 0,
+          subtitles: [{ language: 'pt-BR', match: 'imdb', url }],
+        })
+      }
+      return Response.json({ position: 2220000, revisions: [0] })
+    })
+    const { result } = renderHook(() =>
+      usePlayer({ ...film, profile: originalProfile }, () => {}),
     )
-    const { result } = renderHook(() => usePlayer(film, () => {}))
     await act(() => result.current.play(0))
     const video = document.createElement('video')
+    expect(requests[0]!.motor === true).toBe(motor)
+    const { original, dub } = audioTracks(video)
     const track = {
       id: 'finder-imdb-0',
       kind: 'subtitles',
@@ -1552,6 +1575,9 @@ it.each(['showing', 'disabled'])(
     let detach: (() => void) | undefined
     await act(async () => {
       detach = result.current.attach(video)
+    })
+    await act(async () => {
+      video.dispatchEvent(new Event('loadedmetadata'))
       result.current.loaded(video)
       video.pause()
     })
@@ -1561,6 +1587,7 @@ it.each(['showing', 'disabled'])(
       track.mode = mode
       tracks.dispatchEvent(new Event('change'))
     })
+    expect([dub.enabled, original.enabled]).toEqual([false, true])
     await act(() => result.current.play(1, true))
     expect(result.current.failure?.resume).toEqual({
       position: 2220000,

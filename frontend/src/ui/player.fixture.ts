@@ -42,7 +42,6 @@ export const storyPlayer = {
   replacement: undefined,
   recovering: '',
   recovered: idle,
-  motorProgress: idle,
   stopRecovery: idle,
   watchAnotherLanguage: undefined,
   preparation: undefined,
