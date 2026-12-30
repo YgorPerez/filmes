@@ -427,3 +427,21 @@ A mediana da diferença pareada foi de −16 ms no foco e −32 ms no artigo. O 
 Cada abertura começou com a CPU em até 15%. Durante a abertura, a mediana foi de 10% em A e 11% em D, com máximos de 16% e 33%. Nos 20 pares, a mediana da diferença foi de −22 ms no foco, −8 ms nos pôsteres e 0 ms no artigo. Nos 18 pares com CPU em até 15% nas duas aberturas e diferença de até cinco pontos percentuais, foram −22, −15 e 0 ms.
 
 **Foco parcial.** Só um toque em D com correção respondeu em até 100 ms. O ganho de mediana se repetiu, mas o pior foco aumentou nos dois roteiros. O ganho do artigo na busca direta não se repetiu com correção, e o p95 dos pôsteres aumentou nos dois roteiros. A comparação dos pacotes de lançamento e a recuperação dos pôsteres continuam abertas.
+
+#### Repetição no Linux e retirada da mudança · #5447 · 30/12/2026
+
+**Resultado inconclusivo pela regra fixada antes de medir. Retirei o link HTML da grade.** O foco não melhorou e nenhum limite de piora foi passado.
+
+Comparei duas builds completas (`pnpm build`), iguais fora de `gallery.tsx` e `title-ahead.ts`. A é `5f2df19f0` e D acrescenta os links HTML. Rodei no e2e, com a fixture do motor, numa máquina Linux com Ryzen 7 250 (16 threads) e governador `performance`, no Chrome 159.0.8154.112 headless, com o perfil móvel e a CPU 4 vezes mais lenta. A rede lenta começa depois do foco. Foram 140 pares em dez blocos, um por vez, com a ordem alternada. Cada abertura esperou a CPU da máquina em até 25%. Oito pares foram repetidos inteiros, sem olhar os tempos: sete por passarem de 50% de CPU e um porque a máquina não acalmou em cinco minutos. As 280 aberturas que contam terminaram sem falha. Durante elas, a mediana de CPU foi de 25% em A e 26% em D.
+
+Tempos em ms por posto mais próximo. Os intervalos são de 95%, por reamostragem dos pares, e as diferenças são D − A.
+
+| Medida             | Pares | A p50 / p95 / máximo | D p50 / p95 / máximo | Diferença mediana | Diferença do p95 |
+| ------------------ | ----- | -------------------- | -------------------- | ----------------- | ---------------- |
+| Foco               | 140   | 107 / 117 / 136      | 106 / 117 / 138      | −0,1 (−1 a +1)    | 0 (−1 a +1)      |
+| Pôsteres, correção | 60    | 865 / 920 / 927      | 860 / 917 / 921      | −0,3 (−10 a +12)  | −3 (−17 a +9)    |
+| Pôsteres, direta   | 40    | 430 / 470 / 482      | 431 / 462 / 470      | −0,1 (−10 a +7)   | −8 (−24 a +9)    |
+
+A regra pedia um ganho no foco com 95% de confiança, e o intervalo contém o zero. Os limites de piora do foco e dos pôsteres foram cumpridos. Fora da regra, o nome da ficha veio 10 ms depois na busca com correção (+2 a +18) e não mudou na direta.
+
+**O que esta medida não prova.** A sonda espera a página repousar antes do toque, e nenhuma das 280 aberturas teve uma tarefa longa cruzando o foco. A mudança reduz trabalho da hidratação, então o toque durante a hidratação continua sem confirmação em builds completas. A alta de 93 ms no p95 do foco, vista no Windows, não se repetiu, mas a causa dela não foi achada: aqui a condição que atrasava o toque não apareceu. Uma nova tentativa precisa tocar enquanto a página hidrata, com regra e amostra próprias.
