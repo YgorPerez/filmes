@@ -102,6 +102,7 @@ Converse em português. Quando o usuário entrega um lote inteiro ("resolve tudo
 
 ## Quando ler o resto
 
+- **Comparativo Finder × Stremio Desktop** no Windows `WIN-6M5JNNS9AOU` — leia [o roteiro de reteste](docs/agents/stremio.md). Com o Stremio fechado, `& "$env:USERPROFILE\stremio-analysis-5351\Reteste\Retestar.ps1"` verifica o WebView2 sem reproduzir mídia. Use `-PerfilLocal` só com autorização para gravar no histórico pessoal.
 - `docs/agents/engine.md`: rodar um script de operação ou uma fonte sob demanda, e mudar o schema.
 - `docs/agents/operations.md`: mexer na VPS, no `db:pull`, no `users.sqlite` ou no backup da noite.
 - `docs/agents/failure-routine.md`: ligar, pausar ou ler a rotina das Falhas, e antes de pedir um lançamento de APK, que toma a trava dela.
