@@ -439,6 +439,8 @@ export type Ranking = {
    * title (`carriedSize`, #5448); none when its speed or the title's length is
    * not known. */
   carried?: number
+  /** Catalog duration in ms for individual delivery measurements (#5602). */
+  titleLength?: number
   /** Counts why an automatic resume on a TV changed its first file (#4962). */
   resume?: ResumeCount
   /** How each provider's files played on comparable devices and networks
@@ -519,12 +521,24 @@ export function carriedSize(speed: unknown, length: unknown) {
 const isPositive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
 
-/** The size of a file that the network does not carry, or 0: of two of them the
+/** A peer sample describes the swarm, never the debrid serving the same file.
+ * A slow opening alone says nothing about delivery either. */
+function deliveredSize(seen?: Observation, length?: number) {
+  return seen?.peers === undefined
+    ? carriedSize(seen?.throughput, length)
+    : undefined
+}
+
+/** The size of a file that the network or delivery cannot carry, or 0: the
  * lighter goes first (#5448). */
-const excessOf = (
-  { size = 0 }: Pick<Stream, 'size'>,
-  { carried = Infinity }: Pick<Ranking, 'carried'>,
-) => (size > carried ? size : 0)
+function excessOf(s: Ranked, ranking: Ranking) {
+  const { size } = s
+  if (!isPositive(size)) return 0
+  const seen = ranking.observed?.get(playbackFile(s))
+  const delivered = deliveredSize(seen, ranking.titleLength)
+  const limit = Math.min(ranking.carried ?? Infinity, delivered ?? Infinity)
+  return size > limit ? size : 0
+}
 
 /** The same in the order of a play: not for one she picked the quality of, nor
  * for a torrent, which goes by what the device saw of it (`sustainable`). */
@@ -1147,7 +1161,12 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
   const least = pickedQuality ? limit : Math.min(720, limit)
   return goodEnough(
     s,
-    { ...ranking, converterDown: false, carried: undefined },
+    {
+      ...ranking,
+      converterDown: false,
+      carried: undefined,
+      titleLength: undefined,
+    },
     least,
   )
 }
@@ -1568,6 +1587,13 @@ function rankFiles(
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const need = converterNeed(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
+    // When heaviness accounts for measured delivery, a rough bitrate by
+    // height would penalize a small file twice, even when it fits.
+    const measured =
+      route === 'debrid' &&
+      !hasPicked(ranking) &&
+      isPositive(s.size) &&
+      deliveredSize(seen, ranking.titleLength) !== undefined
     // The device's own peers bring a file that nobody read.
     const unstated = isUnstated(s) && route === 'debrid'
     const leads =
@@ -1589,7 +1615,7 @@ function rankFiles(
       last(s.camera === true),
       ranking.pickedQuality ? 0 : need,
       last(!(alone && leadsAlone(s, ranking))),
-      last(!sustainable(s, seen)),
+      last(!measured && !sustainable(s, seen)),
       heaviness,
       last(!(asked.atExact && heldAtExact(s, route, ranking))),
       last(
@@ -1816,7 +1842,13 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       rankEvery(
         group,
         // The quality is hers, whatever the network carries (#5448).
-        { ...asked, carried: undefined, cap: height, atExact: down === 0 },
+        {
+          ...asked,
+          carried: undefined,
+          titleLength: undefined,
+          cap: height,
+          atExact: down === 0,
+        },
         streams.length === 1,
       ),
     )
