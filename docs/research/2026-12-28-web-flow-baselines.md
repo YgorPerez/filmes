@@ -564,6 +564,24 @@ No Redmi Note 11 Pro, com o servidor na mesma máquina de teste, a confirmação
 
 Em 29/12, no mesmo celular (Chrome 159), medimos o toque direto na caixa de "Reproduzir o próximo episódio automaticamente" com e sem `touch-action: manipulation` na caixa e no rótulo, aplicado só no teste. A resposta foi mais rápida nos 40 pares, 20 logo depois de rolar e 20 com mais 400 ms de espera. O limite superior do primeiro sinal na tela, a partir do toque, caiu de 388 para 179 ms na mediana (p95 de 412 para 210 ms) e, com a espera, de 402 para 190 ms. O ganho está antes do clique. A gravação não ficou mais rápida, e a meta de 100 ms continua aberta: nenhum dos 80 toques chegou a ela. Cancelar, rolar e ampliar com a pinça a partir da caixa funcionaram, uma vez cada. Não testamos o toque duplo nem o toque no texto do rótulo. O Dono aceitou perder o zoom por toque duplo nesses alvos. Falta medir a versão implementada, no celular.
 
+### Sair de Reprodução (#4814, 30/12)
+
+Medido no mesmo Ryzen 5 3600 livre da tela de carregamento, com índice de velocidade de 2.300 a 2.500. A primeira saída para Ajustes esperava os 27,5 kB de código dessa página, e a segunda, já com o código, não. Agora ele vem quando Reprodução descansa, sem os dados da página.
+
+Do comando até Ajustes, em ms, mediana e pior. São 20 aberturas por entrada no computador e dez no celular emulado, com a ordem dos builds trocada a cada dupla:
+
+| Entrada       | Antes     | Depois    |
+| ------------- | --------- | --------- |
+| Mouse         | 174 / 176 | 85 / 87   |
+| Teclado       | 125 / 135 | 25 / 33   |
+| Toque emulado | 310 / 323 | 164 / 174 |
+
+No toque, a página inteira passou de 543 para 164 ms. A pior amostra de depois ficou abaixo da melhor de antes nas três entradas. Mouse e teclado cumprem a meta. Reprodução ficou utilizável no mesmo tempo.
+
+Reabrir pelo teclado foi de 92 para 105 ms na mediana. As amostras caem num quadro perto de 90 ou no seguinte, perto de 107, e 12 das 20 passaram de 100 ms, contra 8 antes. Com essa quantidade, isso não se distingue do acaso.
+
+Seguem abertos trocar uma opção (cerca de 104 ms com o mouse, 101 pelo teclado e 161 no toque) e reabrir a página (139, 105 e 261 ms).
+
 ### Perfil e Conta
 
 As linhas de #4841 continuam abertas. As medidas a seguir separam o que foi observado do que ainda precisa de outra experiência.
