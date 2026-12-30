@@ -796,6 +796,25 @@ it('closes both browser torrents when she leaves before motion', async () => {
   expect(closed.sort()).toEqual(['a', 'b'])
 })
 
+it('prepares a fallback again when the same URL reopens after pagehide', async () => {
+  const { player, waits, files: shown, besideReady } = await open()
+  const url = player().source!.url
+  await waits()
+  for (const type of ['pagehide', 'pageshow']) {
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event(type), { persisted: true }))
+    })
+  }
+  await act(async () => player().play(0))
+  await pass()
+  expect(player().source?.url).toBe(url)
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  expect(shown()).toEqual([B, undefined])
+})
+
 it('allows replay after pagehide interrupted the first torrent race', async () => {
   const hd = Promise.withResolvers<void>()
   const { player, uhd, opens } = await pendingEpisode(hd.promise)

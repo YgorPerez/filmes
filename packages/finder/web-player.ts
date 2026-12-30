@@ -2889,7 +2889,6 @@ function useSource(
     const report = { client: 'site', context, ...play }
     void post(props, 'desfecho', report).catch(() => undefined)
   }
-  const leavePlay = useEffectEvent(() => endPlay('left'))
   /** The network of the title in play (#5448). */
   const ofTitle = useRef<{ title: string; network: PlayNetwork }>(undefined)
   function network() {
@@ -3276,23 +3275,6 @@ function useSource(
     setPending(false)
     setFailure((old) => (old?.position ? undefined : old))
   }, [scope])
-  useEffect(() => {
-    // Pagehide can leave the player mounted with peer discovery in flight.
-    function leave() {
-      leavePlay()
-      leaveListing()
-    }
-    function hide() {
-      leave()
-      // A restored page can start again even if no file had opened yet.
-      setPending(false)
-    }
-    window.addEventListener('pagehide', hide)
-    return () => {
-      window.removeEventListener('pagehide', hide)
-      leave()
-    }
-  }, [])
   // Off Wi-Fi, a search that runs by itself stops (#2704).
   useEffect(
     () =>
@@ -4494,6 +4476,24 @@ function useSource(
     setPending(false)
     setRecovering('')
   }
+  const hidePage = useEffectEvent(() => {
+    // A cached page keeps its video and its event handlers. Only the
+    // outstanding work expires, including peer discovery beside that video.
+    endPlay('left')
+    endAttempt()
+    stopSeeking()
+    goingLink.current?.drop()
+  })
+  const leavePlay = useEffectEvent(() => endPlay('left'))
+  useEffect(() => {
+    const hide = () => hidePage()
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      leavePlay()
+      leaveListing()
+    }
+  }, [])
   /** Looks for the title from the start: a late answer is dropped, and the
    * files only the converter failed may play. */
   function searchAnew() {
@@ -6576,9 +6576,10 @@ function useSource(
   }, [pending])
   const candidate = useEffectEvent(nextBeside)
   const opening = useEffectEvent(() => startPlayback(() => candidate()))
-  const currentUrl = source?.url
+  // A new play can reopen the same URL after the previous attempt ended.
+  const currentPlay = source?.url ? shownGeneration : undefined
   useEffect(() => {
-    if (!currentUrl) return
+    if (currentPlay === undefined) return
     const attempt = opening()
     startup.current = attempt
     if (retained.current) void attempt.probe()
@@ -6586,11 +6587,11 @@ function useSource(
       attempt.cancel()
       if (startup.current === attempt) startup.current = undefined
     }
-  }, [currentUrl])
+  }, [currentPlay])
   const waiting = converting !== undefined && converting === source?.fileId
   useEffect(() => {
-    if (currentUrl) startup.current?.converting(waiting)
-  }, [currentUrl, waiting])
+    if (currentPlay !== undefined) startup.current?.converting(waiting)
+  }, [currentPlay, waiting])
   useEffect(() => {
     if (!waiting) return
     const finish = starts.stage('conversion')
