@@ -247,7 +247,7 @@ class RailFocusTest {
         if (!rail.dispatchKeyEvent(it)) root.findFocus().dispatchKeyEvent(it)
     }
 
-    /** OK on InÃƒÂ­cio, and Down to Explorar before InÃƒÂ­cio is there: its card comes with the focus in it. */
+    /** OK on InÃ­cio, and Down to Explorar before InÃ­cio is there: its card comes with the focus in it. */
     private fun walksOnBeforeThePage(): Pair<View, View> {
         val home = item("menu/today")
         val explore = item("menu/explore")
@@ -386,7 +386,16 @@ class RailFocusTest {
     fun exploreUsesTimeSpentMovingFocusBeforeTheFirstDraw() =
         exploreArrow(animated = true, focusMillis = 12)
 
-    private fun exploreArrow(animated: Boolean, focusMillis: Long = 0) {
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun aRepeatInsideTheFocusChangeKeepsTheLastRow() =
+        exploreArrow(animated = true, nestedRepeat = 1)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun aTapInsideTheFocusChangeKeepsTheLastRow() =
+        exploreArrow(animated = true, nestedRepeat = 0)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun nestedRepeatsStayAtTheLastRowWithoutSliding() =
+        exploreArrow(animated = true, nestedRepeat = 2, firstRepeat = 1)
+
+    private fun exploreArrow(animated: Boolean, focusMillis: Long = 0, nestedRepeat: Int? = null, firstRepeat: Int = 0) {
         val page = ScrollView(activity).apply {
             tag = "explore"
             isVerticalFadingEdgeEnabled = false
@@ -420,6 +429,20 @@ class RailFocusTest {
         }
         assertTrue(posters.first().requestFocus())
         frame(1000)
+        if (nestedRepeat != null) {
+            posters[1].setOnFocusChangeListener { _, focused ->
+                if (focused) arrow(KeyEvent.KEYCODE_DPAD_DOWN, nestedRepeat)
+            }
+            arrow(KeyEvent.KEYCODE_DPAD_DOWN, firstRepeat)
+            assertSame(posters[2], root.findFocus())
+            assertTrue(page.isSmoothScrollingEnabled)
+            frame(40)
+            if (firstRepeat == 0) assertTrue(page.scrollY in 1..299) else assertEquals(300, page.scrollY)
+            frame(150)
+            assertEquals(300, page.scrollY)
+            assertSame(posters[2], root.findFocus())
+            return
+        }
         if (focusMillis > 0) posters[1].setOnFocusChangeListener { _, focused ->
             if (focused) ShadowSystemClock.advanceBy(Duration.ofMillis(focusMillis))
         }
