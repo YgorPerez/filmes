@@ -16,6 +16,7 @@ import (
 // The engine itself trusts anything that reaches its port and lets Stremio's
 // own sites in, so it listens on a random loopback port behind the gate.
 type Gate struct {
+	Cast    http.Handler
 	Port    int
 	Origins map[string]bool
 	Version string
@@ -38,6 +39,7 @@ type Gate struct {
 
 // Status is what GET /filmes answers: how the site tells the service is here.
 type Status struct {
+	Cast    bool   `json:"cast,omitempty"`
 	Service string `json:"service"`
 	Version string `json:"version"`
 	Engine  string `json:"engine"`
@@ -69,6 +71,13 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/filmes/cast":
+		if origin == "" || g.Cast == nil {
+			refuse(w, "cast unavailable")
+			return
+		}
+		g.Cast.ServeHTTP(w, r)
+		return
 	case "/filmes":
 		g.status(w)
 		return
@@ -165,6 +174,7 @@ func (g *Gate) status(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(Status{
 		Service: serviceName,
+		Cast:    g.Cast != nil,
 		Version: g.Version,
 		Engine:  EngineVersion,
 		Ready:   engine != nil,

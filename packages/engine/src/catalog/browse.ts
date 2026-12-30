@@ -3,7 +3,7 @@ import {
   discoveryOptions,
   usesDiscovery,
 } from './anime-discovery.ts'
-import { Effect } from 'effect'
+import { Context, Effect } from 'effect'
 import type { Link } from '../evidence/ruler.ts'
 import {
   type EngineError,
@@ -14,6 +14,7 @@ import { num, text, LINK_PREDICATE, numOrNull } from '../sqlite/row.ts'
 import { originOptions, type OriginOption } from './origins.ts'
 import {
   Sqlite,
+  type KeptValues,
   type SqliteError,
   type Connection,
   otherReleases,
@@ -45,7 +46,7 @@ import {
   tagsNamed,
   type TagMatch,
 } from '../recommendation/preferences.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
+import type { EngineServices, Outcome } from '../runtime/Engine.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { nameTitles } from './film-page.ts'
 import { similarList } from '../recommendation/similar-titles.ts'
@@ -1692,6 +1693,37 @@ export const browseTags = ({
     } satisfies BrowseTags
   })
 
+/** Who computes what `warmGallery` keeps: the app's worker thread. `null` (a
+ * script, the tests, the worker itself) computes it in the call. */
+export const GalleryJob = Context.Reference<
+  (() => Promise<Outcome<KeptValues>>) | null
+>('@filmes/engine/catalog/GalleryJob', { defaultValue: () => null })
+
+/** What `warmGallery` keeps in `Connection.memo` that takes seconds to read. */
+const GALLERY_VALUES = [
+  'browse-options',
+  'origins:countries',
+  'origins:languages',
+  'tag-films',
+  'tag-vocabulary',
+  'popular-tags',
+  'genre-films',
+]
+
+/** The values the worker computed; none when it failed, and then the reads
+ * below compute them here. */
+const fromWorker = (job: NonNullable<typeof GalleryJob.Service>) =>
+  Effect.flatMap(Effect.promise(job), (outcome) =>
+    outcome.exitCode === 0
+      ? Effect.succeed(outcome.output)
+      : Effect.as(
+          Effect.logWarning(
+            `the Galeria's worker failed: ${outcome.output.error.code}`,
+          ),
+          [],
+        ),
+  )
+
 /** What the first Explorar and the filter sheet's live count read first,
  * read once as the app starts (#1085): the options of the Galeria and the
  * tags its first page offers (#3168), both kept by the file, the titles of
@@ -1699,10 +1731,19 @@ export const browseTags = ({
  * first Dono after a restart then reads warm pages instead of the disk.
  * The tags' count reads millions of rows and holds the event loop: left to
  * the first Explorar, it took 6 to 19 s of the VPS's one vCPU, for every
- * request at once. */
+ * request at once; read here on the app's thread, 26 to 90 s of each start
+ * (#5546). So the app's worker thread reads them, and only the count is left. */
 export const warmGallery = Effect.gen(function* () {
+  const job = yield* GalleryJob
+  if (job !== null) yield* (yield* Sqlite).fill(GALLERY_VALUES, fromWorker(job))
   yield* browseOptions
   yield* popularTags()
   yield* (yield* Sqlite).read(genreFilms)
   yield* browseCount({})
 })
+
+/** What the worker runs for `GalleryJob`. */
+export const galleryJob = Effect.andThen(
+  warmGallery,
+  Effect.flatMap(Sqlite, ({ lasting }) => lasting),
+)

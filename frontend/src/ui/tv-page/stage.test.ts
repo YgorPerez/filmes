@@ -1865,3 +1865,32 @@ test('the page of a TV offers no quality, and one that a remote sends changes no
   expect(video).toMatchObject({ url: 'file-1', playing: true })
   expect(of('resolver')).toHaveLength(1)
 })
+
+test('delivery receipts follow the stopped file and its replacement through completion', async () => {
+  const { player, of, settle } = await playing({
+    site: {
+      resolver: ({ from }) =>
+        ok({
+          url: 'file-' + String(from),
+          next: Number(from) + 1,
+          deliveryAttempt: String(from).repeat(32),
+        }),
+    },
+  })
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  player.heard('ended')
+  await settle()
+  expect(of('desfecho').filter((body) => body.deliveryAttempt)).toEqual([
+    {
+      deliveryAttempt: '0'.repeat(32),
+      deliveryPath: 'direct',
+      deliveryResult: 'stalled',
+    },
+    {
+      deliveryAttempt: '1'.repeat(32),
+      deliveryPath: 'direct',
+      deliveryResult: 'completed',
+    },
+  ])
+})

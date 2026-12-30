@@ -171,9 +171,42 @@ const versionOf = (
 }
 const DAY_MS = 86_400_000
 
+/** Counts of this request only, before the resolver returned (#5350). */
+const count = upTo(1_000_000)
+const provider = shape({
+  slot: count,
+  state: oneOf(['pending', 'empty', 'answered', 'failed', 'timeout']),
+  cached: flag,
+  limit: oneOf(['unknown', 'truncated']),
+  listed: count,
+  matched: count,
+  admitted: count,
+  eligible: count,
+  selected: count,
+})
+export const discoveryOf = shape({
+  providers: listOf(provider, 32),
+  listed: count,
+  listMs: upTo(DAY_MS),
+  resolveMs: upTo(DAY_MS),
+  inventoryMs: upTo(DAY_MS),
+  openMs: upTo(DAY_MS),
+  empty: count,
+  failed: count,
+  mapped: count,
+  conflicts: count,
+  rejected: count,
+  tried: count,
+  uncertain: count,
+  inventory: count,
+  opened: count,
+  exhausted: count,
+})
+
 /** One of the last steps before the failure, oldest first. */
 const anyStep = shape({
   step: code,
+  discovery: discoveryOf,
   /** Milliseconds before the failure. */
   ago: upTo(DAY_MS),
   /** How long it took, in milliseconds. */
@@ -186,8 +219,16 @@ const anyStep = shape({
   route: oneOf(['debrid', 'torrent', 'link']),
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language,
+  /** Of a `left_file` step left for its audio (#5256): the languages the play
+   * looked for, the ones the listing gave the file and the ones of its tracks. */
+  wanted: listOf(language, 8),
+  advertised: listOf(language, 8),
+  actual: listOf(language, 8),
   /** In seconds. */
   position: upTo(1_000_000),
+  /** Of a `network` step (#5448): the bytes a second that the device said its
+   * network brings. */
+  speed: upTo(10_000_000_000),
 })
 
 /** A file left before its picture (#5013) says why from a closed list, and a
@@ -381,6 +422,38 @@ const report = shape({
     systemVersion: numbers,
     /** A test drives it (#5290), as the kept devices' queue marks it. */
     test: flag,
+  }),
+  playbackStart: shape({
+    id: matching(/^[a-f0-9]{32}$/),
+    movingAudioMs: upTo(DAY_MS),
+    delivery: listOf(
+      shape({
+        attempt: count,
+        preparationMs: upTo(DAY_MS),
+        upstreamMs: upTo(DAY_MS),
+        proxyMs: upTo(DAY_MS),
+        conversionMs: upTo(DAY_MS),
+        bufferingMs: upTo(DAY_MS),
+        delay: oneOf([
+          'unknown',
+          'preparation',
+          'upstream',
+          'proxy',
+          'conversion',
+          'buffering',
+          'overlap',
+        ]),
+      }),
+      8,
+    ),
+    // Decoder progress (#4323) cannot establish audible dialogue.
+    movingAudio: oneOf(['observed', 'unavailable']),
+    audible: oneOf(['unavailable']),
+    captions: oneOf(['selected', 'off', 'unavailable']),
+    cues: oneOf(['unavailable']),
+    stall: oneOf(['stalled', 'recovered', 'unavailable']),
+    cancelled: flag,
+    retries: count,
   }),
   steps: listOf(step, 40),
 })

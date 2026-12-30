@@ -137,7 +137,7 @@ async function verdictOf(asks: Asks): Promise<ConverterVerdict> {
   for (const row of rows) {
     const outcome = await askFor(String(row.id), asks.about)
     if (outcome === 'film') return 'up'
-    if (outcome !== 'refused' && ++failed === OUTAGE) {
+    if (outcome === 'nothing' && ++failed === OUTAGE) {
       await reaches(row)
       return 'down'
     }

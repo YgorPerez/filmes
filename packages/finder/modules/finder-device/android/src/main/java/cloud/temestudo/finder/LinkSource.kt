@@ -114,7 +114,12 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
 
     companion object {
         /** The site's own client follows no redirect; a file's link may. The connections are the same. */
-        val client by lazy { LiveSocket.http.newBuilder().followRedirects(true).build() }
+        val client by lazy {
+            // Each file asks for three parts of itself, and a silent one holds them until the read times out: with OkHttp's five
+            // for a host, it kept the next file of the same host waiting for ten seconds (#5304).
+            val calls = okhttp3.Dispatcher().apply { maxRequestsPerHost = 3 * (SLOW_BELOW_ASKED + SLOW_FILES_TRIED) }
+            LiveSocket.http.newBuilder().followRedirects(true).dispatcher(calls).build()
+        }
         private const val TELL = 64L shl 20
         val factory = DataSource.Factory { LinkSource(client) }
 

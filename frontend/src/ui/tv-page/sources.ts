@@ -47,7 +47,7 @@ export type Convertible = {
   debridRef?: string
   /** It is from a debrid that converts nothing. */
   never: boolean
-  /** The server knows that the converter is down. */
+  /** The server knows that conversion failed for this file or service. */
   down?: boolean
   /** The server knows that a browser does not open its container. */
   packed: boolean
@@ -56,6 +56,9 @@ export type Convertible = {
   original: string[]
 }
 export type Found = {
+  deliveryAttempt?: string
+  castMedia?: string
+  adapted?: boolean
   brazilianRating?: import('@filmes/finder/details-panel').AgeRating
   listed?: SourceDetail[]
   url: string
@@ -66,7 +69,7 @@ export type Found = {
   detail: Partial<SourceDetail>
   /** The language it is heard in, when only one is possible. */
   audio?: string
-  /** With "Só estes": it has several, and the TV opens it in the first,
+  /** It has several, and the TV opens it in the first,
    * whichever that is. */
   unsure?: boolean
   /** Its release name, which tells the subtitles made for it. */
@@ -78,6 +81,7 @@ export type Found = {
 }
 /** Why there is no other: the resolver's word, and how many were tried. */
 export type NoSource = {
+  conversionMessage?: string
   error: string
   tried: number
   /** With "Só estes": whether another language may play (#3940). */
@@ -92,6 +96,11 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
+  availability?: (
+    cancel: AbortController,
+  ) => Promise<
+    { sources: number[]; sourceDetails?: SourceDetail[] } | undefined
+  >
   /** What the site knows by now of the Episódio that follows; none with no
    * answer, or a later one than `limit`, in ms. */
   atTheEnd: (limit?: number) => Promise<AtTheEnd<Episode> | undefined>
@@ -100,6 +109,8 @@ export type Sources = {
     cancel: AbortController,
   ) => Promise<Found | null | undefined>
   take?: (file: Found) => void
+  /** Keep the remaining routes of the file she picked ahead of the queue. */
+  resumePick?: (file: Found) => void
   /** The time of her pick ended, whatever its file still had (#4669). */
   cutShort?: () => void
   next: (
@@ -126,6 +137,7 @@ export type Sources = {
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & {
+  diagnosis: (cancel?: AbortController) => Promise<string | undefined>
   end: (cancel?: AbortController) => Promise<NoSource>
 }
 
@@ -134,6 +146,8 @@ export type Files = Sources & {
 const MOST = 8
 
 type Resolved = {
+  deliveryAttempt?: string
+  castMedia?: string
   details?: { brazilianRating?: Found['brazilianRating'] | null }
   url: string
   fileId?: string
@@ -144,6 +158,7 @@ type Resolved = {
   debridRef?: string
   converts?: false
   converterDown?: boolean
+  converterFailedFile?: boolean
   remux?: boolean
   originalAudio?: string[]
   sourceDetails?: SourceDetail[]
@@ -155,6 +170,7 @@ type Resolved = {
   failures?: Record<string, string>
 }
 type Refused = Preparing & {
+  conversionMessage?: string
   cameraOnly?: boolean
   sourceDetails?: SourceDetail[]
   error?: unknown
@@ -168,40 +184,37 @@ type Refused = Preparing & {
 
 /** What the TV hears first in the file: the one language it has, or the one
  * asked for, when the server knows that it comes first. */
-function heard(
-  found: Resolved,
-  detail: Partial<SourceDetail>,
-  wanted: string,
-  only: boolean,
-) {
+function heard(found: Resolved, detail: Partial<SourceDetail>, wanted: string) {
   if (found.selfSufficient)
     return {
       audio: wanted === 'original' ? found.originalAudio?.[0] : wanted,
     }
   const codes = new Set((found.audio ?? []).concat(detail.audio ?? []))
   return detail.ambiguousAudio || codes.size > 1
-    ? { unsure: only }
+    ? { unsure: true }
     : { audio: [...codes][0] }
 }
-function fileOf(said: Resolved, wanted: string, only: boolean): Found {
+function fileOf(said: Resolved, wanted: string): Found {
   const { url, next, nextEpisode, stillToAir, sourceDetails = [] } = said
   const detail: Partial<SourceDetail> =
     sourceDetails.find((each) => each.next === next) ?? {}
   return {
     url,
+    deliveryAttempt: said.deliveryAttempt,
+    castMedia: said.castMedia,
     brazilianRating: said.details?.brazilianRating ?? undefined,
     converts: {
       download: said.download,
       debridRef: said.debridRef,
       never: said.converts === false,
-      down: said.converterDown,
+      down: said.converterDown || said.converterFailedFile,
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
     },
     detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,
-    ...heard(said, detail, wanted, only),
+    ...heard(said, detail, wanted),
     release: detail.release,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
@@ -226,6 +239,7 @@ const isReason = (error: unknown): error is string =>
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   const {
     debrid,
+    conversionMessage,
     error,
     asks,
     notAired,
@@ -236,6 +250,7 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   const said = debrid ?? (isReason(error) ? error : failureOf(answer))
   return {
     error: said,
+    ...(conversionMessage && { conversionMessage }),
     asks,
     notAired,
     ...(said === 'preparing' && { preparing: preparingIn(answer) }),
@@ -430,21 +445,46 @@ export function fileSources(
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
-    const { asks } = only
+    const { asks, conversionMessage } = only
       ? refusalOf(await resolve({ askOnly: true }, cancel))
       : {}
-    return { error: 'no_source', tried, asks }
+    return { error: 'no_source', tried, asks, conversionMessage }
   }
   const list =
     held &&
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
-      fileIn: (answer) => fileOf(answer.body as Resolved, audio, only),
+      fileIn: (answer) => fileOf(answer.body as Resolved, audio),
       end,
     })
   return {
     end,
+    // At the automatic limit there was no final resolver refusal. With
+    // restricted audio, end already asked for the language question.
+    async diagnosis(cancel) {
+      if (only || tried < MOST) return
+      const answer = await resolve({ askOnly: true }, cancel)
+      if (cancel?.signal.aborted) return
+      if (answer?.status === 404) return refusalOf(answer).conversionMessage
+      trouble('source', requestFailure(answer))
+    },
     trouble,
+    async availability(cancel) {
+      const answer = await resolve(
+        { from: 0, list: true, failedFiles: [] },
+        cancel,
+      )
+      if (cancel.signal.aborted) return
+      if (isRead(answer)) {
+        const list = answer.body as {
+          sources?: number[]
+          sourceDetails?: SourceDetail[]
+        }
+        if (list.sources)
+          return { sources: list.sources, sourceDetails: list.sourceDetails }
+      }
+      trouble('source', requestFailure(answer))
+    },
     async atTheEnd(limit) {
       const late = new AbortController()
       const timer = limit && setTimeout(() => late.abort(), limit)
@@ -481,7 +521,7 @@ export function fileSources(
       if (looked) picking = { by: cancel, fileId }
       const said = picked(trouble, answer, next, fileId)
       if (typeof said !== 'object') return said
-      return fileOf(said, audio, only)
+      return fileOf(said, audio)
     },
     async next(cancel, speculative) {
       if (list) return list.next(cancel)
@@ -495,7 +535,7 @@ export function fileSources(
           return { ...refusalOf(answer), tried }
         }
         const said = answer.body as Resolved
-        const file = fileOf(said, audio, only)
+        const file = fileOf(said, audio)
         const { fileId } = file.detail
         // The slow ones did not open: another row of theirs has its turn.
         leftOut = leftOut.concat(givenBy(said))

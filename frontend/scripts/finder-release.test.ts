@@ -20,7 +20,12 @@ import { dirname, join, resolve } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import type { BuildCache } from './finder-build-cache.ts'
-import { buildApk, makeRelease, type ReleaseWorld } from './finder-release.ts'
+import {
+  buildApk,
+  makeRelease,
+  type Pending,
+  type ReleaseWorld,
+} from './finder-release.ts'
 import { run } from './routine/workspace.ts'
 
 const REPO = resolve(import.meta.dirname, '..', '..')
@@ -160,13 +165,19 @@ async function pc() {
   }
   /** What each build found in the cache, and whether it could write. */
   const caches: { found: string[]; writes: boolean }[] = []
+  const pending: Pending[] = []
   const world: ReleaseWorld = {
     folder: at('releases'),
     workspace: {
       checkout: tree,
       git: async (...args) => git(...args),
       fetch: async () => '',
+      isAncestor: async (commit, of) =>
+        spawnSync('git', ['merge-base', '--is-ancestor', commit, of], {
+          cwd: tree,
+        }).status === 0,
     },
+    pending: async () => pending,
     published: async () => ({
       teste: (
         JSON.parse(
@@ -228,6 +239,7 @@ async function pc() {
     calls: () => readFileSync(calls, 'utf8'),
     codeAt,
     last,
+    pending,
     release: makeRelease(world),
     trouble,
     version,
@@ -253,6 +265,36 @@ test('one release at a time, and none while master has a version teste does not'
   p.release.free('failure 3')
   p.version(1107, '1.2.0-beta.28')
   expect(await p.release.take('failure 3')).toBeNull()
+})
+
+test('a merged PR that waits for a device holds the release until its label goes', async () => {
+  const p = await pc()
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => said.mockRestore())
+  const merged = p.version(1106, '1.2.0-beta.27')
+  // One merged into a branch that is not on `master` holds nothing.
+  p.pending.push({ number: 7, commit: 'd'.repeat(40) })
+  expect(await p.release.take('failure 3')).not.toBeNull()
+  p.release.free('failure 3')
+
+  p.pending.push({ number: 8, commit: merged })
+  expect(await p.release.take('failure 3')).toBeNull()
+  expect(said.mock.lastCall?.[0]).toMatch(/device-pending\): #8$/)
+  p.pending.length = 0
+  expect(await p.release.take('failure 3')).not.toBeNull()
+
+  // One that came in after the lock.
+  const commit = p.version(1107, '1.2.0-beta.28')
+  p.pending.push({ number: 9, commit })
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow('#9')
+  expect(p.codeAt('teste')).toBe(1106)
+})
+
+test('no release begins when GitHub does not say what waits for a device', async () => {
+  const p = await pc()
+  p.world.pending = () => Promise.reject(new Error('GitHub did not answer'))
+  await expect(p.release.take('failure 3')).rejects.toThrow('did not answer')
+  expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
 })
 
 test('a release goes to teste and then to estavel; one that fell in between goes on without a new build', async () => {
@@ -479,8 +521,6 @@ test('a release deletes the old ones of the server, and its page offers no downl
     '.promote1097.x',
     '1098',
     '1100',
-    '1103',
-    '1104',
     '1105',
     '1106',
     '1107',
@@ -489,7 +529,7 @@ test('a release deletes the old ones of the server, and its page offers no downl
     'estavel',
     'teste',
   ])
-  for (const code of ['1100', '1103'])
+  for (const code of ['1100', '1105'])
     expect(readdirSync(online(code)).sort()).toEqual([
       'Finder.apk',
       'source.tar.gz',

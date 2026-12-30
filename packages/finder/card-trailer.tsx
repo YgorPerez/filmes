@@ -16,7 +16,7 @@ import {
   useHeroTrailer,
   type TrailerSwitch,
 } from './hero-trailer'
-import { restsOn, restsUntil, type HomePlace } from './home-place'
+import { restsUntil, type HomePlace } from './home-place'
 import { LeavingContext } from './page-modal'
 import type { Film } from './screens'
 import { TRAILER_STILL_MS } from './trailer'
@@ -65,7 +65,7 @@ export function CardTrailer({
       rested={(done, ms) => {
         const wait = rested.current ? 0 : ms
         rested.current = false
-        return restsOn(place, film.id, wait, done)
+        return place.restForTrailer(film.id, wait, done)
       }}
       started={trailer.started}
       className="absolute inset-0"

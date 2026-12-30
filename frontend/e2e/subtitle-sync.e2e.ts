@@ -575,12 +575,8 @@ test('audio that fits nothing is read again only past what was read, and later e
     if (!route.request().postDataJSON()?.alignment) return route.fallback()
     return route.fulfill({ json: { alignment: null } })
   })
+  const unfit = aligning(page)
   const video = await playDialogue(page, 'dialogue.webm')
-  const unfit = page.waitForResponse(
-    (response) =>
-      response.url().endsWith('/api/tv/legendas') &&
-      Boolean(response.request().postDataJSON()?.alignment),
-  )
   await choosePortuguese(page, video)
   await unfit
   const panel = await subtitleTime(page)

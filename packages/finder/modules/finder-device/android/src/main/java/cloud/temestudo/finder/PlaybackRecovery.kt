@@ -204,33 +204,56 @@ internal object PlaybackRecovery {
 }
 
 /**
- * How long the video stood still, looked at twice a second (#3245). Many short stops never last what
+ * How long the video stood still, from Media3 transitions and twice-a-second samples (#3245, #5570). Many short stops never last what
  * [StallWatch] waits for, which starts again each time the video moves. The wait for a source to begin, or
  * after a jump, is not one.
  */
 internal class Stops {
     private var last: Long? = null
     private var position = 0L
-    private var jumped = true
-    private val recent = ArrayDeque<Pair<Long, Long>>()
+    private var stopped = false
+    private data class Wait(val start: Long, var end: Long)
+    private val recent = ArrayDeque<Wait>()
     /** Of the whole play from this source. */
     var ms = 0L
         private set
 
-    fun look(now: Long, at: Long, waiting: Boolean) {
-        val since = last ?: now
-        last = now
-        jumped = waiting && (jumped || at - position !in 0..JUMP_MS)
+    /** A state change closes the previous interval. With no event the transport sample is the only evidence. */
+    fun turn(now: Long, at: Long, waiting: Boolean) = look(now, at, waiting, transition = true)
+
+    fun look(now: Long, at: Long, waiting: Boolean, transition: Boolean = false) {
+        val since = last
+        if (since != null && (now - since > LOOK_MS || at - position !in -StutterWatch.BACK_MS..JUMP_MS)) resetWindow()
         position = at
-        while (recent.isNotEmpty() && now - recent.first().first > WINDOW_MS) recent.removeFirst()
-        if (!waiting || jumped) return
-        val still = (now - since).coerceAtMost(LOOK_MS)
-        recent += now to still
-        ms += still
+        val counts = if (transition) stopped else waiting
+        stopped = waiting
+        if (last == null || since == null) {
+            if (!waiting) last = now
+            return
+        }
+        last = now
+        while (recent.isNotEmpty() && recent.first().end <= now - WINDOW_MS) recent.removeFirst()
+        if (!counts || now <= since) return
+        val previous = recent.lastOrNull()
+        if (previous != null && previous.end == since) previous.end = now else recent += Wait(since, now)
+        ms += now - since
     }
 
+    /** Waits before a seek or intentional pause belong only in the total. */
+    fun resetWindow() {
+        recent.clear()
+        last = null
+        stopped = false
+    }
+
+    /** Even a stop that ended between two transport samples gets its turn. */
+    fun trouble() = recent.lastOrNull()?.let { (last ?: 0) - it.end <= LOOK_MS && lately() >= StallWatch.TROUBLE_MS } == true
+
     /** Of the last [WINDOW_MS]. */
-    fun lately() = recent.sumOf { it.second }
+    fun lately(): Long {
+        val cutoff = (last ?: 0) - WINDOW_MS
+        return recent.sumOf { it.end - maxOf(it.start, cutoff) }
+    }
 
     companion object {
         const val WINDOW_MS = 30_000L
@@ -278,10 +301,12 @@ internal class StallWatch {
 
     /**
      * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
-     * still trickles in (#2819), unless she just jumped ([spares]). With none, bytes that [arrived], by the
+     * still trickles in (#2819), unless she just jumped ([spares]) or its torrent [carries] the film (#5863),
+     * which a heavy stretch stops too: then after [CARRIED_MS]. With none, bytes that [arrived], by the
      * same clock, buy it time (#2794), and a jump still gets [JUMP_MS] (#4051).
      */
-    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
+    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0,
+                carries: Boolean = false): Boolean {
         if (!waiting || at != position || end > buffered) since = now
         if (!waiting || at != position) stoodAt = now
         if (!waiting && !landed) {
@@ -289,7 +314,7 @@ internal class StallWatch {
         }
         position = at
         buffered = end
-        val limit = if (others) READY_MS else STUCK_MS
+        val limit = if (!others) STUCK_MS else if (carries) CARRIED_MS else READY_MS
         if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
         if (spares(now, arrived, others)) return false
         since = now
@@ -300,6 +325,8 @@ internal class StallWatch {
         /** A source in trouble this long has others looked for beside it. */
         const val TROUBLE_MS = 3_000L
         private const val READY_MS = 8_000L
+        /** Of a torrent that carries the film, in one stop or in many short ones. */
+        const val CARRIED_MS = 15_000L
         private const val JUMP_MS = 20_000L
         private const val QUIET_MS = 15_000L
         /** The longest wait without the video moving, however much still arrives. */

@@ -229,7 +229,7 @@ internal class HeardAudio(val file: String) : Heard {
         val heard = points() ?: return null
         val bytes = ByteBuffer.allocate(heard.size * 4).order(ByteOrder.LITTLE_ENDIAN)
         heard.forEach { bytes.putInt(it) }
-        return java.util.Base64.getEncoder().encodeToString(bytes.array())
+        return android.util.Base64.encodeToString(bytes.array(), android.util.Base64.NO_WRAP)
     }
 
     private companion object {

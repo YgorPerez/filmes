@@ -107,7 +107,11 @@ export type EmbeddedFile = {
   dispose(): void
 }
 
-export type EmbeddedPlayback = { stop(): void }
+export type EmbeddedPlayback = {
+  stop(): void
+  /** What converts the file has sent nothing at all so far (#5751). */
+  mute?(): boolean
+}
 
 /** Gives the element another stream of its file. */
 export function changeStream(element: HTMLVideoElement, url: string) {

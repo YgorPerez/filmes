@@ -109,9 +109,15 @@ export function watchPlay(
       () => Array.from(textTracks).find((t) => t.mode === 'showing')?.language,
     ),
   )
-  // A subtitle's own error does not bubble, but the capture passes here.
+  // A subtitle's own error does not bubble, but the capture passes here. A
+  // subtitle inside an HLS film has no file: Video.js writes its cues to a
+  // `<track>` without `src`, and the browser says `error` as soon as it shows.
   on(video, 'error', ({ target }) => {
-    if (target instanceof HTMLTrackElement && target.track.mode === 'showing')
+    if (
+      target instanceof HTMLTrackElement &&
+      target.hasAttribute('src') &&
+      target.track.mode === 'showing'
+    )
       failed('subtitle_failed', target.track)
   })
   on(video, 'load', ({ target }) => {

@@ -4,8 +4,12 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { forgetConverterFiles } from '../../server/converter-files'
-import { forgetConverterState } from '../../server/converter-state'
-import { closeFileTracks } from '../../server/file-tracks'
+import {
+  converterDiagnosis,
+  forgetConverterState,
+} from '../../server/converter-state'
+import { tracksFile } from '../../server/playback-file'
+import { closeFileTracks, recordTracks } from '../../server/file-tracks'
 import { forgetKeptLists } from '../../server/kept-list'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
@@ -16,7 +20,7 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { realDebrid } from '../../test/real-debrid'
+import { hashOf, realDebrid } from '../../test/real-debrid'
 import { tvPairing, tvRequest } from './households'
 
 // The server knows whether Real-Debrid's converter works, for every Casa, and
@@ -66,7 +70,7 @@ const UHD = 'uhd'
 const PLAIN = 'plain'
 
 /** Bruno's Casa, whose account has two older films to ask the converter for. */
-async function casa(fixture: Fixture) {
+async function casa(fixture: Fixture, mp4 = false) {
   const { engine, deviceToken } = await pairedDevice(fixture)
   await saveDebrid(engine, 'real-debrid', 'fake-own-key')
   const rd = realDebrid([
@@ -78,7 +82,14 @@ async function casa(fixture: Fixture) {
         videoCodec: 'V_MPEGH/ISO/HEVC',
       },
     ],
-    ['b', { name: 'Filme 🇩🇪 x264 AAC', quality: '1080p' }],
+    [
+      'b',
+      {
+        name: 'Filme 🇩🇪 x264 AAC',
+        quality: '1080p',
+        ...(mp4 && { filename: 'b1.mp4', mp4: true as const }),
+      },
+    ],
   ])
   rd.films = ['Antigo.1.mkv', 'Antigo.2.mkv']
   vi.stubEnv('APP_ORIGIN', tvOrigin)
@@ -108,7 +119,11 @@ async function casa(fixture: Fixture) {
         url?: string
         download?: string
         debridRef?: string
+        remux?: boolean
+        conversionMessage?: string
         converterDown?: boolean
+        converterFailedFile?: boolean
+        converterLast?: boolean
         asks?: { message: string }
         sourceDetails?: { resolution: number; next: number; fileId: string }[]
       }),
@@ -175,7 +190,54 @@ test('down, the file the browser opens leads for 1 minute, the other stays in th
   expect(rd.pieces).toHaveLength(2)
   rd.converter = undefined
   later(1)
-  expect(await starts()).toBe(UHD)
+  // The answer that ended still orders the play that asks for a new one.
+  expect(await starts()).toBe(PLAIN)
+  await vi.waitFor(async () => expect(await starts()).toBe(UHD))
+  expect(rd.pieces).toHaveLength(3)
+})
+
+test('in an outage that goes on, no play waits for the next check, until the last answer is too old (#5921)', async () => {
+  const { rd, starts } = await casa(useFixture())
+  rd.converter = down
+  expect(await starts()).toBe(PLAIN)
+  const { promise, release } = rd.gate()
+  rd.converter = async () => {
+    await promise
+    return down()
+  }
+  const waits: number[] = []
+  const wait = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    if (ms !== 2 * SECOND) return wait(then, ms)
+    waits.push(ms)
+    return wait(then, 0)
+  })
+  later(MINUTE)
+  expect(await starts()).toBe(PLAIN)
+  expect(await starts()).toBe(PLAIN)
+  expect(waits).toEqual([])
+  await rd.when(() => rd.pieces.length === 3)
+  release()
+  await vi.waitFor(() => expect(converterDiagnosis()).toBe('down'))
+  later(31 * MINUTE + 1)
+  await starts()
+  expect(waits).toHaveLength(1)
+})
+
+test('down, the page hears it of a file that only the converter opens too, to ask for it last (#5111)', async () => {
+  const { rd, play } = await casa(useFixture())
+  const up = await play()
+  expect(up.url).toContain('/a')
+  expect(up.converterLast).toBeUndefined()
+  later(5 * MINUTE)
+  rd.converter = down
+  const plain = await play()
+  expect(plain.converterLast).toBeUndefined()
+  const file = plain.sourceDetails!.find((one) => one.resolution === 1080)!
+  const found = await play({ failedFiles: [file.fileId] })
+  expect(found.url).toContain('/a')
+  expect(found.converterDown).toBeUndefined()
+  expect(found.converterLast).toBe(true)
 })
 
 test('down, a file and a quality picked by hand are obeyed', async () => {
@@ -194,7 +256,7 @@ test('down, a file and a quality picked by hand are obeyed', async () => {
 })
 
 test('a play waits 2 s at most for a silent converter, plays at once share the check, and the next one has its answer', async () => {
-  const { rd, starts } = await casa(useFixture())
+  const { rd, starts, play } = await casa(useFixture())
   const { promise, release } = rd.gate()
   rd.converter = async () => {
     await promise
@@ -216,9 +278,95 @@ test('a play waits 2 s at most for a silent converter, plays at once share the c
   expect(await starts()).toBe(PLAIN)
   expect(waits).toHaveLength(2)
   expect(rd.pieces).toEqual(['OLDFILM0'])
+  const prompt = async () =>
+    (await play({ acceptedAudio: ['ko'], askOnly: true, failedFiles: ['x'] }))
+      .asks
+  const waiting = await prompt()
+  expect(waiting?.message).toContain('Ainda estamos verificando')
+  expect(waiting?.message).not.toContain('fora do ar')
   release()
   await vi.waitFor(async () => expect(await starts()).toBe(UHD))
+  const recovered = await prompt()
+  expect(recovered?.message).not.toContain('verificando')
+  expect(recovered?.message).toContain('Quer assistir em outro idioma')
   expect(rd.pieces).toEqual(['OLDFILM0'])
+})
+
+const cast = {
+  capabilities: {
+    ...page.capabilities,
+    cast: true,
+    skipUnplayable: true,
+    nativeContainers: ['mp4'],
+  },
+}
+
+test('Cast gets a confirmed outage even without an alternative language', async () => {
+  const { rd, play } = await casa(useFixture())
+  rd.converter = down
+  await play()
+  const limited = await play({ ...cast, askOnly: true })
+  expect(limited.status).toBe(404)
+  expect(limited.asks).toBeUndefined()
+  expect(limited.conversionMessage).toContain('fora do ar')
+  expect(await play({ ...cast, from: 99 })).toMatchObject({
+    status: 404,
+    conversionMessage: expect.stringContaining('fora do ar'),
+  })
+})
+
+test('Cast keeps a conversion when the first track contradicts the advertised AAC stereo (#5496)', async () => {
+  const { play } = await casa(useFixture(), true)
+  recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
+    source: 'provider',
+    video: { codec: 'h264', width: 1920, height: 1080 },
+    audio: [
+      {
+        codec: 'aac',
+        channels: 6,
+        language: 'de',
+        role: 'main',
+        default: true,
+      },
+      {
+        codec: 'aac',
+        channels: 2,
+        language: 'de',
+        role: 'main',
+        default: false,
+      },
+    ],
+  })
+  expect(await play({ ...cast, exactQuality: 1080 })).toMatchObject({
+    url: expect.stringContaining('/b'),
+    remux: true,
+    download: expect.any(String),
+  })
+})
+
+test('Cast opens a direct MP4 without waiting for the converter check (#5496)', async () => {
+  const { rd, play } = await casa(useFixture(), true)
+  const { promise, release } = rd.gate()
+  rd.converter = async () => {
+    await promise
+    return new Response('....moof')
+  }
+  const wait = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    if (ms !== 2 * SECOND) return wait(then, ms)
+    void promise.then(then)
+    return 0
+  })
+  const opening = play(cast)
+  await rd.when(() => rd.pieces.length > 0)
+  const found = await opening
+  const pending = await play({ ...cast, from: 99 })
+  release()
+  expect(pending.conversionMessage).toContain('Ainda estamos verificando')
+  expect(pending.conversionMessage).not.toContain('fora do ar')
+  expect(found.url).toContain('/b1.mp4')
+  expect(found.remux).toBeUndefined()
+  expect(found.converterDown).toBeUndefined()
 })
 
 test('one file that fails, files it refuses, a refused server or a lost network are no outage', async () => {
@@ -251,6 +399,22 @@ test('one file that fails, files it refuses, a refused server or a lost network 
   }
 })
 
+test('a network error on conversions is inconclusive even if direct links work', async () => {
+  const { rd, play } = await casa(useFixture())
+  rd.converter = lost
+  const stopped = { acceptedAudio: ['ko'], askOnly: true, failedFiles: ['x'] }
+  const { asks } = await play(stopped)
+  expect(asks?.message).toContain('Não conseguimos verificar')
+  expect((await play({ ...cast, from: 99 })).conversionMessage).toContain(
+    'Não conseguimos verificar',
+  )
+  expect(asks?.message).not.toContain('fora do ar')
+  expect((await play()).url).toContain('/a')
+  expect((await play({ ...stopped, motor: true })).asks?.message).not.toContain(
+    'verificar',
+  )
+})
+
 test('a conversion that failed takes "up" away at once, and one that worked takes "down" away', async () => {
   const { rd, starts, says } = await casa(useFixture())
   await starts()
@@ -280,7 +444,7 @@ test('what a page says never sets the state: the server checks, and not at every
 })
 
 test('the page of a TV and the Cast receiver go by the same state, and the app, the Motor and the Extensão ask for no check', async () => {
-  const { rd, starts, deviceToken } = await casa(useFixture())
+  const { rd, starts, deviceToken } = await casa(useFixture(), true)
   rd.converter = down
   const others = [
     { motor: true, remux: true, torrents: true },
@@ -313,8 +477,9 @@ async function failedFile(
   fixture: Fixture,
   answer?: Parameters<typeof failsOne>[0],
   asks: object = {},
+  mp4 = false,
 ) {
-  const at = await casa(fixture)
+  const at = await casa(fixture, mp4)
   const { rd, play, says } = at
   const { download } = await play(asks)
   rd.converter = failsOne(answer)
@@ -409,7 +574,7 @@ test('an outage marks no file, and the file is not even asked for', async () => 
   rd.converter = undefined
   rd.converts = false
   later(MINUTE)
-  expect(await starts()).toBe(UHD)
+  await vi.waitFor(async () => expect(await starts()).toBe(UHD))
 })
 
 test('a file known to fail is no sign of an outage: the check asks for the next one, and with too few it cannot tell', async () => {
@@ -470,7 +635,12 @@ test('a file that failed is obeyed when picked by hand, and plays when nothing e
 })
 
 test('it goes last on the page of a TV and the Cast receiver too, and not where the device opens it', async () => {
-  const { starts, deviceToken } = await failedFile(useFixture())
+  const { starts, deviceToken } = await failedFile(
+    useFixture(),
+    undefined,
+    {},
+    true,
+  )
   const tv = { ...page.capabilities, skipUnplayable: true }
   expect(await starts({ capabilities: tv })).toBe(PLAIN)
   expect(
@@ -502,7 +672,8 @@ test('the page does not wait for the converter on a file it failed and the brows
   const { play } = await failedFile(useFixture(), down, fullHd)
   const found = await play(fullHd)
   expect(found.url).toContain('/b')
-  expect(found.converterDown).toBe(true)
+  expect(found.converterDown).toBeUndefined()
+  expect(found.converterFailedFile).toBe(true)
   const { next, fileId } = found.sourceDetails!.find(
     ({ resolution }) => resolution === 1080,
   )!
@@ -513,4 +684,5 @@ test('the page does not wait for the converter on a file it failed and the brows
   })
   expect(picked.url).toContain('/b')
   expect(picked.converterDown).toBeUndefined()
+  expect(picked.converterFailedFile).toBeUndefined()
 })
