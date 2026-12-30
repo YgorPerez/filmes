@@ -273,10 +273,17 @@ export async function discoverUntil(
   refresh = false,
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
+  usable: 'primary' | 'alternate' | ((streams: Stream[]) => boolean) = (
+    streams,
+  ) => streams.length > 0,
 ) {
-  const first = await discoverListing(media, signal, from, refresh, enough)
   const mapping = episodeMapping(media)
-  if (!mapping || first.streams.length || first.waiting) return first
+  if (!mapping || usable === 'primary')
+    return discoverListing(media, signal, from, refresh, enough)
+  if (usable !== 'alternate') {
+    const first = await discoverListing(media, signal, from, refresh, enough)
+    if (first.waiting || usable(first.streams)) return first
+  }
   // The shared listing can finish for another viewer after this play leaves.
   const until = cancelled ? AbortSignal.any([signal, cancelled]) : signal
   until.throwIfAborted()

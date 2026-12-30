@@ -210,6 +210,61 @@ class OpeningBytesTest {
         assertEquals(3, asked.size)
     }
 
+    /** #5304: asked for beside a slow film, they wait while it has little left. */
+    @Test fun theFilmReadsBeforeTheFirstBytesOfAnother() {
+        val waits = java.util.concurrent.atomic.AtomicBoolean(true)
+        val opening = OpeningBytes(OkHttpClient(), link, film.size.toLong(), waits::get)
+        // The host answered, and nothing of it is taken.
+        assertNotNull(opening.file())
+        Thread.sleep(300)
+        assertEquals(0, opening.came)
+        waits.set(false)
+        val video = VideoCache.opened(app, link, link, opening)
+        assertBytes(0, 1000, part(video, 0, 1000))
+        assertTrue(opening.came > 0)
+    }
+
+    @Test fun aFileThatIsLetGoAsksForNothingMore() {
+        MockWebServer().use { silent ->
+            silent.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+            }
+            silent.start()
+            val opening = OpeningBytes(LinkSource.client, silent.url("/silent").toString(), film.size.toLong())
+            silent.takeRequest(5, TimeUnit.SECONDS)
+            val began = System.nanoTime()
+            opening.cancel()
+            assertNull(opening.file())
+            assertTrue((System.nanoTime() - began) / 1_000_000 < 3_000)
+        }
+    }
+
+    /** #5304: on the TCL a host said nothing of one file for ten seconds. Another file of the same host opens meanwhile. */
+    @Test fun aSilentFileKeepsNoOtherOfItsHostWaiting() {
+        MockWebServer().use { same ->
+            same.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path != "/good") return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+                    val (from, to) = Regex("bytes=(\\d+)-(\\d+)").matchEntire(request.getHeader("Range")!!)!!.destructured
+                    return MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes $from-$to/${film.size}")
+                        .setBody(okio.Buffer().write(film, from.toInt(), to.toInt() - from.toInt() + 1))
+                }
+            }
+            same.start()
+            repeat(2) { OpeningBytes(LinkSource.client, same.url("/silent$it").toString(), film.size.toLong()) }
+            val address = same.url("/good").toString()
+            val began = System.nanoTime()
+            val video = VideoCache.opened(app, address, address, OpeningBytes(LinkSource.client, address, film.size.toLong()))
+            val source = video.createDataSource()
+            source.open(DataSpec(Uri.parse(address), film.size - 1000L, 1000))
+            assertArrayEquals(film.copyOfRange(film.size - 1000, film.size), DataSourceUtil.readToEnd(source))
+            source.close()
+            val took = (System.nanoTime() - began) / 1_000_000
+            assertTrue("$took ms", took < 5_000)
+        }
+    }
+
     /** #3687: the index of an 82 GB film starts before its last 1 MB. */
     @Test fun theEndAskedForGrowsWithTheFile() {
         val size = 82_000_000_000

@@ -108,6 +108,39 @@ async function playing(cast = fakeCast()) {
   return { ...set, cast, link, remote, now }
 }
 
+it('rejects a late Web Receiver launch after cancellation (#5590)', async () => {
+  const cast = fakeCast()
+  const boot = Promise.withResolvers<void>()
+  cast.device.boots = boot.promise
+  const sender = castLink(viewer, cast.context, () => undefined)
+  const { link } = sender.connection
+  link.follow(viewer)
+  const pending = sender.connect(() => ({ film: report.film, position: 0 }))
+  sender.gaveUp()
+  link.leave()
+  boot.resolve()
+  expect(await pending).toEqual({ is: 'cancelled' })
+  cast.says({ type: 'idle' })
+  await settle()
+  expect(asked).toEqual([])
+  expect(cast.device.messages).toEqual([])
+})
+
+it('revokes a late code when the sender cancels but keeps watching (#5590)', async () => {
+  const gives = slowCodes()
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  const film = { film: report.film, position: report.position }
+  await sender.connect(() => film)
+  sender.connection.link.send({ type: 'title', ...film })
+  sender.gaveUp()
+  gives(0, 'cancelled')
+  await settle()
+  expect(cast.last('title')).toBeUndefined()
+  expect(asked.at(-1)).toEqual({ end: 'cancelled' })
+})
+
 const EARLY = {
   household: 'casa-do-bruno',
   film: 'tt9000101',
