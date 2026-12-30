@@ -3516,6 +3516,7 @@ function sourceOptions(
       request && body.manual !== true
         ? deliveryFor(request, body).unreliable
         : undefined,
+    titleLength: positive(body.titleLength) ? body.titleLength : undefined,
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
   }
@@ -4555,13 +4556,20 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   return languages?.length ? languages : undefined
 }
 /** How long the title lasts, in ms, for a device that says how much its network
- * brings (#5448): with no other does it change anything. */
+ * brings (#5448) or what a particular file delivered (#5602). */
 async function lengthFor(
   engine: Engine,
   { film, season, episode }: PlaybackRequest,
-  { networkSpeed }: Record<string, unknown>,
+  { networkSpeed, observed }: Record<string, unknown>,
 ) {
-  if (networkSpeed === undefined) return undefined
+  if (networkSpeed === undefined) {
+    const samples = observedOf(observed)
+    if (
+      !samples ||
+      ![...samples.values()].some((s) => s.peers === undefined && s.throughput)
+    )
+      return undefined
+  }
   const of =
     positive(season) && positive(episode) ? { film, season, episode } : { film }
   const read = await engine.run(titleLength(of))

@@ -14,7 +14,7 @@ import {
   namedLikeness,
 } from './equivalent-files'
 import type { Copy, ResumeCount } from './resume-counts'
-import { withLinks, type Place } from './direct-rank'
+import { conversionCost, withLinks, type Place } from './direct-rank'
 import {
   askedLanguages,
   lacksAudio,
@@ -440,6 +440,8 @@ export type Ranking = {
    * title (`carriedSize`, #5448); none when its speed or the title's length is
    * not known. */
   carried?: number
+  /** Catalog duration in ms for individual delivery measurements (#5602). */
+  titleLength?: number
   /** Counts why an automatic resume on a TV changed its first file (#4962). */
   resume?: ResumeCount
   /** How each provider's files played on comparable devices and networks
@@ -520,12 +522,24 @@ export function carriedSize(speed: unknown, length: unknown) {
 const isPositive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
 
-/** The size of a file that the network does not carry, or 0: of two of them the
+/** A peer sample describes the swarm, never the debrid serving the same file.
+ * A slow opening alone says nothing about delivery either. */
+function deliveredSize(seen?: Observation, length?: number) {
+  return seen?.peers === undefined
+    ? carriedSize(seen?.throughput, length)
+    : undefined
+}
+
+/** The size of a file that the network or delivery cannot carry, or 0: the
  * lighter goes first (#5448). */
-const excessOf = (
-  { size = 0 }: Pick<Stream, 'size'>,
-  { carried = Infinity }: Pick<Ranking, 'carried'>,
-) => (size > carried ? size : 0)
+function excessOf(s: Ranked, ranking: Ranking) {
+  const { size } = s
+  if (!isPositive(size)) return 0
+  const seen = ranking.observed?.get(playbackFile(s))
+  const delivered = deliveredSize(seen, ranking.titleLength)
+  const limit = Math.min(ranking.carried ?? Infinity, delivered ?? Infinity)
+  return size > limit ? size : 0
+}
 
 /** The same in the order of a play: not for one she picked the quality of, nor
  * for a torrent, which goes by what the device saw of it (`sustainable`). */
@@ -644,7 +658,7 @@ function browserPlays(stream: Pick<Stream, 'filename'>) {
   return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
 }
 
-type Delivery = 'direct' | 'converted' | undefined
+type Delivery = Place['delivery']
 
 const containerOf = (stream: Stream) =>
   /\.(\w+)$/.exec(stream.filename ?? '')?.[1].toLowerCase() ?? ''
@@ -711,7 +725,8 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   if (!decoded && !convertsVideo(stream, capabilities)) return undefined
   const converted = audioConversion(stream, capabilities)
   if (converted === undefined) return undefined
-  return repackaged || converted || !decoded ? 'converted' : 'direct'
+  if (converted || !decoded) return 'converted'
+  return repackaged ? 'remux' : 'direct'
 }
 
 /** Whether a browser plays the stream with nothing converted for it: its
@@ -780,7 +795,16 @@ export const opensLink = (stream: Stream, capabilities?: Capabilities) =>
 const remuxedDelivery = (
   stream: Stream,
   capabilities: Capabilities = {},
-): Delivery => (showsWrong(stream, capabilities) ? undefined : 'direct')
+): Delivery => {
+  if (showsWrong(stream, capabilities)) return undefined
+  if (!capabilities.skipUnplayable) return 'direct'
+  if (
+    !showsVideo(stream, capabilities) ||
+    audioConversion(stream, capabilities) !== false
+  )
+    return 'converted'
+  return browserPlays(stream) ? 'direct' : 'remux'
+}
 
 /** How a page beside the Motor plays the stream (#2763): the Motor remuxes a
  * link, and never its own torrents. */
@@ -1148,7 +1172,12 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
   const least = pickedQuality ? limit : Math.min(720, limit)
   return goodEnough(
     s,
-    { ...ranking, converterDown: false, carried: undefined },
+    {
+      ...ranking,
+      converterDown: false,
+      carried: undefined,
+      titleLength: undefined,
+    },
     least,
   )
 }
@@ -1342,7 +1371,7 @@ export const beatsPeers = (
 /** A Cast receiver asks for conversion even when the browser would decode
  * the codecs, e.g. for surround sound. Keep uncertain releases as fallbacks. */
 function preferredDelivery(
-  s: Stream,
+  s: Ranked,
   asked: Ranking,
   way: Delivery,
   route: PlaybackRoute,
@@ -1350,8 +1379,13 @@ function preferredDelivery(
   const { capabilities } = asked
   if (!way || !asked.browser || !capabilities?.skipUnplayable) return way
   if (capabilities.cast && onCast(s) !== 'plays') return 'converted'
+  if (asked.remux || route === 'torrent') return way
+  if (!isDirect(s) && asked.debrid && usesConverter(asked, asked.debrid)) {
+    if (!ownDelivery(s, capabilities)) return 'converted'
+    return needsTrackSelection(s) ? 'select' : 'direct'
+  }
   // A TV may decode MKV itself. Only break ties between eligible routes.
-  return route === 'debrid' ? (ownDelivery(s, capabilities) ?? way) : way
+  return ownDelivery(s, capabilities) ?? way
 }
 
 function browserDelivery(s: Ranked, asked: Ranking): Delivery {
@@ -1360,10 +1394,10 @@ function browserDelivery(s: Ranked, asked: Ranking): Delivery {
     if (linkUnproven(s, asked)) return undefined
     return preferredDelivery(s, asked, pageDelivery(s, asked), 'debrid')
   }
-  const way = s.selfSufficient
-    ? 'direct'
-    : delivery(s, throughKey(s, asked), 'debrid')
-  return preferredDelivery(s, asked, way, 'debrid')
+  if (s.selfSufficient) return 'direct'
+  const ranking = throughKey(s, asked)
+  const way = delivery(s, ranking, 'debrid')
+  return preferredDelivery(s, ranking, way, 'debrid')
 }
 
 /** Where a file or a link stands for the links to find their place among
@@ -1537,7 +1571,7 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
  * a quality she picked and a torrent > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
- * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
+ * to have, over one the server still has to read (#3778) > lower conversion cost > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * a language the listing states, with someone sharing it, over one it leaves
@@ -1570,6 +1604,13 @@ function rankFiles(
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const need = converterNeed(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
+    // When heaviness accounts for measured delivery, a rough bitrate by
+    // height would penalize a small file twice, even when it fits.
+    const measured =
+      route === 'debrid' &&
+      !hasPicked(ranking) &&
+      isPositive(s.size) &&
+      deliveredSize(seen, ranking.titleLength) !== undefined
     // The device's own peers bring a file that nobody read.
     const unstated = isUnstated(s) && route === 'debrid'
     const leads =
@@ -1591,7 +1632,7 @@ function rankFiles(
       last(s.camera === true),
       ranking.pickedQuality ? 0 : need,
       last(!(alone && leadsAlone(s, ranking))),
-      last(!sustainable(s, seen)),
+      last(!measured && !sustainable(s, seen)),
       heaviness,
       last(!(asked.atExact && heldAtExact(s, route, ranking))),
       last(
@@ -1602,7 +1643,7 @@ function rankFiles(
       need,
       last(unstated),
       last(!alone),
-      last(preferredDelivery(s, ranking, way, route) === 'converted'),
+      conversionCost(preferredDelivery(s, ranking, way, route)),
       ...seenOrder(seen),
       last(asked.unreliable?.(s, route) === true),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
@@ -1747,7 +1788,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           place.heaviness,
           qualityOrder(s),
           last(linkUnproven(s, asked)),
-          last(place.delivery === 'converted'),
+          conversionCost(place.delivery),
           last(unreliable),
         ],
       }
@@ -1826,7 +1867,13 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       rankEvery(
         group,
         // The quality is hers, whatever the network carries (#5448).
-        { ...asked, carried: undefined, cap: height, atExact: down === 0 },
+        {
+          ...asked,
+          carried: undefined,
+          titleLength: undefined,
+          cap: height,
+          atExact: down === 0,
+        },
         streams.length === 1,
       ),
     )
