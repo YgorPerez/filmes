@@ -185,20 +185,33 @@
       "steps": [
         { "forMs": 500, "rate": 2.6 },
         { "forMs": 500, "rate": 13 },
-        { "forMs": 500, "rate": 0.5, "full": true }
+        { "forMs": 500, "rate": 0.5, "full": true },
+        { "forMs": 500, "rate": 0, "full": true }
       ],
       "verdict": "keeps",
-      "atMs": 1500
+      "atMs": 2000
     },
     {
       "name": "the short last read into a full buffer does not hide slow delivery before it (#5886)",
       "steps": [
         { "forMs": 500, "rate": 12 },
         { "forMs": 1500, "rate": 0.71 },
-        { "forMs": 500, "rate": 0.5, "full": true }
+        { "forMs": 500, "rate": 0.5, "full": true },
+        { "forMs": 500, "rate": 0, "full": true }
       ],
       "verdict": "slow",
-      "atMs": 2500
+      "atMs": 3000
+    },
+    {
+      "name": "a pause of the reader just after four seconds does not hide 0.71x (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8.2 },
+        { "forMs": 500, "rate": 0.71, "full": true },
+        { "forMs": 8000, "rate": 0.71 }
+      ],
+      "behindAtMs": 3000,
+      "verdict": "slow",
+      "atMs": 8500
     },
     {
       "name": "with no more reading before the film stops, a file that arrived well may take over (#5886)",

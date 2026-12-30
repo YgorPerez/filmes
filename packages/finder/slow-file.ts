@@ -372,6 +372,7 @@ export class CandidatePace {
     // With little held and more on its way, the reader only paused between two
     // reads (#5886).
     const capped = full && held > 0 && (held >= ENOUGH_MS || came <= 0)
+    let filling = false
     if (before?.held) {
       const elapsed = now - before.now
       this.active += elapsed
@@ -379,7 +380,8 @@ export class CandidatePace {
       // it filled at some point of the interval (#5886).
       if (!capped || came > 0) {
         this.arrived += Math.max(0, came)
-        this.took += capped ? Math.min(elapsed, came / speed) : elapsed
+        filling = capped && this.arrived < (this.took + elapsed) * speed
+        this.took += filling ? Math.min(elapsed, came / speed) : elapsed
         if (before.held >= ENOUGH_MS) this.sustained += elapsed
         else {
           // A split opening can leave a deficit but cannot earn a surplus.
@@ -391,6 +393,9 @@ export class CandidatePace {
     }
     if (this.restoring && this.active < WINDOW_MS) return
     if (capped) {
+      // It may only pause between two reads: the next look tells whether it
+      // rests (#5886).
+      if (filling) return
       const well = this.arrived >= this.took * speed
       if (held >= ENOUGH_MS) this.keeps = well
       else if (well && (this.took > 0 || this.active >= FRESH_MS))

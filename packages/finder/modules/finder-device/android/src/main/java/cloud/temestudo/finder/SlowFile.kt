@@ -243,13 +243,15 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         val came = if (previous > 0) held - previous else 0L
         // With little held and more on its way, the reader only paused between two reads (#5886).
         val capped = full && held > 0 && (held >= CANDIDATE_HELD_MS || came <= 0)
+        var filling = false
         if (before != null && previous > 0) {
             val elapsed = now - before.first
             active += elapsed
             // Count the last delivery into a full buffer, never time spent at rest: it filled at some point of the interval (#5886).
             if (!capped || came > 0) {
                 arrived += came.coerceAtLeast(0)
-                took += if (capped) minOf(elapsed, (came / speed).toLong()) else elapsed
+                filling = capped && arrived < (took + elapsed) * speed
+                took += if (filling) minOf(elapsed, (came / speed).toLong()) else elapsed
                 if (previous >= CANDIDATE_HELD_MS) sustained += elapsed
                 else {
                     // A split opening can leave a deficit but cannot earn a surplus.
@@ -260,6 +262,8 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         }
         if (restoring && active < SLOW_WINDOW_MS) return
         if (capped) {
+            // It may only pause between two reads: the next look tells whether it rests (#5886).
+            if (filling) return
             val well = arrived >= took * speed
             if (held >= CANDIDATE_HELD_MS) keeps = well
             else if (well && (took > 0 || active >= FRESH_MS)) keeps = true
