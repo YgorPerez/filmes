@@ -69,4 +69,25 @@ Antes da primeira rodada completa em cada máquina, rode `node scripts/lab-integ
 
 Na IT-LT-87, o complemento sintético levou 56,88 s para instalar com FFmpeg 7.0.2. O cache passou a conter 3.835.009 bytes sintéticos e 8.278.809 bytes da NASA, 31 arquivos de mídia. A aquisição e a geração ocorreram antes da medição quente. Com o acervo completo, a resposta final saiu em 48,49 s. Passaram biblioteca, PCM, cenas, Finder e navegador. Só a comparação dos builds ficou pendente (saída 2). O Finder gravou 50/50 quadros por controle. O início sem, com e novamente sem captura levou 222,4 / 253,3 / 178,2 ms no limpo e 410,8 / 540,7 / 428,0 ms no degradado. O custo de 129,9 ms no degradado excedeu a variação de 17,2 ms entre as rodadas sem gravação.
 
-Ainda não há coletor de `FILMES_LAB_PAIRS`. O comparador lê observações prontas. O e2e mede apresentação de vídeo curta e o roteiro de 600 s de `scripts/playback-lab.ts` é simulado. Para produzir o arquivo, um coletor deve alternar os dois builds isolados na mesma máquina na ordem indicada acima, fixar mídia, jornada, qualidade e cache, e iniciar a janela no primeiro movimento com áudio observado. Por execução, registre o tempo desde Play, a espera acumulada durante 600 s contínuos, as lacunas de observação, a CPU e o pico de memória da árvore de processos isolada e os bytes transferidos por intervalo para calcular kbit/s. Registre defeito confirmado só com evidência independente da fonte e da captura. Grave as linhas locais em ordem, sem identificadores pessoais. Qualquer janela incompleta mantém a comparação pendente.
+### Coletar pares reais no Finder web (#5738)
+
+Na raiz, em Linux com leitura de `/proc` dos processos do Chrome, escolha uma saída nova fora do repositório. A coleta usa apenas builds locais de teste confiáveis, a fixture do e2e e o HLS sintético do repositório. O comando integrado de 60 s apenas lê o arquivo. Nunca inicia a coleta.
+
+```sh
+export FILMES_LAB_PAIRS="$(mktemp -d)/pares.json"
+node scripts/lab-integration/collect.ts smoke 5736 frontend/.output frontend/.output
+```
+
+O teste curto usa duas sessões gravadas da mesma build, uma por posição. Cada janela dura 12 s. A saída 2 com `short-window` é esperada. Na IT-LT-87 com a build 33b0891c52c8 e mídia 5cb234c6cf75, as sessões mediram início de 492,5 e 460,1 ms, espera de 128,9 e 136,2 ms, CPU de 47,4% e 54,7%, pico de 1088,4 e 1090,6 MiB e tráfego de 162,2 e 163,6 kbit/s. As duas ficaram incompletas. Não use esses valores para decidir regressão.
+
+Para a comparação longa, prepare dois diretórios `.output` distintos e estáveis de builds locais do e2e, com `server/index.mjs` e `public`. Aponte `BASE` e `CANDIDATA` para eles. Reserve a mesma máquina sem outra carga por pelo menos 150 minutos de observação, ou 210 se a gravação interferir, mais a preparação de cada tentativa. A coleta não sobrescreve arquivos.
+
+```sh
+export FILMES_LAB_PAIRS="$(mktemp -d)/pares.json"
+node scripts/lab-integration/collect.ts full 5736 "$BASE" "$CANDIDATA"
+FILMES_LAB_CHANGED=scripts/lab-regression node scripts/lab-integration/index.ts 5736
+```
+
+O processo confere SHA-256 da mídia e das builds, recusa builds idênticas no modo longo e salva cada observação em ordem. O identificador de sessão aleatório vale só para aquela máquina e execução. Cada tentativa inicia um servidor da fixture e Chrome headless novos, com cache HTTP frio e service workers bloqueados. O cache do sistema operacional permanece compartilhado.
+
+O início vai do clique ao primeiro quadro com mudança de pixels e sinal no Web Audio antes do ganho zero. A janela seguinte mede a espera entre eventos `waiting` e `playing`. Lacunas de observação invalidam a janela. A cada 500 ms, o coletor consulta o tempo de CPU dos processos do navegador por CDP e soma o RSS de `/proc`. Um núcleo ocupado vale 100%. O pico amostrado pode contar páginas compartilhadas mais de uma vez. A banda usa bytes dos corpos das respostas HLS concluídas por tempo de medição, incluindo o enchimento inicial do buffer. Na fase gravada, só os quadros do vídeo sintético de 160 × 90 vão para o armazenamento local, em JPEG desde o primeiro quadro. A coleta mede desempenho e não confirma automaticamente defeitos funcionais ou saída física.

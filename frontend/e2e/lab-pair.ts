@@ -267,19 +267,19 @@ export async function measurePair(
     if (timing.problem || !timing.result) throw new Error('media-observation')
     if (usage.gap) throw new Error('resource-gap')
     if (!Number.isFinite(bytes) || bytes <= 0) throw new Error('network-gap')
-    const { startupMs, frames, ...window } = timing.result
+    const { startupMs, frames, ...interval } = timing.result
     run?.finish(
       duration === 600000 &&
-        !window.gapMs &&
+        !interval.gapMs &&
         startupMs <= 8000 &&
-        window.waitingMs < 6000
+        interval.waitingMs < 6000
         ? 'passed'
         : 'incomplete',
     )
     return {
       startupMs,
       frames,
-      windows: [window],
+      windows: [interval],
       cpuPercent: usage.cpuPercent,
       peakMemoryMiB: usage.peakMemoryMiB,
       bandwidthKbps: (bytes * 8) / usage.ms,
