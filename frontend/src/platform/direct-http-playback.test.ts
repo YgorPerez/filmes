@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import {
   names,
   link,
@@ -1130,7 +1132,7 @@ test('a configured loop, DASH redirect and JSON error give way to video', async 
   expect(logged).toContain('Finder resolver direct page')
 })
 
-test('a private destination is skipped with only the failure kind in the log', async () => {
+test('a redirect to a private destination plays before peers without exposing either address', async () => {
   const { device } = await casa(useFixture(), [torrent('a')], {
     theirs: [link('one.mp4')],
     probe: ({ url }) =>
@@ -1139,9 +1141,12 @@ test('a private destination is skipped with only the failure kind in the log', a
         : video(),
   })
   const played = await device()
-  expect(played).toMatchObject({ torrent: { infoHash: hashOf('a') } })
-  expect(JSON.stringify(played)).not.toContain('SECRET')
-  expect(logged).toContain('Finder resolver direct addon')
+  expect(played.url).toMatch(
+    /^https:\/\/finder\.example\/api\/video\/[\w-]{43}$/,
+  )
+  expect(JSON.stringify([played, logged])).not.toMatch(
+    /SECRET|mediafusion\.test|vod\.example/,
+  )
 })
 
 test('a play that goes file by file hears that links are left after the last file of the debrid', async () => {
@@ -1265,3 +1270,93 @@ test('a ready dub from the late addon plays on the next preparation check', asyn
     url: cdn('c'),
   })
 })
+
+test.each([
+  ['Black Clover', 5, 13, 'ja'],
+  ['The Body', 1, 5, 'en'],
+  ['The Body', 1, 6, 'en'],
+  ['Rick and Morty', 1, 3, 'en'],
+  ['Rick and Morty', 1, 4, 'en'],
+  ['Rick and Morty', 9, 3, 'en'],
+] as const)(
+  'private fallback and diagnostics for %s S%iE%i',
+  async (show, season, episode, language) => {
+    const fixture = useFixture()
+    const mapped = show === 'Black Clover'
+    const film = mapped ? 'tt7441658' : 'tt9895819'
+    const id = mapped ? 'tt54016008' : 'tt9895820'
+    using db = new DatabaseSync(fixture.database)
+    db.prepare(
+      "INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES (?,?,2017,'show',?)",
+    ).run(film, show, show.toLowerCase())
+    db.prepare('INSERT INTO episodios VALUES (?,?,?,?,?,2026,24)').run(
+      id,
+      film,
+      season,
+      episode,
+      mapped ? 'Final Declaration' : 'Episode',
+    )
+    const base = 'https://mediafusion.test/public/SECRET/'
+    const code = mapped ? 'S02E13' : 'S0' + season + 'E0' + episode
+    const name = show + '.' + code + '.' + id + '.public.1080p.mkv'
+    const entry = (path: string, filename = name) =>
+      link('', {
+        name: mapped ? '1080p Japanese' : '1080p English',
+        url: base + path + '.mkv',
+        filename,
+        title: name,
+      })
+    const { deviceResponse, asked } = await casa(fixture, [], {
+      theirs: [
+        ...(mapped
+          ? [
+              entry('double', name.replace(code, code + '-14')),
+              entry('folder', 'Season03/' + name),
+            ]
+          : []),
+        entry('stale'),
+        entry('right'),
+      ],
+      probe: ({ url, method }) => {
+        if (url.endsWith('stale.mkv'))
+          return new Response(null, { status: 410 })
+        return new Response(
+          method === 'HEAD'
+            ? null
+            : matroska([
+                videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                audioTrack({ codec: 'A_AAC', language }),
+              ]),
+          { headers: { 'content-type': 'video/x-matroska' } },
+        )
+      },
+    })
+    const response = await deviceResponse({
+      film,
+      season,
+      episode,
+      requestedAudio: language,
+    })
+    const body = await response.text()
+    const evidence = response.headers.get('Finder-Discovery')
+    expect([body, evidence, ...logged].join(' ')).not.toMatch(
+      /mediafusion\.test|SECRET|public|tt\d{7}/,
+    )
+    expect(response.status).toBe(200)
+    expect(asked.map(({ url }) => url)).toEqual([
+      base + 'stale.mkv',
+      base + 'right.mkv',
+      base + 'right.mkv',
+    ])
+    expect(JSON.parse(body)).toMatchObject({
+      url: expect.stringMatching(/^https:\/\/finder\.example\/api\/video\//),
+      audio: [language],
+    })
+    expect(JSON.parse(evidence ?? 'null')).toMatchObject({
+      inspected: 1,
+      providers: expect.arrayContaining([
+        expect.objectContaining({ matched: 2, selected: 1 }),
+      ]),
+    })
+  },
+)

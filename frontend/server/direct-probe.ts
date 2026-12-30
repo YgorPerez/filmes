@@ -7,6 +7,7 @@ import type { Stream } from './addons/stremio'
 import {
   isDirect,
   isHls,
+  playbackAccount,
   unsupportedLink,
   type DirectHttp,
 } from './direct-http'
@@ -76,10 +77,8 @@ export type OpenLink = {
   tracks?: LinkTracks
 }
 
-async function probe(
-  { url, headers = {}, showsAddon, allowRequest, isNotice }: DirectHttp,
-  signal: AbortSignal,
-) {
+async function probe(direct: DirectHttp, signal: AbortSignal) {
+  const { url, headers = {}, showsAddon, allowRequest, isNotice } = direct
   let found = await fetchPublic(url, {
     method: 'HEAD',
     headers,
@@ -105,8 +104,10 @@ async function probe(
   if (unsupportedLink(found.url) || type.startsWith('application/dash+xml'))
     throw new LinkFailure('unplayable')
   if (isNotice?.(found.url)) throw new LinkFailure('notice')
-  // A configured playlist can still name private pieces after moving to a CDN.
+  // A shared addon can list a signed CDN playlist without its configuration
+  // in the URL. Decide before inspecting tracks so its children are validated.
   const serverOnly =
+    (direct.relay && !direct[playbackAccount]) ||
     showsAddon(found.url) ||
     (isPlaylist({ url: found.url, type }) && showsAddon(new URL(url))) ||
     undefined
@@ -206,26 +207,25 @@ async function openLink(file: Stream, asked: Asked) {
     : deadline
   try {
     observeCandidate(file, 'attempted')
-    const found = await probe(file.direct!, signal)
+    const listed = file.direct!
+    const found = await probe(listed, signal)
     const hls = found.serverOnly && isPlaylist(found)
-    const direct = file.direct!
-    const headers =
-      hls && new URL(direct.url).origin !== found.url.origin
-        ? undefined
-        : direct.headers
-    // #5819 removes the temporary stop for generic files.
-    if (found.serverOnly && !hls) throw new LinkFailure('addon')
+    // Keep the redirect policy for subsequent inspections and seeks.
+    const direct =
+      listed.headers && new URL(listed.url).origin !== found.url.origin
+        ? { ...listed, headers: undefined }
+        : listed
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
     const tracks = hls
-      ? await privatePlaylist({ ...direct, headers }, found.url, signal)
-      : await tracksForLink(file, found, asked, signal)
+      ? await privatePlaylist(direct, found.url, signal)
+      : await tracksForLink({ ...file, direct }, found, asked, signal)
     asked.signal?.throwIfAborted()
     return {
       url: found.url.href,
       serverOnly: found.serverOnly,
       hls,
-      headers,
-      allowRequest: file.direct!.allowRequest,
+      headers: direct.headers,
+      allowRequest: direct.allowRequest,
       tracks,
     }
   } catch (error) {

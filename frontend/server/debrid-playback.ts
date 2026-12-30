@@ -2908,10 +2908,6 @@ const linkedFile = (
   link: {
     ...link,
     [playbackAccount]: direct.direct?.[playbackAccount],
-    serverOnly:
-      link.serverOnly ||
-      (direct.direct?.relay && !direct.direct[playbackAccount]) ||
-      undefined,
   },
   /** A browser opens it as it is; otherwise the page reads it (#3619). */
   native:

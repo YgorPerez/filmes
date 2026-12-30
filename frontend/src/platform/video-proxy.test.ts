@@ -4,8 +4,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import * as directHttp from '../../server/direct-http'
-import * as probe from '../../server/direct-probe'
+import { forgetDirectLinks } from '../../server/direct-probe'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetAddonAnswers } from '../../server/sources'
 import {
@@ -42,7 +41,7 @@ let logged: string[]
 beforeEach(() => {
   logged = []
   names.clear()
-  probe.forgetDirectLinks()
+  forgetDirectLinks()
   forgetAddonAnswers()
   forgetKeyFailures()
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
@@ -236,53 +235,58 @@ const video = (path: string, init: RequestInit = {}) =>
   serveVideo(new Request(tvOrigin + path, init), path.split('/').at(-1)!)
 const range = (value: string) => ({ headers: { range: value } })
 
-// The probe has already checked the destination and classified it (#5816).
-function privateDestination(allowRequest?: (url: URL) => boolean) {
-  const classify = directHttp.directOf
-  vi.spyOn(directHttp, 'directOf').mockImplementation((...args) => {
-    const listing = classify(...args)
-    if (listing) Object.assign(listing.source.direct, { serverOnly: true })
-    return listing
-  })
-  const original = probe.firstAnswering
-  vi.spyOn(probe, 'firstAnswering').mockImplementation(async (files, asked) => {
-    const result = await original(files, asked)
-    if (result.link)
-      Object.assign(result.link, { serverOnly: true, allowRequest })
-    return result
-  })
-}
-
-test('a private file exposes only a viewer-bound video URL, including for a seek', async () => {
-  privateDestination()
-  const { site, signedIn, hooks } = await casa(useFixture(), {
-    streams: [link()],
-  })
-  const played = await site()
-  expect(JSON.stringify(played)).not.toMatch(/SECRET|vod\.example/)
-  expect(played.url).toMatch(
-    /^https:\/\/finder\.example\/api\/video\/[\w-]{43}$/,
-  )
-  const path = new URL(played.url!).pathname
-  hooks.host = media(movie)
-  const part = await video(path, range('bytes=16-19'))
-  expect([part.status, await part.text()]).toEqual([206, 'film'])
-  expect(part.headers.get('content-range')).toBe('bytes 16-19/20')
-  expect(await (await video(path, range('bytes=0-1'))).text()).toBe('\0\0')
-  hooks.host = media(movie, '')
-  expect(await (await video(path, range('bytes=0-'))).text()).toBe(movie)
-  signedIn.mockResolvedValue({ ...tvOwner, person: 'vera' })
-  expect((await video(path)).status).toBe(403)
-  signedIn.mockResolvedValue(tvOwner)
-  later(6 * HOUR)
-  expect((await video(path)).status).toBe(404)
+const privateLink = (more?: Parameters<typeof link>[0]) => ({
+  ...link(more),
+  url: 'https://mediafusion.test/public/SECRET/film',
 })
+
+test.each(['listed', 'redirected'])(
+  'a %s private file exposes only a viewer-bound video URL, including for a seek',
+  async (mode) => {
+    const file = privateLink({
+      headers: { Referer: 'https://player.example/SECRET' },
+    })
+    const start = 'https://vod.example/movie'
+    const { site, signedIn, hooks, asked } = await casa(useFixture(), {
+      configured: [mode === 'listed' ? file : { ...file, url: start }],
+    })
+    hooks.host = (req) => (req.url === start ? redirect(file.url) : host(req))
+    const played = await site()
+    expect(JSON.stringify(played)).not.toMatch(
+      /SECRET|mediafusion\.test|vod\.example/,
+    )
+    expect(played.url).toMatch(
+      /^https:\/\/finder\.example\/api\/video\/[\w-]{43}$/,
+    )
+    const path = new URL(played.url!).pathname
+    hooks.host = media(movie)
+    const part = await video(path, range('bytes=16-19'))
+    expect([part.status, await part.text()]).toEqual([206, 'film'])
+    expect(asked.at(-1)?.url).toBe(file.url)
+    const referer =
+      mode === 'listed' ? 'https://player.example/SECRET' : undefined
+    const requests = asked.filter(({ url }) => url === file.url)
+    expect(requests.every(({ headers }) => headers.referer === referer)).toBe(
+      true,
+    )
+    expect(part.headers.get('content-range')).toBe('bytes 16-19/20')
+    expect(await (await video(path, range('bytes=0-1'))).text()).toBe('\0\0')
+    hooks.host = media(movie, '')
+    expect(await (await video(path, range('bytes=0-'))).text()).toBe(movie)
+    signedIn.mockResolvedValue({ ...tvOwner, person: 'vera' })
+    expect((await video(path)).status).toBe(403)
+    signedIn.mockResolvedValue(tvOwner)
+    later(6 * HOUR)
+    expect((await video(path)).status).toBe(404)
+  },
+)
 
 const transport = ('G' + 'x'.repeat(187)).repeat(3)
 
 test('a private transport stream returns exactly the requested initial bytes', async () => {
-  privateDestination()
-  const { site, hooks, asked } = await casa(useFixture(), { streams: [link()] })
+  const { site, hooks, asked } = await casa(useFixture(), {
+    configured: [privateLink()],
+  })
   const path = new URL((await site()).url!).pathname
   hooks.host = media(transport)
   for (const end of [1, 10, 11, 187, 188, 375, 376]) {
@@ -298,8 +302,9 @@ test('a private transport stream returns exactly the requested initial bytes', a
 })
 
 test('a short transport range must match the pinned media prefix', async () => {
-  privateDestination()
-  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const { site, hooks } = await casa(useFixture(), {
+    configured: [privateLink()],
+  })
   const path = new URL((await site()).url!).pathname
   const prefixes: Host[] = [
     media(transport, '"v2"'),
@@ -317,8 +322,9 @@ test('a short transport range must match the pinned media prefix', async () => {
 })
 
 test('short identifiable private video ranges need no validator', async () => {
-  privateDestination()
-  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const { site, hooks } = await casa(useFixture(), {
+    configured: [privateLink()],
+  })
   const path = new URL((await site()).url!).pathname
   for (const data of [movie, '\x1a\x45\xdf\xa3'.padEnd(20)]) {
     const bytes = Buffer.from(data, 'latin1').subarray(0, 12)
@@ -334,8 +340,9 @@ test('short identifiable private video ranges need no validator', async () => {
 })
 
 test('a private seek requires a media header from the same file and version', async () => {
-  privateDestination()
-  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const { site, hooks } = await casa(useFixture(), {
+    configured: [privateLink()],
+  })
   const path = new URL((await site()).url!).pathname
   const playlist = '#EXTM3U\nSECRET-CHILD'
   const cases: Host[] = [
@@ -349,7 +356,7 @@ test('a private seek requires a media header from the same file and version', as
     (req) =>
       req.headers.range === 'bytes=8-'
         ? media(playlist)(req)
-        : req.url.includes('vod.example')
+        : req.url.includes('mediafusion.test')
           ? redirect('https://other.example/SECRET')
           : media(movie)(req),
   ]
@@ -361,17 +368,18 @@ test('a private seek requires a media header from the same file and version', as
 })
 
 test('a seek checks the addon policy before following a new redirect with its headers', async () => {
-  privateDestination((url) => url.hostname === 'vod.example')
   const { site, hooks, asked } = await casa(useFixture(), {
-    streams: [link({ headers: { Referer: 'https://player.example/SECRET' } })],
+    configured: [
+      privateLink({ headers: { Referer: 'https://player.example/SECRET' } }),
+    ],
   })
   const played = await site()
   expect(JSON.stringify(played)).not.toContain('SECRET')
   const path = new URL(played.url!).pathname
   asked.length = 0
   hooks.host = (request) =>
-    request.url.includes('vod.example')
-      ? redirect('https://other.example/SECRET')
+    request.url.includes('mediafusion.test')
+      ? redirect('https://other.example/public/SECRET')
       : host(request)
   expect((await video(path, range('bytes=4-8'))).status).toBe(502)
   expect(asked).toHaveLength(1)
@@ -382,8 +390,9 @@ test('a seek checks the addon policy before following a new redirect with its he
 })
 
 test('a private redirect cannot give the player a playlist or an upstream address', async () => {
-  privateDestination()
-  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const { site, hooks } = await casa(useFixture(), {
+    configured: [privateLink()],
+  })
   const path = new URL((await site()).url!).pathname
   for (const [file, type] of [
     ['film.m3u8', 'application/octet-stream'],
@@ -391,7 +400,7 @@ test('a private redirect cannot give the player a playlist or an upstream addres
     ['film', 'text/html'],
   ] as const) {
     hooks.host = ({ url }) =>
-      url.includes('vod.example')
+      url.includes('mediafusion.test')
         ? redirect('https://other.example/SECRET/' + file)
         : new Response('#EXTM3U\nhttps://other.example/SECRET', {
             headers: { 'content-type': type },
@@ -406,8 +415,9 @@ test('a private redirect cannot give the player a playlist or an upstream addres
 })
 
 test('a disguised playlist cannot leak its child addresses as video bytes', async () => {
-  privateDestination()
-  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const { site, hooks } = await casa(useFixture(), {
+    configured: [privateLink()],
+  })
   const path = new URL((await site()).url!).pathname
   hooks.host = () =>
     new Response('#EXTM3U\nhttps://other.example/SECRET', {
@@ -417,10 +427,9 @@ test('a disguised playlist cannot leak its child addresses as video bytes', asyn
 })
 
 test('private device reads require that device, on Android or in the TV browser', async () => {
-  privateDestination()
   const { device, deviceToken, signedIn, asked, hooks } = await casa(
     useFixture(),
-    { streams: [link({ filename: 'Filme.1080p.AAC.x264.mp4' })] },
+    { configured: [privateLink({ filename: 'Filme.1080p.AAC.x264.mp4' })] },
   )
   const played = await device({
     torrents: true,
@@ -431,22 +440,25 @@ test('private device reads require that device, on Android or in the TV browser'
     failedFiles: [],
     capabilities: { linkHeaders: true },
   })
-  expect(JSON.stringify(played)).not.toMatch(/SECRET|vod\.example/)
+  expect(JSON.stringify(played)).not.toMatch(
+    /SECRET|mediafusion\.test|vod\.example/,
+  )
   expect(played).toMatchObject({ status: 200, url: expect.any(String) })
   const path = new URL(played.url!).pathname
   signedIn.mockResolvedValue(null)
   asked.length = 0
   hooks.host = media(movie)
-  const phone = (key: string) =>
+  const phone = (key: string, signedPath = path) =>
     video(path, {
       headers: {
         'x-finder-video': createHmac('sha256', key)
-          .update(path)
+          .update(signedPath)
           .digest('base64'),
       },
     })
   expect((await video(path)).status).toBe(401)
   expect((await phone('other')).status).toBe(403)
+  expect((await phone(deviceToken, path + 'other')).status).toBe(403)
   expect(asked).toHaveLength(0)
   expect((await phone(deviceToken)).status).toBe(200)
   expect(
@@ -457,9 +469,8 @@ test('private device reads require that device, on Android or in the TV browser'
 })
 
 test('a Motor page keeps a private file in the signed-in page reader', async () => {
-  privateDestination()
   const { site, signedIn, hooks } = await casa(useFixture(), {
-    streams: [link({ filename: 'Filme.1080p.AAC.x264.mp4' })],
+    configured: [privateLink({ filename: 'Filme.1080p.AAC.x264.mp4' })],
   })
   const played = await site({ ...page, motor: true, remux: true })
   expect(played).toMatchObject({
@@ -863,7 +874,9 @@ test('private HLS plays through the paired device only, including nested lists a
   expect(played.url).toMatch(
     /^https:\/\/finder\.example\/api\/video\/[\w-]{43}\.m3u8$/,
   )
-  expect(JSON.stringify(played)).not.toMatch(/SECRET|mediafusion\.test/)
+  expect(JSON.stringify(played)).not.toMatch(
+    /SECRET|mediafusion\.test|vod\.example/,
+  )
   const root = new URL(played.url!).pathname
   signedIn.mockResolvedValue(null)
   const proof = createHmac('sha256', deviceToken).update(root).digest('base64')
@@ -1080,6 +1093,7 @@ test('private HLS skips Portuguese commentary for Portuguese dialogue', async ()
     return new Response(
       '#EXTM3U\n' +
         '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",URI="en.m3u8"\n' +
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="unused",NAME="Dialogue",LANGUAGE="pt",URI="unused.m3u8"\n' +
         `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="SECRET ${name}",LANGUAGE="pt",URI="pt.m3u8"\n` +
         '#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"\nmain.m3u8\n',
     )
@@ -1130,4 +1144,62 @@ test('a private HLS refresh never hands the player an addon address in audio met
   })
   expect(nested.status).toBe(200)
   expect(await nested.text()).not.toContain('audio.aac')
+})
+
+test('a shared signed CDN master authorizes its audio group, variants and PT-BR cues under one grant', async () => {
+  const cdn = 'https://video.example/show/master.m3u8?ticket=SECRET'
+  const { device, deviceToken, hooks, asked } = await casa(useFixture(), {
+    configured: [{ ...configuredList, title: 'Filme Japanese', url: cdn }],
+  })
+  const cue = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nA declaração.\n'
+  hooks.host = ({ method, url }) => {
+    if (method === 'HEAD') return new Response(null)
+    if (url === cdn)
+      return new Response(
+        [
+          '#EXTM3U',
+          '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="SECRET",LANGUAGE="ja",URI="audio.m3u8"',
+          '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Português",LANGUAGE="pt-BR",URI="subs.m3u8"',
+          '#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a",SUBTITLES="s"',
+          'main.m3u8',
+          '#EXT-X-STREAM-INF:BANDWIDTH=400000,AUDIO="a",SUBTITLES="s"',
+          'low.m3u8',
+        ].join('\n') + '\n',
+      )
+    if (url.endsWith('.m3u8')) {
+      const piece = url.endsWith('subs.m3u8') ? 'cue.vtt' : 'segment.ts'
+      return new Response(
+        '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\n' + piece + '\n',
+      )
+    }
+    if (url.endsWith('.vtt'))
+      return new Response(cue, { headers: { 'content-type': 'text/vtt' } })
+    return new Response('segment')
+  }
+  const played = await device({ ...app, requestedAudio: 'ja' })
+  expect(JSON.stringify(played)).not.toMatch(/SECRET|video\.example|ticket=/)
+  const root = new URL(played.url!).pathname
+  expect(root).toMatch(/\.m3u8$/)
+  const proof = createHmac('sha256', deviceToken).update(root).digest('base64')
+  const readPath = async (path: string) => {
+    const result = await video(path, { headers: { 'x-finder-video': proof } })
+    expect(result.status).toBe(200)
+    const text = await result.text()
+    expect(text).not.toMatch(/SECRET|video\.example|ticket=/)
+    return text
+  }
+  const masterText = await readPath(root)
+  const paths = masterText.match(/\/api\/video\/[\w-]+\.m3u8/g)!
+  expect(paths).toHaveLength(4)
+  for (const [index, name] of ['audio', 'subs', 'main', 'low'].entries()) {
+    const list = await readPath(paths[index]!)
+    expect(asked.at(-1)?.url).toBe(
+      'https://video.example/show/' + name + '.m3u8',
+    )
+    const piece = list.trim().split('\n').at(-1)!
+    expect(
+      (await video(piece, { headers: { 'x-finder-video': 'other' } })).status,
+    ).toBe(403)
+    expect(await readPath(piece)).toBe(name === 'subs' ? cue : 'segment')
+  }
 })
