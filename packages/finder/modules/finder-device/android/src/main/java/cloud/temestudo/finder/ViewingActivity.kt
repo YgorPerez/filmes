@@ -7697,6 +7697,11 @@ open class ViewingActivity : Activity() {
 
     private var paused = false
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        tellWindowWhatViewsAsked()
+    }
+
     override fun onResume() {
         super.onResume()
         paused = false

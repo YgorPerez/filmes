@@ -177,6 +177,11 @@ open class SuppliedActivity : Activity() {
         exo.prepare()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        tellWindowWhatViewsAsked()
+    }
+
     override fun onStop() {
         super.onStop()
         player?.pause()
