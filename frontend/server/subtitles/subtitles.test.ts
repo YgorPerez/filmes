@@ -440,7 +440,7 @@ test('decoded inline signs yield to full dialogue unless picked explicitly', asy
     new AbortController().signal,
   )
   const partial = tracks.find((track) => track.language === 'pt-BR')
-  const pick = (choice?: typeof partial) =>
+  const pick = (choice?: typeof partial | null) =>
     subtitleTrack(
       tracks,
       choice,
@@ -459,6 +459,7 @@ test('decoded inline signs yield to full dialogue unless picked explicitly', asy
   expect(pick()?.release).toBe('Full')
   expect(partial?.release).toBe('Forced')
   expect(pick(partial)).toBe(partial)
+  expect(pick(null)).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toMatch(/8\.8\.8\.8|Show|S01E02|secret/)
 })
 
@@ -488,6 +489,9 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
     selectedOffers(inline!, film, 'pt-BR'),
     new AbortController().signal,
   )
-  expect(tracks.map((t) => t.release)).toEqual(['Track 5'])
+  expect(tracks.map((t) => t.id)).toEqual([
+    madeSubtitleId('inline ' + host + 5),
+  ])
+  expect(tracks[0]?.release).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toContain(host)
 })

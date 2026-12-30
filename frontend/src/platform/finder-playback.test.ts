@@ -3409,6 +3409,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
 test('inline offers stay with their source and only playable cues join external dialogue', async () => {
   const { post, engine } = personalPlayback(useFixture())
   forgetSubtitles()
+  const filename = 'sentinel.S01E02.Signs.srt'
   const key = 'inline-subtitles'
   await saveDebrid(engine, 'real-debrid', key)
   const host = 'https://8.8.8.8/'
@@ -3424,7 +3425,15 @@ test('inline offers stay with their source and only playable cues join external 
         { lang: 'pob', url: host + 'broken' },
         { lang: 'pob', url: host + 'empty' },
         { lang: 'pob', name: 'Full', title: 'S01E03', url: host + 'neighbor' },
-        { lang: 'por', name: 'Signs', url: host + 'signs' },
+        {
+          lang: 'por',
+          name: 'sentinel name',
+          title: 'sentinel title',
+          provider: 'sentinel provider',
+          label: filename,
+          filename,
+          url: host + filename + '?secret',
+        },
         { lang: 'pob', url: host + 'dialogue?secret' },
       ],
     },
@@ -3442,6 +3451,7 @@ test('inline offers stay with their source and only playable cues join external 
     refresh: true,
     browser: true,
   })
+  expect(await resolved.clone().text()).not.toMatch(/sentinel|8\.8\.8\.8/)
   const { sourceDetails } = (await resolved.json()) as {
     sourceDetails: { resolution: number; inline?: string }[]
   }
@@ -3481,6 +3491,7 @@ test('inline offers stay with their source and only playable cues join external 
     inline,
     autosync: false,
   })
+  expect(await answer.clone().text()).not.toMatch(/sentinel|secret|8\.8\.8\.8/)
   const { subtitles } = (await answer.json()) as {
     subtitles: { id: string; provider: string; language: string }[]
   }
@@ -3489,14 +3500,14 @@ test('inline offers stay with their source and only playable cues join external 
   expect(read).toContain(host + 'broken')
   expect(read).toContain(host + 'empty')
   expect(read.join()).not.toContain('127.0.0.1')
-  expect(JSON.stringify(subtitles)).not.toContain('secret')
+  expect(read).toContain(host + filename + '?secret')
   expect(subtitles).toContainEqual(
     expect.objectContaining({ provider: 'OpenSubtitles', language: 'pt-BR' }),
   )
   const added = subtitles.filter((s) => s.provider !== 'OpenSubtitles')
   expect(added).toMatchObject([
     { language: 'pt-BR', provider: expect.stringMatching(/torrentio/i) },
-    { language: 'pt', release: 'Signs' },
+    { language: 'pt', release: 'Forced' },
   ])
   expect(await subtitleFile(added[0]!.id)).toContain(
     '00:00:02.000 --> 00:00:04.000\nHello',

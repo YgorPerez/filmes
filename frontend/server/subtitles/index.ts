@@ -594,6 +594,12 @@ export function keepSubtitle(id: string, origin: string, vtt: string) {
   store().keepFile(id, vtt)
 }
 
+// Provider text is private evidence, even when a filename doubles as a label.
+function inlineRelease(names: string[]) {
+  if (names.some((label) => signs({ label }))) return 'Forced'
+  return names.some((name) => /^full$/i.test(name)) ? 'Full' : undefined
+}
+
 /** Inline offers belong to this stream, but a conflicting episode name
  * still vetoes a file before we fetch it. */
 export function selectedOffers(
@@ -617,12 +623,7 @@ export function selectedOffers(
       const target = { ...query, ...alternate.provider }
       if (!names.every((name) => forEpisode(target, name))) return []
     }
-    const publicLabels = signs({ label: filename })
-      ? ['Forced', ...labels]
-      : labels
-    return [
-      { ...offer, release: publicLabels.join(' ').slice(0, 120) || undefined },
-    ]
+    return [{ ...offer, release: inlineRelease(names) }]
   })
   return ranked(accepted, query.release)
     .sort(
@@ -659,14 +660,24 @@ async function downloadInline(source: string, cancel: AbortSignal) {
 export async function inlineSubtitles(selected: Offer[], signal: AbortSignal) {
   signal.throwIfAborted()
   const checked = await Promise.all(
-    selected.map(async ({ source, ...details }) => {
+    selected.map(async (offer) => {
+      const { source, language, provider, match, hearingImpaired, release } =
+        offer
       const id = fileId('inline ' + source)
       if (!keptSubtitle(id)) {
         const vtt = await downloadInline(source, signal)
         if (!vtt) return null
         keepSubtitle(id, 'inline', vtt)
       }
-      return { ...details, id, url: '/api/legendas/' + id + '.vtt' }
+      return {
+        language,
+        provider,
+        match,
+        hearingImpaired,
+        release,
+        id,
+        url: '/api/legendas/' + id + '.vtt',
+      }
     }),
   )
   signal.throwIfAborted()
