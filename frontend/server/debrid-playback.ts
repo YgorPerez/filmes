@@ -43,6 +43,7 @@ import {
 import {
   DebridFailure,
   debridKind,
+  episodeCode,
   Failure,
   fail,
   notReady,
@@ -2724,7 +2725,13 @@ function playedFile(played: Opened, options: SourceOptions) {
     ...playbackMode(selected, tracksIds, options),
     /** The torrent file behind the link, which names it for the
      * Impressão do áudio (#1947): the link itself changes. */
-    file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+    file: {
+      infoHash: selected.hash,
+      fileIdx:
+        episodeCode(selected.filename) || selected.exactFilename
+          ? opened.position
+          : (selected.index ?? 0),
+    },
     /** The ids its Faixas do arquivo are kept by (#3314), when it has any. */
     tracksIds,
     checkedTracks: opened.checkedTracks,
@@ -3001,6 +3008,23 @@ async function resolveThrough(
   if ('advance' in opened) {
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
+  }
+  // A listed position alone can alias the first file of a season pack.
+  // chooseFile verifies the name or episode code against the actual entry.
+  if (
+    options.expectedFile &&
+    media.episode !== undefined &&
+    'selected' in opened &&
+    !opened.selected.exactFilename
+  ) {
+    const code = episodeCode(opened.selected.filename)
+    if (
+      (code !== undefined || !opened.onlyVideo) &&
+      code !== [media.season, media.episode].join(':')
+    ) {
+      beside?.answered(undefined)
+      return fail('no_source')
+    }
   }
   return resolvedFile(opened, opening, candidates, options)
 }

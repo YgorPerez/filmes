@@ -263,3 +263,17 @@ test('Every ID, date and episode code must agree even after a valid match', asyn
   ])
   expect(streams.map((s) => s.filename)).toEqual([valid + '.mkv'])
 })
+
+test.each([undefined, 0])(
+  'a replacement pack cannot rely on index %s or equal running time',
+  (index) => {
+    const source = { hash: 'a'.repeat(40), index, filename: 'Show.S01E05.mkv' }
+    const neighbor = { path: '/Show.S01E04.mkv', duration: 1800 }
+    const right = { path: '/Show.S01E05.1080p.mkv', duration: 1800 }
+    const uncertain = { ...right, path: '/Show.S01E05.S01E04.mkv' }
+    expect(chooseFile([neighbor, right], source)).toBe(right)
+    expect(() => chooseFile([neighbor, uncertain], source)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+  },
+)

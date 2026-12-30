@@ -194,11 +194,15 @@ class SpeechTransitionsTest {
         player = open()
         assertEquals("https://download.test/2.mkv", player.url)
         assertEquals(beforeFallback, player.currentPosition)
-        tracks(false, true)
-        checkChoice()
+        // The language survives, but the second track ID belonged to the first cut.
+        // Both new tracks rank equally, so Media3 should select the first one.
+        tracks(false, false)
+        val overrides = player.trackSelectionParameters.overrides
+        assertTrue(SimulatedTracks.tracks.groups[2].mediaTrackGroup in overrides)
+        assertFalse(SimulatedTracks.tracks.groups.last().mediaTrackGroup in overrides)
         collect().run()
         main.idle()
-        assertEquals("d".repeat(32), screen.sent.last().getString("subtitle"))
+        assertEquals("c".repeat(32), screen.sent.last().getString("subtitle"))
         screen.offset = -1000
         firstCut.run()
         main.idle()

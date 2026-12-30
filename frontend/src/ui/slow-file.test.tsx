@@ -10,6 +10,7 @@ import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import arrivals from '../../../packages/finder/slow-arrival-golden.json'
 import { FilmAhead } from './film-ahead'
 import { film } from './film-props.fixture'
 import { Reel } from './reel.fixture'
@@ -138,6 +139,7 @@ async function playing(
   held = 20,
   converts = false,
   episode?: FilmPlayerProps['episode'],
+  prepare?: (reel: Reel, letter: string) => void,
 ) {
   const progress = vi.fn<(video: HTMLVideoElement) => void>()
   const { result, unmount } = renderHook(() =>
@@ -151,8 +153,10 @@ async function playing(
   const lasts: Record<string, number> = {}
   let shown = player().source!.url
   let reel = new Reel(rate)
+  prepare?.(reel, 'a')
   function reelOf(fileId: string, arrives = 2) {
     const next = new Reel(arrives)
+    prepare?.(next, fileId[0]!)
     next.lasts = lasts[fileId[0]!] ?? 5400
     return next
   }
@@ -194,21 +198,27 @@ async function playing(
     beside = { url, reel: next }
     await act(async () => player().placed(next.video))
   }
+  let speculative = 0
   /** Half a second of the file that gets ready. */
   async function getsReady() {
     if (!beside) return
+    const before = beside.reel.end
     beside.reel.goes(false)
+    speculative += beside.reel.end - before
     const { video } = beside.reel
     if (video.readyState > 2)
       await act(async () => player().replacement?.check(video))
   }
+  let played = 0
   /** `seconds` of the film, with what the page would do meanwhile. */
   async function runs(seconds: number) {
     for (let look = 0; look < seconds * 2; look++) {
       const now = player()
       await shows(now)
       await mounts(now)
+      const start = reel.at
       reel.goes(true)
+      played = reel.at - start
       await act(async () => player().track(reel.video))
       await getsReady()
       await pass(500)
@@ -218,6 +228,8 @@ async function playing(
     player,
     unmount,
     progress,
+    played: () => played,
+    speculative: () => speculative,
     rates,
     lasts,
     runs,
@@ -1045,3 +1057,215 @@ it('a held trial expires and stays closed for the rest of a 600 s play', async (
   expect(stops).toEqual([60_000])
   expect(ended).toEqual([120_000])
 })
+
+function sessionTracks(mode: string) {
+  const voices = new Map<Reel, { language: string; enabled: boolean }>()
+  const captions = new Map<
+    Reel,
+    { mode: string; cues: { startTime: number }[] }
+  >()
+  const audible = new Set<Reel>()
+  let peakAudio = 0
+  // The server alignment replay in sync.test.ts verifies these edition timings.
+  const anchors = [60.501, 268.482, 553.073]
+  const cueErrors: number[] = []
+  function prepare(reel: Reel, letter: string) {
+    const voice = { language: 'en', enabled: true }
+    voices.set(reel, voice)
+    Object.assign(reel.video, {
+      audioTracks: Object.assign(new EventTarget(), { 0: voice, length: 1 }),
+    })
+    reel.video.pause = () => {
+      audible.delete(reel)
+    }
+    reel.video.play = async () => {
+      if (!reel.video.muted) audible.add(reel)
+      peakAudio = Math.max(peakAudio, audible.size)
+    }
+    if (mode !== 'no PT-BR' || letter === 'a') {
+      const track = {
+        kind: 'subtitles',
+        language: 'pt-BR',
+        mode: 'disabled',
+        cues: anchors.map((time) => ({
+          startTime: time + (letter === 'a' ? 0 : 4.2),
+          endTime: time + 2 + (letter === 'a' ? 0 : 4.2),
+        })),
+      }
+      Object.assign(reel.video.textTracks, { 0: track, length: 1 })
+      captions.set(reel, track)
+    }
+  }
+  return {
+    prepare,
+    voices,
+    captions,
+    audible,
+    peakAudio: () => peakAudio,
+    anchors,
+    cueErrors,
+  }
+}
+
+it.each(['control', 'PT-BR', 'no PT-BR'])(
+  '600 s session with %s',
+  async (mode) => {
+    const control = mode === 'control'
+    originals = ['en']
+    files = [
+      file(1, 'a', 1080, ['en']),
+      file(2, 'b', 1080, ['en']),
+      file(3, 'c', 1080, ['en']),
+      file(4, 'd', 720, ['en']),
+    ]
+    if (control) files.splice(1, 2)
+    const trace = arrivals.slow.find((row) =>
+      row.name.startsWith('one warning through a brief burst'),
+    )!
+    const {
+      prepare,
+      voices,
+      captions,
+      audible,
+      peakAudio,
+      anchors,
+      cueErrors,
+    } = sessionTracks(mode)
+    const session = await playing(
+      0.5,
+      trace.heldMs / 1000,
+      false,
+      undefined,
+      prepare,
+    )
+    const { player, runs, reel, preview, progress } = session
+    await act(async () => void player().chooseQuality(1080))
+    const first = reel()
+    act(() => player().subtitleDelay.shift(1, 1200))
+    // After the shared 36 s trace, A goes silent for 18 s, then refills.
+    const schedule = trace.steps.flatMap((step) =>
+      Array<number>(step.forMs / 500).fill(step.rate),
+    )
+    let waits = 0,
+      waiting = 0,
+      stalled = false,
+      drift = 0,
+      peak = 0,
+      writers = 0,
+      stale = 0
+    let pausedAt: string | undefined
+    let pauseProgress = 0
+    let expected = 40
+    let cancelled = false,
+      failed = false
+    let rejected: Reel | undefined
+    const attempts: string[] = []
+    let seen: Reel | undefined
+    for (let tick = 0; tick < 1200; tick++) {
+      first.rate = schedule[tick] ?? (tick < 108 ? 0 : tick < 140 ? 2 : 1)
+      if (reel() !== first) reel().rate = reel().end - reel().at >= 12 ? 1 : 2
+      // The viewer seeks back two seconds, pauses for one, then resumes.
+      if (tick === 20) {
+        const late = player().replacement
+        const pending = preview()
+        await act(async () => {
+          first.video.currentTime -= 2
+          player().seeking(first.video)
+        })
+        expected -= 2
+        first.paused = true
+        await act(async () => player().save(first.video))
+        if (late && pending) {
+          cancelled = player().replacement === undefined
+          await act(async () => late.check(pending.video))
+        }
+      }
+      if (tick === 22) {
+        if (!player().resumes()) pausedAt = session.file()
+        first.paused = false
+        await act(async () => player().started(first.video))
+      }
+      const candidate = preview()
+      if (
+        candidate &&
+        !failed &&
+        cancelled &&
+        tick > 21 &&
+        session.file() === 'a'
+      ) {
+        // The enabled track contradicts confirmed metadata after canplay.
+        rejected = candidate
+        voices.get(candidate)!.language = 'pt-BR'
+        failed = true
+      }
+      progress.mockClear()
+      await runs(0.5)
+      const current = reel()
+      if (current !== first) await act(async () => player().track(first.video))
+      const reports = progress.mock.calls.map(([video]) => video)
+      writers = Math.max(writers, reports.length)
+      stale += reports.filter((video) => video !== current.video).length
+      const pending = preview()
+      if (pending && pending !== seen) {
+        attempts.push(session.beside()!)
+        seen = pending
+      }
+      if (current === rejected) throw new Error('Dub took over')
+      const voice = voices.get(current)!
+      if (!voice.enabled || voice.language !== 'en')
+        throw new Error('Wrong voice')
+      if (pending && pending.heard) throw new Error('Preview played')
+      const caption = captions.get(current)
+      for (const [i, time] of anchors.entries()) {
+        const cue = caption?.cues[i]
+        if (
+          cue &&
+          caption?.mode === 'showing' &&
+          current.at >= cue.startTime &&
+          current.at - session.played() < cue.startTime
+        )
+          cueErrors.push(
+            Math.abs(current.at - time - (current === first ? 1.2 : 4.2)),
+          )
+      }
+      if (first.paused) {
+        pauseProgress += session.played()
+        continue
+      }
+      const gap = 0.5 - session.played()
+      if (gap && !stalled) waits++
+      stalled = gap > 0
+      waiting += gap
+      expected += 0.5 - gap
+      drift = Math.max(drift, Math.abs(current.at - expected))
+      peak = Math.max(
+        peak,
+        current.end - current.at + (pending ? pending.end - pending.at : 0),
+      )
+    }
+    expect(attempts).toEqual(control ? [] : ['b', 'b', 'c'])
+    expect(pausedAt).toBe('a')
+    expect(pauseProgress).toBe(0)
+    expect(cancelled).toBe(!control)
+    expect(failed).toBe(!control)
+    expect(waits).toBe(1)
+    expect(waiting).toBe(control ? 7.75 : 3.25)
+    // Synthetic constant bitrate of 1 MiB per second of film. Only buffered
+    // time ahead is represented by Reel, never process or decoder memory.
+    expect(session.speculative() * 1024 ** 2).toBe(control ? 0 : 13631488)
+    expect(peak).toBe(control ? 16 : 14.25)
+    expect(cueErrors).toHaveLength(mode === 'no PT-BR' ? 1 : 3)
+    expect(Math.max(...cueErrors)).toBeLessThanOrEqual(0.5)
+    expect(captions.get(reel())?.mode).toBe(
+      mode === 'no PT-BR' ? undefined : 'showing',
+    )
+    expect(peakAudio()).toBe(1)
+    expect(audible.has(reel())).toBe(true)
+    expect(session.file()).toBe(control ? 'a' : 'c')
+    expect(player().pickedQuality).toBe(1080)
+    expect(writers).toBe(1)
+    expect(stale).toBe(0)
+    expect(drift).toBe(0)
+    expect(waiting < 6).toBe(!control)
+  },
+)

@@ -6,6 +6,9 @@ import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { playbackStarts } from '@filmes/finder/playback-start-gather'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { RestrictedFiles } from '@filmes/finder/player-pick'
+import { playbackFile } from '../../../server/playback-file'
+import { resolveAddon } from '../../../server/real-debrid'
+import { forgetAddonAnswers } from '../../../server/sources'
 import { Reel } from '../reel.fixture'
 import { titleSources } from './converted-sources'
 import { Openings } from './openings'
@@ -102,6 +105,7 @@ afterEach(async () => {
   void viewing?.close()
   viewing = undefined
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -124,7 +128,11 @@ const answers: Record<string, (body: Body) => Answer> = {
 }
 
 /** The title plays in the browser of a TV, with `held` seconds of film. */
-async function playing(held = 20, kind?: 'chromecast') {
+async function playing(
+  held = 20,
+  kind?: 'chromecast',
+  pack?: { fileId: string; answer: Answer },
+) {
   const { player, video } = videoPlayer()
   document.body.append(video)
   viewing = new Viewing({
@@ -132,6 +140,12 @@ async function playing(held = 20, kind?: 'chromecast') {
     readMessages,
     ask: async (action, body) => {
       asked.push([action, body as Body])
+      if (
+        pack &&
+        action === 'resolver' &&
+        (body as Body).expectedFile === pack.fileId
+      )
+        return pack.answer
       return answers[action]?.(body as Body) ?? { status: 204, body: null }
     },
     household: 'casa',
@@ -146,7 +160,9 @@ async function playing(held = 20, kind?: 'chromecast') {
         maxResolution: 0,
       },
     } as unknown as Profile,
-    title: { film: 'tt1' },
+    title: pack
+      ? { film: 'tt9000101', episodeId: 'tt9000105', season: 1, episode: 5 }
+      : { film: 'tt1' },
     starts: playbackStarts(
       (sample) => ({ id: 'one', mode: 'tv-browser', sample, events: [] }),
       (report) => void started.set(report.id, report),
@@ -519,3 +535,115 @@ test('the selected track overrides the advertised original at handoff', async ()
   expect(on()).toBe('a')
   expect(reels.b!.heard).toBe(0)
 })
+
+test.each([
+  { index: undefined, filename: undefined, accepted: false },
+  { index: undefined, filename: 'Show.S01E04.mkv', accepted: false },
+  { index: 0, filename: undefined, accepted: false },
+  { index: undefined, filename: 'Show.S01E05.mkv', accepted: true },
+  { index: 0, filename: 'Show.S01E05.mkv', accepted: true },
+  { index: 0, filename: 'Show.S01E04.mkv', accepted: false },
+  { index: 1, filename: 'Show.S01E05.mkv', accepted: true },
+])(
+  '1440 s episodes in a pack, listed position $index and file $filename',
+  async ({ index, filename, accepted }) => {
+    forgetAddonAnswers()
+    const hash = 'e'.repeat(40)
+    const source = {
+      hash,
+      index,
+      filename,
+      addons: ['pack'],
+      audio: ['pt-BR'],
+      resolution: 1080,
+      seeds: 10,
+    }
+    const fileId = playbackFile(source)
+    const links = [
+      'https://real-debrid.com/d/neighbor',
+      'https://real-debrid.com/d/right',
+    ]
+    const opened: string[] = []
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (input.includes('/info/'))
+        return Response.json({
+          status: 'downloaded',
+          files: ['Show.S01E04.mkv', 'Show.S01E05.mkv'].map((name, i) => ({
+            id: i + 1,
+            path: '/' + name,
+            selected: 1,
+            duration: 1440,
+          })),
+          links,
+        })
+      if (input.includes('/unrestrict/')) {
+        const link = (init.body as URLSearchParams).get('link')!
+        opened.push(link)
+        return Response.json({
+          download:
+            link === links[1]
+              ? 'https://cdn.example/right.mp4'
+              : 'https://cdn.example/neighbor.mp4',
+        })
+      }
+      if (input.endsWith('/addMagnet')) return Response.json({ id: 'pack' })
+      return Response.json([{ id: 'pack', hash, status: 'downloaded' }])
+    })
+    const result = await resolveAddon(
+      { film: 'tt9000101', season: 1, episode: 5, from: 0 },
+      'fixture',
+      {
+        expectedFile: fileId,
+        failedFiles: new Set(),
+        step: true,
+        language: 'pt-BR',
+      },
+      async () => null,
+      [{ name: 'pack', streams: async () => [source] }],
+    )
+    if (result instanceof Response)
+      throw new Error('Unexpected authorization response')
+    files = [file(1, 'a', 1080), { ...file(2, 'b', 1080), fileId }]
+    const answer = result.error
+      ? { status: 404, body: result }
+      : {
+          status: 200,
+          body: {
+            ...files[1],
+            fileId: result.fileId,
+            url: result.url,
+            sourceDetails: files,
+          },
+        }
+    const right = 'https://cdn.example/right.mp4'
+    const neighbor = 'https://cdn.example/neighbor.mp4'
+    lasts.a = lasts[right] = lasts[neighbor] = 1440
+    const { on, runs, viewing } = await playing(20, undefined, {
+      fileId,
+      answer,
+    })
+    await runs(16)
+    expect(
+      asked.some(
+        ([action, body]) =>
+          action === 'resolver' && body.expectedFile === fileId,
+      ),
+    ).toBe(true)
+    expect(on()).toBe(accepted ? right : 'a')
+    expect(reels[neighbor]?.heard ?? 0).toBe(0)
+    expect(reels.a!.paused).toBe(accepted)
+    expect((reels[right]?.heard ?? 0) > 0).toBe(accepted)
+    expect(opened.includes(links[1]!)).toBe(accepted)
+    expect(result.file?.fileIdx).toBe(accepted ? 1 : undefined)
+    if (accepted) {
+      reels.a!.at = 900
+      reels.a!.video.dispatchEvent(new Event('timeupdate'))
+    }
+    await viewing.close()
+    expect(
+      asked.flatMap(([action, body]) =>
+        action === 'posicao' && 'position' in body ? [body.position] : [],
+      ),
+    ).toEqual([56000])
+  },
+)
