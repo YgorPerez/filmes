@@ -1,3 +1,10 @@
+import { Route } from '../routes/api/legendas/$file'
+import {
+  inlineFile,
+  inlineToken,
+  streamOffers,
+  streamSubtitles,
+} from '../../server/subtitles/inline'
 import { outsideLog } from '../../test/outside-log'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
 import { forgetKeptLists } from '../../server/kept-list'
@@ -40,15 +47,18 @@ import {
 import { closeServerStages, serverStages } from '../../server/playback-stages'
 import {
   forgetSubtitles,
+  inlineSubtitles,
+  selectedOffers,
+  subtitleFile,
   keepSubtitle,
   madeSubtitleId,
-  subtitleFile,
 } from '../../server/subtitles/index'
 import { forgetLocal } from '../../server/subtitles/local'
 import { forgetSync } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
 import * as engines from './engine'
 import {
+  casaBrowser,
   tvOrigin,
   tvCasa,
   tvOwner,
@@ -3406,8 +3416,99 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect((await resolve()).status).toBe(422)
 })
 
+test('only the requesting Casa reads sanitized inline files until the original handle expires', async () => {
+  const base = 'https://8.8.8.8/xyz'
+  const files = [
+    'WEBVTT ' +
+      base +
+      '\n\nNOTE ' +
+      base +
+      '\n\nxyz\n00:01.000 --> 00:03.000 line:90%\nVolto em 10 minutos.\n<v Speaker>\n<i>Até amanhã!</i>',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\n' + base,
+    '00:00:01,000 --> 00:00:03,000\n%78yz',
+    '00:00:01,000 --> 00:00:03,000\nsentinel',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nx<i>y</i>z',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\n&#120;yz',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nOi!\n<v Speaker>\nhttps://example.org/sentinel\nTchau!',
+    '00:00:01,000 --> 00:00:03,000\nVolto em 10 minutos.',
+  ]
+  const { inline } = streamOffers(
+    [
+      ...Array.from({ length: 8 }, (_, i) => 'https://1.1.1.1/xyz/' + i),
+      ...files.map((_, i) => {
+        if (i === 0) return base + '/0?episode=1'
+        if (i === 7) return base + '/7?episode=1&key=1'
+        return base + '/' + i + '?key=sentinel'
+      }),
+    ].map((url) => ({ lang: 'pob', url })),
+    'Torrentio',
+    base,
+  )
+  const { engine } = personalPlayback(useFixture())
+  const { cookie } = await casaBrowser(engine)
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  onTestFinished(() => {
+    now.mockRestore()
+    vi.unstubAllGlobals()
+  })
+  const film = { imdb: 'tt0063350' }
+  const token = inlineToken(tvCasa, inline)
+  now.mockReturnValue(start + 1000)
+  const read = vi.fn<(url: string) => Response>(
+    (url) => new Response(files[Number(new URL(url).pathname.at(-1))]),
+  )
+  vi.stubGlobal('fetch', read)
+  const tracks = await inlineSubtitles(
+    selectedOffers(streamSubtitles(tvCasa, token), film, 'pt-BR'),
+    new AbortController().signal,
+    token,
+  )
+  expect(read).toHaveBeenCalledTimes(files.length)
+  expect(tracks).toMatchObject([{ language: 'pt-BR' }])
+  const { id, url } = tracks[0]!
+  expect(await subtitleFile(id)).toBeNull()
+  const handlers = Route.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { file: string }
+    }) => Promise<Response>
+  }
+  const get = (url: string, cookie: string) =>
+    handlers.GET({
+      request: new Request('https://finder.example' + url, {
+        headers: { cookie },
+      }),
+      params: { file: url.split('/').at(-1)! },
+    })
+  const answer = await get(url, cookie)
+  expect(answer.status).toBe(200)
+  expect(answer.headers.get('cache-control')).toContain('no-store')
+  expect(answer.headers.has('access-control-allow-origin')).toBe(false)
+  expect(await answer.text()).toBe(
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nVolto em 10 minutos.\n<i>Até amanhã!</i>\n',
+  )
+  const other = inlineToken('another', inline)
+  const [foreign] = await inlineSubtitles(
+    selectedOffers(streamSubtitles('another', other), film, 'pt-BR'),
+    new AbortController().signal,
+    other,
+  )
+  expect(foreign!.url).not.toBe(url)
+  expect((await get(foreign!.url, cookie)).status).toBe(404)
+  expect((await get(url, '')).status).toBe(404)
+  const publicId = madeSubtitleId('public-dialogue')
+  keepSubtitle(publicId, 'public', 'WEBVTT\n\n00:01.000 --> 00:03.000\nOi!\n')
+  const ordinary = await get('/api/legendas/' + publicId + '.vtt', '')
+  expect(ordinary.status).toBe(200)
+  expect(ordinary.headers.get('cache-control')).toContain('public')
+  now.mockReturnValue(start + 6 * 60 * 60 * 1000)
+  expect((await get(url, cookie)).status).toBe(404)
+})
+
 test('inline offers stay with their source and only playable cues join external dialogue', async () => {
-  const { post, engine } = personalPlayback(useFixture())
+  const fixture = useFixture()
+  const { post, engine } = personalPlayback(fixture)
   forgetSubtitles()
   const filename = 'sentinel.S01E02.Signs.srt'
   const key = 'inline-subtitles'
@@ -3424,6 +3525,9 @@ test('inline offers stay with their source and only playable cues join external 
         { lang: 'pob', url: host + 'redirect' },
         { lang: 'pob', url: host + 'broken' },
         { lang: 'pob', url: host + 'empty' },
+        { lang: 'pob', url: host + 'notice' },
+        { lang: 'pob', url: host + 'oversize' },
+        { lang: 'pob', url: host + 'missing-location' },
         { lang: 'pob', name: 'Full', title: 'S01E03', url: host + 'neighbor' },
         {
           lang: 'por',
@@ -3468,12 +3572,46 @@ test('inline offers stay with their source and only playable cues join external 
     read.push(url)
     if (url.endsWith('redirect'))
       return Response.redirect('https://127.0.0.1/private')
+    if (url.endsWith('missing-location'))
+      return new Response(null, { status: 302 })
+    if (url.endsWith('notice'))
+      return new Response('Configure your addon to download subtitles.')
+    if (url.endsWith('oversize'))
+      return new Response(
+        '00:00:02,000 --> 00:00:04,000\n' + 'A'.repeat(1024 * 1024),
+      )
     if (url.endsWith('broken')) return new Response(null, { status: 404 })
     if (url.endsWith('empty')) return new Response('WEBVTT\n\n')
     if (url.startsWith(host))
       return new Response('00:00:02,000 --> 00:00:04,000\nHello')
     return external(url)
   })
+  const { household } = await seriesWithTwoHouses(fixture)
+  for (const other of [{ household, inline }, { inline: 'unknown' }]) {
+    const fallback = await post('legendas', {
+      ...request,
+      ...other,
+      language: 'pt-BR',
+      subtitleFallbacks: [],
+      autosync: false,
+    })
+    expect(fallback.status).toBe(200)
+    const text = await fallback.text()
+    expect(text).toContain('OpenSubtitles')
+    expect(text).not.toMatch(/sentinel|secret|8\.8\.8\.8|torrentio/i)
+    expect(read.some((url) => url.startsWith(host))).toBe(false)
+  }
+  const cast = await post(
+    'legendas',
+    { ...request, language: 'pt-BR', subtitleFallbacks: [], inline },
+    { 'x-finder-device': 'chromecast' },
+  )
+  expect(await cast.json()).toMatchObject({
+    subtitles: expect.arrayContaining([
+      expect.objectContaining({ language: 'pt-BR', provider: 'OpenSubtitles' }),
+    ]),
+  })
+  expect(read.some((url) => url.startsWith(host))).toBe(false)
   const initial = await post('legendas', {
     ...request,
     language: 'pt-BR',
@@ -3499,6 +3637,9 @@ test('inline offers stay with their source and only playable cues join external 
   expect(read).toContain(host + 'redirect')
   expect(read).toContain(host + 'broken')
   expect(read).toContain(host + 'empty')
+  expect(read).toContain(host + 'notice')
+  expect(read).toContain(host + 'oversize')
+  expect(read).toContain(host + 'missing-location')
   expect(read.join()).not.toContain('127.0.0.1')
   expect(read).toContain(host + filename + '?secret')
   expect(subtitles).toContainEqual(
@@ -3509,7 +3650,27 @@ test('inline offers stay with their source and only playable cues join external 
     { language: 'pt-BR', provider: expect.stringMatching(/torrentio/i) },
     { language: 'pt', release: 'Forced' },
   ])
-  expect(await subtitleFile(added[0]!.id)).toContain(
+  const unsafe = streamOffers(
+    [{ lang: 'pob', url: host + 'xyz/subtitle' }],
+    'Torrentio',
+    host + 'xyz',
+  )
+  vi.stubGlobal('fetch', (url: string) =>
+    url.startsWith(host)
+      ? new Response('WEBVTT\n\n00:01.000 --> 00:03.000\nxyz')
+      : external(url),
+  )
+  const fallback = await post('legendas', {
+    ...request,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    inline: inlineToken(request.household, unsafe.inline),
+  })
+  const text = await fallback.text()
+  expect(text).toContain('OpenSubtitles')
+  expect(text).toContain('pt-BR')
+  expect(text).not.toMatch(/xyz|torrentio/i)
+  expect(inlineFile(added[0]!.id)?.vtt).toContain(
     '00:00:02.000 --> 00:00:04.000\nHello',
   )
 })

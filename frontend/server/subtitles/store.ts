@@ -64,15 +64,17 @@ const COPIES = [
   ['subtitle_audio_syncs', 'subtitle'],
 ] as const
 
-/** Drops the OpenSubtitles.com files kept under `idOf` their source, with
+/** Drops old shared inline and OpenSubtitles.com files, with
  * their translations and alignments. */
-function dropOpenSubtitles(db: DatabaseSync, idOf: (source: string) => string) {
+function dropSharedFiles(db: DatabaseSync, idOf: (source: string) => string) {
   const rows = db
     .prepare(
-      "SELECT id, source FROM subtitle_files WHERE source LIKE 'opensubtitles:%'",
+      "SELECT id, source FROM subtitle_files WHERE source LIKE 'opensubtitles:%' OR source = 'inline'",
     )
     .all() as { id: string; source: string }[]
-  const files = rows.filter((r) => r.id === idOf(r.source)).map((r) => r.id)
+  const files = rows
+    .filter((r) => r.source === 'inline' || r.id === idOf(r.source))
+    .map((r) => r.id)
   if (!files.length) return
   const ids = JSON.stringify([
     ...files,
@@ -107,7 +109,7 @@ export function subtitleStore(path: string): SubtitleStore {
   // only for the Casa that downloaded it (map #2650). The images before it
   // kept them for every Casa, under the id of the source alone: they go at
   // each open, since a rollback writes them again.
-  dropOpenSubtitles(db, fileId)
+  dropSharedFiles(db, fileId)
   const read = db.prepare(
     'SELECT found, fetched FROM subtitle_lookups WHERE query = ?',
   )
@@ -151,7 +153,7 @@ export function subtitleStore(path: string): SubtitleStore {
       const own = keyOf(household)
       if (!own) return
       dropKey.run(household)
-      dropOpenSubtitles(db, (source) => householdFileId(own, source))
+      dropSharedFiles(db, (source) => householdFileId(own, source))
     },
   }
 }
