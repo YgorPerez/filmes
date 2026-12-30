@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
+import { playlistTracks } from './direct-playlist'
 import { rewritePlaylist } from './hls-playlist'
 import { headerBytes, LinkFailure } from './public-fetch'
 
@@ -24,7 +25,7 @@ function childToken(parent: string, url: URL, kind: Child['kind']) {
 }
 
 /** Probe and delivery accept the same references. Only delivery issues paths. */
-export async function readManifest(
+async function validatedManifest(
   reply: Response,
   base: URL,
   allowRequest?: (url: URL) => boolean,
@@ -52,9 +53,35 @@ export async function readManifest(
       children.set(token, child)
       if (children.size > LIMIT) children.delete(children.keys().next().value!)
     }
-    return new Response(rewritten)
+    return { text, rewritten }
   } catch (error) {
     if (error instanceof LinkFailure) throw error
     throw new LinkFailure('unplayable')
   }
+}
+
+/** Only the server sees rendition names. Keep the role inferred from the
+ * validated original, never the name itself. */
+export async function manifestTracks(
+  reply: Response,
+  base: URL,
+  allowRequest?: (url: URL) => boolean,
+) {
+  const { text } = await validatedManifest(reply, base, allowRequest)
+  return playlistTracks(new Response(text))
+}
+
+export async function readManifest(
+  reply: Response,
+  base: URL,
+  allowRequest: ((url: URL) => boolean) | undefined,
+  parent: string,
+) {
+  const { rewritten } = await validatedManifest(
+    reply,
+    base,
+    allowRequest,
+    parent,
+  )
+  return new Response(rewritten)
 }

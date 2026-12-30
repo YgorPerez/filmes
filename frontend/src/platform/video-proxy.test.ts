@@ -887,6 +887,24 @@ test('private HLS plays through the paired device only, including nested lists a
   const part = await get(piece, { range: 'bytes=3-5' })
   expect([part.status, await part.text()]).toEqual([206, 'men'])
   expect(asked[0]!.headers).not.toHaveProperty('x-finder-video')
+  hooks.host = (req) =>
+    media(movie)(
+      req.headers['if-match']
+        ? req
+        : { ...req, headers: { range: 'bytes=3-5' } },
+    )
+  for (const range of ['bytes=8-10', 'bytes=3-', 'bytes=-3', 'bytes=3-99'])
+    expect((await get(piece, { range })).status).toBe(502)
+  hooks.host = (req) =>
+    media(movie)(
+      req.headers.range?.startsWith('bytes=-')
+        ? { ...req, headers: { range: 'bytes=17-' } }
+        : req,
+    )
+  for (const range of ['bytes=17-', 'bytes=-3', 'bytes=17-99']) {
+    const tail = await get(piece, { range })
+    expect([tail.status, await tail.text()]).toEqual([206, 'ilm'])
+  }
   later(6 * HOUR)
   expect((await get(piece)).status).toBe(404)
 })
@@ -947,7 +965,7 @@ test('private HLS strips addon headers across origins and rejects invalid keys a
 
 test('unsafe private HLS references give way to the next direct file', async () => {
   const safe = 'https://other.example/film.mp4'
-  const { device, hooks, asked } = await casa(useFixture(), {
+  const { device, deviceToken, hooks, asked } = await casa(useFixture(), {
     configured: [
       configuredList,
       { ...link({ filename: 'Film.720p.mp4' }), url: safe, name: '720p' },
@@ -962,7 +980,14 @@ test('unsafe private HLS references give way to the next direct file', async () 
             'https://other.example/public/main.m3u8',
           ),
         )
-  expect((await device(app)).url).toBe(safe)
+  const fallback = await device(app)
+  expect(fallback.url).toMatch(/\/api\/video\/[\w-]{43}$/)
+  hooks.host = media(movie)
+  const reply = await video(new URL(fallback.url!).pathname, {
+    headers: { cookie: '__Host-tv=' + deviceToken },
+  })
+  expect(asked.at(-1)?.url).toBe(safe)
+  expect(await reply.text()).toBe(movie)
   expect(asked.some((one) => one.url === master && one.method === 'GET')).toBe(
     true,
   )
@@ -979,10 +1004,12 @@ test('private HLS stays private after a redirect and cancels the subtitle stream
     if (method === 'HEAD') return new Response(null)
     if (url === final)
       return new Response(
-        playlist.replace(
-          '#EXT-X-STREAM-INF',
-          '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Português",URI="texts.m3u8"\n#EXT-X-STREAM-INF',
-        ),
+        playlist
+          .replace(
+            '#EXT-X-STREAM-INF',
+            '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Português",URI="texts.m3u8"\n#EXT-X-STREAM-INF',
+          )
+          .replace('800000', '800000,SUBTITLES="subs"'),
       )
     if (url.endsWith('texts.m3u8'))
       return new Response(
@@ -1017,6 +1044,60 @@ test('private HLS stays private after a redirect and cancels the subtitle stream
   expect(cues.headers.get('content-type')).toBe('text/vtt')
   await cues.body!.cancel()
   expect(cancelled).toBe(true)
+  let version = '"v1"'
+  hooks.host = async (req) => {
+    const etag = req.headers['if-match'] ? version : '"v1"'
+    const reply = await media('WEBVTT\n\nCues', etag)(req)
+    reply.headers.set('content-type', 'text/vtt')
+    return reply
+  }
+  const seek = () =>
+    video(piece, {
+      headers: { cookie: '__Host-tv=' + deviceToken, range: 'bytes=3-5' },
+    })
+  const part = await seek()
+  expect([part.status, await part.text()]).toEqual([206, 'VTT'])
+  expect(part.headers.get('content-type')).toBe('text/vtt')
+  version = '"v2"'
+  expect((await seek()).status).toBe(502)
+})
+
+test('private HLS skips Portuguese commentary for Portuguese dialogue', async () => {
+  const next = 'https://mediafusion.test/public/SECRET/next.m3u8'
+  const { device, deviceToken, hooks, asked } = await casa(useFixture(), {
+    configured: [
+      configuredList,
+      {
+        ...link({ filename: 'Film.720p.m3u8' }),
+        url: next,
+        name: '720p',
+      },
+    ],
+  })
+  hooks.host = ({ method, url }) => {
+    if (method === 'HEAD') return new Response(null)
+    const name = url === master ? 'Director Commentary' : 'Dialogue'
+    return new Response(
+      '#EXTM3U\n' +
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",URI="en.m3u8"\n' +
+        `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="SECRET ${name}",LANGUAGE="pt",URI="pt.m3u8"\n` +
+        '#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"\nmain.m3u8\n',
+    )
+  }
+  const played = await device({ ...app, requestedAudio: 'pt' })
+  expect(
+    asked.filter((one) => one.method === 'GET').map((one) => one.url),
+  ).toEqual([master, next])
+  expect(played.status).toBe(200)
+  expect(JSON.stringify(played)).not.toMatch(/SECRET|Commentary|Dialogue/)
+  const reply = await video(new URL(played.url!).pathname, {
+    headers: { cookie: '__Host-tv=' + deviceToken },
+  })
+  expect(asked.at(-1)?.url).toBe(next)
+  expect(reply.status).toBe(200)
+  const text = await reply.text()
+  expect(text).toContain('LANGUAGE="pt"')
+  expect(text).not.toMatch(/SECRET|Commentary|Dialogue/)
 })
 
 test('a private HLS refresh never hands the player an addon address in audio metadata', async () => {
@@ -1029,10 +1110,12 @@ test('a private HLS refresh never hands the player an addon address in audio met
       ? Response.redirect('https://video.example/list.m3u8')
       : new Response(method === 'HEAD' ? null : body)
   const root = new URL((await device(app)).url!).pathname
-  body = playlist.replace(
-    '#EXT-X-STREAM-INF',
-    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="mediafusion.test/public/SECRET",LANGUAGE="pt-BR",URI="audio.m3u8"\n#EXT-X-STREAM-INF',
-  )
+  body = playlist
+    .replace(
+      '#EXT-X-STREAM-INF',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="mediafusion.test/public/SECRET",LANGUAGE="pt-BR",URI="audio.m3u8"\n#EXT-X-STREAM-INF',
+    )
+    .replace('800000', '800000,AUDIO="a"')
   const reply = await video(root, {
     headers: { cookie: '__Host-tv=' + deviceToken },
   })

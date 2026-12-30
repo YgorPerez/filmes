@@ -2,8 +2,7 @@
 // dead one is skipped here. A link comes from outside: every address on the
 // way to the file has to be a public one (`public-fetch.ts`). The log says how
 // a link failed, and never which one.
-import { readManifest } from './hls-relay'
-import { playlistTracks } from './direct-playlist'
+import { manifestTracks } from './hls-relay'
 import type { Stream } from './addons/stremio'
 import {
   isDirect,
@@ -125,12 +124,11 @@ async function privatePlaylist(
     signal,
     allowRequest: direct.allowRequest,
   })
-  const playlist = await readManifest(
+  const tracks = await manifestTracks(
     found.reply,
     found.url,
     direct.allowRequest,
   )
-  const tracks = await playlistTracks(playlist)
   return tracks && { ...tracks, playlist: true as const }
 }
 

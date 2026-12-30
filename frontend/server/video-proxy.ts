@@ -208,7 +208,7 @@ async function readStart(
   }
 }
 
-function fileRange(reply: Response) {
+function fileRange(reply: Response, requested: string) {
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(
     reply.headers.get('content-range') ?? '',
   )
@@ -218,16 +218,24 @@ function fileRange(reply: Response) {
   const total = Number(match[3])
   if (!Number.isSafeInteger(total) || start > end || end >= total)
     throw new LinkFailure('unplayable')
+  const bounds = /^bytes=(\d*)-(\d*)$/.exec(requested)
+  if (!bounds) throw new LinkFailure('unplayable')
+  const [, from, to] = bounds
+  const first = from ? Number(from) : Math.max(0, total - Number(to))
+  const last = from && to ? Math.min(total - 1, Number(to)) : total - 1
+  if (start !== first || end !== last) throw new LinkFailure('unplayable')
   return { start, end, total }
 }
 
-function checkType(reply: Response, url: URL) {
+function checkType(reply: Response, url: URL, hls = false) {
   const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
   const encoding = reply.headers.get('content-encoding') ?? 'identity'
   if (
     isHls(url) ||
     (reply.status === 200 && reply.headers.has('content-range')) ||
-    /mpegurl|^text\/|dash\+xml|json|multipart/.test(type) ||
+    (hls
+      ? /mpegurl|html|json|xml|multipart/.test(type)
+      : /mpegurl|^text\/|dash\+xml|json|multipart/.test(type)) ||
     encoding.toLowerCase() !== 'identity'
   )
     throw new LinkFailure('unplayable')
@@ -246,6 +254,7 @@ async function checkSeek(
   const etag = reply.headers.get('etag')
   if (!etag || !/^"[\x21\x23-\x7e\x80-\xff]+"$/.test(etag))
     throw new LinkFailure('unplayable')
+  const requested = 'bytes=0-' + (PREFIX - 1)
   const { reply: prefix } = await fetchPublic(final.href, {
     method: 'GET',
     signal,
@@ -257,19 +266,14 @@ async function checkSeek(
         : undefined),
       'Accept-Encoding': 'identity',
       'If-Match': etag,
-      Range: 'bytes=0-' + (PREFIX - 1),
+      Range: requested,
     },
   })
   try {
-    checkType(prefix, final)
+    checkType(prefix, final, video.hls)
     if (prefix.headers.get('etag') !== etag) throw new LinkFailure('unplayable')
     if (prefix.status === 206) {
-      const range = fileRange(prefix)
-      if (
-        range.start !== 0 ||
-        range.total !== total ||
-        range.end !== Math.min(PREFIX, total) - 1
-      )
+      if (fileRange(prefix, requested).total !== total)
         throw new LinkFailure('unplayable')
     } else if (
       prefix.status !== 200 ||
@@ -291,6 +295,7 @@ async function checkSeek(
 
 async function checkFile(
   reply: Response,
+  part: ReturnType<typeof fileRange> | undefined,
   final: URL,
   video: Video,
   signal: AbortSignal,
@@ -298,7 +303,6 @@ async function checkFile(
 ) {
   checkType(reply, final)
   if (reply.body) {
-    const part = reply.status === 206 ? fileRange(reply) : undefined
     if (part && (part.start > 0 || part.end < 11))
       await checkSeek(reply, final, part.total, video, signal)
     else {
@@ -322,21 +326,14 @@ const manifestHeader = (bytes: Uint8Array) =>
  * in place of one, and accept only a complete identity key. */
 async function checkedPiece(
   reply: Response,
+  part: ReturnType<typeof fileRange> | undefined,
   final: URL,
   key: boolean,
   pending: Uint8Array[],
   video: Video,
   signal: AbortSignal,
 ) {
-  const type = reply.headers.get('content-type') ?? ''
-  if (
-    isHls(final) ||
-    /mpegurl|html|json|xml|multipart/i.test(type) ||
-    (reply.headers.get('content-encoding') ?? 'identity').toLowerCase() !==
-      'identity'
-  )
-    throw new LinkFailure('unplayable')
-  const part = reply.status === 206 ? fileRange(reply) : undefined
+  checkType(reply, final, true)
   if (!reply.body) return reply
   if (key) {
     const bytes = await headerBytes(reply, 17)
@@ -364,6 +361,10 @@ async function askHost(video: Video, request: Request, token: string) {
       : undefined
   const playlist = video.hls && (!child || child.kind === 'playlist')
   const range = request.headers.get('range') ?? ''
+  const requested =
+    !playlist && child?.kind !== 'key' && /^bytes=(?:\d+-\d*|-\d+)$/.test(range)
+      ? range
+      : ''
   const late = new AbortController()
   const signal = AbortSignal.any([late.signal, request.signal])
   const deadline = AbortSignal.timeout(WAIT_MS)
@@ -377,31 +378,33 @@ async function askHost(video: Video, request: Request, token: string) {
         ...headers,
         // The sizes it says are of the bytes as they come.
         'Accept-Encoding': 'identity',
-        ...(!playlist &&
-          child?.kind !== 'key' &&
-          /^bytes=(?:\d+-\d*|-\d+)$/.test(range) && { Range: range }),
+        ...(requested && { Range: requested }),
       },
       signal,
     })
     const pending: Uint8Array[] = []
-    if (!serverOnly || !reply.ok) return { reply, pending }
-    if (playlist) {
-      const manifest =
-        request.method === 'HEAD'
-          ? new Response(null)
-          : await readManifest(
-              reply,
-              final,
-              allowRequest,
-              child?.parent ?? token,
-            )
-      return { reply: manifest, pending, playlist: true }
-    }
+    if (!reply.ok) return { reply, pending }
     try {
+      const part =
+        reply.status === 206 ? fileRange(reply, requested) : undefined
+      if (!serverOnly) return { reply, pending }
+      if (playlist) {
+        const manifest =
+          request.method === 'HEAD'
+            ? new Response(null)
+            : await readManifest(
+                reply,
+                final,
+                allowRequest,
+                child?.parent ?? token,
+              )
+        return { reply: manifest, pending, playlist: true }
+      }
       if (child)
         return {
           reply: await checkedPiece(
             reply,
+            part,
             final,
             child.kind === 'key',
             pending,
@@ -410,7 +413,7 @@ async function askHost(video: Video, request: Request, token: string) {
           ),
           pending,
         }
-      await checkFile(reply, final, video, signal, pending)
+      await checkFile(reply, part, final, video, signal, pending)
     } catch (error) {
       await reply.body?.cancel()
       throw error
