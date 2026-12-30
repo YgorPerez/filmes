@@ -2220,7 +2220,10 @@ describe('the critics on the page of a title (#5580)', () => {
     const slow = Promise.withResolvers<void>()
     const asked: string[] = []
     const omdb = (async (input: string | URL | Request) => {
-      asked.push(new URL(String(input)).searchParams.get('i') ?? '')
+      const { searchParams } = new URL(
+        input instanceof Request ? input.url : input,
+      )
+      asked.push(searchParams.get('i') ?? '')
       await slow.promise
       return Response.json({ Response: 'True', Metascore: '81' })
     }) as typeof fetch
