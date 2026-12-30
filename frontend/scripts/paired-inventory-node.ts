@@ -31,7 +31,11 @@
 // Counts follow input order. Link and pack overlaps use raw rows. File
 // overlaps use Finder's ranked inventory and Desktop's pre-UI listing.
 // Neither one establishes playback, audio or subtitle availability.
-export { measurePlayback, comparePlayback } from './paired-playback.ts'
+export {
+  measurePlayback,
+  compareExperiment,
+  comparePlayback,
+} from './paired-playback.ts'
 import { readFileSync } from 'node:fs'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import type { pairedInventory as replay } from './paired-inventory.ts'

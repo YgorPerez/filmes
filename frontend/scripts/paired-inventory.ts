@@ -22,7 +22,7 @@ import {
   rank,
   type Ranking,
 } from '../server/sources'
-import { comparePlayback, type PlaybackPair } from './paired-playback.ts'
+import { compareExperiment, type PlaybackPair } from './paired-playback.ts'
 import { compareInventories, type Query } from './episode-inventory.ts'
 
 type Identity = { infoHash?: string; fileIdx?: number }
@@ -465,7 +465,7 @@ export async function pairedInventory(pair: Pair) {
     const right = desktop.map((item) => query(item))
     return {
       comparison: compareInventories(left, right),
-      playback: pair.playback?.map(comparePlayback),
+      playback: pair.playback && compareExperiment(pair.playback),
       // Positions follow the input arrays. No provider or scope labels leave.
       finder: finder.map(({ counts, capture, rows }, i) => {
         const { failed, omitted, discovered, selected } = results[i]

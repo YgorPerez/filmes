@@ -592,3 +592,75 @@ it('requires positive route evidence and strips collector fields from published 
     reason: 'fallback',
   })
 })
+
+it('requires motion and audible output after each timing origin independently', () => {
+  for (const [audio, motion, expected] of [
+    [90, 180, null],
+    [180, 90, null],
+    [120, 180, 80],
+    [180, 120, 80],
+  ] as const) {
+    expect(
+      comparePlayback({ finder: { ...run, audio, motion }, desktop: second }),
+    ).toMatchObject({
+      finder: { avFromIntentMs: expected, avFromSelectionMs: null },
+    })
+  }
+})
+
+it('distinguishes equal resolver durations before and after selection', () => {
+  expect(
+    comparePlayback({
+      finder: { ...run, resolverStart: 110, resolved: 130 },
+      desktop: { ...second, resolverStart: 160, resolved: 180 },
+    }),
+  ).toMatchObject({
+    finder: {
+      resolverMs: 20,
+      resolverStartFromIntentMs: 10,
+      resolvedFromIntentMs: 30,
+      resolverStartFromSelectionMs: -40,
+      resolvedFromSelectionMs: -20,
+    },
+    desktop: {
+      resolverMs: 20,
+      resolverStartFromIntentMs: 60,
+      resolvedFromIntentMs: 80,
+      resolverStartFromSelectionMs: 10,
+      resolvedFromSelectionMs: 30,
+    },
+  })
+})
+
+for (const field of ['viewer', 'episode'] as const) {
+  it(
+    'stops collecting as soon as the experiment changes ' + field,
+    async () => {
+      let calls = 0
+      await expect(
+        measurePlayback(async () =>
+          ++calls <= 2 ? run : { ...run, [field]: 9 },
+        ),
+      ).rejects.toThrow(field)
+      expect(calls).toBe(3)
+    },
+  )
+
+  it('excludes a consistent manual pair from another ' + field, async () => {
+    const { playback } = await pairedInventory({
+      ...pair,
+      finder: [capture([file(0)])],
+      desktop: [capture([file(0)])],
+      playback: [
+        { finder: run, desktop: second },
+        { finder: { ...run, [field]: 9 }, desktop: { ...second, [field]: 9 } },
+      ],
+    })
+    expect(playback?.[0].sameFile).toBe(true)
+    expect(playback?.[1]).toEqual({
+      sameFile: null,
+      sameRoute: null,
+      reason: field,
+    })
+  })
+}

@@ -67,6 +67,13 @@ function elapsed(from?: number, to?: number) {
     : null
 }
 
+// Signed offsets preserve resolver work that preceded either origin.
+function offset(origin?: number, mark?: number) {
+  const start = elapsed(0, origin)
+  const end = elapsed(0, mark)
+  return start === null || end === null ? null : end - start
+}
+
 function file(run: Run) {
   const item = run.opened
   if (
@@ -102,10 +109,11 @@ function report(run: Run) {
     cue,
   } = run
   const audible = run.output === 'audible'
-  const av =
-    audible && elapsed(0, motion) !== null && elapsed(0, audio) !== null
-      ? Math.max(motion!, audio!)
-      : undefined
+  function avFrom(origin?: number) {
+    const picture = elapsed(origin, motion)
+    const sound = audible ? elapsed(origin, audio) : null
+    return picture === null || sound === null ? null : Math.max(picture, sound)
+  }
   return {
     platform: known(PLAYBACK_MODES, run.platform),
     build: slot(run.build),
@@ -121,6 +129,10 @@ function report(run: Run) {
     prelistedBeforeIntentMs: elapsed(prelisted, intent),
     intentToListingMs: elapsed(intent, prelisted),
     intentToSelectionMs: elapsed(intent, selected),
+    resolverStartFromIntentMs: offset(intent, resolverStart),
+    resolvedFromIntentMs: offset(intent, resolved),
+    resolverStartFromSelectionMs: offset(selected, resolverStart),
+    resolvedFromSelectionMs: offset(selected, resolved),
     resolverMs: elapsed(resolverStart, resolved),
     firstByteFromIntentMs: elapsed(intent, firstByte),
     firstByteFromSelectionMs: elapsed(selected, firstByte),
@@ -128,8 +140,8 @@ function report(run: Run) {
     frameFromSelectionMs: elapsed(selected, frame),
     motionFromIntentMs: elapsed(intent, motion),
     audioFromIntentMs: audible ? elapsed(intent, audio) : null,
-    avFromIntentMs: elapsed(intent, av),
-    avFromSelectionMs: elapsed(selected, av),
+    avFromIntentMs: avFrom(intent),
+    avFromSelectionMs: avFrom(selected),
     cueFromIntentMs: elapsed(intent, cue),
     cueFromSelectionMs: elapsed(selected, cue),
   }
@@ -141,12 +153,25 @@ function same(a: string | number | null, b: string | number | null) {
     : a === b
 }
 
-export function comparePlayback({ finder, desktop }: PlaybackPair) {
-  const excluded = { sameFile: null, sameRoute: null }
-  if (!same(slot(finder.viewer), slot(desktop.viewer)))
-    return { ...excluded, reason: 'viewer' }
-  if (!same(slot(finder.episode), slot(desktop.episode)))
-    return { ...excluded, reason: 'episode' }
+type Scope = Pick<Run, 'viewer' | 'episode'>
+
+function mismatch(scope: Scope, run: Scope) {
+  if (!same(slot(scope.viewer), slot(run.viewer))) return 'viewer'
+  if (!same(slot(scope.episode), slot(run.episode))) return 'episode'
+  return null
+}
+
+export function compareExperiment(pairs: readonly PlaybackPair[]) {
+  return pairs.map((pair) => compareInScope(pair, pairs[0].finder))
+}
+
+export function comparePlayback(pair: PlaybackPair) {
+  return compareInScope(pair, pair.finder)
+}
+
+function compareInScope({ finder, desktop }: PlaybackPair, scope: Scope) {
+  const reason = mismatch(scope, finder) ?? mismatch(scope, desktop)
+  if (reason) return { sameFile: null, sameRoute: null, reason }
   const left = report(finder)
   const right = report(desktop)
   const sameFile = same(file(finder), file(desktop))
@@ -185,6 +210,7 @@ export async function measurePlayback(
   now = () => performance.now(),
 ) {
   const pairs: PlaybackPair[] = []
+  let scope: Scope | undefined
   for (const target of ['cold', 'warm'] as const) {
     for (let repeat = 0; repeat < 3; repeat++) {
       const finderFirst = pairs.length % 2 === 0
@@ -193,6 +219,9 @@ export async function measurePlayback(
         const evidence = await collect(client, target, (stage) => {
           marks[stage] ??= now()
         })
+        scope ??= { viewer: evidence.viewer, episode: evidence.episode }
+        const reason = mismatch(scope, evidence)
+        if (reason) throw new Error('playback_scope_' + reason)
         return { ...evidence, ...marks, order }
       }
       const first = await play(finderFirst ? 'finder' : 'desktop', 1)
