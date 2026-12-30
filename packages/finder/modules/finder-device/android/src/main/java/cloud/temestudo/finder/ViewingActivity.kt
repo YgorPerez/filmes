@@ -4158,10 +4158,7 @@ open class ViewingActivity : Activity() {
         val behind = timed.behind || timed.silent && at - slow.since >= SLOW_WINDOW_MS
         if (below(slow) != null && (slow.time.stands && (slow.time.stopped || behind) || behind && !slow.time.lasts(OTHER_OPENS_MS)))
             return goDown(now)
-        // With little film left, give an already faster host its turn after two seconds from opening.
-        // The replacement still has to prove its own sustained delivery.
-        val short = !timed.silent && at - slow.since >= SLOW_BEHIND_MS && (slow.time.held ?: Long.MAX_VALUE) < FILM_LITTLE_MS
-        if ((silent || behind || short) && answersMore(now, slow)) return slow.giveWay()
+        if ((silent || behind) && answersMore(now, slow)) return slow.giveWay()
         if (silent || behind)
             askAhead(slow, lower = goesDown(slow, timed.left) || slowOnes(slow).isEmpty())
         askBelow(slow)
