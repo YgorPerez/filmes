@@ -271,6 +271,61 @@ test('a private file exposes only a viewer-bound video URL, including for a seek
   expect((await video(path)).status).toBe(404)
 })
 
+const transport = ('G' + 'x'.repeat(187)).repeat(3)
+
+test('a private transport stream returns exactly the requested initial bytes', async () => {
+  privateDestination()
+  const { site, hooks, asked } = await casa(useFixture(), { streams: [link()] })
+  const path = new URL((await site()).url!).pathname
+  hooks.host = media(transport)
+  for (const end of [1, 10, 11, 187, 188, 375, 376]) {
+    asked.length = 0
+    const reply = await video(path, range('bytes=0-' + end))
+    expect(reply.status).toBe(206)
+    expect(reply.headers.get('content-range')).toBe('bytes 0-' + end + '/564')
+    expect(await reply.text()).toBe(transport.slice(0, end + 1))
+    expect(asked.slice(1).map((request) => request.headers)).toMatchObject(
+      end < 376 ? [{ range: 'bytes=0-376', 'if-match': '"v1"' }] : [],
+    )
+  }
+})
+
+test('a short transport range must match the pinned media prefix', async () => {
+  privateDestination()
+  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = new URL((await site()).url!).pathname
+  const prefixes: Host[] = [
+    media(transport, '"v2"'),
+    media(transport + 'x'),
+    media('#EXTM3U\nSECRET-CHILD'.padEnd(564)),
+    () => redirect('https://other.example/SECRET'),
+    media(transport.replace('x', 'y')),
+  ]
+  for (const prefix of prefixes) {
+    hooks.host = (req) =>
+      req.headers.range === 'bytes=0-11' ? media(transport)(req) : prefix(req)
+    const reply = await video(path, range('bytes=0-11'))
+    expect([reply.status, await reply.text()]).toEqual([502, ''])
+  }
+})
+
+test('short identifiable private video ranges need no validator', async () => {
+  privateDestination()
+  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = new URL((await site()).url!).pathname
+  for (const data of [movie, '\x1a\x45\xdf\xa3'.padEnd(20)]) {
+    const bytes = Buffer.from(data, 'latin1').subarray(0, 12)
+    hooks.host = () =>
+      new Response(bytes, {
+        status: 206,
+        headers: { 'content-range': 'bytes 0-11/20' },
+      })
+    const reply = await video(path, range('bytes=0-11'))
+    expect(reply.status).toBe(206)
+    expect(Buffer.from(await reply.arrayBuffer())).toEqual(bytes)
+  }
+})
+
 test('a private seek requires a media header from the same file and version', async () => {
   privateDestination()
   const { site, hooks } = await casa(useFixture(), { streams: [link()] })

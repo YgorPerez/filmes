@@ -182,9 +182,11 @@ function mediaHeader(bytes: Uint8Array) {
 }
 
 /** Read from this very response and replay the chunks under backpressure. */
-async function checkStart(body: ReadableStream<Uint8Array>) {
+async function readStart(
+  body: ReadableStream<Uint8Array>,
+  pending: Uint8Array[],
+) {
   const reader = body.getReader()
-  const pending: Uint8Array[] = []
   let size = 0
   try {
     while (size < PREFIX) {
@@ -195,9 +197,7 @@ async function checkStart(body: ReadableStream<Uint8Array>) {
       size += value.length
       if (size >= 12 && pending[0]![0] !== 0x47) break
     }
-    if (!mediaHeader(Buffer.concat(pending, Math.min(size, PREFIX))))
-      throw new LinkFailure('unplayable')
-    return pending
+    return Buffer.concat(pending, Math.min(size, PREFIX))
   } finally {
     reader.releaseLock()
   }
@@ -236,6 +236,7 @@ async function checkSeek(
   total: number,
   video: Video,
   signal: AbortSignal,
+  initial?: Buffer,
 ) {
   const etag = reply.headers.get('etag')
   if (!etag || !/^"[\x21\x23-\x7e\x80-\xff]+"$/.test(etag))
@@ -272,6 +273,7 @@ async function checkSeek(
     if (
       !bytes ||
       bytes.length !== Math.min(total, PREFIX) ||
+      (initial && !initial.equals(bytes.subarray(0, initial.length))) ||
       !mediaHeader(bytes)
     )
       throw new LinkFailure('unplayable')
@@ -309,7 +311,17 @@ async function askHost(video: Video, request: Request) {
           const part = reply.status === 206 ? fileRange(reply) : undefined
           if (part && (part.start > 0 || part.end < 11))
             await checkSeek(reply, final, part.total, video, signal)
-          else return { reply, pending: await checkStart(reply.body) }
+          else {
+            const head = await readStart(reply.body, pending)
+            if (
+              part &&
+              part.end < PREFIX - 1 &&
+              head.length === part.end + 1 &&
+              head[0] === 0x47
+            )
+              await checkSeek(reply, final, part.total, video, signal, head)
+            else if (!mediaHeader(head)) throw new LinkFailure('unplayable')
+          }
         }
       } catch (error) {
         await reply.body?.cancel()
