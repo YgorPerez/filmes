@@ -1067,3 +1067,53 @@ test.each(
     expect(next.found).toHaveProperty('error', 'no_source')
   },
 )
+
+test('Play counts each provider up to selection without waiting for the last answer', async () => {
+  const slow = held('late')
+  const streams = vi.fn<Addon['streams']>(async () => [
+    stream('a', { addons: ['private'], filename: 'secret.mkv' }),
+    stream('b', { addons: ['private'], resolution: 720 }),
+  ])
+  const from = [
+    { name: 'private', streams },
+    { name: 'empty', streams: async () => [] },
+    slow.addon,
+  ]
+  const ask = async () => {
+    const answer = await timeResolver({}, 'debrid', undefined, async () =>
+      Response.json(
+        await play(from, { ...pt, resolution: 1080, exactQuality: 1080 }),
+      ),
+    )
+    const evidence = answer.headers.get('Finder-Discovery')
+    return JSON.parse(evidence ?? 'null') as unknown
+  }
+  const cold = await ask()
+  const warm = await ask()
+  slow.answer()
+  expect(streams).toHaveBeenCalledTimes(1)
+  for (const [reply, cached] of [
+    [cold, false],
+    [warm, true],
+  ] as const) {
+    expect(reply).toMatchObject({
+      listed: 2,
+      providers: [
+        {
+          slot: 1,
+          state: 'answered',
+          listed: 2,
+          matched: 2,
+          admitted: 2,
+          eligible: 1,
+          selected: 1,
+          cached,
+          limit: 'unknown',
+        },
+        { slot: 2, state: 'empty', listed: 0, cached },
+        { slot: 3, state: 'pending' },
+      ],
+    })
+    expect(JSON.stringify(reply)).not.toMatch(/private|secret|aaaa|https/)
+  }
+})

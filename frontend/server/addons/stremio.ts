@@ -93,6 +93,7 @@ export type Addon = {
   ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
+export class AddonTimeout extends AddonFailure {}
 
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -479,6 +480,10 @@ function until<T>(work: Promise<T>, signal: AbortSignal) {
 
 /** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
 const MAX_ROWS = 512
+// The same array serves cache hits. Remember only an actual cut, never a
+// guess based on the number of rows the provider returned.
+const clipped = new WeakSet<Stream[]>()
+export const wasClipped = (streams: Stream[]) => clipped.has(streams)
 export const MOST_STREAMS = 256
 
 /** Count decoded bytes, including chunked and compressed answers, before JSON. */
@@ -535,7 +540,9 @@ export function stremioAddon(
     const hidden = streams.filter((s) => hidesLink(s, base)).length
     if (hidden)
       console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
-    return streams.flatMap((s) => parse(s, name, base))
+    const parsed = streams.flatMap((s) => parse(s, name, base))
+    if (data.streams.length > MAX_ROWS) clipped.add(parsed)
+    return parsed
   }
   return {
     name,
@@ -551,6 +558,11 @@ export function stremioAddon(
           ? ask(url, wait)
           : until(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
+        if (
+          wait.reason instanceof DOMException &&
+          wait.reason.name === 'TimeoutError'
+        )
+          throw new AddonTimeout('addon_unavailable')
         throw error instanceof AddonFailure
           ? error
           : new AddonFailure('addon_unavailable')
