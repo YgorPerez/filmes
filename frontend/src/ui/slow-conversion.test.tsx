@@ -712,7 +712,7 @@ it('rejects an advertised original when the prepared episode only has a dub', as
   expect(resolved.at(-1)?.requestedAudio).toBe('ja')
 })
 
-async function browserEpisode(hd?: Promise<void>) {
+async function pendingEpisode(hd?: Promise<void>) {
   files = [{ ...file(1, 'a'), resolution: 2160 }, file(2, 'b')]
   const offer = ({ next, fileId }: ReturnType<typeof file>) => ({
     next,
@@ -750,10 +750,15 @@ async function browserEpisode(hd?: Promise<void>) {
   const play = await open(episode)
   await pass(3000)
   expect(opens).toHaveBeenCalledTimes(2)
+  return { ...play, uhd, closed, opens }
+}
+
+async function browserEpisode(hd?: Promise<void>) {
+  const { uhd, ...play } = await pendingEpisode(hd)
   uhd.resolve()
   await pass()
   await pass()
-  return { ...play, closed, opens }
+  return play
 }
 
 it('keeps the browser torrent with bytes through UHD decode failure', async () => {
@@ -789,6 +794,49 @@ it('closes both browser torrents when she leaves before motion', async () => {
   const { closed, unmount } = await browserEpisode()
   unmount()
   expect(closed.sort()).toEqual(['a', 'b'])
+})
+
+it('allows replay after pagehide interrupted the first torrent race', async () => {
+  const hd = Promise.withResolvers<void>()
+  const { player, uhd, opens } = await pendingEpisode(hd.promise)
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  expect(opens.mock.calls[0]![1].aborted).toBe(true)
+  expect(opens.mock.calls[1]![1].aborted).toBe(true)
+  uhd.resolve()
+  hd.resolve()
+  await pass()
+  await act(async () => {
+    window.dispatchEvent(new Event('pageshow'))
+    void player().play(0)
+  })
+  await pass()
+  expect(player().source?.fileId).toBe(A)
+})
+
+it('aborts pending peers on pagehide and discards a late result after replay', async () => {
+  const hd = Promise.withResolvers<void>()
+  const { player, closed, opens, unmount } = await browserEpisode(hd.promise)
+  const signal = opens.mock.calls[1]![1]
+  expect(signal.aborted).toBe(false)
+  await act(async () => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  expect(signal.aborted).toBe(true)
+  expect(closed).toEqual(['a'])
+  await act(async () => {
+    window.dispatchEvent(new Event('pageshow'))
+    void player().play(0)
+  })
+  await pass()
+  expect(opens).toHaveBeenCalledTimes(3)
+  expect(opens.mock.calls[2]![1].aborted).toBe(false)
+  hd.resolve()
+  await pass()
+  expect(closed).toEqual(['a', 'b'])
+  unmount()
+  expect(closed).toEqual(['a', 'b', 'a'])
 })
 
 it('cancels a pending browser torrent and closes a late result', async () => {

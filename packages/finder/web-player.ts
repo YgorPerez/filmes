@@ -2890,15 +2890,6 @@ function useSource(
     void post(props, 'desfecho', report).catch(() => undefined)
   }
   const leavePlay = useEffectEvent(() => endPlay('left'))
-  useEffect(() => {
-    // Leaving the site unmounts nothing.
-    const leave = () => leavePlay()
-    window.addEventListener('pagehide', leave)
-    return () => {
-      window.removeEventListener('pagehide', leave)
-      leave()
-    }
-  }, [])
   /** The network of the title in play (#5448). */
   const ofTitle = useRef<{ title: string; network: PlayNetwork }>(undefined)
   function network() {
@@ -3285,7 +3276,23 @@ function useSource(
     setPending(false)
     setFailure((old) => (old?.position ? undefined : old))
   }, [scope])
-  useEffect(() => () => leaveListing(), [])
+  useEffect(() => {
+    // Pagehide can leave the player mounted with peer discovery in flight.
+    function leave() {
+      leavePlay()
+      leaveListing()
+    }
+    function hide() {
+      leave()
+      // A restored page can start again even if no file had opened yet.
+      setPending(false)
+    }
+    window.addEventListener('pagehide', hide)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      leave()
+    }
+  }, [])
   // Off Wi-Fi, a search that runs by itself stops (#2704).
   useEffect(
     () =>
@@ -7073,7 +7080,7 @@ function useEngineService(reached: Reached) {
   useEffect(() => {
     // Leaving the page unmounts nothing: the engine is told on the way out.
     function close() {
-      for (const { close } of opened.current.values()) close()
+      for (const entry of opened.current.values()) entry.close()
       opened.current.clear()
     }
     window.addEventListener('pagehide', close)
@@ -7129,9 +7136,9 @@ function useEngineService(reached: Reached) {
     return played
   }
   function activate(url?: string, retainedFile?: string) {
-    for (const [other, { close, fileId }] of opened.current)
-      if (other !== url && (!retainedFile || fileId !== retainedFile)) {
-        close()
+    for (const [other, entry] of opened.current)
+      if (other !== url && (!retainedFile || entry.fileId !== retainedFile)) {
+        entry.close()
         opened.current.delete(other)
       }
   }
