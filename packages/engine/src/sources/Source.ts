@@ -316,6 +316,53 @@ export type Obtain = (
   accepts?: (body: unknown) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
+/** An answer that took longer than this, its tries and pauses included, gets
+ * a log line. */
+const SLOW_ANSWER_MS = 1000
+
+/** How the log names what came of an answer; `undefined` when it has nothing
+ * to say, or said it before in the request. */
+const outcomeOf = Effect.fnUntraced(function* (
+  { id }: SourceProfile,
+  answer: Result.Result<unknown, SourceFailure>,
+  ms: number,
+) {
+  const run = yield* Run
+  if (Result.isFailure(answer))
+    return (yield* run.isSourceDisabled(id))
+      ? undefined
+      : failureKind(answer.failure)
+  return ms > SLOW_ANSWER_MS && (yield* run.firstSlowAnswer(id))
+    ? 'slow'
+    : undefined
+})
+
+/** What `ask` makes of `live`, with a log line when the source failed or was
+ * slow (#5582): never the film, the address nor the error's own words. */
+const loggedAnswer = Effect.fnUntraced(function* (
+  profile: SourceProfile,
+  live: Effect.Effect<unknown, SourceFailure>,
+  ask: (
+    live: Effect.Effect<unknown, SourceFailure>,
+  ) => Effect.Effect<unknown, SourceFailure, Run>,
+) {
+  let tries = 0
+  const counted = Effect.suspend(() => {
+    tries += 1
+    return live
+  })
+  const startedAt = yield* Clock.currentTimeMillis
+  const answer = yield* Effect.result(ask(counted))
+  const ms = (yield* Clock.currentTimeMillis) - startedAt
+  // The recordings ask the network nothing.
+  const outcome = tries > 0 ? yield* outcomeOf(profile, answer, ms) : undefined
+  if (outcome !== undefined)
+    yield* Effect.logWarning(
+      `source ${profile.id}: ${outcome}, ${tries} ${tries === 1 ? 'try' : 'tries'}, ${Math.round(ms)}ms`,
+    )
+  return answer
+})
+
 const validityDays = (profile: SourceProfile, answer: unknown) =>
   isDeepStrictEqual(answer, profile.notFound)
     ? (profile.notFoundDays ?? profile.validityDays)
@@ -358,8 +405,10 @@ export const makeObtain: Effect.Effect<
         )
         return read
       }
-      const answer = yield* Effect.result(
-        transport.answer(profile, key, live(Redacted.value(apiKey))),
+      const answer = yield* loggedAnswer(
+        profile,
+        live(Redacted.value(apiKey)),
+        (asked) => transport.answer(profile, key, asked),
       )
       if (Result.isFailure(answer)) {
         yield* disable(
