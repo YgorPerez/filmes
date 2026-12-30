@@ -14,29 +14,54 @@
 +	inputURL, protoWL, err := opening.input(mediaURL, selfBase)
  	if err != nil {
  		return probeMediaResult{}
-@@ -804,4 +806,7 @@
+@@ -791,7 +793,12 @@
+ 			res = cached.result
+ 		} else {
+-			// Identical concurrent probes (same URL, any session id) share one
+-			// ffprobe and count against the shared probe semaphore.
+-			v, perr := m.g().do(ctx, "hlsprobe|"+normalizeProbeKey(mediaURL), func(runCtx context.Context) (interface{}, error) {
++			// A relay opening dies with its session. Only waiters in that
++			// session may depend on its probe. Keep the shared semaphore.
++			key := "hlsprobe|" + normalizeProbeKey(mediaURL)
++			owned := mediaURL == s.mediaURL && canOpen(mediaURL, m.selfBase)
++			if owned {
++				key = fmt.Sprintf("sessionprobe|%p", s)
++			}
++			v, perr := m.g().do(ctx, key, func(runCtx context.Context) (interface{}, error) {
+ 				m.mu.Lock()
+ 				c, ok := m.probeCache[mediaURL]
+@@ -804,4 +811,7 @@
  				}
  				defer m.g().release()
-+				if mediaURL == s.mediaURL {
++				if owned {
 +					runCtx = context.WithValue(runCtx, openingKey{}, &s.opening)
 +				}
  				r := m.runProbeCtx(runCtx, mediaURL)
  				ttl := m.cfg.PosProbeTTL
-@@ -1337,5 +1342,5 @@
+@@ -811,4 +821,8 @@
+ 				}
+ 				m.mu.Lock()
++				if owned && m.sessions[id] != s {
++					m.mu.Unlock()
++					return nil, context.Canceled
++				}
+ 				m.probeCache[mediaURL] = probeCacheEntry{result: r, expiresAt: time.Now().Add(ttl)}
+ 				// Prune expired / excess entries to bound cache size.
+@@ -1337,5 +1351,5 @@
  	// SEC-4: route through the loopback relay instead of handing ffmpeg the
  	// real remote URL directly.
 -	inputURL, protoWL, rerr := relayInput(s.mediaURL, m.selfBase)
 +	inputURL, protoWL, rerr := s.opening.input(s.mediaURL, m.selfBase)
  	if rerr != nil {
  		return "", fmt.Errorf("hls: subtitle extract %s: %w", filename, rerr)
-@@ -1610,5 +1615,5 @@
+@@ -1610,5 +1624,5 @@
  	// real remote URL directly. Computed once and reused by both the
  	// hardware and (on fallback) software encode attempts below.
 -	inputURL, protoWL, rerr := relayInput(s.mediaURL, m.selfBase)
 +	inputURL, protoWL, rerr := s.opening.input(s.mediaURL, m.selfBase)
  	if rerr != nil {
  		return "", fmt.Errorf("hls: transcode %s: %w", filename, rerr)
-@@ -2078,4 +2083,7 @@
+@@ -2078,4 +2092,7 @@
  	}
  	m.mu.Lock()
 +	for _, session := range m.sessions {
@@ -44,13 +69,13 @@
 +	}
  	m.sessions = map[string]*hlsSession{}
  	m.draining = nil
-@@ -2146,4 +2154,5 @@
+@@ -2146,4 +2163,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.opening.close()
  	delete(m.sessions, id)
  	if m.draining == nil {
-@@ -2277,4 +2286,5 @@
+@@ -2277,4 +2295,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.opening.close()
@@ -101,11 +126,10 @@
 +	outReq, resp, err := r.fetchUpstream(fetch, req.Method, token, upstream, self, req.Header.Get("Range"), cacheable, cacheStart, cacheEnd)
  	if errors.Is(err, errRelayBadUpstream) {
  		http.Error(w, "bad upstream url", http.StatusBadGateway)
-@@ -604,6 +635,17 @@
+@@ -604,6 +635,16 @@
  			return
  		}
-+		if reader != nil && reader.source.publish(resp, head) {
-+			detach()
++		if reader != nil && reader.source.publish(resp, head, detach) {
 +			detach = nil
 +			r.sendOpening(w, req, token, reader)
 +			return
@@ -122,7 +146,7 @@
  	if cacheable {
 --- /dev/null
 +++ b/internal/media/session_read.go
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,295 @@
 +package media
 +
 +import (
@@ -165,10 +189,14 @@
 +	offset int
 +}
 +
++func canOpen(raw, self string) bool {
++	return !globalRelay.cache.enabled() && strings.HasPrefix(raw, "https://") && !isSelfOrigin(raw, self) && localize(raw) == raw
++}
++
 +// Unlike relay entries keyed by URL, this capability belongs to just one
 +// session. Keep self routes, torrents and playlists on their normal paths.
 +func (s *sessionRead) input(raw, self string) (string, string, error) {
-+	if s == nil || !strings.HasPrefix(raw, "https://") || isSelfOrigin(raw, self) || localize(raw) != raw {
++	if s == nil || !canOpen(raw, self) {
 +		return relayInput(raw, self)
 +	}
 +	r := globalRelay
@@ -277,9 +305,14 @@
 +	return reader, leader
 +}
 +
-+func (s *sessionRead) publish(resp *http.Response, head []byte) bool {
++func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bool) bool {
 +	meta, ok := relayCacheMetaOf(resp, 0, -1)
 +	if !ok || resp.Uncompressed || resp.ContentLength != meta.total || len(resp.Header.Values("Content-Range")) != 1 || len(head) < 4 || string(head[:4]) != "\x1a\x45\xdf\xa3" {
++		return false
++	}
++	// Only transfer ownership if the leader cancellation callback has
++	// definitively lost the race. Otherwise no follower sees this body.
++	if !detach() {
 +		return false
 +	}
 +	body := resp.Body
@@ -411,13 +444,14 @@
 +}
 --- /dev/null
 +++ b/internal/media/session_read_test.go
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,275 @@
 +package media
 +
 +import (
 +	"bytes"
 +	"context"
 +	"fmt"
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 +	"io"
 +	"net/http"
 +	"net/http/httptest"
@@ -476,12 +510,12 @@
 +		var s sessionRead
 +		resp := openingResponse(4, bytes.NewReader(nil))
 +		change(resp)
-+		if s.publish(resp, []byte("\x1a\x45\xdf\xa3")) {
++		if s.publish(resp, []byte("\x1a\x45\xdf\xa3"), detached) {
 +			t.Fatal("accepted ambiguous response")
 +		}
 +	}
 +	var s sessionRead
-+	if s.publish(openingResponse(4, bytes.NewReader(nil)), []byte("text")) {
++	if s.publish(openingResponse(4, bytes.NewReader(nil)), []byte("text"), detached) {
 +		t.Fatal("accepted non-EBML input")
 +	}
 +}
@@ -493,7 +527,7 @@
 +	defer fast.leave()
 +	size := openingBlock * (openingBlocks + 1)
 +	data := bytes.Repeat([]byte{42}, size)
-+	if !s.publish(openingResponse(size, bytes.NewReader(data)), []byte("\x1a\x45\xdf\xa3")) {
++	if !s.publish(openingResponse(size, bytes.NewReader(data)), []byte("\x1a\x45\xdf\xa3"), detached) {
 +		t.Fatal("not published")
 +	}
 +	slow, _ := s.join(t.Context())
@@ -521,7 +555,7 @@
 +	defer s.stop()
 +	r, _ := s.join(t.Context())
 +	defer r.leave()
-+	s.publish(openingResponse(9, bytes.NewReader(nil)), []byte("\x1a\x45\xdf\xa3"))
++	s.publish(openingResponse(9, bytes.NewReader(nil)), []byte("\x1a\x45\xdf\xa3"), detached)
 +	if _, err := io.ReadAll(r); err != io.ErrUnexpectedEOF {
 +		t.Fatal(err)
 +	}
@@ -584,5 +618,105 @@
 +	var extra sessionRead
 +	if r, _ := extra.join(t.Context()); r != nil {
 +		t.Fatal("exceeded memory budget")
++	}
++}
++
++func detached() bool { return true }
++
++func TestSessionReadProbeLifetime(t *testing.T) {
++	m := newTestHLSManager(t)
++	defer m.CloseHLS()
++	const raw = "https://192.0.2.1/test.mkv"
++	started := make(chan *sessionRead, 2)
++	first, second := make(chan struct{}), make(chan struct{})
++	var probes atomic.Int32
++	m.probe = func(ctx context.Context, _, _ string, _ time.Duration) probeMediaResult {
++		n := probes.Add(1)
++		started <- ctx.Value(openingKey{}).(*sessionRead)
++		if n == 1 {
++			<-first
++			return probeMediaResult{}
++		}
++		<-second
++		return probeMediaResult{duration: 60, hasVideo: true}
++	}
++	start := func(id string) <-chan error {
++		done := make(chan error, 1)
++		go func() { _, err := m.StartHLS(id, raw, types.HLSSessionOptions{}); done <- err }()
++		return done
++	}
++	a := start("a")
++	x := <-started
++	b := start("b")
++	select {
++	case y := <-started:
++		if x == y {
++			t.Fatal("shared opening")
++		}
++	case <-time.After(2 * time.Second):
++		close(first)
++		close(second)
++		t.Fatal("probe tied to first session")
++	}
++	if err := m.DeleteHLS("a"); err != nil {
++		t.Fatal(err)
++	}
++	close(first)
++	if <-a == nil {
++		t.Fatal("deleted session published probe")
++	}
++	m.mu.Lock()
++	_, cached := m.probeCache[raw]
++	m.mu.Unlock()
++	close(second)
++	if cached {
++		t.Fatal("cached deleted probe")
++	}
++	if err := <-b; err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestSessionReadConfiguredCache(t *testing.T) {
++	globalRelay.setCacheBytes(1 << 20)
++	defer globalRelay.setCacheBytes(0)
++	const raw = "https://fixture.invalid/cache.mkv"
++	var s sessionRead
++	u, _, err := s.input(raw, "")
++	normal, _, e := relayInput(raw, "")
++	if err != nil || e != nil || u != normal || s.token != "" {
++		t.Fatal("bypassed configured cache")
++	}
++}
++
++func TestSessionReadDisconnect(t *testing.T) {
++	for _, cancelFirst := range []bool{true, false} {
++		var s sessionRead
++		ctx, cancel := context.WithCancel(t.Context())
++		leader, _ := s.join(ctx)
++		done := make(chan struct{})
++		detach := context.AfterFunc(ctx, func() { s.stop(); close(done) })
++		if cancelFirst {
++			cancel()
++			<-done
++		}
++		data := []byte("\x1a\x45\xdf\xa3")
++		ok := s.publish(openingResponse(len(data), bytes.NewReader(data)), data, detach)
++		if ok == cancelFirst {
++			t.Fatal("incorrect ownership")
++		}
++		if ok {
++			follower, _ := s.join(t.Context())
++			cancel()
++			leader.leave()
++			got, err := io.ReadAll(follower)
++			if err != nil || !bytes.Equal(got, data) {
++				t.Fatal("leader cancelled follower")
++			}
++			follower.leave()
++		} else {
++			leader.leave()
++		}
++		s.stop()
 +	}
 +}
