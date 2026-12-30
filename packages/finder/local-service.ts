@@ -73,7 +73,7 @@ async function findMotor(fetcher: Fetch): Promise<LocalService | null> {
       base: motor,
       kind: 'motor',
       remux,
-      ...(episodes && { episodes: true as const }),
+      ...(episodes ? { episodes: true as const } : {}),
     }
   return null
 }
