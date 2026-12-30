@@ -19,6 +19,7 @@ import {
 import { knownAlternative, mayHaveOneOf, yieldsUnread } from './heard-audio'
 import type { Ahead } from './debrid-files'
 import { playCounter } from './play-counter'
+import { timed } from './playback-stages'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 import { lacksDecoder, withTrackCodecs } from './self-sufficient'
 import { takesLink, type Ranking } from './sources'
@@ -374,6 +375,13 @@ const triesNext = (
   !asked.preferredFile &&
   knownAlternative(file, next, languages)
 
+type FirstAnswer<F> = {
+  file?: F
+  link?: OpenLink
+  failed: F[]
+  behind: F[]
+}
+
 /** The first of `files` that is no link, or whose link answers, and the links
  * before it that do not. One left unasked, with the play's share spent, is
  * passed over too. A link whose own tracks lack the language asked for goes
@@ -382,10 +390,21 @@ const triesNext = (
  * something after it may have the language (#3778). One that only says "Multi",
  * or nothing, has to prove the language she picked in the player. What she
  * picked by hand plays as it is. */
-export async function firstAnswering<F extends Stream>(
+export function firstAnswering<F extends Stream>(
   files: readonly F[],
   asked: Asked,
-): Promise<{ file?: F; link?: OpenLink; failed: F[]; behind: F[] }> {
+): Promise<FirstAnswer<F>> {
+  const search = () => answering(files, asked)
+  // Nothing is waited for when a file of another kind comes first.
+  return files[0] && isDirect(files[0])
+    ? timed('direct-links', search, ({ link }) => link !== undefined)
+    : search()
+}
+
+async function answering<F extends Stream>(
+  files: readonly F[],
+  asked: Asked,
+): Promise<FirstAnswer<F>> {
   using links = new Links<F>(asked)
   const { failed } = links
   let fallback: { file: F; link: OpenLink } | undefined

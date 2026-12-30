@@ -119,7 +119,7 @@ internal class PlaybackTrace {
             if (evidence != null && evidence.length <= 12_288) discovery = StartGuard.measure {
                 val reply = JSONObject(evidence)
                 val counts = JSONObject()
-                for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "empty", "failed", "mapped", "conflicts", "rejected",
+                for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "converterMs", "directMs", "empty", "failed", "mapped", "conflicts", "rejected",
                     "tried", "uncertain", "inventory", "opened", "exhausted")) {
                     val count = reply.opt(field) as? Int ?: continue
                     if (count in 0..1_000_000) counts.put(field, count)
