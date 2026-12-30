@@ -121,7 +121,7 @@ import { playbackHistory, recordOutcome } from './playback-history'
 import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
-import { timeResolver } from '../../server/playback-stages'
+import { timed, timeResolver } from '../../server/playback-stages'
 import { resumeCount, type ResumeCount } from '../../server/resume-counts'
 import { type NotAired, notAired } from '@filmes/finder/not-aired'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -4431,7 +4431,7 @@ async function withoutConverter(
     void converterIsDown(clients)
     return converterKnownDown()
   }
-  return converterIsDown(clients)
+  return timed('converter-check', () => converterIsDown(clients))
 }
 
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa

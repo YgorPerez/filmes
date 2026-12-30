@@ -142,7 +142,7 @@ internal class PlaybackTrace {
                 val reply = JSONObject(evidence)
                 found = searchReasons(reply)
                 val counts = JSONObject()
-                for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "empty", "failed", "mapped", "conflicts", "rejected",
+                for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "converterMs", "directMs", "empty", "failed", "mapped", "conflicts", "rejected",
                     "tried", "uncertain", "inventory", "opened", "exhausted", "inspections", "inspected", "omittedProviders")) {
                     val count = reply.opt(field) as? Int ?: continue
                     if (count in 0..1_000_000) counts.put(field, count)

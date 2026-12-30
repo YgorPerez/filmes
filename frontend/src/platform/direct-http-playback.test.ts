@@ -139,6 +139,27 @@ test("a Casa without debrid plays a link ahead of the device's own peers", async
   expect(played.sourceDetails).toHaveLength(2)
 })
 
+test('the wait for the links is timed apart, and a play without one says none (#5921)', async () => {
+  const slow = () =>
+    new Promise<Response>((resolve) => setTimeout(() => resolve(video()), 80))
+  const { device } = await casa(
+    useFixture(),
+    [torrent('a'), link('one.mp4'), link('two.mp4')],
+    {
+      probe: ({ url }) =>
+        url === at('one.mp4') ? found({ status: 404 }) : slow(),
+    },
+  )
+  const played = await device()
+  expect(played.url).toBe(at('two.mp4'))
+  expect(played.discovery.directMs).toBeGreaterThanOrEqual(75)
+  expect(logged.join()).toMatch(/resolver: .*direct-links \d+ms/)
+  const failedFiles = [...(played.rejectedFiles ?? []), played.fileId]
+  const peers = await device({ failedFiles })
+  expect(peers.torrent).toBeDefined()
+  expect(peers.discovery).not.toHaveProperty('directMs')
+})
+
 test('a link that the network does not carry goes after one that it does, and after such a file (#5448)', async () => {
   const sized = (path: string, gigabytes: number) =>
     link(path, { title: `Filme Dublado 💾 ${gigabytes} GB` })
