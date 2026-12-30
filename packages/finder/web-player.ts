@@ -3992,7 +3992,9 @@ function useSource(
       slow.current.watch.slow(now, film, counts) &&
       !network().almost(now, film)
     )
-      leaveSlow(source!, now)
+      return leaveSlow(source!, now)
+    const restore = slow.current.restore(now, film, counts && !exact.current)
+    if (restore) leaveSlow(source!, now, restore)
   }
   /** What the network brings, by a film that the browser reads by itself from
    * the debrid, with nothing else on its way (#5448). */
@@ -4032,14 +4034,18 @@ function useSource(
   }
   const spokenNow = () => film.speaks()
   /** The files that may take the place of `from`, in the server's order. */
-  function besidesSlow(from: Source, voice: string | undefined) {
+  function besidesSlow(
+    from: Source,
+    voice: string | undefined,
+    restore?: number,
+  ) {
     const cap = capOf(maxResolution)
     const aside = voice ? setAsideFor(browserStorage(), voice) : new Set()
     const out = [failedFiles, preparing, setAside, blocked, passedOver]
     return (from.sourceDetails ?? [])
       .filter(
         (d) =>
-          eligibleChallenger(d, cap) &&
+          eligibleChallenger(d, cap, exact.current?.height) &&
           // Nothing is downloaded beside the film (#4669).
           !d.toFetch &&
           !d.assumedAudio &&
@@ -4047,14 +4053,14 @@ function useSource(
           d.fileId !== from.fileId &&
           from.sources.includes(d.next) &&
           !out.some((files) => files.current.has(d.fileId!)) &&
-          !slow.current.passes(d) &&
+          (restore ? d.resolution === restore : !slow.current.passes(d)) &&
           !aside.has(d.fileId) &&
           accepts(d),
       )
       .sort((a, b) => a.next - b.next)
   }
   /** `from` does not keep up: others get ready beside it. */
-  function leaveSlow(from: Source, now: number) {
+  function leaveSlow(from: Source, now: number, restore?: number) {
     // The search for her language opens files too.
     if (offer?.offer.status === 'searching') stopSeeking()
     const voice = spokenNow()
@@ -4069,9 +4075,11 @@ function useSource(
     const change = new SlowChange<SourceDetail, Source>(
       {
         length: props.episode ? undefined : props.details?.duration,
-        height: heightOf(from),
+        restoring: !!restore,
+        fixed: !!exact.current,
+        height: restore ?? heightOf(from),
         voice: wanted,
-        files: () => besidesSlow(from, wanted),
+        files: () => besidesSlow(from, wanted, restore),
         ask(file, signal, early) {
           const link = linkBeside(file, signal, original)
           mine.links.set(file.fileId!, link)
@@ -4099,7 +4107,7 @@ function useSource(
         },
         over() {
           tells('kept')
-          slow.current.keeps(from)
+          if (!restore) slow.current.keeps(from)
           dropSlow()
         },
       },
@@ -4173,7 +4181,8 @@ function useSource(
       before !== undefined && height !== undefined && height < before
         ? height
         : undefined
-    slow.current.left(from.fileId!, lower)
+    if (before && height && height > before) slow.current.restored(found.fileId)
+    else slow.current.left(from.fileId!, lower, before)
     stopped.current = undefined
     change.current = NO_CHANGE
     // It is told here, and not again by the next file of this quality.
@@ -4366,6 +4375,7 @@ function useSource(
   async function chooseQuality(height?: number, marked?: string) {
     const before = changing?.before ?? choice()
     dropSlow()
+    slow.current.picked()
     pickExact(height, marked)
     if (source && playsQuality(source, height)) {
       if (changing) cancelPick(source, true)

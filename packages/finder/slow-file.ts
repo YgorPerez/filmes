@@ -151,10 +151,30 @@ export type FilmLook = {
 /** Looked at twice a second while a film plays. */
 export class SlowFileWatch {
   private readonly pace = new FilmPace(WINDOW_MS)
+  private since?: number
+
+  /** A whole extra window of surplus after the first full measurement.
+   * A single burst followed by a flat buffer cannot earn a return. */
+  headroom(now: number, { held, left, speed }: FilmLook) {
+    const rate = this.pace.rate(now)
+    if (
+      rate === undefined ||
+      rate < speed * 1.25 ||
+      this.pace.rate(now, WINDOW_MS / 2)! < speed * 1.25 ||
+      (left !== undefined && left <= held)
+    ) {
+      this.since = undefined
+      return false
+    }
+    this.since ??= now
+    return now - this.since >= WINDOW_MS && held >= READY_MS * speed
+  }
+
   /** The pace the file had when it was last found slow. */
   rate = 0
 
   again() {
+    this.since = undefined
     this.pace.clear()
   }
 
@@ -228,6 +248,12 @@ export class FilmTime {
 
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
+  private readonly restoring: boolean
+
+  constructor(restoring = false) {
+    this.restoring = restoring
+  }
+
   private last?: { now: number; held: number }
   private moved = false
   private arrived = 0
@@ -278,6 +304,7 @@ export class CandidatePace {
     if (before && this.arrived > 0 && !waits && !full)
       this.took += now - before.now
     this.arrived += Math.max(0, held - (before?.held ?? 0))
+    if (this.restoring && this.took < WINDOW_MS) return
     if (this.fast && (held >= ENOUGH_MS || full)) this.keeps = true
     else if (this.arrived < this.took * speed && this.took >= WINDOW_MS)
       this.keeps = false

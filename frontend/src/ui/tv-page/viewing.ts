@@ -724,6 +724,7 @@ export class Viewing {
     this._pressed = false
     this._beganAt = performance.now()
     this._slow = new SlowSource({
+      fixed: () => !!this._held,
       files: () => this._files!,
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,
@@ -1015,6 +1016,8 @@ export class Viewing {
         if (first.detail.camera || Date.now() >= deadline) return
         const file = await files.beside?.(first, stop)
         if (!file) return file
+        if (this._held && file.detail.resolution !== this._held.quality)
+          return null
         if (original && (!file.audio || !speaks([file.audio], original)))
           return null
         return [file]

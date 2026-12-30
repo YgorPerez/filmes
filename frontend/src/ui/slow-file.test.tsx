@@ -9,7 +9,7 @@ import type { SourceDetail } from '@filmes/finder/source-details'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
-import { Reel } from './reel.fixture'
+import { Reel, tracks } from './reel.fixture'
 
 type Body = {
   list?: boolean
@@ -120,7 +120,12 @@ const pass = (ms = 0) =>
 
 /** The title plays from its first file, with `held` seconds of film; one that
  * `converts` gave no picture yet. */
-async function playing(rate = 0.5, held = 20, converts = false) {
+async function playing(
+  rate = 0.5,
+  held = 20,
+  converts = false,
+  withTracks = false,
+) {
   const { result } = renderHook(() => usePlayer(props, () => {}))
   const player = () => result.current
   await act(() => player().play(0))
@@ -129,9 +134,13 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   /** How many seconds each file has, when it is not as long as the film. */
   const lasts: Record<string, number> = {}
   let shown = player().source!.url
-  let reel = new Reel(rate)
+  let active = tracks()
+  const available = new Map<Reel, ReturnType<typeof tracks>>()
+  let reel = new Reel(rate, withTracks ? active.fakes : undefined)
   function reelOf(fileId: string, arrives = 2) {
-    const next = new Reel(arrives)
+    const media = tracks()
+    const next = new Reel(arrives, withTracks ? media.fakes : undefined)
+    available.set(next, media)
     next.lasts = lasts[fileId[0]!] ?? 5400
     return next
   }
@@ -159,6 +168,7 @@ async function playing(rate = 0.5, held = 20, converts = false) {
     // The element that got ready is the one that plays.
     shown = source.url
     reel = beside?.url === shown ? beside.reel : reelOf(source.fileId!)
+    active = available.get(reel)!
     await opened()
   }
   /** The page mounts the file that gets ready, or lets go of it. */
@@ -196,6 +206,7 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   return {
     player,
     rates,
+    tracks: () => active,
     lasts,
     runs,
     reel: () => reel,
@@ -277,16 +288,13 @@ it('one quality down is said once, stays down, and is not her choice', async () 
   expect(current()).toBe('d')
 })
 
-it('the quality she picked is still her choice when it plays one below', async () => {
+it('a fixed quality never asks below, even if every copy is slow', async () => {
   const { player, runs, rates, file: current } = await playing(0.5, 40)
   rates.b = 0.4
   await act(async () => void player().chooseQuality(1080))
   await runs(75)
-  expect(current()).toBe('c')
-  expect(player().source?.told).toBe(
-    'A fonte de 1080p estava lenta. Tocando em 720p.',
-  )
-  expect(player().source?.otherQuality).toBeUndefined()
+  expect(current()).toBe('a')
+  expect(asked.some((body) => body.expectedFile === id('c'))).toBe(false)
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
 })
@@ -1078,4 +1086,53 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   await runs(17)
   expect(current()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+it('restores automatic quality only after sustained headroom and keeps the film in place', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  await film.runs(12)
+  expect(film.file()).toBe('c')
+  film.reel().rate = 1
+  await film.runs(10)
+  expect(film.file()).toBe('c')
+  film.reel().rate = 2
+  await film.runs(30)
+  expect(film.file()).toBe('a')
+  expect(film.reel().at).toBeCloseTo(108, 0)
+  expect(kept()).toBeNull()
+})
+
+it('choosing automatic again permits a descent and a single return trial', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await act(async () => void film.player().chooseQuality(1080))
+  await act(async () => void film.player().chooseQuality())
+  await film.runs(20)
+  expect(kept()).toBeNull()
+  expect(film.file()).toBe('c')
+  await film.runs(90)
+  expect(film.file()).toBe('c')
+  expect(expected().filter((letter) => letter === 'a')).toHaveLength(1)
+})
+
+it('keeps the selected voice and captions through both automatic changes', async () => {
+  files = [
+    file(1, 'a', 1080, ['en', 'pt-BR']),
+    file(2, 'b', 720, ['pt-BR']),
+    file(3, 'c', 720, ['en', 'pt-BR']),
+  ]
+  const film = await playing(0.5, 20, false, true)
+  act(() => film.tracks().turns('en', 'es'))
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  expect(film.tracks().on()).toEqual({ voice: 'en', subtitle: 'es' })
+  film.rates.a = 2
+  await film.runs(40)
+  expect(film.file()).toBe('a')
+  expect(film.tracks().on()).toEqual({ voice: 'en', subtitle: 'es' })
+  expect(names()).not.toContain('b')
 })

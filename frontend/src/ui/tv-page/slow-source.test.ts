@@ -662,3 +662,14 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   expect(on()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
+
+test('a TV browser restores the previous quality after sustained headroom', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  rates.a = 2
+  await film.runs(40)
+  expect(film.on()).toBe('a')
+  expect(film.reel().at).toBeCloseTo(96, 0)
+})

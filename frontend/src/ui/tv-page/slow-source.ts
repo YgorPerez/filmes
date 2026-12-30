@@ -67,6 +67,7 @@ type Of = {
   /** The list of now: a pick of quality on a Chromecast begins another. */
   files: () => Sources
   blocked: RestrictedFiles
+  fixed?: () => boolean
   maxResolution: number
   now: () => Playing
   /** The network's speed is known in a moment, and is waited for. */
@@ -126,7 +127,9 @@ export class SlowSource {
       return this._change.change.look(now, look.film, stands)
     }
     if (this._isSlow(now, look.film, film, goes && look.reads))
-      this._leave(film, voice, now)
+      return this._leave(film, voice, now)
+    const restore = this._slow.restore(now, look.film, !this._of.fixed?.())
+    if (restore) this._leave(film, voice, now, restore)
   }
 
   private _isSlow(now: number, look: FilmLook, film: Found, reads: boolean) {
@@ -147,12 +150,12 @@ export class SlowSource {
     )
   }
 
-  rescued(film: Found, next: Found, voice: string) {
+  rescued(film: Found, next: Found, voice: string, previous?: number) {
     const height = next.detail.resolution
     const lower =
       height && height < (film.detail.resolution ?? 0) ? height : undefined
     if (lower) this._voice = voice
-    this._slow.left(film.detail.fileId, lower)
+    this._slow.left(film.detail.fileId, lower, previous)
     if (next.detail.fileId) this._taken.add(next.detail.fileId)
   }
 
@@ -180,7 +183,7 @@ export class SlowSource {
     return again
   }
 
-  private _besides(film: Found, voice: string) {
+  private _besides(film: Found, voice: string, restore?: number) {
     const { blocked, maxResolution } = this._of
     return (film.listed ?? [])
       .filter(
@@ -192,19 +195,23 @@ export class SlowSource {
           !this._aside.has(detail.fileId) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
-          !this._slow.passes(detail) &&
+          (restore
+            ? detail.resolution === restore
+            : !this._slow.passes(detail)) &&
           eligibleChallenger(detail, maxResolution) &&
           confirmedVoice(detail, voice),
       )
       .sort((a, b) => a.next - b.next)
   }
 
-  private _leave(film: Found, voice: string, now: number) {
+  private _leave(film: Found, voice: string, now: number, restore?: number) {
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
-        height: film.detail.resolution,
+        restoring: !!restore,
+        height: restore ?? film.detail.resolution,
+        fixed: this._of.fixed?.(),
         voice,
-        files: () => this._besides(film, voice),
+        files: () => this._besides(film, voice, restore),
         ask: (file, signal) => this._ask(file, voice, signal),
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
@@ -224,7 +231,7 @@ export class SlowSource {
         },
         over: () => {
           this._change = undefined
-          this._slow.keeps(playingOf(film))
+          if (!restore) this._slow.keeps(playingOf(film))
         },
       },
       this._slow.watch.rate,
@@ -237,7 +244,8 @@ export class SlowSource {
     const from = film.detail.resolution ?? 0
     const to = ready.file.detail.resolution ?? 0
     const lower = to > 0 && to < from
-    this.rescued(film, ready.file, voice)
+    if (to > from) this._slow.restored(ready.detail.fileId)
+    else this.rescued(film, ready.file, voice, from)
     this._of.takes(
       ready,
       switchNotice(
