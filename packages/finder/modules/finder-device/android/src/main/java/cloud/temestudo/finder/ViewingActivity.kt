@@ -987,6 +987,7 @@ open class ViewingActivity : Activity() {
         val television = isTelevision()
         if (!television && !session.has("film")) return finish()
         val phone = if (television) null else PhoneVideo(this) { offline || !ended }
+        phone?.playback = { media }
         stage = phone ?: FrameLayout(this)
         overlay = PlayerControls(this, television)
         val layout = PlayerFrame(this, stage, overlay)
@@ -1810,9 +1811,9 @@ open class ViewingActivity : Activity() {
     private fun playChange(plays: Boolean? = null): Boolean {
         val playback = media?.takeIf { changingPicture && controls.prepared == null } ?: return false
         val player = titleView?.player
-        val now = plays ?: !(player?.playWhenReady ?: playback.playWhenReady)
+        val now = plays ?: !(player?.wantsPlay(playback) ?: playback.playWhenReady)
         playback.restore(playback.positionMs.toInt(), now)
-        player?.playWhenReady = now
+        player?.requestPlay(playback, now)
         overlay.shows(now)
         return true
     }
@@ -3731,14 +3732,12 @@ open class ViewingActivity : Activity() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
         val now = android.os.SystemClock.elapsedRealtime()
-        // One that still opens is waited for paused too, or nothing would end it (#3916).
-        val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
+        // A manual change still needs its timeout while paused (#3916). An automatic episode waits for resume.
+        val wanted = player.wantsPlay(media) || (controls.prepared == null && race?.openingEpisode != true)
+        val waiting = !replacing && wanted && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         // Media3 can be ready without advancing. Observe motion before deciding the tap deadline.
-        val readyOpening = race?.observeOpening(
-            !replacing && player.playWhenReady, player.playbackState == Player.STATE_READY,
-            player.isPlaying, controls.prepared?.currentPosition, openingPosition,
-        ) == true
+        val readyOpening = race?.observePlayer(player, media, replacing, controls.prepared, openingPosition) == true
         val opening = waiting || readyOpening
         // A ready dub must neither shorten the wait nor win the handoff.
         if (opening && (controls.prepared != null || episode != null && language.originalOnly) && race?.ready == true) {
@@ -7073,6 +7072,7 @@ open class ViewingActivity : Activity() {
         // What waits in this player's memory goes with it.
         if (!same) (picking?.trial as? FileInMemory)?.lost()
         media?.speechSync = null
+        media?.checkingOriginal = null
         val before = watch
         watch = null
         stutterWatch?.end(android.os.SystemClock.elapsedRealtime())
@@ -7184,7 +7184,8 @@ open class ViewingActivity : Activity() {
         var dark = false
         // Keep the player paused until Media3 confirms the override, even on replacement.
         // One she picked stays, also when it opens again (#5256).
-        var checking = language.originalOnly && !source.manual && !isPicked(source) && !playback.audioPicked
+        val verifyOriginal = language.originalOnly && !source.manual && !isPicked(source) && !playback.audioPicked
+        playback.checkingOriginal = media.takeIf { verifyOriginal }
         val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
@@ -7254,7 +7255,7 @@ open class ViewingActivity : Activity() {
                     ageRating?.leave()
                 }
                 // The floating window's button, or another app that takes the sound.
-                if (titleView === view && changingPicture && controls.prepared == null)
+                if (titleView === view && changingPicture && controls.prepared == null && playback.checkingOriginal !== media)
                     playback.restore(playback.positionMs.toInt(), playing)
             }
 
@@ -7274,6 +7275,7 @@ open class ViewingActivity : Activity() {
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
                     fileStart.came()
+                    val checking = playback.checkingOriginal === media
                     val original = if (!checking) emptyList() else tracks.available(C.TRACK_TYPE_AUDIO).filter { track ->
                         language.order.any { language(it) == language(track.language) }
                     }
@@ -7283,7 +7285,7 @@ open class ViewingActivity : Activity() {
                     }
                     playback.selectTracks(media, tracks, source.audioHint)
                     if (checking && original.any { it.group.isTrackSelected(it.index) }) {
-                        checking = false
+                        playback.checkingOriginal = null
                         media.playWhenReady = playback.playWhenReady
                     }
                 }
@@ -7372,13 +7374,13 @@ open class ViewingActivity : Activity() {
         shown?.memory?.let {
             playback.adopt(source.url, emptyList())
             if (shown.backstage != null) enterAlone(shown, playback)
-            it.take(checking)
+            it.take(verifyOriginal)
             captions()
             return
         }
         if (shown != null) {
             playback.adopt(source.url, emptyList())
-            enter(shown, playback, checking)
+            enter(shown, playback, verifyOriginal)
             captions()
             // What it said before it was the title's.
             listener.onVideoSizeChanged(media.videoSize)
@@ -7389,7 +7391,7 @@ open class ViewingActivity : Activity() {
         }
         playback.open(media, source.url)
         captions()
-        if (checking) media.playWhenReady = false
+        if (playback.checkingOriginal === media) media.playWhenReady = false
         media.setPlaybackSpeed(playback.speed)
         media.prepare()
     }

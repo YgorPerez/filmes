@@ -325,6 +325,66 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun originalHoldKeepsTheChallengerWithoutPlayingTheDub() {
+        openOriginal()
+        PlayerEvents.held = PlayerEvents.Held(0)
+        try {
+            ready()
+            val playback = openedPlayback!!
+            val live = LivePlayer(player, "fixture", 1, playback = playback)
+            val clock = SourceRaceTest.Clock()
+            val pending = mutableMapOf<String, (Result<String>) -> Unit>()
+            var winner = ""
+            val race = SourceRace<String, String>(listOf("UHD", "refused", "HD"), { file, _, done -> pending[file] = done },
+                { _, _ -> true }, clock, finished = { winner = it.getOrThrow().first },
+                clock = { clock.now }, episodeTap = 0L, keepsOthers = true, uhd = { it == "UHD" })
+            race.start()
+            clock.advance(1000)
+            pending.getValue("UHD")(Result.success("UHD"))
+            fun observe() = race.observePlayer(player, playback, false, live, 42000)
+            PlayerEvents.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            assertFalse(player.playWhenReady)
+            observe()
+            clock.advance(2000)
+            assertEquals(listOf("UHD", "refused"), pending.keys.toList())
+            pending.getValue("refused")(Result.failure(AlternativeFailure("no_source")))
+            pending.getValue("HD")(Result.success("HD"))
+            clock.advance(5000)
+            live.pause()
+            assertFalse(observe())
+            live.start()
+            assertFalse(player.playWhenReady)
+            assertTrue(observe() && race.mayReplaceOpening(0))
+            playback.remember(live)
+            assertTrue(playback.playWhenReady)
+            race.lost(Exception("stalled"))
+            assertEquals("HD", winner)
+            assertFalse(player.playWhenReady)
+        } finally {
+            PlayerEvents.held = null
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun originalHoldRemembersPauseAndResumeWithoutStartingUnverifiedAudio() {
+        openOriginal()
+        val playback = openedPlayback!!
+        val live = LivePlayer(player, "fixture", 1, playback = playback)
+        live.pause()
+        assertFalse(playback.playWhenReady)
+        live.start()
+        assertTrue(playback.playWhenReady)
+        assertFalse(player.playWhenReady)
+        live.pause()
+        val original = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("ja").build()
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(original), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        assertFalse(player.playWhenReady)
+        live.start()
+        assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aDubAloneNeverStartsWhenOnlyOriginalAudioWasRequested() {
         openOriginal()
         val dubbed = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("pt").build()

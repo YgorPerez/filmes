@@ -190,7 +190,7 @@ internal class SourceRace<C, T>(
         if (openingEpisode && !openingPaused) launch()
     }
 
-    private val openingEpisode get() = episodeTap != null && playing
+    val openingEpisode get() = episodeTap != null && playing
 
     /** The decoder has actually advanced, so startup no longer owns a backup. */
     fun confirmed() {

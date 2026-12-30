@@ -13,7 +13,7 @@ import org.junit.Test
  * as soon as it is ready. The site's waits are the ones of a file in another language.
  */
 class SourceRaceTest {
-    private class Clock : RaceTimers {
+    internal class Clock : RaceTimers {
         var now = 0L
         private var id = 0
         private val due = mutableMapOf<Int, Pair<Long, () -> Unit>>()

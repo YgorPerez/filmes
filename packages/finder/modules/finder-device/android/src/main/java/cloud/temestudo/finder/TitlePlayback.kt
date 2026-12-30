@@ -57,6 +57,9 @@ import androidx.media3.ui.SubtitleView
 class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal var positionMs = 0L
         private set
+    /** Media3 stays paused until it selects an original track. Keep the viewer's intent separately. */
+    internal var checkingOriginal: Player? = null
+
     internal var playWhenReady = true
         private set
 
@@ -174,6 +177,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** [cues] where the look puts them, with its outline. */
     internal fun dress(cues: List<Cue>) = placement().place(cues).let { if (styled) appearance.outlined(it) else it }
+
+    internal fun requestWhileChecking(play: Boolean) {
+        playWhenReady = play
+    }
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
         positionMs = position.toLong()
@@ -376,7 +383,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
         adopt(url, subtitles)
         media.setMediaItem(item(), positionMs)
-        media.playWhenReady = playWhenReady
+        media.playWhenReady = checkingOriginal !== media && playWhenReady
     }
 
     /** The title plays [url] now, opened beside the film. */
