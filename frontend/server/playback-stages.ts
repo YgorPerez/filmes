@@ -378,7 +378,7 @@ export function logListingFailure(
 export function observeListing(names: string[], rows: ProviderCounts[]) {
   const evidence = discovery.getStore()
   if (!evidence) return
-  evidence.current.clear()
+  const providers = new Map<string, ProviderCounts>()
   for (const [index, row] of rows.entries()) {
     if (evidence.providers.length >= 32) {
       observed('omittedProviders', rows.length - index)
@@ -386,8 +386,12 @@ export function observeListing(names: string[], rows: ProviderCounts[]) {
     }
     const snapshot = { ...row }
     const name = names[index]
-    if (name !== undefined) evidence.current.set(name, snapshot)
+    if (name !== undefined) providers.set(name, snapshot)
     evidence.providers.push(snapshot)
+  }
+  // A concurrent listing may finish while the chosen file is opening.
+  return () => {
+    evidence.current = providers
   }
 }
 
