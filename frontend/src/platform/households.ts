@@ -4475,7 +4475,6 @@ async function sourceAnswer(
         authorizePlayback,
         { ...recovery, recordings },
       )
-    const accepted = acceptedAudio(body)
     const options = sourceOptions(body)
     const diagnosis = () => {
       const debrids = openDebridsOf(access.output)
@@ -4483,9 +4482,12 @@ async function sourceAnswer(
         return converterDiagnosis()
       return undefined
     }
-    const answer = accepted
-      ? await throughAccepted(body, accepted, play, diagnosis)
-      : await play(body)
+    const answer = await throughAccepted(
+      body,
+      options.capabilities,
+      play,
+      diagnosis,
+    )
     const result = await withRecordings(body, answer, recordings, play)
     return withCastDiagnosis(result, options.capabilities, diagnosis)
   }

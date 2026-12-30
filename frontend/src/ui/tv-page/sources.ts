@@ -131,6 +131,7 @@ export type Sources = {
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & {
+  diagnosis: (cancel?: AbortController) => Promise<string | undefined>
   end: (cancel?: AbortController) => Promise<NoSource>
 }
 
@@ -450,6 +451,15 @@ export function fileSources(
     })
   return {
     end,
+    // At the automatic limit there was no final resolver refusal. With
+    // restricted audio, end already asked for the language question.
+    async diagnosis(cancel) {
+      if (only || tried < MOST) return
+      const answer = await resolve({ askOnly: true }, cancel)
+      if (cancel?.signal.aborted) return
+      if (answer?.status === 404) return refusalOf(answer).conversionMessage
+      trouble('source', requestFailure(answer))
+    },
     trouble,
     async atTheEnd(limit) {
       const late = new AbortController()

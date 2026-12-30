@@ -254,6 +254,10 @@ test('Cast gets a confirmed outage even without an alternative language', async 
   const { rd, play } = await casa(useFixture())
   rd.converter = down
   await play()
+  const limited = await play({ ...cast, askOnly: true })
+  expect(limited.status).toBe(404)
+  expect(limited.asks).toBeUndefined()
+  expect(limited.conversionMessage).toContain('fora do ar')
   expect(await play({ ...cast, from: 99 })).toMatchObject({
     status: 404,
     conversionMessage: expect.stringContaining('fora do ar'),
