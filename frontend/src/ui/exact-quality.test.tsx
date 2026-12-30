@@ -767,3 +767,238 @@ it.each([
     expect(player.current.failure).toBeDefined()
   },
 )
+
+it.each([
+  'timeout',
+  'proxy',
+  'slow',
+  'pause',
+  'pause before metadata',
+  'pagehide',
+  'leave',
+  'file',
+])('bounds direct episode startup after a 4K pick (%s)', async (action) => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160), file(2, 'b', 2160), file(3, 'c', 1080)]
+  if (action === 'proxy') {
+    const resolver = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.startsWith('http://127.0.0.1:')) return Response.error()
+      const answer = await resolver(url, init)
+      if (!url.endsWith('resolver')) return answer
+      return Response.json({
+        ...((await answer.json()) as Body),
+        remux: true,
+        proxy: '/api/video/fixture',
+      })
+    })
+  }
+  const player = open()
+  if (action === 'file') await act(() => player.current.chooseSource(1))
+  else {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    held = promise
+    act(() => void player.current.play(0))
+    await act(() => vi.advanceTimersByTimeAsync(221))
+    await act(async () => player.current.viewing.pickQuality(2160))
+    await act(async () => resolve())
+  }
+  expect(asked.at(-1)?.exactQuality).toBe(action === 'file' ? undefined : 2160)
+  expect(player.current.source?.fileId).toBe(id('a'))
+  expect(player.current.source?.container).toBe(
+    action === 'proxy' ? 'direct' : undefined,
+  )
+  const before = asked.length
+  const { video, run } = filmingVideo()
+  let state = 0
+  Object.defineProperties(video, {
+    readyState: { get: () => state },
+    videoWidth: { get: () => (state ? 3840 : 0) },
+    videoHeight: { get: () => (state ? 2160 : 0) },
+  })
+  await act(async () => void player.current.attach(video))
+  await act(() => vi.advanceTimersByTimeAsync(10_860))
+  expect(asked).toHaveLength(before)
+  if (action === 'leave') cleanup()
+  if (action === 'pause before metadata') {
+    await act(async () => {
+      await video.play()
+      video.pause()
+      player.current.save(video)
+    })
+  }
+  if (action === 'pagehide')
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event('pagehide'), { persisted: true }),
+      )
+    })
+  if (action === 'slow' || action === 'pause') {
+    state = 4
+    await act(async () => {
+      video.dispatchEvent(new Event('loadedmetadata'))
+      player.current.loaded(video)
+      if (action === 'pause') {
+        video.pause()
+        player.current.save(video)
+      }
+    })
+    await act(() => run(21_000))
+  } else await act(() => vi.advanceTimersByTimeAsync(21_000))
+  expect(video.currentTime > 20).toBe(action === 'slow')
+  expect(video.paused).toBe(action !== 'slow')
+  const retry = action === 'timeout' || action === 'proxy'
+  expect(asked).toHaveLength(before + Number(retry))
+  expect(Boolean(player.current.failure)).toBe(action === 'file')
+  if (!retry) return
+  expect(asked[before]).toMatchObject({
+    exactQuality: 2160,
+    expectedFile: id('b'),
+  })
+  expect(player.current.source?.fileId).toBe(id('b'))
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  expect(asked).toHaveLength(before + 1)
+  expect(player.current.failure).toBeDefined()
+})
+
+it('reopens the same direct URL without reviving its expired ref', async () => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160)]
+  const player = open()
+  await act(() => player.current.chooseSource(1))
+  const firstUrl = player.current.source?.url
+  expect(firstUrl).toBeDefined()
+  expect(player.current.source?.deliveryAttempt).toBeUndefined()
+  const expired = document.createElement('video')
+  const attach = player.current.attach
+  await act(async () => void attach(expired))
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(player.current.failure).toBeDefined()
+  await act(() => player.current.chooseSource(1))
+  expect(player.current.source?.url).toBe(firstUrl)
+  expect(player.current.failure).toBeUndefined()
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  await act(async () => void attach(expired))
+  expect(player.current.video()).toBe(next)
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(player.current.failure).toBeDefined()
+  expect(asked).toHaveLength(2)
+})
+
+it('refuses a dubbed 4K copy when the direct original never opens', async () => {
+  vi.useFakeTimers()
+  originalAudio = ['ja']
+  files = [file(1, 'a', 2160, ['ja']), file(2, 'b', 2160, ['pt-BR'])]
+  const props = at(1)
+  const player = open({
+    ...props,
+    profile: { ...props.profile, preferredAudioLanguage: 'original' },
+  })
+  await act(() => player.current.chooseQuality(2160))
+  const video = document.createElement('video')
+  await act(async () => void player.current.attach(video))
+  first = id('b')
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(asked[1]).toMatchObject({ exactQuality: 2160, requestedAudio: 'ja' })
+  expect(player.current.source?.fileId).not.toBe(id('b'))
+  expect(player.current.failure).toBeDefined()
+})
+
+it('ignores a late direct error while and after a new 4K copy opens', async () => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160), file(2, 'b', 2160)]
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  const old = document.createElement('video')
+  const attach = player.current.attach
+  await act(async () => void attach(old))
+  const pending = Promise.withResolvers<void>()
+  held = pending.promise
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(asked).toHaveLength(2)
+  await act(async () => void attach(old))
+  expect(player.current.video()).toBeNull()
+  await act(async () => void player.current.mediaFailed(old, 1))
+  await act(async () => pending.resolve())
+  expect(player.current.source?.fileId).toBe(id('b'))
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  await act(async () => player.current.mediaFailed(old, 1))
+  expect(player.current.video()).toBe(next)
+  expect(asked).toHaveLength(2)
+  expect(player.current.failure).toBeUndefined()
+  await act(async () => player.current.mediaFailed(next, 2))
+  expect(player.current.failure).toBeDefined()
+})
+
+it('gives Retry a fresh deadline for the same direct 4K link', async () => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160), file(2, 'b', 2160)]
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  for (const letter of ['a', 'b']) {
+    expect(player.current.source?.fileId).toBe(id(letter))
+    const video = document.createElement('video')
+    await act(async () => void player.current.attach(video))
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+  }
+  expect(player.current.failure).toBeDefined()
+  const url = player.current.source?.url
+  first = id('b')
+  await act(() => player.current.play(0))
+  expect(player.current.source?.url).toBe(url)
+  expect(player.current.failure).toBeUndefined()
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  expect(player.current.video()).toBe(next)
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(player.current.source?.fileId).toBe(id('a'))
+})
+
+it.each(['standalone', 'download'])(
+  'bounds a quick original 4K pick before loadstart (%s)',
+  async (mode) => {
+    vi.useFakeTimers()
+    originalAudio = ['ja']
+    files = [file(1, 'a', 2160, ['ja']), file(2, 'b', 2160, ['ja'])]
+    const resolver = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.startsWith('http://127.0.0.1:')) return Response.error()
+      const answer = await resolver(url, init)
+      if (!url.endsWith('resolver')) return answer
+      return Response.json({
+        ...((await answer.json()) as Body),
+        proxy: '/api/video/fixture',
+        selfSufficient: mode === 'standalone',
+        download: 'ABCDEFGH12345',
+      })
+    })
+    const props = at(1)
+    const player = open({
+      ...props,
+      profile: { ...props.profile, preferredAudioLanguage: 'original' },
+    })
+    const pending = Promise.withResolvers<void>()
+    held = pending.promise
+    act(() => void player.current.play(0))
+    await act(() => vi.advanceTimersByTimeAsync(223))
+    await act(async () => player.current.viewing.pickQuality(2160))
+    await act(() => vi.advanceTimersByTimeAsync(790))
+    await act(async () => pending.resolve())
+    expect(player.current.source?.fileId).toBe(id('a'))
+    const before = asked.length
+    const video = document.createElement('video')
+    expect(player.current.source?.converted).toBeDefined()
+    await act(async () => void player.current.attach(video))
+    await act(() => vi.advanceTimersByTimeAsync(80_000))
+    expect(asked).toHaveLength(before + 1)
+    expect(asked[before]).toMatchObject({
+      exactQuality: 2160,
+      requestedAudio: 'ja',
+    })
+    expect(player.current.source?.fileId).toBe(id('b'))
+  },
+)

@@ -835,6 +835,27 @@ it('recovers on the same episode without saving or advancing', async () => {
   stop()
 })
 
+it('starts the direct deadline only after an active episode conversion gives way', async () => {
+  files = [{ ...file(1, 'a'), resolution: 2160 }]
+  const { result } = renderHook(() => usePlayer(episode, () => {}))
+  await act(() => result.current.chooseQuality(2160))
+  const video = element(0)
+  await act(async () => void result.current.attach(video))
+  const reader = result.current.fileStart()
+  await act(async () => {
+    reader.converting(true)
+    void result.current.source!.converted!.ask()
+  })
+  await pass(31_000)
+  expect(conversions).toHaveLength(1)
+  expect(resolved).toHaveLength(1)
+  expect(result.current.video()).toBe(video)
+  expect(result.current.failure).toBeUndefined()
+  await act(async () => reader.converting(false))
+  await pass(31_000)
+  expect(result.current.failure).toBeDefined()
+})
+
 it('keeps a ready HD alternative until eight seconds from the episode tap', async () => {
   files[0]!.resolution = 2160
   const { files: shown, besideReady } = await open(episode)

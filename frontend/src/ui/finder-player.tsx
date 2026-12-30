@@ -156,7 +156,7 @@ import {
 } from '@filmes/finder/media-reading'
 import { raceEpisode } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
-import { REMUX_START_MS } from '@filmes/finder/playback-recovery'
+import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1969,7 +1969,10 @@ function holdEpisode(
     }
     if (opening.remux) {
       engine.config.fragLoadPolicy = {
-        default: { ...policy.default, maxTimeToFirstByteMs: REMUX_START_MS },
+        default: {
+          ...policy.default,
+          maxTimeToFirstByteMs: EPISODE_METADATA_MS,
+        },
       }
       media.addEventListener('loadedmetadata', restore)
     }
@@ -2156,9 +2159,7 @@ function Media({
         onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
           player.seeking(event.currentTarget),
         onError: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
-          if (source.container === 'remux' && player.video() !== currentTarget)
-            return
-          void player.play(source.next, true)
+          void player.mediaFailed(currentTarget, source.next)
         },
       }
   return hls ? (
@@ -2337,7 +2338,7 @@ function catchUp(
   player: PlayerControls,
   next: number,
 ) {
-  if (video.error) void player.play(next, true)
+  if (video.error) void player.mediaFailed(video, next)
   else if (video.readyState >= HTMLMediaElement.HAVE_METADATA)
     player.loaded(video)
 }
