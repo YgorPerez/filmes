@@ -64,6 +64,7 @@ export const storyPlayer = {
   finished: false,
   placed: idle,
   loaded: idle,
+  resized: idle,
   ended: false,
   end: idle,
   seeking: idle,
