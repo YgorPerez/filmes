@@ -10,8 +10,9 @@
 //   /medir                what there is, the login, the bytes sent of each file
 //   /medir/nova?caso=A    A becomes a file never seen: its next play is a first
 //                         one. Without it, the next play is a second opening.
+//   /medir/velocidade?mb=60  that many bytes, for the speed of the device's link
 //   /medir/zerar          the bytes sent start again from zero
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -217,6 +218,27 @@ function serve(
   if (pathname.startsWith('/medir-'))
     return sendFilm(pathname, request, response)
   if (pathname === '/medir') return tell(response, state())
+  if (pathname === '/medir/velocidade') {
+    // The device's nc ends its side once it asked, and Node would then end ours.
+    Object.assign((request.socket as { server?: object }).server ?? {}, {
+      httpAllowHalfOpen: true,
+    })
+    const piece = randomBytes(1_000_000)
+    let left = Math.min(Number(searchParams.get('mb')) || 60, 200)
+    response.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'content-length': left * piece.length,
+      connection: 'close',
+    })
+    const more = () => {
+      while (left > 0 && !response.destroyed) {
+        left--
+        if (!response.write(piece)) return void response.once('drain', more)
+      }
+      response.end()
+    }
+    return more()
+  }
   if (pathname === '/medir/zerar') {
     sent.clear()
     return tell(response, state())
