@@ -56,7 +56,7 @@ function byteRange(size: number, range?: string) {
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
-  delay(ms, undefined, { signal })
+  delay<void>(ms, undefined, { signal })
 
 async function transfer(
   response: ServerResponse,
