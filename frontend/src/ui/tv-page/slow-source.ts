@@ -82,6 +82,11 @@ function confirmedVoice(detail: SourceDetail, voice: string) {
   return !detail.assumedAudio && speaks(detail.audio, voice)
 }
 
+function confirmedLanguage(file: Found) {
+  if (file.film) return file.film.voices.language()
+  return file.detail.audioEvidence === 'confirmed' ? file.audio : undefined
+}
+
 export class SlowSource {
   private readonly _of: Of
   private readonly _slow = new SlowFiles(true)
@@ -178,16 +183,23 @@ export class SlowSource {
     return again
   }
 
+  private _available(detail: SourceDetail) {
+    const { fileId, toFetch } = detail
+    // Nothing is downloaded beside the film (#4669).
+    return (
+      fileId !== undefined &&
+      !toFetch &&
+      !this._failed.has(fileId) &&
+      !this._aside.has(fileId)
+    )
+  }
+
   private _besides(film: Found, voice: string) {
     const { blocked, maxResolution } = this._of
     return (film.listed ?? [])
       .filter(
         (detail) =>
-          detail.fileId !== undefined &&
-          // Nothing is downloaded beside the film (#4669).
-          !detail.toFetch &&
-          !this._failed.has(detail.fileId) &&
-          !this._aside.has(detail.fileId) &&
+          this._available(detail) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
           !this._slow.passes(detail) &&
@@ -218,12 +230,12 @@ export class SlowSource {
           const fixed = this._of.fixed?.()
           if (fixed && file.detail.resolution !== fixed)
             return new Unopened('source_changed')
-          const confirmed = file.film
-            ? file.film.voices.language()
-            : file.detail.audioEvidence === 'confirmed'
-              ? file.audio
-              : undefined
-          return handoffVoice(video, voice, film.converts.original, confirmed)
+          return handoffVoice(
+            video,
+            voice,
+            film.converts.original,
+            confirmedLanguage(file),
+          )
             ? undefined
             : new Unopened('voice_unavailable')
         },
