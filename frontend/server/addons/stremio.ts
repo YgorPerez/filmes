@@ -102,6 +102,14 @@ export type Addon = {
   ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
+class ListingTooLarge extends AddonFailure {}
+class ListingNotice extends AddonFailure {
+  readonly raw: number
+  constructor(raw: number) {
+    super('addon_unavailable')
+    this.raw = raw
+  }
+}
 export class AddonTimeout extends AddonFailure {}
 
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -480,8 +488,9 @@ const timedOut = ({ reason }: AbortSignal) =>
 function addonFailure(signal: AbortSignal) {
   return timedOut(signal)
     ? new AddonTimeout('addon_unavailable')
-    : new AddonFailure('addon_unavailable')
+    : new AddonCancelled('addon_unavailable')
 }
+export class AddonCancelled extends AddonFailure {}
 
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
 export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
@@ -499,10 +508,28 @@ export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
 
 /** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
 const MAX_ROWS = 512
-// The same array serves cache hits. Remember only an actual cut, never a
-// guess based on the number of rows the provider returned.
-const clipped = new WeakSet<Stream[]>()
-export const wasClipped = (streams: Stream[]) => clipped.has(streams)
+// Keep only counts beside the shared answer, including on cache hits.
+const rows = new WeakMap<Stream[], number>()
+export function listingRows(streams: Stream[]) {
+  const raw = rows.get(streams)
+  return raw === undefined
+    ? { raw: streams.length, omittedRows: 0 }
+    : { raw, omittedRows: Math.max(0, raw - MAX_ROWS) }
+}
+export function failedListingRows(error: unknown) {
+  if (error instanceof ListingTooLarge)
+    return { byteLimit: true, limit: 'truncated' } as const
+  if (error instanceof ListingNotice) {
+    const omittedRows = Math.max(0, error.raw - MAX_ROWS)
+    return {
+      raw: error.raw,
+      omittedRows,
+      listed: 0,
+      limit: omittedRows ? 'truncated' : 'unknown',
+    } as const
+  }
+  return {}
+}
 export const MOST_STREAMS = 256
 
 /** Count decoded bytes, including chunked and compressed answers, before JSON. */
@@ -515,7 +542,7 @@ async function readListing(
   const limit = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       remaining -= chunk.byteLength
-      if (remaining < 0) throw new AddonFailure('addon_unavailable')
+      if (remaining < 0) throw new ListingTooLarge('addon_unavailable')
       controller.enqueue(chunk)
     },
   })
@@ -555,12 +582,12 @@ export function stremioAddon(
     const streams: unknown[] = data.streams.slice(0, MAX_ROWS)
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
-      throw new AddonFailure('addon_unavailable')
+      throw new ListingNotice(data.streams.length)
     const hidden = streams.filter((s) => hidesLink(s, base)).length
     if (hidden)
       console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
     const parsed = streams.flatMap((s) => parse(s, name, base))
-    if (data.streams.length > MAX_ROWS) clipped.add(parsed)
+    rows.set(parsed, data.streams.length)
     return parsed
   }
   return {

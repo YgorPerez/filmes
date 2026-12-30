@@ -177,6 +177,45 @@ test('a large listing bounds ranked files and ignores evidence past row 512', as
   expect(result.streams[0]?.audio).toEqual(['en'])
 })
 
+test('the byte limit preserves an exact listing and never invents rows for an overflow', async () => {
+  const streams = Array.from({ length: 512 }, (_, i) => ({
+    infoHash: (i % 256).toString(16).padStart(40, '0'),
+  }))
+  const body = JSON.stringify({ streams }).padEnd(2 * 1024 * 1024)
+  const read = async (extra: string) => {
+    forgetAddonAnswers()
+    stub(async () => new Response(body + extra))
+    const reply = await timeResolver({}, 'list', undefined, async () =>
+      Response.json(
+        await discoverUntil(film, signal(), [
+          comet,
+          { name: 'private', streams: async () => [] },
+        ]),
+      ),
+    )
+    const evidence = reply.headers.get('Finder-Discovery')
+    expect(evidence).not.toMatch(/private|comet|https|tt0063350/)
+    const { providers } = JSON.parse(evidence ?? 'null') as {
+      providers: unknown[]
+    }
+    return providers[0]
+  }
+  expect(await read('')).toMatchObject({
+    raw: 512,
+    omittedRows: 0,
+    unique: 256,
+    admitted: 256,
+    limit: 'unknown',
+  })
+  const overflow = await read(' ')
+  expect(overflow).toMatchObject({
+    state: 'failed',
+    limit: 'truncated',
+    byteLimit: true,
+  })
+  expect(overflow).not.toHaveProperty('raw')
+})
+
 test('an oversized answer without a content length fails before ranking', async () => {
   stub(async () =>
     Response.json({ streams: [], padding: 'x'.repeat(2 * 1024 * 1024) }),
@@ -226,12 +265,78 @@ test('only observed cuts count as truncation, including a cached parse cut', asy
     expect(JSON.parse(evidence ?? 'null')).toMatchObject({
       listed: 256,
       providers: [
-        { cached, listed: 512, admitted: 1, limit: 'truncated' },
-        { cached, listed: 257, admitted: 256, limit: 'truncated' },
+        {
+          cached,
+          raw: 513,
+          omittedRows: 1,
+          unique: 1,
+          merged: 0,
+          listed: 512,
+          admitted: 1,
+          limit: 'truncated',
+        },
+        {
+          cached,
+          raw: 257,
+          omittedRows: 0,
+          unique: 257,
+          merged: 1,
+          listed: 257,
+          admitted: 256,
+          limit: 'truncated',
+        },
       ],
     })
   }
   expect(asked).toHaveLength(1)
+})
+
+test('a viewer can cancel while the provider is still answering', async () => {
+  const stop = new AbortController()
+  const listing = Promise.withResolvers<Response>()
+  stub(async () => listing.promise)
+  const reply = await timeResolver({}, 'list', undefined, async () => {
+    const work = discoverUntil(
+      film,
+      signal(),
+      [comet],
+      false,
+      undefined,
+      stop.signal,
+    )
+    stop.abort()
+    await expect(work).rejects.toBe(stop.signal.reason)
+    return new Response(null, { status: 499 })
+  })
+  listing.resolve(Response.json({ streams: [] }))
+  expect(
+    JSON.parse(reply.headers.get('Finder-Discovery') ?? 'null'),
+  ).toMatchObject({
+    providers: [{ state: 'cancelled' }],
+  })
+})
+
+test('a notice has raw rows and a failed query even when the provider list overflows', async () => {
+  stub(async () =>
+    Response.json({ streams: [{ url: 'https://private.test/' }] }),
+  )
+  const others = Array.from({ length: 32 }, (_, i) => ({
+    name: 'private' + i,
+    streams: async () => [],
+  }))
+  const reply = await timeResolver({}, 'list', undefined, async () =>
+    Response.json(await discoverUntil(film, signal(), [comet, ...others])),
+  )
+  const evidence = reply.headers.get('Finder-Discovery')
+  expect(evidence).not.toContain('private')
+  const result = JSON.parse(evidence ?? 'null') as { providers: unknown[] }
+  expect(result).toMatchObject({ omittedProviders: 1 })
+  expect(result.providers).toHaveLength(32)
+  expect(result.providers[0]).toMatchObject({
+    raw: 1,
+    listed: 0,
+    state: 'failed',
+  })
 })
 
 test('a deadline is distinct from a provider failure and an empty listing', async () => {

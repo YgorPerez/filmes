@@ -10,9 +10,10 @@ import mediafusion from './mediafusion'
 import type { Addon } from './stremio'
 import torrentio from './torrentio'
 
+const builtins = [torrentio, brazuca, mediafusion, comet]
+export const disabled = builtins.filter((addon) => !addon).length
+
 export const addons: readonly Addon[] = withConfigured(
-  [torrentio, brazuca, mediafusion, comet].filter(
-    (addon) => addon !== undefined,
-  ),
+  builtins.filter((addon) => addon !== undefined),
   process.env.FILMES_ADDONS,
 )
