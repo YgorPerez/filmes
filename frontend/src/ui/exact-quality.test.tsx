@@ -683,6 +683,7 @@ async function openRemux(action: string) {
     file(1, 'a', height, ['ja']),
     file(2, 'b', action === 'lower' ? 1080 : height, ['ja']),
   ]
+  if (action === 'challenger') files.push(file(3, 'c', height, ['ja']))
   const resolver = fetch
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === 'http://127.0.0.1:11471/filmes')
@@ -697,7 +698,9 @@ async function openRemux(action: string) {
       ...((await answer.json()) as Body),
       remux: true,
       manual: action === 'manual',
-      ...(action !== 'challenger' && !quality && { sourceDetails: [] }),
+      ...(action !== 'challenger' &&
+        action !== 'manual' &&
+        !quality && { sourceDetails: [] }),
       remaining: 1,
     })
   })
@@ -1393,3 +1396,102 @@ it('starts a fresh reading when a different HLS reader takes the same video', ()
   replacement.close()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it.each([
+  'second',
+  'third',
+  'ready',
+  'manual',
+  'pause',
+  'pagehide',
+  'seek',
+  'replace',
+  'challenger',
+])(
+  'a fast Motor opening never reloads a stalled episode blob (%s)',
+  async (action) => {
+    Object.assign(HTMLMediaElement, { HAVE_METADATA: 1, HAVE_FUTURE_DATA: 3 })
+    const { player } = await openRemux(action)
+    first = id('b')
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    async function attach() {
+      const screen = filmingVideo()
+      const { video } = screen
+      const reader = remuxReader(video, 961)
+      const reload = vi.spyOn(video, 'load')
+      await act(async () => void player.current.attach(video))
+      await act(async () => player.current.loaded(video))
+      return { ...screen, reader, reload }
+    }
+    const { video, reader, reload, film, run } = await attach()
+    await act(async () => player.current.playingVideo(video))
+    act(() => {
+      video.currentTime = 0.04
+    })
+    if (action === 'third') reader.load(1).destroy()
+    const sn = action === 'third' ? 2 : 1
+    const segment = reader.load(sn)
+    await act(() => run(7900))
+    film.goes = false
+    film.picture = false
+    Object.defineProperty(video, 'readyState', {
+      get: () => 2,
+      configurable: true,
+    })
+    if (action === 'pause') act(() => video.pause())
+    if (action === 'pagehide')
+      act(() => void window.dispatchEvent(new Event('pagehide')))
+    if (action === 'replace')
+      await act(async () => void player.current.attach(filmingVideo().video))
+    if (action === 'seek')
+      act(() => {
+        video.currentTime = 80
+      })
+    await pass(2103)
+    segment.destroy()
+    reader.load(sn)
+    await pass(10_002)
+    expect(reader.budgets.slice(-2)).toEqual([10_000, 10_000])
+    if (action === 'ready')
+      Object.defineProperty(video, 'readyState', { get: () => 4 })
+    expect(player.current.replacement?.source.fileId).toBe(
+      action === 'challenger' ? id('b') : undefined,
+    )
+    if (action === 'challenger') {
+      const alternative = filmingVideo().video
+      Object.defineProperty(alternative, 'audioTracks', {
+        value: [{ language: 'ja', enabled: true }],
+      })
+      await act(async () => player.current.replacement?.check(alternative))
+    }
+    await pass(4000)
+    expect(reload).not.toHaveBeenCalled()
+    const switchFile = action === 'second' || action === 'third'
+    expect(asked).toHaveLength(switchFile || action === 'challenger' ? 2 : 1)
+    expect(Boolean(player.current.failure)).toBe(action === 'manual')
+    expect(player.current.source?.fileId).toBe(
+      switchFile || action === 'challenger' ? id('b') : id('a'),
+    )
+    reader.close()
+    if (!switchFile && action !== 'challenger') return
+    expect(reader.stopLoad).toHaveBeenCalledTimes(switchFile ? 1 : 0)
+    if (action === 'challenger') first = id('c')
+    const next = await attach()
+    expect(next.video.currentTime).toBeCloseTo(7.94, 4)
+    // Metadata and seeking back to the old position are not forward motion.
+    Object.defineProperty(next.video, 'readyState', { get: () => 2 })
+    await pass(26_000)
+    expect(next.reload).not.toHaveBeenCalled()
+    expect(next.video.currentTime).toBeCloseTo(7.94, 4)
+    expect(asked).toHaveLength(2)
+    expect(asked[1]?.requestedAudio).toBe('ja')
+    expect(player.current.failure).toBeDefined()
+    next.reader.close()
+    if (action !== 'challenger') return
+    await act(() => player.current.chooseSource(3))
+    expect(asked).toHaveLength(3)
+    expect(player.current.source?.fileId).toBe(id('c'))
+    expect(player.current.source?.manual).toBe(true)
+    expect(player.current.failure).toBeUndefined()
+  },
+)
