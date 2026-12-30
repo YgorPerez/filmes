@@ -9,6 +9,11 @@ import {
   playerChoices,
   wholePlayer,
 } from './playback-support'
+import {
+  expectTone,
+  GERMAN as SECOND_TRACK_TONE,
+  listen,
+} from './embedded-audio-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { personView } from '@filmes/engine'
@@ -1019,6 +1024,16 @@ test.describe('the game until the first frame (#3237)', () => {
   })
 })
 
+/** The fixture uses the second clip's 880 Hz tone for Portuguese, the
+ * original here. A track number alone cannot tell us what played. */
+async function expectOriginalPlaying(page: Page, video: Locator) {
+  await listen(video)
+  await expectTone(page, SECOND_TRACK_TONE)
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const heardAt = await time()
+  await expect.poll(time).toBeGreaterThan(heardAt + 0.5)
+}
+
 /** Two Real-Debrid links that play in Portuguese only converted, and whose
  * converted film the test lets go or takes away, each for itself. */
 async function twoConversions(page: Page) {
@@ -1123,6 +1138,7 @@ test.describe('a conversion that says nothing for 2 s (#3242)', () => {
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeGreaterThan(0)
     await expect(page.locator('video')).toHaveCount(1)
+    await expectOriginalPlaying(page, video)
     // The slow one stopped asking, and the play is timed once.
     expect(leftBehind).toEqual([0])
     await expect.poll(() => timings.length).toBe(1)
@@ -1146,6 +1162,11 @@ test.describe('a conversion that says nothing for 2 s (#3242)', () => {
     await page.route('**/api/tv/posicao', (route) =>
       route.fulfill({ json: { revisions: [1], position: 20_000 } }),
     )
+    const offsets: string[] = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname === '/converted-1/ger1') offsets.push(url.search)
+    })
     await tapPlay(page)
     await expect(page.locator('video')).toHaveCount(2)
     film[1]!.resolve('film')
@@ -1157,6 +1178,8 @@ test.describe('a conversion that says nothing for 2 s (#3242)', () => {
           .evaluate((v: HTMLVideoElement) => v.currentTime),
       )
       .toBeGreaterThan(20)
+    expect(offsets[0]).toBe('?t=20')
+    await expectOriginalPlaying(page, page.getByLabel('Reprodução do filme'))
   })
 
   test('the first one keeps its place when its film comes first', async ({
@@ -1181,7 +1204,12 @@ test.describe('a conversion that says nothing for 2 s (#3242)', () => {
     const { film, asked } = await twoConversions(page)
     const links: string[] = []
     page.on('request', (request) => {
-      if (request.url().endsWith('/audio-tracks/1.mkv'))
+      if (
+        request.url().endsWith('/audio-tracks/1.mkv') ||
+        (request.resourceType() === 'media' &&
+          request.url().endsWith('/audio-tracks/2.mkv')) ||
+        /\/converted-\d\/eng1/u.test(request.url())
+      )
         links.push(request.url())
     })
     await tapPlay(page)
@@ -1198,6 +1226,7 @@ test.describe('a conversion that says nothing for 2 s (#3242)', () => {
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeGreaterThan(0)
     await expect(video).toHaveAttribute('data-audio-track', '2')
+    await expectOriginalPlaying(page, video)
     expect(links).toEqual([])
     expect(asked).toEqual([0, 1])
   })

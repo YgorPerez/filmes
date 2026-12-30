@@ -122,7 +122,12 @@ afterEach(async () => {
 const answers: Record<string, (body: Body) => Answer> = {
   posicao: () => ({ status: 200, body: { position: 40_000, revisions: [1] } }),
   legendas: () => ({ status: 200, body: { subtitles: [] } }),
-  resolver({ expectedFile, from }) {
+  resolver({ expectedFile, from, list }) {
+    if (list)
+      return {
+        status: 200,
+        body: { sources: files.map((f) => f.next), sourceDetails: files },
+      }
     const no = refused[(expectedFile as string | undefined)?.[0] ?? '']
     if (no) return { status: 404, body: no }
     const found = expectedFile
@@ -363,6 +368,29 @@ test('a film whose source drops as another opens beside it goes on to the next o
   expect(on()).not.toBe('a')
 })
 
+test.each([
+  ['pt-BR', 'b'],
+  ['ja', 'a'],
+] as const)(
+  'two short waits together allow only a rescue matching the original %s',
+  async (language, expected) => {
+    original = [language]
+    rates.a = 2
+    const { on, runs, reel } = await playing()
+    await runs(2)
+    reel().breaks()
+    await runs(4)
+    reel().rate = 2
+    await runs(2)
+    reel().breaks()
+    await runs(3.5)
+    expect(Object.keys(reels)).toEqual(['a'])
+    await runs(2)
+    expect(on()).toBe(expected)
+    expect(Object.keys(reels)).toEqual(expected === 'b' ? ['a', 'b'] : ['a'])
+  },
+)
+
 test('stops during a slow change leave the rescue for those after it (#5304)', async () => {
   original = ['pt-BR']
   takes = { b: 1_000_000, c: 1_000_000 }
@@ -393,6 +421,18 @@ test('leaving releases the preview before the saved position comes back', async 
   await saving
   expect(on()).toBe('a')
   expect(reel().paused).toBe(true)
+})
+
+test('pausing during a preview keeps the current file and releases the other one', async () => {
+  const { viewing, runs, on } = await playing()
+  await runs(12)
+  const preview = reels.b!.video
+  expect(preview.getAttribute('src')).toBe('b')
+  viewing.pause()
+  await runs(4)
+  expect(preview.hasAttribute('src')).toBe(false)
+  expect(on()).toBe('a')
+  expect(reels.b!.heard).toBe(0)
 })
 
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
@@ -491,6 +531,24 @@ test.each([
   await runs(16)
   expect(on()).toBe('c')
   expect(picked()).toEqual(['c'])
+})
+
+test('a preparing copy gets one more chance beside the same film', async () => {
+  const videos = document.querySelectorAll('video').length
+  files = files.slice(0, 2)
+  refused.b = { error: 'preparing' }
+  rates.a = 0.8
+  const { on, runs, reel } = await playing(12)
+  await runs(20)
+  expect(picked()).toEqual(['b'])
+  expect(on()).toBe('a')
+  delete refused.b
+  await runs(20)
+  expect(asked.filter(([, body]) => body.list)).toHaveLength(1)
+  expect(picked()).toEqual(['b', 'b'])
+  expect(on()).toBe('b')
+  expect(reel().at).toBeCloseTo(80, 0)
+  expect(document.querySelectorAll('video')).toHaveLength(videos + 1)
 })
 
 test.each([720, 1080])(
@@ -753,7 +811,50 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
 
+test('a TV browser restores the previous quality after sustained headroom', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  rates.a = 2
+  await film.runs(40)
+  expect(film.on()).toBe('a')
+  expect(film.reel().at).toBeCloseTo(96, 0)
+})
+
+test('a fixed TV quality never borrows a lower link', async () => {
+  const film = {
+    detail: file(1, 'a', 1080),
+    listed: [file(1, 'a', 1080), file(2, 'c', 720)],
+  } as unknown as Found
+  const reel = new Reel(0.5)
+  reel.end = 20
+  const pick = vi.fn<Sources['pick']>()
+  const slow = new SlowSource({
+    files: () => ({ pick }) as unknown as Sources,
+    blocked: new RestrictedFiles(),
+    fixed: () => 1080,
+    maxResolution: 1080,
+    now: () =>
+      ({
+        position: reel.at * 1000,
+        duration: 5400_000,
+        playing: true,
+      }) as Playing,
+    measures: () => false,
+    takes: () => {},
+  })
+  for (let i = 0; i < 60; i++) {
+    reel.goes(true)
+    await vi.advanceTimersByTimeAsync(500)
+    slow.look(reel.video, film, 'pt-BR', true)
+  }
+  expect(pick).not.toHaveBeenCalled()
+  expect(slow.changing).toBe(false)
+})
+
 test('a failed preview cannot take sound or progress after its first frame', async () => {
+  files = files.slice(0, 2)
   const { on, runs } = await playing()
   await runs(12)
   expect(on()).toBe('a')

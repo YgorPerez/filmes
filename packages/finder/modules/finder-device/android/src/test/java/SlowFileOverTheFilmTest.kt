@@ -882,6 +882,48 @@ class SlowFileOverTheFilmTest {
         assertFalse(fifth.id in asked)
     }
 
+    @Test fun aPreparingAlternativeCanTakeOverAfterOneRecheck() = recheck()
+    @Test fun aPreparingAlternativeCannotTakeOverAfterAJump() = recheck(jump = true)
+    @Test fun aPreparingAlternativeThatStillNeedsADownloadStaysOut() = recheck(waiting = true)
+
+    private fun recheck(jump: Boolean = false, waiting: Boolean = false) {
+        files = listOf(playing, second)
+        slow(playing, .8)
+        good(second)
+        val viewing = watching(held = 12_000) { answer(source(playing).put("originalAudio", playing.spoken())) }
+        val before = viewing.player().currentPosition
+        val requests = mutableListOf<String>()
+        repeat(40) {
+            pass(500)
+            for (request in viewing.opening()) {
+                viewing.beside -= request
+                requests += request.first.getString("expectedFile")
+                request.second(JSONObject().put("error", "preparing"))
+            }
+        }
+        assertEquals(playing.url, viewing.player().url)
+        val check = viewing.beside.single { it.first.optBoolean("list") }
+        viewing.beside -= check
+        assertEquals(listOf(second.id), requests)
+        val response = source(playing)
+        if (waiting) response.getJSONArray("sourceDetails").getJSONObject(1).put("toFetch", true)
+        if (jump) {
+            viewing.film().jump(100_000)
+            viewing.film().held = 9_000.0
+        }
+        check.second(response)
+        viewing.goesOn(20_000)
+        if (waiting || jump) {
+            assertEquals(listOf(playing.url), tried)
+            assertTrue(viewing.beside.none { it.first.optBoolean("list") })
+            return
+        }
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("From the same point", before + 40_000, viewing.player().currentPosition, 3_000)
+        assertEquals(listOf(playing.url, second.url), tried)
+        assertTrue(viewing.beside.none { it.first.optBoolean("list") })
+    }
+
     /** A late add-on brings more files: the site looks again too, by the shared golden file. */
     @Test fun aFileThatStayedGivesWayToOneThatJoinsTheList() {
         files = listOf(playing, second)
@@ -1058,9 +1100,23 @@ class SlowFileOverTheFilmTest {
     @Test fun onTheTvAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = true)
     @Test fun onThePhoneAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = false)
 
+    @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing)
+        assertEquals(listOf(lower.url), viewing.plays(8_000))
+        val before = viewing.player().currentPosition
+        assertEquals(listOf(lower.url, playing.url), viewing.plays(40_000))
+        assertEquals("The film continues", before + 40_000, viewing.player().currentPosition, 3_000)
+    }
+
     private fun PickOverTheFilmTest.Searching.kept() = store.qualities.of("home", "bruno", "tt9050701")
 
-    @Test fun aSlowFileCannotLowerTheQualitySheFixedForThisPlay() {
+    @Test fun aFixedQualityNeverGoesDownEvenWhenEveryCopyIsSlow() {
         files = listOf(playing, second, lower)
         good(playing, lower)
         slow(second)
@@ -1071,8 +1127,10 @@ class SlowFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         slow(playing, .8)
         viewing.film().held = 20_000.0
+        PacedPlayer.players.removeAll { it.opened == lower.url }
         viewing.goesOn(80_000)
         assertEquals(playing.url, viewing.player().url)
+        assertFalse(lower.url in tried)
         assertEquals(1080, viewing.kept())
         good(playing, second)
         assertEquals(listOf(playing.url), viewing.plays(60_000))

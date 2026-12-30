@@ -371,20 +371,27 @@ export async function discoverUntil(
   refresh = false,
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
+  usable: 'primary' | 'alternate' | ((streams: Stream[]) => boolean) = (
+    streams,
+  ) => streams.length > 0,
 ) {
   // Each play can leave independently. Only the provider deadline ends
   // the public listing that another viewer may already be sharing.
   cancelled?.throwIfAborted()
-  const first = await discoverListing(
-    media,
-    signal,
-    from,
-    refresh,
-    cancelled,
-    enough,
-  )
   const mapping = episodeMapping(media)
-  if (!mapping || first.streams.length || first.waiting) return first
+  if (!mapping || usable === 'primary')
+    return discoverListing(media, signal, from, refresh, cancelled, enough)
+  if (usable !== 'alternate') {
+    const first = await discoverListing(
+      media,
+      signal,
+      from,
+      refresh,
+      cancelled,
+      enough,
+    )
+    if (first.waiting || usable(first.streams)) return first
+  }
   signal.throwIfAborted()
   cancelled?.throwIfAborted()
   return discoverListing(
@@ -732,11 +739,22 @@ function measuredDelivery(
   )
 }
 
-/** The same in the order of a play: not for one she picked the quality of, nor
- * for a torrent, which goes by what the device saw of it (`sustainable`). */
+/** The same of a torrent (#5593): peers send no faster than the network
+ * carries. One that the device saw arrive fast enough is not heavy, whatever
+ * the debrid's files measured. */
+function swarmExcess(s: Ranked, ranking: Ranking) {
+  const { size } = s
+  if (!isPositive(size) || ranking.carried === undefined) return 0
+  const seen = ranking.observed?.get(playbackFile(s))?.throughput
+  const arrived = carriedSize(seen, ranking.titleLength) ?? 0
+  return size > Math.max(ranking.carried, arrived) ? size : 0
+}
+
+/** The same in the order of a play: not for one she picked the quality of. */
 function heavinessOf(s: Ranked, ranking: Ranking) {
+  if (hasPicked(ranking)) return 0
   const isTorrent = s.route === 'torrent' || (!ranking.debrid && !isDirect(s))
-  return hasPicked(ranking) || isTorrent ? 0 : excessOf(s, ranking)
+  return isTorrent ? swarmExcess(s, ranking) : excessOf(s, ranking)
 }
 
 /** What a browser or the Android app converts or decodes on the device, as
@@ -1774,7 +1792,7 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
  * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > what its network carries, and of the rest the lighter (#5448), but for
- * a quality she picked and a torrent > at the exact height she picked, held by the debrid (#4807) > held by
+ * a quality she picked > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
  * to have, over one the server still has to read (#3778) > lower conversion cost > the throughput and peers the device
@@ -1886,7 +1904,10 @@ function rankFiles(
       const converts = ranking.debrid && ranking.debrid.converts
       // They have no say in the route: the device's peers get no refused file,
       // and would bring a heavy one through the same network.
-      const heaviness = route === 'debrid' ? heavinessOf(stream, asked) : 0
+      const heaviness = heavinessOf(
+        route === 'torrent' ? { ...stream, route } : stream,
+        asked,
+      )
       const against = {
         refused: route === 'debrid' && refusedNow(stream, asked),
         heaviness,

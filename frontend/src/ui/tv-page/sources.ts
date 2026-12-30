@@ -99,6 +99,11 @@ export type NoSource = {
 export type PickResult = Found | NoSource['error'] | undefined
 export type Sources = {
   trouble: Troubles
+  availability?: (
+    cancel: AbortController,
+  ) => Promise<
+    { sources: number[]; sourceDetails?: SourceDetail[] } | undefined
+  >
   /** What the site knows by now of the Episódio that follows; none with no
    * answer, or a later one than `limit`, in ms. */
   atTheEnd: (limit?: number) => Promise<AtTheEnd<Episode> | undefined>
@@ -469,6 +474,22 @@ export function fileSources(
       trouble('source', requestFailure(answer))
     },
     trouble,
+    async availability(cancel) {
+      const answer = await resolve(
+        { from: 0, list: true, failedFiles: [] },
+        cancel,
+      )
+      if (cancel.signal.aborted) return
+      if (isRead(answer)) {
+        const list = answer.body as {
+          sources?: number[]
+          sourceDetails?: SourceDetail[]
+        }
+        if (list.sources)
+          return { sources: list.sources, sourceDetails: list.sourceDetails }
+      }
+      trouble('source', requestFailure(answer))
+    },
     async atTheEnd(limit) {
       const late = new AbortController()
       const timer = limit && setTimeout(() => late.abort(), limit)

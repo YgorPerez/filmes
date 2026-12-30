@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { liveController } from '@filmes/finder/live'
 import { receiver } from '@filmes/finder/receiver'
+import type { TvTrouble } from '#/content/tv-trouble'
 import { Stage } from './stage'
 import { followKeys } from './keys'
 import { tvSite } from './site'
@@ -178,14 +179,13 @@ function copyResolver(
 /** What the receiver counts of its conversions (#4758), in the last test. */
 let conversions: object[] = []
 
-function outcome(body: RequestInit['body'], troubles: unknown[]) {
-  const report = JSON.parse(body as string) as {
-    trouble?: string
-    conversion?: object
-  }
-  if (report.trouble) troubles.push(report)
+function outcome(body: RequestInit['body'], troubles: TvTrouble[]) {
+  const report = JSON.parse(body as string) as
+    | TvTrouble
+    | { conversion: object }
+  if ('trouble' in report) troubles.push(report)
   // A count that fails must change nothing.
-  if (report.conversion) {
+  if ('conversion' in report) {
     conversions.push(report.conversion)
     throw new TypeError()
   }
@@ -219,7 +219,7 @@ function receiverRequests(
   alternative: string,
   resolving: AbortSignal[],
   writes: unknown[],
-  troubles: unknown[],
+  troubles: TvTrouble[],
 ): typeof fetch {
   const resolve = copyResolver(silent, alternative, resolving)
   async function position(body: RequestInit['body']) {
@@ -345,7 +345,7 @@ async function baseline(silent = false, alternative = 'direct') {
   const probes: HTMLMediaElement[] = []
   const pieces: AbortSignal[] = []
   const writes: unknown[] = []
-  const troubles: unknown[] = []
+  const troubles: TvTrouble[] = []
   const cast = fakeCast()
   const { context, on } = fakeReceiver(cast)
   const { video, frame } = controlledVideo(
@@ -541,7 +541,7 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
     await baseline(true)
   await advance(2250)
   expect(timing.copies).toHaveLength(1)
-  cast.resume()
+  cast.reconnect()
   link.control(link.state().tvs![0]!.id)
   on.event('senderconnected')
   await advance(270)
@@ -620,6 +620,23 @@ test.each(['foreign', 'ambiguous', 'limited-over', 'same-file', 'camera'])(
     expect(timing.copies).toMatchObject([{ converted: true }])
   },
 )
+
+test('the receiver counts every wait without rounding to the next sample', async () => {
+  const { video, probes, resolving } = await baseline(false, 'stops')
+  await advance(1500)
+  for (let i = 0; i < 32; i++) {
+    expect(probes).toHaveLength(0)
+    Object.defineProperty(video, 'readyState', { value: 2 })
+    video.dispatchEvent(new Event('waiting'))
+    await advance(250)
+    Object.defineProperty(video, 'readyState', { value: 4 })
+    video.dispatchEvent(new Event('playing'))
+    await advance(250)
+  }
+  await advance(1000)
+  expect(probes).toHaveLength(1)
+  expect(resolving).toHaveLength(2)
+})
 
 test('short stops on the receiver promote one prepared original at the saved position', async () => {
   const { video, probes, link, resolving } = await baseline(false, 'stops')
@@ -763,7 +780,7 @@ test('a stalled probe releases its connection for a full foreground retry', asyn
   const { timing, probes, pieces, link } = await baseline(true, 'stalled')
   await advance(19_500)
   expect(probes[0]?.hasAttribute('src')).toBe(true)
-  expect(pieces[0]?.aborted).toBe(false)
+  expect(pieces.map((signal) => signal.aborted)).toEqual([true, false])
   await advance(7500)
   expect(probes[0]?.hasAttribute('src')).toBe(false)
   expect(timing.copies).toMatchObject([
@@ -1025,14 +1042,16 @@ test('a promoted silent copy gives way once at its current position', async () =
   })
 })
 
-test('Cast reports the missing first byte after metadata and one silent request', async () => {
+test('Cast reports a missing first byte once and stops both silent reads', async () => {
   const { pieces, troubles } = await baseline(true, 'stalled')
   await advance(21000)
-  expect(pieces).toHaveLength(1)
-  expect(troubles).toContainEqual({
-    trouble: 'first_byte',
-    reason: 'no_answer',
-  })
+  expect(pieces.map((signal) => signal.aborted)).toEqual([true, true])
+  expect(troubles.filter(({ trouble }) => trouble === 'first_byte')).toEqual([
+    {
+      trouble: 'first_byte',
+      reason: 'no_answer',
+    },
+  ])
 })
 
 test('a rejected subtitle skips duplicate files without replacing the promoted picture', async () => {

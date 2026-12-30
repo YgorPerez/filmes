@@ -75,12 +75,40 @@ export class SlowFiles {
   readonly files = new Set<string>()
   /** The one none could take the place of. */
   private kept?: KeptFile
-  /** The quality a slow file took the play down to: nothing goes above it by
-   * itself, unless nothing else plays. */
+  private check?: AbortController
+  private previous?: number
+  private attempted = false
+
+  /** Only a proactive descent earns a return, once per play. Reserve the
+   * remaining slow change in case delivery falls again. */
+  restore(now: number, film: FilmLook, automatic: boolean) {
+    if (!automatic || this.attempted || !this.previous || !this.lowered) return
+    if (!this.watch.headroom(now, film)) return
+    this.attempted = true
+    return this.previous
+  }
+
+  restored(file?: string) {
+    if (file) this.files.delete(file)
+    this.lowered = undefined
+    this.previous = undefined
+  }
+
+  picked() {
+    this.kept = undefined
+    this.previous = undefined
+    this.watch.again()
+  }
+
+  /** The quality a slow file took the play down to. */
   lowered?: number
 
   /** Another title begins. */
   clear() {
+    this.cancelCheck()
+    this.check = undefined
+    this.previous = undefined
+    this.attempted = false
     this.watch.clear()
     this.changes = 0
     this.files.clear()
@@ -105,6 +133,57 @@ export class SlowFiles {
     if (fileId) this.kept = new KeptFile(fileId, sourceDetails)
   }
 
+  cancelCheck() {
+    this.check?.abort()
+  }
+
+  /** One list-only check per play (#5588). Only the next silent trial can
+   * prove a file plays. Keep the ranks of the active list and ignore new IDs. */
+  async recheck(
+    { fileId, sourceDetails = [] }: Playing,
+    preparing: Set<string>,
+    read: (
+      cancel: AbortController,
+    ) => Promise<
+      { sources: number[]; sourceDetails?: SourceDetail[] } | undefined
+    >,
+  ) {
+    if (this.check) return
+    const waiting = new Set<string>()
+    for (const d of sourceDetails) {
+      if (
+        d.fileId &&
+        d.fileId !== fileId &&
+        (d.toFetch || preparing.has(d.fileId))
+      )
+        waiting.add(d.fileId)
+    }
+    if (!waiting.size) return
+    const check = new AbortController()
+    this.check = check
+    const fresh = await read(check)
+    if (check.signal.aborted || !fresh) return
+    const ready = new Map<string, SourceDetail>()
+    for (const d of fresh.sourceDetails ?? []) {
+      if (
+        d.fileId &&
+        waiting.has(d.fileId) &&
+        !d.toFetch &&
+        fresh.sources.includes(d.next)
+      )
+        ready.set(d.fileId, d)
+    }
+    if (!ready.size) return
+    this.kept = undefined
+    return sourceDetails.map((old) => {
+      if (!old.fileId) return old
+      const updated = ready.get(old.fileId)
+      if (!updated) return old
+      preparing.delete(old.fileId)
+      return { ...updated, next: old.next }
+    })
+  }
+
   isHigher({ resolution = 0 }: Pick<SourceDetail, 'resolution'>) {
     return this.lowered !== undefined && resolution > this.lowered
   }
@@ -116,9 +195,10 @@ export class SlowFiles {
 
   /** The play goes on from another file, `lower` when it is of a quality
    * below. */
-  left(file: string | undefined, lower?: number) {
+  left(file: string | undefined, lower?: number, previous?: number) {
     this.changes++
     if (file) this.files.add(file)
+    this.previous = lower ? previous : undefined
     if (lower !== undefined) this.lowered = lower
   }
 }
@@ -155,6 +235,8 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
    * say its own. */
   length?: string | null
   /** The quality of the film, and the language another file has to have. */
+  restoring?: boolean
+  fixed?: boolean
   height?: number
   voice?: string
   /** Those that may still take its place, best first. */
@@ -248,7 +330,7 @@ export class SlowChange<F extends SourceDetail, S> {
     const length = film?.left === undefined ? undefined : film.at + film.left
     const other =
       trial?.element && film ? this.isOther(trial.element, film) : false
-    if (this.done || !trial || other) {
+    if (this.of.restoring || this.done || !trial || other) {
       this.cancel()
       return { length, another: other ? trial?.file : undefined }
     }
@@ -282,6 +364,8 @@ export class SlowChange<F extends SourceDetail, S> {
     if (this.done) return
     this.now = now
     this.film = film
+    if (this.of.restoring && (stands || film.held < ENOUGH_MS * film.speed))
+      return this.end()
     this.first.look(now, film.at, film.held, stands)
     this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
@@ -346,7 +430,7 @@ export class SlowChange<F extends SourceDetail, S> {
 
   /** The quality that would come next, though all of it is on its way. */
   private get lower() {
-    if (this.down !== undefined) return
+    if (this.of.restoring || this.of.fixed || this.down !== undefined) return
     const { links, of } = this
     const files = this.refused ? links.map(({ file }) => file) : of.files()
     return nextDown(files, of.height, of.voice)
@@ -394,7 +478,7 @@ export class SlowChange<F extends SourceDetail, S> {
 
   /** How many more files of the quality may have a turn. */
   private get turns() {
-    return FILES - this.tried - (this.trial ? 1 : 0)
+    return (this.of.restoring ? 1 : FILES) - this.tried - (this.trial ? 1 : 0)
   }
 
   /** The links that wait for the turn of their quality, which it is now: none
@@ -547,7 +631,7 @@ export class SlowChange<F extends SourceDetail, S> {
       stop,
       began: Math.max(link.asked, this.waits!),
       opens: this.now,
-      pace: new CandidatePace(),
+      pace: new CandidatePace(this.of.restoring),
       from: 0,
     }
     this.trial = trial

@@ -154,15 +154,23 @@ test('a file that the network does not carry waits for the other addons, for a w
   expect(added).toEqual(['b'])
 })
 
-test("the device's own torrents keep their order, whatever its network carries (#5448)", async () => {
+test('a torrent that the network does not carry comes after one that fits (#5593)', async () => {
   const addon = held('one')
   addon.answer(
     stream('a', { size: 110e9 }),
     stream('b', { size: 10e9, seeds: 1 }),
   )
-  const options = { ...pt, torrents: true, carried: 20e9 }
-  const found = await torrentSources(film, options, [addon.addon], true)
-  expect(numbers(found)).toEqual({ a: 1, b: 2 })
+  const order = async (more: Partial<SourceOptions>) =>
+    numbers(
+      await torrentSources(
+        film,
+        { ...pt, torrents: true, ...more },
+        [addon.addon],
+        true,
+      ),
+    )
+  expect(await order({})).toEqual({ a: 1, b: 2 })
+  expect(await order({ carried: 20e9 })).toEqual({ b: 1, a: 2 })
 })
 
 test('one good file is enough: the resolver answers while another addon is still searching', async () => {
@@ -1088,6 +1096,185 @@ test.each(
     expect(next.found).toHaveProperty('error', 'no_source')
   },
 )
+
+const declaration = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
+const original: SourceOptions = {
+  ...pt,
+  language: 'ja',
+  original: ['ja'],
+  requestedAudio: 'ja',
+  verifyOriginal: true,
+}
+
+function episodes(primary: Stream[]) {
+  const calls: unknown[] = []
+  const addon: Addon = {
+    name: 'episodes',
+    async streams({ season }) {
+      calls.push(season)
+      return season === 5
+        ? primary
+        : [
+            stream('b', {
+              filename: 'Black Clover 183.mkv',
+              index: 0,
+              audio: ['ja'],
+            }),
+          ]
+    },
+  }
+  return { calls, addon }
+}
+
+test('a dub alone cannot hide the original in the alternate episode list', async () => {
+  const { calls, addon } = episodes([stream('a')])
+  const list = await torrentSources(
+    declaration,
+    { ...original, requestedAudio: undefined },
+    [addon],
+  )
+  expect(calls).toEqual([5, 2])
+  expect(list.choices?.map((file) => file.filename)).toEqual([
+    'Black Clover 183.mkv',
+  ])
+})
+
+test.each([
+  ['ja', []],
+  ['ja', ['en']],
+  ['en', []],
+  [undefined, []],
+] as const)(
+  'Play waits for silent inspection of an uncertain primary (%s, listed %j)',
+  async (language, audio) => {
+    onTestFinished(closeFileTracks)
+    const primary = stream('a', {
+      audio: [...audio],
+      ambiguousAudio: true,
+      index: 0,
+    })
+    const { calls, addon } = episodes([primary])
+    const client = key('episode', 'a', 'b')
+    const inspected: string[] = []
+    client.open = async (file) => ({
+      url: 'https://cdn.example/episode.mkv',
+      position: 0,
+      download: file.link?.at(-1),
+    })
+    client.state = async (id) => ({
+      isNew: false,
+      file: () => ({ position: 0, link: `https://cdn.example/${id}` }),
+    })
+    client.tracks = async (id) => {
+      inspected.push(id)
+      const spoken = id === 'a' ? language : 'ja'
+      if (!spoken) return undefined
+      return {
+        source: 'provider',
+        video: null,
+        audio: [
+          {
+            language: spoken,
+            role: 'main',
+            channels: 2,
+            codec: 'aac',
+            default: true,
+          },
+        ],
+      }
+    }
+    const found = await resolveAddon(
+      declaration,
+      [client],
+      { ...original, play: 'inspect-' + String(language) + audio.join() },
+      allow,
+      [addon],
+    )
+    const first = language === 'ja'
+    expect(inspected).toEqual(first ? ['a'] : ['a', 'b'])
+    expect(calls).toEqual(first ? [5] : [5, 2])
+    expect(found).toMatchObject({
+      file: { infoHash: (first ? 'a' : 'b').repeat(40) },
+      audio: ['ja'],
+    })
+  },
+)
+
+test('cancelling Play during inspection prevents an alternate request', async () => {
+  onTestFinished(closeFileTracks)
+  const cancel = new AbortController()
+  const { calls, addon } = episodes([stream('a', { audio: [], index: 0 })])
+  const client = key('cancelled', 'a')
+  client.open = async () => {
+    cancel.abort()
+    return { position: 0, url: 'https://cdn.example/episode.mkv' }
+  }
+  const found = await resolveAddon(
+    declaration,
+    [client],
+    { ...original, signal: cancel.signal, play: 'cancelled' },
+    allow,
+    [addon],
+  )
+  expect(calls).toEqual([5])
+  expect(found).not.toHaveProperty('url')
+})
+
+test('the alternate cannot restart an exhausted inspection budget', async () => {
+  onTestFinished(closeFileTracks)
+  const files = ['a', 'c', 'd', 'e', 'f', 'g', 'h']
+  const { calls, addon } = episodes(
+    files.map((letter) => stream(letter, { audio: [], index: 0 })),
+  )
+  const client = key('budget', ...files, 'b')
+  const opened = vi.spyOn(client, 'open')
+  const found = await resolveAddon(
+    declaration,
+    [client],
+    { ...original, play: 'budget', step: false },
+    allow,
+    [addon],
+  )
+  expect(calls).toEqual([5, 2])
+  expect(opened).toHaveBeenCalledTimes(6)
+  expect(found).toMatchObject({ error: 'no_source' })
+})
+
+test('Play respects a fixed height across numberings and never returns a dub', async () => {
+  onTestFinished(closeFileTracks)
+  const { calls, addon } = episodes([
+    stream('a', { audio: ['ja'], resolution: 720 }),
+    stream('c', { audio: ['en'] }),
+  ])
+  const client = key('quality', 'a', 'b', 'c')
+  recordTracks(playbackFile({ hash: 'b'.repeat(40), index: 0 }), {
+    source: 'header',
+    video: null,
+    audio: [
+      {
+        language: 'ja',
+        role: 'main',
+        channels: 2,
+        codec: 'aac',
+        default: true,
+      },
+    ],
+  })
+  const found = await resolveAddon(
+    declaration,
+    [client],
+    {
+      ...original,
+      requestedAudio: undefined,
+      exactQuality: 1080,
+      play: 'quality',
+    },
+    allow,
+    [addon],
+  )
+  expect(calls).toEqual([5, 2])
+  expect(found).toMatchObject({ resolution: 1080, audio: ['ja'] })
+})
 
 const mappedFile = 'Black.Clover.S02E13.Final.Declaration.183.mkv'
 test.each([

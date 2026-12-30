@@ -2908,3 +2908,45 @@ test('a slow open moves a file of a picked quality behind its twin alone, never 
   expect((await listed(first, [twin])).opens).toBe(first)
   expect((await listed(first, [first, twin])).opens).toBe(usual[2])
 })
+
+test.each([
+  { ambiguousAudio: true, seasons: [5] },
+  { ambiguousAudio: false, seasons: [5, 2] },
+])(
+  'Mapped playback requests authorization before inspecting a possible original (multi=$ambiguousAudio)',
+  async ({ ambiguousAudio, seasons }) => {
+    const asked = stub()
+    const denied = new Response(null, { status: 403 })
+    const lookups: unknown[] = []
+    const result = await resolveAddon(
+      { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+      'fake-key',
+      { ...pt, requestedAudio: 'pt-BR' },
+      async () => denied,
+      [
+        {
+          name: 'fixture',
+          async streams({ season }) {
+            lookups.push(season)
+            const primary = season === 5
+            return [
+              {
+                hash: (primary ? 'a' : 'b').repeat(40),
+                index: 0,
+                audio: primary ? ['pt-BR'] : ['ja'],
+                ambiguousAudio: primary && ambiguousAudio,
+                filename: primary
+                  ? 'Black Clover S05E13.mkv'
+                  : 'Black Clover 183.mkv',
+                addons: ['fixture'],
+              },
+            ]
+          },
+        },
+      ],
+    )
+    expect(lookups).toEqual(seasons)
+    expect(result).toBe(denied)
+    expect(asked.some((path) => path.endsWith('/addMagnet'))).toBe(false)
+  },
+)

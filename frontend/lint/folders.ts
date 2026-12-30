@@ -68,6 +68,12 @@ const NEW_FOLDER =
 
 const RULES: Rule[] = [
   {
+    folder: 'scripts/android-pilot/src',
+    outside: (a) => !/^(main|exo|mpv|test)\//.test(a),
+    reason:
+      'Keep each pilot engine in its own flavor and shared trial code in main.',
+  },
+  {
     folder: 'frontend/src/routes',
     outside: (a) =>
       !/\.tsx?$/.test(a) ||

@@ -59,10 +59,11 @@ internal fun nextDown(files: List<JSONObject>, height: Int?, voice: String?): In
     files.filter { speaks(it, voice) }.map { it.optInt("resolution") }.filter { height != null && it in 1 until height }.maxOrNull()
 
 /** A [file] as slow as the film whose place none of the [listed] ones could take: it stays while the list brings no other. */
-internal class KeptFile(private val file: String, listed: Collection<String>) {
-    private val known = listed.toSet()
+internal class KeptFile(private val file: String, listed: Collection<SourceDetail>) {
+    private val ready = listed.filterNot { it.toFetch }.mapNotNull { it.fileId }.toSet()
 
-    fun stays(file: String, listed: () -> Collection<String>) = file == this.file && known.containsAll(listed())
+    fun stays(file: String, listed: () -> Collection<SourceDetail>) = file == this.file &&
+        listed().all { it.fileId == null || it.fileId == file || it.toFetch || it.fileId in ready }
 }
 
 /** How fast a film arrives, by where what is held of it ends: seconds of film a second. */
@@ -97,6 +98,8 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
     var rate = 0.0
         private set
 
+    private var since: Long? = null
+
     /** Time from warning to successful handoff, including failed attempts. */
     fun prepared(ms: Long) {
         again()
@@ -104,9 +107,22 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
     }
 
     fun again() {
+        since = null
         last = null
         warned = false
         pace.clear()
+    }
+
+    /** Same two-window return threshold as SlowFileWatch on the site. */
+    fun headroom(now: Long, held: Long, left: Long?, speed: Float): Boolean {
+        val whole = pace.rate(now)
+        if (whole == null || whole < speed * 1.25 || checkNotNull(pace.rate(now, SLOW_WINDOW_MS / 2)) < speed * 1.25 ||
+            left != null && left <= held) {
+            since = null
+            return false
+        }
+        val start = since ?: now.also { since = it }
+        return now - start >= SLOW_WINDOW_MS && held >= OTHER_READY_MS * speed
     }
 
     /**
@@ -175,7 +191,7 @@ internal class FilmTime(before: Double) {
 }
 
 /** Whether the file got ready beside the film would keep up in its place. */
-internal class CandidatePace {
+internal class CandidatePace(private val restoring: Boolean = false) {
     private var last: Pair<Long, Long>? = null
     private var sent = false
     private var arrived = 0L
@@ -207,6 +223,7 @@ internal class CandidatePace {
         // The time until its first bytes is the opening's, which has a limit of its own.
         if (before != null && arrived > 0 && !waits && !full) took += now - before.first
         arrived += came
+        if (restoring && took < SLOW_WINDOW_MS) return
         if (fast && (held >= CANDIDATE_HELD_MS || full)) keeps = true
         else if (arrived < took * speed && took >= SLOW_WINDOW_MS) keeps = false
     }
@@ -229,14 +246,14 @@ internal class FilmFirst(private val before: Double) {
 
 /** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. One
  * that lasts as [isOther] says is not the film. */
-internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val speed: () -> Float) {
+internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, restoring: Boolean = false, private val speed: () -> Float) {
     /** It would not keep up either. */
     class TooSlow : FileTrial.Stuck()
 
     /** It is not as long as the film: no other way to open it would help. */
     class WrongLength : Exception()
 
-    private val pace = CandidatePace()
+    private val pace = CandidatePace(restoring)
     val waits get() = first.waits
     val keeps get() = pace.keeps
     val fast get() = pace.fast
