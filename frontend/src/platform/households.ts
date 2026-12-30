@@ -164,7 +164,7 @@ import {
   moreLanguages,
   type ForHousehold,
 } from '../../server/subtitles'
-import { deeplStatus } from '../../server/subtitles/deepl'
+import { deeplStatus, deeplTarget } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
@@ -4830,10 +4830,16 @@ function subtitleListing(
   signal: AbortSignal,
   initial: boolean,
 ) {
-  const key = async () => {
+  const readKey = async () => {
     const read = await engine.run(householdDeeplKey(asker.household))
     return read.exitCode === 0 ? read.output : null
   }
+  let secret: Promise<string | null> | undefined
+  const key = () =>
+    (secret ??= readKey().catch((error: unknown) => {
+      outsideFailed('deepl', 'subtitle key', error)
+      return null
+    }))
   const own = embeddedSubtitle(wanted.query, 'en')
   return async () => {
     const batch =
@@ -4845,6 +4851,7 @@ function subtitleListing(
         asker,
         signal,
         initial,
+        async () => !own && !!deeplTarget(wanted.language) && !!(await key()),
       ))
     if (batch && (initial || batch.primaryFound)) return batch
     signal.throwIfAborted()
@@ -4855,10 +4862,7 @@ function subtitleListing(
       key,
       Date.now(),
       own ? [own] : [],
-      batch && {
-        subtitles: batch.subtitles,
-        englishRequested: fallbacks?.includes('en') === true,
-      },
+      batch,
     )
     if (!batch) return found
     const ids = new Set(found.subtitles.map((s) => s.id))

@@ -19,6 +19,7 @@ import {
   refreshAddedEpisodes,
   releases,
   removeHouseholdDebrid,
+  setHouseholdDeepl,
   tvPosition,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -4361,3 +4362,47 @@ test('Finder subtitles: missing English does not retry a failed provider during 
   })
   expect(asked).toEqual(['opensubtitles-v3.strem.io', 'api.subdl.com'])
 })
+
+test.each([
+  { keyed: false, fallbacks: ['es'], searches: 6, skipped: 0 },
+  { keyed: true, fallbacks: ['es'], searches: 6, skipped: 3 },
+  { keyed: true, fallbacks: [], searches: 6, skipped: 0 },
+  { keyed: false, fallbacks: [], searches: 3, skipped: 0 },
+])(
+  'Finder subtitles: English shares the expansion budget (key=$keyed, fallbacks=$fallbacks)',
+  async ({ keyed, fallbacks, searches, skipped }) => {
+    const { post, engine } = personalPlayback(useFixture())
+    if (keyed) {
+      const saved = await engine.run(
+        setHouseholdDeepl({ household: tvCasa, key: 'fake-deepl-key:fx' }),
+        { owner: 'bruno' },
+      )
+      if (saved.exitCode !== 0) throw new Error('Failed to set fixture key')
+    }
+    forgetSubtitles()
+    vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+    vi.stubEnv('FILMES_SUBSOURCE_CHAVE', 'fake')
+    vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: string) => {
+      asked.push(new URL(input).host)
+      return Response.json({ status: true, subtitles: [], data: [] })
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+    const answer = await post('legendas', {
+      household: tvCasa,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      subtitleFallbacks: fallbacks,
+    })
+    expect(asked).toHaveLength(1 + searches)
+    expect(await answer.json()).toMatchObject({
+      subtitles: [],
+      coverage: { answered: 1 + searches, failed: 0, skipped },
+    })
+  },
+)

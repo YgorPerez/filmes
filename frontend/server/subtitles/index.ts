@@ -292,6 +292,7 @@ export async function moreLanguages(
   asker: ForHousehold,
   cancel?: AbortSignal,
   initial = false,
+  canTranslate?: () => Promise<boolean>,
 ) {
   const languages = [primary, ...fallbacks]
   const providers = NEXT_SOURCES.filter((next) => next.configured())
@@ -305,43 +306,59 @@ export async function moreLanguages(
     quotaExcluded: 0,
     unconfigured: NEXT_SOURCES.length - providers.length,
   }
-  const tasks = languages.flatMap((language) =>
-    providers.map((next) => ({ language, next })),
-  )
-  // Reserve slots in profile/provider order. Completion order never breaks ties.
-  const pending = initial ? [] : tasks.slice(0, SEARCH_LIMIT)
-  coverage.skipped = tasks.length - pending.length
-  const batches: Offer[][] = []
   const deadline = AbortSignal.timeout(EXPANSION_MS)
   const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
-  async function worker() {
-    while (pending.length && !signal.aborted) {
-      const task = pending.shift()!
-      try {
-        const offers = await nextOffers(
-          task.next,
-          query,
-          task.language,
-          asker,
-          signal,
-          coverage,
-        )
-        if (offers) {
-          coverage.answered++
-          batches[tasks.indexOf(task)] = offers
-        } else coverage.failed++
-      } catch (error) {
-        if (signal.reason !== error || cancel?.aborted) throw error
-        outsideFailed(task.next.name, 'subtitles', error)
-        coverage.failed++
+  let remaining = initial ? 0 : SEARCH_LIMIT
+  async function expand(requested: string[]) {
+    const tasks = requested.flatMap((language) =>
+      providers.map((next) => ({ language, next })),
+    )
+    // Reserve slots in profile/provider order. Completion order never breaks ties.
+    const pending = tasks.slice(0, remaining)
+    remaining -= pending.length
+    coverage.skipped += tasks.length - pending.length
+    const batches: Offer[][] = []
+    async function worker() {
+      while (pending.length && !signal.aborted) {
+        const task = pending.shift()!
+        try {
+          const offers = await nextOffers(
+            task.next,
+            query,
+            task.language,
+            asker,
+            signal,
+            coverage,
+          )
+          if (offers) {
+            coverage.answered++
+            batches[tasks.indexOf(task)] = offers
+          } else coverage.failed++
+        } catch (error) {
+          if (signal.reason !== error || cancel?.aborted) throw error
+          outsideFailed(task.next.name, 'subtitles', error)
+          coverage.failed++
+        }
       }
     }
+    await Promise.all(Array.from({ length: SEARCH_WORKERS }, worker))
+    cancel?.throwIfAborted()
+    coverage.skipped += pending.length
+    for (const [lang, offers] of Map.groupBy(batches.flat(), group))
+      groups.set(lang, [...(groups.get(lang) ?? []), ...offers])
   }
-  await Promise.all(Array.from({ length: SEARCH_WORKERS }, worker))
-  cancel?.throwIfAborted()
-  coverage.skipped += pending.length
-  for (const [lang, offers] of Map.groupBy(batches.flat(), group))
-    groups.set(lang, [...(groups.get(lang) ?? []), ...offers])
+  await expand(languages)
+  // Translation can only spend slots and time left by the profile languages.
+  if (
+    !initial &&
+    !languages.includes('en') &&
+    !groups.has(primary) &&
+    !groups.has('en') &&
+    providers.length &&
+    (await canTranslate?.())
+  ) {
+    await expand(['en'])
+  }
   const ordered = new Set([...languages, ...groups.keys()])
   let more = coverage.skipped > 0
   const offers = Array.from(ordered).flatMap((language) => {

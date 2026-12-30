@@ -972,7 +972,7 @@ test('the expansion deadline keeps the early result and counts incomplete covera
   const timeout = vi
     .spyOn(AbortSignal, 'timeout')
     .mockReturnValue(deadline.signal)
-  onTestFinished(() =>  timeout.mockRestore())
+  onTestFinished(() => timeout.mockRestore())
   const started = Promise.withResolvers<void>()
   vi.stubGlobal(
     'fetch',
@@ -994,4 +994,31 @@ test('the expansion deadline keeps the early result and counts incomplete covera
   expect(result.subtitles).toHaveLength(1)
   expect(result.coverage).toMatchObject({ answered: 1, failed: 3, skipped: 3 })
   expect(lines()).toHaveLength(3)
+})
+
+test('translation cannot restart the expansion deadline after reading the key', async () => {
+  const deadline = new AbortController()
+  const original = AbortSignal.timeout.bind(AbortSignal)
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockImplementation((ms) => (ms === 2500 ? deadline.signal : original(ms)))
+  onTestFinished(() => timeout.mockRestore())
+  const asked = stub(() =>
+    Response.json({ status: true, subtitles: [], data: [] }),
+  )
+  const result = await moreLanguages(
+    THE_GENERAL,
+    'pt-BR',
+    [],
+    { household: A },
+    undefined,
+    false,
+    async () => {
+      deadline.abort(new DOMException('timeout', 'TimeoutError'))
+      return true
+    },
+  )
+  expect(timeout.mock.calls.filter(([ms]) => ms === 2500)).toHaveLength(1)
+  expect(asked).toHaveLength(4)
+  expect(result.coverage).toMatchObject({ answered: 4, failed: 0, skipped: 3 })
 })
