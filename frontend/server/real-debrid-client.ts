@@ -393,8 +393,15 @@ async function whenReady(
   }: Parameters<DebridClient['ready']>[3] = {},
 ) {
   let reading: Reading | undefined
-  for (let step = 0; step < 5; step++) {
-    if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+  let chosen = false
+  /** One more look, right after the file is chosen: what the service has cached
+   * is ready by then, and it says nothing of what is not (#5921). */
+  let extra = false
+  for (let step = 0; step < (chosen ? 6 : 5); step++) {
+    const early = extra
+    extra = false
+    if (step > 0 && !early)
+      await new Promise((resolve) => setTimeout(resolve, 500))
     const data = await torrentInfo(key, id, signal)
     throwDead(data)
     reading = readingOf(data)
@@ -406,9 +413,11 @@ async function whenReady(
       await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
         files: String(file.id),
       })
+      extra = !chosen
+      chosen = true
       continue
     }
-    if (atOnce && reading) break
+    if (atOnce && reading && !early) break
     const links = readyLinks(data)
     if (links) return readyFile(files, links, file)
   }
