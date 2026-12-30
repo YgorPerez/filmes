@@ -411,7 +411,7 @@ Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, s
 _Evitar_: link direto (na interface), HTTP stream
 
 **Proxy de vídeo** [video proxy, `issueVideo`, `streamVideo`; no player [`proxy`]]:
-O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
+O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620) ou passa 7 segundos sem mandar nada (#5751).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
 **Conversor** [converter, `converted`; estado [`converterIsDown`, `ConverterVerdict`]]:
@@ -1186,7 +1186,7 @@ Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde vei
 O que o Finder traz da conta de uma Pessoa num Serviço conectado: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Uma Nota que ela deu no Finder não muda por uma leitura.
 
 **Sincronização dos serviços** [`syncServices`]:
-A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos), pede em "Sincronizar agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
+A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder (10 segundos depois da visita) ou uma Sessão (no máximo a cada 15 minutos), pede em "Sincronizar agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
 
 **Limite da sincronização** [service limits, `Limits`; o arquivo, `connected-services/<slug>/<serviço>-limits.json`]:
 Quantos títulos podem sumir de uma vez da lista de um Serviço conectado. Acima dele a sincronização daquele serviço fica **parada** [`stopped`]: nada é apagado em lugar nenhum e nada vai para lá até a Pessoa responder [`answerServiceStop`] se apaga também [`confirm`] ou se o serviço recebe de volta [`keep`].

@@ -11,7 +11,7 @@ export type Place = {
   height: number
   /** The picture's own height. */
   picture: number
-  delivery?: 'direct' | 'converted'
+  delivery?: 'direct' | 'select' | 'remux' | 'converted'
   /** Only the debrid's converter opens it, and it is down (#4917): a link
    * never needs it. */
   needsConverter?: boolean
@@ -34,12 +34,16 @@ export type Place = {
 const isDoubted = (file: Place, link: Place) =>
   file.unstated && !link.unstated && file.picture <= link.picture
 
-/** Whether the file has to be converted for the picture the link has as it
- * is. */
-const isConvertedFor = (file: Place, link: Place) =>
+/** Selecting another track may need the converter. Prefer a known direct
+ * copy, but keep that possibility ahead of a certain transcode. */
+export const conversionCost = (way: Place['delivery']) =>
+  way === 'converted' ? 2 : way === 'remux' || way === 'select' ? 1 : 0
+
+const costsMore = (file: Place, link: Place) =>
   file.picture === link.picture &&
-  file.delivery === 'converted' &&
-  link.delivery === 'direct'
+  file.delivery !== undefined &&
+  link.delivery !== undefined &&
+  conversionCost(file.delivery) > conversionCost(link.delivery)
 
 /** Whether nothing shows the file here. */
 const isDark = ({ arrives }: Place) =>
@@ -51,9 +55,7 @@ const isOut = (file: Place) => file.arrives === 'refused' || isDark(file)
 
 /** Whether `file` is less of a picture, or a less certain one. */
 const isLesser = (file: Place, link: Place) =>
-  file.height < link.height ||
-  isDoubted(file, link) ||
-  isConvertedFor(file, link)
+  file.height < link.height || isDoubted(file, link) || costsMore(file, link)
 
 /** Whether `file`, which plays here, is further from what was asked than a link
  * at `link`, or comes later. */

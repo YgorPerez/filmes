@@ -190,12 +190,15 @@ export async function streamVideo(
   token: string,
   request: Request,
   network: string,
+  began = performance.now(),
 ) {
   const video = touch(token)
   const held = heldBack(video, network)
   if (held) return held
   const { source } = video
+  const sent = performance.now()
   const reply = await askHost(video, request)
+  const received = performance.now()
   if (reply instanceof LinkFailure) {
     if (!request.signal.aborted) failed(source, reply.kind, reply.detail)
     return nothing(reply.kind === 'timeout' ? 504 : 502)
@@ -210,5 +213,15 @@ export async function streamVideo(
       if (!request.signal.aborted)
         failed(source, 'interrupted', errorCode(error))
     })
-  return new Response(bytes, { status, headers: answerHeaders(reply) })
+  const headers = answerHeaders(reply)
+  // Header latency only. Never consume a byte ahead of downstream demand.
+  if (request.method === 'GET') {
+    const proxy = Math.round(sent - began + (performance.now() - received))
+    const upstream = Math.round(received - sent)
+    headers.set(
+      'Server-Timing',
+      `finder-proxy;dur=${proxy}, finder-upstream;dur=${upstream}`,
+    )
+  }
+  return new Response(bytes, { status, headers })
 }

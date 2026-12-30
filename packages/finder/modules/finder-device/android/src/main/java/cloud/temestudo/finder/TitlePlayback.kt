@@ -97,8 +97,26 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             field = value
         }
 
-    /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
+    /** How late the subtitles show, in ms; negative shows them earlier. */
     @Volatile var subtitleDelayMs = 0L
+    private var delayKey: String? = null
+    private val movedDelays = mutableMapOf<String, Long>()
+
+    /** A late lookup or a return to this file must not undo a step made during this viewing. */
+    internal fun useSubtitleFile(key: String, saved: Long?) {
+        if (delayKey != null && delayKey != key && !captionsOff) {
+            // Media3 format IDs are local to the old file.
+            written?.let { choice ->
+                val external = writtenSource
+                written = null
+                askedCaption = choice.language?.takeIf(::namesLanguage)
+                writtenSource = external
+            }
+        }
+        delayKey = key
+        subtitleDelayMs = movedDelays[key] ?: saved ?: 0L
+    }
+
     /** The Aparência da legenda: the plan's, until the viewer picks another in the player for this viewing. */
     internal var appearance = plan?.appearance ?: SubtitleAppearance()
         set(value) {
@@ -133,6 +151,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     fun shiftSubtitles(stepMs: Long) {
         subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS)
+        delayKey?.let { movedDelays[it] = subtitleDelayMs }
         delayChanged?.invoke(subtitleDelayMs)
     }
 
@@ -164,7 +183,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var appliedPlayer: Player? = null
     private var applied: TrackSelectionParameters? = null
     private var spoken: Format? = null
+    private var writtenSource: String? = null
     private var written: Format? = null
+        set(value) {
+            field = value
+            writtenSource = value?.let { identity(it) as? String }
+        }
     private var captionsOff = false
     /** The subtitle the source was turned to; none without one. */
     internal var caption: Format? = null
@@ -321,9 +345,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
-                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label)
+                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label,
+                subtitleOf(it.format.id)?.synced == true)
         }
-        val chosen = if (captionsOff) null else captions.match(written)
+        val chosen = if (captionsOff) null else writtenSource?.let { source ->
+            captions.firstOrNull { identity(it.format) == source }
+        } ?: captions.match(written)
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()

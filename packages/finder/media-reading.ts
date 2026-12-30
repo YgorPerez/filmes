@@ -2,6 +2,8 @@
 // another film has it wait (#5001). The browser reads a plain address by
 // itself; a stream the page builds and a playlist each say their own way.
 
+import { Delivery, unknownDelivery } from './delivery.ts'
+import { measure, measuring, notMeasured } from './playback-start-guard.ts'
 import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
@@ -13,11 +15,74 @@ type Reading = {
 }
 const readings = new WeakMap<HTMLVideoElement, Reading>()
 
+const heldBack = new WeakSet<HTMLVideoElement>()
+const deliveries = new WeakMap<HTMLVideoElement, Delivery | null>()
+
 /** `element` is read by `reading`, until the returned function runs. */
 export function readBy(element: HTMLVideoElement, reading: Reading) {
   readings.set(element, reading)
+  heldBack.delete(element)
+  deliveries.delete(element)
+  const reset = measuring(() => deliveries.get(element)?.reset())
+  measure(() => {
+    element.addEventListener('seeking', reset)
+    element.addEventListener('pause', reset)
+    // Only enable sampling when both interruptions can reset the window.
+    deliveries.set(element, null)
+  })
   return () => {
-    if (readings.get(element) === reading) readings.delete(element)
+    measure(() => element.removeEventListener('seeking', reset))
+    measure(() => element.removeEventListener('pause', reset))
+    if (readings.get(element) === reading) {
+      readings.delete(element)
+      deliveries.delete(element)
+    }
+  }
+}
+
+function stopped(element: HTMLVideoElement) {
+  if (element.seeking) return 'seek'
+  if (element.readyState < 2 && !element.played.length) return 'preparing'
+  if (element.paused || heldBack.has(element)) return 'held'
+  if (readings.get(element)?.rests()) return 'full'
+}
+
+export function deliveryOf(element: HTMLVideoElement) {
+  const delivery = deliveries.get(element)
+  if (!delivery) return unknownDelivery('unsupported')
+  const state = stopped(element)
+  if (!state) return delivery.sample(performance.now())
+  delivery.reset()
+  return unknownDelivery(state)
+}
+
+/** Only the playback body, after headers, outside appends and buffer waits.
+ * A new run (seek, track or route change) owns a fresh window. */
+export async function readFilm(
+  element: HTMLVideoElement,
+  run: object,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+) {
+  const current = deliveries.get(element)
+  if (current === undefined) return reader.read()
+  const delivery = current ?? new Delivery()
+  if (!current) deliveries.set(element, delivery)
+  const broke = (error: unknown) => {
+    if (deliveries.get(element) === delivery) deliveries.delete(element)
+    notMeasured(error)
+  }
+  const finish = measure(() => {
+    if (stopped(element)) return delivery.reset()
+    return delivery.start(run, performance.now())
+  }, broke)
+  if (!finish) return reader.read()
+  let bytes = 0
+  try {
+    const result = await reader.read()
+    bytes = result.value?.byteLength ?? 0
+    return result
+  } finally {
+    measure(() => finish(performance.now(), bytes), broke)
   }
 }
 
@@ -40,8 +105,13 @@ export const readsAlone = (element: HTMLVideoElement, url: string) =>
 
 export const readingRests = (element: HTMLVideoElement) =>
   readingOf(element).rests()
-export const holdReading = (element: HTMLVideoElement, on: boolean) =>
+export function holdReading(element: HTMLVideoElement, on: boolean) {
+  if (on) {
+    heldBack.add(element)
+    deliveries.get(element)?.reset()
+  } else heldBack.delete(element)
   readingOf(element).hold(on)
+}
 
 /** Where the film that `element` holds around its place ends, in ms. */
 export const heldTo = (element: HTMLVideoElement) =>

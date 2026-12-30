@@ -5,6 +5,7 @@
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
+import { episodeCode as parseEpisode, episodeEntry } from './episode-mapping'
 import type { Entry } from './check-entries'
 import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
@@ -14,7 +15,14 @@ import type { SourceKind } from './source-kind'
 /** A file to open, as the addons list it. */
 export type DebridSource = Pick<
   Stream,
-  'kind' | 'hash' | 'nzb' | 'index' | 'filename' | 'exactFilename'
+  | 'kind'
+  | 'hash'
+  | 'nzb'
+  | 'index'
+  | 'filename'
+  | 'exactFilename'
+  | 'episodeCode'
+  | 'uncertainFile'
 >
 
 /** A file of an entry the service has ready to open. */
@@ -25,6 +33,7 @@ export type ReadyFile = {
   link?: string
   /** The entry has no other video. */
   onlyVideo?: boolean
+  episodeIdentity?: EpisodeIdentity
 }
 
 export type OpenedFile = {
@@ -33,6 +42,7 @@ export type OpenedFile = {
   url: string | null
   position: number
   onlyVideo?: boolean
+  episodeIdentity?: EpisodeIdentity
   /** How many bytes it has, as the service says with the link. */
   size?: number
   /** The service's name for the download, as `converted` and `tracks` take
@@ -293,10 +303,57 @@ export const videosIn = <File extends { path: string }>(
   files: readonly File[],
 ) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
 
-function episodeCode(path = '') {
-  const name = path.split('/').at(-1) ?? ''
-  const match = /(?:^|[^a-z0-9])s(\d+)[ ._-]?e(\d+)(?!\d)/i.exec(name)
-  return match && [Number(match[1]), Number(match[2])].join(':')
+type EpisodeIdentity =
+  | { kind: 'absent' }
+  | { kind: 'conflicting' }
+  | { kind: 'identified'; code: string }
+
+export function episodeIdentity(path = ''): EpisodeIdentity {
+  const code = parseEpisode(path)
+  if (code === null) return { kind: 'conflicting' }
+  return code ? { kind: 'identified', code } : { kind: 'absent' }
+}
+
+function namedFile(path: string, source: DebridSource) {
+  return (
+    path === source.filename || path.split(/[\\/]/).at(-1) === source.filename
+  )
+}
+
+// A single renamed, unnumbered video can still use the legacy index.
+function needsEpisodeMatch(source: DebridSource, videos: { path: string }[]) {
+  return (
+    source.episodeCode !== undefined ||
+    videos.length > 1 ||
+    parseEpisode(videos[0]?.path) !== undefined
+  )
+}
+
+function chooseEpisode<File extends { path: string }>(
+  videos: File[],
+  source: DebridSource,
+  expected: string,
+) {
+  const named: File[] = []
+  const matching: File[] = []
+  for (const video of videos) {
+    const entry = episodeEntry(video.path, expected)
+    if (entry === 'other') continue
+    if (entry === 'match') matching.push(video)
+    else if (source.uncertainFile && !source.exactFilename) continue
+    if (namedFile(video.path, source)) named.push(video)
+  }
+  return resolveEpisode(named, matching, source)
+}
+
+function resolveEpisode<File>(
+  named: File[],
+  matching: File[],
+  source: DebridSource,
+) {
+  if (named.length === 1) return named[0]
+  if (source.exactFilename || matching.length !== 1) throw noSource()
+  return matching[0]
 }
 
 /** The file of `source` in an entry: the video with its name, else the one in
@@ -306,19 +363,13 @@ export function chooseFile<File extends { path: string }>(
   source: DebridSource,
 ) {
   const videos = videosIn(files)
-  const byName = videos.filter(
-    (f) => f.path.split('/').at(-1) === source.filename,
-  )
+  const expected = source.episodeCode ?? parseEpisode(source.filename)
+  if (expected === null) throw noSource()
+  if (expected && needsEpisodeMatch(source, videos))
+    return chooseEpisode(videos, source, expected)
+  const byName = videos.filter((f) => namedFile(f.path, source))
   if (byName.length === 1) return byName[0]
   if (source.exactFilename) throw noSource()
-  // A pack index can point at a different episode after a service reorders
-  // its files. Accept a renamed video only with the same episode code.
-  const code = episodeCode(source.filename)
-  if (code && (videos.length > 1 || episodeCode(videos[0]?.path))) {
-    const matching = videos.filter((video) => episodeCode(video.path) === code)
-    if (matching.length === 1) return matching[0]
-    throw noSource()
-  }
   const file = source.index === undefined ? undefined : files[source.index]
   if (file && videos.includes(file)) return file
   if (source.index === undefined && videos.length === 1) return videos[0]

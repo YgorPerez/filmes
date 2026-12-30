@@ -35,7 +35,8 @@ import { traktService } from '../sources/trakt-service.ts'
 import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
 import { SourceCache, sourceCacheLayer } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import { Sqlite } from '../sqlite/Sqlite.ts'
+import { type KeptValues, Sqlite } from '../sqlite/Sqlite.ts'
+import { GalleryJob } from '../catalog/browse.ts'
 import { accessFor } from '../people/people.ts'
 import { BackgroundReads } from './BackgroundReads.ts'
 import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
@@ -288,6 +289,9 @@ export const makeEngine = (
     /** Who computes the home's Prateleiras (#2795): the app's worker
      * thread. Without it, the call that needs them computes them. */
     readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+    /** Who computes what `warmGallery` keeps (#5546): the app's worker
+     * thread. Without it, the call computes it. */
+    readonly gallery?: () => Promise<Outcome<KeptValues>>
   } = {},
 ): Engine => {
   const services = [
@@ -319,6 +323,7 @@ export const makeEngine = (
             Effect.provideService(ServiceWake, options.wake ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
+            Effect.provideService(GalleryJob, options.gallery ?? null),
           ),
         ),
         { signal: runOptions.signal },

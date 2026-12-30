@@ -858,6 +858,120 @@ test('the converter gets 15 seconds for the first fragment before timing out as 
   file!.dispose()
 })
 
+/** The converter's pieces never answer, or only with `first`; the Finder's own
+ * path answers as `finder`. `live` counts the pieces still open. */
+function muteConverter(finder: Host, first?: Uint8Array<ArrayBuffer>) {
+  const pieces = { asked: 0, live: 0, liveAtFinder: undefined as unknown }
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === own) {
+      pieces.liveAtFinder ??= pieces.live
+      return Promise.resolve(finder(init))
+    }
+    if (url === LINK) return Promise.reject(new TypeError('Failed to fetch'))
+    pieces.asked++
+    pieces.live++
+    const over = new Promise<never>((_, reject) =>
+      init!.signal!.addEventListener(
+        'abort',
+        () => {
+          pieces.live--
+          reject(new DOMException('Aborted', 'AbortError'))
+        },
+        { once: true },
+      ),
+    )
+    if (!first) return over
+    return Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(first)
+            over.catch((error: unknown) => controller.error(error))
+          },
+        }),
+      ),
+    )
+  })
+  return pieces
+}
+
+const early = (converted: Conversion, moved: (left: Left) => void) =>
+  openTracks(LINK, { converted, proxy: PROXY, preferOriginal: true, moved })
+
+test('a converter that says nothing for 7 seconds gives way to the Finder, and never reads beside it', async () => {
+  mediaSource()
+  const pieces = muteConverter(ranged)
+  const moved = vi.fn<(left: Left) => void>()
+  const failures = conversionAttempt()()
+  const told = vi.fn<(gave: boolean) => void>()
+  const converted = { ...converter(), failures }
+  failures.heard(converted.download, told)
+  const file = (await early(converted, moved))!
+  const play = await startsGerman(file)
+  await vi.advanceTimersByTimeAsync(6900)
+  expect(file.reader).toBe('converter')
+  expect(pieces.liveAtFinder).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(100)
+  // This browser has no encoder for the clip's sound, so the film does not stay
+  // with the Finder here: the first change is what counts.
+  await vi.waitFor(() => expect(moved).toHaveBeenCalled())
+  expect(pieces.liveAtFinder).toBe(0)
+  expect(moved).toHaveBeenNthCalledWith(1, {
+    reader: 'converter',
+    reason: 'converter',
+    said: { answer: 'silent', stage: 'first_byte' },
+  })
+  expect(told).toHaveBeenCalledExactlyOnceWith(false)
+  play.stop()
+  file.dispose()
+})
+
+test('the converter gets its 15 seconds again when the Finder refuses the film', async () => {
+  mediaSource()
+  const pieces = muteConverter(() => new Response(null, { status: 409 }))
+  const moved = vi.fn<(left: Left) => void>()
+  const file = (await early(converter(), moved))!
+  const lost = vi.fn<Lost>()
+  await startsGerman(file, lost)
+  await vi.advanceTimersByTimeAsync(7000)
+  await vi.waitFor(() => expect(pieces.asked).toBe(2))
+  expect(file.reader).toBe('converter')
+  await vi.advanceTimersByTimeAsync(14_000)
+  expect(lost).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1100)
+  expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
+    answer: 'silent',
+    stage: 'first_byte',
+  })
+  expect(moved).not.toHaveBeenCalled()
+  file.dispose()
+})
+
+test('a converter that sent its first bytes keeps its 15 seconds', async () => {
+  mediaSource()
+  const pieces = muteConverter(ranged, mp4Box('ftyp'))
+  const file = (await early(converter(), () => undefined))!
+  const play = await startsGerman(file)
+  await vi.advanceTimersByTimeAsync(14_000)
+  expect(pieces.liveAtFinder).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1100)
+  await vi.waitFor(() => expect(file.reader).toBe('proxy'))
+  play.stop()
+  file.dispose()
+})
+
+test('a play left before the 7 seconds asks the Finder for nothing', async () => {
+  mediaSource()
+  const pieces = muteConverter(ranged)
+  const file = (await early(converter(), () => undefined))!
+  const play = await startsGerman(file)
+  await vi.advanceTimersByTimeAsync(5000)
+  play.stop()
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(pieces).toMatchObject({ asked: 1, live: 0, liveAtFinder: undefined })
+  file.dispose()
+})
+
 test('mid-stream converter silence timeout remains 10 seconds once film has started', async () => {
   mediaSource()
 
