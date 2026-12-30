@@ -1,5 +1,6 @@
 import type { StartEvent, StartOutcome } from './playback-start'
 import { discoveryOf } from '@filmes/engine/failure-fields'
+import { startClock } from './start-intent'
 import { measure } from './playback-start-guard'
 import { startId } from './playback-start-report'
 import type { FailureStep } from './failure-report'
@@ -36,11 +37,158 @@ function category(reason?: string) {
   return typeof kind === 'string' ? kind : 'unknown'
 }
 
+type WindowMs = { from: number; at: number }
+type Layer = 'preparation' | 'conversion' | 'buffering' | 'upstream' | 'proxy'
+
+/** Only completed requests to the selected same-origin video path. No
+ * resource name or description crosses into the report. Keep the slowest
+ * header exchange intact, never pair measurements from different ranges. */
+function proxyWait(path: string, began: number) {
+  const url = new URL(path, location.href)
+  if (url.origin !== location.origin || !url.pathname.startsWith('/api/video/'))
+    return
+  const origin = startClock() - performance.now()
+  let longest: (WindowMs & { upstreamMs: number; proxyMs: number }) | undefined
+  for (const entry of performance.getEntriesByName(url.href, 'resource')) {
+    const { startTime, responseStart, serverTiming } =
+      entry as PerformanceResourceTiming
+    const from = origin + startTime
+    const at = origin + responseStart
+    if (!(from >= began && at >= from && at <= startClock())) continue
+    const upstreamMs = serverTiming?.find(
+      (t) => t.name === 'finder-upstream',
+    )?.duration
+    const proxyMs = serverTiming?.find(
+      (t) => t.name === 'finder-proxy',
+    )?.duration
+    if (
+      upstreamMs === undefined ||
+      proxyMs === undefined ||
+      !Number.isFinite(upstreamMs + proxyMs) ||
+      upstreamMs < 0 ||
+      proxyMs < 0
+    )
+      continue
+    if (!longest || upstreamMs + proxyMs > longest.upstreamMs + longest.proxyMs)
+      longest = { from, at, upstreamMs, proxyMs }
+  }
+  return longest
+}
+
+function duration(span?: WindowMs) {
+  return span && Math.round(span.at - span.from)
+}
+
+function observation() {
+  let from: number | undefined
+  let longest: WindowMs | undefined
+  function read() {
+    if (from === undefined) return longest
+    const at = startClock()
+    return longest && longest.at - longest.from >= at - from
+      ? longest
+      : { from, at }
+  }
+  function end() {
+    longest = read()
+    from = undefined
+  }
+  function begin() {
+    from ??= startClock()
+    return end
+  }
+  return { begin, end, read }
+}
+
+/** Longest observed wait of each kind in one attempt. Durations from
+ * different layers must never be added to explain the viewer's wait. */
+function deliveryAttempt(attempt: number, began: number) {
+  const buffering = observation()
+  const conversion = observation()
+  let prepared: WindowMs | undefined
+  let openMs: number | undefined
+  function watch(video: HTMLVideoElement) {
+    const waiting = () => {
+      if (!video.paused && !video.seeking) buffering.begin()
+    }
+    const ends = ['playing', 'pause', 'seeking', 'ended', 'emptied']
+    video.addEventListener('waiting', waiting)
+    for (const event of ends) video.addEventListener(event, buffering.end)
+    return () => {
+      buffering.end()
+      video.removeEventListener('waiting', waiting)
+      for (const event of ends) video.removeEventListener(event, buffering.end)
+    }
+  }
+
+  function report(path?: string) {
+    const range = path ? measure(() => proxyWait(path, began)) : undefined
+    const wait = buffering.read()
+    const converted = conversion.read()
+    const bufferingMs = duration(wait)
+    const conversionMs = duration(converted)
+    // The initial resolver combines listing and opening. Only opening has
+    // a measured duration, with no placement on the browser clock.
+    const preparationMs = duration(prepared) ?? openMs
+    const { upstreamMs, proxyMs } = range ?? {}
+    const times: [Layer, number | undefined][] = [
+      ['preparation', preparationMs],
+      ['conversion', conversionMs],
+      ['buffering', bufferingMs],
+      ['upstream', upstreamMs],
+      ['proxy', proxyMs],
+    ]
+    // A range is one exchange. Its two server durations have no independent
+    // timestamps on the browser clock.
+    const spans = [prepared, converted, wait, range].filter(
+      (span): span is WindowMs => !!span && span.at > span.from,
+    )
+    const overlap = spans.some((a, i) =>
+      spans.slice(i + 1).some((b) => a.from < b.at && b.from < a.at),
+    )
+    const [first, second] = times.sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
+    const delay: Layer | 'overlap' | 'unknown' = overlap
+      ? 'overlap'
+      : first?.[1] && first[1] !== second?.[1]
+        ? first[0]
+        : 'unknown'
+    return {
+      attempt,
+      bufferingMs,
+      preparationMs,
+      conversionMs,
+      upstreamMs,
+      proxyMs,
+      delay,
+    } as const
+  }
+  return {
+    attempt,
+    watch,
+    opened(ms: number) {
+      openMs = Math.max(openMs ?? 0, ms)
+    },
+    converting: conversion.begin,
+    report,
+    stage(event: Extract<StartEvent, { type: 'stage' }>) {
+      if (
+        event.stage === 'preparation' &&
+        event.from >= began &&
+        event.at >= event.from &&
+        (!prepared || event.at - event.from > prepared.at - prepared.from)
+      )
+        prepared = event
+    },
+  }
+}
+
 /** The player's last steps, for the debugger and for a Relatório de falha
  * (#2924). Never retain the Response, an exception or arbitrary text from
  * either side of the proxy. */
 export function playbackTrace() {
   let generation = 0
+  let delivery = deliveryAttempt(1, startClock())
+  let previous: ReturnType<typeof delivery.report>[] = []
   let entries: { at: number; entry: Entry; generation: number }[] = []
   let notes: { at: number; said: Omit<FailureStep, 'ago'> }[] = []
   let muted = false
@@ -51,7 +199,17 @@ export function playbackTrace() {
   let sound = false
   let movingAudioMs: number | undefined
   let stall: 'stalled' | 'recovered' | 'unavailable' = 'unavailable'
-  function observe(event: StartEvent, result: StartOutcome) {
+  function retry(proxy?: string, at = startClock()) {
+    previous = [...previous.slice(-6), delivery.report(proxy)]
+    delivery = deliveryAttempt(delivery.attempt + 1, at)
+  }
+  function observe(event: StartEvent, result: StartOutcome, proxy?: string) {
+    if (event.type === 'started') {
+      previous = []
+      delivery = deliveryAttempt(1, event.at)
+    } else if (event.type === 'retry') {
+      retry(proxy, event.at)
+    } else if (event.type === 'stage') delivery.stage(event)
     if (event.type === 'started' && outcome) {
       id = measure(startId)
       generation++
@@ -67,11 +225,12 @@ export function playbackTrace() {
     if (result.reason === 'stalled') stall = 'stalled'
     outcome = result
   }
-  function playbackStart(subtitles?: string | null) {
+  function playbackStart(subtitles?: string | null, proxy?: string) {
     if (muted) return
     return {
       id,
       movingAudioMs,
+      delivery: previous.concat(delivery.report(proxy)),
       movingAudio: movingAudioMs === undefined ? 'unavailable' : 'observed',
       cancelled: outcome?.cancelled,
       retries: outcome?.retries,
@@ -131,6 +290,7 @@ export function playbackTrace() {
   function begin(operation: Operation) {
     return () => {
       const mine = generation
+      const current = delivery
       const start = performance.now()
       return (
         response?: Response,
@@ -146,6 +306,12 @@ export function playbackTrace() {
           evidence && evidence.length <= 512
             ? measure(() => discoveryOf(JSON.parse(evidence)))
             : undefined
+        if (
+          current === delivery &&
+          reason !== 'cancelled' &&
+          discovery?.openMs !== undefined
+        )
+          current.opened(discovery.openMs)
         record({
           operation,
           ...(discovery && { discovery }),
@@ -192,6 +358,9 @@ export function playbackTrace() {
     muted = on
   }
   return {
+    retry,
+    converting: () => delivery.converting(),
+    watchDelivery: (video: HTMLVideoElement) => delivery.watch(video),
     afterStop,
     observe,
     playbackStart,

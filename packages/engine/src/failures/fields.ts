@@ -414,6 +414,26 @@ const report = shape({
   playbackStart: shape({
     id: matching(/^[a-f0-9]{32}$/),
     movingAudioMs: upTo(DAY_MS),
+    delivery: listOf(
+      shape({
+        attempt: count,
+        preparationMs: upTo(DAY_MS),
+        upstreamMs: upTo(DAY_MS),
+        proxyMs: upTo(DAY_MS),
+        conversionMs: upTo(DAY_MS),
+        bufferingMs: upTo(DAY_MS),
+        delay: oneOf([
+          'unknown',
+          'preparation',
+          'upstream',
+          'proxy',
+          'conversion',
+          'buffering',
+          'overlap',
+        ]),
+      }),
+      8,
+    ),
     // Decoder progress (#4323) cannot establish audible dialogue.
     movingAudio: oneOf(['observed', 'unavailable']),
     audible: oneOf(['unavailable']),
