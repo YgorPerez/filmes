@@ -3,16 +3,19 @@ package cloud.temestudo.finder
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsForTests
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
 import com.facebook.react.uimanager.LengthPercentageType
 import com.facebook.react.uimanager.style.BorderRadiusProp
+import com.facebook.react.views.scroll.ReactScrollView
 import com.facebook.react.views.scroll.ReactScrollViewHelper
 import org.junit.Assert.*
 import org.junit.Test
@@ -316,7 +319,70 @@ class RailFocusTest {
         fun up(repeat: Int = 0) = rail.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, repeat))
     }
 
-    @Test @LooperMode(LooperMode.Mode.PAUSED) fun exploreReachesTheNextRowBeforeAnotherTapAndOkAlreadyOpensIt() {
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun heldDownFromFiltersCannotPullTheSecondRowBack() =
+        downFromFilters(1)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun tappingDownAgainDuringTheFiltersScrollKeepsTheSecondRow() =
+        downFromFilters(0)
+
+    private fun downFromFilters(repeat: Int) {
+        ReactNativeFeatureFlagsForTests.setUp()
+        val page = object : ReactScrollView(activity) {
+            // This test has no JS bridge to receive scroll events.
+            override fun onScrollChanged(x: Int, y: Int, oldX: Int, oldY: Int) = Unit
+        }.apply {
+            tag = "explore"
+            isVerticalFadingEdgeEnabled = false
+            root.addView(this, 400, 200)
+        }
+        val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; page.addView(this) }
+        val filters = Button(activity).apply { isFocusableInTouchMode = true; content.addView(this, 400, 120) }
+        val grid = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "grid"
+            content.addView(this, 400, 360)
+        }
+        val cards = List(3) { Button(activity).apply { isFocusableInTouchMode = true; grid.addView(this, 400, 120) } }
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        page.measure(exact(400), exact(200))
+        page.layout(0, 0, 400, 200)
+        content.measure(exact(400), exact(480))
+        content.layout(0, 0, 400, 480)
+        fun down(repeat: Int) {
+            val now = android.os.SystemClock.uptimeMillis()
+            rail.dispatch(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, repeat), page::dispatchKeyEvent)
+        }
+        fun draw(ms: Long) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+            root.viewTreeObserver.dispatchOnPreDraw()
+            page.computeScroll()
+        }
+        assertTrue(filters.requestFocus())
+        draw(1000)
+        down(0)
+        assertSame(cards[0], root.findFocus())
+        draw(60)
+        assertTrue("platform scroll is in flight: ${page.scrollY}", page.scrollY in 1..39)
+        down(repeat)
+        assertSame(cards[1], root.findFocus())
+        assertEquals(160, page.scrollY)
+        for (ms in listOf(16L, 80L, 200L)) {
+            draw(ms)
+            assertSame(cards[1], root.findFocus())
+            assertEquals("the old platform scroll must not return", 160, page.scrollY)
+        }
+    }
+
+    @Test @Config(sdk = [25]) @LooperMode(LooperMode.Mode.PAUSED)
+    fun exploreStaysAtTheDestinationWithAnimationsDisabledOnApi25() {
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        exploreArrow(animated = false)
+    }
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun exploreReachesTheNextRowBeforeAnotherTapAndOkAlreadyOpensIt() =
+        exploreArrow(animated = true)
+
+    private fun exploreArrow(animated: Boolean) {
         val page = ScrollView(activity).apply {
             tag = "explore"
             isVerticalFadingEdgeEnabled = false
@@ -353,6 +419,12 @@ class RailFocusTest {
         arrow(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSame(posters[1], root.findFocus())
         frame(40)
+        if (!animated) {
+            assertEquals("no intermediate frame", 100, page.scrollY)
+            frame(200)
+            assertEquals(100, page.scrollY)
+            return
+        }
         assertTrue("the page slides", page.scrollY in 1..99)
         ok(KeyEvent.ACTION_DOWN)
         ok(KeyEvent.ACTION_UP)
