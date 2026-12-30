@@ -143,18 +143,15 @@
 +	continuous        bool
  	kind              segKind
  	audioIdx          int
-@@ -1919,4 +1969,10 @@
+@@ -1919,4 +1969,7 @@
  		a = append(a, "-ss", ftoa(inputSeek))
  	}
 +	if j.continuous {
 +		a = append(a, "-threads:v", "3")
-+		// A source may drop a connection left idle by a pause. Ask the relay
-+		// for the rest from the same byte, a few times within seconds.
-+		a = append(a, "-reconnect", "1", "-reconnect_delay_max", "3")
 +	}
  	a = append(a, "-protocol_whitelist", j.protoWL, "-i", j.inputURL)
  	// Output seek: precise, decodes from inputSeek and discards until start.
-@@ -1947,7 +2003,20 @@
+@@ -1947,7 +2000,20 @@
  	switch kind {
  	case segMuxed:
 +		filter := "aresample=async=1:first_pts=0,apad"
@@ -176,7 +173,7 @@
 +			"-af", filter,
  			"-sn", // drop subtitle streams from the output
  		)
-@@ -1967,12 +2036,42 @@
+@@ -1967,12 +2033,42 @@
  	//   which would otherwise pad indefinitely in audio-only segments (no video
  	//   reference to signal EOF). Also acts as a safety ceiling for all paths.
 +	offset := ftoa(start)
@@ -224,30 +221,25 @@
 +	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
  }
  
-@@ -2138,6 +2237,10 @@
- 		m.flushAccess()
- 	}
-+	var stopped []*production
+@@ -2140,4 +2236,5 @@
  	m.mu.Lock()
  	for _, session := range m.sessions {
-+		if p := session.series.close(); p != nil {
-+			stopped = append(stopped, p)
-+		}
++		session.series.close()
  		session.opening.close()
  	}
-@@ -2147,4 +2250,5 @@
+@@ -2147,4 +2244,5 @@
  	m.persistLock = nil
  	m.mu.Unlock()
-+	awaitProductions(stopped)
++	m.awaitProductions()
  	if m.persist {
  		if lock != nil {
-@@ -2210,4 +2314,5 @@
+@@ -2210,4 +2308,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.series.close()
  	s.opening.close()
  	delete(m.sessions, id)
-@@ -2342,4 +2447,5 @@
+@@ -2342,4 +2441,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.series.close()
@@ -255,11 +247,10 @@
  			delete(m.sessions, id)
 --- /dev/null
 +++ b/internal/media/demand.go
-@@ -0,0 +1,639 @@
+@@ -0,0 +1,657 @@
 +package media
 +
 +import (
-+	"bytes"
 +	"cmp"
 +	"context"
 +	"errors"
@@ -290,18 +281,40 @@
 +// 60 s after which an unused session is evicted.
 +const demandIdle = 30 * time.Second
 +
-+// A paused producer that holds back another reader of the shared opening, such
-+// as a subtitle extraction, still stops this soon.
++// A producer paused for less than this is still in use: its player is filling
++// the buffer. After it, the producer stops if a live request waits for a slot,
++// or if it holds back another reader of the shared opening, such as a subtitle
++// extraction, and a request that needs a place may take the one it holds.
 +const demandCrowded = 3 * time.Second
 +
 +var demandSlots = make(chan struct{}, 2)
 +
-+// Producers of every session that nobody is reading. A request that needs a
-+// place takes it from one of these. Lock order: a series, then parked.
++// Producers of every session that nobody is reading. Lock order: a series,
++// then parked.
 +var parked = struct {
 +	sync.Mutex
 +	since map[*production]time.Time
 +}{since: map[*production]time.Time{}}
++
++// Every producer from its start until its process and directory are gone,
++// stopped ones included.
++var living = struct {
++	sync.Mutex
++	all map[*production]struct{}
++}{all: map[*production]struct{}{}}
++
++func (p *production) begin() {
++	living.Lock()
++	defer living.Unlock()
++	living.all[p] = struct{}{}
++}
++
++func (p *production) end() {
++	living.Lock()
++	delete(living.all, p)
++	living.Unlock()
++	close(p.done)
++}
 +
 +func (s *sessionRead) verified() bool {
 +	s.mu.Lock()
@@ -348,47 +361,47 @@
 +	pending []byte
 +}
 +
-+// inputWatch records that FFmpeg lost its input for good. It pads the audio
-+// and exits 0 after that, so nothing it wrote since can be trusted.
++// inputWatch records that FFmpeg's input stopped short (see inputErrMarkers).
++// It pads the audio and exits 0 after that, and the source may since have
++// become another file, so nothing it wrote afterwards can be trusted.
 +type inputWatch struct {
-+	mu   sync.Mutex
-+	tail []byte
-+	lost bool
++	mu    sync.Mutex
++	watch stderrWatch
 +}
 +
 +func (w *inputWatch) Write(p []byte) (int, error) {
 +	w.mu.Lock()
 +	defer w.mu.Unlock()
-+	w.tail = append(w.tail, p...)
-+	for _, mark := range []string{"File ended prematurely", "Error during demuxing", "Failed to reconnect"} {
-+		w.lost = w.lost || bytes.Contains(w.tail, []byte(mark))
-+	}
-+	w.tail = append([]byte(nil), w.tail[max(0, len(w.tail)-32):]...)
-+	return len(p), nil
++	return w.watch.Write(p)
 +}
 +
 +func (w *inputWatch) failed() bool {
 +	w.mu.Lock()
 +	defer w.mu.Unlock()
-+	return w.lost
++	return w.watch.hit != ""
 +}
 +
-+// close stops the series for good and returns the producer it stopped.
-+func (s *demandSeries) close() *production {
++func (s *demandSeries) close() {
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
 +	s.closed = true
 +	if s.active != nil {
 +		s.active()
 +	}
-+	p := s.current
 +	s.stopLocked()
-+	return p
 +}
 +
-+// awaitProductions gives stopped producers time to end and remove their
-+// directories, which nothing would do after the engine exits.
-+func awaitProductions(stopped []*production) {
++// awaitProductions gives the stopped producers of m time to end and remove
++// their directories, which nothing would do after the engine exits.
++func (m *hlsManager) awaitProductions() {
++	var stopped []*production
++	living.Lock()
++	for p := range living.all {
++		if p.manager == m {
++			stopped = append(stopped, p)
++		}
++	}
++	living.Unlock()
 +	limit := time.NewTimer(2 * time.Second)
 +	defer limit.Stop()
 +	for _, p := range stopped {
@@ -448,10 +461,6 @@
 +	if s.current != p {
 +		return
 +	}
-+	if p.manager != nil && p.manager.slots.queued() {
-+		s.stopLocked()
-+		return
-+	}
 +	start := time.Now()
 +	parked.Lock()
 +	parked.since[p] = start
@@ -464,7 +473,7 @@
 +			return
 +		}
 +		left := demandIdle - time.Since(start)
-+		if left <= 0 || p.opening.crowded() {
++		if left <= 0 || p.opening.crowded() || p.manager != nil && p.manager.slots.queued() {
 +			s.stopLocked()
 +			return
 +		}
@@ -474,7 +483,7 @@
 +}
 +
 +// yieldProduction stops one producer nobody is reading, of m if given, and
-+// returns it. One that waits for the next request goes before one still working
++// returns it, passing over those still in use. One that waits for the next request goes before one still working
 +// on the segment of a request that left, whose retry may be on its way.
 +func yieldProduction(m *hlsManager) *production {
 +	for {
@@ -483,7 +492,7 @@
 +		busy := false
 +		parked.Lock()
 +		for p, at := range parked.since {
-+			if m != nil && p.manager != m {
++			if m != nil && p.manager != m || time.Since(at) < demandCrowded {
 +				continue
 +			}
 +			working := p.working.Load()
@@ -510,7 +519,7 @@
 +}
 +
 +// acquireProduction takes one of the producer places, from a producer nobody
-+// is reading if need be. It reports false when every place is being read.
++// is reading if need be. It reports false when every place is in use.
 +func acquireProduction(ctx context.Context) (bool, error) {
 +	for {
 +		select {
@@ -621,6 +630,7 @@
 +		return nil, err
 +	}
 +	s.current = p
++	p.begin()
 +	success = true
 +	go func() {
 +		err := cmd.Wait()
@@ -632,7 +642,7 @@
 +		removeProductionDir(dir)
 +		m.releaseTranscodeSlot()
 +		<-demandSlots
-+		close(p.done)
++		p.end()
 +	}()
 +	return p, nil
 +}
@@ -897,12 +907,13 @@
 +}
 --- /dev/null
 +++ b/internal/media/demand_test.go
-@@ -0,0 +1,840 @@
+@@ -0,0 +1,988 @@
 +package media
 +
 +import (
 +	"bytes"
 +	"context"
++	"encoding/binary"
 +	"encoding/json"
 +	"errors"
 +	"fmt"
@@ -1064,16 +1075,24 @@
 +	s := &hlsSession{}
 +	p.series, p.manager = &s.series, m
 +	s.series.current = p
++	p.begin()
 +	go func() {
 +		<-p.ctx.Done()
 +		w.Close()
 +		for _, f := range release {
 +			f()
 +		}
-+		close(p.done)
++		p.end()
 +	}()
 +	t.Cleanup(func() { s.series.close(); <-p.done })
 +	return s, p, w
++}
++
++// age makes a paused producer one that is no longer in use.
++func age(p *production) {
++	parked.Lock()
++	defer parked.Unlock()
++	parked.since[p] = parked.since[p].Add(-demandCrowded)
 +}
 +
 +// leave runs a request for segment 0 that its client aborts.
@@ -1151,6 +1170,11 @@
 +	leave(t, m, left)
 +	other, paused, _ := blockedSession(t, m)
 +	other.series.pause(paused)
++	if yieldProduction(m) != nil {
++		t.Fatal("took a producer still in use")
++	}
++	age(working)
++	age(paused)
 +	for i, want := range []*production{paused, working, nil} {
 +		if got := yieldProduction(m); got != want {
 +			t.Fatalf("wrong producer yielded at %d", i)
@@ -1162,51 +1186,75 @@
 +}
 +
 +// Another session takes the producer place, or the transcode slot, that a
-+// paused producer holds. A request already waiting for a slot gets it too.
++// paused producer holds. While that producer is in use, it falls back.
 +func TestDemandYieldsPlace(t *testing.T) {
 +	m := newTestHLSManager(t)
 +	m.cfg.SegmentConcurrency = 1
-+	hold := func() (*hlsSession, *production) {
-+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-+		defer cancel()
++	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
++	defer cancel()
++	for i := range cap(demandSlots) + 2 {
 +		if ok, err := acquireProduction(ctx); !ok {
-+			t.Fatal("no place", err)
++			t.Fatal("no place", i, err)
 +		}
 +		if err := m.acquireTranscodeSlot(ctx); err != nil {
-+			t.Fatal(err)
++			t.Fatal(i, err)
 +		}
 +		s, p, _ := blockedSession(t, m, m.releaseTranscodeSlot, func() { <-demandSlots })
-+		return s, p
-+	}
-+	for range cap(demandSlots) + 1 {
-+		s, p := hold()
 +		s.series.pause(p)
++		age(p)
 +	}
-+	s, p := hold()
-+	got := make(chan error, 1)
-+	go func() {
-+		err := m.acquireTranscodeSlot(t.Context())
-+		if err == nil {
-+			m.releaseTranscodeSlot()
++	for range cap(demandSlots) - 1 {
++		demandSlots <- struct{}{}
++		defer func() { <-demandSlots }()
++	}
++	parked.Lock()
++	for p := range parked.since {
++		if p.manager == m {
++			parked.since[p] = time.Now()
 +		}
-+		got <- err
-+	}()
-+	for !m.slots.queued() {
-+		time.Sleep(time.Millisecond)
 +	}
-+	if p.ctx.Err() != nil {
-+		t.Fatal("took the slot of a producer being read")
++	parked.Unlock()
++	if ok, err := acquireProduction(ctx); ok || err != nil {
++		t.Fatal("took the place of a producer in use", err)
 +	}
-+	s.series.pause(p)
-+	select {
-+	case err := <-got:
-+		if err != nil {
++}
++
++// Requests 1 s apart keep their producer even while another request waits for
++// its slot. That request gets the slot 3 s into the first real pause, also when
++// the producer was paused just after the request looked for one.
++func TestDemandInUse(t *testing.T) {
++	m := newTestHLSManager(t)
++	m.cfg.SegmentConcurrency = 1
++	synctest.Test(t, func(t *testing.T) {
++		if err := m.slots.acquire(t.Context(), m.currentConcurrency); err != nil {
 +			t.Fatal(err)
 +		}
-+	case <-time.After(2 * time.Second):
-+		t.Fatal("paused producer kept the slot")
-+	}
-+	<-p.done
++		p := fakeProduction(t, "", nil)
++		s := &demandSeries{current: p}
++		p.series, p.manager = s, m
++		go func() { <-p.ctx.Done(); m.releaseTranscodeSlot() }()
++		if yieldProduction(m) != nil {
++			t.Fatal("took a producer being read")
++		}
++		s.pause(p)
++		got := make(chan error, 1)
++		go func() { got <- m.slots.acquire(t.Context(), m.currentConcurrency) }()
++		for range 10 {
++			time.Sleep(time.Second)
++			if p.ctx.Err() != nil || yieldProduction(m) != nil {
++				t.Fatal("stopped a producer in use")
++			}
++			s.mu.Lock()
++			s.attendLocked(p)
++			s.mu.Unlock()
++			s.pause(p)
++		}
++		began := time.Now()
++		if err := <-got; err != nil || time.Since(began) > demandCrowded+slotRecheckInterval {
++			t.Fatal("waiter sat behind a paused producer", time.Since(began), err)
++		}
++		m.releaseTranscodeSlot()
++	})
 +}
 +
 +// A producer paused at the start of the shared opening holds back a subtitle
@@ -1226,29 +1274,37 @@
 +	})
 +}
 +
-+// The engine exits right after CloseHLS, so a paused producer must be gone.
++// The engine exits right after CloseHLS, so every producer must be gone, also
++// one stopped before it.
 +func TestDemandShutdownWaits(t *testing.T) {
-+	m := newTestHLSManager(t)
-+	var ended atomic.Bool
-+	s, p, _ := blockedSession(t, m, func() { time.Sleep(50 * time.Millisecond); ended.Store(true) })
-+	s.series.pause(p)
-+	m.mu.Lock()
-+	m.sessions["demand"] = s
-+	m.mu.Unlock()
-+	m.CloseHLS()
-+	if !ended.Load() {
-+		t.Fatal("shutdown left a producer behind")
++	for _, deleted := range []bool{false, true} {
++		t.Run(fmt.Sprint("deleted=", deleted), func(t *testing.T) {
++			m := newTestHLSManager(t)
++			var ended atomic.Bool
++			s, p, _ := blockedSession(t, m, func() { time.Sleep(50 * time.Millisecond); ended.Store(true) })
++			s.series.pause(p)
++			m.mu.Lock()
++			m.sessions["demand"] = s
++			m.mu.Unlock()
++			if deleted {
++				if err := m.DeleteHLS("demand"); err != nil {
++					t.Fatal(err)
++				}
++			}
++			m.CloseHLS()
++			if !ended.Load() {
++				t.Fatal("shutdown left a producer behind")
++			}
++		})
 +	}
 +}
 +
 +func TestDemandLostInput(t *testing.T) {
 +	var w inputWatch
-+	for _, part := range []string{"Stream ends prematurely at 10, should be 20\n", "[matroska] File ended prem"} {
-+		if _, err := io.WriteString(&w, part); err != nil || w.failed() {
-+			t.Fatal("a reconnection is not a loss", err)
-+		}
++	if _, err := io.WriteString(&w, "[http] Stream ends prem"); err != nil || w.failed() {
++		t.Fatal("no marker yet", err)
 +	}
-+	if _, err := io.WriteString(&w, "aturely at pos. 10\n"); err != nil || !w.failed() {
++	if _, err := io.WriteString(&w, "aturely at 10, should be 20\n"); err != nil || !w.failed() {
 +		t.Fatal("missed a marker split across writes", err)
 +	}
 +}
@@ -1432,9 +1488,8 @@
 +	globalRelay.client = origin.Client()
 +	s := &hlsSession{mediaURL: origin.URL + "/test.mkv", dir: dir, segLocks: map[string]*sync.Mutex{}, tc: m.effectiveSessionConfig(sessionOverrides{}), duration: probe.duration, frameRate: probe.frameRate, hasVideo: true, audioStreams: probe.audioStreams, seekIndexed: true}
 +	t.Cleanup(func() {
-+		if p := s.series.close(); p != nil {
-+			<-p.done
-+		}
++		s.series.close()
++		m.awaitProductions()
 +		s.opening.close()
 +		globalRelay.client = old
 +		origin.Close()
@@ -1487,13 +1542,116 @@
 +	}
 +}
 +
-+// The origin ends the connection of a paused producer. FFmpeg asks for the
-+// rest from the same byte, or, if refused, a new encoder starts at the cut.
++// The origin ends the connection of a paused producer, and may refuse the next
++// one too. A new encoder starts at the cut.
 +func TestDemandDroppedSource(t *testing.T) {
 +	for _, refused := range []bool{false, true} {
 +		t.Run(fmt.Sprint("refused=", refused), func(t *testing.T) {
 +			checkDemandPackets(t, "24000/1001", 8, 48000, &idleDrop{refuse: refused, drop: make(chan struct{})})
 +		})
++	}
++}
++
++// The file behind the URL changes when the connection drops. No segment may mix
++// the two, nor may bytes of the second reach the guarded opening of the first.
++func TestDemandChangedSource(t *testing.T) {
++	for _, mode := range []string{"other tag", "no validator", "other size", "whole file", "opening"} {
++		t.Run(mode, func(t *testing.T) {
++			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
++			defer cancel()
++			white := filepath.Join(t.TempDir(), "white.mkv")
++			if err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24,lutyuv=y=val*0.1+210", "-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", "31.5", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", white).Run(); err != nil {
++				t.Fatal(err)
++			}
++			d := &idleDrop{drop: make(chan struct{})}
++			f := newDemandFixture(ctx, t, "24", 31.5, 48000, func(next http.Handler) http.Handler {
++				return d.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++					tag := `"first"`
++					if d.broken.Load() {
++						tag = `"second"`
++						next = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, white) })
++						if mode == "whole file" {
++							r.Header.Del("Range")
++						}
++					}
++					if mode != "no validator" {
++						w.Header().Set("ETag", tag)
++					}
++					next.ServeHTTP(w, r)
++				}))
++			})
++			first := filepath.Join(f.s.dir, "source.mkv")
++			info, err := os.Stat(white)
++			if err != nil {
++				t.Fatal(err)
++			}
++			size := max(f.size, info.Size()) + 64
++			padMatroska(t, first, size)
++			if mode == "other size" {
++				size += 5000
++			}
++			padMatroska(t, white, size)
++			d.size.Store(size)
++			if mode == "opening" {
++				f.s.opening.header, f.s.opening.stopped = nil, false
++				input, _, err := f.s.opening.input(f.s.mediaURL, f.m.selfBase)
++				if err != nil {
++					t.Fatal(err)
++				}
++				if err := exec.CommandContext(ctx, "ffprobe", "-v", "error", input).Run(); err != nil || !f.s.opening.verified() {
++					t.Fatal("no guarded opening", err)
++				}
++			}
++			var seen [2]bool
++			for i := range 8 {
++				if i == 3 {
++					close(d.drop)
++				}
++				out, err := f.m.transcodeSegment(ctx, f.s, i, segMuxed, 0, segLive)
++				if err != nil {
++					t.Fatal(i, err)
++				}
++				raw, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", out, "-vf", "scale=1:1:flags=area,format=gray", "-an", "-f", "rawvideo", "-").Output()
++				if err != nil || len(raw) == 0 {
++					t.Fatal("no frames", err)
++				}
++				for _, y := range raw {
++					if (y > 190) != (raw[0] > 190) {
++						t.Fatalf("TS%d mixes two files", i)
++					}
++				}
++				if raw[0] > 190 {
++					seen[1] = true
++				} else {
++					seen[0] = true
++				}
++			}
++			if !seen[0] || !seen[1] || !d.broken.Load() {
++				t.Fatal("the source did not change", seen)
++			}
++		})
++	}
++}
++
++// padMatroska grows a file to size bytes with an EBML Void element.
++func padMatroska(t *testing.T, path string, size int64) {
++	t.Helper()
++	info, err := os.Stat(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	void := make([]byte, size-info.Size())
++	void[0] = 0xEC
++	binary.BigEndian.PutUint64(void[1:], uint64(len(void)-9)|1<<56)
++	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := f.Write(void); err != nil {
++		t.Fatal(err)
++	}
++	if err := f.Close(); err != nil {
++		t.Fatal(err)
 +	}
 +}
 +
@@ -1614,8 +1772,8 @@
 +			s.series.mu.Lock()
 +			same := s.series.current == kept
 +			s.series.mu.Unlock()
-+			if !drop.broken.Load() || drop.denied.Load() != drop.refuse || same == drop.refuse {
-+				t.Fatalf("same encoder %v after a drop refused=%v", same, drop.refuse)
++			if !drop.broken.Load() || drop.denied.Load() != drop.refuse || same {
++				t.Fatalf("same encoder %v after a drop, refused=%v", same, drop.denied.Load())
 +			}
 +		}
 +		if segments == 11 && i == 8 {
