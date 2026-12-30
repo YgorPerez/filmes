@@ -355,13 +355,56 @@ export function recordPlay(body: unknown) {
 
 // Only the reply carries this request's evidence. No identifier enters the
 // anonymous counters, addon caches or logs.
-const discovery = new AsyncLocalStorage<Record<string, number>>()
+type Discovery = NonNullable<ReturnType<typeof discoveryOf>>
+type ReportedProvider = NonNullable<Discovery['providers']>[number]
+export type ProviderCounts = {
+  -readonly [K in keyof ReportedProvider]: ReportedProvider[K]
+}
+type Evidence = {
+  totals: Record<string, number>
+  providers: ProviderCounts[]
+  current: Map<string, ProviderCounts>
+}
+const discovery = new AsyncLocalStorage<Evidence>()
+
+// An early reply has already frozen the provider rows when a late call fails.
+export function logListingFailure(
+  reason: 'addon_throttled' | 'addon_unavailable' | 'timeout' | 'unexpected',
+) {
+  console.warn('Discovery failed', reason)
+}
+
+/** Only the ordinal goes into the report. A mapped search gets its own rows. */
+export function observeListing(names: string[], rows: ProviderCounts[]) {
+  const evidence = discovery.getStore()
+  if (!evidence) return
+  evidence.current.clear()
+  for (const [index, row] of rows.entries()) {
+    if (evidence.providers.length >= 32) break
+    const snapshot = { ...row }
+    evidence.current.set(names[index]!, snapshot)
+    evidence.providers.push(snapshot)
+  }
+}
+
+export function observeFiles(
+  stage: 'eligible' | 'selected',
+  files: readonly { addons: string[] }[],
+) {
+  const evidence = discovery.getStore()
+  if (!evidence) return
+  for (const [name, row] of evidence.current) {
+    if (row.state !== 'answered' && row.state !== 'empty') continue
+    row[stage] = files.filter((file) => file.addons.includes(name)).length
+    if (stage === 'eligible') row.selected = 0
+  }
+}
 
 export function observed(
-  field: keyof NonNullable<ReturnType<typeof discoveryOf>>,
+  field: Exclude<keyof Discovery, 'providers'>,
   count = 1,
 ) {
-  const current = discovery.getStore()
+  const current = discovery.getStore()?.totals
   if (current) current[field] = (current[field] ?? 0) + Math.round(count)
 }
 
@@ -421,7 +464,7 @@ export async function timeResolver(
   const stages: Stage[] = []
   let ends = (stage: Stage) => void stages.push(stage)
   const whole = starts(body) ? 'resolver' : 'resolver-next'
-  const evidence: Record<string, number> = {}
+  const evidence: Evidence = { totals: {}, providers: [], current: new Map() }
   const answer = await resolving.run(
     (stage) => ends(stage),
     () => discovery.run(evidence, () => timed(whole, run, worked)),
@@ -431,7 +474,13 @@ export async function timeResolver(
     return answer
   }
   if (answer.status !== 401 && answer.status !== 403)
-    answer.headers.set('Finder-Discovery', JSON.stringify(evidence))
+    answer.headers.set(
+      'Finder-Discovery',
+      JSON.stringify({
+        ...evidence.totals,
+        providers: evidence.providers.length ? evidence.providers : undefined,
+      }),
+    )
   const context = record(body.context) ? body.context : {}
   const labels = {
     client: body.browser === true || body.motor === true ? 'site' : 'app',

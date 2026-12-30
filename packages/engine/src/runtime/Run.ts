@@ -108,6 +108,9 @@ export class Run extends Context.Service<
       failure?: string,
     ) => Effect.Effect<void>
     readonly isSourceDisabled: (source: string) => Effect.Effect<boolean>
+    /** Whether this is the first slow answer of `source` in the request, so
+     * the log says it once. */
+    readonly firstSlowAnswer: (source: string) => Effect.Effect<boolean>
     /** Counts one more question left with no answer by a source that failed
      * before it; nothing for one that is only without its key. */
     readonly leaveUnanswered: (source: string) => Effect.Effect<void>
@@ -137,6 +140,7 @@ export class Run extends Context.Service<
       const warnings = yield* Ref.make<ReadonlyArray<string>>([])
       const disabled = yield* Ref.make<ReadonlySet<string>>(new Set())
       const failed = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
+      const slow = yield* Ref.make<ReadonlySet<string>>(new Set())
       const missed = yield* Ref.make({ all: 0, byFailure: 0 })
       const miss = (byFailure: boolean) =>
         Ref.update(missed, (count) => ({
@@ -165,6 +169,11 @@ export class Run extends Context.Service<
           ),
         isSourceDisabled: (source) =>
           Effect.map(Ref.get(disabled), (set) => set.has(source)),
+        firstSlowAnswer: (source) =>
+          Ref.modify(slow, (set) => [
+            !set.has(source),
+            new Set([...set, source]),
+          ]),
         leaveUnanswered: (source) =>
           Effect.flatMap(Ref.get(failed), (map) =>
             map.has(source) ? miss(true) : Effect.void,

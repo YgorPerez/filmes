@@ -40,6 +40,7 @@ type File = {
   fileId: string
   resolution: number
   audio: string[]
+  audioEvidence?: 'confirmed'
   unplayable?: true
 }
 const id = (letter: string) => letter.repeat(64)
@@ -286,7 +287,9 @@ async function playing(
   }
 }
 
-async function interrupted(more: PropertyDescriptorMap = {}) {
+async function interrupted(more: PropertyDescriptorMap = {}, confirmed = true) {
+  if (confirmed)
+    files = files.map((f) => ({ ...f, audioEvidence: 'confirmed' }))
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
   onTestFinished(() => void vi.useRealTimers())
   Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
@@ -419,6 +422,30 @@ it('short stalls reach 720p within three probes despite three broken 1080p alter
   ])
 })
 
+it('a stall needs more than listed audio and keeps the fixed decoded quality', async () => {
+  files = ['a', 'b', 'c', 'd'].map((letter, i) =>
+    file(i + 1, letter, 720, ['ja']),
+  )
+  const view = await interrupted({}, false)
+  await act(async () => void view.player().chooseQuality(720, 'ja'))
+  await view.advance()
+  await view.buffer(8000)
+  expect(view.beside()).toBe('b')
+  await view.opens()
+  expect(view.file()).toBe('a')
+  const original = (height: number) =>
+    element(41, true, {
+      audioTracks: { value: [{ language: 'ja', enabled: true }] },
+      videoWidth: { value: 0 },
+      videoHeight: { value: height },
+    })
+  await act(async () => view.player().replacement!.check(original(480)))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBe('d')
+  await act(async () => view.player().replacement!.check(original(720)))
+  expect(view.file()).toBe('d')
+})
+
 it('short stalls keep the original playing until another original opens at the current mark', async () => {
   files = [
     file(1, 'a', 720, ['ja']),
@@ -455,6 +482,23 @@ it('short stalls keep the original playing until another original opens at the c
   await act(async () => void player().attach(next))
   await act(async () => player().loaded(next))
   expect(next.currentTime).toBe(44)
+})
+
+it('confirming the current quality cancels a rescue before its late picture', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  const view = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  const preview = view.player().replacement!
+  await act(async () => void view.player().chooseQuality(720, 'ja'))
+  expect(view.beside()).toBeUndefined()
+  await act(async () => preview.check(element()))
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+  expect(view.player().pickedQuality).toBe(720)
 })
 
 it('short stops during a predicted change share one preview and a seek cancels it', async () => {
@@ -1627,6 +1671,60 @@ it('a quality being prepared is offered and says so, and closing forgets it', as
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('keeps the manual delay on its edition when the next file has no hash', async () => {
+  files = [file(1, 'a', 720), file(2, 'b', 720)]
+  const before = tracks()
+  const firstCue = { startTime: 40, endTime: 42 }
+  Object.assign(before.fakes.textTracks.value[0]!, { cues: [firstCue] })
+  const { player, source, opens } = await playing(true, 2160, before.fakes)
+  act(() => before.turns('en', 'pt-BR'))
+  act(() => player().subtitleDelay.shift(1, 1200))
+  expect(firstCue.startTime).toBeCloseTo(41.2)
+  await source(2)
+  await opens()
+  const after = tracks()
+  const cue = { startTime: 43, endTime: 45 }
+  Object.assign(after.fakes.textTracks.value[0]!, { cues: [cue] })
+  const next = element(0, true, after.fakes)
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(after.on()).toEqual({ voice: 'en', subtitle: 'pt-BR' })
+  expect(cue.startTime).toBeCloseTo(43)
+  act(() => player().subtitleDelay.shift(-1, 300))
+  next.dispatchEvent(new Event('load'))
+  expect(cue.startTime).toBeCloseTo(42.7)
+
+  await source(1)
+  await opens()
+  const back = tracks()
+  const restored = { startTime: 40, endTime: 42 }
+  Object.assign(back.fakes.textTracks.value[0]!, { cues: [restored] })
+  const again = element(0, true, back.fakes)
+  await act(async () => void player().attach(again))
+  await act(async () => player().loaded(again))
+  expect(restored.startTime).toBeCloseTo(41.2)
+})
+
+it('keeps PT-BR without trusting a track number reused by another edition', async () => {
+  files = [file(1, 'a', 720), file(2, 'b', 720)]
+  const before = tracks()
+  Object.assign(before.fakes.textTracks.value[0]!, { id: 'finder-imdb-0' })
+  const { player, source, opens } = await playing(true, 2160, before.fakes)
+  act(() => before.turns('en', 'es'))
+  act(() => before.turns('en', 'pt-BR'))
+  await source(2)
+  await opens()
+  const after = tracks()
+  const text = after.fakes.textTracks.value
+  Object.assign(text[0]!, { id: 'finder-imdb-0' })
+  Object.assign(text[1]!, { id: 'finder-hash-1', language: 'pt-BR' })
+  const next = element(0, true, after.fakes)
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(text[0]!.mode).toBe('disabled')
+  expect(text[1]!.mode).toBe('showing')
 })
 
 it.each([

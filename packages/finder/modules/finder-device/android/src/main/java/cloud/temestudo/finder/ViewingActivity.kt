@@ -144,6 +144,15 @@ open class ViewingActivity : Activity() {
     private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
     /** This play from the tap to its first frame, its failure or her leaving (#3236). */
     private val stages = PlayStages(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
+    private val deliveryMeasurement = DeliveryMeasurement()
+    private fun tellDelivery(source: Source, result: String, rate: Long? = null) {
+        StartGuard.measure {
+            val attempt = source.data.optString("deliveryAttempt")
+            if (attempt.isNotEmpty()) tellOutcome(JSONObject().put("deliveryAttempt", attempt)
+                .put("deliveryResult", result).put("deliveryPath", if (source.direct == null) "direct" else "proxy")
+                .putOpt("deliveryRate", rate))
+        }
+    }
     private fun tellOutcome(outcome: JSONObject) {
         val device = token ?: return
         runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
@@ -3466,6 +3475,50 @@ open class ViewingActivity : Activity() {
     private fun filmPlace() =
         controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
 
+    /** The live picture can change while the file waits. A memory trial has no decoder
+     * of its own, so only the tracks it read belong to the replacement. */
+    private sealed class HandoffRefusal(val reason: String) {
+        object Voice : HandoffRefusal("media_wrong_language")
+        object Position : HandoffRefusal("media_too_far")
+        object Length : HandoffRefusal("wrong_length")
+        object Buffering : HandoffRefusal("media_stalled")
+        class Decoder(error: PlaybackException) : HandoffRefusal(mediaCode(error))
+        class Trial(reason: String, val retry: Boolean) : HandoffRefusal(reason)
+    }
+
+    private fun Result<FileTrial.Ready>.refusal(source: Source, length: Long?, voice: String?): HandoffRefusal? {
+        val ready = getOrElse { error ->
+            val reason = when (error) {
+                is SlowTrial.TooSlow -> "slow"
+                is SlowTrial.WrongLength -> return HandoffRefusal.Length
+                is FileBeside.TooFar -> return HandoffRefusal.Position
+                is PlaybackException -> mediaCode(error)
+                else -> "media_stalled"
+            }
+            return HandoffRefusal.Trial(reason, error !is FileTrial.Stuck && readsDirectly(error))
+        }
+        val preview = ready.player?.takeIf { it.memory == null }?.player
+        if (preview != null) {
+            preview.playerError?.let { return HandoffRefusal.Decoder(it) }
+            if (preview.playbackState != Player.STATE_READY) return HandoffRefusal.Buffering
+            if (isOther(source, preview.duration, length)) return HandoffRefusal.Length
+        }
+        if (!ready.matchesVoice(voice)) return HandoffRefusal.Voice
+        val scene = filmPlace()?.at ?: media?.positionMs ?: return HandoffRefusal.Position
+        val position = preview?.currentPosition ?: ready.at ?: return null
+        return HandoffRefusal.Position.takeUnless { position in (scene - 500L)..(scene + 100L) }
+    }
+
+    private fun FileTrial.Ready.matchesVoice(voice: String?): Boolean {
+        if (voice == null) return false
+        val original = originals()
+        if (original.isNotEmpty() && original.none { language(it) == language(voice) }) return false
+        val preview = player?.takeIf { it.memory == null }?.player
+        val audio = (preview?.currentTracks ?: tracks).available(C.TRACK_TYPE_AUDIO)
+        return audio.any { language(it.language) == language(voice) &&
+            (preview == null || it.group.isTrackSelected(it.index)) }
+    }
+
     /** [source] takes the place of [from] once it keeps up, and the film goes on until then (#5442). */
     private fun tryBetter(from: Source, source: Source, request: Int) {
         val file = source.data.optString("fileId")
@@ -3484,25 +3537,21 @@ open class ViewingActivity : Activity() {
                 return
             }
             val voice = heard(from)
-            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
-            if (opened.isSuccess && !missing) {
+            val ready = opened.getOrNull()
+            val refusal = opened.refusal(source, length, voice)
+            if (ready != null && refusal == null) {
                 val still = request == resolution && prepared === from && controls.prepared != null && toTv?.going != true &&
                     betterThan(from).any { it.getString("fileId") == file }
-                if (still) return takeBetter(from, source, opened.getOrThrow())
+                if (still) return takeBetter(from, source, ready)
                 leave(opened)
                 return stopImproving()
             }
             leave(opened)
+            val missing = refusal == HandoffRefusal.Voice
             if (missing) store.setAside.add(file, listOfNotNull(voice))
-            else if (error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (refusal is HandoffRefusal.Trial && refusal.retry)
                 source.plain()?.let { return tryBetter(from, it, request) }
-            trace.note("better", when {
-                missing -> "media_wrong_language"
-                error is SlowTrial.TooSlow -> "slow"
-                error is SlowTrial.WrongLength -> "wrong_length"
-                error is PlaybackException -> mediaCode(error)
-                else -> "media_stalled"
-            }, "route" to source.route)
+            trace.note("better", checkNotNull(refusal).reason, "route" to source.route)
             refused += file
             stopImproving()
             race?.drop { it.getString("fileId") == file }
@@ -3765,6 +3814,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
+        tellDelivery(source, "stalled")
         fileStart.stalled("media_stalled")
         stutterWatch?.stalled()
         testLink(source)
@@ -3833,7 +3883,7 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private val slowWatch = SlowFileWatch()
+    private var slowWatch = SlowFileWatch()
     /** A file as slow as the film whose place none could take: it is not looked at again in this play. */
     private var slowKept: KeptFile? = null
     private var checkedPreparation = false
@@ -3843,6 +3893,7 @@ open class ViewingActivity : Activity() {
     private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val length: Long?,
                              pace: Double, val restore: Int? = null) {
         val first = FilmFirst(pace)
+        val started = SystemClock.elapsedRealtime()
         val turn = Turn(first)
         /** The files of the quality that had their turn: on trial, or with no link to open. */
         val tried = mutableSetOf<String>()
@@ -4069,8 +4120,8 @@ open class ViewingActivity : Activity() {
             (player.isLoading || media?.ahead?.more == true) && stopMoves < Stops.MOVES && file.isNotBlank() &&
             toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
-        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts) &&
-            !speedWatch.almost(now, held)) return leaveSlow(source, player.duration.takeIf { it > 0 })
+        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts,
+                defer = speedWatch.almost(now, held))) return leaveSlow(source, player.duration.takeIf { it > 0 })
         val restore = restoreHeight ?: return
         if (counts && !triedRestore && exact == null && slowWatch.headroom(now, held, left, player.playbackParameters.speed)) {
             triedRestore = true
@@ -4297,6 +4348,11 @@ open class ViewingActivity : Activity() {
     private fun nextSlow(now: Picking) {
         val slow = now.slow ?: return
         if (controls.prepared == null && now.back == null) return recoverSlow(now)
+        // A failure or a deadline can ask for the next file during a hold.
+        if (slow.first.waits) {
+            slow.rests = true
+            return
+        }
         if (!now.late && goesDown(slow)) return goDown(now)
         slow.timed = null
         slow.since = SystemClock.elapsedRealtime()
@@ -4385,25 +4441,21 @@ open class ViewingActivity : Activity() {
                 leave(shown)
                 return dropPick()
             }
-            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
-            if (opened.isSuccess && !missing) {
+            val ready = opened.getOrNull()
+            val refusal = opened.refusal(source, slow.length, voice)
+            if (ready != null && refusal == null) {
                 if (toTv?.going == true) {
                     leave(shown)
                     now.held = { take(titleId, source, now, null) }
-                } else take(titleId, source, now, opened.getOrThrow().at, shown)
+                } else take(titleId, source, now, ready.at, shown)
                 return
             }
             leave(opened)
+            val missing = refusal == HandoffRefusal.Voice
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
-            else if (!now.timeUp && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (!now.timeUp && refusal is HandoffRefusal.Trial && refusal.retry)
                 source.plain()?.let { return trySlow(now, slow, it, raced) }
-            val reason = when {
-                missing -> "media_wrong_language"
-                error is SlowTrial.TooSlow -> "slow"
-                error is SlowTrial.WrongLength -> "wrong_length"
-                error is PlaybackException -> mediaCode(error)
-                else -> "media_stalled"
-            }
+            val reason = checkNotNull(refusal).reason
             trace.note("slow", reason, "route" to source.route)
             val had = SystemClock.elapsedRealtime() - began
             LinkSource.left(source.route, reason, had)
@@ -4493,6 +4545,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] plays in the place of a slow one, which is not tried again in this play and did not fail. */
     private fun leftSlow(now: Picking, slow: SlowSearch, source: Source) {
+        slowWatch.prepared(SystemClock.elapsedRealtime() - slow.started)
         val from = slow.from.data.optString("fileId")
         val file = source.data.optString("fileId")
         if (slow.restore != null) {
@@ -4510,6 +4563,7 @@ open class ViewingActivity : Activity() {
             race = null
         }
         trace.note("slow", "changed", "route" to slow.from.route)
+        tellDelivery(slow.from, "stalled")
         stages.slow(SystemClock.elapsedRealtime() - startedAt, slow.from.route.takeIf { it != "link" } ?: "none")
         previous = PlaybackRecovery.LeftSource.SLOW
         chosenSource = false
@@ -4809,6 +4863,7 @@ open class ViewingActivity : Activity() {
         stopMoves = 0
         backupRounds = 0
         startedAt = 0
+        slowWatch = SlowFileWatch(hasLittleMemory())
         slowKept = null
         checkingPreparation = null
         checkedPreparation = false
@@ -5797,6 +5852,22 @@ open class ViewingActivity : Activity() {
             picking == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
         val reads = if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+        val phase = when {
+            replacing || controls.prepared == null -> "preparing"
+            !player.playWhenReady -> "held"
+            source.local -> "cache"
+            !reads && player.bufferedPosition > player.currentPosition -> "full"
+            !reads -> "idle"
+            else -> "active"
+        }
+        StartGuard.measure {
+            arrivals.sample(source.video?.link ?: source.url, phase, now, source.video?.key)
+            if (source.route == "debrid") {
+                deliveryMeasurement.rate(source.data.optString("deliveryAttempt"), arrivals.delivery)?.let {
+                    tellDelivery(source, "measured", it)
+                }
+            }
+        }
         val counts = alone && reads && player.playWhenReady && !stallWatch.spares(now, 0, others = false)
         if (!counts) return speedWatch.again()
         val network = networkNow(now)
@@ -5860,7 +5931,7 @@ open class ViewingActivity : Activity() {
         if (anyAudio) body.put("anyAudio", true).put("marksAudio", true)
         if (!manual && exact != null) body.put("resolution", exact?.height)
         else if (choice != null) body.put("resolution", choice)
-        if (torrentEngine != null) body.put("torrents", true).put("check", true)
+        if (torrentEngine != null) body.put("torrents", true).put("check", true).put("deliveryPath", "proxy")
         body.put("capabilities", capabilities)
         body.put("context", playbackContext()).put("networkSpeed", sentSpeed)
         observations.json()?.let { body.put("observed", it) }
@@ -6041,7 +6112,7 @@ open class ViewingActivity : Activity() {
                         live?.let { source ->
                             val playback = media ?: return@Runnable
                             val player = titleView?.player ?: return@Runnable
-                            keepSubtitleDelay(playback, source.subtitleFile)
+                            keepSubtitleDelay(playback, source)
                             val offers = source.subtitles
                             val requested = playback.subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
                             playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
@@ -6072,12 +6143,14 @@ open class ViewingActivity : Activity() {
     private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)
 
     /**
-     * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
-     * order (#1943); the steps of a held button that wait behind a save go as the last one (#3549). A source whose hash was not read keeps the delay in play, unsaved.
+     * Each step is saved for this file in order (#1943). Without a hash the adjustment
+     * stays local to this file. A held button saves only its last queued step (#3549).
      */
-    private fun keepSubtitleDelay(playback: TitlePlayback, file: SubtitleFile?) {
+    private fun keepSubtitleDelay(playback: TitlePlayback, source: Source) {
         val device = token
-        if (file != null) playback.subtitleDelayMs = file.delayMs
+        val file = source.subtitleFile
+        val key = source.data.optString("fileId").ifBlank { source.direct ?: source.url }
+        playback.useSubtitleFile(key, file?.delayMs)
         val steps = java.util.concurrent.atomic.AtomicInteger()
         playback.delayChanged = if (file == null || device == null) null else { delay ->
             val step = steps.incrementAndGet()
@@ -7311,10 +7384,10 @@ open class ViewingActivity : Activity() {
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
+        else old?.player?.volume = 0f
         shown.backstage?.enter()
         shown.player.setPlaybackSpeed(playback.speed)
         shown.player.playWhenReady = !waiting && playback.playWhenReady
-        (old?.player as? androidx.media3.exoplayer.ExoPlayer)?.volume = 0f
         shown.view.postDelayed({
             if (leaving === old) {
                 old?.let(::leave)
@@ -7499,6 +7572,10 @@ open class ViewingActivity : Activity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (ended || titleView !== view || dark) return
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+                    tellDelivery(source, "failed")
+                }
                 broken(error)
             }
 
@@ -7537,6 +7614,7 @@ open class ViewingActivity : Activity() {
                 if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null || replacing) return
+                    tellDelivery(source, "completed")
                     completePlayback()
                     phone?.refreshAction()
                     offerEnding(id, source, view)
@@ -7565,7 +7643,7 @@ open class ViewingActivity : Activity() {
         }
         media.addListener(listener)
         titleListener = listener
-        keepSubtitleDelay(playback, source.subtitleFile)
+        keepSubtitleDelay(playback, source)
         // Even when lookup wins the race, WebVTT must fail independently of the video.
         fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
         shown?.memory?.let {

@@ -4693,6 +4693,67 @@ test.each([
   },
 )
 
+test('Cast uses the aligned URL of the new edition without the previous delay', async () => {
+  const original = {
+    id: 'dialogue',
+    language: 'pt-BR',
+    match: 'imdb',
+    url: 'original.vtt',
+  }
+  let subtitles: object[] = [original]
+  const { on, last, video } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: true },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: files.slice(0, 3).map((file) => ({
+        ...file,
+        codec: 'H.264',
+        release: 'Film.AAC',
+      })),
+    }),
+    legendas: () => ({ subtitles }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+  on.hears({ ...last('state'), type: 'subtitleDelay', value: 1 })
+  expect(video).toMatchObject({ subtitles: 'original.vtt', delay: 100 })
+  subtitles = [
+    { ...original, id: 'guess', url: 'guess.vtt', sameRelease: true },
+    {
+      ...original,
+      id: 'aligned',
+      url: 'shifted.vtt',
+      raw: original.url,
+      synced: true,
+    },
+  ]
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(video).toMatchObject({
+    playing: true,
+    subtitles: 'shifted.vtt',
+    delay: 0,
+  })
+  expect(last('state')!.subtitleSettings).toMatchObject({ delay: 0 })
+  subtitles = []
+  on.hears({ ...last('state'), type: 'source', value: 3 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 3 })
+  expect(last('state')).not.toHaveProperty('subtitles')
+  expect(video).toMatchObject({ playing: true, subtitles: '' })
+})
+
 test('the next title takes a grant of its own, once the place of this one is kept', async () => {
   const { on, asked, video } = chromecast()
   on.hears(title)

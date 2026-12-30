@@ -61,7 +61,13 @@ import {
 } from '../src/index.ts'
 import { useFixture, type Fixture, ROOT } from './fixture.ts'
 import { measureQueries } from './measure-queries.ts'
-import { RECORDINGS, cacheRows, RECORDED, OFFLINE } from './sources/support.ts'
+import {
+  RECORDINGS,
+  cacheRows,
+  RECORDED,
+  OFFLINE,
+  withWarnings,
+} from './sources/support.ts'
 import { join } from 'node:path'
 import { Clock, Duration, Effect } from 'effect'
 import {
@@ -2200,6 +2206,72 @@ describe('a Série de TV with TMDB (#3178)', () => {
 
     slow.resolve()
     await expect.poll(async () => (await read()).backdrop).toBe(WIDE)
+  })
+})
+
+describe('the critics on the page of a title (#5580)', () => {
+  const FILM = 'tt9000103'
+  const SCORES = [
+    { source: 'Metacritic', score: 81, text: 'nota 81 no Metacritic' },
+  ]
+
+  /** One engine over an OMDb that answers when the test says. */
+  const pagesOf = (fixture: Fixture) => {
+    const slow = Promise.withResolvers<void>()
+    const asked: string[] = []
+    const omdb = (async (input: string | URL | Request) => {
+      const { searchParams } = new URL(
+        input instanceof Request ? input.url : input,
+      )
+      asked.push(searchParams.get('i') ?? '')
+      await slow.promise
+      return Response.json({ Response: 'True', Metascore: '81' })
+    }) as typeof fetch
+    const engine = makeEngine({ ...fixture.vars, FILMES_OMDB_CHAVE: 'x' })
+    onTestFinished(() => engine.dispose())
+    const read = async (viewer?: string, clock?: Clock.Clock) => {
+      const page = withWarnings(filmPage({ id: FILM, viewer })).pipe(
+        Effect.provideService(Fetch, omdb),
+      )
+      const outcome = await engine.run(
+        clock ? Effect.provideService(page, Clock.Clock, clock) : page,
+        viewer === undefined ? {} : { owner: viewer },
+      )
+      if (outcome.exitCode !== 0) throw new Error(outcome.output.error.message)
+      const { value, warnings } = outcome.output
+      return {
+        critics: value.critics,
+        aboutOmdb: warnings.filter((warning) => warning.includes('OMDb')),
+      }
+    }
+    return { asked, answer: slow.resolve, read }
+  }
+
+  test('a slow OMDb does not hold her page, and the next one has the score', async () => {
+    const { asked, answer, read } = pagesOf(useFixture())
+
+    expect(await read('bruno', impatientClock())).toEqual({
+      critics: [],
+      aboutOmdb: [],
+    })
+    await expect.poll(() => asked).toEqual([FILM])
+
+    answer()
+    await expect.poll(async () => (await read()).critics).toEqual(SCORES)
+    expect((await read('bruno')).critics).toEqual(SCORES)
+    expect(asked).toEqual([FILM])
+  })
+
+  test('a page with no viewer never asks OMDb, and shows a score once it is kept', async () => {
+    const { asked, answer, read } = pagesOf(useFixture())
+    answer()
+
+    expect(await read()).toEqual({ critics: [], aboutOmdb: [] })
+    expect(asked).toEqual([])
+
+    expect((await read('bruno')).critics).toEqual(SCORES)
+    expect((await read()).critics).toEqual(SCORES)
+    expect(asked).toEqual([FILM])
   })
 })
 
