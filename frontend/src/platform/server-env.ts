@@ -415,14 +415,25 @@ type RunningCall = { name: string; from: number; to?: number }
  * undefined with no watch. */
 let runningCalls: Set<RunningCall> | undefined
 
+/** A look this late or less is the timer's own, and holds nothing. */
+const JITTER_MS = 20
+
+/** For how long the thread was held since the watch began, in milliseconds;
+ * undefined with no watch. */
+let threadHeld: (() => number) | undefined
+
+/** The processor time the server used so far, its workers included, in
+ * milliseconds. */
+const processCpu = () => {
+  const { user, system } = process.cpuUsage()
+  return (user + system) / 1000
+}
+
 /** Watches the thread and writes a line each time it was held for over 1 s.
  * `look` is what the timer calls. The options are for the tests. */
 export function watchThread({
   now = () => performance.now(),
-  cpu = () => {
-    const { user, system } = process.cpuUsage()
-    return (user + system) / 1000
-  },
+  cpu = processCpu,
   write = (line) => console.log(line),
 }: {
   now?: () => number
@@ -434,7 +445,15 @@ export function watchThread({
   runningCalls = calls
   let last = now()
   let lastCpu = cpu()
+  let heldBefore = 0
+  // The part since the last look counts too: a call may end inside a hold.
+  const heldSoFar = () => {
+    const late = now() - last - LOOK_MS
+    return heldBefore + (late > JITTER_MS ? late : 0)
+  }
+  threadHeld = heldSoFar
   function look() {
+    heldBefore = heldSoFar()
     const time = now()
     const used = cpu()
     const held = time - last - LOOK_MS
@@ -459,30 +478,64 @@ export function watchThread({
     stop: () => {
       clearInterval(timer)
       if (runningCalls === calls) runningCalls = undefined
+      if (threadHeld === heldSoFar) threadHeld = undefined
     },
   }
 }
 
+/** At most this many parts go in a slow call's line, the longest first. */
+const MAX_PARTS = 6
+
+/** What a slow call spent its time on (#5582): `cpu 900ms, held 1200ms;
+ * started 700ms, tiles 90ms`. Both numbers are the whole server's while the
+ * call ran, so another call's work counts too; a call that only waited for a
+ * source has little of either. */
+const spentLine = (
+  cpuMs: number,
+  heldMs: number | undefined,
+  parts: ReadonlyMap<string, number>,
+) => {
+  const ms = (name: string, time: number) => `${name} ${Math.round(time)}ms`
+  const whole = [
+    ms('cpu', cpuMs),
+    ...(heldMs === undefined ? [] : [ms('held', heldMs)]),
+  ].join(', ')
+  const longest = [...parts]
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, MAX_PARTS)
+    .map(([name, time]) => ms(name, time))
+  return [whole, longest.join(', ')].filter(Boolean).join('; ')
+}
+
 /** `base`, each call timed into the request's scope, and a log line for each
- * opening of a Session and for a call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
+ * opening of a Session and for a call over `SLOW_ENGINE_MS`. `now`, `cpu` and `write` are for the tests. */
 export function timedEngine(
   base: Engine,
   {
     now = () => performance.now(),
+    cpu = processCpu,
     write = (line: string) => console.log(line),
-  }: { now?: () => number; write?: (line: string) => void } = {},
+  }: {
+    now?: () => number
+    cpu?: () => number
+    write?: (line: string) => void
+  } = {},
 ): Engine {
   const run: Engine['run'] = async function timedEngineRun(effect, options) {
     const site = new Error('engine call')
     const name = callerOf(site.stack)
     // The parts the call names (`timedPart`, #1085), as `statsPage.crew`.
+    const parts = new Map<string, number>()
     const onTiming = (part: string, partMs: number) => {
+      parts.set(part, (parts.get(part) ?? 0) + partMs)
       options?.onTiming?.(part, partMs)
       recordEngineTiming({ name: `${name}.${part}`, ms: partMs, part: true })
     }
     const start = now()
     const call: RunningCall = { name, from: start }
     runningCalls?.add(call)
+    const cpuBefore = cpu()
+    const heldBefore = threadHeld?.()
     try {
       return await base.run(effect, {
         ...options,
@@ -496,8 +549,16 @@ export function timedEngine(
       recordEngineTiming({ name, ms })
       if (ms > SLOW_ENGINE_MS) {
         const label = requestLabel()
+        const held = threadHeld?.()
+        const spent = spentLine(
+          cpu() - cpuBefore,
+          held === undefined || heldBefore === undefined
+            ? undefined
+            : held - heldBefore,
+          parts,
+        )
         write(
-          `engine: slow ${name} ${Math.round(ms)}ms${label ? ` (${label})` : ''}`,
+          `engine: slow ${name} ${Math.round(ms)}ms${label ? ` (${label})` : ''}: ${spent}`,
         )
       }
     }

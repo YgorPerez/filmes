@@ -49,10 +49,12 @@ const idOf = (key: readonly unknown[]) =>
 /** Only an opaque id crosses the resolver boundary. Signed links rotate. */
 export function playbackFile(
   file:
-    | Pick<Stream, 'hash' | 'index'>
+    | Pick<Stream, 'hash' | 'index' | 'uncertainFile'>
     | { folder: string; file: string }
     | { url: string },
 ) {
+  if ('hash' in file && file.uncertainFile)
+    return idOf(['unverified', file.uncertainFile])
   const key =
     'hash' in file
       ? ['torrent', file.hash.toLowerCase(), file.index ?? 0]
@@ -64,7 +66,7 @@ export function playbackFile(
   return id
 }
 
-type Listed = Pick<Stream, 'hash' | 'index' | 'place'>
+type Listed = Pick<Stream, 'hash' | 'index' | 'place' | 'uncertainFile'>
 
 const inPlace = (hash: string, place: number) =>
   idOf(['torrent', hash.toLowerCase(), place])
@@ -76,7 +78,9 @@ const onlyVideoOf = (hash: string) => idOf(['only video', hash.toLowerCase()])
  * A listing that gives none has the id of the only video, and something is kept
  * under that one only once an opened torrent showed that it has no other
  * (`definiteFile`): a pack finds nothing. */
-export function tracksFile({ hash, index, place = index }: Listed) {
+export function tracksFile(source: Listed) {
+  if (source.uncertainFile) return playbackFile(source)
+  const { hash, index, place = index } = source
   return place === undefined ? onlyVideoOf(hash) : inPlace(hash, place)
 }
 
@@ -90,6 +94,7 @@ export function definiteFile(
   { position, onlyVideo }: { position: number; onlyVideo?: boolean },
 ): readonly string[] | undefined {
   const { hash, index, place = index } = source
+  if (source.uncertainFile) return [tracksFile(source)]
   if (place !== undefined && place !== position) return undefined
   const placed = inPlace(hash, position)
   if (onlyVideo !== true) return place === undefined ? undefined : [placed]

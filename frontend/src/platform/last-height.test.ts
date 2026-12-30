@@ -73,7 +73,14 @@ async function casa(
   const { box, rd, device } = await debridCasa(
     fixture,
     services,
-    Object.entries(files),
+    // Match the first file of the fake Real-Debrid pack. A height alone
+    // cannot identify the episode when the service reorders the files.
+    Object.entries(files).map(([letter, file]) => [
+      letter,
+      services.includes('real-debrid')
+        ? { ...file, filename: letter + '1.mkv' }
+        : file,
+    ]),
     `last-height-${made}`,
   )
   return {

@@ -117,7 +117,10 @@ describe('a Lançamento joins the Catálogo', () => {
   test('OMDb and Does the Dog Die know the new film by its tconst', async () => {
     const fixture = useFixture()
     await filmIds(fixture)
-    const page = await fixture.ok(filmPage({ id: GUARDIOES }), RECORDED)
+    const page = await fixture.ok(
+      filmPage({ id: GUARDIOES, viewer: 'bruno' }),
+      RECORDED,
+    )
     expect(page.critics).toEqual([
       {
         source: 'Rotten Tomatoes',

@@ -16,7 +16,7 @@ import {
 } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
-import { observed, timed } from './playback-stages'
+import { observed, observeFiles, timed } from './playback-stages'
 import {
   follow,
   isFollowed,
@@ -79,6 +79,7 @@ import {
 } from './key-pool'
 import {
   beatsPeers,
+  canPlayIndependently,
   debridWays,
   discoverUntil,
   goodEnough,
@@ -286,7 +287,7 @@ async function numberedList(
       (c) =>
         compatibleTorrent(c, media, { ...options, resolution }) &&
         (expectedFile !== undefined ||
-          (manual ? numbers.sent(c.hash) : good(c, options, limit))),
+          (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
   const found = await discoverUntil(
@@ -2614,6 +2615,12 @@ export async function resolveAddon(
   authorize: Authorize,
   from: readonly Addon[] = listed,
 ): Promise<Response | (Played & { error?: undefined }) | Unplayed> {
+  const { independent } = options
+  if (independent)
+    options = {
+      ...options,
+      independent: (s) => canPlayIndependently(s, independent),
+    }
   const turn = playTurn()
   const { lists = listTime() } = options
   const played = await throughPool(
@@ -2632,17 +2639,13 @@ export async function resolveAddon(
         authorize,
         from,
         done.signal,
-      )
-        .finally(() => done.abort())
-        .catch((error: unknown) => {
-          // The play asks the key itself, and it rests for that one alone.
-          if (error instanceof KeyFailed) options.ahead?.giveUp('a key failed')
-          throw error
-        })
+      ).finally(() => done.abort())
     },
+    Boolean(options.ahead),
   ).finally(() => turn.end())
   if ('answer' in played) return played.answer
   const { error, failure } = played
+  options.ahead?.giveUp('no key opened the file')
   return {
     error: reason(error),
     failure,
@@ -2724,7 +2727,10 @@ function playedFile(played: Opened, options: SourceOptions) {
     ...playbackMode(selected, tracksIds, options),
     /** The torrent file behind the link, which names it for the
      * Impressão do áudio (#1947): the link itself changes. */
-    file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+    file: {
+      infoHash: selected.hash,
+      fileIdx: selected.episodeCode ? opened.position : (selected.index ?? 0),
+    },
     /** The ids its Faixas do arquivo are kept by (#3314), when it has any. */
     tracksIds,
     checkedTracks: opened.checkedTracks,
@@ -2783,7 +2789,9 @@ export async function directOrPeerFile(
   files: readonly Candidate[],
   options: SourceOptions,
 ) {
+  observeFiles('eligible', files)
   const { file, link, failed } = await firstAnswering(files, options)
+  if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
   return {
     selected: link ? undefined : file,
@@ -2971,6 +2979,7 @@ async function resolveThrough(
   )
   const { allowed, compatible, signal, waiting, playsNow } = candidates
   observeCandidates(candidates)
+  observeFiles('eligible', compatible)
   const [first] = compatible
   if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
   const denied = await authorize()
@@ -3013,6 +3022,13 @@ function resolvedFile(
 ) {
   const { beside } = opening
   if ('url' in opened) observed('opened')
+  observeFiles('selected', [
+    'url' in opened
+      ? opened.selected
+      : 'direct' in opened
+        ? opened.direct
+        : opened.independent,
+  ])
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
     opened.rejected,
