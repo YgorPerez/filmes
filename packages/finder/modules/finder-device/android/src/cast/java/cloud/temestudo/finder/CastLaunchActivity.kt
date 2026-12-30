@@ -54,7 +54,7 @@ class CastLaunchActivity : Activity() {
             cast = context
             context.registerEventCallback(events)
             context.setMessageReceivedListener(CHANNEL) { _, id, message ->
-                if (context.getSender(id) != null) receiver.hear(id, message)
+                if (!id.isNullOrBlank() && context.getSender(id) != null) receiver.hear(id, message)
             }
             session = MediaSessionCompat(this, "FinderCast").apply {
                 setCallback(object : MediaSessionCompat.Callback() {
