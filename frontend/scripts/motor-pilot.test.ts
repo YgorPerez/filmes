@@ -113,3 +113,7 @@ it('opens only the Stop trial on explicit opt-in and keeps fallback silent', () 
   expect(pilotModes(['--fallback-only', '--window'])).not.toContain('stop')
   expect(pilotModes([])).toContain('crash')
 })
+
+it('compares one HTML handback and one native run on the same fixture', () => {
+  expect(pilotModes(['--compare', '--window'])).toEqual(['absent', 'stop'])
+})

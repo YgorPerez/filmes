@@ -15,6 +15,9 @@ import { pilotModes, type Action } from './motor-control.ts'
 
 const binary = resolve(process.argv[2]!)
 const cwd = join(tmpdir(), 'motor-pilot-' + randomUUID())
+const compare =
+  process.argv.includes('--compare') &&
+  !process.argv.includes('--fallback-only')
 const captions = !process.argv.includes('--no-captions')
 
 function fixture() {
@@ -34,7 +37,9 @@ function fixture() {
       '-f',
       'lavfi',
       '-i',
-      'sine=frequency=440',
+      compare
+        ? 'sine=frequency=440,volume=0:enable=gte(mod(t\\,60)\\,0.25)'
+        : 'sine=frequency=440',
       ...(captions
         ? [
             '-i',
@@ -46,7 +51,7 @@ function fixture() {
           ]
         : []),
       '-t',
-      '10',
+      compare ? '620' : '10',
       '-c:v',
       'libvpx',
       '-threads',
@@ -178,6 +183,40 @@ async function bundle() {
   return result.output[0].code
 }
 
+// A repeated time is an observation at two polls, not a buffering event.
+// Report the actual span and longest poll gap alongside the media delta.
+async function observe(sample: () => Promise<number>, name: string) {
+  const first = await sample()
+  const start = performance.now()
+  let previous = first
+  let last = start
+  let longest = 0
+  let stationary = 0
+  let samples = 0
+  let minute = 1
+  while (last - start < 600_000) {
+    await delay(Math.min(500, start + 600_000 - last))
+    const next = await sample()
+    const now = performance.now()
+    longest = Math.max(longest, now - last)
+    if (next === previous) stationary++
+    samples++
+    previous = next
+    last = now
+    if (now - start >= minute * 60_000) {
+      console.log(name, {
+        minute,
+        elapsedMs: Math.round(now - start),
+        advancedMs: Math.round((next - first) * 1000),
+        samples,
+        stationary,
+        longestGapMs: Math.round(longest),
+      })
+      minute++
+    }
+  }
+}
+
 async function trial(
   script: string,
   page: Page,
@@ -191,13 +230,15 @@ async function trial(
     | 'revoke'
     | 'download',
 ) {
-  await page.setContent('<video muted></video>')
-  await page.locator('video').evaluate(
-    (video: HTMLVideoElement, src) => {
-      video.src = src
-    },
-    'data:video/webm;base64,' + data.toString('base64'),
-  )
+  if (mode === 'html') {
+    await page.setContent('<video muted></video>')
+    await page.locator('video').evaluate(
+      (video: HTMLVideoElement, src) => {
+        video.src = src
+      },
+      'data:video/webm;base64,' + data.toString('base64'),
+    )
+  }
   const time = () =>
     page
       .locator('video')
@@ -272,6 +313,7 @@ async function trial(
   const absent = mode !== 'crash' && mode !== 'stop'
   const visible = mode === 'stop' && process.argv.includes('--window')
   const native = motor(data, absent, visible)
+  const spawned = performance.now()
   try {
     await page.exposeBinding('command', ({ frame }, action: Action) => {
       assert.equal(frame, page.mainFrame())
@@ -331,7 +373,18 @@ async function trial(
       assert.equal(await transfers(), 1)
       return
     }
+    const intent = performance.now()
     await send('play')
+    const acknowledged = performance.now()
+    console.log(
+      mode,
+      'spawn call ms',
+      Math.round(spawned - start),
+      'page setup ms',
+      Math.round(intent - spawned),
+      'play reply ms',
+      Math.round(acknowledged - intent),
+    )
     async function until(min: number) {
       for (let i = 0; i < 150; i++) {
         const value = await send('position')
@@ -341,8 +394,56 @@ async function trial(
       }
       throw new Error('position timeout')
     }
+    if (compare) {
+      const sample = absent
+        ? time
+        : async () => {
+            const value = await send('position')
+            assert.ok(value !== undefined)
+            return value
+          }
+      if (absent) {
+        await page.waitForFunction(
+          () => document.querySelector('video')!.currentTime >= 0.04,
+        )
+      } else await until(0.04)
+      console.log(
+        mode,
+        'intent to observed advancement ms',
+        Math.round(performance.now() - intent),
+      )
+      await observe(sample, absent ? 'HTML' : 'Motor')
+      if (absent) {
+        const quality = await page
+          .locator('video')
+          .evaluate((video: HTMLVideoElement) => {
+            const { totalVideoFrames, droppedVideoFrames } =
+              video.getVideoPlaybackQuality()
+            return { totalVideoFrames, droppedVideoFrames }
+          })
+        console.log('HTML', quality)
+      } else {
+        console.log(
+          'Motor',
+          'distinct sampled frames',
+          native.frames.size,
+          'audio rate',
+          native.rate(),
+          'cue',
+          native.cue(),
+        )
+      }
+      await send('stop')
+      assert.equal(await transfers(), absent ? 1 : 0)
+      return
+    }
     if (!absent) {
       await until(0.04)
+      console.log(
+        mode,
+        'intent to observed advancement ms',
+        Math.round(performance.now() - intent),
+      )
       console.log(
         mode,
         'first advancing position ms',
@@ -433,6 +534,13 @@ mkdirSync(cwd, { mode: 0o700 })
 try {
   const script = await bundle()
   const data = fixture()
+  if (compare)
+    console.log(
+      'synthetic bytes',
+      data.length,
+      'sha256',
+      createHash('sha256').update(data).digest('hex'),
+    )
   const browser = await chromium.launch({ headless: true })
   try {
     for (const mode of pilotModes(process.argv)) {
