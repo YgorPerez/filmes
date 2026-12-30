@@ -50,6 +50,10 @@ const CASES: Record<string, Case> = {
   J: { film: 'tt9000302', what: 'as C, with a second one of another cut' },
   K: { film: 'tt9000402', what: 'as A, with a second file', second: 'L' },
   L: { film: 'tt9000402', what: 'the second file of K, without its start' },
+  M: {
+    film: 'tt9000403',
+    what: 'as C, the first subtitle is of another film, the second is its own',
+  },
   N: { film: 'tt9000301', what: 'no subtitles, E-AC3, speech too hard to fit' },
   S: {
     film: 'tt9000303',
