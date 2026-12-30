@@ -243,7 +243,7 @@ class SourceTest {
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private"}""")
+                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private","providers":[${List(12) { """{"slot":$it,"state":"answered","listed":194,"matched":193,"admitted":193}""" }.joinToString()}]}""")
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
