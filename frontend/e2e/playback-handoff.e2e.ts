@@ -9,7 +9,7 @@ import {
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page, Request } from '@playwright/test'
 import { createHousehold, pairTv, tvPosition, personView } from '@filmes/engine'
 import {
   engineRun,
@@ -1852,10 +1852,18 @@ test('a surviving remux starts after the foreground expires with subtitles and t
     captions++
   })
   const generation = Promise.withResolvers<void>()
+  const pending = new Set<Request>()
+  const settled = (request: Request) => {
+    pending.delete(request)
+  }
+  page.on('requestfinished', settled)
+  page.on('requestfailed', settled)
   const sessions: string[] = []
   const closed: string[] = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
+    if (path.endsWith('/text.vtt') || path.endsWith('/segment1.m4s'))
+      pending.add(request)
     if (request.method() === 'DELETE' && path.startsWith('/hlsv2/'))
       closed.push(path)
   })
@@ -1897,6 +1905,11 @@ test('a surviving remux starts after the foreground expires with subtitles and t
   await expect
     .poll(() => survivor.evaluate((v) => v.currentTime))
     .toBeGreaterThanOrEqual(initial + 0.25)
+  const outstanding = [...pending].map(
+    (request) => new URL(request.url()).pathname,
+  )
+  expect(outstanding).toContain(sessions[1] + '/text.vtt')
+  expect(outstanding).toContain(sessions[1] + '/segment1.m4s')
   expect(await survivor.evaluate((v) => v.isConnected)).toBe(true)
   expect(next).toBe(1)
   expect(asked).toEqual([0, 1])
