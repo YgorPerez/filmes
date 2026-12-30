@@ -239,8 +239,8 @@ internal class FileBeside(
         slow?.start(player, film) { end(Result.failure(SlowTrial.TooSlow())) }
     }
 
-    /** The time a picture is given to come, by what the last one took. */
-    private fun lead() = (tookMs * 5 / 4 + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
+    /** The decoder and the pace check run together. A seek starts both again (#5569). */
+    private fun lead() = (maxOf(tookMs * 5 / 4, slow?.readingMs ?: 0L) + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
 
     /** Where [place] is once a picture had that time. */
     private fun ahead(place: FilmPlace) = if (!place.moving) place.at else place.at + (lead() * place.speed).toLong()
