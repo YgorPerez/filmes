@@ -76,11 +76,16 @@ class EarlyUpgradeTest {
         }
         var previewAt: Long? = null
         var previewVoice: String? = "de"
+        /** The languages after it, of a file read in memory: none of its tracks is selected yet. */
+        var previewOthers = emptyList<String>()
         /** The better file keeps up at once: BetterFileOverTheFilmTest has how it gets ready (#5442). */
         override fun betterTrial(done: (Result<FileTrial.Ready>) -> Unit, start: () -> Trial): Trial? {
-            val tracks = previewVoice?.let {
-                val format = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).build()
-                Tracks(listOf(Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+            val tracks = previewVoice?.let { first ->
+                val voices = listOf(first) + previewOthers
+                Tracks(voices.mapIndexed { index, voice ->
+                    val format = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(voice).build()
+                    Tracks.Group(TrackGroup("$index", format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(previewOthers.isEmpty()))
+                })
             } ?: Tracks.EMPTY
             done(Result.success(FileTrial.Ready(tracks, previewAt)))
             return null
@@ -228,6 +233,20 @@ class EarlyUpgradeTest {
         viewing.watch(7)
         viewing.gotReady(fourK)
         assertEquals(fourK.url, viewing.player().url)
+    }
+
+    /** Read in memory, the file has both voices, and her list puts the original first: it would play that one (#5879). */
+    @Test fun aDubbedFilmStaysWithAFileThatWouldPlayTheOriginal() {
+        val dubbed = File(1, 1080, "en")
+        val better = File(2, 2160, "en")
+        for ((others, last) in listOf(listOf("de") to dubbed, emptyList<String>() to better)) {
+            val viewing = playing(dubbed, better, original = "de")
+            viewing.previewVoice = "en"
+            viewing.previewOthers = others
+            viewing.watch(7)
+            viewing.gotReady(better)
+            assertEquals("$others", last.url, viewing.player().url)
+        }
     }
 
     @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
