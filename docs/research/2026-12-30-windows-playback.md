@@ -25,6 +25,28 @@ A primeira amostra de E06 indicou russo na posição zero sem PTS, durante a ins
 
 O primeiro acesso ao WebView2 japonês antecedeu a disponibilidade da porta. A nova tentativa funcionou. A porta demorou a fechar ao fim e foi verificada separadamente. A primeira sessão em inglês falhou na preparação do WebView2 antes do Play. A seguinte fechou a porta normalmente.
 
+## Play natural no Finder Web publicado
+
+No Windows, o Chrome headless 159.0.8154.113 registrou os tempos desde o clique em Play, sem intervenção na qualidade ou no idioma. A CPU chegou a 100% na leitura por intervalo. Os identificadores abaixo são dos builds publicados. Estas tentativas ficam separadas da referência local `5fb425240` e da versão integrada, que não foi medida aqui.
+
+Avanço conjunto significa que a posição, a contagem de quadros e os bytes de áudio aumentaram no mesmo intervalo. Isso não comprova fala, movimento visível ou sincronismo. Uma legenda ativa indica um trecho PT-BR no instante amostrado. Um salto de posição invalida a medida de avanço.
+
+### Primeira rodada (`my9kdurr`)
+
+- **Black Clover S05E13, Final Declaration** — HTTP 200 → 404 e oferta de idioma aos 6570 ms. Sem quadro.
+- **The Body S01E05** e **Rick and Morty S01E03** — HTTP 202 aos 773 ms e 1330 ms, respectivamente. A automação parou na oferta intermediária em ambos os casos. Resultados inconclusivos.
+- **The Body S01E06** — primeiro quadro e avanço conjunto aos 25242 ms em 1080p. A posição avançou 10,188 s.
+- **Rick and Morty S01E04** — primeiro quadro aos 6043 ms em 1080p, com legenda PT-BR ativa. Houve salto de posição.
+- **Rick and Morty S09E03** — primeiro quadro aos 8929 ms e avanço conjunto aos 41273 ms em 2160p. A posição avançou 3,983 s antes do limite de 45 s.
+
+### Novas tentativas
+
+- **Final Declaration** (`my9kspop`) — HTTP 200 → 404 e oferta de idioma aos 12886 ms. Sem quadro nos 45025 ms observados.
+- **Rick and Morty S01E03** (`my9kspop`) — oferta aos 730 ms, primeiro quadro aos 5757 ms e avanço conjunto aos 6076 ms em 1080p, com legenda PT-BR ativa. Houve salto de posição.
+- **The Body S01E05** (build sem confirmação) — a automação esgotou o prazo procurando o botão antes do clique. Sem medida de Play.
+
+Não houve confirmação de arquivo real idêntico entre os clientes. Os resultados não estabelecem causa nem permitem generalizar para outras reproduções.
+
 ## O que falta para os pares reais
 
 O catálogo padrão da fixture não inclui as três séries. A cópia isolada descrita abaixo acrescenta os episódios, mas faltou uma fonte autorizada independente no Finder. Não transferi links, contas ou histórico entre os players. A documentação da fixture local descreve provedores simulados. Não encontrei nela um fluxo autorizado para provedores reais.
