@@ -64,6 +64,7 @@ import {
   inspectsShared,
   originalOnly,
   throughAccepted,
+  withCastDiagnosis,
 } from '../../server/accepted-audio'
 import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
@@ -113,6 +114,7 @@ import {
   usesConverter,
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
+import { deliveryHistory } from '../../server/delivery-history'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
@@ -3085,7 +3087,7 @@ async function addonPlayback(
     undefined
   if (listing(body)) {
     const found = await refreshAddon(request, clients, {
-      ...sourceOptions(body),
+      ...sourceOptions(body, request),
       ...recovery,
     })
     if (found.error !== undefined)
@@ -3099,7 +3101,7 @@ async function addonPlayback(
     request,
     clients,
     {
-      ...sourceOptions(body),
+      ...sourceOptions(body, request),
       ...recovery,
       playing: { player: recovery.from.player, title: titleOf(body) },
     },
@@ -3176,6 +3178,13 @@ async function addonPlayback(
   else await plays(recovery.from)
   return response({
     url,
+    deliveryAttempt: deliveryReceipt(
+      request,
+      body,
+      resolved,
+      url,
+      client.service,
+    ),
     remaining: resolved.remaining,
     more: resolved.more,
     linkId: resolved.linkId,
@@ -3241,6 +3250,7 @@ async function torrentAnswer(
   if (denied) return denied
   return response({
     ...step,
+    deliveryAttempt: deliveryFor(request, body).issue(selected, 'torrent'),
     ...torrentDetails(
       selected,
       options,
@@ -3287,6 +3297,7 @@ async function linkAnswer(
   const proxy = videoPath(request, body, { url, headers, source: 'direct' })
   return response({
     url,
+    deliveryAttempt: deliveryReceipt(request, body, { ...step, choices }, url),
     headers: proxy ? undefined : headers,
     proxy,
     ...step,
@@ -3418,7 +3429,40 @@ const heightOf = ({ resolution, pickedQuality }: Record<string, unknown>) =>
     ? { lastHeight: resolution }
     : { resolution }
 
-function sourceOptions(body: Record<string, unknown>) {
+function deliveryReceipt(
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  { choices, next }: { choices: Choice[]; next: number },
+  url: string,
+  service?: string,
+) {
+  const selected = choices.find((choice) => choice.next === next)
+  if (!selected?.hash || !selected.addons) return undefined
+  const { hash, index, addons, direct } = selected
+  return deliveryFor(request, body).issue(
+    { hash, index, addons, direct },
+    direct ? 'link' : 'debrid',
+    url,
+    direct ? undefined : service,
+  )
+}
+
+function deliveryFor(request: PlaybackRequest, body: Record<string, unknown>) {
+  const mode =
+    body.motor === true ? 'motor' : body.browser === true ? 'web' : 'app'
+  const device = playbackContextOf(body.context)?.device ?? 'unknown'
+  return deliveryHistory(
+    request,
+    capabilitiesOf(body.capabilities)?.cast ? 'cast' : `${mode}-${device}`,
+  )
+}
+
+function sourceOptions(
+  body: Record<string, unknown>,
+  request?: PlaybackRequest,
+) {
+  const history =
+    request && body.manual !== true ? deliveryFor(request, body) : undefined
   const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
@@ -3478,6 +3522,11 @@ function sourceOptions(body: Record<string, unknown>) {
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     carried: carriedSize(body.networkSpeed, body.titleLength),
+    unreliable: history?.unreliable,
+    throughput: history?.measured() ? history.throughput : undefined,
+    deliveryPath:
+      body.deliveryPath === 'proxy' ? ('proxy' as const) : undefined,
+    titleLength: positive(body.titleLength) ? body.titleLength : undefined,
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
   }
@@ -3578,7 +3627,7 @@ async function torrentPlayback(
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const options = { ...sourceOptions(body), recordings }
+  const options = { ...sourceOptions(body, request), recordings }
   const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
@@ -4474,16 +4523,21 @@ async function sourceAnswer(
         authorizePlayback,
         { ...recovery, recordings },
       )
-    const accepted = acceptedAudio(body)
-    const answer = accepted
-      ? await throughAccepted(body, accepted, play, () => {
-          const debrids = openDebridsOf(access.output)
-          if (debrids && converterClients(sourceOptions(body), debrids).length)
-            return converterDiagnosis()
-          return undefined
-        })
-      : await play(body)
-    return withRecordings(body, answer, recordings, play)
+    const options = sourceOptions(body)
+    const diagnosis = () => {
+      const debrids = openDebridsOf(access.output)
+      if (debrids && converterClients(options, debrids).length)
+        return converterDiagnosis()
+      return undefined
+    }
+    const answer = await throughAccepted(
+      body,
+      options.capabilities,
+      play,
+      diagnosis,
+    )
+    const result = await withRecordings(body, answer, recordings, play)
+    return withCastDiagnosis(result, options.capabilities, diagnosis)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
@@ -4512,13 +4566,22 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   return languages?.length ? languages : undefined
 }
 /** How long the title lasts, in ms, for a device that says how much its network
- * brings (#5448): with no other does it change anything. */
+ * brings (#5448) or what a particular file delivered (#5602). */
 async function lengthFor(
   engine: Engine,
-  { film, season, episode }: PlaybackRequest,
-  { networkSpeed }: Record<string, unknown>,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
 ) {
-  if (networkSpeed === undefined) return undefined
+  const { film, season, episode } = request
+  const { networkSpeed, observed } = body
+  if (networkSpeed === undefined && !deliveryFor(request, body).measured()) {
+    const samples = observedOf(observed)
+    if (
+      !samples ||
+      ![...samples.values()].some((s) => s.peers === undefined && s.throughput)
+    )
+      return undefined
+  }
   const of =
     positive(season) && positive(episode) ? { film, season, episode } : { film }
   const read = await engine.run(titleLength(of))

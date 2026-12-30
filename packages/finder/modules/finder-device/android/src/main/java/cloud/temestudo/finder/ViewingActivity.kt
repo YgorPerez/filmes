@@ -140,6 +140,15 @@ open class ViewingActivity : Activity() {
     private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
     /** This play from the tap to its first frame, its failure or her leaving (#3236). */
     private val stages = PlayStages(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
+    private val deliveryMeasurement = DeliveryMeasurement()
+    private fun tellDelivery(source: Source, result: String, rate: Long? = null) {
+        StartGuard.measure {
+            val attempt = source.data.optString("deliveryAttempt")
+            if (attempt.isNotEmpty()) tellOutcome(JSONObject().put("deliveryAttempt", attempt)
+                .put("deliveryResult", result).put("deliveryPath", if (source.direct == null) "direct" else "proxy")
+                .putOpt("deliveryRate", rate))
+        }
+    }
     private fun tellOutcome(outcome: JSONObject) {
         val device = token ?: return
         runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
@@ -3673,6 +3682,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
+        tellDelivery(source, "stalled")
         fileStart.stalled("media_stalled")
         stutterWatch?.stalled()
         testLink(source)
@@ -3928,7 +3938,8 @@ open class ViewingActivity : Activity() {
             (player.isLoading || media?.ahead?.more == true) && stopMoves < Stops.MOVES && file.isNotBlank() &&
             toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
-        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts)) leaveSlow(source, player.duration.takeIf { it > 0 })
+        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts) &&
+            !speedWatch.almost(now, held)) leaveSlow(source, player.duration.takeIf { it > 0 })
     }
 
     private fun listedFiles() = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).mapNotNull { it.fileId }
@@ -4133,6 +4144,7 @@ open class ViewingActivity : Activity() {
             race = null
         }
         trace.note("slow", "changed", "route" to slow.from.route)
+        tellDelivery(slow.from, "stalled")
         stages.slow(SystemClock.elapsedRealtime() - startedAt, slow.from.route.takeIf { it != "link" } ?: "none")
         previous = PlaybackRecovery.LeftSource.SLOW
         chosenSource = false
@@ -5433,6 +5445,22 @@ open class ViewingActivity : Activity() {
             picking == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
         val reads = asksForMore(player)
+        val phase = when {
+            replacing || controls.prepared == null -> "preparing"
+            !player.playWhenReady -> "held"
+            source.local -> "cache"
+            !reads && player.bufferedPosition > player.currentPosition -> "full"
+            !reads -> "idle"
+            else -> "active"
+        }
+        StartGuard.measure {
+            arrivals.sample(source.video?.link ?: source.url, phase, now, source.video?.key)
+            if (source.route == "debrid") {
+                deliveryMeasurement.rate(source.data.optString("deliveryAttempt"), arrivals.delivery)?.let {
+                    tellDelivery(source, "measured", it)
+                }
+            }
+        }
         val counts = alone && reads && player.playWhenReady && !stallWatch.spares(now, 0, others = false)
         if (!counts) return speedWatch.again()
         val network = networkNow(now)
@@ -5495,7 +5523,7 @@ open class ViewingActivity : Activity() {
         // `audio` says the language of a row marked `só em`.
         if (anyAudio) body.put("anyAudio", true).put("marksAudio", true)
         if (choice != null) body.put("resolution", choice)
-        if (torrentEngine != null) body.put("torrents", true).put("check", true)
+        if (torrentEngine != null) body.put("torrents", true).put("check", true).put("deliveryPath", "proxy")
         body.put("capabilities", capabilities)
         body.put("context", playbackContext()).put("networkSpeed", sentSpeed)
         observations.json()?.let { body.put("observed", it) }
@@ -7096,6 +7124,10 @@ open class ViewingActivity : Activity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (ended || titleView !== view || dark) return
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+                    tellDelivery(source, "failed")
+                }
                 broken(error)
             }
 
@@ -7134,6 +7166,7 @@ open class ViewingActivity : Activity() {
                 if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null || replacing) return
+                    tellDelivery(source, "completed")
                     completePlayback()
                     phone?.refreshAction()
                     offerEnding(id, source, view)

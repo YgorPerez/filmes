@@ -1403,11 +1403,21 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   yield* signedIn
   const viewer = yield* reader
   const { shown } = yield* otherReleases
-  const titles = yield* startedEverywhere(viewer, available)
-  const all = yield* homeProgress(viewer, titles, [viewer.slug])
+  const titles = yield* timedPart(
+    'started',
+    startedEverywhere(viewer, available),
+  )
+  const all = yield* timedPart(
+    'progress',
+    homeProgress(viewer, titles, [viewer.slug]),
+  )
   const ordered = all.filter(({ id }) => !viewer.hiddenProgress?.has(shown(id)))
-  const illustrated = yield* artwork(ordered.map((t) => t.id))
-  return (yield* withTiles(ordered)).map(illustrated)
+  const illustrated = yield* timedPart(
+    'artwork',
+    artwork(ordered.map((t) => t.id)),
+  )
+  const tiles = yield* timedPart('tiles', withTiles(ordered))
+  return tiles.map(illustrated)
 })
 
 const rankOf = (order: readonly string[], slug: string) => {
