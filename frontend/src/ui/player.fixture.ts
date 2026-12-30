@@ -61,6 +61,7 @@ export const storyPlayer = {
   chooseQuality: () => Promise.resolve(),
   settle: () => Promise.resolve(),
   video: () => null,
+  mediaFailed: idle,
   finished: false,
   placed: idle,
   loaded: idle,
