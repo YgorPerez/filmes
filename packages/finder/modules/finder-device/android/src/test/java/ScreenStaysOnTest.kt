@@ -9,7 +9,6 @@ import android.view.View
 import android.view.WindowManager
 import java.io.File
 import java.time.Duration
-import javax.crypto.KeyGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,16 +26,6 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ScreenStaysOnTest {
-    class Player : ViewingActivity() {
-        override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
-        override val torrentEngine: TorrentEngine? = null
-        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
-    }
-
-    private companion object {
-        val key = KeyGenerator.getInstance("AES").generateKey()
-    }
-
     private fun drawn() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 
     /** What the window tells the system, which its views only ask for. */
@@ -51,6 +40,8 @@ class ScreenStaysOnTest {
         val activity = controller.get()
         try {
             // As the system does it, without letting the first frame come.
+            activity.window.attributes.type = WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+            ReflectionHelpers.setField(Activity::class.java, activity, "mDecor", activity.window.decorView)
             ReflectionHelpers.callInstanceMethod<Unit>(Activity::class.java, activity, "makeVisible")
             val view = View(activity)
             activity.findViewById<android.view.ViewGroup>(android.R.id.content).addView(view)
@@ -69,8 +60,11 @@ class ScreenStaysOnTest {
         }
     }
 
-    @Test fun ofATitle() = keepsOn(Player::class.java, Intent().putExtra("viewing",
-        """{"film":"tt9000102","household":"home","attendees":["bruno"],"playbackProfile":{}}"""))
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun ofATitle() = keepsOn(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing",
+        """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}"""))
 
     @Test fun ofAFileOfHers() = keepsOn(SuppliedActivity::class.java,
         Intent().setData(Uri.fromFile(File(RuntimeEnvironment.getApplication().cacheDir, "none.mp4"))))
