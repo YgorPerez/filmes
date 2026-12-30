@@ -1,0 +1,8 @@
+pluginManagement { repositories { google(); mavenCentral() } }
+dependencyResolutionManagement {
+    repositories {
+        google { content { excludeGroup 'dev.jdtech.mpv' } }
+        mavenCentral()
+    }
+}
+rootProject.name = 'pilot'

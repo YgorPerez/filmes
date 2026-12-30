@@ -411,6 +411,7 @@ const CLIPS = new Set([
   '/cast-wide-720.mp4',
   '/fixture.webm',
   '/fixture-96.webm',
+  '/fixture-english-480.webm',
   '/fixture-wide-2160.webm',
   '/fixture-wide-1080.webm',
   '/fixture-wide-720.webm',

@@ -795,6 +795,7 @@ export function titleSources(
   return {
     trouble,
     atTheEnd: files.atTheEnd,
+    availability: files.availability,
     next,
     pick,
     besidesThis,

@@ -1,6 +1,8 @@
 package cloud.temestudo.finder
 
+import android.app.AlertDialog
 import android.app.Application
+import org.robolectric.shadows.ShadowAlertDialog
 import android.content.Intent
 import android.os.Looper
 import android.view.View
@@ -58,6 +60,9 @@ class PickOverTheFilmTest {
     /** The film is in 720p, in German, 17 s in. */
     private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
                          start: JSONObject = source(playing), opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
+        // Independent phone and TV cases share storage inside a single test.
+        if (kept() != null && kept() != playing.height)
+            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
@@ -336,7 +341,7 @@ class PickOverTheFilmTest {
         viewing.answers(advance(better, "no_source"))
         viewing.finds(playing)
         assertEquals("1080p não abriu. Continua em 720p.", viewing.notice())
-        assertEquals(untried - "1080p", viewing.known())
+        assertEquals(untried - "1080p" + ("Automática" to null), viewing.known())
         assertSame(before, viewing.player())
         assertEquals(17_000L, viewing.player().currentPosition)
         viewing.quality("480p")
@@ -362,20 +367,19 @@ class PickOverTheFilmTest {
     }
 
     /** The answer opens [file], and says that the debrid was slow with [slow]. */
-    private fun past(slow: File, file: File) = source(file).put("failures", JSONObject().put(slow.id, "file_stalled"))
     private val LanguageOrderTest.Viewing.leftOut get() = asked.last().getJSONArray("failedFiles").toString()
 
     @Test fun aFileTheDebridWasSlowWithKeepsItsQualityAndOpensWhenPickedAgain() {
         val viewing = watching()
         viewing.quality("4K")
-        viewing.answers(past(best, better))
+        viewing.answers(inUltra(ultra[1]).put("failures", JSONObject().put(best.id, "file_stalled")))
         PlayerEvents.listener.breaks()
         // The search goes on without both.
-        assertTrue(best.id in viewing.leftOut && better.id in viewing.leftOut)
+        assertTrue(best.id in viewing.leftOut && ultra[1].id in viewing.leftOut)
         viewing.finds(playing)
         val known = viewing.known()
         assertEquals("a confirmar", known["4K"])
-        assertFalse("1080p" in known)
+        assertEquals("a confirmar", known["1080p"])
         viewing.quality("4K")
         assertFalse(best.id in viewing.leftOut)
         viewing.finds(best)
@@ -435,25 +439,20 @@ class PickOverTheFilmTest {
         assertEquals("a confirmar", viewing.known()["1080p"])
     }
 
-    @Test fun aLowerQualityThatIsStillBetterPlaysWithOneLine() {
+    @Test fun aLowerQualityCannotTakeOverWithoutConsent() {
         val viewing = watching()
         viewing.quality("4K")
         viewing.finds(best)
         PlayerEvents.listener.breaks()
         viewing.finds(better)
-        ready()
-        ready()
-        assertEquals(better.url, viewing.player().url)
-        assertEquals("Nenhuma fonte em 4K abriu. Tocando em 1080p.", viewing.notice())
-        assertEquals("Qualidade: 1080p", viewing.says("Qualidade"))
-        // What failed is not the title's choice (#3916).
-        assertEquals("1080p", viewing.ticked())
-        assertEquals(1080, kept())
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals(2160, kept())
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing)
     }
 
-    @Test fun onThePhoneALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(false)
+    @Test fun onThePhoneALowerQualityTakesOverOnlyWithConsent() = goesDown(false)
 
-    @Test fun onTheTvALowerQualityTakesOverOnceEveryCopyOfThePickedOneFailed() = goesDown(true)
+    @Test fun onTheTvALowerQualityTakesOverOnlyWithConsent() = goesDown(true)
 
     /** Over a film in 1080p: the two files in 720p do not open, and the one in 480p does (#4669). */
     private fun goesDown(tv: Boolean) {
@@ -480,8 +479,10 @@ class PickOverTheFilmTest {
             title.turnCaptionsOff()
             val voices = before.trackSelectionParameters.preferredAudioLanguages
             viewing.quality("720p")
-            for (copy in listOf(playing, english)) {
-                viewing.finds(copy)
+            for (copy in listOf(playing, File(5, 720))) {
+                viewing.answers(source(copy).apply {
+                    getJSONArray("sourceDetails").getJSONObject(4).put("audio", JSONArray().put("de"))
+                })
                 PlayerEvents.listener.breaks()
                 // Nothing touches the film, and nothing new is said of it.
                 assertSame(before, viewing.player())
@@ -492,8 +493,11 @@ class PickOverTheFilmTest {
                 assertEquals("Mudando para 720p…", viewing.notice())
                 goesOnTo(place + 1_500)
             }
-            // The 4K comes after the film in the order, as the English one does: all of those are left out at once.
-            assertEquals("""["${playing.id}","${english.id}","${best.id}"]""", viewing.leftOut)
+            viewing.answers(nothing)
+            assertEquals(720, kept())
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle()
+            assertFalse(viewing.asked.last().has("exactQuality"))
             viewing.finds(lower)
             ready()
             ready()
@@ -509,10 +513,9 @@ class PickOverTheFilmTest {
             assertEquals("off", title.subtitleChoice)
             assertEquals(1.5f, viewing.player().playbackParameters.speed)
             assertEquals(voices, viewing.player().trackSelectionParameters.preferredAudioLanguages)
-            assertEquals("Nenhuma fonte em 720p abriu. Tocando em 480p.", viewing.notice())
             assertEquals("Qualidade: 480p", viewing.says("Qualidade"))
-            assertEquals("480p", viewing.ticked())
-            assertEquals(480, kept())
+            assertEquals("Automática", viewing.ticked())
+            assertNull(kept())
             screens.close(viewing)
             KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
         } finally {
@@ -581,10 +584,9 @@ class PickOverTheFilmTest {
         // It goes on by itself, without both.
         assertEquals(asked + 2, viewing.asked.size)
         assertTrue(viewing.leftOut, best.id in viewing.leftOut && better.id in viewing.leftOut)
-        viewing.finds(playing)
-        ready()
-        ready()
-        assertEquals(playing.url, viewing.player().url)
+        viewing.answers(nothing)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(2160, kept())
         assertEquals("a confirmar", viewing.known()["4K"])
         assertEquals("a confirmar", viewing.known()["1080p"])
     }
@@ -815,7 +817,7 @@ class PickOverTheFilmTest {
     }
 
     /** Ten copies in English, ready, that can never take the place of a German film cost one request. */
-    @Test fun aLowerOneIsReachedAfterManyThatComeAfterTheFilm() = listOf(false, true).forEach { tv ->
+    @Test fun aLowerOneIsNotReachedAfterIneligibleCopies() = listOf(false, true).forEach { tv ->
         val ready = List(10) { File(it + 10, 720, "en") }
         val listed = listOf(better, playing) + ready + lower
         fun among(file: File) = source(file).put("sources", JSONArray(listed.map { it.n })).put("sourceDetails", JSONArray(listed.map {
@@ -827,13 +829,9 @@ class PickOverTheFilmTest {
         PlayerEvents.listener.breaks()
         val requests = viewing.asked.size
         viewing.answers(among(ready[0]))
-        assertEquals(requests + 1, viewing.asked.size)
-        assertEquals((listOf(playing) + ready).map { it.id }.toSet(), viewing.asked.last().getJSONArray("failedFiles").strings().toSet())
-        viewing.answers(among(lower))
-        ready()
-        ready()
-        assertEquals(lower.url, viewing.player().url)
-        assertEquals(requests + 1, viewing.asked.size)
+        assertEquals(requests, viewing.asked.size)
+        assertEquals(better.url, viewing.player().url)
+        assertEquals(720, kept())
         screens.close(viewing)
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", null)
     }
@@ -879,10 +877,10 @@ class PickOverTheFilmTest {
         viewing.answers(among(playing))
         PlayerEvents.listener.breaks()
         viewing.answers(among(sure[0]))
-        assertEquals("""["${playing.id}","${sure[0].id}","${sure[1].id}","${both.id}"]""", viewing.leftOut)
+        assertEquals("""["${playing.id}","${sure[0].id}","${lower.id}","${sure[1].id}","${both.id}"]""", viewing.leftOut)
         val late = File(12, 720, "en")
         viewing.answers(among(late, details + entry(late)))
-        assertEquals("""["${playing.id}","${sure[0].id}","${sure[1].id}","${both.id}","${late.id}"]""", viewing.leftOut)
+        assertEquals("""["${playing.id}","${sure[0].id}","${lower.id}","${sure[1].id}","${both.id}","${late.id}"]""", viewing.leftOut)
     }
 
     /** The files passed by grow with each answer, or the pick ends. */
@@ -1076,7 +1074,7 @@ class PickOverTheFilmTest {
         viewing.finds(better)
         ready()
         ready()
-        assertEquals("Nenhuma fonte em 4K abriu. Tocando em 1080p.", viewing.notice())
+        assertEquals("4K não abriu. Continua em 720p.", viewing.notice())
     }
 
     @Test fun aFilmThatBreaksWaitsForWhatSheAskedFor() {
@@ -1361,7 +1359,7 @@ class PickOverTheFilmTest {
                 if (slow) {
                     viewing.finds(best)
                     idle(30_000)
-                    viewing.finds(better)
+                    viewing.answers(inUltra(ultra[1]))
                     idle(28_000)
                 } else idle(58_000)
                 assertEquals("Mudando para 4K…", viewing.notice())
@@ -1515,7 +1513,7 @@ class PickOverTheFilmTest {
         assertTrue(playing.id in viewing.asked.last().getJSONArray("failedFiles").toString())
         idle(21_000)
         assertEquals(asked + 2, viewing.asked.size)
-        assertFalse(viewing.asked.last().has("exactQuality"))
+        assertEquals(2160, viewing.asked.last().getInt("exactQuality"))
     }
 
     @Test fun aPickEndsWhileItsFilmIsTriedAgain() {
@@ -1563,6 +1561,7 @@ class PickOverTheFilmTest {
         ready()
         assertEquals(replacement.url, viewing.player().url)
         assertEquals(asked, viewing.asked.size)
+        assertTrue(viewing.beside.none { it.first.optString("expectedFile") == better.id })
     }
 
     @Test fun aFilmOnItsWayBackAsTheMinuteEndsStillComes() {
@@ -1589,16 +1588,32 @@ class PickOverTheFilmTest {
     }
     private fun kept() = KeptQualities(RuntimeEnvironment.getApplication()).of("home", "bruno", "tt9050701")
 
-    @Test fun aQualityThatDidNotOpenIsNotTheTitlesChoice() {
-        for (before in listOf(null, 720)) {
-            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", before)
-            val viewing = watching()
-            viewing.quality("4K")
+    @Test fun exhaustedQualityWaitsForConsentOnPhoneAndTv() {
+        for (tv in listOf(false, true)) {
+            val viewing = watching(tv)
             viewing.quality("1080p")
-            assertEquals(1080, kept())
             viewing.answers(nothing)
-            assertEquals(before, kept())
-            assertEquals(before?.let { "${it}p" } ?: "Automática", viewing.ticked())
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertTrue(dialog.isShowing)
+            dialog.cancel()
+            idle()
+            assertEquals(1080, kept())
+            assertEquals(17_000L, viewing.player().currentPosition)
+            viewing.quality("4K")
+            viewing.answers(nothing)
+            val automatic = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE)
+            assertEquals("Usar qualidade automática", automatic.text.toString())
+            if (tv) assertTrue(automatic.hasFocus())
+            val count = viewing.asked.size
+            automatic.performClick()
+            automatic.performClick()
+            idle()
+            assertEquals(count + 1, viewing.asked.size)
+            assertFalse(viewing.asked.last().has("exactQuality"))
+            assertNull(kept())
+            viewing.finds(better)
+            ready()
+            assertEquals(17_000L, viewing.player().currentPosition)
             screens.close(viewing)
         }
     }
@@ -1641,8 +1656,11 @@ class PickOverTheFilmTest {
     }
 
     private fun torrent(file: File) = source(file).apply {
+        // The torrent and its same-height successor are listed as the resolver would return them.
+        if (file == best) getJSONArray("sourceDetails").getJSONObject(1).put("resolution", 2160)
         remove("url")
         put("torrent", JSONObject().put("infoHash", "${file.n}".repeat(40)).put("fileIdx", 0))
+        getJSONArray("sourceDetails").getJSONObject(file.n - 1).put("torrent", getJSONObject("torrent"))
     }
 
     /** Reported failure 631: the server had answered, and what took the whole minute was the file. */
@@ -1837,7 +1855,7 @@ class PickOverTheFilmTest {
             PlayerEvents.listener.breaks()
             idle(1_000)
             val asked = viewing.asked.size
-            viewing.finds(playing)
+            viewing.answers(inUltra(playing))
             assertEquals(asked + 1, viewing.asked.size)
             idle(61_000)
             val report = viewing.sent.single()
@@ -1894,8 +1912,8 @@ class PickOverTheFilmTest {
         idle()
         assertEquals(asked + 1, viewing.asked.size)
         viewing.tells()
-        viewing.finds(better)
+        viewing.answers(inUltra(ultra[1]))
         ready()
-        assertEquals(better.url, viewing.player().url)
+        assertEquals(ultra[1].url, viewing.player().url)
     }
 }

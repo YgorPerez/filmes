@@ -58,6 +58,8 @@ internal class SourceRace<C, T>(
     private val clock: () -> Long = { 0L },
     /** It was getting ready before this race began: it goes on at once, whatever its place. */
     private val underWay: (C) -> Boolean = { false },
+    /** More than the network carries: ready, it gives [GRACE_MS] to a better one that is not and is getting ready (#5593). */
+    private val heavy: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -86,9 +88,14 @@ internal class SourceRace<C, T>(
     private var secondRound = false
     private var lastError: Throwable? = null
     private var graceOver = false
+    /** How many more prepare at once than [preparedAtOnce], of those that need no check. */
+    private var room = 0
     /** The last winner came from people sharing it, and stopped. */
     private var torrentStopped = false
     private var timer: Any? = null
+    /** The wait of a [heavy] one, and whether it had it: each winner that stops gives it another. */
+    private var heavyTimer: Any? = null
+    private var heavyWaited = false
     /** Torrents preparing for [QUIET_MS] or longer, the oldest first, and those of them that had [YIELD_MS]. */
     private val quiet = linkedSetOf<Int>()
     private val yielding = mutableSetOf<Int>()
@@ -184,11 +191,30 @@ internal class SourceRace<C, T>(
         states.forEachIndexed { i, state -> if (state !is State.Playing && i !in beside) release(i) }
     }
 
+    /** Those on their way are silent (#5304): one more of [which] that needs no [check] prepares beside them, and the first
+     * that is ready wins. False with none left to begin. */
+    fun widen(which: (C) -> Boolean = { true }): Boolean {
+        if (done || playing) return false
+        val next = states.indices.firstOrNull { states[it] == State.Idle && !checked(it) && which(candidates[it]) } ?: return false
+        room++
+        graceOver = true
+        decide()
+        if (!paused) startPreparing(next)
+        return true
+    }
+
     /** The winner stopped moving: others are looked for while it may still come back. */
     fun hurry() {
         if (!playing || hurried) return
         hurried = true
         launch()
+    }
+
+    /** Another search looks for them beside the winner: those ready stay, and the rest close until this one is needed. */
+    fun rest() {
+        if (!playing) return
+        hurried = false
+        states.forEachIndexed { i, state -> if (state !is State.Playing && state !is State.Ready) release(i) }
     }
 
     /**
@@ -202,6 +228,7 @@ internal class SourceRace<C, T>(
         stopOf(states[i])?.cancel()
         // It waited for a better one once already.
         graceOver = true
+        heavyWaited = false
         torrentStopped = !served(candidates[i])
         lose(i, error, silent = played && !secondRound)
         if (!paused) launch()
@@ -249,6 +276,8 @@ internal class SourceRace<C, T>(
     private fun play(i: Int, won: State.Ready<T>) {
         timer?.let(timers::cancel)
         timer = null
+        heavyTimer?.let(timers::cancel)
+        heavyTimer = null
         states[i] = State.Playing(won.stop, won.value)
         began -= i
         states.forEachIndexed { other, state ->
@@ -265,6 +294,7 @@ internal class SourceRace<C, T>(
         if (keepsOthers && winner != null && ready != null) return play(winner, ready)
         done = true
         timer?.let(timers::cancel)
+        heavyTimer?.let(timers::cancel)
         watches.keys.toList().forEach(::unwatch)
         winner?.let(began::remove)
         states.forEachIndexed { i, state ->
@@ -340,7 +370,7 @@ internal class SourceRace<C, T>(
     private fun nextToPrepare(afterCheck: Boolean): Int? {
         val queue = states.indices.filter { checked(it) == afterCheck }
         val open = queue.filter { states[it] is State.Preparing || states[it] is State.Ready }
-        if (open.count { it !in quiet } >= preparedAtOnce) return null
+        if (open.count { it !in quiet } >= preparedAtOnce + (if (afterCheck) 0 else room)) return null
         val waits = queue.filter { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
         val next = waits.firstOrNull { underWay(candidates[it]) } ?: waits.firstOrNull()
         if (next == null || !afterCheck || open.size < maxOf(openAtOnce, preparedAtOnce)) return next
@@ -370,8 +400,9 @@ internal class SourceRace<C, T>(
     private fun decide() {
         if (done || playing) return
         val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
-        val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) } ?: spoken.firstOrNull()
-        if (next != null) return finish(next, null)
+        val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) }
+            ?: spoken.firstOrNull { !heavy(candidates[it]) } ?: spoken.firstOrNull()
+        if (next != null) return if (givesWay(next)) waitLighter(next) else finish(next, null)
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
             if (states.any { it == State.Idle || stopOf(it) != null }) return
@@ -389,6 +420,19 @@ internal class SourceRace<C, T>(
             decide()
         }
         waiting(candidates[ready])
+    }
+
+    private fun givesWay(i: Int) = !heavyWaited && heavy(candidates[i]) &&
+        (0 until i).any { states[it] is State.Preparing && wanted(candidates[it]) && !heavy(candidates[it]) }
+
+    private fun waitLighter(i: Int) {
+        if (heavyTimer != null) return
+        heavyTimer = timers.schedule(GRACE_MS) {
+            heavyTimer = null
+            heavyWaited = true
+            decide()
+        }
+        waiting(candidates[i])
     }
 
     companion object {

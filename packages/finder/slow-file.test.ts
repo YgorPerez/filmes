@@ -3,12 +3,16 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { SourceDetail } from './source-details.ts'
 import {
+  BEHIND_MS,
+  BELOW_ASKED,
+  BELOW_READY,
   CandidatePace,
   CHANGES,
   ENOUGH_MS,
   FILES,
   FILM_LITTLE_MS,
   FilmFirst,
+  FilmTime,
   FIRST_SHARE,
   FIRST_WINDOW_MS,
   KeptFile,
@@ -16,6 +20,7 @@ import {
   LIMIT_MS,
   lastsOther,
   nextDown,
+  OPENS_MS,
   ofQuality,
   READY_MS,
   SlowFileWatch,
@@ -53,6 +58,9 @@ const golden = JSON.parse(
   changes: number
   files: number
   limitMs: number
+  behindMs: number
+  belowReady: number
+  belowAsked: number
   first: { littleMs: number; windowMs: number; share: number }
   lengthShare: number
   lengths: {
@@ -63,11 +71,22 @@ const golden = JSON.parse(
     other: boolean
   }[]
   slow: (Timeline & { slowAtMs: number | null; warnings?: number[] })[]
-  candidates: (Timeline & { verdict: string | null; atMs?: number })[]
+  candidates: (Timeline & {
+    verdict: string | null
+    atMs?: number
+    behindAtMs?: number
+  })[]
   filmFirst: (Timeline & {
     before: number
     waitsFromMs: number | null
     goesOnFromMs?: number
+  })[]
+  tries: (Timeline & {
+    before: number
+    afterMs?: number
+    fits: boolean
+    opens: boolean
+    stopped?: boolean
   })[]
   places: {
     name: string
@@ -82,6 +101,8 @@ const golden = JSON.parse(
     name: string
     file: string
     before: string[]
+    fetchBefore?: string[]
+    fetchNow?: string[]
     playing: string
     now: string[]
     stays: boolean
@@ -147,17 +168,20 @@ void test('the other file takes over only if it keeps up', () => {
   for (const each of golden.candidates) {
     const pace = new CandidatePace()
     let said: [string, number] | null = null
+    let behindAt: number | undefined
     film(
       each,
       () => false,
       ({ ms, held, speed }, { waits = false, full = false }) => {
         pace.look(ms, held, { speed, waits, full })
+        if (pace.behind) behindAt ??= ms
         if (pace.keeps !== undefined)
           said ??= [pace.keeps ? 'keeps' : 'slow', ms]
       },
       false,
     )
     assert.deepEqual(said, each.verdict && [each.verdict, each.atMs], each.name)
+    assert.equal(behindAt, each.behindAtMs, each.name)
   }
 })
 
@@ -190,6 +214,21 @@ void test('the film’s own reading comes first when little is held', () => {
   }
 })
 
+void test('the quality has another try only while the film lasts for it', () => {
+  assert.ok(golden.tries.length)
+  for (const each of golden.tries) {
+    const time = new FilmTime(each.before)
+    film(
+      each,
+      () => true,
+      ({ ms, ...now }) => time.look(ms, now, now.held === 0),
+    )
+    assert.equal(time.fits(each.afterMs), each.fits, each.name)
+    assert.equal(time.lasts(OPENS_MS), each.opens, each.name)
+    assert.equal(time.stopped, each.stopped ?? false, each.name)
+  }
+})
+
 void test('another file is of the same quality or the next one down, in her language', () => {
   assert.ok(golden.places.length)
   for (const { name, files, ...each } of golden.places) {
@@ -206,10 +245,26 @@ void test('another file is of the same quality or the next one down, in her lang
 
 void test('a file that stayed is looked at again once the list has another', () => {
   assert.ok(golden.kept.length)
-  const files = (ids: string[]) => ids.map((fileId) => ({ fileId }))
-  for (const { name, file, before, playing, now, stays } of golden.kept)
+  const files = (ids: string[], pending: string[] = []) =>
+    ids.map((fileId) => ({
+      fileId,
+      ...(pending.includes(fileId) && { toFetch: true as const }),
+    }))
+  for (const {
+    name,
+    file,
+    before,
+    fetchBefore,
+    playing,
+    now,
+    fetchNow,
+    stays,
+  } of golden.kept)
     assert.equal(
-      new KeptFile(file, files(before)).stays(playing, files(now)),
+      new KeptFile(file, files(before, fetchBefore)).stays(
+        playing,
+        files(now, fetchNow),
+      ),
       stays,
       name,
     )
@@ -227,7 +282,17 @@ void test('a file that is not as long as the film in play is not the film', () =
 
 void test('the numbers are the app’s', () => {
   assert.deepEqual(
-    [WINDOW_MS, READY_MS, ENOUGH_MS, CHANGES, FILES, LIMIT_MS],
+    [
+      WINDOW_MS,
+      READY_MS,
+      ENOUGH_MS,
+      CHANGES,
+      FILES,
+      LIMIT_MS,
+      BEHIND_MS,
+      BELOW_READY,
+      BELOW_ASKED,
+    ],
     [
       golden.windowMs,
       golden.readyMs,
@@ -235,6 +300,9 @@ void test('the numbers are the app’s', () => {
       golden.changes,
       golden.files,
       golden.limitMs,
+      golden.behindMs,
+      golden.belowReady,
+      golden.belowAsked,
     ],
   )
   assert.deepEqual(

@@ -45,9 +45,10 @@ import type { Messages } from './words'
 import {
   JUMP_MS,
   recentStops,
+  watchWaits,
   recoveryFallback,
 } from '@filmes/finder/playback-recovery'
-import { needsFit, ownTime, SubtitleFits } from './subtitle-fit'
+import { ownTime, SubtitleFits } from './subtitle-fit'
 import {
   AnotherSubtitle,
   type AnotherFound,
@@ -392,7 +393,7 @@ export class Viewing {
   private _savedAt = Date.now()
   private _settling: ReturnType<typeof setTimeout> | undefined
   private _countdown: ReturnType<typeof setInterval> | undefined
-  private _sampling?: ReturnType<typeof setInterval>
+  private _stopSampling?: () => void
   private _rescues = 0
   private _resetStops?: () => void
   private _clock: ReturnType<typeof setInterval> | undefined
@@ -573,7 +574,10 @@ export class Viewing {
     if (told) this._view = { ...this._view, name: nameOf(told) }
     this._changed()
   }
-  private async _subtitles({ release, fileLines }: Found, mine: number) {
+  private async _subtitles(
+    { release, fileLines, detail }: Found,
+    mine: number,
+  ) {
     const tastes = this._tastes
     const { subtitleLanguage, subtitleFallbacks } = tastes
     const answer = await this._given.ask('legendas', {
@@ -593,6 +597,7 @@ export class Viewing {
       this._casting
         ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
         : subtitles,
+      detail.fileId,
     )
     this._subtitle()
   }
@@ -617,11 +622,12 @@ export class Viewing {
       this._spoken,
       // Only a title known to be an anime follows that preference (#4207).
       { ...this._tastes, animeAudio: undefined },
-      ({ language, match, release, synced }) => ({
-        language,
-        synced,
-        origin: match,
-        label: release,
+      (item) => ({
+        language: item.language,
+        // No other is chosen for its time instead of one she undid.
+        synced: item.synced || this._fits.isUndone(item),
+        origin: item.match,
+        label: item.release,
       }),
     )
     const track = this._goingOn(found) ?? found
@@ -633,7 +639,7 @@ export class Viewing {
   private _goingOn(found?: ExternalSubtitle) {
     const own = this._replaced?.own
     if (!own || !found || this._choice !== undefined) return
-    if (!needsFit(found) || found.kept) return
+    if (this._fits.timed(found) || found.kept) return
     return this._listed.find(
       (it) =>
         ownTime(it) === own &&
@@ -699,6 +705,7 @@ export class Viewing {
           it !== track &&
           it.language === track.language &&
           it.match === 'imdb' &&
+          !this._fits.isUndone(it) &&
           !signs({ label: it.release }),
       )
       .map((it) => subtitleId(it.url)!)
@@ -760,8 +767,8 @@ export class Viewing {
       true,
     )
   }
-  /** Desfazer: the one before it, or the time it came with, for as long as
-   * this title plays. */
+  /** Desfazer: the one before it, for as long as this title plays, or the time
+   * it came with, also when the file is opened again. */
   undoSubtitle = () => {
     const track = this._shown()
     const before =
@@ -1258,6 +1265,12 @@ export class Viewing {
   }
   private _cancelOpening?: () => void
 
+  private _matchesChallenger(file: Found, original?: string) {
+    if (this._held && file.detail.resolution !== this._held.quality)
+      return false
+    return !original || (!!file.audio && speaks([file.audio], original))
+  }
+
   /** A hidden direct file at the opening position, or the current one
    * during a stall. The conversion and stall paths share the probe budget. */
   private _challenger(first: Found, position?: number, original?: string) {
@@ -1268,9 +1281,7 @@ export class Viewing {
         if (first.detail.camera || Date.now() >= deadline) return
         const file = await files.beside?.(first, stop)
         if (!file) return file
-        if (original && (!file.audio || !speaks([file.audio], original)))
-          return null
-        return [file]
+        return this._matchesChallenger(file, original) ? [file] : null
       },
       key: (file: Found) => file.detail.fileId ?? file.detail.next!,
       prepare: (file: Found, signal: AbortSignal) =>
@@ -1331,7 +1342,7 @@ export class Viewing {
 
   /** Borrow at most three direct copies, just as during conversion startup. */
   private _watchStops(first: Found) {
-    clearInterval(this._sampling)
+    this._stopSampling?.()
     this._resetStops = undefined
     const files = this._files!
     const original = first.converts.original[0]
@@ -1343,9 +1354,17 @@ export class Viewing {
       this._rescues >= CHANGES
     )
       return
+    let cancel: (() => void) | undefined
     const sample = recentStops(() => {
-      clearInterval(this._sampling)
-      if (this._cancelOpening || !this._slow?.canRescue(first)) return
+      if (
+        this._found !== first ||
+        this._view.at !== 'playing' ||
+        this._pending ||
+        this._rescues >= CHANGES ||
+        this._cancelOpening ||
+        !this._slow?.canRescue(first)
+      )
+        return false
       this._rescues++
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, undefined, original),
@@ -1372,19 +1391,36 @@ export class Viewing {
         },
         playing: () => {},
       })
-      this._cancelOpening = () => {
+      cancel = () => {
         attempt.cancel()
         this._cancelOpening = undefined
       }
+      this._cancelOpening = cancel
       void attempt.probe()
+      return true
     })
     this._resetStops = () => sample(performance.now(), false, true)
-    this._sampling = setInterval(() => {
+    const video = this._player.video?.()
+    const unwatch =
+      video &&
+      watchWaits(video, sample, () => {
+        if (cancel && this._cancelOpening === cancel) cancel()
+      })
+    const timer = setInterval(() => {
       if (this._found !== first || this._view.at !== 'playing' || this._pending)
         return
       const now = this.now()
-      sample(performance.now(), now.buffering, !now.playing)
+      sample(
+        performance.now(),
+        now.buffering,
+        !now.playing || !!video?.seeking || document.hidden,
+      )
     }, 500)
+    this._stopSampling = () => {
+      clearInterval(timer)
+      unwatch?.()
+      this._stopSampling = undefined
+    }
   }
 
   private async _probe(
@@ -1707,6 +1743,7 @@ export class Viewing {
     if (this._called) this._called = { title: this._called.title, code }
     this._blocked.clear()
     this._conversions = conversionMemory()
+    this._jumpedAt = -Infinity
     this._tried.clear()
     this._unopened.clear()
     this._accepted = undefined
@@ -2475,7 +2512,7 @@ export class Viewing {
     this._abortPick()
     this._stopCount()
     clearInterval(this._clock)
-    clearInterval(this._sampling)
+    this._stopSampling?.()
     clearInterval(this._looks)
     this._slow?.cancel()
     const player = this._player

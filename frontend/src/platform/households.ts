@@ -5095,6 +5095,7 @@ type Choice = {
   route?: 'torrent'
   selfSufficient?: true
   toFetch?: true
+  tooHeavy?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** A listing names audio it advertises; only the device confirms a track, or
@@ -5148,14 +5149,15 @@ const sourceDetail = (
   }) satisfies SourceDetail
 
 /** Whether the network of the device carries the file (#5448); undefined when
- * nobody knows, and of one that its own peers bring. */
+ * nobody knows, and of a torrent whose turn it does not change (#5593). */
 const fits = (
-  { size, route }: Choice,
+  { size, route, tooHeavy }: Choice,
   { networkSpeed, titleLength }: Record<string, unknown>,
 ) => {
   const carried = carriedSize(networkSpeed, titleLength)
-  if (!carried || !size || route === 'torrent') return undefined
-  return size <= carried
+  if (!carried || !size) return undefined
+  if (size <= carried) return true
+  return route === 'torrent' && !tooHeavy ? undefined : false
 }
 
 /** The torrent behind a file the device plays by its own peers, for it to

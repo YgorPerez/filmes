@@ -1,4 +1,10 @@
+import { browserStorage } from '@filmes/finder/settings'
 import type { ExternalSubtitle } from '@filmes/finder/subtitles'
+import {
+  keepUndone,
+  undoneIn,
+  undoneKey,
+} from '@filmes/finder/undone-subtitles'
 import { type Answer, isRead } from './site'
 import { wait } from './wait'
 
@@ -28,7 +34,7 @@ const inOwnTime = (track: ExternalSubtitle): ExternalSubtitle => ({
 })
 
 /** One of the file, or made for it, needs none. */
-export const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
+const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
   match !== 'hash' && provider !== 'embedded' && !synced
 
 /** What the server said; no answer is one to ask for again. */
@@ -53,10 +59,12 @@ async function answerTo(
 }
 
 export class SubtitleFits {
-  /** The ones she put back in their own time, by its address. */
+  /** The ones she put back in their own time, also in an earlier play of the
+   * file (#5828). */
   private readonly _undone = new Set<string>()
   /** The ones whose own time is the right one, in the file that plays. */
   private readonly _right = new Set<string>()
+  private _file?: string
 
   /** The subtitle in the time of the file; none when it stays as it is. */
   async of(
@@ -79,7 +87,7 @@ export class SubtitleFits {
     !this._toFit(track) || this._right.has(ownTime(track))
   /** The id to ask the fit by; none for one that needs no fit. */
   private _toFit(track: ExternalSubtitle) {
-    if (!needsFit(track) || this._undone.has(ownTime(track))) return
+    if (!needsFit(track) || this.isUndone(track)) return
     return /\/([a-f0-9]{32})\.vtt$/.exec(track.url)?.[1]
   }
   /** Whether its lines were moved, also by a guess nobody checked yet. */
@@ -88,16 +96,22 @@ export class SubtitleFits {
   /** It in the time it came with, from here on; none when it is in it. */
   undo(track?: ExternalSubtitle) {
     if (!track || !this.undoes(track)) return
-    this._undone.add(ownTime(track))
+    const key = undoneKey(track)
+    this._undone.add(key)
+    keepUndone(browserStorage(), this._file, key, true)
     return inOwnTime(track)
   }
   /** The file gives way: the time of another cut is not that of this one. */
   leave() {
     this._right.clear()
   }
-  /** The list of another file, with what she undid. */
-  list = (subtitles: ExternalSubtitle[]) =>
-    subtitles.map((track) =>
-      this._undone.has(ownTime(track)) ? inOwnTime(track) : track,
+  isUndone = (track: ExternalSubtitle) => this._undone.has(undoneKey(track))
+  /** The list of another `file`, with what she undid. */
+  list(subtitles: ExternalSubtitle[], file?: string) {
+    this._file = file
+    for (const key of undoneIn(browserStorage(), file)) this._undone.add(key)
+    return subtitles.map((track) =>
+      this.isUndone(track) ? inOwnTime(track) : track,
     )
+  }
 }

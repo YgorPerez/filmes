@@ -672,6 +672,40 @@ test("the file's own lines time a subtitle found by the title, with no audio rea
   expect(reads).toBeLessThanOrEqual(3)
 })
 
+test('opened again, the film has the subtitle as she put it back, until she asks for its time (#5828)', async ({
+  page,
+}) => {
+  await withOwnLines(page)
+  const asked: object[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/api/tv/legendas')) return
+    const { alignment } = request.postDataJSON() as { alignment?: object }
+    if (alignment) asked.push(alignment)
+  })
+  const video = await playDialogue(page, 'dialogue.webm')
+  await choosePortuguese(page, video)
+  const off = async () =>
+    Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2)
+  await expect.poll(off).toBeLessThan(0.2)
+  const undo = await subtitleTime(page)
+  await undo.getByRole('button', { name: ORIGINAL }).click()
+  await expect.poll(off).toBeCloseTo(3, 1)
+  asked.length = 0
+  await playDialogue(page, 'dialogue.webm')
+  await choosePortuguese(page, video)
+  await expect.poll(off).toBeCloseTo(3, 1)
+  // The first time it was asked for and moved within this.
+  await page.waitForTimeout(5000)
+  expect(await off()).toBeCloseTo(3, 1)
+  expect(asked).toEqual([])
+  const time = await subtitleTime(page)
+  await time.getByRole('button', { name: SYNC }).click()
+  await expect.poll(off).toBeLessThan(0.2)
+  await playDialogue(page, 'dialogue.webm')
+  await choosePortuguese(page, video)
+  await expect.poll(off).toBeLessThan(0.2)
+})
+
 test('a server that does not know the question leaves the subtitle to the audio', async ({
   page,
 }) => {

@@ -94,7 +94,7 @@ internal class AnotherSubtitle(
 
     private fun others(present: ExternalSubtitle) = playback.subtitles.filter {
         it.origin == SubtitleOrigin.IMDB && it.language.equals(present.language, ignoreCase = true) && it.served != present.served &&
-            it.served !in left && !Caption(it.language, label = it.release).partial()
+            it.served !in left && !playback.isUndone(it) && !Caption(it.language, label = it.release).partial()
     }.distinctBy { it.served }.take(MOST)
 
     private fun heard(mine: Watch, now: KnownTimes, others: List<ExternalSubtitle>, answer: Result<JSONObject>) {

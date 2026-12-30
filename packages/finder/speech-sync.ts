@@ -264,10 +264,16 @@ type Swap = {
 /** One that took the place of another, in the time the server gave it. */
 type Adopted = { track: TextTrack; fit?: Fit; sure: boolean }
 
-const othersOf = (source: Source, track: TextTrack) => {
+const othersOf = (
+  source: Source,
+  track: TextTrack,
+  raw: Record<string, boolean>,
+) => {
   const on = subtitleFor(source, track.id)!
-  return source.subtitles!.flatMap((it) =>
+  return source.subtitles!.flatMap((it, index) =>
     it !== on &&
+    // One she undid does not come back in another time.
+    !raw[`finder-${it.match}-${index}`] &&
     it.language === on.language &&
     it.match === 'imdb' &&
     !signs({ label: it.release })
@@ -412,7 +418,7 @@ export function useSpeechSync(
           if (asked) return
           if (asked === undefined && isMetered() && !source!.fileLines) return
           return {
-            others: othersOf(source!, track),
+            others: othersOf(source!, track, raw),
             picked: isPicked(),
             known: {
               ...(references.length
