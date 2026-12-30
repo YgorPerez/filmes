@@ -429,6 +429,7 @@ import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import {
   type CastCasas,
+  castVideoViewer,
   isCastReceiver,
   serveCastReceiver,
   serveCastSender,
@@ -4710,9 +4711,10 @@ function subtitleQuery(body: Record<string, unknown>, film: string) {
  * own current pairing and PIN proofs, including after a seek or switch. */
 function deviceSubtitleReader(
   player: string,
-  { household, attendees, film, season, episode }: PlaybackRequest,
+  playback: PlaybackRequest,
   session: string | undefined,
 ): InlineReader {
+  const { household, attendees, film, season, episode } = playback
   return {
     key: JSON.stringify([player, attendees, film, season, episode, session]),
     async allows(request) {
@@ -4724,22 +4726,24 @@ function deviceSubtitleReader(
       if (!token || !deviceBearer('', token) || devicePlayer(token) !== player)
         return false
       const engine = appLinkEngine()
-      const access = await allowedPlayback(
-        engine,
-        {
-          attendees,
-          film,
-          household,
-          season,
-          episode,
-          from: 0,
-          quality: undefined,
-        },
-        () =>
-          engine.run(playbackCredential(household, attendees, token, session)),
+      const access = await allowedPlayback(engine, playback, () =>
+        engine.run(playbackCredential(household, attendees, token, session)),
       )
       return !(access instanceof Response)
     },
+  }
+}
+
+async function castSubtitleReader(
+  asking: Request,
+): Promise<InlineReader | undefined> {
+  const origin = serverEnv().APP_ORIGIN
+  if (!origin) return
+  const key = await castVideoViewer(asking, origin)
+  if (!key) return
+  return {
+    key,
+    allows: async (request) => (await castVideoViewer(request, origin)) === key,
   }
 }
 
@@ -4767,7 +4771,9 @@ async function subtitlesPlayback(
     typeof token === 'string' &&
     (body.privateSubtitles === true || isWebTv(asking))
       ? deviceSubtitleReader(devicePlayer(token), request, session)
-      : undefined
+      : isCastReceiver(asking)
+        ? await castSubtitleReader(asking)
+        : undefined
   return translatedSubtitles(
     engine,
     wanted,
@@ -5050,7 +5056,7 @@ async function translatedSubtitles(
     asker,
     async () => {
       const offers = selectedOffers(
-        streamSubtitles(household, body.inline),
+        streamSubtitles(household, body.inline, titleOf(body)),
         wanted.query,
         wanted.language,
       )
@@ -5227,6 +5233,7 @@ const isListed = (choice: Choice): choice is Choice & { hash: string } =>
 /** What each source is, for the player's list of them (#2046). */
 const sourceDetail = (
   household: string,
+  title: string,
   { next, resolution, ...stream }: Choice,
   heard?: string[],
 ) =>
@@ -5237,7 +5244,7 @@ const sourceDetail = (
       ? playbackFile({ hash: stream.hash, index: stream.index })
       : undefined,
     release: publicName(stream, stream.release),
-    inline: inlineToken(household, stream.inline),
+    inline: inlineToken(household, stream.inline, title),
     codec: stream.codec,
     audioCodec: stream.audioCodec,
     hdr: stream.hdr,
@@ -5286,7 +5293,12 @@ function playbackOptions(
   const heard = listed ? knownAudio(choices.filter(isListed)) : undefined
   const sourceDetails = heard
     ? choices.map((c) => ({
-        ...sourceDetail(household, c, isListed(c) ? heard.get(c) : undefined),
+        ...sourceDetail(
+          household,
+          titleOf(body),
+          c,
+          isListed(c) ? heard.get(c) : undefined,
+        ),
         torrent: checked(c, body),
         fits: fits(c, body),
       }))

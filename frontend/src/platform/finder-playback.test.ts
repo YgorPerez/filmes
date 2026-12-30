@@ -81,7 +81,7 @@ import {
   saveDebrid,
   point,
 } from '../../test/finder'
-import { tvPairing, tvRequest } from './households'
+import { serveTv, tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
 import { closeFileTracks, knownTracks } from '../../server/file-tracks'
 import { audioTrack, matroska, videoTrack } from '../../test/matroska'
@@ -3482,6 +3482,19 @@ test('paired subtitle reads follow the device, episode, file and active pairing'
   }
   const android = { authorization: 'Bearer ' + deviceToken }
   const tv = { cookie: '__Host-tv=' + deviceToken }
+  const page = await serveTv(
+    new Request(tvOrigin + '/api/tv/legendas', {
+      method: 'POST',
+      headers: { ...tv, origin: tvOrigin, 'x-finder-device': 'web-tv' },
+      body: JSON.stringify(ask),
+    }),
+    'legendas',
+  )
+  expect(await page.json()).toMatchObject({
+    subtitles: expect.arrayContaining(
+      tracks.map(({ url }) => expect.objectContaining({ url })),
+    ),
+  })
   const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
   if (second.exitCode !== 0) throw new Error('pairing')
   expect((await get(0, {})).status).toBe(404)
@@ -3496,7 +3509,18 @@ test('paired subtitle reads follow the device, episode, file and active pairing'
       '00:00:02.000 --> 00:00:04.000\n' + (index ? 'Tchau!' : 'Até amanhã!'),
     )
   }
-  expect((await get(0, tv)).status).toBe(200)
+  expect(await (await get(0, tv)).text()).toContain('Até amanhã!')
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.now() + 6 * 60 * 60 * 1000)
+  try {
+    expect((await get(1, android)).status).toBe(404)
+  } finally {
+    clock.mockRestore()
+  }
+  ask.inline = inlineToken(tvCasa, inline)
+  tracks.splice(0, tracks.length, ...(await list({ privateSubtitles: true })))
+  expect((await get(0, android)).status).toBe(200)
   await act('', tvOwner, tvOrigin, id)
   expect((await get(0, android)).status).toBe(404)
   expect((await get(0, tv)).status).toBe(404)

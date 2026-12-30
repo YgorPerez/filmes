@@ -395,6 +395,16 @@ test('another PIN ends what the one before opened', async () => {
 
 test('a private subtitle follows one live Cast grant without a login cookie', async () => {
   const it = await casting(useFixture())
+  await it.fixture.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'vera',
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    { owner: 'vera', account: it.accounts['vera']! },
+  )
   const { tv } = await it.connected()
   const other = await it.connected()
   const { inlineToken, streamOffers } =

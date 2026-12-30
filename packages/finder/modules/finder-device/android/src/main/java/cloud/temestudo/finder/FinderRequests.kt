@@ -362,17 +362,27 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun position(token: String, body: JSONObject) = post("posicao", token, body)
 
-    /** The external subtitles of a file (#1942); never long enough to hold the film back. */
-    /** Only a Finder subtitle URL, as checked by ExternalSubtitle.list. */
-    fun webVtt(url: String, cancel: RaceCancel): ByteArray = brief.newCall(Request.Builder().url(url).build())
-        .also { cancel.onCancel(it::cancel) }.execute().use {
-        if (!it.isSuccessful) throw Refusal(it.code)
-        val source = it.body!!.source()
-        require(!source.request(8L * 1024 * 1024 + 1))
-        source.readByteArray()
+    private val privateSubtitle = Regex(Regex.escape(ORIGIN) + "/api/legendas/i-[a-f0-9]{32}[.]vtt")
+    private val sidecars by lazy { brief.newBuilder().followRedirects(false).build() }
+
+    /** The private file needs the same pairing and PIN proofs as its listing.
+     * Keep those off public files, redirects and persisted subtitle addresses. */
+    fun webVtt(url: String, cancel: RaceCancel): ByteArray {
+        val request = Request.Builder().url(url)
+        if (privateSubtitle.matches(url)) {
+            val token = store.deviceToken() ?: throw Refusal(401)
+            request.header("Authorization", "Bearer " + bearer(token, castProof))
+        }
+        return sidecars.newCall(request.build()).also { cancel.onCancel(it::cancel) }.execute().use {
+            if (!it.isSuccessful) throw Refusal(it.code)
+            val source = it.body!!.source()
+            require(!source.request(8L * 1024 * 1024 + 1))
+            source.readByteArray()
+        }
     }
 
-    fun subtitles(token: String, body: JSONObject) = post("legendas", token, body)
+    fun subtitles(token: String, body: JSONObject) =
+        post("legendas", token, JSONObject(body.toString()).put("privateSubtitles", true))
 
     private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null): JSONObject {
         val (status, source) = request(action, token, body.toString(), trace)

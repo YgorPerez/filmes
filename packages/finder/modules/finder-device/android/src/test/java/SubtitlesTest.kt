@@ -172,6 +172,27 @@ class SubtitlesTest {
         assertTrue(fake.paths().none { it.endsWith("/remove") })
     }
 
+    @Test fun onlyPrivateFinderSubtitlesCarryTheCurrentPairing() {
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        store.pair("fixture.grant")
+        val headers = mutableListOf<String?>()
+        val cues = "WEBVTT\n\n00:01.000 --> 00:03.000\nAté amanhã!"
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            headers += request.header("Authorization")
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(cues.toResponseBody()).build()
+        }.build()
+        val requests = FinderRequests(client, store)
+        val path = "/api/legendas/i-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.vtt"
+        for (url in listOf(ORIGIN + path, "$ORIGIN/api/legendas/a.vtt", "https://elsewhere.example$path")) {
+            assertEquals(cues, requests.webVtt(url, RaceCancel()).decodeToString())
+        }
+        assertEquals(listOf("Bearer fixture.grant", null, null), headers)
+        store.signOut()
+    }
+
     @Test fun theServerIsAskedByTheHashAndItsSubtitlesComeBackToSideLoad() {
         val key = KeyGenerator.getInstance("AES").generateKey()
         val store = FinderStore(RuntimeEnvironment.getApplication()) { key }
@@ -194,6 +215,7 @@ class SubtitlesTest {
         val found = findSubtitles(FinderRequests(client, store), OkHttpClient(), "fixture.grant", playback,
             host.link, "pt-BR")
 
+        assertTrue(asked.single().getBoolean("privateSubtitles"))
         assertEquals(host.expected(), asked.single().getString("hash"))
         assertEquals(300_000, asked.single().getInt("size"))
         assertEquals("pt-BR", asked.single().getString("language"))
