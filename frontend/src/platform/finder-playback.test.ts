@@ -3089,6 +3089,9 @@ test('with "Só estes" the question also comes when the debrid blocked every fil
   // Nothing is in Korean, which comes after the files that are blocked.
   const blocked = await ask({ acceptedAudio: ['it', 'ko'] })
   expect(blocked).toMatchObject({ status: 451, error: 'file_restricted' })
+  expect(blocked.asks?.message).toContain('O serviço de debrid bloqueou')
+  expect(blocked.asks?.message).not.toMatch(/conversor|Tentamos/)
+  expect(blocked.asks?.message).toContain('Quer assistir em outro idioma')
   expect(blocked.labels).toContain('Inglês')
   expect(blocked.labels).not.toContain('Italiano')
   // Without "Só estes" there is no question.

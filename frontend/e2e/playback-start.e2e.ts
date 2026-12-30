@@ -571,6 +571,11 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
     await media.promise
     await route.continue()
   })
+  // Space belongs to the game only when no control owns the key.
+  await page.locator('[data-cut-area] [aria-live="polite"]').evaluate(() => {
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur()
+  })
   await page.keyboard.press('Space')
   await expect(page.getByText(CUT_PROMPT)).toBeVisible()
   answer()

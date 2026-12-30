@@ -277,8 +277,7 @@ class SourceTest {
         val details = org.json.JSONArray("""[{"next":1,"audio":["en"]},{"next":2,"audio":["pt-BR","pt"],"resolution":720},{"next":3,"audio":["es"]}]""")
         phone.answer(source(1).put("sourceDetails", details))
         ready()
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         bar("Voz").performClick()
         val alternative = screen.allViews.filterIsInstance<Button>().first {
             it.isShown && it.text.toString() == "Português"
@@ -418,6 +417,12 @@ class SourceTest {
         phone.answer(source(1))
         ready()
         player.seekTo(13000)
+    }
+
+    // The simulated audio can run to the end between a seek and a pause.
+    private fun pauseAtSeventeenSeconds() {
+        player.pause()
+        player.seekTo(17000)
     }
 
     private fun sourceCards() = screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }
@@ -2164,8 +2169,7 @@ class SourceTest {
         assertEquals(0, phone.request.getInt("from"))
         assertFalse(phone.request.has("resolution"))
         assertTrue(player.playWhenReady)
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         phone.answer(clip(2, 720))
         takes()
         assertEquals(17000L, player.currentPosition)
@@ -2256,8 +2260,7 @@ class SourceTest {
     @Test fun unplayableReplacementRestoresThePreviousSourceAtTheLatestPause() {
         start()
         switch()
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         phone.answer(source(2))
         error()
         assertEquals("https://fixture.test/1", player.url)
@@ -2269,8 +2272,7 @@ class SourceTest {
     @Test fun replacementThatFailsBeforeItsFirstFrameRestoresThePausedSource() {
         start()
         switch()
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         phone.answer(source(2))
         takes()
         ready()

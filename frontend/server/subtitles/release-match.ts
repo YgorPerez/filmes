@@ -97,18 +97,45 @@ function releaseScore(release: string, subtitle?: string) {
 export const sameRelease = (release: string, subtitle?: string) =>
   releaseScore(release, subtitle) >= WEIGHTS.service + WEIGHTS.medium
 
+/** Sources timed apart from the rest: a DVD often runs at 25 fps, 4% faster
+ * than the film, and a recording in a cinema starts anywhere. */
+const APART = new Set(['dvd', 'cam'])
+/** Sources that show the film at its own speed. */
+const FILM_SPEED = new Set(['web', 'bluray', 'hd'])
+
+/** The kind of source a file came from; with only its resolution to tell, one
+ * too small for HD is taken for a DVD's. */
+function sourceOf(release = '') {
+  const { medium, resolution } = partsOf(release)
+  if (medium || !resolution) return medium
+  return Number(resolution) < 720 ? 'dvd' : 'hd'
+}
+
+/** What the kind of source says of a subtitle's timing when the names share
+ * nothing more (#5431): 1 when it runs at the file's speed, -1 when it is a
+ * DVD's or a cinema recording's and the file is not, else 0. A file that does
+ * not say what it came from is not taken for either. */
+function speedMatch(release?: string, subtitle?: string) {
+  const file = sourceOf(release)
+  const other = partsOf(subtitle ?? '').medium
+  if (!other) return 0
+  if (APART.has(other)) return file === other ? 1 : -1
+  return file && FILM_SPEED.has(file) && FILM_SPEED.has(other) ? 1 : 0
+}
+
 /** The offers with the ones found by the hash first, then each language in
  * the order it first appears (pt-BR before pt), then by how closely their
- * release matches the file's; the order they came in otherwise. */
+ * release matches the file's, then by the speed of their source; the order
+ * they came in otherwise. */
 export function byRelease<
   T extends { match: string; language: string; release?: string },
 >(offers: T[], release?: string): T[] {
-  if (!release) return offers
   const languages = [...new Set(offers.map((o) => o.language))]
   const key = (o: T) => [
     o.match === 'hash' ? 0 : 1,
     languages.indexOf(o.language),
-    -releaseScore(release, o.release),
+    release ? -releaseScore(release, o.release) : 0,
+    -speedMatch(release, o.release),
   ]
   return offers
     .map((offer, index) => ({ offer, index, key: key(offer) }))
