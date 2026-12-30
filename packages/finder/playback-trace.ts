@@ -1,7 +1,7 @@
 import type { StartEvent, StartOutcome } from './playback-start'
 import { discoveryOf } from '@filmes/engine/failure-fields'
 import { startClock } from './start-intent'
-import { measure } from './playback-start-guard'
+import { measure, measuring } from './playback-start-guard'
 import { startId } from './playback-start-report'
 import type { FailureStep } from './failure-report'
 import {
@@ -107,20 +107,6 @@ function deliveryAttempt(attempt: number, began: number) {
   const conversion = observation()
   let prepared: WindowMs | undefined
   let openMs: number | undefined
-  function watch(video: HTMLVideoElement) {
-    const waiting = () => {
-      if (!video.paused && !video.seeking) buffering.begin()
-    }
-    const ends = ['playing', 'pause', 'seeking', 'ended', 'emptied']
-    video.addEventListener('waiting', waiting)
-    for (const event of ends) video.addEventListener(event, buffering.end)
-    return () => {
-      buffering.end()
-      video.removeEventListener('waiting', waiting)
-      for (const event of ends) video.removeEventListener(event, buffering.end)
-    }
-  }
-
   function report(path?: string) {
     const range = path ? measure(() => proxyWait(path, began)) : undefined
     const wait = buffering.read()
@@ -164,7 +150,7 @@ function deliveryAttempt(attempt: number, began: number) {
   }
   return {
     attempt,
-    watch,
+    buffering,
     opened(ms: number) {
       openMs = Math.max(openMs ?? 0, ms)
     },
@@ -199,6 +185,37 @@ export function playbackTrace() {
   let sound = false
   let movingAudioMs: number | undefined
   let stall: 'stalled' | 'recovered' | 'unavailable' = 'unavailable'
+  function watchDelivery(video: HTMLVideoElement) {
+    let attached = true
+    const waiting = measuring(() => {
+      if (attached && !video.paused && !video.seeking)
+        delivery.buffering.begin()
+    })
+    const end = measuring(() => {
+      if (attached) delivery.buffering.end()
+    })
+    const events = [
+      'waiting',
+      'playing',
+      'pause',
+      'seeking',
+      'ended',
+      'emptied',
+    ]
+    const listener = (event: string) => (event === 'waiting' ? waiting : end)
+    const stop = () => {
+      end()
+      attached = false
+      for (const event of events)
+        measure(() => video.removeEventListener(event, listener(event)))
+    }
+    const registered = measure(() => {
+      for (const event of events) video.addEventListener(event, listener(event))
+      return true
+    })
+    if (!registered) stop()
+    return stop
+  }
   function retry(proxy?: string, at = startClock()) {
     previous = [...previous.slice(-6), delivery.report(proxy)]
     delivery = deliveryAttempt(delivery.attempt + 1, at)
@@ -230,7 +247,7 @@ export function playbackTrace() {
     return {
       id,
       movingAudioMs,
-      delivery: previous.concat(delivery.report(proxy)),
+      delivery: measure(() => previous.concat(delivery.report(proxy))) ?? [],
       movingAudio: movingAudioMs === undefined ? 'unavailable' : 'observed',
       cancelled: outcome?.cancelled,
       retries: outcome?.retries,
@@ -358,11 +375,14 @@ export function playbackTrace() {
     muted = on
   }
   return {
-    retry,
-    converting: () => delivery.converting(),
-    watchDelivery: (video: HTMLVideoElement) => delivery.watch(video),
+    retry: measuring(retry),
+    converting: () => {
+      const end = measure(() => delivery.converting())
+      return measuring(() => end?.())
+    },
+    watchDelivery,
     afterStop,
-    observe,
+    observe: measuring(observe),
     playbackStart,
     media,
     begin,

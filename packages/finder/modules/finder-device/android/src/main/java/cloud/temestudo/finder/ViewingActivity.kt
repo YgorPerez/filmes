@@ -140,9 +140,14 @@ open class ViewingActivity : Activity() {
     private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
     /** This play from the tap to its first frame, its failure or her leaving (#3236). */
     private val stages = PlayStages(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
-    private fun tellDelivery(source: Source, result: String) {
-        val attempt = source.data.optString("deliveryAttempt")
-        if (attempt.isNotEmpty()) tellOutcome(JSONObject().put("deliveryAttempt", attempt).put("deliveryResult", result))
+    private val deliveryMeasurement = DeliveryMeasurement()
+    private fun tellDelivery(source: Source, result: String, rate: Long? = null) {
+        StartGuard.measure {
+            val attempt = source.data.optString("deliveryAttempt")
+            if (attempt.isNotEmpty()) tellOutcome(JSONObject().put("deliveryAttempt", attempt)
+                .put("deliveryResult", result).put("deliveryPath", if (source.direct == null) "direct" else "proxy")
+                .putOpt("deliveryRate", rate))
+        }
     }
     private fun tellOutcome(outcome: JSONObject) {
         val device = token ?: return
@@ -5424,7 +5429,14 @@ open class ViewingActivity : Activity() {
             !reads -> "idle"
             else -> "active"
         }
-        arrivals.sample(source.video?.link ?: source.url, phase, now, source.video?.key)
+        StartGuard.measure {
+            arrivals.sample(source.video?.link ?: source.url, phase, now, source.video?.key)
+            if (source.route == "debrid") {
+                deliveryMeasurement.rate(source.data.optString("deliveryAttempt"), arrivals.delivery)?.let {
+                    tellDelivery(source, "measured", it)
+                }
+            }
+        }
         val counts = alone && reads && player.playWhenReady && !stallWatch.spares(now, 0, others = false)
         if (!counts) return speedWatch.again()
         val network = networkNow(now)
@@ -5487,7 +5499,7 @@ open class ViewingActivity : Activity() {
         // `audio` says the language of a row marked `só em`.
         if (anyAudio) body.put("anyAudio", true).put("marksAudio", true)
         if (choice != null) body.put("resolution", choice)
-        if (torrentEngine != null) body.put("torrents", true).put("check", true)
+        if (torrentEngine != null) body.put("torrents", true).put("check", true).put("deliveryPath", "proxy")
         body.put("capabilities", capabilities)
         body.put("context", playbackContext()).put("networkSpeed", sentSpeed)
         observations.json()?.let { body.put("observed", it) }

@@ -1,5 +1,7 @@
 // The files that the device's network carries go first (#5448), by the public
 // playback API: a file's size over the title's length, with room to spare.
+import { deliveryOf, readBy, readFilm } from '@filmes/finder/media-reading'
+import { deliveryMeasurement } from '@filmes/finder/playback-outcome'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -297,3 +299,84 @@ test('initial choice under host pressure and recovery, over the same 600 seconds
     .toEqual(['c', [515, 0], [415, 0]])
   expect.soft(await play(1000000, true, { c }, true)).toEqual(starved)
 })
+
+test.each([
+  { client: APP, path: 'direct', other: BROWSER },
+  {
+    client: {
+      ...APP,
+      pickedQuality: false,
+      context: { device: 'phone', network: 'wifi' },
+      deliveryPath: 'proxy',
+    },
+    path: 'proxy',
+    other: {
+      ...APP,
+      pickedQuality: false,
+      context: { device: 'phone', network: 'wifi' },
+    },
+  },
+  {
+    client: { capabilities: { ...TV, video: ['H.264'] } },
+    path: 'conversion',
+    other: BROWSER,
+  },
+] as const)(
+  'a sustained $path read ranks only comparable bytes on the same route',
+  async ({ client, path, other }) => {
+    const post = await casa(useFixture())
+    const a = {
+      name:
+        path === 'conversion'
+          ? 'Film.2015.1080p.HEVC.AAC.German.mp4'
+          : named(1080).name,
+      size: 8,
+      seeds: 90,
+    }
+    const opened = services({ a, b: { ...a, seeds: 80 } })
+    const play = async (client: object) => {
+      const response = await ask(post, undefined, { ...client, refresh: false })
+      expect(response.status).toBe(200)
+      return (await response.json()) as {
+        fileId: string
+        deliveryAttempt: string
+      }
+    }
+    const first = await play(client)
+    expect(first.fileId).toBe(idOf('a'))
+    const video = new EventTarget() as HTMLVideoElement
+    Object.assign(video, { readyState: 4, paused: false })
+    const close = readBy(video, { rests: () => false, hold: () => {} })
+    const run = {}
+    const reader = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 5; i++) controller.enqueue(new Uint8Array(710000))
+        controller.close()
+      },
+    }).getReader()
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    for (let i = 0; i < 5; i++) {
+      const read = readFilm(video, run, reader)
+      now += 1000
+      await read
+    }
+    const sample = deliveryOf(video)
+    clock.mockRestore()
+    close()
+    expect(sample.bytesPerSecond).toBe(710000)
+    const report = deliveryMeasurement(first.deliveryAttempt, sample, path)
+    expect(report).toBeDefined()
+    expect((await post('desfecho', report!)).status).toBe(204)
+    // The output of a converter can sustain 500 kB/s at this rate even
+    // though the 8 GiB original would starve. Its output size is unknown.
+    const next = path === 'conversion' ? 'a' : 'b'
+    expect((await play(client)).fileId).toBe(idOf(next))
+    expect(opened).toEqual(['a', next])
+    expect((await play(other)).fileId).toBe(idOf('a'))
+    expect(
+      (await play({ ...client, pickedFile: true, preferredFile: first.fileId }))
+        .fileId,
+    ).toBe(first.fileId)
+  },
+)

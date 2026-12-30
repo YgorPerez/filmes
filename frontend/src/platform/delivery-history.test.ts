@@ -56,7 +56,7 @@ test('two independent failures change the next Play, never a single failure or a
 
 test('the same host on another link yields only within its profile, provider and route until recovery', () => {
   const profile = { household: 'casa', attendees: ['one'] }
-  const history = deliveryHistory(profile, 'app')
+  const history = deliveryHistory(profile, 'app-phone')
   const link = (host: string, provider = 'first', path = 'one') => ({
     hash: host + path,
     addons: [provider],
@@ -86,7 +86,10 @@ test('the same host on another link yields only within its profile, provider and
   expect(play([a])).toEqual([a.hash])
   expect(play([link('a', 'second'), b])[0]).toBe(a.hash)
   expect(
-    play([a, b], deliveryHistory({ ...profile, attendees: ['two'] }, 'app'))[0],
+    play(
+      [a, b],
+      deliveryHistory({ ...profile, attendees: ['two'] }, 'app-phone'),
+    )[0],
   ).toBe(a.hash)
   expect(history.unreliable(a, 'debrid')).toBe(false)
   expect(play([{ ...a, resolution: 2160 }, b])[0]).toBe(a.hash)
@@ -101,12 +104,34 @@ test('the same host on another link yields only within its profile, provider and
   ).toBe(a.hash)
   tell('completed')
   expect(play()[0]).toBe(a.hash)
+  const relay = {
+    language: 'en',
+    debrid: false,
+    deliveryPath: 'proxy',
+    capabilities: { linkHeaders: true },
+    unreliable: history.unreliable,
+  } as const
+  for (let i = 0; i < 2; i++)
+    recordDelivery(history.issue(a, 'link'), 'failed', 'proxy')
+  expect(rank([a, b], relay)[0]?.hash).toBe(b.hash)
+  expect(play()[0]).toBe(a.hash)
+  const signed = { ...a, direct: { ...a.direct, headers: { Referer: 'test' } } }
+  const signedB = {
+    ...b,
+    direct: { ...b.direct, headers: signed.direct.headers },
+  }
+  expect(rank([signed, signedB], relay)[0]?.hash).toBe(a.hash)
+  const playlist = {
+    ...a,
+    direct: { ...a.direct, url: 'https://a.example/live.M3U8?id=1' },
+  }
+  expect(rank([playlist, b], relay)[0]?.hash).toBe(a.hash)
 })
 
 test('debrid learns a host only from resolution and evicts the oldest penalties', () => {
   const scope = deliveryHistory(
     { household: 'casa', attendees: ['one'] },
-    'web',
+    'web-tv',
   )
   const file = { hash: 'a', addons: ['first'] }
   const mark = (hash: string) => {
@@ -124,4 +149,61 @@ test('debrid learns a host only from resolution and evicts the oldest penalties'
   scope.issue(file, 'debrid', 'https://a.example/play')
   expect(scope.unreliable(file, 'debrid')).toBe(false)
   expect(scope.unreliable({ ...file, hash: '1023' }, 'debrid')).toBe(true)
+})
+
+test('converter failures never demote direct or proxy playback of the same file', () => {
+  const history = deliveryHistory(
+    { household: 'paths', attendees: ['one'] },
+    'web-tv',
+  )
+  const file = { hash: 'a', addons: ['first'] }
+  const { unreliable } = history
+  for (let i = 0; i < 2; i++)
+    recordDelivery(
+      history.issue(file, 'debrid', 'https://cdn.example/play', 'service'),
+      'failed',
+      'conversion',
+    )
+  expect(unreliable(file, 'debrid', 'conversion', 'service')).toBe(true)
+  expect(unreliable(file, 'debrid', 'direct', 'service')).toBe(false)
+  expect(unreliable(file, 'debrid', 'proxy', 'service')).toBe(false)
+  expect(unreliable(file, 'debrid', 'conversion', 'another')).toBe(false)
+})
+
+test('a delivery rate belongs to one resolved file and host until it expires', () => {
+  vi.useFakeTimers()
+  try {
+    const profile = { household: 'rates', attendees: ['one'] }
+    const history = deliveryHistory(profile, 'app-tv')
+    const file = { hash: 'pack', index: 1, addons: ['one'] }
+    const issue = (host: string) =>
+      history.issue(file, 'debrid', `https://${host}.example/video`, 'service')
+    const receipt = issue('a')
+    expect(recordDelivery(receipt, 'measured', 'direct', -1)).toBe(false)
+    recordDelivery(receipt, 'measured', 'direct', 710000)
+    recordDelivery(receipt, 'measured', 'direct', 9999999)
+    recordDelivery(receipt, 'completed', 'direct')
+    const { throughput } = history
+    expect(throughput(file, 'direct', 'service')).toBe(710000)
+    expect(throughput(file, 'proxy', 'service')).toBeUndefined()
+    expect(
+      throughput({ ...file, index: 2 }, 'direct', 'service'),
+    ).toBeUndefined()
+    expect(throughput(file, 'direct', 'other')).toBeUndefined()
+    expect(
+      deliveryHistory({ ...profile, attendees: ['two'] }, 'app-tv').throughput(
+        file,
+        'direct',
+        'service',
+      ),
+    ).toBeUndefined()
+    issue('b')
+    expect(throughput(file, 'direct', 'service')).toBeUndefined()
+    issue('a')
+    vi.advanceTimersByTime(31 * 60_000)
+    issue('a')
+    expect(throughput(file, 'direct', 'service')).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
 })

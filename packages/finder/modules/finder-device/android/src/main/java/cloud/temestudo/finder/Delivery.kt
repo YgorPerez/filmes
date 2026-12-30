@@ -81,3 +81,15 @@ internal class Delivery {
         return DeliverySample(if (elapsed >= 1000) "waiting" else "active", bytes, ms, arrival, rate)
     }
 }
+
+/** One sustained window per receipt, independent of the terminal outcome. */
+internal class DeliveryMeasurement {
+    private var sent: String? = null
+
+    fun rate(attempt: String, sample: DeliverySample): Long? {
+        if (attempt.isBlank() || attempt == sent || sample.state != "active" || sample.activeMs < 3000) return null
+        val rate = sample.bytesPerSecond?.takeIf { it > 0 } ?: return null
+        sent = attempt
+        return rate
+    }
+}

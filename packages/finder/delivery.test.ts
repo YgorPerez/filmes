@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Delivery } from './delivery.ts'
 import { deliveryOf, holdReading, readBy, readFilm } from './media-reading.ts'
 
-test('four seconds of burst give way to 0.71x on a 1 MB/s film', () => {
+void test('four seconds of burst give way to 0.71x on a 1 MB/s film', () => {
   const delivery = new Delivery()
   const route = {}
   for (let second = 0; second < 9; second++) {
@@ -19,7 +19,7 @@ test('four seconds of burst give way to 0.71x on a 1 MB/s film', () => {
   })
 })
 
-test('idle, overlapping reads and a new route cannot borrow a rate', () => {
+void test('idle, overlapping reads and a new route cannot borrow a rate', () => {
   const delivery = new Delivery()
   const route = {}
   delivery.start(route, 0)(1000, 4000000)
@@ -45,7 +45,7 @@ test('idle, overlapping reads and a new route cannot borrow a rate', () => {
   assert.equal(delivery.sample(10600).bytesPerSecond, null)
 })
 
-test('only the installed playback reader supplies evidence, never a probe or seek', async () => {
+void test('only the installed playback reader supplies evidence, never a probe or seek', async () => {
   const video = new EventTarget() as HTMLVideoElement
   Object.assign(video, { readyState: 0, paused: true, played: { length: 0 } })
   const close = readBy(video, { rests: () => false, hold: () => {} })
@@ -71,4 +71,54 @@ test('only the installed playback reader supplies evidence, never a probe or see
   assert.equal(deliveryOf(video).state, 'seek')
   close()
   assert.equal(deliveryOf(video).state, 'unsupported')
+})
+
+void test('broken measurement listeners cannot prevent playback or cleanup', async (t) => {
+  const video = new EventTarget() as HTMLVideoElement
+  Object.assign(video, { readyState: 4, paused: false })
+  t.mock.method(video, 'addEventListener', (event: string) => {
+    if (event === 'pause') throw new TypeError()
+  })
+  t.mock.method(video, 'removeEventListener', () => {
+    throw new TypeError()
+  })
+  const close = readBy(video, { rests: () => false, hold: () => {} })
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(42))
+    },
+  }).getReader()
+  assert.deepEqual((await readFilm(video, {}, reader)).value, Uint8Array.of(42))
+  close()
+  assert.equal(deliveryOf(video).state, 'unsupported')
+})
+
+void test('clock failures cannot swallow bytes or replace a read error', async (t) => {
+  const video = new EventTarget() as HTMLVideoElement
+  Object.assign(video, { readyState: 4, paused: false })
+  const close = readBy(video, { rests: () => false, hold: () => {} })
+  let calls = 0
+  t.mock.method(performance, 'now', () => {
+    if (++calls !== 2) throw new RangeError()
+    return 100
+  })
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(7))
+    },
+  }).getReader()
+  assert.deepEqual((await readFilm(video, {}, reader)).value, Uint8Array.of(7))
+  close()
+  const stop = readBy(video, { rests: () => false, hold: () => {} })
+  const failure = new Error('read')
+  const broken = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.error(failure)
+    },
+  }).getReader()
+  await assert.rejects(
+    readFilm(video, {}, broken),
+    (error) => error === failure,
+  )
+  stop()
 })

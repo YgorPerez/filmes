@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
-import { playingNow } from '@filmes/finder/failure-report'
+import { readBy, readFilm } from '@filmes/finder/media-reading'
+import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
@@ -737,4 +738,69 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   await runs(17)
   expect(current()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+it('reports a refused receipt once without the receipt or another outcome', async () => {
+  const reports: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => void reports.push(failure),
+  })
+  const fetcher = fetch
+  let attempts = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (
+      url.endsWith('desfecho') &&
+      typeof init?.body === 'string' &&
+      init.body.includes('deliveryAttempt')
+    ) {
+      attempts++
+      return new Response(null, { status: 503 })
+    }
+    return fetcher(url, init)
+  })
+  try {
+    const { runs, file } = await playing()
+    await runs(15)
+    expect(file()).toBe('b')
+    expect(attempts).toBe(1)
+    expect(reports).toContainEqual({ operation: 'action', code: 'refused_503' })
+  } finally {
+    stop()
+  }
+})
+
+it('sends a sustained reader rate once for the actual converter attempt', async () => {
+  const { player, reel, runs } = await playing(2)
+  const { video } = reel()
+  const close = readBy(video, { rests: () => false, hold: () => {} })
+  player()
+    .fileStart()
+    .note({ step: 'conversion', reason: 'started', format: 'server' })
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < 12; i++) controller.enqueue(new Uint8Array(355000))
+      controller.close()
+    },
+  }).getReader()
+  const route = {}
+  let now = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  for (let i = 0; i < 12; i++) {
+    const read = readFilm(video, route, reader)
+    now += 500
+    await read
+    await runs(0.5)
+  }
+  await runs(1)
+  clock.mockRestore()
+  close()
+  expect(told.filter((body) => body.deliveryAttempt)).toMatchObject([
+    {
+      deliveryAttempt: 'a'.repeat(32),
+      deliveryPath: 'conversion',
+      deliveryResult: 'measured',
+      deliveryRate: 710000,
+    },
+  ])
 })

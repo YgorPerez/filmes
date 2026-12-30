@@ -12,6 +12,13 @@ class DeliveryTest {
         delivery.sample("direct", "active", 0)
         for (second in 1L..9L) delivery.arrived(read, if (second <= 4) 4000000 else 710000, second * 1000)
         assertEquals(DeliverySample("active", 2840000, 4000, 9000, 710000), delivery.sample("direct", "active", 9000))
+        val measured = DeliveryMeasurement()
+        val sample = delivery.sample("direct", "active", 9000)
+        assertNull(measured.rate("one", sample.copy(state = "held")))
+        assertNull(measured.rate("one", sample.copy(activeMs = 1000)))
+        assertEquals(710000L, measured.rate("one", sample))
+        assertNull(measured.rate("one", sample))
+        assertEquals(710000L, measured.rate("two", sample))
         assertEquals("waiting", delivery.sample("direct", "active", 10500).state)
         assertNull(delivery.sample("proxy", "active", 11000).bytesPerSecond)
     }
