@@ -56,7 +56,7 @@ import { takeUses } from '../../server/debrid-files'
 import { learnBeside } from '../../server/learn-tracks'
 import { keptPlace } from '../../server/side-search'
 import { directLink } from '../../server/direct-link'
-import { isDirect } from '../../server/direct-http'
+import { isDirect, playbackAccount } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
 import { audioOf, knownAudio } from '../../server/heard-audio'
 import {
@@ -106,6 +106,7 @@ import type { Media, Stream } from '../../server/addons/stremio'
 import { episodeMapping } from '../../server/episode-mapping'
 import { isUsenet } from '../../server/source-kind'
 import {
+  allowsPersonalSources,
   browserOpens,
   capabilitiesOf,
   groupOf,
@@ -225,6 +226,7 @@ import {
 } from './form-post'
 import {
   playableHere,
+  requestAccount,
   readCookie,
   serverEnv,
   tokenHash,
@@ -2854,7 +2856,10 @@ async function selectedEpisode(
   engine: Engine,
   { film, season, episode }: Pick<Media, 'film' | 'season' | 'episode'>,
 ) {
-  const show = await engine.run(showEpisodes({ show: film, whole: true }))
+  const airDates = episodeMapping({ film, season, episode }) !== undefined
+  const show = await engine.run(
+    showEpisodes({ show: film, whole: true, airDates }),
+  )
   if (show.exitCode !== 0) {
     console.error('engine: episode lookup:', show.output.error.code)
     return
@@ -3315,7 +3320,25 @@ async function linkAnswer(
     Parameters<typeof issueVideo>[0],
     'url' | 'headers' | 'serverOnly' | 'allowRequest' | 'hls'
   > = link
-  const target = { url, headers, allowRequest, source: 'direct' }
+  const account = link[playbackAccount]
+  if (
+    account &&
+    (request[playbackAccount] !== account || requestAccount() !== account)
+  ) {
+    console.warn('Finder personal video account mismatch')
+    return response({ error: 'no_source' }, 404)
+  }
+  // The same profile may be borrowed later. Recheck the login for every
+  // CORS fallback request, including redirects and seeks.
+  const target = {
+    url,
+    headers,
+    source: 'direct',
+    allowRequest: account
+      ? (at: URL) =>
+          requestAccount() === account && (allowRequest?.(at) ?? true)
+      : allowRequest,
+  }
   const origin = serverEnv().APP_ORIGIN
   const viewer = request.deviceViewer ?? request.viewer
   if (hidden && (!viewer || !origin)) {
@@ -3347,8 +3370,12 @@ async function linkAnswer(
     ...audioExtras(
       extras,
       request,
-      hidden
-        ? 'link:/' + createHash('sha256').update(url).digest('hex')
+      hidden || account
+        ? 'link:/' +
+            createHash('sha256')
+              .update(account ?? '')
+              .update(url)
+              .digest('hex')
         : fileKey(url),
     ),
   })
@@ -3920,6 +3947,7 @@ type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
   deviceViewer?: (path: string) => string
+  [playbackAccount]?: string
 }
 
 /** Who plays, and the network the player is on now (#3620). */
@@ -4486,7 +4514,7 @@ async function authorizedPlay(
   engine: Engine,
   token: string | BrowserAccess | null,
   asked: Record<string, unknown>,
-  owner?: Owner,
+  owner?: Owner & Pick<Media, typeof playbackAccount>,
 ) {
   const request = playbackRequest(asked)
   if (!request) return invalid()
@@ -4506,7 +4534,15 @@ async function authorizedPlay(
       ? deviceVideoViewer(token.split('.', 2).join('.'))
       : undefined
   return {
-    request: { ...request, viewer, deviceViewer },
+    request: {
+      ...request,
+      viewer,
+      deviceViewer,
+      [playbackAccount]:
+        token === null && allowsPersonalSources(asked.capabilities)
+          ? owner?.[playbackAccount]
+          : undefined,
+    },
     access,
     authorizePlayback,
   }
@@ -6434,13 +6470,19 @@ export async function tvRequest(
       return response({ error: 'forbidden' }, 403)
     const body: unknown = await request.json().catch(() => null)
     if (!object(body)) return invalid()
+    // Cast (including its search ahead) and paired devices never enter here.
+    const signed = {
+      ...owner,
+      [playbackAccount]:
+        owner.borrowed || owner.casa ? undefined : requestAccount(),
+    }
     return action === 'impressao'
       ? personalFingerprint(engine, body, owner)
       : personalPlayback(
           engine,
           action,
           body,
-          owner,
+          signed,
           exchange.handoffs,
           request,
         )

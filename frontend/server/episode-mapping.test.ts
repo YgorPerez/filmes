@@ -1,3 +1,4 @@
+import { matchedFiles } from './episode-mapping'
 import { torrentSources } from './real-debrid'
 import { lookedFile } from './debrid-files'
 import { playbackFile, tracksFile } from './playback-file'
@@ -720,3 +721,358 @@ test.each(['5.Mbit', '24fps', '60fps', '96_kHz', '700MB', '1024 MiB'])(
     }
   },
 )
+
+const catalog = { episode: 'tt54016008', airDate: '2026-12-26' }
+const desktop = 'Black.Clover.S02E13.1080p.mkv'
+
+test('A bare desktop filename needs independent catalog evidence on that entry', async () => {
+  const { addon } = provider(desktop, desktop, desktop, desktop, desktop)
+  const list = addon.streams
+  addon.streams = async (media, until) =>
+    (await list(media, until)).map((stream, i) => ({
+      ...stream,
+      release: [
+        'Black Clover S02E13 tt54016008',
+        'Black Clover S02E13',
+        'Black Clover S02E13 tt54016009',
+        'Black Clover S03E13 tt54016008',
+        'Black Clover S02E13 2018 tt54016008',
+      ][i],
+    }))
+  for (const catalogEpisode of [undefined, { episode: 'tt54016009' }]) {
+    const answer = await discoverUntil({ ...chosen, catalogEpisode }, signal, [
+      addon,
+    ])
+    expect(answer.streams).toEqual([])
+  }
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [addon],
+  )
+  expect(streams).toMatchObject([
+    {
+      index: 0,
+      filename: desktop,
+      episodeCode: '2:13',
+      exactFilename: true,
+      audio: ['ja'],
+      release: 'Black Clover S02E13 tt54016008',
+    },
+  ])
+})
+
+test('The physical folder must agree with the catalog even at index zero', async () => {
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [pack('valid', desktop, 0, 'Black Clover S02E13 tt54016008')],
+  )
+  const selected = streams[0]!
+  expect(selected.index).toBe(0)
+  const wanted = { path: 'Black Clover tt54016008/' + desktop }
+  for (const folder of ['2026-12-28', 'tt54016009', '2018', 'Season 3']) {
+    const wrong = { path: 'Black Clover ' + folder + '/' + desktop }
+    expect(() => chooseFile([wrong], selected)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+    expect(chooseFile([wrong, wanted], selected)).toBe(wanted)
+  }
+})
+
+test('Equal duration pack entries keep the verified path across services', async () => {
+  const path = 'Black Clover tt54016008/S02E13.1080p.mkv'
+  const { addon } = provider(
+    path,
+    'Black Clover tt54016008/Season 3/S02E13.mkv',
+    'Black Clover tt54016008/S02E13 - 64.mkv',
+    'Black Clover tt54016008/S02E13/E12.mkv',
+    'Black Clover tt54016008/S02E13/video.mkv',
+    file,
+  )
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [addon],
+  )
+  expect(streams.map((s) => s.filename)).toEqual([path, file])
+  const former = { path: '/Black Clover 2018/S02E13.1080p.mkv', duration: 1440 }
+  const wanted = { path: '/' + path.replace('/', '\\'), duration: 1440 }
+  const selected = streams[0]!
+  expect(chooseFile([former, wanted], selected)).toBe(wanted)
+  for (const videos of [[former], [wanted, { path }]])
+    expect(() => chooseFile(videos, selected)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+  expect(chooseFile([{ path: file }], streams[1]!)).toEqual({ path: file })
+})
+
+test('A catalog release alone cannot supply the missing physical file', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [
+      pack('missing', undefined, 0, release),
+      pack('pack', desktop, 1, 'Black Clover 183'),
+      pack('date', desktop, 2, 'Black Clover S02E13 tt54016008 2026-12-29'),
+      pack('valid', desktop, 3, release),
+    ],
+  )
+  expect(streams.map((s) => s.index)).toEqual([3])
+})
+
+test('Catalog evidence cannot turn a multi-episode listing into a single episode', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const clean = [
+    desktop,
+    'Black.Clover.S02E13-1080p.mkv',
+    'Black.Clover.S02E13-2026.mkv',
+  ]
+  const ranges = [
+    'S02E13-14',
+    'S02E13E14',
+    'S02E13-E14',
+    'S02E13 - 14',
+    '2x13-14',
+    'S02E13-14v2',
+  ]
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [
+      ...clean.map((name, i) => pack('clean' + i, name, i, release)),
+      ...ranges.map((code, i) =>
+        pack('range' + i, desktop.replace('S02E13', code), i + 3, release),
+      ),
+      pack('release', desktop, 10, 'Black Clover S02E13-14 tt54016008'),
+    ],
+  )
+  expect(streams.map((s) => s.filename)).toEqual(clean)
+})
+
+test('A compact season folder must agree with the listed and physical episode', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const wanted = { path: 'Season02/' + desktop }
+  const wrong = { path: 'Season03/' + desktop }
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [
+      pack('clean', desktop, 0, release),
+      pack('wrong', wrong.path, 1, release),
+      pack('right', wanted.path, 2, release),
+    ],
+  )
+  expect(streams.map((s) => s.index)).toEqual([0, 2])
+  const selected = streams[0]!
+  expect(() => chooseFile([wrong], selected)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+  expect(chooseFile([wrong, wanted], selected)).toBe(wanted)
+})
+
+test.each([
+  'Season03/' + desktop,
+  'Season 03/' + desktop,
+  'S03\\' + desktop,
+  'Black.Clover.S02E13-14.1080p.mkv',
+  'Black.Clover.S02E13E14.1080p.mkv',
+  'Black.Clover.S02E13-E14.1080p.mkv',
+  'Black.Clover.2x13-14.1080p.mkv',
+  'Black.Clover.S02E13-14v2.1080p.mkv',
+])(
+  'A conflicting path %s cannot win by basename or episode fallback',
+  (path) => {
+    const source = { hash: 'b'.repeat(40), filename: desktop, index: 0 }
+    const wrong = { path }
+    const wanted = { path: 'Season02/Black.Clover.S02E13-1080p.mkv' }
+    expect(() => chooseFile([wrong], source)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+    expect(chooseFile([wrong, wanted], source)).toBe(wanted)
+  },
+)
+
+const listedEpisode = {
+  hash: 'b'.repeat(40),
+  index: 0,
+  filename: desktop,
+  release: 'Black Clover S02E13 tt54016008',
+  audio: ['en'],
+  addons: ['offline'],
+}
+
+test.each([
+  'S02E13v2-14',
+  'S02E13.v2.-.14',
+  'S02E13.-.14',
+  'S02E13.E14',
+  'S02E13_E14v2',
+  'S02E13v2 + E14v3',
+  '2x13v2_&_14',
+  '2x13.x14',
+  'S02E13.Ep14',
+  'S02E13 - E.14',
+])('Episode sequence %s cannot win by listing, index or fallback', (code) => {
+  const path = 'Black.Clover.' + code + '.mkv'
+  const media = { ...chosen, catalogEpisode: catalog }
+  const [mapped] = matchedFiles(media, [listedEpisode])
+  expect(mapped).toBeDefined()
+  const wrong = { path }
+  const wanted = { path: desktop }
+  const missing = expect.objectContaining({ kind: 'file_not_found' })
+  for (const source of [
+    mapped!,
+    listedEpisode,
+    { ...listedEpisode, episodeCode: '2:13' },
+  ]) {
+    expect(() => chooseFile([wrong], source)).toThrow(missing)
+    expect(chooseFile([wrong, wanted], source)).toBe(wanted)
+    expect(() => chooseFile([wrong], { ...source, filename: path })).toThrow(
+      missing,
+    )
+  }
+  const alternative = { path: 'Black.Clover.S02E13-x264.mkv' }
+  expect(chooseFile([wrong, alternative], listedEpisode)).toBe(alternative)
+  expect(() =>
+    chooseFile([wanted], {
+      ...listedEpisode,
+      episodeCode: '2:13',
+      filename: path,
+    }),
+  ).toThrow(missing)
+  expect(
+    matchedFiles(media, [
+      { ...listedEpisode, filename: path },
+      { ...listedEpisode, release: path },
+    ]),
+  ).toEqual([])
+})
+
+test.each(['-x264', '-x265', '-2026', '-1080p', '-720p', 'v2', 'v2-x265'])(
+  'Release suffix %s keeps the listed and physical episode',
+  (suffix) => {
+    const filename = 'Black.Clover.S02E13' + suffix + '.mkv'
+    const [mapped] = matchedFiles({ ...chosen, catalogEpisode: catalog }, [
+      { ...listedEpisode, filename },
+    ])
+    expect(mapped).toBeDefined()
+    const wanted = { path: filename }
+    for (const source of [mapped!, listedEpisode])
+      expect(chooseFile([{ path: 'S02E14.mkv' }, wanted], source)).toBe(wanted)
+  },
+)
+
+const pairs = ['S02E13', '2x13v2'].flatMap((code) =>
+  [
+    '.[E14]',
+    '.1080p.E14',
+    ' (13-14)',
+    '.WEB-DL.[13v2–14v3]',
+    '.x265.Episode.14',
+    '.AAC.5.1.{Ep14}',
+    '.1080p.[E13-E14]',
+    '.1080p.[13]-[14]',
+  ].map((suffix) => code + suffix),
+)
+
+const runs = Array.from({ length: 6 }, (_, index) => {
+  const markers = Array.from({ length: index + 1 }, (_, i) => 'E' + (14 + i))
+  const run = markers.join('')
+  return ['S02E13' + run, 'S02E13.1080p.[' + run + ']']
+}).flat()
+
+test.each([
+  ...runs,
+  ...['S02E13', '2x13v2', 'S02E13.[E183v2].'].flatMap((start) =>
+    ['E14', 'S02E14', '[E14]', 'E13v2E14'].flatMap((other) =>
+      ['', 'v2E15', 'S02E15', '[E15]', '.2x15', 'unknown'].map(
+        (tail) => start + other + tail,
+      ),
+    ),
+  ),
+  ...pairs,
+  '[E14].S02E13',
+  '(13-14).S02E13',
+  'S02E13.[12-13]',
+  'S02E13.2018.E064',
+  'S02E13.E064',
+])(
+  'Conflicting evidence anywhere in %s is removed before selection',
+  (code) => {
+    const media = { ...chosen, catalogEpisode: catalog }
+    const wrong = { path: 'Black.Clover.' + code + '.mkv' }
+    const valid = { path: 'Black.Clover.S02E13-x264.mkv' }
+    const clean = { ...listedEpisode, filename: valid.path }
+    const conflict = { ...listedEpisode, filename: wrong.path }
+    const [mapped] = matchedFiles(media, [clean])
+    expect(mapped).toMatchObject({ filename: valid.path, index: 0 })
+    expect(matchedFiles(media, [conflict])).toEqual([])
+    const release = wrong.path + ' tt54016008'
+    expect(matchedFiles(media, [{ ...clean, release }])).toEqual([])
+    for (const source of [mapped!, listedEpisode]) {
+      expect(chooseFile([valid], source)).toBe(valid)
+      expect(() => chooseFile([wrong], source)).toThrow(
+        expect.objectContaining({ kind: 'file_not_found' }),
+      )
+    }
+    for (const files of [
+      [valid, wrong],
+      [wrong, valid],
+    ]) {
+      expect(chooseFile(files, listedEpisode)).toBe(valid)
+      expect(chooseFile(files, mapped!)).toBe(valid)
+      const rows = files.map(({ path }) => ({
+        ...listedEpisode,
+        filename: path,
+      }))
+      expect(matchedFiles(media, rows)).toEqual([mapped])
+    }
+  },
+)
+
+test('The former episode keeps its own absolute number', () => {
+  const filename = 'Black.Clover.S02E13.2018.E064.mkv'
+  const [former] = matchedFiles({ ...chosen, season: 2 }, [
+    { ...listedEpisode, filename, release: filename },
+  ])
+  expect(former).toBeDefined()
+  const video = { path: filename }
+  expect(chooseFile([video], former!)).toBe(video)
+})
+
+test.each([
+  ' (13-13)',
+  '-x265.183.AAC.5.1',
+  '-720.H.265.DTS.7.1',
+  '.1080p.[E183v2]',
+  '.2026-12-26.[E13]',
+  '-x265.1920x1080.[E14A09FF].AAC.5.1',
+  '.H.264.DD+5.1.10bit.[12345678]',
+])('Consistent or technical fields in %s preserve the episode', (suffix) => {
+  const filename = 'Black.Clover.S02E13' + suffix + '.mkv'
+  const [mapped] = matchedFiles({ ...chosen, catalogEpisode: catalog }, [
+    { ...listedEpisode, filename },
+  ])
+  expect(mapped).toBeDefined()
+  const video = { path: 'Season 02/' + filename }
+  for (const source of [mapped!, listedEpisode])
+    expect(chooseFile([video], source)).toBe(video)
+})
+
+test('Ordinary discovery filters distant conflicts before merging a pack', async () => {
+  const valid = pack('valid', 'Show.S01E03-x264.mkv', 0)
+  const conflicts = [
+    pack('marker', 'Show.S01E03.1080p.[E04].mkv', 0),
+    pack('range', 'Show.S01E03.WEB-DL.(03-04).mkv', 0),
+  ]
+  for (const addons of [
+    [valid, ...conflicts],
+    [...conflicts, valid],
+  ]) {
+    forgetAddonAnswers()
+    const { streams } = await discoverUntil(episode, signal, addons)
+    expect(streams.flatMap((stream) => stream.addons)).toEqual(['valid'])
+  }
+})

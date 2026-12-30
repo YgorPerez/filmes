@@ -4,13 +4,19 @@
 // this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
-import { addonPolicy, directOf, type DirectHttp } from '../direct-http'
+import {
+  addonPolicy,
+  directOf,
+  playbackAccount,
+  type DirectHttp,
+} from '../direct-http'
 import { streamOffers, type InlineOffers } from '../subtitles/inline'
 import type { SourceKind } from '../source-kind'
 import { addonAddress } from './address'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
+  [playbackAccount]?: string
   film: string
   season?: unknown
   episode?: unknown
@@ -45,6 +51,7 @@ export type Stream = {
   privateNames?: Set<string>
   /** A mapped episode must never fall back to another file by position. */
   exactFilename?: true
+  catalogEpisode?: Media['catalogEpisode']
   /** Seeders the addon reported, when it did. */
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
@@ -93,6 +100,7 @@ export type Stream = {
   addons: string[]
 } & Release
 export type Addon = {
+  ownerAccount?: string
   name: string
   /** Its listings may be asked for before a play (#3605). */
   warm?: boolean
@@ -569,6 +577,7 @@ async function readListing(
 }
 
 export type AddonOptions = {
+  ownerAccount?: string
   /** How long resolution waits for the answer, in milliseconds: 8 s unless
    * given. Slower is a failure. */
   timeout?: number
@@ -589,7 +598,7 @@ export type AddonOptions = {
 export function stremioAddon(
   name: string,
   base: string,
-  { timeout = 8000, headers, finish, warm }: AddonOptions = {},
+  { timeout = 8000, headers, finish, warm, ownerAccount }: AddonOptions = {},
 ): Addon {
   const policy = addonPolicy(base)
   async function ask(url: string, signal: AbortSignal) {
@@ -604,13 +613,25 @@ export function stremioAddon(
     if (streams.length && streams.every(isNotice))
       throw new ListingNotice(data.streams.length)
     const parsed = streams.flatMap((s) => parse(s, name, base, policy))
+    // Keep personal links out of public deduplication, track and failure caches.
+    if (ownerAccount) {
+      for (const stream of parsed) {
+        if (!stream.direct) continue
+        stream.direct[playbackAccount] = ownerAccount
+        stream.hash = createHash('sha256')
+          .update(ownerAccount + ':' + stream.hash)
+          .digest('hex')
+      }
+    }
     rows.set(parsed, data.streams.length)
     return parsed
   }
   return {
     name,
-    warm,
+    ownerAccount,
+    warm: ownerAccount ? false : warm,
     async streams(media, signal, patience) {
+      if (ownerAccount && media[playbackAccount] !== ownerAccount) return []
       const url = base + 'stream/' + resource(media) + '.json'
       const wait = AbortSignal.any([
         signal,

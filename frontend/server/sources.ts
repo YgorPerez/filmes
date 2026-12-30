@@ -6,7 +6,7 @@ import { addons as listed, disabled } from './addons/index'
 import { episodeEntry, episodeMapping, matchedFiles } from './episode-mapping'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
-import { isDirect } from './direct-http'
+import { isDirect, playbackAccount } from './direct-http'
 import {
   groupsOf,
   leadEquivalents,
@@ -85,8 +85,11 @@ export function forgetAddonAnswers() {
   failedLate.clear()
 }
 
+const listingKey = (addon: Addon, media: Media) =>
+  JSON.stringify([addon.name, addon.ownerAccount, resource(media)])
+
 const isKept = (addon: Addon, media: Media) =>
-  (answers.get(addon.name + ' ' + resource(media))?.expires ?? 0) > Date.now()
+  (answers.get(listingKey(addon, media))?.expires ?? 0) > Date.now()
 
 /** Whether the addon asked for a pause. */
 const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
@@ -113,7 +116,7 @@ async function ask(
 ) {
   const now = Date.now()
   if (rests(addon)) throw new AddonFailure('addon_throttled')
-  const ref = addon.name + ' ' + resource(media)
+  const ref = listingKey(addon, media)
   const cached = answers.get(ref)
   if (!refresh && cached && cached.expires > now) {
     counts.cached = true
@@ -213,7 +216,8 @@ export async function warmListing(
   media: Media,
   signal: AbortSignal,
 ) {
-  const ref = addon.name + ' ' + resource(media)
+  if (addon.ownerAccount) return false
+  const ref = listingKey(addon, media)
   const here = (answers.get(ref)?.expires ?? 0) > Date.now()
   if (here) return true
   if (rests(addon)) return false
@@ -393,10 +397,17 @@ export async function discoverUntil(
   // Only the provider deadline ends a listing shared by other viewers.
   signal.throwIfAborted()
   cancelled?.throwIfAborted()
+  // Before even looking in the shared cache, including alternate numbering.
+  const eligible = from.some((addon) => addon.ownerAccount)
+    ? from.filter(
+        (addon) =>
+          !addon.ownerAccount || addon.ownerAccount === media[playbackAccount],
+      )
+    : from
   const primary = discoverListing(
     media,
     signal,
-    from,
+    eligible,
     refresh,
     cancelled,
     enough,
@@ -409,7 +420,7 @@ export async function discoverUntil(
     return discoverListing(
       { ...media, ...mapping.provider },
       signal,
-      from,
+      eligible,
       refresh,
       cancelled,
       enough,
@@ -918,6 +929,22 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     skipUnplayable: value.skipUnplayable === true || undefined,
     proxy: value.proxy === true || undefined,
   }
+}
+
+// Older browsers omit capabilities. Only ranking may treat malformed input
+// as an older client, since that fallback loses the Cast flag.
+export function allowsPersonalSources(value: unknown) {
+  if (value === undefined) return true
+  if (!object(value) || !capabilitiesOf(value) || value.cast === true)
+    return false
+  return [
+    value.cast,
+    value.convertLinks,
+    value.extension,
+    value.linkHeaders,
+    value.skipUnplayable,
+    value.proxy,
+  ].every((flag) => flag === undefined || typeof flag === 'boolean')
 }
 
 const amount = (value: unknown) =>

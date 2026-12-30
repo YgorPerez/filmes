@@ -6,7 +6,13 @@ import { unescape as decoded } from 'node:querystring'
 import { object } from '#/platform/is-object'
 import { addressOf, publicAddress } from './public-address'
 
+/** Only the server can bind a listing to a login. JSON never carries it. */
+export const playbackAccount = Symbol('playbackAccount')
+
 export type DirectHttp = {
+  [playbackAccount]?: string
+  /** A deployment credential can mint a private URL even on another host. */
+  relay?: boolean
   url: string
   /** Only the server may use this address. Recheck after redirects. */
   serverOnly?: boolean
@@ -122,7 +128,7 @@ export function addonPolicy(base: string) {
     const address = URL.parse(value)
     return containsKey(value) || (address !== null && sensitive(address))
   }
-  return { sensitive, allowRequest, sensitiveText }
+  return { sensitive, allowRequest, sensitiveText, configured: keys.length > 0 }
 }
 
 export function showsAddon(url: URL, addon: string) {
@@ -149,13 +155,15 @@ export function directOf(value: unknown, addon: string, provider: string) {
   const hints = object(value.behaviorHints) ? value.behaviorHints : {}
   const headers = headersOf(hints)
   const own = URL.parse(addon)
-  const { sensitive, allowRequest, sensitiveText } = addonPolicy(addon)
+  const { sensitive, allowRequest, sensitiveText, configured } =
+    addonPolicy(addon)
   // These headers follow every redirect and can reach the player.
   if (!allowRequest(url) || Object.values(headers ?? {}).some(sensitiveText))
     return
   const direct: DirectHttp = {
     allowRequest,
     url: url.href,
+    relay: configured || undefined,
     serverOnly: sensitive(url) || undefined,
     headers,
     hls: isHls(url) || undefined,
