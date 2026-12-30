@@ -496,7 +496,7 @@ const STUCK_MS = 40_000
 
 // Media transitions close the previous interval exactly. Without a transition
 // the transport sample is the only evidence (also on Android, Stops).
-export function recentStops(probe: () => void) {
+export function recentStops(probe: () => boolean) {
   const recent: { start: number; end: number }[] = []
   let last: number | undefined
   let stopped = false
@@ -526,7 +526,7 @@ export function recentStops(probe: () => void) {
     while (recent.length && recent[0]!.end <= cutoff) recent.shift()
     if (!recent.length) asked = false
     if (!counts || now <= start) return
-    const previous = recent.at(-1)
+    const previous = recent[recent.length - 1]
     if (previous?.end === start) previous.end = now
     else recent.push({ start, end: now })
     if (asked) return
@@ -535,8 +535,7 @@ export function recentStops(probe: () => void) {
       0,
     )
     if (total < 8000) return
-    asked = true
-    probe()
+    asked = probe()
   }
 }
 
@@ -599,11 +598,11 @@ export function watchWaits(
   const resets = ['pause', 'seeking', 'emptied', 'ended']
   for (const name of transitions) video.addEventListener(name, turn)
   for (const name of resets) video.addEventListener(name, reset)
-  document.addEventListener('visibilitychange', reset)
+  window.addEventListener('visibilitychange', reset, true)
   return () => {
     for (const name of transitions) video.removeEventListener(name, turn)
     for (const name of resets) video.removeEventListener(name, reset)
-    document.removeEventListener('visibilitychange', reset)
+    window.removeEventListener('visibilitychange', reset, true)
   }
 }
 
@@ -616,7 +615,7 @@ export function watchStalls(
   video: HTMLVideoElement,
   speed: () => Promise<number>,
   stalled: () => void,
-  probe: () => void,
+  probe: () => boolean,
   cancel: () => void,
 ) {
   const sample = recentStops(probe)

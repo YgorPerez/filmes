@@ -367,6 +367,18 @@ class FileBesideTest {
         closes()
     }
 
+    /** On the TCL one was left as its host, seven seconds late, had it arrive well (#5304). */
+    @Test fun aFileThatArrivesWellHasMoreTimeForItsPicture() {
+        film = FilmPlace(5_000, moving = false)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(silentMs = 10_000, slow = slow, from = { Open(FileDataSource(), after = 6_000) })
+        until("It says its tracks") { !view.player!!.currentTracks.groups.isEmpty() }
+        slow.look(0, full = false)
+        slow.look(30_000, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(12_000))
+        assertNull(said)
+    }
+
     @Test fun whileTheFilmReadsFirstItHoldsASecondAndNoMore() {
         val first = FilmFirst(1.0)
         val backstage = Backstage(activity, SlowTrial(first) { 1f })
