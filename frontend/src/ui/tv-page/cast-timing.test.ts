@@ -47,6 +47,7 @@ function silentConverter() {
 function controlledVideo(
   canplay = 60,
   video = document.createElement('video'),
+  duration = 900,
 ) {
   let paused = true
   let position = 0
@@ -62,8 +63,8 @@ function controlledVideo(
         video.dispatchEvent(new Event('seeking'))
       },
     },
-    duration: { value: 900 },
-    readyState: { value: 4 },
+    duration: { value: duration },
+    readyState: { value: 4, configurable: true },
   })
   // The start of the film is watched beside these measures (#4328).
   const waiting = new Map<number, VideoFrameRequestCallback>()
@@ -167,6 +168,7 @@ function copyResolver(
     return Response.json({
       url: 'https://private.example/direct.mp4',
       next: copies,
+      ...(alternative.startsWith('stops') && { originalAudio: ['en'] }),
       ...(silent && copies === 1 && { download: 'private', remux: true }),
       sourceDetails: listedCopies(alternative),
     })
@@ -361,9 +363,13 @@ async function baseline(silent = false, alternative = 'direct') {
   )
   const calls: ReturnType<typeof mediaCalls>[] = []
   let present = frame
-  if (silent)
+  if (silent || alternative.startsWith('stops'))
     installProbe(alternative, probes, (element) => {
-      present = controlledVideo(Number(alternative) || 60, element).frame
+      present = controlledVideo(
+        Number(alternative) || 60,
+        element,
+        alternative === 'stops-short' ? 600 : 900,
+      ).frame
       calls.push(mediaCalls(element))
       timing.probe(element)
       element.load()
@@ -605,6 +611,32 @@ test.each(['foreign', 'ambiguous', 'limited-over', 'same-file', 'camera'])(
     expect(timing.copies).toMatchObject([{ converted: true }])
   },
 )
+
+test('short stops on the receiver promote one prepared original at the saved position', async () => {
+  const { video, probes, link, resolving } = await baseline(false, 'stops')
+  await advance(1500)
+  for (let i = 0; i < 4; i++) {
+    Object.defineProperty(video, 'readyState', { value: 2 })
+    await advance(2000)
+    Object.defineProperty(video, 'readyState', { value: 4 })
+    await advance(1000)
+  }
+  expect(probes).toHaveLength(1)
+  expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
+  expect(resolving).toHaveLength(2)
+})
+
+test('a shorter original cannot take over after a continuous receiver stall', async () => {
+  const { video, probes, troubles } = await baseline(false, 'stops-short')
+  await advance(1500)
+  Object.defineProperty(video, 'readyState', { value: 2 })
+  await advance(9000)
+  expect(probes).toHaveLength(1)
+  expect(video.paused).toBe(false)
+  expect(troubles).toContainEqual(
+    expect.objectContaining({ reason: 'wrong_length' }),
+  )
+})
 
 test('a foreground failure during resolution reuses the pending request', async () => {
   const { video, resolving, link } = await baseline(true, 'english')

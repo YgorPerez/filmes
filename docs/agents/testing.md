@@ -13,6 +13,15 @@ Leia antes de escrever ou mudar um teste, de mexer no CI e quando um check do PR
 - **Saída do motor.** Verifique o comportamento por `makeEngine` com a fixture, usando exemplos curtos de ordem, Evidência e Força. Ao mexer no cálculo do `fato_id`, confira os IDs conhecidos e a estabilidade entre reconstruções (#1748).
 - **Fixture.** `tests/fixture/catalogo/<tabela>.csv` vai direto para a tabela de mesmo nome; coluna `fato_id` ausente é calculada do conteúdo da linha. O `LEIAME.md` da fixture diz quem deu Nota a quê; acrescente filmes com IDs novos em vez de mudar os existentes.
 
+## Contas de verdade
+
+Um teste que escreve numa conta de um serviço conectado (Trakt, Simkl, AniList, MAL, Kitsu) mexe na lista de alguém (#4225):
+
+- Espere a pessoa entrar pelo site; nunca peça a senha nem o token dela.
+- Copie as listas antes do primeiro envio, use poucos títulos e desfaça no fim o que o teste fez.
+- Pergunte antes de qualquer coisa que remova em massa.
+- Listas, nomes, tokens e links temporários de reprodução ficam fora de log, commit, issue e PR. Apague os links depois do teste.
+
 ## Histórias e e2e
 
 Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.

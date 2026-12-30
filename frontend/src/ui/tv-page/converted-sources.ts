@@ -567,7 +567,10 @@ export function titleSources(
     // Cast opens the first direct track. Match the selected conversion track,
     // or keep automatic order when neither release names any language.
     return file.audio
-      ? keepsLanguage([file.audio], [first.film!.voices.language() ?? ''])
+      ? keepsLanguage(
+          [file.audio],
+          [first.film?.voices.language() ?? first.audio ?? ''],
+        )
       : !(
           detail.ambiguousAudio ||
           detail.audio?.length ||
@@ -634,7 +637,7 @@ export function titleSources(
   async function remoteFallback(cancel?: AbortController) {
     if (conversions.isOut()) end ??= await files.end(cancel)
     else if (kept.length) return convertKept(kept.shift()!, cancel)
-    return end ? last(end) : listed(cancel)
+    return end ? last(end, cancel) : listed(cancel)
   }
 
   function convertKept(file: Found, cancel?: AbortController) {
@@ -646,13 +649,23 @@ export function titleSources(
       )
   }
 
-  function last(why: NoSource) {
+  async function last(why: NoSource, cancel?: AbortController) {
     const file = unsaid.shift()
-    if (file && refused(file)) return
-    if (file) return file
-    const last = whyNone(why, conversions.asked(), never)
-    const conversionMessage = conversions.message()
-    if (last.error !== 'conversion' || !conversionMessage) return last
+    if (file) return refused(file) ? undefined : file
+    const result = whyNone(why, conversions.asked(), never)
+    if (result.error !== 'conversion') return result
+    const message = conversions.message()
+    if (message) return withConversionMessage(result, message)
+    return castDiagnosis(result, cancel)
+  }
+
+  async function castDiagnosis(result: NoSource, cancel?: AbortController) {
+    if (!body.capabilities.cast || result.conversionMessage) return result
+    const verdict = await files.diagnosis(cancel)
+    return verdict ? { ...result, conversionMessage: verdict } : result
+  }
+
+  function withConversionMessage(last: NoSource, conversionMessage: string) {
     const { asks } = last
     if (!asks) return { ...last, conversionMessage }
     return {

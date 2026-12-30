@@ -43,7 +43,7 @@ export function whyNot(
   { episode, words = {} }: { episode: boolean; words?: Words },
 ): string {
   if (notAired) return notAired.message
-  if (conversionMessage) return conversionMessage
+  if (error === 'conversion' && conversionMessage) return conversionMessage
   const { tv, shared } = read()
   const said = words[error] ?? tv[error] ?? shared[error]
   if (said) return said

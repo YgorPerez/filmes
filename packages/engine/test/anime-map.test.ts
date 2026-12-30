@@ -3,7 +3,8 @@
 
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vite-plus/test'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { CREDITS, type OutsideEpisode } from '../src/index.ts'
 import {
   episodeId,
@@ -70,6 +71,21 @@ test('a season split in two outside resolves both ways, on every site', async ()
   expect(seasons.map(({ unresolved }) => unresolved)).toEqual(
     seasons.map(() => null),
   )
+})
+
+test('the seasons outside are read once for a title, not for each episode (#5546)', async () => {
+  const { add, update, entries } = useAnime()
+  add(TITAN, TITAN_SEASONS)
+  await update()
+  const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare')
+  onTestFinished(() => prepare.mockRestore())
+  expect(await entries(TITAN)).not.toEqual([])
+  const reads = prepare.mock.calls.filter(([sql]) =>
+    sql.includes('FROM anime_seasons'),
+  )
+  // One for each show of TMDB and TheTVDB, in each of the two passes at most.
+  expect(reads.length).toBeGreaterThan(0)
+  expect(reads.length).toBeLessThanOrEqual(4)
 })
 
 test('a film resolves both ways', async () => {

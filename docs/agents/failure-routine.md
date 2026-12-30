@@ -54,6 +54,10 @@ Qualquer pessoa, sem login, pode mandar um relatório. A rotina é feita para co
 - **Um merge por vez.** Enquanto a suíte do `master` não responde por uma correção, a próxima espera. Os checks do PR rodaram contra o `master` de quando ele foi empurrado, e não contra o de agora: repeti-los a cada merge custaria uma rodada inteira do CI, sem garantia de acabar num dia cheio. Um conflito entre os dois aparece na suíte do `master`, que segura a rotina e abre a `master-red`.
 - **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `IN_PARTS` (a suíte em partes), `STORIES`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
 
+## Outra sessão nas Falhas
+
+Uma tarefa agendada ou uma sessão que cuida das Falhas corrige as que ninguém está corrigindo, em vez de só resumi-las. Antes de mexer, reivindique cada uma com `pnpm failures state <id> investigating`: a rotina pega as `new` de hora em hora. Mesclar segue o `AGENTS.md`, e um APK sai só pelo pedido de lançamento.
+
 ## Os PRs dela
 
 Valem as regras de "Issues e pull requests" do `AGENTS.md`, menos estas:

@@ -479,8 +479,6 @@ test('a release deletes the old ones of the server, and its page offers no downl
     '.promote1097.x',
     '1098',
     '1100',
-    '1103',
-    '1104',
     '1105',
     '1106',
     '1107',
@@ -489,7 +487,7 @@ test('a release deletes the old ones of the server, and its page offers no downl
     'estavel',
     'teste',
   ])
-  for (const code of ['1100', '1103'])
+  for (const code of ['1100', '1105'])
     expect(readdirSync(online(code)).sort()).toEqual([
       'Finder.apk',
       'source.tar.gz',

@@ -32,6 +32,42 @@ O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/upda
 
 O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
 
+## Tamanho do cache das fontes (#5525)
+
+O servidor no ar mantém o `/data/cache.sqlite` abaixo de `[source_cache] max_mb` (`config/weights.toml`, 2048 MiB). A conta é das páginas em uso do arquivo inteiro. Um minuto depois de subir, e de minuto em minuto, ele apaga as respostas do TMDB que venceram e, acima do teto, as que estão há mais dias sem leitura (`packages/engine/src/sources/cache-ledger.ts`). São lotes de até 40 respostas, com 250 ms entre eles. As outras fontes não entram nisso. Só roda com `FILMES_BACKUPS`: o cache do `catalog:update` passa do teto e precisa ficar inteiro.
+
+O arquivo não encolhe sozinho. As páginas apagadas ficam livres nele e recebem as próximas respostas. Para ver quanto está em uso, na VPS:
+
+```sh
+python3 - <<'PY'
+import sqlite3
+db = sqlite3.connect('file:/opt/filmes/data/cache.sqlite?mode=ro', uri=True)
+pages, free = (db.execute(f'PRAGMA {name}').fetchone()[0] for name in ('page_count', 'freelist_count'))
+print('em uso', (pages - free) * 4096 // 2**20, 'MiB de', pages * 4096 // 2**20)
+PY
+```
+
+**Para encolher o arquivo**, só com o pedido do Dono e depois que o uso chegar ao teto. A cópia precisa de tanto espaço livre quanto o que está em uso, uns 2 GB, e mais 1 GB de folga. O site fica no ar durante a cópia e para só na troca. Um deploy no meio atrapalha, então confira antes que não há nenhum rodando.
+
+```sh
+cd /opt/filmes/data && df -h . && rm -f cache-new.sqlite
+nice -n19 ionice -c3 python3 -c "import sqlite3; sqlite3.connect('cache.sqlite').execute(\"VACUUM INTO 'cache-new.sqlite'\")" &&
+  python3 -c "import sqlite3; print(sqlite3.connect('cache-new.sqlite').execute('PRAGMA quick_check').fetchone())" &&
+  chown 1000:1000 cache-new.sqlite && ls -l cache-new.sqlite
+```
+
+Com `('ok',)` na saída, troque:
+
+```sh
+docker stop filmes-app
+for end in '' -wal -shm; do [ -e "cache.sqlite$end" ] && mv "cache.sqlite$end" "cache-old.sqlite$end"; done
+mv cache-new.sqlite cache.sqlite
+docker start filmes-app
+curl -fsS --retry 60 --retry-delay 5 --retry-all-errors https://finder.temestudo.cloud/saude
+```
+
+Com o site respondendo, `rm cache-old.sqlite*` devolve o espaço. Se ele não subir, pare o app, volte os `cache-old.sqlite*` ao nome de antes e suba de novo. O que o app gravou no cache entre a cópia e a troca se perde, e ele pergunta outra vez.
+
 ## Dumps privados na VPS (#4077)
 
 `/opt/filmes/catalog`, que só o root lê, guarda o que o runner da atualização semanal não consegue baixar de novo ou não pode expor: os vetores de enredo, os dumps do Wikidata, da Wikipedia e do TMDB, e as respostas do TMDB que a atualização usa, tiradas do cache das fontes. O resto do cache (buscas, Notas previstas, outras fontes) não vai. Nada daqui entra num cache ou artefato do Actions. O acesso é o do `db:publish`:
@@ -253,3 +289,5 @@ Tudo o que o app recebe é assinado (`rsa-v1_5-sha256`, `keyid` `main`) com a ch
 Quando o Deploy de um push no `master` termina bem, `.github/workflows/app-update.yml` roda no mesmo commit: `expo export`, `frontend/scripts/app-update.ts prepare` (cada preparo ganha id e data novos, e `content` guarda o hash do JavaScript e dos assets) e `publish`, que envia pelo mesmo SSH do deploy só quando o `content` servido pela VPS é outro, troca o `current` e guarda a atualização anterior. Um push que reverte o JavaScript sai como atualização nova, e por isso chega aos aparelhos que pegaram a ruim (#2867). Um deploy que falhou ou que rodou à mão não publica; `gh workflow run app-update.yml --ref master` publica o `master` atual sem esperar deploy. Sem o secret `FILMES_UPDATES_KEY` ou os `VPS_*`, o workflow termina verde com um aviso. Uma mudança nativa gera outra versão de runtime (tudo o que o APK compila ou carrega entra nela, e testes, scripts do `package.json` e o número da versão ficam fora, em `packages/finder/fingerprint.config.cjs`: um arquivo novo que o Gradle ou um config plugin leia de fora do módulo entra ali): a atualização só chega aos APKs feitos daquele código nativo, e o app pede um APK novo pelo canal.
 
 Para voltar um runtime ao bundle que veio no APK, grave a data em `/opt/filmes/data/updates/<runtime>/rollback` (`date -u +%FT%TZ > …`, dono `1000:1000`): o site passa a mandar a diretiva `rollBackToEmbedded`, assinada. A próxima publicação para aquele runtime apaga o arquivo.
+
+Cada publicação apaga também as pastas dos runtimes que ninguém usa (`frontend/scripts/old-updates.ts`, #5526). Uma pasta fica enquanto um APK em `/opt/filmes/android` tem aquele runtime, enquanto tem `rollback`, por 14 dias depois da última atualização dela e enquanto o access log mostra um download dela. Se não dá para ler os canais, os APKs ou o log, nada é apagado, e o log do workflow diz `nothing deleted` e o motivo. Um app de um runtime apagado recebe 204 e continua com o JavaScript que tem.

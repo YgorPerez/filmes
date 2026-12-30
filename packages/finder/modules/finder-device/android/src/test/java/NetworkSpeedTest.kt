@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +49,29 @@ class NetworkSpeedTest {
             }
             assertEquals(case.getString("name"), case.speed(), watch.best.takeIf { it > 0 })
         }
+    }
+
+    /** The site has the same test, in network-speed.test.ts. */
+    @Test fun onlyAFirstMeasureAboutToBeWholeIsWaitedFor() {
+        val held = FILM_LITTLE_MS
+        val near = NetworkSpeedWatch.WINDOW_MS - NetworkSpeedWatch.MEASURE_WAIT_MS
+        val watch = NetworkSpeedWatch()
+        assertFalse(watch.almost(0, held))
+        watch.look(0, 0, true)
+        assertFalse("Nothing came yet", watch.almost(near, held))
+        watch.look(LOOK_MS, 1_000_000, true)
+        assertFalse(watch.almost(near - LOOK_MS, held))
+        assertTrue(watch.almost(near, held))
+        assertFalse("Little is held", watch.almost(near, held - 1))
+        assertFalse(watch.almost(NetworkSpeedWatch.WINDOW_MS, held))
+        watch.look(NetworkSpeedWatch.WINDOW_MS, 8_000_000, true)
+        assertEquals(1_000_000L, watch.best)
+        assertFalse("It has a measure", watch.almost(near, held))
+        val rested = NetworkSpeedWatch()
+        rested.look(0, 0, true)
+        rested.look(LOOK_MS, 1_000_000, true)
+        rested.look(near, 1_000_000, false)
+        assertFalse("The player rested", rested.almost(near, held))
     }
 
     @Test fun whatTheNetworkUsuallyBringsIsByItsLastPlays() {

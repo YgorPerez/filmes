@@ -23,7 +23,11 @@ const file = (next: number, letter: string, resolution: number) => ({
   audio: ['pt-BR'],
 })
 type Body = Record<string, unknown>
-let files: (ReturnType<typeof file> & { toFetch?: true; size?: number })[]
+let files: (ReturnType<typeof file> & {
+  toFetch?: true
+  assumedAudio?: true
+  size?: number
+})[]
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 let reels: Record<string, Reel>
@@ -385,8 +389,12 @@ test.each([
   },
 )
 
-test('nothing is downloaded beside a slow film', async () => {
-  files[1] = { ...files[1]!, toFetch: true }
+test.each([
+  ['a download', { toFetch: true as const }],
+  ['assumed audio', { assumedAudio: true as const }],
+  ['another language', { audio: ['en'] }],
+])('skips %s before opening a replacement', async (_, detail) => {
+  files[1] = { ...files[1]!, ...detail }
   const { on, runs } = await playing()
   await runs(16)
   expect(on()).toBe('c')
@@ -405,6 +413,7 @@ test('a file of the list that breaks still has its converted version', async () 
     blocked: new RestrictedFiles(),
     maxResolution: 1080,
     now: () => ({ position: 0, duration: 0, playing: true }) as Playing,
+    measures: () => false,
     takes: () => {},
   })
   slow.broke(found('a'), 'media_decoding')
@@ -445,6 +454,21 @@ test('a file left for being slow says what the network brings (#5448)', async ()
   const url = new URL(on(), document.baseURI).href
   Object.defineProperty(reel().video, 'currentSrc', { get: () => url })
   await runs(15)
+  expect(on()).toBe('b')
+  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+test('the search for another file waits for the measure to be whole (#5560)', async () => {
+  localStorage.clear()
+  files = files.map((f) => ({ ...f, size: 5.4e9 }))
+  const { reel, on, runs } = await playing(12)
+  const url = new URL(on(), document.baseURI).href
+  Object.defineProperty(reel().video, 'currentSrc', { get: () => url })
+  // The host took a second to send the first bytes.
+  reel().rate = 0
+  await runs(1)
+  reel().rate = 0.5
+  await runs(17)
   expect(on()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })

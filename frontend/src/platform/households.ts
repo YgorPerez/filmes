@@ -64,6 +64,7 @@ import {
   inspectsShared,
   originalOnly,
   throughAccepted,
+  withCastDiagnosis,
 } from '../../server/accepted-audio'
 import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
@@ -100,7 +101,8 @@ import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import type { Waiter } from '../../server/preparation'
 import { checkLimits, checkTracks } from '../../server/track-check'
-import type { Stream } from '../../server/addons/stremio'
+import type { Media, Stream } from '../../server/addons/stremio'
+import { episodeMapping, matchesEpisode } from '../../server/episode-mapping'
 import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
@@ -2856,17 +2858,29 @@ export async function addonHousehold(
   )?.household
 }
 
+async function selectedEpisode(
+  engine: Engine,
+  { film, season, episode }: Pick<Media, 'film' | 'season' | 'episode'>,
+) {
+  const show = await engine.run(showEpisodes({ show: film, whole: true }))
+  if (show.exitCode !== 0) {
+    console.error('engine: episode lookup:', show.output.error.code)
+    return
+  }
+  return unambiguousEpisodes(show.output.episodes).find(
+    (e) => e.season === season && e.number === episode,
+  )
+}
+
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
   if (request.season === undefined) return true
-  const show = await engine.run(
-    showEpisodes({ show: request.film, whole: true }),
-  )
-  return (
-    show.exitCode === 0 &&
-    unambiguousEpisodes(show.output.episodes).some(
-      (e) => e.season === request.season && e.number === request.episode,
-    )
-  )
+  const selected = await selectedEpisode(engine, request)
+  if (!selected) return false
+  if (episodeMapping(request)) {
+    const { episode, airDate } = selected
+    request.catalogEpisode = { episode, airDate }
+  }
+  return true
 }
 type ProviderDiagnostic = {
   diagnostic?: string
@@ -3818,6 +3832,7 @@ const sameService = (
 ) => credential?.service === 'premiumize' && credential.key === key
 
 type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
+  catalogEpisode?: Media['catalogEpisode']
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
 }
@@ -4482,16 +4497,21 @@ async function sourceAnswer(
         authorizePlayback,
         { ...recovery, recordings },
       )
-    const accepted = acceptedAudio(body)
-    const answer = accepted
-      ? await throughAccepted(body, accepted, play, () => {
-          const debrids = openDebridsOf(access.output)
-          if (debrids && converterClients(sourceOptions(body), debrids).length)
-            return converterDiagnosis()
-          return undefined
-        })
-      : await play(body)
-    return withRecordings(body, answer, recordings, play)
+    const options = sourceOptions(body)
+    const diagnosis = () => {
+      const debrids = openDebridsOf(access.output)
+      if (debrids && converterClients(options, debrids).length)
+        return converterDiagnosis()
+      return undefined
+    }
+    const answer = await throughAccepted(
+      body,
+      options.capabilities,
+      play,
+      diagnosis,
+    )
+    const result = await withRecordings(body, answer, recordings, play)
+    return withCastDiagnosis(result, options.capabilities, diagnosis)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
@@ -4810,6 +4830,22 @@ async function knownFile<T extends { query: SubtitleQuery }>(
   return ends ? { ...wanted, query: { ...wanted.query, ...ends } } : wanted
 }
 
+/** What to look for at the subtitle providers, which may number the episode
+ * that plays in another way (#5345). For a question that looks for subtitles:
+ * one about the time of a subtitle names it, and the file by its hash. */
+async function providerSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+) {
+  const { imdb: film, season, episode, release } = wanted.query
+  const media = { film, season, episode }
+  const mapping = episodeMapping(media)
+  if (!mapping || !release) return wanted
+  const selected = await selectedEpisode(engine, media)
+  if (!matchesEpisode(mapping, release, selected)) return wanted
+  return { ...wanted, query: { ...wanted.query, ...mapping.provider } }
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -4825,14 +4861,16 @@ async function translatedSubtitles(
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
   if (body.alignment !== undefined)
-    return alignmentAnswer(title, household, body.alignment, autosync)
-  const wanted = await knownFile(title, household, body.fileLines)
+    return alignmentAnswer(engine, title, household, body.alignment, autosync)
+  const known = await knownFile(title, household, body.fileLines)
+  const wanted = await providerSubtitles(engine, known)
   return listedSubtitles(engine, wanted, household, body, autosync)
 }
 
 /** The answer of `translatedSubtitles` when a player asks for the time of a
  * subtitle, or for another one that has it. */
 async function alignmentAnswer(
+  engine: Engine,
   title: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   alignment: unknown,
@@ -4840,7 +4878,9 @@ async function alignmentAnswer(
 ) {
   if (isForAnother(alignment)) {
     const { fileLines } = alignment as { fileLines?: unknown }
-    const { query } = await knownFile(title, household, fileLines)
+    const known = await knownFile(title, household, fileLines)
+    // Those of the same release are looked for under the numbers of the list.
+    const { query } = await providerSubtitles(engine, known)
     const answer = await anotherSubtitle(query, alignment, household, autosync)
     return answer ? response(answer) : invalid()
   }

@@ -51,6 +51,8 @@ export type Way = {
   id?: string
   patient: boolean
   fetches: boolean
+  /** Selecting a new file could start a download on a shared account. */
+  inventoryOnly?: boolean
 }
 
 function log({ client }: Way, error: unknown) {

@@ -455,6 +455,27 @@ test('a file that did not open is remembered, a cancelled or picked open says no
   expect(await resume({ film: 'tt9000103' })).toEqual(promptly('b'))
 })
 
+test('a continuous stall skips the dubbed copy on the way to another original', async () => {
+  const { resume, player, video } = opening(() => 100, {
+    resolver: ({ from }) => ({
+      url: 'abc'[Number(from)],
+      next: Number(from) + 1,
+      originalAudio: ['ja'],
+      sourceDetails: ['ja', 'pt-BR', 'ja'].map((audio, i) => ({
+        ...files[0],
+        next: i + 1,
+        fileId: idOf('abc'[i]!),
+        audio: [audio],
+      })),
+    }),
+  })
+  await resume()
+  expect(video.url).toBe('a')
+  player.heard({ failed: 'media_stalled' })
+  await settle()
+  expect(video.url).toBe('c')
+})
+
 test('how a file opened is kept through grants, for its household, profile, title and episode alone (#4961)', async () => {
   let household = 'casa-do-bruno'
   let person = 'bruno'
@@ -1059,7 +1080,11 @@ async function askedOnCast() {
   expect(receiver.shows.at(-1)).toMatchObject({
     view: { at: 'ask', asks: SLOW_LAST_FILE.asks },
   })
-  expect(now().loading?.choices).toEqual(['Inglês', 'Cancelar'])
+  expect(now().loading?.choices).toEqual([
+    'Tentar de novo',
+    'Inglês',
+    'Cancelar',
+  ])
   expect(receiver.of('resolver')).toHaveLength(1)
   expect(receiver.video.url).toBe('')
   const choose = async (value: string) => {
@@ -1069,10 +1094,27 @@ async function askedOnCast() {
   return { ...receiver, now, choose }
 }
 
-test('a refusal explains the same language choice on Cast and its phone without starting another voice', async () => {
-  const message = 'Quer assistir em outro idioma?'
-  const asks = { message, languages: [{ label: 'Inglês', code: 'en' }] }
-  const { on, last, shows, video } = chromecast({
+test('an empty Cast selection is explained even during a converter outage', async () => {
+  const { on, last, shows } = chromecast({
+    resolver: () =>
+      Response.json(
+        {
+          error: 'no_source',
+          conversionMessage: 'O conversor do Real-Debrid está fora do ar.',
+        },
+        { status: 404 },
+      ),
+  })
+  on.hears(title)
+  await settle()
+  const why =
+    'Nenhuma fonte deste título combina com o áudio, a qualidade e a reprodução do perfil.'
+  expect(shows.at(-1)).toMatchObject({ failure: why })
+  expect(last('idle')).toMatchObject({ failed: { why } })
+})
+
+async function failedConversion(status: number, reason: object) {
+  const receiver = chromecast({
     resolver: ({ from }) =>
       from === 0
         ? {
@@ -1081,11 +1123,34 @@ test('a refusal explains the same language choice on Cast and its phone without 
             download: 'a',
             sourceDetails: [{ next: 1, codec: 'HEVC' }],
           }
-        : Response.json({ error: 'no_source', asks }, { status: 404 }),
-    conversao: () => 451,
+        : Response.json({ error: 'no_source', ...reason }, { status: 404 }),
+    conversao: () => status,
   })
-  on.hears(title)
+  receiver.on.hears(title)
   await settle()
+  return receiver
+}
+
+test.each([
+  'Ainda estamos verificando o conversor do Real-Debrid.',
+  'Não conseguimos verificar o conversor do Real-Debrid.',
+  'O conversor do Real-Debrid está fora do ar.',
+])(
+  'Cast and its remote explain a failed conversion without a language prompt: %s',
+  async (why) => {
+    const { shows, last, video } = await failedConversion(503, {
+      conversionMessage: why,
+    })
+    expect(shows.at(-1)).toMatchObject({ failure: why })
+    expect(last('idle')).toMatchObject({ failed: { why } })
+    expect(video.playing).toBe(false)
+  },
+)
+
+test('a refusal explains the same language choice on Cast and its phone without starting another voice', async () => {
+  const message = 'Quer assistir em outro idioma?'
+  const asks = { message, languages: [{ label: 'Inglês', code: 'en' }] }
+  const { shows, last, video } = await failedConversion(451, { asks })
   const pick =
     'O conversor do Real-Debrid recusou este arquivo. Tente outra fonte. ' +
     message
@@ -1093,10 +1158,70 @@ test('a refusal explains the same language choice on Cast and its phone without 
     view: { at: 'ask', asks: { message: pick } },
   })
   expect(last('idle')).toMatchObject({
-    loading: { pick, choices: ['Inglês', 'Cancelar'] },
+    loading: { pick, choices: ['Tentar de novo', 'Inglês', 'Cancelar'] },
   })
   expect(video.playing).toBe(false)
 })
+
+const retry = { type: 'choose', value: 'Tentar de novo' }
+
+function retryOnCast(again: Answers[string]) {
+  let first = true
+  return chromecast({
+    resolver: (body) => {
+      if (!first) return again(body)
+      first = false
+      return Response.json(SLOW_LAST_FILE, { status: 404 })
+    },
+  })
+}
+
+test('a single Cast retry keeps the episode, voice and position within its grant (#5539)', async () => {
+  const { on, video, of } = retryOnCast(listed)
+  on.hears({ ...title, episodeId: 'tt9050704', season: 2, episode: 1 })
+  await settle()
+  on.hears(retry)
+  on.hears(retry)
+  await settle()
+  expect(of('receber')).toHaveLength(1)
+  expect(of('resolver')).toHaveLength(2)
+  expect(of('resolver')[1]).toMatchObject({
+    from: 0,
+    season: 2,
+    episode: 1,
+    audio: 'original',
+  })
+  expect(video).toMatchObject({ playing: true, position: title.position })
+})
+
+test.each(['cancel', 'shutdown', 'expired'])(
+  'a Cast retry cannot start or save progress after %s (#5539)',
+  async (end) => {
+    const late = Promise.withResolvers<Response>()
+    const { on, of, video, shows } = retryOnCast(() => late.promise)
+    on.hears(title)
+    await settle()
+    on.hears(retry)
+    await settle()
+    expect(of('resolver')).toHaveLength(2)
+    if (end === 'cancel') on.hears({ type: 'choose', value: 'Cancelar' })
+    if (end === 'shutdown') on.event('shutdown')
+    late.resolve(
+      end === 'expired'
+        ? castResponse(401)
+        : Response.json(listed({ from: 0 })),
+    )
+    await settle()
+    expect(
+      shows.some((shown) => typeof shown === 'object' && shown.failure),
+    ).toBe(end === 'expired')
+    on.hears(retry)
+    await settle()
+    expect(of('resolver')).toHaveLength(2)
+    expect(video.url).toBe('')
+    expect(of('posicao').some((body) => 'position' in body)).toBe(false)
+  },
+)
 
 test('after a last file that was only slow the sender takes another language, and Cast plays it', async () => {
   const { of, video, choose, now } = await askedOnCast()
@@ -3068,6 +3193,44 @@ test.each([
   },
 )
 
+test('Cast retries in the chosen voice with automatic quality (#5539)', async () => {
+  const cast = await castFrom([...EVERY, ...inFrench], undefined, german1st)
+  await cast.picksVoice('Francês')
+  expect(fileIn(cast)).toBe('fr-1080')
+  cast.replies.push(Response.json(SLOW_LAST_FILE, { status: 404 }))
+  await cast.breaks()
+  cast.on.hears(retry)
+  await settle()
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    audio: 'fr',
+    requestedAudio: 'fr',
+    failedFiles: [],
+  })
+  expect(fileIn(cast)).toBe('fr-1080')
+  expect(cast.video.position).toBe(147_000)
+})
+
+test('retry gives the picked quality another chance in the chosen voice (#5539)', async () => {
+  const cast = await castFrom([...EVERY, ...inFrench], undefined, german1st)
+  await cast.picksVoice('Francês')
+  await cast.says('quality', 720)
+  expect(fileIn(cast)).toBe('fr-720')
+  cast.replies.push(Response.json(SLOW_LAST_FILE, { status: 404 }))
+  await cast.breaks()
+  expect(cast.last('idle')).toMatchObject({
+    loading: { choices: ['Tentar de novo', 'Inglês', 'Cancelar'] },
+  })
+  cast.on.hears(retry)
+  await settle()
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    exactQuality: 720,
+    requestedAudio: 'fr',
+    failedFiles: [],
+  })
+  expect(fileIn(cast)).toBe('fr-720')
+  expect(cast.video.position).toBe(147_000)
+})
+
 test('another language that she takes plays from where the film is on Cast, and not from the place of the grant', async () => {
   const cast = await castFrom(
     inLanguage('de-1080', 'en-1080'),
@@ -3119,6 +3282,35 @@ test('a pick over a film that ended by time goes on with the next copy on Cast',
   expect(files).toEqual(['e', 'b'])
   await vi.advanceTimersByTimeAsync(40_000)
   expect(fileIn(cast)).toBe('a')
+})
+
+test('Cast reports the verdict at eight files without offering another voice (#5538)', async () => {
+  const why = 'O conversor do Real-Debrid está fora do ar.'
+  const { on, of, shows, last } = chromecast({
+    resolver: ({ from, askOnly }) => {
+      if (askOnly)
+        return Response.json(
+          { error: 'no_source', conversionMessage: why },
+          { status: 404 },
+        )
+      const next = Number(from) + 1
+      return {
+        url: 'file' + next,
+        next,
+        download: 'download' + next,
+        sourceDetails: [{ next, codec: 'HEVC' }],
+      }
+    },
+    conversao: () => 503,
+  })
+  on.hears(title)
+  await settle()
+  expect(of('resolver')).toHaveLength(9)
+  expect(of('resolver').at(-1)).toMatchObject({ from: 8, askOnly: true })
+  expect(of('resolver').at(-1)).not.toHaveProperty('acceptedAudio')
+  expect(of('conversao').length).toBeGreaterThan(0)
+  expect(shows.at(-1)).toMatchObject({ failure: why })
+  expect(last('idle')).toMatchObject({ failed: { why } })
 })
 
 test('an automatic play still stops at eight files on Cast (#4783)', async () => {
@@ -4660,6 +4852,136 @@ test('with none better it is told once, and one picked on the sender is never ch
   await settle()
   await goesOn(video, 300)
   expect(of('legendas')).toHaveLength(1)
+})
+
+/** Two files of an episode, and the one after it. Each list has the same two
+ * subtitles, whose fit to the file `fits` says. */
+function severalFiles(fits: (alignment: Body) => object | Promise<object>) {
+  const fileOf = ({ episode, from }: Body) =>
+    `${String(episode)}-${Number(from) + 1}`
+  const cast = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: true },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: files.slice(0, 2),
+      fileLines: fileOf(body),
+      ...(body.episode === 1 && {
+        nextEpisode: { episode: 'tt9000602', season: 1, number: 2 },
+      }),
+    }),
+    legendas: ({ alignment }) =>
+      alignment
+        ? fits(alignment as Body)
+        : {
+            subtitles: [OWN, OTHER].map((url) => ({
+              id: url,
+              url,
+              language: 'pt-BR',
+              match: 'imdb',
+            })),
+          },
+  })
+  const questions = () =>
+    cast
+      .of('legendas')
+      .filter(({ alignment }) => alignment && 'others' in (alignment as Body))
+  return { ...cast, questions }
+}
+const FIRST_EPISODE = {
+  ...title,
+  film: 'tt9000600',
+  episodeId: 'tt9000601',
+  season: 1,
+  episode: 1,
+}
+const FOUND = {
+  answer: 'another',
+  subtitle: 'b'.repeat(32),
+  url: OTHER_FITTED,
+  sure: true,
+}
+
+test.each(['the next episode', 'the next file'])(
+  '%s begins with none of the times of the one before (#5457, #5345)',
+  async (next) => {
+    const late = Promise.withResolvers<object>()
+    const swap = Promise.withResolvers<object>()
+    const { on, last, video, player, questions } = severalFiles(
+      ({ fileLines, others }) => {
+        if (fileLines !== '1-1') return { answer: 'unsure', why: 'no index' }
+        return others ? swap.promise : late.promise
+      },
+    )
+    on.hears(FIRST_EPISODE)
+    await settle()
+    await goesOn(video, 125)
+    expect(questions()).toHaveLength(1)
+    if (next === 'the next episode')
+      on.hears({ ...last('state'), type: 'next' })
+    else player.heard({ failed: 'media_error' })
+    await settle()
+    // What was asked of the file before is answered only now.
+    late.resolve({ answer: 'fitted', url: FITTED })
+    swap.resolve(FOUND)
+    await settle()
+    expect(video).toMatchObject({ subtitles: OWN, playing: true })
+    expect(last('state')!.subtitleSettings).not.toHaveProperty('synced')
+    // And the two minutes are of this one alone.
+    await goesOn(video, 115)
+    expect(questions()).toHaveLength(1)
+    await goesOn(video, 10)
+    expect(questions()).toHaveLength(2)
+    expect(questions()[1]).toMatchObject(
+      next === 'the next episode'
+        ? { episode: 2, alignment: { fileLines: '2-1' } }
+        : { episode: 1, alignment: { fileLines: '1-2' } },
+    )
+  },
+)
+
+test('a subtitle that was right for a file is looked after again in the next one (#5457, #5345)', async () => {
+  const { on, video, player, questions } = severalFiles(
+    ({ fileLines, others }) => {
+      if (others) return FOUND
+      return fileLines === '1-1'
+        ? { answer: 'right' }
+        : { answer: 'unsure', why: 'no clear fit' }
+    },
+  )
+  on.hears(FIRST_EPISODE)
+  await settle()
+  await goesOn(video, 200)
+  expect(questions()).toHaveLength(0)
+  player.heard({ failed: 'media_error' })
+  await settle()
+  await goesOn(video, 125)
+  expect(questions()).toHaveLength(1)
+  expect(video.subtitles).toBe(OTHER_FITTED)
+})
+
+test('each episode tells once that no subtitle has a time (#5457, #5345)', async () => {
+  const { on, last, video } = severalFiles(({ others }) =>
+    others ? { answer: 'none' } : { answer: 'unsure', why: 'no clear fit' },
+  )
+  on.hears(FIRST_EPISODE)
+  await settle()
+  for (let episode = 1; episode <= 2; episode++) {
+    await goesOn(video, 125)
+    expect(last('state')!.pick).toMatch(/^Ainda não deu para acertar/)
+    if (episode === 1) on.hears({ ...last('state'), type: 'next' })
+    await settle()
+  }
 })
 
 test('with Sincronização automática off nothing is asked or moved (#5449)', async () => {

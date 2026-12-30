@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A start in the site's own player, from her tap to ten steady seconds of film
 // (#4326), as the server gets it.
+import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
@@ -184,16 +185,23 @@ it('is no start while the browser only says that it can play', async () => {
 it('counts the wait through a first copy that fails', async () => {
   const { play, show, player, film: shown, run } = open()
   await play()
+  const before = playingNow()?.[0].playbackStart
   shown.picture = shown.sound = shown.goes = false
   await show()
   await run(1000)
   await act(async () => void player().play(1, true))
   await pass(1000)
   expect(player().source?.url).toBe('https://link.example/2')
+  expect(playingNow()?.[0].playbackStart?.id).toBe(before?.id)
   shown.picture = shown.sound = shown.goes = true
   await show()
   await run(11_000)
   expect(starts()).toMatchObject([{ verdict: 'passed', retries: 1 }])
+  expect(playingNow()?.[0].playbackStart).toMatchObject({
+    id: before?.id,
+    retries: 1,
+    movingAudioMs: starts()[0]?.startMs,
+  })
   expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(3000)
   expect(starts()[0]!.startMs).toBeLessThan(3500)
 })
@@ -224,8 +232,18 @@ it('misses when the picture freezes while the time goes on', async () => {
   await play()
   await show()
   await run(4000)
+  const playbackStart = playingNow()?.[0].playbackStart
+  expect(playbackStart?.movingAudio).toBe('observed')
+  expect(playbackStart?.audible).toBe('unavailable')
+  expect(playbackStart?.movingAudioMs).toBe(starts()[0]?.startMs)
+  expect(playbackStart?.id).toBeTruthy()
+  expect([...told.keys()]).not.toContain(playbackStart?.id)
   shown.picture = false
   await run(3000)
+  expect(playingNow()?.[0].playbackStart).toMatchObject({
+    id: playbackStart?.id,
+    stall: 'stalled',
+  })
   expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
 })
 
@@ -285,6 +303,13 @@ it.each<[string, Says, string, string | undefined]>([
   await run(11_000)
   expect(starts()).toMatchObject([{ verdict }])
   expect(starts()[0]!.reason).toBe(reason)
+  const evidence = playingNow()?.[0].playbackStart
+  expect(evidence?.movingAudio).toBe(
+    says.bytes === false ? 'unavailable' : 'observed',
+  )
+  expect(evidence?.movingAudioMs).toBe(
+    says.bytes === false ? undefined : starts()[0]?.startMs,
+  )
 })
 
 it('says nothing of a film whose frames the browser does not tell', async () => {
@@ -309,6 +334,31 @@ it('does not judge a film in a hidden page', async () => {
   expect(starts()).toMatchObject([
     { verdict: 'inconclusive', reason: 'unmeasured' },
   ])
+})
+
+it('reports a cancelled slow wait once without linking the anonymous start', async () => {
+  const reports: object[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => void reports.push(failure),
+  })
+  try {
+    const { play, leave } = open()
+    await play()
+    const id = playingNow()?.[0].playbackStart?.id
+    await pass(8500)
+    await leave()
+    expect(reports).toMatchObject([
+      { code: 'slow_start', playbackStart: { id, cancelled: true } },
+    ])
+    expect(starts()).toMatchObject([
+      { verdict: 'missed', reason: 'slow', cancelled: true },
+    ])
+    expect(id).toBeTruthy()
+    expect(JSON.stringify([...told.values()])).not.toContain(id)
+  } finally {
+    stop()
+  }
 })
 
 it('is a miss when she gives up the wait', async () => {
@@ -394,8 +444,13 @@ it('starts again when she tries after a terminal error', async () => {
   const { play } = open()
   await play()
   await pass(1000)
+  const previous = playingNow()?.[0].playbackStart?.id
+  expect(previous).toBeTruthy()
   await play()
   await pass(1000)
+  expect(playingNow()?.[0].playbackStart?.id).not.toBe(previous)
+  const steps = playingNow()?.[0].steps
+  expect(steps?.filter((step) => step.status === 404)).toHaveLength(1)
   expect(starts()).toMatchObject([
     { verdict: 'missed', reason: 'no-source' },
     { verdict: 'missed', reason: 'no-source' },

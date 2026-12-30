@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
@@ -46,7 +47,11 @@ class AnotherSubtitleTest {
                 // Each file has a line of a second every 6 s, which says whose it is.
                 val response = when {
                     last.endsWith(".vtt") -> "WEBVTT\n\n" + List(1000) { 10_000L + it * 6_000 }.joinToString("\n\n") { "${stamp(it)} --> ${stamp(it + 1000)}\n${last[0]}" }
-                    last == "resolver" -> """{"url":"https://download.test/1.mkv","next":1,"sources":[1,2]}"""
+                    last == "resolver" -> {
+                        val sent = okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                        val next = JSONObject(sent).optInt("from") + 1
+                        """{"url":"https://download.test/$next.mkv","next":$next,"sources":[1,2]}"""
+                    }
                     else -> """{"position":10000,"revisions":[2]}"""
                 }
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
@@ -92,18 +97,28 @@ class AnotherSubtitleTest {
         try {
             controller.get().run {
                 settled = confirmed
-                worker.runAll()
-                main.idle()
-                val title = ViewingActivity::class.java.getDeclaredField("titleListener").also { it.isAccessible = true }
-                (title.get(this) as Player.Listener).onTracksChanged(Tracks(listOf(Tracks.Group(
-                    TrackGroup(Format.Builder().setId("en").setLanguage("en").setSampleMimeType("audio/aac").build()), false,
-                    intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
-                main.idle()
+                opens()
                 run()
             }
         } finally {
             controller.pause().stop().destroy()
         }
+    }
+
+    private val Screen.listener get() =
+        ViewingActivity::class.java.getDeclaredField("titleListener").also { it.isAccessible = true }.get(this) as Player.Listener
+
+    /** The file on its way is the one that plays, with its sound. */
+    private fun Screen.opens() {
+        // The place of the title before is saved first, and then the file is asked for.
+        repeat(4) {
+            worker.runAll()
+            main.idle()
+        }
+        listener.onTracksChanged(Tracks(listOf(Tracks.Group(
+            TrackGroup(Format.Builder().setId("en").setLanguage("en").setSampleMimeType("audio/aac").build()), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        main.idle()
     }
 
     /** The film plays for so long, in steps no line ends in the middle of. */
@@ -278,5 +293,42 @@ class AnotherSubtitleTest {
         assertTrue(asked.isEmpty())
         plays(20)
         assertEquals(1, asked.size)
+    }
+
+    @Test fun theNextEpisodeTakesNothingOfTheOneBefore() = takesNothing {
+        ViewingActivity::class.java.getDeclaredMethod("beginTitle", String::class.java, JSONObject::class.java, Int::class.javaObjectType)
+            .also { it.isAccessible = true }.invoke(this, "tt9000102", JSONObject("""{"episode":"tt9000602","season":1,"number":2,"title":"","code":"T1E2"}"""), null)
+    }
+
+    @Test fun theNextFileTakesNothingOfTheOneBefore() = takesNothing {
+        listener.onPlayerError(PlaybackException("gone", null, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+    }
+
+    /** The answer about one file comes as [next] takes its place (#5457, #5345). */
+    private fun takesNothing(next: Screen.() -> Unit) = viewing {
+        val before = playback.speechSync
+        answer = {
+            next()
+            other
+        }
+        reads()
+        while (asked.isEmpty()) plays(1)
+        answer = { """{"answer":"none"}""" }
+        main.idleFor(Duration.ofSeconds(1))
+        val told = notice()
+        opens()
+        assertNotEquals(changed, told)
+        assertNotEquals(changed, notice())
+        assertNotSame(before, playback.speechSync)
+        assertNotNull(playback.speechSync)
+        assertFalse(playback.tookPlace("finder-imdb-2"))
+        assertNull(playback.fit)
+        reads()
+        plays(110)
+        assertEquals("a", said(PlayerEvents.at!! / 6_000 * 6_000 + 10_500))
+        assertEquals(1, asked.size)
+        plays(20)
+        assertEquals(2, asked.size)
+        assertEquals("a".repeat(32), asked.last().getString("subtitle"))
     }
 }
