@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/binary"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +19,64 @@ import (
 	"testing"
 )
 
+type lostGrant struct {
+	*httptest.ResponseRecorder
+	cancel context.CancelFunc
+}
+
+func (w lostGrant) Write(b []byte) (int, error) {
+	w.cancel()
+	return w.ResponseRecorder.Write(b)
+}
+
+func TestEpisodeRanges(t *testing.T) {
+	for _, tc := range []struct {
+		span, content, body string
+		ok                  bool
+	}{
+		{"bytes=2-4", "bytes 2-4/6", "234", true},
+		{"bytes=3-", "bytes 3-5/6", "345", true},
+		{"bytes=3-8", "bytes 3-5/6", "345", true},
+		{"bytes=2-4", "bytes 1-3/6", "123", false},
+		{"bytes=2-4", "bytes 2-5/6", "2345", false},
+		{"bytes=2-4", "bytes 2-4/6", "23", false},
+		{"bytes=1-3", "bytes 1-3/6", "12", false},
+		{"bytes=2-4", "bytes 2-4/6", "2345", false},
+		{"bytes=6-", "bytes 6-6/6", "6", false},
+	} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tc.body == "12" {
+				w.Header().Set("Content-Length", "3")
+			}
+			w.Header().Set("Content-Range", tc.content)
+			w.Header().Set("ETag", `"v1"`)
+			w.WriteHeader(206)
+			io.WriteString(w, tc.body)
+		}))
+		defer upstream.Close()
+		s := episodeSession{input: upstream.URL, tag: `"v1"`, size: 6}
+		url, closeReader, err := s.reader(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeReader()
+		r, _ := http.NewRequest("GET", url, nil)
+		r.Header.Set("Range", tc.span)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil && tc.body == "12" {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if (res.StatusCode == 206 && err == nil) != tc.ok || tc.ok && string(b) != tc.body {
+			t.Errorf("range %v status %d", tc, res.StatusCode)
+		}
+	}
+}
+
 func TestEpisodeHLS(t *testing.T) {
 	ff, err := exec.LookPath("ffmpeg")
 	if err != nil {
@@ -27,7 +88,7 @@ func TestEpisodeHLS(t *testing.T) {
 	}
 	dir := t.TempDir()
 	file := filepath.Join(dir, "source.mkv")
-	cmd := exec.Command(ff, "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=24:d=64,drawbox=color=red:t=fill:enable='gte(t,16)'", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=64", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=por", "-disposition:a:0", "dub", "-metadata:s:a:1", "language=eng", "-c:a", "pcm_s16le", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", file)
+	cmd := exec.Command(ff, "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=24:d=64,drawbox=color=red:t=fill:enable='gte(t,16)'[bg];testsrc2=s=160x90:r=24:d=64[patch];[bg][patch]overlay=x='mod(t*120,1120)':y=300", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=64", "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=64", "-map", "0:v", "-map", "2:a", "-map", "1:a", "-metadata:s:a:0", "language=por", "-disposition:a:0", "dub", "-metadata:s:a:1", "language=eng", "-c:a", "pcm_s16le", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", file)
 	hideChild(cmd)
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
@@ -90,6 +151,17 @@ func TestEpisodeHLS(t *testing.T) {
 	if w := open("pt"); w.Code != 422 {
 		t.Fatal(w.Code)
 	}
+	for range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		r := httptest.NewRequestWithContext(ctx, "POST", "http://127.0.0.1:11471/filmes/episodes", strings.NewReader(`{"url":"https://example.invalid/show.mkv","episode":"ep1","language":"en","session":"0123456789abcdef0123456789abcdef"}`))
+		r.Header.Set("Origin", site)
+		w := lostGrant{httptest.NewRecorder(), cancel}
+		g.ServeHTTP(w, r)
+		cancel()
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+	}
 	w := open("en")
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
@@ -121,6 +193,29 @@ func TestEpisodeHLS(t *testing.T) {
 	if bytes.Count(master, []byte("#EXT-X-STREAM-INF")) != 2 || !bytes.Contains(master, []byte(`LANGUAGE="en"`)) {
 		t.Fatal("missing variants or dialogue")
 	}
+	audio := read("audio2.ts")
+	decode := exec.Command(ff, "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1")
+	hideChild(decode)
+	decode.Stdin = bytes.NewReader(audio)
+	pcm, err := decode.Output()
+	if err != nil || len(pcm) < 96000 {
+		t.Fatal("missing original audio")
+	}
+	crossings := 0
+	for i := 2; i < 96000; i += 2 {
+		if int16(binary.LittleEndian.Uint16(pcm[i-2:])) < 0 && int16(binary.LittleEndian.Uint16(pcm[i:])) >= 0 {
+			crossings++
+		}
+	}
+	if crossings < 430 || crossings > 450 {
+		t.Fatal("expected 440 Hz original", crossings)
+	}
+	episodes.FFmpeg = "unavailable"
+	if request(g, "GET", path+"low2.ts", origin).Code == 200 {
+		t.Fatal("audio encoded an unsolicited picture")
+	}
+	episodes.FFmpeg = ff
+	read("high2.ts")
 	read("low0.ts")
 	read("low1.ts")
 	episodes.FFmpeg = "unavailable"
@@ -164,7 +259,23 @@ func TestEpisodeHLS(t *testing.T) {
 	if err != nil {
 		t.Skip("reader integration requires Node 24")
 	}
-	server := httptest.NewUnstartedServer(g)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ordinary.m3u8" {
+			g.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", "http://127.0.0.1:9876")
+		// Model a cold ordinary remux. Produce the initial playable segment.
+		first := exec.Command(ff, "-v", "error", "-i", file, "-t", "8", "-map", "0:v", "-map", "0:a:1", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-f", "mpegts", "pipe:1")
+		hideChild(first)
+		if err := first.Run(); err != nil {
+			t.Error(err)
+			w.WriteHeader(500)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		w.Write([]byte("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nregular.m3u8\n"))
+	}))
 	g.Port = server.Listener.Addr().(*net.TCPAddr).Port
 	g.Origins["http://127.0.0.1:9876"] = true
 	server.Start()

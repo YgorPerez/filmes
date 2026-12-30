@@ -264,7 +264,10 @@ export function followEpisode(
   }
   engine.autoLevelCapping = 0
   const events = ['pause', 'seeking', 'error', 'emptied', 'ended']
+  let stopped = false
   function cancel() {
+    if (stopped) return
+    stopped = true
     video?.removeEventListener('timeupdate', check)
     for (const event of events) video?.removeEventListener(event, cancel)
     if (engine.media === video) {
@@ -331,7 +334,46 @@ export function followEpisode(
   }
   for (const event of events) video.addEventListener(event, cancel)
   video.addEventListener('timeupdate', check)
-  return cancel
+  // hls.js can report no growth on a level switch after MSE already
+  // holds the entire fragment. Require continuous A/V up to its end.
+  function onError(
+    _event: string,
+    data: {
+      details: string
+      fatal: boolean
+      frag?: { type: string; start: number; end: number }
+    },
+  ) {
+    const frag = data.frag
+    if (
+      base?.local &&
+      video &&
+      engine.media === video &&
+      !video.error &&
+      !video.paused &&
+      !video.seeking &&
+      data.details === 'bufferAppendNoProgress' &&
+      data.fatal === false &&
+      frag?.type === 'main' &&
+      frag.start >= video.currentTime &&
+      frag.end > frag.start
+    ) {
+      const ranges = video.buffered
+      for (let i = 0; i < ranges.length; i++)
+        if (
+          ranges.start(i) <= video.currentTime &&
+          ranges.end(i) + 0.001 >= frag.end
+        )
+          return
+    }
+    cancel()
+  }
+  // hls.js clears nextAutoLevel on FRAG_LOADED. Recheck reserve
+  // before it asks for another fragment, even between timeupdates.
+  function loaded() {
+    if (!stopped && base?.local && engine.autoLevelCapping === 1) check()
+  }
+  return Object.assign(cancel, { onError, loaded })
 }
 
 type Playlist = {

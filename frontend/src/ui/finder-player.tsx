@@ -1917,8 +1917,12 @@ function holdEpisode(
     // The adapter constructs hls.js lazily. MANIFEST_PARSED runs before
     // the playlist loader starts fragments, including for preview videos.
     const parsed = 'hlsManifestParsed' as Parameters<typeof engine.on>[0]
-    const error = 'hlsError' as Parameters<typeof engine.on>[0]
-    let stop: (() => void) | undefined
+    const loaded = 'hlsFragLoaded' as Parameters<typeof engine.on>[0]
+    const error = 'hlsError' as Extract<
+      Parameters<typeof engine.on>[0],
+      'hlsError'
+    >
+    let stop: ReturnType<typeof followEpisode>
     let proof:
       | import('@filmes/finder/media-reading').EpisodeRendition[]
       | undefined
@@ -1943,7 +1947,8 @@ function holdEpisode(
           opening.ceiling,
         )
         if (stop) {
-          engine.once(error, stop)
+          engine.on(error, stop.onError)
+          engine.on(loaded, stop.loaded)
           return
         }
       }
@@ -1955,7 +1960,10 @@ function holdEpisode(
     cancel = () => {
       detach?.()
       engine.off(parsed, pin)
-      if (stop) engine.off(error, stop)
+      if (stop) {
+        engine.off(error, stop.onError)
+        engine.off(loaded, stop.loaded)
+      }
       stop?.()
     }
   }

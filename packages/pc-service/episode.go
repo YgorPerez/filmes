@@ -136,14 +136,11 @@ func (s *episodeSession) fragment(ctx context.Context, bin string, n int, kind s
 	high := kind == "high"
 	prefix := strconv.Itoa(n) + "-"
 	if !cached || high && !s.high[n] || kind == "low" && !s.low[n] {
-		key := prefix + "low"
-		if high {
-			key = prefix + "high"
-		}
+		key := prefix + kind
 		if s.failed[key] {
 			return nil, false
 		}
-		if !s.encode(ctx, bin, n, high, !cached, prefix) {
+		if !s.encode(ctx, bin, n, kind, !cached, prefix) {
 			// A retry cannot rescue an encoder that exceeded the fragment
 			// budget. A seek, however, can legitimately return to this cut.
 			if ctx.Err() != context.Canceled {
@@ -157,7 +154,7 @@ func (s *episodeSession) fragment(ctx context.Context, bin string, n int, kind s
 		}
 		if high {
 			s.high[n] = true
-		} else {
+		} else if kind == "low" {
 			s.low[n] = true
 		}
 		if !cached {
@@ -279,9 +276,15 @@ func (e *Episodes) open(w http.ResponseWriter, r *http.Request) {
 		e.sessions = make(map[string]*episodeSession)
 	}
 	e.sessions[s.ID] = s
-	s.timer = time.AfterFunc(10*time.Minute, func() { e.close(s) })
+	// The first authenticated read renews the lease. A lost reply
+	// must not occupy one of the two slots for the idle timeout.
+	s.timer = time.AfterFunc(5*time.Second, func() { e.close(s) })
 	e.mu.Unlock()
-	writeJSON(w, s.episodeProof)
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(s.episodeProof); err != nil || r.Context().Err() != nil {
+		logf("episode: grant delivery failed or cancelled")
+		e.close(s)
+	}
 }
 
 var episodeClient = http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -299,14 +302,40 @@ func (s *episodeSession) identify(ctx context.Context) bool {
 		return false
 	}
 	defer res.Body.Close()
+	if _, err := io.CopyN(io.Discard, res.Body, 1); err != nil {
+		logf("episode: identity body truncated")
+		return false
+	}
 	s.tag = res.Header.Get("ETag")
 	total, ok := strings.CutPrefix(res.Header.Get("Content-Range"), "bytes 0-0/")
 	s.size, err = strconv.ParseInt(total, 10, 64)
-	if res.StatusCode != 206 || !ok || err != nil || s.size < 1 || !strongTag.MatchString(s.tag) {
+	if res.StatusCode != 206 || res.ContentLength != 1 || !ok || err != nil || s.size < 1 || !strongTag.MatchString(s.tag) {
 		logf("episode: no stable range identity, status %d", res.StatusCode)
 		return false
 	}
 	return true
+}
+
+var singleRange = regexp.MustCompile("^bytes=([0-9]+)-([0-9]*)$")
+
+func (s *episodeSession) matchesRange(span string, res *http.Response) bool {
+	m := singleRange.FindStringSubmatch(span)
+	if m == nil {
+		return false
+	}
+	start, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil || start >= s.size {
+		return false
+	}
+	end := s.size - 1
+	if m[2] != "" {
+		last, err := strconv.ParseInt(m[2], 10, 64)
+		if err != nil || last < start {
+			return false
+		}
+		end = min(last, end)
+	}
+	return res.ContentLength == end-start+1 && res.Header.Get("Content-Range") == fmt.Sprintf("bytes %d-%d/%d", start, end, s.size)
 }
 
 // Expose only this command's pinned ranges to ffmpeg. No upstream URL,
@@ -337,8 +366,7 @@ func (s *episodeSession) reader(ctx context.Context) (string, func(), error) {
 			return
 		}
 		defer res.Body.Close()
-		content := res.Header.Get("Content-Range")
-		if res.StatusCode != 206 || res.Header.Get("ETag") != s.tag || !strings.HasSuffix(content, "/"+strconv.FormatInt(s.size, 10)) {
+		if res.StatusCode != 206 || res.Header.Get("ETag") != s.tag || !s.matchesRange(span, res) {
 			logf("episode: inconsistent range, status %d", res.StatusCode)
 			w.WriteHeader(412)
 			return
@@ -349,8 +377,9 @@ func (s *episodeSession) reader(ctx context.Context) (string, func(), error) {
 			}
 		}
 		w.WriteHeader(206)
-		if _, err := io.Copy(w, res.Body); err != nil && r.Context().Err() == nil {
+		if n, err := io.Copy(w, res.Body); (err != nil || n != res.ContentLength) && r.Context().Err() == nil {
 			logf("episode: range interrupted")
+			panic(http.ErrAbortHandler)
 		}
 	}), BaseContext: func(net.Listener) context.Context { return ctx }}
 	go func() {
@@ -454,7 +483,7 @@ high.m3u8
 	return b.String() + "#EXT-X-ENDLIST\n"
 }
 
-func (s *episodeSession) encode(parent context.Context, bin string, n int, high, audio bool, prefix string) bool {
+func (s *episodeSession) encode(parent context.Context, bin string, n int, kind string, audio bool, prefix string) bool {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	input, closeReader, err := s.reader(ctx)
@@ -465,24 +494,23 @@ func (s *episodeSession) encode(parent context.Context, bin string, n int, high,
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	start := strconv.Itoa(n * fragmentSeconds)
-	args := []string{"-nostdin", "-y", "-xerror", "-abort_on", "empty_output_stream", "-loglevel", "error", "-threads", "2", "-filter_complex_threads", "1", "-protocol_whitelist", "http,tcp", "-ss", start, "-t", strconv.Itoa(fragmentSeconds), "-f", "matroska", "-i", input, "-map", "0:" + strconv.Itoa(s.video)}
-	name, rate, level := "low", "1200k", "4.0"
-	if s.Height == 2160 {
-		level = "5.2"
-	}
-	if high {
-		name, rate = "high", "4500k"
-		if s.Height == 2160 {
-			rate = "9000k"
-		}
-	} else {
-		args = append(args, "-vf", "scale=640:360")
-	}
+	args := []string{"-nostdin", "-y", "-xerror", "-abort_on", "empty_output_stream", "-loglevel", "error", "-threads", "2", "-filter_complex_threads", "1", "-protocol_whitelist", "http,tcp", "-ss", start, "-t", strconv.Itoa(fragmentSeconds), "-f", "matroska", "-i", input}
 	output := func(kind string) {
 		args = append(args, "-output_ts_offset", start, "-muxdelay", "0", "-fs", "12000000", "-f", "mpegts", prefix+kind+".ts")
 	}
-	args = append(args, "-c:v", "libx264", "-threads", "4", "-preset", "ultrafast", "-profile:v", "baseline", "-level", level, "-maxrate", rate, "-bufsize", rate, "-fps_mode", "passthrough")
-	output(name)
+	if kind != "audio" {
+		args = append(args, "-map", "0:"+strconv.Itoa(s.video))
+		rate, level := "4500k", "4.0"
+		if s.Height == 2160 {
+			rate, level = "9000k", "5.2"
+		}
+		if kind == "low" {
+			rate = "1200k"
+			args = append(args, "-vf", "scale=640:360")
+		}
+		args = append(args, "-c:v", "libx264", "-threads", "4", "-preset", "ultrafast", "-profile:v", "baseline", "-level", level, "-maxrate", rate, "-bufsize", rate, "-fps_mode", "passthrough")
+		output(kind)
+	}
 	if audio {
 		// Drop the priming packet. Eight seconds contain 375 AAC frames.
 		args = append(args, "-map", "0:"+strconv.Itoa(s.Track), "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k", "-bsf:a", `noise=drop=eq(n\,0)`)

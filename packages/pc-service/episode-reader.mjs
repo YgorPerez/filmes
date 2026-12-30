@@ -154,7 +154,6 @@ if (process.env.EPISODE_CHROME) {
           contentType: 'text/html',
           body: '<video muted></video>',
         })
-      if (path === '/ordinary.m3u8') return
       if (path === '/fast.m3u8')
         return route.fulfill({
           contentType: 'application/vnd.apple.mpegurl',
@@ -174,7 +173,7 @@ if (process.env.EPISODE_CHROME) {
     const result = await page.evaluate(async (base) => {
       const { raceEpisode } = await import('/episode-loader.ts')
       const { followEpisode } = await import('/media-reading.ts')
-      const { openEpisode } = await import('/local-service.ts')
+      const { prepareEpisode } = await import('/local-service.ts')
       const ordinary = new window.Hls({ autoStartLoad: false })
       let abandoned
       const release = raceEpisode(
@@ -203,18 +202,49 @@ if (process.env.EPISODE_CHROME) {
         throw Error('pending grant survived ordinary startup')
       release()
       ordinary.destroy()
+      const errors = []
+      const prepare = prepareEpisode(
+        { kind: 'motor', base, episodes: true, remux: true },
+        {
+          url: 'https://example.invalid/show.mkv',
+          episode: 'ep1',
+          language: 'en',
+          session: 'a'.repeat(32),
+          ceiling: 2160,
+        },
+        new AbortController().signal,
+        (reason) => errors.push(reason),
+      )
       const video = document.querySelector('video')
       const engine = new window.Hls({
         capLevelToPlayerSize: false,
         maxBufferLength: 24,
       })
-      const errors = []
       const heights = []
+      const trace = []
+      engine.on('hlsFragBuffered', (_, { frag: f }) =>
+        trace.push([
+          video.currentTime.toFixed(2),
+          f.type,
+          f.sn,
+          f.level,
+          f.startPTS,
+          f.endPTS,
+          video.buffered.length && video.buffered.end(0),
+        ]),
+      )
       let grant
       let stop
+      engine.on('hlsFragLoaded', () => stop?.loaded())
       engine.on('hlsError', (_, data) => {
+        trace.push([
+          data.details,
+          video.currentTime,
+          data.frag?.sn,
+          data.frag?.type,
+        ])
         errors.push([data.details, data.frag?.sn, data.frag?.type, data.fatal])
-        stop?.()
+        stop?.onError(_, data)
       })
       engine.on('hlsManifestParsed', () => {
         stop = followEpisode(
@@ -233,42 +263,44 @@ if (process.env.EPISODE_CHROME) {
         maxCap = Math.max(maxCap, engine.autoLevelCapping)
         if (video.buffered.length)
           maxHeld = Math.max(maxHeld, video.buffered.end(0) - video.currentTime)
-        if (
-          video.currentTime > 12 &&
-          heights.length > 1 &&
-          video.playbackRate === 1
-        )
-          video.playbackRate = 3
       }
+      const waits = []
+      video.onwaiting = () => {
+        if (video.currentTime > 0) waits.push(video.currentTime)
+      }
+      let last = 0
+      let maxGap = 0
+      const samples = []
+      function frame(now, { mediaTime, width, height }) {
+        if (last) maxGap = Math.max(maxGap, now - last)
+        last = now
+        if (
+          !samples.length ||
+          samples.at(-1)[2] !== height ||
+          mediaTime - samples.at(-1)[0] >= 4
+        )
+          samples.push([mediaTime, width, height])
+        video.requestVideoFrameCallback(frame)
+      }
+      video.requestVideoFrameCallback(frame)
       video.onresize = () => heights.push(video.videoHeight)
       engine.attachMedia(video)
-      const detach = raceEpisode(
-        engine,
-        (signal) =>
-          openEpisode(
-            { kind: 'motor', base, episodes: true, remux: true },
-            {
-              url: 'https://example.invalid/show.mkv',
-              episode: 'ep1',
-              language: 'en',
-              session: 'a'.repeat(32),
-              ceiling: 2160,
-            },
-            signal,
-            (reason) => errors.push(reason),
-          ),
-        (result) => {
-          grant = result
-          engine.startLevel = 0
-          engine.autoLevelCapping = 0
-        },
-      )
-      engine.loadSource('http://127.0.0.1:9876/ordinary.m3u8')
+      const detach = raceEpisode(engine, prepare, (result) => {
+        grant = result
+        engine.startLevel = 0
+        engine.autoLevelCapping = 0
+      })
+      engine.loadSource(base + 'ordinary.m3u8')
       await Promise.race([
         new Promise((resolve) => (video.onended = resolve)),
         new Promise((resolve) => setTimeout(resolve, 78000)),
       ])
       const observation = {
+        trace,
+        samples,
+        maxGap,
+        waits,
+        ended: video.ended,
         maxCap,
         maxHeld,
         duration: video.duration,
@@ -283,18 +315,27 @@ if (process.env.EPISODE_CHROME) {
       stop?.()
       detach()
       engine.destroy()
-      await grant?.close()
       return observation
     }, base)
-    console.log(result)
-    assert.ok(!result.errors.some((error) => error[3] === true))
+    console.log(JSON.stringify(result))
+    const height = process.env.EPISODE_UHD ? 2160 : 720
+    assert.deepEqual(result.heights, [360, height])
+    assert.ok(result.ended && result.frames > 1400 && result.audio > 0)
+    assert.deepEqual(result.waits, [])
+    assert.ok(result.maxGap < 1000)
     assert.ok(
-      result.frames > 0 &&
-        result.audio > 0 &&
-        result.time > 60 &&
-        result.heights.includes(360) &&
-        result.heights.includes(process.env.EPISODE_UHD ? 2160 : 720),
+      result.errors.every(
+        ([detail, , , fatal]) =>
+          detail === 'bufferAppendNoProgress' && fatal === false,
+      ),
     )
+    const upgrade = result.samples.findIndex(([, , h]) => h === height)
+    assert.ok(upgrade > 0 && result.samples[upgrade][0] <= 48)
+    assert.ok(result.samples.at(-1)[0] >= 59)
+    for (const [time, width, h] of result.samples.slice(upgrade)) {
+      assert.equal(width, (height * 16) / 9, String(time))
+      assert.equal(h, height, String(time))
+    }
   } finally {
     await browser.close()
   }

@@ -251,7 +251,7 @@ import {
   metLocalService,
   motorInstallers,
   openLocal,
-  openEpisode,
+  prepareEpisode,
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
@@ -1177,7 +1177,7 @@ export type FilmPlayerProps = {
 export type { EpisodeMarkers } from './skip-markers.ts'
 import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
-  prepareEpisode?: (signal: AbortSignal) => ReturnType<typeof openEpisode>
+  prepareEpisode?: ReturnType<typeof prepareEpisode>
   deliveryAttempt?: string
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
@@ -7706,23 +7706,12 @@ function useLocalEngine(
         language: language(wanted),
         ceiling,
       }
-      source.prepareEpisode = async (attached) => {
-        const result = await openEpisode(
-          local,
-          ask,
-          attached,
-          (reason, status) => note({ step: 'episode_remux', reason, status }),
-        )
-        if (!result) return
-        if (attached.aborted) {
-          void result.close()
-          return
-        }
-        attached.addEventListener('abort', () => void result.close(), {
-          once: true,
-        })
-        return result
-      }
+      source.prepareEpisode = prepareEpisode(
+        local,
+        ask,
+        signal,
+        (reason, status) => note({ step: 'episode_remux', reason, status }),
+      )
     }
     return { ...source, url, file, local: true, container: 'remux' }
   }

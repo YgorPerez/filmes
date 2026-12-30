@@ -231,6 +231,42 @@ export async function openEpisode(
   }
 }
 
+/** Start inspection while the page mounts its lazy HLS reader. Never wait
+ * for it before starting ordinary playback. Only one attachment may claim it. */
+export function prepareEpisode(
+  service: LocalService,
+  ask: Parameters<typeof openEpisode>[1],
+  source: AbortSignal,
+  refused: Parameters<typeof openEpisode>[3],
+) {
+  const work = new AbortController()
+  const cancel = () => work.abort()
+  const deadline = setTimeout(cancel, 4000)
+  source.addEventListener('abort', cancel, { once: true })
+  const pending = openEpisode(service, ask, work.signal, refused)
+  work.signal.addEventListener(
+    'abort',
+    () => {
+      clearTimeout(deadline)
+      source.removeEventListener('abort', cancel)
+      void pending.then((grant) => grant?.close())
+    },
+    { once: true },
+  )
+  if (source.aborted) cancel()
+  let claimed = false
+  return async (attached: AbortSignal) => {
+    if (claimed || work.signal.aborted) return
+    claimed = true
+    clearTimeout(deadline)
+    source.removeEventListener('abort', cancel)
+    attached.addEventListener('abort', cancel, { once: true })
+    if (attached.aborted) cancel()
+    const grant = await pending
+    return work.signal.aborted ? undefined : grant
+  }
+}
+
 /** The torrent the server chose for a Casa without Real-Debrid. */
 export type LocalTorrent = {
   infoHash: string

@@ -147,7 +147,8 @@ it.each([
       return new Response(null, { status: 204 })
     }
     if (url === endpoint + '/episodes') {
-      const request = JSON.parse(String(init.body)) as Body
+      if (typeof init.body !== 'string') throw Error('expected JSON body')
+      const request = JSON.parse(init.body) as Body
       calls.push(String(request.language))
       return Response.json({
         ...request,
@@ -174,6 +175,7 @@ it.each([
       episodeRenditions: [{ uri: 'untrusted' }],
     })
   })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const props = at(1)
   const player = open({
     ...props,
@@ -182,9 +184,8 @@ it.each([
   await act(() => player.current.play(0))
   const source = player.current.source
   expect(source?.url).toContain('/hlsv2/')
-  expect(calls).toEqual([])
+  expect(calls).toEqual(['en'])
   const controller = new AbortController()
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const adapted = await source?.prepareEpisode?.(controller.signal)
   expect(calls).toEqual(['en'])
   const root = endpoint + '/episodes/' + 'A'.repeat(26) + '/'
