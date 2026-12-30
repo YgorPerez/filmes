@@ -314,6 +314,22 @@ export type Obtain = (
   accepts?: (body: unknown) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
+/** An answer that took longer than this, its tries and pauses included, gets
+ * a log line. */
+const SLOW_ANSWER_MS = 1000
+
+/** The log line of a source that failed or was slow (#5582): never the film,
+ * the address nor the error's own words. */
+const logSource = (
+  { id }: SourceProfile,
+  outcome: string,
+  tries: number,
+  ms: number,
+) =>
+  Effect.logWarning(
+    `source ${id}: ${outcome}, ${tries} ${tries === 1 ? 'try' : 'tries'}, ${Math.round(ms)}ms`,
+  )
+
 const validityDays = (profile: SourceProfile, answer: unknown) =>
   isDeepStrictEqual(answer, profile.notFound)
     ? (profile.notFoundDays ?? profile.validityDays)
@@ -356,16 +372,26 @@ export const makeObtain: Effect.Effect<
         )
         return read
       }
-      const answer = yield* Effect.result(
-        transport.answer(profile, key, live(Redacted.value(apiKey))),
-      )
+      let tries = 0
+      const asked = Effect.suspend(() => {
+        tries += 1
+        return live(Redacted.value(apiKey))
+      })
+      const startedAt = yield* Clock.currentTimeMillis
+      const answer = yield* Effect.result(transport.answer(profile, key, asked))
+      const ms = (yield* Clock.currentTimeMillis) - startedAt
       if (Result.isFailure(answer)) {
+        // The recordings ask nothing: `tries` counts the network's.
+        if (tries > 0 && !(yield* run.isSourceDisabled(profile.id)))
+          yield* logSource(profile, failureKind(answer.failure), tries, ms)
         yield* disable(
           `${profile.name} não respondeu (${answer.failure.reason}); ${profile.withoutIt}`,
           failureKind(answer.failure),
         )
         return read
       }
+      if (ms > SLOW_ANSWER_MS && (yield* run.firstSlowAnswer(profile.id)))
+        yield* logSource(profile, 'slow', tries, ms)
       if (!accepts(answer.success)) return read
       return yield* cache.write(
         profile.folder,
