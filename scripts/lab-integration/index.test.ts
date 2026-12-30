@@ -1,10 +1,11 @@
+import { writeAudioLibrary } from '../lab-audio/index.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import { labRecordings } from '../lab-recording/index.ts'
 import { expect, it } from 'vite-plus/test'
 import { imageQualityReference } from '../playback-image-quality.ts'
-import { videoTimeline } from '../lab-video/index.ts'
+import { profiles, videoId, videoTimeline } from '../lab-video/index.ts'
 import { evaluateControl, regression } from './index.ts'
-import { profile, type Control } from './media.ts'
+import { checkInventory, controls, profile, type Control } from './media.ts'
 import { assess } from './observe.ts'
 
 function fixture(control: Control) {
@@ -108,4 +109,25 @@ it('keeps the report after resolving a ticket with observed output', () => {
   } finally {
     store.close()
   }
+})
+
+it('requires both twins of each video profile and all audio and subtitle files', () => {
+  const audio = writeAudioLibrary(tempFolder('lab-inventory'))
+  const ids = [
+    ...controls,
+    ...profiles.flatMap((p) => controls.map((c) => videoId(p, c))),
+  ]
+  const entries = [
+    ...audio,
+    ...ids.map((id) => ({ ...audio[0], id, path: id + '.mp4' })),
+  ]
+  expect(checkInventory(entries)).toMatchObject({
+    videos: 20,
+    audio: 5,
+    derived: 2,
+  })
+  for (const omitted of entries)
+    expect(() => checkInventory(entries.filter((e) => e !== omitted))).toThrow(
+      'missing-control',
+    )
 })

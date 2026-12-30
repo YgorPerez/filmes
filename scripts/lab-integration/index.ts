@@ -14,7 +14,7 @@ import {
   type Evidence,
   type Scenario,
 } from '../lab-schedule/index.ts'
-import { audioControl, cache, controls, provision } from './media.ts'
+import { audioControl, cache, controls, provision, inventory } from './media.ts'
 
 function emit(event: string, data: object) {
   console.log(JSON.stringify({ event, ...data }))
@@ -199,6 +199,29 @@ async function main() {
   })
   const shared = ['frontend', 'packages/finder', 'scripts/lab-integration']
   const scenarios = [
+    scenario(
+      'library',
+      [
+        ...shared,
+        'scripts/lab-video',
+        'scripts/lab-audio',
+        'scripts/lab-library',
+      ],
+      async () => {
+        try {
+          emit('library', inventory(manifest))
+          return 'passed'
+        } catch (error) {
+          emit('library', {
+            reason:
+              (error as NodeJS.ErrnoException).code === 'ENOENT'
+                ? 'missing'
+                : 'invalid',
+          })
+          return 'incomplete'
+        }
+      },
+    ),
     scenario('audio', [...shared, 'scripts/lab-audio'], async () => {
       const clean = audioControl(root, 'clean')
       const impaired = audioControl(root, 'impaired')
@@ -223,7 +246,10 @@ async function main() {
           directory,
           sceneManifest.map((e) => e.id),
         )
-        emit('scenes', { verified: entries.length })
+        emit('scenes', {
+          verified: entries.length,
+          bytes: entries.reduce((sum, e) => sum + e.bytes, 0),
+        })
         return 'passed'
       } catch (error) {
         emit('scenes', {

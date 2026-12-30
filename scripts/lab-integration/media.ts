@@ -13,10 +13,16 @@ import { join, resolve } from 'node:path'
 import { inspectAudio, writeAudioLibrary } from '../lab-audio/index.ts'
 import {
   installLibrary,
+  parseManifest,
   verifyLibrary,
   type LibraryManifest,
 } from '../lab-library/index.ts'
-import { generateVideoPack, videoTimeline } from '../lab-video/index.ts'
+import {
+  generateVideoPack,
+  videoTimeline,
+  profiles,
+  videoId,
+} from '../lab-video/index.ts'
 import { imageQualityReference } from '../playback-image-quality.ts'
 
 export const profile = { height: 1080, fps: 25, hdr: false } as const
@@ -108,7 +114,7 @@ export function provision() {
       rmSync(root, { recursive: true, force: true })
     }
   }
-  const manifest: LibraryManifest = JSON.parse(readFileSync(pointer, 'utf8'))
+  const manifest = parseManifest(JSON.parse(readFileSync(pointer, 'utf8')))
   const root = verifyLibrary(manifest, cache)
   return { root, manifest }
 }
@@ -151,4 +157,61 @@ export function sourceFrames(control: Control) {
   if (pixels.length !== size * plan.length) throw new Error('source-coverage')
   const frames = plan.map((_, i) => pixels.subarray(i * size, (i + 1) * size))
   return { file, referenceSha256, sourceSha256, frames }
+}
+
+const extraPointer = join(cache, 'finder-video-v1.json')
+const extraProfiles = profiles.filter(
+  (p) => p.height !== profile.height || p.fps !== profile.fps || p.hdr,
+)
+export function inventory(base: LibraryManifest) {
+  const extra = parseManifest(JSON.parse(readFileSync(extraPointer, 'utf8')))
+  verifyLibrary(extra, cache)
+  return checkInventory([...base.entries, ...extra.entries])
+}
+
+export function checkInventory(entries: LibraryManifest['entries']) {
+  const videos = profiles.flatMap((p) =>
+    controls.map((control) => videoId(p, control)),
+  )
+  const audio = [
+    'audio-48000',
+    'audio-44100',
+    'audio-44100-impaired',
+    'audio-pt-BR',
+    'audio-pt-BR-late',
+  ]
+  for (const id of [...videos, ...audio, ...controls]) {
+    const path = id.startsWith('audio-')
+      ? 'audio/' + id + (id.includes('pt-BR') ? '.vtt' : '.wav')
+      : id + '.mp4'
+    if (!entries.some((e) => e.id === id && e.path === path))
+      throw new Error('missing-control')
+  }
+  return {
+    videos: videos.length,
+    audio: audio.length,
+    derived: controls.length,
+    bytes: entries.reduce((sum, e) => sum + e.bytes, 0),
+  }
+}
+
+if (import.meta.main) {
+  const { manifest } = provision()
+  if (!existsSync(extraPointer)) {
+    const root = join(tmpdir(), 'finder-video-' + randomUUID())
+    mkdirSync(root, { mode: 0o700 })
+    const temp = extraPointer + '.' + randomUUID()
+    try {
+      const { entries, unavailable } = generateVideoPack(root, extraProfiles)
+      if (unavailable.length) throw new Error('missing-codec')
+      const extra: LibraryManifest = { version: 1, entries }
+      installLibrary(extra, root, cache)
+      writeFileSync(temp, JSON.stringify(extra))
+      renameSync(temp, extraPointer)
+    } finally {
+      rmSync(temp, { force: true })
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+  console.log(JSON.stringify(inventory(manifest)))
 }

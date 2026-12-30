@@ -171,20 +171,49 @@ function counter(frame: Buffer, row: number) {
   return id
 }
 
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function parseProbe(value: unknown) {
+  if (
+    !record(value) ||
+    !Array.isArray(value.streams) ||
+    value.streams.length !== 1 ||
+    !record(value.streams[0]) ||
+    !Array.isArray(value.frames) ||
+    !value.frames.length
+  )
+    throw new Error('video-probe')
+  const times = value.frames.map((frame: unknown) => {
+    if (
+      !record(frame) ||
+      typeof frame.pts_time !== 'string' ||
+      !/^\d+(?:\.\d+)?$/u.test(frame.pts_time) ||
+      !Number.isFinite(Number(frame.pts_time))
+    )
+      throw new Error('video-clock')
+    return Number(frame.pts_time) * 1000
+  })
+  return { stream: value.streams[0], times }
+}
+
 export function verifyVideo(file: string, profile: Profile, control: Control) {
   const { hdr } = profile
-  const probe = JSON.parse(
-    run('ffprobe', [
-      '-threads',
-      '1',
-      '-select_streams',
-      'v:0',
-      '-show_entries',
-      'stream=width,height,pix_fmt,color_transfer,color_primaries,color_space:frame=pts_time',
-      '-of',
-      'json',
-      file,
-    ]).toString(),
+  const probe = parseProbe(
+    JSON.parse(
+      run('ffprobe', [
+        '-threads',
+        '1',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=width,height,pix_fmt,color_transfer,color_primaries,color_space:frame=pts_time',
+        '-of',
+        'json',
+        file,
+      ]).toString(),
+    ),
   )
   const expected = {
     ...dimensions(profile),
@@ -194,9 +223,7 @@ export function verifyVideo(file: string, profile: Profile, control: Control) {
     color_space: hdr ? 'bt2020nc' : 'bt709',
   }
   if (
-    Object.entries(expected).some(
-      ([key, value]) => probe.streams[0]?.[key] !== value,
-    )
+    Object.entries(expected).some(([key, value]) => probe.stream[key] !== value)
   )
     throw new Error('video-format')
   const pixels = run('ffmpeg', [
@@ -218,12 +245,12 @@ export function verifyVideo(file: string, profile: Profile, control: Control) {
   ])
   const plan = videoTimeline(profile, control)
   if (
-    probe.frames.length !== plan.length ||
+    probe.times.length !== plan.length ||
     pixels.length !== plan.length * frameSize
   )
     throw new Error('video-coverage')
   for (const [i, { atMs, top, bottom, damage }] of plan.entries()) {
-    const time = Number(probe.frames[i].pts_time) * 1000
+    const time = probe.times[i]
     if (!Number.isFinite(time) || Math.abs(time - atMs) > 0.01)
       throw new Error('video-clock ' + i)
     const frame = pixels.subarray(i * frameSize, (i + 1) * frameSize)
@@ -234,6 +261,16 @@ export function verifyVideo(file: string, profile: Profile, control: Control) {
     if (damage ? !patch || adjacent : patch !== adjacent)
       throw new Error('video-damage ' + i)
   }
+}
+
+export function videoId(profile: Profile, control: Control) {
+  return [
+    'video-v1',
+    profile.height + 'p',
+    profile.fps,
+    profile.hdr ? 'pq' : 'sdr',
+    control,
+  ].join('-')
 }
 
 export function generateVideoPack(
@@ -256,13 +293,7 @@ export function generateVideoPack(
       continue
     }
     for (const control of ['clean', 'impaired'] as const) {
-      const id = [
-        'video-v1',
-        profile.height + 'p',
-        profile.fps,
-        profile.hdr ? 'pq' : 'sdr',
-        control,
-      ].join('-')
+      const id = videoId(profile, control)
       const path = id + '.mp4'
       const file = join(folder, path)
       encode(file, profile, control)
