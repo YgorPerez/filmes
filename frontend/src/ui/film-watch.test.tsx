@@ -1432,6 +1432,197 @@ it('plays the original track of a file with a dub, not the one the file starts (
   await act(async () => detach?.())
 })
 
+const episodeStart = {
+  ...film,
+  episode: { episodeId: 'tt9050713', season: 2, episode: 1, code: 'T2E1' },
+}
+
+function episodeSource() {
+  return Response.json({
+    url: 'https://fixture.test/movie.mp4',
+    next: 1,
+    sources: [1],
+  })
+}
+
+function episodeVideo() {
+  const video = document.createElement('video')
+  const play = vi.spyOn(video, 'play').mockResolvedValue(undefined)
+  let time = 0
+  const seek = vi.fn<(at: number) => void>((at) => {
+    time = at
+  })
+  Object.defineProperties(video, {
+    readyState: { value: 4 },
+    duration: { value: 6000 },
+    currentTime: { get: () => time, set: seek },
+  })
+  return { video, seek, play }
+}
+
+it('waits for the episode checkpoint after resolution and seeks only to a different position', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('fetch', async (path: string) => {
+    const resolving = path.endsWith('resolver')
+    await new Promise((done) => setTimeout(done, resolving ? 1000 : 1500))
+    return resolving
+      ? episodeSource()
+      : Response.json({ position: 45000, revisions: [1] })
+  })
+  const { result } = renderHook(() => usePlayer(episodeStart, () => {}))
+  let opening!: ReturnType<typeof result.current.play>
+  await act(async () => {
+    opening = result.current.play(0)
+    await vi.advanceTimersByTimeAsync(2499)
+  })
+  expect(result.current.source).toBeUndefined()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1)
+  })
+  expect(result.current.source?.next).toBe(1)
+  await opening
+  const { video, seek, play } = episodeVideo()
+  await act(async () => {
+    const detach = result.current.attach(video)
+    onTestFinished(() => detach?.())
+  })
+  await act(async () => {
+    result.current.loaded(video, video.currentTime)
+    result.current.loaded(video, video.currentTime)
+  })
+  expect(seek.mock.calls).toEqual([[45]])
+  expect(play).toHaveBeenCalled()
+})
+
+async function changedDuringResolution(change: 'saved' | 'removed') {
+  const source = Promise.withResolvers<Response>()
+  const stale = Promise.withResolvers<Response>()
+  let changed = false
+  const viewers: string[][] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('resolver')) return source.promise
+    if (!path.endsWith('posicao')) return Response.json({})
+    if (typeof init.body !== 'string') throw new Error('Missing position body')
+    const body = JSON.parse(init.body) as { attendees: string[] }
+    viewers.push(body.attendees)
+    if (!changed) return stale.promise
+    return change === 'removed'
+      ? Response.json({ error: 'left' }, { status: 401 })
+      : Response.json({ position: 0, revisions: [1, 2] })
+  })
+  const shared = {
+    session: 'evening',
+    viewers: [
+      { person: 'bruno', name: 'Bruno' },
+      { person: 'ana', name: 'Ana' },
+    ],
+  }
+  const { result } = renderHook(() =>
+    usePlayer({ ...episodeStart, shared }, () => {}),
+  )
+  let opening!: ReturnType<typeof result.current.play>
+  await act(async () => {
+    opening = result.current.play(0)
+  })
+  await act(async () => {
+    changed = true
+    source.resolve(episodeSource())
+  })
+  await act(async () => {
+    stale.resolve(Response.json({ position: 9000, revisions: [1, 1] }))
+    await opening
+  })
+  expect(viewers).toEqual([['bruno', 'ana']])
+  return result
+}
+
+it('refuses playback when a participant was removed during resolution', async () => {
+  const result = await changedDuringResolution('removed')
+  expect(result.current.source).toBeUndefined()
+  expect(result.current.failure?.refused).toBe(true)
+})
+
+it('uses the newer checkpoint and preserves the first manual seek', async () => {
+  const result = await changedDuringResolution('saved')
+  expect(result.current.source?.next).toBe(1)
+  const { video, seek } = episodeVideo()
+  await act(async () => {
+    const detach = result.current.attach(video)
+    onTestFinished(() => detach?.())
+  })
+  await act(async () => {
+    result.current.loaded(video)
+    video.currentTime = 32
+    result.current.seeking(video)
+    result.current.seeked(video)
+  })
+  expect(seek.mock.calls).toEqual([[32]])
+})
+
+it('keeps the episode hidden when its checkpoint fails', async () => {
+  vi.stubGlobal('fetch', async (path: string) =>
+    path.endsWith('resolver')
+      ? episodeSource()
+      : Response.json({}, { status: 503 }),
+  )
+  const { result } = renderHook(() => usePlayer(episodeStart, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.source).toBeUndefined()
+  expect(result.current.failure?.position).toBe(true)
+})
+
+function pendingPosition() {
+  const position = Promise.withResolvers<Response>()
+  let signal: AbortSignal | null | undefined
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('resolver')) return episodeSource()
+    if (!path.endsWith('posicao')) return Response.json({})
+    signal = init.signal
+    return position.promise
+  })
+  return { position, aborted: () => signal?.aborted }
+}
+
+it('cancels the position read when a supplied file replaces the episode', async () => {
+  const { position, aborted } = pendingPosition()
+  const { result } = renderHook(() => usePlayer(episodeStart, () => {}))
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(aborted()).toBe(false)
+  await act(async () => result.current.supply('blob:fixture'))
+  expect(aborted()).toBe(true)
+  await act(async () => {
+    position.resolve(Response.json({ position: 88000, revisions: [1] }))
+  })
+  expect(result.current.source?.url).toBe('blob:fixture')
+})
+
+it('discards a late checkpoint when the same viewers change sessions', async () => {
+  const { position, aborted } = pendingPosition()
+  const { result, rerender } = renderHook(
+    (session: string) =>
+      usePlayer(
+        {
+          ...episodeStart,
+          shared: { session, viewers: [{ person: 'bruno', name: 'Bruno' }] },
+        },
+        () => {},
+      ),
+    { initialProps: 'first' },
+  )
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(aborted()).toBe(false)
+  rerender('second')
+  expect(aborted()).toBe(true)
+  await act(async () => {
+    position.resolve(Response.json({ position: 88000, revisions: [1] }))
+  })
+  expect(result.current.source).toBeUndefined()
+})
+
 /** A film that plays, whose position saves answer `save`. */
 async function savesWith(save: () => Response, shared: boolean) {
   let writes = 0

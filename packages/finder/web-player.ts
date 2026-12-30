@@ -3260,7 +3260,7 @@ function useSource(
     fail({ ...failed, ...asked }, chosen, error)
   }
   const preparing = useRef(new Set<string>())
-  const scope = cacheScope(props)
+  const scope = JSON.stringify(playScope(props))
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<Source>(undefined)
   const listingScope = useRef(scope)
@@ -9115,7 +9115,8 @@ export function usePlayer(
      * goes on from, the only one a conversion sends (#3245). */
     placed(video: HTMLVideoElement) {
       if (!ownsPlayback() || current.current === video) return
-      video.currentTime = position.current
+      if (video.currentTime !== position.current)
+        video.currentTime = position.current
       controls.replacement?.placed?.(video)
     },
     /** Native HLS can change its picture after metadata. */
@@ -9129,10 +9130,12 @@ export function usePlayer(
       jumped.current = playedSeconds(video)
       setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
-      resuming.current = position.current
-      sent.current = true
-      movesByItself(video)
-      video.currentTime = position.current
+      if (video.currentTime !== position.current) {
+        resuming.current = position.current
+        sent.current = true
+        movesByItself(video)
+        video.currentTime = position.current
+      }
       if (!life.playing) return
       playNow(video)
     },
