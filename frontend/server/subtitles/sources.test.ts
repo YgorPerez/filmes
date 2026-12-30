@@ -972,7 +972,7 @@ test('the expansion deadline keeps the early result and counts incomplete covera
   const timeout = vi
     .spyOn(AbortSignal, 'timeout')
     .mockReturnValue(deadline.signal)
-  onTestFinished(() => void timeout.mockRestore())
+  onTestFinished(() =>  timeout.mockRestore())
   const started = Promise.withResolvers<void>()
   vi.stubGlobal(
     'fetch',
