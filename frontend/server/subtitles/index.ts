@@ -348,13 +348,7 @@ async function nextOffers(
   if (!found) return null
   // Keep the episode in the stored private source too: Casa deletion
   // derives the file id from that source, including for translations.
-  const offers =
-    next.perCasa && query.season
-      ? found.map((offer) => ({
-          ...offer,
-          source: offer.source + '#' + episodeKey(query),
-        }))
-      : found
+  const offers = next.perCasa ? privateOffers(found, query) : found
   if (!next.perCasa || !anonymousSpent()) return offers
   try {
     if (await login?.()) return offers
@@ -366,6 +360,14 @@ async function nextOffers(
   )
   if (coverage) coverage.quotaExcluded += offers.length - kept.length
   return kept
+}
+
+function privateOffers(found: Offer[], query: SubtitleQuery) {
+  if (!query.season) return found
+  return found.map((offer) => ({
+    ...offer,
+    source: offer.source + '#' + episodeKey(query),
+  }))
 }
 
 const episodeKey = (query: SubtitleQuery) =>
@@ -418,35 +420,26 @@ const SEARCH_LIMIT = 6
 const SEARCH_WORKERS = 3
 const EXPANSION_MS = 2500
 
-/** The addon covers all languages in one call. Only expand configured
- * languages, with one search per provider and language and no downloads. */
-export async function moreLanguages(
+function expansion(
   query: SubtitleQuery,
-  primary: string,
-  fallbacks: string[],
   asker: ForHousehold,
+  providers: NextSource[],
+  groups: Map<string, Offer[]>,
+  coverage: {
+    answered: number
+    failed: number
+    skipped: number
+    quotaExcluded: number
+  },
+  initial: boolean,
   cancel?: AbortSignal,
-  initial = false,
-  canTranslate?: () => Promise<boolean>,
 ) {
-  const languages = [primary, ...fallbacks]
-  const providers = NEXT_SOURCES.filter((next) => next.configured())
-  const addon = await addonOffers(query, cancel)
-  const groups = Map.groupBy(addon ?? [], group)
-  const coverage = {
-    answered: Number(!!addon),
-    failed: Number(!addon),
-    truncated: 0,
-    skipped: 0,
-    quotaExcluded: 0,
-    unconfigured: NEXT_SOURCES.length - providers.length,
-  }
   const deadline = AbortSignal.timeout(EXPANSION_MS)
   const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline
   // A mapped provider search asks for both episode numbers.
   const cost = alternateMapping(query) ? 2 : 1
   let remaining = initial ? 0 : SEARCH_LIMIT
-  async function expand(requested: string[]) {
+  return async function expand(requested: string[]) {
     const tasks = requested.flatMap((language) =>
       providers.map((next) => ({ language, next })),
     )
@@ -484,11 +477,46 @@ export async function moreLanguages(
     for (const [lang, offers] of Map.groupBy(batches.flat(), group))
       groups.set(lang, [...(groups.get(lang) ?? []), ...offers])
   }
+}
+
+/** The addon covers all languages in one call. Only expand configured
+ * languages, with one search per provider and language and no downloads. */
+export async function moreLanguages(
+  query: SubtitleQuery,
+  primary: string,
+  fallbacks: string[],
+  asker: ForHousehold,
+  cancel?: AbortSignal,
+  initial = false,
+  canTranslate?: () => Promise<boolean>,
+) {
+  const languages = [primary, ...fallbacks]
+  const requestedLanguages = new Set(languages)
+  const providers = NEXT_SOURCES.filter((next) => next.configured())
+  const addon = await addonOffers(query, cancel)
+  const groups = Map.groupBy(addon ?? [], group)
+  const coverage = {
+    answered: Number(!!addon),
+    failed: Number(!addon),
+    truncated: 0,
+    skipped: 0,
+    quotaExcluded: 0,
+    unconfigured: NEXT_SOURCES.length - providers.length,
+  }
+  const expand = expansion(
+    query,
+    asker,
+    providers,
+    groups,
+    coverage,
+    initial,
+    cancel,
+  )
   await expand(languages)
   // Translation can only spend slots and time left by the profile languages.
   if (
     !initial &&
-    !languages.includes('en') &&
+    !requestedLanguages.has('en') &&
     !groups.has(primary) &&
     !groups.has('en') &&
     providers.length &&
@@ -501,8 +529,10 @@ export async function moreLanguages(
   const offers = Array.from(ordered).flatMap((language) => {
     const options = ranked(groups.get(language) ?? [], query.release)
     const limit =
-      !initial && languages.includes(language) ? 2 * PER_LANGUAGE : PER_LANGUAGE
-    if (languages.includes(language) && options.length > limit) more = true
+      !initial && requestedLanguages.has(language)
+        ? 2 * PER_LANGUAGE
+        : PER_LANGUAGE
+    if (requestedLanguages.has(language) && options.length > limit) more = true
     coverage.truncated += Math.max(0, options.length - limit)
     return options.slice(0, limit)
   })

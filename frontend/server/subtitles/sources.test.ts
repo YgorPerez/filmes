@@ -890,6 +890,35 @@ test.each([
       [valid, title + '.srt'],
       ['Black Clover S02E13', valid + '.srt'],
     ]
+    function otherOffers(url: URL) {
+      if (url.host === 'api.subsource.net') {
+        const season = Number(url.searchParams.get('season'))
+        if (season)
+          return Response.json({ data: [{ season, movieId: season }] })
+        return Response.json({
+          data:
+            url.searchParams.get('movieId') === '2'
+              ? names.map(([first, last], subtitleId) => ({
+                  language: 'brazilian_portuguese',
+                  subtitleId,
+                  releaseInfo: [first, 'WEB', last],
+                }))
+              : [],
+        })
+      }
+      return Response.json({
+        data:
+          url.searchParams.get('season_number') === '2'
+            ? names.map(([release, file_name], i) => ({
+                attributes: {
+                  language: 'pt-br',
+                  release,
+                  files: [{ file_id: i + 1, file_name }],
+                },
+              }))
+            : [],
+      })
+    }
     const asked: string[] = []
     vi.stubGlobal('fetch', async (input: string) => {
       const url = new URL(input)
@@ -918,33 +947,7 @@ test.each([
                 }))
               : [],
         })
-      if (url.host === 'api.subsource.net') {
-        const season = Number(url.searchParams.get('season'))
-        if (season)
-          return Response.json({ data: [{ season, movieId: season }] })
-        return Response.json({
-          data:
-            url.searchParams.get('movieId') === '2'
-              ? names.map(([first, last], subtitleId) => ({
-                  language: 'brazilian_portuguese',
-                  subtitleId,
-                  releaseInfo: [first, 'WEB', last],
-                }))
-              : [],
-        })
-      }
-      return Response.json({
-        data:
-          url.searchParams.get('season_number') === '2'
-            ? names.map(([release, file_name], i) => ({
-                attributes: {
-                  language: 'pt-br',
-                  release,
-                  files: [{ file_id: i + 1, file_name }],
-                },
-              }))
-            : [],
-      })
+      return otherOffers(url)
     })
     const query = { imdb: 'tt7441658', season: 5, episode: 13 }
     const list = async () =>

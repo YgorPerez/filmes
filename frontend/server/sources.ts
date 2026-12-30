@@ -455,6 +455,23 @@ async function firstUsable(
   return { ...winner.list, remaining: () => winner.other }
 }
 
+function finishProviders(
+  counts: ProviderCounts[],
+  aborted: boolean | undefined,
+  disabledCount: number,
+  mapped: boolean,
+) {
+  if (aborted)
+    for (const row of counts)
+      if (row.state === 'pending') row.state = 'cancelled'
+  for (let i = 0; i < disabledCount; i++)
+    counts.push({
+      slot: counts.length + 1,
+      variant: mapped ? 'mapped' : 'canonical',
+      state: 'disabled',
+    })
+}
+
 async function discoverListing(
   media: Media,
   signal: AbortSignal,
@@ -556,16 +573,12 @@ async function discoverListing(
     over = true
     cancelled?.removeEventListener('abort', stop)
     clearTimeout(patience)
-    if (cancelled?.aborted)
-      for (const row of counts)
-        if (row.state === 'pending') row.state = 'cancelled'
-    if (from === listed)
-      for (let i = 0; i < disabled; i++)
-        counts.push({
-          slot: counts.length + 1,
-          variant: mapping ? 'mapped' : 'canonical',
-          state: 'disabled',
-        })
+    finishProviders(
+      counts,
+      cancelled?.aborted,
+      from === listed ? disabled : 0,
+      !!mapping,
+    )
     if (empty) observed('empty', empty)
     if (conflicts) observed('conflicts', conflicts)
     if (failed) observed('failed', failed)

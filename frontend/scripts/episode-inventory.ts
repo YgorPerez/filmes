@@ -37,6 +37,25 @@ function overlap<T>(a: Set<T>, b: Set<T>) {
   return [...a].some((value) => b.has(value))
 }
 
+type Losses = Map<string, Map<Stage, Set<number | null>>>
+
+function recordLoss(
+  losses: Losses,
+  key: string,
+  loss: Stage,
+  scope: number | null,
+) {
+  const byStage = losses.get(key) ?? new Map<Stage, Set<number | null>>()
+  const scopes = byStage.get(loss) ?? new Set<number | null>()
+  scopes.add(scope)
+  byStage.set(loss, scopes)
+  losses.set(key, byStage)
+}
+
+function scopedQuery(query: Query) {
+  return known(query.provider) && known(query.scope)
+}
+
 function inventory(
   queries: readonly Query[],
   totals: ReturnType<typeof counts>,
@@ -50,7 +69,7 @@ function inventory(
       origins: Set<string>
     }
   >()
-  const losses = new Map<string, Map<Stage, Set<number | null>>>()
+  const losses: Losses = new Map()
   const uncertain = new Set<number | null>()
   const origins = new Set<string>()
   let unidentifiedRows = 0
@@ -68,11 +87,7 @@ function inventory(
       }
       const key = [pack, fileIdx].join(':')
       if (loss !== undefined) {
-        const byStage = losses.get(key) ?? new Map<Stage, Set<number | null>>()
-        const scopes = byStage.get(loss) ?? new Set<number | null>()
-        scopes.add(scope)
-        byStage.set(loss, scopes)
-        losses.set(key, byStage)
+        recordLoss(losses, key, loss, scope)
         continue
       }
       const file = files.get(key) ?? {
@@ -96,9 +111,7 @@ function inventory(
     unidentifiedRows,
     origins,
     complete: queries.every((query) => query.complete),
-    scoped: queries.every(
-      (query) => known(query.provider) && known(query.scope),
-    ),
+    scoped: queries.every(scopedQuery),
   }
 }
 
@@ -113,12 +126,8 @@ function sameScope(a: Inventory, b: Inventory) {
   )
 }
 
-// Only counts and fixed reasons leave the replay. Files are unique within a query variant.
-export function compareInventories(
-  finder: readonly Query[],
-  stremio: readonly Query[],
-) {
-  const report = {
+function emptyReport() {
+  return {
     finder: counts(),
     stremio: counts(),
     shared: 0,
@@ -132,6 +141,60 @@ export function compareInventories(
       partial: 0,
     },
   }
+}
+
+function compareVariant(
+  left: Inventory,
+  right: Inventory,
+  report: ReturnType<typeof emptyReport>,
+) {
+  report.indeterminate.unidentifiedRows +=
+    left.unidentifiedRows + right.unidentifiedRows
+  if (!sameScope(left, right)) {
+    report.indeterminate.scope += left.files.size + right.files.size
+    return
+  }
+  for (const key of new Set([...left.files.keys(), ...right.files.keys()])) {
+    const a = left.files.get(key)
+    const b = right.files.get(key)
+    if (a && b) {
+      if (!overlap(a.scopes, b.scopes)) {
+        report.indeterminate.scope += 2
+        continue
+      }
+      report.shared++
+      if (!overlap(a.origins, b.origins)) report.crossProviderOnly++
+      continue
+    }
+    const missing = a ? right : left
+    const file = a ?? b
+    if (!missing.complete) report.indeterminate.partial++
+    else if (
+      !file ||
+      missing.uncertain.has(null) ||
+      missing.uncertain.has(file.pack)
+    ) {
+      report.indeterminate.possibleMatch++
+    } else {
+      report[a ? 'finderOnly' : 'stremioOnly']++
+      const { losses } = a ? report.stremio : report.finder
+      const evidence = missing.losses.get(key)
+      const reason =
+        stages.find((stage) => {
+          const scopes = evidence?.get(stage)
+          return scopes && overlap(file.scopes, scopes)
+        }) ?? 'unknown'
+      losses[reason] = (losses[reason] ?? 0) + 1
+    }
+  }
+}
+
+// Only counts and fixed reasons leave the replay. Files are unique within a query variant.
+export function compareInventories(
+  finder: readonly Query[],
+  stremio: readonly Query[],
+) {
+  const report = emptyReport()
   for (const variant of ['canonical', 'mapped'] as const) {
     const left = inventory(
       finder.filter((query) => query.variant === variant),
@@ -141,45 +204,7 @@ export function compareInventories(
       stremio.filter((query) => query.variant === variant),
       report.stremio,
     )
-    report.indeterminate.unidentifiedRows +=
-      left.unidentifiedRows + right.unidentifiedRows
-    if (!sameScope(left, right)) {
-      report.indeterminate.scope += left.files.size + right.files.size
-      continue
-    }
-    for (const key of new Set([...left.files.keys(), ...right.files.keys()])) {
-      const a = left.files.get(key)
-      const b = right.files.get(key)
-      if (a && b) {
-        if (!overlap(a.scopes, b.scopes)) {
-          report.indeterminate.scope += 2
-          continue
-        }
-        report.shared++
-        if (!overlap(a.origins, b.origins)) report.crossProviderOnly++
-        continue
-      }
-      const missing = a ? right : left
-      const file = a ?? b
-      if (!missing.complete) report.indeterminate.partial++
-      else if (
-        !file ||
-        missing.uncertain.has(null) ||
-        missing.uncertain.has(file.pack)
-      ) {
-        report.indeterminate.possibleMatch++
-      } else {
-        report[a ? 'finderOnly' : 'stremioOnly']++
-        const { losses } = a ? report.stremio : report.finder
-        const evidence = missing.losses.get(key)
-        const reason =
-          stages.find((stage) => {
-            const scopes = evidence?.get(stage)
-            return scopes && overlap(file.scopes, scopes)
-          }) ?? 'unknown'
-        losses[reason] = (losses[reason] ?? 0) + 1
-      }
-    }
+    compareVariant(left, right, report)
   }
   return report
 }
