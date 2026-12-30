@@ -67,6 +67,33 @@ internal class RowSlide(private val root: View) {
         keepInSpot()
     }
 
+    /** On a Home shelf the next mounted poster is unambiguous. Let Android search
+     * normally at an edge, on a spacer, or when the card cannot take focus. */
+    fun right(from: View?): Boolean {
+        val track = row ?: return false
+        val card = open ?: return false
+        if (from == null || !isPoster(from) || from.nextFocusRightId != View.NO_ID ||
+            card.parent !== track || track.layoutDirection != View.LAYOUT_DIRECTION_LTR ||
+            generateSequence(from) { it.parent as? View }.none { it === card }) return false
+        val next = track.getChildAt(track.indexOfChild(card) + 1) ?: return false
+        if (next.left <= card.left || next.width == 0) return false
+        val target = poster(next) ?: return false
+        return target.isShown && target.isEnabled && target.requestFocus(View.FOCUS_RIGHT)
+    }
+
+    private fun isPoster(view: View): Boolean {
+        val key = view.tag as? String ?: return false
+        return key.startsWith("poster/") && !key.endsWith(SEE_ALL)
+    }
+
+    private fun poster(view: View): View? {
+        if (isPoster(view)) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) poster(view.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
     /** The card the remote is on has others before it in its row, drawn or not: React leaves them their room. */
     fun hasBefore() = (open?.takeIf { it.parent === row }?.left ?: 0) > 0
 
@@ -84,7 +111,7 @@ internal class RowSlide(private val root: View) {
     fun end() {
         stepped = false
         opening = false
-        slide.end()
+        if (slide.isStarted) slide.end()
         place()
     }
 

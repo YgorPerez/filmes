@@ -91,6 +91,39 @@ class RowSlideTest {
         pass(1000)
     }
 
+    @Test fun rightMovesOnceToTheAdjacentPosterBeforeReactOpensIt() {
+        start()
+        val posters = shelf.cards.mapIndexed { i, card -> card.getChildAt(0).apply { tag = "poster/0/$i" } }
+        fun right(repeat: Int) = rail.dispatchKeyEvent(
+            KeyEvent(3000, 3000L + repeat * 50, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, repeat),
+        )
+        assertTrue(right(0))
+        assertSame(posters[1], page.findFocus())
+        assertEquals(0, shelf.at(1))
+        assertTrue(right(1))
+        assertSame(posters[2], page.findFocus())
+        assertEquals(0, shelf.at(2))
+    }
+
+    @Test fun rightLeavesSeeAllGapsAndExplicitDestinationsToAndroid() {
+        start()
+        val first = shelf.cards[0].getChildAt(0).apply { tag = "poster/0/first" }
+        val next = shelf.cards[1].getChildAt(0)
+        fun fallback() {
+            assertFalse(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+            assertSame(first, page.findFocus())
+        }
+        fallback()
+        next.tag = "poster/0/ver-todos"
+        fallback()
+        next.tag = "poster/0/second"
+        next.isEnabled = false
+        fallback()
+        next.isEnabled = true
+        first.nextFocusRightId = View.generateViewId()
+        fallback()
+    }
+
     @Test fun theCardsBesideTheOpenOneSlideFromWhereTheyWere() {
         start()
         val was = shelf.at(3)

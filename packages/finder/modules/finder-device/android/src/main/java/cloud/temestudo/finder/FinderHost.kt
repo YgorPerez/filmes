@@ -198,6 +198,7 @@ internal class RailFocus(
             slide.end()
             if (event.repeatCount == 0) pressed()
         }
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && slide.right(root.findFocus())) return true
         if (pastTheCards(event.keyCode)) return true
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
