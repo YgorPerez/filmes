@@ -144,7 +144,13 @@ export function matchedFiles(
         m.provider.episode === media.episode,
     )
     if (!other) return streams
-    return streams.filter((stream) => matchesFormerEpisode(other, stream))
+    return streams
+      .filter((stream) => matchesFormerEpisode(other, stream))
+      .map((stream) => ({
+        ...stream,
+        filename: stream.filename ?? stream.release,
+        exactFilename: true,
+      }))
   }
   const primary = { ...selected, provider: selected }
   const { season, episode } = selected.provider

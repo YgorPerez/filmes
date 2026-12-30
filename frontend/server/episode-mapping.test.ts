@@ -139,6 +139,27 @@ test('An alternate keeps its verified filename for captions and cannot open anot
   expect(selected.release).toBe(file)
 })
 
+test.each([2, 5])('Season %i needs one verified S02E13', async (season) => {
+  const original = { path: 'Black Clover S02E13 2018.mkv' }
+  const alternate = { path: 'Black Clover S02E13 Final Declaration E183.mkv' }
+  const { addon } = provider(original.path, alternate.path)
+  const media = { ...chosen, season }
+  const { streams } = await discoverUntil(media, signal, [addon])
+  const wanted = season === 2 ? original : alternate
+  const other = season === 2 ? alternate : original
+  expect(streams.map((s) => s.filename)).toEqual([wanted.path])
+  const selected = streams[0]!
+  expect(chooseFile([wanted], selected)).toBe(wanted)
+  expect(chooseFile([alternate, original], selected)).toBe(wanted)
+  expect(() => chooseFile([other], selected)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+  const copy = { path: '/copy/' + wanted.path }
+  expect(() => chooseFile([wanted, copy], selected)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+})
+
 test('The same cached listing cannot give episode 183 to the 2018 Finder episode', async () => {
   const old = 'Black Clover S02E13 2018.mkv'
   const { addon } = provider(file, old)
