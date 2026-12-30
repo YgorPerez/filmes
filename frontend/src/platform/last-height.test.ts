@@ -374,7 +374,11 @@ test.each<[string, Record<string, File>, object, string]>([
     const answer = await asks({ ...body, maxResolution: 1080 })
     const waited = 'advance' in answer
     expect(answer).toMatchObject(waited ? preparing(letter) : plays(letter))
-    expect(answer).toEqual(await asks({ ...body, ...older }))
+    const legacy = await asks({ ...body, ...older })
+    const deliveryAttempt = expect.stringMatching(/^[a-f0-9]{32}$/)
+    const expected = { ...legacy, ...(!waited && { deliveryAttempt }) }
+    expect(legacy).toEqual(expected)
+    expect(answer).toEqual(expected)
   },
 )
 

@@ -1401,6 +1401,7 @@ test.each([
     const played = await device.text()
     expect(played).not.toContain(key)
     expect(JSON.parse(played)).toEqual({
+      deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
       torrent: {
         infoHash: 'a'.repeat(40),
         fileIdx: 1,
@@ -2143,6 +2144,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   })
   expect(language.status).toBe(200)
   expect(await browser.json()).toEqual({
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
     debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     size: 81_789_425_079,
@@ -2314,7 +2316,13 @@ test('neither a failed read nor a broken store changes a play (#3314)', async ()
   vi.stubEnv('FILMES_FILE_TRACKS', '/nowhere/at/all.sqlite')
   const again = await play()
   expect(again.status).toBe(200)
-  expect(await again.json()).toEqual(answer)
+  const repeated = (await again.json()) as { deliveryAttempt: string }
+  expect(repeated.deliveryAttempt).toMatch(/^[a-f0-9]{32}$/)
+  expect(answer).toEqual({
+    ...repeated,
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
+  })
+  expect(answer).not.toEqual(repeated)
   expect(lines().join()).not.toContain('cdn.example')
 })
 
@@ -3296,6 +3304,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   const engineReply = await post('resolver', { ...request, torrents: true })
   expect(engineReply.status).toBe(200)
   expect(await engineReply.json()).toEqual({
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
     torrent: {
       infoHash: 'a'.repeat(40),
       fileIdx: 1,
@@ -3328,6 +3337,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect(exhausted.status).toBe(404)
   await saveDebrid(engine, 'real-debrid', key)
   expect(await (await resolve()).json()).toEqual({
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
     debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     size: 81_789_425_079,

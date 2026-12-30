@@ -1,10 +1,20 @@
+import {
+  deliveryMeasurement,
+  deliveryOutcome,
+  type DeliveryResult,
+} from '@filmes/finder/playback-outcome'
 import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import type { LastAired } from '@filmes/finder/not-aired'
 import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
 import type { StartTrigger } from '@filmes/finder/playback-start'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { errorCode } from '@filmes/finder/failure-report'
-import { lookAt as lookAtFilm, readsAlone } from '@filmes/finder/media-reading'
+import { measure } from '@filmes/finder/playback-start-guard'
+import {
+  deliveryOf,
+  lookAt as lookAtFilm,
+  readsAlone,
+} from '@filmes/finder/media-reading'
 import { PlayNetwork } from '@filmes/finder/network-speed'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -366,6 +376,7 @@ export class Viewing {
   private _clock: ReturnType<typeof setInterval> | undefined
   private _looks: ReturnType<typeof setInterval> | undefined
   private _slow: SlowSource | undefined
+  private _measuredAttempt?: string
   private _network = new PlayNetwork(browserStorage())
   /** When she last jumped, and when the first file of the title began. */
   private _jumpedAt = -Infinity
@@ -480,6 +491,18 @@ export class Viewing {
       !this._pending
     const file = alone ? found.detail : undefined
     const goes = counts && playing && reads
+    measure(() => {
+      const attempt = found.deliveryAttempt
+      if (!counts || !attempt || attempt === this._measuredAttempt) return
+      const report = deliveryMeasurement(
+        attempt,
+        deliveryOf(video),
+        found.film ? 'conversion' : 'direct',
+      )
+      if (!report) return
+      this._measuredAttempt = attempt
+      void this._given.ask('desfecho', report)
+    })
     this._network.look(performance.now(), film, file, goes)
   }
   /** With nobody knowing what the film is heard in, it is what she asked for. */
@@ -496,6 +519,7 @@ export class Viewing {
     this._proof.spoil()
     this._life.replace()
     this._starts?.replace()
+    this._delivery(this._found, 'stalled')
     this._player.promote!(probe)
     // Not hers: the start would take it for a jump.
     movesByItself(this._player.video!())
@@ -1328,7 +1352,18 @@ export class Viewing {
     this._spare = next
     this._recover('media_silent')
   }
-  private _failedFile({ detail }: Found, reason?: string) {
+  private _delivery(file: Found | undefined, deliveryResult: DeliveryResult) {
+    const report = deliveryOutcome(
+      file?.deliveryAttempt,
+      deliveryResult,
+      file?.film ? 'conversion' : 'direct',
+    )
+    if (report) void this._given.ask('desfecho', report)
+  }
+  private _failedFile(file: Found, reason?: string) {
+    if (lostMedia(reason))
+      this._delivery(file, reason === 'media_stalled' ? 'stalled' : 'failed')
+    const { detail } = file
     this._tried.failed(detail, reason)
     if (!detail.fileId) return
     this._broken.add(detail.fileId)
@@ -1353,6 +1388,7 @@ export class Viewing {
     return episode?.season && episode.number ? episode : undefined
   }
   private _finish() {
+    this._delivery(this._found, 'completed')
     this._slow?.cancel()
     this._cancelOpening?.()
     this._life.finish()
