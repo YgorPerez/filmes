@@ -4,6 +4,7 @@
 // keep only for the Casa that downloaded it (map #2650): its id names the
 // Casa by a random key, so another Casa gets another id and downloads its own
 // copy, and the Casa's copies go when it is deleted.
+import { unescape as decodePath } from 'node:querystring'
 import { signs, subtitleRank } from '@filmes/finder/subtitles'
 import {
   conflictsWithCanonical,
@@ -43,7 +44,7 @@ import {
   type SubtitleStore,
 } from './store'
 import { fetchPublic, headerBytes, linkFailureOf } from '../public-fetch'
-import { toVtt } from './vtt'
+import { inlineVtt, toVtt } from './vtt'
 
 export type { SubtitleQuery } from './opensubtitles-v3'
 export type { LoginReader } from './opensubtitles-com'
@@ -603,7 +604,12 @@ export function selectedOffers(
   if (!offers.length) return []
   const canonical = canonicalNames(query)
   const alternate = alternateMapping(query)
-  const accepted = offers.flatMap(({ names, ...offer }) => {
+  const accepted = offers.flatMap(({ names: labels, ...offer }) => {
+    // Signed paths are evidence only. Never put them in the public release.
+    const filename = decodePath(
+      new URL(offer.source).pathname.split('/').at(-1)!,
+    )
+    const names = [...labels, filename]
     const direct =
       names.every((name) => forEpisode(query, name)) && canonical(names)
     if (!direct) {
@@ -611,7 +617,7 @@ export function selectedOffers(
       const target = { ...query, ...alternate.provider }
       if (!names.every((name) => forEpisode(target, name))) return []
     }
-    return [{ ...offer, release: names.join(' ').slice(0, 120) || undefined }]
+    return [{ ...offer, release: labels.join(' ').slice(0, 120) || undefined }]
   })
   return ranked(accepted, query.release)
     .sort(
@@ -635,7 +641,7 @@ async function downloadInline(source: string, cancel: AbortSignal) {
       console.warn('inline subtitles', bytes ? 'oversize' : reply.status)
       return null
     }
-    const vtt = toVtt(new TextDecoder().decode(bytes))
+    const vtt = inlineVtt(new TextDecoder().decode(bytes))
     if (!vtt) console.warn('inline subtitles malformed')
     return vtt
   } catch (error) {

@@ -44,3 +44,36 @@ export function toVtt(file: string): string | null {
     .filter((c) => c !== null)
   return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null
 }
+
+const VTT_TIME = /(?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3}/
+const VTT_TIMING = new RegExp(
+  '^(' +
+    VTT_TIME.source +
+    ')[ \\t]+-->[ \\t]+(' +
+    VTT_TIME.source +
+    ')(?:[ \\t]|$)',
+)
+
+const seconds = (time: string) =>
+  time.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+
+function playable(block: string) {
+  const lines = block.split('\n')
+  const first = lines[0]!
+  if (/^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(first)) return false
+  // A cue may have one identifier before its timing.
+  const at = first.includes('-->') ? 0 : 1
+  const timing = VTT_TIMING.exec(lines[at] ?? '')
+  if (!timing || seconds(timing[2]!) <= seconds(timing[1]!)) return false
+  return lines
+    .slice(at + 1)
+    .some((line) => line.replace(/<[^<>]*>/g, '').trim())
+}
+
+/** Inline tracks must have a playable cue before we list them. */
+export function inlineVtt(file: string) {
+  const vtt = toVtt(file)
+  if (!vtt || !/^WEBVTT(?:[ \t]|\n)/.test(vtt)) return null
+  const blocks = vtt.split(/\n{2,}/)
+  return blocks.slice(1).some(playable) ? vtt : null
+}

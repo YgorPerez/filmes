@@ -184,7 +184,12 @@ export function castDelivery(
     release = '',
     filename,
     deep,
-  }: Partial<SourceDetail> & { filename?: string; deep?: boolean },
+  }: Partial<
+    Pick<
+      SourceDetail,
+      'resolution' | 'codec' | 'hdr' | 'channels' | 'audioCodec' | 'release'
+    >
+  > & { filename?: string; deep?: boolean },
   url?: string,
 ): 'plays' | 'ask' | 'convert' {
   const outside =
