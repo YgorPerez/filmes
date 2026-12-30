@@ -7,8 +7,8 @@ const mappings = [
     season: 5,
     episode: 13,
     provider: { season: 2, episode: 13 },
-    formerYear: '2018',
-    absolute: 183,
+    former: { year: '2018', absolute: 64 },
+    alternate: { year: '2026', absolute: 183 },
     show: 'black clover',
     title: 'final declaration',
   },
@@ -23,10 +23,29 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 type Mapping = (typeof mappings)[number]
 
 function words(name: string) {
-  return name
+  const ambiguous: string[] = []
+  const proof = name
     .toLowerCase()
+    .replaceAll('_', ' ')
+    .replace(/(\d)v\d+\b/g, '$1')
+    // Bit depth is integral, so 183.10bit has two fields.
+    .replace(/\b\d+\s*bits?\b/g, ' ')
+    .replace(
+      /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
+      // A dot may separate fields or be a decimal point. Its left side
+      // can veto a match, but cannot establish either identity.
+      (_, whole: string, fraction?: string) => {
+        if (fraction?.startsWith('.')) ambiguous.push(whole)
+        return ' '
+      },
+    )
+    .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
+    .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
+    .replace(/\bs(\d+)[ .-]+e(\d+)\b/g, 's$1e$2')
+    .replace(/\b(?:ep?|episode)[ .-]*(\d{1,3})\b/g, 'e$1')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
+  return { proof, evidence: [proof, ...ambiguous].join(' ') }
 }
 
 function conflictsWithCatalog(
@@ -49,13 +68,23 @@ function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
   )
 }
 
-function conflictsWithNumbering(mapping: Mapping, name: string) {
+function conflictsWithNumbering(
+  mapping: Mapping,
+  name: string,
+  absolute: number,
+) {
   for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
     if (!providerCode(mapping, code)) return true
+  for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
+    if (
+      Number(episode) !== absolute &&
+      Number(episode) !== mapping.provider.episode
+    )
+      return true
   for (const [number] of name.matchAll(/\b\d{3}\b/g))
     if (
       !['480', '720', '264', '265'].includes(number) &&
-      Number(number) !== mapping.absolute
+      Number(number) !== absolute
     )
       return true
   return false
@@ -65,12 +94,14 @@ function conflicts(
   mapping: Mapping,
   name: string,
   catalog?: Media['catalogEpisode'],
+  identity: 'alternate' | 'former' = 'alternate',
 ) {
+  const other = identity === 'alternate' ? mapping.former : mapping.alternate
   return (
     /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
-    name.split(' ').includes(mapping.formerYear) ||
+    name.split(' ').includes(other.year) ||
     conflictsWithCatalog(mapping, name, catalog) ||
-    conflictsWithNumbering(mapping, name)
+    conflictsWithNumbering(mapping, name, mapping[identity].absolute)
   )
 }
 
@@ -82,7 +113,7 @@ export function conflictsWithCanonical(
   const { season, episode } = mapping
   return conflicts(
     { ...mapping, provider: { season, episode } },
-    words(release),
+    words(release).evidence,
     catalog,
   )
 }
@@ -94,16 +125,17 @@ export function matchesEpisode(
 ) {
   const name = words(file)
   return (
-    !conflicts(mapping, name, catalog) &&
-    namesShow(mapping, name) &&
-    identifiesAlternate(mapping, name)
+    !conflicts(mapping, name.evidence, catalog) &&
+    namesShow(mapping, name.proof) &&
+    identifiesAlternate(mapping, name.proof)
   )
 }
 
 function identifiesAlternate(mapping: Mapping, name: string) {
+  const absolute = String(mapping.alternate.absolute)
   return (
     name.includes(mapping.title) ||
-    name.split(' ').includes(String(mapping.absolute))
+    name.split(' ').some((word) => word === absolute || word === 'e' + absolute)
   )
 }
 
@@ -114,14 +146,19 @@ function namesShow(mapping: Mapping, name: string) {
 export function matchesFormerEpisode(
   mapping: Mapping,
   stream: Pick<Stream, 'filename' | 'release'>,
+  catalog?: Media['catalogEpisode'],
 ) {
-  const name = words(stream.filename ?? stream.release ?? '')
-  const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
+  const { proof, evidence } = words(stream.filename ?? stream.release ?? '')
+  const code = /\bs(\d+) ?e(\d+)\b/.exec(proof)
+  const consistent = (name: string) =>
+    !name.includes(mapping.title) &&
+    !conflicts(mapping, name, catalog, 'former')
   return (
     providerCode(mapping, code) &&
-    namesShow(mapping, name) &&
-    name.split(' ').includes(mapping.formerYear) &&
-    !identifiesAlternate(mapping, name)
+    namesShow(mapping, proof) &&
+    proof.split(' ').includes(mapping.former.year) &&
+    consistent(evidence) &&
+    (!stream.release || consistent(words(stream.release).evidence))
   )
 }
 
@@ -140,18 +177,40 @@ export function matchedFiles(
   streams: Stream[],
   mapping?: Mapping,
 ): Stream[] {
-  if (!mapping) {
+  const selected = mapping ?? episodeMapping(media)
+  if (!selected) {
     const other = formerMapping(media)
     if (!other) return streams
-    return streams.filter((stream) => matchesFormerEpisode(other, stream))
+    return streams
+      .filter((stream) =>
+        matchesFormerEpisode(other, stream, media.catalogEpisode),
+      )
+      .map((stream) => ({
+        ...stream,
+        filename: stream.filename ?? stream.release,
+        exactFilename: true,
+      }))
   }
+  const { season, episode } = selected.provider
+  const episodeCode = [season, episode].join(':')
   const files: Stream[] = []
   for (const stream of streams) {
     const file = stream.filename ?? stream.release
-    if (!file || !matchesEpisode(mapping, file, media.catalogEpisode)) continue
+    if (!file || !matchesEpisode(selected, file, media.catalogEpisode)) {
+      if (
+        !mapping &&
+        [file, stream.release].every(
+          (name) =>
+            !name ||
+            !conflictsWithCanonical(selected, name, media.catalogEpisode),
+        )
+      )
+        files.push(stream)
+      continue
+    }
     if (
       stream.release &&
-      conflicts(mapping, words(stream.release), media.catalogEpisode)
+      conflicts(selected, words(stream.release).evidence, media.catalogEpisode)
     )
       continue
     files.push({
@@ -159,6 +218,7 @@ export function matchedFiles(
       filename: file,
       release: file,
       exactFilename: true,
+      episodeCode,
     })
   }
   return files
