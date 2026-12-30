@@ -425,6 +425,10 @@ async function discoverListing(
     limit: 'unknown',
     state: 'pending',
   }))
+  // Publish these with the provider rows. Late replies still warm the cache.
+  let empty = 0
+  let conflicts = 0
+  let failed = 0
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   const stop = () => early.reject(cancelled?.reason)
@@ -446,7 +450,7 @@ async function discoverListing(
       if (reply.status === 'fulfilled') {
         const rows = listingRows(reply.value)
         const count = reply.value.length
-        if (!count) observed('empty')
+        if (!count) empty++
         files.observe(reply.value)
         reply.value = matchedFiles(media, reply.value, mapping).filter(
           files.matches,
@@ -459,8 +463,7 @@ async function discoverListing(
           matched: reply.value.length,
           limit: rows.omittedRows ? 'truncated' : 'unknown',
         }
-        if (count !== reply.value.length)
-          observed('conflicts', count - reply.value.length)
+        conflicts += count - reply.value.length
       } else {
         const reason = listingFailure(reply.reason)
         logListingFailure(reason)
@@ -474,7 +477,7 @@ async function discoverListing(
                 ? 'cancelled'
                 : 'failed',
         }
-        observed('failed')
+        failed++
       }
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
@@ -512,6 +515,9 @@ async function discoverListing(
           variant: mapping ? 'mapped' : 'canonical',
           state: 'disabled',
         })
+    if (empty) observed('empty', empty)
+    if (conflicts) observed('conflicts', conflicts)
+    if (failed) observed('failed', failed)
     observeListing(
       from.map((addon) => addon.name),
       counts,
