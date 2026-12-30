@@ -1,5 +1,5 @@
 import { digitalCapture } from '../frontend/scripts/digital-capture.ts'
-import { cadence } from './frame-cadence.ts'
+import { browserCadence, cadence } from './frame-cadence.ts'
 import {
   imageQualityReference,
   imageQualityReport,
@@ -98,6 +98,19 @@ export function controlReport(control: 'clean' | 'impaired' | 'interrupted') {
   return {
     control,
     cadence: cadence({ fps: timeline.fps, frames }),
+    // Inject a scheduling delay without changing the encoded media clock.
+    jitter: browserCadence(
+      frames.map(({ atMs, frameId, mediaMs }, i) => ({
+        atMs: atMs + (i >= 5 ? 120 : 0),
+        mediaMs,
+        frameId,
+        bottomId: frameId,
+      })),
+      timeline.frames.map(({ mediaMs, frameId }) => ({
+        mediaMs,
+        frameId: impaired && frameId >= 8 && frameId < 12 ? 7 : frameId,
+      })),
+    ),
     sync,
     capture: capture(planes, samples.audio, interrupted),
     motion: playbackMotion({

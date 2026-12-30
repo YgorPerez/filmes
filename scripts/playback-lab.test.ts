@@ -80,3 +80,26 @@ it('separates the fixed quality gate from both timing budgets', () => {
   expect(late.first.start.verdict).toBe('failed')
   expect(late.first.windows[0].verdict).toBe('failed')
 })
+
+it('keeps a delayed callback visible without attributing its hold to clean content', () => {
+  const { clean, impaired } = report.calibration
+  for (const { jitter } of [clean, impaired]) {
+    expect(jitter.callback.incidents).toEqual([
+      { kind: 'freeze', atMs: 200, durationMs: 120 },
+    ])
+    expect(jitter.calibration).toBe('passed')
+  }
+  expect(clean.jitter.content).toMatchObject({
+    repeated: 0,
+    incidents: [],
+    verdict: 'passed',
+  })
+  expect(impaired.jitter.content).toMatchObject({
+    repeated: 4,
+    dropped: 4,
+    incidents: [
+      { kind: 'freeze', atMs: 320, durationMs: 160 },
+      { kind: 'drop', frames: 4 },
+    ],
+  })
+})

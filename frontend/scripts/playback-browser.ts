@@ -3,11 +3,83 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
-import { cadence } from '../../scripts/frame-cadence.ts'
+import { browserCadence } from '../../scripts/frame-cadence.ts'
 import {
   generateReference,
+  referenceTimeline,
   verifyReference,
 } from '../../scripts/playback-reference.ts'
+
+import { measurePulse, inspectSignal } from '../../scripts/playback-signal.ts'
+
+// Decode the same WebM independently. No AudioDestination or playback tap.
+async function decodedAudio(page: Page, bytes: string) {
+  const data = await page.evaluate(async (encoded) => {
+    const context = new OfflineAudioContext(2, 96000, 48000)
+    try {
+      const buffer = await context.decodeAudioData(
+        Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer,
+      )
+      if (buffer.numberOfChannels !== 2)
+        return { reason: 'channel-count' } as const
+      return {
+        left: Array.from(buffer.getChannelData(0)),
+        right: Array.from(buffer.getChannelData(1)),
+      }
+    } catch (error) {
+      return {
+        reason:
+          error instanceof DOMException ? 'decode-error' : 'web-audio-error',
+      } as const
+    }
+  }, bytes)
+  const source = 'offline-web-audio'
+  if ('reason' in data)
+    return { source, verdict: 'inconclusive', reason: data.reason }
+  const pcm = {
+    left: Float32Array.from(data.left),
+    right: Float32Array.from(data.right),
+  }
+  const reference = referenceTimeline(25)
+  const samples = pcm.left.length
+  const expectedSamples = reference.durationMs * 48
+  const signal = inspectSignal(pcm, samples / 48)
+  if (!signal)
+    return {
+      source,
+      samples,
+      verdict: 'inconclusive',
+      reason: 'incomplete-pcm',
+    }
+  const pulses = reference.tones.map((tone, i) => ({
+    expectedMs: tone.atMs,
+    channel: tone.channel,
+    ...measurePulse(pcm, tone, i * 1000, (i + 1) * 1000),
+  }))
+  const failed = pulses.some(
+    (p) =>
+      p.onsetMs === null ||
+      Math.abs(p.onsetMs - p.expectedMs) > 20 ||
+      p.lostMs > 5 ||
+      p.swappedMs > 0,
+  )
+  const complete = samples === expectedSamples
+  const markersCovered = samples >= 48 * 1700
+  return {
+    source,
+    samples,
+    expectedSamples,
+    signal,
+    pulses,
+    coverage: complete ? 'complete' : 'partial',
+    markerVerdict: !markersCovered
+      ? 'inconclusive'
+      : failed
+        ? 'failed'
+        : 'passed',
+    verdict: !complete ? 'inconclusive' : failed ? 'failed' : 'passed',
+  }
+}
 
 async function observe(page: Page, bytes: string, sample: boolean) {
   return page.evaluate(
@@ -111,14 +183,7 @@ async function trial(
   const baseline = await observe(page, bytes, false)
   const { frames, ...instrumented } = await observe(page, bytes, true)
   const expected = source.frames
-  const complete =
-    frames.length === expected.length &&
-    frames.every(
-      (frame, i) =>
-        Math.abs(frame.mediaMs - expected[i].mediaMs) <= 10 &&
-        frame.frameId === expected[i].frameId &&
-        frame.bottomId === frame.frameId,
-    )
+  const audio = await decodedAudio(page, bytes)
   return {
     control,
     sourceVerdict: source.verdict,
@@ -127,8 +192,8 @@ async function trial(
     baseline,
     instrumented,
     firstMs: frames[0]?.atMs ?? null,
-    coverage: complete ? 'matched' : 'inconclusive',
-    cadence: complete ? cadence({ fps: 25, frames }) : null,
+    audio,
+    ...browserCadence(frames, expected),
     observations: frames,
   }
 }
@@ -142,7 +207,7 @@ async function run() {
       const clean = await trial(page, folder, 'clean')
       const impaired = await trial(page, folder, 'impaired')
       return {
-        version: 1,
+        version: 2,
         build: browser.version(),
         source: 'headless-canvas',
         origin: 'play-intent',
