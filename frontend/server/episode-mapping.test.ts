@@ -646,3 +646,35 @@ test.each(quantities)(
     }
   },
 )
+
+test.each(['.5.Mbit', '.5.fps', ',5 Kbits', '.25.kHz', '.5.Gbit/s'])(
+  'A decimal measurement 183%s cannot identify the alternate episode',
+  async (suffix) => {
+    const { addon } = provider('Black.Clover.S02E13.183' + suffix + '.mkv')
+    expect((await discoverUntil(chosen, signal, [addon])).streams).toEqual([])
+  },
+)
+
+test.each(['700MB', '1024.MiB', '384 kbps'])(
+  'A separate %s field preserves conflicting numbering and the former year',
+  async (size) => {
+    const name = (label: string) =>
+      'Black.Clover.S02E13.' + label + '.' + size + '.mkv'
+    const former = name('2018')
+    const valid = name('E183v2.2026')
+    const { addon } = provider(
+      name('Final.Declaration.182'),
+      name('E183.2018'),
+      name('Final.Declaration.184'),
+      name('183'),
+      former,
+      valid,
+    )
+    const alternate = await discoverUntil(chosen, signal, [addon])
+    expect(alternate.streams.map((s) => s.filename)).toEqual([valid])
+    const original = await discoverUntil({ ...chosen, season: 2 }, signal, [
+      addon,
+    ])
+    expect(original.streams.map((s) => s.filename)).toEqual([former])
+  },
+)

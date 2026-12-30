@@ -22,19 +22,25 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 
 type Mapping = (typeof mappings)[number]
 
-function words(name: string) {
+function words(mapping: Mapping, name: string) {
   return (
     name
       .toLowerCase()
       .replaceAll('_', ' ')
       .replace(/(\d)v\d+\b/g, '$1')
-      // Sizes and bitrates can be decimal. In 183.10bit the dot separates fields.
-      .replace(/\b\d{1,2}[.,]\d+\s*(?:fps|khz)\b/g, ' ')
-      .replace(/\b\d+\s*(?:bits?|fps|khz|hz|nits)\b/g, ' ')
-      // Keep the decimal intact until the unit disambiguates the quantity.
+      // Bit depth is integral, so 183.10bit has two fields.
+      .replace(/\b\d+\s*bits?\b/g, ' ')
       .replace(
-        /\b\d+(?:[.,]\d+)?[\s.([{-]*[kmg]i?b(?:(?:its?)?(?:ps|\/s))?\b/g,
-        ' ',
+        /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
+        // A dot before a full three-or-more-digit quantity can separate
+        // fields (2018.700MB). Keep a possible year or conflicting number,
+        // but never use the ambiguous prefix as proof of the absolute episode.
+        (_, whole: string, fraction?: string) =>
+          fraction?.startsWith('.') &&
+          fraction.length >= 4 &&
+          Number(whole) !== mapping.absolute
+            ? whole + ' '
+            : ' ',
       )
       .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
       .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
@@ -104,7 +110,7 @@ export function conflictsWithCanonical(
   const { season, episode } = mapping
   return conflicts(
     { ...mapping, provider: { season, episode } },
-    words(release),
+    words(mapping, release),
     catalog,
   )
 }
@@ -114,7 +120,7 @@ export function matchesEpisode(
   file: string,
   catalog?: Media['catalogEpisode'],
 ) {
-  const name = words(file)
+  const name = words(mapping, file)
   return (
     !conflicts(mapping, name, catalog) &&
     namesShow(mapping, name) &&
@@ -138,7 +144,7 @@ export function matchesFormerEpisode(
   mapping: Mapping,
   stream: Pick<Stream, 'filename' | 'release'>,
 ) {
-  const name = words(stream.filename ?? stream.release ?? '')
+  const name = words(mapping, stream.filename ?? stream.release ?? '')
   const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
   return (
     providerCode(mapping, code) &&
@@ -194,7 +200,7 @@ export function matchedFiles(
     }
     if (
       stream.release &&
-      conflicts(selected, words(stream.release), media.catalogEpisode)
+      conflicts(selected, words(selected, stream.release), media.catalogEpisode)
     )
       continue
     files.push({
