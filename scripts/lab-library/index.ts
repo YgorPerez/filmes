@@ -161,6 +161,7 @@ export function installLibrary(
   cache = cacheRoot(),
 ) {
   const directory = resolve(cache, validate(manifest))
+  if (existsSync(directory)) return verifyLibrary(manifest, cache)
   mkdirSync(cache, { recursive: true })
   // SQLite releases the cross-process lock even after a killed installer.
   const lock = new DatabaseSync(join(cache, 'install.sqlite'))
