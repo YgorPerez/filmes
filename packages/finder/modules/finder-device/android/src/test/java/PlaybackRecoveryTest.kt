@@ -25,7 +25,7 @@ class PlaybackRecoveryTest {
                     if (enough == null && stops.lately() >= Stops.TOO_MUCH_MS) enough = tick
                     tick += 500
                 }
-                stops.turn(end, 0, !waiting)
+                stops.turn(end, 0, end < 600_000 && !waiting)
                 if (enough == null && stops.lately() >= Stops.TOO_MUCH_MS) enough = end
             }
             stops.look(0, 0, false)

@@ -255,7 +255,7 @@ void test('short waits trigger at eight real seconds regardless of sampling phas
         tick += 500
       }
       now = end
-      sample(now, !waiting, false, true)
+      sample(now, end < 600_000 && !waiting, false, true)
     }
     sample(0, false, false)
     for (let i = 0; i < 100; i++) {
