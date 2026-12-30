@@ -133,7 +133,7 @@
       "atMs": 1500
     },
     {
-      "name": "a multi-part opening needs two seconds of fresh delivery",
+      "name": "a multi-part opening needs fresh delivery",
       "steps": [
         { "forMs": 500, "rate": 2.296 },
         { "forMs": 500, "rate": 1.704 },
@@ -142,7 +142,7 @@
         { "forMs": 2000, "rate": 1.25 }
       ],
       "verdict": "keeps",
-      "atMs": 4500
+      "atMs": 3000
     },
     {
       "name": "a split opening cannot hide 0.71x across the four second mark",
@@ -252,13 +252,13 @@
       "name": "it holds enough and arrives faster than it plays",
       "steps": [{ "forMs": 10000, "rate": 4 }],
       "verdict": "keeps",
-      "atMs": 3000
+      "atMs": 2500
     },
     {
       "name": "it arrives as fast as it plays",
       "steps": [{ "forMs": 10000, "rate": 1 }],
       "verdict": "keeps",
-      "atMs": 6000
+      "atMs": 4500
     },
     {
       "name": "it is slower than the film too",
@@ -285,10 +285,10 @@
       "steps": [
         { "forMs": 2000, "rate": 1.5 },
         { "forMs": 8000, "rate": 0, "waits": true },
-        { "forMs": 3000, "rate": 1.5 }
+        { "forMs": 2000, "rate": 1.5 }
       ],
       "verdict": "keeps",
-      "atMs": 13000
+      "atMs": 11500
     },
     {
       "name": "a heavy file holds all it may before it has enough",
@@ -313,6 +313,14 @@
   ],
   "aboutFirst": "Whether the file that gets ready beside the film waits, looked at twice a second. The film arrived at before while it read alone.",
   "filmFirst": [
+    {
+      "name": "a pending proof can defer a hold only while more than four seconds remain",
+      "before": 0.8,
+      "heldMs": 6000,
+      "needsProof": true,
+      "steps": [{ "forMs": 4000, "rate": 0.4 }],
+      "waitsFromMs": 3500
+    },
     {
       "name": "with little held, the film lost its part of the network",
       "before": 0.8,

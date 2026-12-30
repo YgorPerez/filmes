@@ -83,6 +83,7 @@ const golden = JSON.parse(
     keeps: boolean | null
   }[]
   filmFirst: (Timeline & {
+    needsProof?: boolean
     before: number
     waitsFromMs: number | null
     goesOnFromMs?: number
@@ -223,7 +224,7 @@ void test('the film’s own reading comes first when little is held', () => {
       each,
       () => true,
       ({ ms, at, held }) => {
-        first.look(ms, at, held, held === 0)
+        first.look(ms, at, held, held === 0, each.needsProof)
         if (first.waits) from ??= ms
         else if (from !== null) on ??= ms
       },

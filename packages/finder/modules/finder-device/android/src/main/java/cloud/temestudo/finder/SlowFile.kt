@@ -171,6 +171,9 @@ internal class FilmTime(before: Double) {
     }
 }
 
+// Observe at least one web interval after the opening, even on faster polling players.
+private const val FRESH_MS = 500L
+
 /** Whether the file got ready beside the film would keep up in its place. */
 internal class CandidatePace(private val restoring: Boolean = false) {
     private var last: Pair<Long, Long>? = null
@@ -185,6 +188,7 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     val fast get() = if (took == 0L) (last?.second ?: 0L) > 0 else arrived > 0 && arrived >= took * speed
     /** It would keep up no better so far, and is likely to be left. */
     val behind get() = took >= SLOW_BEHIND_MS && !fast
+    val needsProof get() = took >= 2_000 && sustained < FRESH_MS && (last?.second ?: 0L) >= CANDIDATE_HELD_MS && fast
     val silent get() = (last?.second ?: 0L) == 0L && arrived == 0.0
     /** How long it still has to keep up. */
     val left get() = (budget - active).coerceAtLeast(0)
@@ -238,7 +242,7 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         // Even a stalled film needs one reading after the opening baseline.
         if (previous == 0L || opening) return
         val due = active >= budget
-        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && sustained > 0 && (sustained >= 2_000 || due)) keeps = true
+        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && sustained > 0 && (took >= 2_000 && sustained >= FRESH_MS || due)) keeps = true
         else if (due) keeps = false
     }
 }
@@ -254,7 +258,7 @@ internal class FilmFirst(private val before: Double) {
     @Volatile var waits = false
         private set
 
-    fun look(now: Long, at: Long, held: Long, stands: Boolean) {
+    fun look(now: Long, at: Long, held: Long, stands: Boolean, needsProof: Boolean = false) {
         foregroundMs = held
         pace.look(now, at + held)
         val lost = pace.rate(now)?.let { it < before * FILM_FIRST_SHARE } == true
@@ -265,7 +269,8 @@ internal class FilmFirst(private val before: Double) {
                 waits = false
                 over = true
             }
-            lost && !waits && !over -> {
+            // Finish the first post-opening sample before starting a hold, only with a reserve.
+            lost && !waits && !over && !(needsProof && held > CANDIDATE_HELD_MS) -> {
                 waits = true
                 since = now
             }
@@ -287,6 +292,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     val keeps get() = pace.keeps
     val fast get() = pace.fast
     val behind get() = pace.behind
+    val needsProof get() = pace.needsProof
     val silent get() = pace.silent
     val left get() = pace.left
 

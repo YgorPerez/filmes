@@ -297,7 +297,13 @@ export class SlowChange<F extends SourceDetail, S> {
     this.film = film
     if (this.of.restoring && (stands || film.held < ENOUGH_MS * film.speed))
       return this.end()
-    this.first.look(now, film.at, film.held, stands)
+    this.first.look(
+      now,
+      film.at,
+      film.held,
+      stands,
+      this.trial?.pace.needsProof,
+    )
     this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this

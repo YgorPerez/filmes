@@ -251,6 +251,9 @@ export class FilmTime {
   }
 }
 
+// Observe at least one web interval after the opening, even on faster polling players.
+const FRESH_MS = 500
+
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
   private readonly restoring: boolean
@@ -278,6 +281,14 @@ export class CandidatePace {
   /** It would keep up no better so far, and is likely to be left. */
   get behind() {
     return this.took >= BEHIND_MS && !this.fast
+  }
+  get needsProof() {
+    return (
+      this.took >= 2000 &&
+      this.sustained < FRESH_MS &&
+      (this.last?.held ?? 0) >= ENOUGH_MS &&
+      this.fast
+    )
   }
   get silent() {
     return !this.last?.held && this.arrived === 0
@@ -345,7 +356,7 @@ export class CandidatePace {
       this.fast &&
       held >= ENOUGH_MS &&
       this.sustained > 0 &&
-      (this.sustained >= 2000 || due)
+      ((this.took >= 2000 && this.sustained >= FRESH_MS) || due)
     )
       this.keeps = true
     else if (due) this.keeps = false
@@ -368,7 +379,13 @@ export class FilmFirst {
     this.before = before
   }
 
-  look(now: number, at: number, held: number, stands: boolean) {
+  look(
+    now: number,
+    at: number,
+    held: number,
+    stands: boolean,
+    needsProof = false,
+  ) {
     this.pace.look(now, at + held)
     const rate = this.pace.rate(now)
     const lost = rate !== undefined && rate < this.before * FIRST_SHARE
@@ -378,7 +395,14 @@ export class FilmFirst {
     else if (this.waits && lost && now - this.since >= FIRST_WINDOW_MS) {
       this.waits = false
       this.over = true
-    } else if (lost && !this.waits && !this.over) {
+    }
+    // Finish the first post-opening sample before starting a hold, only with a reserve.
+    else if (
+      lost &&
+      !this.waits &&
+      !this.over &&
+      !(needsProof && held > ENOUGH_MS)
+    ) {
       this.waits = true
       this.since = now
     }

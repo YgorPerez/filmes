@@ -110,7 +110,7 @@ class SlowFileTest {
             var from: Long? = null
             var on: Long? = null
             fun look(stands: Boolean) {
-                first.look(film.now, film.at.toLong(), film.held.toLong(), stands)
+                first.look(film.now, film.at.toLong(), film.held.toLong(), stands, case.optBoolean("needsProof"))
                 if (first.waits && from == null) from = film.now
                 if (!first.waits && from != null && on == null) on = film.now
             }
