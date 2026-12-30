@@ -669,6 +669,80 @@ test.each([
   },
 )
 
+test('automatic original-only episodes skip eight dubs and play the next original without subtitles', async () => {
+  let next = 0
+  const sources = titleSources(
+    async (action) => {
+      if (action !== 'resolver') return { status: 204, body: null }
+      next++
+      if (next > 9) return { status: 404, body: { error: 'no_source' } }
+      const detail = {
+        next,
+        resolution: 1080,
+        fileId: String(next),
+        audio: [next === 9 ? 'ja' : 'pt-BR'],
+      }
+      return {
+        status: 200,
+        body: {
+          ...detail,
+          url: String(next),
+          originalAudio: ['ja'],
+          sourceDetails: [detail],
+        },
+      }
+    },
+    {
+      episode: 5,
+      audio: 'original',
+      acceptedAudio: ['original'],
+      fallback: 'en',
+      capabilities: CAST_CAPABILITIES,
+    },
+  )
+  expect(await sources.next()).toMatchObject({ audio: 'ja', url: '9' })
+})
+
+test('automatic episodes can use the fourth distinct conversion route', async () => {
+  let next = 0
+  const sources = titleSources(
+    async (action) => {
+      if (action === 'conversao')
+        return next === 4
+          ? { status: 200, body: about }
+          : { status: 404, body: {} }
+      if (action !== 'resolver') return { status: 204, body: null }
+      if (++next > 4) return { status: 404, body: { error: 'no_source' } }
+      const detail = {
+        next,
+        resolution: 1080,
+        fileId: String(next),
+        audio: ['pt-BR', 'de'],
+      }
+      return {
+        status: 200,
+        body: {
+          ...detail,
+          url: String(next),
+          download: 'download' + next,
+          originalAudio: ['de'],
+          sourceDetails: [detail],
+        },
+      }
+    },
+    {
+      episode: 5,
+      audio: 'original',
+      acceptedAudio: ['original'],
+      fallback: 'en',
+      capabilities: CAST_CAPABILITIES,
+    },
+    async () => convertedFilm,
+  )
+  const file = await sources.next()
+  expect('film' in file && file.film?.voices.language()).toBe('de')
+})
+
 test('the receiver skips a lower resolution and selects the held second original on a multilingual copy', async () => {
   const sources = titleSources(
     async (action, body) => {

@@ -23,6 +23,7 @@ import {
   speaks,
   subtitleTrack,
 } from '@filmes/finder/playback-lifecycle'
+import { startClock } from '@filmes/finder/start-intent'
 import { playbackAttempt } from '@filmes/finder/playback-attempt'
 import {
   fallbackTiers,
@@ -410,6 +411,7 @@ export class Viewing {
   start() {
     this._player.heard = (event) => this._heard(event)
     const { asked, starts } = this._given
+    this._episodeTap = asked ?? startClock()
     if (starts) {
       this._player.watched = starts.watch
       const trigger = this._title.position ? 'resume' : 'play'
@@ -856,6 +858,14 @@ export class Viewing {
         resumed: this._resumedByItself(),
         play,
       }),
+      ...(!this._casting &&
+      this._title.episodeId &&
+      this._episodeTap !== undefined &&
+      !this._held
+        ? {
+            startupMs: Math.max(0, Math.floor(startClock() - this._episodeTap)),
+          }
+        : {}),
       restricted: this._blocked,
       memory: this._conversions,
       observed: this._seen,
@@ -890,6 +900,7 @@ export class Viewing {
       const opened = await this._startFile(next, position, mine)
       if (mine !== this._turn) return
       if (opened) {
+        this._episodeTap = undefined
         this._useFile(opened, mine)
         this._tellQuality(opened)
         await this._begin()
@@ -1047,6 +1058,7 @@ export class Viewing {
     }
   }
   private _cancelOpening?: () => void
+  private _episodeTap?: number
 
   /** A hidden direct file at the opening position, or the current one
    * during a stall. The conversion and stall paths share the probe budget. */
@@ -1083,9 +1095,23 @@ export class Viewing {
     const files = this._files!
     const asked = Date.now()
     let why: string | undefined
+    const tap = this._episodeTap
     const winner = await new Promise<Found | undefined>((resolve) => {
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, position),
+        episode:
+          this._title.episodeId &&
+          tap !== undefined &&
+          !this._held &&
+          !first.detail.camera &&
+          this._player.promote &&
+          files.beside
+            ? {
+                elapsed: () => startClock() - tap,
+                foregroundUhd: first.detail.resolution === 2160,
+                uhd: (file) => file.detail.resolution === 2160,
+              }
+            : undefined,
         won: ({ file, probe, began }) => {
           this._cancelOpening = undefined
           files.take?.(file)
@@ -1233,6 +1259,7 @@ export class Viewing {
       const file = view.recordings.find((d) => sourceSummary(d) === label)
       return void (file && this._playRecording(file, view.recordings))
     }
+    this._episodeTap = startClock()
     this._starts?.begin({ trigger: 'play' })
     this._pressed = true
     this._search = undefined
@@ -1317,6 +1344,7 @@ export class Viewing {
     const label = await answered
     this._answer = undefined
     if (mine !== this._turn) return false
+    this._episodeTap = startClock()
     this._starts?.begin({ trigger: 'play' })
     this._files!.again?.(label === next ? fileId : undefined)
     return true
@@ -1481,6 +1509,7 @@ export class Viewing {
     { episode, season, number, code }: Episode,
     trigger: StartTrigger,
   ) {
+    this._episodeTap = startClock()
     this._starts?.begin({ trigger })
     this._pressed = trigger !== 'countdown-ended'
     this._stopCount()

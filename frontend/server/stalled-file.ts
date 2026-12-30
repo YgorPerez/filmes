@@ -29,6 +29,7 @@ export async function unlessStalled<A>(
   work: AbortSignal,
   {
     ends,
+    alternativeMs,
     client,
     file,
     givesWay,
@@ -36,6 +37,7 @@ export async function unlessStalled<A>(
     stays,
   }: {
     ends: number
+    alternativeMs?: number
     client: DebridClient
     /** Its id, by which a second silent one is told from it. */
     file: string
@@ -46,15 +48,22 @@ export async function unlessStalled<A>(
   },
   open: (signal: AbortSignal) => Promise<A>,
 ) {
-  const share = (ends - Date.now()) / 2
-  if (share < SILENCE_MS) return open(work)
+  const share = alternativeMs ?? (ends - Date.now()) / 2
+  if (alternativeMs === undefined && share < SILENCE_MS) return open(work)
   const stall = new AbortController()
   const over = Promise.withResolvers<never>()
   const opens = open(AbortSignal.any([work, stall.signal]))
   const timer = setTimeout(() => {
     if (work.aborted) return
     if (!givesWay()) return stays?.()
-    const error = stalledWith(client, file)
+    // Starting a speculative alternative before SILENCE_MS is not evidence
+    // of an account outage, even if two viewers do it at once.
+    const error =
+      share < SILENCE_MS
+        ? new DebridFailure('file_stalled')
+        : stalledWith(client, file)
+    if (share < SILENCE_MS)
+      console.info('Finder resolver episode file stalled', client.service)
     over.reject(error)
     const stop = () => stall.abort(error)
     if (keeps) keeps({ opens, stop })

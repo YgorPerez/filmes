@@ -585,3 +585,127 @@ it.each([6000, 17_000])(
     unmount()
   },
 )
+
+const episode: FilmPlayerProps = {
+  ...film,
+  episode: { episodeId: 'tt9000202', season: 1, episode: 2, code: 'T1E2' },
+  profile: { ...film.profile, maxResolution: 2160 },
+}
+
+it('keeps a ready HD alternative until eight seconds from the episode tap', async () => {
+  files[0]!.resolution = 2160
+  const { files: shown, besideReady } = await open(episode)
+  await pass(2999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  await pass(4999)
+  expect(shown()).toEqual([A, B])
+  await pass(1)
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('tries another UHD before HD, even if the HD row comes first', async () => {
+  files[0]!.resolution = files[2]!.resolution = 2160
+  const { files: shown, besideReady } = await open(episode)
+  await pass(3000)
+  expect(shown()).toEqual([A, C])
+  await besideReady()
+  expect(shown()).toEqual([C, undefined])
+})
+
+it('keeps the alternative through canplay and cancels it on confirmed playback', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown, firstReady, besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await firstReady()
+  expect(shown()).toEqual([A, B])
+  await act(async () => {
+    player().recovered()
+  })
+  await pass(6000)
+  expect(shown()).toEqual([A, undefined])
+})
+
+it('only advancing buffered media renews inactivity, never the UHD deadline', async () => {
+  files[0]!.resolution = 2160
+  const { video, files: shown, besideReady } = await open(episode)
+  await pass(2000)
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 1 },
+  })
+  video.dispatchEvent(new Event('progress'))
+  await pass(2000)
+  video.dispatchEvent(new Event('progress'))
+  await pass(999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  await pass(3000)
+  expect(shown()).toEqual([B, undefined])
+})
+
+it('exhausts distinct compatible episode alternatives one at a time beyond three', async () => {
+  files.push(file(4, 'd'), file(5, 'e', ['en']), file(6, 'f'), file(7, 'b'))
+  const { files: shown, besideFails, besideReady } = await open(episode)
+  await pass(3000)
+  for (const id of [B, C, 'd'.repeat(64)]) {
+    expect(shown()).toEqual([A, id])
+    await besideFails()
+    await pass()
+  }
+  await pass(41000)
+  await besideReady()
+  expect(shown()).toEqual(['f'.repeat(64), undefined])
+  expect(resolved.map((r) => r.expectedFile)).toEqual([
+    undefined,
+    B,
+    C,
+    'd'.repeat(64),
+    'f'.repeat(64),
+  ])
+})
+
+it('releases ready HD immediately when the foreground UHD fails', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown, besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await act(() => player().play(1, true))
+  expect(shown()).toEqual([B, undefined])
+  expect(resolved).toHaveLength(2)
+})
+
+it('a promoted route never retries the stalled foreground before confirmation', async () => {
+  files.pop()
+  const { besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await pass(5000)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+})
+
+it('rejects an advertised original when the prepared episode only has a dub', async () => {
+  files = [file(1, 'a', ['ja']), file(2, 'b', ['ja']), file(3, 'c', ['ja'])]
+  for (const row of files) Object.assign(row, { originalAudio: ['ja'] })
+  const { player, files: shown } = await open({
+    ...episode,
+    profile: {
+      ...episode.profile,
+      preferredAudioLanguage: 'original',
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    },
+  })
+  await pass(3000)
+  const dub = Object.assign(element(), {
+    audioTracks: [{ language: 'en', enabled: true }],
+  })
+  await act(async () => player().replacement!.check(dub))
+  await pass()
+  expect(shown()).toEqual([A, C])
+  expect(resolved.at(-1)?.requestedAudio).toBe('ja')
+})

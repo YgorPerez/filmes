@@ -930,7 +930,7 @@ test.each(['no_source', 'file_restricted', 'preparing'])(
   },
 )
 
-function browserStage(delay: number) {
+function browserStage(delay: number, episode = false) {
   const resolving: AbortSignal[] = []
   const probes: HTMLMediaElement[] = []
   const { video } = controlledVideo()
@@ -978,6 +978,7 @@ function browserStage(delay: number) {
     type: 'title',
     film: 'tt9000101',
     chooser: 'bruno',
+    ...(episode && { episodeId: 'tt9000601', season: 1, episode: 1 }),
     controller: 'bb',
   })
   if (step.act) stage.act(step.act)
@@ -1140,4 +1141,16 @@ test('Cast retries only during missing dialogue and exhausts without a new pictu
   expect(link.state().frame).toMatchObject({ selectedSubtitles: 0 })
   expect(video.src).toBe(source)
   expect(video.paused).toBe(false)
+})
+
+test('the TV browser prepares exactly one alternative three seconds from the episode command', async () => {
+  const { resolving, stage, keys, timing } = browserStage(60, true)
+  await advance(2999)
+  expect(resolving).toHaveLength(1)
+  await advance(1)
+  expect(resolving).toHaveLength(2)
+  await advance(270)
+  expect(timing.copies[1]).toMatchObject({ playing: 3270 })
+  keys.to(undefined)
+  await stage.close()
 })

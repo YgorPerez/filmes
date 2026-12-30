@@ -3733,7 +3733,7 @@ open class ViewingActivity : Activity() {
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         // A ready dub must neither shorten the wait nor win the handoff.
-        if (waiting && controls.prepared != null && race?.ready == true) {
+        if (waiting && (controls.prepared != null || episode != null && language.originalOnly) && race?.ready == true) {
             (if (episode != null) episodeVoice() else originals().firstOrNull())?.let { original ->
                 val going = race ?: return@let
                 for ((detail, prepared) in going.beside()) {
@@ -3758,7 +3758,8 @@ open class ViewingActivity : Activity() {
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
-        val spared = !stuck && stallWatch.spares(now, arrived, others)
+        val openingReady = waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS && race?.mayReplaceOpening() == true
+        val spared = !stuck && !openingReady && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
@@ -3776,7 +3777,7 @@ open class ViewingActivity : Activity() {
             stopMoves++
             whole.failed()
         }
-        val stopped = stuck || stutters
+        val stopped = stuck || stutters || openingReady
         if (!stopped) {
             if (repeated || (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS)) race?.takeIf { it.playing }?.let {
                 stopImproving()
@@ -5634,6 +5635,8 @@ open class ViewingActivity : Activity() {
         // The youngest viewer still limits the source. Only the chooser owns the checkpoint.
         handoff?.let { body.put("attendees", it.audience) }
         if (manual) body.put("manual", true)
+        if (!manual && episode != null && picking == null && prepared == null)
+            starts.tap?.let { body.put("startupMs", (SystemClock.elapsedRealtime() - it).coerceAtLeast(0)) }
         body.put("failedFiles", JSONArray(excluded)).put("step", true).put("waits", true)
         if (failedFiles.isEmpty() && setAside.isEmpty() && preparingFiles.isNotEmpty()) body.put("preparingOnly", true)
         body.put("blocked", JSONArray(blockedFiles))
@@ -6097,6 +6100,8 @@ open class ViewingActivity : Activity() {
                 own?.taken(cancel)
                 if (own == null) checkTorrent(d, cancel, ::current, done) else own.check(done) { checkTorrent(d, own.stop, ::current, it) }
             },
+            episodeTap = starts.tap?.takeIf { episode != null && picking == null && exact?.anyAudio != true && prepared == null },
+            uhd = { it.optInt("resolution") == 2160 },
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
             underWay = { it in underWay },
             keepsOthers = true,
@@ -6615,6 +6620,7 @@ open class ViewingActivity : Activity() {
                         observePlaying(shown)
                         place()?.let { torrentWorker.execute(it) }
                     }
+                    if (current.currentPosition > started && titleView?.player?.isPlaying == true) race?.confirmed()
                     if (current.currentPosition - started >= SETTLED_MS) {
                         settledFile = shown.data.optString("fileId").takeIf { it.isNotBlank() }
                         if (titleView?.player?.playbackState != Player.STATE_BUFFERING) race?.settle()

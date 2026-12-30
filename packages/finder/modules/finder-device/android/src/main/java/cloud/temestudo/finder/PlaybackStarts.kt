@@ -120,6 +120,7 @@ internal class PlaybackStarts(
     }
 
     private var start: Start? = null
+    val tap get() = start?.intent?.at
     /** Android made the player again: what it opens first is no new intent. */
     private var resumed = false
     /** She is asked something before the film: the start is her answer. */

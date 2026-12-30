@@ -91,6 +91,27 @@ function race(
   }
 }
 
+void test('episode preparation shares the tap deadline and replaces a refusal immediately', async () => {
+  const clock = fakeClock()
+  const sources = preparing(['HD', 'UHD', 'UHD2'].map(de))
+  await clock.advance(1000)
+  const play = race(sources, clock, {
+    episode: { elapsed: clock.now, uhd: (c) => c.name.startsWith('UHD') },
+  })
+  assert.deepEqual(sources.started, ['UHD'])
+  await clock.advance(1999)
+  assert.equal(sources.started.length, 1)
+  await clock.advance(1)
+  assert.deepEqual(sources.started, ['UHD', 'UHD2'])
+  await sources.fail('UHD2')
+  await sources.ready('HD')
+  await clock.advance(4999)
+  assert.equal(play.result().winner, undefined)
+  await clock.advance(1)
+  assert.equal(play.result().winner, 'url:HD')
+  assert.deepEqual(sources.aborted, ['UHD'])
+})
+
 void test('three alternatives prepare at once, and a failed one is replaced by the next', async () => {
   const clock = fakeClock()
   const sources = preparing(['A', 'B', 'C', 'D', 'E'].map(de))

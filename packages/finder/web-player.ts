@@ -68,7 +68,7 @@ import {
   movesByItself,
   watchFirstMotion,
 } from './playback-start-watch'
-import { noteStart, takeStart, tapTime } from './start-intent'
+import { noteStart, startClock, takeStart, tapTime } from './start-intent'
 import { webStarts, whyFailed } from './web-start'
 import {
   useEffect,
@@ -2985,6 +2985,8 @@ function useSource(
   const beside = useRef<Beside>(undefined)
   const rescue = useRef<ReturnType<typeof startPlayback>>(undefined)
   const rescueCount = useRef(0)
+  const episodeTap = useRef<number>(undefined)
+  const episodeFiles = useRef(new Set<string>())
   const startup = useRef<ReturnType<typeof startPlayback>>(undefined)
   const slow = useRef(new SlowFiles())
   const slowChange = useRef<SlowChanging>(undefined)
@@ -3803,7 +3805,12 @@ function useSource(
     wanted?: string,
   ) {
     const cap = capOf(maxResolution)
-    const exactHeight = exact.current?.height
+    const exactHeight =
+      props.episode &&
+      episodeTap.current !== undefined &&
+      !exact.current?.anyAudio
+        ? undefined
+        : exact.current?.height
     const seen = new Set([first.fileId, ...asideFiles()])
     const left = tiersOf(files ?? [], wanted)
       .flat()
@@ -3838,18 +3845,20 @@ function useSource(
       source.supplied ||
       pending ||
       failure ||
-      live()?.buffered.length
+      (!props.episode && live()?.buffered.length)
     )
       return
     const first = source
     const last = previousPlay(props)
     if (last.picked && last.fileId === first.fileId) return
     const wanted = avoided.current ? undefined : languageNow()
-    return besideFiles(first, first.sourceDetails, wanted).map((detail) => ({
-      first,
-      detail,
-      wanted,
-    }))
+    return besideFiles(first, first.sourceDetails, wanted)
+      .filter((detail) => !episodeFiles.current.has(detail.fileId!))
+      .map((detail) => ({
+        first,
+        detail,
+        wanted,
+      }))
   }
 
   function rescueVideo(file: string | undefined) {
@@ -3896,14 +3905,36 @@ function useSource(
   }
 
   function startPlayback(next: typeof nextBeside, original?: string) {
+    const tap = episodeTap.current
+    const automatic = Boolean(
+      !original &&
+      props.episode &&
+      source &&
+      !source.manual &&
+      !source.supplied &&
+      !exact.current?.anyAudio &&
+      tap !== undefined,
+    )
     return playbackAttempt<
       NonNullable<ReturnType<typeof nextBeside>>[number],
       Source,
       MediaTrigger
     >({
       next,
+      episode:
+        automatic && tap !== undefined && source
+          ? {
+              elapsed: () => startClock() - tap,
+              foregroundUhd: heightOf(source) === 2160,
+              uhd: ({ detail }) => detail.resolution === 2160,
+            }
+          : undefined,
       key: ({ detail }) => detail.fileId!,
       prepare: ({ first, detail, wanted }, signal) => {
+        if (automatic) {
+          if (first.fileId) episodeFiles.current.add(first.fileId)
+          episodeFiles.current.add(detail.fileId!)
+        }
         if (!beside.current) {
           let settle = () => {}
           const stays = new Promise<void>((resolve) => (settle = resolve))
@@ -3916,7 +3947,11 @@ function useSource(
           wanted,
           signal,
           undefined,
-          original,
+          automatic &&
+            onlyOriginal(onlyAudio(props.profile)) &&
+            !avoided.current
+            ? wanted
+            : original,
         )
       },
       rejected: ({ detail, first }, error) =>
@@ -4014,7 +4049,13 @@ function useSource(
     }
     const failed = await loadBeside(mine, found, wanted, signal, {
       placed,
-      quality: placed ? resolution : exact.current?.height,
+      quality: placed
+        ? resolution
+        : props.episode &&
+            episodeTap.current !== undefined &&
+            !exact.current?.anyAudio
+          ? undefined
+          : exact.current?.height,
       original,
     })
     if (!failed && !signal.aborted) return found
@@ -4981,10 +5022,15 @@ function useSource(
   function begins({ intent = {}, manual }: PlayRequest) {
     if (intent === 'goes-on') return
     if (source && !failure?.mediaFailed) return starts.change()
-    if (intent === 'unknown') return starts.unknown()
+    episodeFiles.current.clear()
+    if (intent === 'unknown') {
+      episodeTap.current = startClock()
+      return starts.unknown()
+    }
     const resumes = checkpoint.position.current > 0
     const trigger = manual ? 'file-confirmed' : resumes ? 'resume' : 'play'
     const { at = tapTime(), trigger: told = trigger } = intent
+    episodeTap.current = manual ? undefined : at
     starts.begin({ trigger: told, at })
     if (failure?.choosingAfterStop) trace.afterStop()
     // The page of the player opened for it.
@@ -5301,6 +5347,7 @@ function useSource(
     }
     const recovery: Omit<RecoveryOptions, 'trace'> = {
       press,
+      episodeTap: props.episode && automatic ? episodeTap.current : undefined,
       requestedAudio: only(),
       avoidAudio: avoided.current,
       aside: automatic ? () => [...asideFiles(), ...higher()] : undefined,
@@ -5552,6 +5599,13 @@ function useSource(
       try {
         const { value } = await raceSources({
           candidates: files,
+          episode:
+            recovery.episodeTap === undefined
+              ? undefined
+              : {
+                  elapsed: () => startClock() - recovery.episodeTap!,
+                  uhd: (d) => d.resolution === 2160,
+                },
           sameLanguage: (a, b) =>
             speaks(a.audio, wanted) === speaks(b.audio, wanted),
           signal: work.signal,
@@ -6772,8 +6826,9 @@ function useSource(
      * `file`. */
     converting: (file: string, on: boolean) =>
       setConverting((now) => (on ? file : now === file ? undefined : now)),
-    /** The source on the screen has a picture: nothing is prepared beside. */
-    pictured: () => startup.current?.ready(),
+    /** For an episode canplay alone cannot cancel the alternative. */
+    pictured: () => startup.current?.ready(false),
+    bufferedTo: (end: number) => startup.current?.progress(end),
     refuseBeside,
     tracksRead,
     /** Told once nothing in her language prepares beside `file`. */
@@ -6819,6 +6874,11 @@ function useSource(
       }
       opens.current?.buffering()
       opens.current = undefined
+      if (picture) {
+        startup.current?.ready()
+        episodeTap.current = undefined
+        episodeFiles.current.clear()
+      }
       pictured.current = source?.url ?? ''
       showsQuality()
       replaying.current = false
@@ -7089,6 +7149,7 @@ type SaidOfFailure = Pick<
 >
 
 type RecoveryOptions = {
+  episodeTap?: number
   remaining?: number
   signal: AbortSignal
   links: string[]
@@ -7380,6 +7441,7 @@ function useLocalEngine(
     data: object,
     {
       trace,
+      episodeTap,
       expectedFile,
       requestedAudio,
       avoidAudio,
@@ -7446,6 +7508,10 @@ function useLocalEngine(
         manual,
         failedFiles,
         step: true,
+        startupMs:
+          episodeTap === undefined
+            ? undefined
+            : Math.max(0, Math.floor(startClock() - episodeTap)),
         waits: true,
         play,
         preparingOnly: preparingOnly() || undefined,
@@ -7729,11 +7795,26 @@ function useLocalEngine(
   async function openFirst(
     torrents: Offered[],
     audio: (next: number) => boolean,
-    { signal, exclude, failedFiles, skipped, progress }: RecoveryOptions,
+    uhd: (next: number) => boolean,
+    {
+      signal,
+      exclude,
+      failedFiles,
+      skipped,
+      progress,
+      episodeTap,
+    }: RecoveryOptions,
   ) {
     const [chosen] = torrents
     const won = await raceSources({
       candidates: torrents,
+      episode:
+        episodeTap === undefined
+          ? undefined
+          : {
+              elapsed: () => startClock() - episodeTap,
+              uhd: (d) => uhd(d.next),
+            },
       atOnce: torrents.length,
       sameLanguage: (a, b) => audio(a.next) === audio(b.next),
       signal,
@@ -7785,7 +7866,14 @@ function useLocalEngine(
     const inWanted = (next: number) =>
       speaks(chosen.sourceDetails?.find((d) => d.next === next)?.audio, wanted)
     try {
-      const won = await openFirst(torrents, inWanted, recovery)
+      const won = await openFirst(
+        torrents,
+        inWanted,
+        (next) =>
+          chosen.sourceDetails?.find((d) => d.next === next)?.resolution ===
+          2160,
+        recovery,
+      )
       const { url, seen } = won.played
       if (won.fileId) observations.current.set(won.fileId, seen)
       const source =
@@ -8256,6 +8344,7 @@ export function usePlayer(
     watchDelivery,
     converting,
     pictured,
+    bufferedTo,
     refuseBeside,
     tracksRead,
     besideOver,
@@ -8359,12 +8448,21 @@ export function usePlayer(
       watch.end()
     }
   }, [video, fileId, title])
+  const buffered = useEffectEvent(bufferedTo)
   const ready = useEffectEvent(pictured)
   useEffect(() => {
     if (!video) return
     const pictured = () => ready()
+    const progress = () => {
+      const ranges = video.buffered
+      if (ranges.length) buffered(ranges.end(ranges.length - 1))
+    }
+    video.addEventListener('progress', progress)
     video.addEventListener('canplay', pictured)
-    return () => video.removeEventListener('canplay', pictured)
+    return () => {
+      video.removeEventListener('progress', progress)
+      video.removeEventListener('canplay', pictured)
+    }
   }, [video])
   /** Where the player itself sends the element, until its seek begins. */
   const resuming = useRef<number>(undefined)

@@ -59,6 +59,9 @@ type PlayReport = {
   stages: Partial<Record<PlayStage, number>>
 }
 
+/** An automatic episode may prepare one alternative after this much silence. */
+export const EPISODE_IDLE_MS = 3000
+
 /** Starting playback past this wait emits `playback/slow_start` (#4420). */
 export const SLOW_START_MS = 8_000
 

@@ -79,6 +79,45 @@ class SourceRaceTest {
         return play to race
     }
 
+    @Test fun episodeUsesOneAlternativeAndTheOriginalTapDeadline() {
+        val clock = Clock()
+        clock.advance(1000)
+        val sources = Preparing(listOf(de("HD"), de("UHD"), de("UHD2")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, uhd = { it.name.startsWith("UHD") })
+        race.start()
+        clock.advance(1999)
+        assertEquals(listOf("UHD"), sources.started)
+        clock.advance(1)
+        assertEquals(listOf("UHD", "UHD2"), sources.started)
+        sources.fail("UHD2")
+        sources.ready("HD")
+        clock.advance(4999)
+        assertNull(play.winner)
+        clock.advance(1)
+        assertEquals("url:HD", play.winner)
+        assertEquals(listOf("UHD"), sources.aborted)
+    }
+
+    @Test fun onlyOneChallengerWhileWaitingForTheFirstPicture() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true)
+        race.start()
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        clock.advance(3000)
+        race.hurry()
+        assertEquals(listOf("A", "B"), sources.started)
+        race.confirmed()
+        assertEquals(listOf("B"), sources.aborted)
+        sources.ready("B")
+        assertEquals("url:A", play.winner)
+    }
+
     @Test fun threeFilesPrepareAtOnceAndAFailedOneIsReplacedByTheNext() {
         val clock = Clock()
         val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))

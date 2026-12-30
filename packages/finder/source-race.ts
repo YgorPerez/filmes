@@ -6,6 +6,8 @@
 // changes nothing. The app replays these timelines in Kotlin (SourceRaceTest),
 // where a source in the language the play wants does not wait (#3243).
 
+import { EPISODE_IDLE_MS, SLOW_START_MS } from './playback-outcome.ts'
+
 /** How long a ready source waits for a better one in its language. */
 export const GRACE_MS = 5_000
 /** Alternatives prepared at once (#2699). */
@@ -19,6 +21,7 @@ export type Timers = {
 export type SourceRace<C, T> = {
   /** Best first, as the resolver ranked them. */
   candidates: readonly C[]
+  episode?: { elapsed: () => number; uhd: (candidate: C) => boolean }
   /** Gets a candidate ready to start: rejects when it will not open. */
   prepare: (candidate: C, signal: AbortSignal) => Promise<T>
   sameLanguage: (a: C, b: C) => boolean
@@ -61,6 +64,7 @@ export const browserTimers: Timers = {
 
 export function raceSources<C, T>({
   candidates: first,
+  episode,
   prepare,
   sameLanguage,
   fatal = () => false,
@@ -85,9 +89,12 @@ export function raceSources<C, T>({
   let lastError: unknown
   let graceOver = false
   let timer: unknown
+  let challenger: unknown
+  let slots = 1
 
   function finish(winner?: number, error?: unknown) {
     done = true
+    if (challenger !== undefined) timers.clearTimeout(challenger)
     if (timer !== undefined) timers.clearTimeout(timer)
     signal?.removeEventListener('abort', cancel)
     states.forEach((state, i) => {
@@ -126,6 +133,20 @@ export function raceSources<C, T>({
     candidates.flatMap((c, i) => (i >= atOnce && underWay(c) ? [i] : [])),
   )
   function launch() {
+    if (episode) {
+      let active = states.filter((s) => 'stop' in s).length
+      while (active < slots) {
+        const uhd = states.findIndex(
+          (s, i) => s.status === 'idle' && episode.uhd(candidates[i]),
+        )
+        const next =
+          uhd >= 0 ? uhd : states.findIndex((s) => s.status === 'idle')
+        if (next < 0) break
+        start(next)
+        active++
+      }
+      return
+    }
     for (const i of beside) if (states[i].status === 'idle') start(i)
     let active = states.filter((s, i) => 'stop' in s && !beside.has(i)).length
     for (let i = 0; i < states.length && active < atOnce; i++)
@@ -139,6 +160,28 @@ export function raceSources<C, T>({
     if (ready < 0) {
       if (states.every((s) => s.status === 'failed'))
         finish(undefined, new Exhausted(lastError))
+      return
+    }
+    if (episode) {
+      const uhd = states.findIndex(
+        (s, i) => s.status === 'ready' && episode.uhd(candidates[i]),
+      )
+      if (uhd >= 0) return finish(uhd)
+      const left = SLOW_START_MS - episode.elapsed()
+      if (
+        left <= 0 ||
+        !states.some(
+          (s, i) => s.status !== 'failed' && episode.uhd(candidates[i]),
+        )
+      )
+        return finish(ready)
+      if (timer === undefined) {
+        timer = timers.setTimeout(() => {
+          timer = undefined
+          if (!done) decide()
+        }, Math.ceil(left))
+        waiting?.(candidates[ready])
+      }
       return
     }
     const better = states
@@ -163,7 +206,17 @@ export function raceSources<C, T>({
   }
   signal?.addEventListener('abort', cancel, { once: true })
   if (!candidates.length) finish(undefined, new Exhausted(undefined))
-  else launch()
+  else {
+    if (episode)
+      challenger = timers.setTimeout(
+        () => {
+          slots = 2
+          if (!done) launch()
+        },
+        Math.max(0, EPISODE_IDLE_MS - episode.elapsed()),
+      )
+    launch()
+  }
   joinable?.((late) => {
     if (done) return
     candidates.push(...late)

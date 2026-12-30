@@ -386,6 +386,7 @@ export function fileSources(
 ): Files {
   const trouble = troubles(ask)
   const only = Boolean(body.acceptedAudio)
+  const episode = body.episode !== undefined && !held
   /** Not asked for again. */
   let leftOut: string[] = []
   /** The file her press covers: the first one it leads to, and that one alone while
@@ -506,7 +507,7 @@ export function fileSources(
       if (list) return list.next(cancel)
       // One row per file in the automatic queue. A row keeps its own
       // direct and converted routes, including a borrowed probe's retry.
-      while (tried < MOST) {
+      while (episode || tried < MOST) {
         const answer = await listed(undefined, cancel)
         if (cancel?.signal.aborted) return { error: 'cancelled', tried }
         if (!isRead(answer)) {
@@ -518,6 +519,10 @@ export function fileSources(
         const { fileId } = file.detail
         // The slow ones did not open: another row of theirs has its turn.
         leftOut = leftOut.concat(givenBy(said))
+        // A repeated page is not another route. Stop a resolver that does
+        // not advance instead of imposing the film budget on episodes.
+        if (episode && said.next <= from && (!fileId || opened.has(fileId)))
+          return end(cancel)
         from = said.next
         tried += 1
         if (!fileId) return file
