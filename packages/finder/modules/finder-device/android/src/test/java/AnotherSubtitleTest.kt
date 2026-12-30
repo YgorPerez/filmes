@@ -62,10 +62,13 @@ class AnotherSubtitleTest {
         private fun found(i: Int, name: Char, language: String = "pt-BR", settled: Boolean = false) = ExternalSubtitle("finder-imdb-$i",
             "$ORIGIN/api/legendas/${name.toString().repeat(32)}.vtt", language, SubtitleOrigin.IMDB, synced = settled, kept = settled,
             raw = "$ORIGIN/api/legendas/${"f".repeat(32)}.vtt".takeIf { settled })
+        /** The ones a file does not list. */
+        val gone = mutableSetOf<String>()
         /** The time of the first one was confirmed by more than one Casa. */
         var settled = false
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(listOf(found(0, 'a', settled = settled), found(1, 'b'), found(2, 'c'), found(3, 'e', "en")))
+            FoundSubtitles(listOf(found(0, 'a', settled = settled), found(1, 'b'), found(2, 'c'), found(3, 'e', "en"))
+                .filter { it.url.substringAfterLast('/').take(1) !in gone })
         /** What was asked for another subtitle. */
         val asked = mutableListOf<JSONObject>()
         var answer: (JSONObject) -> String = { """{"answer":"none"}""" }
@@ -302,6 +305,80 @@ class AnotherSubtitleTest {
 
     @Test fun theNextFileTakesNothingOfTheOneBefore() = takesNothing {
         listener.onPlayerError(PlaybackException("gone", null, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+    }
+
+    /** The file in play fails, and the next one opens. */
+    private fun Screen.nextFile() {
+        listener.onPlayerError(PlaybackException("gone", null, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+        opens()
+    }
+
+    /** A place of the film a little ahead, where a line is on: nothing of it counts as played. */
+    private fun Screen.line() = said(PlayerEvents.at!! / 6_000 * 6_000 + 64_500)
+
+    /** Only the lines go on: their time, the two minutes and the notice are of each file (#5462, #5607). */
+    @Test fun theOneThatTookThePlaceGoesOnInTheNextFile() = viewing {
+        answer = { other }
+        reads()
+        told(130)
+        assertEquals("d", line())
+        playback.shiftSubtitles(300)
+        answer = { """{"answer":"none"}""" }
+        nextFile()
+        assertEquals("c", line())
+        assertNull(playback.fit)
+        assertEquals(0L, playback.subtitleDelayMs)
+        assertFalse(playback.captionPicked)
+        assertNotEquals(changed, notice())
+        reads()
+        plays(110)
+        assertEquals(1, asked.size)
+        assertEquals(emptyList<String>(), told(20))
+        assertEquals("c".repeat(32), asked.last().getString("subtitle"))
+        assertEquals(2, asked.size)
+
+        // She can still go back, and then it is hers in every file.
+        assertTrue(playback.tookPlace("finder-imdb-2"))
+        playback.backToBefore(player())
+        main.idle()
+        assertEquals("a", line())
+        answer = { other }
+        nextFile()
+        assertEquals("a", line())
+        assertTrue(playback.captionPicked)
+        assertFalse(playback.tookPlace("finder-imdb-0"))
+        reads()
+        told(130)
+        assertEquals("a", line())
+        assertEquals(0, asked.last().getJSONArray("others").length())
+    }
+
+    @Test fun oneThatHasItsTimeInTheNextFileComesFirst() = viewing {
+        answer = { other }
+        reads()
+        told(130)
+        assertEquals("d", line())
+        settled = true
+        nextFile()
+        assertEquals("a", line())
+        assertFalse(playback.tookPlace("finder-imdb-0"))
+        assertFalse(playback.captionPicked)
+    }
+
+    @Test fun onePickedByHandIsHersInTheNextFileToo() = viewing {
+        reads()
+        val b = playback.listed(player().currentTracks).available(C.TRACK_TYPE_TEXT).first { it.format.id == "finder-imdb-1" }
+        playback.pickText(player(), b)
+        answer = { if (it.getJSONArray("others").length() == 0) """{"answer":"none"}""" else other }
+        nextFile()
+        assertEquals("b", line())
+        // The one after it lists another in her language alone, which stands for hers.
+        gone += "b"
+        nextFile()
+        reads()
+        told(130)
+        assertEquals("a", line())
+        assertEquals(0, asked.last().getJSONArray("others").length())
     }
 
     /** The answer about one file comes as [next] takes its place (#5457, #5345). */

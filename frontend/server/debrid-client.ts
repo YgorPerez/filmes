@@ -5,7 +5,7 @@
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
-import { episodeCode, episodeEntry } from './episode-mapping'
+import { episodeCode as parseEpisode, episodeEntry } from './episode-mapping'
 import type { Entry } from './check-entries'
 import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
@@ -33,6 +33,7 @@ export type ReadyFile = {
   link?: string
   /** The entry has no other video. */
   onlyVideo?: boolean
+  episodeIdentity?: EpisodeIdentity
 }
 
 export type OpenedFile = {
@@ -41,6 +42,7 @@ export type OpenedFile = {
   url: string | null
   position: number
   onlyVideo?: boolean
+  episodeIdentity?: EpisodeIdentity
   /** How many bytes it has, as the service says with the link. */
   size?: number
   /** The service's name for the download, as `converted` and `tracks` take
@@ -301,6 +303,17 @@ export const videosIn = <File extends { path: string }>(
   files: readonly File[],
 ) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
 
+type EpisodeIdentity =
+  | { kind: 'absent' }
+  | { kind: 'conflicting' }
+  | { kind: 'identified'; code: string }
+
+export function episodeIdentity(path = ''): EpisodeIdentity {
+  const code = parseEpisode(path)
+  if (code === null) return { kind: 'conflicting' }
+  return code ? { kind: 'identified', code } : { kind: 'absent' }
+}
+
 function namedFile(path: string, source: DebridSource) {
   return (
     path === source.filename || path.split(/[\\/]/).at(-1) === source.filename
@@ -312,7 +325,7 @@ function needsEpisodeMatch(source: DebridSource, videos: { path: string }[]) {
   return (
     source.episodeCode !== undefined ||
     videos.length > 1 ||
-    episodeCode(videos[0]?.path) !== undefined
+    parseEpisode(videos[0]?.path) !== undefined
   )
 }
 
@@ -350,7 +363,7 @@ export function chooseFile<File extends { path: string }>(
   source: DebridSource,
 ) {
   const videos = videosIn(files)
-  const expected = source.episodeCode ?? episodeCode(source.filename)
+  const expected = source.episodeCode ?? parseEpisode(source.filename)
   if (expected === null) throw noSource()
   if (expected && needsEpisodeMatch(source, videos))
     return chooseEpisode(videos, source, expected)

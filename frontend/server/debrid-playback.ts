@@ -43,6 +43,7 @@ import {
 import {
   DebridFailure,
   debridKind,
+  episodeIdentity,
   Failure,
   fail,
   notReady,
@@ -53,6 +54,7 @@ import {
   type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
+import { episodeMapping, matchesEpisode } from './episode-mapping'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   isUnlisted,
@@ -2729,7 +2731,13 @@ function playedFile(played: Opened, options: SourceOptions) {
      * Impressão do áudio (#1947): the link itself changes. */
     file: {
       infoHash: selected.hash,
-      fileIdx: selected.episodeCode ? opened.position : (selected.index ?? 0),
+      fileIdx:
+        selected.episodeCode ||
+        opened.episodeIdentity?.kind === 'identified' ||
+        episodeIdentity(selected.filename).kind === 'identified' ||
+        selected.exactFilename
+          ? opened.position
+          : (selected.index ?? 0),
     },
     /** The ids its Faixas do arquivo are kept by (#3314), when it has any. */
     tracksIds,
@@ -3011,7 +3019,56 @@ async function resolveThrough(
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
+  if (options.expectedFile && wrongEpisode(media, opened)) {
+    beside?.answered(undefined)
+    return fail('no_source')
+  }
   return resolvedFile(opened, opening, candidates, options)
+}
+
+/** A listed position alone can alias the first file of a season pack. */
+function wrongEpisode(media: Media, opened: OpenedRanked) {
+  if (media.episode === undefined || !('selected' in opened)) return false
+  const actual = opened.episodeIdentity
+  const alternate = verifiedAlternate(media, opened.selected)
+  const { season, episode } = alternate ?? media
+  const expected = [season, episode].join(':')
+  const listed = episodeIdentity(opened.selected.filename)
+  return (
+    contradictsEpisode(listed, expected) ||
+    !verifiedEpisode(actual, expected, Boolean(alternate))
+  )
+}
+
+function contradictsEpisode(
+  identity: ReturnType<typeof episodeIdentity>,
+  expected: string,
+) {
+  return (
+    identity.kind === 'conflicting' ||
+    (identity.kind === 'identified' && identity.code !== expected)
+  )
+}
+
+function verifiedEpisode(
+  actual: ReadyFile['episodeIdentity'],
+  expected: string,
+  alternate: boolean,
+) {
+  if (!actual) return false
+  if (actual.kind === 'absent') return alternate
+  return !contradictsEpisode(actual, expected)
+}
+
+// Only mapped listings require chooseFile to match the physical basename exactly.
+function verifiedAlternate(
+  media: Media,
+  { exactFilename, filename }: Candidate,
+) {
+  if (!exactFilename || !filename) return
+  const mapping = episodeMapping(media)
+  if (mapping && matchesEpisode(mapping, filename, media.catalogEpisode))
+    return mapping.provider
 }
 
 function resolvedFile(

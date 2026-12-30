@@ -12,7 +12,7 @@ enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
 
 /** A subtitle track the player can show. A forced track has only a dubbed film's foreign lines. */
 data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false,
-                   val label: String? = null)
+                   val label: String? = null, val synced: Boolean = false)
 
 private val dialogue = Regex("""\b(full|dialogues?|di[aá]logos?|complet[ao]s?)\b""", RegexOption.IGNORE_CASE)
 private val signs = Regex("""\b(forced|forçad[ao]|signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b""", RegexOption.IGNORE_CASE)
@@ -150,7 +150,7 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int?
 
 /** The one of these tracks in the language [code]: the whole one before the forced, then the most trusted. */
 internal fun List<Caption>.indexIn(code: String): Int? = indices.filter { language(this[it].language) == language(code) }
-    .minByOrNull { this[it].rank(code) }
+    .minWithOrNull(compareBy<Int> { this[it].rank(code) }.thenByDescending { this[it].synced })
 
 private const val CHUNK = 65536L
 
