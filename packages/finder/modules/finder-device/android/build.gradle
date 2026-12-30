@@ -143,3 +143,13 @@ if (castId) {
         debugImplementation 'androidx.media:media:1.7.0'
     }
 }
+
+// The trial of #5957 only: -PfinderWords=<folder> with sherpa-onnx's classes.jar, its jni/ and assets/words/ (the model). Nothing of it is in Git.
+def wordsKit = project.findProperty('finderWords')
+if (wordsKit) {
+    android.sourceSets.debug.java.srcDir('src/words/java')
+    android.sourceSets.debug.manifest.srcFile('src/words/AndroidManifest.xml')
+    android.sourceSets.debug.assets.srcDir(new File(wordsKit, 'assets'))
+    android.sourceSets.debug.jniLibs.srcDir(new File(wordsKit, 'jni'))
+    dependencies { debugImplementation files(new File(wordsKit, 'classes.jar')) }
+}
