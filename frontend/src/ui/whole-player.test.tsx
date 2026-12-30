@@ -14,8 +14,10 @@ import {
   beforeEach,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vite-plus/test'
+import { profile, storyPlayer } from './player.fixture'
 import { film } from './film-props.fixture'
 import { FilmPlayer } from './film-watch'
 
@@ -399,6 +401,59 @@ it('with Voz open, what failed is told there and not over the film as well (#377
   expect(
     whole?.contains(screen.getByRole('link', { name: 'Abrir a Casa' })),
   ).toBe(false)
+})
+
+it('opens only attached HLS sources, including a replacement and a fresh retry', async () => {
+  const { default: FinderPlayer } = await import('./finder-player')
+  const open = (url: string) => (
+    <FinderPlayer
+      film="tt9000101"
+      player={storyPlayer}
+      profile={profile}
+      wait={{
+        setCut: () => undefined,
+        show: () => undefined,
+        over: () => undefined,
+        leave: () => undefined,
+      }}
+      source={{ ...SOURCE, url }}
+    />
+  )
+  const first = 'https://example.invalid/first.m3u8'
+  const second = 'https://example.invalid/second.m3u8'
+  const targets: unknown[] = []
+  const dispatch = Reflect.get(EventTarget.prototype, 'dispatchEvent')
+  // Video.js emits sourcechange synchronously on the adapter. A render
+  // abandoned before commit has no video target and must never get a URL.
+  const events = vi
+    .spyOn(EventTarget.prototype, 'dispatchEvent')
+    .mockImplementation(function (this: EventTarget, event: Event) {
+      if (event.type === 'sourcechange' && 'engine' in this && 'target' in this)
+        targets.push(this.target)
+      return dispatch.call(this, event)
+    })
+  onTestFinished(() => events.mockRestore())
+  const view = render(open(first))
+  await waitFor(() =>
+    expect(view.container.querySelector('video')?.src).toBe(first),
+  )
+  const video = view.container.querySelector('video')!
+  expect(targets[0]).toBe(video)
+  targets.length = 0
+  view.rerender(open(first))
+  expect(targets).toHaveLength(0)
+  view.rerender(open(second))
+  await waitFor(() => expect(video.src).toBe(second))
+  expect(targets[0]).toBe(video)
+  targets.length = 0
+  view.unmount()
+  expect(video.isConnected).toBe(false)
+  expect(targets).toHaveLength(0)
+  const retry = render(open(second))
+  await waitFor(() =>
+    expect(retry.container.querySelector('video')?.src).toBe(second),
+  )
+  expect(targets[0]).toBe(retry.container.querySelector('video'))
 })
 
 async function openEpisode(onlyAudioLanguages: boolean) {
