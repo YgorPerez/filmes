@@ -382,6 +382,36 @@ test('a direct MP4 wins before opening an equal conversion and leaves it for rec
   }
 })
 
+test('a playable remux beats a remote transcode but never a native copy (#5608)', async () => {
+  const { site, rd } = await casa(
+    useFixture(),
+    [link('copy.mkv', { title: 'Filme Dublado x264 AAC' })],
+    {
+      key: 'fake-remux-cost',
+      held: [
+        ['a', { name: 'Filme Dublado x265', videoCodec: 'V_MPEGH/ISO/HEVC' }],
+      ],
+    },
+  )
+  holds(rd!, 'a')
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    repackage: ['mkv'],
+    proxy: true,
+    convertLinks: true,
+    skipUnplayable: true,
+  }
+  expect((await site({ capabilities })).url).toBe(at('copy.mkv'))
+  expect(opensOf(rd!)).toBe(0)
+  const capable = {
+    ...capabilities,
+    video: ['H.264', 'HEVC'],
+    nativeContainers: ['mkv'],
+  }
+  expect((await site({ capabilities: capable })).url).toBe(cdn('a'))
+})
+
 test('a browser prefers the direct link over an equal link needing local conversion', async () => {
   const { site, asked } = await casa(useFixture(), [
     link('packed.mkv', { title: 'Filme Dublado x264' }),

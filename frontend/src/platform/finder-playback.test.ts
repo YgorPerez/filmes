@@ -1253,8 +1253,6 @@ test('offline playback requires a current device and membership and validates th
   expect((await send({})).status).toBe(401)
 })
 
-/** Torrentio lists one torrent; the other addons are down, and the list
- * still comes. */
 const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
 function addonReply(url: URL, filename?: string, extra: object[] = []) {
   return url.host === 'torrentio.test'
@@ -1273,12 +1271,12 @@ function addonReply(url: URL, filename?: string, extra: object[] = []) {
     : new Response(null, { status: 503 })
 }
 
-function torrentInfoReply(ready: boolean) {
+function torrentInfoReply(ready: boolean, path: string) {
   return Response.json({
     status: ready ? 'downloaded' : 'waiting_files_selection',
     files: [
       { id: 3, path: '/sample.mp4', selected: 0 },
-      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+      { id: 7, path, selected: ready ? 1 : 0 },
     ],
     links: ['https://real-debrid.com/d/FILE'],
   })
@@ -1291,19 +1289,25 @@ function stubRealDebrid(
   held: string[] = [],
 ) {
   const calls: string[] = []
-  const account = { reject: undefined as (() => Response) | undefined }
+  const addons = { othersDown: false }
+  const account = {
+    path: '/film.mp4',
+    reject: undefined as (() => Response) | undefined,
+  }
   let ready = held.length > 0
   let selected = ''
   let addonHeaders: HeadersInit | undefined
-  const provider = async (input: string, init: RequestInit) => {
-    const url = new URL(input)
-    calls.push(url.pathname)
-    expect(url.href).not.toContain(key)
-    if (url.host !== 'api.real-debrid.com') {
-      // The server reads the file that opened too (#5010).
-      if (url.host !== 'cdn.example') addonHeaders ??= init.headers
-      return addonReply(url, filename, extra)
-    }
+  function addonOrFileReply(url: URL, init: RequestInit) {
+    // The server reads the file that opened too (#5010).
+    if (url.host !== 'cdn.example') addonHeaders ??= init.headers
+    if (
+      !addons.othersDown &&
+      (url.host === 'brazuca.test' || url.host === 'mediafusion.test')
+    )
+      return Response.json({ streams: [] })
+    return addonReply(url, filename, extra)
+  }
+  function realDebridReply(url: URL, init: RequestInit) {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     if (url.pathname.endsWith('/torrents'))
       return Response.json(
@@ -1311,7 +1315,8 @@ function stubRealDebrid(
       )
     if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
-    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
+    if (url.pathname.endsWith('/info/ABC'))
+      return torrentInfoReply(ready, account.path)
     if (url.pathname.endsWith('/selectFiles/ABC')) {
       selected = (init.body as URLSearchParams).toString()
       ready = true
@@ -1324,6 +1329,14 @@ function stubRealDebrid(
       filesize: 81_789_425_079,
     })
   }
+  const provider = async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    calls.push(url.pathname)
+    expect(url.href).not.toContain(key)
+    return url.host === 'api.real-debrid.com'
+      ? realDebridReply(url, init)
+      : addonOrFileReply(url, init)
+  }
   forgetAddonAnswers()
   vi.stubGlobal('fetch', provider)
   onTestFinished(() => {
@@ -1331,6 +1344,7 @@ function stubRealDebrid(
   })
   return {
     calls,
+    addons,
     account,
     selected: () => selected,
     addonHeaders: () => addonHeaders,
@@ -1387,6 +1401,7 @@ test.each([
     const played = await device.text()
     expect(played).not.toContain(key)
     expect(JSON.parse(played)).toEqual({
+      deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
       torrent: {
         infoHash: 'a'.repeat(40),
         fileIdx: 1,
@@ -2129,6 +2144,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   })
   expect(language.status).toBe(200)
   expect(await browser.json()).toEqual({
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
     debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     size: 81_789_425_079,
@@ -2300,7 +2316,13 @@ test('neither a failed read nor a broken store changes a play (#3314)', async ()
   vi.stubEnv('FILMES_FILE_TRACKS', '/nowhere/at/all.sqlite')
   const again = await play()
   expect(again.status).toBe(200)
-  expect(await again.json()).toEqual(answer)
+  const repeated = (await again.json()) as { deliveryAttempt: string }
+  expect(repeated.deliveryAttempt).toMatch(/^[a-f0-9]{32}$/)
+  expect(answer).toEqual({
+    ...repeated,
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
+  })
+  expect(answer).not.toEqual(repeated)
   expect(lines().join()).not.toContain('cdn.example')
 })
 
@@ -3260,7 +3282,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   await saveDebrid(engine, 'alldebrid', 'private-alldebrid-fixture')
   const request = { household, film, attendees: ['bruno'] }
   const resolve = () => post('resolver', request)
-  const { calls, selected, addonHeaders } = stubRealDebrid(key)
+  const { calls, selected, addonHeaders, account } = stubRealDebrid(key)
   // With only AllDebrid, which does not play yet, the Casa gets the torrents.
   const torrents = await resolve()
   expect(torrents.status).toBe(422)
@@ -3282,6 +3304,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   const engineReply = await post('resolver', { ...request, torrents: true })
   expect(engineReply.status).toBe(200)
   expect(await engineReply.json()).toEqual({
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
     torrent: {
       infoHash: 'a'.repeat(40),
       fileIdx: 1,
@@ -3314,6 +3337,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect(exhausted.status).toBe(404)
   await saveDebrid(engine, 'real-debrid', key)
   expect(await (await resolve()).json()).toEqual({
+    deliveryAttempt: expect.stringMatching(/^[a-f0-9]{32}$/),
     debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     size: 81_789_425_079,
@@ -3362,6 +3386,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
     { owner: 'bruno' },
   )
   expect((await deviceRequest('resolver')).status).toBe(200)
+  account.path = '/Show.S01E02.mp4'
   const episode = { ...request, film: 'tt9050701', season: 1, episode: 2 }
   expect((await post('resolver', { ...episode, episode: 999 })).status).toBe(
     400,
@@ -4163,7 +4188,8 @@ test('refreshing a cached browser listing asks the addons again without opening 
   const key = 'refresh-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { calls } = stubRealDebrid(key)
+  const { calls, addons } = stubRealDebrid(key)
+  addons.othersDown = true
   const request = {
     household,
     film: 'tt9000102',

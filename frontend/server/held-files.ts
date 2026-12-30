@@ -21,6 +21,7 @@ export type PlayKey = RankedKey & {
 export const asRanked = (client: DebridClient): PlayKey => ({
   client,
   debrid: {
+    service: client.service,
     converts: client.converted !== undefined,
     onlyCached: client.checksCache && !client.fetch,
     cachedFirst: client.fetch !== undefined,

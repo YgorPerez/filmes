@@ -78,7 +78,10 @@ async function casa(
           title: `Filme Dublado ${quality ?? '1080p'}`,
           infoHash: upper ? hashOf(letter).toUpperCase() : hashOf(letter),
           fileIdx: index,
-          behaviorHints: { filename: `${letter}${file}.mkv` },
+          behaviorHints: {
+            filename:
+              files[letter]?.filenames?.[file - 1] ?? `${letter}${file}.mkv`,
+          },
         })),
       })
     const body = new URLSearchParams(init.body as string)
@@ -221,9 +224,15 @@ test.each([
 ])(
   'an episode refused leaves the others of its torrent, listed %s',
   async (_, first, second) => {
-    const { asked, refused, relist, play } = await casa(useFixture(), 'a', {
-      torrentio: [{ letter: 'a', index: first }],
-    })
+    const { asked, refused, relist, play, files } = await casa(
+      useFixture(),
+      'a',
+      {
+        torrentio: [{ letter: 'a', index: first }],
+      },
+    )
+    if (first === undefined)
+      files.a!.filenames = ['Show.S01E01.mkv', 'Show.S01E02.mkv']
     refused.add('a1')
     const episode = (n: number) =>
       play({ ...stepped, film: 'tt9050703', season: 1, episode: n })
@@ -233,7 +242,9 @@ test.each([
     relist([{ letter: 'a', index: second, file: 2 }])
     expect(await episode(2)).toMatchObject({ url: urlOf('a', 2) })
     relist([{ letter: 'a', index: first }])
-    await episode(1)
+    expect(await episode(1)).toMatchObject({
+      advance: { reason: 'file_restricted' },
+    })
     expect(asked).toEqual(['a1', 'a2'])
   },
 )
