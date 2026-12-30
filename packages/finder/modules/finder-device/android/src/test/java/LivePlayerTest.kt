@@ -10,6 +10,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun completingAgainAfterALostReplayPauseFinishesBothViewers() {
+        val pending = PlaybackRetries()
+        val player = PlaybackCheckpoint(org.json.JSONObject("""{"position":23000,"revisions":[2,5]}"""), pending)
+        fun sample() = org.json.JSONObject("""{"episodeId":"tt9050713","attendees":["ana","bruno"],"chooser":"bruno","position":12000}""")
+        val attempts = mutableListOf<org.json.JSONObject>()
+        val receipts = mutableMapOf<String, org.json.JSONObject>()
+        fun post(body: org.json.JSONObject): org.json.JSONObject {
+            attempts.add(org.json.JSONObject(body.toString()))
+            val reply = receipts.getOrPut(body.getString("checkpoint")) {
+                org.json.JSONObject().put("position", body.getInt("position"))
+                    .put("revisions", org.json.JSONArray(listOf(3 + receipts.size, 6 + receipts.size)))
+            }
+            if (attempts.size == 2) throw java.io.IOException()
+            return reply
+        }
+        assertTrue(player.save(sample(), true, ::post))
+        assertFalse(player.save(sample(), false, ::post))
+        assertTrue(player.save(sample(), true, ::post))
+        pending.retry(post = ::post)
+        assertEquals(listOf(true, false, false, true), attempts.map { it.getBoolean("completed") })
+        assertEquals(attempts[1].toString(), attempts[2].toString())
+        assertEquals("[4,7]", attempts.last().getJSONArray("revisions").toString())
+        assertEquals("""["ana","bruno"]""", attempts.last().getJSONArray("attendees").toString())
+        assertEquals(3, receipts.size)
+        assertEquals(0, player.position)
+    }
+
     @Test fun pipPauseAndExitResolveTheExactLostGroupWriteBeforeSavingANewDuration() {
         val pending = PlaybackRetries()
         val player = PlaybackCheckpoint(org.json.JSONObject("""{"position":145000,"revisions":[2,5]}"""), pending)

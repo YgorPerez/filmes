@@ -147,8 +147,8 @@ class PlaybackCheckpoint(@Volatile private var saved: JSONObject, private val re
         if (stale) return false
         if (body.has("episodeId")) body.put("completed", completed)
         if (completed) {
+            if (body.has("episodeId") && finished && unconfirmed == null && completion == null && pause == null) return true
             pause = null
-            if (body.has("episodeId") && finished) return true
             if (completion == null) completion = body.put("position", 0)
         } else pause = body
         return flush(post)
