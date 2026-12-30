@@ -15,7 +15,9 @@ import {
   Context,
   type Duration,
   Effect,
+  Fiber,
   Layer,
+  Option,
   Redacted,
   Result,
   Schedule,
@@ -400,6 +402,9 @@ const PROFILE: SourceProfile = {
   notFound: { Response: 'False', Error: 'Movie not found!' },
 }
 
+/** How long a title's page waits for the critics' score (#5580). */
+const CRITICS_WAIT = '1 second'
+
 const CRITICS_PROFILE: SourceProfile = {
   ...PROFILE,
   id: 'omdb-critics',
@@ -455,6 +460,11 @@ export class Omdb extends Context.Service<
     readonly critics: (
       imdbId: string,
     ) => Effect.Effect<OmdbCritics | undefined, EngineError | SqliteError, Run>
+    /** `critics` within `CRITICS_WAIT`, and `undefined` past it: the answer
+     * still goes to the cache, for the next page (#5580). */
+    readonly criticsSoon: (
+      imdbId: string,
+    ) => Effect.Effect<OmdbCritics | undefined, EngineError | SqliteError, Run>
   }
 >()('@filmes/engine/sources/Omdb') {
   static readonly layer: Layer.Layer<
@@ -465,6 +475,8 @@ export class Omdb extends Context.Service<
     Omdb,
     Effect.gen(function* () {
       const obtain = yield* makeObtain
+      // What outlives the page that asked.
+      const scope = yield* Effect.scope
       const hasKey =
         (yield* Environment).sourceKeys[PROFILE.keyVariable] !== undefined
 
@@ -492,6 +504,33 @@ export class Omdb extends Context.Service<
           },
         )
 
+      const critics = (imdbId: string) =>
+        hasKey
+          ? Effect.map(
+              obtain(CRITICS_PROFILE, imdbId, live(imdbId)),
+              (answer) => {
+                if (
+                  answer === undefined ||
+                  field(answer.body, 'Response') !== 'True'
+                )
+                  return undefined
+                const rottenTomatoes = score(
+                  ratingFrom(answer.body, 'Rotten Tomatoes'),
+                )
+                const metacritic =
+                  score(field(answer.body, 'Metascore')) ??
+                  score(ratingFrom(answer.body, 'Metacritic'))
+                if (rottenTomatoes === undefined && metacritic === undefined)
+                  return undefined
+                return {
+                  rottenTomatoes,
+                  metacritic,
+                  date: answer.fetchedOn,
+                }
+              },
+            )
+          : Effect.undefined
+
       return Omdb.of({
         ageRating: (imdbId) =>
           Effect.map(obtain(PROFILE, imdbId, live(imdbId)), (answer) => {
@@ -508,32 +547,16 @@ export class Omdb extends Context.Service<
               factId: `${PROFILE.folder}:${imdbId}`,
             }
           }),
-        critics: (imdbId) =>
-          hasKey
-            ? Effect.map(
-                obtain(CRITICS_PROFILE, imdbId, live(imdbId)),
-                (answer) => {
-                  if (
-                    answer === undefined ||
-                    field(answer.body, 'Response') !== 'True'
-                  )
-                    return undefined
-                  const rottenTomatoes = score(
-                    ratingFrom(answer.body, 'Rotten Tomatoes'),
-                  )
-                  const metacritic =
-                    score(field(answer.body, 'Metascore')) ??
-                    score(ratingFrom(answer.body, 'Metacritic'))
-                  if (rottenTomatoes === undefined && metacritic === undefined)
-                    return undefined
-                  return {
-                    rottenTomatoes,
-                    metacritic,
-                    date: answer.fetchedOn,
-                  }
-                },
-              )
-            : Effect.undefined,
+        critics,
+        criticsSoon: (imdbId) =>
+          Effect.gen(function* () {
+            const asked = yield* Effect.forkIn(critics(imdbId), scope)
+            const answer = yield* Effect.timeoutOption(
+              Fiber.join(asked),
+              CRITICS_WAIT,
+            )
+            return Option.getOrUndefined(answer)
+          }),
       })
     }),
   )
