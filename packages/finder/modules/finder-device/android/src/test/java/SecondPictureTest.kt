@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.ActivityManager
+import android.app.AlertDialog
 import android.app.Application
 import android.content.Intent
 import android.graphics.SurfaceTexture
@@ -45,6 +46,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
 
@@ -284,11 +286,11 @@ class SecondPictureTest {
         assertEquals(20_000L, viewing.leavesAfter(source(2, heights).inEnglish(3)))
     }
 
-    /** And over one in another language, a file in hers above what she picked does. */
-    @Test fun aHigherFileInHersWaitsOverAFilmInAnotherLanguage() {
+    /** Even the preferred audio cannot make a higher file eligible without consent (#5589). */
+    @Test fun aHigherFileInHersDoesNotShortenTheFixedQualityTrial() {
         val heights = listOf(1080, 480, 720)
         val viewing = watching(tv = true, heights, start = source(1, heights).inEnglish(1).put("audio", JSONArray().put("en")))
-        assertEquals(10_000L, viewing.leavesAfter(source(2, heights).inEnglish(1)))
+        assertEquals(20_000L, viewing.leavesAfter(source(2, heights).inEnglish(1)))
     }
 
     @Test fun aFileIsNotLeftSoonerForOneThatHasToBeDownloaded() {
@@ -329,15 +331,22 @@ class SecondPictureTest {
         val heights = listOf(1080, 480, 480)
         val viewing = watching(tv = true, heights)
         val film = viewing.pictures().single()
-        assertEquals(10_000L, viewing.leavesAfter(source(2, heights).apply { listed(3).put("resolution", 360) }))
+        assertEquals(20_000L, viewing.leavesAfter(source(2, heights).apply { listed(3).put("resolution", 360) }))
         viewing.answer(nothing)
         idle()
         assertEquals("480p não abriu. Continua em 1080p.", viewing.said())
+        val offer = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(offer.isShowing)
+        offer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
         // What comes after the end opens nothing.
         viewing.answer(source(3, heights))
         idle(1_000)
         assertEquals(listOf(film), viewing.pictures())
+        val before = viewing.asked.size
         viewing.picks("480p")
+        assertEquals(before + 1, viewing.asked.size)
+        assertEquals(480, viewing.asked.last().getInt("exactQuality"))
         assertEquals("[]", viewing.asked.last().getJSONArray("failedFiles").toString())
     }
 
