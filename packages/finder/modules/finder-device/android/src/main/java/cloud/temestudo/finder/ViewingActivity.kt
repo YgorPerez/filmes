@@ -4226,12 +4226,36 @@ open class ViewingActivity : Activity() {
     @Volatile private var arrivedAt = 0L
     private var arrivalAskedAt = 0L
 
-    private fun seeArriving(source: Source, now: Long) {
+    private val torrentPace = TorrentPace()
+
+    /** Asks the engine of the torrent in play and says in the device's log what the film needs and gets (#5531). [then] runs off the main thread. */
+    private fun observeInPlay(source: Source, then: (TorrentObservation) -> Unit) {
         val engine = torrentEngine ?: return
         val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
+        val now = titleView?.player?.let { player ->
+            val state = if (!player.playWhenReady) "paused" else if (player.playbackState == Player.STATE_BUFFERING) "waits" else "plays"
+            PlayerPace(player.duration, heldBy(player), media?.arrivals?.total ?: 0, state, asksForMore(player))
+        }
+        torrentWorker.execute {
+            val seen = engine.observe(hash)
+            if (seen == null) {
+                android.util.Log.i("FinderOpening", "torrent engine did not say how the torrent goes")
+                return@execute
+            }
+            now?.let { torrentPace.look(source.url, android.os.SystemClock.elapsedRealtime(), seen, it) }
+                ?.let { android.util.Log.i("FinderOpening", it) }
+            then(seen)
+        }
+    }
+
+    /** Whether the player reads more of the film now, for itself or for what it keeps ahead. */
+    private fun asksForMore(player: Player) =
+        if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+
+    private fun seeArriving(source: Source, now: Long) {
         if (now - arrivalAskedAt < ARRIVAL_EVERY_MS) return
         arrivalAskedAt = now
-        torrentWorker.execute { if ((engine.observe(hash)?.throughput ?: 0) >= ARRIVING) arrivedAt = now }
+        observeInPlay(source) { if (it.throughput >= ARRIVING) arrivedAt = now }
     }
 
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
@@ -5503,7 +5527,7 @@ open class ViewingActivity : Activity() {
         val alone = controls.prepared != null && !replacing && !source.local && source.route == "debrid" &&
             picking == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
-        val reads = if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+        val reads = asksForMore(player)
         val phase = when {
             replacing || controls.prepared == null -> "preparing"
             !player.playWhenReady -> "held"
@@ -6280,13 +6304,10 @@ open class ViewingActivity : Activity() {
 
     /** What the engine sees of the torrent in play, now and then: a later failure ranks by it. */
     private fun observePlaying(source: Source) {
-        val engine = torrentEngine ?: return
-        val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
         val file = source.data.optString("fileId").takeIf { it.isNotBlank() } ?: return
-        torrentWorker.execute {
-            val seen = engine.observe(hash) ?: return@execute
-            observations.record(file, seen)
-            VideoCache.checked(source.url, seen.bad)
+        observeInPlay(source) {
+            observations.record(file, it)
+            VideoCache.checked(source.url, it.bad)
         }
     }
 
