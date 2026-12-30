@@ -273,7 +273,10 @@ class CastWire {
     }
     const label = receiverLabel(session)
     if (previous) {
-      if (label !== this.#label || (!label && this.#resume)) {
+      if (
+        label !== this.#label ||
+        (!label && (this.#resume || this.#pending?.resume))
+      ) {
         castFailed('connect', { reason: 'receiver_mismatch' })
         return
       }
@@ -421,6 +424,7 @@ class CastWire {
     this.#say({
       type: 'hello',
       ...(this.#resume && { resume: this.#resume }),
+      ...(this.#pending?.resume && { pendingResume: this.#pending.resume }),
     })
   }
 

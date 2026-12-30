@@ -204,6 +204,37 @@ class CastConnectTest {
         receiver.stop()
     }
 
+    @Test fun aLostOpeningCanBeRecoveredWithoutAnotherLaunchOrPositionRequest() {
+        val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val frames = mutableListOf<JSONObject>()
+        val opened = mutableListOf<CastViewing>()
+        val receiver = CastReceiver(client, worker, { _, frame -> frames.add(frame) }, { opened.add(it) }, {})
+        val token = "a".repeat(32)
+        receiver.hear("phone", title.put("resume", token).toString())
+        worker.runAll()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("opening", frames.last().getString("answer"))
+        frames.clear()
+        receiver.disconnected("phone")
+        receiver.hear("returned", """{"type":"hello","pendingResume":"$token"}""")
+        assertEquals("returned", receiver.sender)
+        assertEquals("opening", frames.single { it.optString("type") == "title" }.getString("answer"))
+        worker.runAll()
+        val active = opened.single()
+        assertEquals(1, sent.count { it.url.encodedPath.endsWith("/posicao") })
+        active.channel.receive = {
+            if (it.getString("type") == "pause") active.grant.ask("posicao", JSONObject().put("position", 510000))
+        }
+        active.channel.report(JSONObject("""{"type":"state","generation":1,"sample":2,"position":510000}"""))
+        val pause = frames.last().put("type", "pause").toString()
+        receiver.hear("phone", pause)
+        receiver.hear("returned", pause)
+        val positions = sent.filter { it.url.encodedPath.endsWith("/posicao") }
+        assertEquals(2, positions.size)
+        assertEquals(510000, JSONObject(Buffer().apply { positions.last().body!!.writeTo(this) }.readUtf8()).getInt("position"))
+        receiver.stop()
+    }
+
     @Test fun onlyTheLastSuccessfulViewingCanReconnect() {
         val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         var fail = false
@@ -227,9 +258,13 @@ class CastConnectTest {
         open(active)
         assertNull(CastViewing.take(intents.first()))
         receiver.disconnected("phone")
-        receiver.hear("phone", """{"type":"hello","resume":"$old"}""")
-        receiver.hear("returned", """{"type":"hello","resume":"$active"}""")
+        frames.clear()
+        receiver.hear("phone", """{"type":"hello","resume":"$old","pendingResume":"$refused"}""")
+        assertTrue(frames.isEmpty())
+        receiver.hear("returned", """{"type":"hello","resume":"$old","pendingResume":"$active"}""")
         assertEquals("returned", receiver.sender)
+        assertEquals("opening", frames.single { it.optString("type") == "title" }.getString("answer"))
+        assertEquals(2, intents.size)
         receiver.disconnected("returned")
         receiver.hear("phone", """{"type":"hello","resume":"$active"}""")
         fail = true
@@ -238,9 +273,13 @@ class CastConnectTest {
         assertNotNull(CastViewing.take(intents[1]))
         assertTrue(receiver.playing)
         receiver.disconnected("phone")
-        receiver.hear("other", """{"type":"hello","resume":"$refused"}""")
-        receiver.hear("returned", """{"type":"hello","resume":"$active"}""")
+        frames.clear()
+        receiver.hear("other", """{"type":"hello","pendingResume":"$refused"}""")
+        assertTrue(frames.isEmpty())
+        receiver.hear("returned", """{"type":"hello","resume":"$active","pendingResume":"$refused"}""")
         assertEquals("returned", receiver.sender)
+        assertEquals("declined", frames.single { it.optString("type") == "title" }.getString("answer"))
+        assertEquals(3, intents.size)
         receiver.stop()
     }
 

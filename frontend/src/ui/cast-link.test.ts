@@ -163,6 +163,30 @@ it('finishes one authorization across a reconnect and sends its return token onl
   expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(1)
 })
 
+it('recovers a lost opening without playing again here or sending another title', async () => {
+  const cast = fakeCast()
+  const { hand, film, accepted } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'open' })
+  cast.says({ type: 'idle' })
+  await settle()
+  const token = cast.last('title')?.resume
+  expect(token).toMatch(/^[a-f0-9]{32}$/)
+  cast.reconnect()
+  expect(cast.last('hello')).toEqual({ type: 'hello', pendingResume: token })
+  cast.says({ type: 'open' })
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.says(report)
+  await settle()
+  expect(film).toEqual({ stopped: true, gone: true })
+  expect(accepted).toHaveLength(1)
+  cast.reconnect()
+  expect(cast.last('hello')).toEqual({ type: 'hello', resume: token })
+  expect(asked).toHaveLength(1)
+  expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(1)
+})
+
 it('returns with only the last accepted viewing token after replacement', async () => {
   const cast = fakeCast()
   const sender = castLink(viewer, cast.context, () => undefined)
@@ -188,6 +212,69 @@ it('returns with only the last accepted viewing token after replacement', async 
   cast.says({ type: 'title', answer: 'opening' })
   cast.reconnect()
   expect(cast.last('hello')?.resume).toBe(next)
+})
+
+it.each(['opening', 'declined'] as const)(
+  'reconciles a lost replacement answer (%s) before ending the grant',
+  async (answer) => {
+    const cast = fakeCast()
+    const sender = castLink(viewer, cast.context, () => undefined)
+    onTestFinished(sender.connection.watch())
+    await sender.connect()
+    const { link } = sender.connection
+    link.control(link.state().tvs![0]!.id)
+    cast.says({ type: 'open' })
+    link.send({ type: 'title', film: report.film })
+    await settle()
+    const first = cast.last('title')?.resume
+    cast.says({ type: 'title', answer: 'opening' })
+    link.send({ type: 'title', film: 'tt9000102', replace: true })
+    await settle()
+    const next = cast.last('title')?.resume
+    expect(next).not.toBe(first)
+    const late = cast.delayed()
+    cast.reconnect()
+    expect(cast.last('hello')).toEqual({
+      type: 'hello',
+      resume: first,
+      pendingResume: next,
+    })
+    late({
+      type: 'title',
+      answer: answer === 'opening' ? 'declined' : 'opening',
+    })
+    cast.says({ type: 'open' })
+    cast.says({ type: 'title', answer })
+    cast.reconnect()
+    const opened = answer === 'opening'
+    expect(cast.last('hello')).toEqual({
+      type: 'hello',
+      resume: opened ? next : first,
+    })
+    expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(
+      2,
+    )
+    cast.end()
+    await settle()
+    expect(asked.filter((body) => 'end' in body)).toEqual(
+      opened ? [{ end: 'code-2' }] : [{ end: 'code-2' }, { end: 'code-1' }],
+    )
+  },
+)
+
+it('keeps an unconfirmed token private when the receiver has no stable label', async () => {
+  const cast = fakeCast()
+  cast.device.label = undefined
+  const { hand } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'open' })
+  cast.says({ type: 'idle' })
+  await settle()
+  expect(cast.last('title')?.resume).toBeDefined()
+  cast.device.messages.length = 0
+  cast.reconnect()
+  expect(cast.device.messages).toEqual([])
 })
 
 it('does not give the return token to a different device with the same session ID', async () => {

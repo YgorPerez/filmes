@@ -30,9 +30,14 @@ internal class CastReceiver(
         if (!detached) sender?.let { hello(it) }
     }
 
-    private fun hello(id: String) {
+    private fun hello(id: String, pendingResume: String? = null) {
         sendTo(id, CastChannel.options())
         sendTo(id, JSONObject().put("type", "screen").put("at", "player"))
+        // A launch may have committed just before its answer was lost.
+        // A trade still in flight will send its own answer.
+        if (pendingResume != null && pending == null) {
+            answer(if (playing && pendingResume == resume) "opening" else "declined", to = id)
+        }
         current?.refresh() ?: sendTo(id, JSONObject().put("type", "idle"))
     }
 
@@ -51,9 +56,10 @@ internal class CastReceiver(
         }
         // Only the page holding this viewing's private return token can
         // migrate to a new Cast sender id. Never trade another grant here.
+        val pendingResume = frame.opt("pendingResume") as? String
         if (detached) {
             if (frame.optString("type") != "hello") return
-            if (resume != null && resume != frame.optString("resume")) return
+            if (resume != null && resume != frame.optString("resume") && resume != pendingResume) return
             if (resume == null && sender != id) return
             sender = id
             detached = false
@@ -61,7 +67,7 @@ internal class CastReceiver(
         }
         if (sender != null && sender != id) return
         when (frame.optString("type")) {
-            "hello" -> hello(id)
+            "hello" -> hello(id, pendingResume)
             "title" -> {
                 sender = id
                 if (pending != null || (playing && frame.opt("replace") != true)) return answer("busy")
@@ -82,10 +88,10 @@ internal class CastReceiver(
         if (!detached) sender?.let { sendTo(it, frame) }
     }
 
-    private fun answer(answer: String, launchFailed: Boolean = false) {
+    private fun answer(answer: String, launchFailed: Boolean = false, to: String? = sender) {
         val frame = JSONObject().put("type", "title").put("controller", "site").put("answer", answer)
         if (launchFailed) frame.put("launchFailed", true)
-        send(frame)
+        if (!detached && to != null) sendTo(to, frame)
     }
 
     private fun open(frame: JSONObject, grant: CastGrant?, token: String?) {
