@@ -1112,6 +1112,10 @@ class SlowFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         assertFalse(lower.url in tried)
         assertEquals(1080, viewing.kept())
+        good(playing, second)
+        assertEquals(listOf(playing.url), viewing.plays(60_000))
+        assertEquals("Qualidade: 1080p", viewing.says())
+        assertEquals(1080, viewing.kept())
     }
 
     private fun JSONObject.leavesOut(file: File) = getJSONArray("failedFiles").let { out -> (0 until out.length()).any { out.getString(it) == file.id } }

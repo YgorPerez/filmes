@@ -47,6 +47,7 @@ export const storyPlayer = {
   languageOffer: undefined,
   languageElsewhere: undefined,
   inFile: undefined,
+  qualityOffer: undefined,
   pickedQuality: undefined,
   pick: undefined,
   ceiling: 2160,

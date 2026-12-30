@@ -1,3 +1,5 @@
+import { Modal } from './ds/modal'
+import { resolutionLabel } from '@filmes/finder/source-details'
 import { titleLine } from '@filmes/finder/title-card'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
@@ -663,6 +665,7 @@ export function FilmPlayer({
   const viewing = useViewing(props)
   const onTv = useState<BrowserLink>()
   const [fromTv] = useState(() => comingTo(props, onTv[1]))
+  const automatic = useRef<HTMLButtonElement>(null)
   const player = usePlayer({ ...props, fromTv }, viewing.progress, readSpeech)
   // An episode's player is there only once she picked it: its page looks.
   useEarlySources(
@@ -724,6 +727,39 @@ export function FilmPlayer({
           }
           tv={handed}
         />
+      )}
+      {player.qualityOffer && (
+        <Modal
+          open
+          look="question"
+          label="Qualidade indisponível"
+          initialFocus={automatic}
+          onClose={player.qualityOffer.dismiss}
+        >
+          <div className="flex flex-col gap-3 p-5">
+            <h2 className="text-title-m">
+              Nenhuma fonte em {resolutionLabel(player.qualityOffer.height)}{' '}
+              abriu.
+            </h2>
+            <p>
+              Na qualidade automática, o Finder pode tentar outras resoluções.
+            </p>
+            <Button
+              size="lg"
+              ref={automatic}
+              onClick={player.qualityOffer.accept}
+            >
+              Usar qualidade automática
+            </Button>
+            <Button
+              size="lg"
+              variant="secondary"
+              onClick={player.qualityOffer.dismiss}
+            >
+              Manter {resolutionLabel(player.qualityOffer.height)}
+            </Button>
+          </div>
+        </Modal>
       )}
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}

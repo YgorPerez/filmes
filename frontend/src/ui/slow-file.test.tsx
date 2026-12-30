@@ -300,6 +300,8 @@ it('a fixed quality never asks below, even if every copy is slow', async () => {
   await act(async () => void player().chooseQuality(1080))
   await runs(75)
   expect(current()).toBe('a')
+  expect(player().replacement).toBeUndefined()
+  expect(player().qualityOffer).toBeUndefined()
   expect(asked.some((body) => body.expectedFile === id('c'))).toBe(false)
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
