@@ -209,6 +209,16 @@ function mergedTrackers(a?: string[], b?: string[]) {
   return [...new Set([...a, ...b])].slice(0, MAX_TRACKERS)
 }
 
+function audioClaims({
+  audioClaims,
+  addons,
+  audio,
+  ambiguousAudio,
+  assumedEnglish,
+}: Stream) {
+  return audioClaims ?? [{ addons, audio, ambiguousAudio, assumedEnglish }]
+}
+
 /** `known` with what another addon says of the same torrent: its seeds,
  * audio languages, name and what `known` did not say. */
 function merged(known: Stream, stream: Stream): Stream {
@@ -219,7 +229,10 @@ function merged(known: Stream, stream: Stream): Stream {
       Object.entries(known).filter(([, value]) => value !== undefined),
     ),
     seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
-    audio: union(known.audio, stream.audio),
+    audio: union(known.audio, stream.audio).sort(),
+    ambiguousAudio: known.ambiguousAudio || stream.ambiguousAudio,
+    assumedEnglish: known.assumedEnglish || stream.assumedEnglish,
+    audioClaims: [...audioClaims(known), ...audioClaims(stream)],
     addons: union(known.addons, stream.addons),
     hdr: hdrFormats(union(known.hdr, stream.hdr)),
     trackers: mergedTrackers(known.trackers, stream.trackers),
@@ -1704,7 +1717,10 @@ function whyLast(
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
   cap === undefined || resolution <= cap
 
-const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
+const heardAs = (
+  { audioClaims: _claims, ...stream }: Ranked,
+  assumedEnglish?: boolean,
+): Ranked =>
   assumedEnglish && !stream.audio.length
     ? { ...stream, audio: ['en'], ambiguousAudio: true, assumedAudio: true }
     : stream

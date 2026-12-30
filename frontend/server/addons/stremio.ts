@@ -43,6 +43,11 @@ export type Stream = {
   audio: string[]
   ambiguousAudio?: boolean
   assumedEnglish?: boolean
+  /** On duplicate listings, keep each addon's hints separate from heard tracks. */
+  audioClaims?: Pick<
+    Stream,
+    'addons' | 'audio' | 'ambiguousAudio' | 'assumedEnglish'
+  >[]
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
