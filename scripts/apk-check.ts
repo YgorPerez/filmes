@@ -47,11 +47,25 @@ const support = new Set([
   'libavdevice.so',
 ])
 
+// These exact dev.jdtech.mpv:libmpv:1.1.0 JNI objects have DT_NEEDED
+// libmpv.so (readelf -d on each AAR entry). Recheck before pinning a new build.
+const reviewedBridges = new Map([
+  [
+    'lib/arm64-v8a/libplayer.so',
+    '2b8b2704b47c44d8cced6c7c5ebdac8888aa0a49668429610f54b785fca3885f',
+  ],
+  [
+    'lib/armeabi-v7a/libplayer.so',
+    'b00360cc3eb89b3de6d140b216d2954f47d7cd9a6c3e487867922df16474c70a',
+  ],
+])
+
 export function checkApk(
   family: string,
   target: string,
   entries: string[],
   descriptors: string[],
+  evidence: { manifest?: string; bridges?: ReadonlyMap<string, string> } = {},
 ) {
   const libraries = entries.filter((entry) =>
     /^lib\/[^/]+\/[^/]+\.so$/.test(entry),
@@ -76,7 +90,19 @@ export function checkApk(
     !['exoplayer', 'libmpv'].includes(target)
   )
     return unverified('unknown family or target')
-  if (!descriptors.length || !abis.length)
+  const manifest = evidence.manifest ?? ''
+  const standaloneMedia3 =
+    entries.includes('classes.dex') &&
+    !entries.some((name) => name.endsWith('.so') || name.startsWith('lib/')) &&
+    descriptors.some((line) =>
+      line.includes("'Landroidx/media3/exoplayer/ExoPlayerImpl;'"),
+    ) &&
+    /E: manifest\b/.test(manifest) &&
+    /E: application\b/.test(manifest) &&
+    !/\bsplit\b|isSplitRequired|requiredSplitTypes|splitTypes|configForSplit|isFeatureSplit|com\.android\.vending\.splits/i.test(
+      manifest,
+    )
+  if (!descriptors.length || (!abis.length && !standaloneMedia3))
     return unverified('incomplete DEX or native inventory')
   if (
     abis.some(
@@ -86,6 +112,14 @@ export function checkApk(
     return unverified('unknown ABI')
   const unknown = libraries.find((entry) => {
     const name = entry.split('/')[2]
+    if (name === 'libplayer.so') {
+      return (
+        !reviewedBridges.has(entry) ||
+        evidence.bridges?.get(entry) !== reviewedBridges.get(entry) ||
+        !mpv.includes(entry.split('/')[1]) ||
+        !descriptors.some((line) => line.includes("'Ldev/jdtech/mpv/MPVLib;'"))
+      )
+    }
     return name !== 'libmpv.so' && !support.has(name)
   })
   if (unknown) return unverified('unknown native dependency')
@@ -109,19 +143,39 @@ async function inspect(file: string, family: string, target: string) {
   const sdk = process.env.ANDROID_HOME
   if (!sdk) return { status: 'unverified', reason: 'missing ANDROID_HOME' }
   const tools = join(sdk, 'build-tools', '36.0.0')
-  const aapt = (...args: string[]) =>
-    execFileSync(join(tools, 'aapt'), [...args, file], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-      maxBuffer: 8 * 1024 * 1024,
-    })
+  const aapt = (action: string, kind?: string) =>
+    execFileSync(
+      join(tools, 'aapt'),
+      [
+        action,
+        ...(kind ? [kind] : []),
+        file,
+        ...(kind === 'xmltree' ? ['AndroidManifest.xml'] : []),
+      ],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+        maxBuffer: 8 * 1024 * 1024,
+      },
+    )
   const entries = aapt('list').split(/\r?\n/)
   const identity = /^package: name='([^']+)' versionCode='(\d+)'/.exec(
     aapt('dump', 'badging'),
   )
   if (!identity || !/^cloud\.temestudo\.finder(\.|$)/.test(identity[1]))
     return { status: 'unverified', reason: 'unknown package' }
+
+  const bridges = new Map<string, string>()
+  for (const entry of reviewedBridges.keys()) {
+    if (!entries.includes(entry)) continue
+    const bytes = execFileSync('unzip', ['-p', file, entry], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 65536,
+    })
+    bridges.set(entry, createHash('sha256').update(bytes).digest('hex'))
+  }
 
   // Inspect definitions across all DEX files. References and strings are not dependencies.
   const dump = spawn(join(tools, 'dexdump'), [file], {
@@ -145,7 +199,10 @@ async function inspect(file: string, family: string, target: string) {
     package: identity[1],
     versionCode: identity[2],
     dexFiles: opened,
-    ...checkApk(family, target, entries, descriptors),
+    ...checkApk(family, target, entries, descriptors, {
+      bridges,
+      manifest: aapt('dump', 'xmltree'),
+    }),
   }
 }
 

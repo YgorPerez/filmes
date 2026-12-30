@@ -13,3 +13,9 @@ Leia `devq help request`. Use somente a fila, com `emulation: false`, Redmi e Fi
 3. Feche e inicie com `--es fixture rejected`. Confira a recusa silenciosa e tente de novo. O botão deve ficar em foco e a recusa se repetir.
 
 O relógio é amostrado a cada 200 ms. `firstAdvanceMs` começa em onCreate e `stalledMs` soma intervalos completos sem avanço após o início. Use a janela contínua, sem comandos. PSS é do processo. As perdas vêm de droppedBufferCount no Exo e frame-drop-count no mpv. Formato negociado, buffers renderizados, texto visível e fala confirmada são evidências distintas. Uma rodada não estima a taxa de sucesso do #4323.
+
+## Conferência do pacote
+
+Com Build Tools 36.0.0 e `unzip` no PATH, rode na raiz `node scripts/apk-check.ts phone exoplayer scripts/android-pilot/build/outputs/apk/exo/debug/pilot-exo-debug.apk`. Para o outro APK use `libmpv` e `mpv/debug/pilot-mpv-debug.apk` na mesma árvore. Repita com `android-tv` e `fire-tv`. Um resultado positivo identifica o motor empacotado. A compatibilidade com a API do aparelho e a reprodução exigem conferências separadas.
+
+Ao atualizar a ponte JNI, extraia cada `jni/<abi>/libplayer.so` do AAR e confira a entrada DT_NEEDED de `libmpv.so` com `readelf -d` antes de registrar o SHA-256. O verificador exige esses mesmos bytes, a classe MPVLib e libmpv na mesma ABI.
