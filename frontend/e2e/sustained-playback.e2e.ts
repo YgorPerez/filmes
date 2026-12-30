@@ -507,6 +507,30 @@ test('short stalls switch at the current mark with the original tone and PT-BR c
   const clip = await clipServer(CLIP, await clipSeconds(CLIP))
   try {
     await instrument(page, new URL(clip.url).origin)
+    // Chrome can omit audioTracks. Expose the marked MKV's default English
+    // and alternate German tracks once its header loads. Only the analyser
+    // below can tell whether the replacement actually plays the English tone.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        'loadedmetadata',
+        ({ target }) => {
+          if (
+            !(target instanceof HTMLVideoElement) ||
+            !/\?copy=[13]$/u.test(target.src) ||
+            'audioTracks' in target
+          )
+            return
+          Object.defineProperty(target, 'audioTracks', {
+            value: Object.assign(new EventTarget(), {
+              length: 2,
+              0: { language: 'eng', enabled: true },
+              1: { language: 'ger', enabled: false },
+            }),
+          })
+        },
+        true,
+      )
+    })
     await markSubtitles(page, COMMITTED_SECONDS)
     await loginAsBruno(page)
     const { video } = await playClip(page, clip, true)
