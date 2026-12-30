@@ -3293,12 +3293,12 @@ open class ViewingActivity : Activity() {
         val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
         val length = titleView?.player?.duration ?: 0
         val best = media?.arrivals?.best ?: 0
-        val (fit, large) = betterSources(source.data, source.next, height, highest, audio,
+        val (turns, large) = carried(betterSources(source.data, source.next, height, highest, audio,
             failedFiles + setAside + blockedFiles + refused + store.setAside.of(playedTitle(titleId), audio),
-            capabilities.optJSONArray("video"), torrents = torrentEngine != null).partition { fitsNetwork(it, length, best) }
+            capabilities.optJSONArray("video"), torrents = torrentEngine != null), length, best)
         // Said once there is enough ahead to change, when the measure is a whole one.
         if (plentyAhead() && tooLarge.addAll(large.map { it.getString("fileId") })) trace.note("better", "too_large", "route" to "debrid")
-        return fit
+        return turns
     }
 
     private fun plentyAhead() = (titleView?.player?.totalBufferedDuration ?: 0) >= UPGRADE_AHEAD_MS
@@ -6004,6 +6004,7 @@ open class ViewingActivity : Activity() {
             later = { it is TorrentQuiet },
             // The language she stopped waiting for (#2703) goes behind the others.
             wanted = { language.avoided == null && speaks(it) },
+            heavy = { exact == null && isHeavyTorrent(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },
             served = { !it.has("torrent") },
@@ -6125,6 +6126,7 @@ open class ViewingActivity : Activity() {
             checkedAtOnce = LanguageSearch.CHECKED_BESIDE,
             preparedAtOnce = preparedAtOnce,
             wanted = { first },
+            heavy = { exact == null && isHeavyTorrent(it) },
         )
         cancel.onCancel { race.cancel() }
         race.start()

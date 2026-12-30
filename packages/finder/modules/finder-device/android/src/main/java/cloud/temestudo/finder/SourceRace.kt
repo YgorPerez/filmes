@@ -58,6 +58,8 @@ internal class SourceRace<C, T>(
     private val clock: () -> Long = { 0L },
     /** It was getting ready before this race began: it goes on at once, whatever its place. */
     private val underWay: (C) -> Boolean = { false },
+    /** More than the network carries: ready, it gives [GRACE_MS] to a better one that is not and is getting ready (#5593). */
+    private val heavy: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -89,6 +91,9 @@ internal class SourceRace<C, T>(
     /** The last winner came from people sharing it, and stopped. */
     private var torrentStopped = false
     private var timer: Any? = null
+    /** The wait of a [heavy] one, and whether it had it: each winner that stops gives it another. */
+    private var heavyTimer: Any? = null
+    private var heavyWaited = false
     /** Torrents preparing for [QUIET_MS] or longer, the oldest first, and those of them that had [YIELD_MS]. */
     private val quiet = linkedSetOf<Int>()
     private val yielding = mutableSetOf<Int>()
@@ -202,6 +207,7 @@ internal class SourceRace<C, T>(
         stopOf(states[i])?.cancel()
         // It waited for a better one once already.
         graceOver = true
+        heavyWaited = false
         torrentStopped = !served(candidates[i])
         lose(i, error, silent = played && !secondRound)
         if (!paused) launch()
@@ -249,6 +255,8 @@ internal class SourceRace<C, T>(
     private fun play(i: Int, won: State.Ready<T>) {
         timer?.let(timers::cancel)
         timer = null
+        heavyTimer?.let(timers::cancel)
+        heavyTimer = null
         states[i] = State.Playing(won.stop, won.value)
         began -= i
         states.forEachIndexed { other, state ->
@@ -265,6 +273,7 @@ internal class SourceRace<C, T>(
         if (keepsOthers && winner != null && ready != null) return play(winner, ready)
         done = true
         timer?.let(timers::cancel)
+        heavyTimer?.let(timers::cancel)
         watches.keys.toList().forEach(::unwatch)
         winner?.let(began::remove)
         states.forEachIndexed { i, state ->
@@ -371,7 +380,7 @@ internal class SourceRace<C, T>(
         if (done || playing) return
         val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
         val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) } ?: spoken.firstOrNull()
-        if (next != null) return finish(next, null)
+        if (next != null) return if (givesWay(next)) waitLighter(next) else finish(next, null)
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
             if (states.any { it == State.Idle || stopOf(it) != null }) return
@@ -389,6 +398,19 @@ internal class SourceRace<C, T>(
             decide()
         }
         waiting(candidates[ready])
+    }
+
+    private fun givesWay(i: Int) = !heavyWaited && heavy(candidates[i]) &&
+        (0 until i).any { states[it] is State.Preparing && wanted(candidates[it]) && !heavy(candidates[it]) }
+
+    private fun waitLighter(i: Int) {
+        if (heavyTimer != null) return
+        heavyTimer = timers.schedule(GRACE_MS) {
+            heavyTimer = null
+            heavyWaited = true
+            decide()
+        }
+        waiting(candidates[i])
     }
 
     companion object {
