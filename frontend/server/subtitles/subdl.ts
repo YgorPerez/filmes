@@ -3,7 +3,11 @@ import { frameRate } from './frame-rate'
 // Subdl (map #1932, #1956), the third subtitle source: the app's key
 // (`FILMES_SUBDL_CHAVE`), searched by the IMDb id; the subtitle comes in a
 // ZIP from its download host, which needs no key.
-import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
+import {
+  subtitleNames,
+  type Offer,
+  type SubtitleQuery,
+} from './opensubtitles-v3'
 import { chosenFile, episodeMark, marked, zipSubtitles } from './zip'
 
 const API = 'https://api.subdl.com/api/v1/subtitles'
@@ -83,7 +87,7 @@ export async function subdl(
       const offer: Offer = {
         provider: 'Subdl',
         fps: frameRate(s.fps),
-        release: releaseName(s.release_name, s.name),
+        names: subtitleNames(s.release_name, s.name),
         hearingImpaired: s.hi === true,
         source: `subdl:${s.url}${episodeMark(query)}`,
         language: TAG[code] ?? language,

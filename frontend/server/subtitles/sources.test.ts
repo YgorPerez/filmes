@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
+  forgetHouseholdSubtitles,
   moreLanguages,
   forgetSubtitles,
   subtitleFile,
@@ -850,6 +851,115 @@ test('a ZIP gives only its subtitle files; anything else gives none', () => {
   expect(zipSubtitles(new TextEncoder().encode('not a zip'))).toEqual([])
 })
 
+test('private episode copies stay distinct and expire with their Casa', async () => {
+  stub((url) =>
+    url.searchParams.has('parent_imdb_id')
+      ? answer('opensubtitles-com-subtitles-tt0013442.json')
+      : undefined,
+  )
+  const first = async (episode: number) => {
+    const query = { ...ESTACAO_NORTE, episode }
+    const [offer] = await findSubtitles(query, 'pt-BR', { household: A })
+    expect(await subtitleFile(offer!.id)).toMatch(/^WEBVTT/)
+    return offer!.id
+  }
+  const one = await first(1)
+  const two = await first(2)
+  expect(one).not.toBe(two)
+  forgetHouseholdSubtitles(A)
+  expect(await subtitleFile(one)).toBeNull()
+  expect(await subtitleFile(two)).toBeNull()
+})
+
+test.each([
+  ['v3', 2],
+  ['com', 4],
+  ['subdl', 4],
+  ['subsource', 6],
+] as const)(
+  '%s checks all subtitle names before caching an alternate',
+  async (provider, requests) => {
+    const title = 'Black Clover S02E13 Final Declaration'
+    vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', provider === 'com' ? 'key' : '')
+    vi.stubEnv('FILMES_SUBDL_CHAVE', provider === 'subdl' ? 'key' : '')
+    const valid = 'Black Clover S02E13 183'
+    const names = [
+      [title, 'Black Clover S02E13 2018.srt'],
+      [title, 'Black Clover 3x13.srt'],
+      ['Black Clover S02E13 2018', title + '.srt'],
+      [valid, title + '.srt'],
+      ['Black Clover S02E13', valid + '.srt'],
+    ]
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(input)
+      asked.push(url.host)
+      if (url.host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles:
+            provider === 'v3' && url.pathname.includes(':2:13')
+              ? names.map(([movieReleaseName, subtitleFileName], i) => ({
+                  lang: 'pob',
+                  movieReleaseName,
+                  subtitleFileName,
+                  url: 'https://subs.test/' + i,
+                }))
+              : [],
+        })
+      if (url.host === 'api.subdl.com')
+        return Response.json({
+          subtitles:
+            url.searchParams.get('season_number') === '2'
+              ? names.map(([release_name, name], i) => ({
+                  language: 'BR_PT',
+                  release_name,
+                  name,
+                  url: '/subtitle/' + i + '.zip',
+                }))
+              : [],
+        })
+      if (url.host === 'api.subsource.net') {
+        const season = Number(url.searchParams.get('season'))
+        if (season)
+          return Response.json({ data: [{ season, movieId: season }] })
+        return Response.json({
+          data:
+            url.searchParams.get('movieId') === '2'
+              ? names.map(([first, last], subtitleId) => ({
+                  language: 'brazilian_portuguese',
+                  subtitleId,
+                  releaseInfo: [first, 'WEB', last],
+                }))
+              : [],
+        })
+      }
+      return Response.json({
+        data:
+          url.searchParams.get('season_number') === '2'
+            ? names.map(([release, file_name], i) => ({
+                attributes: {
+                  language: 'pt-br',
+                  release,
+                  files: [{ file_id: i + 1, file_name }],
+                },
+              }))
+            : [],
+      })
+    })
+    const query = { imdb: 'tt7441658', season: 5, episode: 13 }
+    const list = async () =>
+      (await findSubtitles(query, 'pt-BR', { household: A })).map(
+        (s) => s.release,
+      )
+    const expected = [valid, 'Black Clover S02E13']
+    const cold = await list()
+    expect(asked).toHaveLength(requests)
+    const warm = await list()
+    expect(asked).toHaveLength(requests)
+    expect({ cold, warm }).toEqual({ cold: expected, warm: expected })
+  },
+)
+
 test('each playing release can win from position eleven in the same cached search', async () => {
   const subtitles = Array.from({ length: 11 }, (_, i) => ({
     lang: 'pob',
@@ -964,6 +1074,26 @@ test('expansion stops at six provider searches and reports uncovered languages',
   })
   expect(coverage.skipped).toBe(3)
   expect(asked).toHaveLength(7)
+})
+
+test('both episode numbers spend the six searches shared with translation', async () => {
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  const asked = stub(() => Response.json({ subtitles: [], data: [] }))
+  const result = await moreLanguages(
+    { imdb: 'tt7441658', season: 5, episode: 13 },
+    'pt-BR',
+    ['es', 'fr'],
+    { household: A },
+    undefined,
+    false,
+    async () => true,
+  )
+  const seasons = asked.flatMap(({ url }) =>
+    url.searchParams.getAll('season_number'),
+  )
+  expect(seasons.toSorted()).toEqual(['2', '2', '2', '5', '5', '5'])
+  expect(result.coverage.skipped).toBe(1)
 })
 
 test('the expansion deadline keeps the early result and counts incomplete coverage', async () => {

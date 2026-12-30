@@ -74,6 +74,19 @@ function conflicts(
   )
 }
 
+export function conflictsWithCanonical(
+  mapping: Mapping,
+  release: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  const { season, episode } = mapping
+  return conflicts(
+    { ...mapping, provider: { season, episode } },
+    words(release),
+    catalog,
+  )
+}
+
 export function matchesEpisode(
   mapping: Mapping,
   file: string,
@@ -98,7 +111,10 @@ function namesShow(mapping: Mapping, name: string) {
   return (' ' + name + ' ').includes(' ' + mapping.show + ' ')
 }
 
-function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
+export function matchesFormerEpisode(
+  mapping: Mapping,
+  stream: Pick<Stream, 'filename' | 'release'>,
+) {
   const name = words(stream.filename ?? stream.release ?? '')
   const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
   return (
@@ -109,6 +125,15 @@ function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
   )
 }
 
+export function formerMapping({ film, season, episode }: Omit<Media, 'from'>) {
+  return mappings.find(
+    (m) =>
+      m.film === film &&
+      m.provider.season === season &&
+      m.provider.episode === episode,
+  )
+}
+
 // Filter before merging hashes. Two entries of one pack share the hash.
 export function matchedFiles(
   media: Media,
@@ -116,12 +141,7 @@ export function matchedFiles(
   mapping?: Mapping,
 ): Stream[] {
   if (!mapping) {
-    const other = mappings.find(
-      (m) =>
-        m.film === media.film &&
-        m.provider.season === media.season &&
-        m.provider.episode === media.episode,
-    )
+    const other = formerMapping(media)
     if (!other) return streams
     return streams.filter((stream) => matchesFormerEpisode(other, stream))
   }
