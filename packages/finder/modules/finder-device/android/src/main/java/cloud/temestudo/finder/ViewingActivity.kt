@@ -3505,7 +3505,7 @@ open class ViewingActivity : Activity() {
             if (isOther(source, preview.duration, length)) return HandoffRefusal.Length
         }
         val tracks = preview?.currentTracks ?: ready.tracks
-        if (!tracks.matchesVoice(voice, preview != null)) {
+        if (!tracks.mayReplace(voice, originals(), selected = preview != null)) {
             // The original may be present but not selected, or the voice in play may be a dub.
             val missing = voice != null && tracks.lackAudio(listOf(voice)) && ready.tracks.lackAudio(listOf(voice))
             return HandoffRefusal.Voice(missing)
@@ -3513,14 +3513,6 @@ open class ViewingActivity : Activity() {
         val scene = filmPlace()?.at ?: media?.positionMs ?: return HandoffRefusal.Position
         val position = preview?.currentPosition ?: ready.at ?: return null
         return HandoffRefusal.Position.takeUnless { position in (scene - 500L)..(scene + 100L) }
-    }
-
-    private fun Tracks.matchesVoice(voice: String?, requireSelected: Boolean): Boolean {
-        if (voice == null) return false
-        val original = originals()
-        if (original.isNotEmpty() && original.none { language(it) == language(voice) }) return false
-        return available(C.TRACK_TYPE_AUDIO).any { language(it.language) == language(voice) &&
-            (!requireSelected || it.group.isTrackSelected(it.index)) }
     }
 
     /** [source] takes the place of [from] once it keeps up, and the film goes on until then (#5442). */

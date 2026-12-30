@@ -3,7 +3,7 @@
 // before it stops (#5001).
 import { readBy, readFilm } from '@filmes/finder/media-reading'
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
-import { SlowChange } from '@filmes/finder/slow-change'
+import { handoffVoice, SlowChange } from '@filmes/finder/slow-change'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
@@ -1459,6 +1459,52 @@ it('a selected original can take over after a silent inspection', async () => {
   expect(current()).toBe('b')
   expect(reel().at).toBe(56)
   expect(next.heard).toBeGreaterThan(0)
+})
+
+it.each(['', 'und'])(
+  'a selected track with no language (%o) can take over (#5868)',
+  async (language) => {
+    originalAudio = ['pt-BR']
+    files[1]!.audioEvidence = 'advertised'
+    const { runs, preview, file: current, reel } = await playing()
+    await runs(12)
+    const audioTracks = Object.assign(new EventTarget(), {
+      0: { language, enabled: true },
+      length: 1,
+    })
+    Object.assign(preview()!.video, { audioTracks })
+    await runs(4)
+    expect(current()).toBe('b')
+    expect(reel().at).toBe(56)
+  },
+)
+
+/** A preview whose browser says that it plays a track in `language`, or says
+ * nothing of its tracks. */
+const heardIn = (language?: string) =>
+  Object.assign(
+    document.createElement('video'),
+    language === undefined
+      ? {}
+      : { audioTracks: [{ enabled: true, language }] },
+  )
+
+it.each([
+  ['the language of the film', 'pt-BR', 'pt-BR', undefined, true],
+  ['no language, in a header that names another', '', 'pt-BR', 'en', false],
+  ['another language', 'en', 'pt-BR', 'pt-BR', false],
+  ['no language that was read in a header', undefined, 'pt-BR', '', true],
+  ['nothing that was read', undefined, 'pt-BR', undefined, false],
+])('the voice of the film goes on in a file with %s: %o', (...row) => {
+  const [, track, wanted, confirmed, takes] = row
+  expect(handoffVoice(heardIn(track), wanted, ['pt-BR'], confirmed)).toBe(takes)
+})
+
+it('a film whose language nobody knows gives way, but not to a dub', () => {
+  expect(handoffVoice(heardIn('en'), undefined, undefined)).toBe(true)
+  expect(handoffVoice(heardIn(), undefined, undefined)).toBe(true)
+  expect(handoffVoice(heardIn(''), undefined, ['ja'])).toBe(true)
+  expect(handoffVoice(heardIn('en'), undefined, ['ja'])).toBe(false)
 })
 
 /** The files of a change by their quality, whose links come at once. */
