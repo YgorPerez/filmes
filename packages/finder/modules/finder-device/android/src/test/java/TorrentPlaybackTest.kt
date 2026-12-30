@@ -149,12 +149,12 @@ class TorrentPlaybackTest {
     }
 
     @Test fun theLogSaysWhatTheTorrentInPlayNeedsAndGets() {
-        fake.stats = """{"peers":12,"swarmSize":31,"downloadSpeed":812345.6,"downloaded":900,"files":[{"length":1},{"length":2},{"length":36000000000}]}"""
+        fake.stats = """{"peers":12,"sending":4,"swarmSize":31,"downloadSpeed":812345.6,"downloaded":900,"files":[{"length":1},{"length":2},{"length":36000000000,"received":800}]}"""
         phone.answer(torrent('a', 1).put("fileId", "a".repeat(64)))
         playing('a')
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(12))
-        val said = org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("torrent of") }
-        assertTrue("$said", said.isNotEmpty() && said.all { it.startsWith("torrent of 36000 MB, ") && "12 peers of 31 known" in it })
+        val said = org.robolectric.shadows.ShadowLog.getLogsForTag("FinderOpening").map { it.msg }.filter { it.startsWith("torrent file of") }
+        assertTrue("$said", said.isNotEmpty() && said.all { it.startsWith("torrent file of 36000 MB, ") && "4 of 12 peers send, 31 known" in it })
         controller.pause().stop().destroy()
     }
 

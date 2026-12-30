@@ -14,24 +14,25 @@ import org.robolectric.annotation.Config
 class TorrentPaceTest {
     private val pace = TorrentPace()
 
-    private fun stats(downloaded: Long, peers: Int = 23, known: Int = 40) = TorrentObservation.of(JSONObject(
-        """{"peers":$peers,"swarmSize":$known,"downloadSpeed":1,"downloaded":$downloaded,"badPieces":1,""" +
-            """"files":[{"length":7},{"length":36000000000}]}"""))!!
+    private fun stats(file: Long, torrent: Long) = TorrentObservation.of(JSONObject(
+        """{"peers":23,"sending":5,"swarmSize":40,"downloadSpeed":1,"downloaded":$torrent,"badPieces":1,""" +
+            """"files":[{"length":7,"received":7},{"length":36000000000,"received":$file}]}"""))!!
 
-    private fun look(now: Long, downloaded: Long, read: Long, url: String = "http://127.0.0.1:1/a/1", film: Long = 7_200_000) =
-        pace.look(url, now, stats(downloaded), PlayerPace(film, 1_500, read, "waits", asks = true))
+    private fun look(now: Long, file: Long, read: Long, url: String = "http://127.0.0.1:1/a/1", film: Long = 7_200_000, torrent: Long = file) =
+        pace.look(url, now, stats(file, torrent), PlayerPace(film, 1_500, read, "waits", asks = true))
 
     @Test fun theLineHasWhatTheFileNeedsAndWhatCame() {
-        assertNull(look(1_000, 10_000_000, 5_000_000))
-        // 36 GB in two hours; in five seconds the torrent received 6 MB and the player read 2 MB.
-        assertEquals("torrent of 36000 MB, needs 5000000, torrent receives 1200000, player reads 400000 bytes a second, " +
-            "23 peers of 40 known, 1 bad pieces, 1500 ms held, waits, asks for more", look(6_000, 16_000_000, 7_000_000))
+        assertNull(look(1_000, 10_000_000, 5_000_000, torrent = 20_000_000))
+        // 36 GB in two hours; in five seconds 6 MB of the file came, 9 MB of the torrent, and the player read 2 MB.
+        assertEquals("torrent file of 36000 MB, needs 5000000, file receives 1200000, torrent receives 1800000, " +
+            "player reads 400000 bytes a second, 5 of 23 peers send, 40 known, 1 bad pieces, 1500 ms held, waits, asks for more",
+            look(6_000, 16_000_000, 7_000_000, torrent = 29_000_000))
     }
 
     @Test fun aLookTooSoonWaitsForTheWholeWindow() {
         look(1_000, 0, 0)
         assertNull(look(3_000, 9_000_000, 9_000_000))
-        assertEquals(true, look(5_000, 4_000_000, 0)!!.contains("torrent receives 1000000, player reads 0 "))
+        assertEquals(true, look(5_000, 4_000_000, 0)!!.contains("file receives 1000000, torrent receives 1000000, player reads 0 "))
     }
 
     @Test fun anotherFileStartsAgain() {
@@ -41,8 +42,8 @@ class TorrentPaceTest {
 
     @Test fun aLengthNobodyKnowsLeavesTheNeedOut() {
         look(1_000, 0, 0, film = 0)
-        assertEquals(true, look(6_000, 0, 0, film = 0)!!.startsWith("torrent of 36000 MB, needs ?, "))
+        assertEquals(true, look(6_000, 0, 0, film = 0)!!.startsWith("torrent file of 36000 MB, needs ?, "))
         look(1_000, 0, 0, url = "http://127.0.0.1:1/a/9")
-        assertEquals(true, look(6_000, 0, 0, url = "http://127.0.0.1:1/a/9")!!.startsWith("torrent of ? MB, needs ?, "))
+        assertEquals(true, look(6_000, 0, 0, url = "http://127.0.0.1:1/a/9")!!.startsWith("torrent file of ? MB, needs ?, file receives ?, "))
     }
 }
