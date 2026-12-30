@@ -42,6 +42,7 @@ import {
   keepSubtitle,
   madeSubtitleId,
 } from '../../server/subtitles/index'
+import { film as madeFilm, translated } from '../../server/subtitles/fit-films'
 import { forgetLocal } from '../../server/subtitles/local'
 import { forgetTimes } from '../../server/subtitles/kept-times'
 import { forgetSync, servedSubtitle } from '../../server/subtitles/sync'
@@ -1960,6 +1961,14 @@ function keptStages() {
   return { logged, stages }
 }
 
+function discoveryEvidence(answer: Response) {
+  const evidence = answer.headers.get('Finder-Discovery')
+  expect(evidence).not.toMatch(
+    /stages-fixture|restricted-fixture|tt9000102|Film|https|bruno|private/,
+  )
+  return JSON.parse(evidence ?? 'null') as unknown
+}
+
 test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
   const { logged, stages } = keptStages()
   const { post, engine } = personalPlayback(useFixture())
@@ -1970,6 +1979,13 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   const asked = { ...target, browser: true, context: phoneOnData }
   const answer = await post('resolver', asked)
   expect(answer.status).toBe(200)
+  expect(discoveryEvidence(answer)).toMatchObject({
+    listed: expect.any(Number),
+    listMs: expect.any(Number),
+    resolveMs: expect.any(Number),
+    openMs: expect.any(Number),
+    opened: 1,
+  })
   const site = { client: 'site', device: 'phone', route: 'debrid' }
   const once = { ...site, ended: 'ok', count: 1 }
   expect(stages()).toEqual(
@@ -3956,6 +3972,7 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
   ])
   expect(reply.status).toBe(451)
   expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
+  expect(discoveryEvidence(reply)).toMatchObject({ rejected: 1, tried: 1 })
   expect(warn.mock.calls).toEqual([
     ['Finder resolver no_source', 'add/rejected', 451, 35],
   ])
@@ -4327,4 +4344,107 @@ test('a spoiler preference also covers casting, player labels and the next episo
     { item: { title: '' } },
     { item: hidden },
   ])
+})
+
+test.each([
+  ['Black Clover - 183.mkv', '2:13'],
+  ['Black Clover S02E13.mkv', '5:13'],
+  ['Black Clover 183 S02E12.mkv', '5:13'],
+  [undefined, '5:13'],
+] as const)(
+  'Finder subtitles: %s looks up captions for %s',
+  async (release, code) => {
+    const { post } = personalPlayback(useFixture())
+    forgetSubtitles()
+    const asked = recordedSubtitles()
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      release,
+    })
+    expect(answer.status).toBe(200)
+    expect(asked).toContainEqual(expect.stringContaining('tt7441658:' + code))
+  },
+)
+
+test('Another subtitle of an episode is looked for under the numbers of its list, and its kept time under the hash (#5457, #5345)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  forgetSync()
+  forgetTimes()
+  const said = madeFilm(5457, 45)
+  const stamp = (ms: number) =>
+    new Date(Math.round(ms)).toISOString().slice(11, 23).replace('.', ',')
+  const srt = (lines: { start: number; end: number }[]) =>
+    lines
+      .map((l, i) => `${i + 1}\n${stamp(l.start)} --> ${stamp(l.end)}\nOi`)
+      .join('\n\n')
+  const late = said.map((l) => ({ start: l.start + 7000, end: l.end + 7000 }))
+  const made = [
+    // Of another episode; 7 s late; and two people's of the same release.
+    { lang: 'pob', name: '720p.HDTV.x264-A', lines: madeFilm(1, 45) },
+    { lang: 'pob', name: '720p.HDTV.x264-B', lines: late },
+    { lang: 'eng', name: '1080p.AMZN.WEB-DL-LUA', lines: translated(said, 1) },
+    { lang: 'spa', name: '2160p.AMZN.WEB-DL-SOL', lines: translated(said, 2) },
+  ]
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const { pathname } = new URL(input)
+    if (!pathname.startsWith('/subtitles/'))
+      return new Response(srt(made[Number(pathname.slice(1))]!.lines))
+    asked.push(pathname)
+    return Response.json({
+      subtitles: made.map(({ lang, name }, i) => ({
+        url: `https://subs.test/${i}`,
+        lang,
+        m: 'i',
+        movieReleaseName: `Black.Clover.S02E13.${name}`,
+      })),
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const ask = async (more: object) => {
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      release: 'Black.Clover.183.1080p.AMZN.WEB-DL.H.264-LUA.mkv',
+      ...more,
+    })
+    expect(answer.status).toBe(200)
+    return (await answer.json()) as Record<string, unknown>
+  }
+  type Listed = { id: string; kept?: true }
+  const list = async (more = {}) =>
+    (await ask(more)).subtitles as [Listed, Listed]
+  const [present, other] = await list()
+  await servedSubtitle(present.id)
+  const alignment = { subtitle: present.id, others: [other.id] }
+  expect(await ask({ alignment })).toMatchObject({
+    answer: 'another',
+    subtitle: other.id,
+    sure: false,
+  })
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  const reference = { starts: said.map((l) => l.start), whole: true }
+  await servedSubtitle(other.id)
+  expect(
+    await ask({ ...file, alignment: { subtitle: other.id, reference } }),
+  ).toHaveProperty('answer')
+  // The same file under either name of the episode.
+  for (const release of [undefined, 'Black.Clover.183.mkv'])
+    expect((await list({ ...file, release }))[1]).toHaveProperty('kept', true)
+  const mapped = asked.filter((path) => path.includes(':2:13'))
+  expect(mapped.length).toBeGreaterThan(0)
+  // Only the list with no release, which nothing maps.
+  expect(asked.filter((path) => path.includes(':5:13'))).toHaveLength(1)
 })

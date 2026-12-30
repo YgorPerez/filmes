@@ -1,0 +1,145 @@
+import type { Media, Stream } from './addons/stremio'
+
+// Verified numbering differences (#5345). A row permits one lookup only.
+const mappings = [
+  {
+    film: 'tt7441658',
+    season: 5,
+    episode: 13,
+    provider: { season: 2, episode: 13 },
+    formerYear: '2018',
+    absolute: 183,
+    show: 'black clover',
+    title: 'final declaration',
+  },
+]
+
+export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
+  return mappings.find(
+    (m) => m.film === film && m.season === season && m.episode === episode,
+  )
+}
+
+type Mapping = (typeof mappings)[number]
+
+function words(name: string) {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+function conflictsWithCatalog(
+  mapping: Mapping,
+  name: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  for (const [id] of name.matchAll(/\btt\d{7,10}\b/g))
+    if (id !== mapping.film && id !== catalog?.episode) return true
+  if (catalog?.airDate)
+    for (const [date] of name.matchAll(/\b20\d\d \d\d \d\d\b/g))
+      if (date.replaceAll(' ', '-') !== catalog.airDate) return true
+  return false
+}
+
+function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
+  return (
+    Number(code?.[1]) === mapping.provider.season &&
+    Number(code?.[2]) === mapping.provider.episode
+  )
+}
+
+function conflictsWithNumbering(mapping: Mapping, name: string) {
+  for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
+    if (!providerCode(mapping, code)) return true
+  for (const [number] of name.matchAll(/\b\d{3}\b/g))
+    if (
+      !['480', '720', '264', '265'].includes(number) &&
+      Number(number) !== mapping.absolute
+    )
+      return true
+  return false
+}
+
+function conflicts(
+  mapping: Mapping,
+  name: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  return (
+    /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
+    name.split(' ').includes(mapping.formerYear) ||
+    conflictsWithCatalog(mapping, name, catalog) ||
+    conflictsWithNumbering(mapping, name)
+  )
+}
+
+export function matchesEpisode(
+  mapping: Mapping,
+  file: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  const name = words(file)
+  return (
+    !conflicts(mapping, name, catalog) &&
+    namesShow(mapping, name) &&
+    identifiesAlternate(mapping, name)
+  )
+}
+
+function identifiesAlternate(mapping: Mapping, name: string) {
+  return (
+    name.includes(mapping.title) ||
+    name.split(' ').includes(String(mapping.absolute))
+  )
+}
+
+function namesShow(mapping: Mapping, name: string) {
+  return (' ' + name + ' ').includes(' ' + mapping.show + ' ')
+}
+
+function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
+  const name = words(stream.filename ?? stream.release ?? '')
+  const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
+  return (
+    providerCode(mapping, code) &&
+    namesShow(mapping, name) &&
+    name.split(' ').includes(mapping.formerYear) &&
+    !identifiesAlternate(mapping, name)
+  )
+}
+
+// Filter before merging hashes. Two entries of one pack share the hash.
+export function matchedFiles(
+  media: Media,
+  streams: Stream[],
+  mapping?: Mapping,
+): Stream[] {
+  if (!mapping) {
+    const other = mappings.find(
+      (m) =>
+        m.film === media.film &&
+        m.provider.season === media.season &&
+        m.provider.episode === media.episode,
+    )
+    if (!other) return streams
+    return streams.filter((stream) => matchesFormerEpisode(other, stream))
+  }
+  const files: Stream[] = []
+  for (const stream of streams) {
+    const file = stream.filename ?? stream.release
+    if (!file || !matchesEpisode(mapping, file, media.catalogEpisode)) continue
+    if (
+      stream.release &&
+      conflicts(mapping, words(stream.release), media.catalogEpisode)
+    )
+      continue
+    files.push({
+      ...stream,
+      filename: file,
+      release: file,
+      exactFilename: true,
+    })
+  }
+  return files
+}

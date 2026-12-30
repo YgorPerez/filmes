@@ -55,7 +55,7 @@ async function answerTo(
 export class SubtitleFits {
   /** The ones she put back in their own time, by its address. */
   private readonly _undone = new Set<string>()
-  /** The ones whose own time is the right one. */
+  /** The ones whose own time is the right one, in the file that plays. */
   private readonly _right = new Set<string>()
 
   /** The subtitle in the time of the file; none when it stays as it is. */
@@ -90,6 +90,10 @@ export class SubtitleFits {
     if (!track || !this.undoes(track)) return
     this._undone.add(ownTime(track))
     return inOwnTime(track)
+  }
+  /** The file gives way: the time of another cut is not that of this one. */
+  leave() {
+    this._right.clear()
   }
   /** The list of another file, with what she undid. */
   list = (subtitles: ExternalSubtitle[]) =>

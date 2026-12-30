@@ -14,7 +14,7 @@ import type { SourceKind } from './source-kind'
 /** A file to open, as the addons list it. */
 export type DebridSource = Pick<
   Stream,
-  'kind' | 'hash' | 'nzb' | 'index' | 'filename'
+  'kind' | 'hash' | 'nzb' | 'index' | 'filename' | 'exactFilename'
 >
 
 /** A file of an entry the service has ready to open. */
@@ -101,7 +101,7 @@ export interface DebridClient extends ConverterChecks {
     signal: AbortSignal,
     files: () => Promise<readonly DebridSource[]>,
     alone: boolean,
-  ): Promise<ReadonlyMap<string, string>>
+  ): Promise<ReadonlyMap<string, string> & { unknown?: ReadonlySet<string> }>
   /** Undefined when it cannot be told in full. */
   contents(
     signal: AbortSignal,
@@ -293,6 +293,12 @@ export const videosIn = <File extends { path: string }>(
   files: readonly File[],
 ) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
 
+function episodeCode(path = '') {
+  const name = path.split('/').at(-1) ?? ''
+  const match = /(?:^|[^a-z0-9])s(\d+)[ ._-]?e(\d+)(?!\d)/i.exec(name)
+  return match && [Number(match[1]), Number(match[2])].join(':')
+}
+
 /** The file of `source` in an entry: the video with its name, else the one in
  * its place, each file being at its own place in `files`. */
 export function chooseFile<File extends { path: string }>(
@@ -304,6 +310,15 @@ export function chooseFile<File extends { path: string }>(
     (f) => f.path.split('/').at(-1) === source.filename,
   )
   if (byName.length === 1) return byName[0]
+  if (source.exactFilename) throw noSource()
+  // A pack index can point at a different episode after a service reorders
+  // its files. Accept a renamed video only with the same episode code.
+  const code = episodeCode(source.filename)
+  if (code && (videos.length > 1 || episodeCode(videos[0]?.path))) {
+    const matching = videos.filter((video) => episodeCode(video.path) === code)
+    if (matching.length === 1) return matching[0]
+    throw noSource()
+  }
   const file = source.index === undefined ? undefined : files[source.index]
   if (file && videos.includes(file)) return file
   if (source.index === undefined && videos.length === 1) return videos[0]

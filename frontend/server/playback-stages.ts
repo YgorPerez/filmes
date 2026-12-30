@@ -8,6 +8,7 @@
 // the volume so a new container goes on counting; without it, the counts live
 // in memory. `data:playback` reads it (`scripts/data-store.ts`).
 
+import type { discoveryOf } from '@filmes/engine/failure-fields'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -352,6 +353,18 @@ export function recordPlay(body: unknown) {
   return true
 }
 
+// Only the reply carries this request's evidence. No identifier enters the
+// anonymous counters, addon caches or logs.
+const discovery = new AsyncLocalStorage<Record<string, number>>()
+
+export function observed(
+  field: keyof NonNullable<ReturnType<typeof discoveryOf>>,
+  count = 1,
+) {
+  const current = discovery.getStore()
+  if (current) current[field] = (current[field] ?? 0) + Math.round(count)
+}
+
 /** Takes each stage of a resolver call as it ends. */
 const resolving = new AsyncLocalStorage<(stage: Stage) => void>()
 
@@ -371,7 +384,12 @@ export async function timed<A>(
     if (worked(done)) ended = 'ok'
     return done
   } finally {
-    ends({ stage, ms: performance.now() - began, ended })
+    const ms = performance.now() - began
+    ends({ stage, ms, ended })
+    if (stage === 'resolver' || stage === 'resolver-next')
+      observed('resolveMs', ms)
+    if (stage === 'debrid-open') observed('openMs', ms)
+    if (stage === 'debrid-list') observed('inventoryMs', ms)
   }
 }
 
@@ -403,14 +421,17 @@ export async function timeResolver(
   const stages: Stage[] = []
   let ends = (stage: Stage) => void stages.push(stage)
   const whole = starts(body) ? 'resolver' : 'resolver-next'
+  const evidence: Record<string, number> = {}
   const answer = await resolving.run(
     (stage) => ends(stage),
-    () => timed(whole, run, worked),
+    () => discovery.run(evidence, () => timed(whole, run, worked)),
   )
   if (signal?.aborted) {
     ends = () => {}
     return answer
   }
+  if (answer.status !== 401 && answer.status !== 403)
+    answer.headers.set('Finder-Discovery', JSON.stringify(evidence))
   const context = record(body.context) ? body.context : {}
   const labels = {
     client: body.browser === true || body.motor === true ? 'site' : 'app',

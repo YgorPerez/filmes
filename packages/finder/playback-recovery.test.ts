@@ -239,6 +239,43 @@ void test('An answer without a code is named by its status', () => {
   assert.equal(httpFailure(429), 'busy')
 })
 
+void test('eight seconds waiting in thirty asks for one preview while normal recovery stays armed', () => {
+  const probes: number[] = []
+  let now = 0
+  const check = stallWatch(() => probes.push(now))
+  let at = 5
+  for (; now <= 12_000; now += 500) {
+    const waiting = now % 3000 >= 1000
+    if (!waiting) at += 0.5
+    assert.equal(check(now, at, at, waiting), false)
+  }
+  assert.deepEqual(probes, [11_500])
+  assert.equal(check(27_000, at, at, true), true)
+  assert.deepEqual(probes, [11_500])
+})
+
+void test('a continuous freeze probes at eight seconds and retries at fifteen without a winner', () => {
+  let probes = 0
+  const check = stallWatch(() => probes++)
+  check(0, 5, 5, false)
+  for (let now = 500; now < 15_000; now += 500) {
+    assert.equal(check(now, 5, 5, true), false)
+    assert.equal(probes, now < 8000 ? 0 : 1)
+  }
+  assert.equal(check(15_000, 5, 5, true), true)
+})
+
+void test('startup, a seek, a pause and old jitter do not accumulate into a switch', () => {
+  const check = stallWatch(() => assert.fail('unexpected preview'))
+  for (let now = 0; now <= 9000; now += 500) check(now, 0, 0, true)
+  for (const start of [10_000, 20_000, 30_000, 70_000]) {
+    check(start, 5, 5, false)
+    for (let ms = 500; ms <= 7000; ms += 500) check(start + ms, 5, 5, true)
+    if (start === 10_000) check(18_000, 8, 8, true, 0, true)
+    if (start === 20_000) check(28_000, 5, 5, false, 0, false, true)
+  }
+})
+
 void test('only a full 15 seconds without playback or buffer progress counts as a stall', () => {
   const check = stallWatch()
   assert.equal(check(0, 20, 25, true), false)
