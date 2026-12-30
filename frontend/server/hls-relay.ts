@@ -13,17 +13,14 @@ export const hlsChild = (token: string) => children.get(token)
 
 /** The parent is the only authority. A refresh reuses the same path, and
  * forgotten parents leave no usable grants. */
-function register(parent: string, url: URL, kind: Child['kind']) {
-  const token =
+function childToken(parent: string, url: URL, kind: Child['kind']) {
+  return (
     createHmac('sha256', secret)
       .update(parent)
       .update(kind)
       .update(url.href)
       .digest('base64url') + (kind === 'playlist' ? '.m3u8' : '')
-  children.delete(token)
-  children.set(token, { parent, url: url.href, kind })
-  if (children.size > LIMIT) children.delete(children.keys().next().value!)
-  return '/api/video/' + token
+  )
 }
 
 /** Probe and delivery accept the same references. Only delivery issues paths. */
@@ -41,10 +38,20 @@ export async function readManifest(
   if (!bytes || bytes.length > MAX_BYTES) throw new LinkFailure('unplayable')
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    const pending = new Map<string, Child>()
     const rewritten = rewritePlaylist(text, base, (url, kind) => {
       if (!allowRequest?.(url)) throw new LinkFailure('unsafe')
-      return parent ? register(parent, url, kind) : '/api/video/probe'
+      if (!parent) return '/api/video/probe'
+      const token = childToken(parent, url, kind)
+      pending.set(token, { parent, url: url.href, kind })
+      return '/api/video/' + token
     })
+    // A rejected manifest cannot evict the pieces of another viewer.
+    for (const [token, child] of pending) {
+      children.delete(token)
+      children.set(token, child)
+      if (children.size > LIMIT) children.delete(children.keys().next().value!)
+    }
     return new Response(rewritten)
   } catch (error) {
     if (error instanceof LinkFailure) throw error
