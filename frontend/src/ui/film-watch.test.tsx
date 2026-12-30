@@ -153,6 +153,42 @@ it('says that an Episódio has not aired and starts the last one that did, with 
   expect(advance.mock.calls).toEqual([['tt9050711']])
 })
 
+it('keeps discovery under the private start without inventing playback evidence', async () => {
+  const { reports } = await searched(() =>
+    Response.json(
+      { error: 'no_source' },
+      {
+        status: 404,
+        headers: {
+          'Finder-Discovery': JSON.stringify({
+            mapped: 1,
+            conflicts: 2,
+            empty: 1,
+            failed: 3,
+            opened: 'https://private',
+            dialogue: 'private',
+          }),
+        },
+      },
+    ),
+  )
+  expect(reports[0]).toMatchObject({
+    episodeId: 'tt9050712',
+    playbackStart: {
+      id: expect.stringMatching(/^[a-f0-9]{32}$/),
+      movingAudio: 'unavailable',
+      cues: 'unavailable',
+      stall: 'unavailable',
+    },
+    steps: expect.arrayContaining([
+      expect.objectContaining({
+        discovery: { mapped: 1, conflicts: 2, empty: 1, failed: 3 },
+      }),
+    ]),
+  })
+  expect(JSON.stringify(reports)).not.toContain('private')
+})
+
 it('keeps the words of a lost connection, whatever the calendar says', async () => {
   const { said, reports } = await searched(() => {
     throw new TypeError('offline')
@@ -376,6 +412,39 @@ const film = {
     subtitlePosition: 'bottom',
   },
 } as const
+
+it.each(['cancel', 'keep'])(
+  'focuses automatic quality and keeps the height on %s',
+  async (choice) => {
+    const key =
+      'finder:quality:' +
+      JSON.stringify([film.household, film.person, film.film])
+    localStorage.setItem(key, '720')
+    const resolve = vi.fn<typeof fetch>(async () =>
+      Response.json({ error: 'no_source' }, { status: 404 }),
+    )
+    vi.stubGlobal('fetch', resolve)
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    const action = await screen.findByRole('button', {
+      name: 'Usar qualidade automática',
+    })
+    expect(document.activeElement).toBe(action)
+    if (choice === 'cancel')
+      fireEvent(action.closest('dialog')!, new Event('cancel'))
+    else
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Manter 720p' }))
+    expect(
+      screen.queryByRole('button', { name: 'Usar qualidade automática' }),
+    ).toBeNull()
+    expect(localStorage.getItem(key)).toBe('720')
+    expect(resolutions(resolve)).toBe(1)
+  },
+)
 
 it('offers restart only for a saved film and keeps its place on failure', async () => {
   const resolve = vi.fn<typeof fetch>(async () =>

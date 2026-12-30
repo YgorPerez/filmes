@@ -221,7 +221,7 @@ class FilmAheadTest {
         playback.askCaptions("pt-BR")
         val track = ExternalSubtitle("finder-imdb-0", "late", "pt-BR", SubtitleOrigin.IMDB).asAsked()
         playback.attachSubtitles(media, listOf(track), android.os.Handler(android.os.Looper.getMainLooper()),
-            { it.run() }, { _, _ -> "WEBVTT\n\n00:00.000 --> 00:10.000\nOi\n".toByteArray() }, "en")
+            { it.run() }, { _, _ -> "WEBVTT\n\n00:00.000 --> 00:10.000\nOi\n".toByteArray() }, SaidAudio("en", listOf("en")))
         media.settle()
         assertEquals("Oi", media.currentCues.cues.firstOrNull()?.text?.toString())
         assertTrue(said.toString(), said.isEmpty())

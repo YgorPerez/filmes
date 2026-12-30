@@ -171,7 +171,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
             val asking = FinderRequests(LiveSocket.http, store)
             SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }, { reactApplicationContext.onWifi() }, asking::cancelResolution,
-                look = { body, cancel -> store.deviceToken()?.let { asking.lookAhead(it, body, cancel) } }) { body ->
+                look = { body, cancel -> store.deviceToken()?.let { asking.lookAhead(it, body, cancel) } },
+                network = { reactApplicationContext.networkKey() }) { body ->
                 store.deviceToken()?.let { asking.resolve(it, body) }
             }
         }

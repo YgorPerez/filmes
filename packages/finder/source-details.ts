@@ -54,6 +54,9 @@ export type SourceDetail = {
   unshown?: true
   /** Whether this file's route offers link conversion, independent of the playing one. */
   converts?: boolean
+  /** Whether the network of the device, by the speed it said, carries the file;
+   * none when nobody knows (#5448). */
+  fits?: boolean
   /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
   camera?: true
 }
@@ -164,14 +167,32 @@ const PICTURE =
 const SOUND =
   /\b(?:e-?ac-?3|ac-?3|ddp?a?(?=\d|\b)|dd\+|dolby|atmos|true-?hd|dts|flac|opus|mp3|l?pcm)/i
 
+const OTHER_CONTAINER = /\.(?:mkv|webm|mov|avi|m2?ts|m3u8)$/i
+
 /** `convert`: it is outside of that. `ask`: its name does not say enough, and
  * the converted version is safer, where there is one. */
 export function castDelivery(
   packed: boolean,
-  { resolution, codec, hdr, channels, release = '' }: Partial<SourceDetail>,
+  {
+    resolution,
+    codec,
+    hdr,
+    channels,
+    audioCodec,
+    release = '',
+    filename,
+    deep,
+  }: Partial<SourceDetail> & { filename?: string; deep?: boolean },
+  url?: string,
 ): 'plays' | 'ask' | 'convert' {
   const outside =
     packed ||
+    deep ||
+    (filename
+      ? !/\.(?:mp4|m4v)$/i.test(filename)
+      : OTHER_CONTAINER.test(release)) ||
+    (url && OTHER_CONTAINER.test(url.split(/[?#]/, 1)[0]!)) ||
+    (audioCodec !== undefined && audioCodec !== 'AAC') ||
     (resolution || 0) > CAST_HEIGHT ||
     (codec ?? 'H.264') !== 'H.264' ||
     Boolean(hdr?.length) ||
@@ -179,6 +200,7 @@ export function castDelivery(
     PICTURE.test(release) ||
     SOUND.test(release)
   if (outside) return 'convert'
-  const says = codec && resolution && /\baac/i.test(release)
+  const says =
+    codec && resolution && (audioCodec === 'AAC' || /\baac/i.test(release))
   return says ? 'plays' : 'ask'
 }

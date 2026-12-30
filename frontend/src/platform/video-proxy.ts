@@ -29,10 +29,11 @@ async function viewersOf(request: Request) {
 }
 
 export async function serveVideo(request: Request, token: string) {
+  const began = performance.now()
   const viewers = await viewersOf(request)
   if (viewers.length === 0) return refused(401)
   const video = videoOf(token)
   if (!video) return refused(404)
   if (!viewers.includes(video.viewer)) return refused(403)
-  return streamVideo(video.token, request, clientNetworkHash(request))
+  return streamVideo(video.token, request, clientNetworkHash(request), began)
 }

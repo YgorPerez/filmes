@@ -61,7 +61,9 @@ function rememberRefusal(refs: readonly string[], error: unknown) {
 const torrentOf = ({ account }: DebridClient, { hash }: DebridSource) =>
   account + ':' + hash
 const fileOf = (client: DebridClient, source: DebridSource) =>
-  torrentOf(client, source) + ':' + String(source.index)
+  torrentOf(client, source) +
+  ':' +
+  (source.uncertainFile ? playbackFile(source) : String(source.index))
 
 /** The torrents seen to have a single video, by hash, newest last. */
 const singles = new Set<string>()
@@ -93,6 +95,10 @@ export const readyFile = async (
 function refusalRefs(client: DebridClient, source: DebridSource) {
   const { index, filename } = source
   const torrent = torrentOf(client, source)
+  if (source.uncertainFile) {
+    const file = fileOf(client, source)
+    return { keep: [file], find: [torrent, file] }
+  }
   const named = (how: string) => JSON.stringify([torrent, how, filename])
   const placed = index !== undefined
   const file = placed ? [fileOf(client, source)] : []
@@ -523,10 +529,10 @@ const isThere = (
 
 /** The file by which looks share an entry: by its name when nobody says its place, for
  * two episodes of a torrent are two files. */
-export const lookedFile = ({ hash, index, filename }: DebridSource) =>
-  index === undefined
-    ? JSON.stringify([hash, filename])
-    : playbackFile({ hash, index })
+export const lookedFile = (source: DebridSource) =>
+  source.index === undefined && !source.uncertainFile
+    ? JSON.stringify([source.hash, source.filename])
+    : playbackFile(source)
 
 /** What a check adds to an account, to look at a file of it (#4669). Decision of
  * the Owner: the whole list of the account is read before the add, and only an
@@ -577,7 +583,9 @@ export async function addedEntry(
   const added = await addProven(client, source, signal)
   if (!added) throw noList()
   const { entry, ours } = added
-  if (!ours || added.shared) return added
+  // A cache-checking service reports an existing entry in the add itself.
+  // Its ready state cannot establish ownership and would be read twice.
+  if (!ours || added.shared || client.checksCache) return added
   // In doubt it stays, and nothing was selected in it (`isNewEntry`).
   return { entry, ours: await isNewEntry(client, entry, patiently) }
 }
@@ -679,11 +687,13 @@ export async function addAndOpen(
   {
     patient = true,
     fetches = false,
+    inventoryOnly = false,
     readyOnly = client.cachedOnly ?? false,
     pressed = false,
     lists = listTime(),
   } = {},
 ) {
+  if (inventoryOnly) throw notCached()
   if (readyOnly) return openCached(client, source, signal, attempted)
   const adding = () => job(client, source, signal, fetches, pressed, lists)
   const added = () => (patient ? patiently(signal, adding) : adding())
@@ -768,7 +778,9 @@ export async function openToLook(
   {
     contents,
     list,
+    inventoryOnly,
   }: {
+    inventoryOnly?: boolean
     contents: Promise<AccountContents | undefined>
     list: () => Promise<AccountContents | undefined>
   },
@@ -852,6 +864,7 @@ export async function openToLook(
       used = { kind: 'torrents', id }
       look.uses(used)
     }
+    if (!held && inventoryOnly) throw new DebridFailure('file_not_ready')
     const file = held ?? (await addedInTurn())
     if (file.link === undefined) throw noSource()
     signal.throwIfAborted()

@@ -2,9 +2,18 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { Context, Effect, Layer } from 'effect'
-import { Environment, type EngineError } from '../runtime/EngineError.ts'
+import { sleepWithoutHolding } from '../data/transfer.ts'
+import { Environment, Today, type EngineError } from '../runtime/EngineError.ts'
 import { SqliteError } from '../sqlite/Sqlite.ts'
+import { field } from './json.ts'
 import { addDays } from '../compat/days.ts'
+import {
+  enter,
+  inWrite,
+  LEDGER_SCHEMA,
+  makeSweep,
+  markUsed,
+} from './cache-ledger.ts'
 
 // The on-demand sources' answers, with an expiry, in a SQLite file of their own (`filmes/sob_demanda/cache.py`). It
 // lives outside the derived database: `reconstruir` and the blue/green swap replace that file, and must not drop
@@ -14,6 +23,9 @@ import { addDays } from '../compat/days.ts'
 // Same table, same keys and same dates as the Python engine's, so a cache it filled still reads. One connection per
 // process, opened on first use, in WAL mode with a busy timeout: the server's requests share it, and another
 // process (a script, a second app instance) may write the same file.
+//
+// The live server keeps the file under `[source_cache] max_mb` (#5525): it deletes the TMDB answers that expired and,
+// past the cap, the ones that went longest without being read (`cache-ledger.ts`).
 
 // The Python's text, comments included: SQLite keeps it in `sqlite_master`.
 const SCHEMA = `
@@ -29,6 +41,9 @@ CREATE TABLE IF NOT EXISTS respostas (
 
 /** How long a write waits for another process's lock. */
 const BUSY_TIMEOUT_MS = 5000
+
+/** The primary code of the errors of a lock another connection holds. */
+const SQLITE_BUSY = 5
 
 /** Max entries kept in the in-process LRU mirror of `respostas`. */
 const MAX_MEMORY_ENTRIES = 4096
@@ -53,6 +68,21 @@ const fail = (cause: unknown): SqliteError =>
     cause,
   })
 
+/** `run`, or `busy` when another connection is writing: what can be done
+ * later must not hold the thread for `BUSY_TIMEOUT_MS`. */
+const withoutWaiting = <A>(opened: DatabaseSync, run: () => A, busy: A): A => {
+  opened.exec('PRAGMA busy_timeout = 0')
+  try {
+    return run()
+  } catch (error) {
+    const code = field(error, 'errcode')
+    if (typeof code === 'number' && (code & 0xff) === SQLITE_BUSY) return busy
+    throw error
+  } finally {
+    opened.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
+  }
+}
+
 /** Opens the file (and creates it) in WAL mode, with the table. */
 const openFile = (path: string): DatabaseSync => {
   mkdirSync(dirname(path), { recursive: true })
@@ -60,8 +90,10 @@ const openFile = (path: string): DatabaseSync => {
     timeout: BUSY_TIMEOUT_MS,
   })
   try {
-    opened.exec('PRAGMA journal_mode = WAL')
+    // A power cut may lose the last answers, never the file.
+    opened.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL')
     opened.exec(SCHEMA)
+    opened.exec(LEDGER_SCHEMA)
   } catch (error) {
     opened.close()
     throw error
@@ -130,15 +162,55 @@ const writeAnswer = (
 ): MemoryEntry => {
   const { source, key, body, today } = answer
   const expiresOn = addDays(today, validityDays)
-  opened
-    .prepare(
-      'INSERT OR REPLACE INTO respostas (fonte, chave, corpo, obtido_em, expira_em) VALUES (?, ?, ?, ?, ?)',
-    )
-    .run(source, key, JSON.stringify(body), today, expiresOn)
+  const text = JSON.stringify(body)
+  const write = () =>
+    opened
+      .prepare(
+        'INSERT OR REPLACE INTO respostas (fonte, chave, corpo, obtido_em, expira_em) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(source, key, text, today, expiresOn)
+  if (source === 'tmdb')
+    inWrite(opened, () => {
+      write()
+      enter(opened, key, today, expiresOn)
+    })
+  else write()
   return { body, fetchedOn: today, expiresOn }
 }
 
-const makeMemoryLru = () => {
+/** Most keys remembered as marked, or waiting for it: past it the day's
+ * marks start over, which only writes some again. */
+const MAX_MARKS = 50_000
+/** Answers marked in one batch. */
+const MARKED = 500
+
+/** The TMDB answers read since the last marks, each once a day. */
+const makeUses = () => {
+  let day = ''
+  const marked = new Set<string>()
+  const waiting = new Set<string>()
+  return {
+    note: (source: string, key: string) => {
+      if (source !== 'tmdb' || marked.has(key)) return
+      if (waiting.size < MAX_MARKS) waiting.add(key)
+    },
+    /** Gives a batch of what waits to `mark`, and keeps it waiting when that
+     * fails; true when more waits. */
+    flush: (today: string, mark: (keys: readonly string[]) => void) => {
+      if (day !== today || marked.size > MAX_MARKS) marked.clear()
+      day = today
+      const batch = [...waiting].slice(0, MARKED)
+      if (batch.length > 0) mark(batch)
+      for (const key of batch) {
+        marked.add(key)
+        waiting.delete(key)
+      }
+      return waiting.size > 0
+    },
+  }
+}
+
+const makeMemoryLru = (note: (source: string, key: string) => void) => {
   const map = new Map<string, MemoryEntry>()
   const k = (source: string, key: string) => `${source}\0${key}`
   return {
@@ -152,9 +224,12 @@ const makeMemoryLru = () => {
       }
       map.delete(full)
       map.set(full, entry)
+      note(source, key)
       return { body: entry.body, fetchedOn: entry.fetchedOn }
     },
+    /** Keeps an answer read from the file or just written. */
     set(source: string, key: string, entry: MemoryEntry) {
+      note(source, key)
       const full = k(source, key)
       map.delete(full)
       map.set(full, entry)
@@ -285,6 +360,13 @@ export class SourceCache extends Context.Service<
       today: string,
       validityDays: number,
     ) => Effect.Effect<CachedAnswer, CacheError>
+    /** Marks one small batch of the TMDB answers read since the last call, so
+     * that `sweep` deletes them after the others: true when more wait. */
+    readonly markUses: (today: string) => Effect.Effect<boolean, CacheError>
+    /** One small batch of what keeps the TMDB answers under
+     * `[source_cache] max_mb` and deletes the expired: true when there may
+     * be more. Never creates the file. */
+    readonly sweep: (today: string) => Effect.Effect<boolean, CacheError>
   }
 >()('@filmes/engine/sources/SourceCache') {
   static readonly layer: Layer.Layer<SourceCache, never, Environment> =
@@ -292,7 +374,10 @@ export class SourceCache extends Context.Service<
       SourceCache,
       Effect.gen(function* () {
         const environment = yield* Environment
-        const memory = makeMemoryLru()
+        const uses = makeUses()
+        const memory = makeMemoryLru(uses.note)
+        const maxBytes = environment.weights.source_cache.max_mb * 1024 ** 2
+        let sweep: ReturnType<typeof makeSweep> | undefined
         let db: DatabaseSync | undefined
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -335,6 +420,12 @@ export class SourceCache extends Context.Service<
           string,
           { day: string; build: Indexer<unknown>; index: unknown }
         >()
+        const markUses = (opened: DatabaseSync, today: string) =>
+          withoutWaiting(
+            opened,
+            () => uses.flush(today, (keys) => markUsed(opened, keys, today)),
+            true,
+          )
         let cleaned: string | undefined
         let revision = 0
         return SourceCache.of({
@@ -388,7 +479,74 @@ export class SourceCache extends Context.Service<
                 catch: fail,
               }),
             ),
+          markUses: (today) =>
+            Effect.flatMap(openExisting, (opened) =>
+              Effect.try({
+                try: () => opened !== undefined && markUses(opened, today),
+                catch: fail,
+              }),
+            ),
+          sweep: (today) =>
+            Effect.flatMap(openExisting, (opened) =>
+              Effect.try({
+                try: () => {
+                  if (!opened) return false
+                  markUses(opened, today)
+                  const batch = (sweep ??= makeSweep(opened, maxBytes))
+                  return withoutWaiting(opened, () => batch(today), true)
+                },
+                catch: fail,
+              }),
+            ),
         })
       }),
     )
 }
+
+/** Between two looks at the cache, the first after the start's own work. */
+const SWEEP_EVERY_MS = 60_000
+/** Between two batches: the app's one thread, on the VPS's one vCPU, serves
+ * what came meanwhile. */
+const BATCH_PAUSE_MS = 250
+/** As the engine closes: the pause, and how long the marks may take. */
+const LAST_MARKS_PAUSE_MS = 20
+const LAST_MARKS_MS = 2000
+
+/** Keeps the cache of the live server under its cap, forever: with the backup
+ * folder, which a script never sets. The `catalog:update` lives off a cache
+ * larger than the cap, and must keep it. A second engine of the process
+ * (`sweeps` false) only marks what it read. Each writes its last marks as it
+ * closes: the thread that computes a home ends in seconds, and what homes read
+ * must not look unread. */
+export const sourceCacheLayer = (sweeps: boolean) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const { paths } = yield* Environment
+      if (paths.backups === undefined) return
+      const cache = yield* SourceCache
+      const { date } = yield* Today
+      const turn = Effect.gen(function* () {
+        yield* sleepWithoutHolding(SWEEP_EVERY_MS)
+        while (yield* cache.markUses(yield* date))
+          yield* sleepWithoutHolding(BATCH_PAUSE_MS)
+        while (sweeps && (yield* cache.sweep(yield* date)))
+          yield* sleepWithoutHolding(BATCH_PAUSE_MS)
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError('source cache: the sweep stopped a minute', cause),
+        ),
+      )
+      yield* Effect.addFinalizer(() =>
+        Effect.gen(function* () {
+          while (yield* cache.markUses(yield* date))
+            yield* Effect.sleep(LAST_MARKS_PAUSE_MS)
+        }).pipe(
+          Effect.timeoutOption(LAST_MARKS_MS),
+          Effect.catchCause((cause) =>
+            Effect.logError('source cache: the last marks were lost', cause),
+          ),
+        ),
+      )
+      yield* Effect.forkScoped(Effect.forever(turn))
+    }),
+  )

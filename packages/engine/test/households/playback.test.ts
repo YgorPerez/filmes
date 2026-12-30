@@ -37,6 +37,7 @@ import {
   childBirthYearSet,
   childMayPlay,
   originalLanguages,
+  titleLength,
   tvSearch,
   dismissPlayback,
   episodeHistory,
@@ -248,6 +249,17 @@ test("a title's original languages come as codes, none when the Catálogo does n
   const f = useFixture()
   expect(await f.ok(originalLanguages('tt9000102'))).toEqual(['pt'])
   expect(await f.ok(originalLanguages('tt9999999'))).toEqual([])
+})
+
+test("a title's length is the film's or the episode's own, never the show's (#5448)", async () => {
+  const f = useFixture()
+  const length = (film: string, season?: number, episode?: number) =>
+    f.ok(titleLength({ film, season, episode }))
+  expect(await length('tt9000102')).toBe(98 * 60_000)
+  expect(await length('tt9050701', 1, 2)).toBe(46 * 60_000)
+  expect(await length('tt9050701')).toBeUndefined()
+  expect(await length('tt9050701', 1, 99)).toBeUndefined()
+  expect(await length('tt9999999')).toBeUndefined()
 })
 
 test.each([

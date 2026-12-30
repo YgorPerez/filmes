@@ -19,7 +19,7 @@ import org.json.JSONObject
 internal class SourceWarmup(
     private val engine: TorrentEngine, private val store: FinderStore, private val worker: Executor,
     private val context: () -> JSONObject, private val onWifi: () -> Boolean, private val stop: () -> Unit = {},
-    private val look: ((JSONObject, RaceCancel) -> Unit)? = null, private val ask: (JSONObject) -> JSONObject?,
+    private val look: ((JSONObject, RaceCancel) -> Unit)? = null, private val network: () -> String? = { null }, private val ask: (JSONObject) -> JSONObject?,
 ) {
     private var current: RaceCancel? = null
     /** What the page on screen shows, until its play starts, and whether it was prepared on Wi-Fi. */
@@ -118,7 +118,7 @@ internal class SourceWarmup(
         return language.write(body, asking = last == null).put("chooser", chooser)
             .put("torrents", true).put("check", true).put("failedFiles", JSONArray())
             .put("maxResolution", store.quality().maxResolution).put("pickedQuality", false).put("capabilities", mediaCapabilities())
-            .put("context", context())
+            .put("context", context()).put("networkSpeed", store.speeds.usual(network()))
     }
 
     /** The quality she keeps for the title, when Ajustes still allows it: the play asks for it too (#3653). */
@@ -143,7 +143,7 @@ internal class SourceWarmup(
         val picked = chosen?.file
         fun candidates(wanted: String?, left: Set<String>) =
             raceCandidates(list, null, left, store.quality().maxResolution, wanted, first, unread = true,
-                picked = picked.takeIf { chosen?.byHand == true })
+                picked = picked.takeIf { chosen?.byHand == true }, chosen = picked != null && picked == first)
         val ranked = candidates(language.requested, setAside - setOfNotNull(picked))
             .ifEmpty { language.nextOf(candidates(null, setAside - setOfNotNull(first))) }
             .ifEmpty { language.nextOf(candidates(null, emptySet())) }.filter(language::accepts)

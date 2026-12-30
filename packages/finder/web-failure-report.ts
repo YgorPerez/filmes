@@ -100,6 +100,8 @@ export function siteReport(version: string, failure: object) {
       kind: context?.device,
       network: context?.network,
       ...browserOf(navigator.userAgent, 'brave' in navigator),
+      // A program drives this browser (#5919).
+      test: navigator.webdriver || undefined,
     },
   }
 }
@@ -152,6 +154,7 @@ const said = ({ who, failure }: WaitingFailure) => {
     code,
     film,
     episodeId,
+    failure.playbackStart?.id,
     request,
     stack?.[0],
     // Of a slow page or low-FPS page, which has no line in the code (#3167, #4420).
@@ -204,11 +207,17 @@ export const siteFailures = (
         wait({ ...left, failure: { ...left.failure, ...facts } })
     }
   }
+  // Without Web Locks, at least serialize sends from this page.
+  let turn = Promise.resolve()
   /** One tab at a time, or each would send them all. */
   async function flush() {
     const { locks } = navigator as { locks?: LockManager }
     try {
-      await (locks ? locks.request(WAITING, drain) : drain())
+      if (locks) await locks.request(WAITING, drain)
+      else {
+        turn = turn.then(drain, drain)
+        await turn
+      }
     } catch {
       /* They wait for the next page, or for the connection. */
     }

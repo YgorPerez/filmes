@@ -23,6 +23,10 @@ export type Listed = {
   /** Of a second track, when it has one. */
   second?: string
   filename?: string
+  /** Video names in the provider's torrent listing, in file order. */
+  filenames?: readonly string[]
+  /** The download is an MP4, with no Matroska header to learn from. */
+  mp4?: true
   name?: string
   /** 1080p without it. */
   quality?: string
@@ -190,18 +194,21 @@ export function realDebrid(listed: [string, Listed][]) {
     const torrent = torrents.get(id)
     if (!torrent) return rejected(404, 7)
     const { hash, status, selected, progress, speed } = torrent
+    const letter = letterOf(hash)
     return Response.json({
       hash,
       status,
       progress,
       speed,
-      files: (files[letterOf(hash)]?.alone ? [1] : [1, 2]).map((file) => ({
+      files: (files[letter]?.alone ? [1] : [1, 2]).map((file) => ({
         id: file,
-        path: `/${letterOf(hash)}${file}.mkv`,
+        path:
+          '/' +
+          (files[letter]?.filenames?.[file - 1] ?? `${letter}${file}.mkv`),
         selected: selected.includes(file) ? 1 : 0,
       })),
       links: selected.map(
-        (file) => `https://real-debrid.com/d/${letterOf(hash)}${file}`,
+        (file) => `https://real-debrid.com/d/${letter}${file}`,
       ),
     })
   }
@@ -216,7 +223,11 @@ export function realDebrid(listed: [string, Listed][]) {
     const name = link.split('/').at(-1)!
     const id = `DOWNLOAD${rd.repeats ? name : ++made}`
     downloads.add(id)
-    return Response.json({ id, download: `https://cdn.example/${name}.mkv` })
+    const extension = files[name[0]!]?.mp4 ? 'mp4' : 'mkv'
+    return Response.json({
+      id,
+      download: `https://cdn.example/${name}.${extension}`,
+    })
   }
   const remove = (from: { delete: (id: string) => boolean }, id: string) =>
     from.delete(id) ? new Response(null, { status: 204 }) : rejected(404, 7)
@@ -289,10 +300,10 @@ export function realDebrid(listed: [string, Listed][]) {
     opened++
     changed()
     const instead = await hooks.get('read')?.()
-    if (instead) {
+    if (instead || files[letter]?.mp4) {
       opened--
       changed()
-      return instead
+      return instead ?? new Response('....ftyp')
     }
     return header(files[letter] ?? {}, () => {
       opened--

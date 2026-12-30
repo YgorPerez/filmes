@@ -42,7 +42,10 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
     val onlyHers get() = lists.onlyAudio && (picked == null || earlier || marked != null) && !any
     val originalOnly get() = onlyHers && marked == null && lists.audio == listOf(ORIGINAL)
     /** Her languages for this title, in order. */
-    val order get() = (listOfNotNull(marked) + lists.audioOrder(originals)).distinctBy(::language)
+    val order get() = orderWith(originals)
+
+    /** The same for a title made in [known]. */
+    fun orderWith(known: List<String>) = (listOfNotNull(marked) + lists.audioOrder(known)).distinctBy(::language)
 
     /**
      * The languages the play cannot do without: a file with none of them is left for last (#4865). The one it looks for

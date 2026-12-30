@@ -70,11 +70,12 @@ class SourceRaceTest {
         waiting: (Candidate) -> Unit = {},
         keepsOthers: Boolean = false,
         left: (Candidate, Throwable, Long) -> Unit = { _, _, _ -> },
+        heavy: Set<String> = emptySet(),
     ): Pair<Play, SourceRace<Candidate, String>> {
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock,
             fatal, failed, waiting, play.finished, keepsOthers = keepsOthers, wanted = { it.language == "de" },
-            left = left, clock = { clock.now })
+            left = left, clock = { clock.now }, heavy = { it.name in heavy })
         race.start()
         return play to race
     }
@@ -654,9 +655,80 @@ class SourceRaceTest {
         assertEquals("url:B", play.winner)
     }
 
+    /** #5593: a torrent that the network does not carry was ready first. */
+    @Test fun oneTooHeavyWaitsForALighterOneThatIsGettingReady() {
+        fun begin(vararg files: Candidate): Triple<Clock, Preparing, Play> {
+            val clock = Clock()
+            val sources = Preparing(files.toList())
+            return Triple(clock, sources, race(sources, clock, heavy = setOf("H")).first)
+        }
+        begin(de("A"), de("H")).let { (clock, sources, play) ->
+            sources.ready("H")
+            clock.advance(3_000)
+            assertNull(play.winner)
+            sources.ready("A")
+            assertEquals("url:A", play.winner)
+        }
+        begin(de("A"), de("H")).let { (_, sources, play) ->
+            sources.ready("H")
+            sources.fail("A")
+            assertEquals("url:H", play.winner)
+            assertEquals(0L, play.at)
+        }
+        begin(de("A"), de("H")).let { (clock, sources, play) ->
+            sources.ready("H")
+            clock.advance(SourceRace.GRACE_MS)
+            assertEquals("url:H", play.winner)
+        }
+        // One in another language, or after it (she chose the heavy one), is not waited for.
+        for (files in listOf(arrayOf(en("A"), de("H")), arrayOf(de("H"), de("A")))) begin(*files).let { (_, sources, play) ->
+            sources.ready("H")
+            assertEquals("url:H", play.winner)
+        }
+    }
+
+    @Test fun aLighterOneThatTurnedUpLateStartsBeforeTheHeavyOneThatWaits() {
+        val sources = Preparing(listOf(de("A"), de("H")))
+        val (play, race) = race(sources, Clock(), heavy = setOf("H"))
+        race.join(listOf(de("B")))
+        sources.ready("H")
+        assertNull(play.winner)
+        sources.ready("B")
+        assertEquals("url:B", play.winner)
+    }
+
+    @Test fun oneTooHeavyWaitsAgainAfterTheWinnerStops() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("H")))
+        val (play, race) = race(sources, clock, keepsOthers = true, heavy = setOf("H"))
+        sources.ready("A")
+        sources.ready("H")
+        race.lost(Exception("stopped"))
+        assertEquals("url:A", play.winner)
+        clock.advance(2_000)
+        sources.ready("B")
+        assertEquals("url:B", play.winner)
+    }
+
     @Test fun noCandidateIsExhaustedAtOnce() {
         val clock = Clock()
         val (play) = race(Preparing(emptyList()), clock)
         assertTrue(play.error is RaceExhausted)
+    }
+
+    @Test fun oneMoreBeginsBesideThoseThatAreSilentAndTheFirstThatIsReadyWins() {
+        val clock = Clock()
+        val sources = Preparing(listOf(en("a"), en("b"), en("c")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished, preparedAtOnce = 1)
+        race.start()
+        assertEquals(listOf("a"), sources.started)
+        assertTrue(race.widen())
+        assertEquals("One at a time", listOf("a", "b"), sources.started)
+        sources.ready("b")
+        assertEquals("With no wait for the better one", "url:b", play.winner)
+        assertEquals(0L, play.at)
+        assertEquals(listOf("a"), sources.aborted)
+        assertFalse("It is over", race.widen())
     }
 }

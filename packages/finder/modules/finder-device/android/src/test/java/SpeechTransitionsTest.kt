@@ -40,6 +40,7 @@ class SpeechTransitionsTest {
         override val torrentWorker = java.util.concurrent.Executor { if (holding) held.add(it) else it.run() }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         var cut = 1
+        var sameEdition = false
         override val requests by lazy {
             FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
@@ -51,7 +52,7 @@ class SpeechTransitionsTest {
             }.build(), store)
         }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles((if (url.endsWith("1.mkv")) "ab" else "cd").mapIndexed { index, key ->
+            FoundSubtitles((if (url.endsWith("1.mkv")) "ab" else if (sameEdition) "cb" else "cd").mapIndexed { index, key ->
                 ExternalSubtitle("finder-imdb-$index", "$ORIGIN/api/legendas/${key.toString().repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB)
             })
         val sent = mutableListOf<JSONObject>()
@@ -68,7 +69,8 @@ class SpeechTransitionsTest {
 
     @Test fun phone() = transitions(false)
     @Test fun television() = transitions(true)
-    private fun transitions(tv: Boolean) {
+    @Test fun sameSubtitleOnAnotherPlayer() = transitions(false, sameEdition = true)
+    private fun transitions(tv: Boolean, sameEdition: Boolean = false) {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val intent = Intent().putExtra("viewing", """{"film":"tt9000102","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
@@ -188,17 +190,28 @@ class SpeechTransitionsTest {
         events.onPositionDiscontinuity(place(20_000), place(30_000), Player.DISCONTINUITY_REASON_SEEK)
         val beforeFallback = player.currentPosition
         val firstCut = collect()
+        screen.sameEdition = sameEdition
         screen.cut = 2
         events.onPlayerError(PlaybackException("lost", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
         main.idle()
         player = open()
         assertEquals("https://download.test/2.mkv", player.url)
         assertEquals(beforeFallback, player.currentPosition)
-        tracks(false, true)
-        checkChoice()
+        // Only the same external subtitle can carry the explicit second choice.
+        tracks(false, false)
+        val overrides = player.trackSelectionParameters.overrides
+        assertEquals(!sameEdition, SimulatedTracks.tracks.groups[2].mediaTrackGroup in overrides)
+        val second = SimulatedTracks.tracks.groups.last().mediaTrackGroup in overrides
+        assertEquals(sameEdition, second)
+        // SimulatedTracks does not apply overrides. Media3 reports a changed selection in a second callback.
+        if (second) {
+            tracks(false, true)
+            checkChoice()
+        }
         collect().run()
         main.idle()
-        assertEquals("d".repeat(32), screen.sent.last().getString("subtitle"))
+        val expected = if (sameEdition) "b" else "c"
+        assertEquals(expected.repeat(32), screen.sent.last().getString("subtitle"))
         screen.offset = -1000
         firstCut.run()
         main.idle()

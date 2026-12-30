@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A start in the site's own player, from her tap to ten steady seconds of film
 // (#4326), as the server gets it.
+import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
@@ -184,16 +185,23 @@ it('is no start while the browser only says that it can play', async () => {
 it('counts the wait through a first copy that fails', async () => {
   const { play, show, player, film: shown, run } = open()
   await play()
+  const before = playingNow()?.[0].playbackStart
   shown.picture = shown.sound = shown.goes = false
   await show()
   await run(1000)
   await act(async () => void player().play(1, true))
   await pass(1000)
   expect(player().source?.url).toBe('https://link.example/2')
+  expect(playingNow()?.[0].playbackStart?.id).toBe(before?.id)
   shown.picture = shown.sound = shown.goes = true
   await show()
   await run(11_000)
   expect(starts()).toMatchObject([{ verdict: 'passed', retries: 1 }])
+  expect(playingNow()?.[0].playbackStart).toMatchObject({
+    id: before?.id,
+    retries: 1,
+    movingAudioMs: starts()[0]?.startMs,
+  })
   expect(starts()[0]!.startMs).toBeGreaterThanOrEqual(3000)
   expect(starts()[0]!.startMs).toBeLessThan(3500)
 })
@@ -224,8 +232,18 @@ it('misses when the picture freezes while the time goes on', async () => {
   await play()
   await show()
   await run(4000)
+  const playbackStart = playingNow()?.[0].playbackStart
+  expect(playbackStart?.movingAudio).toBe('observed')
+  expect(playbackStart?.audible).toBe('unavailable')
+  expect(playbackStart?.movingAudioMs).toBe(starts()[0]?.startMs)
+  expect(playbackStart?.id).toBeTruthy()
+  expect([...told.keys()]).not.toContain(playbackStart?.id)
   shown.picture = false
   await run(3000)
+  expect(playingNow()?.[0].playbackStart).toMatchObject({
+    id: playbackStart?.id,
+    stall: 'stalled',
+  })
   expect(starts()).toMatchObject([{ verdict: 'missed', reason: 'stalled' }])
 })
 
@@ -285,6 +303,13 @@ it.each<[string, Says, string, string | undefined]>([
   await run(11_000)
   expect(starts()).toMatchObject([{ verdict }])
   expect(starts()[0]!.reason).toBe(reason)
+  const evidence = playingNow()?.[0].playbackStart
+  expect(evidence?.movingAudio).toBe(
+    says.bytes === false ? 'unavailable' : 'observed',
+  )
+  expect(evidence?.movingAudioMs).toBe(
+    says.bytes === false ? undefined : starts()[0]?.startMs,
+  )
 })
 
 it('says nothing of a film whose frames the browser does not tell', async () => {
@@ -309,6 +334,31 @@ it('does not judge a film in a hidden page', async () => {
   expect(starts()).toMatchObject([
     { verdict: 'inconclusive', reason: 'unmeasured' },
   ])
+})
+
+it('reports a cancelled slow wait once without linking the anonymous start', async () => {
+  const reports: object[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => void reports.push(failure),
+  })
+  try {
+    const { play, leave } = open()
+    await play()
+    const id = playingNow()?.[0].playbackStart?.id
+    await pass(8500)
+    await leave()
+    expect(reports).toMatchObject([
+      { code: 'slow_start', playbackStart: { id, cancelled: true } },
+    ])
+    expect(starts()).toMatchObject([
+      { verdict: 'missed', reason: 'slow', cancelled: true },
+    ])
+    expect(id).toBeTruthy()
+    expect(JSON.stringify([...told.values()])).not.toContain(id)
+  } finally {
+    stop()
+  }
 })
 
 it('is a miss when she gives up the wait', async () => {
@@ -394,8 +444,13 @@ it('starts again when she tries after a terminal error', async () => {
   const { play } = open()
   await play()
   await pass(1000)
+  const previous = playingNow()?.[0].playbackStart?.id
+  expect(previous).toBeTruthy()
   await play()
   await pass(1000)
+  expect(playingNow()?.[0].playbackStart?.id).not.toBe(previous)
+  const steps = playingNow()?.[0].steps
+  expect(steps?.filter((step) => step.status === 404)).toHaveLength(1)
   expect(starts()).toMatchObject([
     { verdict: 'missed', reason: 'no-source' },
     { verdict: 'missed', reason: 'no-source' },
@@ -553,4 +608,186 @@ it('the film plays when nothing can be sent of its start', async () => {
   await run(12_000)
   expect(player().failure).toBeUndefined()
   expect(shown.paused).toBe(false)
+})
+
+it('keeps a client wait with its failed file across recovery', async () => {
+  const { play, show, player, video } = open()
+  await play()
+  await show()
+  video.dispatchEvent(new Event('waiting'))
+  await pass(900)
+  video.dispatchEvent(new Event('waiting'))
+  await pass(300)
+  video.dispatchEvent(new Event('playing'))
+  await act(async () => void player().play(1, true))
+  await pass(1000)
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, bufferingMs: 1200, delay: 'buffering' },
+    { attempt: 2, preparationMs: 1000, delay: 'preparation' },
+  ])
+})
+
+it.each([
+  [1300, 40, 'upstream'],
+  [10, 800, 'proxy'],
+  [500, 600, 'overlap'],
+] as const)(
+  'reports only the proxy range of this attempt (%i, %i)',
+  async (upstream, proxy, delay) => {
+    const path = '/api/video/PRIVATE'
+    resolver = () =>
+      Response.json({
+        ...FILES[0],
+        url: 'https://private.example/film',
+        proxy: path,
+        sources: [1, 2],
+        sourceDetails: FILES,
+        remaining: 1,
+      })
+    const { play, show, player, video } = open()
+    await play()
+    await show()
+    expect(playingNow()?.[0].file?.id).toBe(FILES[0]!.fileId)
+    const range = {
+      startTime: performance.now(),
+      responseStart: performance.now() + upstream + proxy,
+      serverTiming: [
+        { name: 'finder-upstream', duration: upstream, description: 'PRIVATE' },
+        { name: 'finder-proxy', duration: proxy },
+      ],
+    }
+    const stale = {
+      startTime: -1000,
+      responseStart: -50,
+      serverTiming: [
+        { name: 'finder-upstream', duration: 900 },
+        { name: 'finder-proxy', duration: 50 },
+      ],
+    }
+    vi.spyOn(performance, 'getEntriesByName').mockImplementation((name) =>
+      name === new URL(path, location.href).href
+        ? ([
+            stale,
+            range,
+            { ...range, responseStart: undefined },
+          ] as unknown as PerformanceEntry[])
+        : [],
+    )
+    const together = delay === 'overlap'
+    if (together) {
+      await act(async () => player().fileStart().converting?.(true))
+      video.dispatchEvent(new Event('waiting'))
+    }
+    await pass(2000)
+    expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+      {
+        attempt: 1,
+        delay,
+        upstreamMs: upstream,
+        proxyMs: proxy,
+        ...(together && { conversionMs: 2000, bufferingMs: 2000 }),
+      },
+    ])
+  },
+)
+
+it('keeps metadata separate and times conversion until the reader finishes', async () => {
+  const { play, show, player, video } = open()
+  await play()
+  await show()
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, delay: 'unknown' },
+  ])
+  await act(async () => player().fileStart().converting?.(true))
+  await pass(700)
+  await act(async () => player().fileStart().converting?.(false))
+  await pass(300)
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, delay: 'conversion', conversionMs: 700 },
+  ])
+})
+
+it('takes only debrid opening time from the first combined discovery request', async () => {
+  const answer = resolver
+  resolver = (body) => {
+    const response = answer(body)
+    response.headers.set(
+      'Finder-Discovery',
+      JSON.stringify({
+        listMs: 350,
+        resolveMs: 980,
+        openMs: 510,
+        host: 'private.example',
+        // One row a provider, as the server sends them (#5921).
+        providers: Array.from({ length: 12 }, (_, slot) => ({
+          slot,
+          state: 'answered',
+          cached: true,
+          limit: 'unknown',
+          listed: 194,
+          matched: 193,
+          admitted: 193,
+          eligible: 165,
+          selected: 0,
+        })),
+      }),
+    )
+    return response
+  }
+  const { play } = open()
+  await play()
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, delay: 'preparation', preparationMs: 510 },
+  ])
+})
+
+it('keeps waits separate when recovery follows the steady start window', async () => {
+  const { play, show, run, video, player } = open()
+  await play()
+  await show()
+  await run(11_000)
+  video.dispatchEvent(new Event('waiting'))
+  await pass(500)
+  video.dispatchEvent(new Event('playing'))
+  await act(async () => void player().play(1, true))
+  await pass(1000)
+  expect(player().source?.url).toBe('https://link.example/2')
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, bufferingMs: 500, delay: 'buffering' },
+    { attempt: 2, delay: 'unknown' },
+  ])
+})
+
+it('attributes waits on a retained video to the retry and detaches safely', async () => {
+  const { playbackTrace } =
+    await import('../../../packages/finder/playback-trace')
+  const trace = playbackTrace()
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'paused', { configurable: true, value: false })
+  const stop = trace.watchDelivery(video)
+  trace.retry()
+  video.dispatchEvent(new Event('waiting'))
+  await pass(400)
+  video.dispatchEvent(new Event('playing'))
+  stop()
+  expect(trace.playbackStart()?.delivery).toEqual([
+    { attempt: 1, delay: 'unknown' },
+    { attempt: 2, delay: 'buffering', bufferingMs: 400 },
+  ])
+  const detach = trace.watchDelivery(video)
+  Object.defineProperty(video, 'paused', {
+    get() {
+      throw new Error()
+    },
+  })
+  expect(() => video.dispatchEvent(new Event('waiting'))).not.toThrow()
+  vi.spyOn(video, 'removeEventListener').mockImplementation(() => {
+    throw new Error()
+  })
+  expect(detach).not.toThrow()
+  vi.spyOn(video, 'addEventListener').mockImplementation(() => {
+    throw new Error()
+  })
+  expect(() => trace.watchDelivery(video)()).not.toThrow()
 })

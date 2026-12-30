@@ -349,6 +349,7 @@ class PlaybackStartsTest {
     @Test fun aFileThatDoesNotPlayGoesOnToTheNextInTheSameStart() {
         screen
         file()
+        val original = screen.trace.id
         Played.listener.onPlayerError(PlaybackException("https://private.test", null, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED))
         idle(500)
         file(2)
@@ -357,6 +358,7 @@ class PlaybackStartsTest {
         run(12)
         val outcome = outcome()
         assertEquals(StartVerdict.PASSED, outcome.verdict)
+        assertEquals(original, screen.trace.id)
         assertEquals(1, outcome.retries)
     }
 
@@ -390,6 +392,7 @@ class PlaybackStartsTest {
 
     @Test fun askingAgainAfterItFailedIsAnotherStart() {
         screen
+        val previous = screen.trace.id
         val nothing = JSONObject("""{"error":"network_offline","status":0}""")
         screen.answer(nothing)
         idle(0)
@@ -397,6 +400,7 @@ class PlaybackStartsTest {
         press("Tentar novamente")
         begins()
         run(12)
+        assertFalse(previous == screen.trace.id)
         assertEquals(2, ids().size)
         assertEquals(StartVerdict.PASSED, startOutcome(events(told.last())).verdict)
     }

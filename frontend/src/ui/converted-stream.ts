@@ -6,6 +6,7 @@
 // the page keeps the whole fragments of a piece, sees in the buffer how far
 // they went, and asks for the next one from there, before the film gets to it.
 
+import { readFilm } from '@filmes/finder/media-reading'
 import { audioRole } from '@filmes/finder/embedded-audio'
 import {
   ConversionFailures,
@@ -255,6 +256,8 @@ class Pieces {
   private asked = 0
   /** The converter gave some of this film. */
   private works = false
+  /** Something came, film or not. */
+  private spoke = false
   /** What it did last, when it gave no film. */
   private answer: ConverterAnswer = { answer: 'empty', stage: 'first_byte' }
   /** Hears a failure once the element plays. */
@@ -477,9 +480,12 @@ class Pieces {
       const reader = body.getReader()
       let first = true
       for (;;) {
-        const { done, value } = await reader.read()
+        const { done, value } = await readFilm(this.element, signal, reader)
         if (done || signal.aborted) break
-        if (value.length) this.answer.stage = 'fragment'
+        if (value.length) {
+          this.answer.stage = 'fragment'
+          this.spoke = true
+        }
         // A full buffer waits for the film to go on, not for the converter.
         window.clearTimeout(timer)
         for (const fragment of fragments.add(value)) {
@@ -555,6 +561,10 @@ class Pieces {
     await this.idle()
     if (!signal.aborted && this.media.readyState === 'open')
       this.media.endOfStream()
+  }
+
+  mute() {
+    return !this.spoke && this.failure === undefined
   }
 
   stop() {

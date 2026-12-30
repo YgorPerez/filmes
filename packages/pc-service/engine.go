@@ -30,8 +30,7 @@ type Engine struct {
 	Data    string
 	Origins []string
 	// Memory bounds the piece cache: a read-ahead window of half of it per
-	// stream, plus each file's head and tail. A disk cache would grow to the
-	// whole film being played (#1936).
+	// stream. A disk cache would grow to the whole film being played (#1936).
 	Memory int64
 	base   atomic.Pointer[url.URL]
 	// Ready, when set, hears each time the engine starts answering or stops.

@@ -40,6 +40,9 @@ export type Conversion = {
   /** The addons name one language: the browser's first track is likely the
    * one she wants, so the play need not wait for the answer. */
   oneLanguage: boolean
+  /** The server knows that it is down or failed this file: the Finder's own
+   * path goes first, and this one is what is left (#5111). */
+  last?: boolean
   /** Its source is dropped: a question still on its way ends unheard. */
   leave: () => void
 }
@@ -196,7 +199,10 @@ export class ConversionFailures {
   }
 
   /** It gave none, after every retry. Whoever stops asking says nothing. */
-  gaveNone({ download }: ConvertedFile, why: ConversionFailure) {
+  gaveNone(
+    { download }: Pick<ConvertedFile, 'download'> & Partial<ConvertedFile>,
+    why: ConversionFailure,
+  ) {
     if (isOfService(why)) this.say(download, false)
   }
 

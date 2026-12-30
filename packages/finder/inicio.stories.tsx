@@ -21,7 +21,12 @@ import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
-import { CARD_REST_MS, homePlace, type HomeCard } from './home-place'
+import {
+  CARD_REST_MS,
+  FIRST_TRAILER_MS,
+  homePlace,
+  type HomeCard,
+} from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
 import { PageSkeleton } from './page-skeleton'
@@ -2302,6 +2307,7 @@ export const TVTrailer = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} />,
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     const trailer = () => trailerIn(canvasElement)
     const card = startsOn(canvasElement)!
     card.focus()
@@ -2367,8 +2373,10 @@ export const TVTrailerWaits = {
     const other = canvasElement.querySelector<HTMLElement>(
       '[data-testid^="poster/1/"]',
     )!
-    // The focus is on no card yet.
-    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement)
+    card.focus()
+    await noTrailerFor(FIRST_TRAILER_MS + 250, canvasElement)
+    DeviceEventEmitter.emit('FinderArrow')
+    other.focus()
     let there = false
     await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
       there = !there
@@ -2384,6 +2392,7 @@ export const TVTrailerLeft = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} />,
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     const card = startsOn(canvasElement)!
     const plays = async () => {
       card.focus()
@@ -2414,6 +2423,7 @@ export const TVTrailerSession = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} sessions={TONIGHT} />,
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     const card = canvasElement.querySelector<HTMLElement>(
       '[data-testid^="poster/0/"]',
     )!
@@ -2446,6 +2456,7 @@ export const TVTrailerAsked = {
     />
   ),
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     askedFor.length = 0
     const card = startsOn(canvasElement)!
     const other = canvasElement.querySelector<HTMLElement>(
@@ -2462,7 +2473,7 @@ export const TVTrailerAsked = {
     const start = performance.now()
     await until('trailer', () => !!trailerIn(canvasElement))
     // It does not wait for another still moment once the answer is here.
-    if (performance.now() - start > 1.8 * TRAILER_STILL_MS)
+    if (performance.now() - start > FIRST_TRAILER_MS + 1000)
       throw new Error('The trailer waited twice')
     if (askedFor.join() !== id) throw new Error('It asked for ' + askedFor)
     other.focus()
@@ -2483,8 +2494,9 @@ export const TVLessMotion = {
     }
   },
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     startsOn(canvasElement)!.focus()
-    await noTrailerFor(2 * TRAILER_STILL_MS, canvasElement)
+    await noTrailerFor(FIRST_TRAILER_MS + 250, canvasElement)
   },
 }
 

@@ -73,7 +73,12 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     log: [] as string[],
     keys: new Set<string>(),
     /** What a call gets instead, by its path. */
-    hooks: new Map<string, () => Promise<Response | void> | Response | void>(),
+    hooks: new Map<
+      string,
+      (
+        signal?: AbortSignal | null,
+      ) => Promise<Response | void> | Response | void
+    >(),
     /** How many looks at a new torrent find it still being prepared. */
     slow: 0,
     /** The letters it was asked to fetch, once for each time. */
@@ -250,7 +255,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     const bearer = new Headers(init.headers).get('authorization')
     if (bearer) box.keys.add(bearer.replace('Bearer ', ''))
     const nzb = usenet[path.replace('usenet/', '')]
-    const hooked = await box.hooks.get(path)?.()
+    const hooked = await box.hooks.get(path)?.(init.signal)
     if (hooked) return hooked
     return path.startsWith('usenet/') && nzb
       ? nzb(url.searchParams, init)
@@ -308,7 +313,14 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
     const url = new URL(input)
     const listing = addons[url.host]
-    if (listing) return Response.json({ streams: await listing() })
+    if (listing) {
+      if (
+        new Headers(init.headers).has('authorization') ||
+        input.includes('fake-')
+      )
+        throw new Error('unexpected addon credential')
+      return Response.json({ streams: await listing() })
+    }
     if (url.host !== 'api.torbox.app')
       return new Response(null, { status: 503 })
     return called(url, init)

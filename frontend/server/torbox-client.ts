@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
+  episodeIdentity,
   DebridFailure,
   noSource,
   retryAfter,
@@ -254,31 +255,34 @@ async function cachedOn(
   key: string,
   signal: AbortSignal,
   files: readonly DebridSource[],
+  unknown: Set<string>,
 ) {
   const hashes = [...new Set(files.map(({ hash }) => hash.toLowerCase()))]
   const batches = Array.from(
     { length: Math.ceil(hashes.length / CACHE_BATCH) },
     (_, i) => hashes.slice(i * CACHE_BATCH, (i + 1) * CACHE_BATCH),
   )
-  try {
-    const answers = await Promise.all(
-      batches.map((batch) =>
-        call(key, signal, 'cache', endpoints.calls.cache, {
+  const answers = await Promise.all(
+    batches.map(async (batch) => {
+      try {
+        const rows = await call(key, signal, 'cache', endpoints.calls.cache, {
           query: { hash: batch.join(), format: 'list' },
-        }),
-      ),
-    )
-    const cached = answers.flatMap((rows) => (Array.isArray(rows) ? rows : []))
-    return new Map(cached.flatMap((row) => hashIn(row) ?? []).map(noEntry))
-  } catch (error) {
-    // The plan was found to have no Usenet, and this is where it is asked.
-    if (endpoints === USENET && leavesOut(accountOf(key), 'usenet'))
-      return new Map<string, string>()
-    if (!(error instanceof DebridFailure) || !error.inconclusive) throw error
-    // It says nothing of the account: the play goes on without it.
-    if (!signal.aborted) outsideFailed('torbox', 'cache check', error)
-    return new Map<string, string>()
-  }
+        })
+        if (Array.isArray(rows)) return rows.flatMap((row) => hashIn(row) ?? [])
+        console.warn('TorBox cache check malformed')
+      } catch (error) {
+        if (endpoints === USENET && leavesOut(accountOf(key), 'usenet'))
+          return []
+        if (!(error instanceof DebridFailure) || !error.inconclusive)
+          throw error
+        outsideFailed('torbox', 'cache check', error)
+      }
+      // Only this batch is unknown. A positive in another still leads.
+      for (const hash of batch) unknown.add(hash)
+      return []
+    }),
+  )
+  return answers.flat()
 }
 const noEntry = (hash: string) => [hash, ''] as const
 
@@ -289,11 +293,24 @@ async function cachedHashes(
 ) {
   const nzbs = leavesOut(accountOf(key), 'usenet') ? [] : files.filter(isUsenet)
   const torrents = files.filter((file) => !isUsenet(file))
-  const cached = await Promise.all([
-    cachedOn(TORRENTS, key, signal, torrents),
-    cachedOn(USENET, key, signal, nzbs),
+  const unknown = new Set<string>()
+  // Leave the rest of the play for file checks even with a single key.
+  const stop = new AbortController()
+  const until = AbortSignal.any([
+    signal,
+    stop.signal,
+    AbortSignal.timeout(1500),
   ])
-  return new Map(cached.flatMap((hashes) => [...hashes]))
+  try {
+    const cached = await Promise.all([
+      cachedOn(TORRENTS, key, until, torrents, unknown),
+      cachedOn(USENET, key, until, nzbs, unknown),
+    ])
+    signal.throwIfAborted()
+    return Object.assign(new Map(cached.flat().map(noEntry)), { unknown })
+  } finally {
+    stop.abort()
+  }
 }
 
 const idOf = (value: unknown) =>
@@ -483,10 +500,11 @@ async function entryState(
     file(source) {
       if (!ready) return undefined
       const rows = placed(files)
-      const { id: position } = chooseFile(rows, source)
+      const { id: position, path } = chooseFile(rows, source)
       return {
         position,
         link: `https://torbox.app/${id}/${position}`,
+        episodeIdentity: episodeIdentity(path),
         onlyVideo: videosIn(rows).length === 1,
       }
     },
@@ -520,7 +538,7 @@ async function whenReady(
  * have it too. */
 async function requestLink(
   key: string,
-  { link = '', position, onlyVideo }: ReadyFile,
+  { link = '', position, onlyVideo, episodeIdentity }: ReadyFile,
   signal: AbortSignal,
 ) {
   const [, entry, file] = REF.exec(link) ?? []
@@ -533,7 +551,7 @@ async function requestLink(
   const url = directLink(data, key)
   if (!url || new URL(url).host === new URL(API).host)
     throw new DebridFailure('account_down', { diagnostic: 'link/unsafe' })
-  return { url, position, onlyVideo }
+  return { url, position, onlyVideo, episodeIdentity }
 }
 
 async function remove(key: string, { id }: Entry, signal: AbortSignal) {
