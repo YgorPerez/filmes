@@ -1,6 +1,31 @@
+import type { Source } from '@filmes/finder/web-player'
+
+// This is a scope check, not evidence of spoken language. The host supplies
+// only the digest-pinned synthetic tone, never a URL from the page.
+export function matchesFixture(
+  source: Pick<
+    Source,
+    'fileId' | 'url' | 'originalAudio' | 'sourceDetails' | 'next'
+  >,
+  profile: string | undefined,
+  fixed?: number,
+) {
+  return (
+    profile === 'pilot' &&
+    source.url === 'https://pilot.invalid/fixture.webm' &&
+    source.fileId === 'fixture' &&
+    source.originalAudio?.length === 1 &&
+    source.originalAudio[0] === 'pt-BR' &&
+    source.sourceDetails?.find((item) => item.next === source.next)
+      ?.resolution === 180 &&
+    (fixed === undefined || fixed === 180)
+  )
+}
+
 export type Action = 'play' | 'position' | 'pause' | 'seek' | 'resume' | 'stop'
 
 export function control(port: {
+  paired: () => boolean
   command: (action: Action) => Promise<number>
   release: () => Promise<void>
   web: (position: number) => Promise<void>
@@ -9,7 +34,7 @@ export function control(port: {
   let cancelled = false
   let closing: Promise<void> | undefined
   return async (action: Action) => {
-    if (action === 'stop') {
+    if (action === 'stop' || !port.paired()) {
       cancelled = true
       closing ??= port.release()
       await closing
@@ -19,6 +44,11 @@ export function control(port: {
     try {
       const next = await port.command(action)
       if (closing) return
+      if (!port.paired()) {
+        closing = port.release()
+        await closing
+        return
+      }
       position = next
       return position
     } catch (error) {
@@ -29,7 +59,7 @@ export function control(port: {
       if (closing) return
       closing = port.release()
       await closing
-      if (!cancelled) await port.web(position)
+      if (!cancelled && port.paired()) await port.web(position)
       return
     }
   }

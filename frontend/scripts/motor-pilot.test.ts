@@ -1,9 +1,10 @@
 import { expect, it } from 'vite-plus/test'
-import { control } from './motor-control.ts'
+import { control, matchesFixture } from './motor-control.ts'
 
 it('resumes HTML only after the crashed Motor has released playback', async () => {
   const events: string[] = []
   const player = control({
+    paired: () => true,
     async command(action) {
       if (action === 'play') return 12
       throw new Error('closed')
@@ -25,6 +26,7 @@ it('cancels a pending Play without starting HTML or accepting late progress', as
   const pending = Promise.withResolvers<number>()
   const events: string[] = []
   const player = control({
+    paired: () => true,
     command: () => pending.promise,
     async release() {
       events.push('released')
@@ -46,6 +48,7 @@ it('cancels a fallback while the Motor is still shutting down', async () => {
   const started = Promise.withResolvers<void>()
   let transfers = 0
   const player = control({
+    paired: () => true,
     async command() {
       throw new Error('closed')
     },
@@ -63,4 +66,44 @@ it('cancels a fallback while the Motor is still shutting down', async () => {
   closing.resolve()
   await Promise.all([play, stop])
   expect(transfers).toBe(0)
+})
+
+it('revokes both outputs when the paired profile changes during startup', async () => {
+  const pending = Promise.withResolvers<number>()
+  let paired = true
+  const events: string[] = []
+  const player = control({
+    paired: () => paired,
+    command: () => pending.promise,
+    async release() {
+      events.push('released')
+    },
+    async web() {
+      events.push('HTML')
+    },
+  })
+  const play = player('play')
+  paired = false
+  pending.resolve(1)
+  expect(await play).toBeUndefined()
+  expect(events).toEqual(['released'])
+})
+
+it('keeps a fixed height and rejects an unpaired profile or a different source', () => {
+  const fixture = {
+    fileId: 'fixture',
+    url: 'https://pilot.invalid/fixture.webm',
+    originalAudio: ['pt-BR'],
+    next: 1,
+    sourceDetails: [{ next: 1, resolution: 180 }],
+  }
+  expect(matchesFixture(fixture, 'pilot', 180)).toBe(true)
+  expect(matchesFixture(fixture, 'pilot', 1080)).toBe(false)
+  expect(matchesFixture(fixture, 'other')).toBe(false)
+  expect(matchesFixture({ ...fixture, url: 'file:///movie' }, 'pilot')).toBe(
+    false,
+  )
+  expect(matchesFixture({ ...fixture, originalAudio: ['ja'] }, 'pilot')).toBe(
+    false,
+  )
 })

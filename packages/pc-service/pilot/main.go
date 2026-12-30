@@ -6,6 +6,30 @@ package main
 /*
 #cgo LDFLAGS: -lmpv
 #include <mpv/client.h>
+#include <string.h>
+
+// Read only the generated fixture. No screenshots leave the process.
+static unsigned frame(mpv_handle *p, int subtitles) {
+    const char *args[] = {"screenshot-raw", subtitles ? "subtitles" : "video", NULL};
+    mpv_node result;
+    if (mpv_command_ret(p, args, &result) < 0) return 0;
+    unsigned hash = 0;
+    if (result.format == MPV_FORMAT_NODE_MAP) {
+        mpv_node_list *map = result.u.list;
+        for (int i = 0; i < map->num; ++i) {
+            if (strcmp(map->keys[i], "data") || map->values[i].format != MPV_FORMAT_BYTE_ARRAY) continue;
+            mpv_byte_array *bytes = map->values[i].u.ba;
+            if (bytes->size != 320 * 180 * 4) continue;
+            hash = 2166136261u;
+            for (size_t j = 0; j < bytes->size; j += 4) {
+                for (int k = 0; k < 3; ++k)
+                    hash = (hash ^ ((unsigned char *)bytes->data)[j+k]) * 16777619u;
+            }
+        }
+    }
+    mpv_free_node_contents(&result);
+    return hash;
+}
 
 static int start(mpv_handle *p, int window) {
     const char *options[][2] = {
@@ -146,7 +170,7 @@ func run() bool {
 			fmt.Println("pending", code)
 			continue
 		}
-		fmt.Printf("ok %.4f %d %d\n", float64(seconds), int(C.audio(p)), int(C.cue(p)))
+		fmt.Printf("ok %.4f %d %d %d %d\n", float64(seconds), int(C.audio(p)), int(C.cue(p)), C.frame(p, 0), C.frame(p, 1))
 	}
 	if input.Err() != nil {
 		fmt.Println("pipe")

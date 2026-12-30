@@ -9,7 +9,8 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, type Page } from 'playwright'
-import { control, type Action } from './motor-control.ts'
+import { build } from 'vite'
+import type { Action } from './motor-control.ts'
 
 const binary = resolve(process.argv[2]!)
 const cwd = join(tmpdir(), 'motor-pilot-' + randomUUID())
@@ -87,6 +88,8 @@ function motor(data: Buffer, absent: boolean) {
     Symbol.asyncIterator
   ]()
   let sequence = 0
+  const frames = new Set<string>()
+  let overlay = false
   let cue = false
   let rate = 0
   let previous = 0
@@ -100,23 +103,37 @@ function motor(data: Buffer, absent: boolean) {
       ),
     ])
     if (reply.done) throw new Error('closed')
-    const [status, value, audio, subtitle] = reply.value.split(' ')
+    const [status, value, audio, subtitle, frame, painted] =
+      reply.value.split(' ')
     if (status === 'pending') return previous
     if (status !== 'ok' || !Number.isFinite(Number(value))) {
       console.warn('pilot response', status, Number(value))
       throw new Error('rejected')
     }
+    if (frame && frame !== '0') frames.add(frame)
+    if (
+      action === 'position' &&
+      previous === Number(value) &&
+      frame !== '0' &&
+      painted !== '0'
+    )
+      overlay ||= frame !== painted
     cue ||= subtitle === '1'
     rate = Number(audio)
     previous = Number(value)
     return previous
   }
+  let released = false
   return {
     command,
+    frames,
     rate: () => rate,
     cue: () => cue,
+    overlay: () => overlay,
     crash: () => child.kill(),
     async release() {
+      if (released) return closed
+      released = true
       child.stdin.end(key + ' ' + ++sequence + ' stop\n')
       const timer = setTimeout(() => child.kill(), 1000)
       await closed
@@ -136,7 +153,28 @@ async function web(page: Page, position: number) {
   }, position)
 }
 
+async function bundle() {
+  const output = await build({
+    configFile: false,
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    logLevel: 'error',
+    resolve: { dedupe: ['react', 'react-dom'] },
+    build: {
+      write: false,
+      lib: {
+        entry: join(import.meta.dirname, 'motor-page.ts'),
+        name: 'Pilot',
+        formats: ['iife'],
+      },
+    },
+  })
+  const result = Array.isArray(output) ? output[0] : output
+  if (!result || !('output' in result)) throw new Error('bundle')
+  return result.output[0].code
+}
+
 async function trial(
+  script: string,
   page: Page,
   data: Buffer,
   mode: 'absent' | 'crash' | 'stop' | 'html',
@@ -171,26 +209,65 @@ async function trial(
     return
   }
 
-  let transfers = 0
+  let revision = 0
+  let saved = 0
+  await page.route('**/*', (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin !== 'https://pilot.invalid') return route.abort()
+    if (url.pathname === '/')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<html data-profile="pilot"><main></main><video muted></video></html>',
+      })
+    if (url.pathname === '/fixture.webm')
+      return route.fulfill({ contentType: 'video/webm', body: data })
+    if (request.headers()['x-finder-profile'] !== 'pilot')
+      return route.fulfill({ status: 403 })
+    if (url.pathname === '/api/tv/resolver')
+      return route.fulfill({
+        json: {
+          url: 'https://pilot.invalid/fixture.webm',
+          fileId: 'fixture',
+          originalAudio: ['pt-BR'],
+          audio: ['pt-BR'],
+          selfSufficient: true,
+          next: 1,
+          sources: [1],
+          sourceDetails: [{ next: 1, resolution: 180 }],
+        },
+      })
+    if (url.pathname === '/api/tv/posicao') {
+      const body = request.postDataJSON()
+      assert.equal(body.person, 'pilot')
+      if (typeof body.position === 'number') {
+        assert.deepEqual(body.revisions, [revision])
+        revision++
+        saved = body.position
+      }
+      return route.fulfill({ json: { position: saved, revisions: [revision] } })
+    }
+    return route.fulfill({ json: {} })
+  })
+  await page.goto('https://pilot.invalid/')
   const start = performance.now()
   const native = motor(data, mode === 'absent')
-  const player = control({
-    ...native,
-    async web(position) {
-      transfers++
-      await web(page, position)
-    },
-  })
   try {
-    await page.exposeBinding('motor', ({ frame }, action: Action) => {
+    await page.exposeBinding('command', ({ frame }, action: Action) => {
       assert.equal(frame, page.mainFrame())
+      assert.equal(frame.url(), 'https://pilot.invalid/')
       assert.ok(
-        ['play', 'position', 'pause', 'seek', 'resume', 'stop'].includes(
-          action,
-        ),
+        ['play', 'position', 'pause', 'seek', 'resume'].includes(action),
       )
-      return player(action)
+      return native.command(action)
     })
+    await page.exposeBinding('release', () => native.release())
+    await page.addScriptTag({ content: script })
+    await page.waitForFunction(() => 'motor' in window, null, { timeout: 5000 })
+    const transfers = () =>
+      page.evaluate(
+        () => (window as Window & { transfers?: number }).transfers ?? 0,
+      )
     const send = (action: Action) =>
       page.evaluate((name) => {
         const host = window as Window & {
@@ -229,34 +306,57 @@ async function trial(
       await send('resume')
       const last = await until(4.25)
       console.log(mode, 'subtitle text observed', native.cue())
+      console.log('distinct decoded frames', native.frames.size)
+      assert.ok(native.frames.size >= 2)
+      assert.equal(native.cue(), captions)
+      console.log('paused overlay difference', native.overlay())
+      assert.equal(native.overlay(), captions)
       assert.equal(await time(), 0)
       if (mode === 'stop') {
         await send('stop')
         assert.equal(await send('position'), undefined)
-        assert.equal(transfers, 0)
+        assert.equal(await transfers(), 0)
         return
       }
+      assert.equal(saved, Math.round(last * 1000))
       native.crash()
       await send('position')
+      console.log('handoff', last, await time(), saved)
       assert.ok(Math.abs((await time()) - last) < 0.5)
     }
-    assert.equal(transfers, 1)
-    await page.waitForFunction(() => !document.querySelector('video')!.paused)
+    assert.equal(await transfers(), 1)
+    await page.waitForFunction(
+      () => !document.querySelector('video')!.paused,
+      null,
+      { timeout: 3000 },
+    )
     console.log(mode, 'HTML resumed at', await time())
+    const before = saved
+    await page.waitForFunction(
+      (ms) => document.querySelector('video')!.currentTime * 1000 > ms + 200,
+      before,
+      { timeout: 3000 },
+    )
+    await page.evaluate(() => document.querySelector('video')!.pause())
+    for (let i = 0; i < 50 && saved <= before; i++) await delay(20)
+    assert.ok(saved > before)
+    console.log('HTML checkpoint ms', saved)
   } finally {
-    await player('stop')
+    await native.release()
   }
 }
 
 mkdirSync(cwd, { mode: 0o700 })
 try {
+  const script = await bundle()
   const data = fixture()
   const browser = await chromium.launch({ headless: true })
   try {
     for (const mode of ['html', 'stop', 'crash', 'html', 'absent'] as const) {
       const page = await browser.newPage({ offline: true })
+      page.on('pageerror', (error) => console.warn('page', error.name))
       try {
-        await trial(page, data, mode)
+        await trial(script, page, data, mode)
       } finally {
         await page.close()
       }

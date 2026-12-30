@@ -2147,6 +2147,16 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     restore,
     save,
     keep,
+    async motorProgress(seconds: number) {
+      const writer = write.current
+      if (!writer?.owner.owns || restarting.current || opened.current) return
+      if (!Number.isFinite(seconds) || seconds <= 0) return
+      position.current = seconds
+      await writer.write(
+        { position: Math.round(seconds * 1000), completed: false },
+        false,
+      )
+    },
     keeps: () => write.current?.owner.owns === true && !restarting.current,
     handOver,
     rememberPosition,
@@ -8607,6 +8617,11 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
+    // The opt-in companion has no media element. HTML takes the same
+    // checkpoint and writer when it attaches after the companion exits.
+    motorProgress: (seconds: number) => {
+      if (!current.current) return checkpoint.motorProgress(seconds)
+    },
     chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
       keepVoice(args[1])
       return shared.chooseSource(...args)
