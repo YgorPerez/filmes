@@ -11,12 +11,16 @@ const chosen = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
 const file = 'Black.Clover.S02E13.Final.Declaration.183.mkv'
 
 function provider(...names: string[]) {
+  return listingFor(2, names)
+}
+
+function listingFor(listedSeason: number, names: string[]) {
   const calls: string[] = []
   const addon: Addon = {
     name: 'offline',
     async streams({ season, episode }) {
       calls.push(String(season) + ':' + String(episode))
-      if (season !== 2) return []
+      if (season !== listedSeason) return []
       return names.map((filename, index) => ({
         hash: 'a'.repeat(40),
         index,
@@ -488,4 +492,69 @@ test('One pack consumes one slot per distinct file after rejecting neighbors and
       },
     ],
   })
+})
+
+test('A primary-only alternate opens the verified file with reversed pack positions', async () => {
+  const first = 'Black Clover S02E13 E183v2 H.265 192 kbps.mkv'
+  const wrong = 'Black Clover S02E13 Final Declaration E182.mkv'
+  const second = 'Black Clover S02E13 Final Declaration x264.mkv'
+  const { addon } = listingFor(5, [
+    first,
+    wrong,
+    second,
+    'Black Clover S02E13 2018.mkv',
+  ])
+  const { streams } = await discoverUntil(
+    chosen,
+    new AbortController().signal,
+    [addon],
+  )
+  expect(streams.map((s) => s.filename)).toEqual([first, second])
+  const videos = [wrong, second, first].map((name) => ({
+    path: '/' + name,
+    duration: 1440,
+    bytes: name === wrong ? 900 : 500,
+  }))
+  expect(chooseFile(videos, streams[0]!)).toBe(videos[2])
+  expect(chooseFile(videos, streams[1]!)).toBe(videos[1])
+  expect(() => chooseFile(videos.slice(0, 2), streams[0]!)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+  const duplicate = { ...videos[2]!, path: '/copy/' + first }
+  expect(() => chooseFile([...videos, duplicate], streams[0]!)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+})
+
+test('Missing or disputed positions need a unique verified name even beside a larger video', async () => {
+  const wrong = 'Black Clover S02E13 Final Declaration E182.mkv'
+  const { streams } = await discoverUntil(chosen, signal, [
+    pack('missing', file),
+    pack('conflict', file, 0),
+    pack('neighbor', wrong, 0),
+  ])
+  expect(streams).toHaveLength(2)
+  const larger = { path: '/' + wrong, bytes: 900, duration: 1440 }
+  const wanted = { path: '/' + file, bytes: 500, duration: 1440 }
+  for (const stream of streams) {
+    expect(stream.uncertainFile).toBeDefined()
+    expect(chooseFile([larger, wanted], stream)).toBe(wanted)
+    expect(() => chooseFile([larger], stream)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+  }
+})
+
+test('Technical fields cannot corroborate or hide an episode number', async () => {
+  const valid = 'Black Clover S02E13 183.10bit 1920x1080 H.264.mkv'
+  const { addon } = provider(
+    'Black Clover S02E13 183.25 MB.mkv',
+    'Black Clover S02E13 183 kbps.mkv',
+    'Black Clover S02E13 Final Declaration 182.10bit.mkv',
+    'Black Clover S02E13 183_E182v2.mkv',
+    'Black Clover S02E13 E183 2018.mkv',
+    valid,
+  )
+  const { streams } = await discoverUntil(chosen, signal, [addon])
+  expect(streams.map((s) => s.filename)).toEqual([valid])
 })

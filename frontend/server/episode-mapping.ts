@@ -23,10 +23,23 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 type Mapping = (typeof mappings)[number]
 
 function words(name: string) {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
+  return (
+    name
+      .toLowerCase()
+      .replaceAll('_', ' ')
+      .replace(/(\d)v\d+\b/g, '$1')
+      // Sizes can be decimal. Before a bitrate or bit depth the dot
+      // separates fields, so the preceding episode must remain visible.
+      .replace(/\b\d{1,2}[.,]\d+\s*(?:fps|khz)\b/g, ' ')
+      .replace(/\b\d+\s*(?:bits?|[kmg]i?b(?:ps|\/s)|fps|khz|hz|nits)\b/g, ' ')
+      .replace(/\b\d+(?:[.,]\d+)?\s*[kmg]i?b\b/g, ' ')
+      .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
+      .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
+      .replace(/\bs(\d+)[ .-]+e(\d+)\b/g, 's$1e$2')
+      .replace(/\b(?:ep?|episode)[ .-]*(\d{1,3})\b/g, 'e$1')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+  )
 }
 
 function conflictsWithCatalog(
@@ -52,6 +65,12 @@ function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
 function conflictsWithNumbering(mapping: Mapping, name: string) {
   for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
     if (!providerCode(mapping, code)) return true
+  for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
+    if (
+      Number(episode) !== mapping.absolute &&
+      Number(episode) !== mapping.provider.episode
+    )
+      return true
   for (const [number] of name.matchAll(/\b\d{3}\b/g))
     if (
       !['480', '720', '264', '265'].includes(number) &&
@@ -88,9 +107,10 @@ export function matchesEpisode(
 }
 
 function identifiesAlternate(mapping: Mapping, name: string) {
+  const absolute = String(mapping.absolute)
   return (
     name.includes(mapping.title) ||
-    name.split(' ').includes(String(mapping.absolute))
+    name.split(' ').some((word) => word === absolute || word === 'e' + absolute)
   )
 }
 
@@ -115,7 +135,8 @@ export function matchedFiles(
   streams: Stream[],
   mapping?: Mapping,
 ): Stream[] {
-  if (!mapping) {
+  const selected = mapping ?? episodeMapping(media)
+  if (!selected) {
     const other = mappings.find(
       (m) =>
         m.film === media.film &&
@@ -125,13 +146,26 @@ export function matchedFiles(
     if (!other) return streams
     return streams.filter((stream) => matchesFormerEpisode(other, stream))
   }
+  const primary = { ...selected, provider: selected }
+  const { season, episode } = selected.provider
+  const episodeCode = [season, episode].join(':')
   const files: Stream[] = []
   for (const stream of streams) {
     const file = stream.filename ?? stream.release
-    if (!file || !matchesEpisode(mapping, file, media.catalogEpisode)) continue
+    if (!file || !matchesEpisode(selected, file, media.catalogEpisode)) {
+      if (
+        !mapping &&
+        [file, stream.release].every(
+          (name) =>
+            !name || !conflicts(primary, words(name), media.catalogEpisode),
+        )
+      )
+        files.push(stream)
+      continue
+    }
     if (
       stream.release &&
-      conflicts(mapping, words(stream.release), media.catalogEpisode)
+      conflicts(selected, words(stream.release), media.catalogEpisode)
     )
       continue
     files.push({
@@ -139,6 +173,7 @@ export function matchedFiles(
       filename: file,
       release: file,
       exactFilename: true,
+      episodeCode,
     })
   }
   return files
