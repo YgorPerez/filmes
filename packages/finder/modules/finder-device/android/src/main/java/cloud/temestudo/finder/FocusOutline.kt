@@ -2,11 +2,14 @@ package cloud.temestudo.finder
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContextWrapper
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
+import androidx.activity.ComponentDialog
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import cloud.temestudo.finder.device.R
 import java.util.WeakHashMap
 
@@ -14,14 +17,14 @@ import java.util.WeakHashMap
  * The TV's one focus ring (#3327): it lies on what OK would press, in the frame the remote gets there, whatever
  * JavaScript is doing. React Native opens its sheets in windows of their own, which take the ring with the focus.
  */
-internal class FocusOutline(private val activity: Activity) {
+internal class FocusOutline(private val activity: Activity, private val timing: RingTiming? = null) {
     private val density = activity.resources.displayMetrics.density
     private val roots = WeakHashMap<View, Unit>()
 
     /** Android TV may move focus before React subscribes to the first row. */
     fun follow(root: View) {
         if (roots.put(root.rootView, Unit) != null) return
-        val outline = GradientDrawable().apply {
+        val outline = (timing?.outline() ?: GradientDrawable()).apply {
             setStroke((3 * density).toInt(), activity.token(R.color.finder_fg))
         }
         // React can give a view focus before its first layout or before it becomes clickable.
@@ -58,7 +61,19 @@ internal class FocusOutline(private val activity: Activity) {
     /** The other windows of this activity. The player's belong to its own. */
     private fun sheets(): List<View> {
         val page = activity.window.decorView
-        return windows().filter { it !== page && it.token != null && it.token == page.token }
+        return windows().filter { root ->
+            root !== page && (root.token?.let { it == page.token } ?: ownsModal(root))
+        }
+    }
+
+    // On API 25 Dialog.show adds a copy of the layout params. When React clears
+    // FLAG_NOT_FOCUSABLE, Android replaces it with the original, tokenless params.
+    private fun ownsModal(root: View): Boolean {
+        val dialog = root.findViewTreeLifecycleOwner() as? ComponentDialog ?: return false
+        if (!dialog.isShowing || dialog.window?.peekDecorView() !== root) return false
+        var owner = dialog.context
+        while (owner is ContextWrapper && owner !is Activity) owner = owner.baseContext
+        return owner === activity && !activity.isDestroyed && !activity.isFinishing
     }
 }
 

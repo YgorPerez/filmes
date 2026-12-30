@@ -18,6 +18,10 @@ const WORTH: Record<ConverterVerdict, number> = {
   down: 60 * SECOND,
   unknown: 60 * SECOND,
 }
+/** For how long after its end a "down" still orders the plays that a new check
+ * would hold (#5921). In an outage a check takes up to 30 s, so each of them
+ * waited in vain. Later than that, the outage is likely over. */
+const OUTAGE_LASTS_MS = 30 * 60 * SECOND
 /** What a play waits for a check, counted from the check's start. */
 const WAIT_MS = 2 * SECOND
 /** Between the checks that pages may cause by what they say. */
@@ -28,6 +32,10 @@ let checking: { began: number; verdict: Promise<ConverterVerdict> } | undefined
 let lastBegan = -Infinity
 
 const known = () => (kept && kept.until > Date.now() ? kept.verdict : undefined)
+
+/** Whether the last answer, already over, was that it is down. */
+const wasDown = () =>
+  kept?.verdict === 'down' && kept.until + OUTAGE_LASTS_MS > Date.now()
 
 /** The client whose converter to ask: one whose key works. */
 const checker = (clients: readonly ConverterKey[]) =>
@@ -54,24 +62,28 @@ const untilNext = () => lastBegan + TOLD_EVERY_MS - Date.now()
 /** Whether a check found it down, for what must not go by a guess. */
 export const converterKnownDown = () => known() === 'down'
 
-/** Whether a play goes by a converter that is down. With nothing known it
- * waits for the one check there is, 2 s at most: with no answer by then it is
- * down for this play alone, and the check goes on for the next. */
+/** A prompt reads the current check, even if the ranking already timed out. */
+export const converterDiagnosis = (): ConverterVerdict | 'late' | undefined =>
+  checking ? 'late' : known()
+
+/** Ranking only. After 2 s a pending check favors direct files, and at once when
+ * the last one found an outage, while the check continues in the background. */
 export async function converterIsDown(clients: readonly ConverterKey[]) {
   const verdict = known()
   if (verdict) return verdict === 'down'
   const client = checker(clients)
   if (!client) return false
   const check = begin(client)
+  if (wasDown()) return true
   const left = check.began + WAIT_MS - Date.now()
   if (left <= 0) return true
   let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<ConverterVerdict>((resolve) => {
-    timer = setTimeout(() => resolve('down'), left)
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), left)
   })
   const said = await Promise.race([check.verdict, late])
   clearTimeout(timer)
-  return said === 'down'
+  return said === 'down' || said === 'late'
 }
 
 /** A page says how a real conversion ended: `gave` film, or the service gave

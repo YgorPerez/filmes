@@ -16,6 +16,7 @@
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 import { appBundle } from '../server/source-maps.ts'
+import { deleteOldUpdates, KEPT_DAYS } from './old-updates.ts'
 
 /** The app on the VPS. */
 export const APP = {
@@ -288,6 +289,9 @@ export function vpsPaths(root = '') {
     /** The static assets copied from `.output/public/` on deploy and served
      * directly by Nginx (`../nginx/filmes.conf`, #1736). */
     public: at(`${APP.folder}/public`),
+    /** The Finder's releases and the channels' links (`finder-release.ts`). */
+    android: at(`${APP.folder}/android`),
+    siteLogs: at('/var/log/nginx/filmes'),
     /** The folders the vhost and the rotation expect to find. */
     hostFolders: [
       at('/var/log/nginx/filmes'),
@@ -593,7 +597,10 @@ function unpackUpdate({
   incoming,
   id,
   runtime,
-}: Record<'root' | 'folder' | 'incoming' | 'id' | 'runtime', string>) {
+  paths,
+}: Record<'root' | 'folder' | 'incoming' | 'id' | 'runtime', string> & {
+  paths: VpsPaths
+}) {
   return String.raw`exec 8>"${root}/.lock"
 flock -w 300 8 || { echo "Another update is being published." >&2; exit 1; }
 install -d -m 750 "${folder}"
@@ -620,12 +627,14 @@ for DIR in "${folder}"/*/; do
   if [ "$NAME" != '${id}' ] && [ "$NAME" != "$PREVIOUS" ]; then rm -rf "$DIR"; fi
 done
 chown -R ${NODE_USER} "${root}"
-echo "Update ${id} is live for runtime ${runtime}."`
+echo "Update ${id} is live for runtime ${runtime}."
+${deleteOldUpdates({ updates: root, android: paths.android, logs: paths.siteLogs })}`
 }
 
 /** Publishing an update of the app's JS (#2757): the export, tarred, goes to
  * `updates/.incoming/`, unpacks into `<runtime>/<id>/`, and `current` names
- * it; the folder of the update before stays for a rollback, older ones go. A
+ * it; the folder of the update before stays for a rollback, older ones go, and
+ * so do the runtime versions nobody needs (`old-updates.ts`). A
  * new update ends a rollback to the embedded bundle. Its sealed source map
  * (#2935) goes to `updates/maps/` for the 30 days a report may wait. The site serves it at
  * once (`frontend/src/platform/app-updates.ts`): no swap. */
@@ -658,7 +667,7 @@ export function appUpdatePlan({
     },
     {
       name: 'Publish',
-      script: unpackUpdate({ root, folder, incoming, id, runtime }),
+      script: unpackUpdate({ root, folder, incoming, id, runtime, paths }),
     },
   ]
 }
@@ -1144,12 +1153,43 @@ fi
 ${keepOld ? '' : `retire_old\n${cleanUp(paths)}`}`
 }
 
-/** The older images, the assets of the upload and the ones no page of the
- * last month names. `$SHA` is the live one. */
+/** Deletes the site's assets no version used for `KEPT_DAYS` (#5526). Those of
+ * the live version and of the one a rollback returns to count as used now: a
+ * file has the date of its build, and a version may be live for weeks. So an open tab
+ * has the days counted from when its version left. When it cannot read what a
+ * version has, it deletes nothing. The swap is over by now: a failure is only said. */
+function deleteOldAssets(paths: VpsPaths) {
+  return String.raw`mark_used_assets() {
+  VERSIONS=$SHA
+  if [ -e previous ]; then
+    PREVIOUS_SHA=$(cat previous) && [ -n "$PREVIOUS_SHA" ] || return 1
+    VERSIONS="$SHA $PREVIOUS_SHA"
+  fi
+  rm -rf upload/in-use && mkdir -p upload/in-use || return 1
+  for VERSION in $VERSIONS; do
+    BOX=$(docker create "${APP.container}:sha-$VERSION") || return 1
+    COPIED=1
+    docker cp "$BOX:/app/public/assets" "upload/in-use/$VERSION" || COPIED=0
+    docker rm "$BOX" >/dev/null || true
+    [ "$COPIED" = 1 ] && [ -n "$(ls -A "upload/in-use/$VERSION")" ] || return 1
+    find "upload/in-use/$VERSION" -type f -printf '%P\0' | (cd "${paths.public}/assets" && xargs -0r touch -c --) || return 1
+  done
+}
+if mark_used_assets; then
+  GONE=$(find "${paths.public}/assets" -type f -mmin +${KEPT_DAYS * 24 * 60} -print -delete | wc -l) || true
+  echo "Old site assets: $GONE deleted."
+else
+  echo "Old site assets: nothing deleted, could not read what the live and the previous versions use."
+fi
+rm -rf upload/in-use`
+}
+
+/** The older images, the assets of the upload and the old ones of the site.
+ * `$SHA` is the live one. The assets go first: they need the images. */
 function cleanUp(paths: VpsPaths) {
-  return String.raw`${OLDER_IMAGES}
+  return String.raw`${deleteOldAssets(paths)}
+${OLDER_IMAGES}
 rm -rf upload/public
-find "${paths.public}/assets" -type f -mtime +30 -delete 2>/dev/null || true
 `
 }
 

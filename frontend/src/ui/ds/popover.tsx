@@ -76,6 +76,7 @@ function LazyPopover(props: PopoverProps) {
       {...onReach(preload && (async () => void (await loadAll())))}
       onClick={(event) => {
         if (props.instead?.()) return
+        if (!startOpen) props.onFirstOpen?.()
         setHost(sheetOf(event.currentTarget))
         setStartOpen(true)
       }}

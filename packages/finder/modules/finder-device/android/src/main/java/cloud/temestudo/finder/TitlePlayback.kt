@@ -3,6 +3,8 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.content.Context
+import android.media.AudioTrack
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
@@ -28,6 +30,7 @@ import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -37,10 +40,12 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.datasource.DataSource
+import androidx.media3.extractor.FlacStreamMetadata
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -81,6 +86,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var yields: () -> Boolean = { false }
     /** Told why the film could not be read ahead. */
     @Volatile internal var unread: (Throwable) -> Unit = {}
+    /** Told that the sound began again from a new piece, as its decoder dropped the last one. */
+    @Volatile internal var resounded: () -> Unit = {}
 
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
@@ -90,8 +97,26 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             field = value
         }
 
-    /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
+    /** How late the subtitles show, in ms; negative shows them earlier. */
     @Volatile var subtitleDelayMs = 0L
+    private var delayKey: String? = null
+    private val movedDelays = mutableMapOf<String, Long>()
+
+    /** A late lookup or a return to this file must not undo a step made during this viewing. */
+    internal fun useSubtitleFile(key: String, saved: Long?) {
+        if (delayKey != null && delayKey != key && !captionsOff) {
+            // Media3 format IDs are local to the old file.
+            written?.let { choice ->
+                val external = writtenSource
+                written = null
+                askedCaption = choice.language?.takeIf(::namesLanguage)
+                writtenSource = external
+            }
+        }
+        delayKey = key
+        subtitleDelayMs = movedDelays[key] ?: saved ?: 0L
+    }
+
     /** The Aparência da legenda: the plan's, until the viewer picks another in the player for this viewing. */
     internal var appearance = plan?.appearance ?: SubtitleAppearance()
         set(value) {
@@ -126,6 +151,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     fun shiftSubtitles(stepMs: Long) {
         subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS)
+        delayKey?.let { movedDelays[it] = subtitleDelayMs }
         delayChanged?.invoke(subtitleDelayMs)
     }
 
@@ -157,7 +183,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var appliedPlayer: Player? = null
     private var applied: TrackSelectionParameters? = null
     private var spoken: Format? = null
+    private var writtenSource: String? = null
     private var written: Format? = null
+        set(value) {
+            field = value
+            writtenSource = value?.let { identity(it) as? String }
+        }
     private var captionsOff = false
     /** The subtitle the source was turned to; none without one. */
     internal var caption: Format? = null
@@ -228,11 +259,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun listed(native: Tracks) = late?.tracks(native) ?: native
 
     internal fun attachSubtitles(player: Player, offers: List<ExternalSubtitle>, main: android.os.Handler,
-                                 worker: java.util.concurrent.Executor, read: (String, RaceCancel) -> ByteArray, hint: String?) {
+                                 worker: java.util.concurrent.Executor, read: (String, RaceCancel) -> ByteArray, said: SaidAudio?) {
         if (offers.isEmpty()) return
         subtitles = offers
         late = LateSubtitles(player, this, offers, main, worker, read)
-        applyTracks(player, player.currentTracks, hint, textOnly = true)
+        applyTracks(player, player.currentTracks, said, textOnly = true)
     }
 
     private val rejectedCaptions = mutableSetOf<Any>()
@@ -244,10 +275,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         subtitleFailure(reason)
         if (captionsOff || written != null || askedCaption != null) return
         if (rejectedCaptions.add(identity(format)))
-            applyTracks(player, player.currentTracks, hint, textOnly = true)
+            applyTracks(player, player.currentTracks, said, textOnly = true)
     }
 
-    private var hint: String? = null
+    private var said: SaidAudio? = null
 
     internal fun pickText(player: Player, track: Track?) {
         rememberChoices(player)
@@ -257,14 +288,14 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applyTracks(player, player.currentTracks, null, textOnly = true)
     }
 
-    fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) =
-        applyTracks(player, tracks, audioHint, textOnly = false)
+    internal fun selectTracks(player: Player, tracks: Tracks, said: SaidAudio? = null) =
+        applyTracks(player, tracks, said, textOnly = false)
 
-    private fun applyTracks(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean) {
+    private fun applyTracks(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean) {
         if (player === appliedPlayer) rememberChoices(player)
         appliedPlayer = player
-        hint = audioHint
-        val (next, chosen) = choose(player, listed(tracks), audioHint, textOnly)
+        this.said = said
+        val (next, chosen) = choose(player, listed(tracks), said, textOnly)
         late?.select(chosen)
         if (late != null) speechSync?.select(if (captionsOff) Tracks.EMPTY else listed(tracks))
         caption = chosen
@@ -273,8 +304,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 
     /** The tracks [player] would play as the title's, which it is not yet: what the film plays stays as chosen. */
-    internal fun selectBeside(player: Player, tracks: Tracks, audioHint: String?) {
-        val (next) = choose(player, tracks, audioHint)
+    internal fun selectBeside(player: Player, tracks: Tracks, said: SaidAudio?) {
+        val (next) = choose(player, tracks, said)
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
@@ -282,9 +313,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
      * What the film's own [player] is to play of the next file's [tracks]. The film's choices stay beside, for it still
      * plays; those of the next one take their place as it opens.
      */
-    internal fun choiceBeside(player: ExoPlayer, tracks: Tracks, audioHint: String?): DefaultTrackSelector.Parameters {
+    internal fun choiceBeside(player: ExoPlayer, tracks: Tracks, said: SaidAudio?): DefaultTrackSelector.Parameters {
         if (player === appliedPlayer) rememberChoices(player)
-        val (next) = choose(player, tracks, audioHint)
+        val (next) = choose(player, tracks, said)
         // One that got ready beside another film took no large picture.
         val settings = next.buildUpon().clearVideoSizeConstraints()
         player.trackSelectionParameters.overrides.values.filter { it.mediaTrackGroup !in next.overrides }.forEach(settings::addOverride)
@@ -298,24 +329,34 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         player.trackSelectionParameters = choice
     }
 
-    private fun choose(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
+    /** The voice that a file with these [tracks] would play, and null when nothing asks for one of them. */
+    internal fun voiceBeside(tracks: Tracks, said: SaidAudio?): Track? {
+        val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+        fun unnamed(code: String) = tracks.unnamedAudio(code, said?.all.orEmpty())
+        return audio.match(spoken)
+            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } ?: unnamed(code) }
+            ?: plan?.audioIndex(audio.map { it.language }, originalAudio) { code -> audio.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { audio[it] }
+    }
+
+    private fun choose(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val automatic = written == null && askedCaption == null && player === appliedPlayer
         val captions = tracks.available(C.TRACK_TYPE_TEXT).filter {
             !automatic || (rejectedCaptions.size < 5 && identity(it.format) !in rejectedCaptions)
         }
-        val preferred = audio.match(spoken)
-            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } }
-            ?: plan?.audioIndex(audio.map { it.language }, originalAudio)?.let { audio[it] }
+        val preferred = voiceBeside(tracks, said)
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
         val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
-            if (audio.size <= 1) audioHint.orEmpty() else ""
+            if (audio.size <= 1) said?.only.orEmpty() else ""
         }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
-                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label)
+                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label,
+                subtitleOf(it.format.id)?.synced == true)
         }
-        val chosen = if (captionsOff) null else captions.match(written)
+        val chosen = if (captionsOff) null else writtenSource?.let { source ->
+            captions.firstOrNull { identity(it.format) == source }
+        } ?: captions.match(written)
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()
@@ -425,6 +466,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 }
 
 /**
+ * MediaTek's MP3 decoder. On a Redmi Note 11 Pro it crashed the process every decoder of the phone runs in, whenever the
+ * player left an MP3 file and once as one began, and the film's picture went with it (#5304). It comes last: Android has its own.
+ */
+private const val BREAKS_THE_PICTURE = "c2.mtk.mp3.decoder"
+
+/**
  * Media3 with the FFmpeg extension (#1941): a platform decoder plays what it can, and FFmpeg
  * plays the audio it cannot (AC3, E-AC3, DTS, TrueHD). The text renderers run [playback]'s
  * subtitle delay ahead of or behind the clock. With a [backstage] they are not the title's until it is live.
@@ -432,15 +479,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 internal class TitleRenderers(context: Context, private val playback: TitlePlayback?,
                               private val backstage: Backstage? = null) : DefaultRenderersFactory(context) {
     private val live get() = backstage?.live != false
+    internal val decoders = MediaCodecSelector { mime, secure, tunneling ->
+        MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            .filter { backstage == null || it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
+            .sortedBy { it.name == BREAKS_THE_PICTURE }
+    }
 
     init {
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
         // A second picture the chip refuses would be left to the processor, too slow for it.
         setEnableDecoderFallback(backstage == null)
-        if (backstage != null) setMediaCodecSelector { mime, secure, tunneling ->
-            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
-                .filter { it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
-        }
+        setMediaCodecSelector(decoders)
     }
 
     // The audio on its way out also feeds the episode's fingerprint (#1947).
@@ -449,7 +498,9 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         (if (playback == null) super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
         else DefaultAudioSink.Builder(context).setEnableFloatOutput(false)
             .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
+            .setAudioTrackProvider(EarlyTrueHd)
             .setAudioProcessors(arrayOf(LoudSound { playback.volume.boost })).build())
+            ?.let { sink -> WholeSound(sink) { playback?.resounded?.invoke() } }
             ?.let { sink -> RoutedSink(sink) { format -> backstage.told { playback?.volume?.heard(format) } } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
             // And the speech the server aligns subtitles to (#1945).
@@ -465,6 +516,12 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         val built = ArrayList<Renderer>()
         super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink,
             eventHandler, eventListener, built)
+        val own = built.indexOfFirst { it is MediaCodecAudioRenderer }
+        if (own >= 0) built[own] = object : MediaCodecAudioRenderer(context, codecAdapterFactory, mediaCodecSelector,
+            enableDecoderFallback, eventHandler, eventListener, audioSink) {
+            override fun getCodecMaxInputSize(info: MediaCodecInfo, format: Format, formats: Array<Format>) =
+                maxOf(super.getCodecMaxInputSize(info, format, formats), flacInput(format) ?: Format.NO_VALUE)
+        }
         built.mapTo(out) { SoundRenderer(it, audioSink as LateSound) }
     }
 
@@ -579,6 +636,63 @@ internal class SoundRenderer(renderer: Renderer, private val late: LateSound) : 
     override fun resetPosition(positionUs: Long) {
         late.from(positionUs)
         super.resetPosition(positionUs)
+    }
+}
+
+/**
+ * Media3 makes the TrueHD buffer for the format's highest rate, and the TV plays nothing until it is full: most films
+ * are far below that rate, and the picture stood for seconds as they began (#5292). The buffer stays whole, and the
+ * sound starts at a quarter of it. Android 12 is the first that lets an app say so.
+ */
+internal object EarlyTrueHd : DefaultAudioSink.AudioTrackProvider {
+    private val media3 = DefaultAudioTrackProvider()
+
+    override fun getAudioTrack(config: AudioSink.AudioTrackConfig, attributes: AudioAttributes, session: Int, context: Context?): AudioTrack =
+        media3.getAudioTrack(config, attributes, session, context).also { track ->
+            if (Build.VERSION.SDK_INT >= 31) startOf(config.encoding, track.bufferSizeInFrames)?.let(track::setStartThresholdInFrames)
+        }
+
+    /** How much of a buffer of [frames] the sound waits for, or null for Android's own way. */
+    fun startOf(encoding: Int, frames: Int): Int? = (frames / 4).takeIf { encoding == C.ENCODING_DOLBY_TRUEHD && it > 0 }
+}
+
+/**
+ * The largest sample a FLAC [format] can have, or null when it is of another kind or does not say. Matroska gives no size,
+ * and the TCL's decoder then takes 32 KB: less than a loud moment of eight channels (#5520). FLAC never writes a frame
+ * larger than its sound uncompressed, but for the headers.
+ */
+internal fun flacInput(format: Format): Int? {
+    if (format.sampleMimeType != MimeTypes.AUDIO_FLAC) return null
+    // "fLaC", the block's own header, and its stream info.
+    val info = format.initializationData.firstOrNull()?.takeIf { it.size >= 8 + 34 } ?: return null
+    if (!info.copyOf(4).contentEquals("fLaC".toByteArray())) return null
+    return FlacStreamMetadata(info, 8).run { maxBlockSizeSamples * channels * ((bitsPerSample + 7) / 8) + 1024 }
+}
+
+/**
+ * Media3's sink takes a buffer in parts, and throws when another comes before the last one ended. Its renderer sends
+ * another when it flushes the decoder alone, as for a sample too large for it: that stopped the film (#5520). The part
+ * left is gone with the decoder, so the sink forgets it as well, and the sound goes on from the new buffer.
+ */
+internal class WholeSound(sink: AudioSink, private val restarted: () -> Unit) : ForwardingAudioSink(sink) {
+    private var left: java.nio.ByteBuffer? = null
+
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (left != null && left !== buffer) {
+            restarted()
+            flush()
+        }
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount).also { whole -> left = buffer.takeUnless { whole } }
+    }
+
+    override fun flush() {
+        left = null
+        super.flush()
+    }
+
+    override fun reset() {
+        left = null
+        super.reset()
     }
 }
 
@@ -755,11 +869,32 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
+/** The language each audio track says, empty for one that says none. */
+internal fun Tracks.spokenAudio(): List<String> = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+
 /** Every audio track says its language, and none is one of [codes]: the listing was wrong, or only guessed (#3245). */
 internal fun Tracks.lackAudio(codes: List<String>): Boolean {
-    val said = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+    val said = spokenAudio()
     return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
+}
+
+/**
+ * Whether a file with these tracks may take the place of a film heard in [voice], whose [originals] are known or not.
+ * It needs a track of that language, or one that says none: the listing named it, and only a track in another language
+ * proves it wrong (#5868). With [selected], that is the track it plays; one read in memory
+ * selected none yet, and [plays] is the one it would. When nobody knows [voice], the originals are what counts.
+ * A film in a dub goes on only in a file that names that dub: a track that says none may be the original (#5879).
+ */
+internal fun Tracks.mayReplace(voice: String?, originals: List<String>, selected: Boolean, plays: Track? = null): Boolean {
+    val heard = voice?.takeUnless { it in NO_LANGUAGE }
+    fun among(codes: List<String>, tag: String) = codes.any { language(it) == language(tag) }
+    val dubbed = heard != null && originals.isNotEmpty() && !among(originals, heard)
+    val expected = heard?.let(::listOf) ?: originals
+    if (expected.isEmpty()) return true
+    return (plays?.let(::listOf) ?: available(C.TRACK_TYPE_AUDIO)).any {
+        (if (it.language in NO_LANGUAGE) !dubbed else among(expected, it.language)) && (!selected || it.group.isTrackSelected(it.index))
+    }
 }
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
 
@@ -785,14 +920,31 @@ private fun List<Track>.match(choice: Format?): Track? {
     }
 }
 
-fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList()): Int? {
+/** The track of [tracks] that starts by itself, in her order; [unnamed] finds one that says no language and can only be hers. */
+fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList(), unnamed: (String) -> Int? = { null }): Int? {
     for (choice in lists.audioOrder(original)) {
         val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
         if (exact >= 0) return exact
-        tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }
+        (tracks.indices.firstOrNull { language(tracks[it]) == language(choice) } ?: unnamed(choice))?.let { return it }
     }
     return null
 }
+
+/** What a source says of its audio: the [only] language it names, and [all] of them. */
+internal data class SaidAudio(val only: String?, val all: List<String>)
+
+/**
+ * The one track that says no language, taken for [code]: the source [promised] it, and every other track, playable
+ * here or not, says another (#5556).
+ */
+internal fun Tracks.unnamedAudio(code: String, promised: List<String>): Track? {
+    if (promised.none { language(it) == language(code) }) return null
+    val every = groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group -> (0 until group.length).map { Track(group, it) } }
+    val (unnamed, named) = every.partition { it.language.lowercase() in setOf("", "und") }
+    if (named.any { it.language in NO_LANGUAGE || language(it.language) == language(code) }) return null
+    return unnamed.singleOrNull()?.takeIf { it.group.isTrackSupported(it.index) && it.format.roleFlags and NOT_THE_DIALOGUE == 0 }
+}
+private const val NOT_THE_DIALOGUE = C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO
 
 /** [TitlePlayback.askedCaption] of Desligada. */
 internal const val NO_CAPTIONS = "off"

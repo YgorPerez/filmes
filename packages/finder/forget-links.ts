@@ -4,6 +4,8 @@
 export const LINKS_KEY = 'finder:links'
 /** The files of `set-aside-files.ts`. */
 export const SET_ASIDE_KEY = 'finder:set-aside'
+/** The speeds of `network-speed.ts`. */
+export const NETWORK_SPEED_KEY = 'finder:network-speed'
 
 export function forgetLinks(storage: Pick<Storage, 'removeItem'> | undefined) {
   try {
@@ -14,11 +16,13 @@ export function forgetLinks(storage: Pick<Storage, 'removeItem'> | undefined) {
 }
 
 /** Signing out, or leaving the Casa: also the files known to lack a language,
- * which are the browser's and stay when only the profile changes (#4891). */
+ * which are the browser's and stay when only the profile changes (#4891), and what
+ * its network brought (#5448). */
 export function forgetFiles(storage: Pick<Storage, 'removeItem'> | undefined) {
   forgetLinks(storage)
   try {
     storage?.removeItem(SET_ASIDE_KEY)
+    storage?.removeItem(NETWORK_SPEED_KEY)
   } catch {
     /* A browser that refuses its storage kept none. */
   }

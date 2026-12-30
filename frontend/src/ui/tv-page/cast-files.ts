@@ -121,10 +121,10 @@ function qualityCopies(
 }
 
 export function castPlays(
-  { converts }: Pick<Found, 'converts'>,
+  { converts, url }: Pick<Found, 'converts'> & { url?: string },
   detail: Partial<SourceDetail>,
 ) {
-  return castDelivery(converts.packed, detail)
+  return castDelivery(converts.packed, detail, url)
 }
 
 type Voice = {

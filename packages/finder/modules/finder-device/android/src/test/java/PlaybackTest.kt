@@ -125,6 +125,31 @@ class PlaybackTest {
         assertEquals(0, plan.audioIndex(listOf("eng", "fra"), listOf("ja")))
     }
 
+    @Test fun theOneTrackThatSaysNoLanguageIsTheOneTheSourcePromised() = withEpisode { _, media ->
+        fun playback(first: String) = TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{
+            "preferredAudioLanguage":"$first","fallbackAudioLanguage":"pt-BR","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true}""")))
+        val both = SaidAudio(null, listOf("pt-BR", "en"))
+        fun starts(said: SaidAudio?, vararg languages: String?, first: String = "en", roles: Int = 0, asked: String? = null): Int? {
+            val group = TrackGroup(*languages.map {
+                Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).setRoleFlags(if (it == null) roles else 0).build()
+            }.toTypedArray())
+            val audio = Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
+            playback(first).apply { speak(asked) }.selectTracks(media, Tracks(listOf(audio)), said)
+            return media.trackSelectionParameters.overrides[group]?.trackIndices?.single()
+        }
+        assertEquals(1, starts(both, "pt", null))
+        assertEquals(1, starts(both, "pt", "und"))
+        assertEquals(1, starts(both, "pt", null, first = "pt-BR", asked = "en"))
+        // The source promised none, or not hers; two say nothing; one says hers; it is a commentary.
+        assertEquals(0, starts(null, "pt", null))
+        assertEquals(0, starts(SaidAudio(null, listOf("pt-BR", "es")), "pt", null))
+        assertEquals(0, starts(both, "pt", null, "und"))
+        assertEquals(2, starts(both, "pt", null, "eng"))
+        assertEquals(0, starts(both, "pt", "mul", null))
+        assertEquals(0, starts(both, "pt", null, roles = C.ROLE_FLAG_COMMENTARY))
+    }
+
     @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->
         val playback = TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{
             "preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",

@@ -31,7 +31,7 @@ class SourceWarmupTest {
     /** The looks that were told to end. */
     private var ended = 0
     private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ },
-        { body, cancel -> looks += body; cancel.onCancel { ended++ }; duringLook() }) {
+        { body, cancel -> looks += body; cancel.onCancel { ended++ }; duringLook() }, { "home" }) {
         asked += it
         meanwhile()
         list
@@ -67,6 +67,30 @@ class SourceWarmupTest {
         // The start of the two best is read already.
         assertEquals(listOf('b', 'c'), fake.paths().filter { it.matches(Regex("GET /[a-f]{40}/1")) }.map { it[5] })
         assertTrue(removed().isEmpty())
+    }
+
+    /** #5448: the list prepared before the tap has the order of the play. */
+    @Test fun whatTheNetworkBringsGoesWithTheSearch() {
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing())
+        run()
+        NetworkSpeeds(RuntimeEnvironment.getApplication()).saw("home", "a", 5_000_000)
+        warmup.prepare(viewing())
+        run()
+        assertFalse(asked[0].has("networkSpeed"))
+        assertEquals(5_000_000L, asked[1].getLong("networkSpeed"))
+    }
+
+    /** #5448: her last file does not lead when the network carries another, unless she picked it. */
+    @Test fun aLastFileTooHeavyForTheNetworkWaitsForItsTurn() {
+        fun order(chosen: Boolean, vararg fits: Boolean?) =
+            raceCandidates(answer(*fits.mapIndexed { i, fit -> file('a' + i, i + 1, "de").apply { fit?.let { put("fits", it) } } }.toTypedArray()),
+                null, emptySet(), 0, "de", "file" + ('a' + fits.size - 1), chosen = chosen).map { it.getString("fileId").last() }
+        assertEquals(listOf('a', 'b', 'c'), order(false, true, false, false))
+        assertEquals(listOf('c', 'a', 'b'), order(true, true, false, false))
+        assertEquals(listOf('c', 'a', 'b'), order(false, true, true, true))
+        assertEquals("nobody knows", listOf('c', 'a', 'b'), order(false, null, null, null))
+        assertEquals("none fits", listOf('c', 'a', 'b'), order(false, false, false, false))
     }
 
     /** #4865: an earlier play read their tracks, and the next one leaves them for last too. */

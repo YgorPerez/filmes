@@ -43,6 +43,7 @@ internal class PlaybackStarts(
     private val keep: (report: JSONObject, leaves: Boolean) -> Unit,
     /** It was no start after all. */
     private val forget: (id: String) -> Unit,
+    private val newStart: () -> Unit,
 ) {
     private inner class Start(val id: String, var title: String, val events: MutableList<StartEvent>) {
         var outcome = startOutcome(events)
@@ -76,6 +77,26 @@ internal class PlaybackStarts(
             events += StartEvent.Stage(at, from, StartStage.BUFFERING)
             outcome = startOutcome(events)
         }
+    }
+
+    /** A silent file and an unknown speaker can both have a start time (#4323). */
+    fun playbackStart(captions: String?, trace: PlaybackTrace): JSONObject? = StartGuard.measure {
+        val stall = trace.stall
+        val current = start ?: return@measure null
+        val result = current.outcome
+        val movingAudio = result.startMs?.takeIf { ms ->
+            val until = current.intent.at + ms
+            val last = current.events.sortedBy { it.at }.lastOrNull {
+                it.at <= until && (it is StartEvent.Sound || it is StartEvent.Retry)
+            }
+            last is StartEvent.Sound && last.state == StartSound.PLAYING
+        }
+        JSONObject().put("id", trace.id).put("movingAudioMs", movingAudio)
+            .put("movingAudio", if (movingAudio == null) "unavailable" else "observed")
+            .put("retries", result.retries).put("cancelled", result.cancelled)
+            .put("captions", when (captions) { null -> "unavailable"; "off" -> "off"; else -> "selected" })
+            .put("audible", "unavailable").put("cues", "unavailable")
+            .put("stall", if (stall == "unavailable" && result.reason == StartReason.STALLED) "stalled" else stall)
     }
 
     private var start: Start? = null
@@ -127,6 +148,7 @@ internal class PlaybackStarts(
         next.own = own
         asked = null
         start = next
+        newStart()
         if (now > at) next.tell(StartEvent.Stage(now, at, StartStage.PLAYER))
         keep(next.report(), false)
     }
@@ -342,13 +364,14 @@ internal class PlaybackStarts(
         private const val HELD_MS = 500L
 
         /** The starts of the player in [context], told by [post] on [worker]. */
-        fun of(context: Context, main: Handler, worker: Executor, post: (JSONObject) -> Int): PlaybackStarts {
+        fun of(context: Context, main: Handler, worker: Executor, newStart: () -> Unit, post: (JSONObject) -> Int): PlaybackStarts {
             // The player makes this one: whatever may break waits for a start.
             val outbox by lazy { StartOutbox(context.applicationContext) }
             val disk = InOrder(worker)
             val mode by lazy { context.startMode() }
             val controlled by lazy { context.controlledStarts() }
             return PlaybackStarts({ mode }, { controlled }, main, SystemClock::elapsedRealtime,
+                newStart = newStart,
                 keep = { report, leaves ->
                     disk.execute {
                         outbox.keep(report)

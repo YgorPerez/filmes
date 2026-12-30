@@ -196,6 +196,8 @@ export async function listen(video: Locator) {
     const context = new AudioContext()
     const analyser = context.createAnalyser()
     analyser.fftSize = 8192
+    // Sparse reads would otherwise keep the previous track loud after a switch.
+    analyser.smoothingTimeConstant = 0
     context.createMediaElementSource(v).connect(analyser)
     analyser.connect(context.destination)
     void context.resume()
@@ -216,13 +218,17 @@ export async function listen(video: Locator) {
 /** The frequency the speaker gets, within the analyser's resolution. */
 export async function expectTone(page: Page, frequency: number) {
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as Tone).tone()), {
-      timeout: 10_000,
-    })
-    .toBeGreaterThan(frequency - 20)
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as Tone).tone()))
-    .toBeLessThan(frequency + 20)
+    .poll(
+      async () => {
+        const hz = await page.evaluate(() => (window as unknown as Tone).tone())
+        return Math.abs(hz - frequency)
+      },
+      {
+        timeout: 10_000,
+        message: `Expected a tone within 20 Hz of ${frequency} Hz`,
+      },
+    )
+    .toBeLessThan(20)
 }
 export type Tone = { tone(): number }
 

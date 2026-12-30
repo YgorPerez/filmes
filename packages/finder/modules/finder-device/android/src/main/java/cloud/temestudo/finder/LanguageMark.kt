@@ -49,9 +49,11 @@ internal fun languageMark(tag: String): LanguageMark {
 internal fun nameOfOurs(code: String) = known(languageBase(code))?.optString("name")?.ifEmpty { null }
 
 /** The language inside a sentence: `inglês`, `espanhol latino`. */
-internal fun languageInWords(tag: String): String {
+internal fun languageInWords(tag: String): String = inWords(tag)
+
+private val inWords = OfTag { tag ->
     val language = regional(tag)
-    return known(language)?.optString("name")?.ifEmpty { null }
+    known(language)?.optString("name")?.ifEmpty { null }
         ?: languageName(language).lowercase(Locale.forLanguageTag("pt-BR"))
 }
 

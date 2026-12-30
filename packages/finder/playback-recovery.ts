@@ -258,6 +258,16 @@ export const unnamedFailure = (status: number, named?: string | null) =>
   (status === 502 && NAMED_FAILURES.find((code) => code === named)) ||
   httpFailure(status)
 
+export const CONVERSION_MESSAGES = {
+  refused:
+    'O conversor do Real-Debrid recusou este arquivo. Tente outra fonte.',
+  slow: 'A conversão demorou demais. Tente novamente em instantes.',
+  network:
+    'A conexão com o conversor falhou. Confira a conexão e tente novamente.',
+  incompatible:
+    'Este arquivo não é compatível com o aparelho. Tente outra fonte.',
+}
+
 /** One cause, one sentence (#2147). */
 export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   provider_unavailable:
@@ -484,11 +494,56 @@ export const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
 const STUCK_MS = 40_000
 
+// Media transitions close the previous interval exactly. Without a transition
+// the transport sample is the only evidence (also on Android, Stops).
+export function recentStops(probe: () => boolean) {
+  const recent: { start: number; end: number }[] = []
+  let last: number | undefined
+  let stopped = false
+  let asked = false
+  return (
+    now: number,
+    waiting: boolean,
+    reset: boolean,
+    transition = false,
+  ) => {
+    if (reset || (last !== undefined && now - last > 1000)) {
+      recent.length = 0
+      last = undefined
+      asked = false
+      stopped = false
+      if (reset || waiting) return
+    }
+    const counts = transition ? stopped : waiting
+    stopped = waiting
+    if (last === undefined) {
+      if (!waiting) last = now
+      return
+    }
+    const start = last
+    last = now
+    const cutoff = now - 30_000
+    while (recent.length && recent[0]!.end <= cutoff) recent.shift()
+    if (!recent.length) asked = false
+    if (!counts || now <= start) return
+    const previous = recent[recent.length - 1]
+    if (previous?.end === start) previous.end = now
+    else recent.push({ start, end: now })
+    if (asked) return
+    const total = recent.reduce(
+      (sum, stop) => sum + stop.end - Math.max(stop.start, cutoff),
+      0,
+    )
+    if (total < 8000) return
+    asked = probe()
+  }
+}
+
 /** A source is stalled only while neither playback nor its buffer advances.
  * Bytes of a torrent that `arrived`, by the same clock, buy it time: a part of
  * it shows only once it is whole (#2794, #3726). A seek (`jumped`) gets
  * `JUMP_MS` before counting as stalled (#4155). */
-export function stallWatch() {
+export function stallWatch(stops?: ReturnType<typeof recentStops>) {
   let last = 0
   let position = -1
   let buffered = -1
@@ -500,7 +555,9 @@ export function stallWatch() {
     waiting: boolean,
     arrived = 0,
     jumped = false,
+    paused = false,
   ) => {
+    stops?.(now, waiting, jumped || paused)
     const moved = !waiting || at !== position || end > buffered
     if (jumped || moved) last = now
     if (jumped) afterJump = true
@@ -516,6 +573,39 @@ export function stallWatch() {
   }
 }
 
+/** Between transport samples a complete wait can start and end (#5570). */
+export function watchWaits(
+  video: HTMLVideoElement,
+  sample: ReturnType<typeof recentStops>,
+  cancel: () => void,
+) {
+  const reset = () => {
+    sample(performance.now(), false, true)
+    cancel()
+  }
+  const turn = () => {
+    if (
+      video.paused ||
+      video.seeking ||
+      video.ended ||
+      video.error ||
+      document.hidden
+    )
+      return reset()
+    sample(performance.now(), video.readyState < 3, false, true)
+  }
+  const transitions = ['waiting', 'playing', 'canplay']
+  const resets = ['pause', 'seeking', 'emptied', 'ended']
+  for (const name of transitions) video.addEventListener(name, turn)
+  for (const name of resets) video.addEventListener(name, reset)
+  window.addEventListener('visibilitychange', reset, true)
+  return () => {
+    for (const name of transitions) video.removeEventListener(name, turn)
+    for (const name of resets) video.removeEventListener(name, reset)
+    window.removeEventListener('visibilitychange', reset, true)
+  }
+}
+
 /** Bytes a second from which a torrent still brings the film. */
 const ARRIVING = 64 * 1024
 
@@ -525,8 +615,12 @@ export function watchStalls(
   video: HTMLVideoElement,
   speed: () => Promise<number>,
   stalled: () => void,
+  probe: () => boolean,
+  cancel: () => void,
 ) {
-  const check = stallWatch()
+  const sample = recentStops(probe)
+  const check = stallWatch(sample)
+  const unwatch = watchWaits(video, sample, cancel)
   let arrived = 0
   let asking = false
   let pendingJump = false
@@ -551,9 +645,30 @@ export function watchStalls(
     if (waiting) void ask()
     const jumped = pendingJump
     pendingJump = false
-    if (check(performance.now(), at, end, waiting, arrived, jumped)) stalled()
+    const paused =
+      video.paused ||
+      video.ended ||
+      Boolean(video.error) ||
+      video.seeking ||
+      document.hidden
+    if (
+      check(
+        performance.now(),
+        at,
+        end,
+        waiting && !document.hidden,
+        arrived,
+        jumped,
+        paused,
+      )
+    ) {
+      cancel()
+      stalled()
+    }
   }, 500)
   return () => {
+    cancel()
+    unwatch()
     video.removeEventListener('seeking', onSeeking)
     window.clearInterval(timer)
   }

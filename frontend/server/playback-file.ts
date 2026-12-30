@@ -49,10 +49,12 @@ const idOf = (key: readonly unknown[]) =>
 /** Only an opaque id crosses the resolver boundary. Signed links rotate. */
 export function playbackFile(
   file:
-    | Pick<Stream, 'hash' | 'index'>
+    | Pick<Stream, 'hash' | 'index' | 'uncertainFile'>
     | { folder: string; file: string }
     | { url: string },
 ) {
+  if ('hash' in file && file.uncertainFile)
+    return idOf(['unverified', file.uncertainFile])
   const key =
     'hash' in file
       ? ['torrent', file.hash.toLowerCase(), file.index ?? 0]
@@ -64,7 +66,7 @@ export function playbackFile(
   return id
 }
 
-type Listed = Pick<Stream, 'hash' | 'index' | 'place'>
+type Listed = Pick<Stream, 'hash' | 'index' | 'place' | 'uncertainFile'>
 
 const inPlace = (hash: string, place: number) =>
   idOf(['torrent', hash.toLowerCase(), place])
@@ -76,7 +78,9 @@ const onlyVideoOf = (hash: string) => idOf(['only video', hash.toLowerCase()])
  * A listing that gives none has the id of the only video, and something is kept
  * under that one only once an opened torrent showed that it has no other
  * (`definiteFile`): a pack finds nothing. */
-export function tracksFile({ hash, index, place = index }: Listed) {
+export function tracksFile(source: Listed) {
+  if (source.uncertainFile) return playbackFile(source)
+  const { hash, index, place = index } = source
   return place === undefined ? onlyVideoOf(hash) : inPlace(hash, place)
 }
 
@@ -90,6 +94,7 @@ export function definiteFile(
   { position, onlyVideo }: { position: number; onlyVideo?: boolean },
 ): readonly string[] | undefined {
   const { hash, index, place = index } = source
+  if (source.uncertainFile) return [tracksFile(source)]
   if (place !== undefined && place !== position) return undefined
   const placed = inPlace(hash, position)
   if (onlyVideo !== true) return place === undefined ? undefined : [placed]
@@ -133,19 +138,41 @@ export type LastFile = {
   avoidAudio?: string
 }
 
+type Burdened = {
+  unreliable?: true
+  resolution?: number
+  selfSufficient?: true
+  needsConverter?: true
+  tooHeavy?: true
+}
+/** Whether `item`, in the same language, does without what weighs on `last`: the
+ * converter, or more than the network of the device brings. */
+const doesWithout = (item: Burdened, last: Burdened) =>
+  (last.needsConverter && !item.needsConverter) ||
+  (last.tooHeavy && !item.tooHeavy)
+
+const moreReliable = (item: Burdened, last: Burdened) =>
+  last.unreliable && !item.unreliable && item.resolution === last.resolution
+
+/** Whether the browser playing one of them by itself decides that `item` goes
+ * ahead of `last`; undefined when neither is so. */
+function byItself(item: Burdened, last: Burdened) {
+  if (!last.selfSufficient) return item.selfSufficient
+  return Boolean(last.tooHeavy && item.selfSufficient && !item.tooHeavy)
+}
+
 /** A reopened title goes back to its last file, unless that file says it has
  * no audio in the wanted language and she did not pick it: then the files in
  * that language come first (#2705). So do the ones known to play by themselves
  * on the website, ahead of one she did not pick that is not known to (#3317),
  * and with the converter down the ones that open without it, in the wanted
  * language, ahead of one that needs it (#4917). One the device has no decoder
- * for stays after the ones it shows (#5014). */
+ * for stays after the ones it shows (#5014), and one that the device's network
+ * does not carry after the ones it does, in the wanted language (#5448). */
 export function preferLastFile<
   T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard'> & {
-    selfSufficient?: true
-    needsConverter?: true
     unshown?: true
-  },
+  } & Burdened,
 >(
   files: T[],
   { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
@@ -162,10 +189,12 @@ export function preferLastFile<
   const wanted = requestedAudio ?? language
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
-    if (pickedFile || last.selfSufficient) return false
-    if (item.selfSufficient) return true
+    if (pickedFile) return false
+    if (moreReliable(item, last)) return true
+    const decided = byItself(item, last)
+    if (decided !== undefined) return decided
     if (!speaks(item, wanted)) return false
-    if (last.needsConverter && !item.needsConverter) return true
+    if (doesWithout(item, last)) return true
     return audioOf(last).length > 0 && !speaks(last, wanted)
   })
 }

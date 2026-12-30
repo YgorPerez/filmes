@@ -536,3 +536,25 @@ test('a host cannot give the site a page to run', async () => {
     "default-src 'none'; sandbox",
   )
 })
+
+test('a range separates proxy work from the wait for upstream headers', async () => {
+  const { opened, hooks, signedIn } = await casa(useFixture(), {
+    streams: [link()],
+  })
+  const path = await opened()
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  signedIn.mockImplementation(async () => {
+    now += 300
+    return tvOwner
+  })
+  hooks.host = (asked) => {
+    now += 1200
+    return host(asked)
+  }
+  const part = await video(path, range('bytes=4-8'))
+  expect(await part.text()).toBe('bytes')
+  expect(part.headers.get('server-timing')).toBe(
+    'finder-proxy;dur=300, finder-upstream;dur=1200',
+  )
+})

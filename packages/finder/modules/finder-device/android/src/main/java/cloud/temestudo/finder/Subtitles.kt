@@ -12,7 +12,7 @@ enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
 
 /** A subtitle track the player can show. A forced track has only a dubbed film's foreign lines. */
 data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false,
-                   val label: String? = null)
+                   val label: String? = null, val synced: Boolean = false)
 
 private val dialogue = Regex("""\b(full|dialogues?|di[aá]logos?|complet[ao]s?)\b""", RegexOption.IGNORE_CASE)
 private val signs = Regex("""\b(forced|forçad[ao]|signs?|songs?|placas?|letreiros?|m[uú]sicas?|canções|s\s*&\s*s)\b""", RegexOption.IGNORE_CASE)
@@ -105,12 +105,23 @@ private val BIBLIOGRAPHIC = mapOf(
     "may" to "msa", "per" to "fas", "rum" to "ron", "slo" to "slk", "tib" to "bod", "wel" to "cym",
 )
 
-/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
-internal fun language(tag: String): String {
+/**
+ * What the system says of a language tag, asked once for each. The player's lists ask it of every track and source
+ * several times as a film gets ready, which held a TV's main thread for up to two seconds (#5292).
+ */
+internal class OfTag<V : Any>(private val ask: (String) -> V) {
+    private val said = java.util.concurrent.ConcurrentHashMap<String, V>()
+    operator fun invoke(tag: String): V = said.getOrPut(tag) { ask(tag) }
+}
+
+private val codes = OfTag { tag ->
     val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
     val code = runCatching { locale.isO3Language }.getOrDefault(locale.language)
-    return BIBLIOGRAPHIC[code] ?: code
+    BIBLIOGRAPHIC[code] ?: code
 }
+
+/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
+internal fun language(tag: String): String = codes(tag)
 
 /**
  * Which subtitle starts showing, or none. With the audio in the subtitle language, only a forced
@@ -134,7 +145,7 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int?
 
 /** The one of these tracks in the language [code]: the whole one before the forced, then the most trusted. */
 internal fun List<Caption>.indexIn(code: String): Int? = indices.filter { language(this[it].language) == language(code) }
-    .minByOrNull { this[it].rank(code) }
+    .minWithOrNull(compareBy<Int> { this[it].rank(code) }.thenByDescending { this[it].synced })
 
 private const val CHUNK = 65536L
 

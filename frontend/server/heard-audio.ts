@@ -3,11 +3,16 @@
 // names none is taken for English, but not on a title made in another
 // language: there it says nothing until someone reads the file.
 import { languageBase, namesLanguage } from '@filmes/finder/source-details'
+import type { Stream } from './addons/stremio'
 import { isDirect, type DirectHttp } from './direct-http'
 import { heardIn, linkAudio, speaksAny, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
 import { playbackFile, tracksFile } from './playback-file'
-import { withTrackCodecs, type StatedRelease } from './self-sufficient'
+import {
+  castTracksPlay,
+  withTrackCodecs,
+  type StatedRelease,
+} from './self-sufficient'
 import type { SourceKind } from './source-kind'
 
 type Listed = {
@@ -62,7 +67,7 @@ export function knownAudio<F extends Listed>(files: readonly F[]) {
 }
 
 type Asked = AskedAudio & {
-  capabilities?: { skipUnplayable?: true }
+  capabilities?: { skipUnplayable?: true; cast?: boolean }
   /** The title's original languages, when they are known. */
   original?: readonly string[]
   /** "Só estes": no guess is enough to start a file (#3937). */
@@ -92,8 +97,34 @@ function namesNothing({
 type Told = {
   audio: string[]
   assumedEnglish?: boolean
+  audioClaims?: Stream['audioClaims']
   heard?: string[]
   unstatedAudio?: true
+}
+
+function playbackCodecs<S extends StatedRelease>(
+  listing: S,
+  tracks: FileTracks | undefined,
+  capabilities: Asked['capabilities'],
+): S {
+  if (!tracks || !(capabilities?.skipUnplayable || capabilities?.cast))
+    return listing
+  const read = withTrackCodecs(listing, tracks)
+  return capabilities.cast && !castTracksPlay(tracks)
+    ? { ...read, castIncompatible: true }
+    : read
+}
+
+// A duplicate with no definite language still warrants inspection for the
+// original, even when another listing names only a dub.
+function needsInspection(stream: Told, silent: boolean, asked: Asked) {
+  if (silent && !stream.audio.length) return true
+  return (
+    asked.verifyOriginal &&
+    stream.audioClaims?.some(
+      (claim) => !claim.audio.length || claim.ambiguousAudio,
+    )
+  )
 }
 
 /** `streams` with what is known of the audio of each. `reads`: whether the
@@ -108,12 +139,11 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
   // Once she stopped waiting for a language, any other will do.
   const waitsForAudio = (stream: S) =>
     asked.avoidAudio === undefined && reads(stream)
-  const checkCodecs = asked.capabilities?.skipUnplayable
   return streams.map((listing) => {
     const tracks = known.get(listing)
-    const stream = checkCodecs ? withTrackCodecs(listing, tracks) : listing
+    const stream = playbackCodecs(listing, tracks, asked.capabilities)
     const heard = heardOf(stream, tracks)
-    const unstated = silent && !stream.audio.length
+    const unstated = !heard && needsInspection(stream, silent, asked)
     if (!heard && !unstated) return stream
     const asks = unstated && waitsForAudio(stream)
     return {

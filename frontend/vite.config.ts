@@ -264,9 +264,12 @@ export default defineConfig({
                 },
                 // Operações, the Falhas and their reports (#2927), with what only
                 // they read: an admin's pages cost nobody else a byte.
+                // The player now reads failures/words through the discovery
+                // decoder. Grouping it here pulls admin pages into playback
+                // and repeats their preload lists in the entry (#5533).
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

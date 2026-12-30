@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.EbmlProcessor
 import androidx.media3.extractor.mkv.MatroskaExtractor
@@ -90,6 +91,17 @@ internal open class PictureIndex(subtitles: SubtitleParser.Factory, flags: Int) 
             CUES -> give()
         }
         super.endMasterElement(id)
+    }
+
+    /**
+     * A 4K disc's Dolby Vision (profile 7) is an HDR10 picture with a second layer in the same track. Media3 1.8 gives it
+     * to a Dolby Vision decoder of that profile alone, which few devices have, and the file was refused with no decoder for
+     * its picture (failure 116). An empty record names no profile, and the track stays the HDR10 picture any HEVC decoder reads.
+     */
+    override fun handleBlockAddIDExtraData(track: Track, input: ExtractorInput, contentSize: Int) {
+        super.handleBlockAddIDExtraData(track, input, contentSize)
+        val said = track.dolbyVisionConfigBytes ?: return
+        if (isTwoLayered(said) && !decodesTwoLayers()) said.fill(0)
     }
 
     /** An index with no picture in it, as one that comes before the tracks are known, stays as Media3 reads it. */

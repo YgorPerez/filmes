@@ -445,6 +445,10 @@ const Weights = Schema.Struct({
   constraints: Schema.Struct({ on_demand_reach: Count }),
   /** Só o que temos (#496): the places that ask TMDB where to watch. */
   watch_providers: Schema.Struct({ reach: Count }),
+  /** The most the sources' cache file has in use on the live server (#5525). */
+  source_cache: Schema.Struct({
+    max_mb: Count.check(Schema.isGreaterThan(0)),
+  }),
   tag_vetoes: Schema.Struct({ min_relevance: Weight, min_users: Count }),
   /** The Tags do modelo (#390): the confidence that counts for the Clima
    * and the Parecido, the genome relevance it counts as, and the one that

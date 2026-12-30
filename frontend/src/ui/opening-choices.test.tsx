@@ -325,6 +325,29 @@ it('ending and reconnecting save completion once and ignore detached media', asy
   expect(progress()).toEqual([0])
 })
 
+it('starts the one track that says no language when the source promised hers (#5556)', async () => {
+  const opening = open({
+    ...film,
+    profile: {
+      ...film.profile,
+      preferredAudioLanguage: 'en',
+      audioLanguages: ['en', 'pt-BR'],
+    },
+  })
+  const dubbed = { language: 'pt', enabled: true }
+  const unnamed = { language: '', enabled: false }
+  const voices = Object.assign(new EventTarget(), [dubbed, unnamed], {
+    length: 2,
+  })
+  Object.defineProperty(opening.video, 'audioTracks', { value: voices })
+  await opening.play()
+  const source = found('dual', 'en')
+  await asked[0]!.answer({ ...source, audio: ['pt-BR', 'en'] })
+  await opening.show()
+  opening.video.dispatchEvent(new Event('loadedmetadata'))
+  expect([dubbed.enabled, unnamed.enabled]).toEqual([false, true])
+})
+
 it('starts the original without text and follows late Brazilian dialogue until a manual choice', async () => {
   const opening = open({
     ...film,
