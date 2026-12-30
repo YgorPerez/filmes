@@ -1,4 +1,8 @@
-import { comparePlayback, measurePlayback } from './paired-playback.ts'
+import {
+  deliveryScope,
+  comparePlayback,
+  measurePlayback,
+} from './paired-playback.ts'
 import { expect, it } from 'vite-plus/test'
 import { MOST_STREAMS } from '../server/addons/stremio'
 import { pairedInventory } from './paired-inventory.ts'
@@ -664,3 +668,155 @@ for (const field of ['viewer', 'episode'] as const) {
     })
   })
 }
+
+it('S01E04 separates an observed relay from direct playback despite hidden upstream', () => {
+  const scope = deliveryScope()
+  const finder = scope.observe({
+    player: 'private-player',
+    intermediary: 'absent',
+  })
+  const desktop = scope.observe({
+    player: 'private-player',
+    intermediary: 'https://secret',
+    upstream: 'unknown',
+  })
+  const row = comparePlayback({
+    finder: { ...run, startup: finder },
+    desktop: { ...second, startup: desktop },
+  })
+  expect(row).toMatchObject({
+    sameFile: true,
+    sameRoute: false,
+    delivery: {
+      player: { same: true },
+      intermediary: { finder: 'absent', desktop: 'observed', same: false },
+      upstream: { finder: 'unobserved', desktop: 'unknown', same: null },
+    },
+  })
+  expect(JSON.stringify([row, finder, desktop])).not.toMatch(
+    /private|secret|https|a{40}/i,
+  )
+})
+
+it('keeps mixed and conflicting startup observations while a proven miss disproves cache equality', () => {
+  const scope = deliveryScope()
+  const finder = scope.observe({
+    cache: { local: 'hit', intermediary: 'mixed', provider: 'conflicting' },
+  })
+  const desktop = scope.observe({
+    cache: { local: 'miss', intermediary: 'absent' },
+  })
+  expect(
+    comparePlayback({
+      finder: { ...run, startup: finder },
+      desktop: { ...second, startup: desktop },
+    }),
+  ).toMatchObject({
+    sameRoute: null,
+    sameCache: false,
+    cacheLayers: {
+      local: { finder: 'hit', desktop: 'miss', same: false },
+      intermediary: { finder: 'mixed', desktop: 'absent', same: null },
+      provider: { finder: 'conflicting', desktop: 'unobserved', same: null },
+    },
+  })
+})
+
+it('requires actual startup media and reports why keys cannot be compared', () => {
+  const scope = deliveryScope()
+  const input = { player: 'absent', intermediary: 'absent', upstream: 'absent' }
+  const empty = scope.observe(input)
+  expect(
+    comparePlayback({
+      finder: { ...run, startup: empty },
+      desktop: { ...second, startup: empty },
+    }),
+  ).toMatchObject({ sameRoute: null, sameCache: null })
+  const path = { ...input, player: 'private', upstream: 'private-source' }
+  expect(
+    comparePlayback({
+      finder: { ...run, startup: scope.observe(path) },
+      desktop: { ...second, startup: deliveryScope().observe(path) },
+    }),
+  ).toMatchObject({
+    sameRoute: null,
+    delivery: { player: { same: null, reason: 'different-scope' } },
+  })
+})
+
+it('only credits complete startup matches on the verified opened file', async () => {
+  const scope = deliveryScope()
+  const observed = {
+    player: 'private-player',
+    intermediary: 'absent',
+    upstream: 'private-upstream',
+    cache: { local: 'miss', intermediary: 'absent', provider: 'hit' },
+  } as const
+  const rows = await measurePlayback(async () => ({
+    ...run,
+    startup: scope.observe(observed),
+  }))
+  const { finder, desktop } = rows[0]
+  expect(comparePlayback({ finder, desktop })).toMatchObject({
+    sameRoute: true,
+    sameCache: true,
+  })
+  expect(
+    comparePlayback({ finder, desktop: { ...desktop, fallback: true } }),
+  ).toMatchObject({
+    sameFile: null,
+    sameRoute: null,
+    sameCache: null,
+  })
+  expect(
+    comparePlayback({
+      finder,
+      desktop: {
+        ...desktop,
+        startup: scope.observe({
+          ...observed,
+          upstream: ' ',
+          cache: { local: 'miss', provider: 'unknown' },
+        }),
+      },
+    }),
+  ).toMatchObject({ sameRoute: null, sameCache: null })
+  expect(comparePlayback({ finder, desktop: second })).toMatchObject({
+    sameRoute: null,
+    sameCache: null,
+  })
+})
+
+it('distinguishes private player keys even if the rest of the path is hidden', () => {
+  const scope = deliveryScope()
+  const pair = (player: string) =>
+    comparePlayback({
+      finder: {
+        ...run,
+        route: 1,
+        startup: scope.observe({
+          player,
+          intermediary: 'mixed',
+          upstream: 'unknown',
+        }),
+      },
+      desktop: {
+        ...second,
+        route: 1,
+        startup: scope.observe({
+          player: 'private-b',
+          intermediary: 'conflicting',
+          upstream: 'unknown',
+        }),
+      },
+    })
+  expect(pair('private-a')).toMatchObject({
+    sameRoute: false,
+    delivery: {
+      player: { same: false },
+      intermediary: { finder: 'mixed', desktop: 'conflicting', same: null },
+      upstream: { same: null },
+    },
+  })
+  expect(pair('unobserved')).toMatchObject({ sameRoute: null })
+})

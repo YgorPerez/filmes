@@ -26,7 +26,138 @@ type Marks = {
   cue?: number
 }
 
+type Stage = 'player' | 'intermediary' | 'upstream'
+type Layer = 'local' | 'intermediary' | 'provider'
+const cacheStates = [
+  'hit',
+  'miss',
+  'absent',
+  'mixed',
+  'conflicting',
+  'unknown',
+] as const
+export type StartupObservation = Partial<Record<Stage, string>> & {
+  cache?: Partial<Record<Layer, (typeof cacheStates)[number]>>
+}
+type StageEvidence =
+  | symbol
+  | 'absent'
+  | 'mixed'
+  | 'conflicting'
+  | 'unknown'
+  | 'unobserved'
+const evidence = Symbol()
+type Startup = {
+  [evidence]: {
+    scope: symbol
+    stages: Record<Stage, StageEvidence>
+    cache: StartupObservation['cache']
+  }
+}
+
+// Share one scope across clients. Supply only stages serving startup media,
+// using the same key convention on both sides. Never use a listing or intent.
+// Omit unobserved stages. Reserve absent for verified absence, unknown for
+// inconclusive evidence, mixed for multiple paths and conflicting for disagreement.
+// Report labels observed and unobserved are never identity keys.
+export function deliveryScope() {
+  const scope = Symbol()
+  const keys = new Map<string, symbol>()
+  function stage(value?: string): StageEvidence {
+    if (typeof value !== 'string' || !value.trim()) return 'unobserved'
+    switch (value) {
+      case 'observed':
+        return 'unknown'
+      case 'unobserved':
+      case 'absent':
+      case 'mixed':
+      case 'conflicting':
+      case 'unknown':
+        return value
+      default: {
+        const key = keys.get(value) ?? Symbol()
+        keys.set(value, key)
+        return key
+      }
+    }
+  }
+  return {
+    observe({
+      player,
+      intermediary,
+      upstream,
+      cache,
+    }: StartupObservation): Startup {
+      return {
+        [evidence]: {
+          scope,
+          stages: {
+            player: stage(player),
+            intermediary: stage(intermediary),
+            upstream: stage(upstream),
+          },
+          cache: { ...cache },
+        },
+      }
+    },
+  }
+}
+
+function compareDelivery(left?: Startup, right?: Startup) {
+  const a = left?.[evidence]
+  const b = right?.[evidence]
+  function compare(x: string | symbol, y: string | symbol) {
+    const finder = typeof x === 'symbol' ? 'observed' : x
+    const desktop = typeof y === 'symbol' ? 'observed' : y
+    const verified = (value: string) =>
+      ['observed', 'absent', 'hit', 'miss'].includes(value)
+    const reason =
+      !verified(finder) || !verified(desktop)
+        ? 'incomplete'
+        : a?.scope !== b?.scope
+          ? 'different-scope'
+          : null
+    return { finder, desktop, same: reason ? null : x === y, reason }
+  }
+  function stage(key: Stage) {
+    return compare(
+      a?.stages[key] ?? 'unobserved',
+      b?.stages[key] ?? 'unobserved',
+    )
+  }
+  function layer(key: Layer) {
+    const x = a?.cache?.[key]
+    const y = b?.cache?.[key]
+    return compare(
+      x === undefined ? 'unobserved' : known(cacheStates, x),
+      y === undefined ? 'unobserved' : known(cacheStates, y),
+    )
+  }
+  return {
+    delivery: {
+      player: stage('player'),
+      intermediary: stage('intermediary'),
+      upstream: stage('upstream'),
+    },
+    cacheLayers: {
+      local: layer('local'),
+      intermediary: layer('intermediary'),
+      provider: layer('provider'),
+    },
+  }
+}
+
+function equivalent(
+  parts: Record<string, { same: boolean | null; finder: string }>,
+) {
+  const results = Object.values(parts)
+  if (results.some((part) => part.same === false)) return false
+  if (results.every((part) => part.finder === 'absent')) return null
+  return results.every((part) => part.same) ? true : null
+}
+
 type Run = Marks & {
+  startup?: Startup
   viewer?: number
   episode?: number
   opened?: { infoHash: string; fileIdx: number; indexProven: boolean }
@@ -175,6 +306,10 @@ function compareInScope({ finder, desktop }: PlaybackPair, scope: Scope) {
   const left = report(finder)
   const right = report(desktop)
   const sameFile = same(file(finder), file(desktop))
+  const startup =
+    finder.startup || desktop.startup
+      ? compareDelivery(finder.startup, desktop.startup)
+      : undefined
   const fallback = finder.fallback === true || desktop.fallback === true
   return {
     sameFile,
@@ -185,10 +320,18 @@ function compareInScope({ finder, desktop }: PlaybackPair, scope: Scope) {
         : sameFile
           ? null
           : 'different-file',
-    sameRoute: sameFile ? same(slot(finder.route), slot(desktop.route)) : null,
+    ...startup,
+    sameRoute: sameFile
+      ? startup
+        ? equivalent(startup.delivery)
+        : same(slot(finder.route), slot(desktop.route))
+      : null,
     samePosition: same(left.positionMs, right.positionMs),
-    sameCache:
-      left.cache === 'mixed' || right.cache === 'mixed'
+    sameCache: startup
+      ? sameFile
+        ? equivalent(startup.cacheLayers)
+        : null
+      : left.cache === 'mixed' || right.cache === 'mixed'
         ? null
         : same(left.cache, right.cache),
     samePlatform: same(left.platform, right.platform),
