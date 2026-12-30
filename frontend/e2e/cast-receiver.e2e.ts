@@ -163,6 +163,18 @@ async function offerSubtitles(tv: Page) {
   )
 }
 
+function offerCastFile(tv: Page) {
+  // The web player gets the fixture in WebM. Cast needs an MP4.
+  return tv.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const file = (await response.json()) as { url: string }
+    await route.fulfill({
+      response,
+      json: { ...file, url: new URL('/cast.mp4', file.url).href },
+    })
+  })
+}
+
 test.use({ hasTouch: true })
 
 test("the site's player sends its film to Finder's receiver on a Chromecast, from the same point, and stays as its remote", async ({
@@ -177,15 +189,7 @@ test("the site's player sends its film to Finder's receiver on a Chromecast, fro
     baseURL!,
   )
   try {
-    // The web player gets the fixture in WebM. Cast needs an MP4.
-    await tv.route('**/api/tv/resolver', async (route) => {
-      const response = await route.fetch()
-      const file = (await response.json()) as { url: string }
-      await route.fulfill({
-        response,
-        json: { ...file, url: new URL('/cast.mp4', file.url).href },
-      })
-    })
+    await offerCastFile(tv)
     await keepPositionsInPage(page)
     await offerSubtitles(tv)
     const here = await startFilm(page, await filmPage(page))
@@ -851,6 +855,56 @@ test('Cast finishes the last released episode without opening the next one (#549
     await tell(tv, 'castShutsDown')
     await expect.poll(async () => (await room.cookies()).length).toBe(0)
     expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+test('the Cast remote retries the same selection by touch and keyboard without reconnecting (#5539)', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { room, tv } = await besideChromecast(browser, page, baseURL!)
+  try {
+    await offerCastFile(tv)
+    let requests = 0
+    await tv.route('**/api/tv/resolver', (route) => {
+      if (++requests > 2) return route.fallback()
+      return route.fulfill({
+        status: 404,
+        json: {
+          error: 'no_source',
+          asks: {
+            message:
+              requests === 1
+                ? 'Quer assistir em outro idioma?'
+                : 'Ainda não abriu. Quer assistir em outro idioma?',
+            languages: [{ code: 'de', label: 'Alemão' }],
+          },
+        },
+      })
+    })
+    await page.goto('/transmitir?titulo=tt9000101&ponto=20')
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    await expect(page.getByRole('button', { name: 'Alemão' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Cancelar' })).toBeVisible()
+    await snapSizes(page, info, 'cast-retry')
+    const retry = page.getByRole('button', { name: 'Tentar de novo' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await retry.tap()
+    await expect(page.getByText(/Ainda não abriu/)).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await retry.press('Enter')
+    const video = tv.locator('video')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(20.5)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBeGreaterThan(0)
+    expect(requests).toBe(3)
   } finally {
     await room.close()
   }
