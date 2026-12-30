@@ -4,6 +4,7 @@
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
 import { FileTrackChecks, ReconsiderFile } from './debrid-tracks'
+import { episodeMapping } from './episode-mapping'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
@@ -12,6 +13,7 @@ import {
   isUnclear,
   isUnstated,
   knownAudio,
+  mayHaveOneOf,
   tracksByFile,
 } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
@@ -133,6 +135,7 @@ function searchTime(cancelled?: AbortSignal, done?: AbortSignal) {
 }
 
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
+  episodeLookup?: 'primary' | 'alternate'
   signal?: AbortSignal
   failures?: Map<string, string>
   refresh?: boolean
@@ -218,6 +221,16 @@ export function compatibleTorrent(
     expectedFile,
     passed,
   } = options
+  const fixed =
+    options.exactQuality !== undefined && episodeMapping(media)
+      ? options.exactQuality
+      : undefined
+  const inspectMulti =
+    options.episodeLookup !== undefined &&
+    options.verifyOriginal &&
+    source.saysMulti &&
+    !source.heard &&
+    !('route' in source && source.route === 'torrent')
   // A file named by its id is that file wherever this request ranks it: what
   // the device saw since the list it chose from moves the positions (#2696).
   const chosen = expectedFile
@@ -230,11 +243,13 @@ export function compatibleTorrent(
     mayOpen(source, options) &&
     (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
     (!requestedAudio ||
+      inspectMulti ||
       mayHaveAudio(source, requestedAudio) ||
       (options.inspectShared === true &&
         !isDirect(source) &&
         !source.heard &&
         !source.audio.length)) &&
+    (!fixed || source.resolution === fixed) &&
     (!resolution || source.resolution === resolution) &&
     !passed?.has(playbackFile(source)) &&
     (!media.quality || media.quality === source.resolution)
@@ -289,6 +304,20 @@ async function numberedList(
           (manual ? numbers.sent(c.hash) : good(c, options, limit))),
     )
   }
+  function usable(streams: Stream[]) {
+    const mapped = episodeMapping(media)
+    const languages = mapped ? [mapped.original] : askedLanguages(options)
+    return numbers
+      .number(rank(numbers.files(streams), options))
+      .some(
+        (file) =>
+          !blocked?.has(playbackFile(file)) &&
+          compatibleTorrent(file, media, options) &&
+          (!languages?.length ||
+            mayHaveOneOf(file, languages) ||
+            (options.inspectShared && !file.heard && !file.audio.length)),
+      )
+  }
   const found = await discoverUntil(
     media,
     signal,
@@ -296,6 +325,7 @@ async function numberedList(
     options.refresh,
     mayStartEarly(options, whole) ? enough : undefined,
     options.signal,
+    options.episodeLookup ?? usable,
   )
   return {
     streams: numbers.files(found.streams),
@@ -2961,14 +2991,68 @@ async function resolveThrough(
   from: readonly Addon[],
   done: AbortSignal,
 ) {
-  const candidates = await rankedCandidates(
-    media,
-    clients,
-    options,
-    from,
-    false,
-    searchTime(options.signal, done),
+  const mapping = episodeMapping(media)
+  if (mapping && !options.manual) {
+    options = {
+      ...options,
+      requestedAudio: mapping.original,
+      verifyOriginal: true,
+      avoidAudio: undefined,
+    }
+  }
+  const time = searchTime(options.signal, done)
+  const search = unstatedSearch(
+    options.ahead ? { ...options, play: undefined } : options,
   )
+  let waiting = 0
+  const attempt = async (asked: SourceOptions) => {
+    const candidates = await rankedCandidates(
+      media,
+      clients,
+      asked,
+      from,
+      false,
+      time,
+      search,
+    )
+    waiting = candidates.waiting
+    return resolveCandidates(
+      media,
+      clients,
+      { options: asked, turn, lists },
+      authorize,
+      candidates,
+    )
+  }
+  if (!mapping || options.manual || options.expectedFile)
+    return attempt(options)
+  // Only opening a candidate can settle uncertain audio. Both numberings
+  // spend the same search budget and neither can outlive this play.
+  const primary = async (everyAddon = options.everyAddon) => {
+    try {
+      return await attempt({ ...options, episodeLookup: 'primary', everyAddon })
+    } catch (error) {
+      if (reason(error) !== 'no_source') throw error
+      time.signal.throwIfAborted()
+      return undefined
+    }
+  }
+  const first = await primary()
+  if (first) return first
+  if (waiting) {
+    const complete = await primary(true)
+    if (complete) return complete
+  }
+  return attempt({ ...options, episodeLookup: 'alternate' })
+}
+
+async function resolveCandidates(
+  media: Media,
+  clients: readonly DebridClient[],
+  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  authorize: Authorize,
+  candidates: RankedCandidates,
+) {
   const { allowed, compatible, signal, waiting, playsNow } = candidates
   observeCandidates(candidates)
   const [first] = compatible
