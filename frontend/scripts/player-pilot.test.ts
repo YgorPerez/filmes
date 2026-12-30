@@ -96,6 +96,9 @@ test('requires a complete window, matching input and quality, recovery, cues and
     { width: 1280 },
     { canvas: 960 },
     { hz: [880] },
+    { hz: [] },
+    { hz: [440, 880] },
+    { hz: undefined },
     { track: 2 },
     { run: { ...capture.run, duration: 607999 } },
     { run: { ...capture.run, waiting: 6000 } },
@@ -107,8 +110,22 @@ test('requires a complete window, matching input and quality, recovery, cues and
       ] as const,
     },
     { seek: { start: null } },
+    { seek: undefined },
+    { seek: { start: 400, failure: 'alternate' } },
+    { cleanup: 'timeout' },
+    { cpu: undefined },
     { left: 1 },
     { peak: undefined },
   ])
     expect(report({ ...capture, ...change }).eligible).toBe(false)
+})
+
+test('ends a synthetic window at the startup deadline or after the full observed duration', () => {
+  const trial = observe()
+  expect(trial.deadline(19999, 5)).toBe('running')
+  expect(trial.deadline(20000, 5)).toBe('timeout')
+  trial.sample(100, 1, 440)
+  trial.sample(200, 2, 440)
+  expect(trial.deadline(5199, 5)).toBe('running')
+  expect(trial.deadline(5200, 5)).toBe('complete')
 })

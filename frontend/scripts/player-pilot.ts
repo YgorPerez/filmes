@@ -11,6 +11,10 @@ export function observe() {
   let counted = 0
   return {
     result,
+    deadline(ms: number, seconds: number) {
+      if (result.start === null) return ms >= 20000 ? 'timeout' : 'running'
+      return ms - result.start >= seconds * 1000 ? 'complete' : 'running'
+    },
     sample(ms: number, frames: number, hz: number) {
       if (Math.abs(hz - 880) < 30) result.failure = 'alternate'
       const gap = ms - advanced
@@ -96,56 +100,87 @@ type Capture = {
   left?: number
 }
 
+type Fixture = ReturnType<typeof fixture>
+
+function cueSync(row: Capture, expected: Fixture) {
+  return !expected.cues.length || row.run.start === null
+    ? null
+    : expected.cues.every(([text, time]) =>
+        row.cues?.some(
+          ([cue, at]) => cue === text && Math.abs(at - time) <= 0.5,
+        ),
+      )
+}
+
+function matchesPicture(row: Capture, expected: Fixture) {
+  return (
+    row.width === expected.width &&
+    (row.canvas === undefined || row.canvas === expected.width) &&
+    row.height === expected.height &&
+    sustained(row.beforeSeek)
+  )
+}
+
+function sustained(before: Capture['beforeSeek']) {
+  return !!before && before.time >= 594 && before.frames >= 594 * 12
+}
+
+function matchesAudio(row: Capture, expected: Fixture) {
+  return (
+    row.track === 1 &&
+    !!row.hz?.length &&
+    row.hz.every((hz) => Math.abs(hz - expected.original) < 30)
+  )
+}
+
+function finished(row: Capture) {
+  return (
+    row.cleanup === 'closed' &&
+    row.left === 0 &&
+    row.cpu !== undefined &&
+    row.peak !== undefined
+  )
+}
+
+function recovered(seek: Capture['seek']) {
+  return (seek?.start ?? null) !== null && !seek?.failure
+}
+
+function status(row: Capture, error: Capture['error'] | null) {
+  if (row.cancel) return 'cancelled'
+  return error !== null || row.run.start === null ? 'failed' : 'started'
+}
+
+function withinPlaybackBudget(run: Window) {
+  return (
+    run.start !== null && run.start <= 8000 && (run.waiting ?? Infinity) < 6000
+  )
+}
+
 export function report(row: Capture) {
   const { start } = row.run
   const error = row.error ?? (row.run.failure || null)
   const expected = fixture(row.path)
-  const sync =
-    !expected.cues.length || start === null
-      ? null
-      : expected.cues.every(([text, time]) =>
-          row.cues?.some(
-            ([cue, at]) => cue === text && Math.abs(at - time) <= 0.5,
-          ),
-        )
+  const sync = cueSync(row, expected)
   const complete = start !== null && (row.run.duration ?? 0) - start >= 600000
   const recovery = row.seek?.start ?? null
-  const quality =
-    row.width === expected.width &&
-    (row.canvas === undefined || row.canvas === expected.width) &&
-    row.height === expected.height &&
-    (row.beforeSeek?.time ?? 0) >= 594 &&
-    (row.beforeSeek?.frames ?? 0) >= 594 * 12
-  const original =
-    row.track === 1 &&
-    !!row.hz?.length &&
-    row.hz.every((hz) => Math.abs(hz - expected.original) < 30)
   const eligible =
     !row.cancel &&
     error === null &&
     row.sha256 === expected.sha256 &&
     complete &&
-    start <= 8000 &&
-    (row.run.waiting ?? Infinity) < 6000 &&
-    quality &&
-    original &&
+    withinPlaybackBudget(row.run) &&
+    matchesPicture(row, expected) &&
+    matchesAudio(row, expected) &&
     sync === true &&
-    recovery !== null &&
-    !row.seek?.failure &&
-    row.cleanup === 'closed' &&
-    row.left === 0 &&
-    row.cpu !== undefined &&
-    row.peak !== undefined
+    recovered(row.seek) &&
+    finished(row)
   return {
     eligible,
     complete,
     sync,
     recovery,
-    status: row.cancel
-      ? 'cancelled'
-      : error !== null || start === null
-        ? 'failed'
-        : 'started',
+    status: status(row, error),
     error,
     start,
     waiting: start === null ? null : (row.run.waiting ?? null),

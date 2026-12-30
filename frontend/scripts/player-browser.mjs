@@ -1,10 +1,11 @@
+import { byteRange } from './player-range.ts'
 import { loadavg, freemem } from 'node:os'
 import { createHash } from 'node:crypto'
 import { fixture } from './player-pilot.ts'
 import { once } from 'node:events'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
 import { play } from './player-page.mjs'
@@ -24,6 +25,18 @@ for (const height of [1080, 2160]) {
       throw new Error('fixture mismatch')
   }
 }
+// Only the scratch build contains these modules. Keep loading lazy so each
+// trial still pays for its own player and caption imports.
+const labPage = `<meta charset=utf-8><video></video><div style="position:relative;width:960px;height:540px"></div>
+<script type="module">
+  window.lab = {
+    pilot: () => import('/player-pilot.js'),
+    captions: () => import('/player-captions.js'),
+    finder: () => import('/open-file.js'),
+    playsvideo: () => import('/pv/engine.js'),
+  }
+</script>`
+
 let requests
 const server = createServer((req, res) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
@@ -31,44 +44,60 @@ const server = createServer((req, res) => {
   const path = req.url
   if (path === '/') {
     res.setHeader('Content-Type', 'text/html')
-    return res.end(
-      '<meta charset=utf-8><video></video><div style="position:relative;width:960px;height:540px"></div>',
-    )
+    return res.end(labPage)
   }
+  return serveFile(req, res)
+})
+
+const mime = new Map([
+  ['.mkv', 'video/x-matroska'],
+  ['.webm', 'video/webm'],
+  ['.css', 'text/css'],
+  ['.wasm', 'application/wasm'],
+  ['.js', 'text/javascript'],
+])
+
+function resolveFile(path) {
   const media =
     /^\/(?:(1080|2160)(-long)?\.mkv|control\.webm|compatible\.mkv)$/.test(path)
-  if (!media && !/^\/[\w/-]+(?:\.[\w-]+)*\.(js|wasm|css)$/.test(path))
-    return res.writeHead(404).end()
+  if (!media && !/^\/[\w/-]+(?:\.[\w-]+)*\.(js|wasm|css)$/.test(path)) return {}
   const file = join(root, media ? '' : 'public', path)
-  const size = statSync(file, { throwIfNoEntry: false })?.size
-  if (!size) return res.writeHead(404).end()
-  const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')
-  const start = Number(match?.[1] ?? 0)
-  const end = Math.min(Number(match?.[2] || size - 1), size - 1)
-  if (start > end)
+  return { file, media, info: statSync(file, { throwIfNoEntry: false }) }
+}
+
+function serveFile(req, res) {
+  const target = resolveFile(req.url)
+  if (!target.info?.size) return res.writeHead(404).end()
+  const {
+    file,
+    media,
+    info: { size },
+  } = target
+  const range = byteRange(size, req.headers.range)
+  if (!range)
     return res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end()
-  if (match)
+  recordRequest(media, range)
+  sendFile(req, res, file, media, size, range)
+}
+
+function recordRequest(media, { status, start, end }) {
+  if (media) requests.push([status, start, end])
+}
+
+function sendFile(req, res, file, media, size, { start, end, status }) {
+  if (status === 206)
     res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size)
-  if (media) requests.push([match ? 206 : 200, start, end])
-  res.writeHead(match ? 206 : 200, {
+  res.writeHead(status, {
     'Cache-Control': media ? 'no-store' : 'max-age=3600',
     'Accept-Ranges': 'bytes',
     'Content-Length': end - start + 1,
-    'Content-Type': media
-      ? path.endsWith('mkv')
-        ? 'video/x-matroska'
-        : 'video/webm'
-      : path.endsWith('css')
-        ? 'text/css'
-        : path.endsWith('wasm')
-          ? 'application/wasm'
-          : 'text/javascript',
+    'Content-Type': mime.get(extname(file)),
   })
   if (req.method === 'HEAD') return res.end()
   const stream = createReadStream(file, { start, end })
   res.on('close', () => stream.destroy())
   stream.pipe(res)
-})
+}
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
@@ -91,19 +120,18 @@ console.log(
 )
 async function resources() {
   const { processInfo } = await cdp.send('SystemInfo.getProcessInfo')
-  let rss = 0
-  for (const p of processInfo) {
-    try {
-      rss += Number(
-        /VmRSS:\s+(\d+)/.exec(
-          readFileSync('/proc/' + p.id + '/status', 'utf8'),
-        )?.[1] ?? 0,
-      )
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e // A process may exit after the CDP snapshot.
-    }
-  }
+  const rss = processInfo.reduce((sum, p) => sum + residentKiB(p.id), 0)
   return { rss, cpu: new Map(processInfo.map((p) => [p.id, p.cpuTime])) }
+}
+function residentKiB(id) {
+  try {
+    const status = readFileSync('/proc/' + id + '/status', 'utf8')
+    const rss = /VmRSS:\s+(\d+)/.exec(status)
+    return rss ? Number(rss[1]) : 0
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e // A process may exit after the CDP snapshot.
+    return 0
+  }
 }
 async function trial(context, player, path, seconds, phase) {
   const page = await context.newPage()

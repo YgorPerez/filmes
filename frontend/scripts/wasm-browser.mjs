@@ -1,3 +1,4 @@
+import { byteRange } from './player-range.ts'
 // Opt-in #5575 experiment. Run with node, a fixture directory and the UMD core directory.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -14,57 +15,98 @@ const assets = new Map([
   ['/ffmpeg-core.wasm', readFileSync(join(core, 'ffmpeg-core.wasm'))],
 ])
 
+function cpuDelta(before, after) {
+  let seconds = 0
+  for (const [id, value] of after) seconds += value - (before.get(id) ?? 0)
+  return seconds
+}
+
 async function compare(browser, height) {
   const control = height === 'control'
   const media = readFileSync(
     join(fixtures, control ? 'control.webm' : height + '.mkv'),
   )
   const requests = []
+  const pages = new Set(['/', '/plain'])
   const server = createServer((req, res) => {
     const path = req.url
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-    if (path === '/' || path === '/plain') {
-      if (path === '/') {
-        res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
-        res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
-      }
-      res.setHeader('Content-Type', 'text/html')
-      return res.end('<video muted playsinline></video>')
+    if (pages.has(path)) {
+      return servePage(path, res)
     }
     const asset = assets.get(path)
     if (asset) {
-      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
-      res.setHeader(
-        'Content-Type',
-        path.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
-      )
-      return res.end(asset)
+      return serveAsset(path, res, asset)
     }
     if (path !== '/fixture') return res.writeHead(404).end()
-    const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')
-    const first = Number(match?.[1] ?? 0)
-    const last = Math.min(
-      Number(match?.[2] || media.length - 1),
-      media.length - 1,
+    serveFixture(req, res)
+  })
+
+  function serveAsset(path, res, asset) {
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+    res.setHeader(
+      'Content-Type',
+      path.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
     )
-    if (first > last) return res.writeHead(416).end()
+    return res.end(asset)
+  }
+
+  function servePage(path, res) {
+    if (path === '/') {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+    }
+    res.setHeader('Content-Type', 'text/html')
+    return res.end('<video muted playsinline></video>')
+  }
+
+  function serveFixture(req, res) {
+    const range = byteRange(media.length, req.headers.range)
+    if (!range) return res.writeHead(416).end()
+    const { status, start: first, end: last } = range
     requests.push([first, last])
-    if (match)
+    if (status === 206)
       res.setHeader('Content-Range', `bytes ${first}-${last}/${media.length}`)
-    res.writeHead(match ? 206 : 200, {
+    res.writeHead(status, {
       'Accept-Ranges': 'bytes',
       'Content-Type': control ? 'video/webm' : 'video/x-matroska',
       'Content-Length': last - first + 1,
     })
     res.end(media.subarray(first, last + 1))
-  })
+  }
   server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+  const [, cdp] = await Promise.all([
+    once(server, 'listening'),
+    browser.newBrowserCDPSession(),
+  ])
   const origin = 'http://127.0.0.1:' + server.address().port
-  const cdp = await browser.newBrowserCDPSession()
   async function cpu() {
     const { processInfo } = await cdp.send('SystemInfo.getProcessInfo')
     return new Map(processInfo.map((p) => [p.id, p.cpuTime]))
+  }
+
+  // Sampling must bracket the attempt, including cancellation and fallback.
+  async function measureCpu(attempt) {
+    const before = await cpu()
+    return attempt().then(async (result) => ({
+      result,
+      cpuSeconds: cpuDelta(before, await cpu()),
+    }))
+  }
+
+  function verify(outcome, cancel) {
+    if (control) assert.equal(outcome, true)
+    if (cancel) assert.equal(outcome, 'cancelled')
+  }
+
+  async function verifyWorkers(page, support, workers) {
+    if (!support.isolated || !support.wasm) assert.equal(workers, 0)
+    await Promise.all(
+      page
+        .workers()
+        .map((worker) => worker.waitForEvent('close', { timeout: 3000 })),
+    )
+    assert.equal(page.workers().length, 0)
   }
 
   async function sample(path, start, cancel = false) {
@@ -84,79 +126,76 @@ async function compare(browser, height) {
       page.on('worker', () => workers++)
       const outcome = await runPilot(support, async (mode) => {
         requests.length = 0
-        const before = await cpu()
-        const result = await page.evaluate(
-          async ({ mode, start, cancel }) => {
-            const video = document.querySelector('video')
-            const began = performance.now()
-            let worker
-            let blob
-            let timer
-            const stats = {}
-            try {
-              return await new Promise((resolve) => {
-                function finish(reason) {
-                  resolve({
-                    ...stats,
-                    reason,
-                    elapsedMs: performance.now() - began,
-                    time: video.currentTime,
-                    audioBytes: video.webkitAudioDecodedByteCount,
-                    width: video.videoWidth,
-                  })
-                }
-                timer = setTimeout(() => finish('timeout'), 25000)
-                video.onerror = () => finish('media-' + video.error.code)
-                function play(url) {
-                  video.src = url
-                  if (mode === 'html') video.currentTime = start
-                  let first
-                  function frame(_, info) {
-                    first ??= info.mediaTime
-                    if (
-                      info.mediaTime > first &&
-                      video.webkitAudioDecodedByteCount > 0
-                    ) {
-                      finish('motion-and-decoded-audio')
-                    } else video.requestVideoFrameCallback(frame)
+        const { result, cpuSeconds } = await measureCpu(() =>
+          page.evaluate(
+            async ({ mode, start, cancel }) => {
+              const video = document.querySelector('video')
+              const began = performance.now()
+              let worker
+              let blob
+              let timer
+              const stats = {}
+              try {
+                return await new Promise((resolve) => {
+                  function finish(reason) {
+                    resolve({
+                      ...stats,
+                      reason,
+                      elapsedMs: performance.now() - began,
+                      time: video.currentTime,
+                      audioBytes: video.webkitAudioDecodedByteCount,
+                      width: video.videoWidth,
+                    })
                   }
-                  video.requestVideoFrameCallback(frame)
-                  video.onended = () => finish('ended')
-                  video.play().catch((error) => finish(error.name))
-                }
-                if (mode === 'html') return play('/fixture')
-                worker = new Worker('/worker.js')
-                worker.onerror = () => finish('worker-error')
-                worker.onmessage = ({ data }) => {
-                  if (data.converting) {
-                    if (cancel) finish('cancelled')
-                    return
+                  timer = setTimeout(() => finish('timeout'), 25000)
+                  video.onerror = () => finish('media-' + video.error.code)
+                  function play(url) {
+                    video.src = url
+                    if (mode === 'html') video.currentTime = start
+                    let first
+                    function frame(_, info) {
+                      first ??= info.mediaTime
+                      if (
+                        info.mediaTime > first &&
+                        video.webkitAudioDecodedByteCount > 0
+                      ) {
+                        finish('motion-and-decoded-audio')
+                      } else video.requestVideoFrameCallback(frame)
+                    }
+                    video.requestVideoFrameCallback(frame)
+                    video.onended = () => finish('ended')
+                    video.play().catch((error) => finish(error.name))
                   }
-                  const { bytes, ...metrics } = data
-                  Object.assign(stats, metrics, { output: bytes.length })
-                  if (!bytes.length) return finish('no-output')
-                  blob = URL.createObjectURL(
-                    new Blob([bytes], { type: 'video/webm' }),
-                  )
-                  play(blob)
-                }
-                worker.postMessage(start)
-              })
-            } finally {
-              clearTimeout(timer)
-              worker?.terminate()
-              video.pause()
-              video.removeAttribute('src')
-              video.load()
-              if (blob) URL.revokeObjectURL(blob)
-            }
-          },
-          { mode, start, cancel },
+                  if (mode === 'html') return play('/fixture')
+                  worker = new Worker('/worker.js')
+                  worker.onerror = () => finish('worker-error')
+                  worker.onmessage = ({ data }) => {
+                    if (data.converting) {
+                      if (cancel) finish('cancelled')
+                      return
+                    }
+                    const { bytes, ...metrics } = data
+                    Object.assign(stats, metrics, { output: bytes.length })
+                    if (!bytes.length) return finish('no-output')
+                    blob = URL.createObjectURL(
+                      new Blob([bytes], { type: 'video/webm' }),
+                    )
+                    play(blob)
+                  }
+                  worker.postMessage(start)
+                })
+              } finally {
+                clearTimeout(timer)
+                worker?.terminate()
+                video.pause()
+                video.removeAttribute('src')
+                video.load()
+                if (blob) URL.revokeObjectURL(blob)
+              }
+            },
+            { mode, start, cancel },
+          ),
         )
-        const after = await cpu()
-        let cpuSeconds = 0
-        for (const [id, value] of after)
-          cpuSeconds += value - (before.get(id) ?? 0)
         console.log(
           JSON.stringify({
             height,
@@ -172,12 +211,8 @@ async function compare(browser, height) {
         if (result.reason === 'cancelled') return 'cancelled'
         return result.reason === 'motion-and-decoded-audio'
       })
-      if (control) assert.equal(outcome, true)
-      if (cancel) assert.equal(outcome, 'cancelled')
-      if (!support.isolated || !support.wasm) assert.equal(workers, 0)
-      for (const worker of page.workers())
-        await worker.waitForEvent('close', { timeout: 3000 })
-      assert.equal(page.workers().length, 0)
+      verify(outcome, cancel)
+      await verifyWorkers(page, support, workers)
     } finally {
       await page.close()
     }

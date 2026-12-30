@@ -7,17 +7,18 @@ const [, , dir] = process.argv
 const lines = (name) =>
   readFileSync(join(dir, name), 'utf8').trim().split('\n').filter(Boolean)
 const pressure = lines('pressure').map((line) => line.split(',').map(Number))
-const hashes = new Map()
+const rows = lines('results').map((line) => ({ line, row: JSON.parse(line) }))
+const paths = new Set(
+  rows.filter(({ row }) => row.player).map(({ row }) => row.path),
+)
+const hashes = new Map(await Promise.all([...paths].map(identify)))
 
 async function identify(path) {
   fixture(path)
-  if (!hashes.has(path)) {
-    const hash = createHash('sha256')
-    for await (const bytes of createReadStream(join(dir, path)))
-      hash.update(bytes)
-    hashes.set(path, hash.digest('hex'))
-  }
-  return hashes.get(path)
+  const hash = createHash('sha256')
+  for await (const bytes of createReadStream(join(dir, path)))
+    hash.update(bytes)
+  return [path, hash.digest('hex')]
 }
 
 function contention(index) {
@@ -36,13 +37,12 @@ function contention(index) {
 }
 
 let index = 0
-for (const line of lines('results')) {
-  const row = JSON.parse(line)
+for (const { line, row } of rows) {
   if (!row.player) {
     console.log(line)
     continue
   }
-  const sha256 = await identify(row.path)
+  const sha256 = hashes.get(row.path)
   const summary = report({ ...row, sha256 })
   console.log(
     JSON.stringify({
