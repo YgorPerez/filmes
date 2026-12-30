@@ -711,6 +711,14 @@ export class Viewing {
   }
   /** How the file opened, for the server's anonymous counts. */
   private _tell(file: Found, asked: number, reason?: string) {
+    if (!reason && this._player.confirm)
+      return this._player.confirm((failure) =>
+        this._outcome(file, asked, failure),
+      )
+    this._outcome(file, asked, reason)
+  }
+
+  private _outcome(file: Found, asked: number, reason?: string) {
     const { provider } = file
     const after = Date.now() - asked
     void this._given.ask('desfecho', {
@@ -1391,7 +1399,9 @@ export class Viewing {
     this._opening = undefined
     this._starts?.retry()
     const original =
-      reason === 'media_stalled' ? this._found!.converts.original[0] : undefined
+      reason === 'media_stalled' || reason === 'media_first_frame'
+        ? this._found!.converts.original[0]
+        : undefined
     void this._play(position, original)
   }
   private _next() {

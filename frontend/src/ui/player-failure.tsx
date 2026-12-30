@@ -157,6 +157,15 @@ const wouldFailAgain = ({
 
 /** Looks again, unless a second try would fail the same. */
 function Retry({ player, failure }: { player: Player; failure: Failure }) {
+  if (failure.offerAutomatic)
+    return (
+      <Button
+        disabled={player.pending}
+        onClick={going(() => player.chooseQuality())}
+      >
+        Usar qualidade automática
+      </Button>
+    )
   if (wouldFailAgain(failure)) return null
   const { discoverAgain, actions } = failure
   const second = actions?.includes('settings') || appOf(failure) || failure.last
