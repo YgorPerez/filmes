@@ -1,0 +1,85 @@
+﻿# Controle de reprodução no Windows em 29 e 30 de dezembro de 2026
+
+A [triagem #5567](https://github.com/YgorPerez/filmes/issues/5567) encontrou seis reproduções com avanço de áudio e vídeo no Stremio Desktop. **Nenhum episódio teve par válido no Finder local.** A [observação anterior](https://github.com/YgorPerez/filmes/issues/5351) permanece separada. Não use esta amostra para escolher um player, pontuar #4323 ou concluir que houve menos de 6 s de espera.
+
+## Condições
+
+- Finder Web e servidor local em `5fb425240114969fb8824a904793c62fc8fa8cdc`, Chrome headless 159.0.8154.113, Node 24.19.0, conta da fixture. O Motor do Windows e os demais clientes ficam fora da referência Web.
+- Stremio Desktop 5.0.31 oculto, WebView2 159.0.4402.78, kit Reteste sobre `89d76fff093b24fc0632e7f5f674782742103060`. Os 17 hashes conferiram antes do ensaio. SHA-256 do executável instrumentado `9eb5529c7137ab350385e179109ba65790d3d6aef354c05184baaccd0e2ccd9d` e do server.js `431c914f621ce945dfd5384232cb85705f27e53e7ad931c2e18a967dfcdae52b`. Versões remotas dos provedores desconhecidas.
+- Mesmo PC Windows e conexão, sem modelar a internet. Provedores do perfil autorizado no Desktop, com indicação de cache na lista. Torrentio nas cinco escolhas em inglês. Cache real do provedor e do sistema operacional desconhecido. CPU chegou a 100%. A comparação sintética usa somente loopback, HTTP com intervalos e `no-store`.
+
+## Episódios no Desktop
+
+Recarreguei cada lista e escolhi uma opção de 1080p. A coluna de início vai da solicitação do clique até a segunda amostra consecutiva com avanço de posição, quadro estimado e PTS de áudio, com saída de vídeo configurada, taxa de áudio e faixa esperada selecionada. O kit consulta o mpv a cada 250 ms e usa saída de áudio nula. Todos os números abaixo medem decodificação. Fala, sincronismo, imagem na tela e texto PT-BR visível ficaram sem confirmação.
+
+| Episódio na lista              | Conferência no player            | Faixa | Duração (s) | Início (ms) | Avanço / janela (s) | Legenda                                     |
+| ------------------------------ | -------------------------------- | ----- | ----------: | ----------: | ------------------: | ------------------------------------------- |
+| Black Clover S02E13, 183, 2026 | Final Declaration, retomada      | ja    |    1430,016 |       10360 |     10,135 / 10,099 | Sem texto amostrado                         |
+| The Body S01E05                | Faking It, retomada              | eng   |    3459,167 |        7842 |     12,000 / 12,031 | PT-BR listada, texto com inglês selecionado |
+| The Body S01E06                | Só série e duração, inconclusivo | en    |    3265,088 |        8986 |     10,833 / 10,843 | Sem texto na janela                         |
+| Rick and Morty S01E03          | Anatomy Park                     | eng   |    1315,815 |       11637 |       8,383 / 8,423 | Sem texto amostrado                         |
+| Rick and Morty S01E04          | M. Night Shaym-Aliens            | eng   |    1265,015 |        5005 |     14,932 / 14,965 | Sem texto amostrado                         |
+| Rick and Morty S09E03          | Só série e duração, inconclusivo | eng   |    1355,296 |        3704 |     16,266 / 16,323 | Texto com inglês selecionado                |
+
+A primeira amostra de E06 indicou russo na posição zero sem PTS, durante a inspeção silenciosa. Só contei a partir do inglês. A tentativa específica de ativar PT-BR em E05 não localizou a opção na interface. Houve 7134 ms até o avanço conjunto, 10,958 s de avanço em 11,461 s e 978 ms sem cobertura. A falta de PT-BR não interrompeu o ensaio. Nenhuma das seis janelas iniciais registrou pausa de cache ou intervalo acima de 500 ms. Todas terminaram por intervenção do teste. Nenhum cancelamento do usuário observado.
+
+O primeiro acesso ao WebView2 japonês antecedeu a disponibilidade da porta. A nova tentativa funcionou. A porta demorou a fechar ao fim e foi verificada separadamente. A primeira sessão em inglês falhou na preparação do WebView2 antes do Play. A seguinte fechou a porta normalmente.
+
+## O que falta para os pares reais
+
+Os IDs `tt7441658`, `tt8014982` e `tt2861424` não estão no catálogo da fixture. É possível adicionar metadados à cópia local como em `frontend/e2e/title-fixture.ts`. A resolução de teste usa `frontend/e2e/live-clock.ts` e fontes simuladas. Faltou uma fonte autorizada independente no Finder. Não transferi links, contas ou histórico entre os players. Para Final Declaration, conferir S05E13 no Finder por título, data e absoluto 183. S02E13 no Finder é outro episódio.
+
+Manter por episódio duas ordens (Finder primeiro e Desktop primeiro), nas condições fria e quente, para Play natural e confirmação manual. Isso dá 48 pares. Iniciar frio em processo novo e quente repetindo no mesmo processo. Registrar o cache do provedor separadamente. No manual, exigir o mesmo arquivo verificado e a mesma resolução fixa. No natural, não intervir na escolha. Registrar cada tentativa, inclusive falha e desistência, a partir do primeiro clique. Sem fonte ou identidade segura, deixar o par em aberto. As seleções manuais avulsas acima não preenchem essas células.
+
+## Mesmo arquivo sintético
+
+FFmpeg 9.0.2 gerou 615 s de padrão móvel 1280×720 a 12 fps, H.264 e um único tom AAC de 440 Hz a 48 kHz. SHA-256 `21cac52b2d01803f445b2bde4bab520ff03a7f6b21877714ffcc5510b60112df`, reproduzido pelo gerador do repositório. Sem fala nem legendas. O Play do Finder resolve a fixture para esse arquivo fixo. O Desktop recebe a rota direta. Isso isola a reprodução e deixa descoberta e escolha automática fora da medida.
+
+A medida comum é o avanço de posição em cerca de 10 s após comprovar atividade de vídeo e áudio. As latências de início têm marcos diferentes. No Finder vão do clique até pixels diferentes e tom. No Desktop vão da navegação até o avanço dos relógios. O Finder usa um Chrome novo por execução. No Desktop a segunda abertura reutiliza o processo. Antes de começar, a CPU ficou entre 3% e 11% por cinco leituras de 2 s. Uma amostra atingiu 100% na primeira janela do Desktop. A segunda ficou entre 5% e 32%.
+
+| Ordem | Cliente | Início (ms) | Avanço / janela (s) | Evidência                    |
+| ----- | ------- | ----------: | ------------------: | ---------------------------- |
+| 1     | Finder  |        1284 |     10,000 / 10,004 | 120 quadros, sem waiting     |
+| 2     | Desktop |        1055 |      9,917 / 10,028 | Sem pausa de cache ou lacuna |
+| 3     | Desktop |         993 |     10,000 / 10,036 | Sem pausa de cache ou lacuna |
+| 4     | Finder  |         734 |    10,000 / 10,0004 | 120 quadros, sem waiting     |
+
+**Ensaio anterior sob contenção, inconclusivo.** O Desktop avançou 595,25 s em 600,081 s a 720p. Foram 2865 ms até a decodificação conjunta e 15189 ms sem cobertura confiável, apesar de zero pausa de cache amostrada. Houve build concorrente, CPU a 100% e cerca de 1,1 GB livres. Não há janela longa equivalente no Finder. Outros controles de preparação no mesmo MP4 deram 1682 e 1802 ms no Finder e 1305 e 1252 ms no Desktop quente. Não entram na tabela. Durante a preparação do e2e houve um timeout sem resolvedor da fixture e três leituras de tom inconclusivas com os clipes de desenvolvimento, antes da correção de CORS e da escolha do clipe de referência.
+
+## Como repetir
+
+Use o build de referência em uma lane instalada. Para repetir sobre outro SHA, grave uma cópia nova dos resultados e refaça o build do e2e. Para testar sem o Desktop ou rede externa, rode na raiz em PowerShell.
+
+```powershell
+pnpm --filter frontend exec vp test run scripts/playback-window.test.ts
+$env:E2E_SPECS='playback-benchmark.e2e.ts'
+pnpm --filter frontend exec playwright test --project desktop --workers=1
+```
+
+O e2e curto de rotina usa `frontend/e2e/audio-tracks.mkv` e o login fictício do Bruno. Para o ensaio pareado, rode `node frontend/scripts/playback-pattern.ts` em um terminal oculto com FFmpeg no PATH. O processo serve apenas o padrão sintético em loopback por até uma hora. Anote a porta e o SHA-256. Em outro terminal, defina `$env:E2E_CONTROL_PORT` com essa porta e repita o e2e. Para 600 s no Finder use também `$env:E2E_CONTROL_LONG='1'` e remova a variável para voltar a 10 s.
+
+No Desktop, use o perfil de teste do kit para o controle, com idioma en. No WebView2 oculto, abra a rota do player com o endereço sintético `http://127.0.0.1:<porta>/control.mp4`. Para repetir a navegação programática, use o contexto Playwright do kit e a página de host web.stremio.com. O trecho abaixo recebe a página e a porta do gerador. A porta do kit é outra e deve permanecer privada.
+
+```js
+import { deflateSync } from 'node:zlib'
+const url = 'http://127.0.0.1:' + port + '/control.mp4'
+const stream = deflateSync(JSON.stringify({ url }), { level: 0 }).toString(
+  'base64',
+)
+const intent = await page.evaluate(
+  (hash) => {
+    const at = Date.now()
+    location.hash = hash
+    return at
+  },
+  '/player/' + encodeURIComponent(stream),
+)
+```
+
+Depois da janela, volte à tela inicial, anote o fim em ms Unix e aguarde a limpeza do kit. Com o arquivo encerrado, passe pelo stdin apenas a execução local. Os limites separam tentativas. Troque en por ja para o japonês e omita short para a janela de 600 s.
+
+```powershell
+Get-Content -LiteralPath $metrics | node frontend/scripts/playback-window.ts en $intent $stop short
+```
+
+O resumo termina na primeira amostra que alcança a janela e informa o tempo real entre amostras. Intervalos acima de 500 ms entram inteiros como desconhecidos. O tempo de cache atribui a cada amostra o intervalo seguinte, limitado ao fim solicitado. `complete` indica cobertura do relógio, não continuidade. `cue` indica texto de qualquer idioma no mpv. No Finder, a instrumentação permite leitura CORS da mídia sintética, verifica o tom via Web Audio e compara amostras de pixels de duas capturas. A espera vai de waiting a playing. Os dois métodos têm sensibilidades diferentes. Guarde os perfis, as credenciais, os links de depuração e as amostras brutas fora do repositório.
