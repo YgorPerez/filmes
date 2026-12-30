@@ -7,6 +7,7 @@ import {
   playbackOutcomeOf,
   type PlaybackRoute,
 } from '../../server/playback-aggregates'
+import { recordDelivery } from '../../server/delivery-history'
 import { recordConversion } from '../../server/conversion-counts'
 import { recordPlay } from '../../server/playback-stages'
 import { TV_REASONS, TV_TROUBLES, type TvTrouble } from '#/content/tv-trouble'
@@ -37,6 +38,18 @@ function troubleLine(body: unknown) {
  * how long a play took to start (#3236), and nothing more, with why a source failed in the log; false when the body
  * is no report. */
 export function recordOutcome(body: unknown) {
+  if (
+    typeof body === 'object' &&
+    body &&
+    'deliveryAttempt' in body &&
+    'deliveryResult' in body
+  )
+    return recordDelivery(
+      body.deliveryAttempt,
+      body.deliveryResult,
+      'deliveryPath' in body ? body.deliveryPath : undefined,
+      'deliveryRate' in body ? body.deliveryRate : undefined,
+    )
   const trouble = troubleLine(body)
   if (trouble) {
     console.warn(trouble)

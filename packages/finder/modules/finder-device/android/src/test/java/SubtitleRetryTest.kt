@@ -49,6 +49,22 @@ class SubtitleRetryTest {
         player.release()
     }
 
+    @Test fun theReplacementUsesItsAlignedDialogueBeforeAReleaseGuess() {
+        playback.restore(5000)
+        playback.open(player, "file:///replacement.mp4")
+        val guess = other.copy(sameRelease = true)
+        val aligned = other.copy(id = "finder-imdb-2", url = "aligned", synced = true, raw = "raw")
+        val tried = mutableListOf<String>()
+        playback.attachSubtitles(player, listOf(guess, aligned), main, { it.run() }, { url, _ ->
+            tried += url
+            "WEBVTT\n\n00:04.000 --> 00:06.000\nOi\n".toByteArray()
+        }, "ja")
+        shadowOf(main.looper).idle()
+        assertEquals(listOf("aligned"), tried)
+        playback.late = null
+        player.release()
+    }
+
     @Test fun brokenRenderingAndMalformedFilesExhaustOnlyTheTextBudget() {
         playback.open(player, "file:///fixture.mp4")
         val failures = mutableListOf<String>()

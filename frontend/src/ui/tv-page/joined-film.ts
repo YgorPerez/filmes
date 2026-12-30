@@ -8,7 +8,7 @@ import {
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import { readBy } from '@filmes/finder/media-reading'
+import { readBy, readFilm } from '@filmes/finder/media-reading'
 import { covers } from '../embedded-file'
 import { isFull } from '../film-ahead'
 import { CONVERTED_TYPE, Fragments } from '../mp4-fragments'
@@ -27,8 +27,6 @@ const MOST_BYTES = 24 * 1024 * 1024
 /** Held ahead at most, and the least it waits on, however heavy. */
 const AHEAD = 60
 const LEAST = 8
-/** Held while another film reads first. */
-const HELD_BACK = 1
 /** Kept for a short jump back. */
 const BEHIND = 5
 /** A jump this far past the buffer waits for the piece on its way. */
@@ -356,7 +354,7 @@ export class JoinedFilm {
     let brought = false
     const fragments = new Fragments()
     for (;;) {
-      const { done, value } = await reader.read()
+      const { done, value } = await readFilm(this._video, run, reader)
       if (done || run.over) break
       if (value.length) run.answer.stage = 'fragment'
       patience()
@@ -411,9 +409,7 @@ export class JoinedFilm {
       await this._forget(this._now() - BEHIND, run)
       const ahead = this._ahead()
       const fits = ahead < AHEAD && this._bytes() + bytes <= this._most
-      const waits = this._heldBack
-        ? ahead >= HELD_BACK
-        : !fits && ahead >= LEAST
+      const waits = this._heldBack || (!fits && ahead >= LEAST)
       this._rests = waits && !run.over
       if (!this._rests) return
       await wait(CHECK_MS)

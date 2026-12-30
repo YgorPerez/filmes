@@ -329,6 +329,7 @@ class SourceTest {
     @Test fun originalOnlyWaitsForTheSelectedOriginalAtTheSavedPositionWithoutSubtitles() {
         openOriginal()
         val media = player
+        openedPlayback!!.shiftSubtitles(1200)
         val unknown = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("und").build()
         PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(unknown), false,
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
@@ -346,6 +347,7 @@ class SourceTest {
         select(1)
         assertTrue(player.playWhenReady)
         assertEquals(42000L, player.currentPosition)
+        assertEquals(0L, openedPlayback!!.subtitleDelayMs)
     }
 
     // Measure the restored position before the silent fixture can advance to its end.

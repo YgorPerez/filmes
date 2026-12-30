@@ -187,6 +187,10 @@ class PacedPlayer {
         itself<Unit>("release")
     }
     @Implementation fun seekTo(index: Int, place: Long, command: Int, again: Boolean) = go(place)
+    @Implementation fun getCurrentTracks(): Tracks {
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build()
+        return Tracks(listOf(Tracks.Group(TrackGroup(audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+    }
     @Implementation fun getTotalBufferedDuration() = held.toLong()
     @Implementation fun getBufferedPosition() = (at + held).toLong()
     @Implementation fun getCurrentPosition() = if (file == null) itself("getCurrentPosition") else at.toLong()
@@ -1116,6 +1120,28 @@ class SlowFileOverTheFilmTest {
         assertEquals(listOf(playing.url), viewing.plays(60_000))
         assertEquals("Qualidade: 1080p", viewing.says())
         assertEquals(1080, viewing.kept())
+    }
+
+    @Test fun shePicksTheHigherQualityAgainThoughItsFilesWereSlow() {
+        files = listOf(playing, second, lower)
+        slow(playing, .8)
+        slow(second)
+        good(lower)
+        val viewing = watching(held = 9_000)
+        assertEquals(listOf(playing.url, lower.url), viewing.plays(60_000))
+        good(playing)
+        viewing.quality("1080p")
+        assertEquals("Mudando para 1080p…", viewing.notice())
+        viewing.goesOn(10_000)
+        assertEquals("With no search, by the link it had", playing.url, viewing.player().url)
+        assertEquals("Qualidade: 1080p", viewing.says())
+        // It gets slow once more: the other one, already found slow, is not tried by itself.
+        PacedPlayer.players.removeAll { it.opened == second.url }
+        slow(playing, .8)
+        viewing.film().held = 9_000.0
+        viewing.goesOn(30_000)
+        assertEquals(playing.url, viewing.player().url)
+        assertFalse(second.url in tried)
     }
 
     private fun JSONObject.leavesOut(file: File) = getJSONArray("failedFiles").let { out -> (0 until out.length()).any { out.getString(it) == file.id } }

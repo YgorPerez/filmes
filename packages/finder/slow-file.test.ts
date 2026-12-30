@@ -30,6 +30,8 @@ import {
 // The cases the Android player reads too (SlowFileTest.kt): one rule for when a
 // file is left for being slower than the film (#4998).
 type Step = {
+  defer?: boolean
+  gapMs?: number
   forMs: number
   rate: number
   paused?: boolean
@@ -40,6 +42,8 @@ type Step = {
 }
 type Timeline = {
   name: string
+  preparedMs?: number
+  constrained?: boolean
   heldMs?: number
   leftMs?: number
   speed?: number
@@ -66,7 +70,7 @@ const golden = JSON.parse(
     lastsMs: number | null
     other: boolean
   }[]
-  slow: (Timeline & { slowAtMs: number | null })[]
+  slow: (Timeline & { slowAtMs: number | null; warnings?: number[] })[]
   candidates: (Timeline & {
     verdict: string | null
     atMs?: number
@@ -130,6 +134,7 @@ function film(
   if (first) look(seen(), steps[0]!)
   for (const step of steps)
     for (let passed = 0; passed < step.forMs; passed += LOOK_MS) {
+      if (passed === 0) ms += step.gapMs ?? 0
       ms += LOOK_MS
       const came = step.rate * LOOK_MS
       const moved = plays(step) ? Math.min(LOOK_MS * speed, held + came) : 0
@@ -142,17 +147,19 @@ function film(
 void test('a file slower than the film is found before it runs dry', () => {
   assert.ok(golden.slow.length)
   for (const each of golden.slow) {
-    const watch = new SlowFileWatch()
-    let slowAt: number | null = null
+    const watch = new SlowFileWatch(each.constrained)
+    if (each.preparedMs) watch.prepared(each.preparedMs)
+    const warnings: number[] = []
     film(
       each,
       (step) => !step.paused,
       ({ ms, ...now }, step) => {
         const counts = !step.paused && !step.spared && step.reads !== false
-        if (watch.slow(ms, now, counts)) slowAt ??= ms
+        if (watch.slow(ms, now, counts, step.defer)) warnings.push(ms)
       },
     )
-    assert.equal(slowAt, each.slowAtMs, each.name)
+    assert.equal(warnings[0] ?? null, each.slowAtMs, each.name)
+    if (each.warnings) assert.deepEqual(warnings, each.warnings, each.name)
   }
 })
 
