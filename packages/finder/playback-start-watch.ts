@@ -6,6 +6,7 @@
 // The browser says `playing` and `canplay` before anything is on the screen,
 // so neither is told. What each browser cannot say is never told as if it were
 // known: `unsure` says since when.
+import { heldUntil, QUIET_MS } from './playback-recovery.ts'
 import type { StartEvent } from './playback-start.ts'
 import { measure, measuring } from './playback-start-guard.ts'
 import { startClock } from './start-intent.ts'
@@ -64,6 +65,123 @@ type Shown = {
   at: number
   sound: 'playing' | 'stopped' | 'none' | 'unknown' | undefined
   heardAt: number
+}
+
+function presented(video: HTMLVideoElement) {
+  const count = video.getVideoPlaybackQuality?.()
+  return count && count.totalVideoFrames - count.droppedVideoFrames
+}
+
+/** A ready decoder can advance the audio clock forever without showing a
+ * second picture. Keep this independent of the optional startup measurements.
+ * An old browser without frame evidence can only prove a stopped clock. */
+export function watchFirstMotion(
+  video: HTMLVideoElement,
+  moving: () => void,
+  failed: (position: number) => void,
+  expected: () => boolean = () => Boolean(video.videoWidth),
+) {
+  const each = typeof video.requestVideoFrameCallback === 'function'
+  let callback: number | undefined
+  let last: number | undefined
+  let shown = presented(video)
+  let from = video.currentTime
+  let clock = from
+  let waited = 0
+  let done = false
+  const active = () =>
+    !video.paused && !video.ended && !video.seeking && !video.error
+  function ask() {
+    if (each && !done && active() && callback === undefined)
+      callback = video.requestVideoFrameCallback(frame)
+  }
+  function frame(_: number, { mediaTime }: VideoFrameCallbackMetadata) {
+    callback = undefined
+    if (done) return
+    if (active() && last !== undefined && mediaTime > last) {
+      done = true
+      moving()
+      return
+    }
+    last = active() ? mediaTime : undefined
+    ask()
+  }
+  function reset() {
+    last = undefined
+    shown = presented(video)
+    from = video.currentTime
+    clock = from
+    waited = 0
+  }
+  function cancelFrame() {
+    if (callback !== undefined) video.cancelVideoFrameCallback(callback)
+    callback = undefined
+  }
+  function restart() {
+    cancelFrame()
+    done = false
+    reset()
+  }
+  function pause() {
+    last = undefined
+    waited = 0
+  }
+  const timer = window.setInterval(() => {
+    if (done || !active() || !expected() || !isSeen(video)) return
+    ask()
+    if (video.videoWidth) {
+      const advanced = video.currentTime > clock
+      clock = video.currentTime
+      const previous = shown
+      shown = presented(video)
+      if (
+        advanced &&
+        shown !== undefined &&
+        previous !== undefined &&
+        shown >= 2 &&
+        shown > previous
+      ) {
+        done = true
+        cancelFrame()
+        moving()
+        return
+      }
+      // Dimensions and a running clock alone prove neither motion nor a stall.
+      if (advanced && shown === undefined && last === undefined) {
+        waited = 0
+        return
+      }
+    }
+    // A dry transport has its own deadline, including torrent and seek grace.
+    // Four seconds held ahead, as in Media3's PictureWatch, are enough
+    // to expect a picture even if the browser never says canplay.
+    if (
+      video.readyState < 3 &&
+      video.currentTime === from &&
+      heldUntil(video.buffered, from) < from + 4
+    )
+      return
+    waited += 500
+    if (waited >= QUIET_MS) {
+      done = true
+      cancelFrame()
+      failed(from)
+    }
+  }, 500)
+  video.addEventListener('playing', ask)
+  video.addEventListener('pause', pause)
+  video.addEventListener('seeking', reset)
+  video.addEventListener('emptied', restart)
+  ask()
+  return () => {
+    done = true
+    window.clearInterval(timer)
+    video.removeEventListener('playing', ask)
+    video.removeEventListener('pause', pause)
+    video.removeEventListener('seeking', reset)
+    video.removeEventListener('emptied', restart)
+    cancelFrame()
+  }
 }
 
 export function watchFilm(
@@ -204,15 +322,14 @@ export function watchFilm(
     }
     asksFrame()
   }
-  /** Where the browser tells of no frame, how many it counts. */
+  /** Keep a fresh baseline even while callbacks arrive. */
   function countFrames(now: number, from: number | undefined) {
-    const count = video.getVideoPlaybackQuality?.()
-    if (!count) return
-    const shown = count.totalVideoFrames - count.droppedVideoFrames
+    const shown = presented(video)
+    if (shown === undefined) return
     const more = picture.shown !== undefined && shown > picture.shown
     picture.shown = shown
     // The first one stands still.
-    if (!more || shown < 2 || from === undefined) return
+    if (picture.at > looked || !more || shown < 2 || from === undefined) return
     picture.any = true
     moves(now, from)
   }
@@ -299,8 +416,8 @@ export function watchFilm(
       // The page was held up: what it was not told may still come.
       const late = now - looked > LOOK_MS * 3
       const from = advances(now, looked)
+      countFrames(now, from)
       looked = now
-      if (!byFrame) countFrames(now, from)
       listen(now, from !== undefined, byFrame ? undefined : from)
       if (late || !(runs() || taking)) return
       stands(now)

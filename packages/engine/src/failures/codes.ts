@@ -157,6 +157,7 @@ const PLAY = [
   'media_error_3',
   'media_error_4',
   'media_stalled',
+  'media_first_frame',
   'media_silent',
   'media_paused',
   'media_too_far',

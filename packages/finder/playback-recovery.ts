@@ -488,7 +488,7 @@ export function heldUntil(held: TimeRanges, at: number) {
   return until
 }
 
-const QUIET_MS = 15_000
+export const QUIET_MS = 15_000
 /** Extra patience after a seek on the web, such as a 4K MKV read through the proxy (#4155). */
 export const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */

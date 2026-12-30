@@ -63,7 +63,11 @@ import { NOT_HERE } from './from-tv'
 import { testLink } from './link-test'
 import { STREAM_CHANGES, watchPlay } from './play-watch'
 import type { Intent } from './playback-start-gather'
-import { isMovedByItself, movesByItself } from './playback-start-watch'
+import {
+  isMovedByItself,
+  movesByItself,
+  watchFirstMotion,
+} from './playback-start-watch'
 import { noteStart, takeStart, tapTime } from './start-intent'
 import { webStarts, whyFailed } from './web-start'
 import {
@@ -2198,6 +2202,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
 
 type Failure = {
   choosingAfterStop?: true
+  offerAutomatic?: boolean
   mediaFailed: boolean
   /** Why, for the Relatório de falha (#2924); without it, the last file did
    * not play. */
@@ -3001,6 +3006,9 @@ function useSource(
   }
   const measuredAttempt = useRef<string>(undefined)
   function tellDelivery(shown: Source | undefined, result: DeliveryResult) {
+    // An episode can end without a motion sample. Its countdown is not
+    // time spent waiting for a picture, and completion proves no first frame.
+    if (result === 'completed') timer.drop()
     const attempt = shown?.deliveryAttempt
     if (!attempt) return
     sendDelivery(props, deliveryOutcome(attempt, result, pathOf(attempt)))
@@ -3229,6 +3237,12 @@ function useSource(
     })
     // With only the file she chose, that one is all there is to say.
     if (last || !shown.manual) failed.playEnd = endedBy(last)
+    if (
+      exact.current &&
+      (lastMedia.current === 'media_stalled' ||
+        lastMedia.current === 'media_first_frame')
+    )
+      failed.offerAutomatic = true
     const offered = shown.supplied ? failed : offeringRecordings(failed, shown)
     if (offered.recordings) return fail(offered, chosen, error)
     if (shown.manual || shown.supplied || chosen || !onlyAudio(props.profile))
@@ -4508,7 +4522,7 @@ function useSource(
     const before = changing?.before ?? choice()
     cancelRescue()
     pickExact(height, marked)
-    if (source && playsQuality(source, height)) {
+    if (source && !failure?.mediaFailed && playsQuality(source, height)) {
       if (changing) cancelPick(source, true)
       // The film ended while a slow one's other file was on its way.
       else if (stopped.current) return goOnFromStop()
@@ -4907,13 +4921,14 @@ function useSource(
     })
     return 'media_error'
   }
-  function mediaFailure(trigger: MediaTrigger) {
+  function mediaFailure(trigger: MediaTrigger, firstFrame = false) {
     const error = mediaError()
     if (trigger === 'error' && error === 2) tellDelivery(source, 'failed')
     starts.retry()
     leftByFailure(trigger)
-    lastMedia.current =
+    const reason: PlayCode =
       trigger === 'error' && error ? mediaCode(error) : `media_${trigger}`
+    lastMedia.current = firstFrame ? 'media_first_frame' : reason
     if (!source?.supplied) trace.media(trigger)
     testFile(source)
     // Another file may play: these are failures all the same.
@@ -4921,7 +4936,7 @@ function useSource(
     if (attempt.current && attempt.current.fileId === source?.fileId)
       report(false)
     if (source?.fileId) {
-      if (lostMedia(lastMedia.current)) setAside.current.add(source.fileId)
+      if (lostMedia(reason)) setAside.current.add(source.fileId)
       else failFile(source.fileId)
       unplayableHere.current.add(source.fileId)
     }
@@ -4938,6 +4953,8 @@ function useSource(
     from: number
     mediaFailed?: boolean
     trigger?: MediaTrigger
+    /** Uses stall recovery, with its own failure report. */
+    firstFrame?: boolean
     manual?: boolean
     requestedAudio?: string
     avoid?: string
@@ -4986,7 +5003,7 @@ function useSource(
     } = request
     if (mediaFailed && !ownsPlayback()) return
     if (mediaFailed && changing) {
-      if (!stopped.current) mediaFailure(trigger)
+      if (!stopped.current) mediaFailure(trigger, request.firstFrame)
       stopped.current = trigger
       return
     }
@@ -5044,7 +5061,8 @@ function useSource(
         manual && now ? { failure: now.failure, chosen: from + 1 } : undefined,
       )
     // One that broke during a pick was told as it broke.
-    if (mediaFailed && !stopped.current) mediaFailure(trigger)
+    if (mediaFailed && !stopped.current)
+      mediaFailure(trigger, request.firstFrame)
     /** The film that goes on until the file she picked is ready. */
     const filmInPlay =
       source && (manual || newQuality) && !mediaFailed && !failure?.mediaFailed
@@ -5111,6 +5129,7 @@ function useSource(
     const attempted = new Set<number>()
     const automatic = !manual && !requestedAudio
     if (avoid) holdVoice()
+    const fixed = mediaFailed && trigger === 'stalled' && exact.current?.height
     /** The one language whose files may play: the one she asks for now, or the
      * voice she had picked before she picked the quality (#4669). */
     const original =
@@ -5764,6 +5783,7 @@ function useSource(
       /** Nothing above it, nor in another language, before the server's step. */
       const lowered = slow.current.lowered !== undefined && !newQuality
       function automaticAlternative(d: SourceDetail) {
+        if (fixed && d.resolution !== fixed) return false
         return (
           eligibleChallenger(d, cap) &&
           d.fileId !== undefined &&
@@ -6011,6 +6031,10 @@ function useSource(
     }
     async function find() {
       const searched = await (newQuality ? searchAgain() : search())
+      if (fixed && heightOf(searched) !== fixed) {
+        searched.converted?.leave()
+        throw new NoSource()
+      }
       if (original) {
         if (
           guessedAudio(searched) ||
@@ -6021,6 +6045,7 @@ function useSource(
         }
         return searched
       }
+      if (fixed) return searched
       const preference = preferredLanguage()
       return preference && !exact.current?.anyAudio
         ? preferredAgain(searched, preference, capOf(maxResolution))
@@ -6413,8 +6438,17 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
-  function stalledVideo(video: HTMLVideoElement) {
+  function stalledVideo(video: HTMLVideoElement, firstFrame = false) {
     if (!source || pending || failure) return
+    if (firstFrame) {
+      const format =
+        source.container === 'remux'
+          ? 'remux'
+          : source.deliveryAttempt
+            ? pathOf(source.deliveryAttempt)
+            : 'unknown'
+      trace.note({ step: 'first_frame', reason: 'timeout', format })
+    }
     // One that stands completely still has its own rule: the file that gets
     // ready for a slow one is not waited for.
     dropSlow()
@@ -6428,14 +6462,14 @@ function useSource(
     const stop = source.manual || (over && tried.current > 0 && !comeBack)
     if (stop || stalled.current > 0) tellDelivery(source, 'stalled')
     if (stop) {
-      mediaFailure('stalled')
+      mediaFailure('stalled', firstFrame)
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
     if (attempt === 0) {
       trace.media('stalled')
       testFile(source)
-      tell('media_stalled')
+      tell(firstFrame ? 'media_first_frame' : 'media_stalled')
       recover('same_file')
       setSource({
         ...source,
@@ -6448,15 +6482,21 @@ function useSource(
       starts.watch(video)
     } else if (comeBack || (attempt === 1 && !over)) {
       setRecovering('Tentando outra fonte compatível.')
-      void play(source.next, true, 'stalled')
+      void requestPlay({
+        from: source.next,
+        mediaFailed: true,
+        trigger: 'stalled',
+        firstFrame,
+      })
     } else {
-      mediaFailure('stalled')
+      mediaFailure('stalled', firstFrame)
       const failed: Failure = {
         mediaFailed: true,
         message:
           'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
         actions: ['sources', 'retry'],
         playEnd: over ? endedBy() : undefined,
+        offerAutomatic: Boolean(exact.current),
         ...nativeOffer(props, intended(source)),
       }
       setFailure(failed)
@@ -8169,6 +8209,15 @@ export function usePlayer(
     if (!controls.pending) stutters.current?.stalled()
     stalledVideo(video)
   })
+  const noPicture = useEffectEvent((element: HTMLVideoElement, at: number) => {
+    if (element.currentTime !== at) {
+      movesByItself(element)
+      element.currentTime = at
+    }
+    rememberPosition(element)
+    stutters.current?.stalled()
+    stalledVideo(element, true)
+  })
   const speed = useEffectEvent(receiving)
   const probe = useEffectEvent(controls.rescueVideo)
   const cancel = useEffectEvent(controls.cancelRescue)
@@ -8489,6 +8538,51 @@ export function usePlayer(
       title.end()
     }
   }, [])
+  function recovered(picture = true) {
+    if (!ownsPlayback() || shared.recovered(picture) === false) return
+    if (picture) checkpoint.shown()
+    playback.started()
+    successful.current = current.current
+    pickedTracks.current = {}
+    keepFilm()
+  }
+  const motion = useRef<HTMLVideoElement>(null)
+  const began = useRef<HTMLVideoElement>(null)
+  // A failed switch keeps the same element without an emptied event.
+  // Suspend the deadline while recovery cannot act on it.
+  const expectsPicture = useEffectEvent(
+    (element: HTMLVideoElement) =>
+      ownsVideo(element) &&
+      attachedAttempt.current === deliveryAttempt &&
+      Boolean(shown) &&
+      !controls.pending &&
+      !controls.failure &&
+      (Boolean(element.videoWidth) || began.current === element),
+  )
+  const advances = useEffectEvent((element: HTMLVideoElement) => {
+    if (element !== current.current) return
+    motion.current = element
+    if (began.current === element) recovered()
+  })
+  useEffect(() => {
+    if (!video) return
+    const reset = () => {
+      motion.current = null
+      began.current = null
+    }
+    video.addEventListener('emptied', reset)
+    const stop = watchFirstMotion(
+      video,
+      () => advances(video),
+      (at) => noPicture(video, at),
+      () => expectsPicture(video),
+    )
+    return () => {
+      stop()
+      video.removeEventListener('emptied', reset)
+      reset()
+    }
+  }, [video])
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
@@ -8740,13 +8834,12 @@ export function usePlayer(
       return shared.chooseSource(...args)
     },
     restart: () => restart(),
-    recovered: (picture = true) => {
-      if (!ownsPlayback() || shared.recovered(picture) === false) return
-      if (picture) checkpoint.shown()
-      playback.started()
-      successful.current = current.current
-      pickedTracks.current = {}
-      keepFilm()
+    recovered,
+    playingVideo: (element: HTMLVideoElement) => {
+      if (element !== current.current) return
+      if (!element.videoWidth && checkpoint.onItsWay()) return recovered(false)
+      began.current = element
+      if (motion.current === element) recovered()
     },
     /** What this viewing plays with: the profile's, or what she picked while
      * the title opened. */
