@@ -283,6 +283,11 @@ function scrolled(pages: Pages, screen: Screen, frame: PageFrame) {
     return show(pages, screen, frame)
   return (
     <ScrollView
+      testID={
+        device.television && page === 'search' && screen.kind === 'shelf'
+          ? 'explore'
+          : undefined
+      }
       keyboardShouldPersistTaps="handled"
       ref={frame.attach}
       onScroll={frame.scrolled}
