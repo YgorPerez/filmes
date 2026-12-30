@@ -1880,11 +1880,14 @@ function Shortcuts({ floats }: { floats: boolean }) {
 /** What an element that plays says, unless only its sound does: the film then
  * begins with `useDrawnStart`. */
 const begins =
-  (recovered: (picture: boolean) => void) =>
+  ({
+    recovered,
+    playingVideo,
+  }: Pick<PlayerControls, 'recovered' | 'playingVideo'>) =>
   ({ currentTarget: video }: { currentTarget: HTMLVideoElement }) => {
     const drawing = drawingOf(video)
-    if (drawing?.state !== 'starting')
-      recovered(Boolean(drawing ?? video.videoWidth))
+    if (!drawing) playingVideo(video)
+    else if (drawing.state !== 'starting') recovered(true)
   }
 
 function Media({
@@ -1995,7 +1998,7 @@ function Media({
           player.track(event.currentTarget),
         onPlay: (event: { currentTarget: HTMLVideoElement }) =>
           player.started(event.currentTarget),
-        onPlaying: begins(player.recovered),
+        onPlaying: begins(player),
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
         onSeeked: (event: { currentTarget: HTMLVideoElement }) =>

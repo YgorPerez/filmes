@@ -44,6 +44,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     ],
   } as unknown as Casa
   const told = new Map<string, StartReport>()
+  const outcomes: Body[] = []
   const site = { down: false, throws: false }
   const answers: Record<string, (body: Body) => Answer | Promise<Answer>> = {
     posicao: ({ position = 0 }) => ok({ position, revisions: [1] }),
@@ -57,6 +58,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
       )
     },
     desfecho: (body) => {
+      if ('played' in body) outcomes.push(body)
       if (body.start && site.throws) throw new Error('https://secret.test')
       if (site.down) return { status: 503, body: null }
       const start = body.start as StartReport | undefined
@@ -97,6 +99,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     on,
     player,
     told,
+    outcomes,
     site,
     send: async (more: object = {}) => {
       const remotes = [{ id: 'bb', name: 'Celular', connected: true }]
@@ -118,6 +121,44 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
       }),
   }
 }
+
+test('a silent frame callback leaves the advancing counter in charge', async () => {
+  const { video, send, run, outcomes, starts } = tv()
+  video.requestVideoFrameCallback = () => 1
+  await send()
+  await run(17_000)
+  expect(outcomes).toMatchObject([{ played: true }])
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+})
+
+test('a clock and dimensions alone leave the start inconclusive', async () => {
+  const { video, send, run, outcomes, starts } = tv()
+  Object.assign(video, {
+    requestVideoFrameCallback: undefined,
+    getVideoPlaybackQuality: undefined,
+  })
+  await send()
+  await run(17_000)
+  expect(outcomes).toEqual([])
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+})
+
+test('a ready file without moving frames fails before the next one plays', async () => {
+  const { send, run, film, outcomes } = tv()
+  film.picture = false
+  await send()
+  await run(14_000)
+  expect(outcomes).toEqual([])
+  await run(2500)
+  expect(outcomes).toMatchObject([
+    { played: false, reason: 'media_first_frame' },
+  ])
+  film.picture = true
+  await run(2000)
+  expect(outcomes).toMatchObject([{ played: false }, { played: true }])
+})
 
 test('passes ten seconds after the picture moves with its sound', async () => {
   const { send, run, starts } = tv()

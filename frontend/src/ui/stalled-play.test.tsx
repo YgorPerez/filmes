@@ -3,6 +3,7 @@
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { filmingVideo } from './filming-video.fixture'
 import { film } from './film-props.fixture'
 
 const HASH = 'a'.repeat(40)
@@ -44,6 +45,119 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+it.each(['ja', 'en'])(
+  'after the retry, only the original plays without subtitles (%s)',
+  async (language) => {
+    const profile = {
+      ...film.profile,
+      preferredAudioLanguage: 'original',
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    }
+    let requests = 0
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.endsWith('resolver'))
+        return Response.json({ position: 90_000, revisions: [1] })
+      const next = ++requests
+      if (next > 2)
+        return Response.json({ error: 'no_source' }, { status: 404 })
+      return Response.json({
+        next,
+        url: 'https://link.example/' + next,
+        fileId: String(next).repeat(64),
+        sources: [1, 2],
+        originalAudio: ['ja'],
+        audio: [next === 1 ? 'ja' : language],
+        remaining: 2 - next,
+      })
+    })
+    const { result } = renderHook(() =>
+      usePlayer({ ...film, profile }, () => {}),
+    )
+    await act(() => result.current.play(0))
+    const screen = filmingVideo()
+    screen.film.picture = false
+    const load = vi.spyOn(screen.video, 'load')
+    await act(async () => {
+      result.current.attach(screen.video)
+      result.current.loaded(screen.video)
+      await screen.video.play()
+    })
+    await act(() => screen.run(16_000))
+    expect(result.current.fileStart().time).toBe(90)
+    await act(async () => result.current.loaded(screen.video))
+    await act(() => screen.run(16_000))
+    expect(load).toHaveBeenCalledTimes(1)
+    // A refused dub leaves one last query for language choices.
+    expect(requests).toBe(language === 'ja' ? 2 : 3)
+    expect(result.current.source?.next === 2).toBe(language === 'ja')
+    expect(Boolean(result.current.failure?.mediaFailed)).toBe(language !== 'ja')
+  },
+)
+
+it.each(['each', 'count', 'none'] as const)(
+  'a 200 with advancing audio but no picture retries once (%s)',
+  async (frames) => {
+    const { result, unmount } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    const screen = filmingVideo({ frames })
+    if (frames === 'none')
+      Object.defineProperty(screen.video, 'videoWidth', { value: 0 })
+    screen.film.picture = false
+    const load = vi.spyOn(screen.video, 'load')
+    await act(async () => {
+      result.current.attach(screen.video)
+      result.current.loaded(screen.video)
+      await screen.video.play()
+      result.current.playingVideo(screen.video)
+    })
+    await act(() => screen.run(16_000))
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(result.current.recovering).toBe(AGAIN)
+    unmount()
+    await screen.run(20_000)
+    expect(load).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('a byte and growing cache cannot stand in for the first picture', async () => {
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  const { video, film: media } = filmingVideo()
+  media.goes = media.picture = false
+  const load = vi.spyOn(video, 'load')
+  let end = 4
+  Object.defineProperties(video, {
+    readyState: { value: 2 },
+    buffered: { value: { length: 1, start: () => 0, end: () => end } },
+  })
+  await act(async () => {
+    result.current.attach(video)
+    await video.play()
+  })
+  for (let i = 0; i < 16; i++) {
+    end++
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+  }
+  expect(load).toHaveBeenCalledTimes(1)
+})
+
+it('a paused start and a delayed second frame do not spend a retry', async () => {
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  const screen = filmingVideo()
+  const load = vi.spyOn(screen.video, 'load')
+  await act(async () => void result.current.attach(screen.video))
+  await act(() => screen.run(20_000))
+  await act(() => screen.video.play())
+  await act(() => screen.run(50))
+  screen.film.picture = false
+  await act(() => screen.run(13_000))
+  screen.film.picture = true
+  await act(() => screen.run(4000))
+  expect(load).not.toHaveBeenCalled()
 })
 
 /** The film stands still at 300 s, holding `ranges`. */

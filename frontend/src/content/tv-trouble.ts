@@ -35,6 +35,7 @@ export const TV_REASONS = [
   'source_unsupported',
   'voice_unavailable',
   'media_stalled',
+  'media_first_frame',
   'media_silent',
   'media_seek',
   'media_decoding',
