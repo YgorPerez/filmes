@@ -28,16 +28,17 @@
 -
  	start := float64(n) * segDur
  	dur := segDur
-@@ -1663,4 +1657,38 @@
+@@ -1663,4 +1657,39 @@
  		tm:           tm,
  	}
++	attemptStart := time.Now()
 +	if !bg && kind == segMuxed && hasVideo && hasAudio && m.cfg.TranscodeAhead == 0 && s.opening.verified() {
 +		want := segExpectation(kind, hasVideo, videoEnd, hasAudio, start, dur)
 +		inspect := m.segmentInspector(s, n, filename, sessionDur, want)
 +		if want.video && start+segDur < sessionDur {
-+			ok, interrupted := m.produceSegment(dctx, s, n, job, sessionDur, inspect, tmp)
-+			if interrupted {
-+				return "", context.Canceled
++			ok, cause := m.produceSegment(dctx, s, n, job, sessionDur, inspect, tmp)
++			if cause != nil {
++				return "", classifySegmentError(ctx, dctx, globalRelay, inputURL, attemptStart, cause)
 +			}
 +			if ok {
 +				defer os.Remove(tmp)
@@ -52,7 +53,7 @@
 +				return p, err
 +			}
 +		} else {
-+			s.series.reset()
++			s.series.cached(n)
 +		}
 +	}
 +	// Bound concurrent ffmpeg spawns: a client prefetch burst must not fork
@@ -60,20 +61,20 @@
 +	// releases the slot rather than blocking indefinitely.
 +	if !bg {
 +		if err := m.acquireTranscodeSlot(dctx); err != nil {
-+			return "", err
++			return "", classifySegmentError(ctx, dctx, globalRelay, inputURL, attemptStart, err)
 +		}
 +		defer m.releaseTranscodeSlot()
 +	}
 +
  	// run executes one transcode with the given encoder and input-seek
  	// pre-roll (argv from buildSegmentArgs). enc is either m.enc (hardware
-@@ -1822,4 +1850,5 @@
+@@ -1822,4 +1851,5 @@
  // hardware encode, the libx264 fallback and the longer-pre-roll retry).
  type segmentJob struct {
 +	continuous        bool
  	kind              segKind
  	audioIdx          int
-@@ -1878,4 +1907,7 @@
+@@ -1878,4 +1908,7 @@
  		a = append(a, "-ss", ftoa(inputSeek))
  	}
 +	if j.continuous {
@@ -81,7 +82,23 @@
 +	}
  	a = append(a, "-protocol_whitelist", j.protoWL, "-i", j.inputURL)
  	// Output seek: precise, decodes from inputSeek and discards until start.
-@@ -1930,8 +1962,18 @@
+@@ -1906,7 +1939,14 @@
+ 	switch kind {
+ 	case segMuxed:
++		filter := "aresample=async=1:first_pts=0,apad"
++		if j.continuous {
++			// Keep the first packet of a restarted encoder on the same 1024-sample
++			// AAC grid as the preceding segment, at most one frame after the seek.
++			t := ftoa(start)
++			filter += ",asetpts=PTS+ceil(" + t + "*SR/1024)*1024-" + t + "*SR"
++		}
+ 		a = append(a,
+ 			"-c:a", "aac", "-ac", strconv.Itoa(m.cfg.AudioChannels), "-b:a", m.cfg.AudioBitrate,
+-			"-af", "aresample=async=1:first_pts=0,apad",
++			"-af", filter,
+ 			"-sn", // drop subtitle streams from the output
+ 		)
+@@ -1930,8 +1970,21 @@
  		"-muxdelay", "0",
  		"-t", ftoa(dur),
 -		"-mpegts_copyts", "1",
@@ -93,29 +110,32 @@
 +			a = append(a, "-threads:v", "3")
 +		}
 +		return append(a,
++			// HLS cuts on video DTS. Avoid moving the cut ahead of the
++			// keyframe and omit the negative AAC encoder priming packet.
++			"-bf", "0", "-bsf:a", `noise=drop=lt(pts\,0)`,
 +			"-force_key_frames", "expr:gte(t,n_forced*"+ftoa(segDur)+")",
 +			"-f", "hls", "-hls_time", ftoa(segDur),
 +			"-avoid_negative_ts", "disabled",
-+			"-hls_segment_options", "mpegts_copyts=1:avoid_negative_ts=disabled",
++			"-hls_segment_options", "mpegts_copyts=1:avoid_negative_ts=disabled:mpegts_flags=+initial_discontinuity",
 +			"-hls_flags", "single_file+temp_file", "-hls_list_size", "3",
 +			"-hls_segment_filename", "pipe:1", out)
 +	}
 +	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
  }
  
-@@ -2099,4 +2141,5 @@
+@@ -2099,4 +2152,5 @@
  	m.mu.Lock()
  	for _, session := range m.sessions {
 +		session.series.close()
  		session.opening.close()
  	}
-@@ -2169,4 +2212,5 @@
+@@ -2169,4 +2223,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.series.close()
  	s.opening.close()
  	delete(m.sessions, id)
-@@ -2301,4 +2345,5 @@
+@@ -2301,4 +2356,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.series.close()
@@ -123,7 +143,7 @@
  			delete(m.sessions, id)
 --- /dev/null
 +++ b/internal/media/demand.go
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,307 @@
 +package media
 +
 +import (
@@ -155,12 +175,11 @@
 +}
 +
 +type demandSeries struct {
-+	requests  sync.Mutex
-+	mu        sync.Mutex
-+	closed    bool
-+	current   *production
-+	active    context.CancelFunc
-+	requested int
++	requests slotSem
++	mu       sync.Mutex
++	closed   bool
++	current  *production
++	active   context.CancelFunc
 +}
 +
 +// A generation owns the process, pipe and private playlist. Never retain
@@ -195,10 +214,8 @@
 +func (s *demandSeries) cached(n int) {
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
++	// Other clients may still need the outstanding segment.
 +	if s.active != nil {
-+		if n < s.requested-1 || n > s.requested+1 {
-+			s.active()
-+		}
 +		return
 +	}
 +	if p := s.current; p != nil && n != p.next-1 {
@@ -280,7 +297,12 @@
 +	cmd.Stdout = w
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
-+	if s.closed || ctx.Err() != nil {
++	if ctx.Err() != nil {
++		cancel()
++		pipe.Close()
++		return nil, ctx.Err()
++	}
++	if s.closed {
 +		cancel()
 +		pipe.Close()
 +		return nil, context.Canceled
@@ -358,26 +380,28 @@
 +	}
 +}
 +
-+func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n int, job segmentJob, duration float64, inspect func(string) (segVerdict, error), out string) (ready, interrupted bool) {
++func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n int, job segmentJob, duration float64, inspect func(string) (segVerdict, error), out string) (bool, error) {
 +	s := &session.series
-+	// Supersede an outstanding read on a seek. A neighbour may just be a
-+	// concurrent sequential request, so let it wait for the same pipe.
-+	s.mu.Lock()
-+	if s.active != nil && (n < s.requested || n > s.requested+1) {
-+		s.active()
++	// Segment numbers alone cannot distinguish a seek from several live
++	// clients. Serialize pipe ownership in FIFO order with cancellable waits.
++	one := func() int { return 1 }
++	if err := s.requests.acquire(ctx, one); err != nil {
++		return false, err
 +	}
-+	s.mu.Unlock()
-+	s.requests.Lock()
-+	defer s.requests.Unlock()
++	defer s.requests.release(one)
 +	ctx, cancel := context.WithCancel(ctx)
 +	defer cancel()
 +	s.mu.Lock()
-+	if s.closed || ctx.Err() != nil {
++	if ctx.Err() != nil {
 +		s.mu.Unlock()
-+		return false, true
++		return false, ctx.Err()
++	}
++	if s.closed {
++		s.mu.Unlock()
++		return false, context.Canceled
 +	}
 +	s.active = cancel
-+	s.requested = n
++
 +	defer func() { s.mu.Lock(); s.active = nil; s.mu.Unlock() }()
 +	p := s.current
 +	if p != nil && p.idle != nil {
@@ -400,7 +424,10 @@
 +			logging.For("media").Warn("continuous encoder unavailable", "cancelled", ctx.Err() != nil)
 +		}
 +		if p == nil {
-+			return false, ctx.Err() != nil
++			if err == context.Canceled || err == context.DeadlineExceeded {
++				return false, err
++			}
++			return false, ctx.Err()
 +		}
 +	}
 +	stop := context.AfterFunc(ctx, p.cancel)
@@ -413,10 +440,10 @@
 +		s.reset()
 +		os.Remove(out)
 +		logging.For("media").Warn("continuous segment rejected", "cancelled", ctx.Err() != nil, "invalid", v.reason != "", "read_error", err != nil)
-+		return false, ctx.Err() != nil
++		return false, ctx.Err()
 +	}
 +	s.pause(p)
-+	return true, false
++	return true, nil
 +}
 +
 +func removeProductionDir(dir string) {
@@ -426,18 +453,25 @@
 +}
 --- /dev/null
 +++ b/internal/media/demand_test.go
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,344 @@
 +package media
 +
 +import (
 +	"bytes"
 +	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
 +	"io"
 +	"os"
++	"os/exec"
 +	"path/filepath"
 +	"strings"
++	"sync"
 +	"testing"
 +	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 +)
 +
 +func fakeProduction(t *testing.T, index string, b []byte) *production {
@@ -527,8 +561,8 @@
 +		demandSlots <- struct{}{}
 +		defer func() { <-demandSlots }()
 +	}
-+	ok, interrupted := m.produceSegment(t.Context(), s, 24, segmentJob{}, 120, nil, "")
-+	if ok || interrupted || p.ctx.Err() == nil || s.series.current != nil {
++	ok, cause := m.produceSegment(t.Context(), s, 24, segmentJob{}, 120, nil, "")
++	if ok || cause != nil || p.ctx.Err() == nil || s.series.current != nil {
 +		t.Fatal("seek reused old bytes or exceeded producer budget")
 +	}
 +}
@@ -555,8 +589,8 @@
 +			time.Sleep(time.Millisecond)
 +		}
 +	}()
-+	ok, interrupted := m.produceSegment(ctx, s, 0, segmentJob{}, 120, nil, filepath.Join(t.TempDir(), "out"))
-+	if ok || !interrupted || p.ctx.Err() == nil {
++	ok, cause := m.produceSegment(ctx, s, 0, segmentJob{}, 120, nil, filepath.Join(t.TempDir(), "out"))
++	if ok || !errors.Is(cause, context.Canceled) || p.ctx.Err() == nil {
 +		t.Fatal("failed to cancel encoder")
 +	}
 +}
@@ -583,5 +617,184 @@
 +	s.cached(0)
 +	if p.ctx.Err() == nil || s.current != nil {
 +		t.Fatal("backward seek left stale producer")
++	}
++}
++
++func TestDemandThreeReaders(t *testing.T) {
++	m := newTestHLSManager(t)
++	index := completeRange + strings.Replace(completeRange, "@0", "@188", 1) + strings.Replace(completeRange, "@0", "@376", 1)
++	p := fakeProduction(t, index, nil)
++	p.next = 2
++	r, w := io.Pipe()
++	defer r.Close()
++	defer w.Close()
++	p.pipe = r
++	s := &hlsSession{}
++	s.series.current = p
++	defer s.series.close()
++	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
++	defer cancel()
++	go func() { <-p.ctx.Done(); r.Close() }()
++	dir := t.TempDir()
++	results := make(chan error, 3)
++	for n := 2; n <= 4; n++ {
++		go func() {
++			out := filepath.Join(dir, fmt.Sprint(n))
++			ok, err := m.produceSegment(ctx, s, n, segmentJob{}, 60, func(string) (segVerdict, error) { return segVerdict{}, nil }, out)
++			b, e := os.ReadFile(out)
++			if !ok || err != nil || e != nil || !bytes.Equal(b, bytes.Repeat([]byte{byte(n)}, 188)) {
++				results <- fmt.Errorf("segment %d rejected", n)
++				return
++			}
++			results <- nil
++		}()
++		for {
++			q := &s.series.requests
++			q.mu.Lock()
++			count := q.held + q.waiters.Len()
++			q.mu.Unlock()
++			if count == n-1 {
++				break
++			}
++			if ctx.Err() != nil {
++				t.Fatal("missing waiter")
++			}
++			time.Sleep(time.Millisecond)
++		}
++	}
++	s.series.cached(20)
++	if p.ctx.Err() != nil {
++		t.Fatal("cache hit cancelled an active client")
++	}
++	for i := 2; i <= 4; i++ {
++		if _, err := w.Write(bytes.Repeat([]byte{byte(i)}, 188)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	for range 3 {
++		if err := <-results; err != nil {
++			t.Fatal(err)
++		}
++	}
++}
++
++func TestDemandTimeoutClassification(t *testing.T) {
++	for _, mode := range []string{"pipe", "slot", "producer-slot", "cancel"} {
++		t.Run(mode, func(t *testing.T) {
++			m := newTestHLSManager(t)
++			m.cfg.SegmentConcurrency = 1
++			m.cfg.SegmentTimeout = 100 * time.Millisecond
++			s := &hlsSession{mediaURL: "https://192.0.2.1/test.mkv", dir: t.TempDir(), duration: 60, hasVideo: true, segLocks: map[string]*sync.Mutex{}}
++			defer s.opening.close()
++			defer s.series.close()
++			s.audioStreams = append(s.audioStreams, audioStream{})
++			s.opening.header = make(map[string][]string)
++			ctx, cancel := context.WithCancel(t.Context())
++			defer cancel()
++			if mode == "slot" || mode == "producer-slot" {
++				if mode == "slot" {
++					s.opening.header = nil
++				}
++				if err := m.acquireTranscodeSlot(ctx); err != nil {
++					t.Fatal(err)
++				}
++				defer m.releaseTranscodeSlot()
++			} else {
++				p := fakeProduction(t, completeRange, nil)
++				r, w := io.Pipe()
++				defer r.Close()
++				p.pipe = r
++				s.series.current = p
++				go func() { <-p.ctx.Done(); w.Close() }()
++				if mode == "cancel" {
++					defer time.AfterFunc(10*time.Millisecond, cancel).Stop()
++				}
++			}
++			_, err := m.transcodeSegment(ctx, s, 0, segMuxed, 0, segLive)
++			if mode == "cancel" {
++				if !errors.Is(err, context.Canceled) || errors.Is(err, types.ErrHLSSegmentTimeout) {
++					t.Fatal("cancel misclassified")
++				}
++			} else if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, types.ErrHLSSegmentTimeout) {
++				t.Fatalf("timeout misclassified: %T", err)
++			}
++		})
++	}
++}
++
++// Use the same FFmpeg pair the PC build ships. Restart between TS2 and TS3
++// where 12 seconds falls half way through a 1024-sample frame at 48 kHz.
++func TestDemandRestartPackets(t *testing.T) {
++	m := newTestHLSManager(t)
++	dir := t.TempDir()
++	input := filepath.Join(dir, "source.mkv")
++	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
++	defer cancel()
++	if err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000", "-t", "28", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", input).Run(); err != nil {
++		t.Fatal(err)
++	}
++	var audioPTS int64
++	var joined bytes.Buffer
++	for _, first := range []int{0, 3} {
++		func() {
++			s := &demandSeries{}
++			j := segmentJob{kind: segMuxed, start: float64(first) * segDur, inputURL: input, protoWL: "file", tc: m.effectiveSessionConfig(sessionOverrides{})}
++			p, err := m.startProduction(ctx, s, first, j, 28)
++			if err != nil || p == nil {
++				t.Fatal("encoder unavailable", err)
++			}
++			defer func() { s.close(); <-p.done }()
++			stop := context.AfterFunc(ctx, p.cancel)
++			defer stop()
++			for i := first; i < first+3; i++ {
++				out := filepath.Join(dir, fmt.Sprintf("seg%d.ts", i))
++				if err := p.read(out); err != nil {
++					t.Fatal(err)
++				}
++				data, e := os.ReadFile(out)
++				if e != nil {
++					t.Fatal(e)
++				}
++				joined.Write(data)
++				raw, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_packets", "-show_entries", "packet=stream_index,pts,duration,flags", "-of", "json", out).Output()
++				if err != nil {
++					t.Fatal(err)
++				}
++				var result struct {
++					Packets []struct {
++						Stream        int `json:"stream_index"`
++						PTS, Duration int64
++						Flags         string
++					}
++				}
++				if err := json.Unmarshal(raw, &result); err != nil {
++					t.Fatal(err)
++				}
++				video, audio := false, false
++				for _, pkt := range result.Packets {
++					if pkt.Stream == 0 && !video {
++						if !strings.Contains(pkt.Flags, "K") || pkt.PTS != int64(i)*360000 {
++							t.Fatalf("TS%d missing keyframe at boundary", i)
++						}
++						video = true
++					}
++					if pkt.Stream == 1 {
++						if pkt.PTS != audioPTS || pkt.Duration != 1920 {
++							t.Fatalf("TS%d AAC at %d, expected %d", i, pkt.PTS, audioPTS)
++						}
++						audioPTS += pkt.Duration
++						audio = true
++					}
++				}
++				if !video || !audio {
++					t.Fatal("missing stream")
++				}
++			}
++		}()
++	}
++	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-xerror", "-i", "pipe:0", "-f", "null", "-")
++	cmd.Stdin = &joined
++	if err := cmd.Run(); err != nil {
++		t.Fatal("decode across encoder restart", err)
 +	}
 +}
