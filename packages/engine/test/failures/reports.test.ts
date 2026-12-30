@@ -53,6 +53,7 @@ const REPORT = {
   playbackStart: {
     id: 'd'.repeat(32),
     movingAudioMs: 3200,
+    delivery: [{ attempt: 1, upstreamMs: 2100, delay: 'upstream' }],
     cues: 'unavailable',
     captions: 'selected',
   },
@@ -89,7 +90,21 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
       watchers: [],
       report: {
         ...REPORT,
-        playbackStart: { ...REPORT.playbackStart, dialogue: 'private words' },
+        playbackStart: {
+          ...REPORT.playbackStart,
+          dialogue: 'private words',
+          delivery: [
+            {
+              ...REPORT.playbackStart.delivery[0],
+              url: 'https://private.example/token',
+              title: 'private film',
+              person: 'private person',
+              proxyMs: -1,
+              conversionMs: 'private key',
+            },
+            { delay: 'private.example' },
+          ],
+        },
         steps: REPORT.steps.map((step) =>
           step.discovery
             ? {

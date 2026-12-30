@@ -609,3 +609,140 @@ it('the film plays when nothing can be sent of its start', async () => {
   expect(player().failure).toBeUndefined()
   expect(shown.paused).toBe(false)
 })
+
+it('keeps a client wait with its failed file across recovery', async () => {
+  const { play, show, player, video } = open()
+  await play()
+  await show()
+  video.dispatchEvent(new Event('waiting'))
+  await pass(900)
+  video.dispatchEvent(new Event('waiting'))
+  await pass(300)
+  video.dispatchEvent(new Event('playing'))
+  await act(async () => void player().play(1, true))
+  await pass(1000)
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, bufferingMs: 1200, delay: 'buffering' },
+    { attempt: 2, preparationMs: 1000, delay: 'preparation' },
+  ])
+})
+
+it.each([
+  [1300, 40, 'upstream'],
+  [10, 800, 'proxy'],
+  [500, 600, 'overlap'],
+] as const)(
+  'reports only the proxy range of this attempt (%i, %i)',
+  async (upstream, proxy, delay) => {
+    const path = '/api/video/PRIVATE'
+    resolver = () =>
+      Response.json({
+        ...FILES[0],
+        url: 'https://private.example/film',
+        proxy: path,
+        sources: [1, 2],
+        sourceDetails: FILES,
+        remaining: 1,
+      })
+    const { play, show, player, video } = open()
+    await play()
+    await show()
+    expect(playingNow()?.[0].file?.id).toBe(FILES[0]!.fileId)
+    const range = {
+      startTime: performance.now(),
+      responseStart: performance.now() + upstream + proxy,
+      serverTiming: [
+        { name: 'finder-upstream', duration: upstream, description: 'PRIVATE' },
+        { name: 'finder-proxy', duration: proxy },
+      ],
+    }
+    const stale = {
+      startTime: -1000,
+      responseStart: -50,
+      serverTiming: [
+        { name: 'finder-upstream', duration: 900 },
+        { name: 'finder-proxy', duration: 50 },
+      ],
+    }
+    vi.spyOn(performance, 'getEntriesByName').mockImplementation((name) =>
+      name === new URL(path, location.href).href
+        ? ([
+            stale,
+            range,
+            { ...range, responseStart: undefined },
+          ] as unknown as PerformanceEntry[])
+        : [],
+    )
+    const together = delay === 'overlap'
+    if (together) {
+      await act(async () => player().fileStart().converting?.(true))
+      video.dispatchEvent(new Event('waiting'))
+    }
+    await pass(2000)
+    expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+      {
+        attempt: 1,
+        delay,
+        upstreamMs: upstream,
+        proxyMs: proxy,
+        ...(together && { conversionMs: 2000, bufferingMs: 2000 }),
+      },
+    ])
+  },
+)
+
+it('keeps metadata separate and times conversion until the reader finishes', async () => {
+  const { play, show, player, video } = open()
+  await play()
+  await show()
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, delay: 'unknown' },
+  ])
+  await act(async () => player().fileStart().converting?.(true))
+  await pass(700)
+  await act(async () => player().fileStart().converting?.(false))
+  await pass(300)
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, delay: 'conversion', conversionMs: 700 },
+  ])
+})
+
+it('takes only debrid opening time from the first combined discovery request', async () => {
+  const answer = resolver
+  resolver = (body) => {
+    const response = answer(body)
+    response.headers.set(
+      'Finder-Discovery',
+      JSON.stringify({
+        listMs: 350,
+        resolveMs: 980,
+        openMs: 510,
+        host: 'private.example',
+      }),
+    )
+    return response
+  }
+  const { play } = open()
+  await play()
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, delay: 'preparation', preparationMs: 510 },
+  ])
+})
+
+it('keeps waits separate when recovery follows the steady start window', async () => {
+  const { play, show, run, video, player } = open()
+  await play()
+  await show()
+  await run(11_000)
+  video.dispatchEvent(new Event('waiting'))
+  await pass(500)
+  video.dispatchEvent(new Event('playing'))
+  await act(async () => void player().play(1, true))
+  await pass(1000)
+  expect(player().source?.url).toBe('https://link.example/2')
+  expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
+    { attempt: 1, bufferingMs: 500, delay: 'buffering' },
+    { attempt: 2, delay: 'unknown' },
+  ])
+})

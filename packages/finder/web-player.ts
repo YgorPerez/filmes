@@ -2523,6 +2523,38 @@ function onlyLanguage(audio: readonly string[] = []) {
   return new Set(audio.map(language)).size === 1 ? audio[0] : undefined
 }
 
+function measuredStarts(
+  shared: boolean,
+  trace: ReturnType<typeof playbackTrace>,
+) {
+  let proxyPath: string | undefined
+  let attempts = 0
+  const start = webStarts(shared, (event, result) => {
+    trace.observe(event, result, proxyPath)
+    if (event.type === 'started' || event.type === 'retry') {
+      attempts++
+      proxyPath = undefined
+    }
+  })
+  // Once the start verdict is final the gatherer stops emitting events.
+  // Later recoveries still need their own delivery measurements.
+  function follow(change: () => void) {
+    const before = attempts
+    change()
+    if (attempts !== before) return
+    trace.retry(proxyPath)
+    proxyPath = undefined
+  }
+  return {
+    ...start,
+    selected(path?: string) {
+      proxyPath = path
+    },
+    retry: () => follow(start.retry),
+    replace: () => follow(start.replace),
+  }
+}
+
 function useSource(
   props: FilmPlayerProps,
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
@@ -2641,7 +2673,7 @@ function useSource(
         source ?? listed.current,
         audioCodecs.current,
       ),
-      playbackStart: trace.playbackStart(subtitles),
+      playbackStart: trace.playbackStart(subtitles, source?.proxy),
       steps: trace.steps(),
       ...said,
     }
@@ -2768,9 +2800,7 @@ function useSource(
   const [timer] = useState(playTimer)
   /** The same wait, for the goal of its mode (#4326): on to ten steady seconds
    * of film. */
-  const [starts] = useState(() =>
-    webStarts(Boolean(props.shared), trace.observe),
-  )
+  const [starts] = useState(() => measuredStarts(Boolean(props.shared), trace))
   const attached = useRef<HTMLVideoElement>(undefined)
   /** What the file on its way still has to go through. */
   const opens = useRef<{ player: () => void; buffering: () => void }>(undefined)
@@ -3266,6 +3296,7 @@ function useSource(
     remember(language, true)
     setPicked(undefined)
     stopped.current = undefined
+    starts.selected(chosen.proxy)
     trace.mute(Boolean(chosen.supplied))
     trace.note({
       step: 'source',
@@ -6198,10 +6229,15 @@ function useSource(
   useEffect(() => {
     if (currentUrl) startup.current?.converting(waiting)
   }, [currentUrl, waiting])
-  useEffect(
-    () => (waiting ? starts.stage('conversion') : undefined),
-    [waiting, starts],
-  )
+  useEffect(() => {
+    if (!waiting) return
+    const finish = starts.stage('conversion')
+    const converted = trace.converting()
+    return () => {
+      converted()
+      finish()
+    }
+  }, [waiting, starts, trace])
   // A kept link can play before its listing arrives.
   const listedFiles = source?.sourceDetails
   useEffect(() => {
@@ -6366,6 +6402,7 @@ function useSource(
     endSearch: pending ? endSearch : undefined,
     languageInApp,
     diagnostics: trace.read,
+    watchDelivery: trace.watchDelivery,
     selectedSource,
     selectedLanguage,
     audioResults:
@@ -7915,6 +7952,7 @@ export function usePlayer(
     hold,
     wantedAudio,
     reached,
+    watchDelivery,
     converting,
     pictured,
     refuseBeside,
@@ -8271,6 +8309,7 @@ export function usePlayer(
       setVideo(video)
       if (!video) return
       shows(video)
+      const stopDelivery = watchDelivery(video)
       // The preferred file can be refused or fail to decode before playback.
       if (!successful.current)
         selection.current =
@@ -8316,6 +8355,7 @@ export function usePlayer(
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
+        stopDelivery()
         video.removeEventListener(STREAM_CHANGES, changes)
         video.removeEventListener('loadedmetadata', metadata)
         video.removeEventListener('canplay', ready)
@@ -8347,6 +8387,7 @@ export function usePlayer(
       setOpened,
       setVideo,
       shows,
+      watchDelivery,
     ],
   )
   const original = shown?.originalAudio?.join()
