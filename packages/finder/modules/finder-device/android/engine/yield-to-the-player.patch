@@ -1,5 +1,14 @@
 --- a/internal/engine/engine.go
 +++ b/internal/engine/engine.go
+@@ -614,7 +614,7 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
+ 		// Spawn a one-shot goroutine that boosts container-metadata (moov-atom /
+ 		// codec-init) reads once the torrent info dict is available.
+ 		// Finder (#3245): not with the in-RAM cache, where a play checks a dozen
+-		// torrents and reads a few: NewReader raises the ends of the file it reads.
++		// torrents and reads a few: each reader asks for what it reads.
+ 		if e.mem == nil {
+ 			go applyBoundaryPriorities(e)
+ 		}
 @@ -1469,11 +1469,16 @@ func (e *engine) newReader(idx int, probe bool) (io.ReadSeekCloser, int64, error
  	return pr, f.Length(), nil
  }
@@ -8,7 +17,7 @@
 -// torrent has all its room; with less, these pieces would take the place of
 -// those the player reads.
 +// warmStart asks for what a play needs first. Finder: in RAM only the next
-+// file's start, below what the player reads (#3245), once the torrent has all
++// file's ends, below what the player reads (#3245), once the torrent has all
 +// its room. The player asks for the index at the end of its film itself, and a
 +// second read of the last 8 MB took half of what a slow swarm sent while the
 +// film stood still (#5531).
@@ -23,6 +32,15 @@
  	e.primeBoundary(idx) // top-priority the header/moov so playback starts fast
 --- a/internal/engine/memstorage_e2e_test.go
 +++ b/internal/engine/memstorage_e2e_test.go
+@@ -69,7 +69,7 @@ func newTestEngine(t *testing.T, budget int64, mi *metainfo.MetaInfo) (*manager,
+ 
+ // TestStreamDownloadPolicyByStorage checks which pieces a stream makes anacrolix
+ // want. On disk the played file is downloaded whole. With the in-RAM cache only
+-// the stream's window, half the budget, is wanted, plus the boundary pieces:
++// the stream's window, half the budget, is wanted (Finder #5531: not the end):
+ // a whole-file download made the capped request walk fetch the rarest pieces
+ // anywhere in the file, which the cache evicted unplayed and peers' requests
+ // for them then had downloaded again (plugin.video.rivulet#96).
 @@ -137,8 +137,13 @@ func TestStreamDownloadPolicyByStorage(t *testing.T) {
  					t.Errorf("piece %d beyond the window and boundaries has priority %v, want %v", i, p, tc.beyond)
  				}
@@ -39,75 +57,63 @@
  			}
  		})
  	}
+@@ -186,9 +191,7 @@ func TestMemStorageStreamRecoversEvictedPieces(t *testing.T) {
+ 	if testing.Short() {
+ 		t.Skip("starts two torrent clients")
+ 	}
+-	// The head and tail windows primeBoundary raises to Now are counted first
+-	// against the request budget, so the budget must exceed them for the
+-	// stream's own window to be requested at all.
++	// The budget is less than the film, so pieces already played are evicted.
+ 	const (
+ 		pieceLen  = 256 << 10
+ 		boundary  = int((headWindowBytes + tailWindowBytes) / pieceLen)
+--- a/internal/engine/own_cache_test.go
++++ b/internal/engine/own_cache_test.go
+@@ -64,7 +64,7 @@ func addTorrent(t *testing.T, m *manager, mi *metainfo.MetaInfo) *engine {
+ 	return e
+ }
+ 
+-func localSeeder(t *testing.T, dir string, mi *metainfo.MetaInfo) *torrent.Client {
++func localSeeder(t *testing.T, dir string, mi *metainfo.MetaInfo, change ...func(*torrent.ClientConfig)) *torrent.Client {
+ 	t.Helper()
+ 	cfg := torrent.NewDefaultClientConfig()
+ 	cfg.DataDir = dir
+@@ -76,6 +76,9 @@ func localSeeder(t *testing.T, dir string, mi *metainfo.MetaInfo) *torrent.Clien
+ 	cfg.NoDefaultPortForwarding = true
+ 	cfg.ListenPort = 0
+ 	cfg.ListenHost = func(string) string { return "127.0.0.1" }
++	for _, c := range change {
++		c(cfg)
++	}
+ 	seeder, err := torrent.NewClient(cfg)
+ 	if err != nil {
+ 		t.Fatal(err)
 --- /dev/null
 +++ b/internal/engine/player_first_test.go
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,46 @@
 +package engine
 +
 +import (
 +	"bytes"
 +	"io"
-+	"math/rand/v2"
-+	"net"
-+	"os"
-+	"path/filepath"
 +	"testing"
 +	"time"
 +
 +	"github.com/anacrolix/torrent"
-+	"github.com/anacrolix/torrent/bencode"
-+	"github.com/anacrolix/torrent/metainfo"
 +	"golang.org/x/time/rate"
 +)
-+
-+// slowSeeder shares dir's film at perSecond bytes a second.
-+func slowSeeder(t *testing.T, dir string, perSecond int, mi *metainfo.MetaInfo) *torrent.Client {
-+	t.Helper()
-+	cfg := torrent.NewDefaultClientConfig()
-+	cfg.DataDir, cfg.Seed, cfg.ListenPort = dir, true, 0
-+	cfg.NoDHT, cfg.DisableTrackers, cfg.DisablePEX, cfg.DisableIPv6, cfg.DisableUTP = true, true, true, true, true
-+	cfg.NoDefaultPortForwarding = true
-+	cfg.ListenHost = func(string) string { return "127.0.0.1" }
-+	cfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(perSecond), 1<<16)
-+	seeder, err := torrent.NewClient(cfg)
-+	if err != nil {
-+		t.Fatal(err)
-+	}
-+	t.Cleanup(func() { seeder.Close() })
-+	st, err := seeder.AddTorrent(mi)
-+	if err != nil {
-+		t.Fatal(err)
-+	}
-+	if err := st.VerifyDataContext(t.Context()); err != nil {
-+		t.Fatal(err)
-+	}
-+	return seeder
-+}
 +
 +// While a player waits for its next bytes, what a slow peer sends is for the
 +// player: the end of the film took half of it, for 8 MB (#5531).
 +func TestAFilmThatComesSlowlyIsAllForItsPlayer(t *testing.T) {
-+	const piece, size, watched = 1 << 20, 48 << 20, 6 << 20
++	const piece, pieces, watched, perSecond = 1 << 20, 48, 6 << 20, 2 << 20
 +	dir := t.TempDir()
-+	film := make([]byte, size)
-+	src := rand.NewChaCha8([32]byte{7})
-+	_, _ = src.Read(film)
-+	path := filepath.Join(dir, "film.mkv")
-+	if err := os.WriteFile(path, film, 0o600); err != nil {
-+		t.Fatal(err)
-+	}
-+	info := metainfo.Info{PieceLength: piece}
-+	if err := info.BuildFromFilePath(path); err != nil {
-+		t.Fatal(err)
-+	}
-+	infoBytes, err := bencode.Marshal(info)
-+	if err != nil {
-+		t.Fatal(err)
-+	}
-+	mi := &metainfo.MetaInfo{InfoBytes: infoBytes}
-+	seeder := slowSeeder(t, dir, 2<<20, mi)
++	film, mi := newPayloadTorrent(t, dir, piece, pieces)
 +	_, e := newTestEngine(t, phoneBudget, mi)
-+	e.t.AddPeers([]torrent.PeerInfo{{Addr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: seeder.LocalPort()}, Trusted: true}})
++	e.t.AddClientPeer(localSeeder(t, dir, mi, func(cfg *torrent.ClientConfig) {
++		cfg.UploadRateLimiter = rate.NewLimiter(perSecond, 1<<16)
++	}))
 +	r, _, err := e.NewReader(0)
 +	if err != nil {
 +		t.Fatal(err)
@@ -118,7 +124,7 @@
 +	if _, err := io.CopyN(io.Discard, r, watched); err != nil {
 +		t.Fatal(err)
 +	}
-+	for i := e.t.NumPieces() - int(tailWindowBytes/piece); i < e.t.NumPieces(); i++ {
++	for i := pieces - int(tailWindowBytes/piece); i < pieces; i++ {
 +		if came := int64(piece) - e.t.PieceBytesMissing(i); came > 0 {
 +			t.Errorf("%d bytes of piece %d, at the end, came before the player asked for them", came, i)
 +		}
@@ -128,7 +134,7 @@
 +	if _, err := r.Seek(-index, io.SeekEnd); err != nil {
 +		t.Fatal(err)
 +	}
-+	if got, err := io.ReadAll(r); err != nil || !bytes.Equal(got, film[size-index:]) {
++	if got, err := io.ReadAll(r); err != nil || !bytes.Equal(got, film[len(film)-index:]) {
 +		t.Errorf("read %d bytes at the end: %v", len(got), err)
 +	}
 +}
