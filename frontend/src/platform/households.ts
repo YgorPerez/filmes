@@ -4642,7 +4642,8 @@ async function subtitlesPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
-  owner?: Owner,
+  owner: Owner | undefined,
+  asking: Request,
 ) {
   const request = playbackRequest(body)
   const wanted = request && subtitleQuery(body, request.film)
@@ -4655,7 +4656,13 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  return translatedSubtitles(engine, wanted, request.household, body)
+  return translatedSubtitles(
+    engine,
+    wanted,
+    request.household,
+    body,
+    asking.signal,
+  )
 }
 
 /** The debrid's converted version of the file a browser plays (#2879), for
@@ -4820,6 +4827,8 @@ function subtitleListing(
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
   asker: ForHousehold,
   fallbacks: string[] | undefined,
+  signal: AbortSignal,
+  initial: boolean,
 ) {
   const key = async () => {
     const read = await engine.run(householdDeeplKey(asker.household))
@@ -4827,6 +4836,18 @@ function subtitleListing(
   }
   const own = embeddedSubtitle(wanted.query, 'en')
   return async () => {
+    const batch =
+      fallbacks &&
+      (await moreLanguages(
+        wanted.query,
+        wanted.language,
+        fallbacks,
+        asker,
+        signal,
+        initial,
+      ))
+    if (batch && (initial || batch.primaryFound)) return batch
+    signal.throwIfAborted()
     const found = await subtitlesWithTranslation(
       wanted.query,
       wanted.language,
@@ -4834,18 +4855,20 @@ function subtitleListing(
       key,
       Date.now(),
       own ? [own] : [],
+      batch && {
+        subtitles: batch.subtitles,
+        englishRequested: fallbacks?.includes('en') === true,
+      },
     )
-    if (!fallbacks) return found
-    const more = await moreLanguages(
-      wanted.query,
-      wanted.language,
-      fallbacks,
-      asker,
-    )
+    if (!batch) return found
     const ids = new Set(found.subtitles.map((s) => s.id))
     return {
+      ...batch,
       ...found,
-      subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
+      subtitles: [
+        ...found.subtitles,
+        ...batch.subtitles.filter((s) => !ids.has(s.id)),
+      ],
     }
   }
 }
@@ -4873,6 +4896,7 @@ async function translatedSubtitles(
   requested: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
+  signal: AbortSignal,
 ) {
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
@@ -4892,7 +4916,14 @@ async function translatedSubtitles(
     wanted.query,
     body.delay,
     asker,
-    subtitleListing(engine, wanted, asker, fallbacks),
+    subtitleListing(
+      engine,
+      wanted,
+      asker,
+      fallbacks,
+      signal,
+      body.initialSubtitles === true,
+    ),
     autosync,
   )
   if (!answer) return invalid()
@@ -4910,10 +4941,11 @@ async function sharedSubtitles(
   body: Record<string, unknown>,
   film: string,
   household: string,
+  signal: AbortSignal,
 ) {
   const wanted = subtitleQuery(body, film)
   if (!wanted) return invalid()
-  return translatedSubtitles(appEngine(), wanted, household, body)
+  return translatedSubtitles(appEngine(), wanted, household, body, signal)
 }
 
 function curatedAuthorization(
@@ -5493,7 +5525,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   'audio-anime': forProfile(({ as, owner }, body) =>
     saveAnimeVoice(as, owner.person, body),
   ),
-  legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
+  legendas: subtitlesPlayback,
   conversao: tvPageConversion,
   baixar: pairedDownload,
   transmitir: casting,
@@ -7775,6 +7807,7 @@ const SHARED_BOUND = new Map<
     entry: SharedSession,
     body: Record<string, unknown>,
     selection: NonNullable<ReturnType<typeof sharedSelection>>,
+    request: Request,
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
@@ -7793,8 +7826,8 @@ const SHARED_BOUND = new Map<
   ['conversao', sharedConversion],
   [
     'legendas',
-    (entry, body, { film }) =>
-      sharedSubtitles(body, film, entry.access.household),
+    (entry, body, { film }, request) =>
+      sharedSubtitles(body, film, entry.access.household, request.signal),
   ],
 ])
 
@@ -7838,7 +7871,7 @@ function playSelection(
   if (action === 'desfecho') return outcomeAnswer(appEngine(), body, entry.hash)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
   const bound = SHARED_BOUND.get(action)
-  if (bound) return bound(entry, body, selection)
+  if (bound) return bound(entry, body, selection, request)
   if (typeof selection.episode === 'object') return invalid()
   if (action === 'sessao-contar') {
     const chooser = entry.groups.get(selection.session)?.chooser

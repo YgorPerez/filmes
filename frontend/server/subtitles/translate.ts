@@ -214,12 +214,21 @@ export async function subtitlesWithTranslation(
   key: () => Promise<string | null>,
   now = Date.now(),
   own: readonly Subtitle[] = [],
+  batch?: { subtitles: readonly Subtitle[]; englishRequested: boolean },
 ): Promise<TranslatedSubtitles> {
   const { household } = asker
-  const found = await findSubtitles(query, language, asker)
+  // A completed multilingual search already checked the requested language.
+  // A failed provider must not get a second request through translation.
+  const found = batch ? [] : await findSubtitles(query, language, asker)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }
-  const english = await findSubtitles(query, SOURCE_LANGUAGE, asker)
+  const listedEnglish = batch?.subtitles.filter(
+    (s) => s.language === SOURCE_LANGUAGE,
+  )
+  const english =
+    listedEnglish && (listedEnglish.length || batch?.englishRequested)
+      ? listedEnglish
+      : await findSubtitles(query, SOURCE_LANGUAGE, asker)
   // The file's own English track (#1945) is the first source, and the
   // player has it already: it is not listed.
   const sources = [...own, ...english]
