@@ -133,8 +133,16 @@ function shelfPage(pages: Pages, screen: ShelfScreen, frame: PageFrame) {
         <TitlePage {...pages.title} screen={screen} film={film} />
       </PageFrameContext>
     )
-  if (search)
-    return <ExplorePage {...pages.explore} screen={screen} search={search} />
+  if (search) {
+    const explore = (
+      <ExplorePage {...pages.explore} screen={screen} search={search} />
+    )
+    return device.television && !search.filters ? (
+      <PageFrameContext value={frame}>{explore}</PageFrameContext>
+    ) : (
+      explore
+    )
+  }
   const { verifiedPerson } = pages.around
   return homePage(
     pages.home,

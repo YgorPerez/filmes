@@ -23,6 +23,7 @@ import {
   localGalleryEdit,
   searchEntry,
   TitleSearch,
+  keyboardField,
   pressSearchKey,
 } from './title-search.ts'
 import {
@@ -704,6 +705,125 @@ void test('an Explorar answer that already landed is not applied twice', () => {
   const request = searchRequest({ kind: 'shelf' }, { query: 'bo' })
   const done = request.finish(request.pending, { query: 'bo', films: [] })
   assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
+})
+
+void test('repeated Buscar retries a failed TV suggestion once per commit', async () => {
+  const reads: string[] = []
+  const live = tvTitleSearch('viewer', {
+    explore: async (_, filters) => {
+      reads.push(filters.com ?? '')
+      if (reads.length === 2) throw new Error('Second read failed')
+      return { films: [{ id: 'result', title: 'Result' }] }
+    },
+    search: async () => [],
+  })
+  let latest: ReturnType<typeof live> = Promise.resolve([])
+  const retry = () => {
+    const draft = keyboardField({
+      live: true,
+      label: '',
+      placeholder: '',
+      value: 'Fa',
+      change: () => assert.fail('Retry must keep the suggestion'),
+      search: (text) => {
+        // Only the absence of a result matters for the simulated failure.
+        latest = live(text?.trim() ?? '', { com: 'Q1' }).catch(() => [])
+      },
+    })
+    pressSearchKey(draft, 'submit')
+    draft.search('  Fa  ')
+    return latest
+  }
+  assert.equal((await retry())[0]?.id, 'result')
+  assert.deepEqual(reads, ['Q1'])
+  assert.deepEqual(await retry(), [])
+  assert.equal((await retry())[0]?.id, 'result')
+  assert.deepEqual(reads, ['Q1', 'Q1', 'Q1'])
+})
+
+void test('IME submit can restore the committed TV query before an edit lands', () => {
+  for (const newestFirst of [false, true]) {
+    const reads: string[] = []
+    const answers: (() => void)[] = []
+    const value = 'Fa'
+    let screen: { search: Search } = { search: { query: value } }
+    const change = (query: string) => {
+      reads.push(query)
+      const request = searchRequest(screen, { query })
+      screen = request.pending
+      answers.push(() => {
+        screen = request.finish(screen, {
+          query,
+          films: [{ id: query, title: query }],
+        })
+      })
+    }
+    const draft = keyboardField({
+      live: true,
+      label: '',
+      placeholder: '',
+      value,
+      change,
+      search: (text = value) => {
+        // ExplorePage sees the committed query until the next render.
+        if (text.trim() !== value) change(text.trim())
+      },
+    })
+    draft.change('FaA')
+    draft.search('  Fa  ')
+    draft.search('Fa')
+    for (const answer of newestFirst ? answers.reverse() : answers) answer()
+    assert.deepEqual(reads, ['FaA', 'Fa'])
+    assert.equal(screen.search.query, 'Fa')
+    assert.equal(screen.search.films?.[0]?.id, 'Fa')
+  }
+})
+
+void test('a live TV edit and immediate submit share one read until commit', async () => {
+  const reads: string[] = []
+  const live = tvTitleSearch('viewer', {
+    explore: async () => ({ films: [] }),
+    search: async (_, text) => {
+      reads.push(text)
+      if (reads.length === 2) throw new Error('Second read failed')
+      return [{ id: text, title: text }]
+    },
+  })
+  let latest: ReturnType<typeof live> = Promise.resolve([])
+  const read = (text: string) => {
+    // Model the failed screen replacing the previous read.
+    latest = live(text).catch(() => [])
+  }
+  const field = {
+    live: true,
+    label: '',
+    placeholder: '',
+    value: 'Fa',
+    change: read,
+    search: (text = '') => read(text.trim()),
+  }
+  const draft = keyboardField(field)
+  pressSearchKey(draft, 'A')
+  pressSearchKey(draft, 'submit')
+  assert.equal((await latest)[0]?.id, 'FaA')
+  assert.deepEqual(reads, ['FaA'])
+  draft.change('  Edit  ')
+  draft.search('Edit')
+  assert.deepEqual(await latest, [])
+  assert.deepEqual(reads, ['FaA', 'Edit'])
+  const retry = keyboardField({ ...field, value: '  Edit  ' })
+  retry.search()
+  assert.equal((await latest)[0]?.id, 'Edit')
+  retry.change('Next')
+  retry.search('Final')
+  const filtered = keyboardField(field, 'Name')
+  filtered.search()
+  filtered.change('New')
+  filtered.search()
+  const manual = keyboardField({ ...field, live: false, change: () => {} })
+  manual.change('Manual')
+  manual.search()
+  assert.deepEqual(reads.slice(2), ['Edit', 'Next', 'Final', 'New', 'Manual'])
 })
 
 void test('Finder keys edit the same query as the device keyboard and submit it', () => {
