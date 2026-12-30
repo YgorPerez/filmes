@@ -3,6 +3,7 @@
 // number. The Android player has the same rule (`NetworkSpeed.kt`), and
 // network-speed-golden.json holds the numbers and the cases of both.
 
+import { unknownDelivery } from './delivery.ts'
 import { NETWORK_SPEED_KEY } from './forget-links.ts'
 import { FILM_LITTLE_MS, type FilmLook } from './slow-file.ts'
 import type { SourceDetail } from './source-details.ts'
@@ -177,6 +178,8 @@ export class FilmSpeedWatch {
 /** The network of one play in a browser: what it sends with each search of the
  * title, always the same so that the order stays, and what it measures. */
 export class PlayNetwork {
+  /** Current playback only. Never persisted or sent as network speed. */
+  delivery = unknownDelivery('unsupported')
   private readonly play = `${Date.now()}-${Math.random()}`
   private readonly speeds: NetworkSpeeds
   private film = new FilmSpeedWatch()

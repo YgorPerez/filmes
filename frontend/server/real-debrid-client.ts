@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
-  episodeCode,
+  episodeIdentity,
   cutShort,
   DebridFailure,
   downloadId,
@@ -311,7 +311,7 @@ function readyFile(
   const link = links[files.filter((f) => f.selected === 1).indexOf(file)]
   return {
     position: files.indexOf(file),
-    episodeIdentity: episodeCode(file.path),
+    episodeIdentity: episodeIdentity(file.path),
     onlyVideo: videosIn(files).length === 1,
     link:
       typeof link === 'string' &&

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
-import { playingNow } from '@filmes/finder/failure-report'
-import { readBy } from '@filmes/finder/media-reading'
+import { readBy, readFilm } from '@filmes/finder/media-reading'
+import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { SlowChange } from '@filmes/finder/slow-change'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
@@ -50,6 +50,8 @@ let sent: Body[]
 let refused: Record<string, object>
 /** What the server counts of the play. */
 let told: {
+  deliveryAttempt?: string
+  deliveryResult?: string
   client?: string
   stages?: { slow?: number }
   start?: StartReport
@@ -103,6 +105,7 @@ beforeEach(() => {
     return Response.json({
       ...found,
       originalAudio: originals,
+      deliveryAttempt: found.fileId.slice(0, 32),
       url: 'https://link.example/' + found.fileId[0],
       linkId: 'link' + found.fileId[0],
       sources: files.map((f) => f.next),
@@ -254,9 +257,31 @@ it('another file of the same quality takes over where the film is, before it sto
   expect(player().source).toMatchObject({ previous: 'slow' })
   expect(player().source?.told).toBeUndefined()
   expect(player().recovering).toBe('')
+  expect(told.filter((body) => body.deliveryAttempt)).toMatchObject([
+    { deliveryAttempt: 'a'.repeat(32), deliveryResult: 'stalled' },
+  ])
   expect(told.filter(({ stages }) => stages?.slow !== undefined)).toMatchObject(
     [{ client: 'site', route: 'debrid' }],
   )
+})
+
+it('only the current video can complete its delivery after a switch', async () => {
+  const { player, runs, reel, file } = await playing()
+  const previous = reel().video
+  const oldPlayer = player()
+  await runs(15)
+  expect(file()).toBe('b')
+  const completed = () =>
+    told.filter((body) => body.deliveryResult === 'completed')
+  await act(async () => player().end(previous))
+  expect(completed()).toEqual([])
+  await runs(1)
+  expect(player().video()).not.toBe(previous)
+  await act(async () => oldPlayer.end(previous))
+  await act(async () => player().end(previous))
+  expect(completed()).toEqual([])
+  await act(async () => player().end(reel().video))
+  expect(completed()).toMatchObject([{ deliveryAttempt: 'b'.repeat(32) }])
 })
 
 /** What the only start came to. */
@@ -471,6 +496,7 @@ it('a file on its way goes when she picks another', async () => {
   expect(beside()).toBe('c')
   await runs(6)
   expect(current()).toBe('c')
+  expect(told.some((body) => body.deliveryAttempt)).toBe(false)
   expect(player().source?.told).toBe('Tocando em 720p.')
 })
 
@@ -1358,3 +1384,68 @@ it.each(['control', 'PT-BR', 'no PT-BR'])(
     expect(waiting < 6).toBe(!control)
   },
 )
+
+it('reports a refused receipt once without the receipt or another outcome', async () => {
+  const reports: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => void reports.push(failure),
+  })
+  const fetcher = fetch
+  let attempts = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (
+      url.endsWith('desfecho') &&
+      typeof init?.body === 'string' &&
+      init.body.includes('deliveryAttempt')
+    ) {
+      attempts++
+      return new Response(null, { status: 503 })
+    }
+    return fetcher(url, init)
+  })
+  try {
+    const { runs, file } = await playing()
+    await runs(15)
+    expect(file()).toBe('b')
+    expect(attempts).toBe(1)
+    expect(reports).toContainEqual({ operation: 'action', code: 'refused_503' })
+  } finally {
+    stop()
+  }
+})
+
+it('sends a sustained reader rate once for the actual converter attempt', async () => {
+  const { player, reel, runs } = await playing(2)
+  const { video } = reel()
+  const close = readBy(video, { rests: () => false, hold: () => {} })
+  player()
+    .fileStart()
+    .note({ step: 'conversion', reason: 'started', format: 'server' })
+  const reader = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < 12; i++) controller.enqueue(new Uint8Array(355000))
+      controller.close()
+    },
+  }).getReader()
+  const route = {}
+  let now = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  for (let i = 0; i < 12; i++) {
+    const read = readFilm(video, route, reader)
+    now += 500
+    await read
+    await runs(0.5)
+  }
+  await runs(1)
+  clock.mockRestore()
+  close()
+  expect(told.filter((body) => body.deliveryAttempt)).toMatchObject([
+    {
+      deliveryAttempt: 'a'.repeat(32),
+      deliveryPath: 'conversion',
+      deliveryResult: 'measured',
+      deliveryRate: 710000,
+    },
+  ])
+})

@@ -34,6 +34,7 @@ import {
   tvProfiles,
   type ClaimByLink,
   type Engine,
+  type RunOptions,
   personStats,
   prepareSession,
   readPeople,
@@ -2125,6 +2126,8 @@ describe('attempt-limit', () => {
       // first takes 20 ms, the second 700.
       const engine = timedEngine(base, {
         now: clock(0, 20, 0, 700),
+        // Read as each call starts and, for the slow one, as it ends.
+        cpu: clock(0, 5, 90),
         write: (line) => lines.push(line),
       })
       try {
@@ -2141,7 +2144,7 @@ describe('attempt-limit', () => {
           { name: 'listThePeople', ms: 700 },
         ])
         expect(lines).toEqual([
-          'engine: slow listThePeople 700ms (GET /pessoas)',
+          'engine: slow listThePeople 700ms (GET /pessoas): cpu 90ms',
         ])
       } finally {
         await base.dispose()
@@ -2187,7 +2190,7 @@ describe('attempt-limit', () => {
         at += ms
         cpu += worked
       }
-      return { look, pass, lines, now: () => at }
+      return { look, pass, lines, now: () => at, cpu: () => cpu }
     }
 
     it('says how long the thread was held and which engine calls ran, by the one that ran longest in it', async () => {
@@ -2221,6 +2224,38 @@ describe('attempt-limit', () => {
       look()
       expect(lines.slice(1)).toEqual([
         'server: thread held 24700ms, cpu 3ms, engine calls: none',
+      ])
+    })
+
+    it('a slow call says the processor time, the time the thread was held and its longest parts (#5582)', async () => {
+      const { look, pass, now, cpu } = watched()
+      const lines: string[] = []
+      const base = {
+        run: async (_: unknown, options: RunOptions) => {
+          pass(110)
+          look()
+          pass(800, 700)
+          look()
+          options.onTiming?.('started', 100)
+          options.onTiming?.('tiles', 600)
+          options.onTiming?.('started', 90)
+          // Still held as it ends.
+          pass(400, 300)
+        },
+        dispose: async () => {},
+      } as unknown as Engine
+      const engine = timedEngine(base, {
+        now,
+        cpu,
+        write: (line) => lines.push(line),
+      })
+      const unfinished = async () => engine.run(readPeople)
+      // A hold from before it is not in it.
+      pass(5000)
+      look()
+      await withRequestScope(unfinished, 'GET /')
+      expect(lines).toEqual([
+        'engine: slow unfinished 1310ms (GET /): cpu 1110ms, held 1000ms; tiles 600ms, started 190ms',
       ])
     })
 

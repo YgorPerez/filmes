@@ -8,7 +8,7 @@ import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { RestrictedFiles } from '@filmes/finder/player-pick'
 import { playbackFile } from '../../../server/playback-file'
 import { resolveAddon } from '../../../server/real-debrid'
-import { forgetAddonAnswers } from '../../../server/sources'
+import { discoverUntil, forgetAddonAnswers } from '../../../server/sources'
 import { Reel } from '../reel.fixture'
 import { titleSources } from './converted-sources'
 import { Openings } from './openings'
@@ -622,10 +622,19 @@ async function openEpisode(
     resolution: 1080,
     seeds: 10,
   }
-  const fileId = playbackFile(source)
+  const media = { film: 'tt9000101', season: 1, episode: 5, from: 0 }
+  const neighbor = { ...source, index: 0, filename: 'Show.S01E04.mkv' }
+  const providers = [{ name: 'pack', streams: async () => [neighbor, source] }]
+  const listing = await discoverUntil(
+    media,
+    new AbortController().signal,
+    providers,
+  )
+  // A rejected neighbor can still be requested with its stale id.
+  const fileId = playbackFile(listing.streams[0] ?? source)
   const { links, opened } = packResponses(hash, sole)
   const result = await resolveAddon(
-    { film: 'tt9000101', season: 1, episode: 5, from: 0 },
+    media,
     'fixture',
     {
       expectedFile: fileId,
@@ -634,7 +643,7 @@ async function openEpisode(
       language: 'pt-BR',
     },
     async () => null,
-    [{ name: 'pack', streams: async () => [source] }],
+    providers,
   )
   if (result instanceof Response)
     throw new Error('Unexpected authorization response')
@@ -678,6 +687,19 @@ test.each([
     accepted: false,
   },
   { index: 1, filename: undefined, accepted: true },
+  {
+    index: undefined,
+    filename: undefined,
+    sole: 'Unknown.mkv',
+    accepted: false,
+  },
+  { index: 0, filename: undefined, sole: 'Unknown.mkv', accepted: false },
+  {
+    index: 0,
+    filename: 'Show.S01E05.mkv',
+    sole: 'Show.S01E04.mkv',
+    accepted: false,
+  },
   { index: 0, filename: undefined, sole: 'Show.S01E04.mkv', accepted: false },
   {
     index: 0,
@@ -686,9 +708,9 @@ test.each([
     accepted: false,
   },
   { index: 0, filename: undefined, sole: 'Show.S01E05.mkv', accepted: true },
-  { index: undefined, filename: undefined, accepted: false },
+  { index: undefined, filename: undefined, accepted: true },
   { index: undefined, filename: 'Show.S01E04.mkv', accepted: false },
-  { index: 0, filename: undefined, accepted: false },
+  { index: 0, filename: undefined, accepted: true },
   { index: undefined, filename: 'Show.S01E05.mkv', accepted: true },
   { index: 0, filename: 'Show.S01E05.mkv', accepted: true },
   { index: 0, filename: 'Show.S01E04.mkv', accepted: false },
@@ -720,7 +742,7 @@ test.each([
     expect(heard(neighbor)).toBe(0)
     expect(reels.a!.paused).toBe(accepted)
     expect(heard(right) > 0).toBe(accepted)
-    expect(opened.includes(links[1]!)).toBe(accepted)
+    expect(opened).toEqual(accepted ? [links[1]] : [])
     expect(result.file?.fileIdx).toBe(accepted ? slot : undefined)
     if (accepted) {
       reels.a!.at = 900

@@ -8,7 +8,7 @@ import {
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import { readBy } from '@filmes/finder/media-reading'
+import { readBy, readFilm } from '@filmes/finder/media-reading'
 import { covers } from '../embedded-file'
 import { isFull } from '../film-ahead'
 import { CONVERTED_TYPE, Fragments } from '../mp4-fragments'
@@ -354,7 +354,7 @@ export class JoinedFilm {
     let brought = false
     const fragments = new Fragments()
     for (;;) {
-      const { done, value } = await reader.read()
+      const { done, value } = await readFilm(this._video, run, reader)
       if (done || run.over) break
       if (value.length) run.answer.stage = 'fragment'
       patience()

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
-  episodeCode,
+  episodeIdentity,
   DebridFailure,
   noSource,
   retryAfter,
@@ -504,7 +504,7 @@ async function entryState(
       return {
         position,
         link: `https://torbox.app/${id}/${position}`,
-        episodeIdentity: episodeCode(path),
+        episodeIdentity: episodeIdentity(path),
         onlyVideo: videosIn(rows).length === 1,
       }
     },
