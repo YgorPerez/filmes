@@ -22,6 +22,8 @@ export type SourceRace<C, T> = {
   /** Best first, as the resolver ranked them. */
   candidates: readonly C[]
   episode?: { elapsed: () => number; uhd: (candidate: C) => boolean }
+  /** Transfer the episode's other open request to the decoder race. */
+  retain?: (candidate: C, answer: Promise<T>, stop: AbortController) => void
   /** Gets a candidate ready to start: rejects when it will not open. */
   prepare: (candidate: C, signal: AbortSignal) => Promise<T>
   sameLanguage: (a: C, b: C) => boolean
@@ -53,7 +55,7 @@ export class Exhausted extends Error {
 
 type State<T> =
   | { status: 'idle' | 'failed' }
-  | { status: 'preparing'; stop: AbortController }
+  | { status: 'preparing'; stop: AbortController; answer: Promise<T> }
   | { status: 'ready'; stop: AbortController; value: T }
 
 export const browserTimers: Timers = {
@@ -65,6 +67,7 @@ export const browserTimers: Timers = {
 export function raceSources<C, T>({
   candidates: first,
   episode,
+  retain,
   prepare,
   sameLanguage,
   fatal = () => false,
@@ -98,7 +101,12 @@ export function raceSources<C, T>({
     if (timer !== undefined) timers.clearTimeout(timer)
     signal?.removeEventListener('abort', cancel)
     states.forEach((state, i) => {
-      if (i !== winner && 'stop' in state) state.stop.abort()
+      if (i === winner || !('stop' in state)) return
+      if (episode && winner !== undefined && retain) {
+        const answer =
+          state.status === 'ready' ? Promise.resolve(state.value) : state.answer
+        retain(candidates[i], answer, state.stop)
+      } else state.stop.abort()
     })
     const won = winner === undefined ? undefined : states[winner]
     if (won?.status === 'ready')
@@ -110,8 +118,9 @@ export function raceSources<C, T>({
   }
   function start(i: number) {
     const stop = new AbortController()
-    states[i] = { status: 'preparing', stop }
-    prepare(candidates[i], stop.signal).then(
+    const answer = prepare(candidates[i], stop.signal)
+    states[i] = { status: 'preparing', stop, answer }
+    answer.then(
       (value) => {
         if (done) return
         states[i] = { status: 'ready', stop, value }

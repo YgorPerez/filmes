@@ -1058,6 +1058,7 @@ export class Viewing {
     }
   }
   private _cancelOpening?: () => void
+  private _openingFailed?: (reason: string) => void
   private _episodeTap?: number
 
   /** A hidden direct file at the opening position, or the current one
@@ -1096,34 +1097,46 @@ export class Viewing {
     const asked = Date.now()
     let why: string | undefined
     const tap = this._episodeTap
+    const automatic =
+      this._title.episodeId &&
+      tap !== undefined &&
+      !this._held &&
+      !first.detail.camera &&
+      this._player.promote &&
+      files.beside
+    let awaitingMotion = false
+    const finished = () => {
+      this._cancelOpening = undefined
+      this._openingFailed = undefined
+    }
     const winner = await new Promise<Found | undefined>((resolve) => {
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, position),
-        episode:
-          this._title.episodeId &&
-          tap !== undefined &&
-          !this._held &&
-          !first.detail.camera &&
-          this._player.promote &&
-          files.beside
-            ? {
-                elapsed: () => startClock() - tap,
-                foregroundUhd: first.detail.resolution === 2160,
-                uhd: (file) => file.detail.resolution === 2160,
-              }
-            : undefined,
+        episode: automatic
+          ? {
+              elapsed: () => startClock() - tap,
+              foregroundUhd: first.detail.resolution === 2160,
+              uhd: (file) => file.detail.resolution === 2160,
+            }
+          : undefined,
         won: ({ file, probe, began }) => {
-          this._cancelOpening = undefined
+          finished()
           files.take?.(file)
           this._starts?.retry()
           this._player.promote!(probe)
           this._tell(file, began)
-          resolve(file)
+          if (!awaitingMotion) return resolve(file)
+          this._useFile(file, ++this._turn)
+          void this._begin()
         },
-        playing: () => resolve(first),
+        playing: () => {
+          finished()
+          resolve(first)
+        },
       })
       this._cancelOpening = () => {
         attempt.cancel()
+        finished()
         resolve(undefined)
       }
       attempt.converting(Boolean(first.film && this._player.promote))
@@ -1140,6 +1153,21 @@ export class Viewing {
         )
           reason = 'source_changed'
         this._remember(first, reason ? 'failed' : performance.now() - began)
+        if (!reason && this._player.confirm && automatic) {
+          // Let _begin start playback, keeping the probe until frames advance.
+          awaitingMotion = true
+          this._openingFailed = (failure) => {
+            void attempt.failed(failure, () => {
+              finished()
+              this._recover(failure)
+            })
+          }
+          this._player.confirm((failure) => {
+            this._outcome(first, asked, failure)
+            if (!failure && mine === this._turn) attempt.ready()
+          })
+          return resolve(first)
+        }
         this._tell(first, asked, reason)
         why = reason
         if (reason) void attempt.failed(reason, () => resolve(undefined))
@@ -1147,7 +1175,7 @@ export class Viewing {
       })
     })
     if (mine !== this._turn) return
-    this._cancelOpening = undefined
+    if (!awaitingMotion) finished()
     if (!winner) this._failedFile(first, why)
     return winner
   }
@@ -1396,6 +1424,7 @@ export class Viewing {
   private _stopped(reason = 'media_error') {
     this._files!.trouble('file_stopped', { reason })
     this._remember(this._found!, 'broke')
+    if (this._openingFailed) return this._openingFailed(reason)
     if (reason === 'media_silent') {
       // Keep a manual choice or the last available picture (#4599).
       const hers = this._chosen === this._found || this._found!.detail.camera

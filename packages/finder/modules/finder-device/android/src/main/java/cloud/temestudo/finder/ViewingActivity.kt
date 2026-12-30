@@ -1686,11 +1686,12 @@ open class ViewingActivity : Activity() {
     /** The height above which the server gave its turn to every file that names no language ([readAbove]). */
     private var passedAbove: Int? = null
 
-    /** Those of [files] that are tried now: with a quality picked, its files, then each tier only once the one before it failed. */
+    private val automaticEpisodeTap get() = starts.tap?.takeIf {
+        episode != null && picking == null && exact?.anyAudio != true && exact?.now != true && prepared == null
+    }
+
     private fun firstTier(files: List<JSONObject>): List<JSONObject> {
-        val tier = exact?.let { fallbackTiers(SourceDetail.list(JSONArray(files)), askedQuality(it)) }
-            ?.firstOrNull().orEmpty().map { it.next }.toSet()
-        val now = if (exact == null) files else files.filter { it.optInt("next") in tier }
+        val now = raceTier(files, exact?.let(::askedQuality), automaticEpisodeTap)
         return readFor?.let { beforeUnread(now, it) } ?: if (onlyHers) language.nextOf(now) else now
     }
 
@@ -6100,7 +6101,7 @@ open class ViewingActivity : Activity() {
                 own?.taken(cancel)
                 if (own == null) checkTorrent(d, cancel, ::current, done) else own.check(done) { checkTorrent(d, own.stop, ::current, it) }
             },
-            episodeTap = starts.tap?.takeIf { episode != null && picking == null && exact?.anyAudio != true && prepared == null },
+            episodeTap = automaticEpisodeTap,
             uhd = { it.optInt("resolution") == 2160 },
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
             underWay = { it in underWay },

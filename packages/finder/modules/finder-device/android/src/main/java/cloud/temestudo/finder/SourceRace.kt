@@ -611,3 +611,16 @@ internal fun speaksLanguage(audio: JSONArray?, tag: String): Boolean {
     val wanted = language(tag)
     return audio != null && wanted.isNotEmpty() && (0 until audio.length()).any { language(audio.optString(it)) == wanted }
 }
+
+/** A manual pick exhausts its tier before moving on. */
+internal fun raceTier(files: List<JSONObject>, asked: AskedQuality?, episodeTap: Long?): List<JSONObject> {
+    if (asked == null) return files
+    if (episodeTap != null && asked.picked == 2160 && !asked.anyAudio) {
+        // Keep lower tiers in the same language. SourceRace holds HD until the tap deadline.
+        val details = SourceDetail.list(JSONArray(files))
+        val eligible = details.filter { asked.speaks(it) }.map { it.next }.toSet()
+        if (eligible.isNotEmpty()) return files.filter { it.optInt("next") in eligible }
+    }
+    val tier = fallbackTiers(SourceDetail.list(JSONArray(files)), asked).firstOrNull().orEmpty().map { it.next }.toSet()
+    return files.filter { it.optInt("next") in tier }
+}

@@ -134,6 +134,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     },
     probe() {
       if (phase !== 'opening') return
+      clearTimeout(timer)
       phase = 'waiting'
       return available()
     },

@@ -1313,6 +1313,7 @@ type Beside = {
   stays: Promise<void>
   /** Tells `stays`. */
   settle: () => void
+  link?: GoingLink
   /** The file whose player loads, and how to give up on it. */
   loading?: { file: string; refuse: () => void }
 }
@@ -1363,7 +1364,7 @@ class GoingLink {
     this.plays = true
   }
   drop() {
-    if (this.plays) return
+    if (this.plays || this.stop.signal.aborted) return
     this.stop.abort()
     void this.found.then(
       (found) => found.converted?.leave(),
@@ -2986,6 +2987,7 @@ function useSource(
   const rescue = useRef<ReturnType<typeof startPlayback>>(undefined)
   const rescueCount = useRef(0)
   const episodeTap = useRef<number>(undefined)
+  const retained = useRef<GoingLink>(undefined)
   const episodeFiles = useRef(new Set<string>())
   const startup = useRef<ReturnType<typeof startPlayback>>(undefined)
   const slow = useRef(new SlowFiles())
@@ -3852,13 +3854,18 @@ function useSource(
     const last = previousPlay(props)
     if (last.picked && last.fileId === first.fileId) return
     const wanted = avoided.current ? undefined : languageNow()
-    return besideFiles(first, first.sourceDetails, wanted)
+    const files = besideFiles(first, first.sourceDetails, wanted)
       .filter((detail) => !episodeFiles.current.has(detail.fileId!))
-      .map((detail) => ({
-        first,
-        detail,
-        wanted,
-      }))
+      .map((detail) => ({ first, detail, wanted }))
+    if (retained.current) {
+      const open = files.find(
+        ({ detail }) => detail.fileId === retained.current?.fileId,
+      )
+      if (open) return [open]
+      retained.current.drop()
+      retained.current = undefined
+    }
+    return files
   }
 
   function rescueVideo(file: string | undefined) {
@@ -4020,20 +4027,27 @@ function useSource(
     placed?: (video: HTMLVideoElement) => void,
     original?: string,
   ) {
-    const link = new GoingLink(
-      fileId!,
-      (going) =>
-        prepares(
-          engine.resolve(next - 1, maxResolution, {
-            ...besideRecovery(going),
-            ...(original && { requestedAudio: original }),
-            failedFiles: [...failedFiles.current],
-            expectedFile: fileId,
-          }),
-        ),
-      signal,
-    )
+    const ready = retained.current
+    retained.current = undefined
+    if (ready && ready.fileId !== fileId) ready.drop()
+    const link =
+      ready && ready.fileId === fileId
+        ? ready
+        : new GoingLink(
+            fileId!,
+            (going) =>
+              prepares(
+                engine.resolve(next - 1, maxResolution, {
+                  ...besideRecovery(going),
+                  ...(original && { requestedAudio: original }),
+                  failedFiles: [...failedFiles.current],
+                  expectedFile: fileId,
+                }),
+              ),
+            signal,
+          )
     mine.link = link
+    if (link === ready) void link.takes(signal)
     const answer = await link.found
     signal.throwIfAborted()
     // Its player says why it came as soon as it is the one on the screen.
@@ -4059,7 +4073,8 @@ function useSource(
       original,
     })
     if (!failed && !signal.aborted) return found
-    if (!link.isFree) found.converted?.leave()
+    if (link === ready) link.drop()
+    else if (!link.isFree) found.converted?.leave()
     signal.throwIfAborted()
     throw failed!
   }
@@ -4397,11 +4412,12 @@ function useSource(
   /** The source prepared beside `first` takes its place: `first` ends without
    * a word, unless it had failed by itself. */
   function playBeside(
-    { first, began: since }: Beside,
+    { first, began: since, link }: Beside,
     found: Source,
     failed?: MediaTrigger,
     original?: string,
   ) {
+    link?.wins()
     beside.current = undefined
     goingLink.current?.drop()
     goingLink.current = undefined
@@ -5166,6 +5182,7 @@ function useSource(
     // Preparation is temporary. Keep confirmed failures across explicit retries.
     const work = new AbortController()
     controller.current?.abort()
+    retained.current = undefined
     controller.current = work
     /** The file getting ready beside the film. */
     const previewing: { file?: Source } = {}
@@ -5597,7 +5614,7 @@ function useSource(
         preferredLanguage() ??
         props.profile.preferredAudioLanguage
       try {
-        const { value } = await raceSources({
+        const { value } = await raceSources<SourceDetail, Source>({
           candidates: files,
           episode:
             recovery.episodeTap === undefined
@@ -5606,6 +5623,18 @@ function useSource(
                   elapsed: () => startClock() - recovery.episodeTap!,
                   uhd: (d) => d.resolution === 2160,
                 },
+          retain: (detail, answer, stop) => {
+            retained.current = new GoingLink(
+              detail.fileId!,
+              (signal) => {
+                signal.addEventListener('abort', () => stop.abort(), {
+                  once: true,
+                })
+                return answer
+              },
+              work.signal,
+            )
+          },
           sameLanguage: (a, b) =>
             speaks(a.audio, wanted) === speaks(b.audio, wanted),
           signal: work.signal,
@@ -5648,7 +5677,11 @@ function useSource(
             recovery.progress()
           },
         })
-        if (value.fileId === going?.fileId) going?.wins()
+        if (
+          value.fileId === going?.fileId ||
+          retained.current?.fileId === going?.fileId
+        )
+          going?.wins()
         return value
       } catch (error) {
         // A dropped connection goes back to the server's step, which retries.
@@ -6537,6 +6570,7 @@ function useSource(
     if (!currentUrl) return
     const attempt = opening()
     startup.current = attempt
+    if (retained.current) void attempt.probe()
     return () => {
       attempt.cancel()
       if (startup.current === attempt) startup.current = undefined
@@ -6876,6 +6910,8 @@ function useSource(
       opens.current = undefined
       if (picture) {
         startup.current?.ready()
+        retained.current?.drop()
+        retained.current = undefined
         episodeTap.current = undefined
         episodeFiles.current.clear()
       }
