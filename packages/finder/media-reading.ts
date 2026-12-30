@@ -9,6 +9,7 @@ import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
+  firstFragmentAt?: number
   /** It holds all it may, and reads no more for now. */
   rests: () => boolean
   /** Reads no more while `on`. */
@@ -98,6 +99,20 @@ const native = (element: HTMLVideoElement): Reading => ({
 })
 const readingOf = (element: HTMLVideoElement) =>
   readings.get(element) ?? native(element)
+
+/** Only the first main media request proves the playlist opened. An init
+ * segment, a subtitle or another attempt cannot buy more startup time. */
+export function fragmentLoading(
+  element: HTMLVideoElement,
+  fragment: { type: string; sn: number | 'initSegment' },
+) {
+  const reading = readings.get(element)
+  if (reading && fragment.type === 'main' && typeof fragment.sn === 'number')
+    reading.firstFragmentAt ??= performance.now()
+}
+
+export const firstFragmentAt = (element: HTMLVideoElement) =>
+  readings.get(element)?.firstFragmentAt
 
 /** Whether the browser reads the file by itself, from its own address. */
 export const readsAlone = (element: HTMLVideoElement, url: string) =>

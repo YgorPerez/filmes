@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 // The exact quality she picks for a title (#3652): what the play asks for,
 // what it goes on to when that quality fails, and what is kept of it.
+import {
+  fragmentLoading,
+  playlistReading,
+  readBy,
+} from '@filmes/finder/media-reading'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import {
   act,
@@ -639,6 +644,115 @@ it('forgets the missing picture when stopped during a quality switch', async () 
   expect(load).not.toHaveBeenCalled()
 })
 
+async function openRemux(action: string) {
+  vi.useFakeTimers()
+  originalAudio = ['ja']
+  const quality = action === 'quality' || action === 'lower'
+  const height = quality ? 2160 : 1080
+  files = [
+    file(1, 'a', height, ['ja']),
+    file(2, 'b', action === 'lower' ? 1080 : height, ['ja']),
+  ]
+  const resolver = fetch
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url === 'http://127.0.0.1:11471/filmes')
+      return Response.json({
+        service: 'filmes-motor',
+        ready: true,
+        remux: true,
+      })
+    const answer = await resolver(url, init)
+    if (!url.endsWith('resolver')) return answer
+    return Response.json({
+      ...((await answer.json()) as Body),
+      remux: true,
+      manual: action === 'manual',
+      ...(action !== 'challenger' && !quality && { sourceDetails: [] }),
+      remaining: 1,
+    })
+  })
+  const props = at(1)
+  const { result: player, rerender } = renderHook(
+    (input: FilmPlayerProps) => usePlayer(input, () => {}),
+    {
+      initialProps: {
+        ...props,
+        profile: { ...props.profile, preferredAudioLanguage: 'original' },
+      },
+    },
+  )
+  if (quality) await act(() => player.current.chooseQuality(height))
+  else await act(() => player.current.play(0))
+  expect(player.current.source?.container).toBe('remux')
+  return { props, player, rerender, quality, height }
+}
+
+it.each([
+  'slow master',
+  'hung fragment',
+  'subtitles only',
+  'retry',
+  'leave during fragment',
+  'viewer change',
+  'pause during fragment',
+])(
+  'bounds the first Motor fragment after a slow playlist (%s)',
+  async (action) => {
+    const { player, rerender, props } = await openRemux(action)
+    const { video } = filmingVideo()
+    let state = 0
+    Object.defineProperty(video, 'readyState', { get: () => state })
+    await act(async () => void player.current.attach(video))
+    first = id('b')
+    const stopLoad = vi.fn<() => void>()
+    const engine = { config: { maxBufferLength: 30 }, stopLoad }
+    const detach = readBy(
+      video,
+      playlistReading(video, () => ({ engine })),
+    )
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const main = { type: 'main', sn: 0 }
+    if (action === 'retry') fragmentLoading(video, main)
+    // E183: the retried master opens 19.867 s after attachment.
+    await pass(19_867)
+    fragmentLoading(video, { type: 'subtitle', sn: 0 })
+    if (action !== 'subtitles only') fragmentLoading(video, main)
+    await pass(10_133)
+    const dry = action === 'subtitles only' || action === 'retry'
+    expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
+    expect(asked).toHaveLength(dry ? 2 : 1)
+    if (!dry) {
+      fragmentLoading(video, main)
+      if (action === 'leave during fragment')
+        act(() => void window.dispatchEvent(new Event('pagehide')))
+      if (action === 'viewer change') rerender({ ...props, person: 'other' })
+      if (action === 'pause during fragment') {
+        await act(async () => {
+          await video.play()
+          video.pause()
+          player.current.save(video)
+        })
+      }
+      // The successful sample needed 23.325 s for the first segment.
+      await pass(13_192)
+      if (action === 'slow master') {
+        state = 1
+        fireEvent.loadedMetadata(video)
+        await act(async () => player.current.loaded(video))
+      }
+      await pass(1_807)
+    }
+    expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
+    expect(video.paused).toBe(action !== 'slow master')
+    await pass(1)
+    const expired = dry || action === 'hung fragment'
+    expect(stopLoad).toHaveBeenCalledTimes(expired ? 1 : 0)
+    expect(asked).toHaveLength(expired ? 2 : 1)
+    expect(asked[1]?.requestedAudio).toBe(expired ? 'ja' : undefined)
+    detach()
+  },
+)
+
 it.each([
   'pause',
   'leave',
@@ -656,45 +770,7 @@ it.each([
 ])(
   'only the active unopened episode remux may recover once (%s)',
   async (action) => {
-    vi.useFakeTimers()
-    originalAudio = ['ja']
-    const quality = action === 'quality' || action === 'lower'
-    const height = quality ? 2160 : 1080
-    files = [
-      file(1, 'a', height, ['ja']),
-      file(2, 'b', action === 'lower' ? 1080 : height, ['ja']),
-    ]
-    const resolver = fetch
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      if (url === 'http://127.0.0.1:11471/filmes')
-        return Response.json({
-          service: 'filmes-motor',
-          ready: true,
-          remux: true,
-        })
-      const answer = await resolver(url, init)
-      if (!url.endsWith('resolver')) return answer
-      return Response.json({
-        ...((await answer.json()) as Body),
-        remux: true,
-        manual: action === 'manual',
-        ...(action !== 'challenger' && !quality && { sourceDetails: [] }),
-        remaining: 1,
-      })
-    })
-    const props = at(1)
-    const { result: player, rerender } = renderHook(
-      (input: FilmPlayerProps) => usePlayer(input, () => {}),
-      {
-        initialProps: {
-          ...props,
-          profile: { ...props.profile, preferredAudioLanguage: 'original' },
-        },
-      },
-    )
-    if (quality) await act(() => player.current.chooseQuality(height))
-    else await act(() => player.current.play(0))
-    expect(player.current.source?.container).toBe('remux')
+    const { player, rerender, props, quality, height } = await openRemux(action)
     const { video } = filmingVideo()
     let state = 0
     Object.defineProperty(video, 'readyState', { get: () => state })

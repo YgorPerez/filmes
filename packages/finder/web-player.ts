@@ -21,7 +21,13 @@ import {
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
 import { measure } from './playback-start-guard'
-import { deliveryOf, holdReading, lookAt, readsAlone } from './media-reading'
+import {
+  deliveryOf,
+  firstFragmentAt,
+  holdReading,
+  lookAt,
+  readsAlone,
+} from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   handoffVoice,
@@ -123,6 +129,7 @@ import {
   attemptNote,
   JUMP_MS,
   EPISODE_METADATA_MS,
+  QUIET_MS,
   languageNote,
   missedNote,
   watchStalls,
@@ -8944,8 +8951,21 @@ export function usePlayer(
   })
   useEffect(() => {
     if (!video || !activeOpening || video.readyState) return
-    const timer = window.setTimeout(() => unopened(video), EPISODE_METADATA_MS)
-    const cancel = () => window.clearTimeout(timer)
+    // A late playlist can leave the Motor too little time to generate
+    // even one fragment. Credit that progress once, capped at 45 s total.
+    const limit = performance.now() + EPISODE_METADATA_MS + QUIET_MS
+    const timers: number[] = []
+    const check = () => {
+      const first = firstFragmentAt(video)
+      const left =
+        first === undefined
+          ? 0
+          : Math.min(limit, first + EPISODE_METADATA_MS) - performance.now()
+      if (left > 0) timers.push(window.setTimeout(() => unopened(video), left))
+      else unopened(video)
+    }
+    timers.push(window.setTimeout(check, EPISODE_METADATA_MS))
+    const cancel = () => timers.forEach((timer) => window.clearTimeout(timer))
     video.addEventListener('loadedmetadata', cancel)
     window.addEventListener('pagehide', cancel)
     return () => {

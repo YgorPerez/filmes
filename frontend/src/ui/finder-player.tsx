@@ -149,6 +149,7 @@ import {
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
 import {
+  fragmentLoading,
   playlistReading,
   readBy,
   pinEpisode,
@@ -1962,12 +1963,25 @@ function holdEpisode(
     }
     // Rivulet cancels generation when its request closes. A ten-second
     // first-byte timeout can therefore restart the same work indefinitely.
+    const fragment = 'hlsFragLoading' as Extract<
+      Parameters<typeof engine.on>[0],
+      'hlsFragLoading'
+    >
+    const requested = (
+      _: typeof fragment,
+      { frag }: { frag: Parameters<typeof fragmentLoading>[1] },
+    ) => {
+      if (engine.media instanceof HTMLVideoElement && media.engine === engine)
+        fragmentLoading(engine.media, frag)
+    }
     const policy = engine.config.fragLoadPolicy
     const restore = () => {
+      engine.off(fragment, requested)
       engine.config.fragLoadPolicy = policy
       media.removeEventListener('loadedmetadata', restore)
     }
     if (opening.remux) {
+      engine.on(fragment, requested)
       engine.config.fragLoadPolicy = {
         default: {
           ...policy.default,
