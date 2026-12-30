@@ -1898,19 +1898,29 @@ test('a surviving remux starts after the foreground expires with subtitles and t
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
     .toBeGreaterThanOrEqual(3)
-  await expect(video).toHaveJSProperty('paused', false)
-  await expect(video).toHaveJSProperty('muted', false)
   const survivor = await video.evaluateHandle((v: HTMLVideoElement) => v)
-  const initial = await survivor.evaluate((v) => v.currentTime)
+  const initial = await survivor.evaluate((v) => {
+    if (v.paused || v.muted) return null
+    return v.currentTime
+  })
+  expect(initial).not.toBeNull()
   await expect
-    .poll(() => survivor.evaluate((v) => v.currentTime))
-    .toBeGreaterThanOrEqual(initial + 0.25)
+    .poll(() =>
+      survivor.evaluate(
+        (v, start) =>
+          v.isConnected &&
+          !v.paused &&
+          !v.muted &&
+          v.currentTime >= start + 0.25,
+        initial!,
+      ),
+    )
+    .toBe(true)
   const outstanding = [...pending].map(
     (request) => new URL(request.url()).pathname,
   )
   expect(outstanding).toContain(sessions[1] + '/text.vtt')
   expect(outstanding).toContain(sessions[1] + '/segment1.m4s')
-  expect(await survivor.evaluate((v) => v.isConnected)).toBe(true)
   expect(next).toBe(1)
   expect(asked).toEqual([0, 1])
   expect(sessions).toHaveLength(2)
