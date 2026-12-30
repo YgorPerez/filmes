@@ -3219,9 +3219,19 @@ open class ViewingActivity : Activity() {
             slowKept?.stays(source.data.optString("fileId"), ::listedFiles) == true) return
         val voice = originals().firstOrNull() ?: heard(source) ?: return
         val files = othersThan(source, voice).filterNot { it.has("torrent") || it.optBoolean(TO_FETCH) }
-        val height = playingResolution(source.data, source.next)
-        val links = (if (height == null) files.filter { speaksLanguage(it.optJSONArray("audio"), voice) }
-            else ofQuality(files, height, voice) + ofQuality(files, nextDown(files, height, voice), voice)).take(SLOW_FILES_TRIED)
+        val fixed = exact?.height
+        val height = fixed ?: playingResolution(source.data, source.next)
+        val links = if (fixed != null) {
+            ofQuality(files, fixed, voice).take(SLOW_FILES_TRIED)
+        } else if (height == null) {
+            files.filter { speaksLanguage(it.optJSONArray("audio"), voice) }.take(SLOW_FILES_TRIED)
+        } else {
+            val same = ofQuality(files, height, voice)
+            val lower = ofQuality(files, nextDown(files, height, voice), voice)
+            // Reserve the last probe for the next quality, as in web-player.ts.
+            if (lower.isEmpty()) same.take(SLOW_FILES_TRIED)
+            else (same.take(SLOW_FILES_TRIED - 1) + lower).take(SLOW_FILES_TRIED)
+        }
         if (links.isEmpty()) return
         stopImproving()
         backupRounds++
