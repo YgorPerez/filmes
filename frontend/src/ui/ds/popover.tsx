@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
 } from 'react'
 import {
@@ -13,6 +14,7 @@ import {
   type PopoverProps,
 } from './popover-shared'
 import { sheetOf } from './theme-of'
+import { whenRests } from '../when-rests'
 
 // Every popover of the web (#2745, spec #2709): a menu (`Menu`, shadcn's DropdownMenu, its rows `MenuLink`) or a
 // panel of anything (`Popover`, shadcn's Popover), each over Base UI, which closes it on a second tap of what opened
@@ -25,10 +27,11 @@ import { sheetOf } from './theme-of'
 
 type Parts = typeof import('./overlay-parts')
 
+const file = () => import('./overlay-parts')
 let parts: Parts | undefined
 let loading: Promise<Parts> | undefined
 const load = () =>
-  (loading ??= import('./overlay-parts').then(
+  (loading ??= file().then(
     (module) => (parts = module),
     (error: unknown) => {
       // The next reach or press asks again: kept, one failure would leave every popover closed until the page reloads.
@@ -63,10 +66,23 @@ function LazyPopover(props: PopoverProps) {
   useEffect(() => {
     if (startOpen && !loaded) open()
   }, [startOpen, loaded])
+  const button = useRef<HTMLButtonElement>(null)
+  const { atRest = false } = props
+  const rested = useEffectEvent(() => {
+    // A phone has the bar's trigger in the page, hidden.
+    if (!button.current?.getClientRects().length) return
+    // The files alone: `parts` would draw the popover whole at the next page, and its first opening would wait for the
+    // fade, about 35 ms more. What does not come is asked for again as she reaches for the trigger.
+    void Promise.all([file(), preload?.()]).catch(() => {})
+  })
+  useEffect(() => {
+    if (atRest) return whenRests(() => rested())
+  }, [atRest])
   if (loaded)
     return <loaded.LoadedPopover {...props} startOpen={startOpen} host={host} />
   return (
     <button
+      ref={button}
       type="button"
       aria-label={props.label}
       aria-haspopup={props.kind === 'menu' ? 'menu' : 'dialog'}
