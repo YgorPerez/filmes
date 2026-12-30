@@ -28,6 +28,7 @@ import { asSearch } from './play-first'
 import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
 import {
   observed,
+  logListingFailure,
   observeListing,
   timed,
   type ProviderCounts,
@@ -187,8 +188,16 @@ function keepAnswer(ref: string, streams: Stream[], expires: number) {
   answers.set(ref, { expires, streams })
 }
 
+function listingFailure(error: unknown) {
+  if (error instanceof AddonTimeout) return 'timeout'
+  if (!(error instanceof AddonFailure)) return 'unexpected'
+  return error.message === 'addon_throttled'
+    ? 'addon_throttled'
+    : 'addon_unavailable'
+}
+
 function restIfThrottled({ name }: Addon, error: unknown, since: number) {
-  if (error instanceof AddonFailure && error.message === 'addon_throttled')
+  if (listingFailure(error) === 'addon_throttled')
     resting.set(name, since + throttled)
 }
 
@@ -264,17 +273,18 @@ function episodeFiles(media: Media) {
   const disputed = new Set<string>()
   function observe(streams: Stream[]) {
     if (media.episode === undefined) return
-    for (const { hash, index, filename } of streams) {
-      if (index === undefined || !filename) continue
+    for (const { hash, index, filename, release } of streams) {
+      const claim = filename ?? release
+      if (index === undefined || !claim) continue
       const slot = hash + ':' + index
-      const name = hash + ':' + filename
+      const name = hash + ':' + claim
       const previous = places.get(name)
       if (previous !== undefined && previous !== index) {
         disputed.add(hash + ':' + previous)
         disputed.add(slot)
       }
-      if (names.has(slot) && names.get(slot) !== filename) disputed.add(slot)
-      names.set(slot, filename)
+      if (names.has(slot) && names.get(slot) !== claim) disputed.add(slot)
+      names.set(slot, claim)
       places.set(name, index)
     }
   }
@@ -440,9 +450,11 @@ async function discoverListing(
         if (count !== reply.value.length)
           observed('conflicts', count - reply.value.length)
       } else {
+        const reason = listingFailure(reply.reason)
+        logListingFailure(reason)
         counts[i] = {
           ...counts[i],
-          state: reply.reason instanceof AddonTimeout ? 'timeout' : 'failed',
+          state: reason === 'timeout' ? 'timeout' : 'failed',
         }
         observed('failed')
       }
@@ -482,6 +494,13 @@ async function discoverListing(
   observed('listed', found.streams.length)
   rememberListing(media.film, found.streams)
   return found
+}
+
+export function canPlayIndependently(
+  stream: Stream,
+  independent: Ranking['independent'],
+) {
+  return !stream.uncertainFile && independent?.(stream) === true
 }
 
 export type Ranking = {
@@ -948,7 +967,10 @@ const mustWait = (s: Stream, ranking: Ranking, route: PlaybackRoute) =>
   ((ranking.debrid.cachedFirst === true &&
     ranking.cached?.has(s.hash) === false) ||
     leftToAnother(s, ranking)) &&
-  !(ranking.independent?.(s) && delivery(s, ranking, 'torrent'))
+  !(
+    canPlayIndependently(s, ranking.independent) &&
+    delivery(s, ranking, 'torrent')
+  )
 
 /** Only as a debrid's link does the browser open a self-sufficient file by
  * itself, and one the Extensão reads has no need to be one. */
@@ -1199,7 +1221,7 @@ function standingOf({ history }: Ranking) {
  * or both (#2578). */
 function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
   if (!ranking.debrid) return ['torrent']
-  return !s.uncertainFile && ranking.independent?.(s)
+  return canPlayIndependently(s, ranking.independent)
     ? ['debrid', 'torrent']
     : ['debrid']
 }
@@ -1209,7 +1231,8 @@ function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
 export function playsHere(s: Stream, asked: Ranking) {
   const ranking = throughKey(s, asked)
   return ranking.browser && !ranking.debrid
-    ? ranking.independent?.(s) === true && browserOpens(s, ranking.capabilities)
+    ? canPlayIndependently(s, ranking.independent) &&
+        browserOpens(s, ranking.capabilities)
     : routesOf(s, ranking).some((r) => delivery(s, ranking, r) !== undefined)
 }
 

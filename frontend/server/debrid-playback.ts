@@ -79,6 +79,7 @@ import {
 } from './key-pool'
 import {
   beatsPeers,
+  canPlayIndependently,
   debridWays,
   discoverUntil,
   goodEnough,
@@ -2618,7 +2619,7 @@ export async function resolveAddon(
   if (independent)
     options = {
       ...options,
-      independent: (s) => !s.uncertainFile && independent(s),
+      independent: (s) => canPlayIndependently(s, independent),
     }
   const turn = playTurn()
   const { lists = listTime() } = options
@@ -2638,17 +2639,13 @@ export async function resolveAddon(
         authorize,
         from,
         done.signal,
-      )
-        .finally(() => done.abort())
-        .catch((error: unknown) => {
-          // The play asks the key itself, and it rests for that one alone.
-          if (error instanceof KeyFailed) options.ahead?.giveUp('a key failed')
-          throw error
-        })
+      ).finally(() => done.abort())
     },
+    Boolean(options.ahead),
   ).finally(() => turn.end())
   if ('answer' in played) return played.answer
   const { error, failure } = played
+  options.ahead?.giveUp('no key opened the file')
   return {
     error: reason(error),
     failure,

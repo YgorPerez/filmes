@@ -4,6 +4,7 @@
 import { AddonFailure } from './addons/stremio'
 import {
   DebridFailure,
+  debridKind,
   noSource,
   reason,
   type DebridClient,
@@ -131,6 +132,7 @@ class KeyPool {
   constructor(
     private readonly clients: readonly DebridClient[],
     private readonly cancelled?: AbortSignal,
+    private readonly ahead = false,
   ) {}
 
   /** The keys to play through now; while all that are left rest, one of
@@ -143,7 +145,15 @@ class KeyPool {
 
   /** Takes a key out of the play. Whether another one goes on with it. */
   leave({ client, failure: error, late }: KeyFailed, alone: boolean) {
-    const kind = keyFailed(client, error, this.cancelled)
+    // Only a receiver's own play can put an account to rest.
+    const kind = this.ahead
+      ? undefined
+      : keyFailed(client, error, this.cancelled)
+    if (this.ahead)
+      console.warn(
+        'Cast inventory failed',
+        error instanceof DebridFailure ? debridKind(error) : 'unexpected',
+      )
     if (kind === 'account_limited' && !alone && !this.#limited.has(client))
       this.#limited.add(client)
     else this.#failed.set(client, { error, kind })
@@ -172,8 +182,9 @@ export async function throughPool<A>(
     usable: readonly DebridClient[],
     leave: (failed: KeyFailed) => void,
   ) => Promise<A>,
+  ahead = false,
 ): Promise<{ answer: A } | { error: unknown; failure?: DebridFailureKind }> {
-  const pool = new KeyPool(clients, cancelled)
+  const pool = new KeyPool(clients, cancelled, ahead)
   for (;;) {
     const usable = pool.usable()
     try {

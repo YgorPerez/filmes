@@ -31,6 +31,39 @@ const logs = (line: string) =>
 const searchEnds = () => logs('resolver: site tv debrid')
 const givesUp = () => logs('Cast ahead: left to the receiver')
 
+test.each(['503', 'timeout'])(
+  'Cast still checks TorBox when Real-Debrid returns %s and waits for the receiver',
+  async (failure) => {
+    const it = await chromecasts(useFixture())
+    await it.debrid('torbox')
+    const rd = realDebrid([])
+    const real = fetch
+    rd.hooks.set('torrents', () => {
+      if (failure === '503') return rejected(503, 25)
+      throw new DOMException('Timed out', 'TimeoutError')
+    })
+    const box = fakeTorBox([
+      ['b', { cached: false, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
+    ])
+    const torbox = fetch
+    vi.stubGlobal('fetch', (input: string, init: RequestInit) =>
+      new URL(input).host === 'api.real-debrid.com'
+        ? real(input, init)
+        : torbox(input, init),
+    )
+    const code = await it.chooses(PLACE)
+    await givesUp()
+    expect(rd.log).toContain('torrents')
+    expect(box.log).toContain('torrents/checkcached')
+    expect(box.fetched).toEqual([])
+    const tv = it.receiver()
+    tv.takes(code)
+    await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 409]))
+    expect(box.fetched).toEqual(['b'])
+    tv.ends()
+  },
+)
+
 test('what the debrid would have to fetch waits for the receiver to ask', async () => {
   const it = await chromecasts(useFixture(), 'torbox')
   const box = fakeTorBox([
