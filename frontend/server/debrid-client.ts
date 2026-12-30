@@ -293,10 +293,15 @@ export const videosIn = <File extends { path: string }>(
   files: readonly File[],
 ) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
 
-function episodeCode(path = '') {
+export function episodeCode(path = '') {
   const name = path.split('/').at(-1) ?? ''
-  const match = /(?:^|[^a-z0-9])s(\d+)[ ._-]?e(\d+)(?!\d)/i.exec(name)
-  return match && [Number(match[1]), Number(match[2])].join(':')
+  const codes = new Set<string>()
+  for (const match of name.matchAll(
+    /(?:^|[^a-z0-9])s(\d+)[ ._-]?e(\d+)(?!\d)/gi,
+  ))
+    codes.add([Number(match[1]), Number(match[2])].join(':'))
+  // A renamed file with conflicting episode codes cannot verify a pack slot.
+  return codes.size > 1 ? null : codes.values().next().value
 }
 
 /** The file of `source` in an entry: the video with its name, else the one in
@@ -314,7 +319,11 @@ export function chooseFile<File extends { path: string }>(
   // A pack index can point at a different episode after a service reorders
   // its files. Accept a renamed video only with the same episode code.
   const code = episodeCode(source.filename)
-  if (code && (videos.length > 1 || episodeCode(videos[0]?.path))) {
+  if (code === null) throw noSource()
+  if (
+    code &&
+    (videos.length > 1 || episodeCode(videos[0]?.path) !== undefined)
+  ) {
     const matching = videos.filter((video) => episodeCode(video.path) === code)
     if (matching.length === 1) return matching[0]
     throw noSource()
