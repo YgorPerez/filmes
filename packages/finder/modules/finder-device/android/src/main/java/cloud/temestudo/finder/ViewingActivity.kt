@@ -430,9 +430,11 @@ open class ViewingActivity : Activity() {
         // The play this reading belongs to: another may be on when it fails.
         val trace = trace
         val wifi = WifiCheck(this)
-        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, { mayRead(wifi) },
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker,
+            // The speech puts the subtitle on the screen in its time, and takes minutes; this is for the next time.
+            { mayRead(wifi) && playback.speechSync?.reads != true },
             send = { requests.subtitles(device, it) },
-            failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) })
+            failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) }, clock = readingClock)
         reading = source to read
         read.start(playback)
     }
@@ -440,13 +442,17 @@ open class ViewingActivity : Activity() {
     /** A file she picked gets ready beside the film, and goes before the text of the one in play (#3915). */
     internal open fun mayRead(wifi: WifiCheck) = picking == null && wifi.now()
 
-    /** Reads parts of the file for their speech (#5438), as [readFile] does its text, and never beside it. */
+    /** What the readings beside the film go by, and what decodes the sound of one: a test has its own. */
+    internal open val readingClock get() = ReadingClock()
+    internal open val speechDecoder: (androidx.media3.common.Format) -> SpeechDecoder get() = ::SpeechFfmpeg
+
+    /** Reads parts of the file for their speech (#5438), as [readFile] does its text, which waits for it. */
     private fun speechAhead(source: Source, playback: TitlePlayback, audio: String, cancelled: () -> Boolean): SpeechAhead {
         val wifi = WifiCheck(this)
         // What is read here is not kept: it would take the place of the film on the disk. A link that asks for headers keeps nothing.
         val files = source.video?.takeIf { it.did == null } ?: androidx.media3.datasource.DefaultHttpDataSource.Factory()
-        return SpeechAhead(files.createDataSource(), android.net.Uri.parse(source.url), audio, ::SpeechFfmpeg, cancelled,
-            { playback.wantsMore || reading?.second?.busy == true || !mayRead(wifi) })
+        return SpeechAhead(files.createDataSource(), android.net.Uri.parse(source.url), audio, speechDecoder, cancelled,
+            { !plenty.yes || !mayRead(wifi) }, readingClock)
     }
 
     private fun stopReading() {
@@ -6841,11 +6847,16 @@ open class ViewingActivity : Activity() {
      * the player's memory is full before that and the disk takes no more (#3723). A jump empties the player: then the film comes first.
      */
     private fun networkToSpare(): Boolean {
-        val player = titleView?.player ?: return false
+        val player = titleView?.player ?: return false.also { plenty.holds(0, false) }
         val disk = media?.ahead
         val full = !player.isLoading && disk?.more != true && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
-        return full || player.totalBufferedDuration + (disk?.heldMs(player.duration) ?: 0) >= THUMBNAILS_AHEAD_MS
+        val held = heldBy(player)
+        plenty.holds(held, full)
+        return full || held >= THUMBNAILS_AHEAD_MS
     }
+
+    /** What lets the speech of the file be read beside the film, looked at twice a second. */
+    private val plenty = Plenty()
 
     /** The player that shows the next file already, on its way to be the title's (#4616). */
     private var besideReady: FileBeside.Shown? = null
