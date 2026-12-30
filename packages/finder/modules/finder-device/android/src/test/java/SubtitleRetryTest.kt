@@ -58,7 +58,7 @@ class SubtitleRetryTest {
         playback.attachSubtitles(player, listOf(guess, aligned), main, { it.run() }, { url, _ ->
             tried += url
             "WEBVTT\n\n00:04.000 --> 00:06.000\nOi\n".toByteArray()
-        }, "ja")
+        }, SaidAudio("ja", listOf("ja")))
         shadowOf(main.looper).idle()
         assertEquals(listOf("aligned"), tried)
         playback.late = null
