@@ -618,6 +618,34 @@ it('the next file without the subtitle she chose is reported, once the server sa
     { code: 'wrong_subtitle', subtitle: 'es' },
   ])
 })
+it.each([
+  { came: 'in the film', mode: 'showing', sent: [] },
+  {
+    came: 'in a file',
+    src: '/api/legendas/a.vtt',
+    mode: 'disabled',
+    sent: [{ code: 'wrong_subtitle', subtitle: 'pt-BR' }],
+  },
+])(
+  'a subtitle that came $came and says "error" as it shows is then $mode (Falha 130)',
+  async ({ src, mode, sent }) => {
+    using _ = reporting()
+    const { player } = open()
+    await act(() => player().play(0))
+    const track = { kind: 'subtitles', language: 'pt-BR', mode: 'disabled' }
+    const { video } = await screen(player, [track])
+    expect(track.mode).toBe('showing')
+    const element = document.createElement('track')
+    if (src) element.src = src
+    Object.defineProperty(element, 'track', { value: track })
+    video.append(element)
+    await act(async () => void element.dispatchEvent(new Event('error')))
+    await settled()
+    expect(track.mode).toBe(mode)
+    expect((posted as Sent[]).map(({ report }) => report)).toMatchObject(sent)
+  },
+)
+
 const playThrough = async ({ playTo }: Awaited<ReturnType<typeof screen>>) => {
   for (const time of [1, 4, 5]) await playTo(time)
 }
