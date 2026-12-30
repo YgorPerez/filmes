@@ -31,6 +31,7 @@ import {
   logListingFailure,
   observeListing,
   timed,
+  type Loss,
   type ProviderCounts,
 } from './playback-stages'
 import { listedFile } from './source-numbers'
@@ -606,6 +607,8 @@ export function canPlayIndependently(
 }
 
 export type Ranking = {
+  /** Local to one ordering. Only the final ordering reaches discovery. */
+  rankLosses?: Map<Stream, Loss>
   deliveryPath?: 'proxy'
   throughput?: DeliveryHistory['throughput']
   unreliable?: DeliveryHistory['unreliable']
@@ -1966,7 +1969,13 @@ function rankFiles(
       : 'debrid'
   }
   const keyed = streams
-    .filter((s) => reachable(s, asked) && withinCap(s, asked))
+    .filter((s) => {
+      if (!reachable(s, asked)) {
+        asked.rankLosses?.set(s, 'unreachable')
+        return false
+      }
+      return underCap(s, asked)
+    })
     .map((listed) => {
       const heard = known?.get(listed)
       const sufficient: Ranked = heard ? asKnown(listed, heard) : listed
@@ -2044,6 +2053,12 @@ function whyLast(
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
   cap === undefined || resolution <= cap
 
+function underCap(stream: Stream, asked: Ranking) {
+  if (withinCap(stream, asked)) return true
+  asked.rankLosses?.set(stream, 'cap')
+  return false
+}
+
 const heardAs = (
   { audioClaims: _claims, ...stream }: Ranked,
   assumedEnglish?: boolean,
@@ -2098,16 +2113,17 @@ function reliabilityOf(
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(links, asked)
   return links
-    .filter((s) => withinCap(s, asked))
+    .filter((s) => underCap(s, asked))
     .flatMap((listing): Stream[] => {
       const stream = asked.capabilities?.skipUnplayable
         ? withTrackCodecs(listing, linkTracks(listing.hash))
         : listing
       if (takesLink(stream, asked)) return [stream]
       // A previously offered file stays selectable by hand.
-      return stream !== listing && takesLink(listing, asked)
-        ? [{ ...stream, unplayable: true }]
-        : []
+      if (stream !== listing && takesLink(listing, asked))
+        return [{ ...stream, unplayable: true }]
+      asked.rankLosses?.set(listing, 'link')
+      return []
     })
     .map((s) => {
       const place = placeOf(s)
@@ -2201,7 +2217,11 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
       const height = down === Infinity ? place.at(2) || undefined : exact - down
       return { place, streams, height }
     })
-    .filter(({ height = 0 }) => height <= cap)
+    .filter(({ height = 0, streams }) => {
+      if (height <= cap) return true
+      for (const stream of streams) asked.rankLosses?.set(stream, 'cap')
+      return false
+    })
     .sort((a, b) => before(a.place, b.place))
     .flatMap(({ height = asked.cap, place: [, down], streams: group }) =>
       rankEvery(

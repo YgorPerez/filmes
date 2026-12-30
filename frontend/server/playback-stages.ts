@@ -360,10 +360,40 @@ type ReportedProvider = NonNullable<Discovery['providers']>[number]
 export type ProviderCounts = {
   -readonly [K in keyof ReportedProvider]: ReportedProvider[K]
 }
+export type Loss =
+  | 'unreachable'
+  | 'cap'
+  | 'link'
+  | 'blocked'
+  | 'expected'
+  | 'manual'
+  | 'failedFile'
+  | 'position'
+  | 'recording'
+  | 'unplayable'
+  | 'audio'
+  | 'resolution'
+  | 'passed'
+  | 'quality'
+  | 'lastHeight'
+
+type Evaluation = Partial<Record<Loss, number>> & {
+  round: number
+  ineligible: number
+  asked?: number
+  attempted: number
+  missedInspection: number
+  wrongLanguage: number
+}
+type Row = ProviderCounts & { evaluation?: Evaluation }
 type Evidence = {
+  round: number
+  candidates: WeakMap<object, Evaluation[]>
+  attempted: WeakSet<object>
+  language: WeakSet<object>
   totals: Record<string, number>
-  providers: ProviderCounts[]
-  current: Map<string, ProviderCounts>
+  providers: Row[]
+  current: Map<string, Row>
 }
 const discovery = new AsyncLocalStorage<Evidence>()
 
@@ -393,6 +423,54 @@ export function observeListing(names: string[], rows: ProviderCounts[]) {
   return () => {
     evidence.current = providers
   }
+}
+
+/** Bind evidence to the final ranked objects. Late work cannot move to a
+ * subsequent listing. A merged file credits each contributing slot once. */
+export function observeEvaluation(
+  losses: ReadonlyMap<{ addons: string[] }, Loss>,
+  files: readonly { addons: string[] }[],
+  asked: boolean | undefined,
+) {
+  const evidence = discovery.getStore()
+  if (!evidence) return
+  const round = ++evidence.round
+  for (const [name, row] of evidence.current) {
+    if (row.state !== 'answered' && row.state !== 'empty') continue
+    const counts: Evaluation = {
+      round,
+      ineligible: 0,
+      attempted: 0,
+      missedInspection: 0,
+      wrongLanguage: 0,
+    }
+    row.evaluation = counts
+    for (const [file, reason] of losses) {
+      if (!file.addons.includes(name)) continue
+      counts.ineligible++
+      counts[reason] = (counts[reason] ?? 0) + 1
+    }
+    for (const file of files) {
+      if (!file.addons.includes(name)) continue
+      if (file === files[0] && asked !== undefined) counts.asked = Number(asked)
+      const rows = evidence.candidates.get(file) ?? []
+      rows.push(counts)
+      evidence.candidates.set(file, rows)
+    }
+  }
+}
+
+export function observeCandidate(
+  file: object,
+  field: 'attempted' | 'missedInspection' | 'wrongLanguage',
+) {
+  const evidence = discovery.getStore()
+  const rows = evidence?.candidates.get(file)
+  if (!evidence || !rows) return
+  const seen = field === 'attempted' ? evidence.attempted : evidence.language
+  if (seen.has(file)) return
+  seen.add(file)
+  for (const row of rows) row[field]++
 }
 
 export function observeFiles(
@@ -466,6 +544,22 @@ const starts = (body: Record<string, unknown>) => {
 const said = ({ stage, ms, ended }: Stage) =>
   `${stage} ${Math.round(ms)}ms${ended === 'ok' ? '' : ' failed'}`
 
+// ASCII only. Leave room for the other headers in an 8 KiB response buffer.
+function discoveryHeader({ totals, providers }: Evidence) {
+  const encode = () =>
+    JSON.stringify({
+      ...totals,
+      providers: providers.length ? providers : undefined,
+    })
+  let header = encode()
+  while (header.length > 7168 && providers.length) {
+    providers.pop()
+    totals.omittedProviders = (totals.omittedProviders ?? 0) + 1
+    header = encode()
+  }
+  return header
+}
+
 /** `run`, one resolver call, with the time of each stage in it counted and in
  * one log line. An addon the answer did not wait for (#3239) is counted, and
  * has a line, when it ends. A call its client gave up on says nothing. */
@@ -479,7 +573,15 @@ export async function timeResolver(
   const stages: Stage[] = []
   let ends = (stage: Stage) => void stages.push(stage)
   const whole = starts(body) ? 'resolver' : 'resolver-next'
-  const evidence: Evidence = { totals: {}, providers: [], current: new Map() }
+  const evidence: Evidence = {
+    totals: {},
+    providers: [],
+    current: new Map(),
+    round: 0,
+    candidates: new WeakMap(),
+    attempted: new WeakSet(),
+    language: new WeakSet(),
+  }
   const answer = await resolving.run(
     (stage) => ends(stage),
     () => discovery.run(evidence, () => timed(whole, run, worked)),
@@ -489,13 +591,7 @@ export async function timeResolver(
     return answer
   }
   if (answer.status !== 401 && answer.status !== 403)
-    answer.headers.set(
-      'Finder-Discovery',
-      JSON.stringify({
-        ...evidence.totals,
-        providers: evidence.providers.length ? evidence.providers : undefined,
-      }),
-    )
+    answer.headers.set('Finder-Discovery', discoveryHeader(evidence))
   const context = record(body.context) ? body.context : {}
   const labels = {
     client: body.browser === true || body.motor === true ? 'site' : 'app',

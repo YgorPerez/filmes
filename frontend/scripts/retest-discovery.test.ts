@@ -128,3 +128,45 @@ test.each([
     expect(JSON.stringify(result)).not.toContain('private')
   },
 )
+
+test('keeps only bounded provider evaluation counts on the corresponding step', () => {
+  const page = new EventEmitter()
+  const capture = attach(page)
+  const step = request()
+  const list = request('/api/tv/resolver', true)
+  page.emit('request', step)
+  page.emit('request', list)
+  const evaluation = { round: 1, asked: 0, attempted: 0, audio: 16 }
+  page.emit('response', reply(list, '{"listed":17}'))
+  page.emit(
+    'response',
+    reply(
+      step,
+      JSON.stringify({
+        listed: 17,
+        providers: [
+          {
+            slot: 1,
+            variant: 'canonical',
+            name: 'private',
+            eligible: 1,
+            evaluation: { ...evaluation, url: 'private', hash: 42 },
+          },
+          { slot: 2, variant: 'private', evaluation: { round: 1 } },
+          {
+            slot: 3,
+            variant: 'mapped',
+            evaluation: { round: 2, attempted: -1 },
+          },
+        ],
+      }),
+    ),
+  )
+  const { attempts, gap } = capture.summary()
+  expect(gap).toBe('invalid-header')
+  expect(attempts[0]?.evaluations).toEqual([
+    { slot: 1, variant: 'canonical', eligible: 1, ...evaluation },
+  ])
+  expect(attempts[1]?.evaluations).toBeUndefined()
+  expect(JSON.stringify(attempts)).not.toContain('private')
+})
