@@ -264,6 +264,22 @@ test('Every ID, date and episode code must agree even after a valid match', asyn
   expect(streams.map((s) => s.filename)).toEqual([valid + '.mkv'])
 })
 
+test.each([
+  ['S02E13 [183_MB]', false],
+  ['Final Declaration 182.10bit', false],
+  ['183.10bit', true],
+  ['183_E182', false],
+] as const)('Alternate episode evidence in %s', async (suffix, accepted) => {
+  const filename = 'Black Clover ' + suffix + '.mkv'
+  const { addon } = provider(filename)
+  const { streams } = await discoverUntil(
+    chosen,
+    new AbortController().signal,
+    [addon],
+  )
+  expect(streams.map((s) => s.filename)).toEqual(accepted ? [filename] : [])
+})
+
 test('Technical numbers neither contradict nor establish the absolute episode', async () => {
   const playable = 'Black Clover - 183v2 [10bit HEVC 192 kbps 5.1 384 MB].mkv'
   const { addon } = provider(
