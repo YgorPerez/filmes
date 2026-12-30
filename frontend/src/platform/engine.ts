@@ -71,7 +71,8 @@ export async function syncServicesOf(
   return (
     valueOrCode(
       'services sync',
-      await processEngine().run(syncServices(input)),
+      // Timed, so the log names it when it holds the thread (#5546).
+      await appSignedEngine().run(syncServices(input)),
     ) ?? { busy: false }
   )
 }
@@ -103,6 +104,8 @@ const processEngine = (): Engine =>
     // The home's Prateleiras too (#2795): seconds of CPU, which would hold
     // every other request.
     home: (request) => appAdminJobs().home(request),
+    // And what the Galeria reads first (#5546).
+    gallery: () => appAdminJobs().gallery(),
   }))
 
 /** The admin worker's entry (#1032). The build bundles it beside the
