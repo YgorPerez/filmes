@@ -343,6 +343,28 @@ class FileBesideTest {
         assertEquals(aim, answer().at)
     }
 
+    /** On the TCL a file that was ready waited there until the film stopped (#5886). */
+    @Test fun aProvenPictureTakesOverWhileTheFilmReadsFirst() {
+        film = FilmPlace(5_000, moving = true)
+        val first = FilmFirst(1.0)
+        val slow = SlowTrial(first) { 1f }
+        val view = open(slow = slow)
+        slow.stop()
+        opens()
+        val aim = view.player!!.currentPosition
+        film = FilmPlace(aim - 1_500, moving = true)
+        for (held in listOf(1_000L, 4_000L, 7_000L)) {
+            slow.look(held, full = false)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        }
+        assertNull(slow.keeps)
+        for (now in 0L..3_500 step 500) first.look(now, now, 4_500 - now, stands = false)
+        assertTrue(slow.waits)
+        slow.look(7_000, full = false)
+        film = FilmPlace(aim - 20, moving = true)
+        assertEquals(aim, answer().at)
+    }
+
     @Test fun aMovingFilmDoesNotOutrunTheNextPictureWhileItProvesItsPaceAgain() {
         film = FilmPlace(1_000, moving = true)
         val slow = SlowTrial(FilmFirst(.5)) { 1f }

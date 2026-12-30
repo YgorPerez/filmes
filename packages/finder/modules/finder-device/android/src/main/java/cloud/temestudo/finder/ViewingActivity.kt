@@ -4106,8 +4106,11 @@ open class ViewingActivity : Activity() {
             else if (!change.taking && change.back == null) {
                 slow.first.look(now, player.currentPosition, held, stands, slow.timed?.needsProof == true)
                 slow.time.look(now, player.currentPosition, held, player.playbackParameters.speed, stands)
-                if (slow.first.waits) restSlow(change, slow)
-                else {
+                if (slow.first.waits) {
+                    // One that is behind does not get better held back, and the film may not last for another after it (#5886).
+                    if (slow.timed?.behind == true && !change.late && below(slow) != null && !slow.time.lasts(OTHER_OPENS_MS)) goDown(change)
+                    else restSlow(change, slow)
+                } else {
                     goOnSlow(change)
                     if (picking === change && !slow.rests) followTrial(change, slow, now)
                 }
@@ -4334,6 +4337,7 @@ open class ViewingActivity : Activity() {
         val stay = ofQuality(besides(slow), height, slow.wanted).map { it.getString("fileId") }
         slow.drop { it !in stay }
         slow.below = height
+        slow.first.again()
         slow.tried.clear()
         slow.silent.clear()
         slow.rests = false

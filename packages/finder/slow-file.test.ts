@@ -40,6 +40,7 @@ type Step = {
   reads?: boolean
   waits?: boolean
   full?: boolean
+  needsProof?: boolean
 }
 type Timeline = {
   name: string
@@ -78,6 +79,7 @@ const golden = JSON.parse(
     atMs?: number
     behindAtMs?: number
   })[]
+  proofs: { now: number; held: number; seek?: boolean; needs: boolean }[]
   freshness: {
     now: number
     held: number
@@ -87,7 +89,6 @@ const golden = JSON.parse(
     keeps: boolean | null
   }[]
   filmFirst: (Timeline & {
-    needsProof?: boolean
     before: number
     waitsFromMs: number | null
     goesOnFromMs?: number
@@ -212,6 +213,15 @@ void test('only current progress qualifies the file while its picture opens', ()
   }
 })
 
+void test('a file that arrives well needs to read until it proved itself', () => {
+  const pace = new CandidatePace()
+  for (const { now, held, seek, needs } of golden.proofs) {
+    if (seek) pace.sent()
+    pace.look(now, held, { speed: 1, waits: false, full: false })
+    assert.equal(pace.needsProof, needs, String(now))
+  }
+})
+
 void test('what a file held where it was sent is not what arrives', () => {
   const pace = new CandidatePace()
   const how = { speed: 1, waits: false, full: false }
@@ -230,8 +240,8 @@ void test('the film’s own reading comes first when little is held', () => {
     film(
       each,
       () => true,
-      ({ ms, at, held }) => {
-        first.look(ms, at, held, held === 0, each.needsProof)
+      ({ ms, at, held }, { needsProof }) => {
+        first.look(ms, at, held, held === 0, needsProof)
         if (first.waits) from ??= ms
         else if (from !== null) on ??= ms
       },

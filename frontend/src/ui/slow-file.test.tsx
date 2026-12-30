@@ -1571,6 +1571,115 @@ it('a link that comes while the film reads first opens nothing until it is over'
   expect(opened).toHaveLength(1)
 })
 
+it('a file that proved itself takes over while the film reads first (#5886)', async () => {
+  let ahead = 0
+  const element = document.createElement('video')
+  Object.defineProperties(element, {
+    currentTime: { value: 2.9 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 2.9, end: () => 2.9 + ahead }),
+    },
+  })
+  const won = vi.fn<() => void>()
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      open: async (_file, _signal, placed) => {
+        placed(element)
+        return element
+      },
+      failed: () => expect.fail('it arrives well'),
+      refused: () => undefined,
+      won,
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  const holds = [0, 0, 0, 1, 4, 7]
+  // Every half second the film loses 0.3 s, and has under five at three.
+  for (const [i, held] of holds.entries()) {
+    ahead = held
+    change.look(i * 500, { at: i * 500, held: 6500 - i * 300, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(won).not.toHaveBeenCalled()
+  change.look(3000, { at: 3000, held: 4700, speed: 1 }, false)
+  expect(won).toHaveBeenCalledTimes(1)
+})
+
+it('a file held back that is behind gives way to the quality below (#5886)', async () => {
+  const opened: number[] = []
+  let ahead = 0
+  const element = document.createElement('video')
+  Object.defineProperties(element, {
+    currentTime: { value: 6 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 6, end: () => 6 + ahead }),
+    },
+  })
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080, 720]),
+      open: (each, _signal, placed) => {
+        opened.push(each.resolution!)
+        if (each.resolution === 1080) placed(element)
+        return new Promise(() => {})
+      },
+      failed: () => true,
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // The film loses 0.5 s a second, and the other file brings 0.3.
+  for (let now = 0; now <= 8000 && opened.length < 2; now += 500) {
+    ahead = now / 1000 > 1 ? 0.3 * (now / 1000) : 0
+    change.look(now, { at: now, held: 7000 - now / 2, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(opened).toEqual([1080, 720])
+})
+
+it('a file that arrives well reads on until it has enough from where the film is (#5886)', async () => {
+  let ahead = 0
+  const element = document.createElement('video')
+  element.preload = 'auto'
+  Object.defineProperties(element, {
+    currentTime: { value: 1 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 1, end: () => 1 + ahead }),
+    },
+  })
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      open: (_file, _signal, placed) => {
+        placed(element)
+        return new Promise(() => {})
+      },
+      failed: () => expect.fail('it arrives well'),
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // At 4.5 s it proved itself with 5.4 s held, 1.9 of them ahead of the film.
+  for (let now = 0; now <= 5000; now += 500) {
+    ahead = Math.max(0, (now - 1000) / 1000) * 1.55
+    change.look(now, { at: now, held: 6500 - now / 2, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(element.preload).toBe('auto')
+})
+
 const nextEpisode = {
   episodeId: 'tt9000102',
   season: 1,

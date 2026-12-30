@@ -317,12 +317,13 @@ internal class FileInMemory(
             if (large) usualLargeMs = took else usualMs = took
             Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
         }
-        // A new seek would restart loading even though read() yielded.
-        if (slow?.waits == true) return
+        val enough = enough(end - at, place.speed, full)
+        slow?.lacks = !enough
+        // A new seek would restart loading even though read() yielded. One that proved itself still takes over (#5886).
+        if (slow?.waits == true && !(slow.keeps == true && at >= from && enough)) return
         // The film jumped back, or stays before this place.
         if (at < from) return if (!place.moving || from - at > 2 * FAR_US) again(place) else Unit
         val last = whole(at, SeekParameters.PREVIOUS_SYNC).coerceIn(from, at)
-        val enough = enough(end - at, place.speed, full)
         when {
             enough && (!place.moving || !waits(last, place)) -> main.post(::join)
             enough -> Unit

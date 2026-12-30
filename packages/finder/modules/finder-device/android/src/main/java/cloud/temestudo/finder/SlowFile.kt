@@ -204,13 +204,19 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     private var sustained = 0L
     /** Seeking invalidates the sample, never the attempt budget. */
     private var active = 0L
+    /** For how long the reader rested with nothing new, and whether it was held back since it last read: it takes a while to
+     * begin again, and is no full one meanwhile (#5886). */
+    private var rested = 0L
+    private var heldBack = false
     private var budget = SLOW_WINDOW_MS
     private var speed = 1f
     /** The opening range defers speculative requests but cannot qualify a file. */
     val fast get() = if (took == 0L) (last?.second ?: 0L) > 0 else arrived > 0 && arrived >= took * speed
     /** It would keep up no better so far, and is likely to be left. */
     val behind get() = took >= SLOW_BEHIND_MS && !fast
-    val needsProof get() = took >= READING_MS && sustained < FRESH_MS && (last?.second ?: 0L) >= CANDIDATE_HELD_MS && fast
+    /** Only more reading can tell whether it arrives well: held back now, it would wait until the film stops (#5886). A host
+     * may pause between two reads, so one that is behind has the same time as any other to show it. */
+    val needsProof get() = (last?.second ?: 0L) > 0 && sustained < FRESH_MS && (fast || took < SLOW_BEHIND_MS)
     val silent get() = (last?.second ?: 0L) == 0L && arrived == 0.0
     /** How long it still has to keep up. */
     val left get() = (budget - active).coerceAtLeast(0)
@@ -225,6 +231,8 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         arrived = 0.0
         took = 0
         sustained = 0
+        rested = 0
+        heldBack = false
     }
 
     /** It holds [held], and waits where it is: its place is only known once it opened. The time it [waits] for the film's own reading is not its own. */
@@ -233,17 +241,26 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         last = now to held
         this.speed = speed
         keeps = null
-        if (waits) return
-        val capped = full && held > 0
+        // Nothing more arrives until the film stops, so what came before decides (#5886). An opening burst alone proves nothing.
+        if (waits) {
+            heldBack = true
+            rested = 0
+            if (fast && took > 0 && held >= CANDIDATE_HELD_MS && (sustained > 0 || full) && !(restoring && active < SLOW_WINDOW_MS)) keeps = true
+            return
+        }
         val previous = before?.second ?: 0L
         val came = if (previous > 0) held - previous else 0L
+        // With little held and more on its way, the reader only paused between two reads (#5886).
+        val capped = full && held > 0 && (held >= CANDIDATE_HELD_MS || came <= 0)
+        var filling = false
         if (before != null && previous > 0) {
             val elapsed = now - before.first
             active += elapsed
-            // Count the last delivery into a full buffer, never time spent at rest.
+            // Count the last delivery into a full buffer, never time spent at rest: it filled at some point of the interval (#5886).
             if (!capped || came > 0) {
                 arrived += came.coerceAtLeast(0)
-                took += elapsed
+                filling = capped && arrived < (took + elapsed) * speed
+                took += if (filling) minOf(elapsed, (came / speed).toLong()) else elapsed
                 if (previous >= CANDIDATE_HELD_MS) sustained += elapsed
                 else {
                     // A split opening can leave a deficit but cannot earn a surplus.
@@ -252,9 +269,18 @@ internal class CandidatePace(private val restoring: Boolean = false) {
                 }
             }
         }
+        if (!full || came > 0) {
+            rested = 0
+            heldBack = false
+        } else if (before != null && previous > 0) rested += now - before.first
         if (restoring && active < SLOW_WINDOW_MS) return
         if (capped) {
-            keeps = arrived >= took * speed
+            // It may only pause between two reads: the next look tells whether it rests (#5886).
+            if (filling) return
+            val well = arrived >= took * speed
+            if (held >= CANDIDATE_HELD_MS) keeps = well
+            else if (well && rested >= (if (heldBack) READING_MS else FRESH_MS)) keeps = true
+            else if (active >= budget) keeps = false
             return
         }
         // Foreground time is what remains at the end of this interval.
@@ -265,7 +291,8 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         if (previous == 0L || opening) return
         val due = active >= budget
         if (came > 0 && fast && held >= CANDIDATE_HELD_MS && sustained > 0 && (took >= READING_MS && sustained >= FRESH_MS || due)) keeps = true
-        else if (due) keeps = false
+        // Little film left cuts the time of one that is behind, not of one that arrives well (#5886).
+        else if (due && !(fast && active < SLOW_WINDOW_MS)) keeps = false
     }
 }
 
@@ -282,9 +309,14 @@ internal class FilmFirst(private val before: Double) {
         foregroundMs = held
         pace.look(now, at + held)
         val lost = pace.rate(now)?.let { it < before * FILM_FIRST_SHARE } == true
-        // Time alone gives no headroom. Once stalled, the other file is recovery.
-        val defer = needsProof && held > CANDIDATE_HELD_MS
-        waits = !stands && held < FILM_LITTLE_MS && (waits || (lost && !defer))
+        // Held back before its verdict, the other file could not take over until the film stops, whatever is held (#5886).
+        waits = !stands && !needsProof && held < FILM_LITTLE_MS && (waits || lost)
+    }
+
+    /** The file that read beside the film is gone: what the film lost to it says nothing of the next one. */
+    fun again() {
+        pace.clear()
+        waits = false
     }
 }
 
@@ -304,7 +336,9 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     val keeps get() = pace.keeps
     val fast get() = pace.fast
     val behind get() = pace.behind
-    val needsProof get() = pace.needsProof
+    /** It holds too little from where the film is: held back, one that arrives well would never have enough (#5886). */
+    @Volatile var lacks = false
+    val needsProof get() = pace.needsProof || lacks && pace.fast
     val silent get() = pace.silent
     val left get() = pace.left
 
@@ -320,8 +354,9 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     fun look(player: Player) {
         val held = player.totalBufferedDuration
         // Load control can reach its limit before Media3 publishes the idle state.
-        val capped = held >= TRIAL_BUFFER_MS || !player.isLoading
-        look(held, full = capped && !waits && player.playbackState == Player.STATE_READY)
+        // One that waits for the film does not load either, and is full only at that limit. After a seek its decoder may still
+        // be on its way to the picture, and nothing more arrives (#5886).
+        look(held, full = held >= TRIAL_BUFFER_MS || !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
     }
 
     fun look(held: Long, full: Boolean) {

@@ -237,6 +237,8 @@ type Trial<F, S> = {
   element?: HTMLVideoElement
   /** Where it began to read, in ms. */
   from: number
+  /** It holds too little from where the film is. */
+  lacks?: boolean
 }
 
 export type SlowChangeOf<F extends SourceDetail, S> = {
@@ -380,7 +382,7 @@ export class SlowChange<F extends SourceDetail, S> {
       film.at,
       film.held,
       stands,
-      this.trial?.pace.needsProof,
+      this.trial && this.mayRead(this.trial),
     )
     this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
@@ -402,6 +404,13 @@ export class SlowChange<F extends SourceDetail, S> {
       this.passOver(trial, new TooLate())
     else if (this.givesWay(now, trial)) this.goDown()
     else this.askNext(now, trial)
+  }
+
+  /** Whether it reads on beside a film with little held: held back, one with no
+   * verdict gets none, and one that arrives well but holds too little from where
+   * the film is never has enough (#5886). */
+  private mayRead({ pace, lacks }: Trial<F, S>) {
+    return pace.needsProof || (Boolean(lacks) && pace.fast)
   }
 
   /** How long a file has to open: less for one whose host is silent, when the
@@ -605,8 +614,16 @@ export class SlowChange<F extends SourceDetail, S> {
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS
-    // A seek would restart the download even while held.
-    if (waits) return false
+    trial.lacks = !enough
+    // A seek would restart the download even while held. One that proved itself
+    // still takes over (#5886).
+    if (waits) {
+      const takes = Boolean(
+        opened && ready && pace.keeps && enough && behind <= BEHIND_MS,
+      )
+      if (takes) holdReading(element, false)
+      return takes
+    }
     // The film went on: what it may hold is counted from where it reads.
     if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
       element.currentTime = at / 1000
@@ -691,6 +708,7 @@ export class SlowChange<F extends SourceDetail, S> {
     if (lower === undefined) return this.end()
     this.dropLinks(({ file }) => file.resolution !== lower)
     this.ahead = undefined
+    this.first.again()
     this.down = lower
     this.tried = 0
     this.began = this.now
