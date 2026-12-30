@@ -538,6 +538,31 @@ const track = {
 }
 const verified = { ...uncertain, sourceDetails: [track] }
 
+it.each([
+  { reason: 'file', detail: { fileId: 'd'.repeat(64) } },
+  { reason: 'language', detail: { audio: ['pt-BR'] } },
+])(
+  'rejects a direct 4K confirmation for another $reason',
+  async ({ detail }) => {
+    await openEpisode(false)
+    fireEvent.click(await screen.findByRole('button', { name: /^Qualidade/u }))
+    await choose(/4K/u)
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await answer({
+      ...verified,
+      originalAudio: ['ja', 'en'],
+      sources: [1, 2],
+      sourceDetails: [
+        { ...track, ...detail },
+        { next: 2, fileId: 'c'.repeat(64), resolution: 720, audio: ['ja'] },
+      ],
+    })
+    expect(document.querySelector('video')).toBeNull()
+    await screen.findByRole('alert')
+    expect(requests).toHaveLength(2)
+  },
+)
+
 it.each([true, false])(
   'waits for the original track on the only 4K file (restricted: %s)',
   async (restricted) => {

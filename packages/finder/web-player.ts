@@ -6217,9 +6217,12 @@ function useSource(
         })
       }
       const detail = detailOf(searched)
+      const checkTrack =
+        recovery.verifyOriginal ||
+        (switching && detail?.audioEvidence === 'confirmed')
       if (
         (fixed && heightOf(searched) !== fixed) ||
-        (recovery.verifyOriginal &&
+        (checkTrack &&
           (!searched.fileId ||
             detail?.fileId !== searched.fileId ||
             detail.audioEvidence !== 'confirmed' ||
@@ -6265,7 +6268,7 @@ function useSource(
         if (
           guessedAudio(searched) ||
           (requireOriginal && detail?.assumedAudio) ||
-          (recovery.verifyOriginal && !speaks(detail?.audio, dialogue)) ||
+          (checkTrack && !speaks(detail?.audio, dialogue)) ||
           !speaks(audio, dialogue)
         ) {
           searched.converted?.leave()
