@@ -6,6 +6,7 @@
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
 import {
+  alternateEpisode,
   episodeCode as parseEpisode,
   episodeEntry,
   mappedPath,
@@ -24,6 +25,7 @@ export type DebridSource = Pick<
   | 'nzb'
   | 'index'
   | 'filename'
+  | 'release'
   | 'exactFilename'
   | 'catalogEpisode'
   | 'episodeCode'
@@ -343,7 +345,9 @@ function chooseEpisode<File extends { path: string }>(
 ) {
   const named: File[] = []
   const matching: File[] = []
+  const alternate = alternateEpisode(expected, source)
   for (const video of videos) {
+    if (alternate && !alternate(video.path)) continue
     const entry = episodeEntry(video.path, expected)
     if (entry === 'other') continue
     if (entry === 'match') matching.push(video)

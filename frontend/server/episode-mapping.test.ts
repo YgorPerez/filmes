@@ -977,7 +977,21 @@ const pairs = ['S02E13', '2x13v2'].flatMap((code) =>
   ].map((suffix) => code + suffix),
 )
 
-test.each([...pairs, '[E14].S02E13', '(13-14).S02E13', 'S02E13.[12-13]'])(
+const runs = Array.from({ length: 6 }, (_, index) => {
+  const markers = Array.from({ length: index + 1 }, (_, i) => 'E' + (14 + i))
+  const run = markers.join('')
+  return ['S02E13' + run, 'S02E13.1080p.[' + run + ']']
+}).flat()
+
+test.each([
+  ...runs,
+  ...pairs,
+  '[E14].S02E13',
+  '(13-14).S02E13',
+  'S02E13.[12-13]',
+  'S02E13.2018.E064',
+  'S02E13.E064',
+])(
   'Conflicting evidence anywhere in %s is removed before selection',
   (code) => {
     const media = { ...chosen, catalogEpisode: catalog }
@@ -1010,6 +1024,16 @@ test.each([...pairs, '[E14].S02E13', '(13-14).S02E13', 'S02E13.[12-13]'])(
     }
   },
 )
+
+test('The former episode keeps its own absolute number', () => {
+  const filename = 'Black.Clover.S02E13.2018.E064.mkv'
+  const [former] = matchedFiles({ ...chosen, season: 2 }, [
+    { ...listedEpisode, filename, release: filename },
+  ])
+  expect(former).toBeDefined()
+  const video = { path: filename }
+  expect(chooseFile([video], former!)).toBe(video)
+})
 
 test.each([
   ' (13-13)',

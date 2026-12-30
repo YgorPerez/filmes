@@ -46,6 +46,7 @@ function releaseFields(name: string, ambiguous: string[]) {
       // Expose attached markers too, e.g. S02E13E14.
       .replace(/\bs(\d+)[ .-]*e(\d+)/g, 's$1e$2 ')
       .replace(/\b(?:ep?|episode|x(?!26[45]\b))[ .-]*(\d{1,3})\b/g, 'e$1')
+      .replace(/\b(?:e\d{1,3}){2,}\b/g, (run) => run.replaceAll('e', ' e'))
   )
 }
 
@@ -311,6 +312,28 @@ export function mappedPath(
     ? 'former'
     : 'alternate'
   return !conflicts(mapping, words(parts.join(' ')), catalog, identity)
+}
+
+// The two provider episodes share a code. A raw listing can still name
+// the alternate episode before the service supplies the physical paths.
+export function alternateEpisode(
+  expected: string,
+  { release, catalogEpisode }: Pick<Stream, 'release' | 'catalogEpisode'>,
+) {
+  const mapping = mappings.find(
+    ({ provider }) =>
+      [provider.season, provider.episode].join(':') === expected,
+  )
+  if (!mapping) return
+  const proof = words(release ?? '').proof
+  const episode = mapping.alternate.episode
+  if (
+    catalogEpisode?.episode === episode ||
+    proof.split(' ').includes(episode) ||
+    (namesShow(mapping, proof) && identifiesAlternate(mapping, proof))
+  )
+    return (path: string) =>
+      !conflicts(mapping, words(path), catalogEpisode ?? { episode })
 }
 
 /** A named neighbor or extra cannot stand in for an episode. A name
