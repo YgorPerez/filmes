@@ -2,12 +2,15 @@
 // A film whose file arrives slower than it plays goes on from another file
 // before it stops (#5001).
 import { playingNow } from '@filmes/finder/failure-report'
+import { readBy } from '@filmes/finder/media-reading'
+import { SlowChange } from '@filmes/finder/slow-change'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import type { SourceDetail } from '@filmes/finder/source-details'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { FilmAhead } from './film-ahead'
 import { film } from './film-props.fixture'
 import { Reel } from './reel.fixture'
 
@@ -830,4 +833,128 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   await runs(17)
   expect(current()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+it('a failed alternative yields the link until the film has headroom again', async () => {
+  let ahead: FilmAhead
+  let bytes = 0
+  const attempts: AbortSignal[] = []
+  const first = Promise.withResolvers<HTMLVideoElement>()
+  const video = document.createElement('video')
+  const change = new SlowChange<number, HTMLVideoElement>(
+    {
+      next: () => attempts.length,
+      open: (_, signal, placed) => {
+        attempts.push(signal)
+        ahead = new FilmAhead(
+          video,
+          () => video.currentTime,
+          () => 30,
+          signal,
+        )
+        placed(video)
+        return attempts.length === 1 ? first.promise : Promise.resolve(video)
+      },
+      failed: () => true,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // One KiB buys half a second of film. The link starts at two KiB/s.
+  let at = 0
+  let held = 6000
+  const tick = (capacity = 2048) => {
+    change.look(at, { at, held, speed: 1 }, false)
+    const signal = attempts.at(-1)!
+    const used = !signal.aborted && !ahead.turn(signal) ? 1024 : 0
+    bytes += used
+    held += (capacity - used) / 2
+    const played = Math.min(held, 1000)
+    at += played
+    held -= played
+  }
+  for (let second = 0; second < 6; second++) tick()
+  expect(bytes).toBe(3072)
+  expect(video.currentTime).toBe(0)
+  first.reject(new Error('offline'))
+  await Promise.resolve()
+  expect(attempts[0]?.aborted).toBe(true)
+  tick()
+  expect(attempts).toHaveLength(1)
+  tick(4096)
+  expect(attempts).toHaveLength(1)
+  tick(4096)
+  expect(at).toBe(9000)
+  expect(attempts).toHaveLength(2)
+  expect(bytes).toBe(4096)
+  change.cancel()
+  tick()
+  expect(attempts.every((signal) => signal.aborted)).toBe(true)
+  expect(bytes).toBe(4096)
+})
+
+it('the prepared picture can read again when the foreground fails', async () => {
+  const video = document.createElement('video')
+  let held = false
+  readBy(video, {
+    rests: () => false,
+    hold: (on) => {
+      held = on
+    },
+  })
+  const change = new SlowChange<number, HTMLVideoElement>(
+    {
+      next: () => 1,
+      open: (_, _signal, placed) => {
+        placed(video)
+        return Promise.resolve(video)
+      },
+      failed: () => false,
+      won: () => expect.fail('no headroom yet'),
+      over: () => expect.fail('the trial is still viable'),
+    },
+    1,
+    0,
+  )
+  change.look(0, { at: 0, held: 6000, speed: 1 }, false)
+  await Promise.resolve()
+  change.look(3000, { at: 3000, held: 4000, speed: 1 }, false)
+  expect(held).toBe(true)
+  expect(change.lose().opened).toBe(video)
+  expect(held).toBe(false)
+})
+
+it('a held trial expires and stays closed for the rest of a 600 s play', async () => {
+  let now = 0
+  const starts: number[] = []
+  const stops: number[] = []
+  const ended: number[] = []
+  const change = new SlowChange<number, HTMLVideoElement>(
+    {
+      next: () => starts.length,
+      open: (_, signal, placed) => {
+        starts.push(now)
+        signal.addEventListener('abort', () => stops.push(now))
+        const video = document.createElement('video')
+        placed(video)
+        return Promise.resolve(video)
+      },
+      failed: () => true,
+      won: () => expect.fail('the alternative never fills'),
+      over: () => ended.push(now),
+    },
+    1,
+    0,
+  )
+  for (; now <= 600_000; now += 1000) {
+    // The link recovers after both quality budgets have expired.
+    const held = now > 120_000 ? 6000 : Math.max(4500, 6000 - now / 2)
+    change.look(now, { at: now, held, speed: 1 }, false)
+    if (!now) await Promise.resolve()
+  }
+  expect(starts).toEqual([0])
+  expect(stops).toEqual([60_000])
+  expect(ended).toEqual([120_000])
 })

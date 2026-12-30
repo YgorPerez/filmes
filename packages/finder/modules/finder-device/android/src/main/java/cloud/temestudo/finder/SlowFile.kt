@@ -160,8 +160,6 @@ internal class CandidatePace {
 /** The film reads before the file that gets ready beside it, which must not be what stops it. [before] is the film's pace alone. */
 internal class FilmFirst(private val before: Double) {
     private val pace = FilmPace(FILM_FIRST_WINDOW_MS)
-    private var since = 0L
-    private var over = false
     /** The other file reads no more for now. */
     @Volatile var waits = false
         private set
@@ -169,18 +167,8 @@ internal class FilmFirst(private val before: Double) {
     fun look(now: Long, at: Long, held: Long, stands: Boolean) {
         pace.look(now, at + held)
         val lost = pace.rate(now)?.let { it < before * FILM_FIRST_SHARE } == true
-        when {
-            stands || held >= FILM_LITTLE_MS -> waits = false
-            // Its own source got slower: the wait would only take the other file from her.
-            waits && lost && now - since >= FILM_FIRST_WINDOW_MS -> {
-                waits = false
-                over = true
-            }
-            lost && !waits && !over -> {
-                waits = true
-                since = now
-            }
-        }
+        // Time alone gives no headroom. Once stalled, the other file is recovery.
+        waits = !stands && held < FILM_LITTLE_MS && (waits || lost)
     }
 }
 
