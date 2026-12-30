@@ -80,12 +80,14 @@ export async function fetchPublic(
     headers: Record<string, string>
     signal: AbortSignal
     ours?: true
+    allowRequest?: (url: URL) => boolean
   },
 ) {
-  const { ours, ...request } = asked
+  const { ours, allowRequest, ...request } = asked
   let url = ours ? new URL(start) : safeAddress(start)
   for (let hops = 0; ; hops++) {
     if (!url) throw new LinkFailure('unsafe')
+    if (allowRequest && !allowRequest(url)) throw new LinkFailure('addon')
     if (!ours || hops > 0) await checkName(url, asked.signal)
     const reply = await fetch(url.href, { ...request, redirect: 'manual' })
     if (!REDIRECTS.has(reply.status)) return { reply, url }
