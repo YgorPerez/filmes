@@ -173,7 +173,19 @@ const DAY_MS = 86_400_000
 
 /** Counts of this request only, before the resolver returned (#5350). */
 const count = upTo(1_000_000)
+const provider = shape({
+  slot: count,
+  state: oneOf(['pending', 'empty', 'answered', 'failed', 'timeout']),
+  cached: flag,
+  limit: oneOf(['unknown', 'truncated']),
+  listed: count,
+  matched: count,
+  admitted: count,
+  eligible: count,
+  selected: count,
+})
 export const discoveryOf = shape({
+  providers: listOf(provider, 32),
   listed: count,
   listMs: upTo(DAY_MS),
   resolveMs: upTo(DAY_MS),

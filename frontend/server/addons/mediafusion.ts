@@ -6,7 +6,7 @@
 //
 // Ours is asked on its public route with the configuration in the
 // `encoded_user_data` header, plain JSON in base64url: live search on, so a
-// title it has not seen is searched in the indexers, and up to 50 streams.
+// title it has not seen is searched in the indexers, with bounded results.
 // No debrid service, so it lists the torrents themselves. MediaFusion
 // searches inside the request and drops the search when the client hangs
 // up, so resolution stops waiting after a few seconds but leaves the
@@ -16,10 +16,11 @@
 import { configuredAddon, stremioAddon, type AddonOptions } from './stremio'
 import { addonAddress } from './address'
 
-/** Our MediaFusion's configuration: `lss` is live search, `mxs` the most
- * streams. */
+/** Ask once with live search. Reserve room for six full resolution groups
+ * (mxs) and two more releases than a ten-row group (mspr). These are
+ * request limits, not evidence that a particular listing was truncated. */
 const CONFIGURATION = Buffer.from(
-  JSON.stringify({ lss: true, mxs: 50 }),
+  JSON.stringify({ lss: true, mxs: 72, mspr: 12 }),
 ).toString('base64url')
 
 /** How long resolution waits for ours, and how long a search it started may

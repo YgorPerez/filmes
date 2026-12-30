@@ -26,7 +26,10 @@ export const linkOf = (nth: number) => `https://cdn.example/private.mp4?${nth}`
 
 let keys = 0
 /** A signed-in browser whose Casa has a debrid with the film ready. */
-export async function chromecasts(fixture: Fixture) {
+export async function chromecasts(
+  fixture: Fixture,
+  service: 'real-debrid' | 'torbox' = 'real-debrid',
+) {
   const secret = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
   vi.stubEnv('FILMES_DEBRID_CHAVE', secret.FILMES_DEBRID_CHAVE)
   const it = await site(fixture)
@@ -50,7 +53,7 @@ export async function chromecasts(fixture: Fixture) {
       secret,
       AS_BRUNO,
     )
-  await debrid()
+  await debrid(service)
 
   /** How often the debrid gave the link, and what it waits for or says. */
   const links = {

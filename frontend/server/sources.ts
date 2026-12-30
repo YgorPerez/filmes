@@ -1,9 +1,9 @@
 // The torrents and NZBs of a film or an episode, from every addon at once,
-// merged by hash and ranked for the device and the profile that asked.
+// merged by file and ranked for the device and the profile that asked.
 import { setImmediate as turn } from 'node:timers/promises'
 import { castDelivery, languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
-import { episodeMapping, matchedFiles } from './episode-mapping'
+import { episodeEntry, episodeMapping, matchedFiles } from './episode-mapping'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect } from './direct-http'
@@ -26,7 +26,14 @@ import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
-import { observed, timed } from './playback-stages'
+import {
+  observed,
+  logListingFailure,
+  observeListing,
+  timed,
+  type ProviderCounts,
+} from './playback-stages'
+import { listedFile } from './source-numbers'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
   PlaybackContext,
@@ -35,9 +42,12 @@ import type {
 } from './playback-aggregates'
 import {
   AddonFailure,
+  AddonTimeout,
+  addonUntil,
   MAX_TRACKERS,
   MOST_STREAMS,
   resource,
+  wasClipped,
   type Addon,
   type Media,
   type Stream,
@@ -96,12 +106,16 @@ async function ask(
   refresh: boolean,
   /** Another addon's answer is here. */
   others: boolean,
+  counts: ProviderCounts,
 ) {
   const now = Date.now()
   if (rests(addon)) throw new AddonFailure('addon_throttled')
   const ref = addon.name + ' ' + resource(media)
   const cached = answers.get(ref)
-  if (!refresh && cached && cached.expires > now) return cached.streams
+  if (!refresh && cached && cached.expires > now) {
+    counts.cached = true
+    return cached.streams
+  }
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
   // An answer already here costs nothing, and says nothing of the addon; nor
@@ -139,7 +153,7 @@ async function listStreams(
   ref: string,
 ) {
   const began = Date.now()
-  const listing = addon.streams(media, signal)
+  const listing = addonUntil(addon.streams(media, signal), signal)
   pending.set(ref, { listing, began })
   try {
     const streams = await listing
@@ -174,8 +188,16 @@ function keepAnswer(ref: string, streams: Stream[], expires: number) {
   answers.set(ref, { expires, streams })
 }
 
+function listingFailure(error: unknown) {
+  if (error instanceof AddonTimeout) return 'timeout'
+  if (!(error instanceof AddonFailure)) return 'unexpected'
+  return error.message === 'addon_throttled'
+    ? 'addon_throttled'
+    : 'addon_unavailable'
+}
+
 function restIfThrottled({ name }: Addon, error: unknown, since: number) {
-  if (error instanceof AddonFailure && error.message === 'addon_throttled')
+  if (listingFailure(error) === 'addon_throttled')
     resting.set(name, since + throttled)
 }
 
@@ -209,6 +231,16 @@ function mergedTrackers(a?: string[], b?: string[]) {
   return [...new Set([...a, ...b])].slice(0, MAX_TRACKERS)
 }
 
+function audioClaims({
+  audioClaims,
+  addons,
+  audio,
+  ambiguousAudio,
+  assumedEnglish,
+}: Stream) {
+  return audioClaims ?? [{ addons, audio, ambiguousAudio, assumedEnglish }]
+}
+
 /** `known` with what another addon says of the same torrent: its seeds,
  * audio languages, name and what `known` did not say. */
 function merged(known: Stream, stream: Stream): Stream {
@@ -219,7 +251,10 @@ function merged(known: Stream, stream: Stream): Stream {
       Object.entries(known).filter(([, value]) => value !== undefined),
     ),
     seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
-    audio: union(known.audio, stream.audio),
+    audio: union(known.audio, stream.audio).sort(),
+    ambiguousAudio: known.ambiguousAudio || stream.ambiguousAudio,
+    assumedEnglish: known.assumedEnglish || stream.assumedEnglish,
+    audioClaims: [...audioClaims(known), ...audioClaims(stream)],
     addons: union(known.addons, stream.addons),
     hdr: hdrFormats(union(known.hdr, stream.hdr)),
     trackers: mergedTrackers(known.trackers, stream.trackers),
@@ -228,15 +263,71 @@ function merged(known: Stream, stream: Stream): Stream {
   } as Stream
 }
 
+// Keep conflicting claims even when matching rejects one of the names.
+function episodeFiles(media: Media) {
+  const code = [Number(media.season), Number(media.episode)].join(':')
+  const applies = (s: Stream) =>
+    media.episode !== undefined && !isDirect(s) && !isUsenet(s)
+  const names = new Map<string, string>()
+  const places = new Map<string, number>()
+  const disputed = new Set<string>()
+  function recordClaim(hash: string, index: number, claim: string) {
+    const slot = hash + ':' + index
+    const name = hash + ':' + claim
+    const previous = places.get(name)
+    if (previous !== undefined && previous !== index) {
+      disputed.add(hash + ':' + previous)
+      disputed.add(slot)
+    }
+    if (names.has(slot) && names.get(slot) !== claim) disputed.add(slot)
+    names.set(slot, claim)
+    places.set(name, index)
+  }
+  function observe(streams: Stream[]) {
+    if (media.episode === undefined) return
+    for (const { hash, index, filename, release } of streams) {
+      const claim = filename ?? release
+      if (index === undefined || !claim) continue
+      recordClaim(hash, index, claim)
+    }
+  }
+  return {
+    observe,
+    matches: (s: Stream) =>
+      !applies(s) ||
+      episodeEntry(s.filename ?? s.release ?? '', code) !== 'other',
+    identify: (s: Stream) =>
+      applies(s) ? episodeStream(s, code, disputed) : s,
+  }
+}
+
+function episodeStream(
+  stream: Stream,
+  episodeCode: string,
+  disputed: Set<string>,
+) {
+  const { hash, filename, index, addons } = stream
+  const name = filename ?? stream.release
+  const uncertainFile =
+    index === undefined || disputed.has(hash + ':' + index)
+      ? JSON.stringify([hash, episodeCode, index, name, addons])
+      : undefined
+  return { ...stream, episodeCode, uncertainFile }
+}
+
 type Replies = (PromiseSettledResult<Stream[]> | undefined)[]
 
-/** The streams of the addons that answered, one per infoHash: the first
+/** The streams of the addons that answered, one per file: the first
  * addon to list a torrent keeps it, and the others add their seeds, audio
  * languages, names and what it lacked to it. Each keeps its trackers beside
  * the public ones, which find it peers sooner (#2814). */
-function listing(replies: Replies) {
+function listing(
+  replies: Replies,
+  counts: ProviderCounts[],
+  files: ReturnType<typeof episodeFiles>,
+) {
   const found = new Map<string, Stream>()
-  for (const reply of replies) {
+  for (const [index, reply] of replies.entries()) {
     if (!reply) continue
     if (reply.status === 'rejected') {
       if (reply.reason instanceof AddonFailure) continue
@@ -244,13 +335,20 @@ function listing(replies: Replies) {
     }
     // Count only distinct files after episode matching. A later duplicate
     // still contributes evidence even when the provider filled its slots.
+    const row = counts[index]!
     const admitted = new Set<string>()
-    for (const stream of reply.value) {
-      if (admitted.size >= MOST_STREAMS && !admitted.has(stream.hash)) continue
-      admitted.add(stream.hash)
-      const known = found.get(stream.hash)
-      found.set(stream.hash, known ? merged(known, stream) : { ...stream })
+    for (const entry of reply.value) {
+      const stream = files.identify(entry)
+      const key = listedFile(stream)
+      if (admitted.size >= MOST_STREAMS && !admitted.has(key)) {
+        row.limit = 'truncated'
+        continue
+      }
+      admitted.add(key)
+      const known = found.get(key)
+      found.set(key, known ? merged(known, stream) : { ...stream })
     }
+    row.admitted = admitted.size
   }
   return [...found.values()].map((s) =>
     isDirect(s) ? s : withPublicTrackers(s),
@@ -274,28 +372,30 @@ export async function discoverUntil(
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
 ) {
-  const first = await discoverListing(media, signal, from, refresh, enough)
+  // Each play can leave independently. Only the provider deadline ends
+  // the public listing that another viewer may already be sharing.
+  cancelled?.throwIfAborted()
+  const first = await discoverListing(
+    media,
+    signal,
+    from,
+    refresh,
+    cancelled,
+    enough,
+  )
   const mapping = episodeMapping(media)
   if (!mapping || first.streams.length || first.waiting) return first
-  // The shared listing can finish for another viewer after this play leaves.
-  const until = cancelled ? AbortSignal.any([signal, cancelled]) : signal
-  until.throwIfAborted()
-  const stopped = Promise.withResolvers<never>()
-  const stop = () => stopped.reject(until.reason)
-  until.addEventListener('abort', stop, { once: true })
-  try {
-    const alternate = discoverListing(
-      { ...media, ...mapping.provider },
-      signal,
-      from,
-      refresh,
-      enough,
-      mapping,
-    )
-    return await Promise.race([alternate, stopped.promise])
-  } finally {
-    until.removeEventListener('abort', stop)
-  }
+  signal.throwIfAborted()
+  cancelled?.throwIfAborted()
+  return discoverListing(
+    { ...media, ...mapping.provider },
+    signal,
+    from,
+    refresh,
+    cancelled,
+    enough,
+    mapping,
+  )
 }
 
 async function discoverListing(
@@ -303,19 +403,29 @@ async function discoverListing(
   signal: AbortSignal,
   from: readonly Addon[],
   refresh: boolean,
+  cancelled: AbortSignal | undefined,
   enough?: (streams: Stream[], late: boolean) => boolean,
   mapping?: ReturnType<typeof episodeMapping>,
 ) {
   const began = performance.now()
   if (mapping) observed('mapped')
+  const files = episodeFiles(media)
   const replies: Replies = from.map(() => undefined)
+  const counts: ProviderCounts[] = from.map((_, index) => ({
+    slot: index + 1,
+    cached: false,
+    limit: 'unknown',
+    state: 'pending',
+  }))
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
+  const stop = () => early.reject(cancelled?.reason)
+  cancelled?.addEventListener('abort', stop, { once: true })
   let over = false
   let late = false
   const look = () => {
-    if (!enough || over || !waiting()) return
-    const streams = listing(replies)
+    if (!enough || over || cancelled?.aborted || !waiting()) return
+    const streams = listing(replies, counts, files)
     if (!enough(streams, late)) return
     over = true
     early.resolve({ streams, waiting: waiting() })
@@ -323,15 +433,34 @@ async function discoverListing(
   const others = from.some((addon) => isKept(addon, media))
   const answered = Promise.all(
     from.map(async (addon, i) => {
-      const work = ask(addon, media, signal, refresh, others)
+      const work = ask(addon, media, signal, refresh, others, counts[i]!)
       const [reply] = await Promise.allSettled([work])
       if (reply.status === 'fulfilled') {
+        const truncated = wasClipped(reply.value)
         const count = reply.value.length
         if (!count) observed('empty')
-        reply.value = matchedFiles(media, reply.value, mapping)
+        files.observe(reply.value)
+        reply.value = matchedFiles(media, reply.value, mapping).filter(
+          files.matches,
+        )
+        counts[i] = {
+          ...counts[i],
+          state: count ? 'answered' : 'empty',
+          listed: count,
+          matched: reply.value.length,
+          limit: truncated ? 'truncated' : 'unknown',
+        }
         if (count !== reply.value.length)
           observed('conflicts', count - reply.value.length)
-      } else observed('failed')
+      } else {
+        const reason = listingFailure(reply.reason)
+        logListingFailure(reason)
+        counts[i] = {
+          ...counts[i],
+          state: reason === 'timeout' ? 'timeout' : 'failed',
+        }
+        observed('failed')
+      }
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
       // Answers already here come in together.
@@ -339,7 +468,7 @@ async function discoverListing(
       look()
     }),
   ).then(() => {
-    const streams = listing(replies)
+    const streams = listing(replies, counts, files)
     if (!replies.some((r) => r?.status === 'fulfilled'))
       throw new AddonFailure('addon_unavailable')
     return { streams, waiting: 0 }
@@ -355,13 +484,26 @@ async function discoverListing(
     }
   }, PATIENCE_MS)
   const found = await Promise.race([early.promise, every]).finally(() => {
+    over = true
+    cancelled?.removeEventListener('abort', stop)
     clearTimeout(patience)
+    observeListing(
+      from.map((addon) => addon.name),
+      counts,
+    )
     observed('listMs', performance.now() - began)
   })
+  cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
-  over = true
   rememberListing(media.film, found.streams)
   return found
+}
+
+export function canPlayIndependently(
+  stream: Stream,
+  independent: Ranking['independent'],
+) {
+  return !stream.uncertainFile && independent?.(stream) === true
 }
 
 export type Ranking = {
@@ -828,7 +970,10 @@ const mustWait = (s: Stream, ranking: Ranking, route: PlaybackRoute) =>
   ((ranking.debrid.cachedFirst === true &&
     ranking.cached?.has(s.hash) === false) ||
     leftToAnother(s, ranking)) &&
-  !(ranking.independent?.(s) && delivery(s, ranking, 'torrent'))
+  !(
+    canPlayIndependently(s, ranking.independent) &&
+    delivery(s, ranking, 'torrent')
+  )
 
 /** Only as a debrid's link does the browser open a self-sufficient file by
  * itself, and one the Extensão reads has no need to be one. */
@@ -1079,7 +1224,9 @@ function standingOf({ history }: Ranking) {
  * or both (#2578). */
 function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
   if (!ranking.debrid) return ['torrent']
-  return ranking.independent?.(s) ? ['debrid', 'torrent'] : ['debrid']
+  return canPlayIndependently(s, ranking.independent)
+    ? ['debrid', 'torrent']
+    : ['debrid']
 }
 
 /** Whether the device plays the stream, by any of its routes. A browser on a
@@ -1087,7 +1234,8 @@ function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
 export function playsHere(s: Stream, asked: Ranking) {
   const ranking = throughKey(s, asked)
   return ranking.browser && !ranking.debrid
-    ? ranking.independent?.(s) === true && browserOpens(s, ranking.capabilities)
+    ? canPlayIndependently(s, ranking.independent) &&
+        browserOpens(s, ranking.capabilities)
     : routesOf(s, ranking).some((r) => delivery(s, ranking, r) !== undefined)
 }
 
@@ -1704,7 +1852,10 @@ function whyLast(
 const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
   cap === undefined || resolution <= cap
 
-const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
+const heardAs = (
+  { audioClaims: _claims, ...stream }: Ranked,
+  assumedEnglish?: boolean,
+): Ranked =>
   assumedEnglish && !stream.audio.length
     ? { ...stream, audio: ['en'], ambiguousAudio: true, assumedAudio: true }
     : stream
@@ -1842,7 +1993,7 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
 
 export function rank(streams: readonly Stream[], asked: Ranking) {
   const told = withHeardAudio(
-    streams,
+    asked.debrid ? streams : streams.filter((s) => !s.uncertainFile),
     asked,
     (s) => arrivalOf(s, asked) === 'ready',
   )
