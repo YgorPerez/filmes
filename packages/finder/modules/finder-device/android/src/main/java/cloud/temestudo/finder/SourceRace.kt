@@ -379,7 +379,8 @@ internal class SourceRace<C, T>(
     private fun decide() {
         if (done || playing) return
         val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
-        val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) } ?: spoken.firstOrNull()
+        val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) }
+            ?: spoken.firstOrNull { !heavy(candidates[it]) } ?: spoken.firstOrNull()
         if (next != null) return if (givesWay(next)) waitLighter(next) else finish(next, null)
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {

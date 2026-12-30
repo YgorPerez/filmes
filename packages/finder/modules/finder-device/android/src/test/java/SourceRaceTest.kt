@@ -687,6 +687,16 @@ class SourceRaceTest {
         }
     }
 
+    @Test fun aLighterOneThatTurnedUpLateStartsBeforeTheHeavyOneThatWaits() {
+        val sources = Preparing(listOf(de("A"), de("H")))
+        val (play, race) = race(sources, Clock(), heavy = setOf("H"))
+        race.join(listOf(de("B")))
+        sources.ready("H")
+        assertNull(play.winner)
+        sources.ready("B")
+        assertEquals("url:B", play.winner)
+    }
+
     @Test fun oneTooHeavyWaitsAgainAfterTheWinnerStops() {
         val clock = Clock()
         val sources = Preparing(listOf(de("A"), de("B"), de("H")))
