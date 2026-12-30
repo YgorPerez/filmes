@@ -4,7 +4,11 @@ import { frameRate } from './frame-rate'
 // (`FILMES_SUBSOURCE_CHAVE`, header `X-API-Key`). It knows a title by its own
 // id, found by the IMDb id (one per season for a series), lists its
 // subtitles by language and sends each in a ZIP.
-import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
+import {
+  subtitleNames,
+  type Offer,
+  type SubtitleQuery,
+} from './opensubtitles-v3'
 import {
   chosenFile,
   episodeMark,
@@ -119,7 +123,7 @@ function ranked(
   const offer: Offer = {
     provider: 'SubSource',
     fps: frameRate(s.framerate),
-    release: releaseName(
+    names: subtitleNames(
       ...(Array.isArray(s.releaseInfo) ? s.releaseInfo : [s.releaseInfo]),
     ),
     hearingImpaired: s.hearingImpaired === true,

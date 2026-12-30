@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
+  forgetHouseholdSubtitles,
+  moreLanguages,
   forgetSubtitles,
   subtitleFile,
   type LoginReader,
@@ -633,6 +635,16 @@ test('without a Casa account, a download OpenSubtitles.com refuses for its quota
   const login: LoginReader = async () => null
   const later = await findSubtitles(NOSFERATU, 'pt-BR', { household: B, login })
   expect(later.map((s) => s.provider)).toEqual(['Subdl', 'Subdl'])
+  const expanded = await moreLanguages(NOSFERATU, 'pt-BR', [], {
+    household: B,
+    login,
+  })
+  expect(expanded.coverage.quotaExcluded).toBe(3)
+  expect(
+    expanded.subtitles.some(
+      (s) => s.provider === 'OpenSubtitles' && s.language === 'pt-BR',
+    ),
+  ).toBe(false)
   expect((await get(first!.id)).vtt).toBe(FROM_SUBDL)
   expect(openSubtitlesDownloads(asked)).toHaveLength(1)
 
@@ -837,4 +849,306 @@ test('a ZIP gives only its subtitle files; anything else gives none', () => {
     'Estacao.Norte.S02E03.720p.BluRay.srt',
   ])
   expect(zipSubtitles(new TextEncoder().encode('not a zip'))).toEqual([])
+})
+
+test('private episode copies stay distinct and expire with their Casa', async () => {
+  stub((url) =>
+    url.searchParams.has('parent_imdb_id')
+      ? answer('opensubtitles-com-subtitles-tt0013442.json')
+      : undefined,
+  )
+  const first = async (episode: number) => {
+    const query = { ...ESTACAO_NORTE, episode }
+    const [offer] = await findSubtitles(query, 'pt-BR', { household: A })
+    expect(await subtitleFile(offer!.id)).toMatch(/^WEBVTT/)
+    return offer!.id
+  }
+  const one = await first(1)
+  const two = await first(2)
+  expect(one).not.toBe(two)
+  forgetHouseholdSubtitles(A)
+  expect(await subtitleFile(one)).toBeNull()
+  expect(await subtitleFile(two)).toBeNull()
+})
+
+test.each([
+  ['v3', 2],
+  ['com', 4],
+  ['subdl', 4],
+  ['subsource', 6],
+] as const)(
+  '%s checks all subtitle names before caching an alternate',
+  async (provider, requests) => {
+    const title = 'Black Clover S02E13 Final Declaration'
+    vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', provider === 'com' ? 'key' : '')
+    vi.stubEnv('FILMES_SUBDL_CHAVE', provider === 'subdl' ? 'key' : '')
+    const valid = 'Black Clover S02E13 183'
+    const names = [
+      [title, 'Black Clover S02E13 2018.srt'],
+      [title, 'Black Clover 3x13.srt'],
+      ['Black Clover S02E13 2018', title + '.srt'],
+      [valid, title + '.srt'],
+      ['Black Clover S02E13', valid + '.srt'],
+    ]
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(input)
+      asked.push(url.host)
+      if (url.host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles:
+            provider === 'v3' && url.pathname.includes(':2:13')
+              ? names.map(([movieReleaseName, subtitleFileName], i) => ({
+                  lang: 'pob',
+                  movieReleaseName,
+                  subtitleFileName,
+                  url: 'https://subs.test/' + i,
+                }))
+              : [],
+        })
+      if (url.host === 'api.subdl.com')
+        return Response.json({
+          subtitles:
+            url.searchParams.get('season_number') === '2'
+              ? names.map(([release_name, name], i) => ({
+                  language: 'BR_PT',
+                  release_name,
+                  name,
+                  url: '/subtitle/' + i + '.zip',
+                }))
+              : [],
+        })
+      if (url.host === 'api.subsource.net') {
+        const season = Number(url.searchParams.get('season'))
+        if (season)
+          return Response.json({ data: [{ season, movieId: season }] })
+        return Response.json({
+          data:
+            url.searchParams.get('movieId') === '2'
+              ? names.map(([first, last], subtitleId) => ({
+                  language: 'brazilian_portuguese',
+                  subtitleId,
+                  releaseInfo: [first, 'WEB', last],
+                }))
+              : [],
+        })
+      }
+      return Response.json({
+        data:
+          url.searchParams.get('season_number') === '2'
+            ? names.map(([release, file_name], i) => ({
+                attributes: {
+                  language: 'pt-br',
+                  release,
+                  files: [{ file_id: i + 1, file_name }],
+                },
+              }))
+            : [],
+      })
+    })
+    const query = { imdb: 'tt7441658', season: 5, episode: 13 }
+    const list = async () =>
+      (await findSubtitles(query, 'pt-BR', { household: A })).map(
+        (s) => s.release,
+      )
+    const expected = [valid, 'Black Clover S02E13']
+    const cold = await list()
+    expect(asked).toHaveLength(requests)
+    const warm = await list()
+    expect(asked).toHaveLength(requests)
+    expect({ cold, warm }).toEqual({ cold: expected, warm: expected })
+  },
+)
+
+test('each playing release can win from position eleven in the same cached search', async () => {
+  const subtitles = Array.from({ length: 11 }, (_, i) => ({
+    lang: 'pob',
+    movieReleaseName: 'Film.1922.WEB-G' + i,
+    url: 'https://example.org/' + i,
+  }))
+  const asked = stub(() => Response.json({ subtitles }))
+  for (const release of ['Film.1922.WEB-G0', 'Film.1922.WEB-G10']) {
+    const found = await findSubtitles({ ...THE_GENERAL, release }, 'pt-BR', {
+      household: A,
+    })
+    expect(found[0]?.release).toBe(release)
+    expect(found).toHaveLength(10)
+  }
+  expect(asked).toHaveLength(1)
+})
+
+test('a late provider adds distinct releases for configured languages without downloading', async () => {
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  const late = Promise.withResolvers<void>()
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    requests.push(url.host)
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return Response.json({
+        subtitles: [
+          {
+            lang: 'pob',
+            movieReleaseName: 'First',
+            url: 'https://example.org/first',
+          },
+          {
+            lang: 'eng',
+            movieReleaseName: 'English',
+            url: 'https://example.org/en',
+          },
+        ],
+      })
+    await late.promise
+    const language = url.searchParams.get('languages') === 'EN' ? 'EN' : 'BR_PT'
+    return Response.json({
+      status: true,
+      subtitles: ['First', 'Late', 'Late', 'Late'].map((release_name, i) => ({
+        language,
+        release_name,
+        url: '/subtitle/' + language + Math.min(i, 2) + '.zip',
+      })),
+    })
+  })
+  const asker = { household: A }
+  const first = await findSubtitles(THE_GENERAL, 'pt-BR', asker)
+  expect(first.map((s) => s.release)).toEqual(['First'])
+  const batch = moreLanguages(THE_GENERAL, 'pt-BR', ['en'], asker)
+  late.resolve()
+  const { subtitles, coverage } = await batch
+  expect(subtitles.map((s) => [s.language, s.release])).toEqual([
+    ['pt-BR', 'First'],
+    ['pt-BR', 'First'],
+    ['pt-BR', 'Late'],
+    ['pt-BR', 'Late'],
+    ['en', 'English'],
+    ['en', 'First'],
+    ['en', 'Late'],
+    ['en', 'Late'],
+  ])
+  expect(coverage).toMatchObject({ answered: 3, failed: 0, truncated: 0 })
+  expect(requests).toEqual([
+    'opensubtitles-v3.strem.io',
+    'api.subdl.com',
+    'api.subdl.com',
+  ])
+})
+
+test('cancelling the batch stops in-flight and queued searches', async () => {
+  const stop = new AbortController()
+  const started = Promise.withResolvers<void>()
+  const signals: AbortSignal[] = []
+  vi.stubGlobal(
+    'fetch',
+    async (input: string, { signal }: { signal: AbortSignal }) => {
+      if (input.includes('strem.io')) return Response.json({ subtitles: [] })
+      signals.push(signal)
+      started.resolve()
+      return new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      )
+    },
+  )
+  const pending = moreLanguages(
+    THE_GENERAL,
+    'pt-BR',
+    ['en', 'es'],
+    { household: A },
+    stop.signal,
+  )
+  await started.promise
+  stop.abort()
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  expect(signals).toHaveLength(3)
+  expect(signals.every((s) => s.aborted)).toBe(true)
+})
+
+test('expansion stops at six provider searches and reports uncovered languages', async () => {
+  const asked = stub((url) => {
+    if (url.host === 'api.subsource.net') return Response.json({ data: [] })
+    return undefined
+  })
+  const { coverage } = await moreLanguages(THE_GENERAL, 'pt-BR', ['en', 'es'], {
+    household: A,
+  })
+  expect(coverage.skipped).toBe(3)
+  expect(asked).toHaveLength(7)
+})
+
+test('both episode numbers spend the six searches shared with translation', async () => {
+  vi.stubEnv('FILMES_SUBDL_CHAVE', '')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  const asked = stub(() => Response.json({ subtitles: [], data: [] }))
+  const result = await moreLanguages(
+    { imdb: 'tt7441658', season: 5, episode: 13 },
+    'pt-BR',
+    ['es', 'fr'],
+    { household: A },
+    undefined,
+    false,
+    async () => true,
+  )
+  const seasons = asked.flatMap(({ url }) =>
+    url.searchParams.getAll('season_number'),
+  )
+  expect(seasons.toSorted()).toEqual(['2', '2', '2', '5', '5', '5'])
+  expect(result.coverage.skipped).toBe(1)
+})
+
+test('the expansion deadline keeps the early result and counts incomplete coverage', async () => {
+  const lines = outsideLog()
+  const deadline = new AbortController()
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(deadline.signal)
+  onTestFinished(() => timeout.mockRestore())
+  const started = Promise.withResolvers<void>()
+  vi.stubGlobal(
+    'fetch',
+    async (input: string, { signal }: { signal: AbortSignal }) => {
+      if (input.includes('strem.io'))
+        return Response.json({
+          subtitles: [{ lang: 'pob', url: 'https://example.org/first' }],
+        })
+      started.resolve()
+      return new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      )
+    },
+  )
+  const pending = moreLanguages(THE_GENERAL, 'pt-BR', ['en'], { household: A })
+  await started.promise
+  deadline.abort(new DOMException('timeout', 'TimeoutError'))
+  const result = await pending
+  expect(result.subtitles).toHaveLength(1)
+  expect(result.coverage).toMatchObject({ answered: 1, failed: 3, skipped: 3 })
+  expect(lines()).toHaveLength(3)
+})
+
+test('translation cannot restart the expansion deadline after reading the key', async () => {
+  const deadline = new AbortController()
+  const original = AbortSignal.timeout.bind(AbortSignal)
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockImplementation((ms) => (ms === 2500 ? deadline.signal : original(ms)))
+  onTestFinished(() => timeout.mockRestore())
+  const asked = stub(() =>
+    Response.json({ status: true, subtitles: [], data: [] }),
+  )
+  const result = await moreLanguages(
+    THE_GENERAL,
+    'pt-BR',
+    [],
+    { household: A },
+    undefined,
+    false,
+    async () => {
+      deadline.abort(new DOMException('timeout', 'TimeoutError'))
+      return true
+    },
+  )
+  expect(timeout.mock.calls.filter(([ms]) => ms === 2500)).toHaveLength(1)
+  expect(asked).toHaveLength(4)
+  expect(result.coverage).toMatchObject({ answered: 4, failed: 0, skipped: 3 })
 })

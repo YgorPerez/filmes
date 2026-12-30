@@ -1,3 +1,4 @@
+import { timeResolver } from './playback-stages'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -99,7 +100,16 @@ test('one bounded read of the start of a file gives its tracks in file order', a
       }),
     ]),
   )
-  const learned = await learnTracks(file, key)
+  const reply = await timeResolver({}, 'debrid', undefined, async () =>
+    Response.json(await learnTracks(file, key)),
+  )
+  expect(
+    JSON.parse(reply.headers.get('Finder-Discovery') ?? 'null'),
+  ).toMatchObject({
+    inspections: 1,
+    inspected: 1,
+  })
+  const learned = await reply.json()
   expect(learned).toEqual({
     source: 'header',
     video: { codec: 'h264', width: 1280, height: 536 },
