@@ -28,7 +28,7 @@ android {
                 else abiFilters 'armeabi-v7a', 'arm64-v8a'
             }
             if (fixture) {
-                applicationIdSuffix '.fixture'
+                applicationIdSuffix '.fixture.t5465'
                 manifestPlaceholders = [networkSecurity: '@xml/network_security_fixture']
             }
         }
