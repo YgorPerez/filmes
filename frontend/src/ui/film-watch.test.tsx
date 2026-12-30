@@ -166,7 +166,17 @@ it('keeps discovery under the private start without inventing playback evidence'
             empty: 1,
             failed: 3,
             opened: 'https://private',
-            dialogue: 'private',
+            dialogue: 'private'.repeat(80),
+            providers: [
+              {
+                slot: 1,
+                variant: 'mapped',
+                raw: 513,
+                omittedRows: 1,
+                name: 'private',
+              },
+              { slot: 2, state: 'disabled', raw: -1 },
+            ],
           }),
         },
       },
@@ -182,7 +192,16 @@ it('keeps discovery under the private start without inventing playback evidence'
     },
     steps: expect.arrayContaining([
       expect.objectContaining({
-        discovery: { mapped: 1, conflicts: 2, empty: 1, failed: 3 },
+        discovery: {
+          mapped: 1,
+          conflicts: 2,
+          empty: 1,
+          failed: 3,
+          providers: [
+            { slot: 1, variant: 'mapped', raw: 513, omittedRows: 1 },
+            { slot: 2, state: 'disabled' },
+          ],
+        },
       }),
     ]),
   })

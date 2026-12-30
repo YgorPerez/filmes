@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import java.util.concurrent.Executor
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** How she asked for the film, and when, by `SystemClock.elapsedRealtime()`. */
@@ -79,6 +80,24 @@ internal class PlaybackStarts(
         }
     }
 
+    /** Only the first observed motion of each attempt, including silent playback. */
+    private fun delivery(events: List<StartEvent>): JSONArray {
+        val attempts = ArrayDeque<JSONObject>()
+        var began = 0L
+        var number = 0
+        for (event in events) {
+            if (event is StartEvent.Started || event is StartEvent.Retry) {
+                began = event.at
+                if (attempts.size == 8) attempts.removeFirst()
+                attempts.addLast(JSONObject().put("attempt", ++number))
+            } else if (event is StartEvent.Picture && event.moving && event.at >= began) {
+                val attempt = attempts.lastOrNull() ?: continue
+                if (!attempt.has("firstMotionMs")) attempt.put("firstMotionMs", event.at - began)
+            }
+        }
+        return JSONArray(attempts)
+    }
+
     /** A silent file and an unknown speaker can both have a start time (#4323). */
     fun playbackStart(captions: String?, trace: PlaybackTrace): JSONObject? = StartGuard.measure {
         val stall = trace.stall
@@ -92,6 +111,7 @@ internal class PlaybackStarts(
             last is StartEvent.Sound && last.state == StartSound.PLAYING
         }
         JSONObject().put("id", trace.id).put("movingAudioMs", movingAudio)
+            .put("delivery", delivery(current.events))
             .put("movingAudio", if (movingAudio == null) "unavailable" else "observed")
             .put("retries", result.retries).put("cancelled", result.cancelled)
             .put("captions", when (captions) { null -> "unavailable"; "off" -> "off"; else -> "selected" })

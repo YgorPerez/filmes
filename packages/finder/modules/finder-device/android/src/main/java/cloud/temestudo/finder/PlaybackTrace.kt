@@ -116,13 +116,37 @@ internal class PlaybackTrace {
         private var discovery: JSONObject? = null
 
         fun received(code: Int, header: String?, evidence: String? = null) {
-            if (evidence != null && evidence.length <= 512) discovery = StartGuard.measure {
+            if (evidence != null && evidence.length <= 12_288) discovery = StartGuard.measure {
                 val reply = JSONObject(evidence)
                 val counts = JSONObject()
                 for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "empty", "failed", "mapped", "conflicts", "rejected",
-                    "tried", "uncertain", "inventory", "opened", "exhausted")) {
+                    "tried", "uncertain", "inventory", "opened", "exhausted", "inspections", "inspected", "omittedProviders")) {
                     val count = reply.opt(field) as? Int ?: continue
                     if (count in 0..1_000_000) counts.put(field, count)
+                }
+                reply.optJSONArray("providers")?.let { rows ->
+                    val providers = JSONArray()
+                    for (index in 0 until minOf(rows.length(), 32)) {
+                        val row = rows.optJSONObject(index) ?: continue
+                        val kept = JSONObject()
+                        for (field in listOf("slot", "raw", "omittedRows", "listed", "matched", "unique", "admitted", "merged", "eligible", "selected")) {
+                            val count = row.opt(field) as? Int ?: continue
+                            val max = if (field == "raw" || field == "omittedRows") 1_048_576 else 1_000_000
+                            if (count in 0..max) kept.put(field, count)
+                        }
+                        for (field in listOf("cached", "byteLimit")) {
+                            (row.opt(field) as? Boolean)?.let { kept.put(field, it) }
+                        }
+                        fun label(field: String, vararg allowed: String) {
+                            val value = row.opt(field) as? String ?: return
+                            if (value in allowed) kept.put(field, value)
+                        }
+                        label("state", "pending", "empty", "answered", "failed", "timeout", "cancelled", "disabled")
+                        label("variant", "canonical", "mapped")
+                        label("limit", "unknown", "truncated")
+                        if (kept.length() > 0) providers.put(kept)
+                    }
+                    if (providers.length() > 0) counts.put("providers", providers)
                 }
                 counts.takeIf { it.length() > 0 }
             }

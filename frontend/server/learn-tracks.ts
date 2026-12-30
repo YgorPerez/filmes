@@ -1,6 +1,7 @@
 // How the server learns the Faixas do arquivo (#3314): from the first bytes of
 // a file the debrid opened, else from the service's own list. Of a
 // failure only its kind is logged: its message may carry the link.
+import { inspected, observed } from './playback-stages'
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
@@ -77,11 +78,12 @@ export async function learnTracks(
   access: DebridAccess,
   signal?: AbortSignal,
 ): Promise<FileTracks | undefined> {
+  observed('inspections')
   const client = clientOf(access)
   const known = knownOf(fileIds)
   if (known?.source === 'header') {
     keep(fileIds, known)
-    return known
+    return inspected(known)
   }
   const reading = async (
     operation: string,
@@ -108,5 +110,5 @@ export async function learnTracks(
   if (!learned) return undefined
   keep(fileIds, learned)
   // Someone else may have read the header meanwhile.
-  return knownOf(fileIds) ?? learned
+  return inspected(knownOf(fileIds) ?? learned)
 }
