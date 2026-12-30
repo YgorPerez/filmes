@@ -129,6 +129,10 @@ class PlaybackCheckpoint(@Volatile private var saved: JSONObject, private val re
     private var finished = false
     private var completion: JSONObject? = null
     private var pause: JSONObject? = null
+    // The single viewing worker must settle this exact write before a later PiP sample.
+    private var unconfirmed: JSONObject? = null
+    private var duration = 0
+    private var stale = false
 
     /** The position the server has. */
     val position: Int get() = saved.getInt("position")
@@ -140,34 +144,61 @@ class PlaybackCheckpoint(@Volatile private var saved: JSONObject, private val re
     }
 
     fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
+        if (stale) return false
         if (body.has("episodeId")) body.put("completed", completed)
         if (completed) {
             pause = null
             if (body.has("episodeId") && finished) return true
-            completion = body.put("position", 0)
+            if (completion == null) completion = body.put("position", 0)
         } else pause = body
         return flush(post)
     }
 
     fun flush(post: (JSONObject) -> JSONObject): Boolean {
         fun send(body: JSONObject) {
-            saved = post(body.put("revisions", saved.getJSONArray("revisions")))
+            if (body.has("episodeId") && !body.has("checkpoint"))
+                body.put("checkpoint", java.util.UUID.randomUUID().toString())
+            val reply = post(body.put("revisions", saved.getJSONArray("revisions")))
+            // A truncated success is just as uncertain as a missing reply.
+            reply.getInt("position")
+            reply.getJSONArray("revisions")
+            saved = reply
+            duration = body.optInt("duration")
         }
-        val success = runCatching {
+        val result = runCatching {
+            unconfirmed?.let {
+                send(it)
+                unconfirmed = null
+                finished = false
+            }
             completion?.let {
                 send(it)
                 finished = true
                 completion = null
             }
             pause?.let {
-                if ((finished && it.has("episodeId")) || saved.getInt("position") != it.getInt("position")) {
+                val episode = it.has("episodeId")
+                val changedLength = duration > 0 && it.optInt("duration", duration) != duration
+                if (episode && (finished || changedLength) || position != it.getInt("position")) {
+                    if (episode) {
+                        unconfirmed = it
+                        pause = null
+                    }
                     send(it)
+                    unconfirmed = null
                     finished = false
                 }
                 pause = null
             }
-        }.isSuccess
-        retries.track(this, success)
-        return success
+        }
+        val refusal = (result.exceptionOrNull() as? Refusal)?.takeIf { it.code == 400 }
+        if (refusal != null) {
+            stale = refusal.reason == "stale_revisions"
+            unconfirmed = null
+            pause = null
+            completion = null
+        }
+        retries.track(this, result.isSuccess || refusal != null)
+        return result.isSuccess
     }
 }

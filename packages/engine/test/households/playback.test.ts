@@ -464,6 +464,37 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   })
 })
 
+test('a lost group receipt cannot displace another viewer even at the same position', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const group = ['bruno', 'iara']
+  const target = { episode: 'tt9050713', season: 2, number: 1 }
+  const write = (device = token) =>
+    tvPosition(
+      device,
+      group,
+      VILA,
+      219000,
+      [0, 0],
+      target,
+      'bruno',
+      1800000,
+      'receipt',
+    )
+  const saved = await f.ok(write())
+  expect(await f.ok(write())).toEqual(saved)
+  const other = await asBruno(f, pairTv(CASA))
+  await refuses(f.run(write(other.deviceToken)))
+  await f.ok(tvPosition(token, ['iara'], VILA, 219000, [1], target))
+  await refuses(f.run(write()))
+  await refuses(f.run(tvPosition(token, group, VILA, 345000, [1, 1], target)))
+  expect(
+    await f.ok(tvPosition(token, group, VILA, undefined, undefined, target)),
+  ).toMatchObject({
+    position: 219000,
+    revisions: [1, 2],
+  })
+})
+
 test('Finder TV: a series in Continuar has the pictures its page brought (#3178, #3959)', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }

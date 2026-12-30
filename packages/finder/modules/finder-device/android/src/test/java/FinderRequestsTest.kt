@@ -1022,6 +1022,19 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun positionReportsOnlyKnownRefusalCodes() {
+        store.pair(token)
+        for (reason in listOf("stale_revisions", "invalid_progress", "untrusted")) {
+            val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(400).message("Bad request").body(JSONObject().put("reason", reason).toString().toResponseBody()).build()
+            }.build(), store)
+            val error = assertThrows(Refusal::class.java) { api.position(token, JSONObject()) }
+            assertEquals(if (reason == "untrusted") "refusal" else reason, error.kind())
+            assertEquals(400, error.code)
+        }
+    }
+
     @Test fun positionRejectsStaleRevisionsWithoutRevokingTheGrant() {
         for (status in listOf(400, 401, 403, 410, 503)) {
             store.pair(token)

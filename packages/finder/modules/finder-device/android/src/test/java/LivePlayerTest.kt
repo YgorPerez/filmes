@@ -10,6 +10,55 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun pipPauseAndExitResolveTheExactLostGroupWriteBeforeSavingANewDuration() {
+        val pending = PlaybackRetries()
+        val player = PlaybackCheckpoint(org.json.JSONObject("""{"position":145000,"revisions":[2,5]}"""), pending)
+        fun sample(ms: Int, length: Int) = org.json.JSONObject("""{"episodeId":"tt9050713","attendees":["bruno","iara"]}""")
+            .put("position", ms).put("duration", length)
+        val attempts = mutableListOf<org.json.JSONObject>()
+        fun post(body: org.json.JSONObject): org.json.JSONObject {
+            attempts.add(org.json.JSONObject(body.toString()))
+            if (attempts.size <= 2) throw java.io.IOException()
+            return org.json.JSONObject().put("position", body.getInt("position"))
+                .put("revisions", org.json.JSONArray(if (attempts.size == 3) "[3,6]" else "[4,7]"))
+        }
+        assertFalse(player.save(sample(219000, 1800000), false, ::post))
+        assertFalse(player.save(sample(219000, 1801000), false, ::post))
+        assertTrue(player.save(sample(345000, 1801000), false, ::post))
+        pending.retry(post = ::post)
+        assertEquals(4, attempts.size)
+        assertEquals(1, attempts.take(3).map { it.toString() }.distinct().size)
+        assertNotEquals(attempts.first().getString("checkpoint"), attempts.last().getString("checkpoint"))
+        assertEquals("[3,6]", attempts.last().getJSONArray("revisions").toString())
+        assertEquals(1801000, attempts.last().getInt("duration"))
+        assertEquals(345000, player.position)
+    }
+
+    @Test fun aChangedEpisodeDurationIsSavedOnceEvenWhilePaused() {
+        val player = PlaybackCheckpoint(org.json.JSONObject("""{"position":0,"revisions":[2]}"""))
+        val writes = mutableListOf<Int>()
+        for (duration in listOf(1800000, 1801000, 1801000)) {
+            val body = org.json.JSONObject("""{"episodeId":"tt9050713","position":219000}""").put("duration", duration)
+            assertTrue(player.save(body, false) {
+                writes.add(it.getInt("duration"))
+                org.json.JSONObject().put("position", 219000).put("revisions", org.json.JSONArray(listOf(2 + writes.size)))
+            })
+        }
+        assertEquals(listOf(1800000, 1801000), writes)
+    }
+
+    @Test fun aRefusalNeverRebasesTheGroupOrQueuesAnAutomaticRetry() {
+        for (reason in listOf(null, "stale_revisions")) {
+            val pending = PlaybackRetries()
+            val player = PlaybackCheckpoint(org.json.JSONObject("""{"position":145000,"revisions":[2,5]}"""), pending)
+            fun sample() = org.json.JSONObject("""{"episodeId":"tt9050713","position":219000}""")
+            assertFalse(player.save(sample(), false) { throw Refusal(400, reason) })
+            pending.retry { error("Retried a refusal") }
+            if (reason != null) assertFalse(player.save(sample(), false) { error("Rebased a stale player") })
+            assertEquals(145000, player.position)
+        }
+    }
+
     @Test fun replayAtTheLastAcknowledgedPositionKeepsGroupCompletionBeforeTheLatestPause() {
         val pending = PlaybackRetries()
         fun saved(position: Int, revision: Int) = org.json.JSONObject()

@@ -234,6 +234,7 @@ class SourceTest {
         override fun setPictureInPictureParams(value: android.app.PictureInPictureParams) { params = value }
         var historyOffline = true
         var positionDown = false
+        var saveEpisode: ((JSONObject) -> String)? = null
         var savedPosition = 0
         val posts = mutableListOf<Pair<String, JSONObject>>()
         override val requests by lazy {
@@ -248,7 +249,9 @@ class SourceTest {
                 if (!body.has("start")) posts.add(action to body)
                 if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 if (body.optBoolean("completed")) throw java.io.IOException()
-                val output = if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
+                val output = if (action == "posicao" && body.has("revisions") && saveEpisode != null)
+                    requireNotNull(saveEpisode)(body)
+                else if (body.optBoolean("navigationOnly") && intent.hasExtra("navigation")) intent.getStringExtra("navigation")!!
                 else if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
@@ -1717,10 +1720,12 @@ class SourceTest {
     @Test fun floatingActionsControlTheActiveEpisodeAcrossQualityChanges() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
-        openEpisode()
         fun episodeFile(n: Int, height: Int) = source(n).put("resolution", height)
             .put("originalAudio", org.json.JSONArray().put("pt")).put("audio", org.json.JSONArray().put("pt"))
-        phone.answer(episodeFile(1, 1080))
+        intent.putExtra("post", true).putExtra("source", episodeFile(1, 1080).toString())
+        openEpisode()
+        settle()
+        phone.intent.putExtra("post", false)
         ready()
         val first = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         pickQuality("720p")
@@ -1742,6 +1747,15 @@ class SourceTest {
         assertFalse(current.playWhenReady)
         bar("Opções").performClick()
         screen.allViews.single { it.isShown && it.tag == "menu:Janela flutuante" }.performClick()
+        val writes = mutableListOf<JSONObject>()
+        phone.saveEpisode = { body ->
+            writes.add(body)
+            if (writes.size == 1) throw java.io.IOException()
+            val revisions = if (body.getInt("position") == 13000) "[3,6]" else "[4,7]"
+            JSONObject().put("position", body.getInt("position")).put("revisions", org.json.JSONArray(revisions)).toString()
+        }
+        current.seekTo(13000)
+        controller.pause()
         phone.onPictureInPictureModeChanged(true, phone.resources.configuration)
         for (playing in listOf(true, false)) {
             phone.params.actions.single().actionIntent.send()
@@ -1749,7 +1763,14 @@ class SourceTest {
             assertEquals(playing, current.playWhenReady)
         }
         phone.onPictureInPictureModeChanged(false, phone.resources.configuration)
+        controller.resume()
+        current.seekTo(21000)
         phone.finish()
+        controller.pause().stop()
+        phone.worker.runAll()
+        assertEquals(listOf(13000, 13000, 21000), writes.map { it.getInt("position") })
+        assertEquals(writes.first().getString("checkpoint"), writes[1].getString("checkpoint"))
+        assertEquals("[3,6]", writes.last().getJSONArray("revisions").toString())
     }
 
     // Paused: a playing fixture moves the position these compare.
