@@ -3765,16 +3765,17 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private val slowWatch = SlowFileWatch()
+    private var slowWatch = SlowFileWatch()
     /** A file as slow as the film whose place none could take: it is not looked at again in this play. */
     private var slowKept: KeptFile? = null
 
     /** What the film's file was as another was looked for: [from], with a picture of [height], heard in [voice]; another has to have [wanted] and be as long as the film, of [length]. */
     private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val length: Long?,
                              val first: FilmFirst) {
+        val started = SystemClock.elapsedRealtime()
         /** The files of the quality that began to open in its place, whether they did or not. */
         val began = mutableSetOf<String>()
-        /** The torrents on their way wait for the film's own reading. */
+        /** The next opening waits for the film's own reading. */
         var rests = false
         /** The quality below that is looked at, as none of its own kept up (#5000). */
         var below: Int? = null
@@ -3952,8 +3953,8 @@ open class ViewingActivity : Activity() {
             (player.isLoading || media?.ahead?.more == true) && stopMoves < Stops.MOVES && file.isNotBlank() &&
             toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
-        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts) &&
-            !speedWatch.almost(now, held)) leaveSlow(source, player.duration.takeIf { it > 0 })
+        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts,
+                defer = speedWatch.almost(now, held))) leaveSlow(source, player.duration.takeIf { it > 0 })
     }
 
     private fun listedFiles() = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).mapNotNull { it.fileId }
@@ -4033,6 +4034,11 @@ open class ViewingActivity : Activity() {
     private fun nextSlow(now: Picking) {
         val slow = now.slow ?: return
         if (controls.prepared == null && now.back == null) return recoverSlow(now)
+        // A failure or a deadline can ask for the next file during a hold.
+        if (slow.first.waits) {
+            slow.rests = true
+            return
+        }
         val files = if (now.late) emptyList() else ofItsQuality(slow)
         val turn = if (now.late) emptyList() else slowOnes(slow)
         val waiting = race?.beside().orEmpty().mapNotNull { (file, ready) -> ready?.let { file.getString("fileId") to it } }.toMap()
@@ -4151,6 +4157,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] plays in the place of a slow one, which is not tried again in this play and did not fail. */
     private fun leftSlow(now: Picking, slow: SlowSearch, source: Source) {
+        slowWatch.prepared(SystemClock.elapsedRealtime() - slow.started)
         val from = slow.from.data.optString("fileId")
         val file = source.data.optString("fileId")
         stopMoves++
@@ -4459,6 +4466,7 @@ open class ViewingActivity : Activity() {
         stopMoves = 0
         backupRounds = 0
         startedAt = 0
+        slowWatch = SlowFileWatch(hasLittleMemory())
         slowKept = null
         afterSlow = null
         checkpoint?.let { previous ->

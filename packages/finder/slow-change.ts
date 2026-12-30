@@ -47,7 +47,18 @@ type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
 
 /** What a play knows of its slow files. */
 export class SlowFiles {
-  readonly watch = new SlowFileWatch()
+  readonly watch: SlowFileWatch
+
+  constructor(constrained?: boolean) {
+    const device = globalThis.navigator as Navigator & {
+      deviceMemory?: number
+      connection?: { saveData?: boolean }
+    }
+    this.watch = new SlowFileWatch(
+      constrained ??
+        (device?.connection?.saveData || (device?.deviceMemory ?? 0) < 4),
+    )
+  }
   /** How many changes it made. */
   private changes = 0
   /** Those that only arrived too slowly: she may still ask for them. */
@@ -194,6 +205,8 @@ export class SlowChange<F, S> {
     this.trial = undefined
     // One with its picture stays open: it is what plays next.
     if (!trial.opened) trial.stop.abort()
+    else if (trial.element && this.first.waits)
+      holdReading(trial.element, false)
     return {
       length,
       file: trial.file,
@@ -210,7 +223,10 @@ export class SlowChange<F, S> {
     this.first.look(now, film.at, film.held, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
-    if (!trial) return this.tryNext()
+    if (!trial) {
+      if (!this.first.waits) this.tryNext()
+      return
+    }
     if (trial.element?.error)
       return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
@@ -267,6 +283,8 @@ export class SlowChange<F, S> {
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS
+    // A seek would restart the download even while held.
+    if (waits) return false
     // The film went on: what it may hold is counted from where it reads.
     if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
       element.currentTime = at / 1000
@@ -291,7 +309,9 @@ export class SlowChange<F, S> {
     this.trial = trial
     void this.of
       .open(file, trial.stop.signal, (element) => {
+        if (this.trial !== trial) return
         trial.element = element
+        holdReading(element, this.first.waits)
         trial.from = element.currentTime * 1000
       })
       .then(
