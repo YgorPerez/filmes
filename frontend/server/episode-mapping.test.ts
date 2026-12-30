@@ -963,3 +963,85 @@ test.each(['-x264', '-x265', '-2026', '-1080p', '-720p', 'v2', 'v2-x265'])(
       expect(chooseFile([{ path: 'S02E14.mkv' }, wanted], source)).toBe(wanted)
   },
 )
+
+const pairs = ['S02E13', '2x13v2'].flatMap((code) =>
+  [
+    '.[E14]',
+    '.1080p.E14',
+    ' (13-14)',
+    '.WEB-DL.[13v2–14v3]',
+    '.x265.Episode.14',
+    '.AAC.5.1.{Ep14}',
+    '.1080p.[E13-E14]',
+    '.1080p.[13]-[14]',
+  ].map((suffix) => code + suffix),
+)
+
+test.each([...pairs, '[E14].S02E13', '(13-14).S02E13', 'S02E13.[12-13]'])(
+  'Conflicting evidence anywhere in %s is removed before selection',
+  (code) => {
+    const media = { ...chosen, catalogEpisode: catalog }
+    const wrong = { path: 'Black.Clover.' + code + '.mkv' }
+    const valid = { path: 'Black.Clover.S02E13-x264.mkv' }
+    const clean = { ...listedEpisode, filename: valid.path }
+    const conflict = { ...listedEpisode, filename: wrong.path }
+    const [mapped] = matchedFiles(media, [clean])
+    expect(mapped).toMatchObject({ filename: valid.path, index: 0 })
+    expect(matchedFiles(media, [conflict])).toEqual([])
+    const release = wrong.path + ' tt54016008'
+    expect(matchedFiles(media, [{ ...clean, release }])).toEqual([])
+    for (const source of [mapped!, listedEpisode]) {
+      expect(chooseFile([valid], source)).toBe(valid)
+      expect(() => chooseFile([wrong], source)).toThrow(
+        expect.objectContaining({ kind: 'file_not_found' }),
+      )
+    }
+    for (const files of [
+      [valid, wrong],
+      [wrong, valid],
+    ]) {
+      expect(chooseFile(files, listedEpisode)).toBe(valid)
+      expect(chooseFile(files, mapped!)).toBe(valid)
+      const rows = files.map(({ path }) => ({
+        ...listedEpisode,
+        filename: path,
+      }))
+      expect(matchedFiles(media, rows)).toEqual([mapped])
+    }
+  },
+)
+
+test.each([
+  ' (13-13)',
+  '-x265.183.AAC.5.1',
+  '-720.H.265.DTS.7.1',
+  '.1080p.[E183v2]',
+  '.2026-12-26.[E13]',
+  '-x265.1920x1080.[E14A09FF].AAC.5.1',
+  '.H.264.DD+5.1.10bit.[12345678]',
+])('Consistent or technical fields in %s preserve the episode', (suffix) => {
+  const filename = 'Black.Clover.S02E13' + suffix + '.mkv'
+  const [mapped] = matchedFiles({ ...chosen, catalogEpisode: catalog }, [
+    { ...listedEpisode, filename },
+  ])
+  expect(mapped).toBeDefined()
+  const video = { path: 'Season 02/' + filename }
+  for (const source of [mapped!, listedEpisode])
+    expect(chooseFile([video], source)).toBe(video)
+})
+
+test('Ordinary discovery filters distant conflicts before merging a pack', async () => {
+  const valid = pack('valid', 'Show.S01E03-x264.mkv', 0)
+  const conflicts = [
+    pack('marker', 'Show.S01E03.1080p.[E04].mkv', 0),
+    pack('range', 'Show.S01E03.WEB-DL.(03-04).mkv', 0),
+  ]
+  for (const addons of [
+    [valid, ...conflicts],
+    [...conflicts, valid],
+  ]) {
+    forgetAddonAnswers()
+    const { streams } = await discoverUntil(episode, signal, addons)
+    expect(streams.flatMap((stream) => stream.addons)).toEqual(['valid'])
+  }
+})

@@ -22,32 +22,40 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 
 type Mapping = (typeof mappings)[number]
 
+function releaseFields(name: string, ambiguous: string[]) {
+  return (
+    name
+      .toLowerCase()
+      .replaceAll('_', ' ')
+      .replace(/(\d)[ .]*v\d+\b/g, '$1')
+      // Bit depth is integral, so 183.10bit has two fields.
+      .replace(/\b\d+\s*bits?\b/g, ' ')
+      .replace(
+        /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
+        // A dot may separate fields or be a decimal point. Its left side
+        // can veto a match, but cannot establish either identity.
+        (_, whole: string, fraction?: string) => {
+          if (fraction?.startsWith('.')) ambiguous.push(whole)
+          return ' '
+        },
+      )
+      .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
+      .replace(/\bh[ .-](26[45])\b/g, 'h$1')
+      .replace(/\b(?:[257]\.1|2\.0)(?:ch)?\b/g, ' channels ')
+      .replace(/\b(\d{1,2})x(\d{1,3})(?!\d)/g, 's$1e$2')
+      // Expose attached markers too, e.g. S02E13E14.
+      .replace(/\bs(\d+)[ .-]*e(\d+)/g, 's$1e$2 ')
+      .replace(/\b(?:ep?|episode|x(?!26[45]\b))[ .-]*(\d{1,3})\b/g, 'e$1')
+  )
+}
+
 function words(name: string) {
   const ambiguous: string[] = []
-  const proof = name
-    .toLowerCase()
-    .replaceAll('_', ' ')
-    .replace(/(\d)v\d+\b/g, '$1')
-    // Bit depth is integral, so 183.10bit has two fields.
-    .replace(/\b\d+\s*bits?\b/g, ' ')
-    .replace(
-      /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
-      // A dot may separate fields or be a decimal point. Its left side
-      // can veto a match, but cannot establish either identity.
-      (_, whole: string, fraction?: string) => {
-        if (fraction?.startsWith('.')) ambiguous.push(whole)
-        return ' '
-      },
-    )
-    .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
-    .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
-    .replace(/\bs(\d+)[ .-]+e(\d+)\b/g, 's$1e$2')
-    .replace(/\b(?:ep?|episode)[ .-]*(\d{1,3})\b/g, 'e$1')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
+  const fields = releaseFields(name, ambiguous)
+  const proof = fields.replace(/[^a-z0-9]+/g, ' ').trim()
   return {
     proof,
-    conflicting: episodeCode(name) === null,
+    conflicting: analyzeEpisodes(fields) === null,
     evidence: [proof, ...ambiguous].join(' '),
   }
 }
@@ -80,6 +88,10 @@ function conflictingSeason(path: string, expected: number) {
   return false
 }
 
+function withoutVideoTags(name: string) {
+  return name.replace(/\b(?:480|720|264|265)\b/g, ' ')
+}
+
 function conflictsWithNumbering(
   mapping: Mapping,
   name: string,
@@ -94,12 +106,8 @@ function conflictsWithNumbering(
       Number(episode) !== mapping.provider.episode
     )
       return true
-  for (const [number] of name.matchAll(/\b\d{3}\b/g))
-    if (
-      !['480', '720', '264', '265'].includes(number) &&
-      Number(number) !== absolute
-    )
-      return true
+  for (const [number] of withoutVideoTags(name).matchAll(/\b\d{3}\b/g))
+    if (Number(number) !== absolute) return true
   return false
 }
 
@@ -340,40 +348,40 @@ function knownAbsolute(
   )
 }
 
-function continuesEpisode(
-  path: string,
-  tail: string,
-  season: number,
-  episode: number,
-) {
-  const suffix = tail.replace(/^[ ._]*v\d+/i, '')
-  const separator = /^[\s._–—+&-]*/.exec(suffix)![0]
-  const next = suffix.slice(separator.length)
-  if (/^x26[45](?![a-z0-9])/i.test(next)) return false
-  const tag = /^(?:e(?:p(?:isode)?)?|x)[ ._-]*(\d+)/i.exec(next)
-  // An untagged range ends in an episode-sized number, not 1080p or 2026.
-  if (/[-–—+&]/.test(separator))
-    return !!tag || /^\d{1,3}(?:v\d+)?(?![a-z0-9])/i.test(next)
-  if (!tag) return false
-  if (!separator || /^x/i.test(next)) return true
-  return !knownAbsolute(path, season, episode, Number(tag[1]))
+// Keep separators until ranges have been checked. A date also has
+// two short numbers joined by a dash, but carries catalog evidence only.
+function conflictingMarkers(fields: string, season: number, episode: number) {
+  const markers = withoutVideoTags(fields).replace(
+    /\b(?:19|20)\d\d[ .-]\d\d[ .-]\d\d\b/g,
+    ' ',
+  )
+  for (const [, value] of markers.matchAll(/\be(\d{1,3})\b/g)) {
+    const number = Number(value)
+    if (number !== episode && !knownAbsolute(fields, season, episode, number))
+      return true
+  }
+  for (const [, first, last] of markers.matchAll(
+    /\be?(\d{1,3})\b(?=[\s.()[\]{}]*[-–—+&][\s.()[\]{}]*e?(\d{1,3})\b)/g,
+  ))
+    if (Number(first) !== episode || Number(last) !== episode) return true
+  return false
 }
 
 // Undefined means unnumbered. Null vetoes conflicting codes.
+function analyzeEpisodes(fields: string) {
+  const codes = [...fields.matchAll(/\bs(\d+)e(\d+)/g)]
+  const [first] = codes
+  if (!first) return undefined
+  const season = Number(first[1])
+  const episode = Number(first[2])
+  for (const [, series, position] of codes)
+    if (Number(series) !== season || Number(position) !== episode) return null
+  if (conflictingSeason(fields, season)) return null
+  const markers = fields.replace(/\bs\d+e(\d+)/g, ' e$1 ')
+  if (conflictingMarkers(markers, season, episode)) return null
+  return [season, episode].join(':')
+}
+
 export function episodeCode(path = '') {
-  let result: string | undefined
-  for (const match of path.matchAll(
-    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)/gi,
-  )) {
-    const [, season, episode, series, number] = match
-    const current = Number(season ?? series)
-    const position = Number(episode ?? number)
-    const tail = path.slice(match.index + match[0].length)
-    if (continuesEpisode(path, tail, current, position)) return null
-    if (!result && conflictingSeason(path, current)) return null
-    const code = [current, position].join(':')
-    if (result && code !== result) return null
-    result = code
-  }
-  return result
+  return analyzeEpisodes(releaseFields(path, []))
 }
