@@ -4364,13 +4364,14 @@ test('Finder subtitles: missing English does not retry a failed provider during 
 })
 
 test.each([
+  { keyed: true, fallbacks: ['es'], searches: 6, skipped: 0, broken: true },
   { keyed: false, fallbacks: ['es'], searches: 6, skipped: 0 },
   { keyed: true, fallbacks: ['es'], searches: 6, skipped: 3 },
   { keyed: true, fallbacks: [], searches: 6, skipped: 0 },
   { keyed: false, fallbacks: [], searches: 3, skipped: 0 },
 ])(
-  'Finder subtitles: English shares the expansion budget (key=$keyed, fallbacks=$fallbacks)',
-  async ({ keyed, fallbacks, searches, skipped }) => {
+  'Finder subtitles: English shares the expansion budget (key=$keyed, fallbacks=$fallbacks, broken=$broken)',
+  async ({ keyed, fallbacks, searches, skipped, broken }) => {
     const { post, engine } = personalPlayback(useFixture())
     if (keyed) {
       const saved = await engine.run(
@@ -4385,7 +4386,13 @@ test.each([
     vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake')
     const asked: string[] = []
     vi.stubGlobal('fetch', async (input: string) => {
-      asked.push(new URL(input).host)
+      const host = new URL(input).host
+      asked.push(host)
+      if (broken && host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles: [{ lang: 'eng', url: 'https://example.org/broken' }],
+        })
+      if (host === 'example.org') return new Response(null, { status: 503 })
       return Response.json({ status: true, subtitles: [], data: [] })
     })
     onTestFinished(() => {
@@ -4399,9 +4406,10 @@ test.each([
       language: 'pt-BR',
       subtitleFallbacks: fallbacks,
     })
-    expect(asked).toHaveLength(1 + searches)
+    expect(asked.slice(1 + searches)).toEqual(broken ? ['example.org'] : [])
+    expect(asked).toHaveLength(1 + searches + (broken ? 1 : 0))
     expect(await answer.json()).toMatchObject({
-      subtitles: [],
+      subtitles: broken ? [{ language: 'en' }] : [],
       coverage: { answered: 1 + searches, failed: 0, skipped },
     })
   },
