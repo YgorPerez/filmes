@@ -247,7 +247,7 @@ class RailFocusTest {
         if (!rail.dispatchKeyEvent(it)) root.findFocus().dispatchKeyEvent(it)
     }
 
-    /** OK on InÃ­cio, and Down to Explorar before InÃ­cio is there: its card comes with the focus in it. */
+    /** OK on Início, and Down to Explorar before Início is there: its card comes with the focus in it. */
     private fun walksOnBeforeThePage(): Pair<View, View> {
         val home = item("menu/today")
         val explore = item("menu/explore")
