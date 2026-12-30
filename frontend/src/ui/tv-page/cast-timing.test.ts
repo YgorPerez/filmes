@@ -499,7 +499,7 @@ test('a film resumes with the grant without a second round trip for its place', 
   expect(writes).toEqual([expect.stringContaining('"revisions":[7]')])
 })
 
-test('direct resume separates the existing canplay report from motion and sound', async () => {
+test('direct resume credits the first moving picture after canplay and before sound', async () => {
   const { connectionMs, timing, video, frame, link } = await baseline()
   expect(connectionMs).toBe(100)
   await advance(270)
@@ -518,7 +518,6 @@ test('direct resume separates the existing canplay report from motion and sound'
       seeking: 230,
       seeked: 250,
       canplay: 260,
-      firstFrame: 60,
       playing: 270,
       motion: null,
       audio: null,
@@ -528,9 +527,15 @@ test('direct resume separates the existing canplay report from motion and sound'
   await advance(40)
   frame(60)
   expect(timing.copies[0]?.motion).toBeNull()
+  expect(timing.copies[0]?.firstFrame).toBeUndefined()
   await advance(40)
   frame(60.04)
-  expect(timing.copies[0]).toMatchObject({ motion: 350, audio: null })
+  await advance(0)
+  expect(timing.copies[0]).toMatchObject({
+    firstFrame: 150,
+    motion: 350,
+    audio: null,
+  })
   await advance(10)
   timing.audio()
   expect(timing.copies[0]?.audio).toBe(360)
@@ -571,7 +576,6 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
       seeking: 2480,
       seeked: 2500,
       canplay: 2510,
-      firstFrame: 60,
       playing: 2520,
       motion: null,
       audio: null,
@@ -582,7 +586,11 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
   frame(60.04)
   await advance(10)
   timing.audio()
-  expect(timing.copies[1]).toMatchObject({ motion: 2560, audio: 2570 })
+  expect(timing.copies[1]).toMatchObject({
+    firstFrame: 110,
+    motion: 2560,
+    audio: 2570,
+  })
 })
 
 test('a rejected voice leaves the next direct copy a turn before conversion times out', async () => {
@@ -842,6 +850,7 @@ test.each([6000, 17_000])(
       probes,
       video,
       link,
+      frame,
       resolving,
       writes,
       pieces,
@@ -857,8 +866,17 @@ test.each([6000, 17_000])(
     expect(winner.currentTime).toBe(60)
     expect(timing.copies[1]).toMatchObject({
       open: 2450,
-      firstFrame: delay,
+      canplay: 2450 + delay,
       playing: 2460 + delay,
+    })
+    expect(timing.copies[1]?.firstFrame).toBeUndefined()
+    frame(60)
+    await advance(40)
+    frame(60.04)
+    await advance(0)
+    expect(timing.copies[1]).toMatchObject({
+      firstFrame: delay + 50,
+      motion: 2500 + delay,
     })
     expect(pieces[0]?.aborted).toBe(true)
     video.dispatchEvent(new Event('ended'))

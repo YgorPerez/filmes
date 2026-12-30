@@ -32,7 +32,8 @@ export function filmingVideo({
   let time = 0
   let heard = 0
   let shown = 0
-  let calls: VideoFrameRequestCallback[] = []
+  let handle = 0
+  const calls = new Map<number, VideoFrameRequestCallback>()
   const get = (name: string, value: () => unknown) =>
     Object.defineProperty(video, name, { get: value, configurable: true })
   get('paused', () => film.paused)
@@ -62,9 +63,11 @@ export function filmingVideo({
   if (mozHasAudio !== undefined) get('mozHasAudio', () => mozHasAudio)
   if (frames === 'each')
     Object.assign(video, {
-      requestVideoFrameCallback: (call: VideoFrameRequestCallback) =>
-        calls.push(call),
-      cancelVideoFrameCallback: () => (calls = []),
+      requestVideoFrameCallback: (call: VideoFrameRequestCallback) => {
+        calls.set(++handle, call)
+        return handle
+      },
+      cancelVideoFrameCallback: (id: number) => calls.delete(id),
     })
   else delete (video as Partial<HTMLVideoElement>).requestVideoFrameCallback
   const quality =
@@ -106,8 +109,8 @@ export function filmingVideo({
           if (film.sound) heard += 100
           if (film.picture) {
             shown++
-            const due = calls
-            calls = []
+            const due = [...calls.values()]
+            calls.clear()
             for (const call of due)
               call(0, { mediaTime: time } as VideoFrameCallbackMetadata)
           }
