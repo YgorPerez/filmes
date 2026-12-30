@@ -862,3 +862,98 @@ it.each([
   expect(asked).toHaveLength(before + 1)
   expect(player.current.failure).toBeDefined()
 })
+
+it('reopens the same direct URL without reviving its expired ref', async () => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160)]
+  const player = open()
+  await act(() => player.current.chooseSource(1))
+  const firstUrl = player.current.source?.url
+  expect(firstUrl).toBeDefined()
+  expect(player.current.source?.deliveryAttempt).toBeUndefined()
+  const expired = document.createElement('video')
+  const attach = player.current.attach
+  await act(async () => void attach(expired))
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(player.current.failure).toBeDefined()
+  await act(() => player.current.chooseSource(1))
+  expect(player.current.source?.url).toBe(firstUrl)
+  expect(player.current.failure).toBeUndefined()
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  await act(async () => void attach(expired))
+  expect(player.current.video()).toBe(next)
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(player.current.failure).toBeDefined()
+  expect(asked).toHaveLength(2)
+})
+
+it('refuses a dubbed 4K copy when the direct original never opens', async () => {
+  vi.useFakeTimers()
+  originalAudio = ['ja']
+  files = [file(1, 'a', 2160, ['ja']), file(2, 'b', 2160, ['pt-BR'])]
+  const props = at(1)
+  const player = open({
+    ...props,
+    profile: { ...props.profile, preferredAudioLanguage: 'original' },
+  })
+  await act(() => player.current.chooseQuality(2160))
+  const video = document.createElement('video')
+  await act(async () => void player.current.attach(video))
+  first = id('b')
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(asked[1]).toMatchObject({ exactQuality: 2160, requestedAudio: 'ja' })
+  expect(player.current.source?.fileId).not.toBe(id('b'))
+  expect(player.current.failure).toBeDefined()
+})
+
+it('ignores a late direct error while and after a new 4K copy opens', async () => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160), file(2, 'b', 2160)]
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  const old = document.createElement('video')
+  const attach = player.current.attach
+  await act(async () => void attach(old))
+  const pending = Promise.withResolvers<void>()
+  held = pending.promise
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(asked).toHaveLength(2)
+  await act(async () => void attach(old))
+  expect(player.current.video()).toBeNull()
+  await act(async () => void player.current.mediaFailed(old, 1))
+  await act(async () => pending.resolve())
+  expect(player.current.source?.fileId).toBe(id('b'))
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  await act(async () => player.current.mediaFailed(old, 1))
+  expect(player.current.video()).toBe(next)
+  expect(asked).toHaveLength(2)
+  expect(player.current.failure).toBeUndefined()
+  await act(async () => player.current.mediaFailed(next, 2))
+  expect(player.current.failure).toBeDefined()
+})
+
+it('gives Retry a fresh deadline for the same direct 4K link', async () => {
+  vi.useFakeTimers()
+  files = [file(1, 'a', 2160), file(2, 'b', 2160)]
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  for (const letter of ['a', 'b']) {
+    expect(player.current.source?.fileId).toBe(id(letter))
+    const video = document.createElement('video')
+    await act(async () => void player.current.attach(video))
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+  }
+  expect(player.current.failure).toBeDefined()
+  const url = player.current.source?.url
+  first = id('b')
+  await act(() => player.current.play(0))
+  expect(player.current.source?.url).toBe(url)
+  expect(player.current.failure).toBeUndefined()
+  const next = document.createElement('video')
+  await act(async () => void player.current.attach(next))
+  expect(player.current.video()).toBe(next)
+  await act(() => vi.advanceTimersByTimeAsync(31_000))
+  expect(player.current.source?.fileId).toBe(id('a'))
+})

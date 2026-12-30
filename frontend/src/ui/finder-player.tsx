@@ -2155,9 +2155,7 @@ function Media({
         onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
           player.seeking(event.currentTarget),
         onError: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
-          if (source.container === 'remux' && player.video() !== currentTarget)
-            return
-          void player.play(source.next, true)
+          void player.mediaFailed(currentTarget, source.next)
         },
       }
   return hls ? (
@@ -2336,7 +2334,7 @@ function catchUp(
   player: PlayerControls,
   next: number,
 ) {
-  if (video.error) void player.play(next, true)
+  if (video.error) void player.mediaFailed(video, next)
   else if (video.readyState >= HTMLMediaElement.HAVE_METADATA)
     player.loaded(video)
 }

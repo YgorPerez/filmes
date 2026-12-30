@@ -6774,6 +6774,7 @@ function useSource(
   }
   return {
     supply,
+    currentPlay,
     ownsPlayback,
     /** The Episódio withheld as this one opened airs today by now (#4691). */
     aired: (nextEpisode: NonNullable<Source['nextEpisode']>) =>
@@ -8526,6 +8527,7 @@ export function usePlayer(
     acceptAnyLanguage,
     playAs,
     shows,
+    currentPlay,
     ownsPlayback,
     ...shared
   } = controls
@@ -8843,9 +8845,10 @@ export function usePlayer(
       (!shown.supplied &&
         !shown.converted &&
         (shown.manual || controls.pickedQuality)))
-      ? (deliveryAttempt ?? shown.url)
+      ? currentPlay
       : undefined
-  const expiredOpening = useRef<string>(undefined)
+  // The resolver can issue the same link again, even without a delivery ID.
+  const expiredOpening = useRef(0)
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
@@ -9031,7 +9034,7 @@ export function usePlayer(
   }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
-      if (openingEpisode && expiredOpening.current === openingEpisode) return
+      if (openingEpisode && openingEpisode <= expiredOpening.current) return
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
@@ -9415,6 +9418,9 @@ export function usePlayer(
         }
       : undefined,
     video: () => current.current,
+    mediaFailed(video: HTMLVideoElement, next: number) {
+      if (ownsVideo(video)) return controls.play(next, true)
+    },
     finished,
     /** A replacement opened, still hidden: it gets ready at the place the film
      * goes on from, the only one a conversion sends (#3245). */
