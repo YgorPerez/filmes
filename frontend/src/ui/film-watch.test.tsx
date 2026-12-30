@@ -153,6 +153,42 @@ it('says that an Episódio has not aired and starts the last one that did, with 
   expect(advance.mock.calls).toEqual([['tt9050711']])
 })
 
+it('keeps discovery under the private start without inventing playback evidence', async () => {
+  const { reports } = await searched(() =>
+    Response.json(
+      { error: 'no_source' },
+      {
+        status: 404,
+        headers: {
+          'Finder-Discovery': JSON.stringify({
+            mapped: 1,
+            conflicts: 2,
+            empty: 1,
+            failed: 3,
+            opened: 'https://private',
+            dialogue: 'private',
+          }),
+        },
+      },
+    ),
+  )
+  expect(reports[0]).toMatchObject({
+    episodeId: 'tt9050712',
+    playbackStart: {
+      id: expect.stringMatching(/^[a-f0-9]{32}$/),
+      movingAudio: 'unavailable',
+      cues: 'unavailable',
+      stall: 'unavailable',
+    },
+    steps: expect.arrayContaining([
+      expect.objectContaining({
+        discovery: { mapped: 1, conflicts: 2, empty: 1, failed: 3 },
+      }),
+    ]),
+  })
+  expect(JSON.stringify(reports)).not.toContain('private')
+})
+
 it('keeps the words of a lost connection, whatever the calendar says', async () => {
   const { said, reports } = await searched(() => {
     throw new TypeError('offline')

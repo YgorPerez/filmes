@@ -1,3 +1,7 @@
+import type { StartEvent, StartOutcome } from './playback-start'
+import { discoveryOf } from '@filmes/engine/failure-fields'
+import { measure } from './playback-start-guard'
+import { startId } from './playback-start-report'
 import type { FailureStep } from './failure-report'
 import {
   isResolverCode,
@@ -7,6 +11,7 @@ import {
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
 type Entry = {
+  discovery?: ReturnType<typeof discoveryOf>
   operation: Operation | 'media'
   duration: number
   status: number
@@ -35,13 +40,62 @@ function category(reason?: string) {
  * (#2924). Never retain the Response, an exception or arbitrary text from
  * either side of the proxy. */
 export function playbackTrace() {
-  let entries: { at: number; entry: Entry }[] = []
+  let generation = 0
+  let entries: { at: number; entry: Entry; generation: number }[] = []
   let notes: { at: number; said: Omit<FailureStep, 'ago'> }[] = []
   let muted = false
+  // Independent of the anonymous start id, even when both observe one tap.
+  let id = measure(startId)
+  let outcome: StartOutcome | undefined
+  let moving = false
+  let sound = false
+  let movingAudioMs: number | undefined
+  let stall: 'stalled' | 'recovered' | 'unavailable' = 'unavailable'
+  function observe(event: StartEvent, result: StartOutcome) {
+    if (event.type === 'started' && outcome) {
+      id = measure(startId)
+      generation++
+      notes = []
+      stall = 'unavailable'
+      movingAudioMs = undefined
+    }
+    if (event.type === 'started' || event.type === 'retry')
+      moving = sound = false
+    if (event.type === 'picture') moving = event.moving
+    if (event.type === 'sound') sound = event.state === 'playing'
+    if (moving && sound && outcome?.waiting) movingAudioMs = result.startMs
+    if (result.reason === 'stalled') stall = 'stalled'
+    outcome = result
+  }
+  function playbackStart(subtitles?: string | null) {
+    if (muted) return
+    return {
+      id,
+      movingAudioMs,
+      movingAudio: movingAudioMs === undefined ? 'unavailable' : 'observed',
+      cancelled: outcome?.cancelled,
+      retries: outcome?.retries,
+      captions:
+        subtitles === undefined
+          ? 'unavailable'
+          : subtitles === null
+            ? 'off'
+            : 'selected',
+      audible: 'unavailable',
+      cues: 'unavailable',
+      stall,
+    } as const
+  }
   /** What the player did besides asking the server (#2926), in a list of its
    * own: many seeks do not push the requests out. */
   function note(said: Omit<FailureStep, 'ago'>) {
     if (muted) return
+    if (
+      said.step === 'recovery' &&
+      said.reason === 'playing' &&
+      stall === 'stalled'
+    )
+      stall = 'recovered'
     const now = performance.now()
     const last = notes.at(-1)?.said
     // A drag along the bar is one seek; the one that went wrong stays.
@@ -61,10 +115,11 @@ export function playbackTrace() {
     return entries
   }
   function record(entry: Entry) {
-    recent().push({ at: performance.now(), entry })
+    recent().push({ at: performance.now(), entry, generation })
     if (entries.length > 16) entries.shift()
   }
   function media(reason: 'silent' | 'stalled' | 'error') {
+    if (reason === 'stalled') stall = 'stalled'
     record({
       operation: 'media',
       reason,
@@ -75,6 +130,7 @@ export function playbackTrace() {
   }
   function begin(operation: Operation) {
     return () => {
+      const mine = generation
       const start = performance.now()
       return (
         response?: Response,
@@ -83,9 +139,16 @@ export function playbackTrace() {
         /** How the Casa's debrid failed, which left only torrents. */
         debrid?: string,
       ) => {
+        if (generation !== mine) return
         const header = response?.headers.get('Finder-Resolver')
+        const evidence = response?.headers.get('Finder-Discovery')
+        const discovery =
+          evidence && evidence.length <= 512
+            ? measure(() => discoveryOf(JSON.parse(evidence)))
+            : undefined
         record({
           operation,
+          ...(discovery && { discovery }),
           duration: Math.round(performance.now() - start),
           status: response?.status ?? 0,
           reason: category(reason),
@@ -95,13 +158,31 @@ export function playbackTrace() {
       }
     }
   }
+  // Choosing a source after stopping recovery starts a new measurement.
+  // Keep only why she reached the chooser, never the old request's evidence.
+  function afterStop() {
+    const stopped = recent()
+      .filter(
+        (item) =>
+          item.generation === generation - 1 &&
+          item.entry.operation === 'replacement',
+      )
+      .at(-1)
+    if (stopped?.entry.reason === 'cancelled')
+      notes.push({
+        at: stopped.at,
+        said: { step: 'replacement', reason: 'cancelled', status: 0 },
+      })
+  }
   /** As a Relatório de falha tells them, counted back from now. */
   function steps(): FailureStep[] {
     const now = performance.now()
-    const asked = recent().map(({ at, entry: { operation, ...said } }) => ({
-      at,
-      said: { ...said, step: operation },
-    }))
+    const asked = recent()
+      .filter((item) => item.generation === generation)
+      .map(({ at, entry: { operation, ...said } }) => ({
+        at,
+        said: { ...said, step: operation },
+      }))
     return [...asked, ...notes.filter(({ at }) => now - at < 300000)]
       .sort((a, b) => a.at - b.at)
       .map(({ at, said }) => ({ ...said, ago: Math.round(now - at) }))
@@ -111,6 +192,9 @@ export function playbackTrace() {
     muted = on
   }
   return {
+    afterStop,
+    observe,
+    playbackStart,
     media,
     begin,
     note,

@@ -171,9 +171,30 @@ const versionOf = (
 }
 const DAY_MS = 86_400_000
 
+/** Counts of this request only, before the resolver returned (#5350). */
+const count = upTo(1_000_000)
+export const discoveryOf = shape({
+  listed: count,
+  listMs: upTo(DAY_MS),
+  resolveMs: upTo(DAY_MS),
+  inventoryMs: upTo(DAY_MS),
+  openMs: upTo(DAY_MS),
+  empty: count,
+  failed: count,
+  mapped: count,
+  conflicts: count,
+  rejected: count,
+  tried: count,
+  uncertain: count,
+  inventory: count,
+  opened: count,
+  exhausted: count,
+})
+
 /** One of the last steps before the failure, oldest first. */
 const anyStep = shape({
   step: code,
+  discovery: discoveryOf,
   /** Milliseconds before the failure. */
   ago: upTo(DAY_MS),
   /** How long it took, in milliseconds. */
@@ -389,6 +410,18 @@ const report = shape({
     systemVersion: numbers,
     /** A test drives it (#5290), as the kept devices' queue marks it. */
     test: flag,
+  }),
+  playbackStart: shape({
+    id: matching(/^[a-f0-9]{32}$/),
+    movingAudioMs: upTo(DAY_MS),
+    // Decoder progress (#4323) cannot establish audible dialogue.
+    movingAudio: oneOf(['observed', 'unavailable']),
+    audible: oneOf(['unavailable']),
+    captions: oneOf(['selected', 'off', 'unavailable']),
+    cues: oneOf(['unavailable']),
+    stall: oneOf(['stalled', 'recovered', 'unavailable']),
+    cancelled: flag,
+    retries: count,
   }),
   steps: listOf(step, 40),
 })

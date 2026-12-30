@@ -32,6 +32,8 @@ export const storyPlayer = {
   selectedLanguage: undefined,
   audioResults: {},
   copies: { spent: [], preparing: [], shown: [] },
+  rescueVideo: () => false,
+  cancelRescue: idle,
   vlc: undefined,
   supply: idle,
   aired: idle,

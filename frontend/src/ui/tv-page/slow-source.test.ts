@@ -23,7 +23,13 @@ const file = (next: number, letter: string, resolution: number) => ({
   audio: ['pt-BR'],
 })
 type Body = Record<string, unknown>
-let files: (ReturnType<typeof file> & { toFetch?: true; size?: number })[]
+let files: (ReturnType<typeof file> & {
+  toFetch?: true
+  assumedAudio?: true
+  size?: number
+})[]
+/** What the server says that the film was made in. */
+let original: string[] | undefined
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 let reels: Record<string, Reel>
@@ -83,6 +89,7 @@ beforeEach(() => {
   reels = {}
   rates = { a: 0.5 }
   lasts = {}
+  original = undefined
   refused = {}
   asked = []
   takes = {}
@@ -115,7 +122,12 @@ const answers: Record<string, (body: Body) => Answer> = {
     return found
       ? {
           status: 200,
-          body: { ...found, url: found.fileId[0], sourceDetails: files },
+          body: {
+            ...found,
+            url: found.fileId[0],
+            sourceDetails: files,
+            originalAudio: original,
+          },
         }
       : { status: 404, body: { error: 'no_source' } }
   },
@@ -322,6 +334,24 @@ test('a film whose source drops as another opens beside it goes on to the next o
   expect(on()).not.toBe('a')
 })
 
+test('stops during a slow change leave the rescue for those after it (#5304)', async () => {
+  original = ['pt-BR']
+  takes = { b: 1_000_000, c: 1_000_000 }
+  const { on, runs, viewing } = await playing()
+  await runs(12)
+  // The change is under way, and the film stands.
+  reels.a!.end = reels.a!.at
+  reels.a!.rate = 0
+  await runs(9)
+  expect(on()).toBe('a')
+  takes = {}
+  // She jumps: the change is over, and none begins right after it.
+  viewing.seek(48_000)
+  reels.a!.end = reels.a!.at + 1
+  await runs(12)
+  expect(on()).toBe('b')
+})
+
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
   const paused = await playing()
   await paused.runs(5)
@@ -391,8 +421,12 @@ test.each([
   },
 )
 
-test('nothing is downloaded beside a slow film', async () => {
-  files[1] = { ...files[1]!, toFetch: true }
+test.each([
+  ['a download', { toFetch: true as const }],
+  ['assumed audio', { assumedAudio: true as const }],
+  ['another language', { audio: ['en'] }],
+])('skips %s before opening a replacement', async (_, detail) => {
+  files[1] = { ...files[1]!, ...detail }
   const { on, runs } = await playing()
   await runs(16)
   expect(on()).toBe('c')
@@ -443,6 +477,20 @@ test('goes one quality down before the film stands when every file of it is slow
   )
 })
 
+test('once the account is refused no other link is asked for', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 1080),
+    ...['c', 'd', 'e'].map((letter, n) => file(n + 3, letter, 720)),
+  ]
+  refused.c = refused.d = { error: 'invalid_key' }
+  takes = { b: 10_000, c: 1000, d: 1000 }
+  const { on, runs } = await playing(15)
+  await runs(30)
+  expect(picked()).toEqual(['b', 'c', 'd'])
+  expect(on()).toBe('b')
+})
+
 test('asks for the next file while one is on trial, once', async () => {
   files = fourAndOneBelow()
   Object.assign(rates, { a: 0.85, b: 0.5 })
@@ -482,7 +530,7 @@ test.each([
   },
 )
 
-test('a link that broke with nobody left to open it still says why', async () => {
+test('a link that broke before its turn says why at once, and once', async () => {
   const change = vi.fn<(kind: string, why: object) => void>()
   const film = {
     detail: file(1, 'a', 1080),
@@ -518,10 +566,11 @@ test('a link that broke with nobody left to open it still says why', async () =>
   }
   expect(lost).toBe(1)
   await vi.advanceTimersByTimeAsync(0)
-  expect(change).not.toHaveBeenCalled()
   slow.cancel()
   await vi.advanceTimersByTimeAsync(0)
-  expect(change).toHaveBeenCalledWith('source', { reason: 'range_error' })
+  expect(change).toHaveBeenCalledExactlyOnceWith('source', {
+    reason: 'range_error',
+  })
 })
 
 test('a link that does not come keeps no other of its quality waiting', async () => {
@@ -533,7 +582,7 @@ test('a link that does not come keeps no other of its quality waiting', async ()
   // Eight seconds of silence, and those the other takes to be ready.
   await runs(13)
   expect(on()).toBe('d')
-  expect(picked()).toEqual(['b', 'd'])
+  expect(picked()).toEqual(['b', 'c', 'd'])
 })
 
 test('with no link the film goes one down before it stands', async () => {
@@ -550,14 +599,14 @@ test('with no link the film goes one down before it stands', async () => {
   expect(on()).toBe('c')
 })
 
-test('a file that keeps up has no other asked for, however long its link took', async () => {
+test('a file that keeps up has no other of its quality asked for, however long its link took', async () => {
   files = fourAndOneBelow()
   rates.a = 0.8
   Object.assign(takes, { b: 9000, d: 1_000_000 })
   const { on, runs } = await playing(12)
   for (let look = 0; look < 80 && on() === 'a'; look++) await runs(0.5)
   expect(on()).toBe('b')
-  expect(picked()).toEqual(['b', 'd'])
+  expect(picked()).toEqual(['b', 'c', 'd'])
 })
 
 const speedsSent = () =>

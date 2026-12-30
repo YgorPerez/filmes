@@ -54,9 +54,12 @@ const untilNext = () => lastBegan + TOLD_EVERY_MS - Date.now()
 /** Whether a check found it down, for what must not go by a guess. */
 export const converterKnownDown = () => known() === 'down'
 
-/** Whether a play goes by a converter that is down. With nothing known it
- * waits for the one check there is, 2 s at most: with no answer by then it is
- * down for this play alone, and the check goes on for the next. */
+/** A prompt reads the current check, even if the ranking already timed out. */
+export const converterDiagnosis = (): ConverterVerdict | 'late' | undefined =>
+  checking ? 'late' : known()
+
+/** Ranking only. After 2 s a pending check favors direct files, while the
+ * check continues in the background. */
 export async function converterIsDown(clients: readonly ConverterKey[]) {
   const verdict = known()
   if (verdict) return verdict === 'down'
@@ -66,12 +69,12 @@ export async function converterIsDown(clients: readonly ConverterKey[]) {
   const left = check.began + WAIT_MS - Date.now()
   if (left <= 0) return true
   let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<ConverterVerdict>((resolve) => {
-    timer = setTimeout(() => resolve('down'), left)
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), left)
   })
   const said = await Promise.race([check.verdict, late])
   clearTimeout(timer)
-  return said === 'down'
+  return said === 'down' || said === 'late'
 }
 
 /** A page says how a real conversion ended: `gave` film, or the service gave

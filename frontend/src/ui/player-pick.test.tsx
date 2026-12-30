@@ -18,6 +18,8 @@ import { film } from './film-props.fixture'
 import { qualityNow, qualityGroup } from './player-choices'
 
 type Body = {
+  episodeId?: string
+  season?: number
   pickedFile?: true
   list?: boolean
   exactQuality?: number
@@ -138,6 +140,10 @@ const saysNo = (error: string, status: number, more = {}) =>
 const opened = (body: Body, found: File) =>
   Response.json({
     ...found,
+    originalAudio:
+      body.episodeId === 'tt9000601' && body.season === 5
+        ? files[0]?.audio
+        : undefined,
     ...(stubborn === 'no name' && { fileId: undefined }),
     ...passed(body),
     url: 'https://link.example/' + found.fileId[0],
@@ -243,10 +249,11 @@ async function playing(
   paused = false,
   maxResolution = 2160,
   more: PropertyDescriptorMap = {},
+  episode?: FilmPlayerProps['episode'],
 ) {
   const profile = { ...props.profile, maxResolution }
   const { result } = renderHook(() =>
-    usePlayer({ ...props, profile }, () => {}),
+    usePlayer({ ...props, profile, episode }, () => {}),
   )
   const player = () => result.current
   await act(() => player().play(0))
@@ -276,6 +283,215 @@ async function playing(
       ),
   }
 }
+
+async function interrupted(more: PropertyDescriptorMap = {}) {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  onTestFinished(() => void vi.useRealTimers())
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
+  let waiting = false
+  const view = await playing(
+    false,
+    2160,
+    {
+      ...more,
+      readyState: { get: () => (waiting ? 2 : 4) },
+    },
+    { episodeId: 'tt9000601', season: 5, episode: 13, code: 'T5E13' },
+  )
+  return {
+    ...view,
+    buffer: async (ms: number) => {
+      waiting = true
+      await pass(ms)
+    },
+    advance: async () => {
+      waiting = false
+      view.video.currentTime++
+      await pass(1000)
+    },
+  }
+}
+
+it('short stalls keep the original playing until another original opens at the current mark', async () => {
+  files = [
+    file(1, 'a', 720, ['ja']),
+    file(2, 'b', 720),
+    file(3, 'c', 720, ['ja']),
+  ]
+  const {
+    advance,
+    buffer,
+    player,
+    beside,
+    opens,
+    file: current,
+  } = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await advance()
+    expect(beside()).toBeUndefined()
+    await buffer(2000)
+  }
+  expect(current()).toBe('a')
+  expect(beside()).toBe('c')
+  expect(asked).toMatchObject([
+    {
+      expectedFile: id('c'),
+      requestedAudio: 'ja',
+      episodeId: 'tt9000601',
+      season: 5,
+      episode: 13,
+    },
+  ])
+  await opens()
+  expect(current()).toBe('c')
+  const next = element()
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(next.currentTime).toBe(44)
+})
+
+it('short stops during a predicted change share one preview and a seek cancels it', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  const view = await interrupted({
+    buffered: { value: { length: 1, start: () => 0, end: () => 44 } },
+  })
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(asked).toHaveLength(1)
+  expect(view.beside()).toBe('b')
+  const preview = view.player().replacement!
+  await act(async () => {
+    view.video.dispatchEvent(new Event('seeking'))
+    preview.check(element())
+  })
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+})
+
+it('short stops during a predicted change leave the preview for those after it (#5304)', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  let ranges = 1
+  const view = await interrupted({
+    buffered: {
+      get: () => ({ length: ranges, start: () => 0, end: () => 44 }),
+    },
+  })
+  for (let i = 0; i < 5; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  await act(async () => void view.video.dispatchEvent(new Event('seeking')))
+  expect(view.beside()).toBeUndefined()
+  // With nothing held no slowness is predicted: only the stops ask.
+  ranges = 0
+  await view.advance()
+  await view.buffer(8500)
+  expect(view.beside()).toBe('b')
+  expect(asked).toHaveLength(2)
+})
+
+it('a stalled episode tries its quality first and rejects a shorter cut before stepping down', async () => {
+  files = [
+    file(1, 'a', 720, ['ja']),
+    file(2, 'b', 480, ['ja']),
+    file(3, 'c', 720, ['ja']),
+  ]
+  const view = await interrupted({ duration: { value: 1200 } })
+  await view.advance()
+  await view.buffer(8000)
+  expect(view.beside()).toBe('c')
+  const short = element(41, true, { duration: { value: 780 } })
+  await act(async () => view.player().replacement!.check(short))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBe('b')
+  await view.opens()
+  expect(view.file()).toBe('b')
+  expect(asked).toHaveLength(2)
+})
+
+it('a stalled episode never falls through to a dub after the retry', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720)]
+  const view = await interrupted()
+  await view.advance()
+  await view.buffer(8500)
+  expect(asked).toHaveLength(0)
+  await act(async () => void view.player().play(1, true, 'stalled'))
+  expect(view.file()).not.toBe('b')
+})
+
+it.each(['pt-BR', undefined])(
+  'keeps the manual caption choice %s on a continuous stall',
+  async (subtitle) => {
+    files = [file(1, 'a', 720, ['en']), file(2, 'b', 720, ['en'])]
+    const before = tracks()
+    const view = await interrupted(before.fakes)
+    act(() => before.turns('en', subtitle))
+    await view.advance()
+    await view.buffer(8000)
+    await view.opens()
+    const after = tracks()
+    const next = element(0, true, after.fakes)
+    vi.spyOn(next, 'play').mockResolvedValue()
+    await act(async () => void view.player().attach(next))
+    await act(async () => view.player().loaded(next))
+    expect(view.file()).toBe('b')
+    expect(after.on()).toEqual({ voice: 'en', subtitle })
+  },
+)
+
+it('rejects a dubbed track behind an original label and plays on without PT-BR', async () => {
+  files = ['a', 'b', 'c'].map((letter, i) => file(i + 1, letter, 720, ['ja']))
+  const view = await interrupted()
+  await view.advance()
+  await view.buffer(8000)
+  const dub = element(0, true, {
+    audioTracks: { value: [{ language: 'pt-BR', enabled: true }] },
+  })
+  await act(async () => view.player().replacement!.check(dub))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBe('c')
+  await view.opens()
+  const next = element()
+  const play = vi.spyOn(next, 'play').mockResolvedValue()
+  await act(async () => void view.player().attach(next))
+  await act(async () => view.player().loaded(next))
+  expect(view.file()).toBe('c')
+  expect(play).toHaveBeenCalled()
+})
+
+it('a cancelled preview cannot take over when the resolver answers late', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'c', 720, ['ja'])]
+  const view = await interrupted()
+  await view.advance()
+  const late = Promise.withResolvers<void>()
+  held = late.promise
+  await view.buffer(8000)
+  expect(asked).toHaveLength(1)
+  await act(async () => {
+    view.video.dispatchEvent(new Event('seeking'))
+    late.resolve()
+  })
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+})
+
+it('three broken previews leave the current file alone and never start another round', async () => {
+  files = ['a', 'b', 'c', 'd', 'e'].map((letter, index) =>
+    file(index + 1, letter, 720, ['ja']),
+  )
+  const view = await interrupted()
+  await view.advance()
+  await view.buffer(8000)
+  for (let i = 0; i < 3; i++) await view.breaks()
+  await view.advance()
+  await view.buffer(9000)
+  expect(asked).toHaveLength(3)
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+})
 
 it('says the quality at once, and the film goes on until the new file has a picture', async () => {
   const { promise, resolve } = Promise.withResolvers<void>()

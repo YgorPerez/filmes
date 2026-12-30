@@ -129,6 +129,9 @@ func run(args []string) error {
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
 	gate.Fingerprints = fingerprints(layout.Data, filepath.Dir(self), engine.Base)
 	gate.Listening = listening(layout.Data, filepath.Dir(self), engine.Base)
+	if bin, probe := findFFmpeg(filepath.Dir(self)), findFFprobe(filepath.Dir(self)); bin != "" && probe != "" {
+		gate.Cast = &Cast{Site: DefaultOrigin, FFmpeg: bin, Probe: probe, Engine: engine.Base}
+	}
 	gate.TVs = newTVs(filepath.Join(layout.Data, "tvs.json"), *tvApp)
 	server := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

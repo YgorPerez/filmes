@@ -186,14 +186,15 @@ internal class SourceRace<C, T>(
         states.forEachIndexed { i, state -> if (state !is State.Playing && i !in beside) release(i) }
     }
 
-    /** Those on their way are silent (#5304): one more of those that need no [check] prepares beside them, and the first
+    /** Those on their way are silent (#5304): one more of [which] that needs no [check] prepares beside them, and the first
      * that is ready wins. False with none left to begin. */
-    fun widen(): Boolean {
-        if (done || playing || states.indices.none { states[it] == State.Idle && !checked(it) }) return false
+    fun widen(which: (C) -> Boolean = { true }): Boolean {
+        if (done || playing) return false
+        val next = states.indices.firstOrNull { states[it] == State.Idle && !checked(it) && which(candidates[it]) } ?: return false
         room++
         graceOver = true
         decide()
-        if (!paused) launch()
+        if (!paused) startPreparing(next)
         return true
     }
 
@@ -202,6 +203,13 @@ internal class SourceRace<C, T>(
         if (!playing || hurried) return
         hurried = true
         launch()
+    }
+
+    /** Another search looks for them beside the winner: those ready stay, and the rest close until this one is needed. */
+    fun rest() {
+        if (!playing) return
+        hurried = false
+        states.forEachIndexed { i, state -> if (state !is State.Playing && state !is State.Ready) release(i) }
     }
 
     /**

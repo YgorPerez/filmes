@@ -49,6 +49,8 @@ class PacedPlayer {
     companion object {
         /** Seconds of film that arrive a second, by file. */
         val rates = mutableMapOf<String?, Double>()
+        /** When the host of a file sends its first bytes, by the test's clock: it was asked for them as its link came. */
+        val wakes = mutableMapOf<String?, Long>()
         /** How long a file is, when it is not as long as the film. */
         val lasts = mutableMapOf<String?, Long>()
         val players = mutableListOf<PacedPlayer>()
@@ -70,6 +72,7 @@ class PacedPlayer {
         fun of(player: Player) = players.last { it.real === player }
         fun reset() {
             rates.clear()
+            wakes.clear()
             lasts.clear()
             players.clear()
             stood = 0
@@ -146,12 +149,13 @@ class PacedPlayer {
         val ms = now - last
         last = now
         val rate = (rates[url] ?: 0.0) * if (this === players.first() && (others() || players.any { it !== this && it.loads })) shared else 1.0
-        loads = !full && at + held < ends && url in rates && reads()
+        loads = !full && at + held < ends && url in rates && now >= (wakes[url] ?: 0) && reads()
         val came = if (loads) minOf(rate * ms, ends - at - held) else 0.0
-        if (second > 0 && this === players.first())
+        if (second > 0 && plays && real.playWhenReady && real === players.lastOrNull { it.plays && it.real.playWhenReady }?.real)
             openedPlayback!!.arrivals.onBytesTransferred(stream, spec, true, (came * second / 1000).toInt())
         val moved = if (state == Player.STATE_READY && plays && real.playWhenReady) minOf(ms.toDouble(), held + came) else 0.0
-        if (state == Player.STATE_READY && plays && moved < ms) stood += ms - moved.toLong()
+        // One that ran dry stands until it holds enough again, too.
+        if ((state == Player.STATE_READY || ran > 0) && plays && moved < ms) stood += ms - moved.toLong()
         at += moved
         held += came - moved
         if (moved > 0) shows(moved.toLong())
@@ -202,7 +206,7 @@ class SlowFileOverTheFilmTest {
     @get:Rule val screens = Screens()
 
     private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false, val camera: Boolean = false) {
-        val id = "$n".repeat(64)
+        val id = "$n".repeat(64).take(64)
         val url = "https://fixture.test/$n"
         /** Empty: nothing says which language it has. */
         fun spoken() = JSONArray(listOf(audio).filter { it.isNotEmpty() })
@@ -427,7 +431,7 @@ class SlowFileOverTheFilmTest {
         viewing.goesOn(1_000)
         assertEquals(third.url, viewing.player().url)
         assertEquals("Opened once, and in one way", 1, PacedPlayer.players.count { it.opened == second.url })
-        assertEquals(listOf("wrong_length"), viewing.reasons().filter { it != "found" && it != "changed" })
+        assertEquals(listOf("wrong_length"), viewing.reasons().filter { it !in setOf("found", "changed", "next_asked") })
         assertEquals(listOf("wrong_file" to "wrong_length"), viewing.left().map { it.getString("reason") to it.getString("origin") })
     }
 
@@ -519,16 +523,15 @@ class SlowFileOverTheFilmTest {
             Moment.TRIAL -> repeat(60) { if (viewing.trial() == null) viewing.goesOn(500) }
             Moment.REST -> {
                 repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
-                // The search on its way closed for the film to read first, as it does with torrents.
+                // The search on its way rests for the film to read first, as it does with torrents. The link goes on.
                 val now = ReflectionHelpers.getField<Any>(viewing, "picking")
                 val slow = ReflectionHelpers.getField<Any>(now, "slow")
                 ReflectionHelpers.callInstanceMethod<Unit>(viewing, "restSlow", ReflectionHelpers.ClassParameter.from(now.javaClass, now),
                     ReflectionHelpers.ClassParameter.from(slow.javaClass, slow))
-                viewing.beside.clear()
             }
         }
         if (moment == Moment.SEARCH) assertEquals(listOf(second.id), viewing.opening().map { it.first.getString("expectedFile") })
-        val named = if (moment == Moment.REST) emptyList() else listOf(second.id)
+        val named = listOf(second.id)
         val asked = viewing.beside.size
         viewing.lose(how)
         val at = SystemClock.elapsedRealtime()
@@ -537,14 +540,14 @@ class SlowFileOverTheFilmTest {
         assertTrue("At once, not after the change", SystemClock.elapsedRealtime() - at < 100)
         when (moment) {
             // The link on its way is one of three: the quality below is asked for beside it.
-            // A film that stood first had the quality below asked for (#5304), in the place of the one on its way.
-            Moment.SEARCH -> assertEquals(if (how == Loss.STALL) listOf(lower.id, second.id, third.id) else listOf(lower.id, third.id), after)
+            // A film that stood first had two of the quality below asked for (#5304), in the place of the one on its way.
+            Moment.SEARCH -> assertEquals(if (how == Loss.STALL) listOf(lower.id, lowerToo.id, second.id, third.id) else listOf(lower.id, third.id), after)
             Moment.TRIAL -> {
                 assertEquals("Its link plays at once", second.url, viewing.player().url)
                 assertEquals(emptyList<String>(), after)
             }
             // People's files have places of their own in the search.
-            Moment.REST -> assertEquals(listOf(lower.id, second.id, third.id, File(6, 1080).id), after)
+            Moment.REST -> assertEquals(listOf(lower.id, third.id, File(6, 1080).id), after)
         }
         assertFalse("Nothing was kept", "kept" in viewing.reasons())
         val all = (if (how == Loss.STALL) emptyList() else named) + after
@@ -554,7 +557,7 @@ class SlowFileOverTheFilmTest {
         viewing.gives()
         pass(6_000)
         // The first link that comes plays, as in any search.
-        assertEquals((if (moment == Moment.REST || how == Loss.STALL) lower else second).url.last(), viewing.player().url!!.last())
+        assertEquals((if (how == Loss.STALL) lower else second).url.last(), viewing.player().url!!.last())
         assertFalse("kept" in viewing.reasons())
     }
 
@@ -1337,16 +1340,16 @@ class SlowFileOverTheFilmTest {
             asked += viewing.opening().map { it.first.getString("expectedFile") }
             viewing.gives()
         }
-        assertEquals("One at a time", listOf(third.id), asked)
+        assertEquals("One at a time of its quality", listOf(third.id), asked - lower.id)
         assertNotNull("Its turn is at once", viewing.trial())
         assertEquals(listOf(playing, second, third).map { it.url }, tried)
         assertEquals("Not asked for again", emptyList<Any>(), viewing.opening())
     }
 
-    @Test fun aFileThatKeepsUpHasNoOtherAskedFor() {
-        slow(playing)
-        good(second)
-        val viewing = watching()
+    @Test fun aFileThatKeepsUpHasNoOtherAskedForWhileTheFilmLasts() {
+        slow(playing, .9)
+        good(second, lower)
+        val viewing = watching(held = 6_500)
         assertEquals(listOf(second.id), viewing.asksUntilItChanges(linkMs = 1_000))
         assertEquals(second.url, viewing.player().url)
     }
@@ -1376,7 +1379,7 @@ class SlowFileOverTheFilmTest {
 
     /** The film breaks with two links asked for: both are of the search after it, and neither is asked for again. */
     @Test fun aFileAskedForEarlyIsNotAskedForAgainWhenTheFilmBreaks() {
-        files = listOf(playing, second, third, fourth, lower)
+        files = listOf(playing, second, third, fourth)
         slow(playing, .8)
         slow(second)
         val viewing = watching(held = 9_000)
@@ -1417,7 +1420,7 @@ class SlowFileOverTheFilmTest {
         val viewing = watching(held = 9_000)
         repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
         val from = SystemClock.elapsedRealtime()
-        assertEquals(listOf(second.id, third.id), viewing.asksUntilItChanges(linkMs = 1_000, late = mapOf(second to NEVER)))
+        assertEquals(listOf(second.id, third.id), viewing.asksUntilItChanges(linkMs = 1_000, late = mapOf(second to NEVER)) - lower.id)
         assertEquals(third.url, viewing.player().url)
         assertTrue("${SystemClock.elapsedRealtime() - from}", SystemClock.elapsedRealtime() - from < 13_000)
         assertEquals("The film never stands", 0, PacedPlayer.stood)
@@ -1459,9 +1462,9 @@ class SlowFileOverTheFilmTest {
 
     /** The server says that the debrid does not have it, and that the TV's own peers may bring it. */
     @Test fun aFileAskedForBesideASilentOneOpensNoTorrent() {
-        files = listOf(playing, second, third, fourth, lower)
+        files = listOf(playing, second, third, fourth)
         slow(playing, .8)
-        good(fourth, lower)
+        good(fourth)
         val viewing = watching(held = 9_000, player = Torrents::class.java) as Torrents
         viewing.checks = true
         repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
@@ -1529,7 +1532,7 @@ class SlowFileOverTheFilmTest {
 
     /** Its time to send something begins with its trial, not as its link was asked for. */
     @Test fun aFileWhoseLinkTookLongAndThatKeepsUpHasNoOtherAskedFor() {
-        files = listOf(playing, second, third, lower)
+        files = listOf(playing, second, third)
         slow(playing, .8)
         val viewing = watching(held = 9_000)
         repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
@@ -1542,6 +1545,482 @@ class SlowFileOverTheFilmTest {
         pass(4_000)
         assertEquals(second.url, viewing.player().url)
         assertEquals(emptyList<Any>(), viewing.opening())
+    }
+
+    /** The host of each file sends its first bytes when [PacedPlayer.wakes] says, whoever asks. */
+    class Hosts : PickOverTheFilmTest.Searching() {
+        override fun arrived(source: JSONObject, video: VideoCache.Phone?): Int {
+            val url = source.optString("url")
+            val since = SystemClock.elapsedRealtime() - (PacedPlayer.wakes[url] ?: return 0)
+            return if (since < 0) 0 else ((PacedPlayer.rates[url] ?: 0.0) * since).toInt().coerceIn(1, 2_000)
+        }
+    }
+
+    /** How the server and the host were with one file on the TCL: its link after [linkMs], or no link for that [error], and its first bytes [bytesMs] later. */
+    private class Seen(val linkMs: Long, val bytesMs: Long? = null, val rate: Double = 0.0, val error: String = "no_source")
+    /** The files whose links were asked for, in order. */
+    private val linked = mutableListOf<File>()
+
+    /** The film arrives at [rate] with [held] ahead, and each file as [seen]; one seen by nobody has no link. */
+    private fun replays(rate: Double, held: Long, seen: Map<File, Seen>, ms: Long = 60_000): PickOverTheFilmTest.Searching {
+        slow(playing, rate)
+        for ((file, how) in seen) slow(file, how.rate)
+        // It is found slow at its eighth second.
+        val viewing = watching(held = held + (8_000 * (1 - rate)).toLong(), player = Hosts::class.java)
+        val due = mutableListOf<Pair<Long, () -> Unit>>()
+        repeat((ms / 250).toInt()) {
+            if (viewing.player().url != playing.url) return@repeat
+            pass(250)
+            val now = SystemClock.elapsedRealtime()
+            val asked = viewing.opening()
+            viewing.beside -= asked.toSet()
+            for ((body, answer) in asked) {
+                val file = files.single { it.id == body.getString("expectedFile") }
+                val how = seen[file] ?: Seen(300)
+                linked += file
+                due += now + how.linkMs to {
+                    if (how.bytesMs == null) answer(JSONObject().put("error", how.error))
+                    else {
+                        PacedPlayer.wakes[file.url] = SystemClock.elapsedRealtime() + how.bytesMs
+                        answer(source(file))
+                    }
+                }
+            }
+            val come = due.filter { it.first <= now }
+            due -= come.toSet()
+            come.forEach { it.second() }
+        }
+        return viewing
+    }
+
+    private val low = (12..14).map { File(it, 720) }
+
+    /** The first run of devq 304 (#5304): the film stood for 6.3 s. The first link of its quality never came. */
+    @Test fun aSilentHostAndALinkThatFailsBelowDoNotStopTheFilm() {
+        files = listOf(playing, second, third, fourth) + low
+        val viewing = replays(rate = .499, held = 14_978, seen = mapOf(second to Seen(NEVER), third to Seen(100), fourth to Seen(1_000),
+            low[0] to Seen(300), low[1] to Seen(2_800, NEVER), low[2] to Seen(2_400, 4_200, 3.5)))
+        assertEquals(low[2].url, viewing.player().url)
+        assertTrue("It stood for ${PacedPlayer.stood} ms", PacedPlayer.stood < 1_000)
+    }
+
+    /** The second run: 7.6 s. The one of its quality and the first one below sent little, and late. */
+    @Test fun aHostThatSendsAlmostNothingDoesNotStopTheFilm() {
+        files = listOf(playing, second, third, fourth) + low
+        val viewing = replays(rate = .425, held = 16_218, seen = mapOf(second to Seen(1_300, 6_900, .5), third to Seen(100), fourth to Seen(1_000),
+            low[0] to Seen(1_400, 7_000, .02), low[1] to Seen(3_800), low[2] to Seen(2_700, 8_600, 1.1)))
+        assertEquals(low[2].url, viewing.player().url)
+        assertTrue("It stood for ${PacedPlayer.stood} ms", PacedPlayer.stood < 1_000)
+    }
+
+    /** Its host is as slow to begin as that one's was, and then it arrives well: the film keeps its quality. */
+    @Test fun aFileOfItsQualityWhoseHostWakesLateStillWins() {
+        files = listOf(playing, second) + low
+        val viewing = replays(rate = .425, held = 16_218, seen = mapOf(second to Seen(1_300, 6_900, 1.8), low[0] to Seen(1_400, 1_000, 4.0)))
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
+    /** The film has little left as the quality below begins, and the host of its first file says nothing: the second one's did. */
+    @Test fun aSilentFileGivesWayToOneWhoseHostAnswers() {
+        files = listOf(playing) + low
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(low[0] to Seen(1_000, NEVER), low[1] to Seen(1_000, 500, 3.0)))
+        assertEquals(low[1].url, viewing.player().url)
+        assertTrue("media_stalled" in viewing.reasons())
+        // Asked for at its fourth second of silence; with none that answers it would have ten.
+        assertTrue("$took", took < 11_000)
+    }
+
+    /** How long the change took: the film is found slow at its eighth second, after the four of the start. */
+    private val took get() = SystemClock.elapsedRealtime() - began - 12_000
+    private val began = SystemClock.elapsedRealtime()
+
+    /** Both links of the quality below are on their way as its turn begins: the one that comes takes it, whichever it is. */
+    @Test fun theLinkThatComesFirstBelowHasTheTurnAtOnce() {
+        files = listOf(playing, second, low[0], low[1])
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER), low[0] to Seen(NEVER), low[1] to Seen(17_000, 0, 3.0)))
+        assertEquals(low[1].url, viewing.player().url)
+        assertTrue("$took", took < 22_000)
+    }
+
+    /** Three of a quality have a trial: the last one does not give way to a fourth, which would have none. */
+    @Test fun theLastTrialDoesNotGiveWayToAFileThatHasNoTurn() {
+        val four = low + File(15, 720)
+        files = listOf(playing, second) + four
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER), four[0] to Seen(9_000, 200, .1), four[1] to Seen(9_000, 200, .1),
+            four[2] to Seen(1_000, 32_000, 4.0), four[3] to Seen(1_000, 29_000, .2)))
+        assertEquals(four, linked - second)
+        assertEquals(four[2].url, viewing.player().url)
+    }
+
+    /** Two silent links below have two more asked for beside them: whichever of the four comes has the turn. */
+    @Test fun anyOfTheLinksAskedForBelowMayHaveTheTurn() {
+        val four = low + File(15, 720)
+        files = listOf(playing, second) + four
+        slow(playing)
+        good(four[3])
+        val viewing = watching(held = 18_700)
+        fun asked() = viewing.opening().map { it.first.getString("expectedFile") } - second.id
+        repeat(60) { if (asked().size < 2) pass(250) }
+        // The film lasts while the first two say nothing.
+        slow(playing, 1.0)
+        repeat(60) { if (asked().size < 4) pass(250) }
+        assertEquals(four.map { it.id }, asked())
+        slow(playing, .2)
+        repeat(60) { if ("down" !in viewing.reasons()) pass(250) }
+        assertEquals(playing.url, viewing.player().url)
+        val (_, answer) = viewing.opening().last()
+        answer(source(four[3]))
+        pass(4_000)
+        assertEquals(four[3].url, viewing.player().url)
+    }
+
+    /** A check that was under way as the account was refused ends well: the server is asked for no link of that file. */
+    @Test fun onceTheAccountIsRefusedACheckedTorrentIsNotAskedFor() {
+        val shared = File(6, 1080, torrent = true)
+        files = listOf(playing, shared, lower)
+        slow(playing)
+        val viewing = watching(held = 18_700, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        viewing.searching = true
+        repeat(60) { if (viewing.opening().isEmpty()) pass(250) }
+        val (body, answer) = viewing.opening().single()
+        assertEquals(lower.id, body.getString("expectedFile"))
+        viewing.beside.clear()
+        answer(JSONObject().put("error", "invalid_key"))
+        pass(250)
+        viewing.tells()
+        viewing.waiting.toList().forEach(Runnable::run)
+        pass(1_000)
+        assertEquals(emptyList<Any>(), viewing.opening())
+    }
+
+    /** Both links below are on their way as its turn begins. The first that comes proves slow, and the other one's bytes are here. */
+    @Test fun theOtherLinkGoesOnWhileTheFirstOneHasItsTrial() {
+        files = listOf(playing, second, low[0], low[1])
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER), low[0] to Seen(17_000, 0, .3), low[1] to Seen(17_500, 0, 3.0)))
+        assertEquals(low[1].url, viewing.player().url)
+        assertEquals("Each is asked for once", listOf(second, low[0], low[1]), linked)
+        assertTrue("$took", took < 24_000)
+    }
+
+    /** As above, and the account is refused for the second one: the first one was asked for before. */
+    @Test fun anAccountRefusedInTheTurnOfTheQualityLeavesTheOtherLinkOnItsWay() {
+        val five = low + File(15, 720) + File(16, 720)
+        files = listOf(playing, second) + five
+        val viewing = replays(rate = .5, held = 14_000, seen = five.associateWith { Seen(NEVER) } + mapOf(second to Seen(NEVER),
+            low[0] to Seen(17_500, 0, 3.0), low[1] to Seen(17_000, error = "invalid_key")))
+        assertEquals(low[0].url, viewing.player().url)
+        assertEquals("Two more had been asked for in the silence, and no fifth", listOf(second) + five.take(4), linked)
+    }
+
+    /** The only other one of its quality is being checked: the link below still waits for its turn. */
+    @Test fun aFileAskedForBelowBesideACheckedTorrentOpensNoTorrent() {
+        files = listOf(playing, File(6, 1080, torrent = true), lower)
+        slow(playing)
+        val viewing = watching(held = 18_700, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        viewing.searching = true
+        repeat(60) { if (viewing.opening().isEmpty()) pass(250) }
+        viewing.opening().single { it.first.getString("expectedFile") == lower.id }.second(peers(lower))
+        pass(500)
+        assertTrue("It says why", "only_peers" in viewing.reasons())
+    }
+
+    /** The engine does not start: its torrent had its turn, and the quality below has the next. */
+    @Test fun aTorrentWhoseEngineFailsIsTriedOnce() {
+        files = listOf(playing, File(6, 1080, torrent = true), lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching(held = 18_700, player = Torrents::class.java) as Torrents
+        viewing.fake.failStart = true
+        viewing.checks = true
+        repeat(80) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(lower.url, viewing.player().url)
+    }
+
+    /** The first link below is on trial as the other one fails: another is asked for in its place. */
+    @Test fun aLinkThatFailsDuringATrialLeavesItsPlace() {
+        files = listOf(playing, second) + low
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER), low[0] to Seen(7_500, 0, .3),
+            low[1] to Seen(17_500), low[2] to Seen(500, 0, 3.0)))
+        assertEquals(low[2].url, viewing.player().url)
+        assertEquals("Each is asked for once", listOf(second) + low, linked)
+    }
+
+    /** One of its own quality has the turn as the account is refused: the one below still waits for its own. */
+    @Test fun anAccountRefusedGivesNoTurnToTheOthers() {
+        files = listOf(playing, second, low[0], low[1])
+        slow(playing)
+        val viewing = watching(held = 18_700, player = Torrents::class.java) as Torrents
+        viewing.checks = true
+        repeat(60) { if (viewing.opening().size < 3) pass(250) }
+        fun answer(file: File, said: JSONObject) = viewing.opening().single { it.first.getString("expectedFile") == file.id }.second(said)
+        answer(low[0], JSONObject().put("error", "invalid_key"))
+        pass(250)
+        answer(low[1], peers(low[1]))
+        pass(500)
+        assertFalse(viewing.createdFor(low[1]))
+        assertTrue("It says why", "only_peers" in viewing.reasons())
+    }
+
+    @Test fun onceTheAccountIsRefusedNoOtherLinkIsAskedForAndTheOneOnItsWayStillWins() {
+        files = listOf(playing, second, third) + low
+        val refused = Seen(1_000, error = "invalid_key")
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(13_000, 0, 4.0), low[0] to refused, low[1] to refused))
+        assertEquals(listOf(second, low[0], low[1]), linked)
+        assertEquals(second.url, viewing.player().url)
+    }
+
+    /** A host that sends the start of a file for real, and leaves the rest of what it is asked for on its way. */
+    private fun host(run: (String) -> Unit) = okhttp3.mockwebserver.MockWebServer().use { host ->
+        val size = 5 * 1024 * 1024
+        host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                val from = request.getHeader("Range")!!.removePrefix("bytes=").substringBefore('-').toInt()
+                return okhttp3.mockwebserver.MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes $from-${size - 1}/$size")
+                    .setBody(okio.Buffer().write(ByteArray(size - from))).throttleBody(256 * 1024L, 1, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        run(host.url("/").toString())
+    }
+    /** What the network does has the real clock. */
+    private fun until(what: String, done: () -> Boolean) {
+        val limit = System.currentTimeMillis() + 5_000
+        while (!done() && System.currentTimeMillis() < limit) Thread.sleep(20)
+        assertTrue(what, done())
+    }
+    private fun PickOverTheFilmTest.Searching.search() = ReflectionHelpers.getField<Any>(ReflectionHelpers.getField(this, "picking"), "slow")
+    private fun opening(search: Any, file: File): OpeningBytes {
+        val way = ReflectionHelpers.getField<Map<String, Any>>(search, "ways").getValue(file.id)
+        return ReflectionHelpers.callInstanceMethod<VideoCache.Phone>(way, "getVideo").opening!!
+    }
+    private fun PickOverTheFilmTest.Searching.gives(file: File, url: String) {
+        val (_, answer) = opening().single { it.first.getString("expectedFile") == file.id }
+        answer(source(file).put("url", url + file.n))
+    }
+    private val calls get() = LinkSource.client.dispatcher.runningCallsCount()
+    /** The search began, and the links of [low] are asked for. */
+    private fun searching(tv: Boolean = true): PickOverTheFilmTest.Searching {
+        files = listOf(playing, second, low[0], low[1])
+        slow(playing)
+        val viewing = watching(tv, held = 18_700)
+        repeat(60) { if (viewing.opening().size < 3) pass(250) }
+        return viewing
+    }
+
+    @Test fun theFirstBytesOfAFileAskedForEarlyWaitForTheFilm() = host { url ->
+        val viewing = searching()
+        slow(playing, .2)
+        viewing.film().held = 4_900.0
+        pass(4_000)
+        assertTrue(ReflectionHelpers.getField<FilmFirst>(viewing.search(), "first").waits)
+        viewing.gives(low[0], url)
+        val opening = opening(viewing.search(), low[0])
+        until("It is asked for") { calls >= 2 }
+        Thread.sleep(500)
+        assertEquals("The film reads first", 0, opening.came)
+        slow(playing, 1.0)
+        viewing.film().held = 9_000.0
+        pass(1_000)
+        until("It goes on") { opening.came > 0 }
+        viewing.player().playWhenReady = false
+        pass(1_000)
+        until("Nothing is left on its way") { calls == 0 }
+        assertEquals("Nor in memory", 0, opening.came)
+    }
+
+    /** Its player is still being made as she pauses: nobody has the file yet, and its bytes are on their way. */
+    @Test fun aFileLetGoBeforeItIsHandedOverReadsNoMore() = host { url ->
+        val viewing = searching()
+        viewing.searching = true
+        viewing.gives(low[0], url)
+        until("It is asked for") { calls >= 2 }
+        viewing.player().playWhenReady = false
+        pass(1_000)
+        until("Nothing is left on its way") { calls == 0 }
+        viewing.tells()
+        viewing.waiting.toList().forEach(Runnable::run)
+        pass(250)
+        assertEquals(playing.url, viewing.player().url)
+    }
+
+    /** The second link below won while the first one's was on its way, and the film reads first: she pauses. */
+    @Test fun aFileLetGoDuringItsTrialReadsNoMore() = host { url ->
+        val viewing = searching()
+        slow(playing, .2)
+        viewing.film().held = 4_900.0
+        pass(4_000)
+        assertTrue(ReflectionHelpers.getField<FilmFirst>(viewing.search(), "first").waits)
+        viewing.gives(low[1], url)
+        val opening = opening(viewing.search(), low[1])
+        repeat(20) { if (viewing.trial() == null) pass(250) }
+        assertNotNull("It has its trial", viewing.trial())
+        until("Its turn came: its start is read") { opening.came > 0 }
+        viewing.player().playWhenReady = false
+        pass(1_000)
+        until("Nothing is left on its way") { calls == 0 }
+        assertEquals("Nor in memory", 0, opening.came)
+    }
+
+    /** It got ready with one decoder, and its player breaks before its picture: the film comes back. */
+    @Test fun aFileThatBreaksAsItTakesOverReadsNoMore() = host { url ->
+        val viewing = searching(tv = false)
+        PacedPlayer.rates[url + low[1].n] = 4.0
+        viewing.gives(low[1], url)
+        val opening = opening(viewing.search(), low[1])
+        repeat(200) { if (viewing.player().url == playing.url) pass(250) }
+        assertEquals(url + low[1].n, viewing.player().url)
+        assertTrue("It takes over", ReflectionHelpers.callInstanceMethod(ReflectionHelpers.getField(viewing, "picking"), "getTaking"))
+        until("It is on its way") { calls > 0 }
+        good(playing)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        pass(3_000)
+        assertEquals(playing.url, viewing.player().url)
+        until("Nothing is left on its way") { calls == 0 }
+        assertEquals("Nor in memory", 0, opening.came)
+    }
+
+    /** The same, and she leaves while the film still opens again. */
+    @Test fun leavingAsTheFilmComesBackReadsNoMore() = host { url ->
+        val viewing = searching(tv = false)
+        PacedPlayer.rates[url + low[1].n] = 4.0
+        viewing.gives(low[1], url)
+        val opening = opening(viewing.search(), low[1])
+        repeat(200) { if (viewing.player().url == playing.url) pass(250) }
+        until("It is on its way") { calls > 0 }
+        slow(playing, .0)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull("The film is on its way back", ReflectionHelpers.getField(ReflectionHelpers.getField(viewing, "picking"), "back"))
+        viewing.finish()
+        until("Nothing is left on its way") { calls == 0 }
+        assertEquals("Nor in memory", 0, opening.came)
+    }
+
+    /** The race the film won, which asked for [asked] and has [others] beside it, the first [pending] of them on their way. */
+    private fun PickOverTheFilmTest.Searching.wonRace(asked: MutableList<String>, others: List<File>, pending: Int = 0): SourceRace<*, *> {
+        val ready = mutableListOf<(Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit>()
+        val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>((listOf(playing) + others).map(::source), { file, stop, done ->
+            val id = file.getString("fileId")
+            asked += id
+            stop.onCancel { asked -= id }
+            ready += done
+        }, { _, _ -> true }, ReflectionHelpers.getField(this, "raceTimers"), finished = {}, preparedAtOnce = 1 + pending, keepsOthers = true)
+        race.start()
+        ready[0](Result.success(source(playing) to null))
+        ReflectionHelpers.setField(this, "race", race)
+        return race
+    }
+
+    /** Stops that repeat hurry the race the film won, which asks for the next ones: not beside a search that asks for them (#5304). */
+    @Test fun stopsDuringTheSearchAskForNothingInTheRaceTheFilmWon() {
+        files = listOf(playing, second, third)
+        slow(playing, .3)
+        val viewing = watching(held = 12_000)
+        val asked = mutableListOf<String>()
+        viewing.wonRace(asked, listOf(third, second))
+        repeat(60) { if (viewing.opening().isEmpty()) pass(250) }
+        slow(playing, .5)
+        repeat(120) { if (PacedPlayer.stood < 9_000) pass(250) }
+        assertNotNull("The search goes on", ReflectionHelpers.getField(viewing, "picking"))
+        assertEquals("It alone asks", listOf(playing.id), asked)
+        // No link comes: the film stays on its file, and what follows a stop goes on.
+        repeat(20) {
+            viewing.opening().also { viewing.beside -= it.toSet() }.forEach { it.second(JSONObject().put("error", "no_source")) }
+            pass(250)
+        }
+        assertNull("It is over", ReflectionHelpers.getField<Any?>(viewing, "picking"))
+        assertEquals(playing.url, viewing.player().url)
+        repeat(120) { if (asked.size == 1) pass(250) }
+        assertTrue("The stop is looked after", asked.size > 1)
+    }
+
+    /** The film and the file on trial are of the dub she hears: a stop closes no file the search has. */
+    @Test fun aStopDuringATrialKeepsTheFileOfTheRaceThatIsOnTrial() {
+        files = listOf(playing, second)
+        slow(playing, .6)
+        slow(second, .0)
+        val viewing = watching(held = 12_000)
+        openedPlayback!!.originalAudio = listOf("en")
+        val ready = mutableListOf<(Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit>()
+        val stops = mutableListOf<RaceCancel>()
+        val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>(listOf(playing, second).map(::source), { _, stop, done ->
+            stops += stop
+            ready += done
+        }, { _, _ -> true }, ReflectionHelpers.getField(viewing, "raceTimers"), finished = {}, preparedAtOnce = 2, keepsOthers = true)
+        race.start()
+        ready.toList().zip(files).forEach { (tell, file) -> tell(Result.success(source(file) to null)) }
+        ReflectionHelpers.setField(viewing, "race", race)
+        repeat(100) { if (viewing.trial() == null) pass(250) }
+        assertNotNull("It has its trial", viewing.trial())
+        viewing.film().held = 0.0
+        slow(playing, .0)
+        pass(1_000)
+        assertNotNull("It goes on", viewing.trial())
+        assertFalse("Nobody closed it", stops[1].cancelled)
+    }
+
+    /** The film stopped before it was found slow: what the race was asking for is the search's from there on. */
+    @Test fun theSearchTakesOverFromARaceThatWasHurried() {
+        files = listOf(playing, second, third)
+        slow(playing, .5)
+        val viewing = watching(held = 12_000)
+        val asked = mutableListOf<String>()
+        val race = viewing.wonRace(asked, listOf(second, third), pending = 1)
+        race.hurry()
+        assertEquals(setOf(playing.id, second.id, third.id), asked.toSet())
+        repeat(60) { if (viewing.opening().isEmpty()) pass(250) }
+        assertEquals(listOf(second.id), viewing.opening().map { it.first.getString("expectedFile") })
+        assertEquals("Only the search asks", listOf(playing.id), asked)
+    }
+
+    /** What is left in memory of a search whose second file won, once that one plays: the search itself, and its file. */
+    private fun PickOverTheFilmTest.Searching.won(url: String): Pair<java.lang.ref.WeakReference<Any>, OpeningBytes> {
+        PacedPlayer.rates[url + low[1].n] = 4.0
+        gives(low[0], url)
+        gives(low[1], url)
+        val search = search()
+        val lost = opening(search, low[0])
+        val won = opening(search, low[1])
+        until("Both came") { lost.came > 0 && won.came > 0 }
+        repeat(200) { if (player().url == playing.url) pass(250) }
+        pass(2_000)
+        assertEquals(url + low[1].n, player().url)
+        assertEquals("The other one's start is let go", 0, lost.came)
+        return java.lang.ref.WeakReference(search) to won
+    }
+
+    @Test fun theFileThatWonHoldsNothingOfTheOthers() = host { url ->
+        val viewing = searching()
+        val (search, won) = viewing.won(url)
+        viewing.beside.clear()
+        until("The search is gone") { System.gc(); search.get() == null }
+        assertTrue("What plays keeps its start", won.came > 0)
+    }
+
+    /** What is asked for below is no more than two that may answer, and five in all. */
+    @Test fun theLinksOfTheQualityBelowHaveALimit() {
+        val many = (12..14).map { File(it, 720) } + (15..19).map { File(it, 720) }
+        files = listOf(playing, second) + many
+        slow(playing)
+        val viewing = watching(held = 18_700)
+        fun asked() = viewing.opening().map { it.first.getString("expectedFile") }.filter { id -> many.any { it.id == id } }
+        repeat(60) { if (asked().isEmpty()) pass(250) }
+        assertEquals(many.take(2).map { it.id }, asked())
+        pass(4_000)
+        assertEquals("While they may still come", 2, asked().size)
+        repeat(3) {
+            val (_, answer) = viewing.opening().last { it.first.getString("expectedFile") != second.id }
+            answer(JSONObject().put("error", "no_source"))
+            pass(500)
+        }
+        assertEquals(many.take(5).map { it.id }, asked())
+        val (_, answer) = viewing.opening().last()
+        answer(JSONObject().put("error", "no_source"))
+        pass(1_000)
+        assertEquals("No sixth", 5, asked().size)
     }
 
     private companion object {

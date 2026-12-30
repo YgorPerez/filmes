@@ -19,6 +19,11 @@ export const CHANGES = 2
  * long; the next quality down has the same, once. */
 export const FILES = 3
 export const LIMIT_MS = 60_000
+/** How many files of the quality below get their links beside the search of the
+ * film's own (#5304), so one bad file costs no time: one that is silent for a
+ * window has another beside it, and this many are asked for in all. */
+export const BELOW_READY = 2
+export const BELOW_ASKED = 5
 /** Read for this long and still behind, a file on trial has the next one asked
  * for (#5304): most that keep up are never behind for so long. */
 export const BEHIND_MS = 2000
@@ -49,8 +54,8 @@ export function lastsOther(
 
 /** Those of `files` with the `height` of the slow one, in the language she
  * hears: none when nobody knows one of the two. */
-export const ofQuality = (
-  files: readonly SourceDetail[],
+export const ofQuality = <F extends SourceDetail>(
+  files: readonly F[],
   height: number | undefined,
   voice: string | undefined,
 ) =>
@@ -78,15 +83,6 @@ export function nextDown(
     )
   return below.length ? Math.max(...below) : undefined
 }
-
-/** The first of `files` to try in the place of one of `height`: another of
- * that quality, or of the next one down when it is to be `below`. */
-export const fileToTry = (
-  files: readonly SourceDetail[],
-  height: number | undefined,
-  voice: string | undefined,
-  below: boolean,
-) => ofQuality(files, below ? nextDown(files, height, voice) : height, voice)[0]
 
 type Listed = readonly Pick<SourceDetail, 'fileId'>[]
 

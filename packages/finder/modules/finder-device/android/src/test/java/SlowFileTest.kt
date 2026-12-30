@@ -166,6 +166,8 @@ class SlowFileTest {
         assertEquals(golden.getInt("files"), SLOW_FILES_TRIED)
         assertEquals(golden.getLong("limitMs"), SLOW_LIMIT_MS)
         assertEquals(golden.getLong("behindMs"), SLOW_BEHIND_MS)
+        assertEquals(golden.getInt("belowReady"), SLOW_BELOW_READY)
+        assertEquals(golden.getInt("belowAsked"), SLOW_BELOW_ASKED)
         val first = golden.getJSONObject("first")
         assertEquals(first.getLong("littleMs"), FILM_LITTLE_MS)
         assertEquals(first.getLong("windowMs"), FILM_FIRST_WINDOW_MS)

@@ -83,6 +83,11 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   }
 
   return {
+    probe() {
+      if (phase !== 'opening') return
+      phase = 'waiting'
+      return available()
+    },
     converting(on: boolean) {
       if (phase !== 'opening') return
       if (!on) {

@@ -52,9 +52,9 @@ const SCRIPT = resolve(
 const FILES = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
 /** Of its own folders, how many stay: each has about 1 GB. */
 const KEPT = 2
-/** On the server, how many of the newest stay, beside what the channels point to: each has about 560 MB, and a phone
- * may still ask for the version its last check found. */
-const KEPT_ONLINE = 5
+/** On the server, how many of the newest stay, beside what the channels point to: each has about 600 MB, and a phone
+ * may still ask for the version its last check found, at most an hour of use before. */
+const KEPT_ONLINE = 3
 /** How the lock names the Falhas routine's releases. */
 export const ROUTINE = 'failure '
 /** How the lock names a release that waits in `teste` for the owner. */
