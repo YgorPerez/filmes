@@ -4319,7 +4319,7 @@ open class ViewingActivity : Activity() {
             // One that only did not keep up says so in the step above: nothing kept its picture from her (#5013).
             if (error is SlowTrial.TooSlow) slowFiles.add(source.data.optString("fileId"))
             else trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had, reason,
-                audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
+                mediaStatus(error), audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
             dropSlowTry(now, source, reason)
         }
         slow.giveWay = {
