@@ -271,3 +271,33 @@ main`
       .replace('main', '/child/4'),
   )
 })
+
+test.each([
+  '#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO="missing"\nhigh',
+  '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="shared",NAME="EN",URI="sub"\n#EXT-X-STREAM-INF:BANDWIDTH=2,SUBTITLES="shared",AUDIO="shared"\nhigh',
+  '#EXT-X-STREAM-INF:BANDWIDTH=2,SUBTITLES="missing"\nhigh',
+  '#EXT-X-STREAM-INF:BANDWIDTH=2,CLOSED-CAPTIONS="NONE"\nhigh',
+  '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=2,VIDEO="missing",URI="frames"',
+])('rejects unresolved groups before issuing grants (%#)', (tags) => {
+  const text = `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow\n${tags}`
+  let issued = 0
+  expect(() =>
+    rewritePlaylist(text, finalUrl, () => `/child/${++issued}`),
+  ).toThrow(/^Invalid HLS playlist$/)
+  expect(issued).toBe(0)
+})
+
+test('resolves forward references by type across languages', () => {
+  const master = `#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="same",SUBTITLES="same",CLOSED-CAPTIONS=NONE
+main
+#EXT-X-MEDIA:GROUP-ID="same",TYPE=AUDIO,NAME="PT",LANGUAGE="pt",URI="pt-audio"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="same",NAME="EN",LANGUAGE="en",URI="en-audio"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="same",NAME="EN",URI="sub"`
+  expect(rewrite(master).output).toBe(`#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="g1",SUBTITLES="g2",CLOSED-CAPTIONS=NONE
+/child/1
+#EXT-X-MEDIA:GROUP-ID="g1",TYPE=AUDIO,NAME="pt 1",LANGUAGE="pt",URI="/child/2"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g1",NAME="en 2",LANGUAGE="en",URI="/child/3"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="g2",NAME="3",URI="/child/4"`)
+})

@@ -130,8 +130,9 @@ const rules: Record<string, Record<string, Rule>> = {
 
 // Group IDs are foreign keys within this playlist. Never forward arbitrary
 // provider strings, even when they look like ordinary track names.
-function metadata() {
-  const groups = new Map<string, string>()
+type Group = { id: string; declared: boolean }
+
+function metadata(groups: Map<string, Group>) {
   let tracks = 0
   return (tag: string, fields: Map<string, string>) => {
     for (const [name, value] of fields) {
@@ -145,9 +146,17 @@ function metadata() {
       if (!value.startsWith('"') || value.length < 3) invalid()
       switch (rule) {
         case 'group': {
-          const id = groups.get(value) ?? `"g${groups.size + 1}"`
-          groups.set(value, id)
-          fields.set(name, id)
+          const declaration = name === 'GROUP-ID'
+          const type = declaration ? fields.get('TYPE') : name
+          if (!type) invalid()
+          const key = `${type}:${value}`
+          const group = groups.get(key) ?? {
+            id: `"g${groups.size + 1}"`,
+            declared: false,
+          }
+          if (declaration) group.declared = true
+          groups.set(key, group)
+          fields.set(name, group.id)
           break
         }
         case 'label': {
@@ -200,7 +209,8 @@ const simpleTag =
   /^#EXT-X-(?:(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|DISCONTINUITY-SEQUENCE):\d+|BYTERANGE:\d+(?:@\d+)?|PLAYLIST-TYPE:(?:EVENT|VOD)|PROGRAM-DATE-TIME:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?|INDEPENDENT-SEGMENTS|DISCONTINUITY|I-FRAMES-ONLY|GAP|ENDLIST)$/
 
 function transform(lines: string[], newline: string, child: IssueReference) {
-  const sanitize = metadata()
+  const groups = new Map<string, Group>()
+  const sanitize = metadata(groups)
   const output: string[] = []
   let bytes = 0
   function append(line: string) {
@@ -235,6 +245,10 @@ function transform(lines: string[], newline: string, child: IssueReference) {
     }
   }
   if (pending || !mode) invalid()
+  // A variant can precede its renditions.
+  for (const group of groups.values()) {
+    if (!group.declared) invalid()
+  }
   return output.join(newline)
 }
 
