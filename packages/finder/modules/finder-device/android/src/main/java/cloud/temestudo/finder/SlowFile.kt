@@ -61,10 +61,11 @@ internal fun nextDown(files: List<JSONObject>, height: Int?, voice: String?): In
     files.filter { speaks(it, voice) }.map { it.optInt("resolution") }.filter { height != null && it in 1 until height }.maxOrNull()
 
 /** A [file] as slow as the film whose place none of the [listed] ones could take: it stays while the list brings no other. */
-internal class KeptFile(private val file: String, listed: Collection<String>) {
-    private val known = listed.toSet()
+internal class KeptFile(private val file: String, listed: Collection<SourceDetail>) {
+    private val ready = listed.filterNot { it.toFetch }.mapNotNull { it.fileId }.toSet()
 
-    fun stays(file: String, listed: () -> Collection<String>) = file == this.file && known.containsAll(listed())
+    fun stays(file: String, listed: () -> Collection<SourceDetail>) = file == this.file &&
+        listed().all { it.fileId == null || it.fileId == file || it.toFetch || it.fileId in ready }
 }
 
 /** How fast a film arrives, by where what is held of it ends: seconds of film a second. */

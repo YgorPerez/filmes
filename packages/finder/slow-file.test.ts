@@ -106,6 +106,8 @@ const golden = JSON.parse(
     name: string
     file: string
     before: string[]
+    fetchBefore?: string[]
+    fetchNow?: string[]
     playing: string
     now: string[]
     stays: boolean
@@ -256,10 +258,26 @@ void test('another file is of the same quality or the next one down, in her lang
 
 void test('a file that stayed is looked at again once the list has another', () => {
   assert.ok(golden.kept.length)
-  const files = (ids: string[]) => ids.map((fileId) => ({ fileId }))
-  for (const { name, file, before, playing, now, stays } of golden.kept)
+  const files = (ids: string[], pending: string[] = []) =>
+    ids.map((fileId) => ({
+      fileId,
+      ...(pending.includes(fileId) && { toFetch: true as const }),
+    }))
+  for (const {
+    name,
+    file,
+    before,
+    fetchBefore,
+    playing,
+    now,
+    fetchNow,
+    stays,
+  } of golden.kept)
     assert.equal(
-      new KeptFile(file, files(before)).stays(playing, files(now)),
+      new KeptFile(file, files(before, fetchBefore)).stays(
+        playing,
+        files(now, fetchNow),
+      ),
       stays,
       name,
     )

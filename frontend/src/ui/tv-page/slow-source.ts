@@ -98,6 +98,7 @@ export class SlowSource {
   /** The ones that only get no other turn beside a film: they broke, or the
    * server may still open them. */
   private readonly _aside = new Set<string>()
+  private readonly _preparing = new Set<string>()
   /** The ones that took the place of a slow one: the list still has them. */
   private readonly _taken = new Set<string>()
   /** The language the film was in as it went down a quality. */
@@ -119,6 +120,7 @@ export class SlowSource {
     const { position: at, duration, playing } = this._of.now()
     const look = lookAt(video, at, duration)
     const goes = counts && playing
+    if (!goes) this._slow.cancelCheck()
     const { watch } = this._slow
     if (this._change) {
       watch.again()
@@ -165,6 +167,7 @@ export class SlowSource {
   }
 
   cancel() {
+    this._slow.cancelCheck()
     if (this._change) this._change.change.cancel()
     this._change = undefined
   }
@@ -193,6 +196,7 @@ export class SlowSource {
           !detail.toFetch &&
           !this._failed.has(detail.fileId) &&
           !this._aside.has(detail.fileId) &&
+          !this._preparing.has(detail.fileId) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
           (restore
@@ -218,6 +222,8 @@ export class SlowSource {
         failed: ({ fileId }, error) => {
           this._links.delete(fileId!)
           if (error instanceof TooSlow) this._slow.files.add(fileId!)
+          else if (error instanceof Unopened && error.said === 'preparing')
+            this._preparing.add(fileId!)
           else if (error instanceof Unopened && error.passing)
             this._aside.add(fileId!)
           else this._failed.add(fileId!)
@@ -231,7 +237,15 @@ export class SlowSource {
         },
         over: () => {
           this._change = undefined
-          if (!restore) this._slow.keeps(playingOf(film))
+          if (restore) return
+          this._slow.keeps(playingOf(film))
+          const { availability } = this._of.files()
+          if (availability)
+            void this._slow
+              .recheck(playingOf(film), this._preparing, availability)
+              .then((listed) => {
+                if (listed) film.listed = listed
+              })
         },
       },
       this._slow.watch.rate,

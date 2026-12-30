@@ -113,7 +113,12 @@ afterEach(async () => {
 const answers: Record<string, (body: Body) => Answer> = {
   posicao: () => ({ status: 200, body: { position: 40_000, revisions: [1] } }),
   legendas: () => ({ status: 200, body: { subtitles: [] } }),
-  resolver({ expectedFile, from }) {
+  resolver({ expectedFile, from, list }) {
+    if (list)
+      return {
+        status: 200,
+        body: { sources: files.map((f) => f.next), sourceDetails: files },
+      }
     const no = refused[(expectedFile as string | undefined)?.[0] ?? '']
     if (no) return { status: 404, body: no }
     const found = expectedFile
@@ -431,6 +436,24 @@ test.each([
   await runs(16)
   expect(on()).toBe('c')
   expect(picked()).toEqual(['c'])
+})
+
+test('a preparing copy gets one more chance beside the same film', async () => {
+  const videos = document.querySelectorAll('video').length
+  files = files.slice(0, 2)
+  refused.b = { error: 'preparing' }
+  rates.a = 0.8
+  const { on, runs, reel } = await playing(12)
+  await runs(20)
+  expect(picked()).toEqual(['b'])
+  expect(on()).toBe('a')
+  delete refused.b
+  await runs(20)
+  expect(asked.filter(([, body]) => body.list)).toHaveLength(1)
+  expect(picked()).toEqual(['b', 'b'])
+  expect(on()).toBe('b')
+  expect(reel().at).toBeCloseTo(80, 0)
+  expect(document.querySelectorAll('video')).toHaveLength(videos + 1)
 })
 
 test('a file of the list that breaks still has its converted version', async () => {
