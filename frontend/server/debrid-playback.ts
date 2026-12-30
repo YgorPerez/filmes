@@ -221,18 +221,24 @@ function chosenTorrent(
   return untried(source.next, media.from, failedFiles, file)
 }
 
-function compatibleAudio(source: Stream, options: SourceOptions) {
-  const { requestedAudio, episodeLookup, verifyOriginal, inspectShared } =
-    options
-  if (!requestedAudio) return true
-  if (
+/** A Multi listing can omit the original. Only a route that can inspect
+ * the file may use that hint, and never over tracks already read. */
+function canInspectMulti(
+  source: Stream,
+  { episodeLookup, verifyOriginal }: SourceOptions,
+) {
+  return (
     episodeLookup !== undefined &&
     verifyOriginal &&
     source.saysMulti &&
     !source.heard &&
     !('route' in source && source.route === 'torrent')
   )
-    return true
+}
+
+function compatibleAudio(source: Stream, options: SourceOptions) {
+  const { requestedAudio, inspectShared } = options
+  if (!requestedAudio || canInspectMulti(source, options)) return true
   return (
     mayHaveAudio(source, requestedAudio) ||
     (inspectShared === true &&
@@ -3015,23 +3021,35 @@ function observeCandidates({ compatible, keys }: RankedCandidates) {
   observed('inventory', held.length)
 }
 
+function episodeOptions(
+  media: Media,
+  options: SourceOptions,
+): SourceOptions | undefined {
+  if (options.manual) return
+  const mapping = episodeMapping(media)
+  if (!mapping) return
+  return {
+    ...options,
+    requestedAudio: mapping.original,
+    verifyOriginal: true,
+    avoidAudio: undefined,
+  }
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
-  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  {
+    options: requested,
+    turn,
+    lists,
+  }: Pick<Opening, 'options' | 'turn' | 'lists'>,
   authorize: Authorize,
   from: readonly Addon[],
   done: AbortSignal,
 ) {
-  const mapping = options.manual ? undefined : episodeMapping(media)
-  if (mapping) {
-    options = {
-      ...options,
-      requestedAudio: mapping.original,
-      verifyOriginal: true,
-      avoidAudio: undefined,
-    }
-  }
+  const mapped = episodeOptions(media, requested)
+  const options = mapped ?? requested
   const time = searchTime(options.signal, done)
   const search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
@@ -3056,7 +3074,7 @@ async function resolveThrough(
       candidates,
     )
   }
-  if (!mapping || options.expectedFile) return attempt(options)
+  if (!mapped || options.expectedFile) return attempt(options)
   // Only opening a candidate can settle uncertain audio. Both numberings
   // spend the same search budget and neither can outlive this play.
   for (const everyAddon of [options.everyAddon, true]) {
