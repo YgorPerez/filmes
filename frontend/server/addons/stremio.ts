@@ -4,7 +4,7 @@
 // this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
-import { directOf, type DirectHttp } from '../direct-http'
+import { addonPolicy, directOf, type DirectHttp } from '../direct-http'
 import { streamOffers, type InlineOffers } from '../subtitles/inline'
 import type { SourceKind } from '../source-kind'
 import { addonAddress } from './address'
@@ -41,6 +41,8 @@ export type Stream = {
   place?: number
   resolution?: number
   filename?: string
+  /** Episode matching can promote either name to the release. */
+  privateNames?: Set<string>
   /** A mapped episode must never fall back to another file by position. */
   exactFilename?: true
   /** Seeders the addon reported, when it did. */
@@ -358,20 +360,29 @@ function sourceOf(value: Record<string, unknown>) {
   return { kind: 'usenet' as const, hash, nzb }
 }
 /** What only a torrent has. */
-const swarmOf = (value: Record<string, unknown>, all: string) => ({
+const swarmOf = (
+  value: Record<string, unknown>,
+  all: string,
+  policy: ReturnType<typeof addonPolicy>,
+) => ({
   seeds: seedsOf(all),
-  ...addressesOf(value.sources),
+  ...addressesOf(value.sources, policy.sensitiveText),
   private: privateTorrent(value) || undefined,
 })
 /** Of a Stremio stream's `sources`, the `<prefix><URL>` entries that are
  * public addresses of `protocols`, at most MAX_TRACKERS. */
-function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
+function sourceUrls(
+  sources: unknown,
+  prefix: string,
+  protocols: RegExp,
+  sensitive: (url: string) => boolean,
+) {
   if (!Array.isArray(sources)) return
   const found = new Set<string>()
   for (const source of sources) {
     if (typeof source !== 'string' || !source.startsWith(prefix)) continue
     const url = publicUrl(source.slice(prefix.length), protocols)
-    if (url) found.add(url)
+    if (url && !sensitive(url)) found.add(url)
     if (found.size === MAX_TRACKERS) break
   }
   return found.size ? [...found] : undefined
@@ -379,11 +390,11 @@ function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
 /** A torrent's addresses in a Stremio stream's `sources`: the native
  * trackers (`tracker:` UDP or HTTP), apart from the secure WebSocket ones a
  * browser uses (`tracker:wss:`) and the web seeds (`webseed:https:`). */
-function addressesOf(sources: unknown) {
+function addressesOf(sources: unknown, sensitive: (url: string) => boolean) {
   return {
-    trackers: sourceUrls(sources, 'tracker:', /^(?:udp|https?):$/),
-    webTrackers: sourceUrls(sources, 'tracker:', /^wss:$/),
-    webSeeds: sourceUrls(sources, 'webseed:', /^https:$/),
+    trackers: sourceUrls(sources, 'tracker:', /^(?:udp|https?):$/, sensitive),
+    webTrackers: sourceUrls(sources, 'tracker:', /^wss:$/, sensitive),
+    webSeeds: sourceUrls(sources, 'webseed:', /^https:$/, sensitive),
   }
 }
 /** Whether the addon says the torrent is private, or lists it with a tracker
@@ -426,7 +437,12 @@ function fileOf(value: Record<string, unknown>, base: string, addon: string) {
   const link = directOf(value, base, addon)
   return link && { source: link.source, filename: named ?? link.named }
 }
-function parse(value: unknown, addon: string, base: string): Stream[] {
+function parse(
+  value: unknown,
+  addon: string,
+  base: string,
+  policy: ReturnType<typeof addonPolicy>,
+): Stream[] {
   if (!record(value) || isNotice(value)) return []
   const found = fileOf(value, base, addon)
   if (!found || notTheFilm(found.filename)) return []
@@ -436,16 +452,23 @@ function parse(value: unknown, addon: string, base: string): Stream[] {
   const all = [label, text(value.title), text(value.description), filename]
     .filter(Boolean)
     .join('\n')
+  const info = releaseInfo(label, about, filename)
+  const privateNames = new Set(
+    [filename, info.release].filter(
+      (name): name is string => !!name && policy.sensitiveText(name),
+    ),
+  )
   return [
     {
-      ...releaseInfo(label, about, filename),
+      ...info,
+      ...(privateNames.size && { privateNames }),
       addons: [addon],
       ...streamOffers(value.subtitles, addon, base),
       ...source,
       filename,
       resolution: height(label) ?? height(all),
       ...audioOf(all),
-      ...(!('kind' in source) && swarmOf(value, all)),
+      ...(!('kind' in source) && swarmOf(value, all, policy)),
     },
   ]
 }
@@ -568,6 +591,7 @@ export function stremioAddon(
   base: string,
   { timeout = 8000, headers, finish, warm }: AddonOptions = {},
 ): Addon {
+  const policy = addonPolicy(base)
   async function ask(url: string, signal: AbortSignal) {
     const reply = await fetch(url, { redirect: 'error', headers, signal })
     if (reply.status === 429) throw new AddonFailure('addon_throttled')
@@ -579,7 +603,7 @@ export function stremioAddon(
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
       throw new ListingNotice(data.streams.length)
-    const parsed = streams.flatMap((s) => parse(s, name, base))
+    const parsed = streams.flatMap((s) => parse(s, name, base, policy))
     rows.set(parsed, data.streams.length)
     return parsed
   }

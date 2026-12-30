@@ -3797,6 +3797,9 @@ function browserReason(
   if (options.failedFiles?.has(playbackFile(c))) return 'failed'
 }
 
+const publicName = ({ privateNames }: Partial<Stream>, name?: string) =>
+  name && privateNames?.has(name) ? undefined : name
+
 function torrentList(
   choices: (Stream & { next: number })[],
   options: ReturnType<typeof sourceOptions>,
@@ -3807,7 +3810,7 @@ function torrentList(
     magnet: magnet(c),
     resolution: c.resolution,
     audio: audioOf(c),
-    filename: c.filename,
+    filename: publicName(c, c.filename),
     // Only a browser shows it; an older client gets the list as it was.
     reason: options.browser ? browserReason(c, options) : undefined,
   }))
@@ -5108,7 +5111,7 @@ const sourceDetail = (
     fileId: stream.hash
       ? playbackFile({ hash: stream.hash, index: stream.index })
       : undefined,
-    release: stream.release,
+    release: publicName(stream, stream.release),
     inline: inlineToken(stream.inline),
     codec: stream.codec,
     audioCodec: stream.audioCodec,

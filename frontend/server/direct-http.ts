@@ -93,19 +93,27 @@ export function addonPolicy(base: string) {
   const own = URL.parse(base)
   const keys = keysIn(own?.pathname ?? '')
   const containsKey = (text: string) => {
-    const plain = decoded(text)
-    return keys.some((key) => text.includes(key) || plain.includes(key))
+    if (!keys.length) return false
+    // A setting can be escaped again inside a filename or redirect. Bound
+    // the work on untrusted input and keep deeper nesting private.
+    for (let depth = 0; depth < 4; depth++) {
+      if (keys.some((key) => text.includes(key))) return true
+      const plain = decoded(text)
+      if (plain === text) return false
+      text = plain
+    }
+    return true
   }
   const sensitive = (url: URL) =>
     containsKey(url.pathname + url.search) ||
     keys.some((key) => url.hostname.includes(key.toLowerCase()))
   const allowRequest = (url: URL) =>
     url.origin === own?.origin || !sensitive(url)
-  const sensitiveHeader = (value: string) => {
+  const sensitiveText = (value: string) => {
     const address = URL.parse(value)
-    return containsKey(value) || (address && sensitive(address))
+    return containsKey(value) || (address !== null && sensitive(address))
   }
-  return { sensitive, allowRequest, sensitiveHeader }
+  return { sensitive, allowRequest, sensitiveText }
 }
 
 export function showsAddon(url: URL, addon: string) {
@@ -132,9 +140,9 @@ export function directOf(value: unknown, addon: string, provider: string) {
   const hints = object(value.behaviorHints) ? value.behaviorHints : {}
   const headers = headersOf(hints)
   const own = URL.parse(addon)
-  const { sensitive, allowRequest, sensitiveHeader } = addonPolicy(addon)
+  const { sensitive, allowRequest, sensitiveText } = addonPolicy(addon)
   // These headers follow every redirect and can reach the player.
-  if (!allowRequest(url) || Object.values(headers ?? {}).some(sensitiveHeader))
+  if (!allowRequest(url) || Object.values(headers ?? {}).some(sensitiveText))
     return
   const direct: DirectHttp = {
     allowRequest,

@@ -24,6 +24,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { stremioAddon } from '../../server/addons/stremio'
 import { firstAnswering, forgetDirectLinks } from '../../server/direct-probe'
+import { matchedFiles } from '../../server/episode-mapping'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
@@ -675,6 +676,87 @@ test('the key alone, out of the settings in the address of the addon, is found t
     'https://addon.example/sort=size%7Cdebrid=SECRETKEY/',
   ).streams({ film: 'tt9000102', from: 0 }, new AbortController().signal)
   expect(streams[0]?.direct?.serverOnly).toBe(true)
+})
+
+test('private episode names still prove identity and veto conflicting releases', async () => {
+  const base = 'https://addon.example/SECRET/'
+  const filename = 'Black.Clover.S02E13.Final.Declaration.183.SECRET.mp4'
+  const media = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [
+        { url: base + filename },
+        {
+          url: base + 'other',
+          behaviorHints: { filename },
+          title: 'Black.Clover.S02E12.SECRET.mp4',
+        },
+      ],
+    }),
+  )
+  const streams = await stremioAddon('one', base).streams(
+    media,
+    new AbortController().signal,
+  )
+  expect(streams).toHaveLength(2)
+  expect(matchedFiles(media, streams)).toMatchObject([{ filename }])
+})
+
+test('configured names stay out of the serialized source list and diagnostics', async () => {
+  // The configured MediaFusion path in this fixture is /public/.
+  const base = 'https://mediafusion.test/public/'
+  const final = 'https://video.example/movie.mp4'
+  const { deviceResponse } = await casa(useFixture(), [], {
+    theirs: [
+      { url: base + 'movie.public.mp4' },
+      { url: base + 'two', title: 'Movie.p%75blic' },
+      { url: base + 'three', description: 'Movie.p%2575blic' },
+      { url: base + 'four', behaviorHints: { filename: 'Movie.public.mkv' } },
+      { url: base + 'five.public.mp4', title: 'Clean title' },
+      { url: base + 'clean.mp4' },
+    ],
+    probe: ({ url }) => (url === final ? video() : redirect(final)),
+  })
+  const response = await deviceResponse({ sources: true })
+  const body = await response.text()
+  const played = JSON.parse(body) as Answer
+  expect(played.url).toBe(final)
+  expect(played.sourceDetails).toHaveLength(6)
+  expect(played.sourceDetails).toContainEqual(
+    expect.objectContaining({ release: 'Clean title' }),
+  )
+  expect(played.sourceDetails).toContainEqual(
+    expect.objectContaining({ release: 'clean.mp4' }),
+  )
+  expect([body, ...response.headers.values(), ...logged].join(' ')).not.toMatch(
+    /p(?:u|%75|%2575)blic/i,
+  )
+})
+
+test('a configured torrent keeps its identity but exposes only clean trackers', async () => {
+  const { device, download } = await casa(useFixture(), [], {
+    theirs: [
+      {
+        ...torrent('b'),
+        title: 'Movie.public',
+        behaviorHints: { filename: 'Movie.p%75blic.mkv' },
+        sources: [
+          'tracker:https://tracker.example/public/announce',
+          'tracker:https://tracker.example/announce',
+        ],
+      },
+    ],
+  })
+  const played = await device()
+  expect(played.torrent).toMatchObject({
+    infoHash: hashOf('b'),
+    trackers: expect.arrayContaining(['https://tracker.example/announce']),
+  })
+  const listed = await download()
+  expect(listed.error).toBe('torrent_only')
+  expect(JSON.stringify([played, listed, logged])).not.toMatch(
+    /p(?:u|%75)blic/i,
+  )
 })
 
 test('only the winning configured link is followed to its independent video', async () => {

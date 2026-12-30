@@ -253,6 +253,10 @@ function merged(known: Stream, stream: Stream): Stream {
     ...Object.fromEntries(
       Object.entries(known).filter(([, value]) => value !== undefined),
     ),
+    ...(known.privateNames &&
+      stream.privateNames && {
+        privateNames: new Set([...known.privateNames, ...stream.privateNames]),
+      }),
     seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
     audio: union(known.audio, stream.audio).sort(),
     ambiguousAudio: known.ambiguousAudio || stream.ambiguousAudio,
