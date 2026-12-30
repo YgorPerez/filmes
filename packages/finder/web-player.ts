@@ -3906,6 +3906,9 @@ function useSource(
       !file ||
       source.fileId !== file ||
       source.supplied ||
+      (props.episode &&
+        source.container === 'remux' &&
+        (source.manual || retriedOpening.current)) ||
       pending ||
       failure ||
       beside.current ||
@@ -4473,6 +4476,9 @@ function useSource(
     goingLink.current?.drop()
     goingLink.current = undefined
     if (failed) {
+      // A prepared rescue and a fresh resolve share the same stall recovery.
+      if (failed === 'stalled' && props.episode && first.container === 'remux')
+        retriedOpening.current = true
       mediaFailure(failed)
       recover('next_file')
       tried.current += 1 + (first.skipped ?? 0)

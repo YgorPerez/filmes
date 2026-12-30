@@ -683,6 +683,7 @@ async function openRemux(action: string) {
     file(1, 'a', height, ['ja']),
     file(2, 'b', action === 'lower' ? 1080 : height, ['ja']),
   ]
+  if (action === 'challenger') files.push(file(3, 'c', height, ['ja']))
   const resolver = fetch
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url === 'http://127.0.0.1:11471/filmes')
@@ -697,7 +698,9 @@ async function openRemux(action: string) {
       ...((await answer.json()) as Body),
       remux: true,
       manual: action === 'manual',
-      ...(action !== 'challenger' && !quality && { sourceDetails: [] }),
+      ...(action !== 'challenger' &&
+        action !== 'manual' &&
+        !quality && { sourceDetails: [] }),
       remaining: 1,
     })
   })
@@ -1470,9 +1473,9 @@ it.each([
       switchFile || action === 'challenger' ? id('b') : id('a'),
     )
     reader.close()
-    if (!switchFile) return
-    expect(asked[1]?.requestedAudio).toBe('ja')
-    expect(reader.stopLoad).toHaveBeenCalledOnce()
+    if (!switchFile && action !== 'challenger') return
+    expect(reader.stopLoad).toHaveBeenCalledTimes(switchFile ? 1 : 0)
+    if (action === 'challenger') first = id('c')
     const next = await attach()
     expect(next.video.currentTime).toBeCloseTo(7.94, 4)
     // Metadata and seeking back to the old position are not forward motion.
@@ -1481,7 +1484,14 @@ it.each([
     expect(next.reload).not.toHaveBeenCalled()
     expect(next.video.currentTime).toBeCloseTo(7.94, 4)
     expect(asked).toHaveLength(2)
+    expect(asked[1]?.requestedAudio).toBe('ja')
     expect(player.current.failure).toBeDefined()
     next.reader.close()
+    if (action !== 'challenger') return
+    await act(() => player.current.chooseSource(3))
+    expect(asked).toHaveLength(3)
+    expect(player.current.source?.fileId).toBe(id('c'))
+    expect(player.current.source?.manual).toBe(true)
+    expect(player.current.failure).toBeUndefined()
   },
 )
