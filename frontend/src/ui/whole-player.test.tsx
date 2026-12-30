@@ -54,9 +54,11 @@ const change = (to: Element | null) => {
   document.dispatchEvent(new Event('fullscreenchange'))
 }
 
+let requests: RequestInit[]
 let answer: (source: object, init?: ResponseInit) => Promise<void>
 
 beforeEach(() => {
+  requests = []
   localStorage.clear()
   landscape = false
   turns = new Set()
@@ -100,6 +102,7 @@ beforeEach(() => {
     }
     if (!url.endsWith('resolver') || list)
       return Promise.resolve(Response.json({ subtitles: [], sources: [] }))
+    if (init) requests.push(init)
     return new Promise<Response>((resolve) => {
       answer = (source, init) =>
         act(async () => resolve(Response.json(source, init))) as Promise<void>
@@ -396,4 +399,216 @@ it('with Voz open, what failed is told there and not over the film as well (#377
   expect(
     whole?.contains(screen.getByRole('link', { name: 'Abrir a Casa' })),
   ).toBe(false)
+})
+
+async function openEpisode(onlyAudioLanguages: boolean) {
+  landscape = true
+  render(
+    <FilmPlayer
+      {...film}
+      episode={{ episodeId: 'tt1', season: 2, episode: 1, code: 'T2E1' }}
+      profile={{
+        ...film.profile,
+        maxResolution: 2160,
+        preferredAudioLanguage: 'original',
+        audioLanguages: ['original'],
+        onlyAudioLanguages,
+      }}
+    />,
+  )
+  await screen.findByText('Procurando fonte')
+}
+
+it.each([
+  { early: true, restricted: true },
+  { early: false, restricted: true },
+  { early: true, restricted: false },
+  { early: false, restricted: false },
+])(
+  'mounts 4K in a second original (early: $early, restricted: $restricted)',
+  async ({ early, restricted }) => {
+    await openEpisode(restricted)
+    const first = answer
+    const hd = {
+      next: 1,
+      fileId: SOURCE.fileId,
+      resolution: 1080,
+      audio: ['en'],
+    }
+    const uhd = {
+      next: 2,
+      fileId: 'b'.repeat(64),
+      resolution: 2160,
+      codec: 'hevc',
+      audio: ['en'],
+      audioEvidence: 'confirmed',
+    }
+    const source = {
+      ...SOURCE,
+      selfSufficient: true,
+      proxy: '/proxy',
+      audio: ['en'],
+      originalAudio: ['ja', 'en'],
+      sources: [1, 2, 3],
+      sourceDetails: [
+        hd,
+        uhd,
+        { next: 3, fileId: 'c'.repeat(64), resolution: 720, audio: ['ja'] },
+      ],
+    }
+    if (!early) await first(source)
+    expect(document.querySelector('video')?.src).toBe(
+      early ? undefined : SOURCE.url,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /^Qualidade/u }))
+    await choose(/4K/u)
+    await waitFor(() => expect(answer).not.toBe(first))
+    expect(requests[0]?.signal?.aborted).toBe(true)
+    const request = JSON.parse(requests.at(-1)?.body as string) as unknown
+    expect(request).toMatchObject({
+      exactQuality: 2160,
+      maxResolution: 2160,
+    })
+    const url = 'https://link.example/uhd.mp4'
+    await answer({ ...source, ...uhd, url })
+    if (early) await first(source)
+    await waitFor(() => expect(document.querySelector('video')?.src).toBe(url))
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+const uncertain = {
+  ...SOURCE,
+  selfSufficient: true,
+  proxy: '/proxy',
+  audio: ['en'],
+  originalAudio: ['en'],
+  sourceDetails: [
+    {
+      next: 1,
+      fileId: SOURCE.fileId,
+      resolution: 2160,
+      codec: 'hevc',
+      audio: ['en'],
+      ambiguousAudio: true,
+      assumedAudio: true,
+      audioEvidence: 'advertised',
+    },
+  ],
+}
+
+async function inspectEpisode(restricted: boolean, mounted = false) {
+  await openEpisode(restricted)
+  if (mounted) {
+    const hd = {
+      next: 2,
+      fileId: 'c'.repeat(64),
+      resolution: 1080,
+      audio: ['en'],
+    }
+    await answer({
+      ...uncertain,
+      ...hd,
+      sources: [1, 2],
+      sourceDetails: [...uncertain.sourceDetails, hd],
+    })
+  }
+  expect(Boolean(document.querySelector('video'))).toBe(mounted)
+  fireEvent.click(await screen.findByRole('button', { name: /^Qualidade/u }))
+  await choose(/4K/u)
+  await waitFor(() => expect(requests).toHaveLength(2))
+  await answer(uncertain)
+  expect(document.querySelector('video')).toBeNull()
+  expect(requests).toHaveLength(3)
+  const request = JSON.parse(requests[2]!.body as string) as unknown
+  expect(request).toMatchObject({
+    acceptedAudio: ['original'],
+    exactQuality: 2160,
+    maxResolution: 2160,
+    failedFiles: [],
+  })
+}
+
+const track = {
+  next: 1,
+  fileId: SOURCE.fileId,
+  resolution: 2160,
+  audio: ['en'],
+  audioEvidence: 'confirmed',
+}
+const verified = { ...uncertain, sourceDetails: [track] }
+
+it.each([
+  { reason: 'file', detail: { fileId: 'd'.repeat(64) } },
+  { reason: 'language', detail: { audio: ['pt-BR'] } },
+])(
+  'rejects a direct 4K confirmation for another $reason',
+  async ({ detail }) => {
+    await openEpisode(false)
+    fireEvent.click(await screen.findByRole('button', { name: /^Qualidade/u }))
+    await choose(/4K/u)
+    await waitFor(() => expect(requests).toHaveLength(2))
+    await answer({
+      ...verified,
+      originalAudio: ['ja', 'en'],
+      sources: [1, 2],
+      sourceDetails: [
+        { ...track, ...detail },
+        { next: 2, fileId: 'c'.repeat(64), resolution: 720, audio: ['ja'] },
+      ],
+    })
+    expect(document.querySelector('video')).toBeNull()
+    await screen.findByRole('alert')
+    expect(requests).toHaveLength(2)
+  },
+)
+
+it.each([true, false])(
+  'waits for the original track on the only 4K file (restricted: %s)',
+  async (restricted) => {
+    await inspectEpisode(restricted)
+    await answer(verified)
+    expect(document.querySelector('video')?.src).toBe(SOURCE.url)
+    expect(requests).toHaveLength(3)
+  },
+)
+
+it('replaces the mounted HD file only with verified 4K audio', async () => {
+  await inspectEpisode(false, true)
+  const url = 'https://link.example/other.mp4'
+  const fileId = 'b'.repeat(64)
+  await answer({
+    ...verified,
+    url,
+    fileId,
+    sourceDetails: [{ ...track, fileId }],
+  })
+  expect(document.querySelector('video')?.src).toBe(url)
+})
+
+it.each([
+  { reason: 'unverified', source: uncertain.sourceDetails[0] },
+  { reason: 'advertised', source: { audioEvidence: 'advertised' } },
+  { reason: 'lower quality', source: { resolution: 1080 } },
+  { reason: 'dub', source: { audio: ['pt-BR'] } },
+  { reason: 'another file', source: { fileId: 'd'.repeat(64) } },
+])('ends a 4K pick without looping on $reason', async ({ source }) => {
+  await inspectEpisode(true)
+  await answer({
+    ...verified,
+    sourceDetails: [{ ...track, ...source }],
+  })
+  await screen.findByRole('alert')
+  expect(document.querySelector('video')).toBeNull()
+  expect(requests).toHaveLength(3)
+})
+
+it('drops a late verification after leaving the episode', async () => {
+  await inspectEpisode(false)
+  const late = answer
+  fireEvent.click(screen.getByRole('button', { name: 'Fechar o player' }))
+  expect(requests[2]?.signal?.aborted).toBe(true)
+  await late(verified)
+  expect(document.querySelector('video')).toBeNull()
+  expect(requests).toHaveLength(3)
 })
