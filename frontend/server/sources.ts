@@ -379,11 +379,12 @@ export async function discoverUntil(
   refresh = false,
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
-) {
-  // Each play can leave independently. Only the provider deadline ends
-  // the public listing that another viewer may already be sharing.
+  usable: (streams: Stream[]) => boolean = (streams) => streams.length > 0,
+): Promise<Listing> {
+  // Only the provider deadline ends a listing shared by other viewers.
+  signal.throwIfAborted()
   cancelled?.throwIfAborted()
-  const first = await discoverListing(
+  const primary = discoverListing(
     media,
     signal,
     from,
@@ -392,18 +393,62 @@ export async function discoverUntil(
     enough,
   )
   const mapping = episodeMapping(media)
-  if (!mapping || first.streams.length || first.waiting) return first
-  signal.throwIfAborted()
-  cancelled?.throwIfAborted()
-  return discoverListing(
-    { ...media, ...mapping.provider },
-    signal,
-    from,
-    refresh,
-    cancelled,
-    enough,
-    mapping,
+  if (!mapping) return primary
+  const alternate = () => {
+    signal.throwIfAborted()
+    cancelled?.throwIfAborted()
+    return discoverListing(
+      { ...media, ...mapping.provider },
+      signal,
+      from,
+      refresh,
+      cancelled,
+      enough,
+      mapping,
+    )
+  }
+  return firstUsable(primary, alternate, usable)
+}
+
+type Answer = Awaited<ReturnType<typeof discoverListing>>
+type Listing = Answer & { remaining?: () => Promise<Answer> }
+
+// Provider failures are already recorded by discoverListing. A failed
+// numbering must not end the other search or swallow a viewer cancellation.
+async function available(list: Promise<Answer>) {
+  try {
+    return await list
+  } catch (error) {
+    if (!(error instanceof AddonFailure)) throw error
+    return undefined
+  }
+}
+
+/** Give the catalog numbering the same head start as a slow addon.
+ * Keep the other answer for a file that fails only when opened. */
+async function firstUsable(
+  primary: Promise<Answer>,
+  alternate: () => Promise<Answer>,
+  usable: (streams: Stream[]) => boolean,
+): Promise<Listing> {
+  const slow = Promise.withResolvers<null>()
+  const timer = setTimeout(() => slow.resolve(null), PATIENCE_MS)
+  const catalog = available(primary)
+  const first = await Promise.race([catalog, slow.promise]).finally(() =>
+    clearTimeout(timer),
   )
+  if (first !== null) {
+    if (first && usable(first.streams))
+      return { ...first, remaining: alternate }
+    return alternate()
+  }
+  const provider = alternate()
+  const winner = await Promise.race([
+    catalog.then((list) => ({ list, other: provider })),
+    available(provider).then((list) => ({ list, other: primary })),
+  ])
+  if (!winner.list || !usable(winner.list.streams)) return winner.other
+  return { ...winner.list, remaining: () => winner.other }
 }
 
 async function discoverListing(
@@ -502,6 +547,7 @@ async function discoverListing(
       // An addon failed as none should: `every` fails with it.
     }
   }, PATIENCE_MS)
+  let useListing: ReturnType<typeof observeListing>
   const found = await Promise.race([early.promise, every]).finally(() => {
     over = true
     cancelled?.removeEventListener('abort', stop)
@@ -519,7 +565,7 @@ async function discoverListing(
     if (empty) observed('empty', empty)
     if (conflicts) observed('conflicts', conflicts)
     if (failed) observed('failed', failed)
-    observeListing(
+    useListing = observeListing(
       from.map((addon) => addon.name),
       counts,
     )
@@ -528,7 +574,7 @@ async function discoverListing(
   cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
   rememberListing(media.film, found.streams)
-  return found
+  return { ...found, useListing }
 }
 
 type DeliveryHistory = ReturnType<
