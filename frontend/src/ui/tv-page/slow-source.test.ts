@@ -639,7 +639,29 @@ async function openEpisode(
   if (result instanceof Response)
     throw new Error('Unexpected authorization response')
 
-  return { opened, links, result, fileId }
+  return { opened, links, result, fileId, slot: sole ? 0 : 1 }
+}
+
+function episodeAnswer(
+  result: Awaited<ReturnType<typeof openEpisode>>['result'],
+  fileId: string,
+) {
+  files = [file(1, 'a', 1080), { ...file(2, 'b', 1080), fileId }]
+  return result.error
+    ? { status: 404, body: result }
+    : {
+        status: 200,
+        body: {
+          ...files[1],
+          fileId: result.fileId,
+          url: result.url,
+          sourceDetails: files,
+        },
+      }
+}
+
+function heard(url: string) {
+  return reels[url]?.heard ?? 0
 }
 
 test.each([
@@ -674,24 +696,12 @@ test.each([
 ])(
   '1440 s episodes in a pack, listed position $index and file $filename (sole $sole)',
   async ({ index, filename, accepted, sole }) => {
-    const { opened, links, result, fileId } = await openEpisode(
+    const { opened, links, result, fileId, slot } = await openEpisode(
       index,
       filename,
       sole,
     )
-    const slot = sole ? 0 : 1
-    files = [file(1, 'a', 1080), { ...file(2, 'b', 1080), fileId }]
-    const answer = result.error
-      ? { status: 404, body: result }
-      : {
-          status: 200,
-          body: {
-            ...files[1],
-            fileId: result.fileId,
-            url: result.url,
-            sourceDetails: files,
-          },
-        }
+    const answer = episodeAnswer(result, fileId)
     const right = 'https://cdn.example/right.mp4'
     const neighbor = 'https://cdn.example/neighbor.mp4'
     lasts.a = lasts[right] = lasts[neighbor] = 1440
@@ -707,9 +717,9 @@ test.each([
       ),
     ).toBe(true)
     expect(on()).toBe(accepted ? right : 'a')
-    expect(reels[neighbor]?.heard ?? 0).toBe(0)
+    expect(heard(neighbor)).toBe(0)
     expect(reels.a!.paused).toBe(accepted)
-    expect((reels[right]?.heard ?? 0) > 0).toBe(accepted)
+    expect(heard(right) > 0).toBe(accepted)
     expect(opened.includes(links[1]!)).toBe(accepted)
     expect(result.file?.fileIdx).toBe(accepted ? slot : undefined)
     if (accepted) {
