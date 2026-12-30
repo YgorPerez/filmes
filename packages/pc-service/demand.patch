@@ -156,7 +156,7 @@
 +				trim := ftoa(outputSeek)
 +				filter += ",atrim=start=" + trim + ",asetpts=PTS-STARTPTS+" + trim + "*SR"
 +			}
-+			filter += ",asetpts=PTS+ceil(" + t + "*SR/1024)*1024-" + t + "*SR"
++			filter += ",asetpts=PTS+ceil(" + t + "*SR/1024)*1024-round(" + t + "*SR)"
 +		}
  		a = append(a,
  			"-c:a", "aac", "-ac", strconv.Itoa(m.cfg.AudioChannels), "-b:a", m.cfg.AudioBitrate,
@@ -164,7 +164,7 @@
 +			"-af", filter,
  			"-sn", // drop subtitle streams from the output
  		)
-@@ -1926,12 +1989,31 @@
+@@ -1926,12 +1989,39 @@
  	//   which would otherwise pad indefinitely in audio-only segments (no video
  	//   reference to signal EOF). Also acts as a safety ceiling for all paths.
 +	offset := ftoa(start)
@@ -188,11 +188,19 @@
 +			return append(a, "-mpegts_copyts", "1", "-mpegts_flags", "+initial_discontinuity", "-f", "mpegts", out)
 +		}
 +		if !enc.isHW {
-+			a = append(a, "-threads:v", "3")
++			a = append(a, "-threads:v", "3", "-sc_threshold", "0")
 +		}
++		// The local encoder clock resets at a seek. Keep the next forced frame
++		// on the original timeline, including the fraction after the nominal cut.
++		// Allow an early keyframe when two adjacent cuts are less than 4 s apart.
++		phase := math.Max(0, start-math.Round(start/segDur)*segDur)
++		// A relative four-second mux threshold would skip the absolute
++		// keyframe if it fell slightly earlier. Only forced frames should cut.
++		threshold := strconv.FormatFloat(segDur-phase-0.00001, 'f', 6, 64)
++		expr := "expr:gte(t+" + strconv.FormatFloat(phase+0.000001, 'f', 9, 64) + ",n_forced*" + ftoa(segDur) + ")"
 +		return append(a,
-+			"-force_key_frames", "expr:gte(t,n_forced*"+ftoa(segDur)+")",
-+			"-f", "hls", "-hls_time", ftoa(segDur),
++			"-g", "1000", "-force_key_frames", expr,
++			"-f", "hls", "-hls_time", threshold,
 +			"-hls_segment_options", "mpegts_copyts=1:avoid_negative_ts=disabled:mpegts_flags=+initial_discontinuity",
 +			"-hls_flags", "single_file+temp_file", "-hls_list_size", "3",
 +			"-hls_segment_filename", "pipe:1", out)
@@ -200,19 +208,19 @@
 +	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
  }
  
-@@ -2099,4 +2181,5 @@
+@@ -2099,4 +2189,5 @@
  	m.mu.Lock()
  	for _, session := range m.sessions {
 +		session.series.close()
  		session.opening.close()
  	}
-@@ -2169,4 +2252,5 @@
+@@ -2169,4 +2260,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.series.close()
  	s.opening.close()
  	delete(m.sessions, id)
-@@ -2301,4 +2385,5 @@
+@@ -2301,4 +2393,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.series.close()
@@ -220,7 +228,7 @@
  			delete(m.sessions, id)
 --- /dev/null
 +++ b/internal/media/demand.go
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,388 @@
 +package media
 +
 +import (
@@ -441,7 +449,7 @@
 +				return io.ErrUnexpectedEOF
 +			}
 +			if int64(len(p.pending)) >= size {
-+				if err := os.WriteFile(out, p.pending[:size], 0600); err != nil {
++				if err := writeDemandTS(out, p.pending[:size]); err != nil {
 +					return err
 +				}
 +				p.pending = p.pending[:copy(p.pending, p.pending[size:])]
@@ -550,14 +558,68 @@
 +func (s *demandSeries) boundary(n int, rate float64) float64 {
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
-+	if s.boundaryIndex == n && s.boundaryTime > 0 {
++	if s.boundaryIndex == n && s.boundaryTime > 0 && math.Abs(s.boundaryTime-float64(n)*segDur) < 0.15 {
++		if cut := frameCut(n, rate); rate > 0 && math.Abs(cut-s.boundaryTime) < 0.0005 {
++			return cut
++		}
 +		return s.boundaryTime
 +	}
 +	return frameCut(n, rate)
 +}
++
++// The preceding TS may come from a different encoder even on a cache hit.
++// Reset each PID before the first payload. An adaptation-only packet carries
++// the preceding counter and leaves the following PES and timestamps intact.
++func writeDemandTS(path string, data []byte) error {
++	if len(data) == 0 || len(data)%188 != 0 {
++		return io.ErrUnexpectedEOF
++	}
++	var seen [8192]bool
++	var prefix []byte
++	for i := 0; i < len(data); i += 188 {
++		pkt := data[i : i+188]
++		if pkt[0] != 0x47 {
++			return io.ErrUnexpectedEOF
++		}
++		pid := int(pkt[1]&31)<<8 | int(pkt[2])
++		if seen[pid] || pid == 8191 {
++			continue
++		}
++		seen[pid] = true
++		if pkt[3]&0x20 != 0 && pkt[4] > 0 {
++			pkt[5] |= 0x80
++			continue
++		}
++		if len(prefix) >= 188*16 {
++			return io.ErrShortBuffer
++		}
++		var marker [188]byte
++		marker[0], marker[1], marker[2] = 0x47, pkt[1]&31, pkt[2]
++		marker[3], marker[4], marker[5] = 0x20|((pkt[3]-1)&15), 183, 128
++		for j := 6; j < 188; j++ {
++			marker[j] = 0xff
++		}
++		prefix = append(prefix, marker[:]...)
++	}
++	if len(prefix)+len(data) > maxDemandBytes {
++		return io.ErrShortBuffer
++	}
++	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
++	if err != nil {
++		return err
++	}
++	if _, err = f.Write(prefix); err == nil {
++		_, err = f.Write(data)
++	}
++	closed := f.Close()
++	if err != nil {
++		return err
++	}
++	return closed
++}
 --- /dev/null
 +++ b/internal/media/demand_test.go
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,440 @@
 +package media
 +
 +import (
@@ -594,8 +656,13 @@
 +
 +const completeRange = "#EXTINF:4.000000,\n#EXT-X-BYTERANGE:188@0\npipe:1\n"
 +
++func testPacket(v byte) []byte {
++	pkt := bytes.Repeat([]byte{v}, 188)
++	pkt[0], pkt[3], pkt[4], pkt[5] = 0x47, 0x30, 1, 128
++	return pkt
++}
 +func TestDemandBoundaries(t *testing.T) {
-+	a, b := bytes.Repeat([]byte{1}, 188), bytes.Repeat([]byte{2}, 188)
++	a, b := testPacket(1), testPacket(2)
 +	p := fakeProduction(t, completeRange+strings.Replace(completeRange, "@0", "@188", 1), append(a, b...))
 +	out := filepath.Join(t.TempDir(), "part")
 +	for _, want := range [][]byte{a, b} {
@@ -749,7 +816,7 @@
 +			out := filepath.Join(dir, fmt.Sprint(n))
 +			ok, err := m.produceSegment(ctx, s, n, segmentJob{}, 60, func(string) (segVerdict, error) { return segVerdict{}, nil }, out)
 +			b, e := os.ReadFile(out)
-+			if !ok || err != nil || e != nil || !bytes.Equal(b, bytes.Repeat([]byte{byte(n)}, 188)) {
++			if !ok || err != nil || e != nil || !bytes.Equal(b, testPacket(byte(n))) {
 +				results <- fmt.Errorf("segment %d rejected", n)
 +				return
 +			}
@@ -774,7 +841,7 @@
 +		t.Fatal("cache hit cancelled an active client")
 +	}
 +	for i := 2; i <= 4; i++ {
-+		if _, err := w.Write(bytes.Repeat([]byte{byte(i)}, 188)); err != nil {
++		if _, err := w.Write(testPacket(byte(i))); err != nil {
 +			t.Fatal(err)
 +		}
 +	}
@@ -834,21 +901,30 @@
 +func TestDemandRestartPackets(t *testing.T) {
 +	for _, rate := range []string{"24", "24000/1001", "30000/1001"} {
 +		for _, segments := range []int{4, 7} {
-+			t.Run(fmt.Sprintf("%s/%d", rate, segments), func(t *testing.T) { checkDemandPackets(t, rate, segments) })
++			t.Run(fmt.Sprintf("%s/%d", rate, segments), func(t *testing.T) { checkDemandPackets(t, rate, segments, 48000) })
 +		}
 +	}
 +}
-+func checkDemandPackets(t *testing.T, rate string, segments int) {
++
++func TestDemandCacheReturn(t *testing.T) {
++	for _, rate := range []string{"24", "30000/1001"} {
++		for _, hz := range []int{44100, 48000} {
++			t.Run(fmt.Sprintf("%s/%d", rate, hz), func(t *testing.T) { checkDemandPackets(t, rate, 11, hz) })
++		}
++	}
++}
++
++func checkDemandPackets(t *testing.T, rate string, segments, hz int) {
 +	length := float64(segments)*segDur - 0.5
 +	m := newTestHLSManager(t)
 +	dir := t.TempDir()
 +	input := filepath.Join(dir, "source.mkv")
 +	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 +	defer cancel()
-+	if err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate="+rate, "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000", "-t", ftoa(length), "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", input).Run(); err != nil {
++	if err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate="+rate, "-f", "lavfi", "-i", fmt.Sprintf("sine=frequency=660:sample_rate=%d", hz), "-t", ftoa(length), "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", input).Run(); err != nil {
 +		t.Fatal(err)
 +	}
-+	var audioPTS int64
++	var audioSamples, videoFrames int64
 +	var joined bytes.Buffer
 +	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, input) }))
 +	defer origin.Close()
@@ -869,14 +945,39 @@
 +	// Mark this as a verified opening, but let the TLS fixture serve each seek.
 +	s.opening.header = make(http.Header)
 +	s.opening.stopped = true
++	var original os.FileInfo
++	if segments == 11 {
++		// Prime TS0..9. Age TS3..8 past the serve grace, evict them via the
++		// session LRU and retain the original TS9 across a backward seek.
++		for i := 0; i <= 9; i++ {
++			path, err := m.transcodeSegment(ctx, s, i, segMuxed, 0, segLive)
++			if err != nil {
++				t.Fatal(err)
++			}
++			info, err := os.Stat(path)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if i >= 3 && i <= 8 {
++				s.noteSegment(filepath.Base(path), info.Size(), time.Now().Add(-2*segServeGrace))
++			}
++			if i == 9 {
++				original = info
++			}
++		}
++		s.evictSegments(1, "seg9.ts", time.Now())
++		if _, err := os.Stat(filepath.Join(dir, "seg8.ts")); !os.IsNotExist(err) {
++			t.Fatal("TS8 not evicted")
++		}
++	}
 +	for i := 0; i < segments; i++ {
 +		// The short case crosses straight into the partial final file. The
 +		// long case restarts at TS3 and forces the slot-limited fallback at TS4.
-+		if segments > 4 && (i == 3 || i == 4) {
++		if segments == 7 && (i == 3 || i == 4) {
 +			s.series.reset()
 +		}
 +		out, err := func() (string, error) {
-+			if i == 4 {
++			if segments == 7 && i == 4 {
 +				for range cap(demandSlots) {
 +					demandSlots <- struct{}{}
 +					defer func() { <-demandSlots }()
@@ -886,6 +987,20 @@
 +		}()
 +		if err != nil {
 +			t.Fatal(err)
++		}
++		if segments == 11 && i == 8 {
++			s.series.mu.Lock()
++			active := s.series.current != nil && s.series.current.next == 9
++			s.series.mu.Unlock()
++			if !active {
++				t.Fatal("expected TS8 from the restarted continuous encoder")
++			}
++		}
++		if i == 9 {
++			info, err := os.Stat(out)
++			if err != nil || !os.SameFile(original, info) || !info.ModTime().Equal(original.ModTime()) {
++				t.Fatal("TS9 was regenerated")
++			}
 +		}
 +		data, e := os.ReadFile(out)
 +		if e != nil {
@@ -908,6 +1023,13 @@
 +		}
 +		video, audio := false, false
 +		for _, pkt := range result.Packets {
++			if pkt.Stream == 0 {
++				expected := float64(videoFrames) * 90000 / s.frameRate
++				if math.Abs(float64(pkt.PTS)-expected) > 1 || pkt.PTS != pkt.DTS {
++					t.Fatalf("TS%d video %d/%d want %.2f", i, pkt.PTS, pkt.DTS, expected)
++				}
++				videoFrames++
++			}
 +			if pkt.Stream == 0 && !video {
 +				if !strings.Contains(pkt.Flags, "K") || math.Abs(float64(pkt.PTS)-frameCut(i, s.frameRate)*90000) > 1 {
 +					t.Fatalf("TS%d keyframe at %d expected %.2f", i, pkt.PTS, frameCut(i, s.frameRate)*90000)
@@ -915,10 +1037,13 @@
 +				video = true
 +			}
 +			if pkt.Stream == 1 {
-+				if pkt.PTS != audioPTS || pkt.DTS != audioPTS || pkt.Duration != 1920 {
-+					t.Fatalf("TS%d AAC at %d, expected %d", i, pkt.PTS, audioPTS)
++				// The seek offset is rounded once to an audio sample, then
++				// once to a 90 kHz tick. Bound absolute error, never per-packet drift.
++				expected := float64(audioSamples) * 90000 / float64(hz)
++				if math.Abs(float64(pkt.PTS)-expected) > 0.5+45000/float64(hz) || pkt.DTS != pkt.PTS {
++					t.Fatalf("TS%d AAC at %d/%d, expected %.2f", i, pkt.PTS, pkt.DTS, expected)
 +				}
-+				audioPTS += pkt.Duration
++				audioSamples += 1024
 +				audio = true
 +			}
 +		}
@@ -926,8 +1051,8 @@
 +			t.Fatal("missing stream")
 +		}
 +	}
-+	if math.Abs(float64(audioPTS)/90000-probe.duration) > 0.025 {
-+		t.Fatalf("AAC ended at %d, duration %.6f", audioPTS, probe.duration)
++	if math.Abs(float64(audioSamples)/float64(hz)-probe.duration) > 0.025 {
++		t.Fatalf("AAC ended at %d, duration %.6f", audioSamples, probe.duration)
 +	}
 +	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-xerror", "-i", "pipe:0", "-f", "null", "-")
 +	cmd.Stdin = &joined
