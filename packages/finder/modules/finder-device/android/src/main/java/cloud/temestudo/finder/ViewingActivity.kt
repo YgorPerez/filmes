@@ -1695,7 +1695,7 @@ open class ViewingActivity : Activity() {
     private fun automaticDirect(body: JSONObject) = !body.optBoolean("manual") && !body.has("resolution") &&
         !body.optBoolean("pickedFile") && !body.optBoolean("handPicked")
 
-    private fun firstTier(files: List<JSONObject>, tap: Long? = automaticEpisodeTap): List<JSONObject> {
+    private fun firstTier(files: List<JSONObject>, tap: Long?): List<JSONObject> {
         val now = raceTier(files, exact?.let(::askedQuality), tap)
         return readFor?.let { beforeUnread(now, it) } ?: if (onlyHers) language.nextOf(now) else now
     }
@@ -6177,9 +6177,9 @@ open class ViewingActivity : Activity() {
     /** The files the race began with, and the late ones that joined it. */
     private var racing = emptyList<JSONObject>()
 
-    /** Those of [late] that take part in the race: a lower quality than the one it tries waits for the next (#3653). */
-    private fun joining(late: List<JSONObject>): List<JSONObject> {
-        val tier = firstTier(racing + late)
+    /** Apply the same quality rules as the initial list, even if Media3 reached READY before [late] arrived. */
+    private fun joining(late: List<JSONObject>, tap: Long?): List<JSONObject> {
+        val tier = firstTier(racing + late, tap)
         return late.filter { it in tier && !it.optBoolean(TO_FETCH) }.also { racing = racing + it }
     }
 
@@ -6766,7 +6766,10 @@ open class ViewingActivity : Activity() {
                 answer = response
                 listed(id, response)
                 val going = race?.takeIf { raceRequest == resolution }
-                going?.join(joining(beyond { file -> going.has { it.getString("fileId") == file } }))
+                if (going != null) {
+                    val late = beyond { file -> going.has { it.getString("fileId") == file } }
+                    going.join(joining(late, going.activeEpisodeTap))
+                }
                 val source = prepared ?: return@requestAlternative
                 if (list(id) != null && (again || source.data.optBoolean("more"))) join(id, source, response)
                 if (again) refreshPanels()

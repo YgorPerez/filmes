@@ -222,6 +222,7 @@ class SourceTest {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
             FinderStore(this) { key }.also {
                 it.pair("fixture")
+                if (intent.getBooleanExtra("savedUhd", false)) it.qualities.keep("home", "bruno", "tt9050701", 2160)
                 if (intent.getBooleanExtra("remembered", false)) it.saveLastFile("bruno", "tt9050713", "1".repeat(64), intent.getBooleanExtra("picked", false))
             }
         }
@@ -352,10 +353,33 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun directEpisodeCachedLateList() = directEpisode(listOf(2160, 720), Direct.LATE)
 
-    private enum class Direct { COLD, REMEMBERED, CACHED, REFUSED, EXIT, PICKED, DUB, MOTION, FROZEN, FROZEN_REFUSAL, LATE }
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeSavedUhdReadyStillAdmitsLateHd() = directEpisode(listOf(2160, 720), Direct.LATE_READY)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeSavedUhdMotionEndsStartupBeforeLateHd() = directEpisode(listOf(2160, 720), Direct.LATE_MOVING)
+
+    private enum class Direct {
+        COLD, REMEMBERED, CACHED, REFUSED, EXIT, PICKED, DUB, MOTION, FROZEN, FROZEN_REFUSAL, LATE, LATE_READY, LATE_MOVING
+    }
+
+    private fun readyWithOriginalAudio() {
+        PlayerEvents.held = PlayerEvents.Held(0)
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("en").build()
+        val video = Format.Builder().setSampleMimeType("video/avc").setWidth(3840).setHeight(2160).build()
+        val tracks = Tracks(listOf(video, audio).map {
+            Tracks.Group(TrackGroup(it), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        })
+        PlayerEvents.tracks = mapOf("https://fixture.test/1" to tracks)
+        PlayerEvents.listener.onTracksChanged(tracks)
+        ready()
+        assertTrue(player.isPlaying)
+    }
 
     private fun directEpisode(heights: List<Int>, scenario: Direct = Direct.COLD) {
-        val late = scenario == Direct.LATE
+        val savedUhd = scenario == Direct.LATE_READY || scenario == Direct.LATE_MOVING
+        intent.putExtra("savedUhd", savedUhd)
+        val late = scenario == Direct.LATE || savedUhd
         val cached = scenario == Direct.CACHED || late
         val remembered = cached || scenario == Direct.REMEMBERED || scenario == Direct.PICKED
         intent.putExtra("remembered", remembered).putExtra("picked", scenario == Direct.PICKED)
@@ -401,9 +425,20 @@ class SourceTest {
             if (late) {
                 val list = phone.alternatives.single()
                 assertTrue(list.first.getBoolean("list"))
+                if (savedUhd) {
+                    assertEquals(2160, phone.request.getInt("exactQuality"))
+                    readyWithOriginalAudio()
+                    if (scenario == Direct.LATE_MOVING) PlayerEvents.at = 500L
+                }
                 idleUntil(start + 4200)
                 assertEquals(1, phone.alternatives.size)
                 list.second(JSONObject().put("sources", org.json.JSONArray(numbers)).put("sourceDetails", details))
+                if (scenario == Direct.LATE_MOVING) {
+                    assertEquals(1, phone.alternatives.size)
+                    assertSame(opened, player)
+                    return
+                }
+                assertEquals(2, phone.alternatives.size)
                 val backup = phone.alternatives.last()
                 assertEquals("2".repeat(64), backup.first.getString("expectedFile"))
                 // A stale second callback must not add another route after the handoff.
@@ -428,16 +463,7 @@ class SourceTest {
             idleUntil(start + 3200)
             assertEquals(listOf("2".repeat(64)), phone.alternatives.map { it.first.getString("expectedFile") })
             if (scenario == Direct.MOTION) {
-                PlayerEvents.held = PlayerEvents.Held(0)
-                val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("en").build()
-                val video = Format.Builder().setSampleMimeType("video/avc").setWidth(3840).setHeight(2160).build()
-                val tracks = Tracks(listOf(video, audio).map {
-                    Tracks.Group(TrackGroup(it), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
-                })
-                PlayerEvents.tracks = mapOf("https://fixture.test/1" to tracks)
-                PlayerEvents.listener.onTracksChanged(tracks)
-                ready()
-                assertTrue(player.isPlaying)
+                readyWithOriginalAudio()
                 idleUntil(start + 4000)
                 val cancel = phone.cancellations.single()!!
                 assertFalse(cancel.cancelled)

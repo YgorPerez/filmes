@@ -199,7 +199,9 @@ internal class SourceRace<C, T>(
         if (openingEpisode && !openingPaused) launch()
     }
 
-    val openingEpisode get() = episodeTap != null && playing
+    /** Late lists share the tap that started this race until playback advances or the race ends. */
+    val activeEpisodeTap get() = episodeTap?.takeUnless { done }
+    val openingEpisode get() = activeEpisodeTap != null && playing
 
     /** The decoder has actually advanced, so startup no longer owns a backup. */
     fun confirmed() {
