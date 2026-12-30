@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chromium, type Page } from 'playwright'
+import { chromium, type Page, type Request, type Route } from 'playwright'
 import { build } from 'vite'
 import { pilotModes, type Action } from './motor-control.ts'
 
@@ -27,6 +27,12 @@ const compare =
   !process.argv.includes('--fallback-only')
 const capture = process.argv.includes('--capture')
 const captions = !process.argv.includes('--no-captions')
+
+function fixtureAudio() {
+  return compare
+    ? 'sine=frequency=440,volume=0:enable=gte(mod(t\\,60)\\,0.25)'
+    : 'sine=frequency=440'
+}
 
 function fixture() {
   writeFileSync(
@@ -47,9 +53,7 @@ function fixture() {
       '-f',
       'lavfi',
       '-i',
-      compare
-        ? 'sine=frequency=440,volume=0:enable=gte(mod(t\\,60)\\,0.25)'
-        : 'sine=frequency=440',
+      fixtureAudio(),
       ...(captions
         ? [
             '-i',
@@ -89,9 +93,9 @@ function bounded<T>(operation: Promise<T>) {
   ])
 }
 
-function motor(data: Buffer, absent: boolean, visible: boolean) {
-  const key = randomUUID()
-  const child = spawn(absent ? join(cwd, 'absent') : binary, [], {
+function launch(data: Buffer, key: string, absent: boolean, visible: boolean) {
+  const command = absent ? join(cwd, 'absent') : binary
+  return spawn(command, [], {
     cwd,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -99,11 +103,36 @@ function motor(data: Buffer, absent: boolean, visible: boolean) {
       ...process.env,
       PILOT_KEY: key,
       PILOT_DIGEST: createHash('sha256').update(data).digest('hex'),
-      PILOT_CAPTIONS: captions ? '1' : '0',
-      PILOT_CAPTURE: capture && visible ? '1' : '0',
-      PILOT_WINDOW: visible ? '1' : '0',
+      PILOT_CAPTIONS: Number(captions).toString(),
+      PILOT_CAPTURE: Number(capture && visible).toString(),
+      PILOT_WINDOW: Number(visible).toString(),
     },
   })
+}
+
+function parseReply(reply: IteratorResult<string>) {
+  if (reply.done) throw new Error('closed')
+  return reply.value.split(' ')
+}
+
+function checkReply(status: string, value: number) {
+  if (status === 'ok' && Number.isFinite(value)) return
+  console.warn('pilot response', status, value)
+  throw new Error('rejected')
+}
+
+function hasOverlay(
+  action: Action,
+  paused: boolean,
+  frame: string,
+  painted: string,
+) {
+  return action === 'position' && paused && painted !== '0' && frame !== painted
+}
+
+function motor(data: Buffer, absent: boolean, visible: boolean) {
+  const key = randomUUID()
+  const child = launch(data, key, absent, visible)
   const closed = new Promise<void>((done) => child.once('close', () => done()))
   child.on('error', (err: NodeJS.ErrnoException) =>
     console.warn('spawn', err.code),
@@ -120,26 +149,24 @@ function motor(data: Buffer, absent: boolean, visible: boolean) {
   let cue = false
   let rate = 0
   let previous = 0
+  function observeFrame(
+    action: Action,
+    value: number,
+    frame: string,
+    painted: string,
+  ) {
+    if (!frame || frame === '0') return
+    frames.add(frame)
+    if (hasOverlay(action, previous === value, frame, painted)) overlay = true
+  }
   async function command(action: Action) {
     child.stdin.write(key + ' ' + ++sequence + ' ' + action + '\n')
     const reply = await bounded(replies.next())
-    if (reply.done) throw new Error('closed')
-    const [status, value, audio, subtitle, frame, painted] =
-      reply.value.split(' ')
+    const [status, value, audio, subtitle, frame, painted] = parseReply(reply)
     if (status === 'pending') return previous
-    if (status !== 'ok' || !Number.isFinite(Number(value))) {
-      console.warn('pilot response', status, Number(value))
-      throw new Error('rejected')
-    }
-    if (frame && frame !== '0') frames.add(frame)
-    if (
-      action === 'position' &&
-      previous === Number(value) &&
-      frame !== '0' &&
-      painted !== '0'
-    )
-      overlay ||= frame !== painted
-    cue ||= subtitle === '1'
+    checkReply(status, Number(value))
+    observeFrame(action, Number(value), frame, painted)
+    if (subtitle === '1') cue = true
     rate = Number(audio)
     previous = Number(value)
     return previous
@@ -194,12 +221,33 @@ async function bundle() {
   return result.output[0].code
 }
 
+function observationTime(name: string) {
+  if (resources) console.log('measure ' + name)
+  return resources ? 30_000 : 600_000
+}
+
+function reportResources(
+  name: string,
+  elapsed: number,
+  duration: number,
+  advanced: number,
+) {
+  if (elapsed < duration) return console.log('sample')
+  console.log('end')
+  console.log(
+    name,
+    'elapsed ms',
+    Math.round(elapsed),
+    'advanced ms',
+    Math.round(advanced * 1000),
+  )
+}
+
 // A repeated time is an observation at two polls, not a buffering event.
 // Report the actual span and longest poll gap alongside the media delta.
 async function observe(sample: () => Promise<number>, name: string) {
   const first = await sample()
-  const duration = resources ? 30_000 : 600_000
-  if (resources) console.log('measure ' + name)
+  const duration = observationTime(name)
   const start = performance.now()
   let previous = first
   let last = start
@@ -212,22 +260,12 @@ async function observe(sample: () => Promise<number>, name: string) {
     const next = await sample()
     const now = performance.now()
     longest = Math.max(longest, now - last)
-    if (next === previous) stationary++
+    stationary += Number(next === previous)
     samples++
     previous = next
     last = now
     if (resources) {
-      if (now - start < duration) console.log('sample')
-      else {
-        console.log('end')
-        console.log(
-          name,
-          'elapsed ms',
-          Math.round(now - start),
-          'advanced ms',
-          Math.round((next - first) * 1000),
-        )
-      }
+      reportResources(name, now - start, duration, next - first)
     } else if (now - start >= minute * 60_000) {
       console.log(name, {
         minute,
@@ -242,70 +280,20 @@ async function observe(sample: () => Promise<number>, name: string) {
   }
 }
 
-async function trial(
-  script: string,
-  page: Page,
-  data: Buffer,
-  mode:
-    | 'absent'
-    | 'crash'
-    | 'stop'
-    | 'html'
-    | 'pending'
-    | 'revoke'
-    | 'download',
-) {
-  if (mode === 'html') {
-    await page.setContent('<video muted></video>')
-    await page.locator('video').evaluate(
-      (video: HTMLVideoElement, src) => {
-        video.src = src
-      },
-      'data:video/webm;base64,' + data.toString('base64'),
-    )
-  }
-  const time = () =>
-    page
-      .locator('video')
-      .evaluate((video: HTMLVideoElement) => video.currentTime)
-  if (mode === 'html') {
-    const start = performance.now()
-    await web(page, 0)
-    console.log(
-      mode,
-      'first frame callback ms',
-      Math.round(performance.now() - start),
-    )
-    await page.waitForFunction(
-      () => document.querySelector('video')!.currentTime >= 0.04,
-    )
-    console.log(
-      mode,
-      'first advancing position ms',
-      Math.round(performance.now() - start),
-    )
-    return
-  }
-
-  const downloading = Promise.withResolvers<void>()
+async function serve(page: Page, data: Buffer, onDownload?: () => void) {
   let revision = 0
   let saved = 0
-  await page.route('**/*', (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    if (url.origin !== 'https://pilot.invalid') return route.abort()
-    if (url.pathname === '/')
-      return route.fulfill({
-        contentType: 'text/html',
-        body: '<html data-profile="pilot"><main></main><video muted></video></html>',
-      })
-    if (url.pathname === '/fixture.webm') {
-      if (mode === 'download') {
-        downloading.resolve()
-        return
-      }
-      return route.fulfill({ contentType: 'video/webm', body: data })
+  function checkpoint(route: Route, request: Request) {
+    const body = request.postDataJSON()
+    assert.equal(body.person, 'pilot')
+    if (typeof body.position === 'number') {
+      assert.deepEqual(body.revisions, [revision])
+      revision++
+      saved = body.position
     }
+    return route.fulfill({ json: { position: saved, revisions: [revision] } })
+  }
+  function api(route: Route, request: Request, url: URL) {
     if (request.headers()['x-finder-profile'] !== 'pilot')
       return route.fulfill({ status: 403 })
     if (url.pathname === '/api/tv/resolver')
@@ -322,82 +310,395 @@ async function trial(
         },
       })
     if (url.pathname === '/api/tv/posicao') {
-      const body = request.postDataJSON()
-      assert.equal(body.person, 'pilot')
-      if (typeof body.position === 'number') {
-        assert.deepEqual(body.revisions, [revision])
-        revision++
-        saved = body.position
-      }
-      return route.fulfill({ json: { position: saved, revisions: [revision] } })
+      return checkpoint(route, request)
     }
     return route.fulfill({ json: {} })
+  }
+  function download(route: Route) {
+    if (onDownload) return onDownload()
+    return route.fulfill({ contentType: 'video/webm', body: data })
+  }
+  await page.route('**/*', (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin !== 'https://pilot.invalid') return route.abort()
+    if (url.pathname === '/')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<html data-profile="pilot"><main></main><video muted></video></html>',
+      })
+    if (url.pathname === '/fixture.webm') return download(route)
+    return api(route, request, url)
   })
+  return {
+    get saved() {
+      return saved
+    },
+    get revision() {
+      return revision
+    },
+  }
+}
+
+async function baseline(page: Page, data: Buffer) {
+  const mode = 'html'
+
+  await page.setContent('<video muted></video>')
+  await page.locator('video').evaluate(
+    (video: HTMLVideoElement, src) => {
+      video.src = src
+    },
+    'data:video/webm;base64,' + data.toString('base64'),
+  )
+  const start = performance.now()
+  await web(page, 0)
+  console.log(
+    mode,
+    'first frame callback ms',
+    Math.round(performance.now() - start),
+  )
+  await page.waitForFunction(
+    () => document.querySelector('video')!.currentTime >= 0.04,
+  )
+  console.log(
+    mode,
+    'first advancing position ms',
+    Math.round(performance.now() - start),
+  )
+}
+
+type Run = Session & { intent: number }
+type Session = {
+  downloading: PromiseWithResolvers<void>
+  records: Awaited<ReturnType<typeof serve>>
+  page: Page
+  mode: string
+  native: ReturnType<typeof motor>
+  send: (action: Action) => Promise<number | undefined>
+  time: () => Promise<number>
+  transfers: () => Promise<number>
+  start: number
+  absent: boolean
+  visible: boolean
+}
+
+async function until(send: Run['send'], min: number) {
+  for (let i = 0; i < 150; i++) {
+    const value = await send('position')
+    assert.ok(value !== undefined)
+    if (value >= min) return value
+    await delay(40)
+  }
+  throw new Error('position timeout')
+}
+
+async function visibleDelay(visible: boolean, ms: number) {
+  if (visible) await delay(ms)
+}
+
+async function exerciseNative({
+  mode,
+  native,
+  send,
+  time,
+  intent,
+  start,
+  visible,
+}: Run) {
+  await until(send, 0.04)
+  console.log(
+    mode,
+    'intent to observed advancement ms',
+    Math.round(performance.now() - intent),
+  )
+  console.log(
+    mode,
+    'first advancing position ms',
+    Math.round(performance.now() - start),
+    'Hz',
+    native.rate(),
+  )
+  assert.equal(native.rate(), 48000)
+  await visibleDelay(visible, 3000)
+  await send('pause')
+  await delay(100)
+  const paused = await send('position')
+  await delay(visible ? 1800 : 150)
+  assert.equal(await send('position'), paused)
+  await send('seek')
+  const sought = await until(send, 3.95)
+  assert.ok(sought < 4.1)
+  await visibleDelay(visible, 1600)
+  await send('resume')
+  const last = await until(send, 4.25)
+  await visibleDelay(visible, 4000)
+  console.log(mode, 'subtitle text observed', native.cue())
+  console.log('distinct decoded frames', native.frames.size)
+  assert.ok(native.frames.size >= 2)
+  assert.equal(native.cue(), captions)
+  console.log('paused overlay difference', native.overlay())
+  assert.equal(native.overlay(), captions)
+  assert.equal(await time(), 0)
+  return last
+}
+
+async function comparePlayers({
+  page,
+  mode,
+  native,
+  send,
+  time,
+  transfers,
+  intent,
+  absent,
+}: Run) {
+  const sample = absent
+    ? time
+    : async () => {
+        const value = await send('position')
+        assert.ok(value !== undefined)
+        return value
+      }
+  if (absent) {
+    await page.waitForFunction(
+      () => document.querySelector('video')!.currentTime >= 0.04,
+    )
+  } else await until(send, 0.04)
+  console.log(
+    mode,
+    'intent to observed advancement ms',
+    Math.round(performance.now() - intent),
+  )
+  await observe(sample, absent ? 'HTML' : 'Motor')
+  await reportQuality(page, native, absent)
+  await send('stop')
+  assert.equal(await transfers(), Number(absent))
+}
+
+async function reportQuality(
+  page: Page,
+  native: Run['native'],
+  absent: boolean,
+) {
+  if (absent) {
+    const quality = await page
+      .locator('video')
+      .evaluate((video: HTMLVideoElement) => {
+        const { totalVideoFrames, droppedVideoFrames } =
+          video.getVideoPlaybackQuality()
+        return { totalVideoFrames, droppedVideoFrames }
+      })
+    console.log('HTML', quality)
+  } else {
+    console.log(
+      'Motor',
+      'distinct sampled frames',
+      native.frames.size,
+      'audio rate',
+      native.rate(),
+      'cue',
+      native.cue(),
+    )
+  }
+}
+
+async function cancelled({
+  mode,
+  send,
+  transfers,
+  page,
+  downloading,
+}: Session) {
+  if (mode === 'download') {
+    const [result] = await Promise.all([
+      send('play'),
+      downloading.promise.then(() => send('stop')),
+    ])
+    assert.equal(result, undefined)
+    assert.equal(await transfers(), 0)
+    return true
+  }
+  if (mode === 'pending') {
+    // Hold the first frame notification while the real element starts.
+    await page.locator('video').evaluate((video: HTMLVideoElement) => {
+      video.requestVideoFrameCallback = () => {
+        video.dataset.waiting = 'yes'
+        return 1
+      }
+      video.cancelVideoFrameCallback = (id) => {
+        if (id === 1) delete video.dataset.waiting
+      }
+    })
+    const [result] = await Promise.all([
+      send('play'),
+      page
+        .waitForSelector('video[data-waiting]', {
+          state: 'attached',
+          timeout: 3000,
+        })
+        .then(async () => {
+          await send('stop')
+          assert.equal(await page.locator('video[data-waiting]').count(), 0)
+        }),
+    ])
+    assert.equal(result, undefined)
+    assert.equal(await transfers(), 1)
+    return true
+  }
+  return false
+}
+
+async function stoppedNatively(run: Run) {
+  const { mode, absent, send, transfers, records, native, time } = run
+  if (absent) return false
+  const last = await exerciseNative(run)
+  if (mode === 'stop') {
+    await send('stop')
+    assert.equal(await send('position'), undefined)
+    assert.equal(await transfers(), 0)
+    return true
+  }
+  assert.equal(records.saved, Math.round(last * 1000))
+  native.crash()
+  await send('position')
+  console.log('handoff', last, await time(), records.saved)
+  assert.ok(Math.abs((await time()) - last) < 0.5)
+  return false
+}
+
+async function checkFallback({
+  page,
+  transfers,
+  mode,
+  time,
+  records,
+  send,
+}: Run) {
+  assert.equal(await transfers(), 1)
+  await page.waitForFunction(
+    () => !document.querySelector('video')!.paused,
+    null,
+    { timeout: 3000 },
+  )
+  console.log(mode, 'HTML resumed at', await time())
+  const before = records.saved
+  await page.waitForFunction(
+    (ms) => document.querySelector('video')!.currentTime * 1000 > ms + 200,
+    before,
+    { timeout: 3000 },
+  )
+  if (mode === 'revoke') {
+    const writes = records.revision
+    await page.evaluate(() => {
+      document.documentElement.dataset.profile = 'other'
+    })
+    await page.waitForFunction(
+      () => document.querySelector('video')!.paused,
+      null,
+      { timeout: 1500 },
+    )
+    assert.equal(await send('play'), undefined)
+    assert.equal(records.revision, writes)
+    assert.equal(await transfers(), 1)
+    return
+  }
+  const checkpoint = page.waitForResponse('**/api/tv/posicao', {
+    timeout: 3000,
+  })
+  await Promise.all([send('stop'), checkpoint])
+  assert.ok(
+    await page
+      .locator('video')
+      .evaluate((video: HTMLVideoElement) => video.paused),
+  )
+  const final = Math.round((await time()) * 1000)
+  assert.ok(records.saved > before)
+  assert.equal(records.saved, final)
+  console.log('HTML checkpoint ms', records.saved)
+}
+
+async function verify(run: Run) {
+  if (compare) return comparePlayers(run)
+  if (await stoppedNatively(run)) return
+  await checkFallback(run)
+}
+
+function nativeMode(mode: string) {
+  return {
+    absent: mode !== 'crash' && mode !== 'stop',
+    visible: mode === 'stop' && process.argv.includes('--window'),
+  }
+}
+
+async function bindPlayer(page: Page, native: Run['native'], script: string) {
+  await page.exposeBinding('command', ({ frame }, action: Action) => {
+    assert.equal(frame, page.mainFrame())
+    assert.equal(frame.url(), 'https://pilot.invalid/')
+    assert.ok(['play', 'position', 'pause', 'seek', 'resume'].includes(action))
+    return native.command(action)
+  })
+  await page.exposeBinding('release', () => native.release())
+  await page.addScriptTag({ content: script })
+  await page.waitForFunction(() => 'motor' in window, null, { timeout: 5000 })
+  const transfers = () =>
+    page.evaluate(
+      () => (window as Window & { transfers?: number }).transfers ?? 0,
+    )
+  const send = (action: Action) =>
+    page.evaluate((name) => {
+      const host = window as Window & {
+        motor?: (value: Action) => Promise<number | undefined>
+      }
+      return host.motor!(name)
+    }, action)
+  return { send, transfers }
+}
+
+async function trial(
+  script: string,
+  page: Page,
+  data: Buffer,
+  mode:
+    | 'absent'
+    | 'crash'
+    | 'stop'
+    | 'html'
+    | 'pending'
+    | 'revoke'
+    | 'download',
+) {
+  if (mode === 'html') return baseline(page, data)
+  const time = () =>
+    page
+      .locator('video')
+      .evaluate((video: HTMLVideoElement) => video.currentTime)
+  const downloading = Promise.withResolvers<void>()
+  const records = await serve(
+    page,
+    data,
+    mode === 'download' ? downloading.resolve : undefined,
+  )
   await page.goto('https://pilot.invalid/')
   const start = performance.now()
-  const absent = mode !== 'crash' && mode !== 'stop'
-  const visible = mode === 'stop' && process.argv.includes('--window')
+  const { absent, visible } = nativeMode(mode)
   const native = motor(data, absent, visible)
   const spawned = performance.now()
   try {
-    await page.exposeBinding('command', ({ frame }, action: Action) => {
-      assert.equal(frame, page.mainFrame())
-      assert.equal(frame.url(), 'https://pilot.invalid/')
-      assert.ok(
-        ['play', 'position', 'pause', 'seek', 'resume'].includes(action),
-      )
-      return native.command(action)
-    })
-    await page.exposeBinding('release', () => native.release())
-    await page.addScriptTag({ content: script })
-    await page.waitForFunction(() => 'motor' in window, null, { timeout: 5000 })
-    const transfers = () =>
-      page.evaluate(
-        () => (window as Window & { transfers?: number }).transfers ?? 0,
-      )
-    const send = (action: Action) =>
-      page.evaluate((name) => {
-        const host = window as Window & {
-          motor?: (value: Action) => Promise<number | undefined>
-        }
-        return host.motor!(name)
-      }, action)
-    if (mode === 'download') {
-      const [result] = await Promise.all([
-        send('play'),
-        downloading.promise.then(() => send('stop')),
-      ])
-      assert.equal(result, undefined)
-      assert.equal(await transfers(), 0)
-      return
+    const { send, transfers } = await bindPlayer(page, native, script)
+    const session = {
+      page,
+      mode,
+      native,
+      send,
+      time,
+      transfers,
+      start,
+      absent,
+      visible,
+      downloading,
+      records,
     }
-    if (mode === 'pending') {
-      // Hold the first frame notification while the real element starts.
-      await page.locator('video').evaluate((video: HTMLVideoElement) => {
-        video.requestVideoFrameCallback = () => {
-          video.dataset.waiting = 'yes'
-          return 1
-        }
-        video.cancelVideoFrameCallback = (id) => {
-          if (id === 1) delete video.dataset.waiting
-        }
-      })
-      const [result] = await Promise.all([
-        send('play'),
-        page
-          .waitForSelector('video[data-waiting]', {
-            state: 'attached',
-            timeout: 3000,
-          })
-          .then(async () => {
-            await send('stop')
-            assert.equal(await page.locator('video[data-waiting]').count(), 0)
-          }),
-      ])
-      assert.equal(result, undefined)
-      assert.equal(await transfers(), 1)
-      return
-    }
+    if (await cancelled(session)) return
     const intent = performance.now()
     await send('play')
     const acknowledged = performance.now()
@@ -410,146 +711,7 @@ async function trial(
       'play reply ms',
       Math.round(acknowledged - intent),
     )
-    async function until(min: number) {
-      for (let i = 0; i < 150; i++) {
-        const value = await send('position')
-        assert.ok(value !== undefined)
-        if (value >= min) return value
-        await delay(40)
-      }
-      throw new Error('position timeout')
-    }
-    if (compare) {
-      const sample = absent
-        ? time
-        : async () => {
-            const value = await send('position')
-            assert.ok(value !== undefined)
-            return value
-          }
-      if (absent) {
-        await page.waitForFunction(
-          () => document.querySelector('video')!.currentTime >= 0.04,
-        )
-      } else await until(0.04)
-      console.log(
-        mode,
-        'intent to observed advancement ms',
-        Math.round(performance.now() - intent),
-      )
-      await observe(sample, absent ? 'HTML' : 'Motor')
-      if (absent) {
-        const quality = await page
-          .locator('video')
-          .evaluate((video: HTMLVideoElement) => {
-            const { totalVideoFrames, droppedVideoFrames } =
-              video.getVideoPlaybackQuality()
-            return { totalVideoFrames, droppedVideoFrames }
-          })
-        console.log('HTML', quality)
-      } else {
-        console.log(
-          'Motor',
-          'distinct sampled frames',
-          native.frames.size,
-          'audio rate',
-          native.rate(),
-          'cue',
-          native.cue(),
-        )
-      }
-      await send('stop')
-      assert.equal(await transfers(), absent ? 1 : 0)
-      return
-    }
-    if (!absent) {
-      await until(0.04)
-      console.log(
-        mode,
-        'intent to observed advancement ms',
-        Math.round(performance.now() - intent),
-      )
-      console.log(
-        mode,
-        'first advancing position ms',
-        Math.round(performance.now() - start),
-        'Hz',
-        native.rate(),
-      )
-      assert.equal(native.rate(), 48000)
-      if (visible) await delay(3000)
-      await send('pause')
-      await delay(100)
-      const paused = await send('position')
-      await delay(visible ? 1800 : 150)
-      assert.equal(await send('position'), paused)
-      await send('seek')
-      const sought = await until(3.95)
-      assert.ok(sought < 4.1)
-      if (visible) await delay(1600)
-      await send('resume')
-      const last = await until(4.25)
-      if (visible) await delay(4000)
-      console.log(mode, 'subtitle text observed', native.cue())
-      console.log('distinct decoded frames', native.frames.size)
-      assert.ok(native.frames.size >= 2)
-      assert.equal(native.cue(), captions)
-      console.log('paused overlay difference', native.overlay())
-      assert.equal(native.overlay(), captions)
-      assert.equal(await time(), 0)
-      if (mode === 'stop') {
-        await send('stop')
-        assert.equal(await send('position'), undefined)
-        assert.equal(await transfers(), 0)
-        return
-      }
-      assert.equal(saved, Math.round(last * 1000))
-      native.crash()
-      await send('position')
-      console.log('handoff', last, await time(), saved)
-      assert.ok(Math.abs((await time()) - last) < 0.5)
-    }
-    assert.equal(await transfers(), 1)
-    await page.waitForFunction(
-      () => !document.querySelector('video')!.paused,
-      null,
-      { timeout: 3000 },
-    )
-    console.log(mode, 'HTML resumed at', await time())
-    const before = saved
-    await page.waitForFunction(
-      (ms) => document.querySelector('video')!.currentTime * 1000 > ms + 200,
-      before,
-      { timeout: 3000 },
-    )
-    if (mode === 'revoke') {
-      const writes = revision
-      await page.evaluate(() => {
-        document.documentElement.dataset.profile = 'other'
-      })
-      await page.waitForFunction(
-        () => document.querySelector('video')!.paused,
-        null,
-        { timeout: 1500 },
-      )
-      assert.equal(await send('play'), undefined)
-      assert.equal(revision, writes)
-      assert.equal(await transfers(), 1)
-      return
-    }
-    const checkpoint = page.waitForResponse('**/api/tv/posicao', {
-      timeout: 3000,
-    })
-    await Promise.all([send('stop'), checkpoint])
-    assert.ok(
-      await page
-        .locator('video')
-        .evaluate((video: HTMLVideoElement) => video.paused),
-    )
-    const final = Math.round((await time()) * 1000)
-    assert.ok(saved > before)
-    assert.equal(saved, final)
-    console.log('HTML checkpoint ms', saved)
+    await verify({ ...session, intent })
   } finally {
     await native.release()
   }

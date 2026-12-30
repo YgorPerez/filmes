@@ -33,6 +33,16 @@ export function control(port: {
   let position = 0
   let cancelled = false
   let closing: Promise<void> | undefined
+  async function fallback(error: unknown) {
+    console.warn(
+      'Motor unavailable',
+      error instanceof Error ? error.name : 'unknown',
+    )
+    if (closing) return
+    closing = port.release()
+    await closing
+    if (!cancelled && port.paired()) await port.web(position)
+  }
   return async (action: Action) => {
     if (action === 'stop' || !port.paired()) {
       cancelled = true
@@ -52,14 +62,7 @@ export function control(port: {
       position = next
       return position
     } catch (error) {
-      console.warn(
-        'Motor unavailable',
-        error instanceof Error ? error.name : 'unknown',
-      )
-      if (closing) return
-      closing = port.release()
-      await closing
-      if (!cancelled && port.paired()) await port.web(position)
+      await fallback(error)
       return
     }
   }

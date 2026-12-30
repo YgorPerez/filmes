@@ -1,6 +1,12 @@
 import { expect, it } from 'vite-plus/test'
 import { analyze, readManifest } from './motor-evidence.ts'
 
+function markerPosition(i: number) {
+  if (i < 15) return i
+  if (i < 30) return 15
+  return i < 45 ? 40 : i - 5
+}
+
 function trial(hz = 440) {
   const events = ['play', 'pause', 'seek', 'resume', 'stop', 'exit'].map(
     (kind, i) => ({ kind, atMs: i * 1500 }),
@@ -8,7 +14,7 @@ function trial(hz = 440) {
   const audio = Buffer.alloc(6000 * 16)
   const frames = Array.from({ length: 60 }, (_, i) => {
     const moving = i < 15 || i >= 45
-    const position = i < 15 ? i : i < 30 ? 15 : i < 45 ? 40 : i - 5
+    const position = markerPosition(i)
     const pixels = Buffer.alloc(14400, moving ? (i % 2) * 120 : 0)
     pixels.fill(0, 0, 1440)
     for (let y = 0; y < 9; y++)

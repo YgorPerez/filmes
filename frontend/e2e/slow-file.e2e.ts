@@ -19,6 +19,16 @@ const CLIP = readFileSync(`${import.meta.dirname}/sustained.mkv`)
 /** Bytes of a second of film. */
 const SECOND = CLIP.length / 60
 
+function clipRange(header?: string) {
+  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(header ?? '') ?? []
+  const at = Number(from ?? 0)
+  const limit = to ? Math.min(Number(to) + 1, CLIP.length) : CLIP.length
+  // The subtitle lookup reads just the first and last 64 KiB.
+  const lookup =
+    !!to && (at === 0 || limit === CLIP.length) && limit - at === 64 * 1024
+  return { at, limit, lookup }
+}
+
 /** Every file has its beginning at once. After it, `a` arrives at a third of
  * the pace it plays at, and the others at ten times. */
 async function sources() {
@@ -26,9 +36,9 @@ async function sources() {
   const server = createServer(({ url, headers }, response) => {
     const slow = url === '/a.mkv'
     const ahead = 22 * SECOND
-    const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(headers.range ?? '') ?? []
-    let at = Number(from ?? 0)
-    const limit = to ? Math.min(Number(to) + 1, CLIP.length) : CLIP.length
+    const range = clipRange(headers.range)
+    const { limit } = range
+    let at = range.at
     response.writeHead(206, {
       'content-type': 'video/x-matroska',
       'accept-ranges': 'bytes',
@@ -43,9 +53,7 @@ async function sources() {
       at = end
       if (at === limit) response.end()
     }
-    // The subtitle lookup reads just the first and last 64 KiB.
-    if (to && (at === 0 || limit === CLIP.length) && limit - at === 64 * 1024)
-      return send(limit - at)
+    if (range.lookup) return send(limit - at)
     if (slow && at < ahead) send(ahead - at)
     if (at === limit) return
     const pace = setInterval(() => {

@@ -39,6 +39,55 @@ function spectrum(samples: Float32Array, rate: number) {
   }
 }
 
+function copyAudio(block: Audio, tracks: Float32Array[], offset: number) {
+  const channels = tracks.length
+  for (const [c, track] of tracks.entries()) {
+    const firstSample = Math.max(0, -offset)
+    const limit = Math.min(
+      track.length - offset,
+      block.pcm.length / (2 * channels),
+    )
+    for (let i = firstSample; i < limit; i++) {
+      if (!Number.isNaN(track[i + offset])) return false
+      track[i + offset] = block.pcm.readInt16LE(2 * (i * channels + c)) / 32768
+    }
+  }
+  return true
+}
+
+// Align packet timestamps within one millisecond without changing PCM.
+function packetOffset(ms: number, rate: number, next?: number) {
+  const observed = Math.round((ms * rate) / 1000)
+  return next !== undefined && Math.abs(observed - next) <= rate / 1000
+    ? next
+    : observed
+}
+
+function interrupted(block: Audio, offset: number, length: number) {
+  return block.discontinuity && offset >= 0 && offset < length
+}
+
+function alignAudio(
+  audio: Audio[],
+  tracks: Float32Array[],
+  from: number,
+  rate: number,
+) {
+  const channels = tracks.length
+  const length = tracks[0].length
+  let next: number | undefined
+  for (const block of audio) {
+    if (block.sampleRate !== rate || block.channels !== channels)
+      return { ok: false, reason: 'format changed' }
+    const offset = packetOffset(block.atMs - from, rate, next)
+    if (interrupted(block, offset, length))
+      return { ok: false, reason: 'audio discontinuity' }
+    next = offset + block.pcm.length / (2 * channels)
+    if (!copyAudio(block, tracks, offset))
+      return { ok: false, reason: 'overlapping audio' }
+  }
+}
+
 function sound(audio: Audio[], from: number, to: number, moving: boolean) {
   const first = audio[0]
   if (!first) return { ok: false, reason: 'missing audio' }
@@ -48,39 +97,8 @@ function sound(audio: Audio[], from: number, to: number, moving: boolean) {
   const tracks = Array.from({ length: channels }, () =>
     new Float32Array(size * count).fill(NaN),
   )
-  let next: number | undefined
-  for (const block of audio) {
-    if (block.sampleRate !== rate || block.channels !== channels)
-      return { ok: false, reason: 'format changed' }
-    // Packet QPC timestamps can round either side of the same sample.
-    // Align adjacent packets without inserting or discarding any PCM.
-    const observed = Math.round(((block.atMs - from) * rate) / 1000)
-    const offset: number =
-      next !== undefined && Math.abs(observed - next) <= rate / 1000
-        ? next
-        : observed
-    if (block.discontinuity && offset >= 0 && offset < size * count)
-      return { ok: false, reason: 'audio discontinuity' }
-    next = offset + block.pcm.length / (2 * channels)
-    if (
-      offset >= size * count ||
-      offset + block.pcm.length / (2 * channels) <= 0
-    )
-      continue
-    for (const [c, track] of tracks.entries()) {
-      const firstSample = Math.max(0, -offset)
-      const limit = Math.min(
-        track.length - offset,
-        block.pcm.length / (2 * channels),
-      )
-      for (let i = firstSample; i < limit; i++) {
-        if (!Number.isNaN(track[i + offset]))
-          return { ok: false, reason: 'overlapping audio' }
-        track[i + offset] =
-          block.pcm.readInt16LE(2 * (i * channels + c)) / 32768
-      }
-    }
-  }
+  const failure = alignAudio(audio, tracks, from, rate)
+  if (failure) return failure
   let good = 0,
     missing = 0
   for (let i = 0; i < count; i++) {
@@ -259,14 +277,20 @@ function audioFile(value: unknown) {
   )
 }
 
-function manifest(value: unknown): value is Manifest {
+function captureHeader(value: Record<string, unknown>) {
   return (
-    record(value) &&
     value.version === 1 &&
     value.clock === 'monotonic-ms' &&
     typeof value.pid === 'number' &&
     typeof value.seekToMs === 'number' &&
-    typeof value.closedAtMs === 'number' &&
+    typeof value.closedAtMs === 'number'
+  )
+}
+
+function manifest(value: unknown): value is Manifest {
+  return (
+    record(value) &&
+    captureHeader(value) &&
     Array.isArray(value.events) &&
     value.events.every(
       (event: unknown) =>
