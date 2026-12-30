@@ -23,6 +23,8 @@ import { playbackAttempt } from './playback-attempt'
 import { lookAt, readsAlone } from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
+  handoffVoice,
+  PreviewError,
   SlowChange,
   SlowFiles,
   TooLate,
@@ -1483,6 +1485,8 @@ function fileFailure(error: unknown) {
 
 /** Why the file that got ready beside a slow one did not take its place. */
 function besideFailure(error: unknown) {
+  if (error instanceof PreviewError)
+    return MEDIA_ERRORS[error.code] ?? 'media_error'
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'late'
   if (error instanceof WrongLength) return 'wrong_length'
@@ -4010,7 +4014,7 @@ function useSource(
     return (from.sourceDetails ?? [])
       .filter(
         (d) =>
-          eligibleChallenger(d, cap) &&
+          eligibleChallenger(d, cap, exact.current?.height) &&
           // Nothing is downloaded beside the film (#4669).
           !d.toFetch &&
           !d.assumedAudio &&
@@ -4052,6 +4056,17 @@ function useSource(
         failed(file, error) {
           tells(besideFailure(error))
           return rejectBeside(from, file, error)
+        },
+        refused(found, video) {
+          const confirmed = detailOf(found)?.audioEvidence === 'confirmed'
+          const originals = from.originalAudio ?? listed.current.originalAudio
+          const fixed = exact.current?.height
+          if (fixed && heightOf(found) !== fixed)
+            return new PreviewFailure('unconfirmed')
+          const heard = confirmed ? audioHint(found) : null
+          if (!handoffVoice(video, wanted, originals, heard))
+            return new PreviewFailure('incompatible')
+          return undefined
         },
         won(found, since) {
           slow.current.watch.prepared(performance.now() - now)
@@ -4103,7 +4118,13 @@ function useSource(
     const { link } = mine
     // Before the change lets go of it.
     link?.outlives()
-    const { file, opened, length, began: since, another } = mine.change.lose()
+    const {
+      file,
+      opened,
+      length,
+      began: since,
+      another,
+    } = mine.change.lose(checkpoint.position.current * 1000)
     if (another) {
       trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
       failFile(another.fileId!)

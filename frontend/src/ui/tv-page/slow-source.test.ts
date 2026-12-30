@@ -21,6 +21,7 @@ const file = (next: number, letter: string, resolution: number) => ({
   fileId: letter.repeat(64),
   resolution,
   audio: ['pt-BR'],
+  audioEvidence: 'confirmed' as const,
 })
 type Body = Record<string, unknown>
 let files: (ReturnType<typeof file> & {
@@ -185,11 +186,19 @@ test('another file of the same quality takes over where the film is', async () =
   expect(on()).toBe('b')
   expect(reel().paused).toBe(false)
   expect(reel().at).toBeCloseTo(56, 0)
+  expect(reels.a!.paused).toBe(true)
   expect(document.querySelectorAll('video')).toHaveLength(1)
   expect(viewing.view()).toMatchObject({ at: 'playing' })
   expect(
     asked.flatMap(([, { stages, client }]) => (stages ? [client] : [])),
   ).toEqual(['site'])
+  reels.a!.at = 900
+  reels.a!.video.dispatchEvent(new Event('timeupdate'))
+  await viewing.close()
+  const writes = asked.flatMap(([action, body]) =>
+    action === 'posicao' && 'position' in body ? [body.position] : [],
+  )
+  expect(writes).toEqual([56_000])
 })
 
 /** What the only start came to. */
@@ -485,4 +494,28 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   await runs(17)
   expect(on()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+test('a failed preview cannot take sound or progress after its first frame', async () => {
+  const { on, runs } = await playing()
+  await runs(12)
+  expect(on()).toBe('a')
+  expect(reels.b!.paused).toBe(true)
+  Object.defineProperty(reels.b!.video, 'error', { value: { code: 3 } })
+  await runs(4)
+  expect(on()).toBe('a')
+  expect(reels.a!.paused).toBe(false)
+  expect(reels.b!.heard).toBe(0)
+  expect(asked.some(([, body]) => body.reason === 'media_decoding')).toBe(true)
+})
+
+test('the selected track overrides the advertised original at handoff', async () => {
+  const { on, runs } = await playing()
+  await runs(12)
+  Object.assign(reels.b!.video, {
+    audioTracks: [{ enabled: true, language: 'en' }],
+  })
+  await runs(4)
+  expect(on()).toBe('a')
+  expect(reels.b!.heard).toBe(0)
 })

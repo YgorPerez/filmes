@@ -3377,6 +3377,27 @@ open class ViewingActivity : Activity() {
     private fun filmPlace() =
         controls.prepared?.media3?.let { FilmPlace(it.currentPosition.coerceAtLeast(0), it.isPlaying, it.playbackParameters.speed) }
 
+    /** The live picture can change while the file waits. A memory trial has no decoder
+     * of its own, so only the tracks it read belong to the replacement. */
+    private fun FileTrial.Ready.matchesScene(source: Source, length: Long?): Boolean {
+        val scene = filmPlace()?.at ?: media?.positionMs ?: return false
+        val preview = player?.takeIf { it.memory == null }?.player
+        if (preview != null && (preview.playerError != null || preview.playbackState != Player.STATE_READY ||
+                isOther(source, preview.duration, length))) return false
+        val position = preview?.currentPosition ?: at ?: return true
+        return position in (scene - 500L)..(scene + 100L)
+    }
+
+    private fun FileTrial.Ready.matchesVoice(voice: String?): Boolean {
+        if (voice == null) return false
+        val original = originals()
+        if (original.isNotEmpty() && original.none { language(it) == language(voice) }) return false
+        val preview = player?.takeIf { it.memory == null }?.player
+        val audio = (preview?.currentTracks ?: tracks).available(C.TRACK_TYPE_AUDIO)
+        return audio.any { language(it.language) == language(voice) &&
+            (preview == null || it.group.isTrackSelected(it.index)) }
+    }
+
     /** [source] takes the place of [from] once it keeps up, and the film goes on until then (#5442). */
     private fun tryBetter(from: Source, source: Source, request: Int) {
         val file = source.data.optString("fileId")
@@ -3395,19 +3416,22 @@ open class ViewingActivity : Activity() {
                 return
             }
             val voice = heard(from)
-            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
-            if (opened.isSuccess && !missing) {
+            val ready = opened.getOrNull()
+            val missing = ready != null && !ready.matchesVoice(voice)
+            val misplaced = ready != null && !ready.matchesScene(source, length)
+            if (ready != null && !missing && !misplaced) {
                 val still = request == resolution && prepared === from && controls.prepared != null && toTv?.going != true &&
                     betterThan(from).any { it.getString("fileId") == file }
-                if (still) return takeBetter(from, source, opened.getOrThrow())
+                if (still) return takeBetter(from, source, ready)
                 leave(opened)
                 return stopImproving()
             }
             leave(opened)
             if (missing) store.setAside.add(file, listOfNotNull(voice))
-            else if (error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (!misplaced && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
                 source.plain()?.let { return tryBetter(from, it, request) }
             trace.note("better", when {
+                misplaced -> "media_stalled"
                 missing -> "media_wrong_language"
                 error is SlowTrial.TooSlow -> "slow"
                 error is SlowTrial.WrongLength -> "wrong_length"
@@ -3964,7 +3988,7 @@ open class ViewingActivity : Activity() {
     }
 
     /** The next quality down, once: from there on it is that one that is looked at. */
-    private fun below(slow: SlowSearch) = if (slow.below != null) null
+    private fun below(slow: SlowSearch) = if (slow.below != null || exact != null) null
         else nextDown(besides(slow), playingResolution(slow.from.data, slow.from.next), slow.wanted)
 
     /** [source] does not keep up: another file gets ready while the film goes on. */
@@ -4064,19 +4088,22 @@ open class ViewingActivity : Activity() {
                 leave(shown)
                 return dropPick()
             }
-            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
-            if (opened.isSuccess && !missing) {
+            val ready = opened.getOrNull()
+            val missing = ready != null && !ready.matchesVoice(voice)
+            val misplaced = ready != null && !ready.matchesScene(source, slow.length)
+            if (ready != null && !missing && !misplaced) {
                 if (toTv?.going == true) {
                     leave(shown)
                     now.held = { take(titleId, source, now, null) }
-                } else take(titleId, source, now, opened.getOrThrow().at, shown)
+                } else take(titleId, source, now, ready.at, shown)
                 return
             }
             leave(opened)
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
-            else if (!now.timeUp && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (!misplaced && !now.timeUp && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
                 source.plain()?.let { return trySlow(now, slow, it, raced) }
             val reason = when {
+                misplaced -> "media_stalled"
                 missing -> "media_wrong_language"
                 error is SlowTrial.TooSlow -> "slow"
                 error is SlowTrial.WrongLength -> "wrong_length"
@@ -6905,10 +6932,10 @@ open class ViewingActivity : Activity() {
         val old = leaving
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
+        else old?.player?.volume = 0f
         shown.backstage?.enter()
         shown.player.setPlaybackSpeed(playback.speed)
         shown.player.playWhenReady = !waiting && playback.playWhenReady
-        (old?.player as? androidx.media3.exoplayer.ExoPlayer)?.volume = 0f
         shown.view.postDelayed({
             if (leaving === old) {
                 old?.let(::leave)
