@@ -11,6 +11,7 @@ const base = () =>
 /** The title and, when the device read it, the file. */
 export type SubtitleQuery = {
   imdb: string
+  catalogEpisode?: { episode: string; airDate?: string }
   season?: number
   episode?: number
   /** The OpenSubtitles hash of the file, 16 hex digits. */
@@ -25,7 +26,7 @@ export type SubtitleQuery = {
  * hash (it fits this release) or only by the title's IMDb id. */
 export type Offer = {
   provider: string
-  release?: string
+  names: string[]
   fps?: number
   hearingImpaired: boolean
   source: string
@@ -59,10 +60,22 @@ const languages = new Map(
 
 /** The addon's resource for the query: `movie/tt1.json`,
  * `series/tt1:2:3/videoHash=…&videoSize=….json`. */
-export function resource({ imdb, season, episode, hash, size }: SubtitleQuery) {
+export function resource(query: SubtitleQuery) {
+  const { imdb, season, episode, hash, size, release } = query
   const id =
     season && episode ? `series/${imdb}:${season}:${episode}` : `movie/${imdb}`
-  const extra = hash && size ? `/videoHash=${hash}&videoSize=${size}` : ''
+  const extras: string[] = []
+  if (hash) extras.push('videoHash=' + hash)
+  if (size) extras.push('videoSize=' + size)
+  // Only a media basename. Paths, URLs and free-form labels stay local.
+  if (
+    release &&
+    /^[\p{L}\p{N} _.[\]()-]{1,240}\.(?:mkv|mp4|avi|webm|m4v|mov)$/iu.test(
+      release,
+    )
+  )
+    extras.push('filename=' + encodeURIComponent(release))
+  const extra = extras.length ? '/' + extras.join('&') : ''
   return `subtitles/${id}${extra}.json`
 }
 
@@ -81,13 +94,12 @@ function milliRate(value: unknown) {
   return typeof value === 'number' ? frameRate(value / 1000) : undefined
 }
 
-export function releaseName(...names: unknown[]) {
-  return names
-    .find(
-      (name): name is string =>
-        typeof name === 'string' && Boolean(name.trim()),
-    )
-    ?.trim()
+/** Keep every name until episode validation, in display preference order. */
+export function subtitleNames(...values: unknown[]) {
+  return values
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.trim())
+    .filter(Boolean)
 }
 
 /** The addon's subtitles in every language: the hash matches first, then by the
@@ -109,7 +121,7 @@ export async function openSubtitlesV3(
         {
           provider: 'OpenSubtitles',
           fps: milliRate(s.fpsMilli),
-          release: releaseName(s.movieReleaseName, s.subtitleFileName),
+          names: subtitleNames(s.movieReleaseName, s.subtitleFileName),
           hearingImpaired:
             s.hearingImpaired === true || s.SubHearingImpaired === '1',
           source: s.url,
