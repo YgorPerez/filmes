@@ -78,6 +78,7 @@ const golden = JSON.parse(
     atMs?: number
     behindAtMs?: number
   })[]
+  proofs: { now: number; held: number; seek?: boolean; needs: boolean }[]
   freshness: {
     now: number
     held: number
@@ -209,6 +210,15 @@ void test('only current progress qualifies the file while its picture opens', ()
     pace.look(now, held, { speed: 1, waits, full: false })
     assert.equal(pace.keeps ?? null, keeps, String(now))
     if (left !== undefined) assert.equal(pace.left, left)
+  }
+})
+
+void test('a file that arrives well needs to read until it proved itself', () => {
+  const pace = new CandidatePace()
+  for (const { now, held, seek, needs } of golden.proofs) {
+    if (seek) pace.sent()
+    pace.look(now, held, { speed: 1, waits: false, full: false })
+    assert.equal(pace.needsProof, needs, String(now))
   }
 })
 

@@ -111,6 +111,15 @@ class SlowFileTest {
         }
     }
 
+    @Test fun aFileThatArrivesWellNeedsToReadUntilItProvedItself() {
+        val pace = CandidatePace()
+        for (step in golden.objects("proofs")) {
+            if (step.optBoolean("seek")) pace.sent()
+            pace.look(step.getLong("now"), step.getLong("held"), 1f, waits = false, full = false)
+            assertEquals(step.getLong("now").toString(), step.getBoolean("needs"), pace.needsProof)
+        }
+    }
+
     @Test fun theFilmsOwnReadingComesFirstWhenLittleIsHeld() {
         for (case in golden.objects("filmFirst")) {
             val first = FilmFirst(case.getDouble("before"))

@@ -160,6 +160,27 @@
   "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first and nothing more arrives, so what came before decides (#5886); one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
   "candidates": [
     {
+      "name": "a pause of the reader right after the opening is no verdict (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 1 },
+        { "forMs": 500, "rate": 0 },
+        { "forMs": 500, "rate": 0.4, "full": true },
+        { "forMs": 1500, "rate": 6 }
+      ],
+      "verdict": "keeps",
+      "atMs": 3000
+    },
+    {
+      "name": "a reader that rests with too little is slow once its time is over (#5886)",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 1 },
+        { "forMs": 9000, "rate": 0.2, "full": true }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
       "name": "the short last read of a fast file into a full buffer is not slowness (#5886)",
       "steps": [
         { "forMs": 500, "rate": 2.6 },
@@ -410,6 +431,17 @@
       "verdict": "keeps",
       "atMs": 1500
     }
+  ],
+  "aboutProofs": "Whether a file that arrives well still needs to read, so that the film's own reading may hold off (#5886).",
+  "proofs": [
+    { "now": 0, "held": 1000, "needs": false },
+    { "now": 250, "held": 2500, "needs": true },
+    { "now": 500, "held": 3900, "needs": true },
+    { "now": 750, "held": 5000, "needs": true },
+    { "now": 1000, "held": 5600, "needs": true },
+    { "now": 1250, "held": 6400, "needs": false },
+    { "now": 1500, "held": 1000, "seek": true, "needs": false },
+    { "now": 2000, "held": 1300, "needs": false }
   ],
   "freshness": [
     { "now": 0, "held": 4000, "keeps": null },

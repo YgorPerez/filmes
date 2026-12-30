@@ -323,13 +323,10 @@ export class CandidatePace {
   get behind() {
     return this.took >= BEHIND_MS && !this.fast
   }
+  /** It arrives well, and only more reading can prove it: held back now, it
+   * would wait until the film stops (#5886). */
   get needsProof() {
-    return (
-      this.took >= 2000 &&
-      this.sustained < FRESH_MS &&
-      (this.last?.held ?? 0) >= ENOUGH_MS &&
-      this.fast
-    )
+    return this.took > 0 && this.sustained < FRESH_MS && this.fast
   }
   get silent() {
     return !this.last?.held && this.arrived === 0
@@ -371,8 +368,10 @@ export class CandidatePace {
         this.keeps = true
       return
     }
-    const capped = full && held > 0
     const came = before?.held ? held - before.held : 0
+    // With little held and more on its way, the reader only paused between two
+    // reads (#5886).
+    const capped = full && held > 0 && (held >= ENOUGH_MS || came <= 0)
     if (before?.held) {
       const elapsed = now - before.now
       this.active += elapsed
@@ -392,7 +391,11 @@ export class CandidatePace {
     }
     if (this.restoring && this.active < WINDOW_MS) return
     if (capped) {
-      this.keeps = this.arrived >= this.took * speed
+      const well = this.arrived >= this.took * speed
+      if (held >= ENOUGH_MS) this.keeps = well
+      else if (well && (this.took > 0 || this.active >= FRESH_MS))
+        this.keeps = true
+      else if (this.active >= this.budget) this.keeps = false
       return
     }
     // Foreground time is what remains at the end of this interval.

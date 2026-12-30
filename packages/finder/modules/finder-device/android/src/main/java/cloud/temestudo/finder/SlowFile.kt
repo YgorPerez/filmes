@@ -210,7 +210,8 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     val fast get() = if (took == 0L) (last?.second ?: 0L) > 0 else arrived > 0 && arrived >= took * speed
     /** It would keep up no better so far, and is likely to be left. */
     val behind get() = took >= SLOW_BEHIND_MS && !fast
-    val needsProof get() = took >= READING_MS && sustained < FRESH_MS && (last?.second ?: 0L) >= CANDIDATE_HELD_MS && fast
+    /** It arrives well, and only more reading can prove it: held back now, it would wait until the film stops (#5886). */
+    val needsProof get() = took > 0 && sustained < FRESH_MS && fast
     val silent get() = (last?.second ?: 0L) == 0L && arrived == 0.0
     /** How long it still has to keep up. */
     val left get() = (budget - active).coerceAtLeast(0)
@@ -238,9 +239,10 @@ internal class CandidatePace(private val restoring: Boolean = false) {
             if (fast && took > 0 && held >= CANDIDATE_HELD_MS && (sustained > 0 || full) && !(restoring && active < SLOW_WINDOW_MS)) keeps = true
             return
         }
-        val capped = full && held > 0
         val previous = before?.second ?: 0L
         val came = if (previous > 0) held - previous else 0L
+        // With little held and more on its way, the reader only paused between two reads (#5886).
+        val capped = full && held > 0 && (held >= CANDIDATE_HELD_MS || came <= 0)
         if (before != null && previous > 0) {
             val elapsed = now - before.first
             active += elapsed
@@ -258,7 +260,10 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         }
         if (restoring && active < SLOW_WINDOW_MS) return
         if (capped) {
-            keeps = arrived >= took * speed
+            val well = arrived >= took * speed
+            if (held >= CANDIDATE_HELD_MS) keeps = well
+            else if (well && (took > 0 || active >= FRESH_MS)) keeps = true
+            else if (active >= budget) keeps = false
             return
         }
         // Foreground time is what remains at the end of this interval.
