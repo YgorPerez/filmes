@@ -1,4 +1,5 @@
 import {
+  Deferred,
   Effect,
   Context,
   Layer,
@@ -74,16 +75,29 @@ type Memo = <A, E, R>(
   until?: 'untilJoin',
 ) => Effect.Effect<A, E, R>
 
+/** Values of a memo with their keys, which name the file: another file's are
+ * never hit. */
+export type KeptValues = ReadonlyArray<readonly [key: string, value: unknown]>
+
 /** A memo shared by the pooled connections of one `Sqlite`; `memoFor(file, releases)`
  * is the memo of a connection to the file of that identity, which reads its
  * pairs with `releases`, and `forget` starts a new generation. */
 function catalogMemo(): {
   readonly memoFor: (file: string, releases: () => OtherReleases) => Memo
+  /** What it keeps for as long as the file is the same. */
+  readonly lasting: () => KeptValues
+  /** Keeps what `values` gives. Until then, whoever asks for one of `names`
+   * waits for it. */
+  readonly fill: <E, R>(
+    names: ReadonlyArray<string>,
+    values: Effect.Effect<KeptValues, E, R>,
+  ) => Effect.Effect<void, E, R>
   readonly forget: () => void
   readonly generation: () => number
 } {
   const kept = new Map<string, unknown>()
   let generation = 0
+  const coming = new Map<string, Deferred.Deferred<void>>()
   // A read overtaken by a catalog addition may finish, but must not
   // put an obsolete candidate map back into the cache (#5315).
   const currentKey = (key: string) =>
@@ -112,8 +126,8 @@ function catalogMemo(): {
       name: string,
       compute: Effect.Effect<A, E, R>,
       until?: 'untilJoin',
-    ) =>
-      Effect.suspend(() => {
+    ): Effect.Effect<A, E, R> =>
+      Effect.suspend((): Effect.Effect<A, E, R> => {
         // Prefix only join-sensitive keys with the generation at the start.
         const age = until === undefined ? '' : generation
         const key = `${age}\0${file}\0${pairsKey(releases())}\0${name}`
@@ -122,12 +136,36 @@ function catalogMemo(): {
           keep(key, value)
           return Effect.succeed(value)
         }
+        const filled = coming.get(name)
+        if (filled !== undefined)
+          return Effect.andThen(
+            Deferred.await(filled),
+            memoFor(file, releases)(name, compute, until),
+          )
         return Effect.tap(compute, (value) =>
           Effect.sync(() => keep(key, value)),
         )
       })
   return {
     memoFor,
+    lasting: () => [...kept].filter(([key]) => key.startsWith('\0')),
+    fill: (names, values) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const filled = Deferred.makeUnsafe<void>()
+          for (const name of names) coming.set(name, filled)
+          return filled
+        }),
+        () =>
+          Effect.map(values, (found) => {
+            for (const [key, value] of found) keep(key, value)
+          }),
+        // Whatever did not come is computed by whoever asks.
+        (filled) => {
+          for (const name of names) coming.delete(name)
+          return Deferred.succeed(filled, undefined)
+        },
+      ),
     forget: () => {
       generation += 1
       // The old generation can never be hit again. Keep shared rankings.
@@ -1021,6 +1059,15 @@ export class Sqlite extends Context.Service<
     readonly replace: <A, E, R>(
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>
+    /** What `Connection.memo` keeps for as long as the file is the same, for
+     * another engine on the same file (`fill`). */
+    readonly lasting: Effect.Effect<KeptValues>
+    /** Keeps in `Connection.memo` the values another engine computed. Until
+     * they come, whoever asks for one of `names` waits. */
+    readonly fill: <E, R>(
+      names: ReadonlyArray<string>,
+      values: Effect.Effect<KeptValues, E, R>,
+    ) => Effect.Effect<void, E, R>
     /** What a read sees now: another value after any write of this
      * process (`write`, `exclusive`, `replace`) or another file or write
      * at the path. `missing_database` when the file is not there. */
@@ -1039,7 +1086,13 @@ export class Sqlite extends Context.Service<
       const writeLock = yield* Semaphore.make(1)
       const mmapBytes = environment.sqliteMmapBytes
       // The memo of what the Catálogo alone gives, by the file (#888).
-      const { memoFor, forget: forgetCatalog, generation } = catalogMemo()
+      const {
+        memoFor,
+        lasting,
+        fill,
+        forget: forgetCatalog,
+        generation,
+      } = catalogMemo()
       // The same for the works the IMDb lists twice (#3377).
       let readPairs: ReadReleases | undefined
       const releasesOf = Effect.suspend(() =>
@@ -1380,6 +1433,8 @@ export class Sqlite extends Context.Service<
         )
 
       return Sqlite.of({
+        lasting: Effect.sync(lasting),
+        fill,
         read: (use, options) =>
           options === undefined
             ? Effect.acquireUseRelease(

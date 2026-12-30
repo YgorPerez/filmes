@@ -3983,7 +3983,8 @@ open class ViewingActivity : Activity() {
             (player.isLoading || media?.ahead?.more == true) && stopMoves < Stops.MOVES && file.isNotBlank() &&
             toTv?.going != true && slowKept?.stays(file, ::listedFiles) != true
         val left = player.duration.takeIf { it > 0 }?.minus(player.currentPosition)
-        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts)) leaveSlow(source, player.duration.takeIf { it > 0 })
+        if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts) &&
+            !speedWatch.almost(now, held)) leaveSlow(source, player.duration.takeIf { it > 0 })
     }
 
     private fun listedFiles() = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).mapNotNull { it.fileId }

@@ -64,6 +64,7 @@ import {
   inspectsShared,
   originalOnly,
   throughAccepted,
+  withCastDiagnosis,
 } from '../../server/accepted-audio'
 import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
@@ -4474,16 +4475,21 @@ async function sourceAnswer(
         authorizePlayback,
         { ...recovery, recordings },
       )
-    const accepted = acceptedAudio(body)
-    const answer = accepted
-      ? await throughAccepted(body, accepted, play, () => {
-          const debrids = openDebridsOf(access.output)
-          if (debrids && converterClients(sourceOptions(body), debrids).length)
-            return converterDiagnosis()
-          return undefined
-        })
-      : await play(body)
-    return withRecordings(body, answer, recordings, play)
+    const options = sourceOptions(body)
+    const diagnosis = () => {
+      const debrids = openDebridsOf(access.output)
+      if (debrids && converterClients(options, debrids).length)
+        return converterDiagnosis()
+      return undefined
+    }
+    const answer = await throughAccepted(
+      body,
+      options.capabilities,
+      play,
+      diagnosis,
+    )
+    const result = await withRecordings(body, answer, recordings, play)
+    return withCastDiagnosis(result, options.capabilities, diagnosis)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)

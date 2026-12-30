@@ -11,6 +11,7 @@ import {
   WrongLength,
 } from '@filmes/finder/slow-change'
 import { lostMedia } from '@filmes/finder/quality-proof'
+import type { FilmLook } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
 import { errorCode } from '@filmes/finder/failure-report'
 import { sameFile } from './cast-files'
@@ -68,6 +69,8 @@ type Of = {
   blocked: RestrictedFiles
   maxResolution: number
   now: () => Playing
+  /** The network's speed is known in a moment, and is waited for. */
+  measures: (now: number, film: FilmLook) => boolean
   /** `ready` takes the place of the film; `told`: what she is told of it. */
   takes: (ready: SlowReady, told: string) => void
 }
@@ -122,9 +125,16 @@ export class SlowSource {
       const { stands } = look
       return this._change.change.look(now, look.film, stands)
     }
-    const mayLeave = !this._off && this._slow.mayLeave(playingOf(film))
-    if (watch.slow(now, look.film, goes && look.reads && mayLeave))
+    if (this._isSlow(now, look.film, film, goes && look.reads))
       this._leave(film, voice, now)
+  }
+
+  private _isSlow(now: number, look: FilmLook, film: Found, reads: boolean) {
+    const mayLeave = !this._off && this._slow.mayLeave(playingOf(film))
+    return (
+      this._slow.watch.slow(now, look, reads && mayLeave) &&
+      !this._of.measures(now, look)
+    )
   }
 
   canRescue(film: Found) {
