@@ -75,6 +75,7 @@ import {
   type ListTime,
 } from '../../server/list-time'
 import {
+  deviceVideoViewer,
   householdViewer,
   issueVideo,
   personViewer,
@@ -3278,7 +3279,7 @@ async function linkAnswer(
   request: PlaybackRequest,
   body: Record<string, unknown>,
   {
-    link: { url, headers },
+    link,
     choices,
     skipped,
     native,
@@ -3297,17 +3298,51 @@ async function linkAnswer(
     check(),
   ])
   if (denied) return denied
-  const proxy = videoPath(request, body, { url, headers, source: 'direct' })
-  return response({
+  const {
     url,
+    headers,
+    serverOnly: hidden,
+    allowRequest,
+  }: Pick<
+    Parameters<typeof issueVideo>[0],
+    'url' | 'headers' | 'serverOnly' | 'allowRequest'
+  > = link
+  const target = { url, headers, allowRequest, source: 'direct' }
+  const origin = serverEnv().APP_ORIGIN
+  const viewer = request.deviceViewer ?? request.viewer
+  if (hidden && (!viewer || !origin)) {
+    console.warn('Finder private video missing viewer or origin')
+    return response({ error: 'no_source' }, 404)
+  }
+  const proxy = hidden
+    ? issueVideo({ ...target, viewer: viewer!, serverOnly: true })
+    : videoPath(request, body, target)
+  const playable = hidden ? new URL(proxy!, origin).href : url
+  // The local Motor cannot present a session cookie. Keep the original
+  // tracks in the page's same-origin reader even when a Motor is installed.
+  const inPage =
+    hidden &&
+    !native &&
+    !request.deviceViewer &&
+    !capabilitiesOf(body.capabilities)?.cast &&
+    (body.browser === true || body.motor === true)
+  return response({
+    url: playable,
     deliveryAttempt: deliveryReceipt(request, body, { ...step, choices }, url),
     headers: proxy ? undefined : headers,
-    proxy,
+    proxy: hidden ? undefined : proxy,
     ...step,
     ...addonSource({ ...step, choices, skipped, native }, body),
+    ...(inPage && { remux: undefined, file: playable, container: 'direct' }),
     selfSufficient: (body.browser === true && native) || undefined,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(url)),
+    ...audioExtras(
+      extras,
+      request,
+      hidden
+        ? 'link:/' + createHash('sha256').update(url).digest('hex')
+        : fileKey(url),
+    ),
   })
 }
 
@@ -3867,6 +3902,7 @@ type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
   catalogEpisode?: Media['catalogEpisode']
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
+  deviceViewer?: (path: string) => string
 }
 
 /** Who plays, and the network the player is on now (#3620). */
@@ -4448,7 +4484,15 @@ async function authorizedPlay(
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
   const viewer = viewerOf(token, owner)
-  return { request: { ...request, viewer }, access, authorizePlayback }
+  const deviceViewer =
+    typeof token === 'string'
+      ? deviceVideoViewer(token.split('.', 2).join('.'))
+      : undefined
+  return {
+    request: { ...request, viewer, deviceViewer },
+    access,
+    authorizePlayback,
+  }
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
@@ -6586,7 +6630,7 @@ function readBy(engine: Engine, body: unknown): Engine {
 }
 
 /** What a Chromecast plays in (#4029). */
-const castCasas: CastCasas = async (household, person) => {
+export const castCasas: CastCasas = async (household, person) => {
   const found = await appEngine().run(castProfile(household), { owner: person })
   if (found.exitCode === 0) return found.output
   if (found.output.error.code === 'unknown_household') return 'out'

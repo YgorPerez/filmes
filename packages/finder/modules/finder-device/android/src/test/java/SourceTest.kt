@@ -36,6 +36,15 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
+    @Test fun aPrivateVideoProvesOnlyTheFinderPathForThisDevice() {
+        val path = "/api/video/" + "a".repeat(43)
+        val source = JSONObject().put("url", ORIGIN + path)
+        assertEquals(mapOf("X-Finder-Video" to "lhnuokX648DN9BcbnS16A0hRs73DpgnRO7EPVA+gRYk="),
+            linkHeaders(source, "paired"))
+        assertNull(linkHeaders(source.put("url", "https://other.example$path"), "paired"))
+        assertNull(linkHeaders(source.put("url", "$ORIGIN/api/tv/resolver"), "paired"))
+    }
+
     @get:Rule val screens = Screens()
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
