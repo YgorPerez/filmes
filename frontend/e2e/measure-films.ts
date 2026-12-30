@@ -79,6 +79,8 @@ type Sent = {
   ranges: string[]
   /** The addresses that were asked for: more than the present one is an old file. */
   files: string[]
+  /** The bytes of each second, from the first one asked. */
+  seconds: Record<string, number>
 }
 const sent = new Map<string, Sent>()
 
@@ -110,6 +112,7 @@ function sendFilm(
     requests: 0,
     ranges: [],
     files: [],
+    seconds: {},
   }
   sent.set(name, count)
   count.requests++
@@ -124,6 +127,8 @@ function sendFilm(
   response.once('close', told)
   const add = (chunk: string | Buffer) => {
     count.bytes += chunk.length
+    const second = Math.floor(Date.now() / 1000)
+    count.seconds[second] = (count.seconds[second] ?? 0) + chunk.length
     mine.bytes += chunk.length
   }
   const rest = () =>
