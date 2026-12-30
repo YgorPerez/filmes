@@ -116,3 +116,18 @@ it('retains optional gaps without blocking and never retries a confirmed failure
     checks: [{ attempts: ['failed'] }, { state: 'pending' }],
   })
 })
+
+it('reserves time for the caller to serialize feedback within the minute', async () => {
+  vi.useFakeTimers()
+  const gate = Promise.withResolvers<Evidence>()
+  const jobs = [scenario('browser', { run: () => gate.promise })]
+  expect(() => scheduleLab(jobs, [], 1, 60001)).toThrow(RangeError)
+  const work = scheduleLab(jobs, [], 1, 58000)
+  await vi.advanceTimersByTimeAsync(58000)
+  expect(await work.first).toMatchObject({
+    complete: false,
+    verdict: 'pending',
+  })
+  gate.resolve('passed')
+  expect(await work.done).toMatchObject({ complete: true, verdict: 'passed' })
+})

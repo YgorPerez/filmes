@@ -71,7 +71,14 @@ export function scheduleLab(
   scenarios: readonly Scenario[],
   changes: readonly string[],
   concurrency = 2,
+  feedbackMs = 60_000,
 ) {
+  if (
+    !Number.isSafeInteger(feedbackMs) ||
+    feedbackMs < 1 ||
+    feedbackMs > 60_000
+  )
+    throw new RangeError('Invalid feedback deadline')
   if (!Number.isSafeInteger(concurrency) || concurrency < 1)
     throw new RangeError('Invalid lab concurrency')
   if (
@@ -82,7 +89,10 @@ export function scheduleLab(
 
   const { promise: first, resolve } =
     Promise.withResolvers<ReturnType<typeof snapshot>>()
-  const deadline = setTimeout(() => resolve(snapshot(checks, false)), 60_000)
+  const deadline = setTimeout(
+    () => resolve(snapshot(checks, false)),
+    feedbackMs,
+  )
   const queue = affected(scenarios, changes).sort(
     (a, b) => Number(!!a.long) - Number(!!b.long),
   )

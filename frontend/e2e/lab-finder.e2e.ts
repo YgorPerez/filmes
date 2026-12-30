@@ -1,3 +1,4 @@
+import { playControl } from './lab-capture'
 import type { Page } from '@playwright/test'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 import {
@@ -266,3 +267,16 @@ test.afterEach(async ({ page }, info) => {
     if (observed) await report(observed)
   }
 })
+
+if (process.env.FILMES_LAB_TICKET) {
+  test.use({ screenshot: 'off', trace: 'off', video: 'off' })
+  const ticket = Number(process.env.FILMES_LAB_TICKET)
+  for (const control of ['clean', 'impaired'] as const) {
+    for (const phase of ['plain', 'capture', 'rerun', 'live'] as const) {
+      test('observed ' + control + ' ' + phase, async ({ page }) => {
+        const observation = await playControl(page, control, phase, ticket)
+        console.log('lab-control ' + JSON.stringify(observation))
+      })
+    }
+  }
+}
