@@ -47,7 +47,7 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null) 
     fun reads(heldUs: Long, bytes: Int): Boolean {
         val fits = bytes < room
         stopped = !fits && heldUs < HELD_US
-        if (slow?.waits == true && heldUs >= SlowTrial.LEAST_US) return false
+        if (slow?.waits == true && (heldUs >= SlowTrial.LEAST_US || bytes >= HELD_BYTES)) return false
         return fits && heldUs < HELD_US
     }
 

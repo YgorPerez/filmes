@@ -16,7 +16,10 @@ import {
   vi,
 } from 'vite-plus/test'
 import { fakeCast, fakeReceiver, isStart } from '../../../test/fake-cast'
-import { castLink } from '../cast-link'
+import { configureCast } from '../cast-sender'
+import { casting, castLink } from '../cast-link'
+import { storyPlayer } from '../player.fixture'
+import type { BrowserLink } from '../browser-link'
 import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
 import { castTv } from './cast'
@@ -4690,6 +4693,67 @@ test.each([
   },
 )
 
+test('Cast uses the aligned URL of the new edition without the previous delay', async () => {
+  const original = {
+    id: 'dialogue',
+    language: 'pt-BR',
+    match: 'imdb',
+    url: 'original.vtt',
+  }
+  let subtitles: object[] = [original]
+  const { on, last, video } = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: true },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: files.slice(0, 3).map((file) => ({
+        ...file,
+        codec: 'H.264',
+        release: 'Film.AAC',
+      })),
+    }),
+    legendas: () => ({ subtitles }),
+  })
+  on.hears(title)
+  await settle()
+  on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+  on.hears({ ...last('state'), type: 'subtitleDelay', value: 1 })
+  expect(video).toMatchObject({ subtitles: 'original.vtt', delay: 100 })
+  subtitles = [
+    { ...original, id: 'guess', url: 'guess.vtt', sameRelease: true },
+    {
+      ...original,
+      id: 'aligned',
+      url: 'shifted.vtt',
+      raw: original.url,
+      synced: true,
+    },
+  ]
+  on.hears({ ...last('state'), type: 'source', value: 2 })
+  await settle()
+  expect(video).toMatchObject({
+    playing: true,
+    subtitles: 'shifted.vtt',
+    delay: 0,
+  })
+  expect(last('state')!.subtitleSettings).toMatchObject({ delay: 0 })
+  subtitles = []
+  on.hears({ ...last('state'), type: 'source', value: 3 })
+  await settle()
+  expect(last('state')).toMatchObject({ source: 3 })
+  expect(last('state')).not.toHaveProperty('subtitles')
+  expect(video).toMatchObject({ playing: true, subtitles: '' })
+})
+
 test('the next title takes a grant of its own, once the place of this one is kept', async () => {
   const { on, asked, video } = chromecast()
   on.hears(title)
@@ -4870,23 +4934,161 @@ test('with nothing on it gives the TV back, and not while a title is paused', as
   expect(on.stopped).toBe(true)
 })
 
+const originalCastSource = (body: Body) => ({
+  ...listed(body),
+  originalAudio: ['ja'],
+  audio: ['ja'],
+  sourceDetails: [
+    { ...files[0], audio: ['ja'] },
+    { ...files[1], audio: ['pt-BR'] },
+  ],
+})
+
 test.each([true, false])(
   'from the site: one Web Receiver controls playback and progress (legacy: %s) (#5590)',
-  webPlayback,
+  async (legacy) => {
+    const opened = await webPlayback(legacy)
+    expect(opened).toHaveBeenCalledOnce()
+  },
 )
 
-async function webPlayback(legacy: boolean) {
+test('a failed Connect launch uses the Web Receiver on the next explicit choice (#5577)', async () => {
+  await webPlayback(false, async (cast, connect) => {
+    configureCast(cast.context, '0A1B2C3D', true)
+    expect(cast.device.options).toMatchObject({
+      androidReceiverCompatible: true,
+    })
+    cast.device.refuses = 'session_error'
+    expect(await connect()).toMatchObject({ is: 'failed' })
+    expect(cast.device.options).toMatchObject({
+      androidReceiverCompatible: false,
+      resumeSavedSession: false,
+    })
+    const confirm = vi.fn<() => boolean>(() => false)
+    vi.stubGlobal('confirm', confirm)
+    expect(await connect()).toEqual({ is: 'cancelled' })
+    expect(confirm).toHaveBeenCalledOnce()
+    confirm.mockReturnValue(true)
+    cast.device.refuses = 'cancel'
+    expect(await connect()).toEqual({ is: 'cancelled' })
+    expect(cast.last('title')).toBeUndefined()
+    cast.device.refuses = undefined
+  })
+})
+
+function connectToTv() {
+  let codes = 0
+  vi.stubGlobal('fetch', async () => Response.json({ code: String(++codes) }))
+  const { cast, video, player, of } = chromecast({
+    resolver: originalCastSource,
+    legendas: () => ({ subtitles: [] }),
+  })
+  configureCast(cast.context, '0A1B2C3D', true)
+  const viewer = { household: 'casa-do-bruno', person: 'bruno' }
+  const accepted: BrowserLink[] = []
+  let local = true
+  const start = async () => {
+    const hand = casting(
+      viewer,
+      {
+        now: () => ({
+          film: title.film,
+          details: title.named,
+          tv: { viewer, accepted: (link) => void accepted.push(link) },
+          tell: () => undefined,
+          player: {
+            video: () => null,
+            toTv: {
+              ...storyPlayer.toTv,
+              ready: () => true,
+              hold: async () => {
+                local = false
+                return title.position
+              },
+              goOn: () => void (local = true),
+            },
+          },
+        }),
+        offer: () => undefined,
+        show: () => undefined,
+      },
+      cast.context,
+    )
+    await hand.start()
+    await settle()
+  }
+  return { cast, video, player, of, accepted, start, local: () => local }
+}
+
+test.each(['rejection', 'timeout'])(
+  'Connect %s returns local control before one Web playback on the same TV (#5577)',
+  async (failure) => {
+    const { cast, video, player, of, accepted, start, local } = connectToTv()
+    const web = cast.device.hears
+    const play = vi.spyOn(player, 'play')
+    cast.device.hears = undefined
+    await start()
+    const late = cast.delayed()
+    expect(local()).toBe(false)
+    if (failure === 'timeout') await vi.advanceTimersByTimeAsync(15_000)
+    else {
+      cast.says({ type: 'open' })
+      cast.says({ type: 'idle' })
+      await settle()
+      cast.says({ type: 'title', answer: 'declined', launchFailed: true })
+    }
+    await settle()
+    expect(Boolean(cast.last('title'))).toBe(failure === 'rejection')
+    expect(local()).toBe(true)
+    expect(cast.device.stopped).toBe(true)
+    expect(cast.device.options).toMatchObject({
+      androidReceiverCompatible: false,
+    })
+    cast.device.hears = web
+    cast.device.refuses = 'cancel'
+    await start()
+    late({ type: 'title', answer: 'opening' })
+    expect(local()).toBe(true)
+    expect(accepted).toHaveLength(0)
+    expect(play).not.toHaveBeenCalled()
+    cast.device.refuses = undefined
+    await start()
+    late({ type: 'idle' })
+    late({ type: 'title', answer: 'opening' })
+    await settle()
+    expect(local()).toBe(false)
+    expect(video.playing).toBe(true)
+    expect(accepted).toHaveLength(1)
+    expect(video.url).toBe('https://private.example/0')
+    expect(video.subtitles).toBe('')
+    expect(of('receber')).toHaveLength(1)
+    video.position = 510_000
+    cast.reconnect()
+    await vi.advanceTimersByTimeAsync(3000)
+    const { link } = accepted[0]!
+    const frame = link.state().frame
+    if (frame?.type !== 'state') throw new Error('nothing plays')
+    link.send({ type: 'pause', nonce: frame.nonce })
+    await settle()
+    expect(video.playing).toBe(false)
+    expect(play).toHaveBeenCalledOnce()
+    expect(of('posicao').filter((body) => 'position' in body)).toMatchObject([
+      { position: 510_000 },
+    ])
+    link.release()
+  },
+)
+
+async function openWebPlayback(
+  legacy: boolean,
+  beforeChoice?: (
+    cast: ReturnType<typeof fakeCast>,
+    connect: ReturnType<typeof castLink>['connect'],
+  ) => Promise<void>,
+) {
   vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
   const { cast, video, of, on, player } = chromecast({
-    resolver: (body) => ({
-      ...listed(body),
-      originalAudio: ['ja'],
-      audio: ['ja'],
-      sourceDetails: [
-        { ...files[0], audio: ['ja'] },
-        { ...files[1], audio: ['pt-BR'] },
-      ],
-    }),
+    resolver: originalCastSource,
     ...(legacy && { legendas: () => ({ subtitles: [] }) }),
   })
   const opened = vi.spyOn(player, 'open')
@@ -4907,6 +5109,7 @@ async function webPlayback(legacy: boolean) {
   const ended = vi.fn<() => void>()
   connection.ends!(ended)
   link.follow(connection.viewer)
+  await beforeChoice?.(cast, connect)
   expect(await connect()).toEqual({ is: 'connected' })
   link.control(link.state().tvs![0]!.id)
   await settle()
@@ -4923,6 +5126,15 @@ async function webPlayback(legacy: boolean) {
     remote.receive(frame)
     return frame
   }
+  return { cast, video, of, on, opened, link, ended, remote, says }
+}
+
+async function webPlayback(
+  legacy: boolean,
+  beforeChoice?: Parameters<typeof openWebPlayback>[1],
+) {
+  const { cast, video, of, on, opened, link, ended, remote, says } =
+    await openWebPlayback(legacy, beforeChoice)
   expect(says()).toMatchObject({ film: 'tt9000101', playing: true })
   expect(on.said.some(({ type }) => type === 'start')).toBe(!legacy)
   expect(of('receber')).toHaveLength(1)
@@ -4935,7 +5147,18 @@ async function webPlayback(legacy: boolean) {
   remote.command(says(), 'seek', 500_000)
   expect(video.position).toBe(500_000)
   await vi.advanceTimersByTimeAsync(3000)
-  expect(says()).toMatchObject({ position: 500_000 })
+  const stale = says()
+  const late = cast.delayed()
+  video.position = 510_000
+  cast.reconnect()
+  await settle()
+  late({ type: 'idle' })
+  expect(says()).toMatchObject({ position: 510_000 })
+  expect(video.subtitles).toBe(legacy ? '' : '/api/legendas/a.vtt')
+  expect(opened).toHaveBeenCalledOnce()
+  expect(of('receber')).toHaveLength(1)
+  link.send({ type: 'pause', nonce: stale.nonce })
+  expect(cast.last('pause')).toBeUndefined()
   remote.command(says(), 'pause')
   expect(video.playing).toBe(false)
   await vi.advanceTimersByTimeAsync(3000)
@@ -4944,6 +5167,7 @@ async function webPlayback(legacy: boolean) {
   expect(video.playing).toBe(true)
   expect(of('posicao').filter((body) => 'position' in body)).toMatchObject([
     { position: 500_000 },
+    { position: 510_000 },
   ])
 
   link.release()
@@ -4954,6 +5178,7 @@ async function webPlayback(legacy: boolean) {
   cast.resume()
   cast.end()
   expect(ended).toHaveBeenCalledTimes(2)
+  return opened
 }
 
 test('the site hears which title did not open, and why, and sends it again (#4174)', async () => {

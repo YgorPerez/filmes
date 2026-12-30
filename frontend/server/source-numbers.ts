@@ -3,6 +3,13 @@
 // what a late addon brings is numbered after. Nothing here leaves the process.
 import type { Stream } from './addons/stremio'
 
+/** Movies keep the first place supplied for a torrent. Episodes may have
+ * several independently selectable files in the same torrent. */
+export const listedFile = (s: Stream) =>
+  s.episodeCode
+    ? (s.uncertainFile ?? JSON.stringify([s.hash, s.index]))
+    : s.hash
+
 type Sent = Map<string, { next: number; index?: number }>
 
 const MOST_PLAYS = 500
@@ -42,17 +49,17 @@ export function sourceNumbers(play?: string, starts = false) {
     let last = known?.size ?? 0
     return ranked.map((s) => ({
       ...s,
-      next: known?.get(s.hash)?.next ?? ++last,
+      next: known?.get(listedFile(s))?.next ?? ++last,
     }))
   }
   return {
-    sent: (hash: string) => sent()?.has(hash) === true,
+    sent: (s: Stream) => sent()?.has(listedFile(s)) === true,
     /** `streams` with the file of each torrent that was sent: another
      * addon may name another, and the file's id would change with it. One sent
      * without a place gets a late one beside its id (#5229). */
     files: (streams: Stream[]) =>
       streams.map((s) => {
-        const known = sent()?.get(s.hash)
+        const known = sent()?.get(listedFile(s))
         if (!known) return s
         const { index } = known
         return { ...s, index, place: index ?? s.index }
@@ -64,8 +71,11 @@ export function sourceNumbers(play?: string, starts = false) {
       const known = sent()
       if (play === undefined || (!known && !more)) return
       const kept = new Map(known)
-      for (const { hash, next, index } of files)
-        if (!kept.has(hash)) kept.set(hash, { next, index })
+      for (const file of files) {
+        const key = listedFile(file)
+        const { next, index } = file
+        if (!kept.has(key)) kept.set(key, { next, index })
+      }
       remember(play, kept)
     },
   }

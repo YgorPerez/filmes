@@ -370,6 +370,15 @@ async function baseline(silent = false, alternative = 'direct') {
         element,
         alternative === 'stops-short' ? 600 : 900,
       ).frame
+      if (alternative === 'stops' || alternative === 'stops-dub')
+        Object.assign(element, {
+          audioTracks: [
+            {
+              language: alternative === 'stops' ? 'en' : 'pt-BR',
+              enabled: true,
+            },
+          ],
+        })
       calls.push(mediaCalls(element))
       timing.probe(element)
       element.load()
@@ -532,7 +541,7 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
     await baseline(true)
   await advance(2250)
   expect(timing.copies).toHaveLength(1)
-  cast.resume()
+  cast.reconnect()
   link.control(link.state().tvs![0]!.id)
   on.event('senderconnected')
   await advance(270)
@@ -639,9 +648,28 @@ test('short stops on the receiver promote one prepared original at the saved pos
     await advance(1000)
   }
   expect(probes).toHaveLength(1)
-  expect(link.state().frame).toMatchObject({ playing: true, position: 60_000 })
+  expect(link.state().frame).toMatchObject({
+    source: 2,
+    playing: true,
+    position: 60_000,
+  })
   expect(resolving).toHaveLength(2)
 })
+
+test.each(['stops-dub', 'stops-unverified'])(
+  'a receiver keeps the original during %s',
+  async (mode) => {
+    const { video, probes, link, troubles } = await baseline(false, mode)
+    await advance(1500)
+    Object.defineProperty(video, 'readyState', { value: 2 })
+    await advance(9000)
+    expect(probes).toHaveLength(1)
+    expect(link.state().frame).toMatchObject({ source: 1 })
+    expect(troubles).toContainEqual(
+      expect.objectContaining({ reason: 'voice_unavailable' }),
+    )
+  },
+)
 
 test('a shorter original cannot take over after a continuous receiver stall', async () => {
   const { video, probes, troubles } = await baseline(false, 'stops-short')

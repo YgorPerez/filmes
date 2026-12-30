@@ -2,6 +2,12 @@
  * subtitles show, in ms, saved per file so every device shows the same. The
  * Android player keeps the same steps and cap (TitlePlayback.kt). */
 
+/** Source numbers and release names can repeat across different cuts.
+ * Keep the same key when a late subtitle lookup supplies the hash. */
+export function subtitleDelayKey(fileId: string | undefined, address: string) {
+  return fileId || address
+}
+
 /** One press of − or + in the panel. */
 export const DELAY_STEP = 100
 /** One nudge from the player controls (#2642), for a scene that is off. */

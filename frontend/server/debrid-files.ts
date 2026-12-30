@@ -61,7 +61,9 @@ function rememberRefusal(refs: readonly string[], error: unknown) {
 const torrentOf = ({ account }: DebridClient, { hash }: DebridSource) =>
   account + ':' + hash
 const fileOf = (client: DebridClient, source: DebridSource) =>
-  torrentOf(client, source) + ':' + String(source.index)
+  torrentOf(client, source) +
+  ':' +
+  (source.uncertainFile ? playbackFile(source) : String(source.index))
 
 /** The torrents seen to have a single video, by hash, newest last. */
 const singles = new Set<string>()
@@ -93,6 +95,10 @@ export const readyFile = async (
 function refusalRefs(client: DebridClient, source: DebridSource) {
   const { index, filename } = source
   const torrent = torrentOf(client, source)
+  if (source.uncertainFile) {
+    const file = fileOf(client, source)
+    return { keep: [file], find: [torrent, file] }
+  }
   const named = (how: string) => JSON.stringify([torrent, how, filename])
   const placed = index !== undefined
   const file = placed ? [fileOf(client, source)] : []
@@ -523,10 +529,10 @@ const isThere = (
 
 /** The file by which looks share an entry: by its name when nobody says its place, for
  * two episodes of a torrent are two files. */
-export const lookedFile = ({ hash, index, filename }: DebridSource) =>
-  index === undefined
-    ? JSON.stringify([hash, filename])
-    : playbackFile({ hash, index })
+export const lookedFile = (source: DebridSource) =>
+  source.index === undefined && !source.uncertainFile
+    ? JSON.stringify([source.hash, source.filename])
+    : playbackFile(source)
 
 /** What a check adds to an account, to look at a file of it (#4669). Decision of
  * the Owner: the whole list of the account is read before the add, and only an

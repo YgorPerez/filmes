@@ -110,6 +110,7 @@ async function playing(before = () => {}) {
   const { result } = renderHook(() => usePlayer(props, () => {}))
   await act(() => result.current.play(0))
   return {
+    player: () => result.current,
     source: () => result.current.source!,
     fails: () =>
       act(() => result.current.play(result.current.source!.next, true)),
@@ -158,21 +159,31 @@ it('plays none unread while one in her language is left, and one all the same wh
   expect(unread).toEqual([])
 })
 
-it('a quality kept for the title takes the one without a language of that height before a lower one in hers, and says of none that it is only in another language', async () => {
+it('checks unstated 4K audio first and opens the lower original only after consent', async () => {
   files = [unstated(1, 2160), unstated(2, 2160, 'de'), german(3, 1080)]
-  const { source, fails } = await playing(() =>
+  const { player, source, fails } = await playing(() =>
     localStorage.setItem(
       'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
       '2160',
     ),
   )
   expect(asked[0]).toMatchObject({ exactQuality: 2160 })
-  expect(source().next).toBe(2)
+  expect(source()).toMatchObject({ next: 2, audio: ['de'] })
   broken.add(1)
   await fails()
-  expect(source()).toMatchObject({
-    next: 3,
-    otherQuality: 'Nenhuma fonte em 4K abriu. Tocando em 1080p.',
-  })
+  expect(source().next).toBe(2)
+  expect(source().otherQuality).toBeUndefined()
+  expect(player().pickedQuality).toBe(2160)
+  expect(player().qualityOffer?.height).toBe(2160)
+  expect(asked).not.toContainEqual(
+    expect.objectContaining({ expectedFile: files[2].fileId }),
+  )
+  // The failed 4K file is still unavailable when automatic starts a new search.
+  broken.add(2)
+  await act(async () => player().qualityOffer!.accept())
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+  expect(player().pickedQuality).toBeUndefined()
+  expect(source()).toMatchObject({ next: 3, audio: ['de'] })
+  expect(source().otherQuality).toBeUndefined()
   expect(unread).toEqual([])
 })

@@ -1186,7 +1186,7 @@ Para cada Nota, estado e Já visto da Pessoa, o que ficou no Finder, de onde vei
 O que o Finder traz da conta de uma Pessoa num Serviço conectado: o que ela viu, as notas, os estados e a lista para ver, só o que mudou desde a última vez. Uma Nota que ela deu no Finder não muda por uma leitura.
 
 **Sincronização dos serviços** [`syncServices`]:
-A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder ou uma Sessão (no máximo a cada 15 minutos), pede em "Sincronizar agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
+A leitura de todos os Serviços conectados de uma Pessoa e o envio, a cada um, do que o acordo diz que falta lá. Roda quando ela conecta, abre o Finder (10 segundos depois da visita) ou uma Sessão (no máximo a cada 15 minutos), pede em "Sincronizar agora" ou muda algo no Finder [`ServiceWake`], sem que nenhuma página espere.
 
 **Limite da sincronização** [service limits, `Limits`; o arquivo, `connected-services/<slug>/<serviço>-limits.json`]:
 Quantos títulos podem sumir de uma vez da lista de um Serviço conectado. Acima dele a sincronização daquele serviço fica **parada** [`stopped`]: nada é apagado em lugar nenhum e nada vai para lá até a Pessoa responder [`answerServiceStop`] se apaga também [`confirm`] ou se o serviço recebe de volta [`keep`].

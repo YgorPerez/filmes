@@ -15,7 +15,9 @@ import {
   Context,
   type Duration,
   Effect,
+  Fiber,
   Layer,
+  Option,
   Redacted,
   Result,
   Schedule,
@@ -314,6 +316,53 @@ export type Obtain = (
   accepts?: (body: unknown) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
+/** An answer that took longer than this, its tries and pauses included, gets
+ * a log line. */
+const SLOW_ANSWER_MS = 1000
+
+/** How the log names what came of an answer; `undefined` when it has nothing
+ * to say, or said it before in the request. */
+const outcomeOf = Effect.fnUntraced(function* (
+  { id }: SourceProfile,
+  answer: Result.Result<unknown, SourceFailure>,
+  ms: number,
+) {
+  const run = yield* Run
+  if (Result.isFailure(answer))
+    return (yield* run.isSourceDisabled(id))
+      ? undefined
+      : failureKind(answer.failure)
+  return ms > SLOW_ANSWER_MS && (yield* run.firstSlowAnswer(id))
+    ? 'slow'
+    : undefined
+})
+
+/** What `ask` makes of `live`, with a log line when the source failed or was
+ * slow (#5582): never the film, the address nor the error's own words. */
+const loggedAnswer = Effect.fnUntraced(function* (
+  profile: SourceProfile,
+  live: Effect.Effect<unknown, SourceFailure>,
+  ask: (
+    live: Effect.Effect<unknown, SourceFailure>,
+  ) => Effect.Effect<unknown, SourceFailure, Run>,
+) {
+  let tries = 0
+  const counted = Effect.suspend(() => {
+    tries += 1
+    return live
+  })
+  const startedAt = yield* Clock.currentTimeMillis
+  const answer = yield* Effect.result(ask(counted))
+  const ms = (yield* Clock.currentTimeMillis) - startedAt
+  // The recordings ask the network nothing.
+  const outcome = tries > 0 ? yield* outcomeOf(profile, answer, ms) : undefined
+  if (outcome !== undefined)
+    yield* Effect.logWarning(
+      `source ${profile.id}: ${outcome}, ${tries} ${tries === 1 ? 'try' : 'tries'}, ${Math.round(ms)}ms`,
+    )
+  return answer
+})
+
 const validityDays = (profile: SourceProfile, answer: unknown) =>
   isDeepStrictEqual(answer, profile.notFound)
     ? (profile.notFoundDays ?? profile.validityDays)
@@ -356,8 +405,10 @@ export const makeObtain: Effect.Effect<
         )
         return read
       }
-      const answer = yield* Effect.result(
-        transport.answer(profile, key, live(Redacted.value(apiKey))),
+      const answer = yield* loggedAnswer(
+        profile,
+        live(Redacted.value(apiKey)),
+        (asked) => transport.answer(profile, key, asked),
       )
       if (Result.isFailure(answer)) {
         yield* disable(
@@ -399,6 +450,9 @@ const PROFILE: SourceProfile = {
   withoutIt: 'filmes sem classificação local saem da Sessão com criança',
   notFound: { Response: 'False', Error: 'Movie not found!' },
 }
+
+/** How long a title's page waits for the critics' score (#5580). */
+const CRITICS_WAIT = '1 second'
 
 const CRITICS_PROFILE: SourceProfile = {
   ...PROFILE,
@@ -455,6 +509,11 @@ export class Omdb extends Context.Service<
     readonly critics: (
       imdbId: string,
     ) => Effect.Effect<OmdbCritics | undefined, EngineError | SqliteError, Run>
+    /** `critics` within `CRITICS_WAIT`, and `undefined` past it: the answer
+     * still goes to the cache, for the next page (#5580). */
+    readonly criticsSoon: (
+      imdbId: string,
+    ) => Effect.Effect<OmdbCritics | undefined, EngineError | SqliteError, Run>
   }
 >()('@filmes/engine/sources/Omdb') {
   static readonly layer: Layer.Layer<
@@ -465,6 +524,8 @@ export class Omdb extends Context.Service<
     Omdb,
     Effect.gen(function* () {
       const obtain = yield* makeObtain
+      // What outlives the page that asked.
+      const scope = yield* Effect.scope
       const hasKey =
         (yield* Environment).sourceKeys[PROFILE.keyVariable] !== undefined
 
@@ -492,6 +553,33 @@ export class Omdb extends Context.Service<
           },
         )
 
+      const critics = (imdbId: string) =>
+        hasKey
+          ? Effect.map(
+              obtain(CRITICS_PROFILE, imdbId, live(imdbId)),
+              (answer) => {
+                if (
+                  answer === undefined ||
+                  field(answer.body, 'Response') !== 'True'
+                )
+                  return undefined
+                const rottenTomatoes = score(
+                  ratingFrom(answer.body, 'Rotten Tomatoes'),
+                )
+                const metacritic =
+                  score(field(answer.body, 'Metascore')) ??
+                  score(ratingFrom(answer.body, 'Metacritic'))
+                if (rottenTomatoes === undefined && metacritic === undefined)
+                  return undefined
+                return {
+                  rottenTomatoes,
+                  metacritic,
+                  date: answer.fetchedOn,
+                }
+              },
+            )
+          : Effect.undefined
+
       return Omdb.of({
         ageRating: (imdbId) =>
           Effect.map(obtain(PROFILE, imdbId, live(imdbId)), (answer) => {
@@ -508,32 +596,16 @@ export class Omdb extends Context.Service<
               factId: `${PROFILE.folder}:${imdbId}`,
             }
           }),
-        critics: (imdbId) =>
-          hasKey
-            ? Effect.map(
-                obtain(CRITICS_PROFILE, imdbId, live(imdbId)),
-                (answer) => {
-                  if (
-                    answer === undefined ||
-                    field(answer.body, 'Response') !== 'True'
-                  )
-                    return undefined
-                  const rottenTomatoes = score(
-                    ratingFrom(answer.body, 'Rotten Tomatoes'),
-                  )
-                  const metacritic =
-                    score(field(answer.body, 'Metascore')) ??
-                    score(ratingFrom(answer.body, 'Metacritic'))
-                  if (rottenTomatoes === undefined && metacritic === undefined)
-                    return undefined
-                  return {
-                    rottenTomatoes,
-                    metacritic,
-                    date: answer.fetchedOn,
-                  }
-                },
-              )
-            : Effect.undefined,
+        critics,
+        criticsSoon: (imdbId) =>
+          Effect.gen(function* () {
+            const asked = yield* Effect.forkIn(critics(imdbId), scope)
+            const answer = yield* Effect.timeoutOption(
+              Fiber.join(asked),
+              CRITICS_WAIT,
+            )
+            return Option.getOrUndefined(answer)
+          }),
       })
     }),
   )
