@@ -2,6 +2,7 @@
 // no torrent behind it. What is read here decides what the server may ask for
 // (`direct-probe.ts`) and what may go to a device.
 import { createHash } from 'node:crypto'
+import { unescape as decoded } from 'node:querystring'
 import { object } from '#/platform/is-object'
 import { addressOf, publicAddress } from './public-address'
 
@@ -20,6 +21,7 @@ export type DirectHttp = {
   /** Whether an address shows the one of the addon that lists the link. Only
    * the server asks: a function goes into no answer and no log. */
   showsAddon: (url: URL) => boolean
+  allowRequest?: (url: URL) => boolean
   isNotice?: (url: URL) => boolean
 }
 
@@ -71,41 +73,43 @@ function headersOf(
   )
 }
 
-/** A shorter part of an addon's path is a word such as `stremio`. */
-const SHORTEST_KEY = 8
-
-function decoded(text: string) {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    // Not an encoding at all: the text is what it is.
-    return text
-  }
-}
-
-/** The parts of an addon's path long enough to be a key, whole and by the
- * settings in them (`debrid=KEY|quality=1080p`). */
+// querystring.unescape still decodes a key beside a malformed escape.
+// An opaque path segment or a setting value can be a key of any length.
 const keysIn = (pathname: string) =>
   pathname
     .split('/')
     .map(decoded)
-    .flatMap((part) => [part, ...part.split(/[|=,&;]/)])
-    .filter((part) => part.length >= SHORTEST_KEY)
+    .flatMap((part) => [
+      part,
+      ...part
+        .split(/[|,&;]/)
+        .map((setting) => setting.slice(setting.indexOf('=') + 1)),
+    ])
+    .filter(Boolean)
 
-const says = (url: URL, part: string) =>
-  decoded(url.pathname + url.search).includes(part)
+/** Only the configured origin may receive its credentials. Even there,
+ * an address containing them cannot be handed to a player. */
+export function addonPolicy(base: string) {
+  const own = URL.parse(base)
+  const keys = keysIn(own?.pathname ?? '')
+  const containsKey = (text: string) => {
+    const plain = decoded(text)
+    return keys.some((key) => text.includes(key) || plain.includes(key))
+  }
+  const sensitive = (url: URL) =>
+    containsKey(url.pathname + url.search) ||
+    keys.some((key) => url.hostname.includes(key.toLowerCase()))
+  const allowRequest = (url: URL) =>
+    url.origin === own?.origin || !sensitive(url)
+  const sensitiveHeader = (value: string) => {
+    const address = URL.parse(value)
+    return containsKey(value) || (address && sensitive(address))
+  }
+  return { sensitive, allowRequest, sensitiveHeader }
+}
 
-/** Whether the address is on the addon's host and under its path, or has a
- * long part of that path anywhere: the path may be somebody's key
- * (ADR 0006). */
 export function showsAddon(url: URL, addon: string) {
-  const own = URL.parse(addon)
-  if (!own || own.pathname === '/' || url.hostname !== own.hostname)
-    return false
-  return (
-    url.pathname.startsWith(own.pathname) ||
-    keysIn(own.pathname).some((key) => says(url, key))
-  )
+  return addonPolicy(addon).sensitive(url)
 }
 
 /** The last part of the path, when it names a video. */
@@ -128,17 +132,12 @@ export function directOf(value: unknown, addon: string, provider: string) {
   const hints = object(value.behaviorHints) ? value.behaviorHints : {}
   const headers = headersOf(hints)
   const own = URL.parse(addon)
-  const keys = keysIn(own?.pathname ?? '')
-  // A redirect can copy the configuration into a different host's query.
-  const sensitive = (at: URL) =>
-    showsAddon(at, addon) || keys.some((key) => says(at, key))
-  // These headers would follow every redirect, including off the addon's host.
-  for (const value of Object.values(headers ?? {})) {
-    const address = URL.parse(value)
-    if (address && sensitive(address)) return
-    if (keys.some((key) => decoded(value).includes(key))) return
-  }
+  const { sensitive, allowRequest, sensitiveHeader } = addonPolicy(addon)
+  // These headers follow every redirect and can reach the player.
+  if (!allowRequest(url) || Object.values(headers ?? {}).some(sensitiveHeader))
+    return
   const direct: DirectHttp = {
+    allowRequest,
     url: url.href,
     serverOnly: sensitive(url) || undefined,
     headers,

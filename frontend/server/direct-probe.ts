@@ -68,20 +68,27 @@ export type OpenLink = {
    * plays. */
   url: string
   serverOnly?: boolean
+  allowRequest?: DirectHttp['allowRequest']
   headers?: Record<string, string>
   /** What its header or its playlist says it has, for a play that asks for a language. */
   tracks?: LinkTracks
 }
 
 async function probe(
-  { url, headers = {}, showsAddon, isNotice }: DirectHttp,
+  { url, headers = {}, showsAddon, allowRequest, isNotice }: DirectHttp,
   signal: AbortSignal,
 ) {
-  let found = await fetchPublic(url, { method: 'HEAD', headers, signal })
+  let found = await fetchPublic(url, {
+    method: 'HEAD',
+    headers,
+    signal,
+    allowRequest,
+  })
   if (found.reply.status === 405 || found.reply.status === 501) {
     signal.throwIfAborted()
     found = await fetchPublic(url, {
       method: 'GET',
+      allowRequest,
       headers: { ...headers, Range: 'bytes=0-0' },
       signal,
     })
@@ -187,6 +194,7 @@ async function openLink(file: Stream, asked: Asked) {
       url: found.url.href,
       serverOnly: found.serverOnly,
       headers: file.direct!.headers,
+      allowRequest: file.direct!.allowRequest,
       tracks,
     }
   } catch (error) {

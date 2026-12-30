@@ -768,9 +768,41 @@ test('a private playlist cannot expose its segments, even behind a video name', 
   expect(logged).toContain('Finder resolver direct unplayable')
 })
 
+test('short addon keys stay out of requests to other origins and the player', async () => {
+  const base = 'https://addon.example/public/SECRET/'
+  const safe = 'https://movie.example/safe.mp4'
+  const sent: [string, HeadersInit | undefined][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.startsWith(base + 'stream/'))
+      return Response.json({
+        streams: [
+          link('', { url: safe + '?key=SECRET' }),
+          link('', { url: safe + '?key=SE%43RET&bad=%' }),
+          link('', { url: 'https://addon.example:8443/SE%43RET/two.mp4' }),
+          link('', {
+            url: safe + '?ua',
+            headers: { 'User-Agent': 'Player/SECRET' },
+          }),
+          link('', { url: safe }),
+        ],
+      })
+    sent.push([url, init.headers])
+    return video()
+  })
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  const { link: opened } = await firstAnswering(streams, { language: 'pt-BR' })
+  expect(sent).toEqual([[safe, {}]])
+  expect(opened?.url).toBe(safe)
+  expect(JSON.stringify([opened, logged])).not.toContain('SECRET')
+})
+
 test('a redirect cannot publish the addon key in another host or a header', async () => {
   const base = 'https://addon.example/SECRET-key/'
   const safe = 'https://movie.example/episode.mp4'
+  const sent: string[] = []
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.startsWith(base + 'stream/'))
       return Response.json({
@@ -780,6 +812,7 @@ test('a redirect cannot publish the addon key in another host or a header', asyn
           link('', { url: safe }),
         ],
       })
+    sent.push(url)
     if (url === base + 'one') return redirect(safe + '?key=SECRET%2Dkey')
     if (url === base + 'two') return redirect(safe)
     return video()
@@ -789,10 +822,39 @@ test('a redirect cannot publish the addon key in another host or a header', asyn
     new AbortController().signal,
   )
   const result = await firstAnswering(streams, { language: 'pt-BR' })
+  expect(sent).toEqual([base + 'one', safe])
   expect(result.link?.url).toBe(safe)
   expect(result.link?.headers).toBeUndefined()
   expect(JSON.stringify(result.link)).not.toContain('SECRET')
 })
+
+test.each(['tracks', 'fallback'])(
+  'the %s GET stops before a private redirect on another port',
+  async (step) => {
+    const base = 'https://addon.example/public/SECRET/'
+    const first = 'https://movie.example/video.mkv'
+    const next = 'https://movie.example/next'
+    const sent: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.startsWith(base + 'stream/'))
+        return Response.json({ streams: [link('', { url: first })] })
+      sent.push(init.method + ' ' + url)
+      if (init.method === 'HEAD')
+        return step === 'tracks' ? video() : found({ status: 405 })
+      if (url === first) return redirect(next)
+      if (url === next)
+        return redirect('https://addon.example:8443/play?k=SE%43RET')
+      return redirect('https://movie.example/final.mp4')
+    })
+    const streams = await stremioAddon('one', base).streams(
+      { film: 'tt9000102', from: 0 },
+      new AbortController().signal,
+    )
+    const result = await firstAnswering(streams, { language: 'pt-BR' })
+    expect(sent).toEqual(['HEAD ' + first, 'GET ' + first, 'GET ' + next])
+    expect(result.link).toBeUndefined()
+  },
+)
 
 test('a configured loop, DASH redirect and JSON error give way to video', async () => {
   const base = 'https://mediafusion.test/public/SECRET/'
