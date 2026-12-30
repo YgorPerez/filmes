@@ -271,21 +271,24 @@ function episodeFiles(media: Media) {
   const names = new Map<string, string>()
   const places = new Map<string, number>()
   const disputed = new Set<string>()
+  function recordClaim(hash: string, index: number, claim: string) {
+    const slot = hash + ':' + index
+    const name = hash + ':' + claim
+    const previous = places.get(name)
+    if (previous !== undefined && previous !== index) {
+      disputed.add(hash + ':' + previous)
+      disputed.add(slot)
+    }
+    if (names.has(slot) && names.get(slot) !== claim) disputed.add(slot)
+    names.set(slot, claim)
+    places.set(name, index)
+  }
   function observe(streams: Stream[]) {
     if (media.episode === undefined) return
     for (const { hash, index, filename, release } of streams) {
       const claim = filename ?? release
       if (index === undefined || !claim) continue
-      const slot = hash + ':' + index
-      const name = hash + ':' + claim
-      const previous = places.get(name)
-      if (previous !== undefined && previous !== index) {
-        disputed.add(hash + ':' + previous)
-        disputed.add(slot)
-      }
-      if (names.has(slot) && names.get(slot) !== claim) disputed.add(slot)
-      names.set(slot, claim)
-      places.set(name, index)
+      recordClaim(hash, index, claim)
     }
   }
   return {

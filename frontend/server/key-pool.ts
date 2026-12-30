@@ -143,17 +143,19 @@ class KeyPool {
     return awake.length ? awake : left.slice(0, 1)
   }
 
+  #failureKind(client: DebridClient, error: unknown) {
+    // Only a receiver's own play can put an account to rest.
+    if (!this.ahead) return keyFailed(client, error, this.cancelled)
+    console.warn(
+      'Cast inventory failed',
+      error instanceof DebridFailure ? debridKind(error) : 'unexpected',
+    )
+    return undefined
+  }
+
   /** Takes a key out of the play. Whether another one goes on with it. */
   leave({ client, failure: error, late }: KeyFailed, alone: boolean) {
-    // Only a receiver's own play can put an account to rest.
-    const kind = this.ahead
-      ? undefined
-      : keyFailed(client, error, this.cancelled)
-    if (this.ahead)
-      console.warn(
-        'Cast inventory failed',
-        error instanceof DebridFailure ? debridKind(error) : 'unexpected',
-      )
+    const kind = this.#failureKind(client, error)
     if (kind === 'account_limited' && !alone && !this.#limited.has(client))
       this.#limited.add(client)
     else this.#failed.set(client, { error, kind })
