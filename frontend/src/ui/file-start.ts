@@ -7,6 +7,7 @@
 // What the browser plays by itself stays with it, and so does a file this page
 // cannot read.
 
+import { unnamedTrack } from '@filmes/finder/playback-lifecycle'
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
@@ -44,6 +45,8 @@ function failureDetails(failure?: SwitchFailure, said?: ConverterAnswer) {
 export type FileStart = () => {
   time: number
   languages: readonly string[]
+  /** The languages the listing says the file has. */
+  promised?: readonly string[]
   unheard?: (language: string, track?: number) => void
   /** Hears the file's tracks and its length, once the page read them (#4891). */
   read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void
@@ -70,10 +73,11 @@ export type FileStart = () => {
 }
 
 /** The file's track in the first of `languages` it has, the dialogue ahead of
- * a commentary; else its first. */
+ * a commentary, or the only one that can be it (#5556); else its first. */
 function startTrack(
   tracks: readonly EmbeddedTrack[],
   languages: readonly string[],
+  promised?: readonly string[],
 ) {
   for (const wanted of languages.map(languageBase)) {
     const own = tracks.filter(
@@ -81,6 +85,8 @@ function startTrack(
         track.role === 'main' && languageBase(track.language ?? '') === wanted,
     )
     if (own.length) return own.find((track) => !track.converts) ?? own[0]
+    const unnamed = unnamedTrack(tracks, wanted, promised)
+    if (unnamed?.role === 'unknown') return unnamed
   }
   return tracks[0]
 }
@@ -281,7 +287,8 @@ class Start {
       file?.dispose()
       return undefined
     }
-    const track = file && startTrack(file.tracks, this.from().languages)
+    const { languages, promised } = this.from()
+    const track = file && startTrack(file.tracks, languages, promised)
     if (!file || !track) return undefined
     this.file = file
     this.from().read?.(file)

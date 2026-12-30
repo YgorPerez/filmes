@@ -693,6 +693,43 @@ test('a converter restriction never opens the proxy or native fallback', async (
   expect(video.getAttribute('src')).not.toBe(LINK)
 })
 
+/** The clip with its English dubbed, and no language on its German. */
+function unnamedClip(): Host {
+  const clip = readFileSync('e2e/audio-tracks.mkv')
+  for (const [from, to] of [
+    ['eng', 'por'],
+    ['ger', 'und'],
+  ] as const) {
+    const at = clip.indexOf('\x22\xb5\x9c\x83' + from, 0, 'latin1')
+    expect(at).toBeGreaterThan(0)
+    clip.write(to, at + 4, 'latin1')
+  }
+  return (init) => ranged(init, new Uint8Array(clip))
+}
+
+test('a track that says no language starts when the listing promised hers (#5556)', async () => {
+  mediaSource()
+  linkHosts(unnamedClip(), unnamedClip())
+  const started = async (promised: string[]) => {
+    const heard: (string | undefined)[] = []
+    const video = document.createElement('video')
+    const from = {
+      time: 1,
+      languages: ['en'],
+      promised,
+      plays: (language?: string) => void heard.push(language),
+    }
+    startFile(video, LINK, () => from, { proxy: PROXY })
+    await soon(() => expect(heard).not.toEqual([]))
+    return { heard: heard[0], track: video.dataset.audioTrack }
+  }
+  expect(await started(['pt-BR', 'en'])).toEqual({
+    heard: 'und',
+    track: '3',
+  })
+  expect(await started(['pt-BR'])).toMatchObject({ heard: 'por' })
+})
+
 test('a readable original supplies the selected sound before any converted piece', async () => {
   mediaSource()
   linkHosts(ranged, originalClip())

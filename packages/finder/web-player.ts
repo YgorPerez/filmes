@@ -18,6 +18,7 @@ import {
   preferred,
   speaks,
   subtitleTrack,
+  unnamedTrack,
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
 import { measure } from './playback-start-guard'
@@ -341,6 +342,8 @@ type Selection = {
   lastShown?: TextTrack | null
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
+  /** The languages the source says it has, when nobody guessed them. */
+  promised?: readonly string[]
   /** The audio of her last play of the title, until this one says its own. */
   recalled?: string
   /** The title's original languages, when the server knows them (#2702). */
@@ -649,12 +652,13 @@ function playbackTracks(
           ? tracks.find((track) => track.kind === 'main')
           : undefined
       const wanted = wantedTrack(selection, profile)
+      const speaking = (code: string) =>
+        preferred(tracks, code) ??
+        unnamedTrack(tracks, code, selection.promised)
       const choice =
-        (wanted && preferred(tracks, wanted)) ||
+        (wanted && speaking(wanted)) ||
         guess ||
-        audioOrder(list, selection.original)
-          .map((code) => preferred(tracks, code))
-          .find(Boolean)
+        audioOrder(list, selection.original).map(speaking).find(Boolean)
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -1031,6 +1035,17 @@ export function audioHint(source?: Source) {
     [...(source?.audio ?? []), ...(detail?.audio ?? [])].map(language),
   )
   return codes.size === 1 ? [...codes][0] : null
+}
+
+/** The languages the listing says the source has, without the English that the
+ * server only assumed. */
+function promisedAudio(source?: Source) {
+  const detail = source?.sourceDetails?.find(
+    (item) => item.next === source.next,
+  )
+  return detail?.assumedAudio
+    ? undefined
+    : [...(source?.audio ?? []), ...(detail?.audio ?? [])]
 }
 
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
@@ -8287,6 +8302,7 @@ export function usePlayer(
   })
   useEffect(() => {
     selection.current.hint = audioHint(shown)
+    selection.current.promised = promisedAudio(shown)
     selection.current.original = shown?.originalAudio
     const again = shown?.fileId === initialTracks.fileId
     selection.current.picked = shown?.manual || (initialTracks.picked && again)
@@ -8550,8 +8566,16 @@ export function usePlayer(
   }>()
   const inFile =
     shown && unheard?.file === fileId ? unheard?.language : undefined
+  /** What `file`, on the screen or prepared beside it, says it speaks. */
+  const promised = (file?: string) =>
+    file === fileId
+      ? promisedAudio(shown)
+      : spokenAudio(
+          filesOf(titleOf(props)).find((each) => each.fileId === file) ?? {},
+        )
   const told = {
     converting,
+    promised,
     refuseBeside,
     tracksRead,
     besideOver,
@@ -8583,6 +8607,7 @@ export function usePlayer(
       return {
         time: position.current,
         languages,
+        promised: waits.current.promised(file),
         unheard: (language: string, track?: number) => {
           if (!waits.current.refuseBeside(file))
             setUnheard({ file, language, track })
