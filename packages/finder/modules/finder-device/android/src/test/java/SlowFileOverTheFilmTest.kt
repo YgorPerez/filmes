@@ -846,13 +846,31 @@ class SlowFileOverTheFilmTest {
         assertFalse(viewing.excluded())
     }
 
-    @Test fun handoffRejectsADubWithoutRecordingItsLanguageAsMissing() {
+    /** The film plays the English dub of a Portuguese title (#5879). */
+    @Test fun aDubbedFilmGivesWayToAFileOfTheSameDub() {
+        val viewing = pending("pt")
+        viewing.goesOn(6_000)
+        assertEquals(replacement.url, viewing.player().url)
+        assertFalse(viewing.excluded())
+    }
+
+    @Test fun aDubbedFilmStaysWithAFileThatNamesNoLanguage() {
+        PacedPlayer.tags[replacement.url] = "und"
         val viewing = pending("pt")
         val film = viewing.film()
         viewing.goesOn(6_000)
         assertSame(film, viewing.film())
         assertNull(viewing.trial())
         assertFalse(viewing.excluded())
+    }
+
+    @Test fun aDubbedFilmStaysWithAFileInItsOriginalLanguage() {
+        PacedPlayer.tags[replacement.url] = "pt"
+        val viewing = pending("pt")
+        val film = viewing.film()
+        viewing.goesOn(6_000)
+        assertSame(film, viewing.film())
+        assertTrue(viewing.excluded())
     }
 
     @Test fun handoffRemembersAProvenMissingLanguage() {
@@ -1238,6 +1256,17 @@ class SlowFileOverTheFilmTest {
         assertTrue(tracks("und", "en").mayReplace("de", original, selected = true))
         assertFalse(tracks("en", "pt").mayReplace("de", original, selected = false))
         assertFalse("No track was read", Tracks.EMPTY.mayReplace("de", original, selected = false))
+    }
+
+    @Test fun aDubIsKeptOnlyByATrackThatNamesIt() {
+        val original = listOf("de")
+        for (selected in listOf(true, false)) {
+            assertTrue(tracks("pt-BR").mayReplace("pt", original, selected))
+            for (other in listOf("de", "en", "und", "")) assertFalse(other, tracks(other).mayReplace("pt", original, selected))
+            assertFalse("The original never turns into a dub", tracks("pt").mayReplace("de", original, selected))
+        }
+        assertFalse("The original plays", tracks("de", "pt").mayReplace("pt", original, selected = true))
+        assertTrue(tracks("de", "pt").mayReplace("pt", original, selected = false))
     }
 
     @Test fun aFilmWhoseLanguageNobodyKnowsGivesWayButNotToADub() {

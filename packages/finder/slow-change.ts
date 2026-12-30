@@ -34,7 +34,9 @@ import type { SourceDetail } from './source-details.ts'
  * A listing alone never establishes which voice will play, but a track that was
  * read and names no language does not prove it wrong (#5868): `confirmed` is
  * empty for one in the header. When nobody knows what the film is `wanted` in,
- * its original languages are what counts. */
+ * its original languages are what counts. A film in a dub goes on only in a
+ * file that names that dub: a track with no language may be the original
+ * (#5879). */
 export function handoffVoice(
   video: HTMLVideoElement,
   wanted: string | undefined,
@@ -46,13 +48,12 @@ export function handoffVoice(
   const track = Array.from(tracks ?? []).find(({ enabled }) => enabled)
   if (tracks?.length && !track) return false
   const film = names(wanted) ? wanted : undefined
-  // The film may play a dub: another file does not go on with it (#5605).
-  if (film && originals?.length && !speaks(originals, film)) return false
   const expected = film ? [film] : (originals ?? [])
   if (!expected.length) return true
   const heard = [track?.language, confirmed].find(names)
   if (heard) return speaks(expected, heard)
-  return track !== undefined || confirmed === ''
+  const dubbed = film && originals?.length && !speaks(originals, film)
+  return !dubbed && (track !== undefined || confirmed === '')
 }
 
 const names = (tag?: string | null): tag is string =>

@@ -878,6 +878,13 @@ test('the selected track overrides the advertised original at handoff', async ()
   expect(reels.b!.heard).toBe(0)
 })
 
+test('a dubbed film leaves a slow file for one with the same dub (#5879)', async () => {
+  original = ['ja']
+  const { on, runs } = await playing()
+  await runs(16)
+  expect(on()).toBe('b')
+})
+
 test('a selected track with no language takes over (#5868)', async () => {
   files[1] = { ...files[1]!, audioEvidence: 'advertised' as 'confirmed' }
   const { on, runs } = await playing()
