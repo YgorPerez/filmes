@@ -3178,7 +3178,13 @@ async function addonPlayback(
   else await plays(recovery.from)
   return response({
     url,
-    deliveryAttempt: deliveryReceipt(request, body, resolved, url),
+    deliveryAttempt: deliveryReceipt(
+      request,
+      body,
+      resolved,
+      url,
+      client.service,
+    ),
     remaining: resolved.remaining,
     more: resolved.more,
     linkId: resolved.linkId,
@@ -3428,14 +3434,16 @@ function deliveryReceipt(
   body: Record<string, unknown>,
   { choices, next }: { choices: Choice[]; next: number },
   url: string,
+  service?: string,
 ) {
   const selected = choices.find((choice) => choice.next === next)
   if (!selected?.hash || !selected.addons) return undefined
-  const { hash, addons, direct } = selected
+  const { hash, index, addons, direct } = selected
   return deliveryFor(request, body).issue(
-    { hash, addons, direct },
+    { hash, index, addons, direct },
     direct ? 'link' : 'debrid',
     url,
+    direct ? undefined : service,
   )
 }
 
@@ -3445,7 +3453,7 @@ function deliveryFor(request: PlaybackRequest, body: Record<string, unknown>) {
   const device = playbackContextOf(body.context)?.device ?? 'unknown'
   return deliveryHistory(
     request,
-    capabilitiesOf(body.capabilities)?.cast ? 'cast' : mode + '-' + device,
+    capabilitiesOf(body.capabilities)?.cast ? 'cast' : `${mode}-${device}`,
   )
 }
 
@@ -3453,6 +3461,8 @@ function sourceOptions(
   body: Record<string, unknown>,
   request?: PlaybackRequest,
 ) {
+  const history =
+    request && body.manual !== true ? deliveryFor(request, body) : undefined
   const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
@@ -3512,10 +3522,10 @@ function sourceOptions(
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     carried: carriedSize(body.networkSpeed, body.titleLength),
-    unreliable:
-      request && body.manual !== true
-        ? deliveryFor(request, body).unreliable
-        : undefined,
+    unreliable: history?.unreliable,
+    throughput: history?.measured() ? history.throughput : undefined,
+    deliveryPath:
+      body.deliveryPath === 'proxy' ? ('proxy' as const) : undefined,
     titleLength: positive(body.titleLength) ? body.titleLength : undefined,
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
@@ -4559,10 +4569,12 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
  * brings (#5448) or what a particular file delivered (#5602). */
 async function lengthFor(
   engine: Engine,
-  { film, season, episode }: PlaybackRequest,
-  { networkSpeed, observed }: Record<string, unknown>,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
 ) {
-  if (networkSpeed === undefined) {
+  const { film, season, episode } = request
+  const { networkSpeed, observed } = body
+  if (networkSpeed === undefined && !deliveryFor(request, body).measured()) {
     const samples = observedOf(observed)
     if (
       !samples ||

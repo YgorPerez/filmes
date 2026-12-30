@@ -44,7 +44,12 @@ export function recordOutcome(body: unknown) {
     'deliveryAttempt' in body &&
     'deliveryResult' in body
   )
-    return recordDelivery(body.deliveryAttempt, body.deliveryResult)
+    return recordDelivery(
+      body.deliveryAttempt,
+      body.deliveryResult,
+      'deliveryPath' in body ? body.deliveryPath : undefined,
+      'deliveryRate' in body ? body.deliveryRate : undefined,
+    )
   const trouble = troubleLine(body)
   if (trouble) {
     console.warn(trouble)

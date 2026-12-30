@@ -746,3 +746,36 @@ it('keeps waits separate when recovery follows the steady start window', async (
     { attempt: 2, delay: 'unknown' },
   ])
 })
+
+it('attributes waits on a retained video to the retry and detaches safely', async () => {
+  const { playbackTrace } =
+    await import('../../../packages/finder/playback-trace')
+  const trace = playbackTrace()
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'paused', { configurable: true, value: false })
+  const stop = trace.watchDelivery(video)
+  trace.retry()
+  video.dispatchEvent(new Event('waiting'))
+  await pass(400)
+  video.dispatchEvent(new Event('playing'))
+  stop()
+  expect(trace.playbackStart()?.delivery).toEqual([
+    { attempt: 1, delay: 'unknown' },
+    { attempt: 2, delay: 'buffering', bufferingMs: 400 },
+  ])
+  const detach = trace.watchDelivery(video)
+  Object.defineProperty(video, 'paused', {
+    get() {
+      throw new Error()
+    },
+  })
+  expect(() => video.dispatchEvent(new Event('waiting'))).not.toThrow()
+  vi.spyOn(video, 'removeEventListener').mockImplementation(() => {
+    throw new Error()
+  })
+  expect(detach).not.toThrow()
+  vi.spyOn(video, 'addEventListener').mockImplementation(() => {
+    throw new Error()
+  })
+  expect(() => trace.watchDelivery(video)()).not.toThrow()
+})

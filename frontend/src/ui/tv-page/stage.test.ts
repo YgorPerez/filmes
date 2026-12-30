@@ -1882,7 +1882,15 @@ test('delivery receipts follow the stopped file and its replacement through comp
   player.heard('ended')
   await settle()
   expect(of('desfecho').filter((body) => body.deliveryAttempt)).toEqual([
-    { deliveryAttempt: '0'.repeat(32), deliveryResult: 'stalled' },
-    { deliveryAttempt: '1'.repeat(32), deliveryResult: 'completed' },
+    {
+      deliveryAttempt: '0'.repeat(32),
+      deliveryPath: 'direct',
+      deliveryResult: 'stalled',
+    },
+    {
+      deliveryAttempt: '1'.repeat(32),
+      deliveryPath: 'direct',
+      deliveryResult: 'completed',
+    },
   ])
 })

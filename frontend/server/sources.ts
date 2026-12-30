@@ -364,8 +364,13 @@ async function discoverListing(
   return found
 }
 
+type DeliveryHistory = ReturnType<
+  typeof import('./delivery-history').deliveryHistory
+>
 export type Ranking = {
-  unreliable?: (stream: Stream, route: PlaybackRoute | 'link') => boolean
+  deliveryPath?: 'proxy'
+  throughput?: DeliveryHistory['throughput']
+  unreliable?: DeliveryHistory['unreliable']
   /** The profile's audio language (`pt-BR`, `en`...), or the title's original
    * ones when the profile asks for the original (#2702). */
   language: string | readonly string[]
@@ -416,7 +421,12 @@ export type Ranking = {
    * fetches the rest, once nothing that plays now is left (#3454). */
   debrid:
     | false
-    | { converts: boolean; onlyCached?: boolean; cachedFirst?: boolean }
+    | {
+        service?: string
+        converts: boolean
+        onlyCached?: boolean
+        cachedFirst?: boolean
+      }
   /** With several keys, each one in the Casa's order: a file ranks by the one
    * it opens through (`debridWays`), whose `debrid` and `cached` stand for
    * the ones here. */
@@ -530,13 +540,33 @@ function deliveredSize(seen?: Observation, length?: number) {
     : undefined
 }
 
+function fileDelivery(s: Ranked, ranking: Ranking, seen?: Observation) {
+  if (
+    !ranking.throughput ||
+    !ranking.debrid ||
+    isDirect(s) ||
+    hasPicked(ranking)
+  )
+    return deliveredSize(seen, ranking.titleLength)
+  const via = throughKey(s, ranking)
+  const rate = ranking.throughput(
+    s,
+    deliveryPath(s, via),
+    via.debrid ? via.debrid.service : undefined,
+  )
+  return (
+    carriedSize(rate, ranking.titleLength) ??
+    deliveredSize(seen, ranking.titleLength)
+  )
+}
+
 /** The size of a file that the network or delivery cannot carry, or 0: the
  * lighter goes first (#5448). */
 function excessOf(s: Ranked, ranking: Ranking) {
   const { size } = s
   if (!isPositive(size)) return 0
   const seen = ranking.observed?.get(playbackFile(s))
-  const delivered = deliveredSize(seen, ranking.titleLength)
+  const delivered = fileDelivery(s, ranking, seen)
   const limit = Math.min(ranking.carried ?? Infinity, delivered ?? Infinity)
   return size > limit ? size : 0
 }
@@ -552,7 +582,7 @@ function measuredDelivery(
     route === 'debrid' &&
     !hasPicked(ranking) &&
     isPositive(s.size) &&
-    deliveredSize(seen, ranking.titleLength) !== undefined
+    fileDelivery(s, ranking, seen) !== undefined
   )
 }
 
@@ -1663,7 +1693,7 @@ function rankFiles(
       last(!alone),
       conversionCost(preferredDelivery(s, ranking, way, route)),
       ...seenOrder(seen),
-      last(asked.unreliable?.(s, route) === true),
+      last(unreliable(s, route, ranking)),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
@@ -1772,12 +1802,35 @@ const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
     ? { ...stream, audio: ['en'], ambiguousAudio: true, assumedAudio: true }
     : stream
 
+function deliveryPath(s: Ranked, ranking: Ranking) {
+  if (ranking.deliveryPath === 'proxy') return 'proxy'
+  return browserDelivery(s, ranking) === 'converted' ? 'conversion' : 'direct'
+}
+
+function unreliable(
+  s: Stream,
+  route: PlaybackRoute | 'link',
+  ranking: Ranking,
+) {
+  if (!ranking.unreliable) return false
+  if (route !== 'debrid') return ranking.unreliable(s, route)
+  const path = deliveryPath(s, ranking)
+  return ranking.unreliable(
+    s,
+    route,
+    path,
+    ranking.debrid ? ranking.debrid.service : undefined,
+  )
+}
+
 function reliabilityOf(
   s: Stream,
   route: PlaybackRoute | 'link',
   asked: Ranking,
 ) {
-  return asked.unreliable?.(s, route) ? { unreliable: true as const } : {}
+  return unreliable(s, route, route === 'debrid' ? throughKey(s, asked) : asked)
+    ? { unreliable: true as const }
+    : {}
 }
 
 /** The links the device plays, best first. */

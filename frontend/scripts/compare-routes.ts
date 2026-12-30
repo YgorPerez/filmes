@@ -80,13 +80,17 @@ function mismatch(input: Clip, output: Clip) {
   return null
 }
 
+function validate(input: Clip) {
+  const invalid = mismatch(input, input)
+  if (invalid) throw new Error(invalid)
+}
+
 export function compareRoutes(
   input: Clip,
   converted: Conversion | null,
   link: Link,
 ) {
-  const invalid = mismatch(input, input)
-  if (invalid) throw new Error(invalid)
+  validate(input)
   if (
     Object.values(link).some((value) => !Number.isFinite(value) || value <= 0)
   )
@@ -276,8 +280,7 @@ function convert(input: Buffer): Conversion | null {
 if (import.meta.main) {
   const file = readFileSync(new URL('../e2e/sustained.mkv', import.meta.url))
   const input = inspect(file)
-  const invalid = mismatch(input, input)
-  if (invalid) throw new Error(invalid)
+  validate(input)
   const converted = convert(file)
   for (const proxyBytesPerSecond of [40_000, 15_000]) {
     const link = { bytesPerSecond: 40_000, latencyMs: 50, proxyBytesPerSecond }
