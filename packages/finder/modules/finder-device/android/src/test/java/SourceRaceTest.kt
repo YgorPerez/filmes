@@ -100,6 +100,28 @@ class SourceRaceTest {
         assertEquals(listOf("UHD"), sources.aborted)
     }
 
+    @Test fun aReadyChallengerWakesTheDecoderAtTheDeadlineOrOnALateAnswer() {
+        for (at in listOf(3140L, 9455L)) {
+            val clock = Clock()
+            val sources = Preparing(listOf(de("UHD"), de("HD")))
+            val play = Play(clock)
+            lateinit var race: SourceRace<Candidate, String>
+            race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+                finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+                uhd = { it.name == "UHD" }, checkOpening = {
+                    if (race.observeOpening(true, true, false, 0, 0) && race.mayReplaceOpening(0))
+                        race.lost(Exception("stalled"))
+                })
+            race.start()
+            sources.ready("UHD")
+            clock.advance(at)
+            sources.ready("HD")
+            clock.advance(maxOf(8000L - at, 0L))
+            assertEquals("url:HD", play.winner)
+            assertEquals(maxOf(8000L, at), play.at)
+        }
+    }
+
     @Test fun readyFirstFrameWithoutMotionKeepsTheTapDeadlines() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD"), de("third")))

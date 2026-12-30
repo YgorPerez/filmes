@@ -59,6 +59,8 @@ internal class SourceRace<C, T>(
     /** It was getting ready before this race began: it goes on at once, whatever its place. */
     private val episodeTap: Long? = null,
     private val uhd: (C) -> Boolean = { false },
+    /** Sample the current decoder before handing a stalled episode to a ready alternative. */
+    private val checkOpening: (() -> Unit)? = null,
     private val underWay: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
@@ -153,6 +155,7 @@ internal class SourceRace<C, T>(
             return
         }
         done = true
+        timer?.let(timers::cancel)
         challenger?.let(timers::cancel)
         states.forEachIndexed { i, state ->
             if (state !is State.Playing) {
@@ -261,6 +264,8 @@ internal class SourceRace<C, T>(
         val i = states.indexOfFirst { it is State.Playing }
         stopOf(states[i])?.cancel()
         switched = true
+        timer?.let(timers::cancel)
+        timer = null
         // It waited for a better one once already.
         graceOver = true
         torrentStopped = !served(candidates[i])
@@ -445,7 +450,19 @@ internal class SourceRace<C, T>(
     }
 
     private fun decide() {
-        if (done || playing) return
+        if (done) return
+        if (playing) {
+            // The leader already owns the decoder. Wake the player at the tap deadline or on a
+            // later answer, without waiting for the next control refresh or re-entering prepare.
+            if (episodeTap != null && ready && timer == null && checkOpening != null) {
+                val left = episodeTap + SlowStartWatch.SLOW_START_MS - clock()
+                timer = timers.schedule(left.coerceAtLeast(0)) {
+                    timer = null
+                    if (openingEpisode && ready) checkOpening()
+                }
+            }
+            return
+        }
         if (episodeTap != null) {
             val ready = states.indices.filter { states[it] is State.Ready }
             ready.firstOrNull { uhd(candidates[it]) }?.let { return finish(it, null) }

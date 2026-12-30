@@ -6167,6 +6167,7 @@ open class ViewingActivity : Activity() {
                 if (own == null) checkTorrent(d, cancel, ::current, done) else own.check(done) { checkTorrent(d, own.stop, ::current, it) }
             },
             episodeTap = tap,
+            checkOpening = ::checkStall,
             uhd = { it.optInt("resolution") == 2160 },
             preparedAtOnce = SourceRace.PREPARED_AT_ONCE + more,
             underWay = { it in underWay },

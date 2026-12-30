@@ -270,8 +270,10 @@ class SourceTest {
         lateinit var answer: (JSONObject?) -> Unit
         /** The alternatives' resolver requests after a failure (#2588), each answered by hand. */
         internal val cancellations = mutableListOf<RaceCancel?>()
+        var alternativeAt = 0L
         val alternatives = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
+            alternativeAt = android.os.SystemClock.uptimeMillis()
             cancellations += cancel
             alternatives += body to done
         }
@@ -362,7 +364,17 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun directEpisodeSavedUhdMotionEndsStartupBeforeLateHd() = directEpisode(listOf(2160, 720), Direct.LATE_MOVING)
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeOffPhaseHdAt3140WinsAtEightSeconds() = directEpisode(listOf(2160, 720), Direct.DEADLINE)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeOffPhaseHdAt9455WinsImmediately() = directEpisode(listOf(2160, 720), Direct.AFTER)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeOffPhaseMotionJustBeforeDeadlineKeepsTheLeader() = directEpisode(listOf(2160, 720), Direct.ADVANCED)
+
     private enum class Direct {
+        DEADLINE, AFTER, ADVANCED,
         COLD, REMEMBERED, CACHED, REFUSED, EXIT, PICKED, DUB, MOTION, FROZEN, FROZEN_REFUSAL, LATE, LATE_READY, LATE_MOVING
     }
 
@@ -461,6 +473,42 @@ class SourceTest {
                 idleUntil(start + 8500)
                 assertTrue(phone.alternatives.isEmpty())
                 assertEquals(1, phone.resolutions)
+                return
+            }
+            if (scenario in setOf(Direct.DEADLINE, Direct.AFTER, Direct.ADVANCED)) {
+                idleUntil(start + 3050)
+                // The challenger timer fires exactly 3000 ms after the tap, before the control tick shifts.
+                val tap = phone.alternativeAt - 3000
+                val challenger = phone.alternatives.single()
+                val at = if (scenario == Direct.AFTER) 9455L else 3140L
+                fun shiftControlTick() {
+                    // Delay the 5000 ms control refresh until 5398. Subsequent ticks miss the deadline.
+                    idleUntil(tap + 4900)
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(498))
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                if (at > 8000) shiftControlTick()
+                idleUntil(tap + at)
+                assertEquals("https://fixture.test/1", player.url)
+                challenger.second(answer(2))
+                if (at < 8000) {
+                    shiftControlTick()
+                    if (scenario == Direct.ADVANCED) readyWithOriginalAudio()
+                    idleUntil(tap + 7999)
+                    assertEquals("https://fixture.test/1", player.url)
+                    if (scenario == Direct.ADVANCED) {
+                        PlayerEvents.at = 500L
+                        idleUntil(tap + 8000)
+                        shadowOf(Looper.getMainLooper()).idle()
+                        assertEquals("https://fixture.test/1", player.url)
+                        assertTrue(phone.cancellations.single()!!.cancelled)
+                        return
+                    }
+                    idleUntil(tap + 8000)
+                }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("https://fixture.test/2", player.url)
+                assertTrue(phone.readsByUrl.getValue("https://fixture.test/1").cancelled)
                 return
             }
             idleUntil(start + 3200)
