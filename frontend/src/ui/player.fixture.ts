@@ -94,6 +94,7 @@ export const storyPlayer = {
   fileStart: () => ({
     time: 0,
     languages: [],
+    promised: undefined,
     unheard: idle,
     read: idle,
     plays: idle,

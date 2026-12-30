@@ -1541,7 +1541,9 @@ it.each([
           ? Response.json({ service: 'filmes-motor', ready: true, remux: true })
           : Response.error()
       if (path.endsWith('resolver')) {
-        requests.push(JSON.parse(String(init?.body)) as { motor?: boolean })
+        if (typeof init?.body !== 'string')
+          throw new Error('Missing resolver body')
+        requests.push(JSON.parse(init.body) as { motor?: boolean })
         return Response.json({
           originalAudio: ['de'],
           url: 'https://fixture.test/movie.mkv',

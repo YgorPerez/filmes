@@ -16,6 +16,7 @@ import {
 } from '../../test/direct-resume'
 import { compareRoutes } from '../../scripts/compare-routes'
 import { closeFileTracks } from '../../server/file-tracks'
+import { personalPlayback } from '../../test/finder'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile, preferLastFile } from '../../server/playback-file'
 
@@ -186,6 +187,46 @@ test('each file says whether the network carries it', async () => {
     undefined,
   ])
   expect(await fits({})).toEqual([undefined, undefined, undefined])
+})
+
+test('a torrent the network does not carry comes after the files that fit (#5593)', async () => {
+  const engine = { ...APP, torrents: true, check: true }
+  // A Casa without a debrid: every file comes from its peers.
+  const { post } = personalPlayback(useFixture())
+  services(FILES)
+  expect(await order(post, undefined, engine)).toBe(USUAL)
+  expect(await order(post, undefined, { ...engine, ...at(300) })).toBe(USUAL)
+  expect(await order(post, undefined, { ...engine, ...at(40) })).toBe('cdbae')
+  const picked = { ...engine, exactQuality: 2160 }
+  expect(await order(post, undefined, { ...picked, ...at(40) })).toBe(
+    await order(post, undefined, picked),
+  )
+  // The device saw 'a' arrive at 240 Mb/s: the measure of the network was low.
+  const swarm = { [idOf('a')]: { throughput: 30_000_000, peers: 9 } }
+  expect(await order(post, swarm, { ...engine, ...at(40) })).toBe('acdbe')
+  services(
+    Object.fromEntries(
+      Object.entries(FILES).map(([one, f]) => [one, { ...f, size: undefined }]),
+    ) as Files,
+  )
+  expect(await order(post, undefined, { ...engine, ...at(1) })).toBe(USUAL)
+})
+
+test('beside a debrid, a heavy torrent says so and gives way to a link that fits (#5593)', async () => {
+  const post = await casa(useFixture())
+  services({ a: { ...FILES.a, unready: true }, c: FILES.c })
+  const engine = { ...APP, torrents: true, check: true }
+  const files = async (more: object) => {
+    const answer = await ask(post, undefined, { ...engine, ...more })
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { fileId: string; fits?: boolean; torrent?: object }[]
+    }
+    return sourceDetails.map((f) => [f.fileId, Boolean(f.torrent), f.fits])
+  }
+  expect(await files(at(40))).toEqual([
+    [idOf('c'), false, true],
+    [idOf('a'), true, false],
+  ])
 })
 
 // The catalog gives this film 5,880 seconds. 38.77 GiB needs 7.08 MB/s.

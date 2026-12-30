@@ -73,32 +73,31 @@ const trackerUrl = (page: Page, signal: string) =>
 /** A page of another device that seeds the clip for `film`, announcing only
  * to the Finder's tracker with its own grant. */
 async function seeder(page: Page, film: string) {
-  await page.route('**/__e2e/webtorrent.js', (route) =>
-    route.fulfill({
-      contentType: 'text/javascript',
-      body: readFileSync(WEBTORRENT),
-    }),
+  // Pass the local fixtures directly so seeding never depends on an
+  // intercepted module request. The peer still receives the clip over WebRTC.
+  const infoHash = await page.evaluate(
+    async ({ moduleUrl, clip }) => {
+      const { default: WebTorrent } = (await import(moduleUrl)) as {
+        default: new (o: object) => SeedClient
+      }
+      const bytes = Uint8Array.from(atob(clip), (byte) => byte.charCodeAt(0))
+      const client = new WebTorrent({ dht: false, lsd: false })
+      const file = new File([bytes], 'clip.webm', { type: 'video/webm' })
+      const torrent = await new Promise<SeedTorrent>((done) =>
+        client.seed(file, { announce: [] }, done),
+      )
+      await new Promise<void>((done) =>
+        client.remove(torrent.infoHash, {}, () => done()),
+      )
+      Object.assign(window, { client, file })
+      return torrent.infoHash
+    },
+    {
+      moduleUrl:
+        'data:text/javascript;base64,' + readFileSync(WEBTORRENT, 'base64'),
+      clip: readFileSync(CLIP, 'base64'),
+    },
   )
-  await page.route('**/__e2e/clip.webm', (route) =>
-    route.fulfill({ contentType: 'video/webm', body: readFileSync(CLIP) }),
-  )
-  // The infoHash first, with no tracker: the addons list it from then on.
-  const infoHash = await page.evaluate(async () => {
-    const { default: WebTorrent } = (await import(
-      '/__e2e/webtorrent.js' as string
-    )) as { default: new (o: object) => SeedClient }
-    const bytes = await (await fetch('/__e2e/clip.webm')).arrayBuffer()
-    const client = new WebTorrent({ dht: false, lsd: false })
-    const file = new File([bytes], 'clip.webm', { type: 'video/webm' })
-    const torrent = await new Promise<SeedTorrent>((done) =>
-      client.seed(file, { announce: [] }, done),
-    )
-    await new Promise<void>((done) =>
-      client.remove(torrent.infoHash, {}, () => done()),
-    )
-    Object.assign(window, { client, file })
-    return torrent.infoHash
-  })
   list(film, infoHash)
   const granted = await resolve(page, film)
   expect(granted.infoHash).toBe(infoHash)

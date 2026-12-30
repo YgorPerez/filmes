@@ -149,8 +149,9 @@ async function playing(
     ? { ...props, profile: { ...props.profile, preferredAudioLanguage: 'en' } }
     : props
   const progress = vi.fn<(video: HTMLVideoElement) => void>()
-  const { result, unmount } = renderHook(() =>
-    usePlayer({ ...options, episode }, progress),
+  const { result, unmount, rerender } = renderHook(
+    (now: FilmPlayerProps) => usePlayer(now, progress),
+    { initialProps: { ...options, episode } },
   )
   const player = () => result.current
   await act(() => player().play(0))
@@ -239,6 +240,9 @@ async function playing(
   return {
     player,
     unmount,
+    /** The page is of another episode, in the same player. */
+    turnsTo: (next: FilmPlayerProps['episode']) =>
+      act(async () => rerender({ ...options, episode: next })),
     progress,
     played: () => played,
     speculative: () => speculative,
@@ -1436,6 +1440,106 @@ it('a selected original can take over after a silent inspection', async () => {
   expect(next.heard).toBeGreaterThan(0)
 })
 
+/** The files of a change by their quality, whose links come at once. */
+const linked = (heights: number[]) => ({
+  height: 1080,
+  voice: 'pt-BR',
+  files: () =>
+    heights.map((resolution, i) => file(i + 1, 'abc'[i]!, resolution)),
+  ask: () => Promise.resolve(),
+})
+
+it('a link that comes while the film reads first opens nothing until it is over', async () => {
+  const link = Promise.withResolvers<void>()
+  const opened: number[] = []
+  let now = 0
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      ask: () => link.promise,
+      open: () => {
+        opened.push(now)
+        return new Promise(() => {})
+      },
+      failed: () => expect.fail('its link came'),
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // The film loses pace with under five seconds left.
+  const look = (held: number) => {
+    change.look(now, { at: now, held, speed: 1 }, false)
+    now += 1000
+  }
+  for (const held of [6000, 5400, 4800, 4300]) look(held)
+  link.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  look(4100)
+  expect(opened).toEqual([])
+  look(6000)
+  look(6500)
+  expect(opened).toHaveLength(1)
+})
+
+const nextEpisode = {
+  episodeId: 'tt9000102',
+  season: 1,
+  episode: 2,
+  code: 'S01E02',
+}
+
+it('another title in the same player starts with nothing of the slow files before it', async () => {
+  files = [file(1, 'a', 1080), file(3, 'c', 720)]
+  const { player, runs, reel, turnsTo, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('c')
+  await turnsTo(nextEpisode)
+  // This one has another file in 1080p.
+  files = [file(1, 'd', 1080), file(2, 'e', 1080), file(3, 'f', 720)]
+  await act(() => player().play(0))
+  await runs(1)
+  expect(current()).toBe('d')
+  reel().at = 40
+  reel().from = 0
+  reel().end = 60
+  reel().rate = 0.5
+  await runs(18)
+  expect(current()).toBe('e')
+})
+
+it('a jump in the episode before does not hide a slow file of the next one (#5757)', async () => {
+  const { player, runs, reel, turnsTo, file: current } = await playing(2)
+  await runs(1)
+  await act(async () => player().seeking(reel().video))
+  await turnsTo(nextEpisode)
+  files = [file(1, 'd', 1080), file(2, 'e', 1080)]
+  await act(() => player().play(0))
+  await runs(1)
+  expect(current()).toBe('d')
+  reel().at = 40
+  reel().from = 0
+  reel().end = 60
+  reel().rate = 0.5
+  await runs(18)
+  expect(current()).toBe('e')
+})
+
+it('the qualities shown in the episode before prove nothing of the next one (#5757)', async () => {
+  const { player, runs, turnsTo, file: current } = await playing(2)
+  await runs(1)
+  expect(player().copies.shown).toEqual([1080])
+  await turnsTo(nextEpisode)
+  expect(player().copies.shown).toEqual([])
+  files = [file(1, 'f', 720), file(2, 'd', 1080)]
+  await act(() => player().play(0))
+  await runs(1)
+  expect(current()).toBe('f')
+  expect(player().copies.shown).toEqual([720])
+})
+
 function sharedLink() {
   let ahead: FilmAhead
   let bytes = 0
@@ -1503,7 +1607,7 @@ it('a failed alternative yields the link until the film has headroom again', asy
   expect(link.bytes).toBe(3072)
   expect(video.currentTime).toBe(0)
   first.reject(new Error('offline'))
-  await Promise.resolve()
+  await vi.advanceTimersByTimeAsync(0)
   expect(attempts[0]?.aborted).toBe(true)
   await tick()
   expect(attempts).toHaveLength(1)
@@ -1549,8 +1653,7 @@ it('the prepared picture can read again when the foreground fails', async () => 
     0,
   )
   change.look(0, { at: 0, held: 6000, speed: 1 }, false)
-  await Promise.resolve()
-  await Promise.resolve()
+  await vi.advanceTimersByTimeAsync(0)
   change.look(3000, { at: 3000, held: 4000, speed: 1 }, false)
   expect(held).toBe(true)
   expect(change.lose(3000).opened).toBe(video)
@@ -1587,7 +1690,7 @@ it('a held trial expires and stays closed for the rest of a 600 s play', async (
     // The link recovers after both quality budgets have expired.
     const held = now > 120_000 ? 6000 : Math.max(4500, 6000 - now / 2)
     change.look(now, { at: now, held, speed: 1 }, false)
-    await Promise.resolve()
+    if (!now) await vi.advanceTimersByTimeAsync(0)
   }
   expect(starts).toEqual([0])
   expect(stops).toEqual([60_000])

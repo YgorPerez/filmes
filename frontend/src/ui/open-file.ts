@@ -33,6 +33,14 @@ export type Left = {
   said?: ConverterAnswer
 }
 
+/** How long a play waits for the first byte of the converter while the
+ * Finder's own path may still give the file, and how long that path has
+ * then (#5751). The two never read at once: Real-Debrid may block a key that
+ * plays from two addresses. */
+const MUTE_MS = 7000
+const FINDER_MS = 8000
+const MUTE = { answer: 'silent', stage: 'first_byte' } as const
+
 /** What else gives the file when this page does not read it. */
 export type OtherReaders = {
   signal?: AbortSignal
@@ -105,7 +113,9 @@ export async function openTracks(
     !extension && others.preferOriginal && !file.pictureConverts
       ? byFinder[0]
       : undefined
-  return new LinkFile(file, byFinder, moved, preferred)
+  return new LinkFile(file, byFinder, moved, preferred, () =>
+    converted.failures?.gaveNone(converted, MUTE),
+  )
 }
 
 async function withoutConverter(
@@ -161,14 +171,19 @@ function queueFallbacks(
   if (why.origin === 'unreachable' && mayRelay(url))
     next.push((left) => relay(url, others, left, stream))
   if (blocked && proxy)
-    next.push(async (left) => {
-      const read = await stream.openProxy(
-        new URL(proxy, location.href).href,
-        others.unread,
-        left,
-      )
-      return read && byPosition(read)
-    })
+    next.push(
+      Object.assign(
+        async (left: AbortSignal) => {
+          const read = await stream.openProxy(
+            new URL(proxy, location.href).href,
+            others.unread,
+            left,
+          )
+          return read && byPosition(read)
+        },
+        { finder: true as const },
+      ),
+    )
 }
 
 /** Only this browser's previously authorized Motor can relay the original.
@@ -252,7 +267,11 @@ function byPosition(file: EmbeddedFile): EmbeddedFile {
 }
 
 /** Gives the file another way; undefined when it does not. */
-type NextReader = (signal: AbortSignal) => Promise<EmbeddedFile | undefined>
+type NextReader = {
+  (signal: AbortSignal): Promise<EmbeddedFile | undefined>
+  /** The Finder's own path, which need not wait for all of a mute converter. */
+  finder?: true
+}
 
 function matchesTrack(
   current: EmbeddedFile,
@@ -282,6 +301,8 @@ class LinkFile implements EmbeddedFile {
     private readonly next: NextReader[],
     private readonly moved?: (left: Left) => void,
     private prefer?: (signal: AbortSignal) => Promise<EmbeddedFile | undefined>,
+    /** Hears that the film goes on without a converter that said nothing. */
+    private readonly muted?: () => void,
   ) {
     this.wrongColours = file.wrongColours
   }
@@ -365,6 +386,41 @@ class LinkFile implements EmbeddedFile {
     return false
   }
 
+  private async hurryOnce(track: number) {
+    this.changing = this.hurry(track)
+      .then(() => !this.disposed)
+      .finally(() => (this.changing = undefined))
+    return this.changing
+  }
+
+  /** The Finder's own path in place of a converter that said nothing yet. The
+   * converter stays next in line, for its whole time. */
+  private async hurry(track: number) {
+    const converted = this.file
+    const read = this.next.shift()!
+    const signal = AbortSignal.any([
+      this.left.signal,
+      AbortSignal.timeout(FINDER_MS),
+    ])
+    const file = await read(signal).catch((error: unknown) => {
+      if (error instanceof RestrictedFile) {
+        this.dispose()
+        throw error
+      }
+      return undefined
+    })
+    if (!file) return
+    if (signal.aborted || !matchesTrack(converted, file, track)) {
+      file.dispose()
+      return
+    }
+    this.next.unshift(async () => converted)
+    this.file = file
+    this.wrongColours ||= file.wrongColours
+    this.muted?.()
+    this.moved?.({ reader: 'converter', reason: 'converter', said: MUTE })
+  }
+
   private async choose(track: number, read: NonNullable<LinkFile['prefer']>) {
     this.prefer = undefined
     const { signal } = this.left
@@ -387,6 +443,26 @@ class LinkFile implements EmbeddedFile {
     this.file = file
   }
 
+  /** The file as it is read now. */
+  private async ready(track: number) {
+    // Another voice, chosen while the film changes readers.
+    if (this.changing) await this.changing
+    if (this.prefer) await this.choose(track, this.prefer)
+    if (this.disposed) throw new EmbeddedSwitchError('connection')
+    return this.file
+  }
+
+  /** Calls `leave` when the converter of a play that starts said nothing in
+   * time and the Finder's own path is next. */
+  private watchMute(
+    way: Place['way'],
+    playback: EmbeddedPlayback,
+    leave: () => void,
+  ) {
+    if (way !== 'start' || !playback.mute || !this.next[0]?.finder) return 0
+    return window.setTimeout(() => playback.mute?.() && leave(), MUTE_MS)
+  }
+
   private async run(
     way: Place['way'],
     element: HTMLVideoElement,
@@ -394,24 +470,29 @@ class LinkFile implements EmbeddedFile {
     time: number,
     lost: Lost = () => undefined,
   ): Promise<EmbeddedPlayback> {
-    if (this.prefer) await this.choose(track, this.prefer)
-    if (this.disposed) throw new EmbeddedSwitchError('connection')
-    const { file } = this
+    const file = await this.ready(track)
     if (!this.next.length) return file[way](element, track, time, lost)
     let stopped = false
     let playback: EmbeddedPlayback | undefined
-    const goOn = async (reason: SwitchFailure, said?: ConverterAnswer) => {
+    let timer = 0
+    const goOn = async (
+      reason: SwitchFailure,
+      said?: ConverterAnswer,
+      mute = false,
+    ) => {
+      window.clearTimeout(timer)
       const place = placeOf(element, { way, at: time })
       // Its reads end, and so does what it does on a seek.
       playback?.stop()
       playback = undefined
-      const changed = await this.leave(file, track, { reason, said }).catch(
-        (error: unknown) => {
-          // A restricted original ends this file even after the converter failed.
-          said = failureOf(error, 'connection').converter ?? said
-          return false
-        },
-      )
+      const change = mute
+        ? this.hurryOnce(track)
+        : this.leave(file, track, { reason, said })
+      const changed = await change.catch((error: unknown) => {
+        // A restricted original ends this file even after the converter failed.
+        said = failureOf(error, 'connection').converter ?? said
+        return false
+      })
       if (changed && !stopped)
         playback = await this.run(
           place.way,
@@ -431,6 +512,11 @@ class LinkFile implements EmbeddedFile {
         time,
         (reason, said) => void goOn(reason, said),
       )
+      timer = this.watchMute(
+        way,
+        playback,
+        () => void goOn('converter', MUTE, true),
+      )
     } catch (error) {
       const { reason, converter: said } = failureOf(error, 'format')
       if (!(await this.leave(file, track, { reason, said }))) throw error
@@ -439,6 +525,7 @@ class LinkFile implements EmbeddedFile {
     return {
       stop: () => {
         stopped = true
+        window.clearTimeout(timer)
         playback?.stop()
       },
     }

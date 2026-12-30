@@ -53,19 +53,21 @@ function pattern() {
 }
 
 const clip = pattern()
-const server = createServer((request, response) => {
-  if (request.url !== '/control.mp4') {
-    response.writeHead(404).end()
-    return
-  }
-  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
-  const start = Number(range?.[1] ?? 0)
-  const end = Math.min(Number(range?.[2] || clip.length - 1), clip.length - 1)
-  if (start > end || (request.headers.range && !range)) {
-    response.writeHead(416, { 'Content-Range': 'bytes */' + clip.length }).end()
-    return
-  }
-  response.writeHead(range ? 206 : 200, {
+function lastByte(value: string) {
+  return Math.min(Number(value || clip.length - 1), clip.length - 1)
+}
+
+function requestedBytes(header?: string) {
+  if (!header) return { start: 0, end: clip.length - 1, range: false }
+  const range = /^bytes=(\d+)-(\d*)$/.exec(header)
+  if (!range) return
+  const start = Number(range[1])
+  const end = lastByte(range[2])
+  if (start <= end) return { start, end, range: true }
+}
+
+function headers(start: number, end: number, range: boolean) {
+  return {
     'Content-Type': 'video/mp4',
     'Content-Length': end - start + 1,
     'Accept-Ranges': 'bytes',
@@ -74,7 +76,21 @@ const server = createServer((request, response) => {
     ...(range
       ? { 'Content-Range': 'bytes ' + start + '-' + end + '/' + clip.length }
       : {}),
-  })
+  }
+}
+
+const server = createServer((request, response) => {
+  if (request.url !== '/control.mp4') {
+    response.writeHead(404).end()
+    return
+  }
+  const bytes = requestedBytes(request.headers.range)
+  if (!bytes) {
+    response.writeHead(416, { 'Content-Range': 'bytes */' + clip.length }).end()
+    return
+  }
+  const { start, end, range } = bytes
+  response.writeHead(range ? 206 : 200, headers(start, end, range))
   response.end(clip.subarray(start, end + 1))
 })
 server.listen(0, '127.0.0.1', () => {
