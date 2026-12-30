@@ -213,15 +213,18 @@ async function offersOf(
       )
     )
   })
+  if (!mapping) return canonical
+  const provider = { ...query, ...mapping.provider }
   if (
-    !mapping ||
-    (release && !matchesEpisode(mapping, release, catalogEpisode))
+    release &&
+    (!forEpisode(provider, release) ||
+      !matchesEpisode(mapping, release, catalogEpisode))
   )
     return canonical
   // A provider number also names an older episode. Verify each answer,
   // even when the playing file itself was positively identified.
   const alternate = search(
-    { ...query, ...mapping.provider },
+    provider,
     (names) =>
       names.some((name) => matchesEpisode(mapping, name, catalogEpisode)) &&
       matchesEpisode(mapping, names.join(' '), catalogEpisode),

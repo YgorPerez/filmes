@@ -346,13 +346,33 @@ test('Final Declaration keeps canonical and corroborated subtitles apart from th
       (s) => s.release,
     )
   const both = ['Black Clover S05E13', 'Black Clover S02E13 Final Declaration']
+  const conflicts = [
+    'Black Clover 3x13 Final Declaration.mkv',
+    'Black Clover S03E13 Final Declaration.mkv',
+    'Black Clover 2x14 Final Declaration.mkv',
+    'Black Clover S02E14 183.mkv',
+    'Black Clover S02E13 Final Declaration 2018.mkv',
+    'Black Clover 3x13 183',
+    'Black Clover S03E13 183',
+    'Black Clover S02E13 2018',
+  ]
+  for (const release of conflicts)
+    expect(await list(5, release)).toEqual(['Black Clover S05E13'])
+  expect(asked.every((path) => path.includes(':5:13'))).toBe(true)
+  asked.length = 0
   expect(await list(5)).toEqual(both)
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toContain(':2:13')
   expect(await list(2)).toEqual(['Black Clover S02E13 2018'])
   expect(await list(5)).toEqual(both)
-  expect(asked).toHaveLength(3)
+  expect(asked).toHaveLength(2)
   expect(await list(5, 'Black Clover 183.mkv')).toEqual(both)
-  for (const release of ['Black Clover S03E13 183', 'Black Clover S02E13 2018'])
+  expect(await list(5, 'Black Clover 2x13 Final Declaration')).toEqual(both)
+  expect(await list(5, 'Black Clover S02E13 183')).toEqual(both)
+  const requests = asked.length
+  for (const release of conflicts)
     expect(await list(5, release)).toEqual(['Black Clover S05E13'])
+  expect(asked).toHaveLength(requests)
 })
 
 test('a shared provider URL cannot replace the fallback listing of another episode', async () => {
