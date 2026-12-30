@@ -20,7 +20,7 @@ import {
   subtitleTrack,
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
-import { lookAt, readsAlone } from './media-reading'
+import { deliveryOf, lookAt, readsAlone } from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   SlowChange,
@@ -4005,6 +4005,7 @@ function useSource(
       !slowChange.current &&
       !pending &&
       !failure
+    network().delivery = deliveryOf(video)
     network().look(now, film, alone ? detailOf(source) : undefined, counts)
   }
   /** The file that came after a slow one that broke is another film, by its

@@ -5410,6 +5410,15 @@ open class ViewingActivity : Activity() {
             picking == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
         val reads = if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+        val phase = when {
+            replacing || controls.prepared == null -> "preparing"
+            !player.playWhenReady -> "held"
+            source.local -> "cache"
+            !reads && player.bufferedPosition > player.currentPosition -> "full"
+            !reads -> "idle"
+            else -> "active"
+        }
+        arrivals.sample(source.video?.link ?: source.url, phase, now, source.video?.key)
         val counts = alone && reads && player.playWhenReady && !stallWatch.spares(now, 0, others = false)
         if (!counts) return speedWatch.again()
         val network = networkNow(now)
