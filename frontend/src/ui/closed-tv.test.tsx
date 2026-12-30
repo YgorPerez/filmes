@@ -296,7 +296,11 @@ it('a browser that never met a Motor does not touch the loopback', async () => {
   expect(motor.heard()).toEqual([])
 })
 
-it("a title's page offers the Chromecast when a TV does not open, and casts by the way it already has", async () => {
+it.each([
+  ['absent APK', 'sent'],
+  ['incompatible receiver', 'unsupported'],
+  ['failed launch', 'away'],
+])('casts from the title page after %s (#5590)', async (_, step) => {
   vi.resetModules()
   document.documentElement.dataset.cast = '0A1B2C3D'
   const { context, device, says, end } = fakeCast()
@@ -339,9 +343,28 @@ it("a title's page offers the Chromecast when a TV does not open, and casts by t
   await press('Assistir na TV')
   await server.says({ type: 'tvs', tvs: [] })
   await motor.says(near({ tv: sala.id, name: sala.name }))
-  await press('TV da sala · abrir o Finder')
-  await server.says({ type: 'call', code: CODE })
-  await motor.says({ type: 'launch', step: 'away' })
+  const open = await screen.findByRole('button', {
+    name: 'TV da sala · abrir o Finder',
+  })
+  // An absent APK looks like a delivered command with no call back.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await act(async () => fireEvent.click(open))
+    await server.says({ type: 'call', code: CODE })
+    const reply = motor.says({ type: 'launch', step })
+    await vi.advanceTimersToNextTimerAsync()
+    await reply
+    expect(screen.queryByText('O filme não foi para a TV') === null).toBe(
+      step === 'sent',
+    )
+    if (step === 'sent') {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+    }
+  } finally {
+    vi.useRealTimers()
+  }
   await dialog('O filme não foi para a TV')
   await press('Chromecast pelo Chrome')
   await waitFor(() => expect(device.messages).toEqual([{ type: 'hello' }]))
@@ -363,6 +386,15 @@ it("a title's page offers the Chromecast when a TV does not open, and casts by t
   await act(async () => says({ type: 'title', answer: 'opening' }))
   await screen.findByText('Controle')
   expect(screen.queryByRole('dialog')).toBeNull()
+  // A late response from the installed app cannot take back the title.
+  await server.says(
+    { type: 'called', tv: sala.id, name: sala.name },
+    { type: 'connected', tv: sala.id, name: sala.name, accepts: ['place'] },
+    { type: 'idle' },
+  )
+  expect(server.heard().filter(({ type }) => type === 'title')).toEqual([])
+  expect(device.messages.filter(({ type }) => type === 'title')).toHaveLength(1)
+  expect(screen.getByText('Controle')).toBeTruthy()
   // The session ends for good, and its remote with it.
   await act(async () => end())
   expect(screen.queryByText('Controle')).toBeNull()

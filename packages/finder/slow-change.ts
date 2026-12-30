@@ -40,6 +40,7 @@ export class SlowFiles {
   readonly files = new Set<string>()
   /** The one none could take the place of. */
   private kept?: KeptFile
+  private check?: AbortController
   private previous?: number
   private attempted = false
 
@@ -82,6 +83,57 @@ export class SlowFiles {
   /** No other took the place of the film's file. */
   keeps({ fileId, sourceDetails = [] }: Playing) {
     if (fileId) this.kept = new KeptFile(fileId, sourceDetails)
+  }
+
+  cancelCheck() {
+    this.check?.abort()
+  }
+
+  /** One list-only check per play (#5588). Only the next silent trial can
+   * prove a file plays. Keep the ranks of the active list and ignore new IDs. */
+  async recheck(
+    { fileId, sourceDetails = [] }: Playing,
+    preparing: Set<string>,
+    read: (
+      cancel: AbortController,
+    ) => Promise<
+      { sources: number[]; sourceDetails?: SourceDetail[] } | undefined
+    >,
+  ) {
+    if (this.check) return
+    const waiting = new Set(
+      sourceDetails.flatMap((d) =>
+        d.fileId &&
+        d.fileId !== fileId &&
+        (d.toFetch || preparing.has(d.fileId))
+          ? [d.fileId]
+          : [],
+      ),
+    )
+    if (!waiting.size) return
+    const check = new AbortController()
+    this.check = check
+    const fresh = await read(check)
+    if (check.signal.aborted || !fresh) return
+    const ready = new Map<string, SourceDetail>()
+    for (const d of fresh.sourceDetails ?? []) {
+      if (
+        d.fileId &&
+        waiting.has(d.fileId) &&
+        !d.toFetch &&
+        fresh.sources.includes(d.next)
+      )
+        ready.set(d.fileId, d)
+    }
+    if (!ready.size) return
+    this.kept = undefined
+    return sourceDetails.map((old) => {
+      if (!old.fileId) return old
+      const updated = ready.get(old.fileId)
+      if (!updated) return old
+      preparing.delete(old.fileId)
+      return { ...updated, next: old.next }
+    })
   }
 
   isHigher({ resolution = 0 }: Pick<SourceDetail, 'resolution'>) {

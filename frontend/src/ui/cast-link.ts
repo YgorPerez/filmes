@@ -109,7 +109,7 @@ class CastWire {
   #code: string | undefined
   #pending: { code: string; motor: boolean } | undefined
   #motor: ReturnType<typeof castMotor> | undefined
-  /** How many titles this page sent. */
+  /** A new title or cancellation invalidates outstanding code requests. */
   #titles = 0
   /** The title of whoever is choosing a device now. */
   #choosing: (() => TvTitle) | undefined
@@ -343,6 +343,8 @@ class CastWire {
   }
   /** None was chosen, or it did not start. */
   gaveUp() {
+    // The title page can keep watching the session while a code is in flight.
+    this.#titles++
     this.#dropEarly()
   }
   /** She chose a device: the session may not have been told yet. */
@@ -410,6 +412,7 @@ export function castLink(
 ) {
   const over = new Set<() => void>()
   const starts = castStarts()
+  let launch: { cancelled: boolean } | undefined
   let wire: CastWire
   const link = browserLink(viewer, (receive) => {
     const heard = {
@@ -438,9 +441,19 @@ export function castLink(
     connection,
     /** `title`: what goes there, as it is once she chose a device. */
     connect: async (title?: () => TvTitle) => {
+      const attempt = { cancelled: false }
+      launch = attempt
       starts.tapped(context.getCurrentSession() !== null)
       wire.choosing(title)
       const there = await connectCast(context)
+      if (attempt !== launch) return { is: 'cancelled' } as const
+      launch = undefined
+      if (attempt.cancelled) {
+        // Chrome can confirm the choice after she left. Count the cancelled
+        // start without attaching this page to the late session.
+        if (there.is === 'connected') starts.chosen()
+        return { is: 'cancelled' } as const
+      }
       if (there.is === 'connected') {
         starts.connected()
         wire.connected()
@@ -452,6 +465,7 @@ export function castLink(
       return there
     },
     gaveUp() {
+      if (launch) launch.cancelled = true
       starts.closed()
       wire.gaveUp()
     },

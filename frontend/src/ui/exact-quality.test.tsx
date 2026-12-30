@@ -28,6 +28,7 @@ let first: string
 let broken: Set<string>
 let asked: Body[]
 let held: Promise<void> | undefined
+let remaining: number | undefined
 
 beforeEach(() => {
   localStorage.clear()
@@ -42,6 +43,7 @@ beforeEach(() => {
   broken = new Set()
   asked = []
   held = undefined
+  remaining = undefined
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
@@ -54,6 +56,7 @@ beforeEach(() => {
       return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
+      remaining,
       url: 'https://link.example/' + found.fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
@@ -107,7 +110,8 @@ it('asks for the quality she picks beside her ceiling, and for no other file fir
     maxResolution: 2160,
     exactQuality: 720,
     anyAudio: true,
-    pickedQuality: false,
+    pickedQuality: true,
+    resolution: 720,
   })
   expect(asked.at(-1)).not.toHaveProperty('preferredFile')
   expect(player.current).toMatchObject({
@@ -142,7 +146,7 @@ it('keeps it for the episodes of the séries, in her language, until Automática
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
 })
 
-it('goes on to the next quality down when all of it fails, says so once and goes back to no failed file', async () => {
+it('exhausts only copies at the fixed height and offers automatic on media failure', async () => {
   const player = open()
   first = id('c')
   await act(() => player.current.play(0))
@@ -153,21 +157,27 @@ it('goes on to the next quality down when all of it fails, says so once and goes
   asked = []
   broken = new Set([id('b')])
   await act(() => player.current.play(1, true))
-  expect(player.current.source).toMatchObject({
-    fileId: id('c'),
-    otherQuality: 'Nenhuma fonte em 1080p abriu. Tocando em 720p.',
-  })
   expect(letters(asked)[0]).toBe('b')
   expect(letters(asked)).not.toContain('a')
-  // Neither is offered again, and the choice holds.
+  expect(letters(asked)).not.toContain('c')
   expect(player.current.copies.spent.toSorted()).toEqual([id('a'), id('b')])
   expect(player.current.pickedQuality).toBe(1080)
-  await act(() => player.current.play(3, true))
-  expect(player.current.source).toMatchObject({ fileId: id('d') })
-  expect(player.current.source?.otherQuality).toBeUndefined()
+  expect(player.current.qualityOffer?.height).toBe(1080)
 })
 
-it('says that the title has none of the quality kept', async () => {
+it('offers automatic immediately when the last eligible copy stops', async () => {
+  remaining = 0
+  const player = open()
+  await act(() => player.current.play(0))
+  await act(async () => player.current.recovered())
+  await choose(player, 1080)
+  asked = []
+  await act(() => player.current.play(1, true))
+  expect(asked).toHaveLength(0)
+  expect(player.current.qualityOffer?.height).toBe(1080)
+})
+
+it('keeps the fixed height on dismissal and enters automatic only once on consent', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
@@ -176,9 +186,22 @@ it('says that the title has none of the quality kept', async () => {
   first = id('a')
   const next = open(at(2))
   await act(() => next.current.play(0))
-  expect(next.current.source?.otherQuality).toBe(
-    'Sem fonte em 4K aqui. Tocando em 1080p.',
-  )
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.qualityOffer?.height).toBe(2160)
+  act(() => next.current.qualityOffer?.dismiss())
+  expect(next.current.qualityOffer).toBeUndefined()
+  expect(next.current.pickedQuality).toBe(2160)
+  await act(() => next.current.play(0))
+  const offer = next.current.qualityOffer!
+  asked = []
+  await act(async () => {
+    offer.accept()
+    offer.accept()
+  })
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).not.toHaveProperty('exactQuality')
+  expect(next.current.source?.fileId).toBe(id('a'))
+  expect(next.current.pickedQuality).toBeUndefined()
 })
 
 it('the language she took with a quality is for that play: the next episode keeps hers', async () => {
@@ -190,9 +213,8 @@ it('the language she took with a quality is for that play: the next episode keep
   const next = open(at(2))
   await act(() => next.current.play(0))
   expect(asked.at(-1)).not.toHaveProperty('anyAudio')
-  expect(next.current.source?.otherQuality).toBe(
-    '4K aqui só em outro idioma. Tocando em 1080p.',
-  )
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.qualityOffer?.height).toBe(2160)
 })
 
 it('a quality only in another language plays it without looking for hers', async () => {
