@@ -3,6 +3,7 @@
 // its place. `slow-file.ts` has the rule. What a file is, how it opens and
 // what a change does are the player's.
 
+import { namesLanguage } from './language-lists.ts'
 import { speaks } from './playback-lifecycle.ts'
 import { heldTo, holdReading, readingRests } from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
@@ -30,7 +31,10 @@ import {
 import type { SourceDetail } from './source-details.ts'
 
 /** A track that arrived after canplay takes precedence over the file header.
- * A listing alone never establishes which voice will play. */
+ * A listing alone never establishes which voice will play, but a track that was
+ * read and names no language does not prove it wrong (#5868): `confirmed` is
+ * empty for one in the header. When nobody knows what the film is `wanted` in,
+ * its original languages are what counts. */
 export function handoffVoice(
   video: HTMLVideoElement,
   wanted: string | undefined,
@@ -39,16 +43,20 @@ export function handoffVoice(
 ) {
   type Track = { enabled: boolean; language: string }
   const tracks = (video as { audioTracks?: ArrayLike<Track> }).audioTracks
-  const heard = tracks?.length
-    ? Array.from(tracks).find((track) => track.enabled)?.language
-    : confirmed
-  return Boolean(
-    heard &&
-    wanted &&
-    speaks([heard], wanted) &&
-    (!originals?.length || speaks(originals, heard)),
-  )
+  const track = Array.from(tracks ?? []).find(({ enabled }) => enabled)
+  if (tracks?.length && !track) return false
+  const film = names(wanted) ? wanted : undefined
+  // The film may play a dub: another file does not go on with it (#5605).
+  if (film && originals?.length && !speaks(originals, film)) return false
+  const expected = film ? [film] : (originals ?? [])
+  if (!expected.length) return true
+  const heard = [track?.language, confirmed].find(names)
+  if (heard) return speaks(expected, heard)
+  return track !== undefined || confirmed === ''
 }
+
+const names = (tag?: string | null): tag is string =>
+  namesLanguage(tag ?? undefined)
 
 /** The film's file, and the list it is of. */
 type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }

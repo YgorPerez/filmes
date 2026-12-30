@@ -67,6 +67,8 @@ class PacedPlayer {
         /** For how long the first film plays before its picture moves. */
         var dark = 0L
         var spoken = "de"
+        /** The tag of the audio track, by file, when it is not that. */
+        val tags = mutableMapOf<String?, String>()
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -79,6 +81,7 @@ class PacedPlayer {
             stood = 0
             second = 0
             spoken = "de"
+            tags.clear()
             dark = 0
             shared = 1.0
             others = { false }
@@ -193,7 +196,7 @@ class PacedPlayer {
         itself<Unit>("release")
     }
     @Implementation fun seekTo(index: Int, place: Long, command: Int, again: Boolean) = go(place)
-    @Implementation fun getCurrentTracks() = audioTracks(spoken)
+    @Implementation fun getCurrentTracks() = audioTracks(tags[opened] ?: spoken)
     fun audioTracks(tag: String): Tracks {
         val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(tag).build()
         return Tracks(listOf(Tracks.Group(TrackGroup(audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
@@ -1200,6 +1203,51 @@ class SlowFileOverTheFilmTest {
 
     @Test fun onTheTvAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = true)
     @Test fun onThePhoneAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = false)
+
+    /** Nobody but the listing says its language, and none of its tracks says another (#5868). */
+    @Test fun aFileWithNoLanguageOnItsTrackTakesThePlaceOfASlowOne() {
+        PacedPlayer.tags[lower.url] = "und"
+        goesDown(tv = true)
+    }
+
+    @Test fun aFilmWithNoLanguageOnItsTrackGivesWayToo() {
+        for (file in listOf(playing, second, lower)) PacedPlayer.tags[file.url] = "und"
+        goesDown(tv = false)
+    }
+
+    @Test fun aFileInAnotherLanguageDoesNotTakeThePlaceOfASlowOne() {
+        files = listOf(playing, lower)
+        slow(playing, .8)
+        good(lower)
+        PacedPlayer.tags[lower.url] = "en"
+        val viewing = watching(held = 9_000)
+        assertEquals(listOf(playing.url), viewing.plays(40_000))
+        assertTrue(lower.url in tried)
+    }
+
+    /** The [tags] of the audio tracks of a file that plays the first one. */
+    private fun tracks(vararg tags: String) = Tracks(tags.mapIndexed { index, tag ->
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(tag).build()
+        Tracks.Group(TrackGroup("$index", audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(index == 0))
+    })
+
+    @Test fun onlyTracksInOtherLanguagesKeepAFileFromTheFilm() {
+        val original = listOf("de")
+        assertTrue(tracks("en", "und").mayReplace("de", original, selected = false))
+        assertFalse("The track that plays is in another", tracks("en", "und").mayReplace("de", original, selected = true))
+        assertTrue(tracks("und", "en").mayReplace("de", original, selected = true))
+        assertFalse(tracks("en", "pt").mayReplace("de", original, selected = false))
+        assertFalse("No track was read", Tracks.EMPTY.mayReplace("de", original, selected = false))
+    }
+
+    @Test fun aFilmWhoseLanguageNobodyKnowsGivesWayButNotToADub() {
+        for (unknown in listOf(null, "und")) {
+            assertTrue(tracks("en").mayReplace(unknown, emptyList(), selected = true))
+            assertTrue(tracks("und").mayReplace(unknown, listOf("de"), selected = true))
+            assertTrue(tracks("de").mayReplace(unknown, listOf("de"), selected = true))
+            assertFalse(tracks("en").mayReplace(unknown, listOf("de"), selected = true))
+        }
+    }
 
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
         files = listOf(playing, lower)

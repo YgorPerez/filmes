@@ -872,6 +872,23 @@ internal fun Tracks.lackAudio(codes: List<String>): Boolean {
     val said = spokenAudio()
     return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
 }
+
+/**
+ * Whether a file with these tracks may take the place of a film heard in [voice], whose [originals] are known or not.
+ * It needs a track of that language, or one that says none: the listing named it, and only a track in another language
+ * proves it wrong (#5868). With [selected], that is the track it plays. When nobody knows [voice], the originals are what counts.
+ */
+internal fun Tracks.mayReplace(voice: String?, originals: List<String>, selected: Boolean): Boolean {
+    val heard = voice?.takeUnless { it in NO_LANGUAGE }
+    fun among(codes: List<String>, tag: String) = codes.any { language(it) == language(tag) }
+    // The film may play a dub: another file does not go on with it (#5605).
+    if (heard != null && originals.isNotEmpty() && !among(originals, heard)) return false
+    val expected = heard?.let(::listOf) ?: originals
+    if (expected.isEmpty()) return true
+    return available(C.TRACK_TYPE_AUDIO).any {
+        (it.language in NO_LANGUAGE || among(expected, it.language)) && (!selected || it.group.isTrackSelected(it.index))
+    }
+}
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
 
 private fun TrackSelectionParameters.choice(type: Int): Format? {

@@ -215,6 +215,14 @@ class EarlyUpgradeTest {
         assertEquals(7_000L, viewing.player().currentPosition)
     }
 
+    @Test fun aBetterFileWithNoLanguageOnItsTrackTakesOver() {
+        val viewing = playing(fullHd, fourK, original = "de")
+        viewing.previewVoice = "und"
+        viewing.watch(7)
+        viewing.gotReady(fourK)
+        assertEquals(fourK.url, viewing.player().url)
+    }
+
     @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
         val viewing = playing(fullHd, fourK, File(3, 2160))
         viewing.watch(7)
