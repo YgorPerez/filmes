@@ -103,10 +103,66 @@
   "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may.",
   "candidates": [
     {
+      "name": "a full reader does not erase observed slow delivery",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 3000, "rate": 0.71 },
+        { "forMs": 500, "rate": 0, "full": true }
+      ],
+      "verdict": "slow",
+      "atMs": 4000
+    },
+    {
+      "name": "a four second burst followed by 1.25x",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 2000, "rate": 1.25 }
+      ],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
+      "name": "a four second burst followed by 2x",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 2000, "rate": 2 }
+      ],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
+      "name": "a burst followed by starvation",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 8000, "rate": 0 }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "one second left for proof before the foreground runs out",
+      "foregroundMs": 1000,
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 2000, "rate": 1.25 }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "four seconds on opening cannot hide 0.71x delivery",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 8500, "rate": 0.71 }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
       "name": "it holds enough and arrives faster than it plays",
       "steps": [{ "forMs": 10000, "rate": 4 }],
       "verdict": "keeps",
-      "atMs": 1000
+      "atMs": 2500
     },
     {
       "name": "it arrives as fast as it plays",
@@ -151,6 +207,17 @@
       "verdict": "keeps",
       "atMs": 1500
     }
+  ],
+  "freshness": [
+    { "now": 0, "held": 4000, "keeps": null },
+    { "now": 1000, "held": 6000, "keeps": null },
+    { "now": 2000, "held": 8000, "keeps": true },
+    { "now": 2500, "held": 8000, "keeps": null },
+    { "now": 3000, "held": 9000, "keeps": true },
+    { "now": 3500, "held": 11000, "seek": true, "keeps": null },
+    { "now": 4000, "held": 12000, "keeps": null },
+    { "now": 12000, "held": 12000, "waits": true, "keeps": null },
+    { "now": 13500, "held": 15000, "keeps": true }
   ],
   "aboutFirst": "Whether the file that gets ready beside the film waits, looked at twice a second. The film arrived at before while it read alone.",
   "filmFirst": [

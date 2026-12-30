@@ -182,15 +182,19 @@ export class SlowFileWatch {
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
   private last?: { now: number; held: number }
-  private moved = false
   private arrived = 0
   private took = 0
+  /** Seeking invalidates the sample, never the attempt budget. */
+  private active = 0
+  private budget = WINDOW_MS
   /** None while nobody knows. */
   keeps?: boolean
 
   /** It reads from another place now. */
   sent() {
-    this.moved = true
+    this.last = undefined
+    this.keeps = undefined
+    this.arrived = this.took = 0
   }
 
   /** It holds `held` where it is. The time it `waits` for the film's own
@@ -199,24 +203,31 @@ export class CandidatePace {
     now: number,
     held: number,
     { speed, waits, full }: { speed: number; waits: boolean; full: boolean },
+    foregroundMs = Infinity,
   ) {
     const before = this.last
     this.last = { now, held }
-    if (this.keeps) return
-    // What it holds at another place may have come before.
-    if (this.moved) {
-      this.moved = false
+    this.keeps = undefined
+    if (waits) return
+    // A capped reader cannot show further progress until it starts playing.
+    if (full && held > 0) {
+      this.keeps = this.arrived >= this.took * speed
       return
     }
-    // The time until its first bytes is the opening's, which has a limit of
-    // its own.
-    if (before && this.arrived > 0 && !waits && !full)
-      this.took += now - before.now
-    this.arrived += Math.max(0, held - (before?.held ?? 0))
+    // Spend only the film still available when the candidate has enough.
+    if (held >= ENOUGH_MS)
+      this.budget = Math.min(this.budget, this.active + foregroundMs / speed)
+    // The first nonempty range may be cached, including after a seek.
+    if (!before || !before.held) return
+    const came = held - before.held
+    this.arrived += Math.max(0, came)
+    this.took += now - before.now
+    this.active += now - before.now
     const fast = this.arrived >= this.took * speed
-    if (this.arrived > 0 && fast && (held >= ENOUGH_MS || full))
+    const due = this.active >= this.budget
+    if (came > 0 && fast && held >= ENOUGH_MS && (this.took >= 2000 || due))
       this.keeps = true
-    else if (!fast && this.took >= WINDOW_MS) this.keeps = false
+    else if (due) this.keeps = false
   }
 }
 

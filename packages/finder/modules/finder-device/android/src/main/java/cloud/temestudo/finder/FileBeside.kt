@@ -72,7 +72,7 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null) 
 
     companion object {
         /** Held of the file meanwhile: the film in play holds most of the memory. */
-        private const val HELD_US = 8_000_000L
+        private const val HELD_US = TRIAL_BUFFER_MS * 1000L
         private const val HELD_BYTES = 16 * 1024 * 1024
     }
 }

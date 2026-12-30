@@ -195,16 +195,20 @@ export class SlowChange<F, S> {
     now: number,
     trial: Trial<F, S>,
     element: HTMLVideoElement,
-    { at, speed }: FilmLook,
+    { at, speed, held }: FilmLook,
   ) {
     const { pace, from, opened } = trial
     const { waits } = this.first
     holdReading(element, waits)
-    if (element.seeking) return false
+    if (element.seeking) {
+      pace.sent()
+      return false
+    }
     const until = heldTo(element)
     const ready = element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
     const full = ready && !waits && readingRests(element)
-    pace.look(now, Math.max(0, until - from), { speed, waits, full })
+    pace.look(now, Math.max(0, until - from), { speed, waits, full }, held)
+    if (pace.keeps === false) return false
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS

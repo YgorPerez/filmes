@@ -35,6 +35,7 @@ type Step = {
 }
 type Timeline = {
   name: string
+  foregroundMs?: number
   heldMs?: number
   leftMs?: number
   speed?: number
@@ -60,6 +61,13 @@ const golden = JSON.parse(
   }[]
   slow: (Timeline & { slowAtMs: number | null })[]
   candidates: (Timeline & { verdict: string | null; atMs?: number })[]
+  freshness: {
+    now: number
+    held: number
+    seek?: boolean
+    waits?: boolean
+    keeps: boolean | null
+  }[]
   filmFirst: (Timeline & {
     before: number
     waitsFromMs: number | null
@@ -144,13 +152,22 @@ void test('the other file takes over only if it keeps up', () => {
       each,
       () => false,
       ({ ms, held, speed }, { waits = false, full = false }) => {
-        pace.look(ms, held, { speed, waits, full })
+        pace.look(ms, held, { speed, waits, full }, each.foregroundMs)
         if (pace.keeps !== undefined)
           said ??= [pace.keeps ? 'keeps' : 'slow', ms]
       },
       false,
     )
     assert.deepEqual(said, each.verdict && [each.verdict, each.atMs], each.name)
+  }
+})
+
+void test('only current progress qualifies the file while its picture opens', () => {
+  const pace = new CandidatePace()
+  for (const { now, held, seek, waits = false, keeps } of golden.freshness) {
+    if (seek) pace.sent()
+    pace.look(now, held, { speed: 1, waits, full: false })
+    assert.equal(pace.keeps ?? null, keeps, String(now))
   }
 })
 

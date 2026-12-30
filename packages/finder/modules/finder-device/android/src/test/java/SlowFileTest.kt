@@ -81,10 +81,21 @@ class SlowFileTest {
             film.each { step ->
                 film.moves(step, plays = false)
                 pace.look(film.now, film.held.toLong(), film.speed.toFloat(),
-                    waits = step.optBoolean("waits"), full = step.optBoolean("full"))
+                    waits = step.optBoolean("waits"), full = step.optBoolean("full"),
+                    foregroundMs = case.optLong("foregroundMs", Long.MAX_VALUE))
                 if (said == null) pace.keeps?.let { said = (if (it) "keeps" else "slow") to film.now }
             }
             assertEquals(case.getString("name"), if (case.isNull("verdict")) null else case.getString("verdict") to case.getLong("atMs"), said)
+        }
+    }
+
+    @Test fun onlyCurrentProgressQualifiesTheFileWhileItsPictureOpens() {
+        val pace = CandidatePace()
+        for (step in golden.objects("freshness")) {
+            if (step.optBoolean("seek")) pace.sent()
+            val now = step.getLong("now")
+            pace.look(now, step.getLong("held"), 1f, waits = step.optBoolean("waits"), full = false)
+            assertEquals(now.toString(), if (step.isNull("keeps")) null else step.getBoolean("keeps"), pace.keeps)
         }
     }
 

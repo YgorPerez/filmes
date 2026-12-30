@@ -199,6 +199,7 @@ async function playing(rate = 0.5, held = 20, converts = false) {
     lasts,
     runs,
     reel: () => reel,
+    candidate: () => beside?.reel,
     /** Nothing more of the film arrives. */
     breaks: () => reel.breaks(),
     file: () => player().source?.fileId?.[0],
@@ -289,6 +290,26 @@ it('the quality she picked is still her choice when it plays one below', async (
   expect(player().source?.otherQuality).toBeUndefined()
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
+})
+
+it('checks delivery after the opening burst and again after takeover', async () => {
+  files = many()
+  const film = await playing(0.5, 20)
+  film.rates.b = 8
+  film.rates.c = 2
+  for (let step = 0; step < 60 && !film.candidate(); step++)
+    await film.runs(0.5)
+  expect(film.beside()).toBe('b')
+  const preview = film.candidate()!
+  expect(preview.end - preview.at).toBeCloseTo(4)
+  preview.rate = 0.71
+  for (let step = 0; step < 36 && film.file() === 'a'; step++)
+    await film.runs(0.5)
+  expect(film.file()).toBe('c')
+  await film.runs(0.5)
+  film.reel().rate = 0.71
+  await film.runs(25)
+  expect(film.file()).toBe('d')
 })
 
 it('a file too slow to take over leaves the turn to the next one', async () => {

@@ -262,7 +262,11 @@ internal class FileInMemory(
         // What it holds of another place may already have it.
         val here = to > from && to < period.end() && !period.cut
         from = to
-        slow?.sent()
+        // Do not sample the old range again while the loader seeks.
+        if (slow != null) {
+            held = null
+            slow.sent()
+        }
         if (!here) {
             sentAt = SystemClock.elapsedRealtime()
             began = to
@@ -304,7 +308,8 @@ internal class FileInMemory(
         filmAt = at
         read()
         val end = period.end()
-        held = Held(from, end, full)
+        // The time cap in read() also stops loading deliberately.
+        held = Held(from, end, full || end - maxOf(from, at) >= HELD_US)
         if (flowsAt == 0L && end > began) flowsAt = SystemClock.elapsedRealtime()
         if (!measured && end - began >= READY_US) {
             measured = true
@@ -467,7 +472,7 @@ internal class FileInMemory(
         const val LEAST_BYTES = 16 * 1024 * 1024
         /** What it holds ahead of the film before it takes over, and at most. */
         const val READY_US = SWITCH_BUFFER_MS * 1000L
-        const val HELD_US = 8_000_000L
+        const val HELD_US = TRIAL_BUFFER_MS * 1000L
         const val MOST_US = 60_000_000L
         /** With no room for more, this is enough: Media3 starts with no less. */
         const val LEAST_US = 2_500_000L
