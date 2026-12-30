@@ -55,13 +55,32 @@ function Pilot() {
       !attempt.signal.aborted &&
       document.documentElement.dataset.profile === props.person
     if (!paired()) return
+    function stop() {
+      if (attempt.signal.aborted) return
+      profile.disconnect()
+      if (latest.current.video() === video) {
+        video.pause()
+        if (paired()) latest.current.save(video)
+        latest.current.attach(null)
+        URL.revokeObjectURL(video.src)
+      }
+      attempt.abort()
+    }
     const dispatch = control({
       paired,
       command: host.command,
       release: host.release,
       async web() {
-        const response = await fetch(url)
-        const blob = await response.blob()
+        const { signal } = attempt
+        let blob: Blob
+        try {
+          const response = await fetch(url, { signal })
+          blob = await response.blob()
+        } catch (error) {
+          // Intentional cancellation needs no failure report.
+          if (signal.aborted) return
+          throw error
+        }
         if (!paired()) return
         host.transfers = (host.transfers ?? 0) + 1
         latest.current.attach(video)
@@ -75,24 +94,36 @@ function Pilot() {
           if (paired()) latest.current.track(video)
         }
         video.src = URL.createObjectURL(blob)
-        await new Promise<void>((resolve) =>
-          video.requestVideoFrameCallback(() => resolve()),
-        )
+        await new Promise<void>((resolve) => {
+          const frame = video.requestVideoFrameCallback(() => {
+            signal.removeEventListener('abort', cancel)
+            resolve()
+          })
+          function cancel() {
+            video.cancelVideoFrameCallback(frame)
+            resolve()
+          }
+          signal.addEventListener('abort', cancel, { once: true })
+        })
       },
     })
+    const profile = new MutationObserver(() => {
+      if (paired()) return
+      stop()
+      void dispatch('stop')
+    })
+    profile.observe(document.documentElement, {
+      attributeFilter: ['data-profile'],
+    })
     host.motor = async (action) => {
-      if (action === 'stop') {
-        attempt.abort()
-        video.pause()
-      }
+      if (action === 'stop' || !paired()) stop()
       const seconds = await dispatch(action)
-      if (seconds !== undefined && seconds > 0)
+      if (paired() && seconds !== undefined && seconds > 0)
         await latest.current.motorProgress(seconds)
       return seconds
     }
     return () => {
-      attempt.abort()
-      video.pause()
+      stop()
       delete host.motor
       void dispatch('stop')
     }

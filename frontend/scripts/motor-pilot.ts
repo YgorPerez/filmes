@@ -1,4 +1,5 @@
 // Opt-in, offline comparison. Run with node frontend/scripts/motor-pilot.ts <motor-pilot executable>.
+// Linux functional replay without the native binary: node frontend/scripts/motor-pilot.ts --fallback-only
 // Only the private browser page can reach the pipe. No listener or installed service.
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
@@ -63,6 +64,16 @@ function fixture() {
   return readFileSync(join(cwd, 'fixture.webm'))
 }
 
+function bounded<T>(operation: Promise<T>) {
+  const timeout = AbortSignal.timeout(8000)
+  return Promise.race([
+    operation,
+    new Promise<never>((_, reject) =>
+      timeout.addEventListener('abort', () => reject(timeout.reason)),
+    ),
+  ])
+}
+
 function motor(data: Buffer, absent: boolean) {
   const key = randomUUID()
   const child = spawn(absent ? join(cwd, 'absent') : binary, [], {
@@ -95,13 +106,7 @@ function motor(data: Buffer, absent: boolean) {
   let previous = 0
   async function command(action: Action) {
     child.stdin.write(key + ' ' + ++sequence + ' ' + action + '\n')
-    const timeout = AbortSignal.timeout(8000)
-    const reply = await Promise.race([
-      replies.next(),
-      new Promise<never>((_, reject) =>
-        timeout.addEventListener('abort', () => reject(timeout.reason)),
-      ),
-    ])
+    const reply = await bounded(replies.next())
     if (reply.done) throw new Error('closed')
     const [status, value, audio, subtitle, frame, painted] =
       reply.value.split(' ')
@@ -177,7 +182,14 @@ async function trial(
   script: string,
   page: Page,
   data: Buffer,
-  mode: 'absent' | 'crash' | 'stop' | 'html',
+  mode:
+    | 'absent'
+    | 'crash'
+    | 'stop'
+    | 'html'
+    | 'pending'
+    | 'revoke'
+    | 'download',
 ) {
   await page.setContent('<video muted></video>')
   await page.locator('video').evaluate(
@@ -209,6 +221,7 @@ async function trial(
     return
   }
 
+  const downloading = Promise.withResolvers<void>()
   let revision = 0
   let saved = 0
   await page.route('**/*', (route) => {
@@ -220,8 +233,13 @@ async function trial(
         contentType: 'text/html',
         body: '<html data-profile="pilot"><main></main><video muted></video></html>',
       })
-    if (url.pathname === '/fixture.webm')
+    if (url.pathname === '/fixture.webm') {
+      if (mode === 'download') {
+        downloading.resolve()
+        return
+      }
       return route.fulfill({ contentType: 'video/webm', body: data })
+    }
     if (request.headers()['x-finder-profile'] !== 'pilot')
       return route.fulfill({ status: 403 })
     if (url.pathname === '/api/tv/resolver')
@@ -251,7 +269,8 @@ async function trial(
   })
   await page.goto('https://pilot.invalid/')
   const start = performance.now()
-  const native = motor(data, mode === 'absent')
+  const absent = mode !== 'crash' && mode !== 'stop'
+  const native = motor(data, absent)
   try {
     await page.exposeBinding('command', ({ frame }, action: Action) => {
       assert.equal(frame, page.mainFrame())
@@ -275,6 +294,42 @@ async function trial(
         }
         return host.motor!(name)
       }, action)
+    if (mode === 'download') {
+      const [result] = await Promise.all([
+        send('play'),
+        downloading.promise.then(() => send('stop')),
+      ])
+      assert.equal(result, undefined)
+      assert.equal(await transfers(), 0)
+      return
+    }
+    if (mode === 'pending') {
+      // Hold the first frame notification while the real element starts.
+      await page.locator('video').evaluate((video: HTMLVideoElement) => {
+        video.requestVideoFrameCallback = () => {
+          video.dataset.waiting = 'yes'
+          return 1
+        }
+        video.cancelVideoFrameCallback = (id) => {
+          if (id === 1) delete video.dataset.waiting
+        }
+      })
+      const [result] = await Promise.all([
+        send('play'),
+        page
+          .waitForSelector('video[data-waiting]', {
+            state: 'attached',
+            timeout: 3000,
+          })
+          .then(async () => {
+            await send('stop')
+            assert.equal(await page.locator('video[data-waiting]').count(), 0)
+          }),
+      ])
+      assert.equal(result, undefined)
+      assert.equal(await transfers(), 1)
+      return
+    }
     await send('play')
     async function until(min: number) {
       for (let i = 0; i < 150; i++) {
@@ -285,7 +340,7 @@ async function trial(
       }
       throw new Error('position timeout')
     }
-    if (mode !== 'absent') {
+    if (!absent) {
       await until(0.04)
       console.log(
         mode,
@@ -337,9 +392,33 @@ async function trial(
       before,
       { timeout: 3000 },
     )
-    await page.evaluate(() => document.querySelector('video')!.pause())
-    for (let i = 0; i < 50 && saved <= before; i++) await delay(20)
+    if (mode === 'revoke') {
+      const writes = revision
+      await page.evaluate(() => {
+        document.documentElement.dataset.profile = 'other'
+      })
+      await page.waitForFunction(
+        () => document.querySelector('video')!.paused,
+        null,
+        { timeout: 1500 },
+      )
+      assert.equal(await send('play'), undefined)
+      assert.equal(revision, writes)
+      assert.equal(await transfers(), 1)
+      return
+    }
+    const checkpoint = page.waitForResponse('**/api/tv/posicao', {
+      timeout: 3000,
+    })
+    await Promise.all([send('stop'), checkpoint])
+    assert.ok(
+      await page
+        .locator('video')
+        .evaluate((video: HTMLVideoElement) => video.paused),
+    )
+    const final = Math.round((await time()) * 1000)
     assert.ok(saved > before)
+    assert.equal(saved, final)
     console.log('HTML checkpoint ms', saved)
   } finally {
     await native.release()
@@ -352,11 +431,18 @@ try {
   const data = fixture()
   const browser = await chromium.launch({ headless: true })
   try {
-    for (const mode of ['html', 'stop', 'crash', 'html', 'absent'] as const) {
+    const fallback = ['absent', 'download', 'pending', 'revoke'] as const
+    const modes = process.argv.includes('--fallback-only')
+      ? fallback
+      : (['html', 'stop', 'crash', 'html', ...fallback] as const)
+    for (const mode of modes) {
       const page = await browser.newPage({ offline: true })
       page.on('pageerror', (error) => console.warn('page', error.name))
       try {
-        await trial(script, page, data, mode)
+        const run = trial(script, page, data, mode)
+        if (mode === 'download' || mode === 'pending') await bounded(run)
+        else await run
+        console.log(mode, 'passed')
       } finally {
         await page.close()
       }
