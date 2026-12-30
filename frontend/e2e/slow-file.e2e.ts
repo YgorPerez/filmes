@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
+import {
+  expectMarks,
+  instrument,
+  listen,
+  markSubtitles,
+} from './playback-marks'
 import { keepPositionsInPage } from './playback-support'
 
 // A source that arrives slower than its film plays gives way to another before
@@ -20,23 +26,28 @@ async function sources() {
   const server = createServer(({ url, headers }, response) => {
     const slow = url === '/a.mkv'
     const ahead = 22 * SECOND
-    const [, from] = /^bytes=(\d+)-/.exec(headers.range ?? '') ?? []
+    const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(headers.range ?? '') ?? []
     let at = Number(from ?? 0)
+    const limit = to ? Math.min(Number(to) + 1, CLIP.length) : CLIP.length
     response.writeHead(206, {
       'content-type': 'video/x-matroska',
       'accept-ranges': 'bytes',
-      'content-length': CLIP.length - at,
-      'content-range': `bytes ${at}-${CLIP.length - 1}/${CLIP.length}`,
+      'content-length': limit - at,
+      'content-range': `bytes ${at}-${limit - 1}/${CLIP.length}`,
       'access-control-allow-origin': '*',
       'access-control-expose-headers': 'content-range',
     })
     const send = (bytes: number) => {
-      const end = Math.min(CLIP.length, at + Math.round(bytes))
+      const end = Math.min(limit, at + Math.round(bytes))
       response.write(CLIP.subarray(at, end))
       at = end
-      if (at === CLIP.length) response.end()
+      if (at === limit) response.end()
     }
+    // The subtitle lookup reads just the first and last 64 KiB.
+    if (to && (at === 0 || limit === CLIP.length) && limit - at === 64 * 1024)
+      return send(limit - at)
     if (slow && at < ahead) send(ahead - at)
+    if (at === limit) return
     const pace = setInterval(() => {
       if (response.writable) send((SECOND * (slow ? 0.33 : 10)) / 5)
     }, 200)
@@ -59,7 +70,9 @@ const file = (next: number, letter: string, resolution: number) => ({
   next,
   fileId: letter.repeat(64),
   resolution,
-  audio: ['pt-BR'],
+  // The direct clip opens its English track. The marks check what plays.
+  audio: ['en'],
+  audioEvidence: 'confirmed',
   addons: ['torrentio'],
 })
 type Asked = { expectedFile?: string; list?: boolean }
@@ -68,6 +81,8 @@ type Asked = { expectedFile?: string; list?: boolean }
  * the clip itself is small. */
 async function playFirst(page: Page, files: ReturnType<typeof file>[]) {
   const from = await sources()
+  await instrument(page, new URL(from.url('a')).origin)
+  await markSubtitles(page, 60)
   await keepPositionsInPage(page)
   await page.addInitScript(() => {
     const height = {
@@ -81,10 +96,9 @@ async function playFirst(page: Page, files: ReturnType<typeof file>[]) {
   await page.route('**/api/tv/resolver', async (route) => {
     const { expectedFile } = route.request().postDataJSON() as Asked
     const found = files.find((f) => f.fileId === expectedFile) ?? files[0]!
-    const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
       json: {
-        ...original,
+        originalAudio: ['en'],
         ...found,
         url: from.url(found.fileId[0]!),
         remux: false,
@@ -118,6 +132,8 @@ test('a slow source gives way to another at the same point, before the film stop
   await video.evaluate((v) =>
     v.addEventListener('waiting', () => (v.dataset.stopped = 'yes')),
   )
+  await listen(video)
+  await expectMarks(page, 'eng')
   await expect(async () => {
     // It never stopped on the slow one.
     expect(await video.getAttribute('data-stopped')).toBeNull()
@@ -129,6 +145,8 @@ test('a slow source gives way to another at the same point, before the film stop
   // The film is where it would be had nothing changed.
   const watched = (Date.now() - began.clock) / 1000
   expect(Math.abs((await time()) - began.at - watched)).toBeLessThan(3)
+  await listen(video)
+  await expectMarks(page, 'eng')
   await from.close()
 })
 
@@ -144,6 +162,8 @@ test('one quality down says so over the film, and leaves her choice alone @layou
     await page.screenshot({ path })
     await info.attach(name, { path })
   }
+  await listen(video)
+  await expectMarks(page, 'eng')
   await screen('before')
   await expect(video).toHaveAttribute('src', from.url('c'), { timeout: 40_000 })
   await expect(
@@ -156,5 +176,7 @@ test('one quality down says so over the film, and leaves her choice alone @layou
     Object.keys(localStorage).filter((key) => key.startsWith('finder:quality')),
   )
   expect(picked).toEqual([])
+  await listen(video)
+  await expectMarks(page, 'eng')
   await from.close()
 })
