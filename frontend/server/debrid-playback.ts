@@ -262,6 +262,35 @@ const mayStartEarly = (
 
 type Discovery = Awaited<ReturnType<typeof discoverUntil>>
 
+function usableListing(
+  media: Media,
+  options: Omit<Ranking, 'cached'> & SourceOptions,
+  numbers: ReturnType<typeof sourceNumbers>,
+) {
+  const { expectedFile, manual, blocked, exactQuality } = options
+  return (streams: Stream[]) => {
+    if (expectedFile)
+      return streams.some((file) => playbackFile(file) === expectedFile)
+    if (manual) return streams.length > 0
+    const languages = options.requestedAudio
+      ? undefined
+      : askedLanguages(options)
+    const matchesAudio = (file: Stream) =>
+      !languages?.length ||
+      mayHaveOneOf(file, languages) ||
+      (options.inspectShared && !file.heard && !file.audio.length)
+    return numbers
+      .number(rank(numbers.files(streams), options))
+      .some(
+        (file) =>
+          !blocked?.has(playbackFile(file)) &&
+          compatibleTorrent(file, media, options) &&
+          (!exactQuality || file.resolution === exactQuality) &&
+          matchesAudio(file),
+      )
+  }
+}
+
 /** The numbered list, `more` of it to come while addons still answer. With
  * `whole`, or for a client that does not go on file by file, every addon is
  * waited for. */
@@ -297,25 +326,6 @@ async function numberedList(
           (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
-  function usable(streams: Stream[]) {
-    if (expectedFile)
-      return streams.some((file) => playbackFile(file) === expectedFile)
-    if (manual) return streams.length > 0
-    const languages = options.requestedAudio
-      ? undefined
-      : askedLanguages(options)
-    return numbers
-      .number(rank(numbers.files(streams), options))
-      .some(
-        (file) =>
-          !blocked?.has(playbackFile(file)) &&
-          compatibleTorrent(file, media, options) &&
-          (!options.exactQuality || file.resolution === options.exactQuality) &&
-          (!languages?.length ||
-            mayHaveOneOf(file, languages) ||
-            (options.inspectShared && !file.heard && !file.audio.length)),
-      )
-  }
   const found: Discovery = await (remaining?.() ??
     discoverUntil(
       media,
@@ -324,7 +334,7 @@ async function numberedList(
       options.refresh,
       mayStartEarly(options, whole) ? enough : undefined,
       options.signal,
-      usable,
+      usableListing(media, options, numbers),
     ))
   found.useListing?.()
   return {

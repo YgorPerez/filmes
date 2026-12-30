@@ -1806,7 +1806,7 @@ test('cancelling Play during inspection prevents an alternate request', async ()
 
 test('the alternate cannot restart an exhausted inspection budget', async () => {
   onTestFinished(closeFileTracks)
-  const files = [...'acdefgh']
+  const files = ['a', 'c', 'd', 'e', 'f', 'g', 'h']
   const { calls, addon } = readyEpisodes(
     files.map((letter) => stream(letter, { audio: [], index: 0 })),
   )
