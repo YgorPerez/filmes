@@ -147,7 +147,12 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
-import { playlistReading, readBy } from '@filmes/finder/media-reading'
+import {
+  playlistReading,
+  readBy,
+  upgradeEpisode,
+} from '@filmes/finder/media-reading'
+import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1919,7 +1924,7 @@ function Media({
     [source.url],
   )
   /** hls.js of this element, which reads the playlist for it. */
-  const reader = useRef<Parameters<typeof holdsWithNetwork>[0]>(null)
+  const reader = useRef<HlsJsAdapter | null>(null)
   const readerRef = useCallback((media: typeof reader.current) => {
     reader.current = media
     return holdsWithNetwork(media)
@@ -1995,8 +2000,25 @@ function Media({
         }: {
           currentTarget: HTMLVideoElement
         }) => player.loaded(video, video.currentTime),
-        onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
-          player.track(event.currentTarget),
+        onTimeUpdate: ({
+          currentTarget,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => {
+          player.track(currentTarget)
+          const engine = reader.current?.engine
+          if (
+            engine &&
+            episode &&
+            player.source === source &&
+            !source.manual &&
+            !player.pickedQuality &&
+            !player.pick &&
+            !player.pending &&
+            !player.replacement
+          )
+            upgradeEpisode(currentTarget, engine, player.ceiling)
+        },
         onPlay: (event: { currentTarget: HTMLVideoElement }) =>
           player.started(event.currentTarget),
         onPlaying: begins(player),

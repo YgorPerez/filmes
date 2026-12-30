@@ -6058,10 +6058,12 @@ function useSource(
       const asked = exact.current?.height
       const hers = press.covers !== undefined
       const takes = (file: Omit<SourceDetail, 'next'>) =>
-        replacesFilm(qualityAsked(preferredLanguage()), file, {
-          audio: playing.audio,
-          ...detailOf(playing),
-        })
+        replacesFilm(
+          qualityAsked(preferredLanguage()),
+          file,
+          { audio: playing.audio, ...detailOf(playing) },
+          Boolean(props.episode),
+        )
       // What comes after the film is not worth a download (#4669).
       for (const file of playing.sourceDetails ?? [])
         if (file.toFetch && file.fileId && wellKnown(file) && !takes(file))

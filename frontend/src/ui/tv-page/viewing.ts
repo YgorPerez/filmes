@@ -1616,7 +1616,12 @@ export class Viewing {
       left.filter(
         (detail) =>
           detail.resolution &&
-          replacesFilm(asked, detail, playing) &&
+          replacesFilm(
+            asked,
+            detail,
+            playing,
+            this._title.episodeId !== undefined,
+          ) &&
           mayPlay(detail),
       ),
       asked,

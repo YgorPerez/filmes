@@ -2201,6 +2201,7 @@ open class ViewingActivity : Activity() {
 
     private fun replacesFilm(file: SourceDetail): Boolean {
         val asked = exact ?: return true
+        if (episode != null && file.resolution != asked.height) return false
         val film = prepared ?: return true
         val listed = SourceDetail.list(film.data.optJSONArray("sourceDetails")).find { it.next == film.next }
         return replacesFilm(askedQuality(asked), file, SourceDetail(film.next, resolution = picking?.pick?.playing?.quality,
@@ -3293,6 +3294,8 @@ open class ViewingActivity : Activity() {
 
     /** The files that would give [source] a better picture now; none when the play is to stay as it is. */
     private fun betterThan(source: Source): List<JSONObject> {
+        // Separate episode files have no shared edit timeline. Leave them in the quality menu.
+        if (episode != null) return emptyList()
         if (pictureStays || exact != null || watched.ms >= UPGRADE_MS || replacing || source.local || replay != null || !onWifi())
             return emptyList()
         val height = playingResolution(source.data, source.next) ?: return emptyList()

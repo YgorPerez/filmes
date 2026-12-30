@@ -20,6 +20,7 @@ import {
 import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
 import {
   holdReading,
+  upgradeEpisode,
   playlistReading,
   readingRests,
 } from '@filmes/finder/media-reading'
@@ -239,6 +240,74 @@ async function restsPast(seconds: number) {
   }, 5000)
   return until
 }
+
+test('only aligned episode renditions can improve the next segment in place', () => {
+  until = 40
+  element.currentTime = 10
+  let paused = false
+  let seeking = false
+  Object.defineProperties(element, {
+    paused: { get: () => paused },
+    seeking: { get: () => seeking },
+  })
+  const level = (height: number) => ({
+    height,
+    bitrate: 4_000_000,
+    videoCodec: 'avc1',
+    audioGroups: ['voices'],
+    subtitleGroups: ['dialogue'],
+    details: {
+      live: false,
+      fragments: [0, 20].map((start) => ({
+        start,
+        duration: 20,
+        cc: 0,
+        programDateTime: 1000 + start * 1000,
+      })),
+    },
+  })
+  const high = level(2160)
+  const engine = {
+    media: element,
+    levels: [level(720), high],
+    currentLevel: 0,
+    audioTrack: 0,
+    audioTracks: [{ groupId: 'voices', url: 'audio.m3u8' }],
+    maxAutoLevel: 1,
+    autoLevelEnabled: true,
+    bandwidthEstimate: 10_000_000,
+    nextAutoLevel: 0,
+  }
+  const check = () => upgradeEpisode(element, engine, 2160)
+  paused = true
+  check()
+  paused = false
+  seeking = true
+  check()
+  seeking = false
+  engine.media = document.createElement('video')
+  check()
+  engine.media = element
+  high.audioGroups = ['dub']
+  check()
+  high.audioGroups = ['voices']
+  high.subtitleGroups = ['other']
+  check()
+  high.subtitleGroups = ['dialogue']
+  const edit = high.details.fragments[1]!
+  edit.cc++
+  check()
+  edit.cc--
+  edit.programDateTime++
+  check()
+  edit.programDateTime--
+  upgradeEpisode(element, engine, 1080)
+  expect(engine.nextAutoLevel).toBe(0)
+  check()
+  expect(engine.nextAutoLevel).toBe(1)
+  expect(element.currentTime).toBe(10)
+  expect(element.paused).toBe(false)
+})
 
 test("the Motor's playlist follows the network during the film", () => {
   network('cellular')

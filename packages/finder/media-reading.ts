@@ -138,6 +138,105 @@ export function lookAt(
   }
 }
 
+type Segment = {
+  start: number
+  duration: number
+  cc: number
+  programDateTime: number | null
+  gap?: boolean
+}
+
+type Rendition = {
+  height: number
+  bitrate: number
+  videoCodec?: string
+  audioGroups?: (string | undefined)[]
+  subtitleGroups?: (string | undefined)[]
+  details?: { live: boolean; fragments: readonly Segment[] }
+}
+
+type EpisodeReader = {
+  media: HTMLMediaElement | null
+  levels: readonly Rendition[]
+  currentLevel: number
+  maxAutoLevel: number
+  autoLevelEnabled: boolean
+  bandwidthEstimate: number
+  audioTrack: number
+  audioTracks: readonly { groupId: string; url: string }[]
+  nextAutoLevel: number
+}
+
+function aligned(a: Rendition, b: Rendition) {
+  if (!a.details || !b.details || a.details.live || b.details.live) return false
+  const { fragments } = b.details
+  return (
+    fragments.length > 0 &&
+    fragments.length === a.details.fragments.length &&
+    a.details.fragments.every((part, index) => {
+      const other = fragments[index]
+      return (
+        other &&
+        !part.gap &&
+        !other.gap &&
+        part.cc === other.cc &&
+        part.start === other.start &&
+        part.duration === other.duration &&
+        Number.isFinite(part.programDateTime) &&
+        part.programDateTime === other.programDateTime
+      )
+    })
+  )
+}
+
+/** Only suggest the next segment of the same master playlist. Keep the
+ * decoder, buffered picture, selected external audio and text tracks alive.
+ * Independent files and unseen timelines stay in the manual menu. */
+export function upgradeEpisode(
+  element: HTMLVideoElement,
+  engine: EpisodeReader,
+  ceiling: number,
+) {
+  if (
+    engine.media !== element ||
+    !engine.autoLevelEnabled ||
+    element.paused ||
+    element.seeking ||
+    element.ended ||
+    element.error ||
+    element.readyState < 3 ||
+    !(element.currentTime > 0) ||
+    heldTo(element) - element.currentTime * 1000 < 20_000
+  )
+    return
+  const current = engine.levels[engine.currentLevel]
+  const voice = engine.audioTracks[engine.audioTrack]
+  if (!current?.height || !current.videoCodec || !voice?.url) return
+  const sameVoice = (level: Rendition) =>
+    level.audioGroups?.length === 1 && level.audioGroups[0] === voice.groupId
+  if (!sameVoice(current)) return
+  let best = current.height
+  let next = -1
+  engine.levels.forEach((level, index) => {
+    if (
+      index <= engine.maxAutoLevel &&
+      level.height > best &&
+      level.height <= ceiling &&
+      level.bitrate > 0 &&
+      level.bitrate * 1.25 <= engine.bandwidthEstimate &&
+      level.videoCodec === current.videoCodec &&
+      sameVoice(level) &&
+      JSON.stringify(level.subtitleGroups) ===
+        JSON.stringify(current.subtitleGroups) &&
+      aligned(current, level)
+    ) {
+      best = level.height
+      next = index
+    }
+  })
+  if (next >= 0) engine.nextAutoLevel = next
+}
+
 type Playlist = {
   readonly engine: {
     readonly config: { maxBufferLength: number; maxMaxBufferLength?: number }
