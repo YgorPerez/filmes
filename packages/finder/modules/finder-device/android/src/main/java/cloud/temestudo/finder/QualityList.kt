@@ -124,10 +124,6 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
     return "$why Tocando em ${playing?.let(::resolutionLabel) ?: "outra qualidade"}."
 }
 
-/** The quality marked in the list: the one she [picked], until a higher one is [playing] for want of it and of any
- * below (#4669). What she picked is still what the next play asks for. */
-internal fun qualityShown(picked: Int?, playing: Int?) = if (picked != null && playing != null && playing > picked) playing else picked
-
 /** Where [detail] is in the order of a play with a quality picked, part by part: her language, whether it is ready, the
  * height from the picked one down, then up. All the same in Automática. */
 private fun AskedQuality.place(detail: SourceDetail): List<Int> {

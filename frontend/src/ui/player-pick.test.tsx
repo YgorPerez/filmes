@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A pick in Qualidade, Voz or Fonte that opens another file (#3914): the film
 // goes on until the new file is ready, and what is said meanwhile.
+import { tracks } from './reel.fixture'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
@@ -15,7 +16,7 @@ import {
 } from 'vite-plus/test'
 import { SLOW_FILE, SLOW_FIRST, SLOW_STEP } from '../../test/slow-last-file'
 import { film } from './film-props.fixture'
-import { qualityNow, qualityGroup } from './player-choices'
+import { qualityGroup } from './player-choices'
 
 type Body = {
   episodeId?: string
@@ -105,6 +106,7 @@ function wanted(body: Body) {
   if (stubborn) return ranked(body)[0]
   return ranked(body).find(
     (f) =>
+      !f.unplayable &&
       !body.failedFiles.includes(f.fileId) &&
       !refused.has(f.fileId) &&
       !slow.has(f.fileId),
@@ -300,6 +302,10 @@ async function interrupted(more: PropertyDescriptorMap = {}) {
   )
   return {
     ...view,
+    turn: (event: 'waiting' | 'playing') => {
+      waiting = event === 'waiting'
+      view.video.dispatchEvent(new Event(event))
+    },
     buffer: async (ms: number) => {
       waiting = true
       await pass(ms)
@@ -311,6 +317,107 @@ async function interrupted(more: PropertyDescriptorMap = {}) {
     },
   }
 }
+
+it.each(['seeking', 'pause'])(
+  'waits between samples open one preview and %s allows a fresh window',
+  async (event) => {
+    files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+    const view = await interrupted()
+    async function repeat(count: number) {
+      for (let i = 0; i < count; i++) {
+        await pass(50)
+        view.turn('waiting')
+        await pass(400)
+        await act(async () => view.turn('playing'))
+        await pass(50)
+      }
+    }
+    await view.advance()
+    await repeat(19)
+    expect(asked).toHaveLength(0)
+    await repeat(1)
+    expect(view.beside()).toBe('b')
+    const stale = view.player().replacement!
+    await act(async () => {
+      view.video.dispatchEvent(new Event(event))
+      stale.check(element())
+    })
+    expect(view.file()).toBe('a')
+    expect(view.beside()).toBeUndefined()
+    await view.advance()
+    await repeat(19)
+    expect(asked).toHaveLength(1)
+    await repeat(1)
+    expect(asked).toHaveLength(2)
+    await view.opens()
+    expect(view.file()).toBe('b')
+  },
+)
+
+it('choosing the playing quality cancels an automatic lower preview', async () => {
+  files = [file(1, 'a', 1080, ['ja']), file(2, 'b', 720, ['ja'])]
+  const view = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  const preview = view.player().replacement!
+  expect(view.beside()).toBe('b')
+  await view.quality(1080)
+  await act(async () => preview.check(element()))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBeUndefined()
+})
+
+it('short stalls respect fixed quality even when a listed 1080p copy decodes at 720p', async () => {
+  files = [
+    file(1, 'a', 1080, ['ja']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 720, ['ja']),
+  ]
+  const view = await interrupted()
+  await view.quality(1080)
+  asked = []
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  const video = element(0, true, {
+    videoWidth: { value: 1280 },
+    videoHeight: { value: 720 },
+  })
+  await act(async () => view.player().replacement!.check(video))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBeUndefined()
+  expect(asked).toHaveLength(1)
+})
+
+it('short stalls reach 720p within three probes despite three broken 1080p alternatives', async () => {
+  files = [
+    file(1, 'a', 1080, ['ja']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 1080, ['ja']),
+    file(4, 'd', 1080, ['ja']),
+    file(5, 'e', 720, ['ja']),
+  ]
+  const view = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  await view.breaks()
+  await view.breaks()
+  expect(view.beside()).toBe('e')
+  expect(view.file()).toBe('a')
+  await view.opens()
+  expect(view.file()).toBe('e')
+  expect(asked.map((body) => body.expectedFile)).toEqual([
+    id('b'),
+    id('c'),
+    id('e'),
+  ])
+})
 
 it('short stalls keep the original playing until another original opens at the current mark', async () => {
   files = [
@@ -368,6 +475,29 @@ it('short stops during a predicted change share one preview and a seek cancels i
   })
   expect(view.beside()).toBeUndefined()
   expect(view.file()).toBe('a')
+})
+
+it('short stops during a predicted change leave the preview for those after it (#5304)', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  let ranges = 1
+  const view = await interrupted({
+    buffered: {
+      get: () => ({ length: ranges, start: () => 0, end: () => 44 }),
+    },
+  })
+  for (let i = 0; i < 5; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  await act(async () => void view.video.dispatchEvent(new Event('seeking')))
+  expect(view.beside()).toBeUndefined()
+  // With nothing held no slowness is predicted: only the stops ask.
+  ranges = 0
+  await view.advance()
+  await view.buffer(8500)
+  expect(view.beside()).toBe('b')
+  expect(asked).toHaveLength(2)
 })
 
 it('a stalled episode tries its quality first and rejects a shorter cut before stepping down', async () => {
@@ -437,6 +567,32 @@ it('rejects a dubbed track behind an original label and plays on without PT-BR',
   await act(async () => view.player().loaded(next))
   expect(view.file()).toBe('c')
   expect(play).toHaveBeenCalled()
+})
+
+it('consent keeps the original and refuses a dubbed preview before resuming without PT-BR', async () => {
+  files = [
+    file(1, 'a', 720, ['ja']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 480, ['ja']),
+    file(4, 'd', 480, ['ja']),
+  ]
+  const view = await interrupted()
+  refused.add(id('b'))
+  await view.quality(1080)
+  expect(view.player().qualityOffer?.height).toBe(1080)
+  files.push(files.shift()!)
+  await act(async () => view.player().qualityOffer!.accept())
+  expect(asked.at(-1)?.requestedAudio).toBe('ja')
+  expect(view.beside()).toBe('c')
+  const dub = element(0, true, {
+    audioTracks: { value: [{ language: 'pt-BR', enabled: true }] },
+  })
+  await act(async () => view.player().replacement!.check(dub))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBe('d')
+  await view.opens()
+  expect(view.file()).toBe('d')
+  expect(kept()).toBeUndefined()
 })
 
 it('a cancelled preview cannot take over when the resolver answers late', async () => {
@@ -569,9 +725,9 @@ it('tries every file of the quality, and leaves the film alone when none opens',
     changing: false,
     notice: '1080p não abriu. Continua em 720p.',
   })
-  // The panel ticks what plays, and what failed is not the title's choice.
-  expect(player().pickedQuality).toBeUndefined()
-  expect(kept()).toBeUndefined()
+  expect(player().pickedQuality).toBe(1080)
+  expect(player().qualityOffer?.height).toBe(1080)
+  expect(kept()).toBe(1080)
 })
 
 const UNTRIED = [
@@ -581,6 +737,8 @@ const UNTRIED = [
   ['720p', 'já tocou'],
   ['480p', 'a confirmar'],
 ]
+
+const FIXED = [['Automática', undefined], ...UNTRIED.slice(1)]
 
 it('says which quality played, and takes one away once its last copy failed', async () => {
   tells = true
@@ -596,7 +754,7 @@ it('says which quality played, and takes one away once its last copy failed', as
   await quality(1080)
   expect(beside()).toBe('c')
   await breaks()
-  expect(rows()).toEqual(UNTRIED.filter(([label]) => label !== '1080p'))
+  expect(rows()).toEqual(FIXED.filter(([label]) => label !== '1080p'))
   expect(file()).toBe('a')
   expect(video).toMatchObject({ paused: true, currentTime: 40 })
   expect(player().failure).toBeUndefined()
@@ -615,7 +773,7 @@ it('a quality whose copy was only slow is still offered, and opens when asked ag
   expect(asked.at(-1)!.failedFiles).toEqual([id('b'), id('c')])
   expect(asked).toHaveLength(2)
   expect(file()).toBe('a')
-  expect(rows()).toEqual(UNTRIED)
+  expect(rows()).toEqual(FIXED)
   slow.clear()
   await quality(1080)
   expect(asked.at(-1)!.failedFiles).toEqual([id('c')])
@@ -667,12 +825,6 @@ it('the time of a request ends on a slow file: the next one opens the file left,
   ).toEqual(['Automática', '4K', '1080p', '720p'])
 })
 
-/** The quality marked in Qualidade. */
-function marked(player: ReturnType<typeof usePlayer>) {
-  const { value, choices } = qualityGroup(player, player.source, () => {})
-  return choices.find((choice) => choice.value === value)?.label
-}
-
 /** What the requests after a pick ask for. */
 const requests = () =>
   asked.map(({ exactQuality, anyAudio, manual, from, failedFiles }) => ({
@@ -714,90 +866,63 @@ it.each([480, 1080])(
       changing: false,
       notice: `720p não abriu. Continua em ${height}p.`,
     })
-    expect(player().pickedQuality).toBeUndefined()
-    expect(kept()).toBeUndefined()
+    expect(player().pickedQuality).toBe(720)
+    expect(kept()).toBe(720)
   },
 )
 
-it('with no film yet, 1080p plays once both copies of 720p fail, and it is said', async () => {
-  files = both
-  refused = new Set([id('b'), id('c')])
-  const { promise, resolve } = Promise.withResolvers<void>()
-  held = promise
-  const { result } = renderHook(() => usePlayer(props, () => {}))
-  act(() => void result.current.play(0))
-  await act(async () => result.current.viewing.pickQuality(720))
-  await act(async () => resolve())
-  expect(requests().at(-1)).toMatchObject({ exactQuality: 720, anyAudio: true })
-  expect(result.current.source).toMatchObject({
-    fileId: id('d'),
-    otherQuality: 'Nenhuma fonte em 720p abriu. Tocando em 1080p.',
-  })
-  expect(marked(result.current)).toBe('1080p')
-  // The next episode starts from what she picked.
-  expect(kept()).toBe(720)
-})
+it.each([480, 1080])(
+  'a %ip answer cannot override an opening 720p pick',
+  async (height) => {
+    files = [...both, file(5, 'e', height)]
+    refused = new Set([id('b'), id('c')])
+    const { promise, resolve } = Promise.withResolvers<void>()
+    held = promise
+    const { result } = renderHook(() => usePlayer(props, () => {}))
+    act(() => void result.current.play(0))
+    await act(async () => result.current.viewing.pickQuality(720))
+    first = 'e'
+    await act(async () => resolve())
+    expect(requests().at(-1)).toMatchObject({
+      exactQuality: 720,
+      anyAudio: true,
+    })
+    expect(result.current.source).toBeUndefined()
+    expect(result.current.qualityOffer?.height).toBe(720)
+    expect(kept()).toBe(720)
+  },
+)
 
-it('with no film yet and a lower quality left, that one plays and nothing higher is asked for', async () => {
-  files = [...both, file(5, 'e', 480)]
-  refused = new Set([id('b'), id('c')])
-  const { promise, resolve } = Promise.withResolvers<void>()
-  held = promise
-  const { result } = renderHook(() => usePlayer(props, () => {}))
-  act(() => void result.current.play(0))
-  await act(async () => result.current.viewing.pickQuality(720))
-  await act(async () => resolve())
-  expect(result.current.source).toMatchObject({
-    fileId: id('e'),
-    otherQuality: 'Nenhuma fonte em 720p abriu. Tocando em 480p.',
-  })
-  expect(asked.map(({ expectedFile }) => expectedFile)).not.toContain(id('d'))
-})
-
-it('one kept from another play goes up in the order of the server, and what plays is marked', async () => {
+it('a saved quality survives a failed start and recovers on retry', async () => {
   files = [file(1, 'a', 2160), file(2, 'b', 1080)]
   const owner = JSON.stringify([props.household, props.person, props.film])
   localStorage.setItem('finder:quality:' + owner, '720')
   const { result } = renderHook(() => usePlayer(props, () => {}))
   await act(() => result.current.play(0))
   expect(requests()[0]).toMatchObject({ exactQuality: 720 })
-  expect(requests()[0]!.anyAudio).toBeUndefined()
-  expect(result.current.source?.otherQuality).toBe(
-    'Sem fonte em 720p aqui. Tocando em 1080p.',
-  )
-  expect(marked(result.current)).toBe('1080p')
+  expect(result.current.source).toBeUndefined()
+  const offer = result.current.qualityOffer!
+  act(() => offer.dismiss())
+  files.push(file(3, 'c', 720))
+  await act(() => result.current.play(0))
+  act(() => offer.accept())
+  expect(result.current.source?.fileId).toBe(id('c'))
   expect(kept()).toBe(720)
 })
 
-it('once both copies of 720p break as they play, 1080p goes on and it is said', async () => {
+it('once both copies break the player asks before going above or below 720p', async () => {
   files = [file(1, 'a', 480), ...both]
-  const { player, quality, opens, rows, file: plays } = await playing()
+  const { player, quality, opens, file: plays } = await playing()
   await quality(720)
   await opens()
   expect(plays()).toBe('b')
-  refused = new Set([id('a')])
   await act(async () => void player().play(2, true))
   expect(plays()).toBe('c')
-  expect(player().source?.otherQuality).toBeUndefined()
+  expect(player().qualityOffer).toBeUndefined()
   asked = []
   await act(async () => void player().play(3, true))
-  expect(plays()).toBe('d')
-  expect(player().source?.otherQuality).toBe(
-    'Nenhuma fonte em 720p abriu. Tocando em 1080p.',
-  )
-  // Each file is named, so none comes in place of another.
-  const named = { exactQuality: 720, anyAudio: true, manual: true }
-  expect(requests()).toEqual([
-    { ...named, from: 0, failedFiles: ['b', 'c'] },
-    { ...named, from: 3, failedFiles: ['b', 'c', 'a'] },
-  ])
-  expect(rows()).toEqual([
-    ['Automática', undefined],
-    ['1080p', 'a confirmar'],
-  ])
-  // The bar and the mark in the list say what plays.
-  expect(qualityNow(player(), player().source).now).toBe('1080p')
-  expect(marked(player())).toBe('1080p')
+  expect(player().qualityOffer?.height).toBe(720)
+  expect(asked.every((body) => !body.expectedFile)).toBe(true)
   expect(kept()).toBe(720)
 })
 
@@ -864,41 +989,12 @@ function watch(profile: object = {}, more: Partial<FilmPlayerProps> = {}) {
   }
 }
 
-// "Sempre priorize o áudio" (#4669).
 it.each([
-  {
-    who: 'every language',
-    profile: {},
-    order: [
-      'pt-BR-720',
-      'pt-BR-480',
-      'pt-BR-1080',
-      'pt-BR-2160',
-      'en-720',
-      'en-480',
-      'en-1080',
-      'en-2160',
-    ],
-  },
-  {
-    who: 'Ajustes at 1080p',
-    profile: { maxResolution: 1080 },
-    order: [
-      'pt-BR-720',
-      'pt-BR-480',
-      'pt-BR-1080',
-      'en-720',
-      'en-480',
-      'en-1080',
-    ],
-  },
-  {
-    who: '"Só estes" in hers',
-    profile: LIMITED,
-    order: ['pt-BR-720', 'pt-BR-480', 'pt-BR-1080', 'pt-BR-2160'],
-  },
+  { profile: {}, order: ['pt-BR-720', 'en-720'] },
+  { profile: { maxResolution: 1080 }, order: ['pt-BR-720', 'en-720'] },
+  { profile: LIMITED, order: ['pt-BR-720'] },
 ])(
-  'a picked quality goes down and up in the language she asks for before another, though that one played: $who',
+  'a picked quality stays fixed through eligible copies for $profile',
   async ({ profile, order }) => {
     files = inEach(['en', 'pt-BR'])
     const { open, plays, row, untilNothing } = watch(profile)
@@ -930,7 +1026,7 @@ it.each([{}, { ...LIMITED, audioLanguages: ['pt-BR'] }])(
     expect(plays()).toBe('de-1080')
     asked = []
     await row(720)
-    expect(await untilNothing()).toEqual(['de-720', 'de-480', 'de-1080'])
+    expect(await untilNothing()).toEqual(['de-720'])
     for (const body of asked) {
       expect(body).toMatchObject({ requestedAudio: 'de', exactQuality: 720 })
       expect(body.acceptedAudio).toBeUndefined()
@@ -943,7 +1039,7 @@ it.each([{}, { ...LIMITED, audioLanguages: ['pt-BR'] }])(
 // The server has files to download last, and may answer with one that comes after
 // the film while a lower one in hers is left (#4669).
 it.each([
-  { left: ['pt-BR-480'], takes: 'pt-BR-480', turns: 2 },
+  { left: ['pt-BR-480'], takes: undefined, turns: 1 },
   { left: [], takes: undefined, turns: 1 },
 ])(
   'over a film in 1080p, 720p in English is passed by while $left is left, and ends the pick with nothing before the film',
@@ -969,7 +1065,7 @@ it.each([
   },
 )
 
-it('ten copies in English that may never take the place of the film cost one request, and the 480p in hers is reached', async () => {
+it('ten ineligible copies cost one request and do not unlock 480p', async () => {
   const ready = Array.from({ length: 10 }, (_, at) => ({
     ...file(at + 3, 'x', 720, ['en']),
     fileId: String(at).repeat(64),
@@ -990,11 +1086,8 @@ it('ten copies in English that may never take the place of the film cost one req
   lists = tells = true
   asked = []
   await row(720)
-  expect(plays()).toBe('pt-BR-480')
-  expect(asked).toHaveLength(2)
-  expect(new Set(asked[1]!.failedFiles)).toEqual(
-    new Set([id('b'), id('d'), ...ready.map(({ fileId }) => fileId)]),
-  )
+  expect(plays()).toBe('pt-BR-1080')
+  expect(asked).toHaveLength(1)
 })
 
 it('one "Tentar de novo" goes back to the file that stopped when another one opened and broke before its picture', async () => {
@@ -1154,7 +1247,7 @@ it.each([undefined, 'de'])(
     await act(
       async () => void first.player().play(first.player().source!.next, true),
     )
-    expect(first.plays()).toBe('en-480')
+    expect(first.player().qualityOffer?.height).toBe(720)
     for (const body of asked) {
       expect(body.audio).toBe('en')
       expect(body.requestedAudio).toBeUndefined()
@@ -1215,7 +1308,9 @@ it.each([false, true])(
     asked = []
     const next = watch({}, more)
     await next.open()
-    expect(next.plays()).toMatch(byHand ? /^en/ : /^pt-BR/)
+    expect(
+      byHand ? next.plays()?.split('-')[0] : next.player().qualityOffer?.height,
+    ).toBe(byHand ? 'en' : 720)
     expect(asked[0]?.pickedFile).toBe(byHand || undefined)
     expect(asked[0]).not.toHaveProperty('marksAudio')
   },
@@ -1304,11 +1399,10 @@ it.each([
   },
 )
 
-// Down to the film's own place in the order: one above her pick only over a film
-// in another language, before any other in it (#4669).
+// Taller files never take the place of a fixed height, regardless of language.
 it.each([
   { film: 'pt-BR-1080', plays: undefined },
-  { film: 'en-1080', plays: 'pt-BR-1440' },
+  { film: 'en-1080', plays: 'en-720' },
   { film: 'en-1080', without: true, plays: 'en-720' },
 ])(
   'over a film in $film, with 720p in hers refused and 720p in English ready, $plays takes over (no higher one in hers: $without)',
@@ -1326,18 +1420,11 @@ it.each([
     expect(plays()).toBe(film)
     await row(720)
     expect(plays()).toBe(takes ?? film)
-    const height = Number(takes?.split('-').at(-1))
     expect(player().pick?.told.notice).toBe(
       takes ? undefined : '720p não abriu. Continua em 1080p.',
     )
-    expect(player().source?.told).toBe(
-      takes &&
-        (height === 720
-          ? 'Tocando em 720p.'
-          : 'Nenhuma fonte em 720p abriu. Tocando em 1440p.'),
-    )
-    // As for any pick over a film, the one that opened is stored (#3916).
-    expect(kept()).toBe(takes ? height : undefined)
+    expect(player().source?.told).toBe(takes && 'Tocando em 720p.')
+    expect(kept()).toBe(720)
   },
 )
 
@@ -1367,10 +1454,11 @@ it.each([480, 2160, undefined])(
   },
 )
 
-it('what a pick left out has its turn when the film itself breaks later', async () => {
+it('a later failure still respects the fixed choice', async () => {
   const { player, file: plays } = await afterThePick()
   await act(async () => void player().play(1, true))
-  expect(plays()).toBe('b')
+  expect(plays()).toBe('a')
+  expect(player().qualityOffer?.height).toBe(1080)
 })
 
 it('a file whose height or language nobody is sure of is not left out unseen, and a new one is judged by itself', async () => {
@@ -1401,104 +1489,26 @@ it('a file whose height or language nobody is sure of is not left out unseen, an
   }
   await row(720)
   // Both languages of G are known, and none is hers.
-  expect(leftOutOf().slice(0, 3)).toEqual(['', 'bg', 'bgi'])
+  expect(leftOutOf().slice(0, 3)).toEqual(['', 'bgh', 'bghi'])
 })
 
-it('a lower quality that took over from her pick goes up to the nearest once it breaks, and stays the stored one', async () => {
-  files = [
-    file(1, 'a', 360),
-    file(2, 'b', 720),
-    file(3, 'c', 480),
-    file(4, 'd', 2160),
-    file(5, 'e', 1080),
-  ]
-  const { open, plays, row, untilNothing } = watch()
-  await open()
-  refused = new Set([id('b')])
-  await row(720)
-  expect(plays()).toBe('pt-BR-480')
-  expect(kept()).toBe(480)
-  refused.add(id('a'))
-  expect(await untilNothing()).toEqual([
-    'pt-BR-480',
-    'pt-BR-1080',
-    'pt-BR-2160',
-  ])
-  expect(kept()).toBe(480)
-})
-
-it('above a quality kept from another play the files get ready in the order of the server, not from the nearest up', async () => {
-  files = [720, 2160, 1440, 1080].map((height, at) =>
-    file(at + 1, 'abcd'[at]!, height),
-  )
-  const { household, person, film } = props
-  const owner = JSON.stringify([household, person, film])
-  localStorage.setItem('finder:quality:' + owner, '720')
-  const { open, plays, untilNothing } = watch()
-  await open()
-  expect(plays()).toBe('pt-BR-720')
-  asked = []
-  expect(await untilNothing()).toEqual([
-    'pt-BR-720',
-    'pt-BR-2160',
-    'pt-BR-1440',
-    'pt-BR-1080',
-  ])
-  expect(asked.every((body) => body.anyAudio === undefined)).toBe(true)
-})
-
-it('copies that do not play here are spent: with only those left at the pick and below it, the one above plays', async () => {
-  const dead = { unplayable: true } as const
-  files = [
-    file(1, 'b', 720),
-    { ...file(2, 'c', 720), ...dead },
-    { ...file(3, 'e', 480), ...dead },
-    file(4, 'd', 1080),
-  ]
-  const { player, quality, file: plays, rows } = await playing()
-  await quality(720)
-  expect(rows().map(([label]) => label)).toEqual([
-    'Automática',
-    '1080p',
-    '720p',
-  ])
-  await act(async () => void player().play(1, true))
-  expect(plays()).toBe('d')
-  expect(player().source?.otherQuality).toBe(
-    'Nenhuma fonte em 720p abriu. Tocando em 1080p.',
-  )
-  expect(asked.map(({ expectedFile }) => expectedFile)).toEqual([id('d')])
-})
-
-it('above her pick the nearest quality goes first, and never one above Ajustes', async () => {
-  files = [
-    file(1, 'a', 480),
-    file(2, 'g', 2160),
-    file(3, 'b', 720),
-    file(4, 'h', 1440),
-    file(5, 'd', 1080),
-  ]
-  const { player, quality, opens, file: plays } = await playing(false, 1440)
-  await quality(720)
-  await opens()
-  refused = new Set([id('a')])
-  asked = []
-  await act(async () => void player().play(3, true))
-  expect(plays()).toBe('d')
-  await act(async () => player().recovered())
-  await act(async () => void player().play(5, true))
-  expect(plays()).toBe('h')
-  expect(player().source?.otherQuality).toBe(
-    'Nenhuma fonte em 720p abriu. Tocando em 1440p.',
-  )
-  expect(marked(player())).toBe('1440p')
-  await act(async () => player().recovered())
-  await act(async () => void player().play(4, true))
-  expect(player().failure?.message).toBe(
-    'As tentativas automáticas terminaram. Escolha uma fonte para continuar.',
-  )
-  expect(asked.map(({ expectedFile }) => expectedFile)).not.toContain(id('g'))
-})
+it.each([360, 1080, 1440, 2160])(
+  'a failed 720p copy does not unlock %ip',
+  async (height) => {
+    files = [
+      file(1, 'b', 720),
+      { ...file(2, 'c', 720), unplayable: true },
+      file(3, 'd', height),
+    ]
+    const { player, quality } = await playing()
+    await quality(720)
+    asked = []
+    await act(async () => void player().play(1, true))
+    expect(player().qualityOffer?.height).toBe(720)
+    expect(asked.flatMap(({ expectedFile }) => expectedFile ?? [])).toEqual([])
+    expect(kept()).toBe(720)
+  },
+)
 
 /** An element that failed as the browser says: 2 is the network. */
 function broken(code: number) {
@@ -1523,8 +1533,9 @@ it.each([
     asked = []
     await act(async () => void player().play(4, true))
     expect(asked[0]!.failedFiles).toContain(id('d'))
-    expect(file()).not.toBe('d')
-    expect(offered()).toBe(stays)
+    expect(file()).toBe('d')
+    expect(player().qualityOffer?.height).toBe(2160)
+    expect(player().copies.spent.includes(id('d'))).toBe(!stays)
     asked = []
     await quality(2160)
     if (!stays) return
@@ -1545,8 +1556,8 @@ it.each([
     expect(beside()).toBe('d')
     if (code) await act(async () => player().replacement!.check(broken(code)))
     else await pass(20_000)
-    // The others have their turn, and it has no second one.
-    expect(beside()).toBe('b')
+    expect(beside()).toBeUndefined()
+    expect(player().qualityOffer?.height).toBe(2160)
     expect(asked.at(-1)!.failedFiles).toEqual([id('d')])
     await quality(720)
     expect(file()).toBe('a')
@@ -1618,44 +1629,11 @@ it('a quality being prepared is offered and says so, and closing forgets it', as
   }
 })
 
-/** Three subtitles and two voices, as an element lists them. */
-function tracks() {
-  const listOf = <T extends object>(items: T[]) =>
-    Object.assign(new EventTarget(), items, { length: items.length })
-  const texts = listOf(
-    ['pt-BR', 'es', 'en'].map((language) => ({
-      kind: 'subtitles',
-      language,
-      mode: 'disabled',
-    })),
-  )
-  const voices = listOf(
-    ['pt-BR', 'en'].map((language, at) => ({ language, enabled: at === 0 })),
-  )
-  return {
-    fakes: { textTracks: { value: texts }, audioTracks: { value: voices } },
-    /** She turns to them, or to no subtitle. */
-    turns(voice: string, subtitle?: string) {
-      for (const each of Array.from(voices))
-        each.enabled = each.language === voice
-      voices.dispatchEvent(new Event('change'))
-      for (const each of Array.from(texts))
-        each.mode = each.language === subtitle ? 'showing' : 'disabled'
-      texts.dispatchEvent(new Event('change'))
-    },
-    on: () => ({
-      voice: Array.from(voices).find(({ enabled }) => enabled)?.language,
-      subtitle: Array.from(texts).find(({ mode }) => mode === 'showing')
-        ?.language,
-    }),
-  }
-}
-
 it.each([
   ['playing', false],
   ['paused', true],
 ])(
-  'over a film in 1080p, %s, a lower quality takes over once every copy of the picked one failed',
+  'over a film in 1080p, %s, a lower quality takes over only with consent',
   async (_, paused) => {
     files = [
       file(1, 'a', 1080),
@@ -1675,25 +1653,19 @@ it.each([
     } = await playing(paused)
     const film = player().source
     await quality(720)
-    for (const next of ['c', 'd']) {
-      await breaks()
-      // Nothing touches the film, and nothing new is said of it.
-      expect(player().source).toBe(film)
-      expect(player().recovering).toBe('')
-      expect(said()?.notice).toBe('Mudando para 720p…')
-      expect(beside()).toBe(next)
-    }
+    await breaks()
+    expect(beside()).toBe('c')
+    await breaks()
+    expect(player().source).toBe(film)
+    expect(said()?.changing).toBe(false)
+    expect(beside()).toBeUndefined()
     video.currentTime = 52
     expect(plays()).toBe('a')
+    first = 'd'
+    await act(async () => player().qualityOffer!.accept())
     await opens()
     expect(plays()).toBe('d')
-    expect(player().source?.otherQuality).toBe(
-      'Nenhuma fonte em 720p abriu. Tocando em 480p.',
-    )
-    expect(said()).toBeUndefined()
-    expect(qualityNow(player(), player().source)).toEqual({ now: '480p' })
-    expect(marked(player())).toBe('480p')
-    expect(kept()).toBe(480)
+    expect(kept()).toBeUndefined()
     const next = element()
     const play = vi.spyOn(next, 'play').mockResolvedValue()
     await act(async () => void player().attach(next))
@@ -1724,6 +1696,8 @@ it.each([
     video.dispatchEvent(new Event('volumechange'))
     await quality(720)
     await breaks()
+    first = 'd'
+    await act(async () => player().qualityOffer!.accept())
     await opens()
     const after = tracks()
     const next = element(0, true, after.fakes)
@@ -1800,7 +1774,7 @@ it('a quality or a source the server finds nothing of says so', async () => {
   expect(await endings()).toEqual(['nothing_found', 'nothing_found'])
 })
 
-it('after two picks in a row, the one that fails gives back the quality of before the first', async () => {
+it('the last of two picks remains fixed after exhaustion', async () => {
   const { player, quality, opens } = await playing()
   await quality(1080)
   await opens()
@@ -1808,8 +1782,8 @@ it('after two picks in a row, the one that fails gives back the quality of befor
   refused = new Set([id('d')])
   await quality(720)
   await quality(2160)
-  expect(player().pickedQuality).toBe(1080)
-  expect(kept()).toBe(1080)
+  expect(player().pickedQuality).toBe(2160)
+  expect(kept()).toBe(2160)
 })
 
 it('a quality left for the source that plays is not kept', async () => {
@@ -1824,19 +1798,18 @@ it('a quality left for the source that plays is not kept', async () => {
   expect(kept()).toBe(720)
 })
 
-it('plays a lower quality that is still above the one in play, and says so in one line', async () => {
+it('a failed 4K pick leaves the film in place until automatic is accepted', async () => {
   const { player, quality, opens, beside } = await playing()
   refused = new Set([id('d')])
   await quality(2160)
+  expect(beside()).toBeUndefined()
+  expect(kept()).toBe(2160)
+  first = 'b'
+  await act(async () => player().qualityOffer!.accept())
   expect(beside()).toBe('b')
   await opens()
-  expect(player().source).toMatchObject({
-    fileId: id('b'),
-    otherQuality: 'Nenhuma fonte em 4K abriu. Tocando em 1080p.',
-  })
-  // What failed is not the title's choice (#3916).
-  expect(player().pickedQuality).toBe(1080)
-  expect(kept()).toBe(1080)
+  expect(player().source?.fileId).toBe(id('b'))
+  expect(kept()).toBeUndefined()
 })
 
 it('the last pick is the one that plays, and the answer to the first changes nothing', async () => {
@@ -1931,7 +1904,7 @@ it('a source that does not open says which one goes on', async () => {
   )
 })
 
-it('goes on to another file when the one in play dies and the pick fails', async () => {
+it('asks before changing height when the film dies during a failed pick', async () => {
   const { player, quality, file } = await playing()
   const { promise, resolve } = Promise.withResolvers<void>()
   held = promise
@@ -1939,9 +1912,9 @@ it('goes on to another file when the one in play dies and the pick fails', async
   await act(async () => void player().play(1, true))
   refused = new Set([id('b'), id('c')])
   await act(async () => resolve())
-  // The title's quality is Automática again: its next file.
-  expect(player().pickedQuality).toBeUndefined()
-  expect(file()).toBe('d')
+  expect(player().pickedQuality).toBe(1080)
+  expect(file()).toBe('a')
+  expect(player().qualityOffer?.height).toBe(1080)
 })
 
 it('a file ready while a TV decides waits for the answer (#3768)', async () => {
@@ -1997,7 +1970,7 @@ it('a film that breaks during a pick that fails says why only once', async () =>
   await quality(1080)
   await act(async () => void player().play(1, true, 'silent'))
   await breaks()
-  expect(player().source?.fileId).not.toBe(id('a'))
+  expect(player().qualityOffer?.height).toBe(1080)
   expect(
     (await codes()).filter(([code]) => code === 'media_silent'),
   ).toHaveLength(1)

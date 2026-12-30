@@ -11,6 +11,7 @@ import type {
   TvTitle,
 } from '@filmes/finder/live'
 import type { StartFailure } from '@filmes/finder/playback-start'
+import type { PanelFrame } from '@filmes/finder/remote-panels'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { metLocalService } from '@filmes/finder/local-service'
 import { openStorage } from './open-storage'
@@ -36,6 +37,7 @@ import { handing } from './handing'
 
 /** What the receiver says of a title it got (#4328). One from before does not. */
 type Got = { type: 'start' } & StartStamp
+type ReceiverFrame = TvFrame | PanelFrame | Got | MotorRequest
 
 const VOLUME_STEPS = 20
 const sender = '/api/tv/transmissao'
@@ -109,7 +111,7 @@ class CastWire {
   #code: string | undefined
   #pending: { code: string; motor: boolean } | undefined
   #motor: ReturnType<typeof castMotor> | undefined
-  /** How many titles this page sent. */
+  /** A new title or cancellation invalidates outstanding code requests. */
   #titles = 0
   /** The title of whoever is choosing a device now. */
   #choosing: (() => TvTitle) | undefined
@@ -147,10 +149,23 @@ class CastWire {
   }
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
-    const frame = JSON.parse(message) as TvFrame | Got | MotorRequest
+    const frame = JSON.parse(message) as ReceiverFrame
     if (frame.type === 'motor') return this.#motor?.hear(frame)
     if (frame.type === 'start') return this.#starts.got(frame)
     this.#starts.greeted()
+    if (frame.type === 'open' && this.#session) {
+      const tv = tvOf(this.#session)
+      const panels = (['subtitles', 'quality'] as const).filter((name) =>
+        frame.accepts?.includes(name),
+      )
+      return receive({
+        type: 'connected',
+        tv: tv.id,
+        name: tv.name,
+        accepts: ['place', 'replace', 'lists', ...panels],
+      })
+    }
+    if (frame.type === 'panel') return receive(frame)
     this.#follows(frame)
     if (frame.type === 'screen') {
       this.#screen = frame
@@ -330,6 +345,8 @@ class CastWire {
   }
   /** None was chosen, or it did not start. */
   gaveUp() {
+    // The title page can keep watching the session while a code is in flight.
+    this.#titles++
     this.#dropEarly()
   }
   /** She chose a device: the session may not have been told yet. */
@@ -397,6 +414,7 @@ export function castLink(
 ) {
   const over = new Set<() => void>()
   const starts = castStarts()
+  let launch: { cancelled: boolean } | undefined
   let wire: CastWire
   const link = browserLink(viewer, (receive) => {
     const heard = {
@@ -425,9 +443,19 @@ export function castLink(
     connection,
     /** `title`: what goes there, as it is once she chose a device. */
     connect: async (title?: () => TvTitle) => {
+      const attempt = { cancelled: false }
+      launch = attempt
       starts.tapped(context.getCurrentSession() !== null)
       wire.choosing(title)
       const there = await connectCast(context)
+      if (attempt !== launch) return { is: 'cancelled' } as const
+      launch = undefined
+      if (attempt.cancelled) {
+        // Chrome can confirm the choice after she left. Count the cancelled
+        // start without attaching this page to the late session.
+        if (there.is === 'connected') starts.chosen()
+        return { is: 'cancelled' } as const
+      }
       if (there.is === 'connected') {
         starts.connected()
         wire.connected()
@@ -439,6 +467,7 @@ export function castLink(
       return there
     },
     gaveUp() {
+      if (launch) launch.cancelled = true
       starts.closed()
       wire.gaveUp()
     },

@@ -131,6 +131,38 @@ it('one tap casts the title from its point, and the page is then the remote', as
   await button()
 })
 
+it('controls one session from the Android Chrome handoff (#5576)', async () => {
+  await opened()
+  await press()
+  await accepts()
+  const report = {
+    ...FILM,
+    type: 'state',
+    duration: 900_000,
+    generation: 1,
+  }
+  const tap = async (name: string) => {
+    const control = await screen.findByRole('button', { name })
+    await act(async () => fireEvent.click(control))
+  }
+  const state = (sample: number, playing: boolean) =>
+    act(async () => cast.says({ ...report, sample, playing }))
+
+  await state(1, true)
+  await tap('Pausar')
+  expect(cast.last('pause')).toMatchObject({ sample: 1 })
+  await state(2, false)
+  await tap('Reproduzir')
+  expect(cast.last('play')).toMatchObject({ sample: 2 })
+  await state(3, true)
+  await tap('Avançar 10 s')
+  expect(cast.last('seek')).toMatchObject({ sample: 3, position: 60_000 })
+  await tap('Sair do controle')
+  expect(cast.device.stopped).toBe(true)
+  expect(asked.at(-1)?.body).toEqual({ end: 'one-use' })
+  expect(sent).toBe(1)
+})
+
 it('keeps transport controls without Legenda for older receivers and empty lists', async () => {
   await opened()
   await press()
