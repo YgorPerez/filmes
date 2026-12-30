@@ -143,3 +143,21 @@ export function matchedFiles(
   }
   return files
 }
+
+/** A named neighbor or extra cannot stand in for an episode. A name
+ * without numbering still needs a file listing to settle a pack. */
+export function episodeEntry(path: string, expected: string) {
+  const name = path.split(/[\\/]/).at(-1) ?? ''
+  const extra =
+    /(?:^|[^a-z0-9])(?:samples?|extras?|trailers?|featurettes?)(?![a-z0-9])/i
+  if (extra.test(path)) return 'other'
+  let result: 'unknown' | 'match' = 'unknown'
+  for (const [, season, episode, series, number] of name.matchAll(
+    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)/gi,
+  )) {
+    const code = [Number(season ?? series), Number(episode ?? number)].join(':')
+    if (code !== expected) return 'other'
+    result = 'match'
+  }
+  return result
+}

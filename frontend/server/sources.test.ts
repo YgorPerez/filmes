@@ -33,6 +33,7 @@ function stub(
     Record<'torrentio' | 'brazuca' | 'mediafusion', Answer>
   > = {},
   held: string[] = [],
+  episodeFile?: string,
 ) {
   // Each stub is another account.
   forgetKeptLists()
@@ -71,7 +72,7 @@ function stub(
         status: 'downloaded',
         files: Array.from({ length: 8 }, (_, id) => ({
           id,
-          path: '/film-' + id + '.mkv',
+          path: id === 1 && episodeFile ? episodeFile : '/film-' + id + '.mkv',
           selected: 1,
         })),
         links: Array.from(
@@ -185,6 +186,7 @@ test('A language listed only as a subtitle is not audio, and German release name
     name: 'Torrentio\n1080p',
     title,
     infoHash: i.toString(16).repeat(40),
+    fileIdx: 0,
   }))
   stub({ torrentio: () => Response.json({ streams }) })
   const result = await torrentSources(
@@ -304,7 +306,11 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     options: Parameters<typeof resolveAddon>[2],
     held: string[],
   ) => {
-    stub({ torrentio: () => Response.json({ streams }) }, held)
+    stub(
+      { torrentio: () => Response.json({ streams }) },
+      held,
+      '/Show.S01E02.mkv',
+    )
     const resolved = await resolveAddon(media, 'fake-key', options, allow, [
       stremioAddon('torrentio', 'https://torrentio.test/'),
     ])

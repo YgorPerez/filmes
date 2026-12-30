@@ -286,7 +286,7 @@ async function numberedList(
       (c) =>
         compatibleTorrent(c, media, { ...options, resolution }) &&
         (expectedFile !== undefined ||
-          (manual ? numbers.sent(c.hash) : good(c, options, limit))),
+          (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
   const found = await discoverUntil(
@@ -2614,6 +2614,12 @@ export async function resolveAddon(
   authorize: Authorize,
   from: readonly Addon[] = listed,
 ): Promise<Response | (Played & { error?: undefined }) | Unplayed> {
+  const { independent } = options
+  if (independent)
+    options = {
+      ...options,
+      independent: (s) => !s.uncertainFile && independent(s),
+    }
   const turn = playTurn()
   const { lists = listTime() } = options
   const played = await throughPool(
@@ -2724,7 +2730,10 @@ function playedFile(played: Opened, options: SourceOptions) {
     ...playbackMode(selected, tracksIds, options),
     /** The torrent file behind the link, which names it for the
      * Impressão do áudio (#1947): the link itself changes. */
-    file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+    file: {
+      infoHash: selected.hash,
+      fileIdx: selected.episodeCode ? opened.position : (selected.index ?? 0),
+    },
     /** The ids its Faixas do arquivo are kept by (#3314), when it has any. */
     tracksIds,
     checkedTracks: opened.checkedTracks,
