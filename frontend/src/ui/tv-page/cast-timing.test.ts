@@ -541,7 +541,7 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
     await baseline(true)
   await advance(2250)
   expect(timing.copies).toHaveLength(1)
-  cast.resume()
+  cast.reconnect()
   link.control(link.state().tvs![0]!.id)
   on.event('senderconnected')
   await advance(270)
@@ -620,6 +620,23 @@ test.each(['foreign', 'ambiguous', 'limited-over', 'same-file', 'camera'])(
     expect(timing.copies).toMatchObject([{ converted: true }])
   },
 )
+
+test('the receiver counts every wait without rounding to the next sample', async () => {
+  const { video, probes, resolving } = await baseline(false, 'stops')
+  await advance(1500)
+  for (let i = 0; i < 32; i++) {
+    expect(probes).toHaveLength(0)
+    Object.defineProperty(video, 'readyState', { value: 2 })
+    video.dispatchEvent(new Event('waiting'))
+    await advance(250)
+    Object.defineProperty(video, 'readyState', { value: 4 })
+    video.dispatchEvent(new Event('playing'))
+    await advance(250)
+  }
+  await advance(1000)
+  expect(probes).toHaveLength(1)
+  expect(resolving).toHaveLength(2)
+})
 
 test('short stops on the receiver promote one prepared original at the saved position', async () => {
   const { video, probes, link, resolving } = await baseline(false, 'stops')

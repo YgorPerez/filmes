@@ -84,22 +84,27 @@ export function nextDown(
   return below.length ? Math.max(...below) : undefined
 }
 
-type Listed = readonly Pick<SourceDetail, 'fileId'>[]
+type Listed = readonly Pick<SourceDetail, 'fileId' | 'toFetch'>[]
 
 /** A `file` as slow as the film whose place none of the `listed` ones could
  * take: it stays while the list brings no other. */
 export class KeptFile {
   private readonly file: string
-  private readonly known: ReadonlySet<string | undefined>
+  private readonly ready = new Set<string>()
 
   constructor(file: string, listed: Listed) {
     this.file = file
-    this.known = new Set(listed.map(({ fileId }) => fileId))
+    for (const { fileId, toFetch } of listed)
+      if (fileId && !toFetch) this.ready.add(fileId)
   }
 
   stays(file: string, listed: Listed) {
     return (
-      file === this.file && listed.every(({ fileId }) => this.known.has(fileId))
+      file === this.file &&
+      listed.every(
+        ({ fileId, toFetch }) =>
+          !fileId || fileId === file || toFetch || this.ready.has(fileId),
+      )
     )
   }
 }
@@ -155,6 +160,25 @@ export class SlowFileWatch {
   private warned = false
   private ready = READY_MS
   private readonly constrained: boolean
+  private since?: number
+
+  /** A whole extra window of surplus after the first full measurement.
+   * A single burst followed by a flat buffer cannot earn a return. */
+  headroom(now: number, { held, left, speed }: FilmLook) {
+    const rate = this.pace.rate(now)
+    if (
+      rate === undefined ||
+      rate < speed * 1.25 ||
+      this.pace.rate(now, WINDOW_MS / 2)! < speed * 1.25 ||
+      (left !== undefined && left <= held)
+    ) {
+      this.since = undefined
+      return false
+    }
+    this.since ??= now
+    return now - this.since >= WINDOW_MS && held >= READY_MS * speed
+  }
+
   /** The pace the file had when it was last found slow. */
   rate = 0
 
@@ -178,6 +202,7 @@ export class SlowFileWatch {
   }
 
   again() {
+    this.since = undefined
     this.last = undefined
     this.warned = false
     this.pace.clear()
@@ -269,6 +294,12 @@ export class FilmTime {
 
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
+  private readonly restoring: boolean
+
+  constructor(restoring = false) {
+    this.restoring = restoring
+  }
+
   private last?: { now: number; held: number }
   private moved = false
   private arrived = 0
@@ -319,6 +350,7 @@ export class CandidatePace {
     if (before && this.arrived > 0 && !waits && !full)
       this.took += now - before.now
     this.arrived += Math.max(0, held - (before?.held ?? 0))
+    if (this.restoring && this.took < WINDOW_MS) return
     if (this.fast && (held >= ENOUGH_MS || full)) this.keeps = true
     else if (this.arrived < this.took * speed && this.took >= WINDOW_MS)
       this.keeps = false

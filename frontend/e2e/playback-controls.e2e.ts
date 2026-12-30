@@ -288,6 +288,18 @@ test('a quality picked in an episode is there in the next one, from the same pla
 }) => {
   await loginAsBruno(page)
   await keepPositionsInPage(page)
+  // The curated episode files list only their heights. Model the original
+  // language on both so either one is eligible for a fixed quality.
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const result = (await response.json()) as { sourceDetails?: object[] }
+    const audio = ['pt']
+    const sourceDetails = result.sourceDetails?.map((file) => ({
+      ...file,
+      audio,
+    }))
+    await route.fulfill({ response, json: { ...result, audio, sourceDetails } })
+  })
   await page.goto('/serie/tt9050703')
   await browseSeason(page, 1)
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })

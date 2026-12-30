@@ -114,6 +114,7 @@ export class SlowSource {
   /** The ones that only get no other turn beside a film: they broke, or the
    * server may still open them. */
   private readonly _aside = new Set<string>()
+  private readonly _preparing = new Set<string>()
   /** The ones that took the place of a slow one: the list still has them. */
   private readonly _taken = new Set<string>()
   /** The language the film was in as it went down a quality. */
@@ -135,15 +136,25 @@ export class SlowSource {
     const { position: at, duration, playing } = this._of.now()
     const look = lookAt(video, at, duration)
     const goes = counts && playing
-    const { watch } = this._slow
-    if (this._change) {
-      watch.again()
-      if (!goes || this._change.voice !== voice) return this.cancel()
-      const { stands } = look
-      return this._change.change.look(now, look.film, stands)
-    }
-    if (this._isSlow(now, look.film, film, goes && look.reads))
-      this._leave(film, voice, now)
+    if (!goes) this._slow.cancelCheck()
+    if (!this._change) return this._consider(film, voice, now, look, goes)
+
+    this._slow.watch.again()
+    if (!goes || this._change.voice !== voice) return this.cancel()
+    this._change.change.look(now, look.film, look.stands)
+  }
+
+  private _consider(
+    film: Found,
+    voice: string,
+    now: number,
+    { film: look, reads }: ReturnType<typeof lookAt>,
+    goes: boolean,
+  ) {
+    if (this._isSlow(now, look, film, goes && reads))
+      return this._leave(film, voice, now)
+    const restore = this._slow.restore(now, look, !this._of.fixed?.())
+    if (restore) this._leave(film, voice, now, restore)
   }
 
   private _isSlow(now: number, look: FilmLook, film: Found, reads: boolean) {
@@ -186,12 +197,12 @@ export class SlowSource {
     return undefined
   }
 
-  rescued(film: Found, next: Found, voice: string) {
+  rescued(film: Found, next: Found, voice: string, previous?: number) {
     const height = next.detail.resolution
     const lower =
       height && height < (film.detail.resolution ?? 0) ? height : undefined
     if (lower) this._voice = voice
-    this._slow.left(film.detail.fileId, lower)
+    this._slow.left(film.detail.fileId, lower, previous)
     if (next.detail.fileId) this._taken.add(next.detail.fileId)
   }
 
@@ -201,6 +212,7 @@ export class SlowSource {
   }
 
   cancel() {
+    this._slow.cancelCheck()
     if (this._change) this._change.change.cancel()
     this._change = undefined
   }
@@ -230,33 +242,40 @@ export class SlowSource {
     )
   }
 
-  private _besides(film: Found, voice: string) {
+  private _besides(film: Found, voice: string, restore?: number) {
     const { blocked, maxResolution } = this._of
     return (film.listed ?? [])
       .filter(
         (detail) =>
           this._available(detail) &&
+          !this._preparing.has(detail.fileId!) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
-          !this._slow.passes(detail) &&
+          (restore
+            ? detail.resolution === restore
+            : !this._slow.passes(detail)) &&
           eligibleChallenger(detail, maxResolution, this._of.fixed?.()) &&
           confirmedVoice(detail, voice),
       )
       .sort((a, b) => a.next - b.next)
   }
 
-  private _leave(film: Found, voice: string, now: number) {
+  private _leave(film: Found, voice: string, now: number, restore?: number) {
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
-        height: film.detail.resolution,
+        restoring: !!restore,
+        height: restore ?? film.detail.resolution,
+        fixed: !!this._of.fixed?.(),
         voice,
-        files: () => this._besides(film, voice),
+        files: () => this._besides(film, voice, restore),
         ask: (file, signal) => this._ask(file, voice, signal),
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
         failed: ({ fileId }, error) => {
           this._links.delete(fileId!)
           if (error instanceof TooSlow) this._slow.files.add(fileId!)
+          else if (error instanceof Unopened && error.said === 'preparing')
+            this._preparing.add(fileId!)
           else if (error instanceof Unopened && error.passing)
             this._aside.add(fileId!)
           else this._failed.add(fileId!)
@@ -275,7 +294,15 @@ export class SlowSource {
         },
         over: () => {
           this._change = undefined
+          if (restore) return
           this._slow.keeps(playingOf(film))
+          const { availability } = this._of.files()
+          if (availability)
+            void this._slow
+              .recheck(playingOf(film), this._preparing, availability)
+              .then((listed) => {
+                if (listed) film.listed = listed
+              })
         },
       },
       this._slow.watch.rate,
@@ -288,7 +315,8 @@ export class SlowSource {
     const from = film.detail.resolution ?? 0
     const to = ready.file.detail.resolution ?? 0
     const lower = to > 0 && to < from
-    this.rescued(film, ready.file, voice)
+    if (to > from) this._slow.restored(ready.detail.fileId)
+    else this.rescued(film, ready.file, voice, from)
     this._of.takes(
       ready,
       switchNotice(

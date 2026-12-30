@@ -638,6 +638,29 @@ class EarlyUpgradeTest {
         assertTrue(viewing.beside.isEmpty())
     }
 
+    @Test fun waitsThatFinishBetweenTransportSamplesStillRescueTheOriginal() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 1080, "en")
+        val viewing = playing(a, b, original = "en")
+        viewing.watch(2)
+        val clock = shadowOf(Looper.getMainLooper())
+        repeat(20) { i ->
+            clock.idleFor(Duration.ofMillis(50))
+            Waiting.stuck = true
+            Waiting.listener.onPlaybackStateChanged(Player.STATE_BUFFERING)
+            clock.idleFor(Duration.ofMillis(400))
+            Waiting.stuck = false
+            Waiting.listener.onPlaybackStateChanged(Player.STATE_READY)
+            clock.idleFor(Duration.ofMillis(50))
+            if (i == 8) viewing.gotReady(b)
+            if (i < 19) assertEquals(a.url, viewing.player().url)
+        }
+        clock.idleFor(Duration.ofMillis(500))
+        assertEquals(1, viewing.probes.size)
+        assertEquals(b.url, viewing.player().url)
+        assertEquals(2000L, viewing.player().currentPosition)
+    }
+
     /** Redmi #191. A resumes at 19.6 s and every 5.6 s after that. */
     @Test fun directLinkRecoversFromTheShortStopsMeasuredOnThePhone() {
         val a = File(1, 1080, "en")
@@ -669,6 +692,39 @@ class EarlyUpgradeTest {
         assertEquals(28_270L, viewing.player().currentPosition)
         assertSame(title, openedPlayback)
         assertEquals("pt-BR", title.askedCaption)
+    }
+
+    @Test fun directLinkKeepsFixedQualityAfterSameQualityFails() {
+        val a = File(1, 1080)
+        val same = File(2, 1080)
+        val lower = File(3, 720)
+        val viewing = playing(a, same, lower, original = "de")
+        viewing.watch(2)
+        viewing.quality("1080p")
+        viewing.stops(3500)
+        viewing.beside.getValue(same.id)(JSONObject().put("error", "no_source"))
+        idle()
+        assertEquals(1, viewing.probes.size)
+        assertEquals(a.url, viewing.player().url)
+    }
+
+    @Test fun directLinkReaches720WithinThreeProbesDespiteThreeBroken1080Alternatives() {
+        val a = File(1, 1080, "en")
+        val broken = (2..4).map { File(it, 1080, "en") }
+        val lower = File(5, 720, "en")
+        val viewing = playing(a, *broken.toTypedArray(), lower, original = "en")
+        viewing.watch(2)
+        viewing.stops(3500)
+        for (file in broken.take(2)) {
+            viewing.beside.getValue(file.id)(JSONObject().put("error", "no_source"))
+            idle()
+        }
+        assertEquals(lower.id, viewing.probes.last().getString("expectedFile"))
+        viewing.gotReady(lower)
+        viewing.stops(5000)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(3, viewing.probes.size)
+        assertEquals(1, viewing.asked.size)
     }
 
     @Test fun directLinkTriesTheSameQualityInTheOriginalBeforeSteppingDown() {

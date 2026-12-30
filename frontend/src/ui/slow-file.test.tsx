@@ -13,7 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import arrivals from '../../../packages/finder/slow-arrival-golden.json'
 import { FilmAhead } from './film-ahead'
 import { film } from './film-props.fixture'
-import { Reel } from './reel.fixture'
+import { Reel, tracks } from './reel.fixture'
 
 type Body = {
   list?: boolean
@@ -42,7 +42,7 @@ const file = (
 
 let files: (ReturnType<typeof file> &
   Pick<SourceDetail, 'toFetch' | 'size' | 'fits'>)[]
-let originals: string[] | undefined
+let originalAudio: string[] | undefined
 let asked: Body[]
 /** Every search, also the ones before the film plays. */
 let sent: Body[]
@@ -82,8 +82,8 @@ beforeEach(() => {
     NETWORK_IDLE: 1,
   })
   localStorage.clear()
-  originals = undefined
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
+  originalAudio = undefined
   asked = []
   sent = []
   told = []
@@ -104,7 +104,7 @@ beforeEach(() => {
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
-      originalAudio: originals,
+      originalAudio,
       deliveryAttempt: found.fileId.slice(0, 32),
       url: 'https://link.example/' + found.fileId[0],
       linkId: 'link' + found.fileId[0],
@@ -143,11 +143,15 @@ async function playing(
   converts = false,
   episode?: FilmPlayerProps['episode'],
   prepare?: (reel: Reel, letter: string) => void,
+  withTracks = false,
 ) {
+  const options = originalAudio?.includes('en')
+    ? { ...props, profile: { ...props.profile, preferredAudioLanguage: 'en' } }
+    : props
   const progress = vi.fn<(video: HTMLVideoElement) => void>()
   const { result, unmount, rerender } = renderHook(
     (now: FilmPlayerProps) => usePlayer(now, progress),
-    { initialProps: { ...props, episode } },
+    { initialProps: { ...options, episode } },
   )
   const player = () => result.current
   await act(() => player().play(0))
@@ -156,10 +160,14 @@ async function playing(
   /** How many seconds each file has, when it is not as long as the film. */
   const lasts: Record<string, number> = {}
   let shown = player().source!.url
-  let reel = new Reel(rate)
+  let active = tracks()
+  const available = new Map<Reel, ReturnType<typeof tracks>>()
+  let reel = new Reel(rate, withTracks ? active.fakes : undefined)
   prepare?.(reel, 'a')
   function reelOf(fileId: string, arrives = 2) {
-    const next = new Reel(arrives)
+    const media = tracks()
+    const next = new Reel(arrives, withTracks ? media.fakes : undefined)
+    available.set(next, media)
     prepare?.(next, fileId[0]!)
     next.lasts = lasts[fileId[0]!] ?? 5400
     return next
@@ -188,6 +196,7 @@ async function playing(
     // The element that got ready is the one that plays.
     shown = source.url
     reel = beside?.url === shown ? beside.reel : reelOf(source.fileId!)
+    active = available.get(reel)!
     await opened()
   }
   /** The page mounts the file that gets ready, or lets go of it. */
@@ -233,11 +242,12 @@ async function playing(
     unmount,
     /** The page is of another episode, in the same player. */
     turnsTo: (next: FilmPlayerProps['episode']) =>
-      act(async () => rerender({ ...props, episode: next })),
+      act(async () => rerender({ ...options, episode: next })),
     progress,
     played: () => played,
     speculative: () => speculative,
     rates,
+    tracks: () => active,
     lasts,
     runs,
     reel: () => reel,
@@ -342,12 +352,15 @@ it('one quality down is said once, stays down, and is not her choice', async () 
   expect(current()).toBe('d')
 })
 
-it('a slow file cannot lower the quality she fixed for this play', async () => {
+it('a fixed quality never asks below, even if every copy is slow', async () => {
   const { player, runs, rates, file: current } = await playing(0.5, 40)
   rates.b = 0.4
   await act(async () => void player().chooseQuality(1080))
   await runs(75)
   expect(current()).toBe('a')
+  expect(player().replacement).toBeUndefined()
+  expect(player().qualityOffer).toBeUndefined()
+  expect(asked.some((body) => body.expectedFile === id('c'))).toBe(false)
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
 })
@@ -682,6 +695,62 @@ it('a film that stands completely still does not wait for the file on its way', 
   expect(beside()).toBeUndefined()
   expect(current()).toBe('a')
 })
+
+function updatePreparingFile(result: string) {
+  if (result !== 'refused again') delete refused.b
+  if (result === 'waiting')
+    files[1] = { ...file(2, 'b', 1080, originalAudio), toFetch: true }
+  if (result === 'dub') files[1] = file(2, 'b', 1080, ['pt-BR'])
+}
+
+it.each(['ready', 'waiting', 'refused again', 'seek', 'pause', 'dub'])(
+  'rechecks a preparing alternative once after %s',
+  async (result) => {
+    originalAudio = ['en']
+    files = [
+      file(1, 'a', 1080, originalAudio),
+      file(2, 'b', 1080, originalAudio),
+    ]
+    refused.b = { error: 'preparing' }
+    const { runs, file: current, reel, player } = await playing(0.8, 12)
+    await act(async () => player().chooseQuality(1080))
+    asked = []
+    const fetch = globalThis.fetch
+    const list = Promise.withResolvers<void>()
+    let checks = 0
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (
+        url.endsWith('resolver') &&
+        (JSON.parse(init.body as string) as Body).list
+      ) {
+        checks++
+        await list.promise
+      }
+      return fetch(url, init)
+    })
+    await runs(20)
+    expect(expected()).toEqual(['b'])
+    expect(current()).toBe('a')
+    expect(checks).toBe(1)
+    updatePreparingFile(result)
+    if (result === 'seek') reel().video.currentTime = 61
+    if (result === 'pause') reel().video.dispatchEvent(new Event('pause'))
+    list.resolve()
+    await pass()
+    await runs(20)
+    expect(checks).toBe(1)
+    const ready = result === 'ready'
+    expect(expected()).toEqual(
+      ready || result === 'refused again' ? ['b', 'b'] : ['b'],
+    )
+    expect(asked.every((body) => body.requestedAudio === 'en')).toBe(true)
+    expect(player().pickedQuality).toBe(1080)
+    expect(player().source?.audio).toEqual(['en'])
+    expect(current()).toBe(ready ? 'b' : 'a')
+    expect(player().replacement).toBeUndefined()
+    expect(reel().at).toBeCloseTo(result === 'seek' ? 81 : 80, 0)
+  },
+)
 
 it('a file that stayed gives way to one that joins the list', async () => {
   files = [file(1, 'a', 1080), file(2, 'b', 1080)]
@@ -1231,10 +1300,75 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
 
+it('restores automatic quality only after sustained headroom and keeps the film in place', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  await film.runs(12)
+  expect(film.file()).toBe('c')
+  film.reel().rate = 1
+  await film.runs(10)
+  expect(film.file()).toBe('c')
+  film.reel().rate = 2
+  await film.runs(30)
+  expect(film.file()).toBe('a')
+  expect(film.reel().at).toBeCloseTo(108, 0)
+  expect(kept()).toBeNull()
+})
+
+it('choosing automatic again permits a descent and a single return trial', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await act(async () => void film.player().chooseQuality(1080))
+  await act(async () => void film.player().chooseQuality())
+  await film.runs(20)
+  expect(kept()).toBeNull()
+  expect(film.file()).toBe('c')
+  await film.runs(90)
+  expect(film.file()).toBe('c')
+  expect(expected().filter((letter) => letter === 'a')).toHaveLength(1)
+})
+
+it('keeps the selected voice and captions through both automatic changes', async () => {
+  files = [
+    file(1, 'a', 1080, ['en', 'pt-BR']),
+    file(2, 'b', 720, ['pt-BR']),
+    file(3, 'c', 720, ['en', 'pt-BR']),
+  ]
+  const film = await playing(0.5, 20, false, undefined, undefined, true)
+  act(() => film.tracks().turns('en', 'es'))
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  expect(film.tracks().on()).toEqual({ voice: 'en', subtitle: 'es' })
+  film.rates.a = 2
+  await film.runs(40)
+  expect(film.file()).toBe('a')
+  expect(film.tracks().on()).toEqual({ voice: 'en', subtitle: 'es' })
+  expect(names()).not.toContain('b')
+})
+
+it('losing the film cannot promote an unfinished return trial over a healthy lower copy', async () => {
+  files = [file(1, 'a', 1080), file(2, 'c', 720), file(3, 'd', 720)]
+  const film = await playing()
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  for (let i = 0; i < 60 && !film.beside(); i++) await film.runs(0.5)
+  expect(film.beside()).toBe('a')
+  await film.runs(2)
+  film.breaks()
+  await act(async () => void film.player().play(2, true))
+  await film.runs(1)
+  expect(film.file()).toBe('d')
+  expect(film.beside()).toBeUndefined()
+})
+
 it.each([false, true])(
   'a preview that lost the playing voice cannot take over (film failed: %s)',
   async (failed) => {
-    originals = ['pt-BR']
+    originalAudio = ['pt-BR']
     const { player, runs, preview, breaks, file: current } = await playing()
     await runs(12)
     const video = preview()!.video
@@ -1289,7 +1423,7 @@ it('a preview that has skipped ahead never replaces the current scene', async ()
 })
 
 it('a selected original can take over after a silent inspection', async () => {
-  originals = ['pt-BR']
+  originalAudio = ['pt-BR']
   files[1]!.audioEvidence = 'advertised'
   const { runs, preview, file: current, reel } = await playing()
   await runs(12)
@@ -1406,7 +1540,7 @@ it('the qualities shown in the episode before prove nothing of the next one (#57
   expect(player().copies.shown).toEqual([720])
 })
 
-it('a failed alternative yields the link until the film has headroom again', async () => {
+function sharedLink() {
   let ahead: FilmAhead
   let bytes = 0
   const attempts: AbortSignal[] = []
@@ -1414,7 +1548,10 @@ it('a failed alternative yields the link until the film has headroom again', asy
   const video = document.createElement('video')
   const change = new SlowChange<SourceDetail, HTMLVideoElement>(
     {
-      ...linked([1080, 1080, 1080]),
+      height: 1080,
+      voice: 'pt-BR',
+      files: () => [file(1, 'b', 1080), file(2, 'c', 1080), file(3, 'd', 720)],
+      ask: () => Promise.resolve(),
       open: (_, signal, placed) => {
         attempts.push(signal)
         ahead = new FilmAhead(
@@ -1437,8 +1574,9 @@ it('a failed alternative yields the link until the film has headroom again', asy
   // One KiB buys half a second of film. The link starts at two KiB/s.
   let at = 0
   let held = 6000
-  const tick = (capacity = 2048) => {
+  const tick = async (capacity = 2048) => {
     change.look(at, { at, held, speed: 1 }, false)
+    await Promise.resolve()
     const signal = attempts.at(-1)!
     const used = !signal.aborted && !ahead.turn(signal) ? 1024 : 0
     bytes += used
@@ -1447,29 +1585,42 @@ it('a failed alternative yields the link until the film has headroom again', asy
     at += played
     held -= played
   }
-  // Its link comes at once, with the first look.
-  change.look(at, { at, held, speed: 1 }, false)
-  await vi.advanceTimersByTimeAsync(0)
-  for (let second = 0; second < 6; second++) tick()
-  expect(bytes).toBe(3072)
+  return {
+    tick,
+    video,
+    first,
+    attempts,
+    change,
+    get bytes() {
+      return bytes
+    },
+    get at() {
+      return at
+    },
+  }
+}
+
+it('a failed alternative yields the link until the film has headroom again', async () => {
+  const link = sharedLink()
+  const { tick, video, first, attempts, change } = link
+  for (let second = 0; second < 6; second++) await tick()
+  expect(link.bytes).toBe(3072)
   expect(video.currentTime).toBe(0)
   first.reject(new Error('offline'))
   await vi.advanceTimersByTimeAsync(0)
   expect(attempts[0]?.aborted).toBe(true)
-  tick()
+  await tick()
   expect(attempts).toHaveLength(1)
-  tick(4096)
+  await tick(4096)
   expect(attempts).toHaveLength(1)
-  tick(4096)
-  expect(at).toBe(9000)
-  await vi.advanceTimersByTimeAsync(0)
+  await tick(4096)
+  expect(link.at).toBe(9000)
   expect(attempts).toHaveLength(2)
-  tick()
-  expect(bytes).toBe(4096)
+  expect(link.bytes).toBe(4096)
   change.cancel()
-  tick()
+  await tick()
   expect(attempts.every((signal) => signal.aborted)).toBe(true)
-  expect(bytes).toBe(4096)
+  expect(link.bytes).toBe(4096)
 })
 
 it('the prepared picture can read again when the foreground fails', async () => {
@@ -1485,7 +1636,10 @@ it('the prepared picture can read again when the foreground fails', async () => 
   })
   const change = new SlowChange<SourceDetail, HTMLVideoElement>(
     {
-      ...linked([1080]),
+      height: 1080,
+      voice: 'pt-BR',
+      files: () => [file(1, 'b', 1080), file(2, 'c', 1080), file(3, 'd', 720)],
+      ask: () => Promise.resolve(),
       open: (_, _signal, placed) => {
         placed(video)
         return Promise.resolve(video)
@@ -1513,7 +1667,10 @@ it('a held trial expires and stays closed for the rest of a 600 s play', async (
   const ended: number[] = []
   const change = new SlowChange<SourceDetail, HTMLVideoElement>(
     {
-      ...linked([1080, 720]),
+      height: 1080,
+      voice: 'pt-BR',
+      files: () => [file(1, 'b', 1080), file(2, 'c', 1080), file(3, 'd', 720)],
+      ask: () => Promise.resolve(),
       open: (_, signal, placed) => {
         starts.push(now)
         signal.addEventListener('abort', () => stops.push(now))
@@ -1590,7 +1747,7 @@ function sessionTracks(mode: string) {
 }
 
 async function startSession(mode: string, control: boolean) {
-  originals = ['en']
+  originalAudio = ['en']
   files = [
     file(1, 'a', 1080, ['en']),
     file(2, 'b', 1080, ['en']),
