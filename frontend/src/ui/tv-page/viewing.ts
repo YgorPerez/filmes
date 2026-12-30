@@ -35,6 +35,7 @@ import type { Messages } from './words'
 import {
   JUMP_MS,
   recentStops,
+  watchWaits,
   recoveryFallback,
 } from '@filmes/finder/playback-recovery'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
@@ -360,7 +361,7 @@ export class Viewing {
   private _savedAt = Date.now()
   private _settling: ReturnType<typeof setTimeout> | undefined
   private _countdown: ReturnType<typeof setInterval> | undefined
-  private _sampling?: ReturnType<typeof setInterval>
+  private _stopSampling?: () => void
   private _rescues = 0
   private _resetStops?: () => void
   private _clock: ReturnType<typeof setInterval> | undefined
@@ -1078,7 +1079,7 @@ export class Viewing {
 
   /** Borrow at most three direct copies, just as during conversion startup. */
   private _watchStops(first: Found) {
-    clearInterval(this._sampling)
+    this._stopSampling?.()
     this._resetStops = undefined
     const files = this._files!
     const original = first.converts.original[0]
@@ -1090,9 +1091,17 @@ export class Viewing {
       this._rescues >= CHANGES
     )
       return
+    let cancel: (() => void) | undefined
     const sample = recentStops(() => {
-      clearInterval(this._sampling)
-      if (this._cancelOpening || !this._slow?.canRescue(first)) return
+      if (
+        this._found !== first ||
+        this._view.at !== 'playing' ||
+        this._pending ||
+        this._rescues >= CHANGES ||
+        this._cancelOpening ||
+        !this._slow?.canRescue(first)
+      )
+        return
       this._rescues++
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, undefined, original),
@@ -1114,19 +1123,35 @@ export class Viewing {
         },
         playing: () => {},
       })
-      this._cancelOpening = () => {
+      cancel = () => {
         attempt.cancel()
         this._cancelOpening = undefined
       }
+      this._cancelOpening = cancel
       void attempt.probe()
     })
     this._resetStops = () => sample(performance.now(), false, true)
-    this._sampling = setInterval(() => {
+    const video = this._player.video?.()
+    const unwatch =
+      video &&
+      watchWaits(video, sample, () => {
+        if (cancel && this._cancelOpening === cancel) cancel()
+      })
+    const timer = setInterval(() => {
       if (this._found !== first || this._view.at !== 'playing' || this._pending)
         return
       const now = this.now()
-      sample(performance.now(), now.buffering, !now.playing)
+      sample(
+        performance.now(),
+        now.buffering,
+        !now.playing || !!video?.seeking || document.hidden,
+      )
     }, 500)
+    this._stopSampling = () => {
+      clearInterval(timer)
+      unwatch?.()
+      this._stopSampling = undefined
+    }
   }
 
   private async _probe(
@@ -2194,7 +2219,7 @@ export class Viewing {
     this._abortPick()
     this._stopCount()
     clearInterval(this._clock)
-    clearInterval(this._sampling)
+    this._stopSampling?.()
     clearInterval(this._looks)
     this._slow?.cancel()
     const player = this._player

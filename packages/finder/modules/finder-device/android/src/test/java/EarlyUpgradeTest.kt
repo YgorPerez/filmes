@@ -605,6 +605,29 @@ class EarlyUpgradeTest {
         assertTrue(viewing.beside.isEmpty())
     }
 
+    @Test fun waitsThatFinishBetweenTransportSamplesStillRescueTheOriginal() {
+        val a = File(1, 1080, "en")
+        val b = File(2, 1080, "en")
+        val viewing = playing(a, b, original = "en")
+        viewing.watch(2)
+        val clock = shadowOf(Looper.getMainLooper())
+        repeat(20) { i ->
+            clock.idleFor(Duration.ofMillis(50))
+            Waiting.stuck = true
+            Waiting.listener.onPlaybackStateChanged(Player.STATE_BUFFERING)
+            clock.idleFor(Duration.ofMillis(400))
+            Waiting.stuck = false
+            Waiting.listener.onPlaybackStateChanged(Player.STATE_READY)
+            clock.idleFor(Duration.ofMillis(50))
+            if (i == 8) viewing.gotReady(b)
+            if (i < 19) assertEquals(a.url, viewing.player().url)
+        }
+        clock.idleFor(Duration.ofMillis(500))
+        assertEquals(1, viewing.probes.size)
+        assertEquals(b.url, viewing.player().url)
+        assertEquals(2000L, viewing.player().currentPosition)
+    }
+
     /** Redmi #191. A resumes at 19.6 s and every 5.6 s after that. */
     @Test fun directLinkRecoversFromTheShortStopsMeasuredOnThePhone() {
         val a = File(1, 1080, "en")

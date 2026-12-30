@@ -257,7 +257,14 @@ open class ViewingActivity : Activity() {
     /** [player] stopped or went on just now: the looks alone would round it to theirs (#5290). */
     private fun filmTurned(player: Player, ready: Boolean = false) {
         val held = maxOf(heldBy(player), media?.startedWith?.takeIf { ready } ?: 0)
-        stutterWatch?.turn(android.os.SystemClock.elapsedRealtime(), player.currentPosition, held, waitsForFilm(player), player.isPlaying)
+        val now = SystemClock.elapsedRealtime()
+        val waiting = waitsForFilm(player)
+        stutterWatch?.turn(now, player.currentPosition, held, waiting, player.isPlaying)
+        if (controls.prepared != null && cameFrom == null && player.playWhenReady && !paused && !replacing) {
+            val before = stops.ms
+            stops.turn(now, player.currentPosition, waiting)
+            stages.stopped(stops.ms - before)
+        }
     }
 
     /** Whether this title already said how it is not as she asked. */
@@ -3615,15 +3622,15 @@ open class ViewingActivity : Activity() {
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
-            if (!player.playWhenReady) resetStops()
+            if (!player.playWhenReady || paused || replacing) resetStops()
             else stops.look(now, player.currentPosition, waiting)
             stages.stopped(stops.ms - before)
             // It does not carry even this one: nothing heavier is tried.
             if (stops.ms > 0) pictureStays = true
             if (!spared && moveBack(source, now, stuck)) return
         }
-        val repeated = waiting && !spared && stopMoves < Stops.MOVES && stops.trouble()
-        if (repeated && race?.playing != true && controls.prepared != null) seekBackup(source)
+        val repeated = !spared && controls.prepared != null && cameFrom == null && stopMoves < Stops.MOVES && stops.trouble()
+        if (repeated && race?.playing != true) seekBackup(source)
         val stutters = !stuck && repeated && (race?.ready == true || backup != null) && stops.lately() >= Stops.TOO_MUCH_MS
         if (stutters) {
             stopMoves++
@@ -7178,6 +7185,7 @@ open class ViewingActivity : Activity() {
 
     override fun onPause() {
         paused = true
+        resetStops()
         if (nextEpisode.counting) nextEpisode.cancelCountdown()
         savePosition()
         super.onPause()

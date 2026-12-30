@@ -300,6 +300,10 @@ async function interrupted(more: PropertyDescriptorMap = {}) {
   )
   return {
     ...view,
+    turn: (event: 'waiting' | 'playing') => {
+      waiting = event === 'waiting'
+      view.video.dispatchEvent(new Event(event))
+    },
     buffer: async (ms: number) => {
       waiting = true
       await pass(ms)
@@ -311,6 +315,42 @@ async function interrupted(more: PropertyDescriptorMap = {}) {
     },
   }
 }
+
+it.each(['seeking', 'pause'])(
+  'waits between samples open one preview and %s allows a fresh window',
+  async (event) => {
+    files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+    const view = await interrupted()
+    async function repeat(count: number) {
+      for (let i = 0; i < count; i++) {
+        await pass(50)
+        view.turn('waiting')
+        await pass(400)
+        await act(async () => view.turn('playing'))
+        await pass(50)
+      }
+    }
+    await view.advance()
+    await repeat(19)
+    expect(asked).toHaveLength(0)
+    await repeat(1)
+    expect(view.beside()).toBe('b')
+    const stale = view.player().replacement!
+    await act(async () => {
+      view.video.dispatchEvent(new Event(event))
+      stale.check(element())
+    })
+    expect(view.file()).toBe('a')
+    expect(view.beside()).toBeUndefined()
+    await view.advance()
+    await repeat(19)
+    expect(asked).toHaveLength(1)
+    await repeat(1)
+    expect(asked).toHaveLength(2)
+    await view.opens()
+    expect(view.file()).toBe('b')
+  },
+)
 
 it('short stalls keep the original playing until another original opens at the current mark', async () => {
   files = [
