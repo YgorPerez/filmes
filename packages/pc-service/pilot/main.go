@@ -90,6 +90,14 @@ import (
 	"time"
 )
 
+type recording interface {
+	event(string)
+	finish() bool
+}
+
+// Only Windows provides process-scoped capture.
+var startRecording func() recording
+
 func main() {
 	if !run() {
 		os.Exit(1)
@@ -100,11 +108,15 @@ func run() bool {
 	s := session{key: os.Getenv("PILOT_KEY")}
 	input := bufio.NewScanner(os.Stdin)
 	var p *C.mpv_handle
+	var evidence recording
 	for input.Scan() {
 		command, ok := s.accept(input.Text())
 		if !ok {
 			fmt.Println("refused")
 			continue
+		}
+		if evidence != nil && command != "position" {
+			evidence.event(command)
 		}
 		var rc C.int
 		switch command {
@@ -119,10 +131,26 @@ func run() bool {
 				fmt.Println("create")
 				return false
 			}
-			defer C.mpv_terminate_destroy(p)
+			defer func() {
+				if p != nil {
+					C.mpv_terminate_destroy(p)
+				}
+			}()
 			var window C.int
 			if os.Getenv("PILOT_WINDOW") == "1" {
 				window = 1
+			}
+			if os.Getenv("PILOT_CAPTURE") == "1" {
+				if window != 1 || startRecording == nil {
+					fmt.Println("capture-unavailable")
+					return false
+				}
+				evidence = startRecording()
+				if evidence == nil {
+					fmt.Println("capture-failed")
+					return false
+				}
+				evidence.event("play")
 			}
 			if rc = C.start(p, window); rc < 0 {
 				fmt.Println("load", rc)
@@ -159,6 +187,11 @@ func run() bool {
 		case "seek":
 			rc = C.seek(p)
 		case "stop":
+			if evidence != nil {
+				C.mpv_terminate_destroy(p)
+				p = nil
+				return evidence.finish()
+			}
 			return true
 		}
 		if rc < 0 {

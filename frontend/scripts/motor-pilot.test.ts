@@ -117,3 +117,14 @@ it('opens only the Stop trial on explicit opt-in and keeps fallback silent', () 
 it('compares one HTML handback and one native run on the same fixture', () => {
   expect(pilotModes(['--compare', '--window'])).toEqual(['absent', 'stop'])
 })
+
+it('never captures a comparison, fallback or a hidden trial', () => {
+  for (const flag of ['--compare', '--fallback-only'])
+    expect(() => pilotModes(['--capture', '--window', flag])).toThrow(
+      'capture requires one visible Stop trial',
+    )
+  expect(() => pilotModes(['--capture'])).toThrow(
+    'capture requires one visible Stop trial',
+  )
+  expect(pilotModes(['--capture', '--window'])).toEqual(['stop'])
+})

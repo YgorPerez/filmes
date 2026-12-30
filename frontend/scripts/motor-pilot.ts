@@ -4,7 +4,13 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -18,6 +24,7 @@ const cwd = join(tmpdir(), 'motor-pilot-' + randomUUID())
 const compare =
   process.argv.includes('--compare') &&
   !process.argv.includes('--fallback-only')
+const capture = process.argv.includes('--capture')
 const captions = !process.argv.includes('--no-captions')
 
 function fixture() {
@@ -33,7 +40,9 @@ function fixture() {
       '-f',
       'lavfi',
       '-i',
-      'testsrc2=size=320x180:rate=24',
+      capture
+        ? "testsrc2=size=320x180:rate=24[base];color=black:s=320x18:r=24,geq=lum='if(lt(X,32*T),235,16)':cb=128:cr=128[bar];[base][bar]overlay=0:0"
+        : 'testsrc2=size=320x180:rate=24',
       '-f',
       'lavfi',
       '-i',
@@ -90,6 +99,7 @@ function motor(data: Buffer, absent: boolean, visible: boolean) {
       PILOT_KEY: key,
       PILOT_DIGEST: createHash('sha256').update(data).digest('hex'),
       PILOT_CAPTIONS: captions ? '1' : '0',
+      PILOT_CAPTURE: capture && visible ? '1' : '0',
       PILOT_WINDOW: visible ? '1' : '0',
     },
   })
@@ -145,7 +155,7 @@ function motor(data: Buffer, absent: boolean, visible: boolean) {
       if (released) return closed
       released = true
       child.stdin.end(key + ' ' + ++sequence + ' stop\n')
-      const timer = setTimeout(() => child.kill(), 1000)
+      const timer = setTimeout(() => child.kill(), capture ? 5000 : 1000)
       await closed
       clearTimeout(timer)
     },
@@ -461,7 +471,7 @@ async function trial(
       await send('seek')
       const sought = await until(3.95)
       assert.ok(sought < 4.1)
-      if (visible) await delay(1200)
+      if (visible) await delay(1600)
       await send('resume')
       const last = await until(4.25)
       if (visible) await delay(4000)
@@ -550,6 +560,20 @@ try {
         const run = trial(script, page, data, mode)
         if (mode === 'download' || mode === 'pending') await bounded(run)
         else await run
+        if (capture) {
+          const directory = cwd + '-evidence'
+          const source = join(cwd, 'capture')
+          const manifest = JSON.parse(
+            readFileSync(join(source, 'manifest.json'), 'utf8'),
+          )
+          assert.ok(
+            manifest.frames.length &&
+              manifest.audio.length &&
+              manifest.closedAtMs,
+          )
+          renameSync(source, directory)
+          console.log('private capture', directory)
+        }
         console.log(mode, 'passed')
       } finally {
         await page.close()

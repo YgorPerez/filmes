@@ -66,6 +66,13 @@ export function control(port: {
 }
 
 export function pilotModes(args: readonly string[]) {
+  if (
+    args.includes('--capture') &&
+    (!args.includes('--window') ||
+      args.includes('--compare') ||
+      args.includes('--fallback-only'))
+  )
+    throw new Error('capture requires one visible Stop trial')
   const fallback = ['absent', 'download', 'pending', 'revoke'] as const
   if (args.includes('--fallback-only')) return fallback
   if (args.includes('--compare')) return ['absent', 'stop'] as const
