@@ -192,6 +192,18 @@ const nothingLeft = () => Response.json({ error: 'no_source' }, { status: 404 })
 /** No file, or only files that the debrid blocked. */
 const LEFT_WITH_NONE = [404, 451]
 
+function remainingSources(body: Body, sources: readonly SourceDetail[]) {
+  const gone = new Set(
+    [body.failedFiles, body.blocked].flatMap((ids) =>
+      strings(ids) ? ids : [],
+    ),
+  )
+  // A recording plays only when she picks it (#4331).
+  return sources.filter(
+    ({ fileId, camera }) => !camera && (!fileId || !gone.has(fileId)),
+  )
+}
+
 /** Nothing of hers is left: the answer asks her which other language of the
  * title plays (#3940). */
 async function withQuestion(
@@ -216,31 +228,20 @@ async function withQuestion(
   const { sourceDetails = [] } = (await listed.json()) as {
     sourceDetails?: SourceDetail[]
   }
-  const gone = new Set(
-    [body.failedFiles, body.blocked].flatMap((ids) =>
-      strings(ids) ? ids : [],
-    ),
-  )
   const said = (await answer.json()) as { tried?: number }
   const tried =
     (strings(body.failedFiles) ? body.failedFiles.length : 0) +
     (said.tried ?? 0)
   const restricted = answer.status === 451
-  const asks = askLanguage(
-    // A recording plays only when she picks it (#4331).
-    sourceDetails.filter(
-      ({ fileId, camera }) => !camera && (!fileId || !gone.has(fileId)),
-    ),
-    {
-      // As she has it: nobody may know which language Original is.
-      list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
-      original: strings(originalAudio) ? originalAudio : [],
-      episode: body.episodeId !== undefined,
-      tried,
-      restricted,
-      converter: !restricted && tried > 0 ? diagnosis() : undefined,
-    },
-  )
+  const asks = askLanguage(remainingSources(body, sourceDetails), {
+    // As she has it: nobody may know which language Original is.
+    list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
+    original: strings(originalAudio) ? originalAudio : [],
+    episode: body.episodeId !== undefined,
+    tried,
+    restricted,
+    converter: !restricted && tried > 0 ? diagnosis() : undefined,
+  })
   return Response.json(
     { ...said, asks },
     { status: answer.status, headers: answer.headers },
