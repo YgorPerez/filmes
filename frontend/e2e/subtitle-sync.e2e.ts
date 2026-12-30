@@ -691,7 +691,7 @@ test('opened again, the film has the subtitle as she put it back, until she asks
   await undo.getByRole('button', { name: ORIGINAL }).click()
   await expect.poll(off).toBeCloseTo(3, 1)
   asked.length = 0
-  await playDialogue(page, 'dialogue.webm')
+  await playSal(page)
   await choosePortuguese(page, video)
   await expect.poll(off).toBeCloseTo(3, 1)
   // The first time it was asked for and moved within this.
@@ -701,7 +701,7 @@ test('opened again, the film has the subtitle as she put it back, until she asks
   const time = await subtitleTime(page)
   await time.getByRole('button', { name: SYNC }).click()
   await expect.poll(off).toBeLessThan(0.2)
-  await playDialogue(page, 'dialogue.webm')
+  await playSal(page)
   await choosePortuguese(page, video)
   await expect.poll(off).toBeLessThan(0.2)
 })
