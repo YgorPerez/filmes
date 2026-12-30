@@ -108,6 +108,8 @@ const OWN_POSTERS = new Set([
   'flow-baselines',
   'shelf-navigation',
   'search-results',
+  'pairs-a',
+  'pairs-d',
   'title-pages',
   'long-lists',
 ])

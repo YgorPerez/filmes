@@ -318,7 +318,7 @@ export async function googleLogin(page: Page, email: string) {
  * is public (#2535), as the Perfis of the fixture are; after it, the login
  * goes on to the page it was going to. */
 export async function pastSignUpStep(page: Page) {
-  const { origin } = serverOf(test.info().file)
+  const { origin } = serverOf(process.env.PAIRS_FILE ?? test.info().file)
   await page.waitForURL(
     (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
   )
