@@ -11,6 +11,7 @@ import {
   findSubtitles,
   keepSubtitle,
   keptSubtitle,
+  subtitleFile,
   subtitleOrNext,
   translationId,
   type Subtitle,
@@ -98,8 +99,15 @@ export function cueTexts(vtt: string) {
 /** The English file a translation starts from: the first that downloads,
  * hash matches first, or the one another source stood in with (#2653), whose
  * translation is its own. */
-async function sourceOf(english: readonly Subtitle[]) {
+async function sourceOf(english: readonly Subtitle[], listedOnly: boolean) {
   for (const subtitle of english) {
+    // A batch has already accounted for every provider search. A broken
+    // download can only advance to another file in that same list.
+    if (listedOnly) {
+      const vtt = await subtitleFile(subtitle.id)
+      if (vtt !== null) return { subtitle, vtt }
+      continue
+    }
     const found = await subtitleOrNext(subtitle.id)
     if (found) return { subtitle: found.standIn ?? subtitle, vtt: found.vtt }
   }
@@ -214,12 +222,17 @@ export async function subtitlesWithTranslation(
   key: () => Promise<string | null>,
   now = Date.now(),
   own: readonly Subtitle[] = [],
+  batch?: { subtitles: readonly Subtitle[] },
 ): Promise<TranslatedSubtitles> {
   const { household } = asker
-  const found = await findSubtitles(query, language, asker)
+  // A completed multilingual search already checked the requested language.
+  // A failed provider must not get a second request through translation.
+  const found = batch ? [] : await findSubtitles(query, language, asker)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }
-  const english = await findSubtitles(query, SOURCE_LANGUAGE, asker)
+  const english = batch
+    ? batch.subtitles.filter((s) => s.language === SOURCE_LANGUAGE)
+    : await findSubtitles(query, SOURCE_LANGUAGE, asker)
   // The file's own English track (#1945) is the first source, and the
   // player has it already: it is not listed.
   const sources = [...own, ...english]
@@ -235,7 +248,7 @@ export async function subtitlesWithTranslation(
   const out = exhausted.get(household)
   if (out && now < out.until)
     return outOfQuota(household, english, out.returns, now)
-  const source = await sourceOf(sources)
+  const source = await sourceOf(sources, !!batch)
   if (!source) return { subtitles: [] }
   const size = cueTexts(source.vtt).texts.join('').length
   const refused = await quotaRefusal(secret, size, household, english, now)

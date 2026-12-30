@@ -175,17 +175,34 @@ const DAY_MS = 86_400_000
 const count = upTo(1_000_000)
 const provider = shape({
   slot: count,
-  state: oneOf(['pending', 'empty', 'answered', 'failed', 'timeout']),
+  variant: oneOf(['canonical', 'mapped']),
+  state: oneOf([
+    'pending',
+    'empty',
+    'answered',
+    'failed',
+    'timeout',
+    'cancelled',
+    'disabled',
+  ]),
   cached: flag,
   limit: oneOf(['unknown', 'truncated']),
   listed: count,
   matched: count,
+  byteLimit: flag,
+  raw: upTo(1_048_576),
+  omittedRows: upTo(1_048_576),
+  unique: count,
+  merged: count,
   admitted: count,
   eligible: count,
   selected: count,
 })
 export const discoveryOf = shape({
   providers: listOf(provider, 32),
+  omittedProviders: count,
+  inspections: count,
+  inspected: count,
   listed: count,
   listMs: upTo(DAY_MS),
   resolveMs: upTo(DAY_MS),
@@ -429,6 +446,7 @@ const report = shape({
     delivery: listOf(
       shape({
         attempt: count,
+        firstMotionMs: upTo(DAY_MS),
         preparationMs: upTo(DAY_MS),
         upstreamMs: upTo(DAY_MS),
         proxyMs: upTo(DAY_MS),

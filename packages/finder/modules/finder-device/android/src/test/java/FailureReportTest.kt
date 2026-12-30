@@ -189,6 +189,7 @@ class FailureReportTest {
         assertEquals("unavailable", playbackStart.getString("cues"))
         assertEquals("unavailable", playbackStart.getString("audible"))
         assertEquals("unavailable", playbackStart.getString("movingAudio"))
+        assertEquals(1, playbackStart.getJSONArray("delivery").getJSONObject(0).getInt("attempt"))
         assertEquals(client, report.getString("client"))
         assertEquals("media_decoder_init_failed", report.getString("code"))
         assertEquals("tt9000101", report.getString("film"))

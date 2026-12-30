@@ -52,8 +52,15 @@ test('simultaneous lists keep mapping conflicts apart from empty replies', async
   expect(mapped).toMatchObject({ mapped: 1, conflicts: 1, listed: 0, empty: 1 })
   expect(mapped).toMatchObject({
     providers: [
-      { slot: 1, state: 'empty', listed: 0 },
-      { slot: 1, state: 'answered', listed: 1, matched: 0, admitted: 0 },
+      { slot: 1, variant: 'canonical', state: 'empty', listed: 0 },
+      {
+        slot: 1,
+        variant: 'mapped',
+        state: 'answered',
+        listed: 1,
+        matched: 0,
+        admitted: 0,
+      },
     ],
   })
   expect(empty).toEqual({
@@ -61,6 +68,11 @@ test('simultaneous lists keep mapping conflicts apart from empty replies', async
       {
         slot: 1,
         state: 'empty',
+        variant: 'canonical',
+        raw: 0,
+        omittedRows: 0,
+        unique: 0,
+        merged: 0,
         cached: false,
         listed: 0,
         matched: 0,

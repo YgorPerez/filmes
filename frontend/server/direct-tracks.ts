@@ -3,6 +3,7 @@
 // playlist (#3662), is read once, through `public-fetch.ts`, and its tracks are
 // kept in memory by the hash of the link. A failure is logged by its kind
 // alone, and says nothing against the link: it may play all the same.
+import { inspected, observed } from './playback-stages'
 import { isHls } from './direct-http'
 import { playlistTracks } from './direct-playlist'
 import type { FileTracks } from './file-tracks'
@@ -104,15 +105,16 @@ export async function learnLinkTracks(
   found: Found,
   signal: AbortSignal,
 ) {
+  observed('inspections')
   const known = stillKept(link.hash)
-  if (known) return known.tracks ?? undefined
+  if (known) return inspected(known.tracks) ?? undefined
   if (!isPlaylist(found) && !maybeMatroska(found, link.filename))
     return undefined
   try {
     const tracks = await readTracks(found, link.direct?.headers ?? {}, signal)
     keep(link.hash, tracks)
     if (!tracks) console.warn('Finder resolver direct tracks unreadable')
-    return tracks ?? undefined
+    return inspected(tracks) ?? undefined
   } catch (error) {
     const failure = linkFailureOf(error, signal)
     const { kind, detail } = failure

@@ -380,9 +380,13 @@ export function observeListing(names: string[], rows: ProviderCounts[]) {
   if (!evidence) return
   evidence.current.clear()
   for (const [index, row] of rows.entries()) {
-    if (evidence.providers.length >= 32) break
+    if (evidence.providers.length >= 32) {
+      observed('omittedProviders', rows.length - index)
+      break
+    }
     const snapshot = { ...row }
-    evidence.current.set(names[index]!, snapshot)
+    const name = names[index]
+    if (name !== undefined) evidence.current.set(name, snapshot)
     evidence.providers.push(snapshot)
   }
 }
@@ -398,6 +402,13 @@ export function observeFiles(
     row[stage] = files.filter((file) => file.addons.includes(name)).length
     if (stage === 'eligible') row.selected = 0
   }
+}
+
+/** A completed track lookup, including cache hits. A known track list
+ * establishes neither the language heard nor playback. */
+export function inspected<T>(tracks: T) {
+  if (tracks) observed('inspected')
+  return tracks
 }
 
 export function observed(

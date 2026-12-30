@@ -2,7 +2,7 @@
 // merged by file and ranked for the device and the profile that asked.
 import { setImmediate as turn } from 'node:timers/promises'
 import { castDelivery, languageBase } from '@filmes/finder/source-details'
-import { addons as listed } from './addons/index'
+import { addons as listed, disabled } from './addons/index'
 import { episodeEntry, episodeMapping, matchedFiles } from './episode-mapping'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
@@ -43,11 +43,13 @@ import type {
 import {
   AddonFailure,
   AddonTimeout,
+  AddonCancelled,
+  failedListingRows,
   addonUntil,
   MAX_TRACKERS,
   MOST_STREAMS,
   resource,
-  wasClipped,
+  listingRows,
   type Addon,
   type Media,
   type Stream,
@@ -337,11 +339,14 @@ function listing(
     // Count only distinct files after episode matching. A later duplicate
     // still contributes evidence even when the provider filled its slots.
     const row = counts[index]!
+    const before = found.size
     const admitted = new Set<string>()
+    const omitted = new Set<string>()
     for (const entry of reply.value) {
       const stream = files.identify(entry)
       const key = listedFile(stream)
       if (admitted.size >= MOST_STREAMS && !admitted.has(key)) {
+        omitted.add(key)
         row.limit = 'truncated'
         continue
       }
@@ -349,7 +354,9 @@ function listing(
       const known = found.get(key)
       found.set(key, known ? merged(known, stream) : { ...stream })
     }
+    row.unique = admitted.size + omitted.size
     row.admitted = admitted.size
+    row.merged = row.admitted - (found.size - before)
   }
   return [...found.values()].map((s) =>
     isDirect(s) ? s : withPublicTrackers(s),
@@ -414,10 +421,15 @@ async function discoverListing(
   const replies: Replies = from.map(() => undefined)
   const counts: ProviderCounts[] = from.map((_, index) => ({
     slot: index + 1,
+    variant: mapping ? 'mapped' : 'canonical',
     cached: false,
     limit: 'unknown',
     state: 'pending',
   }))
+  // Publish these with the provider rows. Late replies still warm the cache.
+  let empty = 0
+  let conflicts = 0
+  let failed = 0
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   const stop = () => early.reject(cancelled?.reason)
@@ -437,30 +449,36 @@ async function discoverListing(
       const work = ask(addon, media, signal, refresh, others, counts[i]!)
       const [reply] = await Promise.allSettled([work])
       if (reply.status === 'fulfilled') {
-        const truncated = wasClipped(reply.value)
+        const rows = listingRows(reply.value)
         const count = reply.value.length
-        if (!count) observed('empty')
+        if (!count) empty++
         files.observe(reply.value)
         reply.value = matchedFiles(media, reply.value, mapping).filter(
           files.matches,
         )
         counts[i] = {
           ...counts[i],
+          ...rows,
           state: count ? 'answered' : 'empty',
           listed: count,
           matched: reply.value.length,
-          limit: truncated ? 'truncated' : 'unknown',
+          limit: rows.omittedRows ? 'truncated' : 'unknown',
         }
-        if (count !== reply.value.length)
-          observed('conflicts', count - reply.value.length)
+        conflicts += count - reply.value.length
       } else {
         const reason = listingFailure(reply.reason)
         logListingFailure(reason)
         counts[i] = {
           ...counts[i],
-          state: reason === 'timeout' ? 'timeout' : 'failed',
+          ...failedListingRows(reply.reason),
+          state:
+            reason === 'timeout'
+              ? 'timeout'
+              : reply.reason instanceof AddonCancelled
+                ? 'cancelled'
+                : 'failed',
         }
-        observed('failed')
+        failed++
       }
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
@@ -488,6 +506,19 @@ async function discoverListing(
     over = true
     cancelled?.removeEventListener('abort', stop)
     clearTimeout(patience)
+    if (cancelled?.aborted)
+      for (const row of counts)
+        if (row.state === 'pending') row.state = 'cancelled'
+    if (from === listed)
+      for (let i = 0; i < disabled; i++)
+        counts.push({
+          slot: counts.length + 1,
+          variant: mapping ? 'mapped' : 'canonical',
+          state: 'disabled',
+        })
+    if (empty) observed('empty', empty)
+    if (conflicts) observed('conflicts', conflicts)
+    if (failed) observed('failed', failed)
     observeListing(
       from.map((addon) => addon.name),
       counts,

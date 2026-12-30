@@ -1,6 +1,7 @@
 // How the server learns the Faixas do arquivo (#3314): from the first bytes of
 // a file the debrid opened, else from the service's own list. Of a
 // failure only its kind is logged: its message may carry the link.
+import { inspected, observed } from './playback-stages'
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
@@ -13,16 +14,21 @@ const READ_MS = 10_000
 async function headerTracks(
   url: string,
   signal: AbortSignal,
+  knownHeader?: FileTracks,
 ): Promise<FileTracks | undefined> {
   // A debrid link sometimes leads to another host (#5044).
   const { reply } = await fetchPublic(url, {
     method: 'GET',
     signal,
-    headers: HEADER_REQUEST,
+    headers: knownHeader
+      ? { ...HEADER_REQUEST, Range: 'bytes=0-0' }
+      : HEADER_REQUEST,
     ours: true,
   })
-  const start = await headerBytes(reply)
+  const start = await headerBytes(reply, knownHeader ? 1 : undefined)
   if (!start) throw new AnswerError(reply.status)
+  if (!start.length) throw new AnswerError('empty')
+  if (knownHeader) return knownHeader
   const tracks = matroskaTracks(start)
   if (!tracks) console.warn('Finder resolver debrid tracks unreadable')
   return tracks && { source: 'header', ...tracks }
@@ -66,22 +72,31 @@ function keep(fileIds: readonly string[], tracks: FileTracks) {
 /** Learns and keeps the tracks of a file the debrid opened: from its start,
  * else from the service's list, when it has one. `fileIds` is its
  * `definiteFile`, and `url` and `download` are the `OpenedFile`'s.
- * Answers what is known in the end; a header read before is not read again.
+ * With requireRead, even a known header needs one byte from this link.
+ * Null means that required read failed. Undefined means no tracks were identified.
  * It never throws. */
 export async function learnTracks(
   {
     fileIds = [],
     url,
     download,
-  }: { fileIds?: readonly string[]; url: string; download?: string },
+    requireRead,
+  }: {
+    fileIds?: readonly string[]
+    url: string
+    download?: string
+    requireRead?: boolean
+  },
   access: DebridAccess,
   signal?: AbortSignal,
-): Promise<FileTracks | undefined> {
+): Promise<FileTracks | undefined | null> {
+  observed('inspections')
   const client = clientOf(access)
   const known = knownOf(fileIds)
-  if (known?.source === 'header') {
-    keep(fileIds, known)
-    return known
+  const knownHeader = known?.source === 'header' ? known : undefined
+  if (knownHeader && !requireRead) {
+    keep(fileIds, knownHeader)
+    return inspected(knownHeader)
   }
   const reading = async (
     operation: string,
@@ -93,11 +108,17 @@ export async function learnTracks(
     } catch (error) {
       // Whoever asked gave up: nothing failed.
       if (!signal?.aborted) outsideFailed(client.service, operation, error)
-      return undefined
+      return null
     }
   }
+  const header = await reading('file start', (limit) =>
+    headerTracks(url, limit, knownHeader),
+  )
+  // A provider can describe the tracks even when the media link has expired.
+  // A readable non-Matroska file can still use that description.
+  if (requireRead && header === null) return null
   const learned =
-    (await reading('file start', (limit) => headerTracks(url, limit))) ??
+    header ??
     known ??
     (download
       ? await reading(
@@ -108,5 +129,5 @@ export async function learnTracks(
   if (!learned) return undefined
   keep(fileIds, learned)
   // Someone else may have read the header meanwhile.
-  return knownOf(fileIds) ?? learned
+  return inspected(knownOf(fileIds) ?? learned)
 }
