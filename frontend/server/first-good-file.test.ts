@@ -1526,3 +1526,247 @@ test('a capped pack yields only Final Declaration at the requested quality on co
   expect(targeted).toMatchObject({ audio: ['ja'], file: { fileIdx: 2 } })
   expect(opened.slice(2)).toEqual(['https://real-debrid.com/d/2'])
 })
+
+const finalDeclaration = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
+const japanese = {
+  ...pt,
+  language: 'ja',
+  original: ['ja'],
+  requestedAudio: 'ja',
+}
+const alternateFile = stream('b', {
+  index: 0,
+  audio: ['ja'],
+  filename: 'Black Clover 2026 S02E13 Final Declaration.mkv',
+})
+
+function delayedEpisodes() {
+  const primary = held('primary')
+  const alternate = held('alternate')
+  const calls: string[] = []
+  const deadlines: AbortSignal[] = []
+  const addon: Addon = {
+    name: 'episodes',
+    streams(media, signal) {
+      calls.push([media.season, media.episode].join(':'))
+      deadlines.push(signal)
+      const reply = media.season === 5 ? primary : alternate
+      return reply.addon.streams(media, signal)
+    },
+  }
+  return { primary, alternate, addon, calls, deadlines }
+}
+
+test.each([true, false])(
+  'a pending primary shares its deadline with one alternate (primary wins %s)',
+  async (first) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon, calls, deadlines } = delayedEpisodes()
+    const list = torrentSources(finalDeclaration, japanese, [addon])
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS - 1)
+    expect(calls).toEqual(['5:13'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(calls).toEqual(['5:13', '2:13'])
+    expect(deadlines[1]).toBe(deadlines[0])
+    if (first) primary.answer(stream('a', { index: 0, audio: ['ja'] }))
+    else alternate.answer(alternateFile)
+    expect((await list).choices?.[0]?.hash).toBe((first ? 'a' : 'b').repeat(40))
+    primary.answer()
+    alternate.answer()
+  },
+)
+
+test.each([0, PATIENCE_MS])(
+  'cancellation stops discovery after %i ms',
+  async (delay) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon, calls } = delayedEpisodes()
+    const cancel = new AbortController()
+    const list = discoverUntil(
+      finalDeclaration,
+      new AbortController().signal,
+      [addon],
+      false,
+      undefined,
+      cancel.signal,
+    )
+    await vi.advanceTimersByTimeAsync(delay)
+    cancel.abort()
+    await expect(list).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    expect(calls).toEqual(delay ? ['5:13', '2:13'] : ['5:13'])
+    alternate.answer(alternateFile)
+    primary.answer()
+  },
+)
+
+test.each(['valid', 'dub', 'pinned'])(
+  'a fast %s primary only needs the alternate for a dub',
+  async (kind) => {
+    const { primary, alternate, addon, calls } = delayedEpisodes()
+    primary.answer(
+      stream('a', { index: 0, audio: [kind === 'valid' ? 'ja' : 'en'] }),
+    )
+    alternate.answer(alternateFile)
+    const expectedFile =
+      kind === 'pinned'
+        ? playbackFile({ hash: 'a'.repeat(40), index: 0 })
+        : undefined
+    const list = await torrentSources(
+      finalDeclaration,
+      { ...japanese, expectedFile },
+      [addon],
+    )
+    expect(calls).toEqual(kind === 'dub' ? ['5:13', '2:13'] : ['5:13'])
+    expect(list.choices?.[0]?.hash).toBe(
+      (kind === 'dub' ? 'b' : 'a').repeat(40),
+    )
+  },
+)
+
+function readyEpisodes(files: Stream[]) {
+  const { primary, alternate, addon, calls } = delayedEpisodes()
+  primary.answer(...files)
+  alternate.answer(alternateFile)
+  return { addon, calls }
+}
+
+test.each([
+  ['ja', []],
+  ['ja', ['en']],
+  ['en', []],
+  [undefined, []],
+] as const)(
+  'Play waits for silent inspection of an uncertain primary (%s, listed %j)',
+  async (language, audio) => {
+    onTestFinished(closeFileTracks)
+    const primary = stream('a', {
+      audio: [...audio],
+      ambiguousAudio: true,
+      index: 0,
+    })
+    const { calls, addon } = readyEpisodes([
+      primary,
+      ...(audio.length ? [{ ...primary, audio: [], addons: ['second'] }] : []),
+    ])
+    const client = key('episode', 'a', 'b')
+    const inspected: string[] = []
+    client.open = async (file) => ({
+      url: 'https://cdn.example/episode.mkv',
+      position: 0,
+      download: file.link?.at(-1),
+    })
+    client.state = async (id) => ({
+      isNew: false,
+      file: () => ({ position: 0, link: `https://cdn.example/${id}` }),
+    })
+    client.tracks = async (id) => {
+      inspected.push(id)
+      const spoken = id === 'a' ? language : 'ja'
+      if (!spoken) return undefined
+      return {
+        source: 'provider',
+        video: null,
+        audio: [
+          {
+            language: spoken,
+            role: 'main',
+            channels: 2,
+            codec: 'aac',
+            default: true,
+          },
+        ],
+      }
+    }
+    const found = await resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        verifyOriginal: true,
+        play: 'inspect-' + String(language) + audio.join(),
+      },
+      allow,
+      [addon],
+    )
+    const first = language === 'ja'
+    expect(inspected).toEqual(first ? ['a'] : ['a', 'b'])
+    expect(calls).toEqual(first ? ['5:13'] : ['5:13', '2:13'])
+    expect(found).toMatchObject({
+      file: { infoHash: (first ? 'a' : 'b').repeat(40) },
+      audio: ['ja'],
+    })
+  },
+)
+
+test('cancelling Play during inspection prevents an alternate request', async () => {
+  onTestFinished(closeFileTracks)
+  const cancel = new AbortController()
+  const { calls, addon } = readyEpisodes([stream('a', { audio: [], index: 0 })])
+  const client = key('cancelled', 'a')
+  client.open = async () => {
+    cancel.abort()
+    return { position: 0, url: 'https://cdn.example/episode.mkv' }
+  }
+  const found = await resolveAddon(
+    finalDeclaration,
+    [client],
+    {
+      ...japanese,
+      verifyOriginal: true,
+      signal: cancel.signal,
+      play: 'cancelled',
+    },
+    allow,
+    [addon],
+  )
+  expect(calls).toEqual(['5:13'])
+  expect(found).not.toHaveProperty('url')
+})
+
+test('the alternate cannot restart an exhausted inspection budget', async () => {
+  onTestFinished(closeFileTracks)
+  const files = [...'acdefgh']
+  const { calls, addon } = readyEpisodes(
+    files.map((letter) => stream(letter, { audio: [], index: 0 })),
+  )
+  const client = key('budget', ...files, 'b')
+  const opened = vi.spyOn(client, 'open')
+  const found = await resolveAddon(
+    finalDeclaration,
+    [client],
+    { ...japanese, verifyOriginal: true, play: 'budget', step: false },
+    allow,
+    [addon],
+  )
+  expect(calls).toEqual(['5:13', '2:13'])
+  expect(opened).toHaveBeenCalledTimes(6)
+  expect(found).toMatchObject({ error: 'no_source' })
+})
+
+test.each(['empty', 'dub', 'failure'])(
+  'a late original survives an alternate %s',
+  async (answer) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon, calls } = delayedEpisodes()
+    const list = torrentSources(finalDeclaration, japanese, [addon])
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    if (answer === 'failure') alternate.fail()
+    else if (answer === 'dub')
+      alternate.answer({ ...alternateFile, audio: ['en'] })
+    else alternate.answer()
+    expect(await waits(list)).toBe(true)
+    primary.answer(stream('a', { index: 0, audio: ['ja'] }))
+    expect((await list).choices?.[0]?.hash).toBe('a'.repeat(40))
+    expect(calls).toEqual(['5:13', '2:13'])
+  },
+)

@@ -12,6 +12,7 @@ import {
   isUnclear,
   isUnstated,
   knownAudio,
+  mayHaveOneOf,
   tracksByFile,
 } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
@@ -259,6 +260,8 @@ const mayStartEarly = (
   whole: boolean,
 ) => play !== undefined && !refresh && !whole && !everyAddon
 
+type Discovery = Awaited<ReturnType<typeof discoverUntil>>
+
 /** The numbered list, `more` of it to come while addons still answer. With
  * `whole`, or for a client that does not go on file by file, every addon is
  * waited for. */
@@ -268,6 +271,7 @@ async function numberedList(
   from: readonly Addon[],
   signal: AbortSignal,
   whole: boolean,
+  remaining?: Discovery['remaining'],
 ) {
   const numbers = sourceNumbers(options.play, !whole && begins(media, options))
   const { blocked, preferredFile, expectedFile, manual } = options
@@ -293,15 +297,37 @@ async function numberedList(
           (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
-  const found = await discoverUntil(
-    media,
-    signal,
-    from,
-    options.refresh,
-    mayStartEarly(options, whole) ? enough : undefined,
-    options.signal,
-  )
+  function usable(streams: Stream[]) {
+    if (expectedFile)
+      return streams.some((file) => playbackFile(file) === expectedFile)
+    if (manual) return streams.length > 0
+    const languages = options.requestedAudio
+      ? undefined
+      : askedLanguages(options)
+    return numbers
+      .number(rank(numbers.files(streams), options))
+      .some(
+        (file) =>
+          !blocked?.has(playbackFile(file)) &&
+          compatibleTorrent(file, media, options) &&
+          (!options.exactQuality || file.resolution === options.exactQuality) &&
+          (!languages?.length ||
+            mayHaveOneOf(file, languages) ||
+            (options.inspectShared && !file.heard && !file.audio.length)),
+      )
+  }
+  const found: Discovery = await (remaining?.() ??
+    discoverUntil(
+      media,
+      signal,
+      from,
+      options.refresh,
+      mayStartEarly(options, whole) ? enough : undefined,
+      options.signal,
+      usable,
+    ))
   return {
+    remaining: found.remaining,
     streams: numbers.files(found.streams),
     waiting: found.waiting,
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
@@ -2060,6 +2086,7 @@ async function rankedCandidates(
   search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
   ),
+  remaining?: Discovery['remaining'],
 ) {
   const { deadline, signal } = time
   const debrid = {
@@ -2072,6 +2099,7 @@ async function rankedCandidates(
     from,
     deadline,
     whole,
+    remaining,
   )
   let others = async () => {}
   let hasFile: (file: Candidate) => boolean = () => true
@@ -2149,6 +2177,7 @@ async function rankedCandidates(
       keys,
       signal,
       ends: time.ends,
+      remaining: list.remaining,
       search,
       waysOf,
       playsNow,
@@ -3012,14 +3041,53 @@ async function resolveThrough(
   from: readonly Addon[],
   done: AbortSignal,
 ) {
-  const candidates = await rankedCandidates(
-    media,
-    clients,
-    options,
-    from,
-    false,
-    searchTime(options.signal, done),
+  const time = searchTime(options.signal, done)
+  const search = unstatedSearch(
+    options.ahead ? { ...options, play: undefined } : options,
   )
+  const find = (remaining?: Discovery['remaining']) =>
+    rankedCandidates(
+      media,
+      clients,
+      options,
+      from,
+      false,
+      time,
+      search,
+      remaining,
+    )
+  const open = (candidates: RankedCandidates) =>
+    resolveCandidates(
+      media,
+      clients,
+      { options, turn, lists },
+      authorize,
+      candidates,
+    )
+  const candidates = await find()
+  try {
+    return await open(candidates)
+  } catch (error) {
+    // A listing may look eligible until the file's actual tracks are read.
+    if (
+      !candidates.remaining ||
+      options.manual ||
+      options.expectedFile ||
+      reason(error) !== 'no_source'
+    )
+      throw error
+    time.signal.throwIfAborted()
+    return open(await find(candidates.remaining))
+  }
+}
+
+async function resolveCandidates(
+  media: Media,
+  clients: readonly DebridClient[],
+  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  authorize: Authorize,
+  candidates: RankedCandidates,
+) {
   const { allowed, compatible, signal, waiting, playsNow } = candidates
   observeCandidates(candidates)
   observeFiles('eligible', compatible)
