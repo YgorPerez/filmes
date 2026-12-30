@@ -49,6 +49,7 @@ import {
   inlinePolicy,
   resolveInline,
   type InlineOffers,
+  type InlineReader,
 } from './inline'
 import { inlineVtt, toVtt } from './vtt'
 
@@ -739,13 +740,17 @@ export async function inlineSubtitles(
   selected: SelectedOffer[],
   signal: AbortSignal,
   token: unknown,
+  reader?: InlineReader,
 ) {
   signal.throwIfAborted()
   const checked = await Promise.all(
     selected.map(async (offer) => {
       const { language, provider, match, hearingImpaired, release } = offer
-      const id = await resolveInline(token, offer[inlinePolicy].id, () =>
-        downloadInline(offer, signal),
+      const id = await resolveInline(
+        token,
+        offer[inlinePolicy].id,
+        () => downloadInline(offer, signal),
+        reader,
       )
       if (!id) return null
       return {

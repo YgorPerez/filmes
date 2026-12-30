@@ -9,6 +9,8 @@ import {
   inlineToken,
   streamOffers,
 } from '../../server/subtitles/inline'
+import { Route } from '../routes/api/legendas/$file'
+import * as engines from './engine'
 import { chooseSubtitle } from '@filmes/finder/subtitles'
 import { forgetSubtitles } from '../../server/subtitles/index'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -83,8 +85,15 @@ async function client(fixture: Fixture, paired: boolean) {
   `)
   if (!paired) return personalPlayback(fixture, episode)
   const { api, engine, deviceToken } = await pairedDevice(fixture)
+  const app = vi
+    .spyOn(engines, 'appLinkEngine')
+    .mockReturnValue(engines.asSessionLink(engine))
+  onTestFinished(() => {
+    app.mockRestore()
+  })
   return {
     engine,
+    deviceToken,
     post: (action: string, data: object) =>
       api(action, deviceToken, { ...episode, ...data }),
   }
@@ -93,10 +102,11 @@ async function client(fixture: Fixture, paired: boolean) {
 async function replay(
   fixture: Fixture,
   language: string,
-  mode: 'personal' | 'paired' = 'personal',
+  mode: 'personal' | 'paired' | 'paired-with-captions' = 'personal',
   names?: string[],
 ) {
-  const { post, engine } = await client(fixture, mode === 'paired')
+  const player = await client(fixture, mode !== 'personal')
+  const { post, engine } = player
   await saveDebrid(engine, 'real-debrid', 'offline-replay')
   onTestFinished(closeFileTracks)
   const rd = realDebrid([
@@ -130,7 +140,7 @@ async function replay(
     if (host !== 'torrentio.test') return provider(input, init)
     return Response.json({
       streams: pathname.endsWith(':2:13.json')
-        ? pack(mode === 'personal', names)
+        ? pack(mode !== 'paired', names)
         : [],
     })
   })
@@ -142,7 +152,12 @@ async function replay(
       sources: true,
       ...more,
     })
-  return { ask, rd, post }
+  return {
+    ask,
+    rd,
+    post,
+    deviceToken: 'deviceToken' in player ? player.deviceToken : undefined,
+  }
 }
 
 test('The resolver accepts December 26 and rejects December 29 for Final Declaration', async () => {
@@ -237,6 +252,54 @@ test('Final Declaration opens the mapped pack only after confirming Japanese', a
   expect(inlineFile(subtitles[0]!.id)?.vtt).toContain(
     '00:00:02.000 --> 00:00:04.000\nA declaração',
   )
+})
+
+test('paired GETs return full PT-BR and signs files for the mapped episode', async () => {
+  const { ask, post, deviceToken } = await replay(
+    useFixture(),
+    'jpn',
+    'paired-with-captions',
+  )
+  const play = await ask({ step: true, failedFiles: [] })
+  expect(play.status).toBe(200)
+  const result = (await play.json()) as {
+    sourceDetails: { inline: string; release: string }[]
+  }
+  const { inline, release } = result.sourceDetails[0]!
+  expect(inline).toBeTruthy()
+  const answer = await post('legendas', {
+    inline,
+    release,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    privateSubtitles: true,
+    liveSpeech: true,
+  })
+  const { subtitles } = (await answer.json()) as {
+    subtitles: { url: string; language: string; release: string }[]
+  }
+  expect(subtitles.map((s) => [s.language, s.release])).toEqual([
+    ['pt-BR', 'Full'],
+    ['pt-BR', 'Forced'],
+  ])
+  const handlers = Route.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { file: string }
+    }) => Promise<Response>
+  }
+  for (const { url, release } of subtitles) {
+    const file = await handlers.GET({
+      request: new Request('https://finder.example' + url, {
+        headers: { authorization: 'Bearer ' + deviceToken },
+      }),
+      params: { file: url.split('/').at(-1)! },
+    })
+    expect(await file.text()).toContain(
+      '00:00:02.000 --> 00:00:04.000\n' +
+        (release === 'Full' ? 'A declaração' : 'Placa'),
+    )
+  }
 })
 
 test('a listed 720p dub is not an original', async () => {

@@ -1377,6 +1377,44 @@ test('without "Só estes" the server is told of no limit', async () => {
   expect(of('resolver')[0]?.acceptedAudio).toBeUndefined()
 })
 
+test('the paired remote can turn off an external fallback and retry the private track', async () => {
+  const subtitles = [
+    { id: 'a', language: 'pt-BR', url: 'a.vtt', match: 'hash' },
+    { id: 'b', language: 'pt-BR', url: 'b.vtt', match: 'imdb' },
+    { id: 'c', language: 'de', url: 'c.vtt', match: 'hash' },
+  ]
+  const { player, opened, hears, title, last, video } = tv({
+    tastes: { onlySubtitleLanguages: true },
+    site: { legendas: () => ok({ subtitles }) },
+  })
+  let available = false
+  player.subtitles = (url, applied) => {
+    if (url === 'a.vtt' && !available) return applied?.(false)
+    video.subtitles = url ?? ''
+    applied?.(true)
+  }
+  await opened()
+  await hears(title)
+  expect(video.subtitles).toBe('b.vtt')
+  expect(last('state')).toMatchObject({
+    subtitles: [1, 2],
+    selectedSubtitles: 2,
+  })
+  const select = (value: number) => {
+    const { generation, sample } = last('state')!
+    return hears({ type: 'subtitles', value, generation, sample })
+  }
+  await select(1)
+  expect(last('state')).toMatchObject({ selectedSubtitles: 2 })
+  await select(0)
+  expect(video.subtitles).toBe('')
+  expect(last('state')).toMatchObject({ selectedSubtitles: 0 })
+  available = true
+  await select(1)
+  expect(video.subtitles).toBe('a.vtt')
+  expect(last('state')).toMatchObject({ selectedSubtitles: 1 })
+})
+
 test('a paired TV reports a subtitle load failure without the track address', async () => {
   const { player, opened, hears, title, of } = tv({
     site: {

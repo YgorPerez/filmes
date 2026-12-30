@@ -50,6 +50,12 @@ const proofsOf = (request: Request, origin: string) =>
     .filter((proof) => /^[\w-]{56}$/.test(proof))
     .slice(-2)
 
+/** A private sidecar is fetched directly by the same-origin player. */
+export function tvSubtitleBearer(request: Request, origin: string) {
+  const token = TV.read(request, origin)
+  return token && [token, ...proofsOf(request, origin)].join('.')
+}
+
 /** A PIN taken: its proof goes to the cookie, and the page hears only that it was right. */
 async function unlocked(answered: Response, request: Request, origin: string) {
   const { unlock } = (await answered.json()) as { unlock?: string }

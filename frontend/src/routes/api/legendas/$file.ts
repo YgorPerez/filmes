@@ -49,7 +49,10 @@ async function serve({
     }
     if (file) {
       const { mayReadInline } = await import('#/platform/households')
-      if (await mayReadInline(request, file.household)) {
+      const allowed = file.reader
+        ? await file.reader.allows(request)
+        : await mayReadInline(request, file.household)
+      if (allowed) {
         const current = inlineFile(id)
         if (current) return new Response(current.vtt, { headers })
       }

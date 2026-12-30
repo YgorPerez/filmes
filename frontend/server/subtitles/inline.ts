@@ -20,7 +20,7 @@ export type InlineOffers = (Offer & {
 const LIFETIME = 6 * 60 * 60 * 1000
 const offers = new Map<
   string,
-  { household: string; list: InlineOffers; expires: number }
+  { household: string; title?: string; list: InlineOffers; expires: number }
 >()
 const tokens = new WeakMap<InlineOffers, Map<string, string>>()
 
@@ -64,15 +64,20 @@ export function streamOffers(
   return inline.length ? { inline } : {}
 }
 
-export function inlineToken(household: string, list?: InlineOffers) {
+export function inlineToken(
+  household: string,
+  list?: InlineOffers,
+  title?: string,
+) {
   if (!list?.length) return undefined
   const byHousehold = tokens.get(list) ?? new Map<string, string>()
-  const previous = byHousehold.get(household)
+  const scope = JSON.stringify([household, title])
+  const previous = byHousehold.get(scope)
   if (previous && liveOffer(previous)) return previous
   const token = randomUUID()
-  byHousehold.set(household, token)
+  byHousehold.set(scope, token)
   tokens.set(list, byHousehold)
-  offers.set(token, { household, list, expires: Date.now() + LIFETIME })
+  offers.set(token, { household, title, list, expires: Date.now() + LIFETIME })
   if (offers.size > 2000) discard(offers.keys().next().value!)
   return token
 }
@@ -80,7 +85,7 @@ export function inlineToken(household: string, list?: InlineOffers) {
 function discard(token: string) {
   const entry = offers.get(token)
   if (!entry) return
-  tokens.get(entry.list)?.delete(entry.household)
+  tokens.get(entry.list)?.delete(JSON.stringify([entry.household, entry.title]))
   offers.delete(token)
   for (const [id, file] of files) if (file.token === token) files.delete(id)
 }
@@ -99,25 +104,41 @@ function liveOffer(token: string) {
   return entry
 }
 
-export function streamSubtitles(household: string, token: unknown) {
+export function streamSubtitles(
+  household: string,
+  token: unknown,
+  title?: string,
+) {
   const entry = typeof token === 'string' ? liveOffer(token) : undefined
-  return entry?.household === household ? entry.list : []
+  return entry?.household === household &&
+    (!entry.title || entry.title === title)
+    ? entry.list
+    : []
 }
 
 // Separate namespace and bounded memory only. A late download cannot
 // extend the lifetime of the stream that authorized it.
-const files = new Map<string, { token: string; vtt: string }>()
+export type InlineReader = {
+  key: string
+  allows: (request: Request) => Promise<boolean>
+}
+const files = new Map<
+  string,
+  { token: string; vtt: string; reader?: InlineReader }
+>()
 
 export function inlineFile(id: string) {
   const file = files.get(id)
   const entry = file && liveOffer(file.token)
-  if (entry && file) return { household: entry.household, vtt: file.vtt }
+  if (entry && file)
+    return { household: entry.household, vtt: file.vtt, reader: file.reader }
 }
 
 export async function resolveInline(
   token: unknown,
   key: string,
   download: () => Promise<string | null>,
+  reader?: InlineReader,
 ) {
   if (typeof token !== 'string') return
   const entry = liveOffer(token)
@@ -125,13 +146,13 @@ export async function resolveInline(
   const id =
     'i-' +
     createHmac('sha256', cacheKey)
-      .update(token + key)
+      .update(token + key + (reader?.key ?? ''))
       .digest('hex')
       .slice(0, 32)
   if (!files.has(id)) {
     const vtt = await download()
     if (!vtt || !liveOffer(token)) return
-    files.set(id, { token, vtt })
+    files.set(id, { token, vtt, reader })
     if (files.size > 128) files.delete(files.keys().next().value!)
   }
   return id
