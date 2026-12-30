@@ -4173,7 +4173,11 @@ function useSource(
           if (
             film &&
             video &&
-            lastsOther(video.duration, film.duration, film.currentTime)
+            lastsOther(
+              episodeSeconds(video, props.episode?.runtime),
+              episodeSeconds(film, props.episode?.runtime),
+              film.currentTime,
+            )
           ) {
             trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
             return finish(new PreviewFailure('unconfirmed'))
@@ -4329,6 +4333,7 @@ function useSource(
     const change = new SlowChange<SourceDetail, Source>(
       {
         length: props.episode ? undefined : props.details?.duration,
+        runtime: props.episode?.runtime,
         next: (below) =>
           fileToTry(besidesSlow(from, wanted), height, wanted, below),
         open: (file, signal, placed) =>
@@ -8622,8 +8627,10 @@ export function usePlayer(
   /** The player's own seek, to where the film goes on, is no jump of hers. */
   const sent = useRef(false)
   const look = useEffectEvent((video: HTMLVideoElement) => {
-    const { currentTime, duration, paused } = video
-    const length = Number.isFinite(duration) ? duration * 1000 : undefined
+    const { currentTime, paused } = video
+    const duration = episodeSeconds(video, props.episode?.runtime)
+    const length =
+      duration && Number.isFinite(duration) ? duration * 1000 : undefined
     const { film, reads, stands } = lookAt(video, currentTime * 1000, length)
     const now = performance.now()
     const spared = now - jumpedAt.current < JUMP_MS

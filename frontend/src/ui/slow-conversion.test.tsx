@@ -955,18 +955,46 @@ it('a promoted route never retries the stalled foreground before confirmation', 
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
 })
 
-it('rejects an advertised original when the prepared episode only has a dub', async () => {
+async function originalEpisode() {
   files = [file(1, 'a', ['ja']), file(2, 'b', ['ja']), file(3, 'c', ['ja'])]
   for (const row of files) Object.assign(row, { originalAudio: ['ja'] })
-  const { player, files: shown } = await open({
-    ...episode,
+  return open({
+    ...hour,
     profile: {
-      ...episode.profile,
+      ...hour.profile,
       preferredAudioLanguage: 'original',
       audioLanguages: ['original'],
       onlyAudioLanguages: true,
     },
   })
+}
+
+it.each([
+  { current: 120, live: true, next: 3480, accepted: true },
+  { current: 3480, live: false, next: 3480, accepted: true },
+  { current: 3480, live: false, next: 120, accepted: true },
+  { current: 2400, live: false, next: 3480, accepted: false },
+])(
+  'compares confirmed original audio lengths ($current/$next, live $live)',
+  async ({ current, live, next, accepted }) => {
+    const { player, video, files: shown } = await originalEpisode()
+    const stop = playlist(lasts(video, current), live, current)
+    await pass(3000)
+    const candidate = Object.assign(lasts(element(), next), {
+      audioTracks: [{ language: 'ja', enabled: true }],
+    })
+    const release = playlist(candidate, false, 3480)
+    await act(async () => player().replacement!.check(candidate))
+    await pass()
+    release()
+    expect(resolved[1]?.requestedAudio).toBe('ja')
+    expect(shown()[0]).toBe(accepted ? B : A)
+    stop()
+  },
+)
+
+it('rejects an advertised original when the prepared episode only has a dub', async () => {
+  const { player, files: shown } = await originalEpisode()
   await pass(3000)
   const dub = Object.assign(element(), {
     audioTracks: [{ language: 'en', enabled: true }],
