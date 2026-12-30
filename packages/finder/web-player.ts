@@ -24,6 +24,7 @@ import { measure } from './playback-start-guard'
 import {
   deliveryOf,
   episodeLength,
+  episodeSeconds,
   holdReading,
   lookAt,
   readsAlone,
@@ -1828,8 +1829,8 @@ function silent(video: HTMLVideoElement, jumped = 0) {
   )
 }
 
-function watched(video: HTMLVideoElement) {
-  return pastCredits(video.currentTime, video.duration)
+function watched(video: HTMLVideoElement, runtime?: number | null) {
+  return pastCredits(video.currentTime, episodeSeconds(video, runtime) ?? 0)
 }
 
 async function reportViewing(
@@ -2012,10 +2013,14 @@ function openWait() {
   return { over, end: () => end() }
 }
 
-function sampleOf(video: HTMLVideoElement, life: PlaybackLifecycle): Sample {
-  const completed =
-    video.ended || life.hasFinished(video.currentTime, video.duration)
-  const duration = Math.round(video.duration * 1000)
+function sampleOf(
+  video: HTMLVideoElement,
+  life: PlaybackLifecycle,
+  runtime?: number | null,
+): Sample {
+  const seconds = episodeSeconds(video, runtime) ?? 0
+  const completed = video.ended || life.hasFinished(video.currentTime, seconds)
+  const duration = Math.round(seconds * 1000)
   return {
     position: completed ? 0 : Math.round(video.currentTime * 1000),
     completed,
@@ -2163,10 +2168,10 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     (video: HTMLVideoElement, exiting = false) => {
       if (restarting.current) return
       if (canSave(video) && !video.seeking)
-        void write.current?.write(sampleOf(video, life), exiting)
+        void write.current?.write(sampleOf(video, life, runtime), exiting)
       else if (exiting) void write.current?.write(undefined, true)
     },
-    [canSave, life],
+    [canSave, life, runtime],
   )
   /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms, or
    * why the server does not have it. */
@@ -2177,7 +2182,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
       )
     if (!canSave(video) || !write.current || restarting.current)
       return 'not_open'
-    const lost = await write.current.keep(sampleOf(video, life))
+    const lost = await write.current.keep(sampleOf(video, life, runtime))
     return lost ?? Math.round(video.currentTime * 1000)
   }
   /** The place is another player's now: this one saves no more, and reads it
@@ -2198,7 +2203,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
       setOpened()
     } else if (video && canSave(video)) {
       rememberPosition(video)
-      if (video.ended || watched(video)) position.current = 0
+      if (video.ended || watched(video, runtime)) position.current = 0
       save(video, true)
     }
     return Math.round(position.current * 1000)
@@ -9038,7 +9043,7 @@ export function usePlayer(
     // position is confirmed. Only confirmed playback counts as progress.
     if (isOpen(video)) {
       rememberPosition(video)
-      if (watched(video)) save(video)
+      if (watched(video, props.episode?.runtime)) save(video)
       if (!props.episode) progress(video)
     }
     const playing = controls.source
@@ -9502,6 +9507,8 @@ export function usePlayer(
       // The next source can be selected before its element is attached.
       if (attachedAttempt.current !== deliveryAttempt) return
       if (rejectLength(video, true)) return
+      if (episodeLength(video, props.episode?.runtime, true) === 'pending')
+        return
       controls.tellDelivery(controls.source, 'completed')
       life.finish()
       pause(video)

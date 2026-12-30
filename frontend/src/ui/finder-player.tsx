@@ -2069,8 +2069,9 @@ function Media({
         )
       const detach = attach(video)
       return () => {
-        over?.()
+        // The final checkpoint still needs the playlist's duration.
         detach?.()
+        over?.()
       }
     },
     [attach],

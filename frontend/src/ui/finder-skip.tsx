@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
-import { episodeLength } from '@filmes/finder/media-reading'
+import { episodeLength, episodeSeconds } from '@filmes/finder/media-reading'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { episodeSkips, inCredits, skipAt } from '@filmes/finder/skip-markers'
 
@@ -83,7 +83,10 @@ export function OverPicture({
   const short = video && episodeLength(video, runtime)
   const markers = short
     ? undefined
-    : episodeSkips(candidates, video?.duration ?? 0)
+    : episodeSkips(
+        candidates,
+        video ? (episodeSeconds(video, runtime) ?? 0) : 0,
+      )
   const skip = !autoSkip && video && skipAt(markers, time)
   useEffect(() => {
     if (!autoSkip || !video || !markers) return

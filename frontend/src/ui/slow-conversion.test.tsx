@@ -649,15 +649,17 @@ it.each<[number | null, number]>([
   },
 )
 
-function playlist(video: HTMLVideoElement, live: boolean) {
+function playlist(video: HTMLVideoElement, live: boolean, totalduration = 120) {
+  const details = { live, totalduration }
   const engine = {
     config: { maxBufferLength: 30 },
-    levels: [{ details: { live, totalduration: 120 } }],
+    levels: [{ details }],
   }
-  return readBy(
+  const stop = readBy(
     video,
     playlistReading(video, () => ({ engine })),
   )
+  return Object.assign(stop, { details })
 }
 
 it('rechecks HD duration when its wait for UHD ends', async () => {
@@ -672,16 +674,19 @@ it('rechecks HD duration when its wait for UHD ends', async () => {
   expect(shown()).toEqual([A, C])
 })
 
-it('rejects a short closed playlist before promotion', async () => {
-  const { player, files: shown } = await open(hour)
-  await pass(3000)
-  const video = lasts(element(), 120)
-  const stop = playlist(video, false)
-  await act(async () => player().replacement!.check(video))
-  await pass()
-  expect(shown()).toEqual([A, C])
-  stop()
-})
+it.each([120, Infinity])(
+  'rejects a short closed playlist before promotion with element duration %s',
+  async (seconds) => {
+    const { player, files: shown } = await open(hour)
+    await pass(3000)
+    const video = lasts(element(), seconds)
+    const stop = playlist(video, false)
+    await act(async () => player().replacement!.check(video))
+    await pass()
+    expect(shown()).toEqual([A, C])
+    stop()
+  },
+)
 
 it('waits for the growing playlist before offering credits', async () => {
   const { player, video, files: shown } = await open(hour)
@@ -702,9 +707,54 @@ it('waits for the growing playlist before offering credits', async () => {
   expect(view.queryByText('next')).toBeNull()
   await act(async () => player().track(video))
   expect(shown()[0]).toBe(A)
+  Object.assign(stop.details, { live: false, totalduration: 3480 })
   lasts(video, 3480)
   view.rerender(offer())
   expect(view.queryByText('next')).not.toBeNull()
+  stop()
+})
+
+it('never finishes from the moving end of a six-minute window', async () => {
+  const { player, video } = await open(hour)
+  const stop = playlist(lasts(video, 360), true, 360)
+  await act(async () => player().loaded(video))
+  video.currentTime = 330
+  await act(async () => player().track(video))
+  expect(positions).toEqual([])
+  const view = render(
+    <OverPicture
+      video={video}
+      runtime={58}
+      markers={{ credits: { start: 320, end: 360 } }}
+      autoSkip={false}
+    >
+      next
+    </OverPicture>,
+  )
+  expect(view.queryByText('next')).toBeNull()
+  await act(async () => player().end(video))
+  expect(player().ended).toBe(false)
+  expect(told.some((t) => t.deliveryResult === 'completed')).toBe(false)
+  Object.assign(stop.details, { live: false, totalduration: 3480 })
+  await act(async () => player().save(video))
+  expect(positions.at(-1)).toMatchObject({
+    completed: false,
+    position: 330000,
+    duration: 3480000,
+  })
+  stop()
+})
+
+it('recovers when a playlist closes short before metadata settles', async () => {
+  const { player, video, files: shown } = await open(hour)
+  const stop = playlist(lasts(video, Infinity), true)
+  await act(async () => player().loaded(video))
+  expect(shown()[0]).toBe(A)
+  stop.details.live = false
+  await act(async () => player().durationChanged(video))
+  await pass()
+  expect(shown()[0]).toBe(B)
+  expect(positions).toEqual([])
   stop()
 })
 
@@ -728,12 +778,14 @@ it('a two-minute episode still finishes and reports delivery', async () => {
     ...episode,
     episode: { ...episode.episode!, runtime: 2 },
   })
-  await act(async () => player().loaded(lasts(video, 120)))
+  const stop = playlist(lasts(video, Infinity), false)
+  await act(async () => player().loaded(video))
   video.currentTime = 120
   await act(async () => player().end(video))
   expect(player().ended).toBe(true)
   expect(told.some((t) => t.deliveryResult === 'completed')).toBe(true)
   expect(positions.at(-1)).toMatchObject({ completed: true, duration: 120000 })
+  stop()
 })
 
 it('recovers on the same episode without saving or advancing', async () => {

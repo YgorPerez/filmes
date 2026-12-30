@@ -19,18 +19,29 @@ type Reading = {
 }
 const readings = new WeakMap<HTMLVideoElement, Reading>()
 
-/** A short open window cannot establish progress or credits. Only reject
- * the file once the playlist is complete or playback actually ends. */
+/** An open playlist only describes a window, even if that window is long.
+ * A closed rendition knows its duration before the element catches up. */
+export function episodeSeconds(
+  video: HTMLVideoElement,
+  runtime?: number | null,
+) {
+  const playlist = runtime && readings.get(video)?.playlistDuration
+  return playlist ? playlist() : video.duration
+}
+
+/** An early end can prove a short play, never a complete open playlist. */
 export function episodeLength(
   video: HTMLVideoElement,
   runtime?: number | null,
   ended = video.ended,
 ) {
-  if (!runtime || !isShortEpisode(video.duration * 1000, runtime)) return
-  const playlist = readings.get(video)?.playlistDuration
-  if (!ended && playlist && !isShortEpisode((playlist() ?? 0) * 1000, runtime))
+  if (!runtime) return
+  const seconds = episodeSeconds(video, runtime)
+  if (seconds === undefined) {
+    if (ended && isShortEpisode(video.duration * 1000, runtime)) return 'short'
     return 'pending'
-  return 'short'
+  }
+  if (isShortEpisode(seconds * 1000, runtime)) return 'short'
 }
 
 const heldBack = new WeakSet<HTMLVideoElement>()
@@ -428,7 +439,13 @@ export function playlistReading(
       const levels = engine?.levels
       const index = levels?.length === 1 ? 0 : engine?.currentLevel
       const details = index === undefined ? undefined : levels?.[index]?.details
-      return details?.live === false ? details.totalduration : undefined
+      if (!engine && element.ended) return element.duration
+      if (
+        details?.live === false &&
+        Number.isFinite(details.totalduration) &&
+        details.totalduration > 0
+      )
+        return details.totalduration
     },
     rests() {
       const engine = media()?.engine
