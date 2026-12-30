@@ -101,15 +101,15 @@ export class SlowFiles {
     >,
   ) {
     if (this.check) return
-    const waiting = new Set(
-      sourceDetails.flatMap((d) =>
+    const waiting = new Set<string>()
+    for (const d of sourceDetails) {
+      if (
         d.fileId &&
         d.fileId !== fileId &&
         (d.toFetch || preparing.has(d.fileId))
-          ? [d.fileId]
-          : [],
-      ),
-    )
+      )
+        waiting.add(d.fileId)
+    }
     if (!waiting.size) return
     const check = new AbortController()
     this.check = check

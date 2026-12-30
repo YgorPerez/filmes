@@ -75,6 +75,7 @@ export function castContext(receiverApplicationId: string) {
         : undefined
       context?.setOptions({
         receiverApplicationId,
+        androidReceiverCompatible: true,
         autoJoinPolicy: 'origin_scoped',
         language: 'pt-BR',
         resumeSavedSession: true,

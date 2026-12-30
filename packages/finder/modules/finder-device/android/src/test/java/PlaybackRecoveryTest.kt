@@ -13,6 +13,50 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlaybackRecoveryTest {
+    // Same synthetic replay as playback-recovery.test.ts, using #5550's aggregate observations.
+    @Test fun shortWaitsCountBetweenTransitionsAtEverySamplingPhase() {
+        for (offset in listOf(1L, 249L, 499L)) {
+            val stops = Stops()
+            var tick = offset
+            var enough: Long? = null
+            fun until(end: Long, waiting: Boolean) {
+                while (tick < end) {
+                    stops.look(tick, 0, waiting)
+                    if (enough == null && stops.lately() >= Stops.TOO_MUCH_MS) enough = tick
+                    tick += 500
+                }
+                stops.turn(end, 0, end < 600_000 && !waiting)
+                if (enough == null && stops.lately() >= Stops.TOO_MUCH_MS) enough = end
+            }
+            stops.look(0, 0, false)
+            repeat(100) { i ->
+                val start = i * 6000L + 1000
+                until(start, false)
+                until(start + when (i) { 99 -> 4451; 98 -> 1722; else -> 1698 }, true)
+            }
+            until(600_000, false)
+            assertEquals(172_577L, stops.ms)
+            assertTrue((enough ?: 0L) in 26_208L..26_698L)
+        }
+    }
+
+    @Test fun healthyPlaybackAndSuspensionDoNotTriggerAProbe() {
+        val stops = Stops()
+        for (now in 0L..600_000L step 500) {
+            stops.look(now, now, false)
+            assertFalse(stops.trouble())
+        }
+        stops.turn(600_000, 600_000, true)
+        for (now in 600_500L..602_500L step 500) stops.look(now, 600_000, true)
+        stops.turn(660_000, 600_000, false)
+        assertEquals(2500L, stops.ms)
+        assertFalse(stops.trouble())
+        stops.turn(660_000, 600_000, true)
+        for (now in 660_500L..663_000L step 500) stops.look(now, 600_000, true)
+        assertTrue(stops.trouble())
+        assertEquals(3000L, stops.lately())
+    }
+
     /** #3245: 17 s of stops in short pieces, none as long as the 8 s that StallWatch waits for. */
     @Test fun manyShortStopsAddUp() {
         val watch = StallWatch()
