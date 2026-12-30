@@ -3505,7 +3505,8 @@ open class ViewingActivity : Activity() {
             if (isOther(source, preview.duration, length)) return HandoffRefusal.Length
         }
         val tracks = preview?.currentTracks ?: ready.tracks
-        if (!tracks.mayReplace(voice, originals(), selected = preview != null)) {
+        val plays = if (preview == null) media?.voiceBeside(tracks, source.said) else null
+        if (!tracks.mayReplace(voice, originals(), selected = preview != null, plays)) {
             // The voice may be present but not selected.
             val missing = voice != null && tracks.lackAudio(listOf(voice)) && ready.tracks.lackAudio(listOf(voice))
             return HandoffRefusal.Voice(missing)
