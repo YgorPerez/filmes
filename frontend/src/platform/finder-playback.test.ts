@@ -1297,20 +1297,17 @@ function stubRealDebrid(
   let ready = held.length > 0
   let selected = ''
   let addonHeaders: HeadersInit | undefined
-  const provider = async (input: string, init: RequestInit) => {
-    const url = new URL(input)
-    calls.push(url.pathname)
-    expect(url.href).not.toContain(key)
-    if (url.host !== 'api.real-debrid.com') {
-      // The server reads the file that opened too (#5010).
-      if (url.host !== 'cdn.example') addonHeaders ??= init.headers
-      if (
-        !addons.othersDown &&
-        (url.host === 'brazuca.test' || url.host === 'mediafusion.test')
-      )
-        return Response.json({ streams: [] })
-      return addonReply(url, filename, extra)
-    }
+  function addonOrFileReply(url: URL, init: RequestInit) {
+    // The server reads the file that opened too (#5010).
+    if (url.host !== 'cdn.example') addonHeaders ??= init.headers
+    if (
+      !addons.othersDown &&
+      (url.host === 'brazuca.test' || url.host === 'mediafusion.test')
+    )
+      return Response.json({ streams: [] })
+    return addonReply(url, filename, extra)
+  }
+  function realDebridReply(url: URL, init: RequestInit) {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     if (url.pathname.endsWith('/torrents'))
       return Response.json(
@@ -1331,6 +1328,14 @@ function stubRealDebrid(
       download: 'https://cdn.example/movie.mp4',
       filesize: 81_789_425_079,
     })
+  }
+  const provider = async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    calls.push(url.pathname)
+    expect(url.href).not.toContain(key)
+    return url.host === 'api.real-debrid.com'
+      ? realDebridReply(url, init)
+      : addonOrFileReply(url, init)
   }
   forgetAddonAnswers()
   vi.stubGlobal('fetch', provider)
