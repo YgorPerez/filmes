@@ -4,7 +4,10 @@ import {
   sourceFrames,
   type Control,
 } from '../../scripts/lab-integration/media.ts'
-import { assess } from '../../scripts/lab-integration/observe.ts'
+import {
+  assess,
+  callbackCoverage,
+} from '../../scripts/lab-integration/observe.ts'
 import { startLabStream } from './lab-stream'
 import { filmPage } from './playback-steps'
 
@@ -14,7 +17,10 @@ type CaptureWindow = Window &
     saveFrame: (slot: number, data: string) => Promise<void>
     captureDone?: boolean
     captureError?: boolean
-    lab: { frames: { at: number; seconds: number }[] }
+    lab: {
+      frames: { at: number; seconds: number; presented: number }[]
+      ended?: boolean
+    }
   }
 
 async function arm(
@@ -161,6 +167,7 @@ export async function playControl(
         const target = window as CaptureWindow
         if (phase === 'capture')
           return target.captureDone || target.captureError
+        if (phase !== 'live' && target.lab.ended) return true
         return (
           target.lab.frames.at(-1)!.seconds >=
           (phase === 'live' ? target.lab.frames[0].seconds + 0.25 : 1.96)
@@ -169,22 +176,31 @@ export async function playControl(
       phase,
       { timeout: 5000 },
     )
-    const timing = await page.evaluate((intent) => {
+    const { samples, ...timing } = await page.evaluate((intent) => {
+      const video = document.querySelector<HTMLVideoElement>(
+        'video[aria-label="Reprodução do filme"]',
+      )
+      const quality = video?.getVideoPlaybackQuality()
       const { lab, captureError } = window as CaptureWindow
       return {
+        samples: lab.frames,
+        total: quality?.totalVideoFrames,
+        dropped: quality?.droppedVideoFrames,
         startupMs: lab.frames[0].at - intent,
         lastMs: lab.frames.at(-1)!.at - intent,
         frames: lab.frames.length,
         captureError: !!captureError,
       }
     }, intent)
+    const callbacks = phase === 'live' ? undefined : callbackCoverage(samples)
     stage = 'capture'
     const comparison = run ? assess(control, source, output) : undefined
     const result = timing.captureError
       ? 'capture-error'
       : timing.startupMs > 8000
         ? 'budget'
-        : (comparison?.result ?? 'passed')
+        : (comparison?.result ??
+          (callbacks?.gaps.length ? 'capture-gap' : 'passed'))
     run?.finish(
       result === 'passed' || result === 'source' || result === 'playback'
         ? result
@@ -206,6 +222,7 @@ export async function playControl(
       phase,
       stalls,
       ...timing,
+      callbacks,
       result,
       comparison,
       summary,

@@ -52,6 +52,7 @@ type Observation = {
   startupMs: number
   lastMs: number
   frames: number
+  callbacks?: { gaps: number[] }
   stalls: number
   summary?: { removal: string | null; bytes: number }
   replay?: string
@@ -93,7 +94,12 @@ export function evaluateControl(
   if (group.some((row) => row !== capture && row.result !== 'passed'))
     return 'incomplete'
   if (capture.result === 'playback') return intrusive ? 'incomplete' : 'failed'
-  if (plain.frames < 50 || rerun.frames < 50) return 'incomplete'
+  if (
+    [plain, rerun].some(
+      (row) => row.frames < 50 || row.callbacks?.gaps.length !== 0,
+    )
+  )
+    return 'incomplete'
   if (capture.summary?.bytes !== 50 * (160 * 176 * 4 + 1)) return 'incomplete'
   const retained =
     control === 'clean'
