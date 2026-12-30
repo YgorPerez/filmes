@@ -8,7 +8,7 @@ const mappings = [
     episode: 13,
     provider: { season: 2, episode: 13 },
     former: { year: '2018', absolute: 64 },
-    alternate: { year: '2026', absolute: 183 },
+    alternate: { year: '2026', absolute: 183, episode: 'tt54016008' },
     show: 'black clover',
     title: 'final declaration',
   },
@@ -73,6 +73,8 @@ function conflictsWithNumbering(
   name: string,
   absolute: number,
 ) {
+  for (const [, season] of name.matchAll(/\b(?:season |s)(\d+)\b/g))
+    if (Number(season) !== mapping.provider.season) return true
   for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
     if (!providerCode(mapping, code)) return true
   for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
@@ -100,6 +102,7 @@ function conflicts(
   return (
     /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
     name.split(' ').includes(other.year) ||
+    name.split(' ').includes(String(other.absolute)) ||
     conflictsWithCatalog(mapping, name, catalog) ||
     conflictsWithNumbering(mapping, name, mapping[identity].absolute)
   )
@@ -118,17 +121,61 @@ export function conflictsWithCanonical(
   )
 }
 
+function numberedFile(mapping: Mapping, path: string) {
+  const file = path.split(/[\\/]/).at(-1) ?? ''
+  return providerCode(mapping, /\bs(\d+)e(\d+)\b/.exec(words(file).proof))
+}
+
+function catalogMatch(
+  mapping: Mapping,
+  proof: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  if (catalog?.episode !== mapping.alternate.episode) return false
+  if (proof.split(' ').includes(catalog.episode)) return true
+  const date = catalog.airDate
+  if (!date?.startsWith(mapping.alternate.year + '-')) return false
+  return (' ' + proof + ' ').includes(' ' + date.replaceAll('-', ' ') + ' ')
+}
+
 export function matchesEpisode(
   mapping: Mapping,
   file: string,
   catalog?: Media['catalogEpisode'],
 ) {
   const name = words(file)
+  if (conflicts(mapping, name.evidence, catalog)) return false
+  if (!namesShow(mapping, name.proof)) return false
   return (
-    !conflicts(mapping, name.evidence, catalog) &&
-    namesShow(mapping, name.proof) &&
-    identifiesAlternate(mapping, name.proof)
+    identifiesAlternate(mapping, name.proof) ||
+    (catalogMatch(mapping, name.proof, catalog) && numberedFile(mapping, file))
   )
+}
+
+// A provider lookup alone cannot distinguish the two S02E13s. Bind
+// corroboration to the numbered file and the release of the same row.
+export function mappedRelease(
+  mapping: Mapping,
+  { filename, release }: Pick<Stream, 'filename' | 'release'>,
+  catalog?: Media['catalogEpisode'],
+) {
+  if (release && conflicts(mapping, words(release).evidence, catalog)) return
+  if (!filename) {
+    if (!release || !identifiesAlternate(mapping, words(release).proof)) return
+    return matchesEpisode(mapping, release, catalog) ? release : undefined
+  }
+  if (matchesEpisode(mapping, filename, catalog)) return filename
+  if (!release || catalog?.episode !== mapping.alternate.episode) return
+  const name = words(filename)
+  if (
+    namesShow(mapping, name.proof) &&
+    numberedFile(mapping, filename) &&
+    !release.includes('://') &&
+    numberedFile(mapping, release) &&
+    !conflicts(mapping, name.evidence, catalog) &&
+    matchesEpisode(mapping, release, catalog)
+  )
+    return release
 }
 
 function identifiesAlternate(mapping: Mapping, name: string) {
@@ -196,7 +243,8 @@ export function matchedFiles(
   const files: Stream[] = []
   for (const stream of streams) {
     const file = stream.filename ?? stream.release
-    if (!file || !matchesEpisode(selected, file, media.catalogEpisode)) {
+    const release = mappedRelease(selected, stream, media.catalogEpisode)
+    if (!file || !release) {
       if (
         !mapping &&
         [file, stream.release].every(
@@ -208,20 +256,39 @@ export function matchedFiles(
         files.push(stream)
       continue
     }
-    if (
-      stream.release &&
-      conflicts(selected, words(stream.release).evidence, media.catalogEpisode)
-    )
-      continue
     files.push({
       ...stream,
       filename: file,
-      release: file,
+      release,
       exactFilename: true,
       episodeCode,
     })
   }
   return files
+}
+
+// Services may add a leading slash or use another path separator. A
+// listed path must stay intact. A basename still has to agree with its folder.
+export function mappedPath(path: string, filename: string) {
+  const relative = (name: string) =>
+    name.replaceAll('\\', '/').replace(/^\/+/, '')
+  const actual = relative(path)
+  if (/[\\/]/.test(filename)) return actual === relative(filename)
+  const parts = actual.split('/')
+  if (parts.pop() !== filename) return false
+  if (!parts.length) return true
+  const name = words(filename).proof
+  const mapping = mappings.find((m) => namesShow(m, name))
+  if (!mapping) return false
+  const identity = name.split(' ').includes(mapping.former.year)
+    ? 'former'
+    : 'alternate'
+  return !conflicts(
+    mapping,
+    words(parts.join(' ')).evidence,
+    undefined,
+    identity,
+  )
 }
 
 /** A named neighbor or extra cannot stand in for an episode. A name

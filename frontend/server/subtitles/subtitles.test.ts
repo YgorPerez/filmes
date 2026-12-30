@@ -495,3 +495,39 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
   expect(tracks[0]?.release).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toContain(host)
 })
+
+test('Catalog evidence on the video cannot identify a different S02E13 subtitle', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const correct = 'Black Clover S02E13 2026-12-29'
+  vi.stubGlobal('fetch', async (input: string) => {
+    const mapped = new URL(input).pathname.includes(':2:13')
+    const names = [
+      'Black Clover S02E13',
+      'Black Clover S02E13 2018 E064',
+      'Black Clover S02E13 2026-12-28',
+      'Black Clover S02E13 tt54016009',
+      correct,
+    ]
+    return Response.json({
+      subtitles: mapped
+        ? names.map((movieReleaseName, i) => ({
+            lang: 'pob',
+            movieReleaseName,
+            url: 'https://subs.test/catalog/' + i,
+          }))
+        : [],
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const query = {
+    imdb: 'tt7441658',
+    season: 5,
+    episode: 13,
+    release,
+    catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-29' },
+  }
+  const offers = await findSubtitles(query, 'pt-BR', CASA)
+  expect(offers.map((offer) => offer.release)).toEqual([correct])
+})

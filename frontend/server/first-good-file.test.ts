@@ -1990,3 +1990,35 @@ test('a debrid step counts the first loss per merged file and a declined lead wi
       },
     })
 })
+
+test.each(['', '2018/', 'Season 3/'])(
+  'targeted original audio checks the catalog date and physical folder "%s"',
+  async (folder) => {
+    onTestFinished(closeFileTracks)
+    const filename = 'Black.Clover.S02E13.1080p.mkv'
+    downloadedFile(folder + filename)
+    const source = stream('b', {
+      index: 0,
+      audio: ['ja'],
+      filename,
+      release: 'Black Clover S02E13 2026-12-29',
+    })
+    const addon: Addon = {
+      name: 'fake',
+      streams: async ({ season }) => (season === 2 ? [source] : []),
+    }
+    const result = await play(
+      [addon],
+      { ...originalOnly, play: 'targeted', expectedFile: playbackFile(source) },
+      {
+        ...finalDeclaration,
+        catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-29' },
+      },
+    )
+    expect(result.url).toBe(
+      folder ? undefined : 'https://cdn.example/final.mkv',
+    )
+    expect(result.audio).toEqual(folder ? undefined : ['ja'])
+    expect(result.file?.fileIdx).toBe(folder ? undefined : 0)
+  },
+)

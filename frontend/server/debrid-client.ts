@@ -5,7 +5,11 @@
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
-import { episodeCode as parseEpisode, episodeEntry } from './episode-mapping'
+import {
+  episodeCode as parseEpisode,
+  episodeEntry,
+  mappedPath,
+} from './episode-mapping'
 import type { Entry } from './check-entries'
 import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
@@ -315,6 +319,8 @@ export function episodeIdentity(path = ''): EpisodeIdentity {
 }
 
 function namedFile(path: string, source: DebridSource) {
+  if (source.exactFilename && source.filename)
+    return mappedPath(path, source.filename)
   return (
     path === source.filename || path.split(/[\\/]/).at(-1) === source.filename
   )

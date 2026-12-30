@@ -63,7 +63,7 @@ import {
   type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
-import { episodeMapping, matchesEpisode } from './episode-mapping'
+import { episodeMapping, mappedRelease } from './episode-mapping'
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import {
   isUnlisted,
@@ -3226,14 +3226,11 @@ function verifiedEpisode(
   return !contradictsEpisode(actual, expected)
 }
 
-// Only mapped listings require chooseFile to match the physical basename exactly.
-function verifiedAlternate(
-  media: Media,
-  { exactFilename, filename }: Candidate,
-) {
-  if (!exactFilename || !filename) return
+// Only mapped listings require chooseFile to match the physical file exactly.
+function verifiedAlternate(media: Media, selected: Candidate) {
+  if (!selected.exactFilename || !selected.filename) return
   const mapping = episodeMapping(media)
-  if (mapping && matchesEpisode(mapping, filename, media.catalogEpisode))
+  if (mapping && mappedRelease(mapping, selected, media.catalogEpisode))
     return mapping.provider
 }
 
