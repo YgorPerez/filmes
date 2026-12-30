@@ -23,7 +23,7 @@ for h in 1080 2160; do
     -metadata:s:a:1 language=eng -disposition:a:1 dub \
     -metadata:s:s:0 language=por -metadata:s:s:0 title=PT-BR -fflags +bitexact "$h-long.mkv"
 done
-ffmpeg -v error -i 1080.mkv -vf scale=320:180 -c:v libvpx -deadline realtime -c:a libopus control.webm
+ffmpeg -v error -i 1080.mkv -vf scale=320:180 -c:v libvpx -deadline realtime -c:a libopus -fflags +bitexact control.webm
 sha256sum *.mkv control.webm
 # Diagnostic for MKV adapters on a browser without HEVC or AC-3 MSE.
 ffmpeg -v error -i 1080.mkv -vf scale=320:180 -c:v libx264 -preset ultrafast -c:a aac -c:s copy -fflags +bitexact compatible.mkv
