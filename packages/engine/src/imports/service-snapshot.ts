@@ -333,8 +333,11 @@ export const mappedOf = Effect.fnUntraced(function* (
   mapped = new Map<string, readonly OutsideEntry[]>(),
 ) {
   for (const { anime, as, title } of entries)
-    if (anime && as === 'show' && !mapped.has(title))
+    if (anime && as === 'show' && !mapped.has(title)) {
+      // An account has hundreds of shows: the rest of the server goes between.
+      yield* Effect.yieldNow
       mapped.set(title, yield* outsideEntriesOf(title))
+    }
   return mapped
 })
 
