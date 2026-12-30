@@ -68,8 +68,10 @@ class AnotherSubtitleTest {
         var settled = false
         /** And by one, so that it is still checked. */
         var kept = false
+        /** The time this device confirmed for it in another play of the file. */
+        var fit: SpeechFit? = null
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(listOf(found(0, 'a', settled = settled, kept = settled || kept), found(1, 'b'), found(2, 'c'), found(3, 'e', "en"))
+            FoundSubtitles(listOf(found(0, 'a', settled = settled, kept = settled || kept).copy(fit = fit), found(1, 'b'), found(2, 'c'), found(3, 'e', "en"))
                 .filter { it.url.substringAfterLast('/').take(1) !in gone })
         /** What was asked for another subtitle. */
         val asked = mutableListOf<JSONObject>()
@@ -366,6 +368,7 @@ class AnotherSubtitleTest {
 
     @Test fun oneThatHasItsTimeInTheNextFileComesFirst() = timedNext { settled = true }
     @Test fun oneThatOneCasaConfirmedThereComesFirstToo() = timedNext { kept = true }
+    @Test fun oneThatThisDeviceConfirmedThereComesFirstToo() = timedNext { fit = SpeechFit(1.0, 0) }
     private fun timedNext(knows: Screen.() -> Unit) = viewing {
         answer = { other }
         reads()

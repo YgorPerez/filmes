@@ -280,8 +280,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 
     private val rejectedCaptions = mutableSetOf<Any>()
-    private fun identity(format: Format): Any = subtitleOf(format.id)?.source ?: format
-    private val ExternalSubtitle.source get() = raw ?: url
+    private fun identity(format: Format): Any = subtitleOf(format.id)?.found ?: format
 
     /** Reselect just the text. Explicit track and off choices end automatic recovery. */
     internal fun rejectCaption(player: Player, format: Format, reason: String) {
@@ -304,6 +303,88 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** That subtitle and the one it took the place of, by [identity]. Unlike their times, they go on with the title's next file. */
     private var replaced: Replaced? = null
 
+    /** Told that a time of [subtitles] was confirmed or undone, which the next play is to know (#5463). */
+    internal var timesChanged: () -> Unit = {}
+
+    /** The subtitles whose time this play confirmed, by id. */
+    private val confirmed = mutableSetOf<String>()
+    /** Where the subtitle that the next play is to begin with was found: it took the place of one with no time. */
+    private var lead: String? = null
+
+    /** [subtitle] has the time [fit], confirmed in this play; none once she undid it. */
+    internal fun keepTime(subtitle: ExternalSubtitle, fit: SpeechFit?) {
+        if (subtitle.fit == fit) return
+        if (fit == null) confirmed -= subtitle.id else confirmed += subtitle.id
+        replace(subtitle, subtitle.copy(fit = fit))
+        timesChanged()
+    }
+
+    private fun replace(own: ExternalSubtitle, next: ExternalSubtitle) {
+        subtitles = subtitles.map { if (it == own) next else it }
+        instead = instead?.let { (listed, shown) -> listed to if (shown == own) next else shown }
+    }
+
+    private fun ownOf(listed: ExternalSubtitle) =
+        subtitles.firstOrNull { !it.asked && it.found == listed.found && it.language == listed.language }
+
+    /**
+     * The [list] as the next play is to have it (#5463): with the times confirmed here and without those undone, and
+     * first, of its kind, the subtitle that took the place of one with no time.
+     */
+    internal fun timed(list: List<ExternalSubtitle>): List<ExternalSubtitle> {
+        val times = list.map { listed ->
+            val own = ownOf(listed)
+            when {
+                own == null || listed.synced -> listed
+                own.id in confirmed || own.fit != null && !listed.kept || own.kept && own == instead?.second -> own.copy(id = listed.id)
+                else -> listed.copy(fit = null)
+            }
+        }
+        // One that began this play in its time begins the next one too, wherever the server lists it.
+        val on = subtitleOf(caption?.id)?.takeIf { !captionPicked && askedCaption == null && (it.synced || it.kept || it.fit != null) }
+        val found = lead ?: on?.found
+        val first = times.firstOrNull { it.found == found } ?: return times
+        val at = times.indexOfFirst { it.origin == first.origin && it.language == first.language }
+        return (times - first).toMutableList().apply { add(at, first) }
+    }
+
+    /**
+     * The server knows by now the time of a subtitle this play began without (#5463). It goes in place at once, and as
+     * no line shows if the subtitle is on, which is [told]. One undone, asked for again or confirmed here stays.
+     */
+    internal fun takeTimes(list: List<ExternalSubtitle>, told: () -> Unit) {
+        for (listed in list) {
+            val own = ownOf(listed) ?: continue
+            takeTime(own, listed.copy(id = own.id, fit = null), told)
+        }
+    }
+
+    private fun takeTime(own: ExternalSubtitle, next: ExternalSubtitle, told: () -> Unit) {
+        val reader = late
+        fun shown() = caption?.let { subtitleOf(it.id) } == own
+        fun wanted() = late === reader && own in subtitles && own.id !in undone && askedAgainAt(own) == null && !own.synced &&
+            (next.synced || next.kept && !own.kept && own.fit == null) &&
+            !(shown() && speechSync?.let { it.sure || it.state(own.id) == SyncState.RAW } == true)
+        fun put() {
+            loaded -= own.id
+            replace(own, next)
+        }
+        if (!wanted()) return
+        if (!shown() || next.url == own.url) return put()
+        readyInstead(next) { ready ->
+            if (ready && wanted()) betweenLines {
+                if (!wanted()) return@betweenLines
+                val here = shown()
+                if (here) speechSync?.select(Tracks.EMPTY)
+                put()
+                if (!here) return@betweenLines
+                reader?.select(caption, reload = true)
+                reader?.player?.let { speechSync?.select(listed(it.currentTracks)) }
+                if (own.fit == null) told()
+            }
+        }
+    }
+
     /** Reads the lines of [other], so that none is lost as it takes its place. */
     internal fun readyInstead(other: ExternalSubtitle, done: (Boolean) -> Unit) = late?.prepare(other.url, done) ?: done(false)
 
@@ -311,22 +392,27 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun showInstead(other: ExternalSubtitle) {
         val player = appliedPlayer ?: return
         val own = subtitles.firstOrNull { it.id == other.id } ?: return
-        replaced = (caption?.let(::identity) as? String)?.let { Replaced(own.source, it) }
+        replaced = (caption?.let(::identity) as? String)?.let { Replaced(own.found, it) }
         instead = own to other
         subtitles = subtitles.map { if (it == own) other else it }
         applyTracks(player, player.currentTracks, hint, textOnly = true)
+        if (!other.kept) return
+        lead = other.found
+        timesChanged()
     }
 
     /** Whether the subtitle [formatId] took the place of another, which [backToBefore] brings back. */
     internal fun tookPlace(formatId: String?) = replaced?.let { now ->
-        subtitleOf(formatId)?.source == now.own && subtitles.any { it.source == now.before }
+        subtitleOf(formatId)?.found == now.own && subtitles.any { it.found == now.before }
     } == true
 
     /** Back to the subtitle from before, as if she had picked it: it is not changed again. */
     internal fun backToBefore(player: Player) {
         val before = replaced?.before ?: return
         replaced = null
+        lead = before
         listed(player.currentTracks).available(C.TRACK_TYPE_TEXT).firstOrNull { identity(it.format) == before }?.let { pickText(player, it) }
+        timesChanged()
     }
 
     internal fun pickText(player: Player, track: Track?) {
@@ -378,7 +464,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun List<Track>.goingOn(automatic: Track): Track? {
         val own = replaced?.own?.takeUnless { captionPicked } ?: return null
         val listed = subtitleOf(automatic.format.id) ?: return null
-        if (listed.origin != SubtitleOrigin.IMDB || listed.provider == "embedded" || listed.synced || listed.kept) return null
+        if (listed.origin != SubtitleOrigin.IMDB || listed.provider == "embedded" || listed.synced || listed.kept || listed.fit != null) return null
         return firstOrNull { identity(it.format) == own && language(it.language) == language(automatic.language) }
     }
 
@@ -388,6 +474,13 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applied = choice
         player.trackSelectionParameters = choice
     }
+
+    /**
+     * Its time holds for the whole film: the server says so, or this device confirmed it for the one that leads its
+     * kind (#5463). The order of the list decides between two of them.
+     */
+    private fun inTime(subtitle: ExternalSubtitle) = subtitle.synced || subtitle.fit != null &&
+        subtitle == subtitles.firstOrNull { !it.asked && it.origin == subtitle.origin && it.language == subtitle.language }
 
     private fun choose(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
@@ -405,7 +498,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
                 it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label,
-                subtitleOf(it.format.id)?.synced == true)
+                subtitleOf(it.format.id)?.let(::inTime) == true)
         }
         val chosen = if (captionsOff) null else writtenSource?.let { source ->
             captions.firstOrNull { identity(it.format) == source }
@@ -452,6 +545,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         this.url = url
         this.subtitles = subtitles
         instead = null
+        lead = null
+        confirmed.clear()
         loaded.clear()
         undone.clear()
         askedAgain = null
@@ -497,6 +592,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun syncAgain(media: Player, formatId: String?) = resetSync(media, formatId, undo = false)
 
     private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
+        if (undo) subtitleOf(formatId)?.let { keepTime(it, null) }
         val chosen = subtitleOf(formatId)
         askedAgain = chosen?.takeUnless { undo }?.let { it.id to media.currentPosition.coerceAtLeast(0) }
         // One the server moved and nobody confirmed yet has its original file too (#5463). A settled one stays on as it is
