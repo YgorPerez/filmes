@@ -615,6 +615,11 @@ async function withOwnLines(page: Page) {
   })
   const read: string[] = []
   let heads = 0
+  // Each opening reads its hash first.
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      heads = 0
+  })
   await page.route('**/dialogue.webm', (route) => {
     const request = route.request()
     const range = request.headers().range ?? ''
