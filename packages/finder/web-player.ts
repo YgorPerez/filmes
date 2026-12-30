@@ -343,7 +343,8 @@ function hideSubtitles(
 type Selection = {
   audio?: string
   subtitles?: string | null
-  manual?: TextTrack
+  /** Undefined until a native choice, null when she turned subtitles off. */
+  manual?: TextTrack | null
   lastShown?: TextTrack | null
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
@@ -570,7 +571,7 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   // after a source switch has already captured the same selection.
   const shown = showing(tracks)
   if (shown !== selection.lastShown) {
-    selection.manual = shown ?? undefined
+    selection.manual = shown
     selection.subtitles = shown?.language ?? null
     selection.lastShown = shown
   }
@@ -8973,6 +8974,7 @@ export function usePlayer(
       shows(video)
       const stopDelivery = watchDelivery(video)
       // The preferred file can be refused or fail to decode before playback.
+      const { manual, subtitles: chosen } = selection.current
       if (!successful.current)
         selection.current =
           fileId && fileId === initialTracks.fileId
@@ -8983,6 +8985,10 @@ export function usePlayer(
               ? { subtitles: initialTracks.subtitles }
               : {}
       Object.assign(selection.current, pickedTracks.current)
+      // A pause or a replacement can precede the first moving frames. A
+      // native choice already supersedes both saved and opening preferences.
+      if (manual !== undefined)
+        Object.assign(selection.current, { manual, subtitles: chosen })
       const { detach, subtitles } = playbackTracks(
         video,
         profile,
