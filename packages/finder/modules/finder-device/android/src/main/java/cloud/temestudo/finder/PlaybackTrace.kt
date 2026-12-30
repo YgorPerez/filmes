@@ -116,7 +116,7 @@ internal class PlaybackTrace {
         private var discovery: JSONObject? = null
 
         fun received(code: Int, header: String?, evidence: String? = null) {
-            if (evidence != null && evidence.length <= 512) discovery = StartGuard.measure {
+            if (evidence != null && evidence.length <= 12_288) discovery = StartGuard.measure {
                 val reply = JSONObject(evidence)
                 val counts = JSONObject()
                 for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "empty", "failed", "mapped", "conflicts", "rejected",

@@ -5,6 +5,9 @@
 // docs/research/2026-12-27-tv-keydown-baseline.md.
 //
 //   node packages/finder/tv-latency-run.ts record <folder> [--no-video] --serial <serial>
+//   For -PfinderRingTiming=true, record with --ring-timing --no-video
+//   --expected <apk-sha256> (also --aftmm on Fire Stick 2). Then run
+//   node packages/finder/tv-latency-run.ts ring-report <folder>
 //   node packages/finder/tv-latency-run.ts analyze <folder>
 //   node packages/finder/tv-latency-run.ts report <folder>...
 //   node packages/finder/tv-latency-run.ts trace <folder>
@@ -57,6 +60,7 @@ import {
   posterBeside,
   readOverlay,
   readRun,
+  ringTimings,
   regionDistances,
   ringedInSpot,
   ROW,
@@ -90,7 +94,8 @@ import {
 } from './tv-trace.ts'
 
 const app = option('--package') ?? 'cloud.temestudo.finder.debug'
-const LAYER = `${app}/cloud.temestudo.finder.MainActivity#0`
+const aftmm = process.argv.includes('--aftmm')
+const LAYER = `${app}/cloud.temestudo.finder.MainActivity${aftmm ? '' : '#0'}`
 /** The player is an activity of its own; the film is another layer. */
 const PLAYER = 'cloud.temestudo.finder.ViewingActivity'
 const DEVICE = '/data/local/tmp'
@@ -144,7 +149,7 @@ public class TvKeys {
     KeyEvent event = new KeyEvent(downAt, now, action, code, repeat, 0,
         KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_DPAD);
     inject.invoke(manager, event, 0);
-    System.out.println("key " + (action == KeyEvent.ACTION_DOWN ? "down" : "up") + " " + code + " " + repeat + " " + nano);
+    System.out.println("key " + (action == KeyEvent.ACTION_DOWN ? "down" : "up") + " " + code + " " + repeat + " " + nano + " " + now);
   }
 
   static void until(long nano) throws InterruptedException {
@@ -154,6 +159,17 @@ public class TvKeys {
   }
 
   public static void main(String[] args) throws Exception {
+    if (args.length == 2 && args[0].equals("digest")) {
+      java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+      try (InputStream in = new java.io.FileInputStream(args[1])) {
+        byte[] block = new byte[65536];
+        int n;
+        while ((n = in.read(block)) >= 0) digest.update(block, 0, n);
+      }
+      for (byte b : digest.digest()) System.out.printf("%02x", b & 255);
+      System.out.println();
+      return;
+    }
     manager = InputManager.class.getMethod("getInstance").invoke(null);
     inject = InputManager.class.getMethod("injectInputEvent", InputEvent.class, int.class);
     BufferedReader plan = new BufferedReader(new FileReader(args[0]));
@@ -249,6 +265,16 @@ function buildPresser() {
 function setup() {
   const shell = (command: string) => adb('shell', command).trim()
   const apk = shell(`pm path ${app}`).split('\n')[0]?.replace('package:', '')
+  const apkSha256 = aftmm
+    ? shell(
+        `CLASSPATH=${DEVICE}/tvkeys.dex app_process /system/bin TvKeys digest ${apk}`,
+      )
+    : shell(`sha256sum ${apk}`).split(' ')[0]
+  if (
+    (aftmm || option('--expected')) &&
+    (!apkSha256 || apkSha256 !== option('--expected'))
+  )
+    throw new Error('Unexpected installed APK')
   return {
     date: new Date().toISOString(),
     model: shell('getprop ro.product.model'),
@@ -258,7 +284,7 @@ function setup() {
     version: shell(
       `dumpsys package ${app} | grep -m2 -E "versionName|versionCode"`,
     ),
-    apkSha256: shell(`sha256sum ${apk}`).split(' ')[0],
+    apkSha256,
     display: shell('dumpsys display | grep -m1 -o "mActiveModeId=[0-9]*"'),
     refresh: shell(
       'dumpsys SurfaceFlinger | grep -m1 -o "refresh-rate *: *[0-9.]* fps"',
@@ -287,12 +313,16 @@ function guarded(plan: string) {
       .digest('hex'),
   })
   const good = pixels('--picker')
-  const { ring, picker } = pickerStrips(good)
-  return guardedPlan(plan, {
-    ring: look(good, ring),
-    picker: look(good, picker),
-    profile: look(pixels('--profile'), PROFILE_STRIP),
-  })
+  const { ring, picker } = pickerStrips(good, aftmm ? 1 : 0)
+  return guardedPlan(
+    plan,
+    {
+      ring: look(good, ring),
+      picker: look(good, picker),
+      profile: look(pixels('--profile'), PROFILE_STRIP),
+    },
+    aftmm,
+  )
 }
 
 /** Fails a run that stopped at the wrong screen. */
@@ -1305,11 +1335,16 @@ const walk = Object.fromEntries(
     return name ? [[name, Number(value)]] : []
   }),
 )
-if (command === 'record')
+if (command === 'ring-report') {
+  const log = readFileSync(join(resolve(folders[0] ?? ''), 'run.txt'), 'utf8')
+  console.log(JSON.stringify(ringTimings(log), null, 2))
+} else if (command === 'record')
   await record(
     resolve(folders[0] ?? ''),
     !rest.includes('--no-video'),
-    guarded(launchPlan(LAYER, walk)),
+    guarded(
+      launchPlan(LAYER, walk, rest.includes('--ring-timing') ? app : undefined),
+    ),
   )
 else if (command === 'screen-record') {
   const route = ROUTES[folders[0] ?? '']
