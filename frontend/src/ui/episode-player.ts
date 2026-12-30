@@ -3,7 +3,7 @@ import type { FilmPage, PageEpisode } from '@filmes/engine'
 /** The episode in the player of her Casa that plays it, when one does. */
 export function playerOf(
   page: FilmPage,
-  { season, number, code, episode }: PageEpisode,
+  { season, number, code, episode, runtime }: PageEpisode,
   episodeTitle: string,
   current?: string,
 ) {
@@ -18,6 +18,6 @@ export function playerOf(
     details: { ...page, backdrop, originalLanguages, episodeTitle },
     person: page.viewer.person,
     profile: playback.profile,
-    episode: { season, episode: number, code, episodeId: episode },
+    episode: { season, episode: number, code, episodeId: episode, runtime },
   }
 }

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
+import { episodeLength, episodeSeconds } from '@filmes/finder/media-reading'
 import { movesByItself } from '@filmes/finder/playback-start-watch'
 import { episodeSkips, inCredits, skipAt } from '@filmes/finder/skip-markers'
 
@@ -65,19 +66,27 @@ export function SkipButton({
  * once the credits start or the episode ended. */
 export function OverPicture({
   video,
+  runtime,
   markers: candidates,
   autoSkip,
   ended,
   children,
 }: {
   video: HTMLVideoElement | null
+  runtime?: number | null
   markers?: EpisodeMarkers
   autoSkip: boolean
   ended?: boolean
   children?: ReactNode
 }) {
   const time = useMediaTime(video)
-  const markers = episodeSkips(candidates, video?.duration ?? 0)
+  const short = video && episodeLength(video, runtime)
+  const markers = short
+    ? undefined
+    : episodeSkips(
+        candidates,
+        video ? (episodeSeconds(video, runtime) ?? 0) : 0,
+      )
   const skip = !autoSkip && video && skipAt(markers, time)
   useEffect(() => {
     if (!autoSkip || !video || !markers) return
@@ -97,7 +106,7 @@ export function OverPicture({
       video.removeEventListener('timeupdate', advance)
     }
   }, [video, markers, autoSkip])
-  const countdown = children && (ended || inCredits(markers, time))
+  const countdown = children && !short && (ended || inCredits(markers, time))
   return (
     <>
       {skip && (

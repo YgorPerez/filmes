@@ -1040,6 +1040,42 @@ it('a failed alternative yields the link until the film has headroom again', asy
   expect(bytes).toBe(4096)
 })
 
+it.each([120, 3480])(
+  'rechecks a prepared %i s episode when the open foreground fails',
+  async (seconds) => {
+    const ready = new Reel(1)
+    ready.end = 40
+    const { video } = ready
+    let closed = false
+    const stop = readBy(video, {
+      playlistDuration: () => (closed ? seconds : undefined),
+      rests: () => false,
+      hold: () => {},
+    })
+    const change = new SlowChange<number, HTMLVideoElement>(
+      {
+        runtime: 58,
+        next: () => 1,
+        open: async (_, _signal, placed) => {
+          placed(video)
+          return video
+        },
+        failed: () => false,
+        refused: () => undefined,
+        won: () => expect.fail('no headroom yet'),
+        over: () => expect.fail('still preparing'),
+      },
+      1,
+      0,
+    )
+    change.look(0, { at: 30000, held: 6000, speed: 1 }, false)
+    await Promise.resolve()
+    closed = true
+    expect(change.lose(30000).opened).toBe(seconds === 120 ? undefined : video)
+    stop()
+  },
+)
+
 it('the prepared picture can read again when the foreground fails', async () => {
   const ready = new Reel(1)
   ready.end = 5

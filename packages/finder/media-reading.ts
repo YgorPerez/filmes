@@ -2,6 +2,7 @@
 // another film has it wait (#5001). The browser reads a plain address by
 // itself; a stream the page builds and a playlist each say their own way.
 
+import { isShortEpisode } from '@filmes/engine/episode-duration'
 import { languageBase } from './language-lists.ts'
 import { Delivery, unknownDelivery } from './delivery.ts'
 import { measure, measuring, notMeasured } from './playback-start-guard.ts'
@@ -10,12 +11,39 @@ import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
   firstFragmentAt?: number
+  /** Only a closed media playlist knows its full length. */
+  playlistDuration?: () => number | undefined
   /** It holds all it may, and reads no more for now. */
   rests: () => boolean
   /** Reads no more while `on`. */
   hold: (on: boolean) => void
 }
 const readings = new WeakMap<HTMLVideoElement, Reading>()
+
+/** An open playlist only describes a window, even if that window is long.
+ * A closed rendition knows its duration before the element catches up. */
+export function episodeSeconds(
+  video: HTMLVideoElement,
+  runtime?: number | null,
+) {
+  const playlist = runtime && readings.get(video)?.playlistDuration
+  return playlist ? playlist() : video.duration
+}
+
+/** An early end can prove a short play, never a complete open playlist. */
+export function episodeLength(
+  video: HTMLVideoElement,
+  runtime?: number | null,
+  ended = video.ended,
+) {
+  if (!runtime) return
+  const seconds = episodeSeconds(video, runtime)
+  if (seconds === undefined) {
+    if (ended && isShortEpisode(video.duration * 1000, runtime)) return 'short'
+    return 'pending'
+  }
+  if (isShortEpisode(seconds * 1000, runtime)) return 'short'
+}
 
 const heldBack = new WeakSet<HTMLVideoElement>()
 const deliveries = new WeakMap<HTMLVideoElement, Delivery | null>()
@@ -399,6 +427,10 @@ export function followEpisode(
 
 type Playlist = {
   readonly engine: {
+    readonly currentLevel?: number
+    readonly levels?: readonly {
+      details?: { live: boolean; totalduration: number } | null
+    }[]
     readonly config: { maxBufferLength: number; maxMaxBufferLength?: number }
     startLoad?: () => void
     stopLoad?: () => void
@@ -417,6 +449,19 @@ export function playlistReading(
   const own = native(element)
   let held = false
   return {
+    playlistDuration() {
+      const engine = media()?.engine
+      const levels = engine?.levels
+      const index = levels?.length === 1 ? 0 : engine?.currentLevel
+      const details = index === undefined ? undefined : levels?.[index]?.details
+      if (!engine && element.ended) return element.duration
+      if (
+        details?.live === false &&
+        Number.isFinite(details.totalduration) &&
+        details.totalduration > 0
+      )
+        return details.totalduration
+    },
     rests() {
       const engine = media()?.engine
       if (!engine) return own.rests()

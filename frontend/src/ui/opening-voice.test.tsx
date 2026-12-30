@@ -90,7 +90,9 @@ it('with an unknown original both stay', () => {
 
 it('an episode opens with the languages of its series', () => {
   const page = playable(SHOW_PAGE)
-  const player = playerOf(page, page.seasons[0]!.episodes[0]!, 'Piloto')
+  const episode = { ...page.seasons[0]!.episodes[0]!, runtime: 58 }
+  const player = playerOf(page, episode, 'Piloto')
+  expect(player?.episode.runtime).toBe(58)
   const { labels } = open('de', player?.details.originalLanguages)
   expect(labels[0]).toBe('Português (original)')
 })
