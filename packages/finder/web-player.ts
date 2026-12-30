@@ -1176,6 +1176,7 @@ export type FilmPlayerProps = {
 export type { EpisodeMarkers } from './skip-markers.ts'
 import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
+  episodeRenditions?: readonly import('./media-reading').EpisodeRendition[]
   deliveryAttempt?: string
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
@@ -1747,7 +1748,7 @@ function previewCheck(
           return complete('unconfirmed')
         }
         for (const track of tracks) track.enabled = track === choice
-      } else if (audioHint(candidate) !== requestedAudio)
+      } else if (audioHint(candidate) !== language(requestedAudio))
         return complete('unconfirmed')
       // Chrome fires canplay even for an MKV with undecodable audio.
       // Probe it muted before releasing the original video.
@@ -3865,8 +3866,13 @@ function useSource(
       rescueCount.current >= CHANGES
     )
       return
-    const wanted =
-      source.originalAudio?.[0] ?? listed.current.originalAudio?.[0]
+    const wanted = props.episode
+      ? (voice ??
+        exact.current?.marked ??
+        exact.current?.voice ??
+        audioHint(source) ??
+        languageNow())
+      : (source.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
     if (!wanted) return
     const choices = besidesSlow(source, wanted).filter((detail) =>
       speaks(detail.audio, wanted),
@@ -5138,10 +5144,25 @@ function useSource(
       exact.current?.height
     /** The one language whose files may play: the one she asks for now, or the
      * voice she had picked before she picked the quality (#4669). */
-    const original =
-      (mediaFailed && trigger === 'stalled') ||
-      (props.episode && !manual && (newQuality || mediaFailed || fixed))
-        ? (source?.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
+    const originals = source?.originalAudio ?? listed.current.originalAudio
+    const switching =
+      props.episode && !manual && (newQuality || mediaFailed || fixed)
+    const selected =
+      requestedAudio ?? exact.current?.marked ?? exact.current?.voice ?? voice
+    const tracks = (live() as { audioTracks?: Tracks } | null)?.audioTracks
+    const playingVoice =
+      tracks && Array.from(tracks).find((track) => track.enabled)?.language
+    const heard =
+      playingVoice ||
+      (audioHint(source)
+        ? (source?.audio?.[0] ?? audioHint(source))
+        : undefined)
+    const original = switching
+      ? (selected ??
+        (filmInPlay || mediaFailed || originals?.length ? heard : undefined) ??
+        (originals?.length === 1 ? originals[0] : undefined))
+      : mediaFailed && trigger === 'stalled'
+        ? originals?.[0]
         : undefined
     const only = () =>
       original ??
@@ -5461,6 +5482,12 @@ function useSource(
             if (tracks) keepAside(candidate, tracks, only(), [])
           },
           pick?.kind === 'quality' ? heightOf(candidate) : undefined,
+          props.episode && exact.current?.height && pick?.kind === 'quality'
+            ? (video) =>
+                video.videoWidth > 0 && video.videoHeight > 0
+                  ? undefined
+                  : new PreviewFailure('unconfirmed')
+            : undefined,
         )
         // The preview mounts the same player that will announce the switch.
         setReplacement({
@@ -6043,8 +6070,15 @@ function useSource(
         throw new NoSource()
       }
       const dialogue =
-        original ??
-        (props.episode && fixed ? searched.originalAudio?.[0] : undefined)
+        original ?? (switching ? automaticLanguage(props, searched) : undefined)
+      if (
+        switching &&
+        onlyOriginal(onlyAudio(props.profile)) &&
+        (!dialogue || !speaks(originals ?? searched.originalAudio, dialogue))
+      ) {
+        searched.converted?.leave()
+        throw new NoSource()
+      }
       if (dialogue) {
         if (
           guessedAudio(searched) ||
@@ -6687,10 +6721,12 @@ function useSource(
     found,
     /** The quality she picked, or the higher one that plays for want of it,
      * and the most Ajustes lets her pick. */
-    pickedQuality: qualityShown(
-      pickedQuality,
-      source && !source.manual && !changing ? heightOf(source) : undefined,
-    ),
+    pickedQuality: props.episode
+      ? pickedQuality
+      : qualityShown(
+          pickedQuality,
+          source && !source.manual && !changing ? heightOf(source) : undefined,
+        ),
     ceiling: capOf(maxResolution),
     /** What this play knows of its files (#4672). */
     copies,
@@ -8840,6 +8876,24 @@ export function usePlayer(
   // Her own file or link stays in the browser.
   const link =
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
+  function rejectPicture(video: HTMLVideoElement) {
+    const fixed = controls.pickedQuality
+    const playing = controls.source
+    if (
+      props.episode &&
+      playing &&
+      !playing.manual &&
+      fixed &&
+      !controls.pick?.told.changing &&
+      (!(video.videoWidth > 0 && video.videoHeight > 0) ||
+        pictureHeight(video.videoWidth, video.videoHeight, fixed) !== fixed)
+    ) {
+      pause(video)
+      void controls.play(playing.next, true)
+      return true
+    }
+    return false
+  }
   return {
     ...shared,
     chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
@@ -8996,27 +9050,13 @@ export function usePlayer(
       video.currentTime = position.current
       controls.replacement?.placed?.(video)
     },
-    /** The file opened. `sought` is where the element says it is by then: a
-     * seek she made while it opened, as when another track gives the element
-     * a new stream (#3223). */
-    loaded(video: HTMLVideoElement, sought = 0) {
+    /** Native HLS can change its picture after metadata. */
+    resized(video: HTMLVideoElement) {
       if (!ownsVideo(video)) return
-      const fixed = controls.pickedQuality
-      const playing = controls.source
-      if (
-        props.episode &&
-        playing &&
-        !playing.manual &&
-        fixed &&
-        !controls.pick?.told.changing &&
-        !matchesQuality(
-          fixed,
-          pictureHeight(video.videoWidth, video.videoHeight, fixed),
-        )
-      ) {
-        pause(video)
-        return void controls.play(playing.next, true)
-      }
+      return rejectPicture(video)
+    },
+    loaded(video: HTMLVideoElement, sought = 0) {
+      if (!ownsVideo(video) || rejectPicture(video)) return
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
       setOpened(video)

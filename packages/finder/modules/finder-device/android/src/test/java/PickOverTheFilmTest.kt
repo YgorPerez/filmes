@@ -660,6 +660,14 @@ class PickOverTheFilmTest {
         assertEquals(playing.url, other.player().url)
     }
 
+    @Test fun anEpisodeNeedsAPictureOfTheRequestedSizeBeforeReplacingTheFilm() {
+        val viewing = watching(episode = true)
+        viewing.quality("4K")
+        viewing.finds(best)
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+    }
+
     @Test fun aFailed4kEpisodeDoesNotReplace720pWith1080p() = listOf(false, true).forEach { tv ->
         val viewing = watching(tv, episode = true)
         viewing.quality("4K")

@@ -31,6 +31,7 @@ const file = (
   audio = ['pt-BR'],
 ): File => ({ next, fileId: id(letter), resolution, audio })
 
+let originalAudio: string[] | undefined
 let files: File[]
 /** What the server gives for an automatic play. */
 let first: string
@@ -40,6 +41,7 @@ let held: Promise<void> | undefined
 
 beforeEach(() => {
   localStorage.clear()
+  originalAudio = undefined
   files = [
     file(1, 'a', 1080),
     file(2, 'b', 1080),
@@ -63,6 +65,7 @@ beforeEach(() => {
       return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
+      originalAudio,
       url: 'https://link.example/' + found.fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
@@ -100,9 +103,18 @@ async function choose(
   await ready(player)
 }
 const ready = (player: ReturnType<typeof open>) =>
-  act(async () =>
-    player.current.replacement?.check(document.createElement('video')),
-  )
+  act(async () => {
+    const preview = player.current.replacement
+    const height =
+      files.find((file) => file.fileId === preview?.source.fileId)
+        ?.resolution ?? 0
+    const video = document.createElement('video')
+    Object.defineProperties(video, {
+      videoWidth: { value: Math.round((height * 16) / 9) },
+      videoHeight: { value: height },
+    })
+    preview?.check(video)
+  })
 const letters = (bodies: Body[]) =>
   bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
 
@@ -203,20 +215,59 @@ it('keeps an explicit 4K request strict before the first picture', async () => {
   expect(player.current.source?.fileId).toBe(id('a'))
 })
 
-it('rejects a picture labelled 4K that opens in HD before playback', async () => {
+it('keeps a selected second original when changing picture', async () => {
+  originalAudio = ['en', 'de']
+  files = [file(1, 'a', 1080, ['de']), file(2, 'b', 720, ['de'])]
+  const player = open({
+    ...at(1),
+    profile: { ...at(1).profile, preferredAudioLanguage: 'original' },
+  })
+  await act(() => player.current.play(0))
+  first = id('b')
+  await choose(player, 720, 'de')
+  expect(player.current.source?.fileId).toBe(id('b'))
+})
+
+it.each([
+  [1920, 1080],
+  [0, 0],
+])(
+  'rejects a picture labelled 4K that opens at %i x %i',
+  async (width, height) => {
+    first = id('e')
+    const player = open()
+    await act(() => player.current.chooseQuality(2160, 'en'))
+    const video = document.createElement('video')
+    Object.defineProperties(video, {
+      videoWidth: { value: width },
+      videoHeight: { value: height },
+    })
+    const play = vi.spyOn(video, 'play').mockResolvedValue()
+    first = id('a')
+    await act(async () => void player.current.attach(video))
+    await act(async () => player.current.loaded(video))
+    expect(play).not.toHaveBeenCalled()
+    expect(player.current.failure?.offerAutomatic).toBe(true)
+  },
+)
+
+it('rejects a native HLS resize to HD after a measured 4K startup', async () => {
   first = id('e')
   const player = open()
   await act(() => player.current.chooseQuality(2160, 'en'))
   const video = document.createElement('video')
+  let height = 2160
   Object.defineProperties(video, {
-    videoWidth: { value: 1920 },
-    videoHeight: { value: 1080 },
+    videoWidth: { get: () => (height * 16) / 9 },
+    videoHeight: { get: () => height },
   })
-  const play = vi.spyOn(video, 'play').mockResolvedValue()
-  first = id('a')
+  vi.spyOn(video, 'play').mockResolvedValue()
   await act(async () => void player.current.attach(video))
   await act(async () => player.current.loaded(video))
-  expect(play).not.toHaveBeenCalled()
+  expect(player.current.source?.fileId).toBe(id('e'))
+  first = id('a')
+  height = 1080
+  await act(async () => void player.current.resized(video))
   expect(player.current.failure?.offerAutomatic).toBe(true)
 })
 

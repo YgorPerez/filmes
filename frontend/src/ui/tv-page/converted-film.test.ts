@@ -668,3 +668,45 @@ test.each([
     expect(await sources.next()).toMatchObject({ error: 'no_source' })
   },
 )
+
+test('the receiver skips a lower resolution and selects the held second original on a multilingual copy', async () => {
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') return { status: 200, body: about }
+      if (action !== 'resolver') return { status: 204, body: null }
+      const failed = (body as { failedFiles: string[] }).failedFiles
+      const fileId = failed.length ? 'b' : 'a'
+      const detail = {
+        fileId,
+        next: 1,
+        resolution: failed.length ? 1080 : 720,
+        audio: ['pt-BR', 'de'],
+      }
+      return {
+        status: 200,
+        body: {
+          ...detail,
+          url: fileId,
+          download: 'D',
+          originalAudio: ['en', 'de'],
+          sourceDetails: [detail],
+        },
+      }
+    },
+    {
+      episode: 5,
+      audio: 'original',
+      fallback: 'en',
+      capabilities: CAST_CAPABILITIES,
+      held: {
+        quality: 1080,
+        voice: 'de',
+        failed: [],
+        search: new QualitySearch(),
+      },
+    },
+    async () => convertedFilm,
+  )
+  const file = await sources.next()
+  expect('film' in file && file.film?.voices.language()).toBe('de')
+})

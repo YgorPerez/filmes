@@ -21,6 +21,7 @@ import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
 import {
   holdReading,
   pinEpisode,
+  followEpisode,
   playlistReading,
   readingRests,
 } from '@filmes/finder/media-reading'
@@ -263,6 +264,62 @@ test('only the requested episode rendition remains available to the reader', () 
   expect(levels).toEqual([high])
   expect(pinEpisode(engine, 1080, 2160)).toBe(false)
 })
+
+test.each(['pause', 'seeking', 'error', 'emptied', 'detach'])(
+  'a verified episode can improve until %s',
+  (event) => {
+    const video = document.createElement('video')
+    Object.defineProperties(video, {
+      currentTime: { value: 7 },
+      duration: { value: 90 },
+      paused: { value: false },
+      readyState: { value: 4 },
+      buffered: { value: { length: 1, start: () => 0, end: () => 45 } },
+    })
+    const level = (height: number) => ({
+      height,
+      uri: 'https://vod.example/' + height,
+      videoCodec: 'avc1',
+      audioGroups: ['a'],
+      bitrate: height * 1000,
+    })
+    const levels = [level(720), level(1080), level(2160)]
+    const engine = {
+      media: video,
+      levels,
+      firstAutoLevel: 0,
+      currentLevel: 0,
+      autoLevelCapping: -1,
+      bandwidthEstimate: 5_000_000,
+      audioTrack: 0,
+      audioTracks: [
+        { groupId: 'a', url: 'https://vod.example/de', lang: 'de' },
+      ],
+      removeLevel(index: number) {
+        levels.splice(index, 1)
+      },
+    }
+    const proof = levels.map(({ uri, height }) => ({
+      uri,
+      episode: 'tt123',
+      duration: 90,
+      timeline: 'source-clock',
+      edits: height === 2160 ? 'recut' : 'theatrical',
+      audio: 'https://vod.example/de',
+      subtitles: null,
+    }))
+    const release = followEpisode(engine, 'tt123', ['de'], proof, 2160)
+    expect(levels.map((l) => l.height)).toEqual([720, 1080])
+    expect(engine.autoLevelCapping).toBe(0)
+    video.dispatchEvent(new Event('timeupdate'))
+    expect(engine.autoLevelCapping).toBe(1)
+    if (event === 'detach') release?.()
+    else video.dispatchEvent(new Event(event))
+    video.dispatchEvent(new Event('timeupdate'))
+    expect(engine.autoLevelCapping).toBe(0)
+    release?.()
+  },
+)
 
 test('automatic startup keeps its first rendition', () => {
   const levels = [720, 1080, 2160].map((height) => ({ height }))

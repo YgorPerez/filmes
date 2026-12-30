@@ -2,6 +2,7 @@
 // another film has it wait (#5001). The browser reads a plain address by
 // itself; a stream the page builds and a playlist each say their own way.
 
+import { languageBase } from './language-lists.ts'
 import { Delivery, unknownDelivery } from './delivery.ts'
 import { measure, measuring, notMeasured } from './playback-start-guard.ts'
 import { heldUntil } from './playback-recovery.ts'
@@ -114,7 +115,7 @@ export function holdReading(element: HTMLVideoElement, on: boolean) {
 }
 
 /** Where the film that `element` holds around its place ends, in ms. */
-export const heldTo = (element: HTMLVideoElement) =>
+export const heldTo = (element: HTMLMediaElement) =>
   heldUntil(element.buffered, element.currentTime) * 1000
 
 /** What a file's buffer may lack of its end, in ms. */
@@ -168,6 +169,146 @@ export function pinEpisode(
   for (let index = levels.length - 1; index >= 0; index--)
     if (index !== keep) engine.removeLevel(index)
   return true
+}
+
+/** Resolver evidence for a complete VOD rendition. The timeline identifies
+ * the source clock, edits the full ordered cut list. Never infer either from
+ * durations, filenames, group labels or nominal fragment start times. */
+export type EpisodeRendition = {
+  uri: string
+  episode: string
+  duration: number
+  timeline: string
+  edits: string
+  audio: string
+  subtitles: string | null
+}
+
+type EpisodeEngine = {
+  media: HTMLMediaElement | null
+  firstAutoLevel: number
+  currentLevel: number
+  autoLevelCapping: number
+  bandwidthEstimate: number
+  audioTrack: number
+  audioTracks: readonly { groupId: string; url: string; lang?: string }[]
+  levels: readonly {
+    uri: string
+    height: number
+    bitrate: number
+    videoCodec?: string
+    audioGroups?: (string | undefined)[]
+    subtitleGroups?: (string | undefined)[]
+  }[]
+  removeLevel(index: number): void
+}
+
+/** Only widen the reader's choice for future fragments. No seek, flush,
+ * replacement element, or change to an external cue track. */
+export function followEpisode(
+  engine: EpisodeEngine,
+  episode: string,
+  originals: readonly string[],
+  proof: readonly EpisodeRendition[],
+  ceiling: number,
+) {
+  const video = engine.media
+  const first = engine.levels[engine.firstAutoLevel]
+  if (!video || !first?.height || first.height > ceiling || !first.videoCodec)
+    return
+  const evidence = (uri: string) => {
+    const matches = proof.filter(
+      (item) => item.uri === uri && item.episode === episode,
+    )
+    return matches.length === 1 ? matches[0] : undefined
+  }
+  const base = evidence(first.uri)
+  const group = first.audioGroups?.[0]
+  // Only external page cues or captions off. In-band cues cannot be proven.
+  if (
+    !base?.timeline ||
+    !base.edits ||
+    !base.audio ||
+    !originals.length ||
+    base.subtitles !== null ||
+    !group ||
+    first.audioGroups?.length !== 1 ||
+    first.subtitleGroups?.length ||
+    !Number.isFinite(base.duration) ||
+    base.duration <= 0
+  )
+    return
+  for (let i = engine.levels.length - 1; i >= 0; i--) {
+    const level = engine.levels[i]!
+    if (level === first) continue
+    const item = evidence(level.uri)
+    if (
+      !item ||
+      item.timeline !== base.timeline ||
+      item.edits !== base.edits ||
+      item.audio !== base.audio ||
+      item.subtitles !== null ||
+      item.duration !== base.duration ||
+      level.videoCodec !== first.videoCodec ||
+      level.audioGroups?.length !== 1 ||
+      level.audioGroups[0] !== group ||
+      level.subtitleGroups?.length ||
+      level.height <= first.height ||
+      level.height > ceiling ||
+      level.bitrate <= 0
+    )
+      engine.removeLevel(i)
+  }
+  engine.autoLevelCapping = 0
+  const events = ['pause', 'seeking', 'error', 'emptied', 'ended']
+  function cancel() {
+    video?.removeEventListener('timeupdate', check)
+    for (const event of events) video?.removeEventListener(event, cancel)
+    if (engine.media === video)
+      engine.autoLevelCapping = Math.max(0, engine.currentLevel)
+  }
+  function check() {
+    if (
+      !video ||
+      engine.media !== video ||
+      video.error ||
+      video.seeking ||
+      video.ended ||
+      video.paused
+    )
+      return cancel()
+    const voice = engine.audioTracks[engine.audioTrack]
+    if (
+      !base ||
+      video.readyState < 3 ||
+      video.duration !== base.duration ||
+      !(video.currentTime > 0) ||
+      video.currentTime >= video.duration ||
+      heldTo(video) - video.currentTime * 1000 < 20000 ||
+      engine.currentLevel < 0 ||
+      !Number.isFinite(engine.bandwidthEstimate)
+    )
+      return
+    const spoken = voice?.lang && languageBase(voice.lang)
+    if (
+      !spoken ||
+      !voice ||
+      voice.url !== base.audio ||
+      voice.groupId !== group ||
+      !originals.some((tag) => languageBase(tag) === spoken)
+    )
+      return cancel()
+    let cap = 0
+    while (
+      engine.levels[cap + 1] &&
+      engine.levels[cap + 1]!.bitrate * 1.25 <= engine.bandwidthEstimate
+    )
+      cap++
+    engine.autoLevelCapping = cap
+  }
+  for (const event of events) video.addEventListener(event, cancel)
+  video.addEventListener('timeupdate', check)
+  return cancel
 }
 
 type Playlist = {

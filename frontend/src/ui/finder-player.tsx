@@ -151,6 +151,7 @@ import {
   playlistReading,
   readBy,
   pinEpisode,
+  followEpisode,
 } from '@filmes/finder/media-reading'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
@@ -1898,7 +1899,13 @@ const begins =
 
 function holdEpisode(
   media: HlsJsAdapter,
-  opening: { picked?: number; ceiling: number },
+  opening: {
+    picked?: number
+    ceiling: number
+    episode: string
+    originals: string[]
+    proof?: Source['episodeRenditions']
+  },
 ) {
   let cancel: (() => void) | undefined
   const loading = () => {
@@ -1908,15 +1915,34 @@ function holdEpisode(
     // The adapter constructs hls.js lazily. MANIFEST_PARSED runs before
     // the playlist loader starts fragments, including for preview videos.
     const parsed = 'hlsManifestParsed' as Parameters<typeof engine.on>[0]
+    const error = 'hlsError' as Parameters<typeof engine.on>[0]
+    let stop: (() => void) | undefined
     const pin = () => {
       const video = engine.media
       if (!video || media.engine !== engine) return
+      if (opening.picked === undefined && opening.proof?.length) {
+        stop = followEpisode(
+          engine,
+          opening.episode,
+          opening.originals,
+          opening.proof,
+          opening.ceiling,
+        )
+        if (stop) {
+          engine.once(error, stop)
+          return
+        }
+      }
       if (pinEpisode(engine, opening.picked, opening.ceiling)) return
       engine.detachMedia()
       video.dispatchEvent(new Event('error'))
     }
     engine.once(parsed, pin)
-    cancel = () => engine.off(parsed, pin)
+    cancel = () => {
+      engine.off(parsed, pin)
+      if (stop) engine.off(error, stop)
+      stop?.()
+    }
   }
   media.addEventListener('loadstart', loading)
   return () => {
@@ -1959,6 +1985,9 @@ function Media({
   const [opening] = useState(
     () =>
       episode && {
+        episode: episode.episodeId,
+        proof: source.manual ? undefined : source.episodeRenditions,
+        originals: source.originalAudio ?? [],
         picked: source.manual ? undefined : player.pickedQuality,
         ceiling: player.ceiling,
       },
@@ -2048,6 +2077,8 @@ function Media({
         }: {
           currentTarget: HTMLVideoElement
         }) => player.loaded(video, video.currentTime),
+        onResize: ({ currentTarget }: { currentTarget: HTMLVideoElement }) =>
+          player.resized(currentTarget),
         onTimeUpdate: ({
           currentTarget,
         }: {
