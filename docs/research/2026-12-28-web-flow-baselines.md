@@ -260,6 +260,24 @@ A abertura usa a mesma espera das folhas do site, com o espaço reservado fora d
 
 Na imagem, o próprio pointerup alterna os controles, sem prazo para um segundo toque. A medição inclui os 50 ms com o dedo na tela e o começo da transição de 300 ms até cruzar o limiar de opacidade. Na barra, tocar na trilha fora do controle deslizante também disparava essa troca. A trilha inteira agora conta como controle. Pausa, continuação e saltos pelos botões continuam esperando o clique para permitir cancelar. A espera pela rede, os quadros caros da transição e o custo de atualizar os controles não foram alvo da troca da tela inicial.
 
+### Tela de carregamento antes do toque (#4827, 30/12)
+
+Medido num Ryzen 5 3600 livre, com índice de velocidade de 2.000 a 2.500, contra os 711 a 739 da primeira máquina. Aqui o perfil do celular já dá um veredito. Os outros comandos do player ficam de 71 a 89 ms na mediana com o mouse e de 24 a 83 ms pelo teclado. No celular emulado eles passam de 100 ms e continuam abertos.
+
+Começar o filme era o pior: a caixa vazia aparecia logo, e a tela de carregamento esperava os 24 kB dela, que disputavam a rede com os 90 kB do player. Agora ela vem quando a página do título descansa, como os Parecidos. O player continua esperando o toque.
+
+Toque 1 s depois de a página ficar utilizável, dez aberturas por entrada, em duas duplas de builds com a ordem trocada. Do comando até a tela de carregamento, em ms, mediana e pior:
+
+| Entrada       | Antes     | Depois    |
+| ------------- | --------- | --------- |
+| Mouse         | 210 / 227 | 103 / 120 |
+| Teclado       | 161 / 165 | 40 / 48   |
+| Toque emulado | 663 / 675 | 236 / 273 |
+
+A pior amostra de depois ficou abaixo da melhor de antes nas três entradas. O teclado cumpre a meta. No mouse, uns 60 ms são o botão abaixado. No toque, o dedo toma de 70 a 95 ms, e a tarefa que troca a tela, uns 120 ms com a CPU dividida por 4. No roteiro completo do celular (seis aberturas antes, três depois), a tela passou de 634 para 257 ms, o vídeo continuou começando no mesmo tempo (1.963 e 1.972 ms), e a página, ficando utilizável no mesmo tempo (6.299 e 6.316 ms).
+
+Esperar 1 s com a página aberta, junto da procura antecipada das fontes (#3241), foi descartado. O arquivo chegava cerca de 1,45 s depois de a página ficar utilizável, e no roteiro do celular o toque vinha antes (634 e 649 ms).
+
 ## Perfil e Conta ([#4449](https://github.com/YgorPerez/filmes/issues/4449))
 
 **No computador, escolher um perfil responde dentro da meta, e nenhum quadro mostrou o nome de um perfil com a página de outro. O menu é o que demora: 244 ms com o mouse para abrir na primeira vez e 229 para fechar.** O que falta está em [#4841](https://github.com/YgorPerez/filmes/issues/4841).
