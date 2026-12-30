@@ -16,6 +16,7 @@ import {
   fireEvent,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { protectNextFragment } from './episode-loader'
 import { filmingVideo } from './filming-video.fixture'
 import { PlayingFailure } from './player-failure'
 import { film } from './film-props.fixture'
@@ -1076,5 +1077,186 @@ it.each(['standalone', 'download'])(
       requestedAudio: 'ja',
     })
     expect(player.current.source?.fileId).toBe(id('b'))
+  },
+)
+
+function remuxReader(video: HTMLVideoElement, firstByte = 26_500) {
+  const budgets: number[] = []
+  const stopLoad = vi.fn<() => void>()
+  const startLoad = vi.fn<(at: number) => void>()
+  class Loader {
+    load(
+      context: {
+        frag: { sn: number; type: string; start: number; end: number }
+      },
+      options: { loadPolicy: { maxTimeToFirstByteMs: number } },
+      callbacks: { onSuccess: (response: unknown, stats: unknown) => void },
+    ) {
+      budgets.push(options.loadPolicy.maxTimeToFirstByteMs)
+      if (context.frag.sn === 0)
+        callbacks.onSuccess({}, { loading: { start: 1, first: 1 + firstByte } })
+    }
+    destroy() {}
+  }
+  const engine = {
+    config: {
+      maxBufferLength: 30,
+      loader: Loader,
+      fLoader: undefined as typeof Loader | undefined,
+      fragLoadPolicy: { default: { maxTimeToFirstByteMs: 10_000 } },
+    },
+    media: video,
+    stopLoad,
+    startLoad,
+  }
+  const detach = readBy(
+    video,
+    playlistReading(video, () => ({ engine })),
+  )
+  const release = protectNextFragment(
+    engine as unknown as Parameters<typeof protectNextFragment>[0],
+  )
+  function load(sn: number, type = 'main') {
+    const Reader = engine.config.fLoader!
+    const loader = new Reader()
+    loader.load(
+      { frag: { sn, type, start: sn * 4, end: sn * 4 + 4 } },
+      { loadPolicy: engine.config.fragLoadPolicy.default },
+      { onSuccess: () => {} },
+    )
+    return loader
+  }
+  load(0).destroy()
+  return {
+    load,
+    budgets,
+    stopLoad,
+    startLoad,
+    close() {
+      release()
+      detach()
+    },
+  }
+}
+
+it.each(['slow', 'hung', 'seek', 'pause', 'manual', 'viewer'])(
+  'protects the critical Motor request at a segment boundary (%s)',
+  async (action) => {
+    const { player, props, rerender } = await openRemux(action)
+    const { video } = filmingVideo()
+    const reload = vi.spyOn(video, 'load')
+    const reader = remuxReader(video)
+    await act(async () => void player.current.attach(video))
+    await act(async () => player.current.loaded(video))
+    Object.defineProperty(video, 'readyState', { get: () => 2 })
+    first = id('b')
+    const request = reader.load(1)
+    act(() => {
+      video.currentTime = 4.023494
+    })
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    await pass(12_000)
+    if (action === 'pause') act(() => video.pause())
+    if (action === 'seek')
+      act(() => {
+        video.currentTime = 80
+      })
+    if (action === 'viewer') rerender({ ...props, person: 'other' })
+    await pass(14_500)
+    expect(reader.budgets).toEqual([10_000, 30_000])
+    expect(asked).toHaveLength(1)
+    expect(reload).not.toHaveBeenCalled()
+    if (action === 'slow') {
+      request.destroy()
+      Object.defineProperty(video, 'readyState', { get: () => 4 })
+    }
+    await pass(3_500)
+    expect(reload).not.toHaveBeenCalled()
+    expect(asked).toHaveLength(action === 'hung' ? 2 : 1)
+    expect(asked[1]?.requestedAudio).toBe(action === 'hung' ? 'ja' : undefined)
+    expect(reader.startLoad.mock.calls).toEqual(action === 'seek' ? [[80]] : [])
+    expect(!!player.current.failure).toBe(action === 'manual')
+    reader.close()
+  },
+)
+
+it.each([150, 16_452])('does not renew Motor protection after %i ms', (ms) => {
+  const { video } = filmingVideo()
+  const reader = remuxReader(video, ms)
+  reader.load(1, 'subtitle').destroy()
+  reader.load(1).destroy()
+  reader.load(1).destroy()
+  reader.load(2).destroy()
+  expect(reader.budgets).toEqual([
+    10_000,
+    10_000,
+    ms > 10_000 ? 30_000 : 10_000,
+    10_000,
+    10_000,
+  ])
+  reader.close()
+})
+
+it('resumes once at the stalled Motor boundary without reopening either file', async () => {
+  const { player } = await openRemux('hung')
+  first = id('b')
+  const attach = async () => {
+    const { video } = filmingVideo()
+    const reader = remuxReader(video)
+    const reload = vi.spyOn(video, 'load')
+    await act(async () => void player.current.attach(video))
+    await act(async () => player.current.loaded(video))
+    Object.defineProperty(video, 'readyState', { get: () => 2 })
+    reader.load(1)
+    return { video, reader, reload }
+  }
+  const original = await attach()
+  act(() => {
+    original.video.currentTime = 4.023494
+  })
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(original.reload).not.toHaveBeenCalled()
+  expect(original.reader.stopLoad).toHaveBeenCalledOnce()
+  expect(player.current.source?.fileId).toBe(id('b'))
+  original.reader.close()
+  const alternative = await attach()
+  expect(alternative.video.currentTime).toBeCloseTo(4.023494, 5)
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(alternative.reload).not.toHaveBeenCalled()
+  expect(alternative.reader.stopLoad).toHaveBeenCalledOnce()
+  expect(asked).toHaveLength(2)
+  expect(player.current.failure).toBeDefined()
+  alternative.reader.close()
+})
+
+it('keeps the prepared alternative eligible during a slow Motor segment', async () => {
+  const { player } = await openRemux('challenger')
+  const { video } = filmingVideo()
+  const reader = remuxReader(video)
+  await act(async () => void player.current.attach(video))
+  await act(async () => player.current.loaded(video))
+  await act(async () => player.current.playingVideo(video))
+  Object.defineProperty(video, 'readyState', { get: () => 2 })
+  reader.load(1)
+  await act(() => vi.advanceTimersByTimeAsync(16_500))
+  expect(player.current.replacement?.source.fileId).toBe(id('b'))
+  await ready(player)
+  expect(player.current.source?.fileId).toBe(id('b'))
+  reader.close()
+})
+
+it.each(['pagehide', 'pause'])(
+  'stops Motor generation immediately on %s',
+  (action) => {
+    vi.useFakeTimers()
+    const { video } = filmingVideo()
+    const reader = remuxReader(video)
+    reader.load(1)
+    if (action === 'pagehide') window.dispatchEvent(new Event('pagehide'))
+    else video.dispatchEvent(new Event('pause'))
+    expect(reader.stopLoad).toHaveBeenCalledOnce()
+    video.dispatchEvent(new Event('play'))
+    expect(reader.startLoad).toHaveBeenCalledTimes(action === 'pause' ? 1 : 0)
+    reader.close()
   },
 )

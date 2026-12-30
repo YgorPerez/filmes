@@ -155,7 +155,7 @@ import {
   pinEpisode,
   followEpisode,
 } from '@filmes/finder/media-reading'
-import { raceEpisode } from './episode-loader'
+import { protectNextFragment, raceEpisode } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
@@ -1931,6 +1931,7 @@ function holdEpisode(
     let proof:
       | import('@filmes/finder/media-reading').EpisodeRendition[]
       | undefined
+    const unprotect = opening.remux && protectNextFragment(engine)
     const detach =
       prepare && !engine.url && opening.picked === undefined
         ? raceEpisode(engine, prepare, (grant) => {
@@ -1992,6 +1993,7 @@ function holdEpisode(
     }
     engine.once(parsed, pin)
     cancel = () => {
+      if (unprotect) unprotect()
       if (opening.remux) restore()
       detach?.()
       engine.off(parsed, pin)
