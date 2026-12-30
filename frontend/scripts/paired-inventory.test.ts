@@ -760,13 +760,15 @@ it('matches verified absence of every cache layer in a shared scope', () => {
     sameRoute: true,
     sameCache: true,
   })
-  expect(compare(deliveryScope().observe(path)).sameCache).toBeNull()
+  expect(compare(deliveryScope().observe(path))).toMatchObject({
+    sameCache: null,
+  })
   expect(
-    compare(scope.observe({ ...path, cache: { local: 'absent' } })).sameCache,
-  ).toBeNull()
+    compare(scope.observe({ ...path, cache: { local: 'absent' } })),
+  ).toMatchObject({ sameCache: null })
   expect(
-    compare(scope.observe({ ...path, cache: { local: 'miss' } })).sameCache,
-  ).toBe(false)
+    compare(scope.observe({ ...path, cache: { local: 'miss' } })),
+  ).toMatchObject({ sameCache: false })
 })
 
 it('only credits complete startup matches on the verified opened file', async () => {
