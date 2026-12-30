@@ -36,6 +36,15 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
+    @Test fun aPrivateVideoProvesOnlyTheFinderPathForThisDevice() {
+        val path = "/api/video/" + "a".repeat(43)
+        val source = JSONObject().put("url", ORIGIN + path)
+        assertEquals(mapOf("X-Finder-Video" to "lhnuokX648DN9BcbnS16A0hRs73DpgnRO7EPVA+gRYk="),
+            linkHeaders(source, "paired"))
+        assertNull(linkHeaders(source.put("url", "https://other.example$path"), "paired"))
+        assertNull(linkHeaders(source.put("url", "$ORIGIN/api/tv/resolver"), "paired"))
+    }
+
     @get:Rule val screens = Screens()
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
@@ -243,7 +252,7 @@ class SourceTest {
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private","providers":[{"slot":1,"variant":"mapped","state":"answered","raw":513,"omittedRows":1,"name":"private","matched":-1}]}""")
+                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private","providers":[{"slot":1,"variant":"mapped","state":"answered","raw":513,"omittedRows":1,"name":"private","matched":-1,"evaluation":{"missedInspection":1,"wrongLanguage":"private"}}]}""")
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
@@ -853,6 +862,46 @@ class SourceTest {
     /** The screen says it in words (#3373): the code is for the failure report. */
     private fun assertNoCode(texts: List<String>) =
         assertFalse(texts.toString(), texts.any { "HTTP" in it || "Detalhes:" in it || Regex("[a-z]+_[a-z]+") in it })
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun searchDetailsAfterFailure() {
+        val texts = failedResolution {
+            putExtra("status", 404).putExtra("source", """{"error":"no_source"}""")
+        }
+        assertFalse("Episódio não confirmado" in texts)
+        shownButton("Detalhes da busca").performClick()
+        val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        // A conflict can mean the file lacks enough information to identify the episode.
+        assertTrue(shown.toString(), "Episódio não confirmado" in shown)
+        assertFalse("Outro episódio" in shown)
+        assertTrue("Idioma do áudio incerto" in shown)
+        assertFalse("Sem o áudio pedido" in shown)
+        assertFalse(shown.toString().contains("private"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun searchDetailsWhilePlaying() {
+        intent.putExtra("post", true).putExtra("source", source(1).toString())
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        bar("Detalhes").performClick()
+        shownButton("Detalhes da busca").performClick()
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Episódio não confirmado" })
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun searchDetailsOpenWithTheRemote() {
+        television()
+        failedResolution {
+            putExtra("status", 404).putExtra("source", """{"error":"no_source"}""")
+        }
+        val button = shownButton("Detalhes da busca")
+        assertTrue(button.requestFocus())
+        press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Episódio não confirmado" })
+    }
 
     /** The resolver fails as [answer] sets it up; the loading screen's texts after it (#2147). */
     private fun failedResolution(answer: Intent.() -> Unit): List<String> {

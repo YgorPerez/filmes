@@ -4,7 +4,7 @@
 // kept in memory by the hash of the link. A failure is logged by its kind
 // alone, and says nothing against the link: it may play all the same.
 import { inspected, observed } from './playback-stages'
-import { isHls } from './direct-http'
+import { isHls, type DirectHttp } from './direct-http'
 import { playlistTracks } from './direct-playlist'
 import type { FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
@@ -77,14 +77,15 @@ async function readPlaylist(reply: Response): Promise<LinkTracks | null> {
 
 async function readTracks(
   found: Found,
-  headers: Record<string, string>,
+  direct: DirectHttp | undefined,
   signal: AbortSignal,
 ) {
   const playlist = isPlaylist(found)
   const asks = playlist ? { 'Accept-Encoding': 'identity' } : HEADER_REQUEST
   const { reply } = await fetchPublic(found.url.href, {
     method: 'GET',
-    headers: { ...headers, ...asks },
+    headers: { ...direct?.headers, ...asks },
+    allowRequest: direct?.allowRequest,
     signal,
   })
   if (playlist) return readPlaylist(reply)
@@ -95,12 +96,12 @@ async function readTracks(
 
 /** Learns the tracks of the link that answered at `found`, unless they are
  * known; undefined when nobody can say. Its time is what is left of
- * `signal`. It throws only for an addon's notice, which is not the title. */
+ * `signal`. A notice or a credential leak rules the link out. */
 export async function learnLinkTracks(
   link: {
     hash: string
     filename?: string
-    direct?: { headers?: Record<string, string> }
+    direct?: DirectHttp
   },
   found: Found,
   signal: AbortSignal,
@@ -111,14 +112,14 @@ export async function learnLinkTracks(
   if (!isPlaylist(found) && !maybeMatroska(found, link.filename))
     return undefined
   try {
-    const tracks = await readTracks(found, link.direct?.headers ?? {}, signal)
+    const tracks = await readTracks(found, link.direct, signal)
     keep(link.hash, tracks)
     if (!tracks) console.warn('Finder resolver direct tracks unreadable')
     return inspected(tracks) ?? undefined
   } catch (error) {
     const failure = linkFailureOf(error, signal)
     const { kind, detail } = failure
-    if (kind === 'notice') throw failure
+    if (kind === 'notice' || kind === 'addon') throw failure
     // The link answered already: only its languages stay unknown.
     console.warn(
       'Finder resolver direct tracks',

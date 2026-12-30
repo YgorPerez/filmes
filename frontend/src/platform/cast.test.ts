@@ -9,6 +9,7 @@ vi.hoisted(() => {
 
 import {
   acceptPlaybackTerms,
+  castProfile,
   householdTvs,
   PLAYBACK_TERMS,
   provenTvKinds,
@@ -240,6 +241,59 @@ test('the grant only plays: nothing else of the site takes it', async () => {
   // It is no login, and no device of the Casa.
   expect(await tv.inUse()).toBe('none')
   expect((await it.fixture.ok(householdTvs(CASA), {}, AS_BRUNO)).length).toBe(0)
+})
+
+test('only the receiver grant given a private video can read its bytes', async () => {
+  const it = await casting(useFixture())
+  await it.fixture.ok(
+    acceptPlaybackTerms({
+      household: CASA,
+      person: 'vera',
+      version: PLAYBACK_TERMS.version,
+      token: null,
+    }),
+    {},
+    { owner: 'vera', account: it.accounts['vera']! },
+  )
+  const { tv } = await it.connected()
+  const { serveCastReceiver } = await import('./cast')
+  const { issueVideo, personViewer } = await import('../../server/video-proxy')
+  const { serveVideo } = await import('./video-proxy')
+  const path = issueVideo({
+    viewer: personViewer('vera'),
+    serverOnly: true,
+    url: 'https://93.184.215.14/film',
+    source: 'direct',
+  })
+  const headers = tv.request('/').headers
+  const req = new Request(ORIGIN + '/api/tv/resolver', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(it.place('vera')),
+  })
+  const answer = await it.scope.withRequestScope(() =>
+    serveCastReceiver(req, 'resolver', {
+      casas: (household, person) =>
+        it.fixture.ok(castProfile(household), {}, { owner: person }),
+      play: async () => Response.json({ url: ORIGIN + path }),
+    }),
+  )
+  expect(answer.status).toBe(200)
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response('\0\0\0\x10ftypisomfilm', {
+        headers: { 'content-type': 'video/mp4' },
+      }),
+  )
+  const read = (device: Browser) =>
+    it.scope.withRequestScope(() =>
+      serveVideo(device.request(path), path.split('/').at(-1)!),
+    )
+  expect(await (await read(tv)).text()).toBe('\0\0\0\x10ftypisomfilm')
+  expect((await read(it.browser())).status).toBe(401)
+  await it.receives(tv, 'sair')
+  expect((await read(tv)).status).toBe(401)
 })
 
 test('it plays that title, for whoever sent it, in that Casa', async () => {

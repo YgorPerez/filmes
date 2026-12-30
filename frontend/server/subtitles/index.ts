@@ -44,6 +44,12 @@ import {
   type SubtitleStore,
 } from './store'
 import { fetchPublic, headerBytes, linkFailureOf } from '../public-fetch'
+import {
+  forgetInline,
+  inlinePolicy,
+  resolveInline,
+  type InlineOffers,
+} from './inline'
 import { inlineVtt, toVtt } from './vtt'
 
 export type { SubtitleQuery } from './opensubtitles-v3'
@@ -101,6 +107,7 @@ export function forgetSubtitles(path = ':memory:') {
 
 /** Drops what is kept only for the Casa, when it is deleted. */
 export function forgetHouseholdSubtitles(household: string) {
+  forgetInline(household)
   store().dropHousehold(household)
   for (const [id, { asker }] of listings)
     if (asker.household === household) listings.delete(id)
@@ -293,11 +300,15 @@ const rank = (offer: Offer) =>
 const preferred = (a: Offer, b: Offer) => rank(a) - rank(b)
 
 // Even two hash hits with the same release label may have different timings.
-// Only the provider's file address identifies a duplicate.
-function ranked(offers: Offer[], release?: string) {
+// Inline addresses can resolve differently under each addon's policy.
+function ranked<T extends Offer>(
+  offers: T[],
+  release?: string,
+  identity: (offer: T) => string = (offer) => offer.source,
+) {
   const ordered = byRelease(offers, release).toSorted(preferred)
   return Array.from(
-    Map.groupBy(ordered, (o) => o.source).values(),
+    Map.groupBy(ordered, identity).values(),
     ([first]) => first!,
   )
 }
@@ -633,7 +644,7 @@ function inlineRelease(names: string[]) {
 /** Inline offers belong to this stream, but a conflicting episode name
  * still vetoes a file before we fetch it. */
 export function selectedOffers(
-  offers: ProviderOffer[],
+  offers: InlineOffers,
   query: SubtitleQuery,
   language: string,
 ) {
@@ -655,7 +666,7 @@ export function selectedOffers(
     }
     return [{ ...offer, release: inlineRelease(names) }]
   })
-  return ranked(accepted, query.release)
+  return ranked(accepted, query.release, (offer) => offer[inlinePolicy].id)
     .sort(
       (a, b) => Number(group(b) === language) - Number(group(a) === language),
     )
@@ -664,10 +675,42 @@ export function selectedOffers(
 
 const MAX_BYTES = 1024 * 1024
 
-async function downloadInline(source: string, cancel: AbortSignal) {
+type SelectedOffer = ReturnType<typeof selectedOffers>[number]
+
+function privateDialogue(
+  text: string,
+  sensitive: (text: string) => boolean,
+  secrets: Set<string>,
+) {
+  for (let depth = 0; depth < 4; depth++) {
+    if (sensitive(text) || /https?:|\/\//i.test(text)) return true
+    for (const key of secrets) if (text.includes(key)) return true
+    const plain = decodePath(text)
+      .replace(/<[^<>]*>/g, '')
+      .replace(/&#(x[\da-f]+|\d+);/gi, (_, code: string) => {
+        const point = Number(code.replace(/^x/i, '0x'))
+        return point <= 0x10ffff ? String.fromCodePoint(point) : ''
+      })
+    if (plain === text) return false
+    text = plain
+  }
+  return true
+}
+
+async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(3000)])
   try {
-    const { reply } = await fetchPublic(source, {
+    const policy = offer[inlinePolicy]
+    const secrets = new Set<string>()
+    const { reply } = await fetchPublic(offer.source, {
+      allowRequest: (url) => {
+        for (const [name, value] of url.searchParams) {
+          if (/^(?:season|episode)$/i.test(name) && /^\d{1,4}$/.test(value))
+            continue
+          if (value || name) secrets.add(value || name)
+        }
+        return policy.allowRequest(url)
+      },
       method: 'GET',
       headers: {},
       signal,
@@ -677,9 +720,14 @@ async function downloadInline(source: string, cancel: AbortSignal) {
       console.warn('inline subtitles', bytes ? 'oversize' : reply.status)
       return null
     }
-    const vtt = inlineVtt(new TextDecoder().decode(bytes))
-    if (!vtt) console.warn('inline subtitles malformed')
-    return vtt
+    const result = inlineVtt(new TextDecoder().decode(bytes), (text) =>
+      privateDialogue(text, policy.sensitiveText, secrets),
+    )
+    if ('reason' in result) {
+      console.warn('inline subtitles', result.reason)
+      return null
+    }
+    return result.vtt
   } catch (error) {
     const { kind, detail } = linkFailureOf(error, signal)
     console.warn('inline subtitles', kind, detail)
@@ -687,18 +735,19 @@ async function downloadInline(source: string, cancel: AbortSignal) {
   }
 }
 
-export async function inlineSubtitles(selected: Offer[], signal: AbortSignal) {
+export async function inlineSubtitles(
+  selected: SelectedOffer[],
+  signal: AbortSignal,
+  token: unknown,
+) {
   signal.throwIfAborted()
   const checked = await Promise.all(
     selected.map(async (offer) => {
-      const { source, language, provider, match, hearingImpaired, release } =
-        offer
-      const id = fileId('inline ' + source)
-      if (!keptSubtitle(id)) {
-        const vtt = await downloadInline(source, signal)
-        if (!vtt) return null
-        keepSubtitle(id, 'inline', vtt)
-      }
+      const { language, provider, match, hearingImpaired, release } = offer
+      const id = await resolveInline(token, offer[inlinePolicy].id, () =>
+        downloadInline(offer, signal),
+      )
+      if (!id) return null
       return {
         language,
         provider,

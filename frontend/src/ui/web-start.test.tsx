@@ -9,7 +9,8 @@ import {
   usePlayer,
   type FilmPlayerProps,
 } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { DetailsBody } from './player-details'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { BREAKS, PARTS, saidOfIt } from './breaking-start.fixture'
 import { film } from './film-props.fixture'
@@ -832,6 +833,38 @@ it('keeps metadata separate and times conversion until the reader finishes', asy
   expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
     { attempt: 1, delay: 'conversion', conversionMs: 700 },
   ])
+})
+
+it('explains uncertain audio once in optional details of a playing file', async () => {
+  const answer = resolver
+  resolver = (body) => {
+    const response = answer(body)
+    response.headers.set(
+      'Finder-Discovery',
+      JSON.stringify({
+        uncertain: 1,
+        providers: [
+          { evaluation: { missedInspection: 2, wrongLanguage: 'private' } },
+          { evaluation: { missedInspection: 1, cap: 3 } },
+        ],
+      }),
+    )
+    return response
+  }
+  const { play, show, player } = open()
+  await play()
+  await show()
+  const panel = render(
+    <DetailsBody
+      playing={{ detail: { next: 1 } }}
+      reasons={player().searchReasons()}
+    />,
+  )
+  const details = panel.getByText('Detalhes da busca').closest('details')!
+  expect(details.open).toBe(false)
+  expect(panel.getAllByText('Idioma do áudio incerto')).toHaveLength(1)
+  expect(details.textContent).toContain('Resolução fora do filtro')
+  expect(details.textContent).not.toContain('Sem o áudio pedido')
 })
 
 it('takes only debrid opening time from the first combined discovery request', async () => {

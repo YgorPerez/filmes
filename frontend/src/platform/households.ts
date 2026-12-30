@@ -75,6 +75,7 @@ import {
   type ListTime,
 } from '../../server/list-time'
 import {
+  deviceVideoViewer,
   householdViewer,
   issueVideo,
   personViewer,
@@ -3100,7 +3101,9 @@ async function addonPlayback(
       return { answer: addonFailure(found.error), failure: found.failure }
     return (
       (await check()) ??
-      response(playbackOptions(found.choices, body, undefined))
+      response(
+        playbackOptions(found.choices, request.household, body, undefined),
+      )
     )
   }
   const resolved = await resolveAddon(
@@ -3127,7 +3130,12 @@ async function addonPlayback(
         readyDebrid,
         // A device that checks files side by side goes on by itself (#2699).
         ...(body.check === true &&
-          playbackOptions(resolved.choices, body, undefined)),
+          playbackOptions(
+            resolved.choices,
+            request.household,
+            body,
+            undefined,
+          )),
       },
       202,
     )
@@ -3200,7 +3208,7 @@ async function addonPlayback(
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     readyDebrid,
-    ...addonSource(resolved, body),
+    ...addonSource(resolved, request, body),
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
@@ -3268,7 +3276,7 @@ async function torrentAnswer(
       request,
       fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
-    ...playbackOptions(choices, body, selected.resolution),
+    ...playbackOptions(choices, request.household, body, selected.resolution),
   })
 }
 
@@ -3281,7 +3289,7 @@ async function linkAnswer(
   request: PlaybackRequest,
   body: Record<string, unknown>,
   {
-    link: { url, headers },
+    link,
     choices,
     skipped,
     native,
@@ -3300,17 +3308,51 @@ async function linkAnswer(
     check(),
   ])
   if (denied) return denied
-  const proxy = videoPath(request, body, { url, headers, source: 'direct' })
-  return response({
+  const {
     url,
+    headers,
+    serverOnly: hidden,
+    allowRequest,
+  }: Pick<
+    Parameters<typeof issueVideo>[0],
+    'url' | 'headers' | 'serverOnly' | 'allowRequest'
+  > = link
+  const target = { url, headers, allowRequest, source: 'direct' }
+  const origin = serverEnv().APP_ORIGIN
+  const viewer = request.deviceViewer ?? request.viewer
+  if (hidden && (!viewer || !origin)) {
+    console.warn('Finder private video missing viewer or origin')
+    return response({ error: 'no_source' }, 404)
+  }
+  const proxy = hidden
+    ? issueVideo({ ...target, viewer: viewer!, serverOnly: true })
+    : videoPath(request, body, target)
+  const playable = hidden ? new URL(proxy!, origin).href : url
+  // The local Motor cannot present a session cookie. Keep the original
+  // tracks in the page's same-origin reader even when a Motor is installed.
+  const inPage =
+    hidden &&
+    !native &&
+    !request.deviceViewer &&
+    !capabilitiesOf(body.capabilities)?.cast &&
+    (body.browser === true || body.motor === true)
+  return response({
+    url: playable,
     deliveryAttempt: deliveryReceipt(request, body, { ...step, choices }, url),
     headers: proxy ? undefined : headers,
-    proxy,
+    proxy: hidden ? undefined : proxy,
     ...step,
-    ...addonSource({ ...step, choices, skipped, native }, body),
+    ...addonSource({ ...step, choices, skipped, native }, request, body),
+    ...(inPage && { remux: undefined, file: playable, container: 'direct' }),
     selfSufficient: (body.browser === true && native) || undefined,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(url)),
+    ...audioExtras(
+      extras,
+      request,
+      hidden
+        ? 'link:/' + createHash('sha256').update(url).digest('hex')
+        : fileKey(url),
+    ),
   })
 }
 
@@ -3323,6 +3365,7 @@ function addonSource(
     resolution?: unknown
     choices: Choice[]
   },
+  request: PlaybackRequest,
   body: Record<string, unknown>,
 ) {
   return {
@@ -3335,7 +3378,12 @@ function addonSource(
         ? true
         : undefined,
     next: resolved.next,
-    ...playbackOptions(resolved.choices, body, resolved.resolution),
+    ...playbackOptions(
+      resolved.choices,
+      request.household,
+      body,
+      resolved.resolution,
+    ),
   }
 }
 
@@ -3639,7 +3687,10 @@ async function torrentPlayback(
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
     .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
-  if (listing(body)) return response(playbackOptions(choices, body, undefined))
+  if (listing(body))
+    return response(
+      playbackOptions(choices, request.household, body, undefined),
+    )
   const own = choices.filter((c) => mayOpen(c, options))
   if (!own.length) return response({ error: 'no_source' }, 404)
   const eligible = atLastHeight(
@@ -3800,6 +3851,9 @@ function browserReason(
   if (options.failedFiles?.has(playbackFile(c))) return 'failed'
 }
 
+const publicName = ({ privateNames }: Partial<Stream>, name?: string) =>
+  name && privateNames?.has(name) ? undefined : name
+
 function torrentList(
   choices: (Stream & { next: number })[],
   options: ReturnType<typeof sourceOptions>,
@@ -3810,7 +3864,7 @@ function torrentList(
     magnet: magnet(c),
     resolution: c.resolution,
     audio: audioOf(c),
-    filename: c.filename,
+    filename: publicName(c, c.filename),
     // Only a browser shows it; an older client gets the list as it was.
     reason: options.browser ? browserReason(c, options) : undefined,
   }))
@@ -3867,6 +3921,7 @@ type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
   catalogEpisode?: Media['catalogEpisode']
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
+  deviceViewer?: (path: string) => string
 }
 
 /** Who plays, and the network the player is on now (#3620). */
@@ -4448,7 +4503,15 @@ async function authorizedPlay(
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
   const viewer = viewerOf(token, owner)
-  return { request: { ...request, viewer }, access, authorizePlayback }
+  const deviceViewer =
+    typeof token === 'string'
+      ? deviceVideoViewer(token.split('.', 2).join('.'))
+      : undefined
+  return {
+    request: { ...request, viewer, deviceViewer },
+    access,
+    authorizePlayback,
+  }
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
@@ -4666,7 +4729,11 @@ async function subtitlesPlayback(
     engine,
     wanted,
     request.household,
-    body,
+    // Media3, the TV page and Cast fetch sidecars without the site's
+    // session. Keep their ordinary fallback instead of a dead private URL.
+    typeof token === 'string' || isCastReceiver(asking) || isWebTv(asking)
+      ? { ...body, inline: undefined }
+      : body,
     asking.signal,
   )
 }
@@ -4933,13 +5000,14 @@ async function translatedSubtitles(
     signal,
     initial,
   )
+  let extra: Awaited<ReturnType<typeof inlineSubtitles>> = []
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
     asker,
     async () => {
       const offers = selectedOffers(
-        streamSubtitles(body.inline),
+        streamSubtitles(household, body.inline),
         wanted.query,
         wanted.language,
       )
@@ -4947,20 +5015,25 @@ async function translatedSubtitles(
       if (initial) return { ...(await list()), more: true }
       const [listed, inline] = await Promise.all([
         list(),
-        inlineSubtitles(offers, signal),
+        inlineSubtitles(offers, signal, body.inline),
       ])
-      return { ...listed, subtitles: [...listed.subtitles, ...inline] }
+      extra = inline
+      return listed
     },
     autosync,
   )
   if (!answer) return invalid()
+  // Private dialogue must never enter the persistent sync stores.
+  const result = withLocalReading(
+    wanted.query,
+    wanted.language,
+    answer,
+    autosync && body.liveSpeech !== true,
+  )
   return response(
-    withLocalReading(
-      wanted.query,
-      wanted.language,
-      answer,
-      autosync && body.liveSpeech !== true,
-    ),
+    extra.length && 'subtitles' in result
+      ? { ...result, subtitles: [...result.subtitles, ...extra] }
+      : result,
   )
 }
 
@@ -5024,7 +5097,10 @@ async function curatedPlayback(
       resolution === undefined ||
       (validResolution(resolution) && resolution <= cap),
   )
-  if (listing(body)) return response(playbackOptions(choices, body, undefined))
+  if (listing(body))
+    return response(
+      playbackOptions(choices, request.household, body, undefined),
+    )
   const ranked = byQuality(choices, asked)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
@@ -5051,7 +5127,12 @@ async function curatedPlayback(
       : undefined
   if (title instanceof Response) return title
   const { url, next } = selected
-  const info = playbackOptions(choices, body, selected.resolution)
+  const info = playbackOptions(
+    choices,
+    request.household,
+    body,
+    selected.resolution,
+  )
   const audio = audioExtras(extras, request, fileKey(url))
   return response({
     url,
@@ -5102,6 +5183,7 @@ const isListed = (choice: Choice): choice is Choice & { hash: string } =>
 
 /** What each source is, for the player's list of them (#2046). */
 const sourceDetail = (
+  household: string,
   { next, resolution, ...stream }: Choice,
   heard?: string[],
 ) =>
@@ -5111,8 +5193,8 @@ const sourceDetail = (
     fileId: stream.hash
       ? playbackFile({ hash: stream.hash, index: stream.index })
       : undefined,
-    release: stream.release,
-    inline: inlineToken(stream.inline),
+    release: publicName(stream, stream.release),
+    inline: inlineToken(household, stream.inline),
     codec: stream.codec,
     audioCodec: stream.audioCodec,
     hdr: stream.hdr,
@@ -5151,6 +5233,7 @@ const checked = (
 
 function playbackOptions(
   choices: Choice[],
+  household: string,
   body: Record<string, unknown>,
   resolution: unknown,
 ) {
@@ -5160,7 +5243,7 @@ function playbackOptions(
   const heard = listed ? knownAudio(choices.filter(isListed)) : undefined
   const sourceDetails = heard
     ? choices.map((c) => ({
-        ...sourceDetail(c, isListed(c) ? heard.get(c) : undefined),
+        ...sourceDetail(household, c, isListed(c) ? heard.get(c) : undefined),
         torrent: checked(c, body),
         fits: fits(c, body),
       }))
@@ -6586,7 +6669,7 @@ function readBy(engine: Engine, body: unknown): Engine {
 }
 
 /** What a Chromecast plays in (#4029). */
-const castCasas: CastCasas = async (household, person) => {
+export const castCasas: CastCasas = async (household, person) => {
   const found = await appEngine().run(castProfile(household), { owner: person })
   if (found.exitCode === 0) return found.output
   if (found.output.error.code === 'unknown_household') return 'out'
@@ -6646,6 +6729,20 @@ async function controlsIn(request: Request, household: string, person: string) {
     owner: person,
   })
   return casa.exitCode === 0 && casa.output.members.includes(person)
+}
+
+export async function mayReadInline(request: Request, household: string) {
+  const shared = sharedSession(request)
+  if (shared)
+    return (
+      shared.access.household === household &&
+      (await browserProfiles(shared)).exitCode === 0
+    )
+  const session = await currentProfile(request)
+  return (
+    session.state === 'active' &&
+    controlsIn(request, household, session.actor.person)
+  )
 }
 
 export async function serveTv(request: Request, action: string) {

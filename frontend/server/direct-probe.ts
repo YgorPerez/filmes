@@ -3,7 +3,12 @@
 // way to the file has to be a public one (`public-fetch.ts`). The log says how
 // a link failed, and never which one.
 import type { Stream } from './addons/stremio'
-import { isDirect, isHls, type DirectHttp } from './direct-http'
+import {
+  isDirect,
+  isHls,
+  unsupportedLink,
+  type DirectHttp,
+} from './direct-http'
 import {
   askedLanguages,
   forgetLinkTracks,
@@ -62,31 +67,44 @@ export type OpenLink = {
   /** Where the file is, after the redirects: what was checked is what
    * plays. */
   url: string
+  serverOnly?: boolean
+  allowRequest?: DirectHttp['allowRequest']
   headers?: Record<string, string>
   /** What its header or its playlist says it has, for a play that asks for a language. */
   tracks?: LinkTracks
 }
 
 async function probe(
-  { url, headers = {}, showsAddon }: DirectHttp,
+  { url, headers = {}, showsAddon, allowRequest, isNotice }: DirectHttp,
   signal: AbortSignal,
 ) {
-  let found = await fetchPublic(url, { method: 'HEAD', headers, signal })
-  if (found.reply.status === 405)
+  let found = await fetchPublic(url, {
+    method: 'HEAD',
+    headers,
+    signal,
+    allowRequest,
+  })
+  if (found.reply.status === 405 || found.reply.status === 501) {
+    signal.throwIfAborted()
     found = await fetchPublic(url, {
       method: 'GET',
+      allowRequest,
       headers: { ...headers, Range: 'bytes=0-0' },
       signal,
     })
+  }
   const { reply } = found
   // Only what it says of the file counts; an error here loses nothing.
   reply.body?.cancel().catch(() => {})
   if (!reply.ok) throw new LinkFailure('status', reply.status)
   const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
-  if (type.startsWith('text/html')) throw new LinkFailure('page')
-  // The device gets this address, and not the one the addon listed.
-  if (showsAddon(found.url)) throw new LinkFailure('addon')
-  return { url: found.url, type }
+  if (/^(?:text\/html|application\/(?:xhtml\+xml|json))/.test(type))
+    throw new LinkFailure('page')
+  if (unsupportedLink(found.url) || type.startsWith('application/dash+xml'))
+    throw new LinkFailure('unplayable')
+  if (isNotice?.(found.url)) throw new LinkFailure('notice')
+  const serverOnly = showsAddon(found.url) || undefined
+  return { url: found.url, type, serverOnly }
 }
 
 type Device = Pick<Ranking, 'browser' | 'motor' | 'capabilities'>
@@ -164,10 +182,21 @@ async function openLink(file: Stream, asked: Asked) {
   try {
     observeCandidate(file, 'attempted')
     const found = await probe(file.direct!, signal)
+    // A private manifest can expose the configured address in every segment.
+    if (found.serverOnly && isPlaylist(found))
+      throw new LinkFailure('unplayable')
+    // Until #5818 can deliver these through the authorized proxy, skip them.
+    if (found.serverOnly) throw new LinkFailure('addon')
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
     const tracks = await tracksForLink(file, found, asked, signal)
     asked.signal?.throwIfAborted()
-    return { url: found.url.href, headers: file.direct!.headers, tracks }
+    return {
+      url: found.url.href,
+      serverOnly: found.serverOnly,
+      headers: file.direct!.headers,
+      allowRequest: file.direct!.allowRequest,
+      tracks,
+    }
   } catch (error) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
@@ -180,7 +209,6 @@ async function openLink(file: Stream, asked: Asked) {
     console.warn(
       'Finder resolver direct',
       kind,
-      ...(kind === 'addon' ? [file.addons[0]] : []),
       ...(detail === undefined ? [] : [detail]),
     )
   }
