@@ -18,6 +18,10 @@ const WORTH: Record<ConverterVerdict, number> = {
   down: 60 * SECOND,
   unknown: 60 * SECOND,
 }
+/** For how long after its end a "down" still orders the plays that a new check
+ * would hold (#5921). In an outage a check takes up to 30 s, so each of them
+ * waited in vain. Later than that, the outage is likely over. */
+const OUTAGE_LASTS_MS = 30 * 60 * SECOND
 /** What a play waits for a check, counted from the check's start. */
 const WAIT_MS = 2 * SECOND
 /** Between the checks that pages may cause by what they say. */
@@ -28,6 +32,10 @@ let checking: { began: number; verdict: Promise<ConverterVerdict> } | undefined
 let lastBegan = -Infinity
 
 const known = () => (kept && kept.until > Date.now() ? kept.verdict : undefined)
+
+/** Whether the last answer, already over, was that it is down. */
+const wasDown = () =>
+  kept?.verdict === 'down' && kept.until + OUTAGE_LASTS_MS > Date.now()
 
 /** The client whose converter to ask: one whose key works. */
 const checker = (clients: readonly ConverterKey[]) =>
@@ -58,14 +66,15 @@ export const converterKnownDown = () => known() === 'down'
 export const converterDiagnosis = (): ConverterVerdict | 'late' | undefined =>
   checking ? 'late' : known()
 
-/** Ranking only. After 2 s a pending check favors direct files, while the
- * check continues in the background. */
+/** Ranking only. After 2 s a pending check favors direct files, and at once when
+ * the last one found an outage, while the check continues in the background. */
 export async function converterIsDown(clients: readonly ConverterKey[]) {
   const verdict = known()
   if (verdict) return verdict === 'down'
   const client = checker(clients)
   if (!client) return false
   const check = begin(client)
+  if (wasDown()) return true
   const left = check.began + WAIT_MS - Date.now()
   if (left <= 0) return true
   let timer: ReturnType<typeof setTimeout> | undefined
