@@ -38,7 +38,7 @@ class CastLaunchActivity : Activity() {
             if (senderInfo.senderId == receiver.sender) receiver.hello()
         }
         override fun onSenderDisconnected(event: SenderDisconnectedEventInfo) {
-            // Closing the tab leaves playback running. A new sender asks for the current state.
+            receiver.disconnected(event.senderInfo.senderId)
             if (!receiver.playing) waitForTitle()
         }
         override fun onStopApplication() = finish()
@@ -84,7 +84,7 @@ class CastLaunchActivity : Activity() {
         if (intent.action == LAUNCH) receiver.hello()
     }
 
-    private fun send(frame: JSONObject) {
+    private fun send(sender: String, frame: JSONObject) {
         val context = cast ?: return
         val type = frame.getString("type")
         if (type == "state" || type == "idle") {
@@ -102,7 +102,6 @@ class CastLaunchActivity : Activity() {
                 .setState(state, frame.optLong("position"), if (state == PlaybackStateCompat.STATE_PLAYING) 1f else 0f)
                 .build())
         }
-        val sender = receiver.sender ?: return
         runCatching { context.sendMessage(CHANNEL, sender, frame.toString()) }
             .onFailure { Log.w("FinderCast", "Send: ${it.kind()}") }
     }

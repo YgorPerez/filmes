@@ -44,6 +44,14 @@ class CastConnectTest {
         val body = JSONObject(Buffer().apply { sent.last().body!!.writeTo(this) }.readUtf8())
         assertEquals("vera", body.getJSONArray("attendees").getString(0))
         assertEquals("tt9000403", body.getString("film"))
+        assertEquals(403, grant.ask("resolver", JSONObject().put("film", "tt9000404")).first)
+        assertEquals(403, grant.ask("administrar", JSONObject()).first)
+        assertEquals(2, sent.size)
+        grant.ask("resolver", JSONObject("""{"chooser":"other","household":"other","attendees":["other"]}"""))
+        val scoped = JSONObject(Buffer().apply { sent.last().body!!.writeTo(this) }.readUtf8())
+        assertEquals("casa", scoped.getString("household"))
+        assertEquals("vera", scoped.getString("chooser"))
+        assertEquals("""["vera"]""", scoped.getJSONArray("attendees").toString())
     }
 
     @Test fun anExpiredGrantStopsPlaybackAndNeverFallsBackToTheDevice() {
@@ -153,7 +161,7 @@ class CastConnectTest {
         val frames = mutableListOf<JSONObject>()
         val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val opened = mutableListOf<CastViewing>()
-        val receiver = CastReceiver(client, worker, { frames.add(it) }, { opened.add(it) }, {})
+        val receiver = CastReceiver(client, worker, { _, frame -> frames.add(frame) }, { opened.add(it) }, {})
         fun settle() {
             worker.runAll()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -165,9 +173,15 @@ class CastConnectTest {
         first.channel.receive = { commands.add(it.getString("type")) }
         first.channel.report(JSONObject("""{"type":"state","sample":1,"generation":1}"""))
         val pause = frames.last().put("type", "pause").toString()
+        receiver.hear("phone", title.put("replace", true).toString())
+        worker.runAll()
+        receiver.disconnected("phone")
+        receiver.hear("stranger", """{"type":"hello"}""")
         receiver.hear("stranger", pause)
         receiver.hear("stranger", title.put("replace", true).toString())
         settle()
+        worker.runAll()
+        assertEquals(1, sent.count { it.url.encodedPath.endsWith("/sair") })
         assertTrue(commands.isEmpty())
         assertEquals(1, opened.size)
         receiver.hear("phone", pause)
@@ -181,12 +195,58 @@ class CastConnectTest {
         receiver.stop()
     }
 
+    @Test fun disconnectBeforeAuthorizationReleasesTheReceiverAndDiscardsTheLateGrant() {
+        val frames = mutableListOf<JSONObject>()
+        val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val opened = mutableListOf<CastViewing>()
+        val receiver = CastReceiver(client, worker, { _, frame -> frames.add(frame) }, { opened.add(it) }, {})
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        receiver.hear("phone", title.toString())
+        worker.runAll()
+        receiver.disconnected("phone")
+        receiver.hear("web", title.toString())
+        receiver.disconnected("phone")
+        main.idle()
+        assertTrue(opened.isEmpty())
+        assertTrue(frames.isEmpty())
+        worker.runAll()
+        main.idle()
+        assertEquals("web", receiver.sender)
+        assertEquals("opening", frames.single().getString("answer"))
+        assertEquals(1, opened.size)
+        assertEquals(1, sent.count { it.url.encodedPath.endsWith("/sair") })
+        receiver.stop()
+    }
+
+    @Test fun failedActivityLaunchDeclinesAndInvalidatesTheOneShotHandoff() {
+        val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val frames = mutableListOf<JSONObject>()
+        lateinit var intent: android.content.Intent
+        var closed = false
+        val receiver = CastReceiver(client, worker, { _, frame -> frames.add(frame) }, {
+            intent = it.intent(org.robolectric.RuntimeEnvironment.getApplication())
+            throw android.content.ActivityNotFoundException()
+        }, { closed = true })
+
+        receiver.hear("phone", title.toString())
+        worker.runAll()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("declined", frames.single().getString("answer"))
+        assertNull(CastViewing.take(intent))
+        assertFalse(receiver.playing)
+        assertTrue(closed)
+    }
+
     @Test fun aSessionEndedDuringAuthorizationNeverLaunchesThePlayer() {
         val frames = mutableListOf<JSONObject>()
         val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
-        val receiver = CastReceiver(client, worker, { frames.add(it) }, { fail("Playback after stop") }, {})
-        receiver.hear("phone", """{"type":"hello"}""")
+        val receiver = CastReceiver(client, worker, { id, frame ->
+            assertEquals("web", id)
+            frames.add(frame)
+        }, { fail("Playback after stop") }, {})
+        receiver.hear("web", """{"type":"hello"}""")
         assertEquals("idle", frames.last().getString("type"))
+        assertNull(receiver.sender)
         receiver.hear("phone", title.toString())
         worker.runAll()
         receiver.stop()

@@ -11,13 +11,13 @@ import java.util.concurrent.Executor
 internal class CastReceiver(
     private val client: OkHttpClient,
     private val worker: Executor,
-    private val send: (JSONObject) -> Unit,
+    private val sendTo: (String, JSONObject) -> Unit,
     private val launch: (CastViewing) -> Unit,
     private val close: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var current: CastViewing? = null
-    private var authorizing = false
+    private var pending: JSONObject? = null
     private var stopped = false
     val playing get() = current != null
 
@@ -25,10 +25,19 @@ internal class CastReceiver(
         private set
 
     fun hello() {
-        if (stopped) return
-        send(CastChannel.options())
-        send(JSONObject().put("type", "screen").put("at", "player"))
-        current?.refresh() ?: send(JSONObject().put("type", "idle"))
+        sender?.let { hello(it) }
+    }
+
+    private fun hello(id: String) {
+        sendTo(id, CastChannel.options())
+        sendTo(id, JSONObject().put("type", "screen").put("at", "player"))
+        current?.refresh() ?: sendTo(id, JSONObject().put("type", "idle"))
+    }
+
+    fun disconnected(id: String) {
+        if (sender != id) return
+        pending = null
+        if (!playing) sender = null
     }
 
     fun hear(id: String, message: String) {
@@ -38,33 +47,35 @@ internal class CastReceiver(
             return
         }
         when (frame.optString("type")) {
-            "hello" -> {
-                sender = id
-                hello()
-            }
+            "hello" -> hello(id)
             "title" -> {
                 sender = id
-                if (authorizing || (playing && frame.opt("replace") != true)) return answer("busy")
-                authorizing = true
+                if (pending != null || (playing && frame.opt("replace") != true)) return answer("busy")
+                pending = frame
                 worker.execute {
                     val grant = runCatching { CastGrant.open(client, frame) }
                         .onFailure { Log.w("FinderCast", "Trade: ${it.kind()}") }.getOrNull()
-                    main.post { open(grant) }
+                    main.post { open(frame, grant) }
                 }
             }
             else -> current?.channel?.command(frame)
         }
     }
 
+    private fun send(frame: JSONObject) {
+        sender?.let { sendTo(it, frame) }
+    }
+
     private fun answer(answer: String) =
         send(JSONObject().put("type", "title").put("controller", "site").put("answer", answer))
 
-    private fun open(grant: CastGrant?) {
-        authorizing = false
-        if (stopped) {
+    private fun open(frame: JSONObject, grant: CastGrant?) {
+        // The same sender may already have returned with another request.
+        if (pending !== frame) {
             if (grant != null) worker.execute(grant::leave)
             return
         }
+        pending = null
         if (grant == null) {
             Log.w("FinderCast", "Trade refused")
             answer("declined")
@@ -98,6 +109,8 @@ internal class CastReceiver(
 
     fun stop() {
         stopped = true
+        pending = null
+        sender = null
         val last = current
         current = null
         last?.stop()
