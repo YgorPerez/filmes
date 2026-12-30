@@ -595,34 +595,53 @@ test('Technical fields cannot corroborate or hide an episode number', async () =
   expect(streams.map((s) => s.filename)).toEqual([valid])
 })
 
-test.each([undefined, 0])(
-  'A decimal bitrate cannot identify S02E13 at pack index %s',
-  async (index) => {
-    const prefix = 'Black Clover S02E13 '
-    const ambiguous = prefix + '183.5 Mbps.mkv'
-    const absolute = prefix + 'E183 183.5 Mbps.mkv'
-    const title = prefix + 'Final Declaration 182,5 kbps.mkv'
-    const former = prefix + '2018 183.5 Mbps.mkv'
-    const addons = [ambiguous, absolute, title, former].map((name, i) =>
-      pack('source' + i, name, index),
-    )
-    const videos = [ambiguous, former, title, absolute].map((path) => ({
-      path,
-    }))
-    for (const season of [5, 2]) {
-      const { streams } = await discoverUntil(
-        { ...chosen, season },
+const quantities = [' ', '.', '_', '-', '[', ''].flatMap((separator) =>
+  ['', '.5', ',5'].flatMap((fraction) =>
+    ['Mbps', 'Gbps', 'kbps', 'MiB', 'MB'].map(
+      (unit) => fraction + separator + unit + (separator === '[' ? ']' : ''),
+    ),
+  ),
+)
+
+test.each(quantities)(
+  'Technical suffix %s cannot identify either S02E13',
+  async (suffix) => {
+    const prefix = 'Black.Clover.S02E13.'
+    const ambiguous = prefix + '183' + suffix + '.mkv'
+    const year = prefix + '2018' + suffix + '.mkv'
+    const neighbor = prefix + 'E182.mkv'
+    const absolute = prefix + 'E183.2018' + suffix + '.mkv'
+    const title = prefix + 'Final.Declaration.182' + suffix + '.mkv'
+    const bare = 'Black.Clover.-.183.mkv'
+    const former = prefix + '2018 183' + suffix + '.mkv'
+    const paths = [ambiguous, year, neighbor, former, title, absolute, bare]
+    const videos = paths.map((path) => ({ path }))
+    for (const index of [undefined, 0]) {
+      forgetAddonAnswers()
+      const candidates =
+        index === undefined ? [ambiguous] : [ambiguous, neighbor]
+      const rejected = await discoverUntil(
+        chosen,
         signal,
-        addons,
+        candidates.map((name, i) => pack('candidate' + i, name, index)),
       )
-      const expected = season === 5 ? [absolute, title] : [former]
-      expect(streams.map((s) => s.filename)).toEqual(expected)
-      for (const stream of streams) {
-        expect(stream.uncertainFile).toBeDefined()
-        expect(chooseFile(videos, stream).path).toBe(stream.filename)
-        expect(() => chooseFile([videos[0]!], stream)).toThrow(
-          expect.objectContaining({ kind: 'file_not_found' }),
+      expect(rejected.streams).toEqual([])
+      const addons = paths.map((name, i) => pack('source' + i, name, index))
+      for (const season of [5, 2]) {
+        const { streams } = await discoverUntil(
+          { ...chosen, season },
+          signal,
+          addons,
         )
+        const expected = season === 5 ? [title, absolute, bare] : [former]
+        expect(streams.map((s) => s.filename)).toEqual(expected)
+        for (const stream of streams) {
+          expect(stream.uncertainFile).toBeDefined()
+          expect(chooseFile(videos, stream).path).toBe(stream.filename)
+          expect(() => chooseFile(videos.slice(0, 3), stream)).toThrow(
+            expect.objectContaining({ kind: 'file_not_found' }),
+          )
+        }
       }
     }
   },
