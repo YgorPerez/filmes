@@ -106,6 +106,38 @@
   "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
   "candidates": [
     {
+      "name": "waiting for the second piece does not prove progress",
+      "foregroundMs": 500,
+      "steps": [
+        { "forMs": 500, "rate": 3 },
+        { "forMs": 500, "rate": 0 },
+        { "forMs": 500, "rate": 5 }
+      ],
+      "verdict": "slow",
+      "atMs": 1500
+    },
+    {
+      "name": "a short deadline cannot promote the second piece of the opening",
+      "foregroundMs": 500,
+      "steps": [
+        { "forMs": 500, "rate": 3 },
+        { "forMs": 500, "rate": 5 }
+      ],
+      "verdict": "slow",
+      "atMs": 1000
+    },
+    {
+      "name": "a partial first reading cannot credit the rest of the opening to 0.71x delivery",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 2.296 },
+        { "forMs": 500, "rate": 5.704 },
+        { "forMs": 8000, "rate": 0.71 }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
       "name": "a full reader does not erase observed slow delivery",
       "behindAtMs": 2500,
       "steps": [

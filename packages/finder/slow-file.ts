@@ -319,16 +319,23 @@ export class CandidatePace {
       this.budget = Math.min(this.budget, this.active + foregroundMs / speed)
     // The first nonempty range may be cached, including after a seek.
     if (!before || !before.held) return
+    // Even at the deadline, one jump from a partial opening is not a trend.
+    const measured = before.held >= ENOUGH_MS || this.arrived > 0
     const came = held - before.held
     this.arrived += Math.max(0, came)
     this.took += now - before.now
     this.active += now - before.now
+    // The opening can appear in several reads. Keep its elapsed time and any
+    // deficit, but no surplus that could hide slower delivery after it.
+    if (before.held < ENOUGH_MS && held >= ENOUGH_MS)
+      this.arrived = Math.min(this.arrived, this.took * speed)
     if (this.restoring && this.active < WINDOW_MS) return
     const due = this.active >= this.budget
     if (
       came > 0 &&
       this.fast &&
       held >= ENOUGH_MS &&
+      measured &&
       (this.took >= 2000 || due)
     )
       this.keeps = true

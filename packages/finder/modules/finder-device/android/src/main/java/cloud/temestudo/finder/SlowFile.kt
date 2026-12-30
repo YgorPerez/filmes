@@ -174,7 +174,7 @@ internal class FilmTime(before: Double) {
 /** Whether the file got ready beside the film would keep up in its place. */
 internal class CandidatePace(private val restoring: Boolean = false) {
     private var last: Pair<Long, Long>? = null
-    private var arrived = 0L
+    private var arrived = 0.0
     private var took = 0L
     /** Seeking invalidates the sample, never the attempt budget. */
     private var active = 0L
@@ -184,7 +184,7 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     val fast get() = if (took == 0L) (last?.second ?: 0L) > 0 else arrived > 0 && arrived >= took * speed
     /** It would keep up no better so far, and is likely to be left. */
     val behind get() = took >= SLOW_BEHIND_MS && !fast
-    val silent get() = (last?.second ?: 0L) == 0L && arrived == 0L
+    val silent get() = (last?.second ?: 0L) == 0L && arrived == 0.0
     /** How long it still has to keep up. */
     val left get() = (budget - active).coerceAtLeast(0)
     /** None while nobody knows. */
@@ -195,7 +195,7 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     @Synchronized fun sent() {
         last = null
         keeps = null
-        arrived = 0
+        arrived = 0.0
         took = 0
     }
 
@@ -219,13 +219,18 @@ internal class CandidatePace(private val restoring: Boolean = false) {
             budget = minOf(budget, active + (foregroundMs / speed).toLong())
         // The first nonempty range may be cached, including after a seek.
         if (before == null || before.second == 0L) return
+        // Even at the deadline, one jump from a partial opening is not a trend.
+        val measured = before.second >= CANDIDATE_HELD_MS || arrived > 0
         val came = held - before.second
         arrived += came.coerceAtLeast(0)
         took += now - before.first
         active += now - before.first
+        // Media3 can publish the opening in pieces. Keep the time and any deficit, never a surplus.
+        if (before.second < CANDIDATE_HELD_MS && held >= CANDIDATE_HELD_MS)
+            arrived = minOf(arrived, (took * speed).toDouble())
         if (restoring && active < SLOW_WINDOW_MS) return
         val due = active >= budget
-        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && (took >= 2_000 || due)) keeps = true
+        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && measured && (took >= 2_000 || due)) keeps = true
         else if (due) keeps = false
     }
 }
