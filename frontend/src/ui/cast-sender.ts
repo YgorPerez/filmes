@@ -19,7 +19,8 @@ export type CastSession = {
   endSession: (stop: boolean) => void
 }
 type Heard = (channel: string, message: string) => void
-type Changed = (event: { sessionState?: string }) => void
+export type SessionChange = { sessionState?: string; session?: CastSession }
+type Changed = (event: SessionChange) => void
 type ContextEvent = 'caststatechanged' | 'sessionstatechanged'
 export type CastContext = {
   setOptions: (options: object) => void
@@ -62,6 +63,37 @@ const SCRIPT =
  * one. Without it nothing here runs. */
 export const castReceiver = () => document.documentElement.dataset.cast
 
+const trials = new WeakMap<CastContext, string>()
+const choosingWeb = new WeakSet<CastContext>()
+
+export function configureCast(
+  context: CastContext,
+  receiverApplicationId: string,
+  androidReceiverCompatible: boolean,
+) {
+  if (androidReceiverCompatible) trials.set(context, receiverApplicationId)
+  else trials.delete(context)
+  const resumeSavedSession = !choosingWeb.has(context)
+  context.setOptions({
+    receiverApplicationId,
+    androidReceiverCompatible,
+    autoJoinPolicy: resumeSavedSession ? 'origin_scoped' : 'page_scoped',
+    language: 'pt-BR',
+    resumeSavedSession,
+  })
+}
+
+/** Chrome requires a user gesture for the next picker. Never auto-join a
+ * different session while waiting for that choice. */
+export function preferWeb(context: CastContext) {
+  const id = trials.get(context)
+  if (!id) return
+  choosingWeb.add(context)
+  configureCast(context, id, false)
+}
+
+export const awaitingChoice = (context: CastContext) => choosingWeb.has(context)
+
 let loading: Promise<CastContext | undefined> | undefined
 
 /** Google's script, once; none in a browser that does not cast. */
@@ -73,13 +105,14 @@ export function castContext(receiverApplicationId: string) {
       const context = there
         ? page.cast?.framework?.CastContext.getInstance()
         : undefined
-      context?.setOptions({
-        receiverApplicationId,
-        androidReceiverCompatible: true,
-        autoJoinPolicy: 'origin_scoped',
-        language: 'pt-BR',
-        resumeSavedSession: true,
-      })
+      if (context)
+        configureCast(
+          context,
+          receiverApplicationId,
+          import.meta.env.DEV &&
+            document.documentElement.dataset.castConnect ===
+              receiverApplicationId,
+        )
       resolve(context)
     }
     const script = document.createElement('script')
@@ -111,14 +144,21 @@ export type Connected =
 /** Asks which device, in Chrome's own window, or goes on with the one there is.
  * Called from the tap itself: Chrome refuses it later. */
 export async function connectCast(context: CastContext): Promise<Connected> {
-  if (context.getCurrentSession()) return { is: 'connected' }
+  if (context.getCurrentSession())
+    return awaitingChoice(context)
+      ? { is: 'failed', words: NO_CHROMECAST }
+      : { is: 'connected' }
   try {
     await context.requestSession()
-    if (context.getCurrentSession()) return { is: 'connected' }
+    if (context.getCurrentSession()) {
+      choosingWeb.delete(context)
+      return { is: 'connected' }
+    }
     castFailed('connect', { reason: 'no_session' })
   } catch (reason) {
     if (reason === 'cancel') return { is: 'cancelled' }
     castFailed('connect', { reason: codeOf(reason) })
   }
+  if (!context.getCurrentSession()) preferWeb(context)
   return { is: 'failed', words: NO_CHROMECAST }
 }

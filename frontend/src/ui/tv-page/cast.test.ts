@@ -16,6 +16,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { fakeCast, fakeReceiver, isStart } from '../../../test/fake-cast'
+import { configureCast } from '../cast-sender'
 import { castLink } from '../cast-link'
 import { SLOW_LAST_FILE } from '../../../test/slow-last-file'
 import { readMessages } from './words'
@@ -4875,7 +4876,32 @@ test.each([true, false])(
   webPlayback,
 )
 
-async function webPlayback(legacy: boolean) {
+test('a failed Connect launch uses the Web Receiver on the next explicit choice (#5577)', async () => {
+  await webPlayback(false, async (cast, connect) => {
+    configureCast(cast.context, '0A1B2C3D', true)
+    expect(cast.device.options).toMatchObject({
+      androidReceiverCompatible: true,
+    })
+    cast.device.refuses = 'session_error'
+    expect(await connect()).toMatchObject({ is: 'failed' })
+    expect(cast.device.options).toMatchObject({
+      androidReceiverCompatible: false,
+      resumeSavedSession: false,
+    })
+    cast.device.refuses = 'cancel'
+    expect(await connect()).toEqual({ is: 'cancelled' })
+    expect(cast.last('title')).toBeUndefined()
+    cast.device.refuses = undefined
+  })
+})
+
+async function webPlayback(
+  legacy: boolean,
+  beforeChoice?: (
+    cast: ReturnType<typeof fakeCast>,
+    connect: ReturnType<typeof castLink>['connect'],
+  ) => Promise<void>,
+) {
   vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
   const { cast, video, of, on, player } = chromecast({
     resolver: (body) => ({
@@ -4907,6 +4933,7 @@ async function webPlayback(legacy: boolean) {
   const ended = vi.fn<() => void>()
   connection.ends!(ended)
   link.follow(connection.viewer)
+  await beforeChoice?.(cast, connect)
   expect(await connect()).toEqual({ is: 'connected' })
   link.control(link.state().tvs![0]!.id)
   await settle()
@@ -4935,7 +4962,18 @@ async function webPlayback(legacy: boolean) {
   remote.command(says(), 'seek', 500_000)
   expect(video.position).toBe(500_000)
   await vi.advanceTimersByTimeAsync(3000)
-  expect(says()).toMatchObject({ position: 500_000 })
+  const stale = says()
+  const late = cast.delayed()
+  video.position = 510_000
+  cast.reconnect()
+  await settle()
+  late({ type: 'idle' })
+  expect(says()).toMatchObject({ position: 510_000 })
+  expect(video.subtitles).toBe(legacy ? '' : '/api/legendas/a.vtt')
+  expect(opened).toHaveBeenCalledOnce()
+  expect(of('receber')).toHaveLength(1)
+  link.send({ type: 'pause', nonce: stale.nonce })
+  expect(cast.last('pause')).toBeUndefined()
   remote.command(says(), 'pause')
   expect(video.playing).toBe(false)
   await vi.advanceTimersByTimeAsync(3000)
@@ -4944,6 +4982,7 @@ async function webPlayback(legacy: boolean) {
   expect(video.playing).toBe(true)
   expect(of('posicao').filter((body) => 'position' in body)).toMatchObject([
     { position: 500_000 },
+    { position: 510_000 },
   ])
 
   link.release()

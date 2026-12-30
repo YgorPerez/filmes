@@ -10,6 +10,7 @@ import type {
   TvScreen,
   TvTitle,
 } from '@filmes/finder/live'
+import { startId } from '@filmes/finder/playback-start-report'
 import type { StartFailure } from '@filmes/finder/playback-start'
 import type { PanelFrame } from '@filmes/finder/remote-panels'
 import { siteFetch } from '@filmes/finder/web-profile'
@@ -24,11 +25,14 @@ import {
   type Viewer,
 } from './browser-link'
 import {
+  awaitingChoice,
   type CastContext,
   castFailed,
   type CastSession,
+  type SessionChange,
   codeOf,
   connectCast,
+  preferWeb,
   refusalOf,
   hasDevice,
 } from './cast-sender'
@@ -106,6 +110,13 @@ class CastWire {
   readonly #ears: Ears
   readonly #starts: CastStartsHere
   #session: CastSession | undefined
+  #detach?: () => void
+  #nonce?: string
+  #controlled = false
+  #picking = false
+  #timedOut = false
+  #epoch = 0
+  #resume?: string
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
@@ -155,6 +166,7 @@ class CastWire {
     this.#starts.greeted()
     if (frame.type === 'open' && this.#session) {
       const tv = tvOf(this.#session)
+      this.#resume ??= startId()
       const panels = (['subtitles', 'quality'] as const).filter((name) =>
         frame.accepts?.includes(name),
       )
@@ -166,13 +178,30 @@ class CastWire {
       })
     }
     if (frame.type === 'panel') return receive(frame)
+    if (frame.type === 'idle') this.#nonce = undefined
+    const failed =
+      frame.type === 'title' &&
+      frame.answer === 'declined' &&
+      'launchFailed' in frame &&
+      frame.launchFailed === true &&
+      this.#pending &&
+      this.#resume &&
+      this.#session
     this.#follows(frame)
+    if (failed) {
+      castFailed('connect', { reason: 'native_launch' })
+      receive({ type: 'title', answer: 'declined' })
+      if (this.#context.getCurrentSession() === failed) failed.endSession(true)
+      preferWeb(this.#context)
+      return
+    }
     if (frame.type === 'screen') {
       this.#screen = frame
       this.#shows()
     } else if (frame.type === 'state') {
       const { sample: _seen, ...report } = frame
-      receive({ ...report, nonce: nonceOf(frame) })
+      this.#nonce = nonceOf(frame) + '.' + this.#epoch
+      receive({ ...report, nonce: this.#nonce })
     } else if (frame.type === 'title')
       receive({ type: 'title', answer: frame.answer })
     else if (frame.type === 'idle') receive(frame)
@@ -217,24 +246,63 @@ class CastWire {
   }
 
   #leave() {
+    this.#titles++
     this.#pending = undefined
     this.#motor?.close()
     this.#motor = undefined
-    this.#session?.removeMessageListener(CAST_CHANNEL, this.#hears)
-    this.#session?.removeEventListener('volumechanged', this.#shows)
+    this.#detach?.()
+    this.#detach = undefined
+    this.#controlled = false
+    this.#resume = undefined
     this.#session = undefined
     this.#screen = undefined
   }
   /** The TVs there are: the one of the session, or none. */
-  #tell() {
-    this.#leave()
-    const session = this.#context.getCurrentSession() ?? undefined
+  #tell(resumed = false) {
+    if (this.#picking || awaitingChoice(this.#context)) return
+    const session = this.#context.getCurrentSession()
+    const previous = this.#session
+    if (!session) {
+      if (!previous) this.#ears.receive({ type: 'tvs', tvs: [] })
+      return
+    }
+    if (previous) {
+      if (previous.getSessionId() !== session.getSessionId()) return
+      if (!resumed && session === previous) return
+      this.#detach?.()
+      if (this.#motor && this.#code && previous !== session) {
+        this.#motor.close()
+        this.#motor = castMotor(session, this.#code)
+      }
+    }
     this.#session = session
-    session?.addMessageListener(CAST_CHANNEL, this.#hears)
-    session?.addEventListener('volumechanged', this.#shows)
-    this.#ears.receive({ type: 'tvs', tvs: session ? [tvOf(session)] : [] })
+    const epoch = ++this.#epoch
+    const active = () =>
+      this.#epoch === epoch && this.#context.getCurrentSession() === session
+    const hear = (channel: string, message: string) => {
+      if (active()) this.#hears(channel, message)
+    }
+    const show = () => {
+      if (active()) this.#shows()
+    }
+    session.addMessageListener(CAST_CHANNEL, hear)
+    session.addEventListener('volumechanged', show)
+    this.#detach = () => {
+      this.#epoch++
+      this.#nonce = undefined
+      session.removeMessageListener(CAST_CHANNEL, hear)
+      session.removeEventListener('volumechanged', show)
+    }
+    if (previous && this.#controlled) this.#control(session.getSessionId())
+    else this.#ears.receive({ type: 'tvs', tvs: [tvOf(session)] })
   }
-  readonly #changed = ({ sessionState }: { sessionState?: string }) => {
+  readonly #changed = ({ sessionState, session }: SessionChange) => {
+    if (
+      session &&
+      sessionState === 'SESSION_ENDED' &&
+      session !== this.#session
+    )
+      return
     // The TV she chose has answered. Google does not promise to say so: without
     // it, the title asks for its code.
     if (sessionState === 'SESSION_STARTING' && this.#choosing) {
@@ -246,7 +314,7 @@ class CastWire {
       sessionState === 'SESSION_STARTED' ||
       sessionState === 'SESSION_RESUMED'
     )
-      this.#tell()
+      this.#tell(sessionState === 'SESSION_RESUMED')
     if (sessionState !== 'SESSION_ENDED' || !this.#session) return
     if (this.#pending) void endGrant(this.#pending.code)
     this.#leave()
@@ -274,13 +342,15 @@ class CastWire {
     const stamp = this.#starts.title(yes)
     const title = { ...sent }
     delete title.nonce
-    const to = this.#session
     const turn = ++this.#titles
     /** She sent no other meanwhile, and the session is the same. */
-    const stands = () => this.#session === to && turn === this.#titles
+    const stands = () =>
+      this.#context.getCurrentSession() === this.#session &&
+      turn === this.#titles
     const early = this.#takeEarly(sent)
     let code = early && (await early)
-    if (code === undefined && stands()) code = await this.#newCode(title, to)
+    if (code === undefined && stands())
+      code = await this.#newCode(title, stands)
     if (code === undefined) return
     // What it was good for is over.
     if (!stands()) return endGrant(code)
@@ -293,6 +363,7 @@ class CastWire {
       // Without her yes, the receiver answers that it is busy (#4921).
       replace: yes,
       ...(motor && { motor: true }),
+      ...(this.#resume && { resume: this.#resume }),
       code,
       named: this.#ears.named(),
       start: stamp(),
@@ -311,17 +382,15 @@ class CastWire {
     return undefined
   }
   /** None when the site gave none, which the title's sender hears. */
-  async #newCode(title: Sent, to: CastSession | undefined) {
-    const turn = this.#titles
+  async #newCode(title: Sent, stands: () => boolean) {
     const answer = await ask({
       household: this.#household,
       film: title.film,
     }).catch(() => null)
     if (answer?.ok) return ((await answer.json()) as { code: string }).code
-    if (this.#session !== to) return undefined
     castFailed('code', refusalOf(answer))
     // Of one she replaced meanwhile, nobody waits for an answer.
-    if (turn !== this.#titles) return undefined
+    if (!stands()) return undefined
     this.#starts.failed(answer && answer.status < 500 ? 'refused' : 'network')
     this.#ears.receive({ type: 'title', answer: 'declined' })
     return undefined
@@ -335,13 +404,23 @@ class CastWire {
       name: tv.name,
       accepts: ['place', 'replace', 'lists'],
     } satisfies PhoneReply)
+    this.#controlled = true
     this.#starts.greets()
-    this.#say({ type: 'hello' })
+    this.#say({
+      type: 'hello',
+      ...(this.#resume && { resume: this.#resume }),
+    })
   }
 
   /** She is choosing a device, for this title. */
   choosing(title?: () => TvTitle) {
+    this.#timedOut = false
+    this.#picking = !this.#context.getCurrentSession()
     this.#choosing = title
+  }
+  failed(why: StartFailure) {
+    this.#timedOut = why === 'connection'
+    this.#starts.failed(why)
   }
   /** None was chosen, or it did not start. */
   gaveUp() {
@@ -351,6 +430,7 @@ class CastWire {
   }
   /** She chose a device: the session may not have been told yet. */
   connected() {
+    this.#picking = false
     this.#choosing = undefined
     if (this.#session !== (this.#context.getCurrentSession() ?? undefined))
       this.#tell()
@@ -368,19 +448,24 @@ class CastWire {
   }
   send(message: object) {
     const sent = message as Sent
+    if (!this.#session || this.#context.getCurrentSession() !== this.#session)
+      return
+    if (sent.nonce !== undefined && sent.nonce !== this.#nonce) return
     switch (sent.type) {
       case 'control':
         return this.#control(sent.id)
       case 'release':
         this.#starts.left()
         // The receiver saves the place, and closes.
-        return this.#context.getCurrentSession()?.endSession(true)
+        this.#session.endSession(true)
+        if (this.#timedOut) preferWeb(this.#context)
+        return
       case 'title':
       case 'start':
       case 'replace':
         return void this.#play(sent)
       case 'volume':
-        return this.#session && turn(this.#session, sent.do)
+        return turn(this.#session, sent.do)
       default:
         return this.#say(sent.nonce === undefined ? sent : commandOf(sent))
     }
@@ -443,17 +528,23 @@ export function castLink(
     connection,
     /** `title`: what goes there, as it is once she chose a device. */
     connect: async (title?: () => TvTitle) => {
-      const attempt = { cancelled: false }
+      if (launch) return { is: 'cancelled' } as const
+      const attempt = {
+        cancelled: false,
+        picking: !context.getCurrentSession(),
+      }
       launch = attempt
       starts.tapped(context.getCurrentSession() !== null)
       wire.choosing(title)
       const there = await connectCast(context)
-      if (attempt !== launch) return { is: 'cancelled' } as const
       launch = undefined
       if (attempt.cancelled) {
         // Chrome can confirm the choice after she left. Count the cancelled
         // start without attaching this page to the late session.
-        if (there.is === 'connected') starts.chosen()
+        if (there.is === 'connected') {
+          starts.chosen()
+          if (attempt.picking) context.getCurrentSession()?.endSession(false)
+        }
         return { is: 'cancelled' } as const
       }
       if (there.is === 'connected') {
@@ -472,7 +563,7 @@ export function castLink(
       wire.gaveUp()
     },
     asked: () => starts.asked(),
-    failed: (why: StartFailure) => starts.failed(why),
+    failed: (why: StartFailure) => wire.failed(why),
   }
 }
 

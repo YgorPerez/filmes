@@ -18,6 +18,8 @@ internal class CastReceiver(
     private val main = Handler(Looper.getMainLooper())
     private var current: CastViewing? = null
     private var pending: JSONObject? = null
+    private var detached = false
+    private var resume: String? = null
     private var stopped = false
     val playing get() = current != null
 
@@ -25,7 +27,7 @@ internal class CastReceiver(
         private set
 
     fun hello() {
-        sender?.let { hello(it) }
+        if (!detached) sender?.let { hello(it) }
     }
 
     private fun hello(id: String) {
@@ -37,15 +39,26 @@ internal class CastReceiver(
     fun disconnected(id: String) {
         if (sender != id) return
         pending = null
+        detached = playing
         if (!playing) sender = null
     }
 
     fun hear(id: String, message: String) {
-        if (stopped || id.isBlank() || (sender != null && sender != id)) return
+        if (stopped || id.isBlank()) return
         val frame = runCatching { JSONObject(message) }.getOrElse {
             Log.w("FinderCast", "Frame: ${it.kind()}")
             return
         }
+        // Only the page holding this viewing's private return token can
+        // migrate to a new Cast sender id. Never trade another grant here.
+        if (detached) {
+            if (frame.optString("type") != "hello") return
+            if (sender != id && (resume == null || resume != frame.optString("resume"))) return
+            sender = id
+            detached = false
+            current?.channel?.reconnect()
+        }
+        if (sender != null && sender != id) return
         when (frame.optString("type")) {
             "hello" -> hello(id)
             "title" -> {
@@ -63,11 +76,14 @@ internal class CastReceiver(
     }
 
     private fun send(frame: JSONObject) {
-        sender?.let { sendTo(it, frame) }
+        if (!detached) sender?.let { sendTo(it, frame) }
     }
 
-    private fun answer(answer: String) =
-        send(JSONObject().put("type", "title").put("controller", "site").put("answer", answer))
+    private fun answer(answer: String, launchFailed: Boolean = false) {
+        val frame = JSONObject().put("type", "title").put("controller", "site").put("answer", answer)
+        if (launchFailed) frame.put("launchFailed", true)
+        send(frame)
+    }
 
     private fun open(frame: JSONObject, grant: CastGrant?) {
         // The same sender may already have returned with another request.
@@ -90,6 +106,7 @@ internal class CastReceiver(
                 close()
             }
         }
+        resume = frame.optString("resume").takeIf { it.matches(Regex("[a-f0-9]{32}")) }
         current = next
         previous?.stop()
         try {
@@ -98,7 +115,7 @@ internal class CastReceiver(
             Log.w("FinderCast", "Launch: ${failure.kind()}")
             current = null
             next.stop()
-            answer("declined")
+            answer("declined", launchFailed = true)
             close()
             return
         }
