@@ -281,7 +281,7 @@ export {
   subtitleSections,
   type ListedTrack,
 } from './subtitles'
-import { applyDelay, steppedDelay } from './subtitle-delay'
+import { applyDelay, steppedDelay, subtitleDelayKey } from './subtitle-delay'
 import {
   subtitleFor,
   useSpeechSync,
@@ -607,7 +607,9 @@ function playbackTracks(
     const choice =
       selection.subtitles == null
         ? selection.subtitles
-        : (selection.manual ?? { language: selection.subtitles })
+        : selection.manual && tracks.includes(selection.manual)
+          ? selection.manual
+          : { language: selection.subtitles }
     const identities = files()
     const match = subtitleTrack(
       choice === undefined
@@ -618,7 +620,10 @@ function playbackTracks(
       choice,
       spokenLanguage(audio, selection.hint),
       profile,
-      subtitleCandidate,
+      (track) => ({
+        ...subtitleCandidate(track),
+        synced: alignedTracks.has(track),
+      }),
     )
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
@@ -701,6 +706,7 @@ export function subtitleCandidate(track: {
 
 /** Retiming a track changes its src but keeps the same underlying file. */
 const subtitleFiles = new WeakMap<HTMLTrackElement, string>()
+const alignedTracks = new WeakSet<TextTrack>()
 
 /** Puts the server's subtitles in the element as `<track>`s; the choice
  * above starts the right one when each arrives. */
@@ -716,6 +722,7 @@ export function addSubtitles(
     track.label = externalLabel(subtitle)
     track.src = subtitle.url
     subtitleFiles.set(track, subtitle.raw ?? subtitle.url)
+    if (subtitle.synced && track.track) alignedTracks.add(track.track)
     video.append(track)
     return track
   })
@@ -881,13 +888,10 @@ function useSubtitleDelay(
   video: HTMLVideoElement | null,
   fit: ReturnType<typeof useSpeechSync>['fit'],
 ) {
-  const file = shown?.subtitleFile
-  const key = file && `${file.hash}-${file.size}`
-  const [moved, setMoved] = useState<{ key?: string; delay: number }>()
-  const delay =
-    moved && moved.key === key
-      ? moved.delay
-      : (shown?.subtitleDelay ?? moved?.delay ?? 0)
+  const key = shown && subtitleDelayKey(shown.fileId, shown.file || shown.url)
+  const [moved, setMoved] = useState(() => new Map<string, number>())
+  const manual = key ? moved.get(key) : undefined
+  const delay = manual ?? shown?.subtitleDelay ?? 0
   useEffect(() => {
     if (!video) return
     const tracks = video.textTracks
@@ -911,8 +915,8 @@ function useSubtitleDelay(
   const saving = useRef(Promise.resolve())
   function shift(by: -1 | 1, step?: number) {
     const next = steppedDelay(delay, by, step)
-    setMoved({ key, delay: next })
-    if (!shown) return
+    if (!shown || !key) return
+    setMoved((previous) => new Map(previous).set(key, next))
     saving.current = saving.current.then(() =>
       saveSubtitleDelay(props, shown, next),
     )
