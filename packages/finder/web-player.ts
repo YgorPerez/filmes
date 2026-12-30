@@ -251,6 +251,7 @@ import {
   metLocalService,
   motorInstallers,
   openLocal,
+  nativeMatroska,
   prepareEpisode,
   rememberedRemux,
   rememberRemux,
@@ -1240,6 +1241,8 @@ export type Source = {
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
+  /** Only the native element reads this. All other readers keep the original. */
+  nativePlayback?: string
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
@@ -7736,7 +7739,29 @@ function useLocalEngine(
     )
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
     // remuxes one the browser does not open.
-    if (!chosen.torrent) return remuxed(chosen, recovery, cap)
+    if (!chosen.torrent) {
+      const source = await remuxed(chosen, recovery, cap)
+      if (
+        !chosen.remux &&
+        !chosen.container &&
+        !chosen.converted &&
+        !recovery.preparingOnly() &&
+        !recovery.manual &&
+        !recovery.pickedOver &&
+        !chosen.manual &&
+        chosen.debridRef &&
+        /\.mkv(?:[?#]|$)/i.test(chosen.url)
+      ) {
+        const playback = await nativeMatroska(
+          local,
+          chosen.url,
+          recovery.signal,
+          (reason, status) => note({ step: 'link', reason, status }),
+        )
+        if (playback) return { ...source, nativePlayback: playback }
+      }
+      return source
+    }
     try {
       const url = await engine.open(
         local,

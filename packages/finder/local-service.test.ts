@@ -8,6 +8,7 @@ import {
   motorInstallers,
   offersMotor,
   openLocal,
+  nativeMatroska,
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
@@ -420,4 +421,36 @@ await test('a Motor without ffmpeg, an older one or Stremio’s service reads no
     remux: false,
   }
   assert.equal(await audioFingerprint(stremio, src, fetcher), null)
+})
+
+test('only a capable Motor can grant a native view and cancelled plays cannot use it', async () => {
+  const path = motor.base + 'filmes/matroska'
+  const media = 'https://example.invalid/show.mkv'
+  const grant = 'A'.repeat(26)
+  const stop = new AbortController()
+  const capable = { ...motor, matroska: true as const }
+  const reasons: string[] = []
+  const open = (service: LocalService, fetcher: typeof fetch) =>
+    nativeMatroska(
+      service,
+      media,
+      stop.signal,
+      (reason) => reasons.push(reason),
+      fetcher,
+    )
+  const { fetcher, calls } = loopback({ [path]: () => new Response(grant) })
+  assert.equal(await open(motor, fetcher), undefined)
+  assert.equal(calls.length, 0)
+  assert.equal(await open(capable, fetcher), path + '/' + grant)
+  assert.equal(calls[0]?.body, JSON.stringify({ url: media }))
+  assert.equal(await open(capable, async () => new Response('bad')), undefined)
+  assert.equal(await open(capable, async () => json({}, 422)), undefined)
+  assert.deepEqual(reasons, ['motor_invalid', 'motor_refused'])
+  await assert.rejects(
+    open(capable, async () => {
+      stop.abort()
+      return new Response(grant)
+    }),
+    { name: 'AbortError' },
+  )
 })
