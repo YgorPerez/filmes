@@ -26,6 +26,7 @@ trap 'rm -rf "$work"' EXIT
 engine_source "$work"
 patch -s -d "$dir" -p1 < "$here/session-read.patch"
 patch -s -d "$dir" -p1 < "$here/demand.patch"
+patch -s -d "$dir" -p1 < "$here/priority.patch"
 
 . "$here/ffmpeg.env"
 

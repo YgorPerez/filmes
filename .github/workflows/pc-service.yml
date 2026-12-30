@@ -46,14 +46,15 @@ jobs:
           cd "$dir" && GOWORK=off go test -run 'TestAFilm|TestACheckedTorrent|TestAFewBytes' ./internal/engine ./internal/api
       - name: Build
         run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist linux/amd64 linux/arm64
-      - name: Share the MKV opening and produce PC segments on demand (#5947, #5952)
+      - name: Share the MKV opening, produce PC segments on demand and put them first (#5947, #5952, #5977)
         run: |
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
           patch -s -d "$dir" -p1 < packages/pc-service/session-read.patch
           patch -s -d "$dir" -p1 < packages/pc-service/demand.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/priority.patch
           export PATH="$PWD/dist/linux-amd64:$PATH"
-          cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand" ./internal/media
+          cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority" ./internal/media ./internal/priority
       - name: Install, answer the site's origin only, uninstall
         run: |
           home=$(mktemp -d)

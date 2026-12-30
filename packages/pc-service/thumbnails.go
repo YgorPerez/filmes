@@ -113,7 +113,7 @@ func (t *Thumbnails) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // source is what ffmpeg reads for the URL the player reads, and the file's
 // identity, the same each time that file is asked for.
 func (t *Thumbnails) source(src string) (input, identity string, err error) {
-	return playedFile(t.Engine(), src)
+	return asideFile(t.Engine(), src)
 }
 
 // playedFile is the one way the service reads the file a player plays, for
@@ -143,6 +143,17 @@ func playedFile(engine *url.URL, src string) (input, identity string, err error)
 		return engine.JoinPath(u.Path).String(), "torrent:" + u.Path, nil
 	}
 	return "", "", errors.New("src")
+}
+
+// asideFile is playedFile for what reads the file beside its player. The
+// player's segments come first: the engine holds this reader while they lack
+// the film they need (priority.patch, #5977).
+func asideFile(engine *url.URL, src string) (input, identity string, err error) {
+	input, identity, err = playedFile(engine, src)
+	if engine != nil && strings.HasPrefix(identity, "link:") {
+		input += "&aside=1"
+	}
+	return input, identity, err
 }
 
 func isLoopback(host string) bool {

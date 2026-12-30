@@ -154,7 +154,7 @@ func TestARealDebridLinkIsListenedToThroughTheEngine(t *testing.T) {
 	if code != http.StatusOK || !listened.Done || !listened.NoTrack {
 		t.Fatalf("got %d %+v", code, listened)
 	}
-	if want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link); l.inputs[0] != want {
+	if want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link) + "&aside=1"; l.inputs[0] != want {
 		t.Fatalf("read %q, want %q", l.inputs[0], want)
 	}
 }

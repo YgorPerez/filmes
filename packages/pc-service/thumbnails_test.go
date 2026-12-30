@@ -105,7 +105,7 @@ func TestARealDebridLinkIsReadThroughTheEngine(t *testing.T) {
 	if code, _ := sheetOf(t, g, link, "30"); code != http.StatusOK {
 		t.Fatalf("got %d", code)
 	}
-	want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link)
+	want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link) + "&aside=1"
 	if recorded.inputs[0] != want {
 		t.Fatalf("read %q, want %q", recorded.inputs[0], want)
 	}

@@ -97,7 +97,7 @@ func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotImplemented, "no ffmpeg")
 		return
 	}
-	input, identity, err := playedFile(l.Engine(), r.URL.Query().Get("src"))
+	input, identity, err := asideFile(l.Engine(), r.URL.Query().Get("src"))
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
