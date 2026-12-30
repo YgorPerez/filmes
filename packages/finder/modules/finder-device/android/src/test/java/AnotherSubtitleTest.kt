@@ -50,7 +50,7 @@ class AnotherSubtitleTest {
                     last == "resolver" -> {
                         val sent = okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8()
                         val next = JSONObject(sent).optInt("from") + 1
-                        """{"url":"https://download.test/$next.mkv","next":$next,"sources":[1,2]}"""
+                        """{"url":"https://download.test/$next.mkv","next":$next,"sources":[1,2,3]}"""
                     }
                     else -> """{"position":10000,"revisions":[2]}"""
                 }
@@ -59,15 +59,17 @@ class AnotherSubtitleTest {
             }.build(), store)
         }
         private fun stamp(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
-        private fun found(i: Int, name: Char, language: String = "pt-BR", settled: Boolean = false) = ExternalSubtitle("finder-imdb-$i",
-            "$ORIGIN/api/legendas/${name.toString().repeat(32)}.vtt", language, SubtitleOrigin.IMDB, synced = settled, kept = settled,
-            raw = "$ORIGIN/api/legendas/${"f".repeat(32)}.vtt".takeIf { settled })
+        private fun found(i: Int, name: Char, language: String = "pt-BR", settled: Boolean = false, kept: Boolean = settled) = ExternalSubtitle("finder-imdb-$i",
+            "$ORIGIN/api/legendas/${name.toString().repeat(32)}.vtt", language, SubtitleOrigin.IMDB, synced = settled, kept = kept,
+            raw = "$ORIGIN/api/legendas/${"f".repeat(32)}.vtt".takeIf { kept })
         /** The ones a file does not list. */
         val gone = mutableSetOf<String>()
         /** The time of the first one was confirmed by more than one Casa. */
         var settled = false
+        /** And by one, so that it is still checked. */
+        var kept = false
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(listOf(found(0, 'a', settled = settled), found(1, 'b'), found(2, 'c'), found(3, 'e', "en"))
+            FoundSubtitles(listOf(found(0, 'a', settled = settled, kept = settled || kept), found(1, 'b'), found(2, 'c'), found(3, 'e', "en"))
                 .filter { it.url.substringAfterLast('/').take(1) !in gone })
         /** What was asked for another subtitle. */
         val asked = mutableListOf<JSONObject>()
@@ -309,8 +311,17 @@ class AnotherSubtitleTest {
 
     /** The file in play fails, and the next one opens. */
     private fun Screen.nextFile() {
+        val before = player().url
         listener.onPlayerError(PlaybackException("gone", null, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+        for (i in 1..20) {
+            main.idleFor(Duration.ofSeconds(1))
+            worker.runAll()
+            main.idle()
+            val view = window.decorView.allViews.filterIsInstance<PlayerView>().singleOrNull()
+            if (view?.player != null && view.player!!.url != before) break
+        }
         opens()
+        assertNotEquals(before, player().url)
     }
 
     /** A place of the film a little ahead, where a line is on: nothing of it counts as played. */
@@ -353,12 +364,14 @@ class AnotherSubtitleTest {
         assertEquals(0, asked.last().getJSONArray("others").length())
     }
 
-    @Test fun oneThatHasItsTimeInTheNextFileComesFirst() = viewing {
+    @Test fun oneThatHasItsTimeInTheNextFileComesFirst() = timedNext { settled = true }
+    @Test fun oneThatOneCasaConfirmedThereComesFirstToo() = timedNext { kept = true }
+    private fun timedNext(knows: Screen.() -> Unit) = viewing {
         answer = { other }
         reads()
         told(130)
         assertEquals("d", line())
-        settled = true
+        knows()
         nextFile()
         assertEquals("a", line())
         assertFalse(playback.tookPlace("finder-imdb-0"))

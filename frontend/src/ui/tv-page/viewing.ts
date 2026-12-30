@@ -632,7 +632,8 @@ export class Viewing {
    * that file comes first. */
   private _goingOn(found?: ExternalSubtitle) {
     const own = this._replaced?.own
-    if (!own || !found || this._choice !== undefined || !needsFit(found)) return
+    if (!own || !found || this._choice !== undefined) return
+    if (!needsFit(found) || found.kept) return
     return this._listed.find(
       (it) =>
         ownTime(it) === own &&

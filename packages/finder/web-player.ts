@@ -654,7 +654,7 @@ function playbackTracks(
     if (manual || !found) return
     if (instead && tracks.includes(instead))
       return instead.language === found.language ? instead : undefined
-    if (subtitleCandidate(found).origin !== 'imdb' || alignedTracks.has(found))
+    if (subtitleCandidate(found).origin !== 'imdb' || timedTracks.has(found))
       return
     const next = sameFile(tracks, identities, insteadFile)
     return next && next.language === found.language ? next : undefined
@@ -768,6 +768,8 @@ export function subtitleCandidate(track: {
 /** Retiming a track changes its src but keeps the same underlying file. */
 const subtitleFiles = new WeakMap<HTMLTrackElement, string>()
 const alignedTracks = new WeakSet<TextTrack>()
+/** Those, and the ones in a time kept for the file, which is still checked. */
+const timedTracks = new WeakSet<TextTrack>()
 
 /** Puts the server's subtitles in the element as `<track>`s; the choice
  * above starts the right one when each arrives. */
@@ -784,6 +786,8 @@ export function addSubtitles(
     track.src = subtitle.url
     subtitleFiles.set(track, subtitle.raw ?? subtitle.url)
     if (subtitle.synced && track.track) alignedTracks.add(track.track)
+    if ((subtitle.synced || subtitle.kept) && track.track)
+      timedTracks.add(track.track)
     video.append(track)
     return track
   })

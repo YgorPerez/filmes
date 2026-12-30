@@ -378,7 +378,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun List<Track>.goingOn(automatic: Track): Track? {
         val own = replaced?.own?.takeUnless { captionPicked } ?: return null
         val listed = subtitleOf(automatic.format.id) ?: return null
-        if (listed.origin != SubtitleOrigin.IMDB || listed.provider == "embedded" || listed.synced) return null
+        if (listed.origin != SubtitleOrigin.IMDB || listed.provider == "embedded" || listed.synced || listed.kept) return null
         return firstOrNull { identity(it.format) == own && language(it.language) == language(automatic.language) }
     }
 

@@ -1861,18 +1861,24 @@ it('the subtitle that took the place of another goes on in the next file, withou
 })
 
 it('one that has its time in the next file comes first, but never before the one she picked (#5462, #5607)', async () => {
-  for (const picks of [false, true]) {
+  for (const [picks, time, later] of [
+    [false, { synced: true }, 'c'],
+    // One Casa confirmed it for that file: with nothing to bear it out in two
+    // minutes, it gives its place as any other.
+    [false, { kept: true }, 'b'],
+    [true, { synced: true }, 'b'],
+  ] as const) {
     const { server, listed, first, next, back } = await withServerSubtitles()
     if (picks) await first.picks(1)
     else await first.goesOn(130)
     expect(first.shows()[0]).toBe('b')
     const raw = `/api/legendas/${'a'.repeat(32)}.vtt`
-    server.subtitles = [listed('c', { raw, synced: true }), listed('b')]
+    server.subtitles = [listed('c', { raw, ...time }), listed('b')]
     const second = await next(2)
     expect(second.shows()).toEqual([picks ? 'b' : 'c', 1000])
     expect(back(second)).toBeUndefined()
     await second.goesOn(130)
-    expect(second.shows()[0]).toBe(picks ? 'b' : 'c')
+    expect(second.shows()[0]).toBe(later)
     cleanup()
   }
 })

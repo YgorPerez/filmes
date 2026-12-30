@@ -5005,7 +5005,12 @@ test('the subtitle that took the place of another goes on in the next file, in a
 })
 
 test('one that has its time in the next file comes before the one that took its place, and her own pick before both (#5462, #5607)', async () => {
-  for (const picks of [false, true]) {
+  for (const [picks, time] of [
+    [false, { synced: true }],
+    // One Casa confirmed it for that file, and it is still checked.
+    [false, { kept: true }],
+    [true, { synced: true }],
+  ] as const) {
     let aligned = false
     // The next file lists the first one in its time, under another id.
     const { on, last, video, player } = severalFiles(
@@ -5015,7 +5020,7 @@ test('one that has its time in the next file comes before the one that took its 
         {
           id: aligned ? 'aligned' : 'a',
           url: aligned ? FITTED : OWN,
-          ...(aligned && { raw: OWN, synced: true }),
+          ...(aligned && { raw: OWN, ...time }),
           language: 'pt-BR',
           match: 'imdb',
         },
