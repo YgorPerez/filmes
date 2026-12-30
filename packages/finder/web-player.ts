@@ -19,7 +19,7 @@ import {
   speaks,
   subtitleTrack,
 } from './playback-lifecycle'
-import { playbackAttempt } from './playback-attempt'
+import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
 import { lookAt, readsAlone } from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
@@ -3764,18 +3764,21 @@ function useSource(
     const wanted =
       source.originalAudio?.[0] ?? listed.current.originalAudio?.[0]
     if (!wanted) return false
-    const choices = besidesSlow(source, wanted).filter((detail) =>
-      speaks(detail.audio, wanted),
+    const fixed = exact.current?.height
+    const choices = besidesSlow(source, wanted).filter(
+      (detail) =>
+        (fixed === undefined || detail.resolution === fixed) &&
+        speaks(detail.audio, wanted),
     )
-    const height = heightOf(source)
-    const files = (
+    const height = fixed ?? heightOf(source)
+    const same = ofQuality(choices, height, wanted)
+    const lower = ofQuality(choices, nextDown(choices, height, wanted), wanted)
+    // Reserve the last probe for the next quality before the budget runs out.
+    const ordered =
       height === undefined
         ? choices
-        : [
-            ...ofQuality(choices, height, wanted),
-            ...ofQuality(choices, nextDown(choices, height, wanted), wanted),
-          ]
-    ).map((detail) => ({ first: source, detail, wanted }))
+        : [...(lower.length ? same.slice(0, PROBE_LIMIT - 1) : same), ...lower]
+    const files = ordered.map((detail) => ({ first: source, detail, wanted }))
     if (!files.length) return false
     if (offer?.offer.status === 'searching') stopSeeking()
     rescueCount.current++
@@ -3923,7 +3926,7 @@ function useSource(
     }
     const failed = await loadBeside(mine, found, wanted, signal, {
       placed,
-      quality: placed && resolution,
+      quality: original ? exact.current?.height : placed && resolution,
       original,
     })
     if (!failed && !signal.aborted) return found
