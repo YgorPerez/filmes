@@ -19,6 +19,7 @@ import {
   refreshAddedEpisodes,
   releases,
   removeHouseholdDebrid,
+  setHouseholdDeepl,
   tvPosition,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -4323,3 +4324,138 @@ test('Finder subtitles: independent file hints and a plain lookup after a miss',
     base + '/filename=Night%201968.mkv.json',
   ])
 })
+
+test('Finder subtitles: a fast batch precedes a bounded expansion with coverage counts', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const host = new URL(input).host
+    asked.push(host)
+    if (host === 'api.subdl.com') return new Response(null, { status: 503 })
+    return Response.json({
+      subtitles: Array.from({ length: 23 }, (_, i) => ({
+        lang: 'pob',
+        url: 'https://example.org/' + i,
+        movieReleaseName: 'Film-G' + i,
+      })),
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    autosync: true,
+    release: 'Film-G10',
+  }
+  type Batch = { subtitles: { release: string }[] }
+  const early = (await (
+    await post('legendas', { ...request, initialSubtitles: true })
+  ).json()) as Batch
+  expect(early).toMatchObject({
+    more: true,
+    coverage: { truncated: 13, skipped: 1 },
+  })
+  expect(early.subtitles).toHaveLength(10)
+  expect(early.subtitles[0]?.release).toBe('Film-G10')
+  expect(asked).toEqual(['opensubtitles-v3.strem.io'])
+  const full = (await (await post('legendas', request)).json()) as Batch
+  expect(full).toMatchObject({
+    coverage: { truncated: 3, failed: 1, answered: 1 },
+  })
+  expect(full.subtitles).toHaveLength(20)
+  expect(full.subtitles.slice(0, 10)).toEqual(early.subtitles)
+  expect(asked).toEqual(['opensubtitles-v3.strem.io', 'api.subdl.com'])
+})
+
+test('Finder subtitles: missing English does not retry a failed provider during translation', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+  vi.stubEnv('FILMES_SUBSOURCE_CHAVE', '')
+  vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    asked.push(new URL(input).host)
+    return input.includes('strem.io')
+      ? Response.json({ subtitles: [] })
+      : new Response(null, { status: 503 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  const answer = await post('legendas', {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'en',
+    subtitleFallbacks: [],
+  })
+  expect(await answer.json()).toMatchObject({
+    subtitles: [],
+    coverage: { failed: 1, answered: 1 },
+  })
+  expect(asked).toEqual(['opensubtitles-v3.strem.io', 'api.subdl.com'])
+})
+
+test.each([
+  { keyed: true, fallbacks: ['es'], searches: 6, skipped: 0, broken: true },
+  { keyed: false, fallbacks: ['es'], searches: 6, skipped: 0 },
+  { keyed: true, fallbacks: ['es'], searches: 6, skipped: 3 },
+  { keyed: true, fallbacks: [], searches: 6, skipped: 0 },
+  { keyed: false, fallbacks: [], searches: 3, skipped: 0 },
+])(
+  'Finder subtitles: English shares the expansion budget (key=$keyed, fallbacks=$fallbacks, broken=$broken)',
+  async ({ keyed, fallbacks, searches, skipped, broken }) => {
+    const { post, engine } = personalPlayback(useFixture())
+    if (keyed) {
+      const saved = await engine.run(
+        setHouseholdDeepl({ household: tvCasa, key: 'fake-deepl-key:fx' }),
+        { owner: 'bruno' },
+      )
+      if (saved.exitCode !== 0) throw new Error('Failed to set fixture key')
+    }
+    forgetSubtitles()
+    vi.stubEnv('FILMES_SUBDL_CHAVE', 'fake')
+    vi.stubEnv('FILMES_SUBSOURCE_CHAVE', 'fake')
+    vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: string) => {
+      const host = new URL(input).host
+      asked.push(host)
+      if (broken && host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles: [{ lang: 'eng', url: 'https://example.org/broken' }],
+        })
+      if (host === 'example.org') return new Response(null, { status: 503 })
+      return Response.json({ status: true, subtitles: [], data: [] })
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+    const answer = await post('legendas', {
+      household: tvCasa,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      subtitleFallbacks: fallbacks,
+    })
+    expect(asked.slice(1 + searches)).toEqual(broken ? ['example.org'] : [])
+    expect(asked).toHaveLength(1 + searches + (broken ? 1 : 0))
+    expect(await answer.json()).toMatchObject({
+      subtitles: broken ? [{ language: 'en' }] : [],
+      coverage: { answered: 1 + searches, failed: 0, skipped },
+    })
+  },
+)
