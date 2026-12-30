@@ -252,6 +252,9 @@ export const TVLeavesTrailer = {
   play: async ({ canvasElement }: Room) => {
     const piece = (id: string) =>
       canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    // The initial card stays still until she navigates (#5885).
+    piece('poster/0/' + films[1]!.id)!.focus()
+    DeviceEventEmitter.emit('FinderArrow')
     piece('poster/0/' + films[0]!.id)!.focus()
     await until('trailer', () => !!piece('trailer'))
     let left = false
