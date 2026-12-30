@@ -1,0 +1,30 @@
+[
+  { "label": "Outro episódio", "totals": ["conflicts"] },
+  { "label": "Sem o áudio pedido", "evaluation": ["wrongLanguage"] },
+  { "label": "Áudio fora do filtro", "evaluation": ["audio"] },
+  {
+    "label": "Idioma do áudio incerto",
+    "totals": ["uncertain"],
+    "evaluation": ["missedInspection"]
+  },
+  {
+    "label": "Resolução fora do filtro",
+    "evaluation": ["cap", "resolution", "quality", "lastHeight"]
+  },
+  { "label": "Gravação de cinema", "evaluation": ["recording"] },
+  {
+    "label": "Incompatível com o aparelho",
+    "evaluation": ["unplayable", "link"]
+  },
+  {
+    "label": "Arquivo indisponível",
+    "totals": ["rejected"],
+    "evaluation": ["unreachable", "blocked", "failedFile"]
+  },
+  {
+    "label": "Fora da seleção atual",
+    "evaluation": ["expected", "manual", "position", "passed"]
+  },
+  { "label": "Falha na consulta a fontes", "totals": ["failed"] },
+  { "label": "Tempo de busca esgotado", "totals": ["exhausted"] }
+]

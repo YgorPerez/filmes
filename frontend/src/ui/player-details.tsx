@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import {
   detailsPanel,
@@ -81,7 +81,13 @@ function Playing({ title, card }: Section<'playing'>) {
   )
 }
 
-function Technical({ title, facts }: Section<'technical'>) {
+function Disclosure({
+  title,
+  children,
+}: {
+  title: string
+  children: ReactNode
+}) {
   return (
     <details>
       <summary
@@ -97,6 +103,27 @@ function Technical({ title, facts }: Section<'technical'>) {
           className="size-[18px] shrink-0 text-fg-2 [details[open]>summary>&]:rotate-180"
         />
       </summary>
+      {children}
+    </details>
+  )
+}
+
+export function SearchDetails({ reasons }: { reasons: string[] }) {
+  if (!reasons.length) return null
+  return (
+    <Disclosure title="Detalhes da busca">
+      <ul className="flex flex-col gap-1 text-body-m text-fg-2">
+        {reasons.map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+    </Disclosure>
+  )
+}
+
+function Technical({ title, facts }: Section<'technical'>) {
+  return (
+    <Disclosure title={title}>
       <dl className="flex flex-col gap-3 pt-3">
         {facts.map(({ label, value, notes }) => (
           <div key={label} className="flex flex-col">
@@ -110,7 +137,7 @@ function Technical({ title, facts }: Section<'technical'>) {
           </div>
         ))}
       </dl>
-    </details>
+    </Disclosure>
   )
 }
 
@@ -119,7 +146,8 @@ export function DetailsBody({
   details,
   episode,
   playing,
-}: About & { playing?: NowPlaying }) {
+  reasons,
+}: About & { playing?: NowPlaying; reasons?: string[] }) {
   const film = details && {
     ...details,
     episode: episodeLine({ details, episode }),
@@ -135,6 +163,7 @@ export function DetailsBody({
           <Technical key={section.is} {...section} />
         ),
       )}
+      {reasons && <SearchDetails reasons={reasons} />}
     </div>
   )
 }
