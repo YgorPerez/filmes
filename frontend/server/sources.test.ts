@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { audioTrack, matroska, videoTrack } from '../test/matroska'
+import { closeFileTracks } from './file-tracks'
 import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
@@ -57,6 +59,14 @@ function stub(
     if (url.host === 'torrentio.test') return reply.torrentio()
     if (url.host.endsWith('brazuca.test')) return reply.brazuca()
     if (url.host === 'mediafusion.test') return reply.mediafusion()
+    if (episodeFile && input === 'https://cdn.example/film.mkv')
+      return new Response(
+        matroska([
+          videoTrack('V_MPEGH/ISO/HEVC', 1920, 1080),
+          audioTrack({ codec: 'A_AAC', language: 'eng' }),
+          audioTrack({ codec: 'A_AAC', language: 'ger' }),
+        ]),
+      )
     expect(url.host).toBe('api.real-debrid.com')
     if (url.pathname.endsWith('/torrents'))
       return Response.json(
@@ -67,7 +77,11 @@ function stub(
       asked.push(magnet)
       return Response.json({ id: 'RD1' })
     }
-    if (url.pathname.endsWith('/info/RD1'))
+    if (
+      url.pathname.endsWith('/info/RD1') ||
+      (episodeFile &&
+        held.some((_, i) => url.pathname.endsWith('/info/HELD' + i)))
+    )
       return Response.json({
         status: 'downloaded',
         files: Array.from({ length: 8 }, (_, id) => ({
@@ -288,6 +302,7 @@ test('Latin American Spanish is told apart when the release says so, and still r
 })
 
 test('a browser on Real-Debrid plays a held 1080p German release before uncached ones, but not a held 720p ahead of 1080p (#2638, #3735)', async () => {
+  onTestFinished(closeFileTracks)
   const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
   const streams = titles.map((title, i) => ({
     name: 'Torrentio\n' + (title === filmesDuna ? '720p' : '1080p'),
@@ -306,7 +321,8 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     options: Parameters<typeof resolveAddon>[2],
     held: string[],
   ) => {
-    stub(
+    closeFileTracks()
+    const asked = stub(
       { torrentio: () => Response.json({ streams }) },
       held,
       '/Show.S01E02.mkv',
@@ -316,10 +332,12 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     ])
     if (resolved instanceof Response || !('url' in resolved))
       throw new Error(JSON.stringify(resolved))
-    return resolved
+    return { ...resolved, asked }
   }
   // A held 1080p German file leads an uncached 1080p with more seeds.
   const opened = await resolve(browser, [held1080, english])
+  expect(opened.asked.some((path) => path.endsWith('/info/HELD0'))).toBe(true)
+  expect(magnets(opened.asked)).toEqual([])
   expect(opened.choices?.map((c) => c.hash).slice(0, 2)).toEqual([
     held1080,
     german,
