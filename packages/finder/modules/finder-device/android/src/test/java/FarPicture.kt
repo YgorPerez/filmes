@@ -102,21 +102,29 @@ internal fun subtitledFilm(minutes: Int, vararg said: Said, indexed: Boolean = t
 
 /**
  * A film of [minutes] with two sound tracks, 2 and 3, whose blocks of 100 ms say where they are ([FakeSpeechDecoder]);
- * the ones of track 3 say it is a minute later. Each half minute has a whole picture of [weight] bytes.
+ * the ones of track 3 say it is a minute later. Each half minute has a whole picture of [weight] bytes, and each block of
+ * track 3 is [heavier] by so many, with a picture each second, for a film of a real bit rate. [text] gives it a text track, 4, with a line every 5 s.
  */
-internal fun talkingFilm(minutes: Int, weight: Int = 100, indexed: Boolean = true): ByteArray {
+internal fun talkingFilm(minutes: Int, weight: Int = 100, indexed: Boolean = true, heavier: Int = 0, text: Boolean = false): ByteArray {
     val clusters = (0 until minutes * 60_000 step 30_000).map { from ->
         cluster(from) {
             block(0, key = true, size = weight)
-            for (at in 0 until 30_000 step 100) for (track in 2..3) made += element(0xA3,
-                byteArrayOf((0x80 + track).toByte(), (at shr 8).toByte(), at.toByte(), 0x80.toByte()), number(from + at + (track - 2) * 60_000), number(100))
+            for (at in 0 until 30_000 step 100) for (track in 2..3) {
+                if (heavier > 0 && track == 2 && at % 1_000 == 0 && at > 0) block(at, key = false)
+                made += element(0xA3,
+                byteArrayOf((0x80 + track).toByte(), (at shr 8).toByte(), at.toByte(), 0x80.toByte()), number(from + at + (track - 2) * 60_000), number(100), ByteArray(if (track == 3) heavier else 0))
+            }
+            if (text) for (at in 1_000 until 30_000 step 5_000) made += element(0xA0,
+                element(0xA1, byteArrayOf(0x84.toByte(), (at shr 8).toByte(), at.toByte(), 0), "Oi".toByteArray()), element(0x9B, number(1_000)))
         }
     }
     fun sound(track: Int) = element(0xAE, element(0xD7, number(track)), element(0x73C5, number(track)), element(0x83, number(2)), element(0x86, "A_AC3".toByteArray()),
         element(0xE1, element(0xB5, ByteBuffer.allocate(4).putFloat(48_000f).array()), element(0x9F, number(6))))
     val info = element(0x1549A966, element(0x2AD7B1, number(1_000_000)), element(0x4489, ByteBuffer.allocate(4).putFloat(minutes * 60_000f).array()))
     val tracks = element(0x1654AE6B, element(0xAE, element(0xD7, number(1)), element(0x73C5, number(1)), element(0x83, number(1)),
-        element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))), sound(2), sound(3))
+        element(0x86, "V_MPEG4/ISO/AVC".toByteArray()), element(0x63A2, avc), element(0xE0, element(0xB0, number(1280)), element(0xBA, number(720)))), sound(2), sound(3),
+        if (text) element(0xAE, element(0xD7, number(4)), element(0x73C5, number(4)), element(0x83, number(17)), element(0x22B59C, "eng".toByteArray()),
+            element(0x86, "S_TEXT/UTF8".toByteArray())) else ByteArray(0))
     val first = if (indexed) head(0x1C53BB6B, 0).size else 0
     val places = clusters.runningFold(first + info.size + tracks.size) { sum, it -> sum + it.size }
     val index = element(0x1C53BB6B, *clusters.indices.map { cue(it * 30_000, places[it]) }.toTypedArray())

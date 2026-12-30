@@ -45,6 +45,15 @@ class EmbeddedTextTest {
         assertNull(embeddedText(FileDataSource(), Uri.fromFile(file), speed = Double.POSITIVE_INFINITY))
     }
 
+    @Test fun aFileWithNoTextThatServesIsReadNoFurtherThanItsStart() {
+        for (film in listOf(talkingFilm(4, heavier = 6_000), subtitledFilm(60, Said(List(700) { it * 5_000 }, forced = true)))) {
+            val file = File.createTempFile("film", ".mkv").apply { writeBytes(film) }
+            val source = WatchedFile()
+            assertEquals(Embedded(null), embeddedText(source, Uri.fromFile(file), speed = Double.POSITIVE_INFINITY))
+            assertTrue("${source.position} of ${film.size}", source.position < film.size / 10)
+        }
+    }
+
     private val clock = SteppedClock()
 
     private fun read(source: WatchedFile, waits: () -> Boolean) =

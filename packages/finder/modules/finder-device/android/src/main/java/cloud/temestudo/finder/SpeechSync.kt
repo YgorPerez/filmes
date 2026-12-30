@@ -116,7 +116,9 @@ internal class SpeechSync(
     private val another = AnotherSubtitle(playback, query, main, worker, request, { KnownTimes(lines()?.references().orEmpty(), speech.evidence()) },
         timed = { left || undone || reference.sure || confirmed || fit != null }, ::position, told)
 
-    private var reading: SpeechAhead? = null
+    @Volatile private var reading: SpeechAhead? = null
+    /** Parts of the file are being read: another reading of it waits. Asked from that reading's thread. */
+    val reads get() = reading != null
     /** A part is being read, off the main thread: only that thread closes it meanwhile. */
     private var busy = false
     /** There is no more to read ahead of this file, or it was not worth it. */

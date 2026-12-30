@@ -22,24 +22,21 @@ internal class FileReading(
     private val send: (JSONObject) -> Unit,
     /** Told why the embedded text could not be read, from the reading's thread. */
     private val failed: (Throwable) -> Unit,
+    private val clock: ReadingClock = ReadingClock(),
     private val read: (String, () -> Boolean, () -> Boolean) -> Embedded? = { at, cancelled, waits ->
-        embeddedText(DefaultHttpDataSource.Factory().createDataSource(), Uri.parse(at), cancelled, waits = waits)
+        embeddedText(DefaultHttpDataSource.Factory().createDataSource(), Uri.parse(at), cancelled, clock = clock, waits = waits)
     },
 ) {
     @Volatile private var stopped = false
-    /** The file is being read for its text. */
-    @Volatile var busy = false
-        private set
 
     /** The file starts playing in [playback]: the speech is heard from now on. The track is read beside it on Wi-Fi
      * or a cable, while the film has all it wants ahead, in memory (#3694) and on the disk (#3917). */
     fun start(playback: TitlePlayback) {
         if ("speech" in needs) playback.speech = HeardSpeech()
         if ("embedded" !in needs) return
-        busy = true
         worker.execute {
             val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !free() }) }
-                .onFailure(failed).also { busy = false }.getOrNull() ?: return@execute
+                .onFailure(failed).getOrNull() ?: return@execute
             if (stopped) return@execute
             val track = embedded.track?.let { JSONObject().put("language", it.language).put("vtt", it.vtt) }
             sendSafely(body().put("embedded", track ?: false))
