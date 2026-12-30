@@ -14,24 +14,24 @@ import org.robolectric.annotation.Config
 class TorrentPaceTest {
     private val pace = TorrentPace()
 
-    private fun stats(downloaded: Long, peers: Int = 23, sending: Int = 8) = TorrentObservation.of(JSONObject(
-        """{"peers":$peers,"unchoked":$sending,"downloadSpeed":1,"downloaded":$downloaded,"badPieces":1,""" +
+    private fun stats(downloaded: Long, peers: Int = 23, known: Int = 40) = TorrentObservation.of(JSONObject(
+        """{"peers":$peers,"swarmSize":$known,"downloadSpeed":1,"downloaded":$downloaded,"badPieces":1,""" +
             """"files":[{"length":7},{"length":36000000000}]}"""))!!
 
     private fun look(now: Long, downloaded: Long, read: Long, url: String = "http://127.0.0.1:1/a/1", film: Long = 7_200_000) =
-        pace.look(url, now, stats(downloaded), read, film, held = 1_500, stands = true)
+        pace.look(url, now, stats(downloaded), PlayerPace(film, 1_500, read, "waits", asks = true))
 
     @Test fun theLineHasWhatTheFileNeedsAndWhatCame() {
         assertNull(look(1_000, 10_000_000, 5_000_000))
-        // 36 GB in two hours; in five seconds the swarm sent 6 MB and the player read 2 MB.
-        assertEquals("torrent of 36000 MB, needs 5000000, swarm brings 1200000, player reads 400000 bytes a second, " +
-            "8 of 23 peers send, 1 bad pieces, 1500 ms held, stands", look(6_000, 16_000_000, 7_000_000))
+        // 36 GB in two hours; in five seconds the torrent received 6 MB and the player read 2 MB.
+        assertEquals("torrent of 36000 MB, needs 5000000, torrent receives 1200000, player reads 400000 bytes a second, " +
+            "23 peers of 40 known, 1 bad pieces, 1500 ms held, waits, asks for more", look(6_000, 16_000_000, 7_000_000))
     }
 
     @Test fun aLookTooSoonWaitsForTheWholeWindow() {
         look(1_000, 0, 0)
         assertNull(look(3_000, 9_000_000, 9_000_000))
-        assertEquals(true, look(5_000, 4_000_000, 0)!!.contains("swarm brings 1000000, player reads 0 "))
+        assertEquals(true, look(5_000, 4_000_000, 0)!!.contains("torrent receives 1000000, player reads 0 "))
     }
 
     @Test fun anotherFileStartsAgain() {
