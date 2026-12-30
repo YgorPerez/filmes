@@ -11,11 +11,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Lines that start at [from] or later, in the subtitle's own time, move by [offset]; both in ms. */
-internal data class FitPiece(val from: Long, val offset: Long)
+data class FitPiece(val from: Long, val offset: Long)
 
 /** Original subtitle time = (media time - offset) / ratio. With [pieces], of another cut (#5457), each stretch of the
  * subtitle has its own offset, and [offset] is the first one's. */
-internal data class SpeechFit(val ratio: Double, val offset: Long, val pieces: List<FitPiece> = emptyList()) {
+data class SpeechFit(val ratio: Double, val offset: Long, val pieces: List<FitPiece> = emptyList()) {
     /** When a line that starts at [at] shows, in ms; null for one of a scene the film lacks, as `placed` (`fit.ts`). */
     fun shows(at: Long): Double? {
         val next = pieces.withIndex().firstOrNull { (i, piece) -> i > 0 && piece.from > at }?.index ?: pieces.size
@@ -40,14 +40,23 @@ internal data class SpeechFit(val ratio: Double, val offset: Long, val pieces: L
         return NOTHING
     }
 
+    /** Nothing moves. */
+    val still get() = ratio == 1.0 && offset == 0L && pieces.isEmpty()
+
+    fun json(): JSONObject = JSONObject().put("ratio", ratio).put("offset", offset)
+        .put("pieces", JSONArray(pieces.map { JSONObject().put("from", it.from).put("offset", it.offset) }))
+
     companion object {
         /** Before the first line. */
         const val NOTHING = -1L
         private const val FURTHEST = 25 * 60_000L
 
         /** The answer to the times of the file itself, which may be of another cut. */
-        fun placed(answer: JSONObject): SpeechFit? {
-            val fit = answer.optJSONObject("alignment") ?: return null
+        fun placed(answer: JSONObject): SpeechFit? = of(answer.optJSONObject("alignment"))
+
+        /** One from [json], or from the server. */
+        fun of(fit: JSONObject?): SpeechFit? {
+            if (fit == null) return null
             val pieces = fit.optJSONArray("pieces")?.let { all ->
                 List(all.length()) { i -> all.getJSONObject(i).let { FitPiece(it.getLong("from"), it.getLong("offset")) } }
             }.orEmpty()
@@ -112,9 +121,19 @@ internal class SpeechSync(
     /** The fit the subtitle has, or gets as the line on the screen goes. */
     private var fit: SpeechFit? = null
     private var moved = false
-    private val reference = FileReference(playback, query, main, worker, request, lines, answered = { stop("the file's own lines answered") }, ::move)
+    /** Another play of this file confirmed the time it has (#5463): it is checked, as a guess is. */
+    private var known = false
+    /** The speech gives one shift for all of the film: it cannot check a time that has several. */
+    private val inParts get() = known && fit?.pieces.orEmpty().isNotEmpty()
+    private val reference = FileReference(playback, query, main, worker, request, lines, answered = { lasts ->
+        stop("the file's own lines answered")
+        if (lasts) keep()
+    }, ::move)
     private val another = AnotherSubtitle(playback, query, main, worker, request, { KnownTimes(lines()?.references().orEmpty(), speech.evidence()) },
-        timed = { left || undone || reference.sure || confirmed || fit != null }, ::position, told)
+        timed = { left || undone || sure || known || fit != null }, ::position, told)
+
+    /** This play confirmed the time of the subtitle that is on. */
+    val sure get() = reference.sure || confirmed
 
     @Volatile private var reading: SpeechAhead? = null
     /** Parts of the file are being read: another reading of it waits. Asked from that reading's thread. */
@@ -166,6 +185,7 @@ internal class SpeechSync(
             playback.fit = null
             fit = null
             moved = false
+            known = false
             reference.end()
         }
         confirmed = false
@@ -176,6 +196,12 @@ internal class SpeechSync(
         if (undone || playback.referenceState(text.id) == SyncState.RAW) return another.end()
         val subtitle = playback.subtitleOf(text.id) ?: subtitles.firstOrNull { text.id == it.id || text.id?.endsWith(":" + it.id) == true }
         val again = subtitle != null && playback.askedAgainAt(subtitle) != null
+        if (!keepFit) subtitle?.fit?.let {
+            known = true
+            moved = true
+            fit = it.takeUnless(SpeechFit::still)
+            playback.fit = fit
+        }
         if (subtitle?.settled == true && !again) return another.end()
         // Only an unaligned title match has its original timeline in the provider cache.
         val id = if (subtitle?.origin == SubtitleOrigin.IMDB && (!subtitle.synced || subtitle.settled))
@@ -230,6 +256,7 @@ internal class SpeechSync(
     /** Asks the server when there is enough that is new. */
     private fun consider() {
         val mine = search ?: return
+        if (inParts) return
         val playedMs = speech.playedMs
         val heard = speech.evidence()
         val heardMs = heard.heardMs()
@@ -276,6 +303,7 @@ internal class SpeechSync(
         }
         if (confirmed) {
             stop("the time is right")
+            keep()
             changed()
         } else goOn(mine)
     }
@@ -293,6 +321,12 @@ internal class SpeechSync(
         mine.held = null
         val text = pair?.second?.format?.id
         move(next.takeUnless { it.ratio == 1.0 && it.offset == 0L }) { !left && !undone && !reference.sure && pair?.second?.format?.id == text }
+    }
+
+    /** The next play of the file has this time from its first line (#5463). One she asked for again is for this play alone. */
+    private fun keep() {
+        val subtitle = playback.subtitleOf(pair?.second?.format?.id) ?: return
+        if (!left && !undone && playback.askedAgainAt(subtitle) == null) playback.keepTime(subtitle, fit ?: SpeechFit(1.0, 0))
     }
 
     /** As no line shows. The first time is told, and later only a change she would see. */
@@ -314,7 +348,7 @@ internal class SpeechSync(
 
     /** The first part, once the file's own lines had their time to answer. */
     private fun readAhead(mine: Search) {
-        if (search !== mine || readAll) return
+        if (search !== mine || readAll || inParts) return
         if (reference.asking) return Unit.also { main.postDelayed({ readAhead(mine) }, READ_AFTER_MS) }
         val audio = pair?.first?.format?.id?.substringAfterLast(':') ?: return
         if (reading == null) reading = ahead?.invoke(audio) { unwanted }
@@ -367,7 +401,7 @@ internal class SpeechSync(
         if (formatId != text.format.id) return null
         return when {
             undone -> SyncState.RAW
-            reference.sure || confirmed || playback.fit != null -> SyncState.SYNCED
+            sure || known || playback.fit != null -> SyncState.SYNCED
             // Also once it is not listened for any more, so that she can ask for it again.
             speech.playedMs > 0 || search != null -> SyncState.PENDING
             else -> null
@@ -392,6 +426,7 @@ internal class SpeechSync(
             speech = FilmSpeech(::heardMore)
         }
         undone = undo
+        known = false
         reference.end()
         listen(keepFit = !undo)
     }

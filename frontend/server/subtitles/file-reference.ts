@@ -5,7 +5,7 @@
 import { fitOf, spans, startsAsLines } from './align'
 import type { Fit } from './fit'
 import { fileKey, keptSubtitle } from './index'
-import { keepByLines, placementOf } from './kept-times'
+import { holds, keepByLines, placementOf } from './kept-times'
 import type { FileReferences } from '@filmes/finder/file-lines'
 import type { SubtitleFit } from '@filmes/finder/subtitle-fit'
 import {
@@ -32,7 +32,10 @@ type Asked = {
 }
 
 type Sure = Exclude<Fit, { answer: 'unsure' }>
-type Sureness = Pick<Sure, 'evidence' | 'share' | 'covers' | 'drift'>
+type Sureness = Pick<Sure, 'evidence' | 'share' | 'covers' | 'drift'> & {
+  /** It holds for all the lines, also where nothing was compared. */
+  lasts: boolean
+}
 
 /** `alignment` is as in the answer to `speech`: null moves nothing. `pieces`
  * comes only when there are two or more; `offset` is then the first one's.
@@ -124,7 +127,8 @@ export async function referenceAlignment(
   const fit = await fitOf(reference, spans(lines), ask.from)
   if (fit.answer === 'unsure') return { ...fit, alignment: null }
   const { evidence, share, covers, drift } = fit
-  const sureness = { evidence, share, covers, drift }
+  const lasts = holds(fit, spans(lines))
+  const sureness = { evidence, share, covers, drift, lasts }
   return { answer: fit.answer, alignment: alignmentOf(fit), ...sureness }
 }
 
