@@ -707,6 +707,44 @@ void test('an Explorar answer that already landed is not applied twice', () => {
   assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
 })
 
+void test('IME submit can restore the committed TV query before an edit lands', () => {
+  for (const newestFirst of [false, true]) {
+    const reads: string[] = []
+    const answers: (() => void)[] = []
+    const value = 'Fa'
+    let screen: { search: Search } = { search: { query: value } }
+    const change = (query: string) => {
+      reads.push(query)
+      const request = searchRequest(screen, { query })
+      screen = request.pending
+      answers.push(() => {
+        screen = request.finish(screen, {
+          query,
+          films: [{ id: query, title: query }],
+        })
+      })
+    }
+    const draft = keyboardField({
+      live: true,
+      label: '',
+      placeholder: '',
+      value,
+      change,
+      search: (text = value) => {
+        // ExplorePage sees the committed query until the next render.
+        if (text.trim() !== value) change(text.trim())
+      },
+    })
+    draft.change('FaA')
+    draft.search('  Fa  ')
+    draft.search('Fa')
+    for (const answer of newestFirst ? answers.reverse() : answers) answer()
+    assert.deepEqual(reads, ['FaA', 'Fa'])
+    assert.equal(screen.search.query, 'Fa')
+    assert.equal(screen.search.films?.[0]?.id, 'Fa')
+  }
+})
+
 void test('a live TV edit and immediate submit share one read until commit', async () => {
   const reads: string[] = []
   const live = tvTitleSearch('viewer', {

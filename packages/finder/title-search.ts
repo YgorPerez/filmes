@@ -105,7 +105,11 @@ export function keyboardField(
     search(value = draft.value) {
       // A live edit or suggestion already started its read. The previous
       // submit handler still sees the old query until the field commits.
-      if (value.trim() === requested) return
+      const query = value.trim()
+      if (query === requested) return
+      // The IME can undo a pending edit back to the committed query.
+      // Submit would skip it, leaving the pending edit in charge.
+      if (field.live && requested !== undefined) return draft.change(query)
       requested = undefined
       draft.value = value
       field.search(value)
