@@ -309,6 +309,11 @@ export class CandidatePace {
   private sustained = 0
   /** Seeking invalidates the sample, never the attempt budget. */
   private active = 0
+  /** For how long the reader rested with nothing new, and whether it was held
+   * back since it last read: it takes a while to begin again, and is no full
+   * one meanwhile (#5886). */
+  private rested = 0
+  private heldBack = false
   private budget = WINDOW_MS
   private speed = 1
   /** None while nobody knows. */
@@ -345,7 +350,8 @@ export class CandidatePace {
   sent() {
     this.last = undefined
     this.keeps = undefined
-    this.arrived = this.took = this.sustained = 0
+    this.arrived = this.took = this.sustained = this.rested = 0
+    this.heldBack = false
   }
 
   /** It holds `held` where it is. The time it `waits` for the film's own
@@ -363,6 +369,8 @@ export class CandidatePace {
     // Nothing more arrives until the film stops, so what came before decides
     // (#5886). An opening burst alone proves nothing.
     if (waits) {
+      this.heldBack = true
+      this.rested = 0
       if (
         this.fast &&
         this.took > 0 &&
@@ -396,6 +404,10 @@ export class CandidatePace {
         }
       }
     }
+    if (!full || came > 0) {
+      this.rested = 0
+      this.heldBack = false
+    } else if (before?.held) this.rested += now - before.now
     if (this.restoring && this.active < WINDOW_MS) return
     if (capped) {
       // It may only pause between two reads: the next look tells whether it
@@ -403,7 +415,7 @@ export class CandidatePace {
       if (filling) return
       const well = this.arrived >= this.took * speed
       if (held >= ENOUGH_MS) this.keeps = well
-      else if (well && (this.took > 0 || this.active >= FRESH_MS))
+      else if (well && this.rested >= (this.heldBack ? BEHIND_MS : FRESH_MS))
         this.keeps = true
       else if (this.active >= this.budget) this.keeps = false
       return
@@ -426,7 +438,9 @@ export class CandidatePace {
       ((this.took >= 2000 && this.sustained >= FRESH_MS) || due)
     )
       this.keeps = true
-    else if (due) this.keeps = false
+    // Little film left cuts the time of one that is behind, not of one that
+    // arrives well (#5886).
+    else if (due && !(this.fast && this.active < WINDOW_MS)) this.keeps = false
   }
 }
 

@@ -318,6 +318,7 @@ internal class FileInMemory(
             Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
         }
         val enough = enough(end - at, place.speed, full)
+        slow?.lacks = !enough
         // A new seek would restart loading even though read() yielded. One that proved itself still takes over (#5886).
         if (slow?.waits == true && !(slow.keeps == true && at >= from && enough)) return
         // The film jumped back, or stays before this place.

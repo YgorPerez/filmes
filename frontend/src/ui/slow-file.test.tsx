@@ -1645,6 +1645,41 @@ it('a file held back that is behind gives way to the quality below (#5886)', asy
   expect(opened).toEqual([1080, 720])
 })
 
+it('a file that arrives well reads on until it has enough from where the film is (#5886)', async () => {
+  let ahead = 0
+  const element = document.createElement('video')
+  element.preload = 'auto'
+  Object.defineProperties(element, {
+    currentTime: { value: 1 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 1, end: () => 1 + ahead }),
+    },
+  })
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      open: (_file, _signal, placed) => {
+        placed(element)
+        return new Promise(() => {})
+      },
+      failed: () => expect.fail('it arrives well'),
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // At 4.5 s it proved itself with 5.4 s held, 1.9 of them ahead of the film.
+  for (let now = 0; now <= 5000; now += 500) {
+    ahead = Math.max(0, (now - 1000) / 1000) * 1.55
+    change.look(now, { at: now, held: 6500 - now / 2, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(element.preload).toBe('auto')
+})
+
 const nextEpisode = {
   episodeId: 'tt9000102',
   season: 1,

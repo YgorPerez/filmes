@@ -426,6 +426,38 @@
       "verdict": null
     },
     {
+      "name": "held back until now, a reader at rest has yet to begin again (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 500, "rate": 0, "waits": true },
+        { "forMs": 1500, "rate": 0, "full": true },
+        { "forMs": 2000, "rate": 0.3 }
+      ],
+      "verdict": null,
+      "behindAtMs": 4500
+    },
+    {
+      "name": "one that still rests two seconds after it was held back holds all it may (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 500, "rate": 0, "waits": true },
+        { "forMs": 2500, "rate": 0, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 3000
+    },
+    {
+      "name": "little film left does not cut the time of a file that arrives well (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 500, "rate": 4 },
+        { "forMs": 1000, "rate": 0, "foregroundMs": 300 },
+        { "forMs": 500, "rate": 1.5, "foregroundMs": 300 }
+      ],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
       "name": "the time the film reads first does not count",
       "steps": [
         { "forMs": 2000, "rate": 1.5 },
