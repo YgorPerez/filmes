@@ -247,7 +247,7 @@ class RailFocusTest {
         if (!rail.dispatchKeyEvent(it)) root.findFocus().dispatchKeyEvent(it)
     }
 
-    /** OK on Início, and Down to Explorar before Início is there: its card comes with the focus in it. */
+    /** OK on InÃƒÂ­cio, and Down to Explorar before InÃƒÂ­cio is there: its card comes with the focus in it. */
     private fun walksOnBeforeThePage(): Pair<View, View> {
         val home = item("menu/today")
         val explore = item("menu/explore")
@@ -382,7 +382,11 @@ class RailFocusTest {
     @Test @LooperMode(LooperMode.Mode.PAUSED) fun exploreReachesTheNextRowBeforeAnotherTapAndOkAlreadyOpensIt() =
         exploreArrow(animated = true)
 
-    private fun exploreArrow(animated: Boolean) {
+    @Test @Config(sdk = [25]) @LooperMode(LooperMode.Mode.PAUSED)
+    fun exploreUsesTimeSpentMovingFocusBeforeTheFirstDraw() =
+        exploreArrow(animated = true, focusMillis = 12)
+
+    private fun exploreArrow(animated: Boolean, focusMillis: Long = 0) {
         val page = ScrollView(activity).apply {
             tag = "explore"
             isVerticalFadingEdgeEnabled = false
@@ -416,8 +420,17 @@ class RailFocusTest {
         }
         assertTrue(posters.first().requestFocus())
         frame(1000)
+        if (focusMillis > 0) posters[1].setOnFocusChangeListener { _, focused ->
+            if (focused) ShadowSystemClock.advanceBy(Duration.ofMillis(focusMillis))
+        }
         arrow(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSame(posters[1], root.findFocus())
+        frame(0)
+        when {
+            !animated -> assertEquals(100, page.scrollY)
+            focusMillis == 0L -> assertEquals("no destination flash", 0, page.scrollY)
+            else -> assertTrue("first draw should be in motion, got ${page.scrollY}", page.scrollY in 1..99)
+        }
         frame(40)
         if (!animated) {
             assertEquals("no intermediate frame", 100, page.scrollY)

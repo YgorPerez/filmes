@@ -4,8 +4,8 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
-import android.widget.OverScroller
 import android.widget.ScrollView
+import android.widget.Scroller
 import com.facebook.react.views.scroll.ReactScrollView
 
 /**
@@ -14,7 +14,7 @@ import com.facebook.react.views.scroll.ReactScrollView
  * tap at 150 ms. A new arrow starts from where the previous one was going (#4878).
  */
 internal class GridScroll(context: Context) {
-    private val motion = OverScroller(context)
+    private val motion = Scroller(context)
     private var moving: ScrollView? = null
 
     fun step(page: ScrollView, held: Boolean, dispatch: () -> Boolean): Boolean {
@@ -23,16 +23,18 @@ internal class GridScroll(context: Context) {
         (page as? ReactScrollView)?.abortAnimation()
         val start = page.scrollY
         val smooth = page.isSmoothScrollingEnabled
+        // Start the clock before focus moves. Scroller lets us supply Android's
+        // exact destination afterwards without restarting the easing at zero.
+        if (smooth && !held) motion.startScroll(0, start, 0, 0, 120)
         page.isSmoothScrollingEnabled = false
         val handled = try {
             dispatch()
         } finally {
             page.isSmoothScrollingEnabled = smooth
         }
-        val distance = page.scrollY - start
-        if (handled && distance != 0 && smooth && !held && animationsEnabled(page)) {
+        if (handled && page.scrollY != start && smooth && !held && animationsEnabled(page)) {
             moving = page
-            motion.startScroll(0, start, 0, distance, 120)
+            motion.finalY = page.scrollY
             page.invalidate()
         }
         return handled
