@@ -49,12 +49,12 @@ class ExactQualityTest {
         .put("sourceDetails", JSONArray(listed.map { it.detail() }))
 
     private fun open(tv: Boolean = false, episode: Int = 0, cap: Int = 2160, only: Boolean = false,
-                     hers: List<String> = listOf("de"), more: String = ""): LanguageOrderTest.Viewing {
+                     hers: List<String> = listOf("de"), more: String = "", asks: String = "de"): LanguageOrderTest.Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode == 0) "" else
             ""","episode":{"episode":"tt905071$episode","season":2,"number":$episode,"title":"Parte $episode","code":"T2E$episode"}"""
         return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701","household":"home",
-            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "audioLanguages":${JSONArray(hers)},"onlyAudioLanguages":$only,"maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}$item$more}""")).get()
     }
 
@@ -479,11 +479,7 @@ class ExactQualityTest {
         assertFalse(asked.has("anyAudio"))
         assertEquals("de", asked.getString("requestedAudio"))
         val lower = listOf(files[3], files[4])
-        // Only the original stands in for the quality.
-        next.answer(source(files[3], lower).put("originalAudio", JSONArray().put("de")))
-        idle()
-        ready()
-        ready()
+        next.plays(files[3], lower)
         assertEquals("Sem fonte em 1080p aqui. Tocando em 720p.", notice())
         next.pick("Automática")
         assertFalse(next.asked.last().has("exactQuality"))
@@ -506,7 +502,8 @@ class ExactQualityTest {
         assertFalse(next.asked.last().has("exactQuality"))
     }
 
-    /** The web's "refuses a dubbed fallback to a remembered episode quality": another height plays only in a known original. */
+    /** The web's "refuses a dubbed fallback to a remembered episode quality": another height plays only in the language
+     * she asked for or in a known original, and nobody guessed which it speaks. */
     @Test fun aRememberedEpisodeQualityRefusesADubbedFallback() {
         val dub = File(4, 720, "en")
         val original = File(4, 720, "ja")
@@ -533,6 +530,53 @@ class ExactQualityTest {
             assertTrue(case, ShadowAlertDialog.getLatestAlertDialog().isShowing)
             assertEquals(1080, kept)
             screens.close(viewing)
+        }
+    }
+
+    /** With 1080p remembered from another episode: the first of [answers] that may play, by the server's own steps. */
+    private fun fallsBack(answers: List<File>, original: String?, asks: String = "de", only: Boolean = false): Pair<String?, LanguageOrderTest.Viewing> {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        ShadowAlertDialog.reset()
+        val viewing = open(episode = 2, asks = asks, only = only, hers = listOf(asks))
+        for (step in 0 until 8) {
+            if (viewing.shown() != null || ShadowAlertDialog.getLatestAlertDialog() != null) break
+            val asked = viewing.asked.last()
+            val out = asked.getJSONArray("failedFiles").strings()
+            val voice = asked.optString("requestedAudio")
+            val file = answers.firstOrNull { it.id !in out && (voice.isEmpty() || it.audio == voice) }
+            viewing.answer(if (file == null) JSONObject().put("error", "no_source") else source(file, answers).apply {
+                if (original != null) put("originalAudio", JSONArray().put(original))
+            })
+            idle()
+        }
+        return viewing.shown() to viewing
+    }
+
+    @Test fun aRememberedEpisodeQualityFallsBackInTheLanguageOfTheProfile() {
+        val dub = File(1, 720)
+        val original = File(2, 720, "ja")
+        // Her dub goes before the original, and needs no word of which one that is.
+        for ((files, known) in listOf(listOf(dub, original) to "ja", listOf(dub) to "ja", listOf(dub) to null)) {
+            val (shown, viewing) = fallsBack(files, known)
+            assertEquals("${files.size} $known", dub.url, shown)
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aRefusedDubGivesItsTurnToTheNextFile() {
+        val dubs = listOf(File(1, 720, "en"), File(2, 720, "fr"))
+        val original = File(3, 720, "ja")
+        for ((asks, only) in listOf("original" to true, "original" to false, "de" to false)) {
+            fallsBack(dubs + original, "ja", asks, only).let { (shown, viewing) ->
+                assertEquals("$asks $only", original.url, shown)
+                screens.close(viewing)
+            }
+            // With no other left, she is asked.
+            fallsBack(dubs, "ja", asks, only).let { (shown, viewing) ->
+                assertNull("$asks $only", shown)
+                assertTrue("$asks $only", ShadowAlertDialog.getLatestAlertDialog().isShowing)
+                screens.close(viewing)
+            }
         }
     }
 

@@ -1691,11 +1691,15 @@ open class ViewingActivity : Activity() {
      */
     private class ExactQuality(val height: Int, val anyAudio: Boolean = false, val marked: String? = null, val now: Boolean = anyAudio)
 
+    /** The files of another height than the one an episode inherits that do not speak what she asked for ([mayFallBack]). */
+    private val otherVoices = mutableSetOf<String>()
+
     /** The one she picked for the title, now or in another play; none is Automática. */
     private var exact: ExactQuality? = null
         set(value) {
             field = value
             language.marked = value?.marked
+            otherVoices.clear()
         }
 
     /** The quality of a title: the one its play asks for, and the one [kept] for the next, which the ceiling may be under. */
@@ -2292,8 +2296,8 @@ open class ViewingActivity : Activity() {
         val asked = exact ?: return true
         val fallsBack = playingResolution(data, next) != asked.height
         val known = originals().ifEmpty { data.optJSONArray("originalAudio").strings() }
-        // A quality inherited from another episode ranks copies and announces a fallback, never to a dub (#5853).
-        if (!asked.now) return !fallsBack || known.any(::promises) && !assumesAudio && language.accepts(data)
+        // A quality inherited from another episode ranks copies and announces a fallback (#5853).
+        if (!asked.now) return !fallsBack || mayFallBack(known, ::promises) && !assumesAudio && language.accepts(data)
         if (fallsBack) return false
         val voice = episodeVoice() ?: known.singleOrNull()
         if (language.originalOnly && (voice == null || known.none { language(it) == language(voice) })) return false
@@ -2324,17 +2328,23 @@ open class ViewingActivity : Activity() {
     private fun acceptsHeight(data: JSONObject): Boolean =
         pinnedHeight?.let { playingResolution(data, data.optInt("next")) == it } ?: true
 
-    /** Whether [data] has another height than the one an episode inherits, and none of the title's originals: the race
-     * leaves it out, for it would only take the turn of one that may play ([keepsEpisodeQuality]). */
-    private fun isDubbedFallback(data: JSONObject): Boolean {
+    /** Which file of another height plays for the quality an episode inherits: one in the language the profile, or a voice
+     * she picked, asks for, or in one of the [known] originals. A profile that asks for the original takes no dub. The web's
+     * `mayFallBack` is the same. */
+    private fun mayFallBack(known: List<String>, speaks: (String) -> Boolean) =
+        (known + listOfNotNull(language.preferred)).any(speaks)
+
+    /** Whether the list says that [data] may not ([mayFallBack]): the race leaves it out, for it would only take the turn
+     * of one that may. */
+    private fun isOtherVoice(data: JSONObject): Boolean {
         val asked = exact?.takeIf { episode != null && !it.now } ?: return false
         val audio = data.optJSONArray("audio")
         val known = originals()
         return known.isNotEmpty() && audio != null && audio.length() > 0 &&
-            playingResolution(data, data.optInt("next")) != asked.height && known.none { speaksLanguage(audio, it) }
+            playingResolution(data, data.optInt("next")) != asked.height && !mayFallBack(known) { speaksLanguage(audio, it) }
     }
 
-    private fun mayStart(data: JSONObject) = acceptsHeight(data) && !isDubbedFallback(data)
+    private fun mayStart(data: JSONObject) = acceptsHeight(data) && !isOtherVoice(data)
 
     private fun replacesFilm(file: SourceDetail): Boolean {
         val asked = exact ?: return true
@@ -3235,7 +3245,7 @@ open class ViewingActivity : Activity() {
     private var comeBack = emptySet<String>()
     /** Every file this play does not go back to by itself: the ones it left as slow are in [failedFiles]. */
     private fun leftOut(above: Set<String> = leftAbove, restoring: Boolean = false) =
-        (if (restoring) failedFiles - slowFiles else failedFiles) + preparingFiles + setAside + lacking + above + picking?.skipped.orEmpty()
+        (if (restoring) failedFiles - slowFiles else failedFiles) + preparingFiles + setAside + otherVoices + lacking + above + picking?.skipped.orEmpty()
     private val blockedFiles = mutableSetOf<String>()
     private var terminalReason = "no_source"
     /** The audio language this play asks the resolver for (#2607). */
@@ -3264,6 +3274,7 @@ open class ViewingActivity : Activity() {
         preparingFiles.clear()
         setAside.clear()
         stoppedHere.clear()
+        otherVoices.clear()
         comeBack = emptySet()
         terminalReason = "no_source"
         failures.again()
@@ -5790,10 +5801,23 @@ open class ViewingActivity : Activity() {
             resolve(id, 0, choice)
             return true
         }
+        /** Leaves [answer] out for its voice ([mayFallBack]), and the next file has its turn. False when none is left. */
+        fun passOver(answer: JSONObject): Boolean {
+            val file = answer.optString("fileId")
+            val next = answer.optInt("next")
+            if (exact?.now != false || manual || (if (file.isBlank()) next <= from else !otherVoices.add(file))) return false
+            if (remaining <= 0) return ranOut()
+            resolve(id, next, choice)
+            return true
+        }
         fun accept(answer: JSONObject?, video: VideoCache.Phone? = null) {
             val opened = answer?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
             val keepsQuality = opened == null || picking != null && controls.prepared != null || opened.keepsEpisodeQuality()
-            // Refused for the quality alone, it is as with no file: Automática is offered.
+            if (!keepsQuality) {
+                opened?.torrent?.let(::closeTorrent)
+                if (answer != null && passOver(answer)) return
+            }
+            // With no other, it is as with no file: Automática is offered.
             val response = if (keepsQuality) answer else JSONObject().put("error", "no_source")
             val source = opened?.takeIf { keepsQuality && (manual || originalVoice?.let(it::promises) != false) }
                 ?.takeIf {
@@ -5959,9 +5983,13 @@ open class ViewingActivity : Activity() {
             val fileId = response.optString("fileId")
             if (fileId in blockedFiles || fileId in excluded || (fileId.isBlank() && response.optInt("next") <= from))
                 return@requestSource accept(JSONObject().put("error", "no_source"))
-            if (!manual && picking == null && !mayStart(response))
-                return@requestSource accept(JSONObject().put("error", "no_source"))
+            val mayPlay = manual || picking != null || mayStart(response)
+            if (!mayPlay && !acceptsHeight(response)) return@requestSource accept(JSONObject().put("error", "no_source"))
             countCandidate(response)
+            if (!mayPlay) {
+                if (!passOver(response)) accept(JSONObject().put("error", "no_source"))
+                return@requestSource
+            }
             stalls = 0
             picking?.file = response
             if (torrent == null) {
@@ -6858,6 +6886,7 @@ open class ViewingActivity : Activity() {
         if (!acceptsHeight(opened) || !source.keepsEpisodeQuality() || originalVoice?.let(source::promises) == false) {
             race?.cancel()
             source.torrent?.let(::closeTorrent)
+            if (!source.keepsEpisodeQuality()) opened.optString("fileId").takeIf { it.isNotBlank() }?.let(otherVoices::add)
             return step()
         }
         remember()
