@@ -565,7 +565,12 @@ class SecondPictureTest {
     private fun waitsAhead(tv: Boolean): Triple<PickOverTheFilmTest.Searching, PlayerView, PlayerView> {
         val viewing = watching(tv)
         val film = viewing.pictures().single()
-        film.player!!.playWhenReady = true
+        // READY can still describe the position before the initial seek. Drain
+        // the paused player before the other file chooses its first keyframe.
+        val player = film.player!!
+        player.settle()
+        assertEquals(5_000L, player.currentPosition)
+        player.playWhenReady = true
         // It waits a second ahead, whatever the file of the test before this one took.
         ReflectionHelpers.setStaticField(FileBeside::class.java, "usualMs", 600L)
         viewing.picks("480p")
@@ -608,6 +613,9 @@ class SecondPictureTest {
     /** The film's decoder breaks as the file waits ahead of it: that one goes back to the film's place, in what it holds. */
     @Test fun aFilmWhoseDecoderBreaksGoesOnInTheFileBesideWithNothingReadAgain() {
         val (viewing, film, next) = waitsAhead(tv = true)
+        // keyframes.mkv has a keyframe every four seconds. A seek before
+        // the first buffered keyframe would legitimately read the file again.
+        assertEquals(film.player!!.currentPosition / 4_000, next.player!!.currentPosition / 4_000)
         val asked = requests("/2.mkv")
         val again = readings(next.player!!)
         val player = film.player!!
