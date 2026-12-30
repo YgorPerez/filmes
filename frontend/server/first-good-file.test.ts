@@ -1587,6 +1587,61 @@ const japanese = {
   original: ['ja'],
   requestedAudio: 'ja',
 }
+test('confirmed Japanese dialogue leads unread UHD and Japanese commentary over a dub', async () => {
+  onTestFinished(closeFileTracks)
+  const { addon, answer } = held('fake')
+  const hd = stream('a', { index: 0, audio: ['ja'] })
+  const uhd = { index: 0, resolution: 2160, audio: ['ja'] }
+  const dub = stream('b', { ...uhd, filename: 'Native.4K.mkv' })
+  answer(dub, stream('c', uhd), hd)
+  const track = { codec: 'aac', channels: 2, default: null }
+  recordTracks(playbackFile(hd), {
+    source: 'header',
+    video: null,
+    audio: [{ ...track, language: 'ja', role: 'main' }],
+  })
+  recordTracks(playbackFile(dub), {
+    source: 'header',
+    video: null,
+    audio: [
+      { ...track, language: 'en', role: 'main' },
+      { ...track, language: 'ja', role: 'commentary' },
+    ],
+  })
+  const result = await refreshAddon(
+    film,
+    [key('language', 'a', 'b', 'c')],
+    { ...japanese, verifyOriginal: true },
+    [addon],
+  )
+  expect(result.choices?.map((file) => file.hash[0])).toEqual(['a', 'c', 'b'])
+})
+
+test('a ready HD link precedes a cached upscale but still allows a manual UHD pick', async () => {
+  const { addon, answer } = held('fake')
+  const upscale = stream('a', {
+    audio: ['ja'],
+    resolution: 2160,
+    release: 'Film.Native.4K.AI-Upscale',
+  })
+  const link = stream('b', {
+    audio: ['ja'],
+    direct: { url: 'https://cdn.example/hd.mp4', showsAddon: () => false },
+  })
+  answer(upscale, link)
+  const order = async (exactQuality?: number) => {
+    const result = await refreshAddon(
+      film,
+      [key('quality', 'a')],
+      { ...japanese, verifyOriginal: true, exactQuality },
+      [addon],
+    )
+    return result.choices?.map((file) => file.hash[0])
+  }
+  expect(await order()).toEqual(['b', 'a'])
+  expect(await order(2160)).toEqual(['a', 'b'])
+})
+
 const alternateFile = stream('b', {
   index: 0,
   audio: ['ja'],
@@ -1711,6 +1766,7 @@ test.each([
   async (language, audio) => {
     onTestFinished(closeFileTracks)
     const primary = stream('a', {
+      resolution: 2160,
       audio: [...audio],
       ambiguousAudio: true,
       index: 0,
@@ -1775,6 +1831,7 @@ test.each([
             round: 1,
             asked: 1,
             attempted: 1,
+            unknownUhd: 1,
             wrongLanguage: language === 'en' ? 1 : 0,
             missedInspection: language === undefined ? 1 : 0,
           },

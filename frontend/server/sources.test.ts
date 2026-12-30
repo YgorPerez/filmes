@@ -1441,6 +1441,41 @@ const heights = [
 /** The app beside Real-Debrid: it plays any torrent itself (#2578). */
 const app = { ...pt, requestedAudio: 'de', independent: () => true }
 
+test('original dialogue ranks native UHD, uncertain UHD, ready HD and upscale in that order', async () => {
+  const releases = [
+    { ...heights[0]!, file: 'Film.2160p.AI.Upscaled.mkv' },
+    heights[2]!,
+    heights[0]!,
+    { ...heights[0]!, file: 'Film.Native.4K.mkv' },
+    { ...heights[3]!, name: '2160p', file: 'Dub.Native.4K.mkv' },
+  ]
+  const original = { ...app, original: ['de'], verifyOriginal: true }
+  expect(await ranking(releases, original, [hashOf(1)])).toEqual([
+    'Film.Native.4K.mkv',
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'Film.2160p.AI.Upscaled.mkv',
+    'Dub.Native.4K.mkv',
+  ])
+  expect(await ranking(releases, { ...original, cap: 1080 })).toEqual([
+    'de-1080.mkv',
+  ])
+  forgetAddonAnswers()
+  const limited = { ...original, capabilities: { tenBits: [] } }
+  const hevc = { ...releases[3]!, title: heights[0]!.title + ' x265 HDR10' }
+  expect((await ranking([hevc, heights[2]!], limited))[0]).toBe('de-1080.mkv')
+})
+
+test('a native release claim breaks a UHD tie without requiring original-only audio', async () => {
+  const native = { ...heights[0]!, file: 'Film.4K.Native.mkv' }
+  const unclear = { ...heights[0]!, file: 'Film.Non-Native.4K.mkv' }
+  expect(await ranking([heights[0]!, unclear, native], app)).toEqual([
+    'Film.4K.Native.mkv',
+    'de-2160.mkv',
+    'Film.Non-Native.4K.mkv',
+  ])
+})
+
 test('A file Real-Debrid holds from 1080p up comes before a 4K torrent, and below it does not pass a 1080p one', async () => {
   const highest = ['de-2160.mkv', 'de-1080.mkv', 'de-720.mkv', 'en-1080.mkv']
   expect(await ranking(heights, app)).toEqual(highest)
