@@ -266,19 +266,9 @@ function compatibleAudio(source: Stream, options: SourceOptions) {
   )
 }
 
-function compatibleHeight(
-  source: Stream,
-  media: Media,
-  { exactQuality, resolution }: SourceOptions,
-) {
-  if (
-    exactQuality &&
-    episodeMapping(media) &&
-    source.resolution !== exactQuality
-  )
-    return false
-  return !resolution || source.resolution === resolution
-}
+/** `exactQuality` alone was kept from another play and only ranks (#3652). */
+const compatibleHeight = (source: Stream, { resolution }: SourceOptions) =>
+  !resolution || source.resolution === resolution
 
 export function compatibleTorrent(
   source: Stream & { next: number },
@@ -304,7 +294,7 @@ function incompatibility(
   if (!manual && capabilities?.skipUnplayable && source.unplayable)
     return 'unplayable'
   if (!compatibleAudio(source, options)) return 'audio'
-  if (!compatibleHeight(source, media, options)) return 'resolution'
+  if (!compatibleHeight(source, options)) return 'resolution'
   if (passed?.has(playbackFile(source))) return 'passed'
   if (media.quality && media.quality !== source.resolution) return 'quality'
   return undefined

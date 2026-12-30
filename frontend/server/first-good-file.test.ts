@@ -1576,6 +1576,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     infoHash: 'f'.repeat(40),
     behaviorHints: { filename },
   }))
+  const pinned = { ...originalOnly, resolution: 1080 }
   const calls: string[] = []
   const opened: (string | null)[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
@@ -1619,7 +1620,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     const start = Date.now()
     const answer = play(
       [provider],
-      { ...originalOnly, play: 'mapped-' + delay },
+      { ...pinned, play: 'mapped-' + delay },
       media,
     ).then((result) => ({ result, elapsed: Date.now() - start }))
     expect(await waits(answer)).toBe(false)
@@ -1645,7 +1646,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     const start = Date.now()
     const adjacent = await play(
       [provider],
-      { ...originalOnly, play: 'adjacent-' + delay },
+      { ...pinned, play: 'adjacent-' + delay },
       { ...media, episode: 12 },
     )
     expect(adjacent.error).toBe('no_source')
@@ -1659,7 +1660,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
   const selected = streams.find((s) => s.hash === pack[2]!.infoHash)!
   const targeted = await play(
     [provider],
-    { ...originalOnly, play: 'targeted', expectedFile: playbackFile(selected) },
+    { ...pinned, play: 'targeted', expectedFile: playbackFile(selected) },
     media,
   )
   expect(targeted).toMatchObject({ audio: ['ja'], file: { fileIdx: 2 } })
@@ -1733,6 +1734,51 @@ const alternateFile = stream('b', {
   audio: ['ja'],
   filename: 'Black Clover 2026 S02E13 Final Declaration.mkv',
 })
+
+test.each([
+  [
+    'remembered',
+    {},
+    {
+      audio: ['ja'],
+      resolution: 1080,
+      file: { infoHash: 'b'.repeat(40), fileIdx: 0 },
+    },
+  ],
+  ['pinned', { resolution: 2160 }, { error: 'no_source' }],
+] as const)(
+  'Final Declaration without the %s 4K never plays a dub or a neighbor',
+  async (_, asked, expected) => {
+    onTestFinished(closeFileTracks)
+    downloaded = ['a', 'b', 'c']
+    const { filename } = alternateFile
+    downloadedFile(filename!)
+    const { addon, answer } = held('fake')
+    answer(
+      // Her 4K, in a dub and of the episode before.
+      {
+        ...alternateFile,
+        hash: 'a'.repeat(40),
+        resolution: 2160,
+        audio: ['en'],
+      },
+      {
+        ...alternateFile,
+        hash: 'c'.repeat(40),
+        resolution: 2160,
+        filename: 'Black Clover S02E12 182.mkv',
+      },
+      alternateFile,
+    )
+    const result = await play(
+      [addon],
+      { ...japanese, exactQuality: 2160, ...asked },
+      finalDeclaration,
+    )
+    expect(result).toMatchObject(expected)
+    expect('url' in result).toBe(!('error' in expected))
+  },
+)
 
 function delayedEpisodes() {
   const primary = held('primary')

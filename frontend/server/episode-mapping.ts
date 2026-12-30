@@ -81,9 +81,9 @@ function words(name: string) {
   const ambiguous: string[] = []
   const dotted: string[] = []
   const fields = releaseFields(name, ambiguous, dotted)
-  // Both S02E13s share the code, so there a dotted rate proves nothing. A
+  // Both S02E13s share the code, E13 alone too, so there a dotted rate proves nothing. A
   // name without any code has only that number to say which episode it is.
-  const coded = /\bs\d+e\d+\b/.test(fields)
+  const coded = /\b(?:s\d+)?e\d+\b/.test(fields)
   const proof = [fields, ...(coded ? [] : dotted)]
     .join(' ')
     .replace(/[^a-z0-9]+/g, ' ')
@@ -412,22 +412,26 @@ function conflictingMarkers(fields: string, season: number, episode: number) {
     /\b(?:19|20)\d\d[ .-]\d\d[ .-]\d\d\b/g,
     ' ',
   )
-  for (const [, value] of markers.matchAll(/\be(\d{1,3})\b/g)) {
+  const isAbsolute = (number: number) =>
+    knownAbsolute(fields, season, episode, number)
+  const codes = markers.replace(/\bs\d+e(\d+)/g, ' e$1 ')
+  for (const [, value] of codes.matchAll(/\be(\d{1,3})\b/g)) {
     const number = Number(value)
-    if (number !== episode && !knownAbsolute(fields, season, episode, number))
-      return true
+    if (number !== episode && !isAbsolute(number)) return true
   }
-  for (const [, first, last] of markers.matchAll(
-    /\be?(\d{1,3})\b(?=[\s.()[\]{}]*[-–—+&][\s.()[\]{}]*e?(\d{1,3})\b)/g,
-  ))
-    // The absolute number beside its own code is one episode, not a range.
-    if (
-      [Number(first), Number(last)].some(
-        (number) =>
-          number !== episode && !knownAbsolute(fields, season, episode, number),
-      )
-    )
-      return true
+  for (const [, code, first, otherCode, last] of markers.matchAll(
+    /\b(s\d+(?=e))?e?(\d{1,3})\b(?=[\s.()[\]{}]*[-–—+&][\s.()[\]{}]*(s\d+(?=e))?e?(\d{1,3})\b)/g,
+  )) {
+    const from = Number(first)
+    const to = Number(last)
+    if (from === episode && to === episode) continue
+    // The absolute number beside the file's own code is one episode. Beside a
+    // plain 13 it reads as a range.
+    const oneEpisode =
+      (code && from === episode && isAbsolute(to)) ||
+      (otherCode && to === episode && isAbsolute(from))
+    if (!oneEpisode) return true
+  }
   return false
 }
 
@@ -441,8 +445,7 @@ function analyzeEpisodes(fields: string) {
   for (const [, series, position] of codes)
     if (Number(series) !== season || Number(position) !== episode) return null
   if (conflictingSeason(fields, season)) return null
-  const markers = fields.replace(/\bs\d+e(\d+)/g, ' e$1 ')
-  if (conflictingMarkers(markers, season, episode)) return null
+  if (conflictingMarkers(fields, season, episode)) return null
   return [season, episode].join(':')
 }
 

@@ -328,6 +328,9 @@ test.each([
   ['Final Declaration 182.10bit', false],
   ['183.10bit', true],
   ['183_E182', false],
+  ['183.192kbps', true],
+  ['E13 183.192kbps', false],
+  ['Ep.13 183.192kbps', false],
 ] as const)('Alternate episode evidence in %s', async (suffix, accepted) => {
   const filename = 'Black Clover ' + suffix + '.mkv'
   const { addon } = provider(filename)
@@ -1129,6 +1132,9 @@ test.each([
   'S02E13.[12-13]',
   'S02E13.2018.E064',
   'S02E13.E064',
+  'S02E13 13-183',
+  '13-183 S02E13',
+  '183-13 S02E13',
 ])(
   'Conflicting evidence anywhere in %s is removed before selection',
   (code) => {
