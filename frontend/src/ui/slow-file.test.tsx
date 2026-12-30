@@ -165,9 +165,11 @@ async function playing(
   }
   async function opened() {
     await act(async () => void player().attach(reel.video))
+    // Reel emits seeking only when loaded actually writes the playhead.
+    const seeking = () => player().seeking(reel.video)
+    reel.video.addEventListener('seeking', seeking)
     await act(async () => player().loaded(reel.video))
-    // The browser tells of the seek that `loaded` asks for.
-    await act(async () => player().seeking(reel.video))
+    reel.video.removeEventListener('seeking', seeking)
     await act(async () => player().recovered())
   }
   if (converts) {

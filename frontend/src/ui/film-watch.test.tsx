@@ -1447,7 +1447,7 @@ function episodeSource() {
 
 function episodeVideo() {
   const video = document.createElement('video')
-  vi.spyOn(video, 'play').mockResolvedValue(undefined)
+  const play = vi.spyOn(video, 'play').mockResolvedValue(undefined)
   let time = 0
   const seek = vi.fn<(at: number) => void>((at) => {
     time = at
@@ -1457,10 +1457,10 @@ function episodeVideo() {
     duration: { value: 6000 },
     currentTime: { get: () => time, set: seek },
   })
-  return { video, seek }
+  return { video, seek, play }
 }
 
-it('overlaps an episode checkpoint with resolution and seeks only to a different position', async () => {
+it('waits for the episode checkpoint after resolution and seeks only to a different position', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('fetch', async (path: string) => {
     const resolving = path.endsWith('resolver')
@@ -1473,7 +1473,7 @@ it('overlaps an episode checkpoint with resolution and seeks only to a different
   let opening!: ReturnType<typeof result.current.play>
   await act(async () => {
     opening = result.current.play(0)
-    await vi.advanceTimersByTimeAsync(1499)
+    await vi.advanceTimersByTimeAsync(2499)
   })
   expect(result.current.source).toBeUndefined()
   await act(async () => {
@@ -1481,7 +1481,7 @@ it('overlaps an episode checkpoint with resolution and seeks only to a different
   })
   expect(result.current.source?.next).toBe(1)
   await opening
-  const { video, seek } = episodeVideo()
+  const { video, seek, play } = episodeVideo()
   await act(async () => {
     const detach = result.current.attach(video)
     onTestFinished(() => detach?.())
@@ -1491,21 +1491,24 @@ it('overlaps an episode checkpoint with resolution and seeks only to a different
     result.current.loaded(video, video.currentTime)
   })
   expect(seek.mock.calls).toEqual([[45]])
-  expect(video.play).toHaveBeenCalled()
+  expect(play).toHaveBeenCalled()
 })
 
-it('refreshes an early episode position for the same viewers before showing the source', async () => {
+async function changedDuringResolution(change: 'saved' | 'removed') {
   const source = Promise.withResolvers<Response>()
+  const stale = Promise.withResolvers<Response>()
+  let changed = false
   const viewers: string[][] = []
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     if (path.endsWith('resolver')) return source.promise
     if (!path.endsWith('posicao')) return Response.json({})
-    const body = JSON.parse(String(init.body)) as { attendees: string[] }
+    if (typeof init.body !== 'string') throw new Error('Missing position body')
+    const body = JSON.parse(init.body) as { attendees: string[] }
     viewers.push(body.attendees)
-    return Response.json({
-      position: viewers.length === 1 ? 9000 : 0,
-      revisions: [1, viewers.length],
-    })
+    if (!changed) return stale.promise
+    return change === 'removed'
+      ? Response.json({ error: 'left' }, { status: 401 })
+      : Response.json({ position: 0, revisions: [1, 2] })
   })
   const shared = {
     session: 'evening',
@@ -1521,15 +1524,27 @@ it('refreshes an early episode position for the same viewers before showing the 
   await act(async () => {
     opening = result.current.play(0)
   })
-  expect(viewers).toEqual([['bruno', 'ana']])
   await act(async () => {
+    changed = true
     source.resolve(episodeSource())
+  })
+  await act(async () => {
+    stale.resolve(Response.json({ position: 9000, revisions: [1, 1] }))
     await opening
   })
-  expect(viewers).toEqual([
-    ['bruno', 'ana'],
-    ['bruno', 'ana'],
-  ])
+  expect(viewers).toEqual([['bruno', 'ana']])
+  return result
+}
+
+it('refuses playback when a participant was removed during resolution', async () => {
+  const result = await changedDuringResolution('removed')
+  expect(result.current.source).toBeUndefined()
+  expect(result.current.failure?.refused).toBe(true)
+})
+
+it('uses the newer checkpoint and preserves the first manual seek', async () => {
+  const result = await changedDuringResolution('saved')
+  expect(result.current.source?.next).toBe(1)
   const { video, seek } = episodeVideo()
   await act(async () => {
     const detach = result.current.attach(video)
