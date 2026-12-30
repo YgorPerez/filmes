@@ -567,9 +567,9 @@ export class Viewing {
     if (!isRead(answer))
       return this._files!.trouble('subtitle', requestFailure(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
-    this._listed = this._casting
-      ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
-      : subtitles
+    this._listed = subtitles.filter(({ language }) =>
+      acceptsSubtitle(tastes, language),
+    )
     this._subtitle()
   }
   private _language() {
@@ -599,12 +599,11 @@ export class Viewing {
     )
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
   }
-  private _castSubtitleApplied(
+  private _subtitleApplied(
     ok: boolean,
     value: number,
     choice: ExternalSubtitle | null | undefined,
   ) {
-    if (!this._casting) return
     this._subtitleFailed = !ok
     if (ok) {
       this._selectedSubtitles = value
@@ -633,14 +632,13 @@ export class Viewing {
           )
             return this._subtitle()
         }
-        this._castSubtitleApplied(ok, value, choice)
+        this._subtitleApplied(ok, value, choice)
       },
       watch,
     )
   }
   subtitles(value: number) {
-    if (!this._casting || this._view.at !== 'playing' || !this._listed.length)
-      return
+    if (this._view.at !== 'playing' || !this._listed.length) return
     if (Number.isInteger(value) && value >= 0 && value <= this._listed.length) {
       return this._applySubtitle(value, true)
     }
@@ -677,12 +675,13 @@ export class Viewing {
     this._player.delaySubtitles(delay)
   }
   private _subtitleOptions() {
-    if (!this._casting || !this._listed.length) return {}
+    if (!this._listed.length) return {}
     return {
       subtitles: this._listed.map((_, index) => index + 1),
       subtitleNames: this._listed.map(({ language }) => languageName(language)),
       selectedSubtitles: this._selectedSubtitles,
-      ...(this._selectedSubtitles && { subtitleSettings: this._settings() }),
+      ...(this._casting &&
+        this._selectedSubtitles && { subtitleSettings: this._settings() }),
       ...(this._subtitleFailed && {
         pick: 'Não foi possível carregar a legenda.',
       }),

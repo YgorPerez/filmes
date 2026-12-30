@@ -3416,7 +3416,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect((await resolve()).status).toBe(422)
 })
 
-test('paired subtitle reads follow the device, episode, file and active pairing', async () => {
+test('subtitle GETs require the authorized device, episode, file and active pairing', async () => {
   const { api, engine, deviceToken, id, act } = await pairedDevice(useFixture())
   const app = vi
     .spyOn(engines, 'appLinkEngine')

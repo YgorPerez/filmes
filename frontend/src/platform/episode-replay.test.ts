@@ -206,7 +206,7 @@ test('Final Declaration opens the mapped pack only after confirming Japanese', a
   )
 })
 
-test('the paired player reads the mapped episode’s full PT-BR cues and switches to signs', async () => {
+test('paired GETs return full PT-BR and signs files for the mapped episode', async () => {
   const { ask, post, deviceToken } = await replay(
     useFixture(),
     'jpn',
