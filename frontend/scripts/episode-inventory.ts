@@ -1,0 +1,159 @@
+const stages = [
+  'listing',
+  'filter',
+  'admission',
+  'merge',
+  'selection',
+  'inspection',
+  'playback',
+] as const
+type Stage = (typeof stages)[number]
+
+// Tokens live only for one paired replay. Share pack tokens across providers.
+// A scope attests equivalent settings, permissions and observation window.
+// Use null when any of these is unknown, even for the same provider.
+type Query = {
+  provider: number
+  scope: number | null
+  variant: 'canonical' | 'mapped'
+  complete: boolean
+  rows: readonly { pack: number | null; fileIdx: number | null; loss?: Stage }[]
+}
+
+function known(value: number | null): value is number {
+  return value !== null && Number.isSafeInteger(value) && value >= 0
+}
+
+function counts() {
+  return {
+    displayed: 0,
+    files: 0,
+    providerFiles: 0,
+    losses: {} as Partial<Record<Stage | 'unknown', number>>,
+  }
+}
+
+function inventory(
+  queries: readonly Query[],
+  totals: ReturnType<typeof counts>,
+) {
+  const files = new Map<string, { pack: number; providers: Set<number> }>()
+  const losses = new Map<string, Stage>()
+  const uncertain = new Set<number | null>()
+  const origins = new Set<string>()
+  let unidentifiedRows = 0
+  for (const { provider, scope, rows } of queries) {
+    origins.add([provider, scope].join(':'))
+    for (const { pack, fileIdx, loss } of rows) {
+      if (loss === undefined) totals.displayed++
+      if (!known(pack) || !known(fileIdx)) {
+        if (loss === undefined) {
+          unidentifiedRows++
+          uncertain.add(known(pack) ? pack : null)
+        }
+        continue
+      }
+      const key = [pack, fileIdx].join(':')
+      if (loss !== undefined) {
+        const previous = losses.get(key)
+        if (
+          stages.includes(loss) &&
+          (!previous || stages.indexOf(loss) < stages.indexOf(previous))
+        ) {
+          losses.set(key, loss)
+        }
+        continue
+      }
+      const file = files.get(key) ?? { pack, providers: new Set<number>() }
+      file.providers.add(provider)
+      files.set(key, file)
+    }
+  }
+  totals.files += files.size
+  for (const file of files.values()) totals.providerFiles += file.providers.size
+  return {
+    files,
+    losses,
+    uncertain,
+    unidentifiedRows,
+    origins,
+    complete: queries.every((query) => query.complete),
+    scoped: queries.every(
+      (query) => known(query.provider) && known(query.scope),
+    ),
+  }
+}
+
+type Inventory = ReturnType<typeof inventory>
+
+function sameScope(a: Inventory, b: Inventory) {
+  return (
+    a.scoped &&
+    b.scoped &&
+    a.origins.size === b.origins.size &&
+    [...a.origins].every((origin) => b.origins.has(origin))
+  )
+}
+
+// Only counts and fixed reasons leave the replay. Files are unique within a query variant.
+export function compareInventories(
+  finder: readonly Query[],
+  stremio: readonly Query[],
+) {
+  const report = {
+    finder: counts(),
+    stremio: counts(),
+    shared: 0,
+    crossProviderOnly: 0,
+    finderOnly: 0,
+    stremioOnly: 0,
+    indeterminate: {
+      scope: 0,
+      unidentifiedRows: 0,
+      possibleMatch: 0,
+      partial: 0,
+    },
+  }
+  for (const variant of ['canonical', 'mapped'] as const) {
+    const left = inventory(
+      finder.filter((query) => query.variant === variant),
+      report.finder,
+    )
+    const right = inventory(
+      stremio.filter((query) => query.variant === variant),
+      report.stremio,
+    )
+    report.indeterminate.unidentifiedRows +=
+      left.unidentifiedRows + right.unidentifiedRows
+    if (!sameScope(left, right)) {
+      report.indeterminate.scope += left.files.size + right.files.size
+      continue
+    }
+    for (const key of new Set([...left.files.keys(), ...right.files.keys()])) {
+      const a = left.files.get(key)
+      const b = right.files.get(key)
+      if (a && b) {
+        report.shared++
+        if (![...a.providers].some((provider) => b.providers.has(provider)))
+          report.crossProviderOnly++
+        continue
+      }
+      const missing = a ? right : left
+      const file = a ?? b
+      if (!missing.complete) report.indeterminate.partial++
+      else if (
+        !file ||
+        missing.uncertain.has(null) ||
+        missing.uncertain.has(file.pack)
+      ) {
+        report.indeterminate.possibleMatch++
+      } else {
+        report[a ? 'finderOnly' : 'stremioOnly']++
+        const { losses } = a ? report.stremio : report.finder
+        const reason = missing.losses.get(key) ?? 'unknown'
+        losses[reason] = (losses[reason] ?? 0) + 1
+      }
+    }
+  }
+  return report
+}
