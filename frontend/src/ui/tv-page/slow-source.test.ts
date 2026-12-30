@@ -28,6 +28,8 @@ let files: (ReturnType<typeof file> & {
   assumedAudio?: true
   size?: number
 })[]
+/** What the server says that the film was made in. */
+let original: string[] | undefined
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 let reels: Record<string, Reel>
@@ -35,6 +37,8 @@ let rates: Record<string, number>
 /** How many seconds a file has, when it is not as long as the film. */
 let lasts: Record<string, number>
 let asked: [string, Body][]
+/** How long the server takes to answer about a file, by its letter, in ms. */
+let takes: Record<string, number>
 let viewing: Viewing | undefined
 /** What the server hears of each playback start. */
 let started: Map<string, StartReport>
@@ -85,8 +89,10 @@ beforeEach(() => {
   reels = {}
   rates = { a: 0.5 }
   lasts = {}
+  original = undefined
   refused = {}
   asked = []
+  takes = {}
   started = new Map()
   blind = undefined
   const create = document.createElement.bind(document)
@@ -121,7 +127,12 @@ const answers: Record<string, (body: Body) => Answer> = {
     return found
       ? {
           status: 200,
-          body: { ...found, url: found.fileId[0], sourceDetails: files },
+          body: {
+            ...found,
+            url: found.fileId[0],
+            sourceDetails: files,
+            originalAudio: original,
+          },
         }
       : { status: 404, body: { error: 'no_source' } }
   },
@@ -136,6 +147,9 @@ async function playing(held = 20, kind?: 'chromecast') {
     readMessages,
     ask: async (action, body) => {
       asked.push([action, body as Body])
+      const { expectedFile } = body as Body
+      const wait = takes[(expectedFile as string | undefined)?.[0] ?? '']
+      if (wait) await new Promise((done) => setTimeout(done, wait))
       return answers[action]?.(body as Body) ?? { status: 204, body: null }
     },
     household: 'casa',
@@ -325,6 +339,24 @@ test('a film whose source drops as another opens beside it goes on to the next o
   expect(on()).not.toBe('a')
 })
 
+test('stops during a slow change leave the rescue for those after it (#5304)', async () => {
+  original = ['pt-BR']
+  takes = { b: 1_000_000, c: 1_000_000 }
+  const { on, runs, viewing } = await playing()
+  await runs(12)
+  // The change is under way, and the film stands.
+  reels.a!.end = reels.a!.at
+  reels.a!.rate = 0
+  await runs(9)
+  expect(on()).toBe('a')
+  takes = {}
+  // She jumps: the change is over, and none begins right after it.
+  viewing.seek(48_000)
+  reels.a!.end = reels.a!.at + 1
+  await runs(12)
+  expect(on()).toBe('b')
+})
+
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
   const paused = await playing()
   await paused.runs(5)
@@ -444,6 +476,164 @@ test('a file of the list that breaks still has its converted version', async () 
   expect(next).toMatchObject({ url: 'a' })
 })
 
+// With every file of the quality slow, the film goes down before it stands
+// (#5304).
+const fourAndOneBelow = () => [
+  ...'abde'.split('').map((letter, n) => file(n + 1, letter, 1080)),
+  file(5, 'c', 720),
+]
+
+test('goes one quality down before the film stands when every file of it is slow', async () => {
+  files = fourAndOneBelow()
+  for (const letter of 'abde') rates[letter] = 0.5
+  const { on, runs, reel, viewing } = await playing(15)
+  let stood = 0
+  for (let look = 0; look < 120 && on() === 'a'; look++) {
+    const { at } = reel()
+    await runs(0.5)
+    if (on() === 'a') stood += 0.5 - (reel().at - at)
+  }
+  expect(stood).toBe(0)
+  expect(on()).toBe('c')
+  expect(picked()).toEqual(['b', 'c'])
+  expect(viewing.view().pick).toBe(
+    'A fonte de 1080p estava lenta. Tocando em 720p.',
+  )
+})
+
+test('once the account is refused no other link is asked for', async () => {
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 1080),
+    ...['c', 'd', 'e'].map((letter, n) => file(n + 3, letter, 720)),
+  ]
+  refused.c = refused.d = { error: 'invalid_key' }
+  takes = { b: 10_000, c: 1000, d: 1000 }
+  const { on, runs } = await playing(15)
+  await runs(30)
+  expect(picked()).toEqual(['b', 'c', 'd'])
+  expect(on()).toBe('b')
+})
+
+test('asks for the next file while one is on trial, once', async () => {
+  files = fourAndOneBelow()
+  Object.assign(rates, { a: 0.85, b: 0.5 })
+  const { on, runs, reel } = await playing(8)
+  while (!reels.b) await runs(0.5)
+  reel().rate = 1
+  expect(picked()).toEqual(['b'])
+  await runs(4)
+  expect(reels.d).toBeUndefined()
+  expect(picked()).toEqual(['b', 'd'])
+  await runs(12)
+  expect(on()).toBe('d')
+  expect(picked()).toEqual(['b', 'd'])
+})
+
+test.each([
+  ['on its way', 3000],
+  ['there', 0],
+])(
+  'a link %s as the change is dropped is asked for again, and its file still plays',
+  async (_, wait) => {
+    // With none below, all of them have their turn.
+    files = fourAndOneBelow().slice(0, 4)
+    Object.assign(rates, { a: 0.85, b: 0.5 })
+    takes.d = wait
+    const { on, runs, reel, viewing } = await playing(8)
+    while (!picked().includes('d')) await runs(0.5)
+    // Her jump drops the change, with the link nobody opened yet.
+    viewing.seek(50_000)
+    await runs(4)
+    // The turn comes at once now, with nothing asked for ahead of it.
+    refused.b = { error: 'no_source' }
+    reel().end = reel().at + 8
+    await runs(60)
+    expect(on()).toBe('d')
+    expect(picked().filter((letter) => letter === 'd')).toHaveLength(2)
+  },
+)
+
+test('a link that broke before its turn says why at once, and once', async () => {
+  const change = vi.fn<(kind: string, why: object) => void>()
+  const film = {
+    detail: file(1, 'a', 1080),
+    listed: [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'd', 720)],
+  } as unknown as Found
+  const reel = new Reel(0)
+  let lost = 0
+  const slow = new SlowSource({
+    files: () =>
+      ({
+        pick: ({ fileId }: { fileId: string }) =>
+          fileId.startsWith('d')
+            ? (lost++, Promise.reject(new RangeError('never told')))
+            : new Promise(() => {}),
+        trouble: change,
+      }) as unknown as Sources,
+    blocked: new RestrictedFiles(),
+    maxResolution: 1080,
+    now: () =>
+      ({
+        position: reel.at * 1000,
+        duration: 5400_000,
+        playing: true,
+      }) as Playing,
+    measures: () => false,
+    takes: () => {},
+  })
+  reel.rate = 0.5
+  reel.end = 20
+  for (let look = 0; look < 80 && !lost; look++) {
+    reel.goes(true)
+    await vi.advanceTimersByTimeAsync(500)
+    slow.look(reel.video, film, 'pt-BR', true)
+  }
+  expect(lost).toBe(1)
+  await vi.advanceTimersByTimeAsync(0)
+  slow.cancel()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(change).toHaveBeenCalledExactlyOnceWith('source', {
+    reason: 'range_error',
+  })
+})
+
+test('a link that does not come keeps no other of its quality waiting', async () => {
+  files = fourAndOneBelow()
+  rates.a = 0.8
+  takes.b = 1_000_000
+  const { on, runs } = await playing(12)
+  while (!picked().length) await runs(0.5)
+  // Eight seconds of silence, and those the other takes to be ready.
+  await runs(13)
+  expect(on()).toBe('d')
+  expect(picked()).toEqual(['b', 'c', 'd'])
+})
+
+test('with no link the film goes one down before it stands', async () => {
+  files = fourAndOneBelow()
+  Object.assign(takes, { b: 1_000_000, d: 1_000_000, e: 1_000_000 })
+  const { on, runs, reel } = await playing(15)
+  let stood = 0
+  for (let look = 0; look < 120 && on() === 'a'; look++) {
+    const { at } = reel()
+    await runs(0.5)
+    if (on() === 'a') stood += 0.5 - (reel().at - at)
+  }
+  expect(stood).toBe(0)
+  expect(on()).toBe('c')
+})
+
+test('a file that keeps up has no other of its quality asked for, however long its link took', async () => {
+  files = fourAndOneBelow()
+  rates.a = 0.8
+  Object.assign(takes, { b: 9000, d: 1_000_000 })
+  const { on, runs } = await playing(12)
+  for (let look = 0; look < 80 && on() === 'a'; look++) await runs(0.5)
+  expect(on()).toBe('b')
+  expect(picked()).toEqual(['b', 'c', 'd'])
+})
+
 const speedsSent = () =>
   asked.filter(([a]) => a === 'resolver').map(([, body]) => body.networkSpeed)
 
@@ -494,4 +684,46 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   await runs(17)
   expect(on()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+test('a TV browser restores the previous quality after sustained headroom', async () => {
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  rates.a = 2
+  await film.runs(40)
+  expect(film.on()).toBe('a')
+  expect(film.reel().at).toBeCloseTo(96, 0)
+})
+
+test('a fixed TV quality never borrows a lower link', async () => {
+  const film = {
+    detail: file(1, 'a', 1080),
+    listed: [file(1, 'a', 1080), file(2, 'c', 720)],
+  } as unknown as Found
+  const reel = new Reel(0.5)
+  reel.end = 20
+  const pick = vi.fn<Sources['pick']>()
+  const slow = new SlowSource({
+    files: () => ({ pick }) as unknown as Sources,
+    blocked: new RestrictedFiles(),
+    fixed: () => true,
+    maxResolution: 1080,
+    now: () =>
+      ({
+        position: reel.at * 1000,
+        duration: 5400_000,
+        playing: true,
+      }) as Playing,
+    measures: () => false,
+    takes: () => {},
+  })
+  for (let i = 0; i < 60; i++) {
+    reel.goes(true)
+    await vi.advanceTimersByTimeAsync(500)
+    slow.look(reel.video, film, 'pt-BR', true)
+  }
+  expect(pick).not.toHaveBeenCalled()
+  expect(slow.changing).toBe(false)
 })

@@ -180,7 +180,8 @@ internal class FileBeside(
     var opened = false
         private set
     private val follow = Runnable { join() }
-    private val silent = Runnable { if (!opened && !pictured) end(Result.failure(Silent())) }
+    // Some hosts take most of that to begin (#5304): one that arrives well since has the rest of its time.
+    private val silent = Runnable { if (!opened && !pictured && slow?.fast != true) end(Result.failure(Silent())) }
     /** What the decoder had taken when it was last found with no room to read on, or -1. */
     private var taken = -1
     private val room = object : Runnable {
