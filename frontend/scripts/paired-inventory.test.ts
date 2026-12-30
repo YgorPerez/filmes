@@ -744,6 +744,31 @@ it('requires actual startup media and reports why keys cannot be compared', () =
   })
 })
 
+it('matches verified absence of every cache layer in a shared scope', () => {
+  const scope = deliveryScope()
+  const path = {
+    player: 'private-player',
+    intermediary: 'absent',
+    upstream: 'private-upstream',
+    cache: { local: 'absent', intermediary: 'absent', provider: 'absent' },
+  } as const
+  const finder = { ...run, startup: scope.observe(path) }
+  const compare = (startup: ReturnType<typeof scope.observe>) =>
+    comparePlayback({ finder, desktop: { ...second, startup } })
+  expect(compare(scope.observe(path))).toMatchObject({
+    sameFile: true,
+    sameRoute: true,
+    sameCache: true,
+  })
+  expect(compare(deliveryScope().observe(path)).sameCache).toBeNull()
+  expect(
+    compare(scope.observe({ ...path, cache: { local: 'absent' } })).sameCache,
+  ).toBeNull()
+  expect(
+    compare(scope.observe({ ...path, cache: { local: 'miss' } })).sameCache,
+  ).toBe(false)
+})
+
 it('only credits complete startup matches on the verified opened file', async () => {
   const scope = deliveryScope()
   const observed = {

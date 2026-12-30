@@ -148,11 +148,13 @@ function compareDelivery(left?: Startup, right?: Startup) {
 }
 
 function equivalent(
+  kind: 'route' | 'cache',
   parts: Record<string, { same: boolean | null; finder: string }>,
 ) {
   const results = Object.values(parts)
   if (results.some((part) => part.same === false)) return false
-  if (results.every((part) => part.finder === 'absent')) return null
+  if (kind === 'route' && results.every((part) => part.finder === 'absent'))
+    return null
   return results.every((part) => part.same) ? true : null
 }
 
@@ -323,13 +325,13 @@ function compareInScope({ finder, desktop }: PlaybackPair, scope: Scope) {
     ...startup,
     sameRoute: sameFile
       ? startup
-        ? equivalent(startup.delivery)
+        ? equivalent('route', startup.delivery)
         : same(slot(finder.route), slot(desktop.route))
       : null,
     samePosition: same(left.positionMs, right.positionMs),
     sameCache: startup
       ? sameFile
-        ? equivalent(startup.cacheLayers)
+        ? equivalent('cache', startup.cacheLayers)
         : null
       : left.cache === 'mixed' || right.cache === 'mixed'
         ? null
