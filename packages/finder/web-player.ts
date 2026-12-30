@@ -5892,9 +5892,13 @@ function useSource(
       }
       function automaticFiles() {
         const seen = new Set<string>()
+        // With one language asked of every file, the server refuses the others:
+        // a request each, and a film that stands still meanwhile.
+        const one = only()
         return details.filter(
           (d) =>
             automaticAlternative(d) &&
+            (!one || speaks(d.audio, one) || namesNone(d)) &&
             !seen.has(d.fileId!) &&
             seen.add(d.fileId!),
         )
