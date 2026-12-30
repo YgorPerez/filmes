@@ -65,11 +65,13 @@ const numberOf = (name: string) => nth.get(name) ?? START
 const addressOf = (name: string) =>
   `/medir-${name}-${numberOf(name)}.${CASES[name]!.type ?? 'mkv'}`
 function tailOf(name: string, number: number) {
-  const mark = Buffer.alloc(16)
+  // Each is of another length: the app knows a film it kept on its disk by its
+  // size too, and played the one from before under the new address.
+  const mark = Buffer.alloc(16 + (number % 100))
   mark.writeUInt32LE(number * 100 + name.charCodeAt(0))
   const head = CASES[name]!.type
-    ? Buffer.from([0, 0, 0, 24, ...Buffer.from('free')])
-    : Buffer.from([0xec, 0x90])
+    ? Buffer.from([0, 0, 0, 8 + mark.length, ...Buffer.from('free')])
+    : Buffer.from([0xec, 0x80 | mark.length])
   return Buffer.concat([head, mark])
 }
 
@@ -201,7 +203,7 @@ const state = () => ({
     ...CASES[name],
     minutes: minutesOf(name),
     address: addressOf(name),
-    size: statSync(fileOf(name)).size,
+    size: statSync(fileOf(name)).size + tailOf(name, numberOf(name)).length,
   })),
   sent: Object.fromEntries(sent),
 })
@@ -287,7 +289,8 @@ const TORBOX: Record<
         {
           id: 0,
           name: `${RELEASE}.${CASES[name]!.type ?? 'mkv'}`,
-          size: statSync(fileOf(name)).size,
+          size:
+            statSync(fileOf(name)).size + tailOf(name, numberOf(name)).length,
         },
       ],
     })
