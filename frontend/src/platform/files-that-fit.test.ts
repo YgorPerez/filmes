@@ -184,3 +184,63 @@ test('each file says whether the network carries it', async () => {
   ])
   expect(await fits({})).toEqual([undefined, undefined, undefined])
 })
+
+// The catalog gives this film 5,880 seconds. 38.77 GiB needs 7.08 MB/s.
+test('a slow delivery affects only the measured file on a fast network (#5602)', async () => {
+  const post = await casa(useFixture())
+  services({
+    a: { ...named(1080), size: 38.77, seeds: 90 },
+    b: { ...named(1080), size: 38.77, seeds: 80 },
+    c: { ...named(720), size: 8 },
+  })
+  const slow = { [idOf('a')]: { throughput: 1_910_000 } }
+  const fast = { ...APP, networkSpeed: 10_000_000 }
+  expect(await order(post, slow, fast)).toBe('bca')
+  expect(await order(post, slow, APP)).toBe('bca')
+})
+
+test('measured delivery uses the file bitrate with 25% headroom before height (#5602)', async () => {
+  const post = await casa(useFixture())
+  services({
+    a: { ...named(1080), size: 2 },
+    b: { ...named(720), size: 1 },
+  })
+  // 2 GiB in 98 minutes needs 365 KB/s, or 457 KB/s with headroom.
+  const atFile = (throughput: number) => ({ [idOf('a')]: { throughput } })
+  expect(await order(post, atFile(500_000), APP)).toBe('ab')
+  expect(await order(post, atFile(400_000), APP)).toBe('ba')
+})
+
+test('initial Play opens the sustainable height unless quality is fixed (#5602)', async () => {
+  const post = await casa(useFixture())
+  const opened = services({
+    a: { ...named(1080), size: 38.77 },
+    b: { ...named(720), size: 8 },
+  })
+  const slow = { [idOf('a')]: { throughput: 1_910_000 } }
+  const play = async (more: object, observed?: object) => {
+    opened.length = 0
+    const answer = await ask(post, observed, {
+      ...APP,
+      refresh: false,
+      ...more,
+    })
+    expect(answer.status).toBe(200)
+    return opened.join('')
+  }
+  expect(await play({ networkSpeed: 1_910_000 })).toBe('b')
+  expect(await play({}, slow)).toBe('b')
+  expect(await play({ exactQuality: 1080 }, slow)).toBe('a')
+  expect(await play({ pickedQuality: true }, slow)).toBe('a')
+  expect(await play({})).toBe('a')
+})
+
+test('an unknown size stays eligible and a peer sample stays separate (#5602)', async () => {
+  const post = await casa(useFixture())
+  const slow = { throughput: 1_910_000 }
+  services({ a: named(1080), b: { ...named(720), size: 8 } })
+  expect(await order(post, { [idOf('a')]: slow }, APP)).toBe('ab')
+  services({ a: { ...named(1080), size: 38.77 }, b: named(720) })
+  const swarm = { [idOf('a')]: { ...slow, peers: 3 } }
+  expect(await order(post, swarm, APP)).toBe('ab')
+})
