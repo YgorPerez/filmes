@@ -3245,7 +3245,7 @@ open class ViewingActivity : Activity() {
             if (search.cancelled || playingSource !== source) return@raceBeside
             if (found == null) {
                 backupSearch = null
-                slowKept = KeptFile(source.data.optString("fileId"), listedFiles())
+                keepSlow(source)
                 return@raceBeside
             }
             val (data, video) = found
@@ -3261,6 +3261,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun resetStops() {
+        checkingPreparation = null
         cancelBackup()
         stops.resetWindow()
     }
@@ -3760,6 +3761,8 @@ open class ViewingActivity : Activity() {
     private val slowWatch = SlowFileWatch()
     /** A file as slow as the film whose place none could take: it is not looked at again in this play. */
     private var slowKept: KeptFile? = null
+    private var checkedPreparation = false
+    private var checkingPreparation: KeptFile? = null
 
     /** What the film's file was as another was looked for: [from], with a picture of [height], heard in [voice]; another has to have [wanted] and be as long as the film, of [length]. */
     private class SlowSearch(val from: Source, val height: Int?, val voice: String?, val wanted: String?, val length: Long?,
@@ -4000,7 +4003,7 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private fun listedFiles() = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails")).mapNotNull { it.fileId }
+    private fun listedFiles() = SourceDetail.list(prepared?.data?.optJSONArray("sourceDetails"))
 
     /** With little held the film reads first: torrents on their way close, for the engine has no way to hold one back. */
     private fun restSlow(now: Picking, slow: SlowSearch) {
@@ -4359,9 +4362,45 @@ open class ViewingActivity : Activity() {
     /** No file keeps up better: the film stays on its own, and the rules for one that stands go on. */
     private fun endSlow(now: Picking) {
         val from = now.slow?.from ?: return
-        if (now.slow?.restore == null) slowKept = KeptFile(from.data.optString("fileId"), listedFiles())
+        val restoring = now.slow?.restore != null
         trace.note("slow", "kept", "route" to from.route)
         dropPick()
+        if (!restoring) keepSlow(from)
+    }
+
+    /** One list-only check per play. Only an alternative already in this list can become eligible.
+     * The next slow window still has to prove the file beside the film (#5588). */
+    private fun keepSlow(source: Source) {
+        val file = source.data.optString("fileId")
+        val listed = listedFiles()
+        val kept = KeptFile(file, listed)
+        slowKept = kept
+        if (checkedPreparation || prepared !== source) return
+        val waiting = listed.filter { it.fileId != file && (it.toFetch || it.fileId in preparedFiles) }.mapNotNull { it.fileId }.toSet()
+        if (waiting.isEmpty()) return
+        checkedPreparation = true
+        checkingPreparation = kept
+        val version = resolution
+        requestAlternative(resolverBody(titleId, 0, null, false, emptySet()).put("list", true)) { response ->
+            if (ended || version != resolution || checkingPreparation !== kept || prepared !== source ||
+                slowKept !== kept || picking != null || replacing || toTv?.going == true) return@requestAlternative
+            checkingPreparation = null
+            val voice = originals().firstOrNull() ?: heard(source) ?: return@requestAlternative
+            val ready = raceCandidates(response, null, blockedFiles, ceiling, voice)
+                .filter { it.optString("fileId") in waiting && !it.optBoolean(TO_FETCH) && !it.optBoolean("assumedAudio") }
+                .associateBy { it.getString("fileId") }
+            val details = source.data.optJSONArray("sourceDetails") ?: return@requestAlternative
+            for (i in 0 until details.length()) {
+                val old = details.optJSONObject(i) ?: continue
+                val id = old.optString("fileId")
+                val fresh = ready[id] ?: continue
+                details.put(i, JSONObject(fresh.toString()).put("next", old.optInt("next")))
+                preparingFiles.remove(id)
+                preparedFiles.remove(id)
+                laterFiles.remove(id)
+                slowKept = null
+            }
+        }
     }
 
     /** [source] is not gone back to, and is not one that failed. */
@@ -4373,6 +4412,7 @@ open class ViewingActivity : Activity() {
 
     /** What she does comes before a change of the player's own, until the picture changes. */
     private fun dropSlow() {
+        checkingPreparation = null
         if (picking?.let { it.slow != null && !it.taking && it.back == null } == true) dropPick()
     }
 
@@ -4695,6 +4735,8 @@ open class ViewingActivity : Activity() {
         backupRounds = 0
         startedAt = 0
         slowKept = null
+        checkingPreparation = null
+        checkedPreparation = false
         triedRestore = false
         afterSlow = null
         checkpoint?.let { previous ->

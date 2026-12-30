@@ -862,6 +862,48 @@ class SlowFileOverTheFilmTest {
         assertFalse(fifth.id in asked)
     }
 
+    @Test fun aPreparingAlternativeCanTakeOverAfterOneRecheck() = recheck()
+    @Test fun aPreparingAlternativeCannotTakeOverAfterAJump() = recheck(jump = true)
+    @Test fun aPreparingAlternativeThatStillNeedsADownloadStaysOut() = recheck(waiting = true)
+
+    private fun recheck(jump: Boolean = false, waiting: Boolean = false) {
+        files = listOf(playing, second)
+        slow(playing, .8)
+        good(second)
+        val viewing = watching(held = 12_000) { answer(source(playing).put("originalAudio", playing.spoken())) }
+        val before = viewing.player().currentPosition
+        val requests = mutableListOf<String>()
+        repeat(40) {
+            pass(500)
+            for (request in viewing.opening()) {
+                viewing.beside -= request
+                requests += request.first.getString("expectedFile")
+                request.second(JSONObject().put("error", "preparing"))
+            }
+        }
+        assertEquals(playing.url, viewing.player().url)
+        val check = viewing.beside.single { it.first.optBoolean("list") }
+        viewing.beside -= check
+        assertEquals(listOf(second.id), requests)
+        val response = source(playing)
+        if (waiting) response.getJSONArray("sourceDetails").getJSONObject(1).put("toFetch", true)
+        if (jump) {
+            viewing.film().jump(100_000)
+            viewing.film().held = 9_000.0
+        }
+        check.second(response)
+        viewing.goesOn(20_000)
+        if (waiting || jump) {
+            assertEquals(listOf(playing.url), tried)
+            assertTrue(viewing.beside.none { it.first.optBoolean("list") })
+            return
+        }
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("From the same point", before + 40_000, viewing.player().currentPosition, 3_000)
+        assertEquals(listOf(playing.url, second.url), tried)
+        assertTrue(viewing.beside.none { it.first.optBoolean("list") })
+    }
+
     /** A late add-on brings more files: the site looks again too, by the shared golden file. */
     @Test fun aFileThatStayedGivesWayToOneThatJoinsTheList() {
         files = listOf(playing, second)

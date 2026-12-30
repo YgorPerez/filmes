@@ -31,6 +31,7 @@ const file = (
 
 let files: (ReturnType<typeof file> &
   Pick<SourceDetail, 'toFetch' | 'size' | 'fits'>)[]
+let originalAudio: string[] | undefined
 let asked: Body[]
 /** Every search, also the ones before the film plays. */
 let sent: Body[]
@@ -69,6 +70,7 @@ beforeEach(() => {
   })
   localStorage.clear()
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
+  originalAudio = undefined
   asked = []
   sent = []
   told = []
@@ -89,6 +91,7 @@ beforeEach(() => {
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
+      originalAudio,
       url: 'https://link.example/' + found.fileId[0],
       linkId: 'link' + found.fileId[0],
       sources: files.map((f) => f.next),
@@ -126,7 +129,10 @@ async function playing(
   converts = false,
   withTracks = false,
 ) {
-  const { result } = renderHook(() => usePlayer(props, () => {}))
+  const options = originalAudio
+    ? { ...props, profile: { ...props.profile, preferredAudioLanguage: 'en' } }
+    : props
+  const { result } = renderHook(() => usePlayer(options, () => {}))
   const player = () => result.current
   await act(() => player().play(0))
   /** How fast each file arrives. */
@@ -539,6 +545,58 @@ it('a film that stands completely still does not wait for the file on its way', 
   expect(beside()).toBeUndefined()
   expect(current()).toBe('a')
 })
+
+it.each(['ready', 'waiting', 'refused again', 'seek', 'pause', 'dub'])(
+  'rechecks a preparing alternative once after %s',
+  async (result) => {
+    originalAudio = ['en']
+    files = [
+      file(1, 'a', 1080, originalAudio),
+      file(2, 'b', 1080, originalAudio),
+    ]
+    refused.b = { error: 'preparing' }
+    const { runs, file: current, reel, player } = await playing(0.8, 12)
+    await act(async () => player().chooseQuality(1080))
+    asked = []
+    const fetch = globalThis.fetch
+    const list = Promise.withResolvers<void>()
+    let checks = 0
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (
+        url.endsWith('resolver') &&
+        (JSON.parse(init.body as string) as Body).list
+      ) {
+        checks++
+        await list.promise
+      }
+      return fetch(url, init)
+    })
+    await runs(20)
+    expect(expected()).toEqual(['b'])
+    expect(current()).toBe('a')
+    expect(checks).toBe(1)
+    if (result !== 'refused again') delete refused.b
+    if (result === 'waiting')
+      files[1] = { ...file(2, 'b', 1080, originalAudio), toFetch: true }
+    if (result === 'dub') files[1] = file(2, 'b', 1080, ['pt-BR'])
+    if (result === 'seek') reel().video.currentTime = 61
+    if (result === 'pause') reel().video.dispatchEvent(new Event('pause'))
+    list.resolve()
+    await pass()
+    await runs(20)
+    expect(checks).toBe(1)
+    const ready = result === 'ready'
+    expect(expected()).toEqual(
+      ready || result === 'refused again' ? ['b', 'b'] : ['b'],
+    )
+    expect(asked.every((body) => body.requestedAudio === 'en')).toBe(true)
+    expect(player().pickedQuality).toBe(1080)
+    expect(player().source?.audio).toEqual(['en'])
+    expect(current()).toBe(ready ? 'b' : 'a')
+    expect(player().replacement).toBeUndefined()
+    expect(reel().at).toBeCloseTo(result === 'seek' ? 81 : 80, 0)
+  },
+)
 
 it('a file that stayed gives way to one that joins the list', async () => {
   files = [file(1, 'a', 1080), file(2, 'b', 1080)]
