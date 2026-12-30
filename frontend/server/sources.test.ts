@@ -2070,7 +2070,7 @@ test('Who does not use the converter keeps the order while it is down (#4917)', 
   }
 })
 
-test('With the converter down, a Chromecast starts from a file it opens as it is (#4917)', async () => {
+test('Cast prefers a direct file even with a healthy converter, respecting quality and voice (#5496)', async () => {
   const cast = {
     ...pt,
     requestedAudio: 'de',
@@ -2086,7 +2086,18 @@ test('With the converter down, a Chromecast starts from a file it opens as it is
     { name: '1080p', title: 'Film 🇩🇪 x265 DTS 👤 60', file: 'dts.mkv' },
     { name: '720p', title: 'Film 🇩🇪 x264 AAC 2.0 👤 1', file: 'small.mp4' },
   ]
-  expect(await ranking(files, cast)).toEqual(['dts.mkv', 'small.mp4'])
+  expect(await ranking(files, cast)).toEqual(['small.mp4', 'dts.mkv'])
+  expect(await ranking(files, { ...cast, pickedQuality: true })).toEqual([
+    'dts.mkv',
+    'small.mp4',
+  ])
+  forgetAddonAnswers()
+  const english = { ...files[1]!, title: 'Film 🇬🇧 x264 AAC 2.0 👤 1' }
+  expect(await ranking([files[0]!, english], cast)).toEqual([
+    'dts.mkv',
+    'small.mp4',
+  ])
+  forgetAddonAnswers()
   expect(await ranking(files, { ...cast, converterDown: true })).toEqual([
     'small.mp4',
     'dts.mkv',

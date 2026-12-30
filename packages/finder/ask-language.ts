@@ -30,8 +30,8 @@ type Asking = {
   episode?: boolean
   /** How many files in her languages did not open. */
   tried?: number
-  /** The debrid's converter is down, and this device plays through it. */
-  converterDown?: boolean
+  /** What the check found, only where this device uses the converter. */
+  converter?: 'up' | 'down' | 'unknown' | 'late'
 }
 
 /** One answer to the question. With no `code`, any language plays. */
@@ -76,8 +76,13 @@ function wanted({ list, original = [] }: Asking) {
 }
 
 /** Her language is not what is missing (#5131). */
-const CONVERTER_DOWN =
-  ' O conversor do Real-Debrid está fora do ar: tente de novo em alguns minutos.'
+const converterNote = {
+  up: '',
+  unknown:
+    ' Não conseguimos verificar o conversor do Real-Debrid. Tente de novo em instantes.',
+  late: ' Ainda estamos verificando o conversor do Real-Debrid. Tente de novo em instantes.',
+  down: ' O conversor do Real-Debrid está fora do ar: tente de novo em alguns minutos.',
+}
 
 /** The question about `files`, the best first; none when they have nothing
  * to offer. */
@@ -87,11 +92,11 @@ export function askLanguage(
 ): AskedLanguage | undefined {
   const languages = offered(files, asking)
   if (!languages.length) return undefined
-  const { episode, tried = 0, converterDown } = asking
+  const { episode, tried = 0, converter } = asking
   const title = noun(episode)
   const audio = wanted(asking)
   const why = tried
-    ? `Tentamos ${sources(tried)} deste ${title} com áudio ${audio} e nenhuma abriu.${converterDown ? CONVERTER_DOWN : ''}`
+    ? `Tentamos ${sources(tried)} deste ${title} com áudio ${audio} e nenhuma abriu.${converter ? converterNote[converter] : ''}`
     : `Não achamos este ${title}${audio ? ` com áudio ${audio}` : ' nos seus idiomas'}.`
   return {
     message: `${why} Quer assistir em outro idioma, só neste ${title}?`,

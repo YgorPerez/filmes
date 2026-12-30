@@ -5,13 +5,17 @@ import { titleLine } from '@filmes/finder/title-card'
 // reports, and says that the TV is open while the Cast session is.
 import type {
   PhoneReply,
+  TitleAnswer,
   TvFrame,
   TvScreen,
   TvTitle,
 } from '@filmes/finder/live'
 import type { StartFailure } from '@filmes/finder/playback-start'
 import { siteFetch } from '@filmes/finder/web-profile'
-import { CAST_CHANNEL } from '#/content/cast'
+import { metLocalService } from '@filmes/finder/local-service'
+import { openStorage } from './open-storage'
+import { castMotor } from './cast-motor'
+import { CAST_CHANNEL, type MotorRequest } from '#/content/cast'
 import {
   browserLink,
   type BrowserLink,
@@ -103,6 +107,8 @@ class CastWire {
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
+  #pending: { code: string; motor: boolean } | undefined
+  #motor: ReturnType<typeof castMotor> | undefined
   /** How many titles this page sent. */
   #titles = 0
   /** The title of whoever is choosing a device now. */
@@ -141,7 +147,8 @@ class CastWire {
   }
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
-    const frame = JSON.parse(message) as TvFrame | Got
+    const frame = JSON.parse(message) as TvFrame | Got | MotorRequest
+    if (frame.type === 'motor') return this.#motor?.hear(frame)
     if (frame.type === 'start') return this.#starts.got(frame)
     this.#starts.greeted()
     this.#follows(frame)
@@ -160,17 +167,44 @@ class CastWire {
     }
   }
 
+  #settleGrant(opening: boolean) {
+    if (!this.#pending) return
+    const { code, motor } = this.#pending
+    this.#pending = undefined
+    if (!opening) {
+      void endGrant(code)
+      return
+    }
+    this.#motor?.close()
+    this.#code = code
+    this.#motor =
+      motor && this.#session ? castMotor(this.#session, code) : undefined
+  }
+
   /** What of a start a receiver from before `start` says too. */
   #follows(frame: TvFrame) {
     if (frame.type === 'state') this.#starts.shown()
     else if (frame.type === 'replaced') this.#starts.replaced()
-    else if (frame.type !== 'title') return
-    else if (frame.answer === 'opening') this.#starts.taken()
-    else if (frame.answer === 'busy') this.#starts.asked()
-    else if (frame.answer === 'declined') this.#starts.failed('refused')
+    else if (frame.type === 'title') this.#answered(frame.answer)
+  }
+
+  #answered(answer: TitleAnswer) {
+    if (answer === 'opening') {
+      this.#settleGrant(true)
+      this.#starts.taken()
+    } else if (answer === 'busy') {
+      this.#settleGrant(false)
+      this.#starts.asked()
+    } else if (answer === 'declined') {
+      this.#settleGrant(false)
+      this.#starts.failed('refused')
+    }
   }
 
   #leave() {
+    this.#pending = undefined
+    this.#motor?.close()
+    this.#motor = undefined
     this.#session?.removeMessageListener(CAST_CHANNEL, this.#hears)
     this.#session?.removeEventListener('volumechanged', this.#shows)
     this.#session = undefined
@@ -199,6 +233,7 @@ class CastWire {
     )
       this.#tell()
     if (sessionState !== 'SESSION_ENDED' || !this.#session) return
+    if (this.#pending) void endGrant(this.#pending.code)
     this.#leave()
     this.#dropEarly()
     if (this.#code !== undefined) void endGrant(this.#code)
@@ -234,12 +269,15 @@ class CastWire {
     if (code === undefined) return
     // What it was good for is over.
     if (!stands()) return endGrant(code)
-    this.#code = code
+    // A busy receiver keeps the previous grant, including later seeks.
+    const motor = metLocalService(openStorage() ?? undefined)
+    this.#pending = { code, motor }
     this.#say({
       ...title,
       type: 'title',
       // Without her yes, the receiver answers that it is busy (#4921).
       replace: yes,
+      ...(motor && { motor: true }),
       code,
       named: this.#ears.named(),
       start: stamp(),

@@ -258,6 +258,16 @@ export const unnamedFailure = (status: number, named?: string | null) =>
   (status === 502 && NAMED_FAILURES.find((code) => code === named)) ||
   httpFailure(status)
 
+export const CONVERSION_MESSAGES = {
+  refused:
+    'O conversor do Real-Debrid recusou este arquivo. Tente outra fonte.',
+  slow: 'A conversão demorou demais. Tente novamente em instantes.',
+  network:
+    'A conexão com o conversor falhou. Confira a conexão e tente novamente.',
+  incompatible:
+    'Este arquivo não é compatível com o aparelho. Tente outra fonte.',
+}
+
 /** One cause, one sentence (#2147). */
 export const RECOVERY_MESSAGES: Partial<Record<string, string>> = {
   provider_unavailable:

@@ -91,6 +91,7 @@ import {
   openedForPage,
 } from '../../server/converter-files'
 import {
+  converterDiagnosis,
   converterEnded,
   converterIsDown,
   converterKnownDown,
@@ -3190,6 +3191,8 @@ async function addonPlayback(
     converts: resolved.converts,
     converterDown:
       (body.browser === true && resolved.converterDown) || undefined,
+    converterFailedFile:
+      (body.browser === true && resolved.converterFailedFile) || undefined,
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
@@ -4238,20 +4241,33 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
-/** Whether the files are ranked for a converter that is down (#4917): only for
- * a device that would use it. Her own pick waits for no check. */
-async function withoutConverter(
-  body: Record<string, unknown>,
+function converterClients(
+  options: ReturnType<typeof sourceOptions>,
   { own, fallback }: OpenDebrids,
 ) {
-  const options = sourceOptions(body)
-  const clients = [...own, ...(fallback ? [fallback] : [])]
+  return [...own, ...(fallback ? [fallback] : [])]
     .map(({ client }) => client)
     .filter((client) =>
       usesConverter(options, { converts: client.converted !== undefined }),
     )
+}
+
+/** Whether the files are ranked for a converter that is down (#4917): only for
+ * a device that would use it. Her own pick waits for no check. */
+async function withoutConverter(
+  body: Record<string, unknown>,
+  debrids: OpenDebrids,
+) {
+  const options = sourceOptions(body)
+  const clients = converterClients(options, debrids)
   if (!clients.length) return false
-  return options.manual ? converterKnownDown() : converterIsDown(clients)
+  if (options.manual) return converterKnownDown()
+  // Cast prefers direct media either way. Let the check inform later failures.
+  if (options.capabilities?.cast) {
+    void converterIsDown(clients)
+    return converterKnownDown()
+  }
+  return converterIsDown(clients)
 }
 
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa
@@ -4468,9 +4484,11 @@ async function sourceAnswer(
       )
     const accepted = acceptedAudio(body)
     const answer = accepted
-      ? await throughAccepted(body, accepted, play, async () => {
+      ? await throughAccepted(body, accepted, play, () => {
           const debrids = openDebridsOf(access.output)
-          return debrids ? withoutConverter(body, debrids) : false
+          if (debrids && converterClients(sourceOptions(body), debrids).length)
+            return converterDiagnosis()
+          return undefined
         })
       : await play(body)
     return withRecordings(body, answer, recordings, play)

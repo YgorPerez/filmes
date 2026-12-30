@@ -52,6 +52,8 @@ export type Stream = {
   unplayable?: true
   /** What its tracks say of the picture (`FileTracks`), once they were read. */
   deep?: boolean
+  /** The file tracks rule out direct playback on a Cast receiver. */
+  castIncompatible?: true
   /** Once ranked: the device has no decoder for its picture (`lacksDecoder`),
    * and it is tried after all the others. */
   unshown?: true

@@ -148,7 +148,7 @@ class PacedPlayer {
         val rate = (rates[url] ?: 0.0) * if (this === players.first() && (others() || players.any { it !== this && it.loads })) shared else 1.0
         loads = !full && at + held < ends && url in rates && reads()
         val came = if (loads) minOf(rate * ms, ends - at - held) else 0.0
-        if (second > 0 && this === players.first())
+        if (second > 0 && plays && real.playWhenReady && real === players.lastOrNull { it.plays && it.real.playWhenReady }?.real)
             openedPlayback!!.arrivals.onBytesTransferred(stream, spec, true, (came * second / 1000).toInt())
         val moved = if (state == Player.STATE_READY && plays && real.playWhenReady) minOf(ms.toDouble(), held + came) else 0.0
         if (state == Player.STATE_READY && plays && moved < ms) stood += ms - moved.toLong()
