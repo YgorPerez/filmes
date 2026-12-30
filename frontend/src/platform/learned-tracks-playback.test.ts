@@ -203,6 +203,36 @@ test('original only skips a falsely advertised dub before playback, including a 
   })
 })
 
+test.each([false, true])(
+  'original playback checks each duplicate once and skips the dub (reversed %s)',
+  async (reverse) => {
+    const files: [string, Listed][] = [
+      ['a', { name: 'English', language: 'ger' }],
+      ['a', { name: 'German', language: 'ger' }],
+      ['b', { name: 'Dual', language: 'eng' }],
+      ['b', { name: 'German', language: 'eng' }],
+      ['c', { name: 'English', language: 'eng', quality: '720p' }],
+    ]
+    const { app, rd } = await casa(
+      useFixture(),
+      reverse ? files.reverse() : files,
+    )
+    const only = {
+      step: true,
+      failedFiles: [],
+      audio: 'original',
+      acceptedAudio: ['original'],
+      film: 'tt9000201',
+      quality: 1080,
+    }
+    expect(await app(only)).toMatchObject({ status: 200, url: linkOf('b') })
+    expect(rd.reads.toSorted()).toEqual(['a', 'b'])
+    expect(await app({ ...only, failedFiles: [idOf('b')] })).toMatchObject({
+      status: 404,
+    })
+  },
+)
+
 test('an advertised original with no identifiable audio cannot start on a browser', async () => {
   const { page } = await casa(useFixture(), [
     ['a', { name: 'Filme 1080p Portuguese' }],
