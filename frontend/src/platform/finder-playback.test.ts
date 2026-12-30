@@ -1273,12 +1273,12 @@ function addonReply(url: URL, filename?: string, extra: object[] = []) {
     : new Response(null, { status: 503 })
 }
 
-function torrentInfoReply(ready: boolean) {
+function torrentInfoReply(ready: boolean, path: string) {
   return Response.json({
     status: ready ? 'downloaded' : 'waiting_files_selection',
     files: [
       { id: 3, path: '/sample.mp4', selected: 0 },
-      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+      { id: 7, path, selected: ready ? 1 : 0 },
     ],
     links: ['https://real-debrid.com/d/FILE'],
   })
@@ -1291,7 +1291,10 @@ function stubRealDebrid(
   held: string[] = [],
 ) {
   const calls: string[] = []
-  const account = { reject: undefined as (() => Response) | undefined }
+  const account = {
+    path: '/film.mp4',
+    reject: undefined as (() => Response) | undefined,
+  }
   let ready = held.length > 0
   let selected = ''
   let addonHeaders: HeadersInit | undefined
@@ -1311,7 +1314,8 @@ function stubRealDebrid(
       )
     if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
-    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
+    if (url.pathname.endsWith('/info/ABC'))
+      return torrentInfoReply(ready, account.path)
     if (url.pathname.endsWith('/selectFiles/ABC')) {
       selected = (init.body as URLSearchParams).toString()
       ready = true
@@ -3260,7 +3264,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   await saveDebrid(engine, 'alldebrid', 'private-alldebrid-fixture')
   const request = { household, film, attendees: ['bruno'] }
   const resolve = () => post('resolver', request)
-  const { calls, selected, addonHeaders } = stubRealDebrid(key)
+  const { calls, selected, addonHeaders, account } = stubRealDebrid(key)
   // With only AllDebrid, which does not play yet, the Casa gets the torrents.
   const torrents = await resolve()
   expect(torrents.status).toBe(422)
@@ -3362,6 +3366,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
     { owner: 'bruno' },
   )
   expect((await deviceRequest('resolver')).status).toBe(200)
+  account.path = '/Show.S01E02.mp4'
   const episode = { ...request, film: 'tt9050701', season: 1, episode: 2 }
   expect((await post('resolver', { ...episode, episode: 999 })).status).toBe(
     400,

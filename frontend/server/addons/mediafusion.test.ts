@@ -91,8 +91,9 @@ test('our MediaFusion is asked with live search on, and its torrents join the ot
 // provider's per-resolution limit before its total, without pagination.
 function listingOf(groups: [string, number][], defaultLimit: number) {
   return stub(async (_, configuration) => {
-    const { mxs, mspr = defaultLimit }: { mxs: number; mspr?: number } =
-      JSON.parse(Buffer.from(configuration ?? '', 'base64url').toString())
+    const { mxs, mspr = defaultLimit } = JSON.parse(
+      Buffer.from(configuration ?? '', 'base64url').toString(),
+    ) as { mxs: number; mspr?: number }
     let id = 0
     const streams = groups.flatMap(([height, dubs], group) => {
       const languages = Array<string>(dubs).fill('🇧🇷')
