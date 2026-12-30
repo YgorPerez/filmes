@@ -151,7 +151,7 @@ class PacedPlayer {
         val rate = (rates[url] ?: 0.0) * if (this === players.first() && (others() || players.any { it !== this && it.loads })) shared else 1.0
         loads = !full && at + held < ends && url in rates && now >= (wakes[url] ?: 0) && reads()
         val came = if (loads) minOf(rate * ms, ends - at - held) else 0.0
-        if (second > 0 && this === players.first())
+        if (second > 0 && plays && real.playWhenReady && real === players.lastOrNull { it.plays && it.real.playWhenReady }?.real)
             openedPlayback!!.arrivals.onBytesTransferred(stream, spec, true, (came * second / 1000).toInt())
         val moved = if (state == Player.STATE_READY && plays && real.playWhenReady) minOf(ms.toDouble(), held + came) else 0.0
         // One that ran dry stands until it holds enough again, too.

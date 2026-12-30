@@ -77,6 +77,10 @@ const playingOf = ({ detail, listed }: Found) => ({
   sourceDetails: listed,
 })
 
+function confirmedVoice(detail: SourceDetail, voice: string) {
+  return !detail.assumedAudio && speaks(detail.audio, voice)
+}
+
 export class SlowSource {
   private readonly _of: Of
   private readonly _slow = new SlowFiles()
@@ -123,6 +127,25 @@ export class SlowSource {
       this._leave(film, voice, now)
   }
 
+  canRescue(film: Found) {
+    return (
+      !this._off &&
+      !this._change &&
+      (film.detail.fileId
+        ? this._slow.mayLeave(playingOf(film))
+        : this._slow.canChange)
+    )
+  }
+
+  rescued(film: Found, next: Found, voice: string) {
+    const height = next.detail.resolution
+    const lower =
+      height && height < (film.detail.resolution ?? 0) ? height : undefined
+    if (lower) this._voice = voice
+    this._slow.left(film.detail.fileId, lower)
+    if (next.detail.fileId) this._taken.add(next.detail.fileId)
+  }
+
   /** Another file is on its way beside the film. */
   get changing() {
     return this._change !== undefined
@@ -161,7 +184,7 @@ export class SlowSource {
           !blocked.excludes(detail) &&
           !this._slow.passes(detail) &&
           eligibleChallenger(detail, maxResolution) &&
-          speaks(detail.audio, voice),
+          confirmedVoice(detail, voice),
       )
       .sort((a, b) => a.next - b.next)
   }
@@ -204,9 +227,7 @@ export class SlowSource {
     const from = film.detail.resolution ?? 0
     const to = ready.file.detail.resolution ?? 0
     const lower = to > 0 && to < from
-    this._slow.left(film.detail.fileId!, lower ? to : undefined)
-    if (lower) this._voice = voice
-    this._taken.add(ready.detail.fileId!)
+    this.rescued(film, ready.file, voice)
     this._of.takes(
       ready,
       switchNotice(

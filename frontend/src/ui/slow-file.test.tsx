@@ -994,6 +994,21 @@ it('a link from below that fails leaves the file on trial as it was', async () =
   expect(film.beside()).toBe('b')
 })
 
+it('a link asked for early is asked for in the original voice too (#5352)', async () => {
+  const answer = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const said = await answer(url, init)
+    if (!url.endsWith('resolver') || !said.ok) return said
+    const body = (await said.json()) as object
+    return Response.json({ ...body, originalAudio: ['pt'] })
+  })
+  const film = await playing(0.5, 15)
+  film.rates.b = 0
+  while (names().length < 2) await film.runs(0.5)
+  expect(film.file()).toBe('a')
+  expect(asked.map((body) => body.requestedAudio)).toEqual(['pt', 'pt'])
+})
+
 it('a silent file gives way after ten seconds to one whose link is there', async () => {
   const film = await noneOfItsOwn('c', 'f')
   film.rates.c = 0

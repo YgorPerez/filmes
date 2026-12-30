@@ -1959,6 +1959,14 @@ function keptStages() {
   return { logged, stages }
 }
 
+function discoveryEvidence(answer: Response) {
+  const evidence = answer.headers.get('Finder-Discovery')
+  expect(evidence).not.toMatch(
+    /stages-fixture|restricted-fixture|tt9000102|Film|https|bruno|private/,
+  )
+  return JSON.parse(evidence ?? 'null') as unknown
+}
+
 test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
   const { logged, stages } = keptStages()
   const { post, engine } = personalPlayback(useFixture())
@@ -1969,6 +1977,13 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   const asked = { ...target, browser: true, context: phoneOnData }
   const answer = await post('resolver', asked)
   expect(answer.status).toBe(200)
+  expect(discoveryEvidence(answer)).toMatchObject({
+    listed: expect.any(Number),
+    listMs: expect.any(Number),
+    resolveMs: expect.any(Number),
+    openMs: expect.any(Number),
+    opened: 1,
+  })
   const site = { client: 'site', device: 'phone', route: 'debrid' }
   const once = { ...site, ended: 'ok', count: 1 }
   expect(stages()).toEqual(
@@ -3839,6 +3854,7 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
   ])
   expect(reply.status).toBe(451)
   expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
+  expect(discoveryEvidence(reply)).toMatchObject({ rejected: 1, tried: 1 })
   expect(warn.mock.calls).toEqual([
     ['Finder resolver no_source', 'add/rejected', 451, 35],
   ])
@@ -4211,3 +4227,28 @@ test('a spoiler preference also covers casting, player labels and the next episo
     { item: hidden },
   ])
 })
+
+test.each([
+  ['Black Clover - 183.mkv', '2:13'],
+  ['Black Clover S02E13.mkv', '5:13'],
+  ['Black Clover 183 S02E12.mkv', '5:13'],
+  [undefined, '5:13'],
+] as const)(
+  'Finder subtitles: %s looks up captions for %s',
+  async (release, code) => {
+    const { post } = personalPlayback(useFixture())
+    forgetSubtitles()
+    const asked = recordedSubtitles()
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      release,
+    })
+    expect(answer.status).toBe(200)
+    expect(asked).toContainEqual(expect.stringContaining('tt7441658:' + code))
+  },
+)

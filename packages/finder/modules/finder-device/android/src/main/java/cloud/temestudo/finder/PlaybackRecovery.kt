@@ -229,6 +229,14 @@ internal class Stops {
         ms += still
     }
 
+    /** Waits before a seek or intentional pause belong only in the total. */
+    fun resetWindow() {
+        recent.clear()
+        jumped = true
+    }
+
+    fun trouble() = lately() >= StallWatch.TROUBLE_MS
+
     /** Of the last [WINDOW_MS]. */
     fun lately() = recent.sumOf { it.second }
 
