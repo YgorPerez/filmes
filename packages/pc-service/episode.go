@@ -320,16 +320,16 @@ func (s *episodeSession) identify(ctx context.Context) bool {
 
 var singleRange = regexp.MustCompile("^bytes=([0-9]+)-([0-9]*)$")
 
-func (s *episodeSession) matchesRange(span string, res *http.Response) bool {
+func matchesRange(span string, res *http.Response, size int64) bool {
 	m := singleRange.FindStringSubmatch(span)
 	if m == nil {
 		return false
 	}
 	start, err := strconv.ParseInt(m[1], 10, 64)
-	if err != nil || start >= s.size {
+	if err != nil || start >= size {
 		return false
 	}
-	end := s.size - 1
+	end := size - 1
 	if m[2] != "" {
 		last, err := strconv.ParseInt(m[2], 10, 64)
 		if err != nil || last < start {
@@ -337,7 +337,7 @@ func (s *episodeSession) matchesRange(span string, res *http.Response) bool {
 		}
 		end = min(last, end)
 	}
-	return res.ContentLength == end-start+1 && res.Header.Get("Content-Range") == fmt.Sprintf("bytes %d-%d/%d", start, end, s.size)
+	return res.ContentLength == end-start+1 && res.Header.Get("Content-Range") == fmt.Sprintf("bytes %d-%d/%d", start, end, size)
 }
 
 // Expose only this command's pinned ranges to ffmpeg. No upstream URL,
@@ -368,7 +368,7 @@ func (s *episodeSession) reader(ctx context.Context) (string, func(), error) {
 			return
 		}
 		defer res.Body.Close()
-		if res.StatusCode != 206 || res.Header.Get("ETag") != s.tag || !s.matchesRange(span, res) {
+		if res.StatusCode != 206 || res.Header.Get("ETag") != s.tag || !matchesRange(span, res, s.size) {
 			logf("episode: inconsistent range, status %d", res.StatusCode)
 			w.WriteHeader(412)
 			return

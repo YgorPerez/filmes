@@ -251,6 +251,7 @@ import {
   metLocalService,
   motorInstallers,
   openLocal,
+  nativeMatroska,
   prepareEpisode,
   rememberedRemux,
   rememberRemux,
@@ -1240,6 +1241,8 @@ export type Source = {
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
+  /** Only the native element reads this. All other readers keep the original. */
+  nativePlayback?: string
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
@@ -2193,6 +2196,9 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     keep,
     keeps: () => write.current?.owner.owns === true && !restarting.current,
     handOver,
+    retrySeek: (at: number) => {
+      position.current = at
+    },
     rememberPosition,
     setOpened,
     isOpen,
@@ -7736,7 +7742,29 @@ function useLocalEngine(
     )
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
     // remuxes one the browser does not open.
-    if (!chosen.torrent) return remuxed(chosen, recovery, cap)
+    if (!chosen.torrent) {
+      const source = await remuxed(chosen, recovery, cap)
+      if (
+        !chosen.remux &&
+        !chosen.container &&
+        !chosen.converted &&
+        !recovery.preparingOnly() &&
+        !recovery.manual &&
+        !recovery.pickedOver &&
+        !chosen.manual &&
+        chosen.debridRef &&
+        /\.mkv(?:[?#]|$)/i.test(chosen.url)
+      ) {
+        const playback = await nativeMatroska(
+          local,
+          chosen.url,
+          recovery.signal,
+          (reason, status) => note({ step: 'link', reason, status }),
+        )
+        if (playback) return { ...source, nativePlayback: playback }
+      }
+      return source
+    }
     try {
       const url = await engine.open(
         local,
@@ -8726,6 +8754,26 @@ export function usePlayer(
     checkTracks(video, playing)
     if (playing.fileId) asking.current?.look(playing.fileId, video.currentTime)
   }
+  // A failed Motor range leaves currentTime at the requested destination.
+  // Copy it before changing src clears the pending seek.
+  // This is a resume target only. No progress is saved until playback lands.
+  const keepMotorSeek = useEffectEvent((element: HTMLVideoElement) => {
+    if (
+      element.error &&
+      element.seeking &&
+      shown?.nativePlayback === element.src &&
+      ownsVideo(element) &&
+      attachedAttempt.current === deliveryAttempt &&
+      Number.isFinite(element.currentTime)
+    )
+      checkpoint.retrySeek(element.currentTime)
+  })
+  useEffect(() => {
+    if (!video) return
+    const changing = () => keepMotorSeek(video)
+    video.addEventListener(STREAM_CHANGES, changing)
+    return () => video.removeEventListener(STREAM_CHANGES, changing)
+  }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
       if (current.current !== video) life.replace()

@@ -163,6 +163,7 @@ import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
+import { changeStream } from './embedded-file'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
@@ -2073,6 +2074,7 @@ function Media({
     others,
     player.note,
     Boolean(source.converted || source.selfSufficient),
+    source.nativePlayback,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -2156,12 +2158,37 @@ function useCommittedSource(
   others: OtherReaders,
   note: PlayerControls['note'],
   unreadable: boolean,
+  nativePlayback?: string,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
       if (!video) return attached
       const file = { url, fileId, scope, torrent, unreadable, note }
+      if (nativePlayback && !fileStart) {
+        // Only this element uses the playback view. A failed local read
+        // gets one retry on the original before normal source recovery.
+        const fallback = (event: Event) => {
+          if (video.src !== nativePlayback) return
+          event.stopImmediatePropagation()
+          note({
+            step: 'link',
+            reason: 'motor_read',
+            status: video.error?.code,
+          })
+          video.removeAttribute('crossorigin')
+          changeStream(video, url)
+        }
+        video.addEventListener('error', fallback, true)
+        if (!video.hasAttribute('src')) {
+          video.crossOrigin = 'anonymous'
+          video.src = nativePlayback
+        }
+        return () => {
+          video.removeEventListener('error', fallback, true)
+          attached?.()
+        }
+      }
       if (!fileStart) {
         if (video.getAttribute('src') === url) return attached
         const stop = afterWorker(file, () => video.setAttribute('src', url))
@@ -2181,7 +2208,18 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart, others, note, unreadable],
+    [
+      attach,
+      url,
+      fileId,
+      scope,
+      torrent,
+      fileStart,
+      others,
+      note,
+      unreadable,
+      nativePlayback,
+    ],
   )
 }
 

@@ -16,6 +16,7 @@ import (
 // The engine itself trusts anything that reaches its port and lets Stremio's
 // own sites in, so it listens on a random loopback port behind the gate.
 type Gate struct {
+	native   nativeVideos
 	Episodes http.Handler
 	Cast     http.Handler
 	Port     int
@@ -40,6 +41,7 @@ type Gate struct {
 
 // Status is what GET /filmes answers: how the site tells the service is here.
 type Status struct {
+	Matroska bool   `json:"matroska"`
 	Episodes bool   `json:"episodes,omitempty"`
 	Cast     bool   `json:"cast,omitempty"`
 	Service  string `json:"service"`
@@ -70,6 +72,10 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodOptions {
 		preflight(w, r)
+		return
+	}
+	if r.URL.Path == nativePath || strings.HasPrefix(r.URL.Path, nativePath+"/") {
+		g.native.serve(w, r, g.Engine())
 		return
 	}
 	if r.URL.Path == episodePath || strings.HasPrefix(r.URL.Path, episodePath+"/") {
@@ -184,6 +190,7 @@ func (g *Gate) status(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(Status{
 		Service:  serviceName,
+		Matroska: true,
 		Episodes: g.Episodes != nil,
 		Cast:     g.Cast != nil,
 		Version:  g.Version,

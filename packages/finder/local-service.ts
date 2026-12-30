@@ -20,6 +20,7 @@ export type LocalService = {
   kind: 'motor' | 'stremio'
   /** It has ffmpeg, so it remuxes any file to HLS for the browser (#1940). */
   remux: boolean
+  matroska?: true
   episodes?: true
 }
 
@@ -55,6 +56,7 @@ export async function findLocalService(
 async function findMotor(fetcher: Fetch): Promise<LocalService | null> {
   const motor = `http://127.0.0.1:${MOTOR_PORT}/`
   let remux = false
+  let matroska = false
   let episodes = false
   if (
     await answers(fetcher, motor + 'filmes', (body) => {
@@ -62,9 +64,11 @@ async function findMotor(fetcher: Fetch): Promise<LocalService | null> {
         service?: string
         ready?: boolean
         remux?: boolean
+        matroska?: boolean
         episodes?: boolean
       } | null
       remux = status?.remux === true
+      matroska = status?.matroska === true
       episodes = status?.episodes === true
       return status?.service === 'filmes-motor' && status.ready === true
     })
@@ -73,6 +77,7 @@ async function findMotor(fetcher: Fetch): Promise<LocalService | null> {
       base: motor,
       kind: 'motor',
       remux,
+      ...(matroska ? { matroska: true as const } : {}),
       ...(episodes ? { episodes: true as const } : {}),
     }
   return null
@@ -282,6 +287,46 @@ export type LocalSource =
   | { torrent: LocalTorrent }
   | { url: string }
   | { remux: string; session: string }
+
+/** A playback-only URL. Keep the original address for subtitles, audio
+ * switching, handoff and recovery. Only a known Motor advertises this. */
+export async function nativeMatroska(
+  local: LocalService,
+  url: string,
+  left: AbortSignal,
+  failed: (reason: string, status?: number) => void,
+  fetcher: Fetch = fetch,
+) {
+  left.throwIfAborted()
+  if (!local.matroska || local.kind !== 'motor' || !url.startsWith('https://'))
+    return undefined
+  const path = local.base + 'filmes/matroska'
+  const signal = AbortSignal.any([left, AbortSignal.timeout(1600)])
+  try {
+    const response = await fetcher(path, {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal,
+    })
+    signal.throwIfAborted()
+    if (!response.ok) {
+      failed('motor_refused', response.status)
+      return undefined
+    }
+    const id = await response.text()
+    signal.throwIfAborted()
+    if (/^[A-Z2-7]{26}$/.test(id)) return path + '/' + id
+    failed('motor_invalid')
+  } catch {
+    // Only the failure category is safe to record for a signed URL.
+    left.throwIfAborted()
+    failed(signal.aborted ? 'motor_timeout' : 'motor_unreachable')
+  }
+  return undefined
+}
 
 /** The engine's HLS session of a remuxed file. */
 const hlsSession = (service: LocalService, session: string) =>
