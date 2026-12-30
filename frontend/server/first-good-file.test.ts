@@ -154,15 +154,23 @@ test('a file that the network does not carry waits for the other addons, for a w
   expect(added).toEqual(['b'])
 })
 
-test("the device's own torrents keep their order, whatever its network carries (#5448)", async () => {
+test('a torrent that the network does not carry comes after one that fits (#5593)', async () => {
   const addon = held('one')
   addon.answer(
     stream('a', { size: 110e9 }),
     stream('b', { size: 10e9, seeds: 1 }),
   )
-  const options = { ...pt, torrents: true, carried: 20e9 }
-  const found = await torrentSources(film, options, [addon.addon], true)
-  expect(numbers(found)).toEqual({ a: 1, b: 2 })
+  const order = async (more: Partial<SourceOptions>) =>
+    numbers(
+      await torrentSources(
+        film,
+        { ...pt, torrents: true, ...more },
+        [addon.addon],
+        true,
+      ),
+    )
+  expect(await order({})).toEqual({ a: 1, b: 2 })
+  expect(await order({ carried: 20e9 })).toEqual({ b: 1, a: 2 })
 })
 
 test('one good file is enough: the resolver answers while another addon is still searching', async () => {
