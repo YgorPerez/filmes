@@ -2086,15 +2086,43 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     coming.current = undefined
     if (mine && !mine.shown) fromTv?.gaveUp()
   }, [fromTv])
+  // A completed snapshot may predate a save on another device. Only join
+  // a read still in flight when the source wins, never install a writer here.
+  function readAhead(
+    play: AbortSignal,
+    note: (step: Omit<FailureStep, 'ago'>) => void,
+  ) {
+    if (write.current || unsaved.current || coming.current) return
+    const stop = new AbortController()
+    const signal = AbortSignal.any([play, stop.signal])
+    const pending = post(props, 'posicao', {}, undefined, signal)
+    let settled = false
+    void pending.then(
+      () => {
+        settled = true
+      },
+      (error: unknown) => {
+        settled = true
+        if (!signal.aborted) note({ step: 'progress', reason: kindOf(error) })
+      },
+    )
+    return {
+      take: () => (settled ? undefined : pending),
+      cancel: () => stop.abort(),
+    }
+  }
+
   /** `left`: the Casa took her out, now or at a save of this play. */
   async function restore(
     left: () => void,
     restartRequest?: { previous: number },
     signal?: AbortSignal,
+    early?: ReturnType<typeof readAhead>,
   ) {
     const request = restartRequest ?? restarting.current
     if (write.current || unsaved.current || coming.current) return
-    const saved = await post(props, 'posicao', {}, undefined, signal)
+    const saved = await (early?.take() ??
+      post(props, 'posicao', {}, undefined, signal))
     const current = (await saved.json()) as Checkpoint
     // A late body must never install a writer for a discarded play.
     signal?.throwIfAborted()
@@ -2188,6 +2216,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     arrived,
     stay,
     position,
+    readAhead,
     restore,
     save,
     keep,
@@ -2623,6 +2652,7 @@ function useSource(
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
   checkpoint: Pick<
     ReturnType<typeof useCheckpoint>,
+    | 'readAhead'
     | 'restore'
     | 'startOver'
     | 'startHere'
@@ -3260,7 +3290,7 @@ function useSource(
     fail({ ...failed, ...asked }, chosen, error)
   }
   const preparing = useRef(new Set<string>())
-  const scope = cacheScope(props)
+  const scope = JSON.stringify(playScope(props))
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<Source>(undefined)
   const listingScope = useRef(scope)
@@ -3725,7 +3755,11 @@ function useSource(
   }
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
-  async function resume(chosen: Source, version: number) {
+  async function resume(
+    chosen: Source,
+    version: number,
+    early?: ReturnType<typeof checkpoint.readAhead>,
+  ) {
     const play = controller.current?.signal
     if (!play || play.aborted || version !== revision.current) return
     const read = starts.stage('progress')
@@ -3737,9 +3771,12 @@ function useSource(
     )
     try {
       await Promise.race([
-        restore(leftCasa, undefined, signal),
+        restore(leftCasa, undefined, signal, early),
         aborted(signal),
-      ]).finally(() => window.clearTimeout(deadline))
+      ]).finally(() => {
+        window.clearTimeout(deadline)
+        early?.cancel()
+      })
       read()
     } catch (error) {
       if (play.aborted || version !== revision.current) return
@@ -6221,6 +6258,10 @@ function useSource(
         }
       }
     }
+    const early =
+      props.episode && automatic && !source && !filmInPlay
+        ? checkpoint.readAhead(work.signal, trace.note)
+        : undefined
     let chosen: Source
     try {
       const opens =
@@ -6250,6 +6291,7 @@ function useSource(
       clock?.end()
       if (version !== revision.current) return
       if (!found) {
+        early?.cancel()
         setPending(false)
         keepsFilm('cancelled')
         return
@@ -6288,6 +6330,7 @@ function useSource(
         ...(mediaFailed ? { replaced: true } : source && { chosen: true }),
       }
     } catch (error) {
+      early?.cancel()
       clock?.end()
       if (version !== revision.current) return
       tellCopies()
@@ -6401,8 +6444,10 @@ function useSource(
       !isPicked(chosen.fileId) &&
       (await asksFirst()) &&
       (await askFirst(missed)) !== 'another'
-    )
+    ) {
+      early?.cancel()
       return
+    }
     if (version !== revision.current) return
     stalled.current = 0
     setLooking(undefined)
@@ -6416,7 +6461,7 @@ function useSource(
       if (version !== revision.current) return
       setReplacement(undefined)
       show(chosen, false, only())
-    } else await resume(chosen, version)
+    } else await resume(chosen, version, early)
     if (version !== revision.current) return
     if (newQuality || (manual && !requestedAudio))
       slow.current.lowered = undefined
@@ -9115,7 +9160,8 @@ export function usePlayer(
      * goes on from, the only one a conversion sends (#3245). */
     placed(video: HTMLVideoElement) {
       if (!ownsPlayback() || current.current === video) return
-      video.currentTime = position.current
+      if (video.currentTime !== position.current)
+        video.currentTime = position.current
       controls.replacement?.placed?.(video)
     },
     /** Native HLS can change its picture after metadata. */
@@ -9129,10 +9175,12 @@ export function usePlayer(
       jumped.current = playedSeconds(video)
       setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
-      resuming.current = position.current
-      sent.current = true
-      movesByItself(video)
-      video.currentTime = position.current
+      if (video.currentTime !== position.current) {
+        resuming.current = position.current
+        sent.current = true
+        movesByItself(video)
+        video.currentTime = position.current
+      }
       if (!life.playing) return
       playNow(video)
     },
