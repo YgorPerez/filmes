@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import {
   chooseFile,
   episodeIdentity,
+  entryGone,
   cutShort,
   DebridFailure,
   downloadId,
@@ -347,8 +348,14 @@ async function unrestrict(
   }
 }
 
-const torrentInfo = async (key: string, id: string, signal: AbortSignal) =>
-  (await call(key, signal, 'info', 'torrents/info/' + id)).data
+async function torrentInfo(key: string, id: string, signal: AbortSignal) {
+  try {
+    return (await call(key, signal, 'info', 'torrents/info/' + id)).data
+  } catch (error) {
+    if (entryGone(error)) entryLeft(accountOf(key), id)
+    throw error
+  }
+}
 
 function throwDead({ status }: Record<string, unknown>) {
   if (['error', 'virus', 'dead', 'magnet_error'].includes(String(status)))
