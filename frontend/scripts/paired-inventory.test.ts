@@ -74,6 +74,69 @@ it('keeps zero and provider duplicates while Finder rejects a pack neighbor', as
   ])
 })
 
+function linked(index: string, filename = 'Private.S01E03.mkv') {
+  return { ...torrentio(index), infoHash: hash, behaviorHints: { filename } }
+}
+
+function replayPack(streams: unknown[], desktopIndex: number, converts = true) {
+  return pairedInventory({
+    media,
+    ranking: { ...ranking, debrid: converts ? { converts } : false },
+    finder: [{ ...capture(streams), urlContract: contract }],
+    desktop: [capture([file(desktopIndex)])],
+  })
+}
+
+it.each([false, true])(
+  'tracks the selected episode within a pack (reversed: %s)',
+  async (reverse) => {
+    const rows = [linked('0'), linked('1', 'Private.S01E04.mkv')]
+    if (reverse) rows.reverse()
+    const neighbor = await replayPack(rows, 1)
+    expect(neighbor.finder[0]).toMatchObject({ selected: 1, sharedFiles: 0 })
+    expect(neighbor.comparison).toMatchObject({
+      finder: { files: 1, losses: { filter: 1 } },
+      shared: 0,
+      stremioOnly: 1,
+    })
+    expect((await replayPack(rows, 0)).comparison.shared).toBe(1)
+    expect((await replayPack(rows, 0, false)).finder[0].selected).toBe(0)
+  },
+)
+
+it('does not borrow a recovered index from a rejected neighbor', async () => {
+  const result = await replayPack(
+    [linked('undefined'), linked('1', 'Private.S01E04.mkv')],
+    1,
+  )
+  expect(result.comparison).toMatchObject({
+    finder: { files: 0 },
+    shared: 0,
+    indeterminate: { unidentifiedRows: 1, possibleMatch: 1 },
+  })
+})
+
+it('leaves conflicting recovered indices for one Finder choice indeterminate', async () => {
+  const result = await replayPack([linked('0'), linked('1')], 1)
+  expect(result.finder[0].selected).toBe(1)
+  expect(result.comparison).toMatchObject({
+    finder: { files: 0 },
+    shared: 0,
+    indeterminate: { possibleMatch: 1 },
+  })
+})
+
+it('keeps distinct choices in one pack and counts a repeated choice once', async () => {
+  const rows = [linked('0'), linked('0'), linked('1', 'Other.S01E03.mkv')]
+  const result = await replayPack(rows, 1)
+  expect(result.finder[0]).toMatchObject({
+    raw: 3,
+    selected: 2,
+    sharedFiles: 1,
+  })
+  expect(result.comparison).toMatchObject({ finder: { files: 2 }, shared: 1 })
+})
+
 it('counts exact links, packs and files independently, including rotating URLs', async () => {
   const finder = [capture([file(0), torrentio('undefined')])]
   const desktop = [

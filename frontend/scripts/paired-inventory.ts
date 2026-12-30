@@ -9,7 +9,6 @@ import {
   type Media,
   type Stream,
 } from '../server/addons/stremio'
-import { safeAddress } from '../server/direct-http'
 import {
   episodeEntry,
   episodeMapping,
@@ -89,13 +88,7 @@ function readRow(value: unknown, capture: Capture) {
   const conflict =
     (hash !== null && linkedHash !== null && hash !== linkedHash) ||
     (index !== null && linkedIndex !== null && index !== linkedIndex)
-  // Finder's Direct HTTP hash identifies an address, never a torrent.
-  const key =
-    hash && (raw.fileIdx === undefined || index !== null)
-      ? [hash, index].join(':')
-      : safeAddress(url)?.href
   return {
-    key,
     link: address ? url : null,
     hash: conflict ? null : (hash ?? linkedHash),
     fileIdx: conflict ? null : (index ?? linkedIndex),
@@ -107,7 +100,15 @@ function readRow(value: unknown, capture: Capture) {
 
 type Row = ReturnType<typeof readRow>
 const keyOf = (stream: Stream) =>
-  stream.direct?.url ?? [stream.hash, stream.index].join(':')
+  stream.direct?.url ??
+  JSON.stringify([
+    stream.hash,
+    stream.index,
+    // Trace Finder's uncertain episode choice. Never infer an index from a name.
+    stream.index === undefined
+      ? (stream.filename ?? stream.release)
+      : undefined,
+  ])
 
 function summary(rows: Row[]) {
   return {
@@ -147,7 +148,7 @@ type Observation = ReturnType<typeof observation>
 // Let the production parser see the whole listing (including notices and
 // limits). Mock only its transport, before it can send any request.
 async function parse(
-  { capture }: Observation,
+  capture: Capture,
   name: string,
   media: Media,
   signal: AbortSignal,
@@ -165,6 +166,30 @@ async function parse(
   }
 }
 
+// Parsing can drop rows. Trace inputs separately without changing the full
+// listing passed to discovery or supplying any decoded index to Finder.
+async function traceRows(
+  capture: Capture,
+  parsed: Stream[],
+  name: string,
+  media: Media,
+  signal: AbortSignal,
+) {
+  const keys: (string | undefined)[] = []
+  if (!parsed.length) return keys
+  const limit = capture.streams.length - listingRows(parsed).omittedRows
+  for (const value of capture.streams.slice(0, limit)) {
+    const single = await parse(
+      { ...capture, streams: [value] },
+      name,
+      media,
+      signal,
+    )
+    keys.push(single?.[0] && keyOf(single[0]))
+  }
+  return keys
+}
+
 async function discovery(
   media: Media,
   ranking: Ranking,
@@ -173,6 +198,7 @@ async function discovery(
   const signal = new AbortController().signal
   const mapping = episodeMapping(media)
   const providers: (Addon & {
+    rowKeys: (string | undefined)[]
     parsed: Stream[]
     matched: Stream[]
     failed: boolean
@@ -182,9 +208,11 @@ async function discovery(
     const mapped = observation.capture.variant === 'mapped'
     if (mapped && !mapping) throw new Error('unmapped_episode')
     const asked = mapped ? { ...media, ...mapping?.provider } : media
-    const answer = await parse(observation, name, asked, signal)
+    const { capture } = observation
+    const answer = await parse(capture, name, asked, signal)
     const parsed = answer ?? []
     providers.push({
+      rowKeys: await traceRows(capture, parsed, name, asked, signal),
       name,
       parsed,
       failed: !answer,
@@ -223,26 +251,35 @@ async function discovery(
   const canonical = choices(first.streams)
   const mapped = choices(second?.streams ?? [])
   return finder.map(({ capture, rows }, i) => {
-    const { name, parsed, matched, failed } = providers[i]
+    const { name, parsed, matched, failed, rowKeys } = providers[i]
     const { streams, selected } =
       capture.variant === 'mapped' ? mapped : canonical
     const keys = (list: Stream[]) =>
       new Set(list.filter((s) => s.addons.includes(name)).map(keyOf))
-    const listed = keys(parsed)
     const eligible = keys(matched)
     const found = keys(streams)
     const kept = keys(selected)
     const omitted = listingRows(parsed).omittedRows
-    const losses: Query['rows'][number]['loss'][] = rows.map(({ key }, row) => {
-      if (row >= rows.length - omitted || !key || !listed.has(key))
-        return 'listing'
-      if (!eligible.has(key)) return 'filter'
-      if (!found.has(key)) return 'admission'
-      if (!kept.has(key)) return 'selection'
-      return undefined
-    })
+    const identities = new Map<string, string>()
+    const ambiguous = new Set<string>()
+    const losses: Query['rows'][number]['loss'][] = rows.map(
+      ({ hash, fileIdx }, row) => {
+        const key = rowKeys[row]
+        if (!key) return 'listing'
+        if (!eligible.has(key)) return 'filter'
+        if (!found.has(key)) return 'admission'
+        if (!kept.has(key)) return 'selection'
+        // One choice cannot prove two different recovered identities.
+        const identity = JSON.stringify([hash, fileIdx])
+        if (identities.has(key) && identities.get(key) !== identity)
+          ambiguous.add(key)
+        identities.set(key, identity)
+        return undefined
+      },
+    )
     return {
       losses,
+      ambiguous: rowKeys.map((key) => key !== undefined && ambiguous.has(key)),
       failed,
       omitted,
       discovered: found.size,
@@ -264,7 +301,7 @@ export async function pairedInventory(pair: Pair) {
   const packs = new Map<string, number>()
   function query(
     { capture, rows }: Observation,
-    losses?: Query['rows'][number]['loss'][],
+    result?: Awaited<ReturnType<typeof discovery>>[number],
   ): Query {
     const { provider, variant, scope, complete } = capture
     return {
@@ -276,8 +313,8 @@ export async function pairedInventory(pair: Pair) {
         if (hash && !packs.has(hash)) packs.set(hash, packs.size)
         return {
           pack: hash ? packs.get(hash)! : null,
-          fileIdx,
-          loss: losses?.[i],
+          fileIdx: result?.ambiguous[i] ? null : fileIdx,
+          loss: result?.losses[i],
         }
       }),
     }
@@ -289,7 +326,7 @@ export async function pairedInventory(pair: Pair) {
       finder,
     )
     const left = finder.map((item, i) => ({
-      ...query(item, results[i].losses),
+      ...query(item, results[i]),
       complete: item.capture.complete && !results[i].failed,
     }))
     const right = desktop.map((item) => query(item))
