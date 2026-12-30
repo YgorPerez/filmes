@@ -413,6 +413,7 @@ test('a file of the list that breaks still has its converted version', async () 
     blocked: new RestrictedFiles(),
     maxResolution: 1080,
     now: () => ({ position: 0, duration: 0, playing: true }) as Playing,
+    measures: () => false,
     takes: () => {},
   })
   slow.broke(found('a'), 'media_decoding')
