@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { safeAddress, showsAddon } from '../direct-http'
-import { subtitleLanguage, subtitleNames, type Offer } from './opensubtitles-v3'
+import { subtitleLanguage, subtitleNames } from './offer-metadata'
+import type { Offer } from './opensubtitles-v3'
 
 export type InlineOffers = Offer[]
 
