@@ -2,14 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { analyze } from './motor-evidence.ts'
-
-type Trial = Parameters<typeof analyze>[0]
-type FileRef = { path: string }
-type Manifest = Omit<Trial, 'audio' | 'frames'> & {
-  frames: (FileRef & { atMs: number })[]
-  audio: (FileRef & Omit<Trial['audio'][number], 'pcm'>)[]
-}
+import { analyze, readManifest } from './motor-evidence.ts'
 
 function load(path: string) {
   if (!/^[a-zA-Z0-9_.-]+$/.test(path)) throw new Error('invalid filename')
@@ -21,7 +14,7 @@ function load(path: string) {
 }
 
 function readTrial() {
-  const t: Manifest = JSON.parse(load('manifest.json').toString())
+  const t = readManifest(load('manifest.json').toString())
   const input = Buffer.concat(t.frames.map((f) => load(f.path)))
   const pixels = execFileSync(
     'ffmpeg',

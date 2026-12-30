@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { analyze } from './motor-evidence.ts'
+import { analyze, readManifest } from './motor-evidence.ts'
 
 function trial(hz = 440) {
   const events = ['play', 'pause', 'seek', 'resume', 'stop', 'exit'].map(
@@ -116,4 +116,32 @@ it('detects process audio that continues after stop', () => {
   const b = t.audio[0]
   t.audio.push({ ...b, atMs: 6300, pcm: b.pcm.subarray(0, 1600) })
   expect(analyze(t).passed).toBe(false)
+})
+
+it('checks manifest fields before opening any capture file', () => {
+  const t = trial()
+  const data = {
+    ...t,
+    frames: [{ atMs: 1, path: 'frame.png' }],
+    audio: [
+      {
+        atMs: 0,
+        path: 'tone.raw',
+        channels: 2,
+        sampleRate: 44100,
+        format: 's16le',
+      },
+    ],
+  }
+  expect(readManifest(JSON.stringify(data))).toEqual(data)
+  for (const bad of [
+    null,
+    { ...data, frames: [{ atMs: 3 }] },
+    { ...data, audio: [{ ...data.audio[0], channels: '2' }] },
+    { ...data, events: [null] },
+  ]) {
+    expect(() => readManifest(JSON.stringify(bad))).toThrow(
+      'invalid Motor capture manifest',
+    )
+  }
 })

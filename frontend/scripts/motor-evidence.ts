@@ -228,3 +228,61 @@ export function analyze(t: Capture) {
     closed,
   }
 }
+
+type FileRef = { path: string }
+type Manifest = Omit<Capture, 'audio' | 'frames'> & {
+  frames: (FileRef & { atMs: number })[]
+  audio: (FileRef & Omit<Capture['audio'][number], 'pcm'>)[]
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function timedFile(value: unknown): value is FileRef & { atMs: number } {
+  return (
+    record(value) &&
+    typeof value.atMs === 'number' &&
+    typeof value.path === 'string'
+  )
+}
+
+function audioFile(value: unknown) {
+  return (
+    record(value) &&
+    value.format === 's16le' &&
+    typeof value.channels === 'number' &&
+    typeof value.sampleRate === 'number' &&
+    (value.discontinuity === undefined ||
+      typeof value.discontinuity === 'boolean') &&
+    timedFile(value)
+  )
+}
+
+function manifest(value: unknown): value is Manifest {
+  return (
+    record(value) &&
+    value.version === 1 &&
+    value.clock === 'monotonic-ms' &&
+    typeof value.pid === 'number' &&
+    typeof value.seekToMs === 'number' &&
+    typeof value.closedAtMs === 'number' &&
+    Array.isArray(value.events) &&
+    value.events.every(
+      (event: unknown) =>
+        record(event) &&
+        typeof event.kind === 'string' &&
+        typeof event.atMs === 'number',
+    ) &&
+    Array.isArray(value.audio) &&
+    value.audio.every(audioFile) &&
+    Array.isArray(value.frames) &&
+    value.frames.every(timedFile)
+  )
+}
+
+export function readManifest(json: string) {
+  const value = JSON.parse(json)
+  if (!manifest(value)) throw new Error('invalid Motor capture manifest')
+  return value
+}
