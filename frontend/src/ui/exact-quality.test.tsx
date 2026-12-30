@@ -646,6 +646,9 @@ it.each([
   'episode',
   'person',
   'manual',
+  'early pause',
+  'pagehide',
+  'waiting',
   'challenger',
   'quality',
   'lower',
@@ -697,6 +700,21 @@ it.each([
     Object.defineProperty(video, 'readyState', { get: () => state })
     await act(async () => void player.current.attach(video))
     first = id('b')
+    const pending = Promise.withResolvers<void>()
+    if (action === 'waiting') held = pending.promise
+    if (action === 'early pause') {
+      await act(async () => {
+        await video.play()
+        video.pause()
+        player.current.save(video)
+      })
+    }
+    if (action === 'pagehide')
+      act(() => {
+        window.dispatchEvent(
+          Object.assign(new Event('pagehide'), { persisted: true }),
+        )
+      })
     if (action === 'leave') cleanup()
     if (action === 'episode') rerender(at(2))
     if (action === 'person') rerender({ ...props, person: 'other' })
@@ -714,12 +732,31 @@ it.each([
     expect(Boolean(player.current.failure)).toBe(
       action === 'manual' || action === 'lower',
     )
-    const recovery = quality || action === 'timeout' || action === 'challenger'
+    const waiting = action === 'waiting' || action === 'challenger'
+    const recovery = quality || action === 'timeout' || waiting
     expect(asked).toHaveLength(recovery ? 2 : 1)
     expect(asked[1]?.expectedFile).toBe(
       action === 'challenger' ? id('b') : undefined,
     )
     expect(asked[1]?.exactQuality).toBe(quality ? height : undefined)
+    let takeover: boolean[] | undefined
+    if (waiting) {
+      await act(async () => void player.current.attach(video))
+      state = 4
+      await act(async () => player.current.loaded(video))
+      const abandoned = video.paused
+      await act(async () => pending.resolve())
+      await ready(player)
+      const replacement = filmingVideo().video
+      await act(async () => void player.current.attach(replacement))
+      await act(async () => player.current.loaded(replacement))
+      takeover = [abandoned, replacement.paused]
+    }
+    expect(takeover).toEqual(waiting ? [true, false] : undefined)
+    expect(asked).toHaveLength(recovery ? 2 : 1)
+    expect(waiting ? player.current.source?.fileId : undefined).toBe(
+      waiting ? id('b') : undefined,
+    )
     if (action !== 'timeout' && action !== 'quality') return
     expect(asked[1]).toMatchObject({ requestedAudio: 'ja' })
     expect(player.current.source?.fileId).toBe(id('b'))

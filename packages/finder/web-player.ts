@@ -8836,11 +8836,27 @@ export function usePlayer(
   useEffect(() => {
     if (!idle) startEpisode(props.restart)
   }, [idle, props.restart])
+  const openingEpisode =
+    props.episode &&
+    shown &&
+    (shown.container === 'remux' ||
+      (!shown.supplied &&
+        !shown.converted &&
+        (shown.manual || controls.pickedQuality)))
+      ? (deliveryAttempt ?? shown.url)
+      : undefined
+  const expiredOpening = useRef<string>(undefined)
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
   function pause(video: HTMLVideoElement) {
-    if (!ownsVideo(video) || !isOpen(video)) return
+    if (!ownsVideo(video)) return
+    if (!isOpen(video)) {
+      // Before metadata only a pause event carries intent. The initially
+      // paused state alone is normal before metadata arrives.
+      if (openingEpisode && video.paused) life.intend(false)
+      return
+    }
     if (video.paused) controls.cancelRescue()
     life.intend(!video.paused)
     rememberPosition(video)
@@ -8905,30 +8921,33 @@ export function usePlayer(
       attachedAttempt.current === deliveryAttempt &&
       life.playing &&
       !element.readyState &&
-      !element.error
-    )
+      !element.error &&
+      !controls.pending &&
+      !controls.failure &&
+      openingEpisode
+    ) {
+      // stopLoad cannot retract events already queued by the decoder.
+      // Revoke ownership before waiting for a challenger or the resolver.
+      expiredOpening.current = openingEpisode
+      current.current = null
+      setVideo(null)
+      life.replace()
       stalledVideo(element, 'metadata')
+    }
   })
-  const openingEpisode =
-    props.episode &&
-    shown &&
-    !controls.pending &&
-    (shown.container === 'remux' ||
-      (!shown.supplied &&
-        !shown.converted &&
-        (shown.manual || controls.pickedQuality)))
-      ? (deliveryAttempt ?? shown.url)
-      : undefined
+  const activeOpening = !controls.pending && openingEpisode
   useEffect(() => {
-    if (!video || !openingEpisode || video.readyState) return
+    if (!video || !activeOpening || video.readyState) return
     const timer = window.setTimeout(() => unopened(video), EPISODE_METADATA_MS)
     const cancel = () => window.clearTimeout(timer)
     video.addEventListener('loadedmetadata', cancel)
+    window.addEventListener('pagehide', cancel)
     return () => {
       cancel()
+      window.removeEventListener('pagehide', cancel)
       video.removeEventListener('loadedmetadata', cancel)
     }
-  }, [video, openingEpisode])
+  }, [video, activeOpening])
   // A failed switch keeps the same element without an emptied event.
   // Suspend the deadline while recovery cannot act on it.
   const expectsPicture = useEffectEvent(
@@ -9012,6 +9031,7 @@ export function usePlayer(
   }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
+      if (openingEpisode && expiredOpening.current === openingEpisode) return
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
@@ -9089,6 +9109,7 @@ export function usePlayer(
       key,
       fileId,
       deliveryAttempt,
+      openingEpisode,
       selfSufficient,
       marked,
       initialTracks,

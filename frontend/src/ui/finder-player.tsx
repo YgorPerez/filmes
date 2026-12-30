@@ -2154,7 +2154,11 @@ function Media({
           player.end(event.currentTarget),
         onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
           player.seeking(event.currentTarget),
-        onError: () => void player.play(source.next, true),
+        onError: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
+          if (source.container === 'remux' && player.video() !== currentTarget)
+            return
+          void player.play(source.next, true)
+        },
       }
   return hls ? (
     <Suspense fallback={null}>
