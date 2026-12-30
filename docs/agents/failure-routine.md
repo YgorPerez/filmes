@@ -54,6 +54,10 @@ Qualquer pessoa, sem login, pode mandar um relatório. A rotina é feita para co
 - **Um merge por vez.** Enquanto a suíte do `master` não responde por uma correção, a próxima espera. Os checks do PR rodaram contra o `master` de quando ele foi empurrado, e não contra o de agora: repeti-los a cada merge custaria uma rodada inteira do CI, sem garantia de acabar num dia cheio. Um conflito entre os dois aparece na suíte do `master`, que segura a rotina e abre a `master-red`.
 - **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `IN_PARTS` (a suíte em partes), `STORIES`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
 
+## Outra sessão nas Falhas
+
+Uma tarefa agendada ou uma sessão que cuida das Falhas corrige as que ninguém está corrigindo, em vez de só resumi-las. Antes de mexer, reivindique cada uma com `pnpm failures state <id> investigating`: a rotina pega as `new` de hora em hora. Mesclar segue o `AGENTS.md`, e um APK sai só pelo pedido de lançamento.
+
 ## Os PRs dela
 
 Valem as regras de "Issues e pull requests" do `AGENTS.md`, menos estas:
@@ -68,6 +72,7 @@ Valem as regras de "Issues e pull requests" do `AGENTS.md`, menos estas:
 A rotina publica as correções dela sozinha, com a mesma trava, sem `adb` e sem teste num aparelho. Todo outro lançamento é um pedido à fila: o guardião testa o APK no aparelho e, se tudo passa, a `IT-LT-87` publica em `teste` e depois em `estavel`. O Dono recebe a mensagem depois; ninguém pergunta antes. O formato está em `devq help request`, "A release".
 
 1. **Tome a trava, antes de subir a versão.** No checkout do filmes na `IT-LT-87`, rode `pnpm finder:release lock "ticket <n>"`. Ele imprime a versão a usar. Se responde `busy`, espere: a trava é de outro. Se responde `{"busy":null}`, o `master` já tem uma versão que `teste` não tem, e isso também barra a rotina.
+   - **Um PR com a etiqueta `device-pending` no `master` barra todos os lançamentos, os da rotina também.** O comando diz quais. Tire a etiqueta quando a medida do PR passar ou o conserto dela entrar. O `publish` confere de novo o commit. Decisão do Dono de 2026-12-30 (#5903).
    - **De outra máquina**, peça a um agente de lá que rode só esse comando e devolva a saída: `t3_environment_links` dá o `environmentId` da `IT-LT-87`, que vai em `target.environmentId` do `delegate_task`. A trava é um arquivo daquela máquina: tomada noutro PC, não vale.
 2. **Mescle no `master`** a versão que ele deu, em `packages/finder/app-version.json`, e compile o APK desse commit.
 3. **Envie o pedido** com `release_commit` (o SHA completo no `master`), `release_lock` (o nome da trava, igual ao do passo 1) e `release_notes` (as novidades, em português). Sem as notas, o `versions.json` diria que uma falha foi corrigida.

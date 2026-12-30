@@ -7,6 +7,7 @@ import { playbackFile } from './playback-file'
 import { forgetKeptLists } from './kept-list'
 import {
   capabilitiesOf,
+  discoverUntil,
   forgetAddonAnswers,
   playsAsItIs,
   type Capabilities,
@@ -32,6 +33,7 @@ function stub(
     Record<'torrentio' | 'brazuca' | 'mediafusion', Answer>
   > = {},
   held: string[] = [],
+  episodeFile?: string,
 ) {
   // Each stub is another account.
   forgetKeptLists()
@@ -70,7 +72,7 @@ function stub(
         status: 'downloaded',
         files: Array.from({ length: 8 }, (_, id) => ({
           id,
-          path: '/film-' + id + '.mkv',
+          path: id === 1 && episodeFile ? episodeFile : '/film-' + id + '.mkv',
           selected: 1,
         })),
         links: Array.from(
@@ -184,6 +186,7 @@ test('A language listed only as a subtitle is not audio, and German release name
     name: 'Torrentio\n1080p',
     title,
     infoHash: i.toString(16).repeat(40),
+    fileIdx: 0,
   }))
   stub({ torrentio: () => Response.json({ streams }) })
   const result = await torrentSources(
@@ -199,8 +202,8 @@ test('A language listed only as a subtitle is not audio, and German release name
   )
   expect(audio).toEqual([
     'de',
-    'de',
-    'de en ru',
+    'de en',
+    'de ru', // Eng.Subs explains the English flag.
     'en ru',
     'de en',
     'de hi',
@@ -303,7 +306,11 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     options: Parameters<typeof resolveAddon>[2],
     held: string[],
   ) => {
-    stub({ torrentio: () => Response.json({ streams }) }, held)
+    stub(
+      { torrentio: () => Response.json({ streams }) },
+      held,
+      '/Show.S01E02.mkv',
+    )
     const resolved = await resolveAddon(media, 'fake-key', options, allow, [
       stremioAddon('torrentio', 'https://torrentio.test/'),
     ])
@@ -317,7 +324,7 @@ test('a browser on Real-Debrid plays a held 1080p German release before uncached
     held1080,
     german,
   ])
-  expect(opened).toMatchObject({ audio: ['de'], resolution: 1080 })
+  expect(opened).toMatchObject({ audio: ['en', 'de'], resolution: 1080 })
   expect(opened.url).toMatch(/^https:\/\//)
   // A held 720p German file does not jump ahead of uncached 1080p files.
   const withHeld720 = await resolve(browser, [held720, english])
@@ -701,6 +708,47 @@ test('Concurrent plays share only the listing and a failed lookup can be retried
   expect(streams).toHaveBeenCalledTimes(2)
 })
 
+test.each([false, true])(
+  'duplicate audio hints retain their listing and uncertainty (reversed %s)',
+  async (reverse) => {
+    const answer = (title: string) => () =>
+      Response.json({
+        streams: [{ title, infoHash: 'a'.repeat(40), fileIdx: 0 }],
+      })
+    stub({
+      torrentio: answer('Japanese'),
+      brazuca: answer('Dublado'),
+      mediafusion: answer('Dual'),
+    })
+    const addons = [
+      stremioAddon('torrentio', 'https://torrentio.test/'),
+      stremioAddon('brazuca', 'https://brazuca.test/'),
+      stremioAddon('mediafusion', 'https://mediafusion.test/'),
+    ]
+    const { streams } = await discoverUntil(
+      film,
+      new AbortController().signal,
+      reverse ? addons.reverse() : addons,
+    )
+    expect(streams).toHaveLength(1)
+    expect(streams[0]).toMatchObject({
+      audio: ['ja', 'pt-BR'],
+      ambiguousAudio: true,
+      assumedEnglish: true,
+      audioClaims: expect.arrayContaining([
+        { addons: ['torrentio'], audio: ['ja'] },
+        { addons: ['brazuca'], audio: ['pt-BR'] },
+        {
+          addons: ['mediafusion'],
+          audio: [],
+          ambiguousAudio: true,
+          assumedEnglish: true,
+        },
+      ]),
+    })
+  },
+)
+
 test('untagged duplicates count for English ranking but only named audio informs playback', async () => {
   const pair = (titles: string[]) => () =>
     Response.json({
@@ -722,7 +770,7 @@ test('untagged duplicates count for English ranking but only named audio informs
     result.choices?.map((s) => [s.hash[0], s.audio, s.ambiguousAudio]),
   ).toEqual([
     ['2', ['pt-BR'], undefined],
-    ['3', ['pt-BR', 'en'], undefined],
+    ['3', ['en', 'pt-BR'], undefined],
     ['4', ['pt-BR'], true],
     ['1', ['pt-BR'], undefined],
   ])
@@ -813,6 +861,7 @@ test('two candidates pointing to a refused link exhaust the bound without sendin
   expect(magnets(asked)).toHaveLength(2)
   expect(calls).toBe(1)
   expect(warn.mock.calls).toEqual([
+    ['Discovery failed', 'addon_unavailable'],
     ['Finder resolver no_source', 'link/rejected', 400, 35],
   ])
 })
@@ -1997,6 +2046,69 @@ const converterPage = {
   capabilities: { video: ['H.264'], convertLinks: true },
 }
 
+test('At equal quality a page prefers direct, then repackaging, then transcoding (#5608)', async () => {
+  const files = [
+    { name: '1080p', title: 'Film German x265 AAC ?? 99', file: 'video.mp4' },
+    { name: '1080p', title: 'Film German x264 DTS ?? 60', file: 'audio.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 9', file: 'copy.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...german,
+    capabilities: {
+      video: ['H.264'],
+      convertVideo: ['HEVC'],
+      convertAudio: ['DTS'],
+      repackage: ['mkv'],
+      extension: true,
+      skipUnplayable: true as const,
+    },
+  }
+  expect(await ranking(files, page)).toEqual([
+    'plain.mp4',
+    'copy.mkv',
+    'video.mp4',
+    'audio.mkv',
+  ])
+})
+
+test('The Motor keeps conversion for unsupported audio behind a container copy (#5608)', async () => {
+  const files = [
+    { name: '1080p', title: 'Film German x264 DTS ?? 99', file: 'audio.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 9', file: 'copy.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 1', file: 'plain.mp4' },
+  ]
+  const motor = {
+    ...pt,
+    requestedAudio: 'de',
+    motor: true,
+    remux: true,
+    capabilities: { video: ['H.264'], skipUnplayable: true as const },
+  }
+  expect(await ranking(files, motor)).toEqual([
+    'plain.mp4',
+    'copy.mkv',
+    'audio.mkv',
+  ])
+})
+
+test('A browser needing the converter to select a track prefers a single original track (#5608)', async () => {
+  const page = {
+    ...converterPage,
+    capabilities: {
+      ...converterPage.capabilities,
+      skipUnplayable: true as const,
+    },
+  }
+  const files = converterFiles.slice(1, 4)
+  for (const converterDown of [false, true])
+    expect(await ranking(files, { ...page, converterDown })).toEqual([
+      'plain.mp4',
+      'two.mp4',
+      'dts.mkv',
+    ])
+})
+
 test('With the converter down, what the browser opens alone leads, and what needs it stays, last of its language (#4917)', async () => {
   expect(await ranking(converterFiles, converterPage)).toEqual([
     'uhd.mkv',
@@ -2070,7 +2182,7 @@ test('Who does not use the converter keeps the order while it is down (#4917)', 
   }
 })
 
-test('With the converter down, a Chromecast starts from a file it opens as it is (#4917)', async () => {
+test('Cast prefers a direct file even with a healthy converter, respecting quality and voice (#5496)', async () => {
   const cast = {
     ...pt,
     requestedAudio: 'de',
@@ -2086,7 +2198,18 @@ test('With the converter down, a Chromecast starts from a file it opens as it is
     { name: '1080p', title: 'Film 🇩🇪 x265 DTS 👤 60', file: 'dts.mkv' },
     { name: '720p', title: 'Film 🇩🇪 x264 AAC 2.0 👤 1', file: 'small.mp4' },
   ]
-  expect(await ranking(files, cast)).toEqual(['dts.mkv', 'small.mp4'])
+  expect(await ranking(files, cast)).toEqual(['small.mp4', 'dts.mkv'])
+  expect(await ranking(files, { ...cast, pickedQuality: true })).toEqual([
+    'dts.mkv',
+    'small.mp4',
+  ])
+  forgetAddonAnswers()
+  const english = { ...files[1]!, title: 'Film 🇬🇧 x264 AAC 2.0 👤 1' }
+  expect(await ranking([files[0]!, english], cast)).toEqual([
+    'dts.mkv',
+    'small.mp4',
+  ])
+  forgetAddonAnswers()
   expect(await ranking(files, { ...cast, converterDown: true })).toEqual([
     'small.mp4',
     'dts.mkv',
@@ -2785,3 +2908,45 @@ test('a slow open moves a file of a picked quality behind its twin alone, never 
   expect((await listed(first, [twin])).opens).toBe(first)
   expect((await listed(first, [first, twin])).opens).toBe(usual[2])
 })
+
+test.each([
+  { ambiguousAudio: true, seasons: [5] },
+  { ambiguousAudio: false, seasons: [5, 2] },
+])(
+  'Mapped playback requests authorization before inspecting a possible original (multi=$ambiguousAudio)',
+  async ({ ambiguousAudio, seasons }) => {
+    const asked = stub()
+    const denied = new Response(null, { status: 403 })
+    const lookups: unknown[] = []
+    const result = await resolveAddon(
+      { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+      'fake-key',
+      { ...pt, requestedAudio: 'pt-BR' },
+      async () => denied,
+      [
+        {
+          name: 'fixture',
+          async streams({ season }) {
+            lookups.push(season)
+            const primary = season === 5
+            return [
+              {
+                hash: (primary ? 'a' : 'b').repeat(40),
+                index: 0,
+                audio: primary ? ['pt-BR'] : ['ja'],
+                ambiguousAudio: primary && ambiguousAudio,
+                filename: primary
+                  ? 'Black Clover S05E13.mkv'
+                  : 'Black Clover 183.mkv',
+                addons: ['fixture'],
+              },
+            ]
+          },
+        },
+      ],
+    )
+    expect(lookups).toEqual(seasons)
+    expect(result).toBe(denied)
+    expect(asked.some((path) => path.endsWith('/addMagnet'))).toBe(false)
+  },
+)

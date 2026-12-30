@@ -50,8 +50,29 @@ const REPORT = {
     system: 'android',
     systemVersion: '16',
   },
+  playbackStart: {
+    id: 'd'.repeat(32),
+    movingAudioMs: 3200,
+    delivery: [{ attempt: 1, upstreamMs: 2100, delay: 'upstream' }],
+    cues: 'unavailable',
+    captions: 'selected',
+  },
   steps: [
-    { step: 'start', ago: 5200, duration: 812, status: 200, reason: 'success' },
+    {
+      step: 'start',
+      ago: 5200,
+      duration: 812,
+      status: 200,
+      reason: 'success',
+      discovery: {
+        mapped: 1,
+        conflicts: 2,
+        empty: 3,
+        failed: 1,
+        exhausted: 1,
+        providers: [{ slot: 1, state: 'answered', matched: 2, selected: 1 }],
+      },
+    },
     { step: 'track', ago: 900, reason: 'subtitle', language: 'off' },
     { step: 'seek', ago: 400, reason: 'landed', position: 754 },
     { step: 'pick', ago: 200, reason: 'media_stalled', route: 'link' },
@@ -72,7 +93,44 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
   const { as } = await signUp(f, 'lia-sub', 'Lia Nova')
 
   const { id } = await f.ok(
-    keepFailureReport({ watchers: [], report: REPORT }),
+    keepFailureReport({
+      watchers: [],
+      report: {
+        ...REPORT,
+        playbackStart: {
+          ...REPORT.playbackStart,
+          dialogue: 'private words',
+          delivery: [
+            {
+              ...REPORT.playbackStart.delivery[0],
+              url: 'https://private.example/token',
+              title: 'private film',
+              person: 'private person',
+              proxyMs: -1,
+              conversionMs: 'private key',
+            },
+            { delay: 'private.example' },
+          ],
+        },
+        steps: REPORT.steps.map((step) =>
+          step.discovery
+            ? {
+                ...step,
+                discovery: {
+                  ...step.discovery,
+                  opened: 'https://private',
+                  providers: step.discovery.providers.map((row) => ({
+                    ...row,
+                    name: 'private',
+                    limit: 'private',
+                    listed: 'https://private',
+                  })),
+                },
+              }
+            : step,
+        ),
+      },
+    }),
     {},
     as,
   )
@@ -84,6 +142,7 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
     title: { title: 'Maré Baixa' },
     report: { ...REPORT, position: 755 },
   })
+  expect(JSON.stringify(kept)).not.toContain('private')
   // Only the one read by its number brings its image.
   const { image, titles, ...listed } = kept!
   expect(image).toBeNull()
@@ -180,6 +239,26 @@ test('a file left before its picture says why, from a closed list, and how long 
   expect(kept.slice(0, 10)).toEqual(steps.slice(0, 10))
   expect(kept.slice(10, 12)).toEqual([left('unknown'), left('unknown')])
   expect(kept[12]).toEqual(steps[12])
+})
+
+test('a file left for its audio says the languages wanted, advertised and found, as codes alone (#5256)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const step = {
+    step: 'left_file',
+    ago: 900,
+    reason: 'wrong_file',
+    origin: 'wrong_language',
+    wanted: ['ja', 'pt-BR'],
+    advertised: ['ja'],
+    actual: ['en', 'und'],
+  }
+  const said = { ...step, actual: [...step.actual, 'Nome do filme'] }
+  const { id } = await f.ok(
+    keepFailureReport({ watchers: [], report: { ...REPORT, steps: [said] } }),
+  )
+  const kept = (await f.ok(failureReport(id), {}, admin))!.report.steps!
+  expect(kept).toEqual([step])
 })
 
 test('a report stuffed with a key, a cookie, a tokened link and an address keeps none of them', async () => {

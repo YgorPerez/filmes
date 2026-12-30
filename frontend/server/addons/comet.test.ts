@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { discoverUntil, forgetAddonAnswers } from '../sources'
+import { timeResolver } from '../playback-stages'
 import { cometAt } from './comet'
 import { stremioAddon } from './stremio'
 
@@ -144,4 +145,115 @@ test('Comet is listed only at an http address ending in a slash', () => {
   expect(cometAt('file:///etc/')).toBeUndefined()
   expect(cometAt('http://filmes-comet:8000/?k=1/')).toBeUndefined()
   expect(cometAt('http://filmes-comet:8000/')?.name).toBe('comet')
+})
+
+test('duplicate and malformed rows leave room for later sources and evidence', async () => {
+  const first = { infoHash: 'a'.repeat(40), title: 'English' }
+  const second = { infoHash: 'b'.repeat(40), title: 'Italian' }
+  const streams = [
+    null,
+    { infoHash: 'bad' },
+    ...Array.from({ length: 300 }, () => first),
+    second,
+    { ...first, title: 'Portuguese 👤 42' },
+  ]
+  stub(async () => Response.json({ streams }))
+  const result = await discoverUntil(film, signal(), [comet])
+  expect(result.streams).toMatchObject([
+    { hash: first.infoHash, audio: ['en', 'pt-BR'], seeds: 42 },
+    { hash: second.infoHash, audio: ['it'] },
+  ])
+})
+
+test('a large listing bounds ranked files and ignores evidence past row 512', async () => {
+  const streams = Array.from({ length: 512 }, (_, index) => ({
+    infoHash: index.toString(16).padStart(40, '0'),
+    title: 'English',
+  }))
+  streams.push({ infoHash: '0'.repeat(40), title: 'Italian' })
+  stub(async () => Response.json({ streams }))
+  const result = await discoverUntil(film, signal(), [comet])
+  expect(result.streams).toHaveLength(256)
+  expect(result.streams[0]?.audio).toEqual(['en'])
+})
+
+test('an oversized answer without a content length fails before ranking', async () => {
+  stub(async () =>
+    Response.json({ streams: [], padding: 'x'.repeat(2 * 1024 * 1024) }),
+  )
+  await expect(discoverUntil(film, signal(), [comet])).rejects.toThrow(
+    'addon_unavailable',
+  )
+})
+
+test('cancelling while a provider is still sending stops its body', async () => {
+  const stop = new AbortController()
+  const reading = Promise.withResolvers<void>()
+  const cancelled = vi.fn<() => void>()
+  const body = new ReadableStream<Uint8Array>({
+    pull() {
+      reading.resolve()
+    },
+    cancel: cancelled,
+  })
+  stub(async () => new Response(body))
+  const pending = discoverUntil(film, stop.signal, [comet])
+  await reading.promise
+  stop.abort()
+  await expect(pending).rejects.toThrow('addon_unavailable')
+  expect(cancelled).toHaveBeenCalledOnce()
+})
+
+test('only observed cuts count as truncation, including a cached parse cut', async () => {
+  const row = (n: number) => ({ infoHash: n.toString(16).padStart(40, '0') })
+  const asked = stub(async () =>
+    Response.json({ streams: Array.from({ length: 513 }, () => row(1)) }),
+  )
+  const other = {
+    name: 'other',
+    streams: async () =>
+      Array.from({ length: 257 }, (_, i) => ({
+        hash: row(i).infoHash,
+        audio: [],
+        addons: ['other'],
+      })),
+  }
+  for (const cached of [false, true]) {
+    const reply = await timeResolver({}, 'list', undefined, async () =>
+      Response.json(await discoverUntil(film, signal(), [comet, other])),
+    )
+    const evidence = reply.headers.get('Finder-Discovery')
+    expect(JSON.parse(evidence ?? 'null')).toMatchObject({
+      listed: 256,
+      providers: [
+        { cached, listed: 512, admitted: 1, limit: 'truncated' },
+        { cached, listed: 257, admitted: 256, limit: 'truncated' },
+      ],
+    })
+  }
+  expect(asked).toHaveLength(1)
+})
+
+test('a deadline is distinct from a provider failure and an empty listing', async () => {
+  const stop = new AbortController()
+  stub(async (wait) => {
+    await new Promise(setImmediate)
+    stop.abort(new DOMException('private', 'TimeoutError'))
+    wait.throwIfAborted()
+    return Response.json({ streams: [] })
+  })
+  const reply = await timeResolver({}, 'list', undefined, async () =>
+    Response.json(
+      await discoverUntil(film, stop.signal, [
+        comet,
+        { name: 'empty', streams: async () => [] },
+      ]),
+    ),
+  )
+  const evidence = reply.headers.get('Finder-Discovery')
+  expect(JSON.parse(evidence ?? 'null')).toMatchObject({
+    failed: 1,
+    empty: 1,
+    providers: [{ state: 'timeout' }, { state: 'empty' }],
+  })
 })

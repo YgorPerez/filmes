@@ -109,7 +109,6 @@ test('a slow file kept for want of an equivalent says what the others lack', asy
       'no-equivalent',
       ['different'],
     ],
-    [{ a: { seeds: 90, name: DUAL }, b: {} }, 'first-unfit', ['ranked-apart']],
   ]
   for (const [files, reason, copies] of cases) {
     services(files)
@@ -118,6 +117,16 @@ test('a slow file kept for want of an equivalent says what the others lack', asy
       copies,
     })
   }
+  // Both receivers prefer the direct single voice over track selection.
+  services({ a: { seeds: 90, name: DUAL }, b: {} })
+  expect(await counted(post, slow('a'))).toEqual({
+    resumes: ['cast unseen no-equivalent unseen 1'],
+    copies: ['unsettled'],
+  })
+  expect(await counted(post, slow('a'), { capabilities: TV })).toEqual({
+    resumes: ['browser unseen no-equivalent unseen 1'],
+    copies: ['unsettled'],
+  })
   // As a TV asks: by the languages of the profile, and not for a single one.
   services(beside('Film.2021.1080p.H264.AAC.Italian.mp4'))
   const profile = { requestedAudio: undefined, audio: 'de' }
@@ -159,7 +168,7 @@ test('a slow file that stays first only because the server has read its tracks i
   recordTracks(idOf('b'), german(6))
   expect(await counted(post, slow('a'))).toEqual({
     resumes: ['cast slow no-equivalent slow 1'],
-    copies: ['ranked-apart'],
+    copies: ['not-direct'],
   })
   recordTracks(idOf('b'), german())
   expect(await counted(post, slow('a'))).toEqual({

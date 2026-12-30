@@ -296,7 +296,8 @@ class HandToTvTest {
         assertEquals(listOf("search"), searches)
     }
 
-    @Test fun theTvsCodeIsAskedOverThePlayerAndGoesAsSheTypedIt() {
+    @Test @Config(sdk = [25, 35])
+    fun theTvsCodeIsAskedOverThePlayerAndGoesAsSheTypedIt() {
         val viewing = playing()
         pages(TVS)
         viewing.send()

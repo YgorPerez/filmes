@@ -13,6 +13,7 @@ export type Media = {
   film: string
   season?: unknown
   episode?: unknown
+  catalogEpisode?: { episode: string; airDate?: string }
   from: number
   quality?: number
 }
@@ -28,18 +29,29 @@ export type Stream = {
   /** The link of a Direct HTTP stream, and of no other. */
   direct?: DirectHttp
   index?: number
+  /** The requested episode in provider numbering. */
+  episodeCode?: string
+  /** Isolate an unconfirmed pack entry until the service lists its files. */
+  uncertainFile?: string
   /** Its place, when an addon gave it only after the play had sent the file
    * without one (`source-numbers.ts`). `index` is what its id goes by, and stays
    * missing. */
   place?: number
   resolution?: number
   filename?: string
+  /** A mapped episode must never fall back to another file by position. */
+  exactFilename?: true
   /** Seeders the addon reported, when it did. */
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
   ambiguousAudio?: boolean
   assumedEnglish?: boolean
+  /** On duplicate listings, keep each addon's hints separate from heard tracks. */
+  audioClaims?: Pick<
+    Stream,
+    'addons' | 'audio' | 'ambiguousAudio' | 'assumedEnglish'
+  >[]
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
@@ -52,6 +64,8 @@ export type Stream = {
   unplayable?: true
   /** What its tracks say of the picture (`FileTracks`), once they were read. */
   deep?: boolean
+  /** The file tracks rule out direct playback on a Cast receiver. */
+  castIncompatible?: true
   /** Once ranked: the device has no decoder for its picture (`lacksDecoder`),
    * and it is tried after all the others. */
   unshown?: true
@@ -88,6 +102,7 @@ export type Addon = {
   ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
+export class AddonTimeout extends AddonFailure {}
 
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -154,7 +169,8 @@ const flags: Record<string, string> = {
 }
 const words: [RegExp, string][] = [
   [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
-  [/\benglish\b/i, 'en'],
+  [/\b(?:eng|english)\b/i, 'en'],
+  [/\b(?:jpn|japanese)\b/i, 'ja'],
   // "Spanish Latino" is one track, of Latin America.
   [/\bcastellano\b|(?<!\blatino[ ._-])\bspanish\b(?![ ._-]*latino\b)/i, 'es'],
   [/\blatino\b/i, LATIN_SPANISH],
@@ -207,25 +223,50 @@ const listed: [RegExp, string][] = [
 /** The code of the language that one word of a release name names. */
 export const languageCode = (token: string) =>
   listed.find(([pattern]) => pattern.test(token))?.[1]
-/** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
- * and `text` without those lists. */
+const listedCode = (token: string) =>
+  Object.hasOwn(flags, token) ? flags[token] : languageCode(token)
+
+/** A subtitle label can introduce a list or follow it. Stop at the next
+ * field so "Audio: JPN | ENG Subs" keeps the Japanese dialogue. */
 function subtitleLists(text: string) {
   const subtitles = new Set<string>()
-  const rest = text.replace(
-    /\b(?:[em]?subs?|subtitles?)\b(\s*\([^)\n]*\)?|[^\n]*)/gi,
-    (_, list: string) => {
-      const tokens = list.split(/[\s.,/+&()]+/).filter(Boolean)
-      const inParentheses = list.trimStart().startsWith('(')
-      let kept = 0
-      for (const token of tokens) {
-        const code = languageCode(token)
-        if (code) subtitles.add(code)
-        else if (!inParentheses) break
-        kept++
+  const rest = text
+    .replace(/\bsigns?(?:[ ._-]*(?:&|and)[ ._-]*songs?)?\b/gi, 'Subs')
+    .replace(/\p{Regional_Indicator}{2}/gu, ' $& ')
+    .replace(/\bpt-br\b/gi, 'ptbr')
+    .replace(
+      /\b(?:[em]?subs?|subtitles?)\b[ \t:.-]*\(([^)\n]*)\)?/gi,
+      (_, list: string) => {
+        for (const token of list.split(/[\s.,/+&_-]+/)) {
+          const code = listedCode(token)
+          if (code) subtitles.add(code)
+        }
+        return ' '
+      },
+    )
+    .split(/[\n|•;[\]]/)
+    .map((part) => {
+      if (!/\b(?:[em]?subs?|subtitles?)\b/i.test(part)) return part
+      const tokens = part.split(/[ \t:.,/+&()_-]+/).filter(Boolean)
+      function removeLanguages(index: number, step: number) {
+        let i = index
+        while (tokens[i]) {
+          const code = listedCode(tokens[i]!)
+          if (!code) break
+          subtitles.add(code)
+          tokens[i] = ''
+          i += step
+        }
+        return i !== index
       }
-      return inParentheses ? ' ' : ' ' + tokens.slice(kept).join(' ')
-    },
-  )
+      tokens.forEach((token, i) => {
+        if (!/^(?:[em]?subs?|subtitles?)$/i.test(token)) return
+        if (!removeLanguages(i + 1, 1) && !/^[em]sub/i.test(token))
+          removeLanguages(i - 1, -1)
+      })
+      return tokens.join(' ')
+    })
+    .join('\n')
   return { subtitles, rest }
 }
 /** The audio languages a stream's text names. A Portuguese release marked
@@ -433,21 +474,53 @@ export function configuredAddon(
   )
 }
 
+const timedOut = ({ reason }: AbortSignal) =>
+  reason instanceof DOMException && reason.name === 'TimeoutError'
+
+function addonFailure(signal: AbortSignal) {
+  return timedOut(signal)
+    ? new AddonTimeout('addon_unavailable')
+    : new AddonFailure('addon_unavailable')
+}
+
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
-function until<T>(work: Promise<T>, signal: AbortSignal) {
-  work.catch(() => {})
+export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
   return new Promise<T>((done, fail) => {
-    const stop = () => fail(new AddonFailure('addon_unavailable'))
-    if (signal.aborted) stop()
-    signal.addEventListener('abort', stop, { once: true })
+    const stop = () => fail(addonFailure(signal))
+    if (signal.aborted) {
+      if (timedOut(signal)) stop()
+      else fail(signal.reason)
+    } else signal.addEventListener('abort', stop, { once: true })
     work.then(done, fail).finally(() => {
       signal.removeEventListener('abort', stop)
     })
   })
 }
 
-/** The most streams taken from one answer. */
-export const MOST_STREAMS = 100
+/** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
+const MAX_ROWS = 512
+// The same array serves cache hits. Remember only an actual cut, never a
+// guess based on the number of rows the provider returned.
+const clipped = new WeakSet<Stream[]>()
+export const wasClipped = (streams: Stream[]) => clipped.has(streams)
+export const MOST_STREAMS = 256
+
+/** Count decoded bytes, including chunked and compressed answers, before JSON. */
+async function readListing(
+  reply: Response,
+  signal: AbortSignal,
+): Promise<unknown> {
+  if (!reply.body) throw new AddonFailure('addon_unavailable')
+  let remaining = 2 * 1024 * 1024
+  const limit = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      remaining -= chunk.byteLength
+      if (remaining < 0) throw new AddonFailure('addon_unavailable')
+      controller.enqueue(chunk)
+    },
+  })
+  return new Response(reply.body.pipeThrough(limit, { signal })).json()
+}
 
 export type AddonOptions = {
   /** How long resolution waits for the answer, in milliseconds: 8 s unless
@@ -476,17 +549,19 @@ export function stremioAddon(
     const reply = await fetch(url, { redirect: 'error', headers, signal })
     if (reply.status === 429) throw new AddonFailure('addon_throttled')
     if (!reply.ok) throw new AddonFailure('addon_unavailable')
-    const data: unknown = await reply.json()
+    const data = await readListing(reply, signal)
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    const streams: unknown[] = data.streams.slice(0, MOST_STREAMS)
+    const streams: unknown[] = data.streams.slice(0, MAX_ROWS)
     // No listing yet: kept as one, it would hide the real one for half an hour.
     if (streams.length && streams.every(isNotice))
       throw new AddonFailure('addon_unavailable')
     const hidden = streams.filter((s) => hidesLink(s, base)).length
     if (hidden)
       console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
-    return streams.flatMap((s) => parse(s, name, base))
+    const parsed = streams.flatMap((s) => parse(s, name, base))
+    if (data.streams.length > MAX_ROWS) clipped.add(parsed)
+    return parsed
   }
   return {
     name,
@@ -500,8 +575,9 @@ export function stremioAddon(
       try {
         return await (finish === undefined || patience !== undefined
           ? ask(url, wait)
-          : until(ask(url, AbortSignal.timeout(finish)), wait))
+          : addonUntil(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
+        if (wait.aborted) throw addonFailure(wait)
         throw error instanceof AddonFailure
           ? error
           : new AddonFailure('addon_unavailable')

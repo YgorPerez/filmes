@@ -1,4 +1,5 @@
 // What a search for a Chromecast that still starts leaves in the debrid (#4334): nobody may ever play it.
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 vi.hoisted(() => {
@@ -30,9 +31,41 @@ const logs = (line: string) =>
 const searchEnds = () => logs('resolver: site tv debrid')
 const givesUp = () => logs('Cast ahead: left to the receiver')
 
+test.each(['503', 'timeout'])(
+  'Cast still checks TorBox when Real-Debrid returns %s and waits for the receiver',
+  async (failure) => {
+    const it = await chromecasts(useFixture())
+    await it.debrid('torbox')
+    const rd = realDebrid([])
+    const real = fetch
+    rd.hooks.set('torrents', () => {
+      if (failure === '503') return rejected(503, 25)
+      throw new DOMException('Timed out', 'TimeoutError')
+    })
+    const box = fakeTorBox([
+      ['b', { cached: false, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
+    ])
+    const torbox = fetch
+    vi.stubGlobal('fetch', (input: string, init: RequestInit) =>
+      new URL(input).host === 'api.real-debrid.com'
+        ? real(input, init)
+        : torbox(input, init),
+    )
+    const code = await it.chooses(PLACE)
+    await givesUp()
+    expect(rd.log).toContain('torrents')
+    expect(box.log).toContain('torrents/checkcached')
+    expect(box.fetched).toEqual([])
+    const tv = it.receiver()
+    tv.takes(code)
+    await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 409]))
+    expect(box.fetched).toEqual(['b'])
+    tv.ends()
+  },
+)
+
 test('what the debrid would have to fetch waits for the receiver to ask', async () => {
-  const it = await chromecasts(useFixture())
-  await it.debrid('torbox')
+  const it = await chromecasts(useFixture(), 'torbox')
   const box = fakeTorBox([
     ['b', { cached: false, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
   ])
@@ -48,8 +81,7 @@ test('what the debrid would have to fetch waits for the receiver to ask', async 
 })
 
 test('nor is what TorBox has cached added to the account', async () => {
-  const it = await chromecasts(useFixture())
-  await it.debrid('torbox')
+  const it = await chromecasts(useFixture(), 'torbox')
   const box = fakeTorBox([
     ['a', { cached: true, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
   ])
@@ -287,4 +319,71 @@ test('the early search looks at no file that names no language, and takes part i
   // It was the only one, and is still the last.
   expect(inLook(it.account(), entry)).toBe(true)
   expect(look.leave()).toEqual(entry)
+})
+
+test('only the active sender can open its resolved Cast media on a PC', async () => {
+  const it = await chromecasts(useFixture())
+  const first = await it.asksFirst()
+  const url = 'https://28.download.real-debrid.com/d/ABC/movie.mkv'
+  it.links.download = () => url
+  const code = await it.chooses()
+  const tv = it.browser()
+  const mark = { 'x-finder-device': 'chromecast' }
+  await it.send(tv, 'receber', { code }, mark)
+  const file = await it.send(tv, 'resolver', first, mark)
+  const { castMedia } = (await file.json()) as { castMedia: string }
+  expect(castMedia).toMatch(/^[\w-]{43}$/)
+  const drawn = { [PAGE_PROFILE]: await it.vera.inUse() }
+  const ask = (motor: string, media = castMedia) =>
+    it.send(it.vera, 'transmissao', { motor, media }, drawn)
+  expect((await ask(code, url)).status).toBe(403)
+  expect((await ask(await it.chooses())).status).toBe(403)
+  const drawnTicket = await ask(code)
+  const { ticket } = (await drawnTicket.json()) as { ticket: string }
+  expect(ticket).toMatch(/^[\w-]{43}$/)
+  const { serveTv } = await import('./households')
+  const redeem = (token = ticket) =>
+    it.scope.withRequestScope(() =>
+      serveTv(
+        new Request('https://finder.temestudo.cloud/api/tv/transmissao', {
+          method: 'POST',
+          headers: { 'x-finder-motor': 'cast' },
+          body: JSON.stringify({ ticket: token }),
+        }),
+        'transmissao',
+      ),
+    )
+  expect(await (await redeem()).json()).toEqual({ url })
+  expect((await redeem()).status).toBe(403)
+  const select = async () => {
+    const answer = await it.send(
+      it.vera,
+      'transmissao',
+      { motor: code, media: castMedia, track: '2', at: 61 },
+      drawn,
+    )
+    return ((await answer.json()) as { ticket: string }).ticket
+  }
+  expect(await (await redeem(await select())).json()).toEqual({
+    url,
+    track: '2',
+    at: 61,
+  })
+  for (let i = 0; i < 9; i++)
+    expect((await it.send(tv, 'resolver', first, mark)).status).toBe(200)
+  const renewal = await it.send(
+    it.vera,
+    'transmissao',
+    { motor: code, media: castMedia, check: true },
+    drawn,
+  )
+  expect(await renewal.json()).toEqual({ active: true })
+  const expired = await select()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 21000)
+  expect((await redeem(expired)).status).toBe(403)
+  clock.mockRestore()
+  const revoked = await select()
+  await it.ends(code)
+  expect((await redeem(revoked)).status).toBe(403)
+  expect((await ask(code)).status).toBe(403)
 })

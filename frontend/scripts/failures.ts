@@ -290,7 +290,8 @@ async function play(io: FailuresIo, id: number, port: number) {
 async function news(io: FailuresIo) {
   const { failures } = await call<{ failures: Failure[] }>(io, 'failures', {})
   const waiting = failures.filter(
-    ({ state }) => state === 'new' || state === 'returned',
+    // A test's is for whoever runs the test, not for the routine (#5919).
+    ({ state, test }) => !test && (state === 'new' || state === 'returned'),
   )
   return {
     new: waiting.map(({ id, state, count, accounts, vouched }) => ({

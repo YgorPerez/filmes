@@ -221,6 +221,36 @@ test('a play whose first files told nothing is ordered once one does', async () 
   expect((await rest).originalAudio).toEqual(['pt', 'en'])
 })
 
+test('an episode can start or switch to the only original at position 196', async () => {
+  const other = Array.from({ length: 195 }, (_, i) => ({
+    ...file('a', 'Italian', 99),
+    infoHash: i.toString(16).padStart(40, '0'),
+  }))
+  const late = file('b', 'Portuguese')
+  const streams = [...other, late]
+  const ask = casa(useFixture(), () => list(...streams))
+  const episode = {
+    film: 'tt9050703',
+    season: 1,
+    episode: 1,
+    acceptedAudio: ['original'],
+    exactQuality: 720,
+    capabilities: { video: ['H.264'] },
+  }
+  const start = await ask(episode)
+  expect(start.torrent?.infoHash).toBe(late.infoHash)
+
+  forgetAddonAnswers()
+  const first = file('c', 'Portuguese', 80)
+  streams[0] = first
+  const began = await ask(episode)
+  expect(began.torrent?.infoHash).toBe(first.infoHash)
+  expect(began.fileId).toBeTruthy()
+  const retry = { ...episode, failedFiles: [began.fileId] }
+  expect((await ask(retry)).torrent?.infoHash).toBe(late.infoHash)
+  expect((await ask(retry)).fileId).toBe(start.fileId)
+})
+
 const episode = {
   film: 'tt9050701',
   episodeId: 'tt9050711',

@@ -211,3 +211,39 @@ export function outcomeAttempt(source: {
   const provider = sourceDetails?.find((d) => d.fileId === fileId)?.addons?.[0]
   return route && provider ? { fileId, provider, route } : undefined
 }
+
+export type DeliveryPath = 'direct' | 'proxy' | 'conversion'
+export type DeliveryResult = 'failed' | 'stalled' | 'completed'
+
+export function deliveryOutcome(
+  deliveryAttempt: string | undefined,
+  deliveryResult: DeliveryResult,
+  deliveryPath: DeliveryPath,
+) {
+  return deliveryAttempt
+    ? { deliveryAttempt, deliveryResult, deliveryPath }
+    : undefined
+}
+
+/** Send only a sustained rate, never the reader's timestamps or the URL. */
+export function deliveryMeasurement(
+  deliveryAttempt: string | undefined,
+  sample: import('./delivery.ts').DeliverySample,
+  deliveryPath: DeliveryPath,
+) {
+  if (
+    !deliveryAttempt ||
+    sample.state !== 'active' ||
+    sample.activeMs < 3000 ||
+    sample.bytesPerSecond === null
+  )
+    return
+  const deliveryRate = Math.round(sample.bytesPerSecond)
+  if (Number.isSafeInteger(deliveryRate) && deliveryRate > 0)
+    return {
+      deliveryAttempt,
+      deliveryResult: 'measured' as const,
+      deliveryPath,
+      deliveryRate,
+    }
+}

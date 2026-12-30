@@ -25,6 +25,8 @@ const ENGLISH = 'a'.repeat(64)
 /** The server's list: the mislabeled file leads it, and another is said to be
  * in German too. */
 let files: File[]
+/** What it says the title was made in; none when nobody knows. */
+let original: string[] | undefined
 let asked: Body[]
 
 const german = (more: Partial<FilmPlayerProps> = {}, audio = 'de') => ({
@@ -57,7 +59,11 @@ function answer(body: Body) {
     next: at + 1,
     fileId: id,
   }))
-  const listing = { sources: list.map((f) => f.next), sourceDetails: list }
+  const listing = {
+    sources: list.map((f) => f.next),
+    sourceDetails: list,
+    originalAudio: original,
+  }
   if (body.list || body.refresh) return Response.json(listing)
   const left = files.filter(
     (f) =>
@@ -87,6 +93,7 @@ Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
 beforeEach(() => {
   localStorage.clear()
   asked = []
+  original = undefined
   files = [
     { id: MISLABELED, audio: ['de'] },
     { id: GERMAN, audio: ['de'] },
@@ -331,6 +338,24 @@ it('starts at once from its kept link when no other can have the language', asyn
   expect(again.file()).toBe(MISLABELED)
   expect(asked.every((body) => !body.requestedAudio)).toBe(true)
 })
+
+/** #5256: the link is kept with the languages the title was made in. The server
+ * has only the other file here: the kept one opens by its own link. */
+it.each([
+  { what: 'opens', tracks: ['de'], opened: MISLABELED },
+  { what: 'does not open', tracks: ['en'], opened: GERMAN },
+])(
+  '$what a kept link whose tracks are $tracks when she asks for the original',
+  async ({ tracks, opened }) => {
+    original = ['de']
+    const props = ofHers('tt9000787', { audioLanguages: ['original'] })
+    await found(tracks, props)
+    files = files.filter(({ id }) => id === GERMAN)
+    const again = await open(props)
+    expect(again.file()).toBe(opened)
+    expect(again.player().failure).toBeUndefined()
+  },
+)
 
 it('leaves one with none of her languages for last when nobody knows the original', async () => {
   const props = ofHers('tt9000783')

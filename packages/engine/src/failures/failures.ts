@@ -66,8 +66,8 @@ const failureById = (db: DatabaseSync, id: number) => {
   return row === undefined ? null : failureOf(row)
 }
 
-/** The Falhas, for an admin: the ones waiting for someone first, and among
- * them the ones that reached more Contas. */
+/** The Falhas, for an admin: the ones waiting for someone first, a test's
+ * after the real ones, and among them the ones that reached more Contas. */
 export const failures = Effect.gen(function* () {
   yield* admin
   const { today } = yield* Run
@@ -75,7 +75,7 @@ export const failures = Effect.gen(function* () {
     db
       .prepare(
         `${FAILURES} ORDER BY state IN ('new', 'returned', 'investigating') DESC,
-           accounts DESC, last_on DESC, id DESC LIMIT 100`,
+           signature ->> 'test' IS NOT NULL, accounts DESC, last_on DESC, id DESC LIMIT 100`,
       )
       .all(),
   )

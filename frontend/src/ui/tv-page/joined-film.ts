@@ -1,3 +1,4 @@
+import type { MotorRead } from './cast-motor'
 import {
   type ConversionFailures,
   type ConversionFailure,
@@ -7,7 +8,7 @@ import {
   type ConvertedFile,
 } from '@filmes/finder/converted-file'
 import { errorCode } from '@filmes/finder/failure-report'
-import { readBy } from '@filmes/finder/media-reading'
+import { readBy, readFilm } from '@filmes/finder/media-reading'
 import { covers } from '../embedded-file'
 import { isFull } from '../film-ahead'
 import { CONVERTED_TYPE, Fragments } from '../mp4-fragments'
@@ -26,8 +27,6 @@ const MOST_BYTES = 24 * 1024 * 1024
 /** Held ahead at most, and the least it waits on, however heavy. */
 const AHEAD = 60
 const LEAST = 8
-/** Held while another film reads first. */
-const HELD_BACK = 1
 /** Kept for a short jump back. */
 const BEHIND = 5
 /** A jump this far past the buffer waits for the piece on its way. */
@@ -40,6 +39,17 @@ const RETRY_MS = 1000
 /** A piece that says nothing for this long is over. */
 const SILENCE_MS = 10_000
 const CHECK_MS = 250
+
+/** Leave up to seven seconds for a second connection, after the usual backoff.
+ * A short opening splits the available read time equally. Only silence before
+ * the first byte gives up this time, never a fragment already in flight. */
+function firstByteWait(deadline: number, retry: boolean) {
+  if (deadline === Infinity) return SILENCE_MS
+  const left = deadline - Date.now()
+  if (!retry || left <= RETRY_MS) return left
+  const reading = left - RETRY_MS
+  return reading - Math.min(7000, reading / 2)
+}
 
 const reasonOf = (error: unknown) => errorCode((error as Error).name)
 /** Why a piece brought nothing: this page gave up on it, or it was cut. */
@@ -60,6 +70,7 @@ const isLate = ({ answer, status }: ConversionFailure) =>
 type Run = { answer: ConversionFailure; over: boolean; leave: () => void }
 
 type Heard = {
+  motor?: MotorRead
   /** The film is on from here, by the first piece. */
   works: () => void
   /** Nothing more comes, because the connection dropped (`media_stalled`), or
@@ -222,18 +233,23 @@ export class JoinedFilm {
     return piece
   }
 
+  private _firstDeadline() {
+    return Date.now() + (this._heard.patience?.() ?? FIRST_MS)
+  }
+
   private async _follow(from: number, run: Run) {
     await this._forget(Infinity, run)
-    let late = Date.now() + (this._heard.patience?.() ?? FIRST_MS)
+    let late = this._firstDeadline()
     let at = Math.floor(from)
     let empty = 0
     while (!run.over) {
       this._asked = at
       const piece = this._request(at, from, empty, run)
-      const reached = await this._piece(piece.start, run, late)
+      const reached = await this._piece(piece.start, run, late, empty === 0)
       at = Math.max(at, Math.floor(reached))
       empty = at > this._asked ? 0 : empty + 1
       if (run.over || this._isWhole(at, from, reached, empty, run.answer)) break
+      if (this._heard.motor) throw new Error('incomplete motor stream')
       if (!empty) {
         late = Infinity
         continue
@@ -314,16 +330,18 @@ export class JoinedFilm {
 
   /** Buffers the piece from the second `at` on, and gives how far the film now
    * goes. An answer cut short is how a piece ends. */
-  private async _piece(at: number, run: Run, late: number) {
+  private async _piece(at: number, run: Run, late: number, first: boolean) {
     const request = new AbortController()
     run.leave = () => request.abort()
     const patience = pieceTimeout(run.leave)
     try {
-      patience(late === Infinity ? SILENCE_MS : late - Date.now())
-      const response = await fetch(pieceAddress(this._file, this._track, at), {
-        signal: request.signal,
-        referrerPolicy: 'no-referrer',
-      })
+      patience(firstByteWait(late, first && !this._heard.motor))
+      const response = this._heard.motor
+        ? await this._heard.motor(this._track, at, request.signal)
+        : await fetch(pieceAddress(this._file, this._track, at), {
+            signal: request.signal,
+            referrerPolicy: 'no-referrer',
+          })
       const reader = this._reader(response, run)
       if (!reader) return at
       await this._read(reader, run, at, late, patience)
@@ -347,9 +365,10 @@ export class JoinedFilm {
     let brought = false
     const fragments = new Fragments()
     for (;;) {
-      const { done, value } = await reader.read()
+      const { done, value } = await readFilm(this._video, run, reader)
       if (done || run.over) break
-      if (value.length) run.answer.stage = 'fragment'
+      if (!value.length) continue
+      run.answer.stage = 'fragment'
       patience()
       for (const bytes of fragments.add(value)) {
         await this._append(bytes, at, !brought, run)
@@ -371,7 +390,7 @@ export class JoinedFilm {
       await this._room(bytes.length, run)
       if (run.over) return
       try {
-        if (first) buffer.timestampOffset = at
+        if (first) buffer.timestampOffset = this._heard.motor ? 0 : at
         buffer.appendBuffer(bytes)
         break
       } catch (error) {
@@ -402,9 +421,7 @@ export class JoinedFilm {
       await this._forget(this._now() - BEHIND, run)
       const ahead = this._ahead()
       const fits = ahead < AHEAD && this._bytes() + bytes <= this._most
-      const waits = this._heldBack
-        ? ahead >= HELD_BACK
-        : !fits && ahead >= LEAST
+      const waits = this._heldBack || (!fits && ahead >= LEAST)
       this._rests = waits && !run.over
       if (!this._rests) return
       await wait(CHECK_MS)

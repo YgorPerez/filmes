@@ -354,9 +354,11 @@ internal fun fileFacts(file: JSONObject) = named(
 internal fun stepLine(step: JSONObject): String {
     val left = step.optString("step") == LeftFile.STEP
     val reason = step.said("reason")
+    fun audio(name: String, field: String) = step.optJSONArray(field).strings().takeIf { it.isNotEmpty() }?.let { "$name: ${it.joinToString(", ")}" }
     val rest = listOfNotNull(if (left) LeftFile.of(reason)?.words ?: reason else reason, step.optInt("status").takeIf { it > 0 }?.let { "HTTP $it" },
         step.optInt("duration").takeIf { it > 0 }?.let { "$it ms" }, step.said("format")?.takeIf { it != "none" }, step.said("origin"),
-        step.said("route"), step.said("language"), step.said("position")?.let { clock(it.toDouble().toInt()) }).joinToString(" · ")
+        step.said("route"), step.said("language"),
+        audio("pedido", "wanted"), audio("anunciado", "advertised"), audio("no arquivo", "actual"), step.said("position")?.let { clock(it.toDouble().toInt()) }).joinToString(" · ")
     val ago = "%.1f s antes".format(java.util.Locale.forLanguageTag("pt-BR"), step.optLong("ago") / 1000.0)
     return listOf(ago, if (left) LeftFile.LABEL else step.optString("step"), rest).filter { it.isNotEmpty() }.joinToString(" · ")
 }

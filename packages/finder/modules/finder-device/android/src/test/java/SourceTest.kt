@@ -243,6 +243,7 @@ class SourceTest {
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private","providers":[${List(12) { """{"slot":$it,"state":"answered","listed":194,"matched":193,"admitted":193}""" }.joinToString()}]}""")
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
@@ -276,8 +277,7 @@ class SourceTest {
         val details = org.json.JSONArray("""[{"next":1,"audio":["en"]},{"next":2,"audio":["pt-BR","pt"],"resolution":720},{"next":3,"audio":["es"]}]""")
         phone.answer(source(1).put("sourceDetails", details))
         ready()
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         bar("Voz").performClick()
         val alternative = screen.allViews.filterIsInstance<Button>().first {
             it.isShown && it.text.toString() == "Português"
@@ -328,6 +328,7 @@ class SourceTest {
     @Test fun originalOnlyWaitsForTheSelectedOriginalAtTheSavedPositionWithoutSubtitles() {
         openOriginal()
         val media = player
+        openedPlayback!!.shiftSubtitles(1200)
         val unknown = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("und").build()
         PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(unknown), false,
             intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
@@ -345,6 +346,7 @@ class SourceTest {
         select(1)
         assertTrue(player.playWhenReady)
         assertEquals(42000L, player.currentPosition)
+        assertEquals(0L, openedPlayback!!.subtitleDelayMs)
     }
 
     // Measure the restored position before the silent fixture can advance to its end.
@@ -415,6 +417,12 @@ class SourceTest {
         phone.answer(source(1))
         ready()
         player.seekTo(13000)
+    }
+
+    // The simulated audio can run to the end between a seek and a pause.
+    private fun pauseAtSeventeenSeconds() {
+        player.pause()
+        player.seekTo(17000)
     }
 
     private fun sourceCards() = screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }
@@ -978,6 +986,10 @@ class SourceTest {
         assertEquals("provider", entry.reason)
         assertEquals("json", entry.format)
         assertEquals("add/rejected", entry.origin)
+        val discovery = phone.trace.steps().getJSONObject(0).getJSONObject("discovery")
+        assertEquals(2, discovery.getInt("failed"))
+        assertEquals(1, discovery.getInt("conflicts"))
+        assertEquals(2, discovery.length())
         assertFalse(entry.toString().contains("private"))
         phone.finish()
     }
@@ -2128,14 +2140,15 @@ class SourceTest {
         pickQuality("4K")
         assertEquals(2160, phone.request.getInt("exactQuality"))
         assertTrue(phone.request.getBoolean("anyAudio"))
-        // An older app's way of saying it stays unsaid.
-        assertFalse(phone.request.getBoolean("pickedQuality"))
+        assertTrue(phone.request.getBoolean("pickedQuality"))
+        assertEquals(2160, phone.request.getInt("resolution"))
         assertFalse(phone.request.has("preferredFile"))
         phone.answer(source(1).put("resolution", 2160))
         takes()
         ready()
         pickQuality("Automática")
         assertFalse(phone.request.has("exactQuality"))
+        assertFalse(phone.request.getBoolean("pickedQuality"))
         assertFalse(phone.request.has("anyAudio"))
         assertFalse(phone.request.has("preferredFile"))
         phone.finish()
@@ -2155,10 +2168,10 @@ class SourceTest {
         assertEquals(720, phone.request.getInt("exactQuality"))
         assertEquals(2160, phone.request.getInt("maxResolution"))
         assertEquals(0, phone.request.getInt("from"))
-        assertFalse(phone.request.has("resolution"))
+        assertTrue(phone.request.getBoolean("pickedQuality"))
+        assertEquals(720, phone.request.getInt("resolution"))
         assertTrue(player.playWhenReady)
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         phone.answer(clip(2, 720))
         takes()
         assertEquals(17000L, player.currentPosition)
@@ -2249,8 +2262,7 @@ class SourceTest {
     @Test fun unplayableReplacementRestoresThePreviousSourceAtTheLatestPause() {
         start()
         switch()
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         phone.answer(source(2))
         error()
         assertEquals("https://fixture.test/1", player.url)
@@ -2262,8 +2274,7 @@ class SourceTest {
     @Test fun replacementThatFailsBeforeItsFirstFrameRestoresThePausedSource() {
         start()
         switch()
-        player.seekTo(17000)
-        player.pause()
+        pauseAtSeventeenSeconds()
         phone.answer(source(2))
         takes()
         ready()
@@ -2456,7 +2467,7 @@ class SourceTest {
     @org.robolectric.annotation.Implements(StallWatch::class)
     class Stalled {
         @org.robolectric.annotation.Implementation
-        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean, arrived: Long) = true
+        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean, arrived: Long, carries: Boolean) = true
     }
 
     @org.robolectric.annotation.Implements(FinderRequests::class)

@@ -66,7 +66,11 @@ async function voteDeck(page: Page, host: { person: string }, guest: string) {
   link.pathname = '/participar/votar'
   link.searchParams.set('presente', person)
   await page.goto(link.href)
-  await pastTutorial(page)
+  // A fresh participant skips once. Opening the timed tab before the save
+  // can replace its first card with the tutorial during hydration (#4846).
+  const saved = page.waitForResponse((response) => isSave(response.request()))
+  expect(await pastTutorial(page)).toBe(true)
+  expect((await saved).ok()).toBe(true)
   return link
 }
 
@@ -280,8 +284,7 @@ test.describe('a slow or a hurried answer', () => {
       await page.setViewportSize({ width: 390, height: 840 })
       held = second
       await page.goto(link.href, { waitUntil: 'domcontentloaded' })
-      // Leaving the wide deck can cancel the tutorial dismissal in flight.
-      await pastTutorial(page)
+      expect(await pastTutorial(page)).toBe(false)
       await reactHydrated(voteButton(page, 'Topo'))
       await loaded(front)
       await expect.poll(() => asked.includes(second)).toBe(true)

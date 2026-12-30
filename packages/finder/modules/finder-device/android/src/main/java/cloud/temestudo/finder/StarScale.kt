@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -135,7 +136,7 @@ internal class StarScale(context: Context, private val choose: (Int) -> Unit) : 
 
         init {
             isFocusable = true
-            defaultFocusHighlightEnabled = false
+            if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
             contentDescription = starsLabel(rating)
             setOnClickListener { choose(rating) }
             setOnFocusChangeListener { _, focused -> if (focused) show(rating) else if (halves.none { it.isFocused }) show(null) }

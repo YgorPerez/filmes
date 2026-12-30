@@ -223,7 +223,7 @@ internal class FileTrial(
     }
 
     private companion object {
-        const val HELD_MS = 8_000
+        const val HELD_MS = TRIAL_BUFFER_MS
         const val HELD_BYTES = 16 * 1024 * 1024
         const val MOST_LEAD_MS = 8_000L
         const val AIMS = 3

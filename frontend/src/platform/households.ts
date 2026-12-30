@@ -64,6 +64,7 @@ import {
   inspectsShared,
   originalOnly,
   throughAccepted,
+  withCastDiagnosis,
 } from '../../server/accepted-audio'
 import { originalOrder, originalOrderOf } from '../../server/original-order'
 import { mayOpen, withRecordings } from '../../server/cinema-recording'
@@ -91,6 +92,7 @@ import {
   openedForPage,
 } from '../../server/converter-files'
 import {
+  converterDiagnosis,
   converterEnded,
   converterIsDown,
   converterKnownDown,
@@ -99,17 +101,20 @@ import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import type { Waiter } from '../../server/preparation'
 import { checkLimits, checkTracks } from '../../server/track-check'
-import type { Stream } from '../../server/addons/stremio'
+import type { Media, Stream } from '../../server/addons/stremio'
+import { episodeMapping, matchesEpisode } from '../../server/episode-mapping'
 import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,
   groupOf,
+  carriedSize,
   observedOf,
   playsAsItIs,
   usesConverter,
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
+import { deliveryHistory } from '../../server/delivery-history'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
@@ -358,6 +363,7 @@ import {
   readRequest,
   childMayPlay,
   originalLanguages,
+  titleLength,
   forChildren,
   householdArrivals,
   type Release,
@@ -2840,17 +2846,29 @@ export async function addonHousehold(
   )?.household
 }
 
+async function selectedEpisode(
+  engine: Engine,
+  { film, season, episode }: Pick<Media, 'film' | 'season' | 'episode'>,
+) {
+  const show = await engine.run(showEpisodes({ show: film, whole: true }))
+  if (show.exitCode !== 0) {
+    console.error('engine: episode lookup:', show.output.error.code)
+    return
+  }
+  return unambiguousEpisodes(show.output.episodes).find(
+    (e) => e.season === season && e.number === episode,
+  )
+}
+
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
   if (request.season === undefined) return true
-  const show = await engine.run(
-    showEpisodes({ show: request.film, whole: true }),
-  )
-  return (
-    show.exitCode === 0 &&
-    unambiguousEpisodes(show.output.episodes).some(
-      (e) => e.season === request.season && e.number === request.episode,
-    )
-  )
+  const selected = await selectedEpisode(engine, request)
+  if (!selected) return false
+  if (episodeMapping(request)) {
+    const { episode, airDate } = selected
+    request.catalogEpisode = { episode, airDate }
+  }
+  return true
 }
 type ProviderDiagnostic = {
   diagnostic?: string
@@ -3069,7 +3087,7 @@ async function addonPlayback(
     undefined
   if (listing(body)) {
     const found = await refreshAddon(request, clients, {
-      ...sourceOptions(body),
+      ...sourceOptions(body, request),
       ...recovery,
     })
     if (found.error !== undefined)
@@ -3083,7 +3101,7 @@ async function addonPlayback(
     request,
     clients,
     {
-      ...sourceOptions(body),
+      ...sourceOptions(body, request),
       ...recovery,
       playing: { player: recovery.from.player, title: titleOf(body) },
     },
@@ -3160,6 +3178,13 @@ async function addonPlayback(
   else await plays(recovery.from)
   return response({
     url,
+    deliveryAttempt: deliveryReceipt(
+      request,
+      body,
+      resolved,
+      url,
+      client.service,
+    ),
     remaining: resolved.remaining,
     more: resolved.more,
     linkId: resolved.linkId,
@@ -3175,6 +3200,10 @@ async function addonPlayback(
     converts: resolved.converts,
     converterDown:
       (body.browser === true && resolved.converterDown) || undefined,
+    converterFailedFile:
+      (body.browser === true && resolved.converterFailedFile) || undefined,
+    converterLast:
+      (body.browser === true && resolved.converterLast) || undefined,
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
@@ -3223,6 +3252,7 @@ async function torrentAnswer(
   if (denied) return denied
   return response({
     ...step,
+    deliveryAttempt: deliveryFor(request, body).issue(selected, 'torrent'),
     ...torrentDetails(
       selected,
       options,
@@ -3269,6 +3299,7 @@ async function linkAnswer(
   const proxy = videoPath(request, body, { url, headers, source: 'direct' })
   return response({
     url,
+    deliveryAttempt: deliveryReceipt(request, body, { ...step, choices }, url),
     headers: proxy ? undefined : headers,
     proxy,
     ...step,
@@ -3400,7 +3431,40 @@ const heightOf = ({ resolution, pickedQuality }: Record<string, unknown>) =>
     ? { lastHeight: resolution }
     : { resolution }
 
-function sourceOptions(body: Record<string, unknown>) {
+function deliveryReceipt(
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  { choices, next }: { choices: Choice[]; next: number },
+  url: string,
+  service?: string,
+) {
+  const selected = choices.find((choice) => choice.next === next)
+  if (!selected?.hash || !selected.addons) return undefined
+  const { hash, index, addons, direct } = selected
+  return deliveryFor(request, body).issue(
+    { hash, index, addons, direct },
+    direct ? 'link' : 'debrid',
+    url,
+    direct ? undefined : service,
+  )
+}
+
+function deliveryFor(request: PlaybackRequest, body: Record<string, unknown>) {
+  const mode =
+    body.motor === true ? 'motor' : body.browser === true ? 'web' : 'app'
+  const device = playbackContextOf(body.context)?.device ?? 'unknown'
+  return deliveryHistory(
+    request,
+    capabilitiesOf(body.capabilities)?.cast ? 'cast' : `${mode}-${device}`,
+  )
+}
+
+function sourceOptions(
+  body: Record<string, unknown>,
+  request?: PlaybackRequest,
+) {
+  const history =
+    request && body.manual !== true ? deliveryFor(request, body) : undefined
   const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
@@ -3459,6 +3523,12 @@ function sourceOptions(body: Record<string, unknown>) {
     ...torrentReach(devicePlays(body)),
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
+    carried: carriedSize(body.networkSpeed, body.titleLength),
+    unreliable: history?.unreliable,
+    throughput: history?.measured() ? history.throughput : undefined,
+    deliveryPath:
+      body.deliveryPath === 'proxy' ? ('proxy' as const) : undefined,
+    titleLength: positive(body.titleLength) ? body.titleLength : undefined,
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
   }
@@ -3559,7 +3629,7 @@ async function torrentPlayback(
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const options = { ...sourceOptions(body), recordings }
+  const options = { ...sourceOptions(body, request), recordings }
   const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
@@ -3790,6 +3860,7 @@ const sameService = (
 ) => credential?.service === 'premiumize' && credential.key === key
 
 type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
+  catalogEpisode?: Media['catalogEpisode']
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
 }
@@ -4213,20 +4284,33 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
-/** Whether the files are ranked for a converter that is down (#4917): only for
- * a device that would use it. Her own pick waits for no check. */
-async function withoutConverter(
-  body: Record<string, unknown>,
+function converterClients(
+  options: ReturnType<typeof sourceOptions>,
   { own, fallback }: OpenDebrids,
 ) {
-  const options = sourceOptions(body)
-  const clients = [...own, ...(fallback ? [fallback] : [])]
+  return [...own, ...(fallback ? [fallback] : [])]
     .map(({ client }) => client)
     .filter((client) =>
       usesConverter(options, { converts: client.converted !== undefined }),
     )
+}
+
+/** Whether the files are ranked for a converter that is down (#4917): only for
+ * a device that would use it. Her own pick waits for no check. */
+async function withoutConverter(
+  body: Record<string, unknown>,
+  debrids: OpenDebrids,
+) {
+  const options = sourceOptions(body)
+  const clients = converterClients(options, debrids)
   if (!clients.length) return false
-  return options.manual ? converterKnownDown() : converterIsDown(clients)
+  if (options.manual) return converterKnownDown()
+  // Cast prefers direct media either way. Let the check inform later failures.
+  if (options.capabilities?.cast) {
+    void converterIsDown(clients)
+    return converterKnownDown()
+  }
+  return converterIsDown(clients)
 }
 
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa
@@ -4441,14 +4525,21 @@ async function sourceAnswer(
         authorizePlayback,
         { ...recovery, recordings },
       )
-    const accepted = acceptedAudio(body)
-    const answer = accepted
-      ? await throughAccepted(body, accepted, play, async () => {
-          const debrids = openDebridsOf(access.output)
-          return debrids ? withoutConverter(body, debrids) : false
-        })
-      : await play(body)
-    return withRecordings(body, answer, recordings, play)
+    const options = sourceOptions(body)
+    const diagnosis = () => {
+      const debrids = openDebridsOf(access.output)
+      if (debrids && converterClients(options, debrids).length)
+        return converterDiagnosis()
+      return undefined
+    }
+    const answer = await throughAccepted(
+      body,
+      options.capabilities,
+      play,
+      diagnosis,
+    )
+    const result = await withRecordings(body, answer, recordings, play)
+    return withCastDiagnosis(result, options.capabilities, diagnosis)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
@@ -4476,16 +4567,41 @@ async function originals(engine: Engine, body: Record<string, unknown>) {
   const languages = valueOrCode('originalLanguages', read)
   return languages?.length ? languages : undefined
 }
-/** `asked` with them. "Só estes" looks for one after the other, so there the
- * one that most files have goes first (#5244). Any other play looks for all of
- * them at once, and its answer orders them. */
+/** How long the title lasts, in ms, for a device that says how much its network
+ * brings (#5448) or what a particular file delivered (#5602). */
+async function lengthFor(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+) {
+  const { film, season, episode } = request
+  const { networkSpeed, observed } = body
+  if (networkSpeed === undefined && !deliveryFor(request, body).measured()) {
+    const samples = observedOf(observed)
+    if (
+      !samples ||
+      ![...samples.values()].some((s) => s.peers === undefined && s.throughput)
+    )
+      return undefined
+  }
+  const of =
+    positive(season) && positive(episode) ? { film, season, episode } : { film }
+  const read = await engine.run(titleLength(of))
+  return valueOrCode('titleLength', read)
+}
+/** `asked` with them, and with how long it lasts. "Só estes" looks for one after
+ * the other, so there the one that most files have goes first (#5244). Any other
+ * play looks for all of them at once, and its answer orders them. */
 async function withOriginals(
   engine: Engine,
   request: PlaybackRequest,
   asked: Record<string, unknown>,
 ) {
-  const known = await originals(engine, asked)
-  const body = { ...asked, originalAudio: known }
+  const [known, length] = await Promise.all([
+    originals(engine, asked),
+    lengthFor(engine, request, asked),
+  ])
+  const body = { ...asked, originalAudio: known, titleLength: length }
   const looksForEach =
     dynamicSources() &&
     typeof asked.requestedAudio !== 'string' &&
@@ -4736,6 +4852,19 @@ function subtitleListing(
   }
 }
 
+async function providerSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+) {
+  const { imdb: film, season, episode, release } = wanted.query
+  const media = { film, season, episode }
+  const mapping = episodeMapping(media)
+  if (!mapping || !release) return wanted
+  const selected = await selectedEpisode(engine, media)
+  if (!matchesEpisode(mapping, release, selected)) return wanted
+  return { ...wanted, query: { ...wanted.query, ...mapping.provider } }
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -4743,7 +4872,7 @@ function subtitleListing(
  * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
-  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
 ) {
@@ -4754,6 +4883,7 @@ async function translatedSubtitles(
     const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
+  const wanted = await providerSubtitles(engine, requested)
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()
@@ -4888,6 +5018,7 @@ type Choice = {
   route?: 'torrent'
   selfSufficient?: true
   toFetch?: true
+  tooHeavy?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** A listing names audio it advertises; only the device confirms a track, or
@@ -4940,6 +5071,18 @@ const sourceDetail = (
     camera: stream.camera,
   }) satisfies SourceDetail
 
+/** Whether the network of the device carries the file (#5448); undefined when
+ * nobody knows, and of a torrent whose turn it does not change (#5593). */
+const fits = (
+  { size, route, tooHeavy }: Choice,
+  { networkSpeed, titleLength }: Record<string, unknown>,
+) => {
+  const carried = carriedSize(networkSpeed, titleLength)
+  if (!carried || !size) return undefined
+  if (size <= carried) return true
+  return route === 'torrent' && !tooHeavy ? undefined : false
+}
+
 /** The torrent behind a file the device plays by its own peers, for it to
  * check whether anyone shares it before asking for the file (#2699). */
 const checked = (
@@ -4963,6 +5106,7 @@ function playbackOptions(
     ? choices.map((c) => ({
         ...sourceDetail(c, isListed(c) ? heard.get(c) : undefined),
         torrent: checked(c, body),
+        fits: fits(c, body),
       }))
     : undefined
   // The language "Áudio original" stands for, for the player's tracks (#2702),

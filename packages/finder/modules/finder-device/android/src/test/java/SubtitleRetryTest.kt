@@ -38,13 +38,29 @@ class SubtitleRetryTest {
             tried += url
             if (url == "one") error("private link")
             "WEBVTT\n\n00:04.000 --> 00:06.000\nOi\n".toByteArray()
-        }, "ja")
+        }, SaidAudio("ja", listOf("ja")))
         shadowOf(main.looper).idle()
         assertEquals(listOf("one", "two"), tried)
         assertEquals("Oi", line)
         assertEquals(listOf("illegal_state_exception"), failures)
         assertEquals(5000L, player.currentPosition)
         assertTrue(player.playWhenReady)
+        playback.late = null
+        player.release()
+    }
+
+    @Test fun theReplacementUsesItsAlignedDialogueBeforeAReleaseGuess() {
+        playback.restore(5000)
+        playback.open(player, "file:///replacement.mp4")
+        val guess = other.copy(sameRelease = true)
+        val aligned = other.copy(id = "finder-imdb-2", url = "aligned", synced = true, raw = "raw")
+        val tried = mutableListOf<String>()
+        playback.attachSubtitles(player, listOf(guess, aligned), main, { it.run() }, { url, _ ->
+            tried += url
+            "WEBVTT\n\n00:04.000 --> 00:06.000\nOi\n".toByteArray()
+        }, SaidAudio("ja", listOf("ja")))
+        shadowOf(main.looper).idle()
+        assertEquals(listOf("aligned"), tried)
         playback.late = null
         player.release()
     }
@@ -62,7 +78,7 @@ class SubtitleRetryTest {
         playback.attachSubtitles(player, offers, main, { it.run() }, { url, _ ->
             if (url == "0") "WEBVTT\n\n00:00.000 --> 00:04.000\nOi\n".toByteArray()
             else "WEBVTT\n\n".toByteArray()
-        }, "ja")
+        }, SaidAudio("ja", listOf("ja")))
         shadowOf(main.looper).idle()
         assertEquals(listOf("subtitle_render") + List(4) { "subtitle_parse" }, failures)
         assertNull(playback.caption)
@@ -92,7 +108,7 @@ class SubtitleRetryTest {
         playback.attachSubtitles(media, listOf(first, other), main, { it.run() }, { url, _ ->
             val line = if (url == "one") "Lost" else "Oi"
             "WEBVTT\n\n00:04.000 --> 00:10.000\n$line\n".toByteArray()
-        }, "ja")
+        }, SaidAudio("ja", listOf("ja")))
         fun advance() {
             repeat(10) {
                 position += 80

@@ -361,6 +361,24 @@ test.each([
   },
 )
 
+test.each(['503', 'timeout'])(
+  'Real-Debrid opens the file after TorBox inventory fails with %s',
+  async (failure) => {
+    const { box, rd, device } = await casa(
+      useFixture(),
+      ['torbox', 'real-debrid'],
+      [['a', { held: true, cached: true }]],
+    )
+    box.hooks.set('torrents/checkcached', () => {
+      if (failure === '503') return refusedBy(503, 'DATABASE_ERROR')()
+      throw new DOMException('Timed out', 'TimeoutError')
+    })
+    expect(await device()).toMatchObject({ url: viaRealDebrid('a') })
+    expect(box.log).toContain('torrents/checkcached')
+    expect(rd.log).toContain('unrestrict/link')
+  },
+)
+
 test('TorBox gives way the same way, for as long as it asks', async () => {
   const { box, rd, keys, device, asking } = await casa(
     useFixture(),

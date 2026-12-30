@@ -1,0 +1,259 @@
+--- /dev/null
++++ b/internal/engine/arrivals.go
+@@ -0,0 +1,92 @@
++package engine
++
++import (
++	"sync"
++	"time"
++
++	"github.com/anacrolix/torrent"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// sendingFor is how long after its last useful bytes a peer still counts as one that sends.
++const sendingFor = 10 * time.Second
++
++// arrivals counts what came of each file of one torrent, and from whom (#5531).
++// anacrolix counts the torrent as a whole only.
++type arrivals struct {
++	mu     sync.Mutex
++	ends   []int64 // where each file ends in the torrent
++	counts []int64
++	last   map[*torrent.Peer]time.Time
++}
++
++// arrivalsOf has the arrivals of every torrent of a client, by *torrent.Torrent.
++type arrivalsOf struct{ torrents sync.Map }
++
++// open counts t until it closes.
++func (a *arrivalsOf) open(t *torrent.Torrent) *arrivals {
++	one := &arrivals{last: map[*torrent.Peer]time.Time{}}
++	a.torrents.Store(t, one)
++	go func() {
++		<-t.Closed()
++		a.torrents.Delete(t)
++	}()
++	return one
++}
++
++// received is anacrolix's ReceivedUsefulData callback. The client is locked: it
++// may ask nothing of the torrent that locks it again.
++func (a *arrivalsOf) received(ev torrent.ReceivedUsefulDataEvent) {
++	t := ev.Peer.Torrent()
++	one, ok := a.torrents.Load(t)
++	info := t.Info()
++	if !ok || info == nil {
++		return
++	}
++	from := int64(ev.Message.Index)*info.PieceLength + int64(ev.Message.Begin)
++	one.(*arrivals).add(t, ev.Peer, from, from+int64(len(ev.Message.Piece)), time.Now())
++}
++
++// add counts the bytes [from, to) of t, which may be of more than one file.
++func (a *arrivals) add(t *torrent.Torrent, peer *torrent.Peer, from, to int64, now time.Time) {
++	a.mu.Lock()
++	defer a.mu.Unlock()
++	if a.counts == nil {
++		files := t.Files()
++		a.counts = make([]int64, len(files))
++		for _, f := range files {
++			a.ends = append(a.ends, f.Offset()+f.Length())
++		}
++	}
++	a.last[peer] = now
++	start := int64(0)
++	for i, end := range a.ends {
++		if start >= to {
++			break
++		}
++		if n := min(to, end) - max(from, start); n > 0 {
++			a.counts[i] += n
++		}
++		start = end
++	}
++}
++
++// fill puts in a copy of files what came of each, and says how many peers send.
++func (a *arrivals) fill(files []types.FileInfo, now time.Time) ([]types.FileInfo, int) {
++	if a == nil {
++		return files, 0
++	}
++	a.mu.Lock()
++	defer a.mu.Unlock()
++	for peer, at := range a.last {
++		if now.Sub(at) > sendingFor {
++			delete(a.last, peer)
++		}
++	}
++	out := append([]types.FileInfo{}, files...)
++	for i := range min(len(out), len(a.counts)) {
++		out[i].Received = a.counts[i]
++	}
++	return out, len(a.last)
++}
+--- /dev/null
++++ b/internal/engine/arrivals_test.go
+@@ -0,0 +1,82 @@
++package engine
++
++import (
++	"io"
++	"math/rand/v2"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++
++	"github.com/anacrolix/torrent/bencode"
++	"github.com/anacrolix/torrent/metainfo"
++)
++
++// The engine says what came of each file of a torrent, not only of all of it,
++// and how many peers send (#5531). What is read ahead goes past the end of a
++// film, so its neighbours come too.
++func TestAFilmSaysWhatCameOfEachFile(t *testing.T) {
++	const piece = 256 << 10
++	sizes := []int64{piece*3 + 1000, piece*8 + 777, piece * 4}
++	dir := t.TempDir()
++	root := filepath.Join(dir, "films")
++	if err := os.Mkdir(root, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	src := rand.NewChaCha8([32]byte{31})
++	for i, size := range sizes {
++		data := make([]byte, size)
++		_, _ = src.Read(data)
++		if err := os.WriteFile(filepath.Join(root, string(rune('a'+i))+".mkv"), data, 0o600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	info := metainfo.Info{PieceLength: piece}
++	if err := info.BuildFromFilePath(root); err != nil {
++		t.Fatal(err)
++	}
++	infoBytes, err := bencode.Marshal(info)
++	if err != nil {
++		t.Fatal(err)
++	}
++	mi := &metainfo.MetaInfo{InfoBytes: infoBytes}
++	_, e := newTestEngine(t, phoneBudget, mi)
++	before := e.Stats(-1)
++	if len(before.Files) != 3 || before.Files[1].Received != 0 || before.Sending != 0 {
++		t.Fatalf("something came before anyone sent: %+v, %d send", before.Files, before.Sending)
++	}
++	e.t.AddClientPeer(localSeeder(t, dir, mi))
++	r, _, err := e.NewReader(1)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = r.Close() })
++	stop := time.AfterFunc(20*time.Second, func() { _ = r.Close() })
++	defer stop.Stop()
++	if n, err := io.Copy(io.Discard, r); err != nil || n != sizes[1] {
++		t.Fatalf("read %d of %d: %v", n, sizes[1], err)
++	}
++	useful := func() int64 {
++		ts := e.t.Stats()
++		return ts.BytesReadUsefulData.Int64()
++	}
++	least := useful()
++	s := e.Stats(-1)
++	most := useful()
++	var sum int64
++	for _, f := range s.Files {
++		sum += f.Received
++	}
++	if got := s.Files[1].Received; got != sizes[1] {
++		t.Errorf("%d bytes came of a film of %d", got, sizes[1])
++	}
++	if sum < least || sum > most {
++		t.Errorf("the files got %d bytes, the torrent %d to %d", sum, least, most)
++	}
++	if s.Sending != 1 {
++		t.Errorf("%d peers send, want 1", s.Sending)
++	}
++	if _, sending := e.arrived.fill(nil, time.Now().Add(sendingFor+time.Second)); sending != 0 {
++		t.Errorf("%d peers still send after they stopped", sending)
++	}
++}
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -70,6 +70,7 @@ type engine struct {
+ 	infoHash string     // lower-cased
+ 	path     string     // cache path (reported in Stats.opts.path)
+ 	mem      *memStores // in-RAM backend, nil on disk storage; streams report reads to it
++	arrived  *arrivals  // Finder (#5531): what came of each file
+ 
+ 	// connectionTries is a best-effort count of outbound dial churn: it sums
+ 	// increases in HalfOpenPeers between successive Stats() samples. anacrolix
+@@ -198,6 +199,7 @@ func (e *engine) ensureDownloading(idx int) {
+ type manager struct {
+ 	maxEngines  int // active-engine cap; <=0 unlimited
+ 	client      *torrent.Client
++	arrived     *arrivalsOf // Finder (#5531)
+ 	cfg         types.Config
+ 	downLimiter *rate.Limiter // shared pointer in cc.DownloadRateLimiter; updated by SetLimitFn
+ 	upLimiter   *rate.Limiter // shared pointer in cc.UploadRateLimiter; updated by SetLimitFn
+@@ -416,6 +418,8 @@ func New(cfg types.Config) (types.EngineManager, error) {
+ 		logging.For("engine").Info("bittorrent anonymous mode enabled")
+ 	}
+ 
++	arrived := &arrivalsOf{}
++	cc.Callbacks.ReceivedUsefulData = append(cc.Callbacks.ReceivedUsefulData, arrived.received)
+ 	client, err := torrent.NewClient(cc)
+ 	if err != nil {
+ 		_ = storageCloser.Close()
+@@ -434,6 +438,7 @@ func New(cfg types.Config) (types.EngineManager, error) {
+ 
+ 	m := &manager{
+ 		client:                     client,
++		arrived:                    arrived,
+ 		cfg:                        cfg,
+ 		downLimiter:                downLimiter,
+ 		upLimiter:                  upLimiter,
+@@ -600,6 +605,7 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
+ 			lastAccess: time.Now(),
+ 			optsSource: m.statsOptsSource,
+ 			mem:        m.mem,
++			arrived:    m.arrived.open(t),
+ 		}
+ 		m.engines[ih] = e
+ 		m.mu.Unlock()
+@@ -2061,6 +2067,7 @@ func (e *engine) stats(idx int, touch bool) *types.Stats {
+ 		// metadata — and therefore its file list — is available (COMPAT-1).
+ 		files = []types.FileInfo{}
+ 	}
++	files, sending := e.arrived.fill(files, now)
+ 	// Refresh the announce-URL / Opts cache when the TTL has elapsed.
+ 	// Metainfo() and DistinctValues() each acquire anacrolix internal locks; at
+ 	// ~1 Hz polling from stremio-web those contend heavily. We memoize the
+@@ -2129,6 +2136,7 @@ func (e *engine) stats(idx int, touch bool) *types.Stats {
+ 		// server.js: unchoked = wires that are not choking us; we approximate as
+ 		// active peers (anacrolix does not expose per-wire choke state here).
+ 		Unchoked: activePeers,
++		Sending:  sending,
+ 		// queued = peers awaiting a connection slot: half-open dials in flight,
+ 		// plus peers still pending discovery in anacrolix's dial queue.
+ 		Queued: halfOpen + pending,
+--- a/internal/types/types.go
++++ b/internal/types/types.go
+@@ -177,6 +177,8 @@ type FileInfo struct {
+ 	Path   string `json:"path"`
+ 	Length int64  `json:"length"`
+ 	Offset int64  `json:"offset"`
++	// Finder (#5531): the useful bytes of the file that came, again if asked again.
++	Received int64 `json:"received"`
+ }
+ 
+ // Wire is one connected, unchoked peer (stats.wires[]).
+@@ -248,6 +250,8 @@ type Stats struct {
+ 	Name             string `json:"name"`
+ 	Peers            int    `json:"peers"`
+ 	Unchoked         int    `json:"unchoked"`
++	// Finder (#5531): peers whose useful bytes came in the last 10 s.
++	Sending int `json:"sending"`
+ 	Queued           int    `json:"queued"`
+ 	Unique           int    `json:"unique"`
+ 	ConnectionTries  int    `json:"connectionTries"`

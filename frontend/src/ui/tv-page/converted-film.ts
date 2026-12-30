@@ -1,3 +1,4 @@
+import type { MotorRead } from './cast-motor'
 import {
   ConversionFailures,
   convertedQuality,
@@ -37,6 +38,7 @@ const plays = () =>
 export function convertedFilm(
   about: ConvertedFile,
   {
+    motor,
     failures = new ConversionFailures(),
     languages,
     resolution,
@@ -44,6 +46,7 @@ export function convertedFilm(
     patience,
     works,
   }: {
+    motor?: MotorRead
     failures?: ConversionFailures
     languages: string[]
     resolution?: number
@@ -94,6 +97,7 @@ export function convertedFilm(
             turn(back)
             confirm(false)
           },
+          motor,
           failures,
           trouble,
           patience,
