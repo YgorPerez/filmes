@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Browser, Page } from '@playwright/test'
+import { resourceSampling } from '../../scripts/lab-integration/sampling.ts'
 import { labRecordings } from '../../scripts/lab-recording/index.ts'
 import { filmPage } from './playback-steps'
 import { startLabStream } from './lab-stream'
@@ -10,7 +11,7 @@ async function resources(browser: Browser) {
   let cpu = 0
   let peakMemoryMiB = 0
   let last = performance.now()
-  let gap = false
+  const sampling = resourceSampling(last)
   async function sample() {
     const { processInfo } = await cdp.send('SystemInfo.getProcessInfo')
     let rss = 0
@@ -24,25 +25,41 @@ async function resources(browser: Browser) {
     }
     peakMemoryMiB = Math.max(peakMemoryMiB, rss / 1024)
     const now = performance.now()
-    if (now - last > 2000) gap = true
+    sampling.read(now)
     last = now
   }
-  await sample()
+  async function attempt() {
+    try {
+      await sample()
+    } catch {
+      // A process can exit between CDP enumeration and the RSS read.
+      // Only report the missed reading, never the process or path.
+      sampling.missed(performance.now())
+    }
+  }
+  await attempt()
+  const initialFailure = sampling.failure()
+  if (initialFailure) {
+    await cdp.detach()
+    throw new Error(initialFailure)
+  }
   const start = last
   let pending = Promise.resolve()
   const timer = setInterval(() => {
-    pending = pending.then(sample).catch(() => {
-      // A process can exit between CDP enumeration and the RSS read.
-      gap = true
-    })
+    pending = pending.then(attempt)
   }, 500)
   return async () => {
     clearInterval(timer)
     await pending
-    await sample()
+    await attempt()
     await cdp.detach()
     const ms = last - start
-    return { cpuPercent: (cpu * 100000) / ms, peakMemoryMiB, ms, gap }
+    return {
+      cpuPercent: (cpu * 100000) / ms,
+      peakMemoryMiB,
+      ms,
+      failure: sampling.failure(),
+    }
   }
 }
 
@@ -265,7 +282,7 @@ export async function measurePair(
     }
     await Promise.all(sizes)
     if (timing.problem || !timing.result) throw new Error('media-observation')
-    if (usage.gap) throw new Error('resource-gap')
+    if (usage.failure) throw new Error(usage.failure)
     if (!Number.isFinite(bytes) || bytes <= 0) throw new Error('network-gap')
     const { startupMs, frames, ...interval } = timing.result
     run?.finish(

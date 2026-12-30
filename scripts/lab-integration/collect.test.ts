@@ -2,8 +2,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
-import { buildDigest, collect } from './collect.ts'
+import { buildDigest, collect, observationFailure } from './collect.ts'
 import type { Measurement, Trial } from '../lab-regression/index.ts'
+import { resourceSampling } from './sampling.ts'
 import { regression } from './index.ts'
 
 const sample = {
@@ -62,4 +63,64 @@ it('alternates same-session builds and repeats without intrusive recording', asy
       rows.filter((row) => row.phase === phase).map((row) => row.buildId),
     ).toEqual(['a', 'b', 'b', 'a', 'a', 'b'])
   expect(await regression(rows)).toBe('passed')
+})
+
+it('uses the Playwright error instead of adjacent source or unrelated output', () => {
+  const excerpt = "  267 | if (!result) throw new Error('media-observation')"
+  expect(observationFailure(['    Error: resource-gap', excerpt])).toBe(
+    'resource-gap',
+  )
+  expect(observationFailure([excerpt])).toBe('observation')
+  expect(observationFailure(['Error: private data', excerpt])).toBe(
+    'observation',
+  )
+  expect(observationFailure(['Error: media-observation'])).toBe(
+    'media-observation',
+  )
+  expect(observationFailure(['TimeoutError: private data'])).toBe(
+    'TimeoutError',
+  )
+})
+
+it('keeps missed samples distinct even when the next reading is late', () => {
+  const sampling = resourceSampling(100)
+  sampling.missed(630)
+  sampling.read(3200)
+  expect(sampling.failure()).toBe('resource-missing:530ms')
+  expect(observationFailure(['Error: ' + sampling.failure()])).toBe(
+    'resource-missing:530ms',
+  )
+})
+
+it('rejects only intervals over two seconds and bounds reported timings', () => {
+  const sampling = resourceSampling(100)
+  sampling.read(2100)
+  expect(sampling.failure()).toBeUndefined()
+  sampling.read(4100.1)
+  expect(sampling.failure()).toBe('resource-interval:2001ms')
+  sampling.read(2000000)
+  expect(observationFailure(['Error: ' + sampling.failure()])).toBe(
+    'resource-interval:999999ms',
+  )
+  expect(observationFailure(['Error: resource-interval:1234567ms'])).toBe(
+    'observation',
+  )
+})
+
+it('keeps the ten completed windows incomplete when the eleventh fails', async () => {
+  const rows: (Measurement & Trial)[] = []
+  await expect(
+    collect(
+      'full',
+      'a',
+      'b',
+      async () => {
+        if (rows.length === 10) throw new Error('resource-missing:530ms')
+        return sample
+      },
+      (row) => rows.push(row),
+    ),
+  ).rejects.toThrow('resource-missing:530ms')
+  expect(rows).toHaveLength(10)
+  expect(await regression(rows)).toBe('incomplete')
 })

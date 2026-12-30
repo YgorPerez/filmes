@@ -92,6 +92,14 @@ O processo confere SHA-256 da mídia e das builds, recusa builds idênticas no m
 
 O início vai do clique ao primeiro quadro com mudança de pixels e sinal no Web Audio antes do ganho zero. A janela seguinte mede a espera entre eventos `waiting` e `playing`. Lacunas de observação invalidam a janela. A cada 500 ms, o coletor consulta o tempo de CPU dos processos do navegador por CDP e soma o RSS de `/proc`. Um núcleo ocupado vale 100%. O pico amostrado pode contar páginas compartilhadas mais de uma vez. A banda usa bytes dos corpos das respostas HLS concluídas por tempo de medição, incluindo o enchimento inicial do buffer. Na fase gravada, só os quadros do vídeo sintético de 160 × 90 vão para o armazenamento local, em JPEG desde o primeiro quadro. A coleta mede desempenho e não confirma automaticamente defeitos funcionais ou saída física.
 
+### Retomada após falha de amostragem (#5820)
+
+Na execução de `091212394`, dez janelas de 600 s terminaram e a 11ª falhou com `resource-gap`. A menção a `media-observation` vinha do trecho de código exibido pelo Playwright. A causa específica da lacuna continua desconhecida e a comparação permanece pendente. Preserve o arquivo parcial. Nunca complete a série com janelas de outra sessão.
+
+Na próxima coleta, `resource-missing` indica uma leitura perdida e traz o tempo desde a última leitura válida ou o início até a primeira falha. Se todas as leituras chegaram, `resource-interval` indica o maior intervalo acima de 2 s. Os dois tempos saem em milissegundos arredondados para cima, limitados a 999999 ms.
+
+Antes de repetir, confira na IT-LT-87 as lanes ativas, builds, testes, outras coletas, CPU, memória livre e pressão de disco no Linux. Adie se houver disputa por recursos. Valide primeiro o comando curto acima. Só com a máquina reservada para a duração completa, repita a comparação inteira do #5736 desde os controles, com as mesmas builds e mídia e um arquivo novo.
+
 ### Reprodução em duas máquinas (#5737, 30/12/2026)
 
 Para repetir no PowerShell, ponha Node 24.21.0 e o par FFmpeg/ffprobe 7.0.2 no início do `PATH` da sessão. Na ygor-note, o FFmpeg 9.0.2 gerou o primeiro SDR 1080p25 com `color_primaries` e `color_transfer` desconhecidos, segundo as duas versões do ffprobe. O verificador recusou o arquivo com `video-format`. A versão 7.0.2 (Gyan Essentials) passou sem alterar a validação.

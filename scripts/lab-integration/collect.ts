@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   closeSync,
@@ -76,6 +77,33 @@ export async function collect(
   return runRegression({ host, completeWindows: 1, measure: read })
 }
 
+const observationReasons = [
+  'media-observation',
+  'resource-gap',
+  'network-gap',
+  'memory-sample',
+  'TimeoutError',
+]
+
+function isObservationReason(reason: string) {
+  return (
+    observationReasons.includes(reason) ||
+    /^resource-(?:missing|interval):[0-9]{1,6}ms$/u.test(reason)
+  )
+}
+
+export function observationFailure(lines: string[]) {
+  for (const line of lines) {
+    const message = stripVTControlCharacters(line).trim()
+    if (message.startsWith('TimeoutError:')) return 'TimeoutError'
+    if (message.startsWith('Error: ')) {
+      const reason = message.slice(7)
+      return isObservationReason(reason) ? reason : 'observation'
+    }
+  }
+  return 'observation'
+}
+
 async function main() {
   const [mode, id, basePath, candidatePath] = process.argv.slice(2)
   const ticket = Number(id)
@@ -133,16 +161,7 @@ async function main() {
         )
         check()
         const line = lines.find((value) => value.startsWith('lab-pair '))
-        if (code !== 0 || !line) {
-          const cause = [
-            'media-observation',
-            'resource-gap',
-            'network-gap',
-            'memory-sample',
-            'TimeoutError',
-          ].find((reason) => lines.some((line) => line.includes(reason)))
-          throw new Error(cause ?? 'observation')
-        }
+        if (code !== 0 || !line) throw new Error(observationFailure(lines))
         return JSON.parse(line.slice(9))
       },
       (row) => {
@@ -163,11 +182,6 @@ async function main() {
 if (import.meta.main)
   void main().catch((error) => {
     const reasons = [
-      'media-observation',
-      'resource-gap',
-      'network-gap',
-      'memory-sample',
-      'TimeoutError',
       'changed-media',
       'identical-builds',
       'changed-build',
@@ -176,7 +190,8 @@ if (import.meta.main)
       'observation',
     ]
     const reason =
-      error instanceof Error && reasons.includes(error.message)
+      error instanceof Error &&
+      (reasons.includes(error.message) || isObservationReason(error.message))
         ? error.message
         : ((error as NodeJS.ErrnoException).code ?? 'collector')
     console.error(JSON.stringify({ verdict: 'pending', reason }))
