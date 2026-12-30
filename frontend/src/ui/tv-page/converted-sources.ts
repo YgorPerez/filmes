@@ -651,20 +651,21 @@ export function titleSources(
 
   async function last(why: NoSource, cancel?: AbortController) {
     const file = unsaid.shift()
-    if (file && refused(file)) return
-    if (file) return file
-    const last = whyNone(why, conversions.asked(), never)
-    const conversionMessage = conversions.message()
-    if (last.error !== 'conversion') return last
-    if (
-      !conversionMessage &&
-      body.capabilities.cast &&
-      !last.conversionMessage
-    ) {
-      const verdict = await files.diagnosis(cancel)
-      if (verdict) return { ...last, conversionMessage: verdict }
-    }
-    if (!conversionMessage) return last
+    if (file) return refused(file) ? undefined : file
+    const result = whyNone(why, conversions.asked(), never)
+    if (result.error !== 'conversion') return result
+    const message = conversions.message()
+    if (message) return withConversionMessage(result, message)
+    return castDiagnosis(result, cancel)
+  }
+
+  async function castDiagnosis(result: NoSource, cancel?: AbortController) {
+    if (!body.capabilities.cast || result.conversionMessage) return result
+    const verdict = await files.diagnosis(cancel)
+    return verdict ? { ...result, conversionMessage: verdict } : result
+  }
+
+  function withConversionMessage(last: NoSource, conversionMessage: string) {
     const { asks } = last
     if (!asks) return { ...last, conversionMessage }
     return {
