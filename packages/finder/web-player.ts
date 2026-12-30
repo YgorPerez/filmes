@@ -6764,7 +6764,9 @@ function useSource(
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
     // Reloading the same unopened file or regenerating a stalled Motor
     // fragment repeats the same work. Allow one resolver recovery per play.
-    const skipReload = stage === 'metadata' || stage === 'fragment'
+    const skipReload =
+      stage === 'metadata' ||
+      Boolean(props.episode && source.container === 'remux')
     if (skipReload && source.container === 'remux') holdReading(video, true)
     const stop =
       source.manual ||
@@ -8666,35 +8668,6 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const stutters = useRef<ReturnType<typeof watchStutter>>(undefined)
-  const recover = useEffectEvent((video: HTMLVideoElement) => {
-    if (waitingForFragment(video)) return
-    controls.cancelRescue()
-    // While another file opens, nothing is told as `media_stalled`: the stop counts.
-    if (!controls.pending) stutters.current?.stalled()
-    stalledVideo(video)
-  })
-  const noPicture = useEffectEvent((element: HTMLVideoElement, at: number) => {
-    if (element.currentTime !== at) {
-      movesByItself(element)
-      element.currentTime = at
-    }
-    rememberPosition(element)
-    stutters.current?.stalled()
-    stalledVideo(element, 'picture')
-  })
-  const speed = useEffectEvent(receiving)
-  const probe = useEffectEvent(controls.rescueVideo)
-  const cancel = useEffectEvent(controls.cancelRescue)
-  useEffect(() => {
-    if (video)
-      return watchStalls(
-        video,
-        () => speed(),
-        () => recover(video),
-        () => probe(fileId),
-        () => cancel(),
-      )
-  }, [video, fileId])
   /** When she last jumped, in the time a jump has to recover. */
   const jumpedAt = useRef(-Infinity)
   /** The player's own seek, to where the film goes on, is no jump of hers. */
@@ -8971,6 +8944,7 @@ export function usePlayer(
       : undefined
   // The resolver can issue the same link again, even without a delivery ID.
   const expiredOpening = useRef(0)
+  const attachedOpening = useRef(openingEpisode)
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
@@ -9059,9 +9033,10 @@ export function usePlayer(
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
   const openingExpired = useEffectEvent(
-    (element: HTMLVideoElement, stage: 'metadata' | 'fragment') => {
+    (element: HTMLVideoElement, stage: 'metadata' | 'fragment' | 'picture') => {
       if (
         ownsVideo(element) &&
+        attachedOpening.current === activeOpening &&
         attachedAttempt.current === deliveryAttempt &&
         life.playing &&
         (stage === 'metadata'
@@ -9116,6 +9091,56 @@ export function usePlayer(
     video.addEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
     return () => video.removeEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
   }, [video, shown?.container])
+  const remuxEpisode = Boolean(props.episode && shown?.container === 'remux')
+  const recover = useEffectEvent((video: HTMLVideoElement) => {
+    if (waitingForFragment(video)) return
+    // While another file opens, nothing is told as `media_stalled`: the stop counts.
+    if (!controls.pending) stutters.current?.stalled()
+    if (remuxEpisode) return openingExpired(video, 'fragment')
+    controls.cancelRescue()
+    stalledVideo(video)
+  })
+  const noPicture = useEffectEvent((element: HTMLVideoElement, at: number) => {
+    if (element.currentTime !== at) {
+      movesByItself(element)
+      element.currentTime = at
+    }
+    rememberPosition(element)
+    stutters.current?.stalled()
+    if (remuxEpisode) openingExpired(element, 'picture')
+    else stalledVideo(element, 'picture')
+  })
+  const speed = useEffectEvent(receiving)
+  const probe = useEffectEvent(controls.rescueVideo)
+  const cancel = useEffectEvent(controls.cancelRescue)
+  useEffect(() => {
+    if (!video) return
+    const watch = () =>
+      watchStalls(
+        video,
+        () => speed(),
+        () => recover(video),
+        () => probe(fileId),
+        () => cancel(),
+      )
+    if (!remuxEpisode) return watch()
+    // A cached page can retain the element after the Motor session closes.
+    const active: { stop?: () => void } = { stop: watch() }
+    const hide = () => {
+      active.stop?.()
+      active.stop = undefined
+    }
+    const show = () => {
+      if (!active.stop) active.stop = watch()
+    }
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', show)
+    return () => {
+      hide()
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', show)
+    }
+  }, [video, fileId, remuxEpisode])
   // A failed switch keeps the same element without an emptied event.
   // Suspend the deadline while recovery cannot act on it.
   const expectsPicture = useEffectEvent(
@@ -9204,6 +9229,7 @@ export function usePlayer(
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
+      attachedOpening.current = openingEpisode
       refusedLength.current = undefined
       setVideo(video)
       if (!video) return
