@@ -7,6 +7,7 @@ import { type OpenedProfile, PIN_PROOF_MS } from '@filmes/engine'
 import { randomBytes } from 'node:crypto'
 import type { PlaybackPreferences } from '@filmes/finder/settings'
 import type { TvTitle } from '@filmes/finder/live'
+import { bindCastVideo } from '../../server/video-proxy'
 import { CAST_RECEIVER } from '#/content/cast'
 import { firstCastRequest, playId } from '#/ui/tv-page/request'
 import {
@@ -312,6 +313,13 @@ async function castFile(grant: Grant, answer: Response) {
   if (answer.status !== 200) return answer
   const file = (await answer.clone().json()) as Body
   const { url } = file
+  const site = serverEnv().APP_ORIGIN
+  if (site && typeof url === 'string' && url.startsWith(site + '/api/video/'))
+    bindCastVideo(
+      url.slice(site.length),
+      grant.opened.person,
+      castViewer(grant),
+    )
   if (
     typeof url !== 'string' ||
     !/^https:\/\/[a-z0-9.-]+\.download\.real-debrid\.com\/d\//i.test(url)
@@ -578,6 +586,18 @@ const held = (token: string) =>
       )
       .get(tokenHash(token), Date.now()),
   )
+
+const castViewer = (grant: Grant) => 'cast:' + grant.code
+
+export async function castVideoViewer(request: Request, origin: string) {
+  const token = COOKIE.read(request, origin)
+  const grant = token && held(token)
+  if (!grant) return
+  const { castCasas } = await import('./households')
+  const live = await standing(grant, castCasas)
+  if (!(live instanceof Response) && mayPlay(live.casa, live.owner))
+    return castViewer(grant)
+}
 
 type Site = {
   casas: CastCasas

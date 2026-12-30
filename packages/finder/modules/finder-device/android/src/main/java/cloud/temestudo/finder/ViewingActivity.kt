@@ -4913,7 +4913,7 @@ open class ViewingActivity : Activity() {
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
         val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
-        val headers = linkHeaders(last.source)
+        val headers = linkHeaders(last.source, token)
         val under = last.source.optString("keptUnder").takeIf { it.isNotBlank() && VideoCache.keeps(this, it) }
         val video = if (headers != null) VideoCache.linked(this, headers)
             else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under, trace = trace)
@@ -5715,7 +5715,7 @@ open class ViewingActivity : Activity() {
         val askingHers = asked?.let { askedSubtitles(body, response) }
         // Both ends of the file come while the engine and the subtitles are asked.
         // A link with headers of its own is read with them alone, by the player (#3602).
-        val headers = linkHeaders(response)
+        val headers = linkHeaders(response, device)
         val opening = if (response.has("torrent") || headers != null) null else openingBytes(link, response)
         // The engine relays one file: the pieces of a list are at other addresses.
         val relays = headers == null && !response.has("torrent") && link.toHttpUrlOrNull()?.let(::isPieces) == false

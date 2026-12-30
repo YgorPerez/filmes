@@ -4,7 +4,8 @@
 // with the headers its addon asked for, and goes to no log. Nothing is kept of
 // the bytes: they go on as the page takes them. A Real-Debrid link starts only
 // when `real-debrid-proxy.ts` lets it (#3620).
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
+import { isHls } from './direct-http'
 import { errorCode } from './error-code'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 import { ACTIVE_MS, proxyRefusal, restsAfter } from './real-debrid-proxy'
@@ -12,6 +13,8 @@ import { ACTIVE_MS, proxyRefusal, restsAfter } from './real-debrid-proxy'
 type Target = {
   /** The Conta or the Casa whose browser opened it. */
   viewer: string
+  serverOnly?: boolean
+  allowRequest?: (url: URL) => boolean
   url: string
   /** Only the ones `direct-http.ts` lets through. */
   headers?: Record<string, string>
@@ -20,6 +23,10 @@ type Target = {
   /** The Real-Debrid account whose link it is. */
   account?: string
 }
+
+/** Only the proof for this one path is retained, never the pairing token. */
+export const deviceVideoViewer = (device: string) => (path: string) =>
+  'device:' + createHmac('sha256', device).update(path).digest('base64')
 
 export const personViewer = (person: string) => 'person:' + person
 export const householdViewer = (household: string) => 'household:' + household
@@ -48,12 +55,27 @@ function prune(now: number) {
 }
 
 /** The path of this site where the viewer's browser reads the file. */
-export function issueVideo(target: Target) {
+export function issueVideo(
+  target: Omit<Target, 'viewer'> & {
+    viewer: string | ((path: string) => string)
+  },
+) {
   const now = Date.now()
   const token = randomBytes(32).toString('base64url')
-  videos.set(token, { ...target, read: now, ends: now + LONGEST_MS })
+  const path = '/api/video/' + token
+  const viewer =
+    typeof target.viewer === 'string' ? target.viewer : target.viewer(path)
+  videos.set(token, { ...target, viewer, read: now, ends: now + LONGEST_MS })
   prune(now)
-  return '/api/video/' + token
+  return path
+}
+
+/** A Cast answer (including one prepared ahead) belongs to just that grant. */
+export function bindCastVideo(path: string, person: string, grant: string) {
+  const token = /^\/api\/video\/([\w-]{43})$/.exec(path)?.[1]
+  const video = token && videos.get(token)
+  if (video && video.serverOnly && video.viewer === personViewer(person))
+    video.viewer = grant
 }
 
 /** The video of `token`, unless it is over. */
@@ -107,6 +129,7 @@ function answerHeaders(reply: Response) {
 function passedOn(
   body: ReadableStream<Uint8Array>,
   video: Video,
+  atStart: boolean,
   stopped: (error: unknown) => void,
 ) {
   const from = body.getReader()
@@ -117,7 +140,16 @@ function passedOn(
           const { done, value } = await from.read()
           video.read = Date.now()
           if (done) to.close()
-          else to.enqueue(value)
+          else {
+            // A disguised HLS manifest starts with '#', even if its first
+            // chunk contains only that byte. Never inspect mid-file seeks.
+            if (atStart && value[0] === 0x23) {
+              await from.cancel()
+              throw new LinkFailure('unplayable')
+            }
+            if (value.length) atStart = false
+            to.enqueue(value)
+          }
         } catch (error) {
           stopped(error)
           to.error(error)
@@ -130,7 +162,10 @@ function passedOn(
 }
 
 /** Asks the host, and gives up on one that does not begin to answer. */
-async function askHost({ url, headers }: Video, request: Request) {
+async function askHost(
+  { url, headers, serverOnly, allowRequest }: Video,
+  request: Request,
+) {
   const range = request.headers.get('range') ?? ''
   const late = new AbortController()
   const signal = AbortSignal.any([late.signal, request.signal])
@@ -138,7 +173,8 @@ async function askHost({ url, headers }: Video, request: Request) {
   let waiting = true
   deadline.addEventListener('abort', () => waiting && late.abort())
   try {
-    const { reply } = await fetchPublic(url, {
+    const { reply, url: final } = await fetchPublic(url, {
+      allowRequest,
       method: request.method === 'HEAD' ? 'HEAD' : 'GET',
       headers: {
         ...headers,
@@ -148,6 +184,15 @@ async function askHost({ url, headers }: Video, request: Request) {
       },
       signal,
     })
+    if (serverOnly && reply.ok) {
+      const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
+      // A redirect or a GET can disagree with the probe. A manifest would
+      // send its signed child URLs to the player.
+      if (isHls(final) || /mpegurl|^text\/|dash\+xml|json/.test(type)) {
+        await reply.body?.cancel()
+        return new LinkFailure('unplayable')
+      }
+    }
     return reply
   } catch (error) {
     return linkFailureOf(error, signal)
@@ -207,11 +252,19 @@ export async function streamVideo(
   if (status !== 200 && status !== 206) return refusedBy(video, reply)
   if (!video.started) console.info(`Finder playback reader proxy ${source}`)
   video.started = true
+  const atStart =
+    video.serverOnly === true &&
+    (status === 200 ||
+      /^bytes 0-/i.test(reply.headers.get('content-range') ?? ''))
   const bytes =
     body &&
-    passedOn(body, video, (error) => {
+    passedOn(body, video, atStart, (error) => {
       if (!request.signal.aborted)
-        failed(source, 'interrupted', errorCode(error))
+        failed(
+          source,
+          'interrupted',
+          error instanceof LinkFailure ? error.kind : errorCode(error),
+        )
     })
   const headers = answerHeaders(reply)
   // Header latency only. Never consume a byte ahead of downstream demand.

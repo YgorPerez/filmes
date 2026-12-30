@@ -3,6 +3,7 @@
 // has to say it is the page's and come from this site for the cookie to count; anything else, the site signed in on the
 // same computer included, goes on as if it were not there. The live socket asks through here too (`server/live.ts`).
 // Server only.
+import { deviceVideoViewer } from '../../server/video-proxy'
 import { isFromPage, pageAnswer, pageCookie, refused } from './page-cookie'
 
 /** What the page says it is, in `X-Finder-Device`. */
@@ -37,6 +38,11 @@ const WITHOUT_PROOF = new Set(['perfis', 'controles', 'sair'])
 const TV = pageCookie('tv', 400 * 24 * 60 * 60)
 /** What the PINs typed on the page opened, for as long as the server takes it. Its script never sees it either. */
 const PROOFS = pageCookie('tv-pin', 6 * 60 * 60)
+export function tvVideoViewer(request: Request, origin: string, path: string) {
+  const device = TV.read(request, origin)
+  return device && deviceVideoViewer(device)(path)
+}
+
 /** The last two: while one profile gives its place to another, both are open. */
 const proofsOf = (request: Request, origin: string) =>
   (PROOFS.read(request, origin) ?? '')
