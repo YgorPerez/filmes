@@ -261,7 +261,7 @@ it('keeps unavailable listings partial and does not leak decoder errors', async 
   ).rejects.toThrow(/^identity_decoder_failed$/)
 })
 
-it('separates a configured address rejection from insufficient mapped identity in a control', async () => {
+it('reports the configured address independently of the mapped episode replay', async () => {
   const row = {
     ...torrentio('0', 'private-token'),
     behaviorHints: { filename: 'Black.Clover.S02E13.mkv' },
@@ -277,16 +277,24 @@ it('separates a configured address rejection from insufficient mapped identity i
     media: { film: 'tt7441658', season: 5, episode: 13, from: 0 },
     ranking,
     finder: [entry],
-    desktop: [entry],
+    desktop: [{ ...entry, base: entry.controlBase }],
   })
-  expect(result.finder[0].options).toMatchObject([
-    {
-      stage: 'listing',
-      reason: 'configured-address',
-      identity: 'resolved',
-      control: { stage: 'filter', reason: 'episode-identity' },
-    },
-  ])
+  expect(result.desktop[0].options[0].configuredAddress).toBe(false)
+  const [option] = result.finder[0].options
+  expect(option).toMatchObject({
+    configuredAddress: true,
+    identity: 'resolved',
+    control: { stage: 'filter', reason: 'episode-identity' },
+  })
+  // A parser that accepts the link reaches the mapped episode filter.
+  const loss = result.comparison.finder.losses
+  expect(option.replay).toEqual(
+    loss.listing
+      ? { stage: 'listing', reason: 'unparsed' }
+      : { stage: 'filter', reason: 'episode-identity' },
+  )
+  expect(loss).toEqual({ [option.replay.stage]: 1 })
+  expect(option).toMatchObject(option.replay)
   expect(result.comparison.shared).toBe(0)
   expect(JSON.stringify(result)).not.toMatch(/private|https|clover|aaaa/i)
 })

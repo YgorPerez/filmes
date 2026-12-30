@@ -325,19 +325,11 @@ function identity(row: Row, ambiguous = false) {
   return row.recoveredHash || row.recoveredIndex ? 'resolved' : 'explicit'
 }
 
-function outcome(
-  { rows, capture }: Observation,
-  i: number,
-  result: Result,
-  base = capture.base,
-) {
+function outcome({ rows }: Observation, i: number, result: Result) {
   const stage = result.losses[i]
   if (!stage) return { stage: 'selection', reason: 'selected' }
   if (stage === 'listing') {
-    const { link } = rows[i]
     if (i >= rows.length - result.omitted) return { stage, reason: 'row-limit' }
-    if (link && base && showsAddon(new URL(link), base))
-      return { stage, reason: 'configured-address' }
     return { stage, reason: result.failed ? 'unavailable' : 'unparsed' }
   }
   if (stage === 'filter') return { stage, reason: 'episode-identity' }
@@ -379,6 +371,8 @@ function subtitle(track: SubtitleEvidence) {
 }
 
 function option(item: Observation, i: number, result?: Result) {
+  const { link } = item.rows[i]
+  const { base } = item.capture
   const evidence = item.capture.evidence?.[i]
   const playback = {
     available: observed(evidence?.available),
@@ -390,6 +384,7 @@ function option(item: Observation, i: number, result?: Result) {
     ? outcome(item, i, result)
     : { stage: 'listing', reason: 'observed' }
   return {
+    configuredAddress: Boolean(link && base && showsAddon(new URL(link), base)),
     identity: identity(item.rows[i], result?.ambiguous[i]),
     playback,
     subtitles: evidence?.subtitles?.map(subtitle) ?? null,
@@ -485,7 +480,7 @@ export async function pairedInventory(pair: Pair) {
             ...option(finder[i], j, results[i]),
             control:
               capture.controlBase && control
-                ? outcome(finder[i], j, control[i], capture.controlBase)
+                ? outcome(finder[i], j, control[i])
                 : undefined,
           })),
           failed,
