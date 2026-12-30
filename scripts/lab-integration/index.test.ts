@@ -1,3 +1,5 @@
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
+import { labRecordings } from '../lab-recording/index.ts'
 import { expect, it } from 'vite-plus/test'
 import { imageQualityReference } from '../playback-image-quality.ts'
 import { videoTimeline } from '../lab-video/index.ts'
@@ -80,4 +82,30 @@ it('requires retained observed output and a plain rerun for the impaired control
 
 it('does not replace missing build comparisons with short controls', async () => {
   expect(await regression([])).toBe('incomplete')
+})
+
+it('keeps the report after resolving a ticket with observed output', () => {
+  const store = labRecordings(tempFolder('lab-integrated'))
+  try {
+    const run = store.start(5736)
+    const source = fixture('impaired')
+    for (const [index, frame] of source.frames.entries())
+      run.append(Buffer.concat([Buffer.from([index]), frame]))
+    run.finish('source')
+    const blocks = [...store.replay(run.runId)]
+    expect(blocks[0][0]).toBe(0)
+    expect(blocks).toHaveLength(50)
+    store.maintain([5736])
+    expect([...store.replay(run.runId)]).toEqual([])
+    expect(store.summaries()).toMatchObject([
+      {
+        runId: run.runId,
+        result: 'source',
+        removal: 'resolved',
+        bytes: 5632050,
+      },
+    ])
+  } finally {
+    store.close()
+  }
 })

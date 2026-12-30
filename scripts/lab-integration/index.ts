@@ -64,6 +64,17 @@ export function evaluateControl(
   if (group.some((row) => row.result === 'budget' && row.phase !== 'capture'))
     return 'failed'
   if (!capture || !plain || !rerun || !find('live')) return 'incomplete'
+  if (
+    group.some(
+      (row) =>
+        row.stalls !== (control === 'clean' ? 0 : 1) ||
+        !Number.isFinite(row.startupMs) ||
+        !Number.isFinite(row.lastMs) ||
+        !Number.isSafeInteger(row.frames) ||
+        row.frames < 1,
+    )
+  )
+    return 'incomplete'
   const delta = (key: 'startupMs' | 'lastMs') => ({
     overhead: capture[key] - plain[key],
     noise: Math.abs(rerun[key] - plain[key]),
@@ -74,15 +85,6 @@ export function evaluateControl(
     [startup, last].some((d) => Math.abs(d.overhead) > d.noise) ||
     capture.frames !== plain.frames
   emit('cost', { control, startup, last, intrusive })
-  if (
-    group.some(
-      (row) =>
-        row.stalls !== (control === 'clean' ? 0 : 1) ||
-        !Number.isFinite(row.startupMs) ||
-        row.frames < 1,
-    )
-  )
-    return 'incomplete'
   if (group.some((row) => row !== capture && row.result !== 'passed'))
     return 'incomplete'
   if (capture.result === 'playback') return intrusive ? 'incomplete' : 'failed'
@@ -174,21 +176,16 @@ function scenario(id: string, paths: string[], run: Scenario['run']): Scenario {
 }
 
 async function main() {
-  const [id, ...closed] = process.argv.slice(2)
+  const [id, ...resolved] = process.argv.slice(2)
+  const closed = resolved.map(Number)
   const ticket = Number(id)
-  if (
-    !Number.isSafeInteger(ticket) ||
-    ticket < 1 ||
-    closed.map(Number).includes(ticket)
-  )
+  if (!Number.isSafeInteger(ticket) || ticket < 1 || closed.includes(ticket))
     throw new Error('ticket')
   const store = labRecordings()
   try {
-    store.maintain(closed.map(Number))
+    store.maintain(closed)
     emit('cleanup', {
-      reports: store
-        .summaries()
-        .filter((row) => closed.includes(String(row.ticket))),
+      reports: store.summaries().filter((row) => closed.includes(row.ticket)),
     })
   } finally {
     store.close()
@@ -281,8 +278,10 @@ async function main() {
 
 if (import.meta.main)
   void main().catch((error) => {
+    const code = (error as NodeJS.ErrnoException).code
     emit('setup-error', {
-      reason: (error as NodeJS.ErrnoException).code ?? 'invalid-input',
+      reason:
+        code === 'ENOENT' ? 'missing-input-or-tool' : (code ?? 'invalid-input'),
     })
     process.exitCode = 2
   })

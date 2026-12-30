@@ -113,10 +113,15 @@ export async function playControl(
     },
   })
   const output = new Map<number, Buffer>()
-  const store = labRecordings()
-  const run = phase === 'capture' ? store.start(ticket) : undefined
-  let stage = 'setup'
+  let store: ReturnType<typeof labRecordings> | undefined
+  let run: Recorder | undefined
+  let stage = 'recording'
   try {
+    if (phase === 'capture') {
+      store = labRecordings()
+      run = store.start(ticket)
+    }
+    stage = 'setup'
     const start = await filmPage(page)
     const url =
       phase === 'live'
@@ -185,9 +190,8 @@ export async function playControl(
         ? result
         : 'incomplete',
     )
-    const summary =
-      run && store.summaries().find((row) => row.runId === run.runId)
-    const retained = run && [...store.replay(run.runId)]
+    const summary = store?.summaries().find((row) => row.runId === run?.runId)
+    const retained = run && store && [...store.replay(run.runId)]
     const replay = retained?.length
       ? assess(
           control,
@@ -220,7 +224,10 @@ export async function playControl(
       runId: run?.runId,
     }
   } finally {
-    store.close()
-    await server.close()
+    try {
+      store?.close()
+    } finally {
+      await server.close()
+    }
   }
 }
