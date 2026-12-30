@@ -1136,6 +1136,16 @@ async function startSession(mode: string, control: boolean) {
 
 type WindowSession = Awaited<ReturnType<typeof startSession>>
 
+// After the shared 36 s trace, A goes silent for 18 s, then refills.
+function arrivalRate(schedule: number[], tick: number) {
+  return schedule[tick] ?? (tick < 108 ? 0 : tick < 140 ? 2 : 1)
+}
+
+function pace(first: Reel, current: Reel, rate: number) {
+  first.rate = rate
+  if (current !== first) current.rate = current.end - current.at >= 12 ? 1 : 2
+}
+
 function sessionIntent(
   { session, tracks, schedule }: WindowSession,
   first: Reel,
@@ -1146,44 +1156,43 @@ function sessionIntent(
   let cancelled = false,
     failed = false
   let rejected: Reel | undefined
-  // After the shared 36 s trace, A goes silent for 18 s, then refills.
-  async function deliver(tick: number) {
-    first.rate = schedule[tick] ?? (tick < 108 ? 0 : tick < 140 ? 2 : 1)
-    if (reel() !== first) reel().rate = reel().end - reel().at >= 12 ? 1 : 2
-    // The viewer seeks back two seconds, pauses for one, then resumes.
-    if (tick === 20) {
-      const late = player().replacement
-      const pending = preview()
-      await act(async () => {
-        first.video.currentTime -= 2
-        player().seeking(first.video)
-      })
-      clock.expected -= 2
-      first.paused = true
-      await act(async () => player().save(first.video))
-      if (late && pending) {
-        cancelled = player().replacement === undefined
-        await act(async () => late.check(pending.video))
-      }
+
+  async function seekAndPause() {
+    const late = player().replacement
+    const pending = preview()
+    await act(async () => {
+      first.video.currentTime -= 2
+      player().seeking(first.video)
+    })
+    clock.expected -= 2
+    first.paused = true
+    await act(async () => player().save(first.video))
+    if (late && pending) {
+      cancelled = player().replacement === undefined
+      await act(async () => late.check(pending.video))
     }
-    if (tick === 22) {
-      if (!player().resumes()) pausedAt = session.file()
-      first.paused = false
-      await act(async () => player().started(first.video))
-    }
+  }
+
+  function contradictVoice() {
     const candidate = preview()
-    if (
-      candidate &&
-      !failed &&
-      cancelled &&
-      tick > 21 &&
-      session.file() === 'a'
-    ) {
+    if (candidate && cancelled && !failed && session.file() === 'a') {
       // The enabled track contradicts confirmed metadata after canplay.
       rejected = candidate
       tracks.voices.get(candidate)!.language = 'pt-BR'
       failed = true
     }
+  }
+
+  async function deliver(tick: number) {
+    pace(first, reel(), arrivalRate(schedule, tick))
+    // The viewer seeks back two seconds, pauses for one, then resumes.
+    if (tick === 20) await seekAndPause()
+    if (tick === 22) {
+      if (!player().resumes()) pausedAt = session.file()
+      first.paused = false
+      await act(async () => player().started(first.video))
+    }
+    if (tick > 21) contradictVoice()
   }
 
   return {
@@ -1195,6 +1204,10 @@ function sessionIntent(
   }
 }
 
+function originalVoice(voice: { enabled: boolean; language: string }) {
+  return voice.enabled && voice.language === 'en'
+}
+
 function sessionObserver({ session, tracks }: WindowSession, first: Reel) {
   const { voices, captions, anchors, cueErrors } = tracks
   const { player, runs, reel, preview, progress } = session
@@ -1202,6 +1215,32 @@ function sessionObserver({ session, tracks }: WindowSession, first: Reel) {
     stale = 0
   const attempts: string[] = []
   let seen: Reel | undefined
+  function checkSound(
+    current: Reel,
+    rejected: Reel | undefined,
+    pending?: Reel,
+  ) {
+    if (pending && pending.heard) throw new Error('Preview played')
+    if (current === rejected) throw new Error('Dub took over')
+    const voice = voices.get(current)!
+    if (!originalVoice(voice)) throw new Error('Wrong voice')
+  }
+
+  function crossed(current: Reel, start: number) {
+    return current.at >= start && current.at - session.played() < start
+  }
+
+  function checkCaptions(current: Reel) {
+    const caption = captions.get(current)
+    if (caption?.mode !== 'showing') return
+    const offset = current === first ? 1.2 : 4.2
+    anchors.forEach((time, i) => {
+      const cue = caption.cues[i]
+      if (cue && crossed(current, cue.startTime))
+        cueErrors.push(Math.abs(current.at - time - offset))
+    })
+  }
+
   async function observe(intent: ReturnType<typeof sessionIntent>) {
     progress.mockClear()
     await runs(0.5)
@@ -1215,24 +1254,8 @@ function sessionObserver({ session, tracks }: WindowSession, first: Reel) {
       attempts.push(session.beside()!)
       seen = pending
     }
-    if (current === intent.rejected) throw new Error('Dub took over')
-    const voice = voices.get(current)!
-    if (!voice.enabled || voice.language !== 'en')
-      throw new Error('Wrong voice')
-    if (pending && pending.heard) throw new Error('Preview played')
-    const caption = captions.get(current)
-    for (const [i, time] of anchors.entries()) {
-      const cue = caption?.cues[i]
-      if (
-        cue &&
-        caption?.mode === 'showing' &&
-        current.at >= cue.startTime &&
-        current.at - session.played() < cue.startTime
-      )
-        cueErrors.push(
-          Math.abs(current.at - time - (current === first ? 1.2 : 4.2)),
-        )
-    }
+    checkSound(current, intent.rejected, pending)
+    checkCaptions(current)
   }
 
   return { observe, result: () => ({ attempts, writers, stale }) }

@@ -3022,17 +3022,35 @@ async function resolveThrough(
 /** A listed position alone can alias the first file of a season pack. */
 function wrongEpisode(media: Media, opened: OpenedRanked) {
   if (media.episode === undefined || !('selected' in opened)) return false
+  const actual = opened.episodeIdentity
   const alternate = verifiedAlternate(media, opened.selected)
   const { season, episode } = alternate ?? media
   const expected = [season, episode].join(':')
   const listed = episodeCode(opened.selected.filename)
-  const actual = opened.episodeIdentity
-  for (const identity of [listed, actual]) {
-    if (identity?.kind === 'conflicting') return true
-    if (identity?.kind === 'identified' && identity.code !== expected)
-      return true
-  }
-  return !actual || (actual.kind === 'absent' && !alternate)
+  return (
+    contradictsEpisode(listed, expected) ||
+    !verifiedEpisode(actual, expected, Boolean(alternate))
+  )
+}
+
+function contradictsEpisode(
+  identity: ReturnType<typeof episodeCode>,
+  expected: string,
+) {
+  return (
+    identity.kind === 'conflicting' ||
+    (identity.kind === 'identified' && identity.code !== expected)
+  )
+}
+
+function verifiedEpisode(
+  actual: ReadyFile['episodeIdentity'],
+  expected: string,
+  alternate: boolean,
+) {
+  if (!actual) return false
+  if (actual.kind === 'absent') return alternate
+  return !contradictsEpisode(actual, expected)
 }
 
 // Only mapped listings require chooseFile to match the physical basename exactly.
