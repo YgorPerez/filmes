@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.util.Log
 import kotlin.math.log10
 import org.json.JSONArray
 
@@ -98,10 +99,37 @@ internal class HeardSpeech(
         private set
     private var stretch: SpeechDetector? = null
     private var heardMs = 0L
+    /** Nothing is heard meanwhile: the file's own subtitles say more (#5438). */
+    @Volatile var paused = false
+    /** How many spans of speech it heard. */
+    @Volatile var count = 0
+        private set
+
+    /** How long it was listened to, and until where, in ms of the file. */
+    private var listenedMs = 0L
+    private var listenedTo = -1L
+    @Volatile private var enough = false
+
+    /** Whether to decode the sound at [ms] only to hear it, which has an end (#5438): sound that is decoded anyway is always heard. */
+    override fun wants(ms: Long): Boolean {
+        if (enough) return false
+        // One that starts, or goes on from elsewhere, adds nothing yet.
+        listenedMs += (ms - listenedTo).takeIf { listenedTo >= 0 && it in 0..1000 } ?: 0
+        listenedTo = ms
+        if (listenedMs < LISTEN_MS) return true
+        enough = true
+        Log.i(SUBTITLE_LOG, "no more sound is heard, ${LISTEN_MS / 60_000} min were")
+        return false
+    }
+
+    /** What it heard says enough. */
+    fun enough() {
+        enough = true
+    }
 
     @Synchronized override fun start(mediaUs: Long, rate: Int) {
         stop()
-        stretch = SpeechDetector(rate, mediaUs / 1000, if (evidence == null) Int.MAX_VALUE else 300)
+        stretch = SpeechDetector(rate, mediaUs / 1000, if (evidence == null) Int.MAX_VALUE else MOST)
     }
 
     @Synchronized override fun feed(mono: Float) {
@@ -110,6 +138,7 @@ internal class HeardSpeech(
         current.feed(mono)
         // Snapshot only closed intervals. Keep listening while a fit is pending.
         val count = current.completed
+        if (count != before) this.count++
         if (evidence != null && count != before && count >= 20 && count % 10 == 0)
             evidence.invoke(this, generation, current.spans.toList())
     }
@@ -153,8 +182,11 @@ internal class HeardSpeech(
         return out.takeIf { it.length() > 0 }
     }
 
-    private companion object {
+    companion object {
+        /** The most spans of a stretch that are kept, and that the server takes. */
+        const val MOST = 300
         /** Three minutes heard: a few dozen lines to align by. */
-        const val ENOUGH_MS = 3 * 60_000L
+        private const val ENOUGH_MS = 3 * 60_000L
+        private const val LISTEN_MS = 30 * 60_000L
     }
 }

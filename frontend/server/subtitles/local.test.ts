@@ -255,7 +255,7 @@ test('a live fit follows noisy speech without rewriting the served file', async 
       { subtitle, speech: late.slice(0, 80).map((l) => [l.start, l.end]) },
       true,
     ),
-  ).toEqual({ alignment: null })
+  ).toEqual({ alignment: null, confirmed: true })
 })
 
 /** What the app heard of Tears of Steel (CC-BY, Blender Foundation), its

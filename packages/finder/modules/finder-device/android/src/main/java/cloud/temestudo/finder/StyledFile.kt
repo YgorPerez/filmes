@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import androidx.media3.common.C
+import androidx.media3.common.DataReader
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
@@ -29,6 +30,16 @@ internal data class StyledLine(val start: Long, val duration: Long, val packet: 
         private val effects = Regex("""\\(pos|move|org|[Kk]|an|p\d|t\(|clip|fad|[1-4]?c&)""")
         private val tags = Regex("""\{[^}]*\}""")
         private val breaks = Regex("""\\[Nnh]""")
+
+        // MatroskaExtractor adds a zero start and a relative end before the original ASS packet.
+        fun read(start: Long, sample: String): StyledLine? {
+            val parts = sample.split(',', limit = 3)
+            if (parts.size != 3) return null
+            // Media3's SSA timecode uses a fourth colon-separated field for centiseconds.
+            val time = parts[1].split(':', '.').map { it.toLongOrNull() ?: return null }
+            if (time.size != 4) return null
+            return StyledLine(start, ((time[0] * 60 + time[1]) * 60 + time[2]) * 1000 + time[3] * 10, parts[2])
+        }
     }
 }
 
@@ -36,27 +47,20 @@ internal class StyledTrack(val header: ByteArray) {
     private val events = LinkedHashMap<String, StyledLine>()
     private var snapshot: List<StyledLine>? = null
     val lines get() = synchronized(events) { snapshot ?: events.values.toList().also { snapshot = it } }
-    // MatroskaExtractor adds a zero start and a relative end before the original ASS packet.
     fun add(start: Long, sample: String) {
-        val parts = sample.split(',', limit = 3)
-        if (parts.size != 3) return
-        // Media3's SSA timecode uses a fourth colon-separated field for centiseconds.
-        val time = parts[1].split(':', '.').map { it.toLongOrNull() ?: return }
-        if (time.size != 4) return
-        val duration = ((time[0] * 60 + time[1]) * 60 + time[2]) * 1000 + time[3] * 10
-        val packet = parts[2]
-        val line = StyledLine(start, duration, packet)
+        val line = StyledLine.read(start, sample) ?: return
         synchronized(events) {
             snapshot = null
-            events[packet.substringBefore(',')] = line
+            events[line.packet.substringBefore(',')] = line
             if (events.size > 4096) events.remove(events.keys.first())
         }
     }
 }
 
 /** Let Media3 keep transcoding all subtitle formats, including SSA, for instant plain fallback.
- * Only tap the two pieces it would otherwise discard, the original SSA packets and attached fonts. */
-internal class StyledFile {
+ * Only tap the pieces it would otherwise discard, the original SSA packets, attached fonts and when each track shows. */
+internal class StyledFile(grew: () -> Unit = {}) {
+    val cues = FileCues(grew)
     val tracks = ConcurrentHashMap<String, StyledTrack>()
     val fonts = ConcurrentHashMap<String, ByteArray>()
 
@@ -70,6 +74,7 @@ internal class StyledFile {
     fun extractor(): Extractor = object : ForwardingExtractor(FontExtractor(fonts)) {
         private lateinit var transcoder: SubtitleTranscodingExtractorOutput
         override fun init(output: ExtractorOutput) {
+            cues.restart()
             transcoder = SubtitleTranscodingExtractorOutput(output, DefaultSubtitleParserFactory())
             super.init(object : ExtractorOutput by transcoder {
                 override fun track(id: Int, type: Int): TrackOutput {
@@ -78,8 +83,10 @@ internal class StyledFile {
                     return object : ForwardingTrackOutput(sink) {
                         private var script: StyledTrack? = null
                         private var packet: String? = null
+                        private val shown = cues.reader(id)
                         override fun format(format: Format) {
                             super.format(format)
+                            shown.format(format)
                             if (format.sampleMimeType == MimeTypes.TEXT_SSA) {
                                 val header = format.initializationData.getOrNull(1) ?: return
                                 script = StyledTrack(header).also { tracks[id.toString()] = it }
@@ -88,11 +95,15 @@ internal class StyledFile {
                         override fun sampleData(data: ParsableByteArray, length: Int) {
                             if (script != null && length <= 65536)
                                 packet = String(data.data, data.position, length, Charsets.UTF_8)
+                            shown.data(data, length)
                             super.sampleData(data, length)
                         }
+                        override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean) =
+                            super.sampleData(shown.over(input), length, allowEndOfInput)
                         override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
                             packet?.let { script?.add(timeUs / 1000, it) }
                             packet = null
+                            shown.sample(timeUs / 1000)
                             super.sampleMetadata(timeUs, flags, size, offset, cryptoData)
                         }
                     }
@@ -101,6 +112,7 @@ internal class StyledFile {
         }
         override fun seek(position: Long, timeUs: Long) {
             transcoder.resetSubtitleParsers()
+            cues.restart()
             super.seek(position, timeUs)
         }
     }

@@ -22,6 +22,7 @@ import {
   type SubtitleQuery,
 } from './index'
 import { releaseRatio } from './frame-rate'
+import { liveFit } from './live-fit'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS file_speech (
@@ -330,12 +331,6 @@ export function withLocalReading<T extends object>(
  * was left to gain: speech found in music and noise matches more by chance
  * than two subtitles do, so it asks less than the text sync. */
 const STANDS_OUT = 0.25
-/** The least a live fit must overlap. Speech heard in a full mix spills into
- * music and effects, so a right shift of a 5.1 downmix overlaps 0.55 to 0.6
- * (#2658): what keeps a chance match out is that the peak is unambiguous,
- * stands out of the typical shift and gains over the clock as it is. */
-const LIVE_FLOOR = 0.5
-
 /** `incoming` moved onto the speech, or as it was when no shift fits
  * clearly better; with `from`, fitted around that time (#2048). */
 export function alignedToSpeech(
@@ -415,10 +410,13 @@ export function liveAlignment(
     typeof previous.offset === 'number'
       ? { ratio: previous.ratio, offset: previous.offset }
       : undefined
+  const found =
+    autosync && dialogueFit(speech, cues, current, releaseRatio(value))
+  // `confirmed` is for the app, which then stops listening (#5438). An app
+  // from before, and the site, only read the fit.
   return {
-    alignment: autosync
-      ? dialogueFit(speech, cues, current, releaseRatio(value))
-      : null,
+    alignment: found ? found.fit : null,
+    ...(found && found.confirmed && { confirmed: true }),
   }
 }
 
@@ -426,7 +424,7 @@ function dialogueFit(
   speech: Span[],
   cues: Span[],
   previous?: { ratio: number; offset: number },
-  preferred?: number,
+  stated?: number,
 ) {
   // Require a run of dialogue, not isolated signs or a continuous song.
   if (
@@ -436,23 +434,5 @@ function dialogueFit(
     cues.length > MOST_SPANS
   )
     return null
-  const best = align(speech, cues, true, previous, preferred)
-  if (
-    // Compare both absolute fits on this scene. Small rate errors become
-    // visible over time, so use a smaller margin than for the first shift.
-    best.score < best.prior + 0.01 ||
-    best.ambiguous ||
-    best.score < LIVE_FLOOR ||
-    best.score - best.typical < STANDS_OUT * (1 - best.typical)
-  )
-    return null
-  // A null response keeps the current fit. Explicitly restore the clock
-  // when later speech strongly favors the original over the previous fit.
-  if (best.score < best.before + GAIN)
-    return previous &&
-      best.before >= LIVE_FLOOR &&
-      best.before >= best.prior + GAIN
-      ? { ratio: 1, offset: 0 }
-      : null
-  return { ratio: best.ratio, offset: best.offset }
+  return liveFit(speech, cues, previous, stated)
 }

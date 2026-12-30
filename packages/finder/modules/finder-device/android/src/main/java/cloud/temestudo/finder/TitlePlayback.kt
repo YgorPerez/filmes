@@ -17,6 +17,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.decoder.ffmpeg.SpeechFfmpeg
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -92,6 +93,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
         set(value) {
+            field?.leave()
             speech = null
             fit = null
             field = value
@@ -488,8 +490,8 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             ?.let { sink -> WholeSound(sink) { playback?.resounded?.invoke() } }
             ?.let { sink -> RoutedSink(sink) { format -> backstage.told { playback?.volume?.heard(format) } } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
-            // And the speech the server aligns subtitles to (#1945).
-            ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
+            // And the speech the server aligns subtitles to (#1945), also of a sound passed on undecoded (#5438).
+            ?.let { sink -> HeardAudioSink(sink, ::SpeechFfmpeg) { playback?.speech?.takeUnless { it.paused } } }
             // And whether there is any (#2930).
             ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
             ?.let { sink -> if (backstage == null) sink else HeldSink(sink, backstage) }
@@ -801,7 +803,7 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
                                           switching: Boolean, backstage: Backstage?): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.onFailure { playback?.unread?.invoke(it) }.getOrNull()
     val ahead = file?.let { filmAhead(it, url, playback) }
-    val styled = playback?.let { StyledFile() }
+    val styled = playback?.let { StyledFile { it.speechSync?.grew() } }
     val player = PlayerFile(VideoAhead(context, ahead, switching = switching, yields = { playback?.yields?.invoke() == true },
         backstage = backstage, starts = { held -> if (backstage?.live != false) playback?.startedWith = held }), titleSources(context, ahead, styled), styled)
     backstage?.file = player
