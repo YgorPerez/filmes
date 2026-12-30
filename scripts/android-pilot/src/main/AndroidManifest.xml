@@ -2,7 +2,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
         android:label="Finder • Piloto" android:allowBackup="false">
-        <activity android:name=".Pilot" android:exported="true" android:screenOrientation="landscape">
+        <activity android:name=".Pilot" android:exported="true"
+            android:launchMode="singleTask" android:screenOrientation="landscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

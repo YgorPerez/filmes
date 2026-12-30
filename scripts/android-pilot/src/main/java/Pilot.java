@@ -12,6 +12,7 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SurfaceView screen;
     private FrameLayout root;
+    private Button retry;
     private Engine engine;
     private Trial trial;
     private boolean active, paused, failed, ready, reportedWindow;
@@ -22,10 +23,12 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
         super.onCreate(state);
         intentTime = SystemClock.elapsedRealtime();
         String mode = getIntent().getStringExtra("fixture");
+        if (state != null) mode = state.getString("fixture", mode);
         fixture = "rejected".equals(mode) || "uncaptained".equals(mode) ? mode : "original";
         if (state != null) {
             position = state.getLong("position");
             paused = state.getBoolean("paused");
+            failed = state.getBoolean("failed");
         }
         root = new FrameLayout(this);
         screen = new SurfaceView(this);
@@ -36,11 +39,16 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
         screen.getHolder().addCallback(this);
         root.addView(screen);
         setContentView(root);
+        if (failed) showRetry();
     }
 
     @Override public void onResume() {
         super.onResume();
         active = true;
+        if (failed) {
+            retry.requestFocus();
+            return;
+        }
         screen.requestFocus();
         open();
     }
@@ -52,8 +60,10 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
     }
 
     @Override public void onSaveInstanceState(Bundle state) {
+        state.putString("fixture", fixture);
         state.putLong("position", position);
         state.putBoolean("paused", paused);
+        state.putBoolean("failed", failed);
         super.onSaveInstanceState(state);
     }
 
@@ -62,7 +72,9 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
     public void surfaceDestroyed(SurfaceHolder holder) { close(); }
 
     private void open() {
-        if (!active || failed || engine != null || !screen.getHolder().getSurface().isValid()) return;
+        if (!active || failed || engine != null) return;
+        Surface surface = screen.getHolder().getSurface();
+        if (surface == null || !surface.isValid()) return;
         if (intentTime == 0) intentTime = SystemClock.elapsedRealtime();
         trial = new Trial();
         reportedWindow = false;
@@ -125,7 +137,10 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
             engine.close();
         } catch (RuntimeException | LinkageError error) {
             Log.e(TAG, "release_failed reason=" + error.getClass().getSimpleName());
-            failed = true;
+            if (!failed) {
+                failed = true;
+                showRetry();
+            }
         }
         engine = null;
         Log.i(TAG, "closed positionMs=" + position);
@@ -135,9 +150,18 @@ public final class Pilot extends Activity implements SurfaceHolder.Callback {
         failed = true;
         Log.e(TAG, "stopped reason=" + reason);
         close();
-        Button retry = new Button(this);
+        showRetry();
+    }
+
+    private void showRetry() {
+        screen.setFocusable(false);
+        retry = new Button(this);
+        retry.setFocusableInTouchMode(true);
         retry.setText("Não foi possível reproduzir com áudio original. Tentar de novo");
-        retry.setOnClickListener(v -> recreate());
+        retry.setOnClickListener(v -> {
+            failed = false;
+            recreate();
+        });
         root.addView(retry);
         retry.requestFocus();
     }
