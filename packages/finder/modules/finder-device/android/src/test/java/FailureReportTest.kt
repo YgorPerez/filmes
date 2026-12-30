@@ -60,8 +60,8 @@ class FailureReportTest {
     class Screen : ViewingActivity() {
         /** The file on a server of the test's, read as the player does; none, and nothing is read. */
         var chapters: okhttp3.mockwebserver.MockWebServer? = null
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            chapters?.let { super.lookUpSubtitles(device, body, it.url("/film.mkv").toString(), language, null) }
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
+            chapters?.let { super.lookUpSubtitles(device, body, it.url("/film.mkv").toString(), language, null, reads) }
                 ?: FoundSubtitles(emptyList())
         override val torrentEngine: TorrentEngine? = null
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
@@ -228,7 +228,7 @@ class FailureReportTest {
         assertEquals(listOf("media_decoder_init_failed"), codes())
         screen.chapters = chaptersFurtherIn(answered)
         try {
-            screen.lookUpSubtitles("fixture", JSONObject().put("film", "tt9000101"), "", "pt", null)
+            screen.lookUpSubtitles("fixture", JSONObject().put("film", "tt9000101"), "", "pt", null, null)
         } finally {
             screen.chapters!!.shutdown()
         }

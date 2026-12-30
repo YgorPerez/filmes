@@ -509,6 +509,15 @@ internal class RaceCancel {
         private set
     private val listeners = mutableListOf<() -> Unit>()
 
+    fun checkActive() {
+        if (cancelled) throw java.io.InterruptedIOException("Playback cancelled")
+    }
+
+    /** Long plays open many ranges. Release each listener when its call closes. */
+    fun forget(run: () -> Unit) {
+        synchronized(this) { listeners.remove(run) }
+    }
+
     fun onCancel(run: () -> Unit) {
         val now = synchronized(this) { cancelled.also { if (!it) listeners += run } }
         if (now) run()

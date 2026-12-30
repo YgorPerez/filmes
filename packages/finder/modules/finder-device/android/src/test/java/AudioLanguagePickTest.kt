@@ -33,7 +33,7 @@ class AudioLanguagePickTest {
     @get:Rule val screens = Screens()
     class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }

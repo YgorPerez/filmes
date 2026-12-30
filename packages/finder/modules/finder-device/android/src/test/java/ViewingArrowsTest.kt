@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 /** A TV's player whose source the test answers. Nothing leaves the test. */
 class ArrowsViewing : ViewingActivity() {
     override val requests by lazy { offline(store) }
-    override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+    override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
         FoundSubtitles(emptyList())
     override val torrentWorker = java.util.concurrent.Executor { it.run() }
     override val store by lazy { FinderStore(this) { LoadingChoicesTest.Viewing.key }.also { if (it.deviceToken() == null) it.pair("fixture") } }

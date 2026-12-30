@@ -30,7 +30,7 @@ class PlayerLeftoversTest {
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         lateinit var answer: (JSONObject?) -> Unit
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         /** Who asked this screen for the service that never lets go of it. */
         val askers = mutableListOf<String>()

@@ -215,8 +215,11 @@ class SourceTest {
 
     class Phone : ViewingActivity() {
         // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(emptyList())
+        internal val readsByUrl = mutableMapOf<String, RaceCancel>()
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
+            if (reads != null) readsByUrl[url] = reads
+            return FoundSubtitles(emptyList())
+        }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
@@ -501,6 +504,11 @@ class SourceTest {
             idleUntil(start + if (heights.first() == 2160) 8500 else 4000)
             assertEquals("https://fixture.test/$next", player.url)
             assertEquals(1, phone.resolutions)
+            val winner = phone.readsByUrl.getValue("https://fixture.test/$next")
+            assertTrue(phone.readsByUrl.getValue("https://fixture.test/1").cancelled)
+            assertFalse(winner.cancelled)
+            phone.finish()
+            assertTrue(winner.cancelled)
         } finally {
             PlayerEvents.held = null
             PlayerEvents.at = null

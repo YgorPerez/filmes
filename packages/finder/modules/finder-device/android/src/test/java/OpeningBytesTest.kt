@@ -8,6 +8,7 @@ import androidx.media3.datasource.DataSpec
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -352,6 +353,93 @@ class OpeningBytesTest {
         part(first, 0, 1000)
         val other = VideoCache.phone(app, link, "", 64L * MB, keptUnder = first.key!!.replaceBefore('/', "${film.size + 1}"))
         assertThrows(java.io.IOException::class.java) { part(other, 3 * MB, 1000) }
+    }
+
+    @Test fun losingBeforeTheFirstSizeCannotLaunchTailRequests() = abandon(known = false)
+
+    @Test fun losingWithKnownSizeCancelsAllThreeRanges() = abandon(known = true)
+
+    private fun abandon(known: Boolean) {
+        val count = if (known) 3 else 1
+        val calls = java.util.concurrent.CopyOnWriteArrayList<okhttp3.Call>()
+        val held = CountDownLatch(count)
+        val release = CountDownLatch(1)
+        val idle = CountDownLatch(1)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val range = chain.request().header("Range")!!
+            val start = range.substringAfter('=').substringBefore('-').toLong()
+            val reply = okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(206).message("Partial").header("Content-Range", "bytes $start-$start/${film.size}")
+                .body(byteArrayOf(1).toResponseBody()).build()
+            calls += chain.call()
+            held.countDown()
+            release.await()
+            reply
+        }.build()
+        client.dispatcher.idleCallback = Runnable { idle.countDown() }
+        val reads = RaceCancel()
+        val loser = OpeningBytes(client, link, film.size.toLong().takeIf { known }, reads)
+        val winner = tv()
+        try {
+            assertTrue(held.await(5, TimeUnit.SECONDS))
+            reads.cancel()
+            assertTrue(calls.all { it.isCanceled() })
+        } finally { release.countDown() }
+        assertTrue(idle.await(5, TimeUnit.SECONDS))
+        assertEquals(count, calls.size)
+        assertThrows(java.io.InterruptedIOException::class.java) { loser.file() }
+        // A cancelled reader cannot fall through to the network even when no opening bytes arrived.
+        val failed = VideoCache.opened(app, link, link, loser)
+        assertThrows(java.io.InterruptedIOException::class.java) { part(failed, 0, 1) }
+        assertTrue(asked.size <= 3)
+        assertBytes(0, 1000, part(winner, 0, 1000))
+        assertEquals(film.size.toLong(), fileHash(OkHttpClient(), link, winner).second)
+    }
+
+    @Test fun cancellationDuringTheHashSkipsTheTailAndSubtitleLookup() {
+        val reads = RaceCancel()
+        val calls = mutableListOf<okhttp3.Call>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            calls += chain.call()
+            reads.cancel()
+            throw java.io.IOException("cancelled")
+        }.build()
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val store = FinderStore(app) { key }.also { it.pair("fixture.grant") }
+        val result = findSubtitles(FinderRequests(client, store), client, "fixture.grant",
+            org.json.JSONObject().put("film", "tt9000102"), link, "pt-BR", reads = reads)
+        assertTrue(result.subtitles.isEmpty())
+        assertTrue(calls.single().isCanceled())
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun aRefusedOpeningCannotFallThroughToTheHostAfterCancellation() {
+        refuses = { true }
+        val opening = OpeningBytes(OkHttpClient(), link)
+        assertNull(opening.file())
+        val video = VideoCache.opened(app, link, link, opening)
+        opening.reads.cancel()
+        assertThrows(java.io.InterruptedIOException::class.java) { part(video, 0, 10) }
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun losingWhileReadingPastAPartialOpeningCancelsTheActiveHostCall() {
+        val opening = OpeningBytes(OkHttpClient(), link)
+        val calls = mutableListOf<okhttp3.Call>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            calls += chain.call()
+            opening.reads.cancel()
+            throw java.io.IOException("cancelled")
+        }.build()
+        val source = opening.over(androidx.media3.datasource.DataSource.Factory {
+            LinkSource(client, opening.reads)
+        }).createDataSource()
+        try {
+            assertThrows(java.io.IOException::class.java) {
+                source.open(DataSpec(Uri.parse(link), 3L * MB, 100L))
+            }
+            assertTrue(calls.single().isCanceled())
+        } finally { source.close() }
     }
 
     @Test fun aReadThatIsGivenUpDoesNotWaitForTheHost() {

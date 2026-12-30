@@ -176,7 +176,7 @@ internal object VideoCache {
         if (file?.tag != null) {
             tag = file.tag
             size = file.size
-        } else probe.newCall(request).execute().use { response ->
+        } else probe.newCall(request).also { opening?.reads?.onCancel(it::cancel) }.execute().use { response ->
             if (response.code != 200 || response.cacheControl.noStore) return null
             tag = response.header("ETag")?.takeIf { it.matches(Regex("\"[^\"]+\"")) } ?: return null
             size = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
@@ -190,7 +190,7 @@ internal object VideoCache {
         val key = digest(JSONArray(listOf(scope, resource.toString(), tag, size)).toString())
         val upstream = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("If-Match" to tag))
         val origin = DataSource.Factory {
-            val http = upstream.createDataSource()
+            val http = if (opening == null) upstream.createDataSource() else LinkSource(LinkSource.client, opening.reads, tag)
             object : DataSource by http {
                 override fun open(spec: DataSpec): Long {
                     val length = http.open(spec)
@@ -213,15 +213,15 @@ internal object VideoCache {
      * play, nothing is asked of the host for the bytes the device has. [link] is read at each opening.
      */
     private fun linked(app: Context, scope: String, bytes: Long, fileId: String?, keptUnder: String?,
-                       opening: OpeningBytes?, trace: PlaybackTrace?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
+                       opening: OpeningBytes?, trace: PlaybackTrace?, reads: RaceCancel?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
         if (bytes <= 0) return null
         val size = keptUnder?.substringBefore('/')?.toLongOrNull()
             ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
         val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
         val landing = Landing(opening)
         // What the device kept lasts a few seconds: the way to the rest opens meanwhile.
-        if (keptUnder != null && opening == null) landing.ahead(link())
-        val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
+        if (keptUnder != null && opening == null) landing.ahead(link(), reads)
+        val origin = DataSource.Factory { SizedLink(LinkSource(LinkSource.client, reads), size, link, landing) }
         val disk = CheckedRanges(shared(app, bytes))
         // A bounded read can cache the last span without telling Media3 where the file ends.
         // Otherwise reading through that span opens another range at EOF (#4977).
@@ -249,8 +249,8 @@ internal object VideoCache {
             last = link to address
         }
         /** Finds where [link] leads and leaves the connection open: one byte. */
-        fun ahead(link: String) = LinkSource.client.newCall(Request.Builder().url(link)
-            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()).enqueue(object : okhttp3.Callback {
+        fun ahead(link: String, reads: RaceCancel?) = LinkSource.client.newCall(Request.Builder().url(link)
+            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()).also { reads?.onCancel(it::cancel) }.enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.use {
                     if (it.code != 206) return@use
@@ -298,7 +298,7 @@ internal object VideoCache {
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
                link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null, fileId: String? = null,
-               trace: PlaybackTrace? = null): Phone {
+               trace: PlaybackTrace? = null, reads: RaceCancel? = opening?.reads): Phone {
         val app = context.applicationContext
         val file = if (torrent) identity(url) else null
         val kept = keptUnder ?: file?.let { digest(JSONArray(listOf("torrent", scope, it)).toString()) }
@@ -308,7 +308,7 @@ internal object VideoCache {
         val cached by lazy {
             runCatching {
                 if (!torrent && (fileId != null || keptUnder != null))
-                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening, trace) { phone.link ?: link }
+                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening, trace, reads) { phone.link ?: link }
                         ?.let { (key, size, source) -> phone.key = key; size to source }
                 if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
                 if (bytes <= 0) return@runCatching null
@@ -320,7 +320,7 @@ internal object VideoCache {
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)
-        val plain = opening?.over(other) ?: other
+        val plain = opening?.over(DataSource.Factory { LinkSource(LinkSource.client, reads) }) ?: other
         val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()
@@ -330,6 +330,7 @@ internal object VideoCache {
                     active?.addTransferListener(listener)
                 }
                 override fun open(spec: DataSpec): Long {
+                    reads?.checkActive()
                     val main = spec.uri.toString() == url || spec.uri.toString() == link
                     val began = android.os.SystemClock.elapsedRealtime()
                     val video = if (main) cached?.second.also { if (phone.did != null) phone.did = if (it == null) "none" else "answered" } else null
@@ -354,8 +355,9 @@ internal object VideoCache {
             }
         }
         phone = Phone(BufferedReads(factory), kept) {
+            reads?.checkActive()
             cached?.first?.let { size ->
-                if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).execute().use {
+                if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).also { reads?.onCancel(it::cancel) }.execute().use {
                     if (it.isSuccessful) it.header("Content-Length")?.toLongOrNull()?.takeIf { n -> n > 0 } else null
                 }
             } ?: opening?.file()?.size

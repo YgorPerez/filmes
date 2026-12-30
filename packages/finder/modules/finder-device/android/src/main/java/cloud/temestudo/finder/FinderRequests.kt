@@ -382,8 +382,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    fun subtitles(token: String, body: JSONObject) =
-        post("legendas", token, JSONObject(body.toString()).put("privateSubtitles", true))
+    fun subtitles(token: String, body: JSONObject, cancel: RaceCancel? = null) =
+        post("legendas", token, JSONObject(body.toString()).put("privateSubtitles", true), cancel = cancel)
 
     private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null): JSONObject {
         val (status, source) = request(action, token, body.toString(), trace, cancel)

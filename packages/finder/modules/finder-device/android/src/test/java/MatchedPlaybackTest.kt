@@ -39,7 +39,7 @@ class MatchedPlaybackTest {
         var origin = SubtitleOrigin.EMBEDDED
         var ratio = 1.0
         var late = 3200
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
             if (origin == SubtitleOrigin.EMBEDDED) return FoundSubtitles(emptyList())
             val path = "$ORIGIN/api/legendas/"
             return FoundSubtitles(listOf(ExternalSubtitle("finder-${origin.name.lowercase()}-0", "$path${"a".repeat(32)}.vtt", "pt", origin,

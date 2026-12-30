@@ -34,7 +34,7 @@ class UnansweredWaitTest {
     @get:Rule val screens = Screens()
 
     class Asking : ViewingActivity() {
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy {

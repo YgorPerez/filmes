@@ -1562,10 +1562,11 @@ open class ViewingActivity : Activity() {
         val source = playingSource ?: return
         val device = token ?: return
         if (source.local || source.data.optString("askedIn") == code) return
+        val reads = sourceReads[source.lookup]
         val asking = askedSubtitles(resolverBody(titleId, 0, null, false, emptySet()), source.data)
         whenOpen { url ->
             torrentWorker.execute {
-                val found = lookUpSubtitles(device, asking, url, code, source.video).subtitles.map { it.asAsked() }
+                val found = lookUpSubtitles(device, asking, url, code, source.video, reads).subtitles.map { it.asAsked() }
                 if (found.isEmpty()) return@execute
                 main.post {
                     val player = titleView?.player
@@ -5019,11 +5020,12 @@ open class ViewingActivity : Activity() {
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
         val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
+        val reads = beginReads(last.source)
         val headers = linkHeaders(last.source, token)
         val under = last.source.optString("keptUnder").takeIf { it.isNotBlank() && VideoCache.keeps(this, it) }
         val video = if (headers != null) VideoCache.linked(this, headers)
-            else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under, trace = trace)
-            else openingBytes(kept.url, last.source)?.let {
+            else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under, trace = trace, reads = reads)
+            else openingBytes(kept.url, last.source, reads)?.let {
                 VideoCache.phone(this, kept.url, key, opening = it, fileId = last.source.getString("fileId"), trace = trace)
             }
         val source = kept.copy(video = video)
@@ -5082,7 +5084,7 @@ open class ViewingActivity : Activity() {
                 for (name in OF_THE_FILE) fresh.put(name, playing.data.opt(name))
                 // Not asked again once the player knows them; the next play starts without them.
                 for (name in OF_THE_TITLE) if (!fresh.has(name)) fresh.put(name, playing.data.opt(name))
-                val source = runCatching { parseSource(fresh) }.getOrNull()?.copy(video = playing.video)
+                val source = runCatching { parseSource(fresh) }.getOrNull()?.copy(video = playing.video, lookup = playing.lookup)
                 if (source != null) {
                     choices = source.choices
                     playingSource = source
@@ -5167,13 +5169,14 @@ open class ViewingActivity : Activity() {
         val wanted = profile?.optString("subtitleLanguage").orEmpty()
         val device = token ?: return
         if (wanted.isBlank()) return
+        val reads = sourceReads[source.lookup]
         val asking = subtitleRequest(body, profile, source.data).put("liveSpeech", true)
         whenOpen { url ->
             torrentWorker.execute {
-                val found = lookUpSubtitles(device, asking, url, wanted, source.video)
+                val found = lookUpSubtitles(device, asking, url, wanted, source.video, reads)
                 if (found.subtitles.isEmpty()) return@execute
                 main.post {
-                    if (ended || replayKey != key) return@post
+                    if (ended || reads?.cancelled == true || replayKey != key) return@post
                     val data = JSONObject(source.data.toString()).put("subtitles", JSONArray(found.subtitles.map { it.json() }))
                     found.file?.let { data.put("subtitleFile", it.json()) }
                     keepReplay(source.copy(data = data))
@@ -5825,7 +5828,11 @@ open class ViewingActivity : Activity() {
      * torrent does, so the app reads its bytes (the direct link stays as the fallback).
      * Hand the source to [done] independently of the file hash and subtitle lookup.
      */
-    private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject, VideoCache.Phone?) -> Unit) {
+    private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean,
+                        done: (JSONObject, VideoCache.Phone?) -> Unit, cancel: RaceCancel? = null) {
+        val opened = JSONObject(response.toString())
+        val reads = beginReads(opened)
+        cancel?.onCancel(reads::cancel)
         val journey = trace
         keepLink(response, body)
         val engine = torrentEngine
@@ -5839,11 +5846,11 @@ open class ViewingActivity : Activity() {
         // Both ends of the file come while the engine and the subtitles are asked.
         // A link with headers of its own is read with them alone, by the player (#3602).
         val headers = linkHeaders(response, device)
-        val opening = if (response.has("torrent") || headers != null) null else openingBytes(link, response)
+        val opening = if (response.has("torrent") || headers != null) null else openingBytes(link, response, reads)
         // The engine relays one file: the pieces of a list are at other addresses.
         val relays = headers == null && !response.has("torrent") && link.toHttpUrlOrNull()?.let(::isPieces) == false
         torrentWorker.execute {
-            val opened = JSONObject(response.toString())
+            if (reads.cancelled) return@execute
             val relay = if (engine != null && relays)
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
@@ -5852,19 +5859,21 @@ open class ViewingActivity : Activity() {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
-                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named, trace = journey)
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named, trace = journey, reads = reads)
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             val url = opened.getString("url")
             if (device != null && language.isNotBlank()) {
                 if (asking.optBoolean("autosync", true))
                     opened.put("speechQuery", JSONObject(asking.toString()).put("language", language))
                 if (askingHers != null) opened.put("askedIn", asked)
-                torrentWorker.execute {
-                    val found = lookUpSubtitles(device, asking, url, language, video)
+                torrentWorker.execute lookup@{
+                    if (reads.cancelled) return@lookup
+                    val found = lookUpSubtitles(device, asking, url, language, video, reads)
+                    if (reads.cancelled) return@lookup
                     val extra = if (askingHers != null)
-                        lookUpSubtitles(device, askingHers, url, asked, video) else null
+                        lookUpSubtitles(device, askingHers, url, asked, video, reads) else null
                     val deliver = Runnable {
-                        if (ended) return@Runnable
+                        if (ended || reads.cancelled) return@Runnable
                         val live = playingSource?.takeIf { it.lookup === opened }
                         val target = live?.data ?: opened
                         if (asking.has("episode")) found.chapters?.let {
@@ -5891,16 +5900,19 @@ open class ViewingActivity : Activity() {
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
-                if (current()) done(opened, video) else if (relay != null) closeTorrent(relay.second)
+                if (!reads.cancelled && current()) done(opened, video) else {
+                    reads.cancel()
+                    if (relay != null) closeTorrent(relay.second)
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
         }
     }
 
     /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
-    private fun openingBytes(link: String, source: JSONObject) = link.toHttpUrlOrNull()
+    private fun openingBytes(link: String, source: JSONObject, reads: RaceCancel) = link.toHttpUrlOrNull()
         ?.takeUnless(::isPieces)
-        ?.let { OpeningBytes(LinkSource.client, link, source.optLong("size").takeIf { size -> size > 0 }) }
+        ?.let { OpeningBytes(LinkSource.client, link, source.optLong("size").takeIf { size -> size > 0 }, reads) }
 
     /** A stream in parts (HLS). */
     private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)
@@ -5933,8 +5945,8 @@ open class ViewingActivity : Activity() {
     internal open val delaySaver: java.util.concurrent.Executor by lazy { Executors.newSingleThreadExecutor() }
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
-    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video) { error ->
+    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
+        findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video, reads = reads) { error ->
             main.post {
                 trace.note("track", "chapter_" + error.kind())
                 // Optional, they cost only the skip button when the network does not bring them (#5285).
@@ -6105,9 +6117,9 @@ open class ViewingActivity : Activity() {
                 fun ask(stop: RaceCancel, done: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit) =
                     prepareAlternative(id, d, stop, { current() && !stop.cancelled }, done = done)
                 if (d === leader && direct is DirectOpening.Fresh) {
-                    prepare(data, direct.body, { current() && !cancel.cancelled }) { opened, video ->
+                    prepare(data, direct.body, { current() && !cancel.cancelled }, { opened, video ->
                         done(Result.success(opened to video))
-                    }
+                    }, cancel)
                 } else if (own == null) ask(cancel, done)
                 else {
                     besideSlow[file] = own.length
@@ -6374,12 +6386,12 @@ open class ViewingActivity : Activity() {
                 }
             }
             language.offered(false, response.optJSONArray("audio"))
-            val torrent = response.optJSONObject("torrent") ?: return@requestAlternative prepare(response, body, wanted, ready)
+            val torrent = response.optJSONObject("torrent") ?: return@requestAlternative prepare(response, body, wanted, ready, cancel)
             val engine = torrentEngine ?: return@requestAlternative done(Result.failure(EngineUnavailable()))
             val opening = { call: okhttp3.Call? -> call?.let { cancel.onCancel(it::cancel) }; Unit }
             openInEngine(engine, response, torrent, cancel::cancelled, opening, withBytes = true) { opened ->
                 val going = wanted()
-                if (going) opened.fold({ prepare(it, body, wanted, ready) }, { done(Result.failure(it)) })
+                if (going) opened.fold({ prepare(it, body, wanted, ready, cancel) }, { done(Result.failure(it)) })
                 going
             }
         }
@@ -6459,7 +6471,20 @@ open class ViewingActivity : Activity() {
         refreshControls()
     }
 
-    private fun stopSource() {
+    // Main thread only. List updates keep lookup identity, even when two attempts share a URL.
+    private val sourceReads = java.util.WeakHashMap<JSONObject, RaceCancel>()
+    private fun beginReads(file: JSONObject) = RaceCancel().also { sourceReads[file] = it }
+
+    private fun endReads() {
+        val active = race
+        race = null
+        active?.cancel()
+        sourceReads.values.toList().forEach { it.cancel() }
+        sourceReads.clear()
+    }
+
+    private fun stopSource(keep: Source? = null) {
+        playingSource?.takeUnless { it.lookup === keep?.lookup }?.let { sourceReads.remove(it.lookup)?.cancel() }
         stopLanguageSearch()
         stopImproving()
         loadingTorrent = null
@@ -6484,7 +6509,7 @@ open class ViewingActivity : Activity() {
             dropPick()
             changingPicture = false
         }
-        if (controls.prepared != null) stopSource()
+        if (controls.prepared != null) stopSource(previous)
         dropHanded()
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
@@ -6584,7 +6609,7 @@ open class ViewingActivity : Activity() {
                 val from = if (spent && takeBack() || source.manual && source.url == inPicksPlace) 0 else next
                 if (plain != null) {
                     // The engine could not relay the link: the player reads it directly.
-                    stopSource()
+                    stopSource(plain)
                     load(id, plain, restore)
                 } else if (restore == null && handed.isEmpty() &&
                     ((remaining <= 0 && requestedAudio == null) || source.manual && source.url != inPicksPlace)
@@ -7011,7 +7036,7 @@ open class ViewingActivity : Activity() {
         }
         prepared?.let { tellMissed(it, leaving = true) }
         cancelBackup()
-        race?.cancel()
+        endReads()
         picking?.trial?.cancel()
         picking = null
         stopLanguageSearch()
@@ -7479,6 +7504,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        endReads()
         if (::loading.isInitialized) loading.cancel()
         problem?.dismiss()
         incoming?.cancel()

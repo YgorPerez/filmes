@@ -96,7 +96,7 @@ class LateSourcesTest {
     /** A play of torrents whose engine answers for each one only when the test says. */
     class Torrents : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val store by lazy {
             FinderStore(this) { LanguageOrderTest.Viewing.key }.also { if (it.deviceToken() == null) it.pair("fixture") }
