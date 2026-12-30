@@ -485,6 +485,45 @@ test('a file whose host lets no page read it starts converted through the Finder
   await expectMoving(video)
 })
 
+test('a converter that says nothing gives way to the Finder after 7 s, before its 15 s are over (#5751)', async ({
+  page,
+}) => {
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  // It takes the request and never answers.
+  const pieces: { asked: number; left?: number }[] = []
+  let finder: number | undefined
+  await page.route('**/converted/**', () => {
+    pieces.push({ asked: performance.now() })
+  })
+  page.on('requestfailed', (request) => {
+    if (request.url().includes('/converted/'))
+      pieces.at(-1)!.left = performance.now()
+  })
+  page.on('request', (request) => {
+    if (request.url().includes('/api/video/')) finder ??= performance.now()
+  })
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/dolby-tracks.mkv', {
+    language: 'de',
+    position: 12_000,
+    converted: ['en', 'de'],
+    proxied: true,
+    startsWithin: 14_000,
+  })
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(pieces).toHaveLength(1)
+  const [{ asked, left }] = pieces as [{ asked: number; left: number }]
+  expect(finder! - asked).toBeGreaterThan(6500)
+  expect(finder! - asked).toBeLessThan(12_000)
+  // The two never read at once.
+  expect(left).toBeLessThanOrEqual(finder!)
+})
+
 test('a seek to just before the stretch the page holds reads the film there (reported failure 568)', async ({
   page,
 }) => {

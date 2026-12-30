@@ -196,7 +196,10 @@ export class ConversionFailures {
   }
 
   /** It gave none, after every retry. Whoever stops asking says nothing. */
-  gaveNone({ download }: ConvertedFile, why: ConversionFailure) {
+  gaveNone(
+    { download }: Pick<ConvertedFile, 'download'> & Partial<ConvertedFile>,
+    why: ConversionFailure,
+  ) {
     if (isOfService(why)) this.say(download, false)
   }
 

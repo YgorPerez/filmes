@@ -256,6 +256,8 @@ class Pieces {
   private asked = 0
   /** The converter gave some of this film. */
   private works = false
+  /** Something came, film or not. */
+  private spoke = false
   /** What it did last, when it gave no film. */
   private answer: ConverterAnswer = { answer: 'empty', stage: 'first_byte' }
   /** Hears a failure once the element plays. */
@@ -480,7 +482,10 @@ class Pieces {
       for (;;) {
         const { done, value } = await readFilm(this.element, signal, reader)
         if (done || signal.aborted) break
-        if (value.length) this.answer.stage = 'fragment'
+        if (value.length) {
+          this.answer.stage = 'fragment'
+          this.spoke = true
+        }
         // A full buffer waits for the film to go on, not for the converter.
         window.clearTimeout(timer)
         for (const fragment of fragments.add(value)) {
@@ -556,6 +561,10 @@ class Pieces {
     await this.idle()
     if (!signal.aborted && this.media.readyState === 'open')
       this.media.endOfStream()
+  }
+
+  mute() {
+    return !this.spoke && this.failure === undefined
   }
 
   stop() {
