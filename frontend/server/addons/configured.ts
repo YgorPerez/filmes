@@ -1,5 +1,5 @@
 // The addons an admin adds without code (#3601): `FILMES_ADDONS`, a JSON
-// array of `{ name, url, timeoutMs?, warm? }` the deploy writes from its
+// array of `{ name, url, timeoutMs?, warm?, ownerAccount? }` the deploy writes from its
 // secret (ADR 0006). An entry that is wrong is left out, and the log says
 // which one by its index and why, never what it holds: an address may carry
 // somebody's key.
@@ -57,7 +57,16 @@ function addonOf(entry: unknown): Addon | string {
   if (!validTimeout(timeout))
     return `its timeoutMs is not a whole number from 1 to ${LONGEST_TIMEOUT}`
   if (!validWarm(warm)) return 'its warm is not true or false'
-  return stremioAddon(name, base, { timeout, warm })
+  const { ownerAccount } = entry
+  if (
+    ownerAccount !== undefined &&
+    (typeof ownerAccount !== 'string' ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+        ownerAccount,
+      ))
+  )
+    return 'invalid owner account'
+  return stremioAddon(name, base, { timeout, warm, ownerAccount })
 }
 
 /** The entries of `list`, or none when it is not a JSON array. */
