@@ -8,6 +8,8 @@
 // the volume so a new container goes on counting; without it, the counts live
 // in memory. `data:playback` reads it (`scripts/data-store.ts`).
 
+import { uhdOriginOf } from './addons/release'
+import type { Stream } from './addons/stremio'
 import type { discoveryOf } from '@filmes/engine/failure-fields'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync } from 'node:sqlite'
@@ -383,6 +385,9 @@ type Evaluation = Partial<Record<Loss, number>> & {
   asked?: number
   attempted: number
   missedInspection: number
+  nativeUhd?: number
+  unknownUhd?: number
+  upscaledUhd?: number
   wrongLanguage: number
 }
 type Row = ProviderCounts & { evaluation?: Evaluation }
@@ -429,7 +434,7 @@ export function observeListing(names: string[], rows: ProviderCounts[]) {
  * subsequent listing. A merged file credits each contributing slot once. */
 export function observeEvaluation(
   losses: ReadonlyMap<{ addons: string[] }, Loss>,
-  files: readonly { addons: string[] }[],
+  files: readonly Stream[],
   asked: boolean | undefined,
 ) {
   const evidence = discovery.getStore()
@@ -453,6 +458,11 @@ export function observeEvaluation(
     for (const file of files) {
       if (!file.addons.includes(name)) continue
       if (file === files[0] && asked !== undefined) counts.asked = Number(asked)
+      const origin = uhdOriginOf(file)
+      if (origin) {
+        const field = `${origin}Uhd` as const
+        counts[field] = (counts[field] ?? 0) + 1
+      }
       const rows = evidence.candidates.get(file) ?? []
       rows.push(counts)
       evidence.candidates.set(file, rows)

@@ -5,7 +5,7 @@ import { stremioAddon } from './addons/stremio'
 import { closeFileTracks, recordTracks, type FileTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
 import { resolveAddon, type SourceOptions } from './real-debrid'
-import { forgetAddonAnswers } from './sources'
+import { forgetAddonAnswers, rank } from './sources'
 
 // Where a file known to play by itself goes in the order (#3315), through the
 // list a play on the website gets.
@@ -114,6 +114,54 @@ const uhd = { file: 'uhd.mkv', title: 'Film 2160p 🇩🇪 x264 👤 90' }
 const full = { file: 'full.mp4', title: 'Film 1080p 🇩🇪 x264 AAC 👤 50' }
 const small = { file: 'small.mkv', title: 'Film 720p 🇩🇪 x264 👤 1' }
 const today = ['uhd.mkv', 'full.mp4', 'small.mkv']
+
+test('a cached upscale that plays by itself yields to ready HD with confirmed dialogue', () => {
+  const file = (index: number, filename: string, resolution: number) => ({
+    hash: hashOf(index),
+    index: 0,
+    addons: ['fake'],
+    audio: ['de'],
+    filename,
+    resolution,
+  })
+  const upscale = file(0, 'Film.2160p.Upscaled.mkv', 2160)
+  const hd = file(1, 'Film.1080p.mp4', 1080)
+  recordTracks(playbackFile(upscale), {
+    source: 'header',
+    audio: [track('de')],
+    video: { codec: 'h264', width: 3840, height: 2160 },
+  })
+  recordTracks(playbackFile(hd), {
+    source: 'provider',
+    audio: [track('de')],
+    video: null,
+  })
+  const asked = {
+    ...page,
+    original: ['de'],
+    verifyOriginal: true,
+    debrid: { converts: true, cachedFirst: true },
+    cached: new Set([upscale.hash, hd.hash]),
+  }
+  expect(rank([upscale, hd], asked)).toMatchObject([
+    { hash: hd.hash, heard: ['de'] },
+    { hash: upscale.hash, heard: ['de'], selfSufficient: true },
+  ])
+  const files = [upscale, hd]
+  expect(rank(files, { ...asked, exactQuality: 2160 })[0]?.hash).toBe(
+    upscale.hash,
+  )
+  const fetching = { ...asked, cached: new Set([upscale.hash]) }
+  expect(rank(files, fetching)[0]?.hash).toBe(upscale.hash)
+  const unsupported = { ...hd, codec: 'HEVC' as const, hdr: ['HDR10'] }
+  const limited = {
+    ...asked,
+    capabilities: { ...page.capabilities, tenBits: [] },
+  }
+  expect(rank([upscale, unsupported], limited)[0]?.hash).toBe(upscale.hash)
+  const unknown = { ...upscale, filename: 'Film.2160p.mkv' }
+  expect(rank([unknown, hd], asked)[0]?.hash).toBe(unknown.hash)
+})
 
 test('a file known to play by itself goes ahead of better pictures in the same language', async () => {
   expect(await resolved([uhd, full, { ...small, known: {} }])).toEqual({
