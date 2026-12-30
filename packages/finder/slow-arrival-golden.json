@@ -260,6 +260,34 @@
   "aboutKept": "A file as slow as the film whose place none could take is not looked at again while the list is the same. file is the one that stayed, before what the list had then, playing the file on now and now what the list has: stays is whether it is still left alone. The files left for being slow stay out either way.",
   "kept": [
     {
+      "name": "a known alternative no longer needs a download",
+      "file": "a",
+      "before": ["a", "b"],
+      "fetchBefore": ["b"],
+      "playing": "a",
+      "now": ["b", "a"],
+      "stays": false
+    },
+    {
+      "name": "still preparing after a reorder",
+      "file": "a",
+      "before": ["a", "b"],
+      "fetchBefore": ["b"],
+      "playing": "a",
+      "now": ["b", "a"],
+      "fetchNow": ["b"],
+      "stays": true
+    },
+    {
+      "name": "losing availability cannot start a rescue",
+      "file": "a",
+      "before": ["a", "b"],
+      "playing": "a",
+      "now": ["a", "b"],
+      "fetchNow": ["b"],
+      "stays": true
+    },
+    {
       "name": "the list is the same",
       "file": "a",
       "before": ["a", "b"],

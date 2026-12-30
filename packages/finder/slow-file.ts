@@ -83,22 +83,27 @@ export const fileToTry = (
   below: boolean,
 ) => ofQuality(files, below ? nextDown(files, height, voice) : height, voice)[0]
 
-type Listed = readonly Pick<SourceDetail, 'fileId'>[]
+type Listed = readonly Pick<SourceDetail, 'fileId' | 'toFetch'>[]
 
 /** A `file` as slow as the film whose place none of the `listed` ones could
  * take: it stays while the list brings no other. */
 export class KeptFile {
   private readonly file: string
-  private readonly known: ReadonlySet<string | undefined>
+  private readonly ready = new Set<string>()
 
   constructor(file: string, listed: Listed) {
     this.file = file
-    this.known = new Set(listed.map(({ fileId }) => fileId))
+    for (const { fileId, toFetch } of listed)
+      if (fileId && !toFetch) this.ready.add(fileId)
   }
 
   stays(file: string, listed: Listed) {
     return (
-      file === this.file && listed.every(({ fileId }) => this.known.has(fileId))
+      file === this.file &&
+      listed.every(
+        ({ fileId, toFetch }) =>
+          !fileId || fileId === file || toFetch || this.ready.has(fileId),
+      )
     )
   }
 }

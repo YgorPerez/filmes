@@ -126,9 +126,13 @@ class SlowFileTest {
 
     @Test fun aFileThatStayedIsLookedAtAgainOnceTheListHasAnother() {
         for (case in golden.objects("kept")) {
-            fun files(key: String) = case.getJSONArray(key).let { list -> List(list.length()) { list.getString(it) } }
+            fun files(key: String, fetch: String): List<SourceDetail> {
+                val pending = case.optJSONArray(fetch)?.let { list -> List(list.length(), list::getString) }.orEmpty()
+                val list = case.getJSONArray(key)
+                return List(list.length()) { SourceDetail(it + 1, fileId = list.getString(it), toFetch = list.getString(it) in pending) }
+            }
             assertEquals(case.getString("name"), case.getBoolean("stays"),
-                KeptFile(case.getString("file"), files("before")).stays(case.getString("playing")) { files("now") })
+                KeptFile(case.getString("file"), files("before", "fetchBefore")).stays(case.getString("playing")) { files("now", "fetchNow") })
         }
     }
 

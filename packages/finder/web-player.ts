@@ -3249,6 +3249,7 @@ function useSource(
     links.current = []
     blocked.current.clear()
     preparing.current.clear()
+    slow.current.cancelCheck()
     slow.current = new SlowFiles()
     setAside.current.clear()
     setFailure(undefined)
@@ -3357,6 +3358,7 @@ function useSource(
         (d) => d.fileId && fresh.sources.includes(d.next),
       ) ?? []
     if (!files.length) return undefined
+    slow.current.cancelCheck()
     const blockedIds = new Set(blocked.current)
     const sources = files
       .filter((d) => !blockedIds.has(d.fileId!))
@@ -3768,7 +3770,10 @@ function useSource(
       rejected: ({ detail, first }, error) =>
         rejectBeside(first, detail, error),
       idle: () => {
-        if (original) rescue.current = undefined
+        if (original) {
+          rescue.current = undefined
+          if (beside.current) void recheckPreparing(beside.current.first)
+        }
         if (beside.current) leaveBeside(beside.current)
       },
       discard: (found) => found.converted?.leave(),
@@ -4054,6 +4059,7 @@ function useSource(
           tells('kept')
           slow.current.keeps(from)
           dropSlow()
+          void recheckPreparing(from)
         },
       },
       slow.current.watch.rate,
@@ -4075,8 +4081,38 @@ function useSource(
       // A count of what already went well: one that does not arrive is one less.
     }).catch(() => undefined)
   }
+  async function recheckPreparing(from: Source) {
+    const version = revision.current
+    const sourceDetails = await slow.current.recheck(
+      from,
+      preparing.current,
+      async ({ signal }) => {
+        const fresh = await engine
+          .confirm(
+            capOf(maxResolution),
+            from.fileId,
+            { ...besideRecovery(signal), manual: undefined },
+            { list: true },
+          )
+          .catch((error: unknown) => {
+            if (!signal.aborted)
+              trace.note({ step: 'slow', reason: besideFailure(error) })
+            return undefined
+          })
+        return version === revision.current ? fresh : undefined
+      },
+    )
+    if (sourceDetails)
+      setSource((now) =>
+        now && now.sourceDetails === from.sourceDetails
+          ? { ...now, sourceDetails }
+          : now,
+      )
+  }
+
   /** What she does comes before a change of the player's own. */
   function dropSlow() {
+    slow.current.cancelCheck()
     const { current } = slowChange
     if (!current) return
     slowChange.current = undefined
