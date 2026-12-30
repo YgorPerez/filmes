@@ -4870,9 +4870,34 @@ test('with nothing on it gives the TV back, and not while a title is paused', as
   expect(on.stopped).toBe(true)
 })
 
-test('from the site: connects, plays, seeks, stops, and says when it is lost', async () => {
+test.each([true, false])(
+  'from the site: one Web Receiver controls playback and progress (legacy: %s) (#5590)',
+  webPlayback,
+)
+
+async function webPlayback(legacy: boolean) {
   vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
-  const { cast, video, of } = chromecast()
+  const { cast, video, of, on, player } = chromecast({
+    resolver: (body) => ({
+      ...listed(body),
+      originalAudio: ['ja'],
+      audio: ['ja'],
+      sourceDetails: [
+        { ...files[0], audio: ['ja'] },
+        { ...files[1], audio: ['pt-BR'] },
+      ],
+    }),
+    ...(legacy && { legendas: () => ({ subtitles: [] }) }),
+  })
+  const opened = vi.spyOn(player, 'open')
+  if (legacy) {
+    // Older receivers ignore the sender's start stamp and never echo it.
+    cast.device.tells = false
+    cast.device.hears = (message) => {
+      const { start: _, ...frame } = message as Body
+      on.hears(frame)
+    }
+  }
   const { connection, connect } = castLink(
     { household: 'casa-do-bruno', person: 'bruno' },
     cast.context,
@@ -4899,6 +4924,14 @@ test('from the site: connects, plays, seeks, stops, and says when it is lost', a
     return frame
   }
   expect(says()).toMatchObject({ film: 'tt9000101', playing: true })
+  expect(on.said.some(({ type }) => type === 'start')).toBe(!legacy)
+  expect(of('receber')).toHaveLength(1)
+  expect(of('resolver')).toMatchObject([
+    { from: 0, capabilities: { cast: true } },
+  ])
+  expect(opened).toHaveBeenCalledOnce()
+  expect(video.url).toBe('https://private.example/0')
+  expect(video.subtitles).toBe(legacy ? '' : '/api/legendas/a.vtt')
   remote.command(says(), 'seek', 500_000)
   expect(video.position).toBe(500_000)
   await vi.advanceTimersByTimeAsync(3000)
@@ -4909,7 +4942,9 @@ test('from the site: connects, plays, seeks, stops, and says when it is lost', a
   remote.command(says(), 'play')
   await settle()
   expect(video.playing).toBe(true)
-  expect(of('posicao').at(-1)).toMatchObject({ position: 500_000 })
+  expect(of('posicao').filter((body) => 'position' in body)).toMatchObject([
+    { position: 500_000 },
+  ])
 
   link.release()
   expect(cast.device.stopped).toBe(true)
@@ -4919,7 +4954,7 @@ test('from the site: connects, plays, seeks, stops, and says when it is lost', a
   cast.resume()
   cast.end()
   expect(ended).toHaveBeenCalledTimes(2)
-})
+}
 
 test('the site hears which title did not open, and why, and sends it again (#4174)', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ code: 'one-time' }))
