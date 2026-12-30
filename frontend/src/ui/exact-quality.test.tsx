@@ -647,13 +647,20 @@ it.each([
   'person',
   'manual',
   'challenger',
+  'quality',
+  'lower',
   'timeout',
 ])(
   'only the active unopened episode remux may recover once (%s)',
   async (action) => {
     vi.useFakeTimers()
     originalAudio = ['ja']
-    files = [file(1, 'a', 1080, ['ja']), file(2, 'b', 1080, ['ja'])]
+    const quality = action === 'quality' || action === 'lower'
+    const height = quality ? 2160 : 1080
+    files = [
+      file(1, 'a', height, ['ja']),
+      file(2, 'b', action === 'lower' ? 1080 : height, ['ja']),
+    ]
     const resolver = fetch
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       if (url === 'http://127.0.0.1:11471/filmes')
@@ -668,7 +675,7 @@ it.each([
         ...((await answer.json()) as Body),
         remux: true,
         manual: action === 'manual',
-        ...(action !== 'challenger' && { sourceDetails: [] }),
+        ...(action !== 'challenger' && !quality && { sourceDetails: [] }),
         remaining: 1,
       })
     })
@@ -682,7 +689,8 @@ it.each([
         },
       },
     )
-    await act(() => player.current.play(0))
+    if (quality) await act(() => player.current.chooseQuality(height))
+    else await act(() => player.current.play(0))
     expect(player.current.source?.container).toBe('remux')
     const { video } = filmingVideo()
     let state = 0
@@ -703,13 +711,16 @@ it.each([
       })
     }
     await act(() => vi.advanceTimersByTimeAsync(31_000))
-    expect(Boolean(player.current.failure)).toBe(action === 'manual')
-    const recovery = action === 'timeout' || action === 'challenger'
+    expect(Boolean(player.current.failure)).toBe(
+      action === 'manual' || action === 'lower',
+    )
+    const recovery = quality || action === 'timeout' || action === 'challenger'
     expect(asked).toHaveLength(recovery ? 2 : 1)
     expect(asked[1]?.expectedFile).toBe(
       action === 'challenger' ? id('b') : undefined,
     )
-    if (action !== 'timeout') return
+    expect(asked[1]?.exactQuality).toBe(quality ? height : undefined)
+    if (action !== 'timeout' && action !== 'quality') return
     expect(asked[1]).toMatchObject({ requestedAudio: 'ja' })
     expect(player.current.source?.fileId).toBe(id('b'))
     const next = document.createElement('video')

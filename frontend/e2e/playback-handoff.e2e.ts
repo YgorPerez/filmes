@@ -1672,12 +1672,16 @@ for (const dry of [false, true]) {
   test(`a known Motor opens a slow episode fragment or recovers once (dry=${dry})`, async ({
     page,
   }) => {
+    await loginAsBruno(page)
     await page.clock.install()
     await page.addInitScript(() => {
       localStorage.setItem('finder-motor', '1')
       localStorage.setItem('finder-motor-remux', '1')
     })
-    await openSeriesResult(page)
+    await page.goto('/serie/tt9050703')
+    await browseSeason(page, 1)
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
     const original = 'https://example.invalid/original.mkv'
     await page.route(original, (route) => route.fulfill({ status: 404 }))
     const relayed = await remuxingMotor(page, true)
@@ -1745,9 +1749,8 @@ for (const dry of [false, true]) {
           request.url().endsWith('/segment0.m4s'),
         )
       : undefined
-    await browseSeason(page, 2)
-    await page.getByRole('button', { name: 'Reproduzir T2E1' }).click()
-    const video = page.getByLabel('Reprodução de T2E1')
+    await start.click()
+    const video = page.getByLabel('Reprodução de T1E2')
     await expect.poll(() => fragments).toBe(1)
     await page.clock.fastForward(11_000)
     if (dry) {
