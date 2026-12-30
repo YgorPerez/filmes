@@ -32,8 +32,7 @@ const searchEnds = () => logs('resolver: site tv debrid')
 const givesUp = () => logs('Cast ahead: left to the receiver')
 
 test('what the debrid would have to fetch waits for the receiver to ask', async () => {
-  const it = await chromecasts(useFixture())
-  await it.debrid('torbox')
+  const it = await chromecasts(useFixture(), 'torbox')
   const box = fakeTorBox([
     ['b', { cached: false, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
   ])
@@ -49,8 +48,7 @@ test('what the debrid would have to fetch waits for the receiver to ask', async 
 })
 
 test('nor is what TorBox has cached added to the account', async () => {
-  const it = await chromecasts(useFixture())
-  await it.debrid('torbox')
+  const it = await chromecasts(useFixture(), 'torbox')
   const box = fakeTorBox([
     ['a', { cached: true, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
   ])
