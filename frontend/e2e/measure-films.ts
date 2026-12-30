@@ -38,6 +38,7 @@ const CASES: Record<string, Case> = {
   G: { film: 'tt9000201', what: 'MP4, text track', type: 'mp4' },
   H: { film: 'tt9000202', what: 'the first head only points to another' },
   I: { film: 'tt9000203', what: 'text subtitles, not in the index' },
+  J: { film: 'tt9000302', what: 'as C, with a second one of another cut' },
   N: { film: 'tt9000301', what: 'no subtitles, E-AC3, speech too hard to fit' },
   S: {
     film: 'tt9000303',
@@ -208,6 +209,9 @@ function subtitles(pathname: string) {
   return {
     subtitles: [
       one(`pt-${name}`, 'pob', 'Film.2024.1080p.BluRay.x264-OTHER'),
+      ...(existsSync(join(MEDIA, `pt-${name}2.srt`))
+        ? [one(`pt-${name}2`, 'pob', 'Film.2024.EXTENDED.1080p.BluRay-CUT')]
+        : []),
       ...(CASES[name]!.peers
         ? ['eng', 'spa', 'fre'].map((lang) => one(`S-${lang}`, lang, RELEASE))
         : []),
