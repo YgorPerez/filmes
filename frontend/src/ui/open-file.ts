@@ -443,6 +443,26 @@ class LinkFile implements EmbeddedFile {
     this.file = file
   }
 
+  /** The file as it is read now. */
+  private async ready(track: number) {
+    // Another voice, chosen while the film changes readers.
+    if (this.changing) await this.changing
+    if (this.prefer) await this.choose(track, this.prefer)
+    if (this.disposed) throw new EmbeddedSwitchError('connection')
+    return this.file
+  }
+
+  /** Calls `leave` when the converter of a play that starts said nothing in
+   * time and the Finder's own path is next. */
+  private watchMute(
+    way: Place['way'],
+    playback: EmbeddedPlayback,
+    leave: () => void,
+  ) {
+    if (way !== 'start' || !playback.mute || !this.next[0]?.finder) return 0
+    return window.setTimeout(() => playback.mute?.() && leave(), MUTE_MS)
+  }
+
   private async run(
     way: Place['way'],
     element: HTMLVideoElement,
@@ -450,11 +470,7 @@ class LinkFile implements EmbeddedFile {
     time: number,
     lost: Lost = () => undefined,
   ): Promise<EmbeddedPlayback> {
-    // Another voice, chosen while the film changes readers.
-    if (this.changing) await this.changing
-    if (this.prefer) await this.choose(track, this.prefer)
-    if (this.disposed) throw new EmbeddedSwitchError('connection')
-    const { file } = this
+    const file = await this.ready(track)
     if (!this.next.length) return file[way](element, track, time, lost)
     let stopped = false
     let playback: EmbeddedPlayback | undefined
@@ -496,10 +512,11 @@ class LinkFile implements EmbeddedFile {
         time,
         (reason, said) => void goOn(reason, said),
       )
-      if (way === 'start' && playback.mute && this.next[0]?.finder)
-        timer = window.setTimeout(() => {
-          if (playback?.mute?.()) void goOn('converter', MUTE, true)
-        }, MUTE_MS)
+      timer = this.watchMute(
+        way,
+        playback,
+        () => void goOn('converter', MUTE, true),
+      )
     } catch (error) {
       const { reason, converter: said } = failureOf(error, 'format')
       if (!(await this.leave(file, track, { reason, said }))) throw error
