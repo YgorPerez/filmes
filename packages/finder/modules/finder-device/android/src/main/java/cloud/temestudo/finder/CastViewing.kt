@@ -14,7 +14,7 @@ internal class CastViewing(val grant: CastGrant, val channel: CastChannel, priva
     private var player: ViewingActivity? = null
 
     fun intent(context: Context): Intent {
-        pending = this
+        pending[id] = this
         return Intent(context, ViewingActivity::class.java).putExtra(EXTRA, id)
     }
 
@@ -36,16 +36,15 @@ internal class CastViewing(val grant: CastGrant, val channel: CastChannel, priva
 
     fun stop() {
         player?.finish()
-        if (pending === this) {
-            pending = null
+        if (pending.remove(id) != null) {
             cleanup.execute(grant::leave)
         }
     }
 
     companion object {
         const val EXTRA = "castViewing"
-        private var pending: CastViewing? = null
+        private val pending = mutableMapOf<String, CastViewing>()
         private val cleanup = Executors.newSingleThreadExecutor()
-        fun take(intent: Intent) = pending?.takeIf { it.id == intent.getStringExtra(EXTRA) }?.also { pending = null }
+        fun take(intent: Intent) = intent.getStringExtra(EXTRA)?.let(pending::remove)
     }
 }

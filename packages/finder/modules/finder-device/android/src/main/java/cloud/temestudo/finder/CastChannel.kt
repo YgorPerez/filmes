@@ -6,8 +6,15 @@ import org.json.JSONObject
 /** One Cast title. Player and panel counters start over on every Activity, so give each its own wire samples. */
 internal class CastChannel(private val send: (JSONObject) -> Unit) {
     var receive: (JSONObject) -> Unit = {}
-    private val offset = kotlin.random.Random.nextLong(1L shl 40, 1L shl 50)
+    private var offset = kotlin.random.Random.nextLong(1L shl 40, 1L shl 50)
     private var latest: JSONObject? = null
+
+    /** A previous connection's commands cannot answer the new report, even
+     * when playback is paused and the player's own sample did not change. */
+    fun reconnect() {
+        offset += 1L shl 32
+        latest = null
+    }
 
     fun report(frame: JSONObject) {
         frame.remove("controller")
