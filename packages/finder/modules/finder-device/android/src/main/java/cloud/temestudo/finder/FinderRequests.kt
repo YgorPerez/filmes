@@ -42,7 +42,7 @@ private fun pinWaitWords(seconds: Int): String {
 /** The link of a Download answered with no file (#2935). */
 internal const val FILE_REFUSED = "file_refused"
 
-internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false, private val importFile: ImportFile = ImportFile()) {
+internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false, private val importFile: ImportFile = ImportFile(), private val grant: CastGrant? = null) {
     private val browsing by lazy {
         client.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
     }
@@ -217,6 +217,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
 
     fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null): Pair<Int, String> {
+        if (grant != null) return grant.ask(action, JSONObject(body ?: "{}")).also { trace?.received(it.first, null) }
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
             proof = null

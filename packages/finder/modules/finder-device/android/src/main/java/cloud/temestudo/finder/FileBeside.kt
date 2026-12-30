@@ -72,7 +72,7 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null) 
 
     companion object {
         /** Held of the file meanwhile: the film in play holds most of the memory. */
-        private const val HELD_US = 8_000_000L
+        private const val HELD_US = TRIAL_BUFFER_MS * 1000L
         private const val HELD_BYTES = 16 * 1024 * 1024
     }
 }
@@ -125,7 +125,7 @@ internal object SecondPicture {
  */
 internal class FileBeside(
     private val playback: TitlePlayback, private val view: PlayerView, url: String, video: DataSource.Factory?,
-    subtitles: List<ExternalSubtitle>, private val audioHint: String?,
+    subtitles: List<ExternalSubtitle>, private val said: SaidAudio?,
     /** None once the film is gone: nothing is waited for then. */
     private val film: () -> FilmPlace?,
     /** How long it has to open. */
@@ -162,7 +162,9 @@ internal class FileBeside(
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context, slow)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
-    private val source = KeptSource(backstage.file!!.createMediaSource(playback.itemOf(url, subtitles)), backstage)
+    // As the title's own, it is tried again as Media3 does.
+    private val source = KeptSource(backstage.file!!.setLoadErrorHandlingPolicy(OnceIfRefused { !backstage.live })
+        .createMediaSource(playback.itemOf(url, subtitles)), backstage)
     private var tracks = Tracks.EMPTY
     private var over = false
     private var cancelled = false
@@ -180,7 +182,8 @@ internal class FileBeside(
     var opened = false
         private set
     private val follow = Runnable { join() }
-    private val silent = Runnable { if (!opened && !pictured) end(Result.failure(Silent())) }
+    // Some hosts take most of that to begin (#5304): one that arrives well since has the rest of its time.
+    private val silent = Runnable { if (!opened && !pictured && slow?.waitsForPicture != true) end(Result.failure(Silent())) }
     /** What the decoder had taken when it was last found with no room to read on, or -1. */
     private var taken = -1
     private val room = object : Runnable {
@@ -210,7 +213,7 @@ internal class FileBeside(
                 if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 // Whether the file has a picture this device shows at all is the other trial's to say.
                 if (SecondPicture.tooLarge(tracks) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
-                playback.selectBeside(player, tracks, audioHint)
+                playback.selectBeside(player, tracks, said)
             }
             override fun onRenderedFirstFrame() {
                 pictured = true
@@ -238,8 +241,8 @@ internal class FileBeside(
         slow?.start(player, film) { end(Result.failure(SlowTrial.TooSlow())) }
     }
 
-    /** The time a picture is given to come, by what the last one took. */
-    private fun lead() = (tookMs * 5 / 4 + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
+    /** The decoder and the pace check run together. A seek starts both again (#5569). */
+    private fun lead() = (maxOf(tookMs * 5 / 4, slow?.readingMs ?: 0L) + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
 
     /** Where [place] is once a picture had that time. */
     private fun ahead(place: FilmPlace) = if (!place.moving) place.at else place.at + (lead() * place.speed).toLong()

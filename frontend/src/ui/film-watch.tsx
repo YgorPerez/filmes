@@ -1,3 +1,5 @@
+import { Modal } from './ds/modal'
+import { resolutionLabel } from '@filmes/finder/source-details'
 import { titleLine } from '@filmes/finder/title-card'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
@@ -650,6 +652,36 @@ function MotorUnderPlayer({
   )
 }
 
+function QualityOffer({
+  offer,
+}: {
+  offer: ReturnType<typeof usePlayer>['qualityOffer']
+}) {
+  const automatic = useRef<HTMLButtonElement>(null)
+  if (!offer) return null
+  const quality = resolutionLabel(offer.height)
+  return (
+    <Modal
+      open
+      look="question"
+      label="Qualidade indisponível"
+      initialFocus={automatic}
+      onClose={offer.dismiss}
+    >
+      <div className="flex flex-col gap-3 p-5">
+        <h2 className="text-title-m">Nenhuma fonte em {quality} abriu.</h2>
+        <p>Na qualidade automática, o Finder pode tentar outras resoluções.</p>
+        <Button size="lg" ref={automatic} onClick={offer.accept}>
+          Usar qualidade automática
+        </Button>
+        <Button size="lg" variant="secondary" onClick={offer.dismiss}>
+          Manter {quality}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -725,6 +757,7 @@ export function FilmPlayer({
           tv={handed}
         />
       )}
+      <QualityOffer offer={player.qualityOffer} />
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}
       {notice}

@@ -47,6 +47,7 @@ let first: string
 let broken: Set<string>
 let asked: Body[]
 let held: Promise<void> | undefined
+let remaining: number | undefined
 
 beforeEach(() => {
   localStorage.clear()
@@ -62,6 +63,7 @@ beforeEach(() => {
   broken = new Set()
   asked = []
   held = undefined
+  remaining = undefined
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
@@ -75,6 +77,7 @@ beforeEach(() => {
     return Response.json({
       ...found,
       originalAudio,
+      remaining,
       url: 'https://link.example/' + found.fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
@@ -225,7 +228,8 @@ it('asks for the quality she picks beside her ceiling, and for no other file fir
     maxResolution: 2160,
     exactQuality: 720,
     anyAudio: true,
-    pickedQuality: false,
+    pickedQuality: true,
+    resolution: 720,
   })
   expect(asked.at(-1)).not.toHaveProperty('preferredFile')
   expect(player.current).toMatchObject({
@@ -260,6 +264,77 @@ it('keeps it for the episodes of the séries, in her language, until Automática
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
 })
 
+it('exhausts only copies at the fixed height and offers automatic on media failure', async () => {
+  const player = open()
+  first = id('c')
+  await act(() => player.current.play(0))
+  first = id('a')
+  await choose(player, 1080)
+  expect(player.current.source).toMatchObject({ fileId: id('a') })
+  expect(player.current.source?.otherQuality).toBeUndefined()
+  asked = []
+  broken = new Set([id('b')])
+  await act(() => player.current.play(1, true))
+  expect(letters(asked)[0]).toBe('b')
+  expect(letters(asked)).not.toContain('a')
+  expect(letters(asked)).not.toContain('c')
+  expect(player.current.copies.spent.toSorted()).toEqual([id('a'), id('b')])
+  expect(player.current.pickedQuality).toBe(1080)
+  expect(player.current.qualityOffer?.height).toBe(1080)
+})
+
+it('offers automatic immediately when the last eligible copy stops', async () => {
+  remaining = 0
+  const player = open()
+  await act(() => player.current.play(0))
+  await act(async () => player.current.recovered())
+  await choose(player, 1080)
+  asked = []
+  await act(() => player.current.play(1, true))
+  expect(asked).toHaveLength(0)
+  expect(player.current.qualityOffer?.height).toBe(1080)
+})
+
+it('keeps the fixed height on dismissal and enters automatic only once on consent', async () => {
+  // A film: an episode without a remembered quality plays the nearest (#3652).
+  const movie = { ...at(1), episode: undefined }
+  const player = open(movie)
+  await act(() => player.current.play(0))
+  first = id('e')
+  await choose(player, 2160, 'en')
+  files = files.slice(0, 4)
+  first = id('a')
+  const next = open(movie)
+  await act(() => next.current.play(0))
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.qualityOffer?.height).toBe(2160)
+  act(() => next.current.qualityOffer?.dismiss())
+  expect(next.current.qualityOffer).toBeUndefined()
+  expect(next.current.pickedQuality).toBe(2160)
+  await act(() => next.current.play(0))
+  const offer = next.current.qualityOffer!
+  asked = []
+  await act(async () => {
+    offer.accept()
+    offer.accept()
+  })
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).not.toHaveProperty('exactQuality')
+  expect(next.current.source?.fileId).toBe(id('a'))
+  expect(next.current.pickedQuality).toBeUndefined()
+})
+
+it('dismissing the offer keeps the height picked in this episode', async () => {
+  files = files.slice(0, 4)
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  expect(player.current.source).toBeUndefined()
+  expect(player.current.qualityOffer?.height).toBe(2160)
+  act(() => player.current.qualityOffer?.dismiss())
+  expect(player.current.qualityOffer).toBeUndefined()
+  expect(player.current.pickedQuality).toBe(2160)
+})
+
 it('offers automatic explicitly after the fixed copies stall', async () => {
   const player = open()
   first = id('c')
@@ -288,18 +363,12 @@ it('goes on to the next quality down when all of it fails, says so once and goes
   asked = []
   broken = new Set([id('b')])
   await act(() => player.current.play(1, true))
-  expect(player.current.source).toMatchObject({
-    fileId: id('c'),
-    otherQuality: 'Nenhuma fonte em 1080p abriu. Tocando em 720p.',
-  })
   expect(letters(asked)[0]).toBe('b')
   expect(letters(asked)).not.toContain('a')
-  // Neither is offered again, and the choice holds.
+  expect(letters(asked)).not.toContain('c')
   expect(player.current.copies.spent.toSorted()).toEqual([id('a'), id('b')])
   expect(player.current.pickedQuality).toBe(1080)
-  await act(() => player.current.play(3, true))
-  expect(player.current.source).toMatchObject({ fileId: id('d') })
-  expect(player.current.source?.otherQuality).toBeUndefined()
+  expect(player.current.qualityOffer?.height).toBe(1080)
 })
 
 it('keeps an explicit 4K request strict before the first picture', async () => {

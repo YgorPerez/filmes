@@ -693,6 +693,43 @@ test('a converter restriction never opens the proxy or native fallback', async (
   expect(video.getAttribute('src')).not.toBe(LINK)
 })
 
+/** The clip with its English dubbed, and no language on its German. */
+function unnamedClip(): Host {
+  const clip = readFileSync('e2e/audio-tracks.mkv')
+  for (const [from, to] of [
+    ['eng', 'por'],
+    ['ger', 'und'],
+  ] as const) {
+    const at = clip.indexOf('\x22\xb5\x9c\x83' + from, 0, 'latin1')
+    expect(at).toBeGreaterThan(0)
+    clip.write(to, at + 4, 'latin1')
+  }
+  return (init) => ranged(init, new Uint8Array(clip))
+}
+
+test('a track that says no language starts when the listing promised hers (#5556)', async () => {
+  mediaSource()
+  linkHosts(unnamedClip(), unnamedClip())
+  const started = async (promised: string[]) => {
+    const heard: (string | undefined)[] = []
+    const video = document.createElement('video')
+    const from = {
+      time: 1,
+      languages: ['en'],
+      promised,
+      plays: (language?: string) => void heard.push(language),
+    }
+    startFile(video, LINK, () => from, { proxy: PROXY })
+    await soon(() => expect(heard).not.toEqual([]))
+    return { heard: heard[0], track: video.dataset.audioTrack }
+  }
+  expect(await started(['pt-BR', 'en'])).toEqual({
+    heard: 'und',
+    track: '3',
+  })
+  expect(await started(['pt-BR'])).toMatchObject({ heard: 'por' })
+})
+
 test('a readable original supplies the selected sound before any converted piece', async () => {
   mediaSource()
   linkHosts(ranged, originalClip())
@@ -886,6 +923,46 @@ test('a converter that says nothing for 7 seconds gives way to the Finder, and n
   })
   expect(told).toHaveBeenCalledExactlyOnceWith(false)
   play.stop()
+  file.dispose()
+})
+
+test('a converter the server knows is down is not waited for: the Finder reads first (#5111)', async () => {
+  mediaSource()
+  const pieces = muteConverter(ranged)
+  const file = (await early({ ...converter(), last: true }, () => undefined))!
+  expect(file.reader).toBe('proxy')
+  expect(pieces.asked).toBe(0)
+  expect(asked).not.toContain('converter')
+  file.dispose()
+})
+
+test('a converter known to be down is still tried when the Finder refuses the file (#5111)', async () => {
+  mediaSource()
+  const pieces = muteConverter(() => new Response(null, { status: 409 }))
+  const file = (await early({ ...converter(), last: true }, () => undefined))!
+  expect(file.reader).toBe('converter')
+  const play = await startsGerman(file)
+  await vi.waitFor(() => expect(pieces.asked).toBe(1))
+  play.stop()
+  file.dispose()
+})
+
+test('a converter known to be down is tried after 8 seconds of a Finder that says nothing (#5111)', async () => {
+  mediaSource()
+  // The fake clock leaves `AbortSignal.timeout` alone.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const over = new AbortController()
+    setTimeout(() => over.abort(), ms)
+    return over.signal
+  })
+  const pieces = muteConverter(
+    () => new Promise<never>(() => undefined) as never,
+  )
+  const opening = early({ ...converter(), last: true }, () => undefined)
+  await vi.waitFor(() => expect(pieces.liveAtFinder).toBe(0))
+  await vi.advanceTimersByTimeAsync(8000)
+  const file = (await opening)!
+  expect(file.reader).toBe('converter')
   file.dispose()
 })
 

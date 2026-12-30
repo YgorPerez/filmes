@@ -39,9 +39,9 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   Fragment,
   useState,
@@ -2365,8 +2365,7 @@ function useVideo(player: PlayerControls, source: Source) {
     (element: HTMLVideoElement | null) => {
       setVideo(element)
       attached.current = element
-      const detach = attach(element)
-      return detach
+      return attach(element)
     },
     [attach],
   )

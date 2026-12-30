@@ -266,11 +266,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun listed(native: Tracks) = late?.tracks(native) ?: native
 
     internal fun attachSubtitles(player: Player, offers: List<ExternalSubtitle>, main: android.os.Handler,
-                                 worker: java.util.concurrent.Executor, read: (String, RaceCancel) -> ByteArray, hint: String?) {
+                                 worker: java.util.concurrent.Executor, read: (String, RaceCancel) -> ByteArray, said: SaidAudio?) {
         if (offers.isEmpty()) return
         subtitles = offers
         late = LateSubtitles(player, this, offers, main, worker, read)
-        applyTracks(player, player.currentTracks, hint, textOnly = true)
+        applyTracks(player, player.currentTracks, said, textOnly = true)
     }
 
     private val rejectedCaptions = mutableSetOf<Any>()
@@ -282,10 +282,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         subtitleFailure(reason)
         if (captionsOff || written != null || askedCaption != null) return
         if (rejectedCaptions.add(identity(format)))
-            applyTracks(player, player.currentTracks, hint, textOnly = true)
+            applyTracks(player, player.currentTracks, said, textOnly = true)
     }
 
-    private var hint: String? = null
+    private var said: SaidAudio? = null
 
     internal fun pickText(player: Player, track: Track?) {
         rememberChoices(player)
@@ -295,14 +295,14 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applyTracks(player, player.currentTracks, null, textOnly = true)
     }
 
-    fun selectTracks(player: Player, tracks: Tracks, audioHint: String? = null) =
-        applyTracks(player, tracks, audioHint, textOnly = false)
+    internal fun selectTracks(player: Player, tracks: Tracks, said: SaidAudio? = null) =
+        applyTracks(player, tracks, said, textOnly = false)
 
-    private fun applyTracks(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean) {
+    private fun applyTracks(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean) {
         if (player === appliedPlayer) rememberChoices(player)
         appliedPlayer = player
-        hint = audioHint
-        val (next, chosen) = choose(player, listed(tracks), audioHint, textOnly)
+        this.said = said
+        val (next, chosen) = choose(player, listed(tracks), said, textOnly)
         late?.select(chosen)
         if (late != null) speechSync?.select(if (captionsOff) Tracks.EMPTY else listed(tracks))
         caption = chosen
@@ -311,8 +311,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 
     /** The tracks [player] would play as the title's, which it is not yet: what the film plays stays as chosen. */
-    internal fun selectBeside(player: Player, tracks: Tracks, audioHint: String?) {
-        val (next) = choose(player, tracks, audioHint)
+    internal fun selectBeside(player: Player, tracks: Tracks, said: SaidAudio?) {
+        val (next) = choose(player, tracks, said)
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
@@ -320,9 +320,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
      * What the film's own [player] is to play of the next file's [tracks]. The film's choices stay beside, for it still
      * plays; those of the next one take their place as it opens.
      */
-    internal fun choiceBeside(player: ExoPlayer, tracks: Tracks, audioHint: String?): DefaultTrackSelector.Parameters {
+    internal fun choiceBeside(player: ExoPlayer, tracks: Tracks, said: SaidAudio?): DefaultTrackSelector.Parameters {
         if (player === appliedPlayer) rememberChoices(player)
-        val (next) = choose(player, tracks, audioHint)
+        val (next) = choose(player, tracks, said)
         // One that got ready beside another film took no large picture.
         val settings = next.buildUpon().clearVideoSizeConstraints()
         player.trackSelectionParameters.overrides.values.filter { it.mediaTrackGroup !in next.overrides }.forEach(settings::addOverride)
@@ -336,18 +336,25 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         player.trackSelectionParameters = choice
     }
 
-    private fun choose(player: Player, tracks: Tracks, audioHint: String?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
+    /** The voice that a file with these [tracks] would play, and null when nothing asks for one of them. */
+    internal fun voiceBeside(tracks: Tracks, said: SaidAudio?): Track? {
+        val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+        fun unnamed(code: String) = tracks.unnamedAudio(code, said?.all.orEmpty())
+        return audio.match(spoken)
+            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } ?: unnamed(code) }
+            ?: plan?.audioIndex(audio.map { it.language }, originalAudio) { code -> audio.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { audio[it] }
+    }
+
+    private fun choose(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val automatic = written == null && askedCaption == null && player === appliedPlayer
         val captions = tracks.available(C.TRACK_TYPE_TEXT).filter {
             !automatic || (rejectedCaptions.size < 5 && identity(it.format) !in rejectedCaptions)
         }
-        val preferred = audio.match(spoken)
-            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } }
-            ?: plan?.audioIndex(audio.map { it.language }, originalAudio)?.let { audio[it] }
+        val preferred = voiceBeside(tracks, said)
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
         val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
-            if (audio.size <= 1) audioHint.orEmpty() else ""
+            if (audio.size <= 1) said?.only.orEmpty() else ""
         }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
@@ -466,6 +473,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 }
 
 /**
+ * MediaTek's MP3 decoder. On a Redmi Note 11 Pro it crashed the process every decoder of the phone runs in, whenever the
+ * player left an MP3 file and once as one began, and the film's picture went with it (#5304). It comes last: Android has its own.
+ */
+private const val BREAKS_THE_PICTURE = "c2.mtk.mp3.decoder"
+
+/**
  * Media3 with the FFmpeg extension (#1941): a platform decoder plays what it can, and FFmpeg
  * plays the audio it cannot (AC3, E-AC3, DTS, TrueHD). The text renderers run [playback]'s
  * subtitle delay ahead of or behind the clock. With a [backstage] they are not the title's until it is live.
@@ -473,15 +486,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 internal class TitleRenderers(context: Context, private val playback: TitlePlayback?,
                               private val backstage: Backstage? = null) : DefaultRenderersFactory(context) {
     private val live get() = backstage?.live != false
+    internal val decoders = MediaCodecSelector { mime, secure, tunneling ->
+        MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            .filter { backstage == null || it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
+            .sortedBy { it.name == BREAKS_THE_PICTURE }
+    }
 
     init {
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
         // A second picture the chip refuses would be left to the processor, too slow for it.
         setEnableDecoderFallback(backstage == null)
-        if (backstage != null) setMediaCodecSelector { mime, secure, tunneling ->
-            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
-                .filter { it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
-        }
+        setMediaCodecSelector(decoders)
     }
 
     // The audio on its way out also feeds the episode's fingerprint (#1947).
@@ -870,6 +885,24 @@ internal fun Tracks.lackAudio(codes: List<String>): Boolean {
     val said = spokenAudio()
     return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
 }
+
+/**
+ * Whether a file with these tracks may take the place of a film heard in [voice], whose [originals] are known or not.
+ * It needs a track of that language, or one that says none: the listing named it, and only a track in another language
+ * proves it wrong (#5868). With [selected], that is the track it plays; one read in memory
+ * selected none yet, and [plays] is the one it would. When nobody knows [voice], the originals are what counts.
+ * A film in a dub goes on only in a file that names that dub: a track that says none may be the original (#5879).
+ */
+internal fun Tracks.mayReplace(voice: String?, originals: List<String>, selected: Boolean, plays: Track? = null): Boolean {
+    val heard = voice?.takeUnless { it in NO_LANGUAGE }
+    fun among(codes: List<String>, tag: String) = codes.any { language(it) == language(tag) }
+    val dubbed = heard != null && originals.isNotEmpty() && !among(originals, heard)
+    val expected = heard?.let(::listOf) ?: originals
+    if (expected.isEmpty()) return true
+    return (plays?.let(::listOf) ?: available(C.TRACK_TYPE_AUDIO)).any {
+        (if (it.language in NO_LANGUAGE) !dubbed else among(expected, it.language)) && (!selected || it.group.isTrackSelected(it.index))
+    }
+}
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
 
 private fun TrackSelectionParameters.choice(type: Int): Format? {
@@ -894,14 +927,31 @@ private fun List<Track>.match(choice: Format?): Track? {
     }
 }
 
-fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList()): Int? {
+/** The track of [tracks] that starts by itself, in her order; [unnamed] finds one that says no language and can only be hers. */
+fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList(), unnamed: (String) -> Int? = { null }): Int? {
     for (choice in lists.audioOrder(original)) {
         val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
         if (exact >= 0) return exact
-        tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }
+        (tracks.indices.firstOrNull { language(tracks[it]) == language(choice) } ?: unnamed(choice))?.let { return it }
     }
     return null
 }
+
+/** What a source says of its audio: the [only] language it names, and [all] of them. */
+internal data class SaidAudio(val only: String?, val all: List<String>)
+
+/**
+ * The one track that says no language, taken for [code]: the source [promised] it, and every other track, playable
+ * here or not, says another (#5556).
+ */
+internal fun Tracks.unnamedAudio(code: String, promised: List<String>): Track? {
+    if (promised.none { language(it) == language(code) }) return null
+    val every = groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group -> (0 until group.length).map { Track(group, it) } }
+    val (unnamed, named) = every.partition { it.language.lowercase() in setOf("", "und") }
+    if (named.any { it.language in NO_LANGUAGE || language(it.language) == language(code) }) return null
+    return unnamed.singleOrNull()?.takeIf { it.group.isTrackSupported(it.index) && it.format.roleFlags and NOT_THE_DIALOGUE == 0 }
+}
+private const val NOT_THE_DIALOGUE = C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO
 
 /** [TitlePlayback.askedCaption] of Desligada. */
 internal const val NO_CAPTIONS = "off"

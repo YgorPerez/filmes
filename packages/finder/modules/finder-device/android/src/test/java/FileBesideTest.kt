@@ -128,6 +128,27 @@ class FileBesideTest {
         assertNotNull(answer().player)
     }
 
+    /** The host's last word on a link (#5304): asked three times more, it cost the film four seconds of the turn of the next file. */
+    @Test fun aLinkItsHostRefusedForGoodIsLeftAtOnce() {
+        for (status in listOf(404, 410)) {
+            said = null
+            var asked = 0
+            val began = now()
+            open(from = {
+                object : DataSource by FileDataSource() {
+                    override fun open(spec: androidx.media3.datasource.DataSpec): Long {
+                        asked++
+                        throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(status, null, null, emptyMap(), spec, ByteArray(0))
+                    }
+                }
+            })
+            ends()
+            assertEquals(status, mediaStatus(said!!.exceptionOrNull()))
+            assertEquals("Asked once", 1, asked)
+            assertTrue("${now() - began} ms", now() - began < 1_000)
+        }
+    }
+
     private fun now() = SystemClock.elapsedRealtime()
 
     /** A file whose host answers after eight seconds, then this one, that opens at once while the film goes on from 4.2 s. */
@@ -303,6 +324,71 @@ class FileBesideTest {
         assertSame(view, ready.player?.view)
     }
 
+    @Test fun aProvenPictureWaitsForTheMovingFilmInsteadOfStartingItsTrialAgain() {
+        film = FilmPlace(5_000, moving = true)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(slow = slow)
+        slow.stop()
+        opens()
+        val aim = view.player!!.currentPosition
+        // The Redmi had 1,534 ms to go when the first fresh reading qualified the file (#5569).
+        film = FilmPlace(aim - 1_534, moving = true)
+        slow.look(4_000, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+        slow.look(6_500, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertNull(said)
+        assertEquals(true, slow.keeps)
+        film = FilmPlace(aim - 20, moving = true)
+        assertEquals(aim, answer().at)
+    }
+
+    /** On the TCL a file that was ready waited there until the film stopped (#5886). */
+    @Test fun aProvenPictureTakesOverWhileTheFilmReadsFirst() {
+        film = FilmPlace(5_000, moving = true)
+        val first = FilmFirst(1.0)
+        val slow = SlowTrial(first) { 1f }
+        val view = open(slow = slow)
+        slow.stop()
+        opens()
+        val aim = view.player!!.currentPosition
+        film = FilmPlace(aim - 1_500, moving = true)
+        for (held in listOf(1_000L, 4_000L, 7_000L)) {
+            slow.look(held, full = false)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        }
+        assertNull(slow.keeps)
+        for (now in 0L..3_500 step 500) first.look(now, now, 4_500 - now, stands = false)
+        assertTrue(slow.waits)
+        slow.look(7_000, full = false)
+        film = FilmPlace(aim - 20, moving = true)
+        assertEquals(aim, answer().at)
+    }
+
+    @Test fun aMovingFilmDoesNotOutrunTheNextPictureWhileItProvesItsPaceAgain() {
+        film = FilmPlace(1_000, moving = true)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(slow = slow)
+        slow.stop()
+        opens()
+        val passed = view.player!!.currentPosition + 800
+        film = FilmPlace(passed, moving = true)
+        slow.look(4_000, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+        slow.look(6_500, full = false)
+        until("The film overtook the first picture") { view.player!!.currentPosition > passed }
+        assertNull(slow.keeps)
+        val next = view.player!!.currentPosition
+        slow.look(4_000, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_250))
+        film = FilmPlace(passed + 2_250, moving = true)
+        slow.look(6_800, full = false)
+        assertTrue("The next picture at $next is already behind the film at ${film!!.at}", next >= film!!.at - 400)
+        film = FilmPlace(next, moving = true)
+        assertEquals(next, answer().at)
+        assertEquals(3_750L, slow.left)
+    }
+
     @Test fun aFileThatDoesNotKeepUpSaysSo() {
         film = FilmPlace(5_000, moving = false)
         open(slow = SlowTrial(FilmFirst(.5)) { 1f }, from = { Dripping(FileDataSource()) })
@@ -365,6 +451,18 @@ class FileBesideTest {
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.Silent)
         assertEquals(10_000.0, (now() - began).toDouble(), 100.0)
         closes()
+    }
+
+    /** On the TCL one was left as its host, seven seconds late, had it arrive well (#5304). */
+    @Test fun aFileThatArrivesWellHasMoreTimeForItsPicture() {
+        film = FilmPlace(5_000, moving = false)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(silentMs = 10_000, slow = slow, from = { Open(FileDataSource(), after = 6_000) })
+        until("It says its tracks") { !view.player!!.currentTracks.groups.isEmpty() }
+        slow.look(0, full = false)
+        slow.look(30_000, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(12_000))
+        assertNull(said)
     }
 
     @Test fun whileTheFilmReadsFirstItHoldsASecondAndNoMore() {

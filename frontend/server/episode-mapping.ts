@@ -9,6 +9,7 @@ const mappings = [
     provider: { season: 2, episode: 13 },
     former: { year: '2018', absolute: 64 },
     alternate: { year: '2026', absolute: 183, episode: 'tt54016008' },
+    original: 'ja',
     show: 'black clover',
     title: 'final declaration',
   },
@@ -47,7 +48,12 @@ function episodeTokens(name: string) {
   )
 }
 
-function releaseFields(name: string, ambiguous: string[]) {
+// `dotted` gets the 3 digits before a dotted rate, as in 183.192kbps.
+function releaseFields(
+  name: string,
+  ambiguous: string[],
+  dotted: string[] = [],
+) {
   return (
     episodeTokens(name.toLowerCase().replaceAll('_', ' '))
       .replace(/(\d)[ .]*v\d+\b/g, '$1')
@@ -57,8 +63,11 @@ function releaseFields(name: string, ambiguous: string[]) {
         /\b(\d+)([.,]\d+)?[\s.([{-]*(?:[kmg]i?b(?:its?)?(?:ps|\/s)?|fps|khz|hz|nits)\b/g,
         // A dot may separate fields or be a decimal point. Its left side
         // can veto a match, but cannot establish either identity.
-        (_, whole: string, fraction?: string) => {
-          if (fraction?.startsWith('.')) ambiguous.push(whole)
+        (found: string, whole: string, fraction?: string) => {
+          if (!fraction?.startsWith('.')) return ' '
+          ambiguous.push(whole)
+          const isSize = /[kmg]i?b(?:its?)?$/.test(found)
+          if (!isSize && whole.length === 3) dotted.push(whole)
           return ' '
         },
       )
@@ -70,8 +79,15 @@ function releaseFields(name: string, ambiguous: string[]) {
 
 function words(name: string) {
   const ambiguous: string[] = []
-  const fields = releaseFields(name, ambiguous)
-  const proof = fields.replace(/[^a-z0-9]+/g, ' ').trim()
+  const dotted: string[] = []
+  const fields = releaseFields(name, ambiguous, dotted)
+  // Both S02E13s share the code, so there a dotted rate proves nothing. A
+  // name without any code has only that number to say which episode it is.
+  const coded = /\bs\d+e\d+\b/.test(fields)
+  const proof = [fields, ...(coded ? [] : dotted)]
+    .join(' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
   return {
     proof,
     conflicting: analyzeEpisodes(fields) === null,
@@ -404,7 +420,14 @@ function conflictingMarkers(fields: string, season: number, episode: number) {
   for (const [, first, last] of markers.matchAll(
     /\be?(\d{1,3})\b(?=[\s.()[\]{}]*[-–—+&][\s.()[\]{}]*e?(\d{1,3})\b)/g,
   ))
-    if (Number(first) !== episode || Number(last) !== episode) return true
+    // The absolute number beside its own code is one episode, not a range.
+    if (
+      [Number(first), Number(last)].some(
+        (number) =>
+          number !== episode && !knownAbsolute(fields, season, episode, number),
+      )
+    )
+      return true
   return false
 }
 

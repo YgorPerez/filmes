@@ -153,6 +153,8 @@ export type SourceOptions = Omit<
   Ranking,
   'debrid' | 'cached' | 'keys' | 'rankLosses'
 > & {
+  /** A mapped episode, whose original only the opened file can settle. */
+  inspectsEpisode?: boolean
   signal?: AbortSignal
   failures?: Map<string, string>
   refresh?: boolean
@@ -225,6 +227,59 @@ const mayHaveAudio = (source: Stream, wanted: string) =>
   (isDirect(source) ? isUnclear(source) : isUnstated(source)) ||
   speaksAny(linkAudio(source) ?? source.heard ?? [], [wanted])
 
+function chosenTorrent(
+  source: Stream & { next: number },
+  media: Media,
+  { expectedFile, failedFiles, manual }: SourceOptions,
+) {
+  // A file id survives reranking since the device saw the list (#2696).
+  const file = playbackFile(source)
+  if (expectedFile) return file === expectedFile && !failedFiles?.has(file)
+  if (manual && source.next !== media.from + 1) return false
+  return untried(source.next, media.from, failedFiles, file)
+}
+
+/** A Multi listing can omit the original. Only a route that can inspect
+ * the file may use that hint, and never over tracks already read. */
+function canInspectMulti(
+  source: Stream,
+  { inspectsEpisode, verifyOriginal }: SourceOptions,
+) {
+  return (
+    inspectsEpisode &&
+    verifyOriginal &&
+    source.saysMulti &&
+    !source.heard &&
+    !('route' in source && source.route === 'torrent')
+  )
+}
+
+function compatibleAudio(source: Stream, options: SourceOptions) {
+  const { requestedAudio, inspectShared } = options
+  if (!requestedAudio || canInspectMulti(source, options)) return true
+  return (
+    mayHaveAudio(source, requestedAudio) ||
+    (inspectShared === true &&
+      !isDirect(source) &&
+      !source.heard &&
+      !source.audio.length)
+  )
+}
+
+function compatibleHeight(
+  source: Stream,
+  media: Media,
+  { exactQuality, resolution }: SourceOptions,
+) {
+  if (
+    exactQuality &&
+    episodeMapping(media) &&
+    source.resolution !== exactQuality
+  )
+    return false
+  return !resolution || source.resolution === resolution
+}
+
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
@@ -238,23 +293,8 @@ function incompatibility(
   media: Media,
   options: SourceOptions,
 ): Loss | undefined {
-  const {
-    resolution,
-    failedFiles,
-    manual,
-    capabilities,
-    requestedAudio,
-    expectedFile,
-    passed,
-  } = options
-  // A file named by its id is that file wherever this request ranks it: what
-  // the device saw since the list it chose from moves the positions (#2696).
-  const chosen = expectedFile
-    ? playbackFile(source) === expectedFile &&
-      !failedFiles?.has(playbackFile(source))
-    : (!manual || source.next === media.from + 1) &&
-      untried(source.next, media.from, failedFiles, playbackFile(source))
-  if (!chosen) {
+  const { manual, capabilities, passed, expectedFile, failedFiles } = options
+  if (!chosenTorrent(source, media, options)) {
     if (expectedFile && playbackFile(source) !== expectedFile) return 'expected'
     if (!expectedFile && manual && source.next !== media.from + 1)
       return 'manual'
@@ -263,18 +303,8 @@ function incompatibility(
   if (!mayOpen(source, options)) return 'recording'
   if (!manual && capabilities?.skipUnplayable && source.unplayable)
     return 'unplayable'
-  if (
-    requestedAudio &&
-    !mayHaveAudio(source, requestedAudio) &&
-    !(
-      options.inspectShared === true &&
-      !isDirect(source) &&
-      !source.heard &&
-      !source.audio.length
-    )
-  )
-    return 'audio'
-  if (resolution && source.resolution !== resolution) return 'resolution'
+  if (!compatibleAudio(source, options)) return 'audio'
+  if (!compatibleHeight(source, media, options)) return 'resolution'
   if (passed?.has(playbackFile(source))) return 'passed'
   if (media.quality && media.quality !== source.resolution) return 'quality'
   return undefined
@@ -306,9 +336,10 @@ function usableListing(
     if (expectedFile)
       return streams.some((file) => playbackFile(file) === expectedFile)
     if (manual) return streams.length > 0
-    const languages = options.requestedAudio
-      ? undefined
-      : askedLanguages(options)
+    const mapped = episodeMapping(media)
+    const asked = options.requestedAudio ? undefined : askedLanguages(options)
+    // A mapped episode plays in its original alone (#5568).
+    const languages = mapped ? [mapped.original] : asked
     const matchesAudio = (file: Stream) =>
       !languages?.length ||
       mayHaveOneOf(file, languages) ||
@@ -2824,20 +2855,30 @@ type Opened = Awaited<ReturnType<typeof openThrough>> & { skipped: number }
 const playedAudio = (selected: Candidate, definite: boolean) =>
   (definite && knownAudio([selected]).get(selected)) || audioOf(selected)
 
-/** Whether the browser opens the file, and the converter is known to be down
- * (#4917) or failed this file (#4918): the page does not wait for it. A file
- * she picked is still asked for. */
+/** What the page hears of a converter known to be down (#4917) or that failed
+ * this file (#4918). When the browser opens the file, it does not wait for the
+ * converter; when it does not, it asks for it last (#5111). A file she picked
+ * is still asked for. */
 const skipsConverter = (
   { selected, client }: Opened,
   { manual, converterFailed }: SourceOptions,
-) =>
-  client.converted !== undefined && !selected.needsConverter
+) => {
+  const converts = client.converted !== undefined
+  const down = (converts && converterKnownDown()) || undefined
+  const failed =
+    (converts && !manual && converterFailed?.(selected)) || undefined
+  return selected.needsConverter
     ? {
-        converterDown: converterKnownDown() || undefined,
-        converterFailedFile:
-          (!manual && converterFailed?.(selected)) || undefined,
+        converterDown: undefined,
+        converterFailedFile: undefined,
+        converterLast: down || failed,
       }
-    : { converterDown: undefined, converterFailedFile: undefined }
+    : {
+        converterDown: down,
+        converterFailedFile: failed,
+        converterLast: undefined,
+      }
+}
 
 function playbackTracks(
   selected: Candidate,
@@ -3141,51 +3182,79 @@ function observeCandidates({ compatible, keys }: RankedCandidates) {
   observed('inventory', held.length)
 }
 
+function episodeOptions(
+  media: Media,
+  options: SourceOptions,
+): SourceOptions | undefined {
+  if (options.manual) return
+  const mapping = episodeMapping(media)
+  if (!mapping) return
+  return {
+    ...options,
+    requestedAudio: mapping.original,
+    verifyOriginal: true,
+    avoidAudio: undefined,
+    inspectsEpisode: options.expectedFile === undefined,
+  }
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
-  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  {
+    options: requested,
+    turn,
+    lists,
+  }: Pick<Opening, 'options' | 'turn' | 'lists'>,
   authorize: Authorize,
   from: readonly Addon[],
   done: AbortSignal,
 ) {
+  const mapped = episodeOptions(media, requested)
+  const options = mapped ?? requested
   const time = searchTime(options.signal, done)
   const search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
   )
-  const find = (remaining?: Discovery['remaining']) =>
-    rankedCandidates(
+  let { everyAddon } = options
+  let remaining: Discovery['remaining']
+  // A listing may look eligible until the file's actual tracks are read.
+  // Every list spends the same search budget and none outlives this play.
+  while (true) {
+    const asked = { ...options, everyAddon }
+    const candidates = await rankedCandidates(
       media,
       clients,
-      options,
+      asked,
       from,
       false,
       time,
       search,
       remaining,
     )
-  const open = (candidates: RankedCandidates) =>
-    resolveCandidates(
-      media,
-      clients,
-      { options, turn, lists },
-      authorize,
-      candidates,
-    )
-  const candidates = await find()
-  try {
-    return await open(candidates)
-  } catch (error) {
-    // A listing may look eligible until the file's actual tracks are read.
-    if (
-      !candidates.remaining ||
-      options.manual ||
-      options.expectedFile ||
-      reason(error) !== 'no_source'
-    )
-      throw error
-    time.signal.throwIfAborted()
-    return open(await find(candidates.remaining))
+    try {
+      return await resolveCandidates(
+        media,
+        clients,
+        { options: asked, turn, lists },
+        authorize,
+        candidates,
+      )
+    } catch (error) {
+      // The addons still to answer may have it under the catalog numbering.
+      const waits = mapped && candidates.waiting > 0 && !everyAddon
+      if (
+        options.manual ||
+        options.expectedFile ||
+        remaining ||
+        (!waits && !candidates.remaining) ||
+        reason(error) !== 'no_source'
+      )
+        throw error
+      time.signal.throwIfAborted()
+      if (waits) everyAddon = true
+      else remaining = candidates.remaining
+    }
   }
 }
 

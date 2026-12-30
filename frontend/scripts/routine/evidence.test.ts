@@ -261,7 +261,7 @@ test('why a file was left before its picture is known (#5013)', async () => {
 
 test('how a change from a slow file went is known (#4998)', async () => {
   const reasons =
-    'found down kept changed slow no_room late unplayable wrong_file wrong_length unavailable preparing refused media_stalled media_wrong_language'
+    'found next_asked only_peers down kept changed slow no_room late unplayable wrong_file wrong_length unavailable preparing refused media_stalled media_wrong_language'
   const { report } = await evidenceOf(
     {
       ...REAL,
