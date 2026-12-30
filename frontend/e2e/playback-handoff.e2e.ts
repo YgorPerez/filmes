@@ -1781,3 +1781,121 @@ for (const dry of [false, true]) {
     expect(relayed).toEqual([original])
   })
 }
+
+test('a surviving remux starts after the foreground expires with subtitles and the next segment pending', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('finder-motor', '1')
+    localStorage.setItem('finder-motor-remux', '1')
+  })
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await remuxingMotor(page, true)
+  const files = ['a', 'b'].map((letter, index) => ({
+    next: index + 1,
+    fileId: letter.repeat(64),
+    resolution: 1080,
+    audio: ['ja'],
+    url: 'https://example.invalid/' + letter + '.mkv',
+  }))
+  const asked: number[] = []
+  await page.route('https://example.invalid/**', (route) =>
+    route.fulfill({ status: 404 }),
+  )
+  await page.route('**/api/tv/resolver', (route) => {
+    const { from, list } = route.request().postDataJSON() as Asked & {
+      list?: boolean
+    }
+    if (!list) asked.push(from)
+    return route.fulfill({
+      json: {
+        ...files[from],
+        remux: true,
+        originalAudio: ['ja'],
+        remaining: 1 - from,
+        sources: [1, 2],
+        sourceDetails: files,
+      },
+    })
+  })
+  const headers = { 'access-control-allow-origin': new URL(page.url()).origin }
+  const playlist = (body: string) => ({
+    headers,
+    contentType: 'application/vnd.apple.mpegurl',
+    body,
+  })
+  await page.route('**/text.m3u8', (route) =>
+    route.fulfill(
+      playlist(
+        '#EXTM3U\n#EXT-X-TARGETDURATION:1430\n#EXTINF:1430,\ntext.vtt\n#EXT-X-ENDLIST\n',
+      ),
+    ),
+  )
+  // A full VOD timeline, but only the first six seconds of the second
+  // session will arrive. No later segment or caption can trigger play.
+  const rest = Array.from(
+    { length: 237 },
+    (_, index) => '#EXTINF:6,\nsegment' + (index + 1) + '.m4s\n',
+  ).join('')
+  const media = hlsFixture('media.m3u8')
+    .toString()
+    .replace('#EXT-X-ENDLIST', rest + '#EXT-X-ENDLIST')
+  await page.route('**/media.m3u8', (route) => route.fulfill(playlist(media)))
+  let captions = 0
+  await page.route('**/text.vtt', () => {
+    captions++
+  })
+  const generation = Promise.withResolvers<void>()
+  const sessions: string[] = []
+  const closed: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'DELETE' && path.startsWith('/hlsv2/'))
+      closed.push(path)
+  })
+  await page.route('**/segment0.m4s', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    sessions.push(path.slice(0, path.lastIndexOf('/')))
+    if (sessions.length === 1) return
+    await generation.promise
+    await route.fallback()
+  })
+  let next = 0
+  await page.route('**/segment1.m4s', () => {
+    next++
+  })
+  await start.click()
+  await expect.poll(() => sessions.length).toBe(1)
+  await page.clock.fastForward(4_000)
+  await expect.poll(() => sessions.length).toBe(2)
+  expect(sessions[1]).not.toBe(sessions[0])
+  await expect.poll(() => captions).toBe(2)
+  const aborted = page.waitForEvent(
+    'requestfailed',
+    (request) =>
+      new URL(request.url()).pathname === sessions[0] + '/segment0.m4s',
+  )
+  await page.clock.fastForward(27_000)
+  await aborted
+  generation.resolve()
+  await expect.poll(() => next).toBe(1)
+  const video = page.locator('[data-player] video')
+  await expect(page.locator('video')).toHaveCount(1)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(3)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect(video).toHaveJSProperty('muted', false)
+  expect(asked).toEqual([0, 1])
+  expect(sessions).toHaveLength(2)
+  await expect.poll(() => closed).toEqual([sessions[0]])
+  expect(captions).toBe(2)
+})
