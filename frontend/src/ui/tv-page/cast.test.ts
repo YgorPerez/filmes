@@ -1080,7 +1080,11 @@ async function askedOnCast() {
   expect(receiver.shows.at(-1)).toMatchObject({
     view: { at: 'ask', asks: SLOW_LAST_FILE.asks },
   })
-  expect(now().loading?.choices).toEqual(['Inglês', 'Cancelar'])
+  expect(now().loading?.choices).toEqual([
+    'Tentar de novo',
+    'Inglês',
+    'Cancelar',
+  ])
   expect(receiver.of('resolver')).toHaveLength(1)
   expect(receiver.video.url).toBe('')
   const choose = async (value: string) => {
@@ -1114,10 +1118,70 @@ test('a refusal explains the same language choice on Cast and its phone without 
     view: { at: 'ask', asks: { message: pick } },
   })
   expect(last('idle')).toMatchObject({
-    loading: { pick, choices: ['Inglês', 'Cancelar'] },
+    loading: { pick, choices: ['Tentar de novo', 'Inglês', 'Cancelar'] },
   })
   expect(video.playing).toBe(false)
 })
+
+const retry = { type: 'choose', value: 'Tentar de novo' }
+
+function retryOnCast(again: Answers[string]) {
+  let first = true
+  return chromecast({
+    resolver: (body) => {
+      if (!first) return again(body)
+      first = false
+      return Response.json(SLOW_LAST_FILE, { status: 404 })
+    },
+  })
+}
+
+test('a single Cast retry keeps the episode, voice and position within its grant (#5539)', async () => {
+  const { on, video, of } = retryOnCast(listed)
+  on.hears({ ...title, episodeId: 'tt9050704', season: 2, episode: 1 })
+  await settle()
+  on.hears(retry)
+  on.hears(retry)
+  await settle()
+  expect(of('receber')).toHaveLength(1)
+  expect(of('resolver')).toHaveLength(2)
+  expect(of('resolver')[1]).toMatchObject({
+    from: 0,
+    season: 2,
+    episode: 1,
+    audio: 'original',
+  })
+  expect(video).toMatchObject({ playing: true, position: title.position })
+})
+
+test.each(['cancel', 'shutdown', 'expired'])(
+  'a Cast retry cannot start or save progress after %s (#5539)',
+  async (end) => {
+    const late = Promise.withResolvers<Response>()
+    const { on, of, video, shows } = retryOnCast(() => late.promise)
+    on.hears(title)
+    await settle()
+    on.hears(retry)
+    await settle()
+    expect(of('resolver')).toHaveLength(2)
+    if (end === 'cancel') on.hears({ type: 'choose', value: 'Cancelar' })
+    if (end === 'shutdown') on.event('shutdown')
+    late.resolve(
+      end === 'expired'
+        ? castResponse(401)
+        : Response.json(listed({ from: 0 })),
+    )
+    await settle()
+    expect(
+      shows.some((shown) => typeof shown === 'object' && shown.failure),
+    ).toBe(end === 'expired')
+    on.hears(retry)
+    await settle()
+    expect(of('resolver')).toHaveLength(2)
+    expect(video.url).toBe('')
+    expect(of('posicao').some((body) => 'position' in body)).toBe(false)
+  },
+)
 
 test('after a last file that was only slow the sender takes another language, and Cast plays it', async () => {
   const { of, video, choose, now } = await askedOnCast()
@@ -3088,6 +3152,27 @@ test.each([
     expect(at[0]).toEqual(['a', place ? 210_000 : 0])
   },
 )
+
+test('retry gives the picked quality another chance in the chosen voice (#5539)', async () => {
+  const cast = await castFrom([...EVERY, ...inFrench], undefined, german1st)
+  await cast.picksVoice('Francês')
+  await cast.says('quality', 720)
+  expect(fileIn(cast)).toBe('fr-720')
+  cast.replies.push(Response.json(SLOW_LAST_FILE, { status: 404 }))
+  await cast.breaks()
+  expect(cast.last('idle')).toMatchObject({
+    loading: { choices: ['Tentar de novo', 'Inglês', 'Cancelar'] },
+  })
+  cast.on.hears(retry)
+  await settle()
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    exactQuality: 720,
+    requestedAudio: 'fr',
+    failedFiles: [],
+  })
+  expect(fileIn(cast)).toBe('fr-720')
+  expect(cast.video.position).toBe(147_000)
+})
 
 test('another language that she takes plays from where the film is on Cast, and not from the place of the grant', async () => {
   const cast = await castFrom(
