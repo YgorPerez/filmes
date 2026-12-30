@@ -32,6 +32,7 @@
 // overlaps use Finder's ranked inventory and Desktop's pre-UI listing.
 // Neither one establishes playback, audio or subtitle availability.
 export {
+  deliveryScope,
   measurePlayback,
   compareExperiment,
   comparePlayback,
