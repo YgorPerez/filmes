@@ -20,7 +20,11 @@ function emit(event: string, data: object) {
   console.log(JSON.stringify({ event, ...data }))
 }
 
-async function frontend(ticket: number, args: string[]) {
+export async function frontend(
+  ticket: number,
+  args: string[],
+  extra: Record<string, string> = {},
+) {
   const child = spawn('pnpm', ['--filter', 'frontend', ...args], {
     windowsHide: true,
     shell: process.platform === 'win32',
@@ -30,6 +34,7 @@ async function frontend(ticket: number, args: string[]) {
       FILMES_LAB_TICKET: String(ticket),
       FILMES_LAB_LIBRARY: cache,
       E2E_SPECS: 'lab-finder.e2e.ts',
+      ...extra,
     },
   })
   let output = ''

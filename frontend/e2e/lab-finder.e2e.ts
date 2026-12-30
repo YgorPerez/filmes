@@ -1,3 +1,4 @@
+import { measurePair } from './lab-pair'
 import { playControl } from './lab-capture'
 import type { Page } from '@playwright/test'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
@@ -279,4 +280,20 @@ if (process.env.FILMES_LAB_TICKET) {
       })
     }
   }
+}
+
+if (process.env.FILMES_PAIR_OUTPUT) {
+  test.use({ screenshot: 'off', trace: 'off', video: 'off' })
+  test('paired web observation', async ({ page, browser }) => {
+    const duration = process.env.FILMES_PAIR_MODE === 'smoke' ? 12000 : 600000
+    test.setTimeout(duration + 60000)
+    const result = await measurePair(
+      page,
+      browser,
+      duration,
+      Number(process.env.FILMES_PAIR_TICKET),
+      process.env.FILMES_PAIR_PHASE === 'capture',
+    )
+    console.log('lab-pair ' + JSON.stringify(result))
+  })
 }

@@ -192,7 +192,12 @@ async function stop({ process: child }: Started, signal: NodeJS.Signals) {
 const startFile = (file: string) =>
   start(
     file,
-    [...preload(file), '.output/server/index.mjs'],
+    [
+      ...preload(file),
+      file === 'lab-finder.e2e.ts' && process.env.FILMES_PAIR_OUTPUT
+        ? join(process.env.FILMES_PAIR_OUTPUT, 'server/index.mjs')
+        : '.output/server/index.mjs',
+    ],
     appEnv(file),
     `${serverOf(file).origin}/saude`,
     (body) => !body.includes('aquecendo'),
