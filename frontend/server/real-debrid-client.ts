@@ -393,16 +393,20 @@ function heldFile(source: DebridSource, data: Record<string, unknown>) {
   return file.selected === 1 ? readyFile(files, links, file) : undefined
 }
 
-/** Selects `file`, and gives it if the service has it cached: it is ready by
- * then, so this look comes with no pause. It settles nothing else, since the
- * service may say "queued" for a moment (#5921). */
+/** Selects `file`, if it may, and gives it if the service has it cached: it is
+ * ready by then, so this look comes with no pause. It settles nothing else,
+ * since the service may say "queued" for a moment (#5921). */
 async function choose(
   key: string,
   id: string,
   source: DebridSource,
   file: FileRow,
-  signal: AbortSignal,
+  {
+    signal,
+    mayPrepare,
+  }: { signal: AbortSignal; mayPrepare: () => boolean | Promise<boolean> },
 ) {
+  if (!(await mayPrepare())) throw noSource()
   await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
     files: String(file.id),
   })
@@ -430,8 +434,7 @@ async function whenReady(
     if (!files) continue
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
-      if (!(await mayPrepare())) throw noSource()
-      const cached = await choose(key, id, source, file, signal)
+      const cached = await choose(key, id, source, file, { signal, mayPrepare })
       if (cached) return cached
       continue
     }
