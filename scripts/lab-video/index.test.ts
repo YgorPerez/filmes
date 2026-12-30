@@ -46,45 +46,42 @@ it('pairs each resolution and clock with SDR and PQ and an unimpaired twin', () 
   expect(frames[25].atMs).toBeCloseTo(1000 + 1000 / 60)
 })
 
-it.runIf(tools)(
-  'decodes both twins, rejects swapped controls and reproduces the manifest',
-  () => {
+it.runIf(tools).each([false, true])(
+  'decodes both twins, rejects swapped controls and reproduces the manifest (HDR %s)',
+  (hdr) => {
     const folder = tempFolder('video')
-    const selection = [fixture, { ...fixture, hdr: true }]
+    const profile = { ...fixture, hdr }
+    const selection = [profile]
     const pack = generateVideoPack(folder, selection)
     expect(generateVideoPack(tempFolder('repeat'), selection)).toEqual(pack)
     const encoders = spawnSync('ffmpeg', ['-encoders'], {
       windowsHide: true,
       encoding: 'utf8',
     }).stdout.split(/\s+/)
-    for (const profile of selection) {
-      const codec = profile.hdr ? 'libx265' : 'libx264'
-      expect(pack.unavailable.includes(codec)).toBe(!encoders.includes(codec))
-      if (!encoders.includes(codec)) continue
-      if (profile.hdr && pack.unavailable.includes('zscale')) continue
-      const twins = pack.entries.filter((e) =>
-        e.id.includes(profile.hdr ? '-pq-' : '-sdr-'),
-      )
-      expect(twins).toHaveLength(2)
-      for (const entry of twins) {
-        const file = join(folder, entry.path)
-        const data = readFileSync(file)
-        expect(entry).toEqual({
-          id: entry.id,
-          path: entry.id + '.mp4',
-          sha256: createHash('sha256').update(data).digest('hex'),
-          bytes: data.length,
-          license: 'AGPL-3.0-only',
-          source: 'scripts/playback-reference.ts#v1',
-        })
-        expect(() =>
-          verifyVideo(
-            file,
-            profile,
-            entry.id.endsWith('-clean') ? 'impaired' : 'clean',
-          ),
-        ).toThrow('video-counter 8')
-      }
+    const codec = hdr ? 'libx265' : 'libx264'
+    expect(pack.unavailable.includes(codec)).toBe(!encoders.includes(codec))
+    if (!encoders.includes(codec)) return
+    if (hdr && pack.unavailable.includes('zscale')) return
+    expect(pack.entries).toHaveLength(2)
+    for (const entry of pack.entries) {
+      expect(entry.id).toContain(hdr ? '-pq-' : '-sdr-')
+      const file = join(folder, entry.path)
+      const data = readFileSync(file)
+      expect(entry).toEqual({
+        id: entry.id,
+        path: entry.id + '.mp4',
+        sha256: createHash('sha256').update(data).digest('hex'),
+        bytes: data.length,
+        license: 'AGPL-3.0-only',
+        source: 'scripts/playback-reference.ts#v1',
+      })
+      expect(() =>
+        verifyVideo(
+          file,
+          profile,
+          entry.id.endsWith('-clean') ? 'impaired' : 'clean',
+        ),
+      ).toThrow('video-counter 8')
     }
   },
 )
