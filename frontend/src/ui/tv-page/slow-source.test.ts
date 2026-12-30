@@ -673,3 +673,34 @@ test('a TV browser restores the previous quality after sustained headroom', asyn
   expect(film.on()).toBe('a')
   expect(film.reel().at).toBeCloseTo(96, 0)
 })
+
+test('a fixed TV quality never borrows a lower link', async () => {
+  const film = {
+    detail: file(1, 'a', 1080),
+    listed: [file(1, 'a', 1080), file(2, 'c', 720)],
+  } as unknown as Found
+  const reel = new Reel(0.5)
+  reel.end = 20
+  const pick = vi.fn<Sources['pick']>()
+  const slow = new SlowSource({
+    files: () => ({ pick }) as unknown as Sources,
+    blocked: new RestrictedFiles(),
+    fixed: () => true,
+    maxResolution: 1080,
+    now: () =>
+      ({
+        position: reel.at * 1000,
+        duration: 5400_000,
+        playing: true,
+      }) as Playing,
+    measures: () => false,
+    takes: () => {},
+  })
+  for (let i = 0; i < 60; i++) {
+    reel.goes(true)
+    await vi.advanceTimersByTimeAsync(500)
+    slow.look(reel.video, film, 'pt-BR', true)
+  }
+  expect(pick).not.toHaveBeenCalled()
+  expect(slow.changing).toBe(false)
+})

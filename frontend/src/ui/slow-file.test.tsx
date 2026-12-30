@@ -1136,3 +1136,19 @@ it('keeps the selected voice and captions through both automatic changes', async
   expect(film.tracks().on()).toEqual({ voice: 'en', subtitle: 'es' })
   expect(names()).not.toContain('b')
 })
+
+it('losing the film cannot promote an unfinished return trial over a healthy lower copy', async () => {
+  files = [file(1, 'a', 1080), file(2, 'c', 720), file(3, 'd', 720)]
+  const film = await playing()
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  for (let i = 0; i < 60 && !film.beside(); i++) await film.runs(0.5)
+  expect(film.beside()).toBe('a')
+  await film.runs(2)
+  film.breaks()
+  await act(async () => void film.player().play(2, true))
+  await film.runs(1)
+  expect(film.file()).toBe('d')
+  expect(film.beside()).toBeUndefined()
+})
