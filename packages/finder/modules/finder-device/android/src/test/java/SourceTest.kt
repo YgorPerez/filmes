@@ -346,10 +346,17 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun directEpisodeDoesNotWaitForUhdWhenHdIsReadyButFrozen() = directEpisode(listOf(1080, 720, 480), Direct.FROZEN)
 
-    private enum class Direct { COLD, REMEMBERED, CACHED, REFUSED, EXIT, PICKED, DUB, MOTION, FROZEN }
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeFrozenAfterRefusal() = directEpisode(listOf(1080, 720, 480), Direct.FROZEN_REFUSAL)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun directEpisodeCachedLateList() = directEpisode(listOf(2160, 720), Direct.LATE)
+
+    private enum class Direct { COLD, REMEMBERED, CACHED, REFUSED, EXIT, PICKED, DUB, MOTION, FROZEN, FROZEN_REFUSAL, LATE }
 
     private fun directEpisode(heights: List<Int>, scenario: Direct = Direct.COLD) {
-        val cached = scenario == Direct.CACHED
+        val late = scenario == Direct.LATE
+        val cached = scenario == Direct.CACHED || late
         val remembered = cached || scenario == Direct.REMEMBERED || scenario == Direct.PICKED
         intent.putExtra("remembered", remembered).putExtra("picked", scenario == Direct.PICKED)
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"bruno","attendees":["bruno"],
@@ -369,9 +376,12 @@ class SourceTest {
             val key = LastPlays.key("fixture", "bruno", "home", org.json.JSONArray().put("bruno"),
                 "tt9050701", "tt9050713", profile, 2160)
             val plays = LastPlays(LastPlays.folder(app.cacheDir))
-            plays.save(key, answer(1))
+            val initial = answer(1)
+            if (late) initial.put("sources", org.json.JSONArray().put(1)).put("remaining", 0)
+                .put("sourceDetails", org.json.JSONArray().put(detail(1))).put("more", true)
+            plays.save(key, initial)
             plays.moved(key, 0, 0, null)
-            intent.putExtra("post", true).putExtra("source", answer(1).toString())
+            intent.putExtra("post", true).putExtra("source", initial.toString())
         }
         assertEquals(remembered, phone.request.has("preferredFile"))
         assertEquals(scenario == Direct.PICKED, phone.request.optBoolean("pickedFile"))
@@ -381,13 +391,33 @@ class SourceTest {
         try {
             val opened = if (cached) player else null
             if (cached) phone.worker.runAll() else phone.answer(answer(1))
-            if (scenario == Direct.FROZEN) {
+            if (scenario == Direct.FROZEN || scenario == Direct.FROZEN_REFUSAL) {
                 PlayerEvents.held = PlayerEvents.Held(0)
                 ready()
             }
             idleUntil(start + 2800)
             if (cached) assertSame(opened, player)
             assertEquals("https://fixture.test/1", player.url)
+            if (late) {
+                val list = phone.alternatives.single()
+                assertTrue(list.first.getBoolean("list"))
+                idleUntil(start + 4200)
+                assertEquals(1, phone.alternatives.size)
+                list.second(JSONObject().put("sources", org.json.JSONArray(numbers)).put("sourceDetails", details))
+                val backup = phone.alternatives.last()
+                assertEquals("2".repeat(64), backup.first.getString("expectedFile"))
+                // A stale second callback must not add another route after the handoff.
+                list.second(JSONObject().put("sources", org.json.JSONArray("[1,2,3]"))
+                    .put("sourceDetails", org.json.JSONArray().put(detail(2).put("next", 3).put("fileId", "3".repeat(64)))))
+                backup.second(answer(2))
+                idleUntil(start + 7500)
+                assertSame(opened, player)
+                idleUntil(start + 8500)
+                assertEquals("https://fixture.test/2", player.url)
+                assertEquals(2, phone.alternatives.size)
+                assertEquals(1, phone.resolutions)
+                return
+            }
             assertTrue(phone.alternatives.isEmpty())
             if (heights.size == 1 || scenario == Direct.PICKED) {
                 idleUntil(start + 8500)
@@ -427,11 +457,13 @@ class SourceTest {
                 assertEquals(1, phone.resolutions)
                 return
             }
-            val refuse = scenario == Direct.REFUSED || scenario == Direct.DUB
+            val refuse = scenario in setOf(Direct.REFUSED, Direct.DUB, Direct.FROZEN_REFUSAL)
             if (refuse) {
                 val wrong = if (scenario == Direct.DUB) answer(2).put("audio", org.json.JSONArray().put("pt"))
                     else JSONObject().put("error", "no_source")
-                phone.alternatives.single().second(wrong)
+                val rejected = phone.alternatives.single().second
+                rejected(wrong)
+                if (scenario == Direct.FROZEN_REFUSAL) rejected(answer(2))
                 assertEquals(listOf("2".repeat(64), "3".repeat(64)), phone.alternatives.map { it.first.getString("expectedFile") })
             }
             val next = if (refuse) 3 else 2

@@ -5093,6 +5093,8 @@ open class ViewingActivity : Activity() {
                     if (self.address == null && automaticDirect(body) && episodeTap != null &&
                         (controls.prepared?.currentPosition ?: openingPosition) <= openingPosition) {
                         self.settle()
+                        // While buffering, show() has not asked for the remaining files yet.
+                        if (controls.prepared == null && fresh.optBoolean("more")) lateFiles.ask(id)
                         raceFiles(id, fresh, null, { resolve(id, source.next) }, {}, first = fresh.getString("fileId"),
                             direct = DirectOpening.Playing(source))
                     }
@@ -6348,8 +6350,10 @@ open class ViewingActivity : Activity() {
         if (debrid) body.put(READY_DEBRID, true)
         if (episode != null) body.put("successor", true)
         val ready = { opened: JSONObject, video: VideoCache.Phone? -> done(Result.success(opened to video)) }
+        var answered = false
         requestAlternative(body, cancel) { response ->
-            if (!wanted()) return@requestAlternative
+            if (answered || !wanted()) return@requestAlternative
+            answered = true
             val found = response.has("url") || !debrid && response.has("torrent")
             // Slow with this very file: more than that none opened.
             val error = response.optJSONObject("failures")?.optString(file)?.takeIf { it == "file_stalled" && !found }
@@ -6756,7 +6760,7 @@ open class ViewingActivity : Activity() {
             asked = question
             answer = null
             requestAlternative(resolverBody(id, 0, null, false, emptySet()).put("list", true)) { response ->
-                if (ended || asked !== question) return@requestAlternative
+                if (ended || asked !== question || answer != null) return@requestAlternative
                 // The next answer with more to come asks again.
                 if (response.optJSONArray("sourceDetails") == null) return@requestAlternative run { asked = null }
                 answer = response

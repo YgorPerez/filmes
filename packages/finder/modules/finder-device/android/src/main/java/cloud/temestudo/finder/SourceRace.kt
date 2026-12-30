@@ -108,6 +108,7 @@ internal class SourceRace<C, T>(
     private var challenger: Any? = null
     private var slots = 1
     private var openingPaused = false
+    private var switched = false
 
     /** A confirmed replay already owns the decoder and must not call finished a second time. */
     fun adopt(candidate: C, value: T) {
@@ -183,6 +184,7 @@ internal class SourceRace<C, T>(
         if (done || from < 0) return false
         val left = states[from] as State.Playing<T>
         val next = states[i] as State.Ready<T>
+        switched = true
         states[from] = State.Ready(left.stop, left.value)
         states[i] = State.Playing(next.stop, next.value)
         return true
@@ -223,7 +225,7 @@ internal class SourceRace<C, T>(
         if (clock() - episodeTap >= SlowStartWatch.SLOW_START_MS) return true
         // READY with a frozen position resets the buffering watch on every tick. Until the first
         // handoff, the original tap still measures the wait for motion.
-        if (still < StallWatch.TROUBLE_MS && (attempted.isNotEmpty() || clock() - episodeTap < StallWatch.TROUBLE_MS)) return false
+        if (still < StallWatch.TROUBLE_MS && (switched || clock() - episodeTap < StallWatch.TROUBLE_MS)) return false
         return states.indices.none { states[it] is State.Playing && uhd(candidates[it]) } ||
             states.indices.any { states[it] is State.Ready && uhd(candidates[it]) }
     }
@@ -256,6 +258,7 @@ internal class SourceRace<C, T>(
         hurried = false
         val i = states.indexOfFirst { it is State.Playing }
         stopOf(states[i])?.cancel()
+        switched = true
         // It waited for a better one once already.
         graceOver = true
         torrentStopped = !served(candidates[i])
