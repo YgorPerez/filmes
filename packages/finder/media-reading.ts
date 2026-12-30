@@ -2,6 +2,7 @@
 // another film has it wait (#5001). The browser reads a plain address by
 // itself; a stream the page builds and a playlist each say their own way.
 
+import { isShortEpisode } from '@filmes/engine/episode-duration'
 import { languageBase } from './language-lists.ts'
 import { Delivery, unknownDelivery } from './delivery.ts'
 import { measure, measuring, notMeasured } from './playback-start-guard.ts'
@@ -9,12 +10,28 @@ import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
+  /** Only a closed media playlist knows its full length. */
+  playlistDuration?: () => number | undefined
   /** It holds all it may, and reads no more for now. */
   rests: () => boolean
   /** Reads no more while `on`. */
   hold: (on: boolean) => void
 }
 const readings = new WeakMap<HTMLVideoElement, Reading>()
+
+/** A short open window cannot establish progress or credits. Only reject
+ * the file once the playlist is complete or playback actually ends. */
+export function episodeLength(
+  video: HTMLVideoElement,
+  runtime?: number | null,
+  ended = video.ended,
+) {
+  if (!runtime || !isShortEpisode(video.duration * 1000, runtime)) return
+  const playlist = readings.get(video)?.playlistDuration
+  if (!ended && playlist && !isShortEpisode((playlist() ?? 0) * 1000, runtime))
+    return 'pending'
+  return 'short'
+}
 
 const heldBack = new WeakSet<HTMLVideoElement>()
 const deliveries = new WeakMap<HTMLVideoElement, Delivery | null>()
@@ -384,6 +401,10 @@ export function followEpisode(
 
 type Playlist = {
   readonly engine: {
+    readonly currentLevel?: number
+    readonly levels?: readonly {
+      details?: { live: boolean; totalduration: number } | null
+    }[]
     readonly config: { maxBufferLength: number; maxMaxBufferLength?: number }
     startLoad?: () => void
     stopLoad?: () => void
@@ -402,6 +423,13 @@ export function playlistReading(
   const own = native(element)
   let held = false
   return {
+    playlistDuration() {
+      const engine = media()?.engine
+      const levels = engine?.levels
+      const index = levels?.length === 1 ? 0 : engine?.currentLevel
+      const details = index === undefined ? undefined : levels?.[index]?.details
+      return details?.live === false ? details.totalduration : undefined
+    },
     rests() {
       const engine = media()?.engine
       if (!engine) return own.rests()

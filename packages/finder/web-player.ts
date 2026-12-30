@@ -21,7 +21,13 @@ import {
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
 import { measure } from './playback-start-guard'
-import { deliveryOf, holdReading, lookAt, readsAlone } from './media-reading'
+import {
+  deliveryOf,
+  episodeLength,
+  holdReading,
+  lookAt,
+  readsAlone,
+} from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   handoffVoice,
@@ -1155,7 +1161,13 @@ export type FilmPlayerProps = {
     session: string
     viewers: readonly { person: string; name: string }[]
   }
-  episode?: { episodeId: string; season: number; episode: number; code: string }
+  episode?: {
+    episodeId: string
+    season: number
+    episode: number
+    code: string
+    runtime?: number | null
+  }
   /** An episode waits for her: its sheet offers her own file (#2977). */
   idle?: boolean
   /** Ver aqui (#3767): the title a TV plays, on its way here. */
@@ -1320,7 +1332,7 @@ type Beside = {
   settle: () => void
   link?: GoingLink
   /** The file whose player loads, and how to give up on it. */
-  loading?: { file: string; refuse: () => void }
+  loading?: { file: string; refuse: () => void; video?: HTMLVideoElement }
 }
 /** The change from a slow file (#5001), while another gets ready. */
 type SlowChanging = Pick<Beside, 'loading'> & {
@@ -1379,7 +1391,7 @@ class GoingLink {
 }
 /** What a failure of a play may be called. */
 type PlayCode = FailureCode<'playback'>
-type MediaTrigger = 'silent' | 'stalled' | 'error'
+type MediaTrigger = 'silent' | 'stalled' | 'error' | 'wrong_length'
 const LEFT_BY = { silent: 'unplayable', stalled: 'late' } as const
 /** The numbers a `MediaError` has. */
 const MEDIA_ERRORS: Partial<Record<number, PlayCode>> = {
@@ -1708,6 +1720,7 @@ function sendDelivery(
 
 function previewCheck(
   candidate: Source,
+  wrongLength: (video: HTMLVideoElement) => boolean,
   requestedAudio: string | undefined,
   finish: (failure?: PreviewFailure) => void,
   mismatch: (video: HTMLVideoElement) => void,
@@ -1724,7 +1737,9 @@ function previewCheck(
   function ready(video: HTMLVideoElement) {
     done = true
     stop?.()
-    finish(verify?.(video))
+    finish(
+      wrongLength(video) ? new PreviewFailure('unconfirmed') : verify?.(video),
+    )
   }
   /** `late`: its time was over. */
   function check(video?: HTMLVideoElement, late = false) {
@@ -2138,14 +2153,20 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     unsaved.current = true
     position.current = 0
   }
+  const runtime = props.episode?.runtime
+  const canSave = useCallback(
+    (video: HTMLVideoElement) =>
+      isOpen(video) && !episodeLength(video, runtime),
+    [isOpen, runtime],
+  )
   const save = useCallback(
     (video: HTMLVideoElement, exiting = false) => {
       if (restarting.current) return
-      if (isOpen(video) && !video.seeking)
+      if (canSave(video) && !video.seeking)
         void write.current?.write(sampleOf(video, life), exiting)
       else if (exiting) void write.current?.write(undefined, true)
     },
-    [isOpen, life],
+    [canSave, life],
   )
   /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms, or
    * why the server does not have it. */
@@ -2154,7 +2175,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
       await new Promise((ended) =>
         video.addEventListener('seeked', ended, { once: true }),
       )
-    if (!isOpen(video) || !write.current || restarting.current)
+    if (!canSave(video) || !write.current || restarting.current)
       return 'not_open'
     const lost = await write.current.keep(sampleOf(video, life))
     return lost ?? Math.round(video.currentTime * 1000)
@@ -2166,7 +2187,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     write.current = undefined
   }
   function rememberPosition(video: HTMLVideoElement) {
-    if (isOpen(video)) position.current = video.currentTime
+    if (canSave(video)) position.current = video.currentTime
   }
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {
@@ -2175,7 +2196,7 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
       position.current = restarting.current.previous
       restarting.current = undefined
       setOpened()
-    } else if (video && isOpen(video)) {
+    } else if (video && canSave(video)) {
       rememberPosition(video)
       if (video.ended || watched(video)) position.current = 0
       save(video, true)
@@ -3965,6 +3986,15 @@ function useSource(
         if (original) rescue.current = undefined
         if (beside.current) leaveBeside(beside.current)
       },
+      refusal: (found) => {
+        const loading = beside.current?.loading
+        if (
+          loading?.video &&
+          loading.file === found.fileId &&
+          wrongLength(loading.video)
+        )
+          return new PreviewFailure('unconfirmed')
+      },
       discard: (found) => found.converted?.leave(),
       won: (found, failed) => {
         if (original) {
@@ -4076,6 +4106,11 @@ function useSource(
     signal.throwIfAborted()
     throw failed!
   }
+  function wrongLength(video: HTMLVideoElement) {
+    if (episodeLength(video, props.episode?.runtime) !== 'short') return false
+    trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
+    return true
+  }
   /** Why the hidden player of `found` shows no picture, if it does not. */
   async function loadBeside(
     mine: Pick<Beside, 'loading'>,
@@ -4102,6 +4137,7 @@ function useSource(
     return new Promise<PreviewFailure | undefined>((finish) => {
       const check = previewCheck(
         found,
+        wrongLength,
         original,
         finish,
         () => {},
@@ -4125,6 +4161,8 @@ function useSource(
         source: found,
         placed,
         check(video) {
+          if (mine.loading && mine.loading.file === fileId)
+            mine.loading.video = video
           const film = original && live()
           if (
             film &&
@@ -4990,6 +5028,7 @@ function useSource(
     )
   }
   function leftByFailure(trigger: MediaTrigger) {
+    if (trigger === 'wrong_length') return leftFile('unplayable', trigger)
     if (trigger !== 'error') return leftFile(LEFT_BY[trigger])
     const error = mediaError()
     if (error) return leftFile(leftByError(error), `media_error_${error}`)
@@ -5016,7 +5055,9 @@ function useSource(
     const reason: PlayCode =
       trigger === 'error' && error ? mediaCode(error) : `media_${trigger}`
     lastMedia.current = firstFrame ? 'media_first_frame' : reason
-    if (!source?.supplied) trace.media(trigger)
+    if (trigger === 'wrong_length')
+      trace.note({ step: 'slow', reason: trigger, route: 'link' })
+    else if (!source?.supplied) trace.media(trigger)
     testFile(source)
     // Another file may play: these are failures all the same.
     if (trigger !== 'error') tell(lastMedia.current)
@@ -5562,6 +5603,7 @@ function useSource(
         }
         const check = previewCheck(
           candidate,
+          wrongLength,
           only(),
           (result) => {
             window.clearTimeout(timeout)
@@ -8536,6 +8578,7 @@ export function usePlayer(
   const fileId = shown?.fileId
   const deliveryAttempt = shown?.deliveryAttempt
   const attachedAttempt = useRef<string>(undefined)
+  const refusedLength = useRef<HTMLVideoElement>(undefined)
   const selfSufficient = shown?.selfSufficient
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
@@ -8839,6 +8882,19 @@ export function usePlayer(
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
+  function rejectLength(video: HTMLVideoElement, ended?: boolean) {
+    if (!ownsVideo(video)) return false
+    const playing = controls.source
+    if (!playing || attachedAttempt.current !== deliveryAttempt) return false
+    if (refusedLength.current === video) return true
+    if (episodeLength(video, props.episode?.runtime, ended) !== 'short')
+      return false
+    refusedLength.current = video
+    setOpened()
+    video.pause()
+    void controls.play(playing.next, true, 'wrong_length')
+    return true
+  }
   function pause(video: HTMLVideoElement) {
     if (!ownsVideo(video)) return
     if (!isOpen(video)) {
@@ -8894,6 +8950,7 @@ export function usePlayer(
     }
   }, [])
   function recovered(picture = true) {
+    if (current.current && rejectLength(current.current)) return
     if (!ownsPlayback() || shared.recovered(picture) === false) return
     if (picture) checkpoint.shown()
     playback.started()
@@ -8976,7 +9033,7 @@ export function usePlayer(
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
-    if (!ownsVideo(video) || video.seeking) return
+    if (!ownsVideo(video) || video.seeking || rejectLength(video)) return
     // The active element can report track problems before its resume
     // position is confirmed. Only confirmed playback counts as progress.
     if (isOpen(video)) {
@@ -9025,6 +9082,7 @@ export function usePlayer(
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
+      refusedLength.current = undefined
       setVideo(video)
       if (!video) return
       shows(video)
@@ -9240,6 +9298,7 @@ export function usePlayer(
   const link =
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   function rejectPicture(video: HTMLVideoElement) {
+    if (rejectLength(video)) return true
     const fixed = controls.pickedQuality
     const playing = controls.source
     if (
@@ -9266,7 +9325,7 @@ export function usePlayer(
     restart: () => restart(),
     recovered,
     playingVideo: (element: HTMLVideoElement) => {
-      if (element !== current.current) return
+      if (element !== current.current || rejectLength(element)) return
       if (!element.videoWidth && checkpoint.onItsWay()) return recovered(false)
       began.current = element
       if (motion.current === element) recovered()
@@ -9414,6 +9473,9 @@ export function usePlayer(
         video.currentTime = position.current
       controls.replacement?.placed?.(video)
     },
+    durationChanged(video: HTMLVideoElement) {
+      if (isOpen(video)) rejectLength(video)
+    },
     /** Native HLS can change its picture after metadata. */
     resized(video: HTMLVideoElement) {
       if (!ownsVideo(video)) return
@@ -9439,6 +9501,7 @@ export function usePlayer(
       if (!ownsVideo(video) || !isOpen(video)) return
       // The next source can be selected before its element is attached.
       if (attachedAttempt.current !== deliveryAttempt) return
+      if (rejectLength(video, true)) return
       controls.tellDelivery(controls.source, 'completed')
       life.finish()
       pause(video)
@@ -9477,7 +9540,11 @@ export function usePlayer(
       life.intend(true)
     },
     track,
-    save: pause,
+    save(video: HTMLVideoElement) {
+      // A natural end dispatches pause first. Keep play intent for recovery.
+      if (video.ended && rejectLength(video)) return
+      if (refusedLength.current !== video) pause(video)
+    },
     attach,
     fileStart,
     /** Hears the tracks Voz read in a file. */
