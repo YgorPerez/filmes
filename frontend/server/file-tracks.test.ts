@@ -5,6 +5,7 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import { audioTrack, hevcSetup, matroska, videoTrack } from '../test/matroska'
 import { closeFileTracks, knownTracks } from './file-tracks'
+import { forgetLinkTracks, learnLinkTracks } from './direct-tracks'
 import { learnTracks } from './learn-tracks'
 import { forgetOutsideFailures } from './outside-failure'
 
@@ -54,6 +55,67 @@ const partial = (bytes: Uint8Array) => () =>
   })
 const mkv = (tracks: number[][], before?: number) =>
   partial(matroska(tracks, before))
+
+function fragmented(header: Uint8Array, block: number, status: number) {
+  const bytes = new Uint8Array(READ)
+  bytes.set(header)
+  const cost = { sent: 0, cancelled: false }
+  const stream = new ReadableStream(
+    {
+      pull(controller) {
+        const chunk = bytes.subarray(cost.sent, cost.sent + block)
+        cost.sent += chunk.length
+        controller.enqueue(chunk)
+      },
+      cancel() {
+        cost.cancelled = true
+      },
+    },
+    { highWaterMark: 0 },
+  )
+  const { asked } = setup(
+    () =>
+      new Response(stream, {
+        status,
+        headers:
+          status === 206 ? { 'Content-Range': 'bytes 0-262143/9000000' } : {},
+      }),
+  )
+  return { asked, cost }
+}
+
+const japanese = audioTrack({ codec: 'A_AAC', language: 'jpn', channels: 2 })
+
+test('debrid stops on the block completing Tracks, including the last language', async () => {
+  const header = matroska(
+    [
+      videoTrack('V_MPEGH/ISO/HEVC', 3840, 2160, hevcSetup(10)),
+      japanese,
+      audioTrack({ codec: 'A_AC3', bcp47: 'pt-BR', channels: 6 }),
+    ],
+    4096,
+  )
+  const { asked, cost } = fragmented(header, 1024, 206)
+  const learned = await learnTracks(file, key)
+  expect(learned?.audio.map((track) => track.language)).toEqual(['ja', 'pt-BR'])
+  expect(asked).toHaveLength(1)
+  expect(cost).toEqual({ sent: 5120, cancelled: true })
+})
+
+test('direct HTTP needs no Cluster or Portuguese track, even one byte at a time', async () => {
+  onTestFinished(forgetLinkTracks)
+  const header = matroska([video, japanese])
+  const { asked, cost } = fragmented(header, 1, 200)
+  const learned = await learnLinkTracks(
+    { hash: fileId },
+    { url: new URL(moved), type: 'video/x-matroska' },
+    new AbortController().signal,
+  )
+  expect(learned?.audio.map((track) => track.language)).toEqual(['ja'])
+  expect(asked).toHaveLength(1)
+  // The fixture ends with an eleven-byte Cluster.
+  expect(cost).toEqual({ sent: header.length - 11, cancelled: true })
+})
 
 const listed = (audio: object, more: object = {}) => ({
   details: {
@@ -215,7 +277,33 @@ test('a host that ignores the range is cut off, and tracks past the limit come f
   ])
 })
 
+test('a known header still needs just one byte to verify a new link', async () => {
+  const { asked, answers } = setup(mkv([video, japanese]))
+  const known = await learnTracks(file, key)
+  answers.host = partial(Uint8Array.of(1))
+  expect(await learnTracks({ ...file, requireRead: true }, key)).toEqual(known)
+  expect(asked.map(({ headers }) => headers.get('range'))).toEqual([
+    'bytes=0-262143',
+    'bytes=0-0',
+  ])
+})
+
 const whole = matroska([video, german])
+const twoTracks = matroska([video, japanese, german])
+// Replace the unknown Segment size with a finite size ending one byte
+// before Tracks ends. The final eleven bytes are the fixture's Cluster.
+const shortSegment = Buffer.from(twoTracks)
+const sizeAt = shortSegment.indexOf(Buffer.from('18538067', 'hex')) + 4
+shortSegment.writeBigUInt64BE(
+  (1n << 56n) | BigInt(shortSegment.length - sizeAt - 8 - 12),
+  sizeAt,
+)
+const clusterFirst = Buffer.concat([
+  twoTracks.subarray(0, sizeAt + 8),
+  twoTracks.subarray(-11),
+  twoTracks.subarray(sizeAt + 8),
+])
+
 test.each([
   ['a refusal', () => new Response(null, { status: 503 })],
   ['no connection', () => Promise.reject(new TypeError('fetch failed'))],
@@ -229,6 +317,9 @@ test.each([
   ],
   ['an MP4', partial(new Uint8Array(Buffer.from('\0\0\0 ftypisom0000')))],
   ['a header cut short', partial(whole.slice(0, whole.length - 40))],
+  ['a missing last byte of Tracks', partial(twoTracks.slice(0, -12))],
+  ['Tracks crossing the Segment boundary', partial(shortSegment)],
+  ['a Cluster before Tracks', partial(clusterFirst)],
   ['no audio track', mkv([video])],
 ] as const)('%s leaves the word to Real-Debrid', async (_, host) => {
   setup(host, listed(english))
