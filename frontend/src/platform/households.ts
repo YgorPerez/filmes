@@ -102,7 +102,7 @@ import { asPlay } from '../../server/play-first'
 import type { Waiter } from '../../server/preparation'
 import { checkLimits, checkTracks } from '../../server/track-check'
 import type { Media, Stream } from '../../server/addons/stremio'
-import { episodeMapping, matchesEpisode } from '../../server/episode-mapping'
+import { episodeMapping } from '../../server/episode-mapping'
 import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
@@ -4621,10 +4621,10 @@ function releaseOf(value: unknown): { release?: string } | null {
  * could, and the language the subtitles are wanted in. */
 function subtitleQuery(body: Record<string, unknown>, film: string) {
   const { season, episode, hash, size, language } = body
-  const read = hash === undefined && size === undefined
   const named = releaseOf(body.release)
   if (castCode(body) === undefined || !named) return null
-  if (!read && !(validId(hash, /^[0-9a-f]{16}$/) && positive(size))) return null
+  if (hash !== undefined && !validId(hash, /^[0-9a-f]{16}$/)) return null
+  if (size !== undefined && !positive(size)) return null
   const wanted = AUDIO_LANGUAGES.find((l) => l === language)
   if (!wanted) return null
   const title = {
@@ -4633,7 +4633,7 @@ function subtitleQuery(body: Record<string, unknown>, film: string) {
     episode: episode as number,
     ...named,
   }
-  return { language: wanted, query: read ? title : { ...title, hash, size } }
+  return { language: wanted, query: { ...title, hash, size } }
 }
 
 /** The external subtitles of what a device or browser plays (#1942), for
@@ -4854,13 +4854,15 @@ async function providerSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
 ) {
-  const { imdb: film, season, episode, release } = wanted.query
+  const { imdb: film, season, episode } = wanted.query
   const media = { film, season, episode }
-  const mapping = episodeMapping(media)
-  if (!mapping || !release) return wanted
+  if (!episodeMapping(media)) return wanted
   const selected = await selectedEpisode(engine, media)
-  if (!matchesEpisode(mapping, release, selected)) return wanted
-  return { ...wanted, query: { ...wanted.query, ...mapping.provider } }
+  const catalogEpisode = selected && {
+    episode: selected.episode,
+    airDate: selected.airDate,
+  }
+  return { ...wanted, query: { ...wanted.query, catalogEpisode } }
 }
 
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),

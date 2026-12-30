@@ -312,3 +312,61 @@ test('what was aligned to a shared OpenSubtitles.com file goes with it', async (
   open()
   expect(await servedSubtitle(aligned)).toBeNull()
 })
+
+test('Final Declaration keeps canonical and corroborated subtitles apart from the 2018 episode', async () => {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname
+    asked.push(path)
+    const releases = path.includes(':5:13')
+      ? ['Black Clover S05E13', 'Black Clover S03E13', 'Black Clover 2018']
+      : [
+          'Black Clover S02E13 Final Declaration',
+          'Black Clover S02E13 2018',
+          'Black Clover S02E13',
+          'Black Clover S03E13 183',
+          'Black Clover 3x13 Final Declaration',
+          'Black Clover S02E13 2018 S03E13',
+          undefined,
+        ]
+    return Response.json({
+      subtitles: releases.map((movieReleaseName, i) => ({
+        lang: 'pob',
+        movieReleaseName,
+        url: 'https://subs.test/' + i + path,
+      })),
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const query = { imdb: 'tt7441658', season: 5, episode: 13 }
+  const list = async (season: number, release?: string) =>
+    (await findSubtitles({ ...query, season, release }, 'pt-BR', CASA)).map(
+      (s) => s.release,
+    )
+  const both = ['Black Clover S05E13', 'Black Clover S02E13 Final Declaration']
+  expect(await list(5)).toEqual(both)
+  expect(await list(2)).toEqual(['Black Clover S02E13 2018'])
+  expect(await list(5)).toEqual(both)
+  expect(asked).toHaveLength(3)
+  expect(await list(5, 'Black Clover 183.mkv')).toEqual(both)
+  for (const release of ['Black Clover S03E13 183', 'Black Clover S02E13 2018'])
+    expect(await list(5, release)).toEqual(['Black Clover S05E13'])
+})
+
+test('a shared provider URL cannot replace the fallback listing of another episode', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      subtitles: [{ lang: 'pob', url: 'https://subs.test/shared' }],
+    }),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const first = async (episode: number) => {
+    const query = { imdb: 'tt9050703', season: 2, episode }
+    return (await findSubtitles(query, 'pt-BR', CASA))[0]!.id
+  }
+  expect(await first(1)).not.toBe(await first(2))
+})

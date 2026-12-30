@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
+  forgetHouseholdSubtitles,
   forgetSubtitles,
   subtitleFile,
   type LoginReader,
@@ -837,4 +838,24 @@ test('a ZIP gives only its subtitle files; anything else gives none', () => {
     'Estacao.Norte.S02E03.720p.BluRay.srt',
   ])
   expect(zipSubtitles(new TextEncoder().encode('not a zip'))).toEqual([])
+})
+
+test('private episode copies stay distinct and expire with their Casa', async () => {
+  stub((url) =>
+    url.searchParams.has('parent_imdb_id')
+      ? answer('opensubtitles-com-subtitles-tt0013442.json')
+      : undefined,
+  )
+  const first = async (episode: number) => {
+    const query = { ...ESTACAO_NORTE, episode }
+    const [offer] = await findSubtitles(query, 'pt-BR', { household: A })
+    expect(await subtitleFile(offer!.id)).toMatch(/^WEBVTT/)
+    return offer!.id
+  }
+  const one = await first(1)
+  const two = await first(2)
+  expect(one).not.toBe(two)
+  forgetHouseholdSubtitles(A)
+  expect(await subtitleFile(one)).toBeNull()
+  expect(await subtitleFile(two)).toBeNull()
 })

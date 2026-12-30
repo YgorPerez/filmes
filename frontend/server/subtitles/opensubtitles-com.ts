@@ -276,7 +276,7 @@ export async function downloadOpenSubtitles(
   signal: AbortSignal,
   reader?: LoginReader,
 ): Promise<string | null> {
-  const file = Number(source.slice('opensubtitles:'.length))
+  const file = Number(source.slice('opensubtitles:'.length).split('#')[0])
   if (!key() || !Number.isInteger(file)) return null
   const login = await reader?.()
   const reply = login

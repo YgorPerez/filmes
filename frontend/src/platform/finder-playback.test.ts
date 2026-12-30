@@ -3488,7 +3488,8 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   expect(ranked[1]).not.toHaveProperty('synced')
   for (const wrong of [
     { hash: 'not-a-hash', size: 1 },
-    { hash: file.hash },
+    { size: -1 },
+    { hash: 'bad' },
     { release: 7 },
     { language: 'tlh' },
     { season: 1, episode: 999.5 },
@@ -4278,3 +4279,47 @@ test.each([
     expect(asked).toContainEqual(expect.stringContaining('tt7441658:' + code))
   },
 )
+
+test('Finder subtitles: independent file hints and a plain lookup after a miss', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const paths: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname
+    paths.push(path)
+    const subtitles = path.endsWith('tt9000102.json')
+      ? [{ lang: 'pob', url: 'https://subs.test/plain', m: 'h' }]
+      : []
+    return Response.json({ subtitles })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const ask = async (hints: object) => {
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      autosync: false,
+      ...hints,
+    })
+    expect(answer.status).toBe(200)
+    expect(await answer.json()).toMatchObject({
+      subtitles: [{ match: 'imdb' }],
+    })
+  }
+  await ask({ hash: '8e245d9679d31e12' })
+  await ask({ size: 12909756 })
+  await ask({ release: 'Night 1968.mkv' })
+  await ask({ release: 'Night 1968.mkv' })
+  await ask({ release: 'https://private.invalid/a.mkv?token=x' })
+  await ask({ release: 'private/name.mkv' })
+  const base = '/subtitles/movie/tt9000102'
+  expect(paths).toEqual([
+    base + '/videoHash=8e245d9679d31e12.json',
+    base + '.json',
+    base + '/videoSize=12909756.json',
+    base + '/filename=Night%201968.mkv.json',
+  ])
+})
