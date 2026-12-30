@@ -261,6 +261,7 @@ export function matchedFiles(
       filename: file,
       release,
       exactFilename: true,
+      catalogEpisode: media.catalogEpisode,
       episodeCode,
     })
   }
@@ -269,7 +270,11 @@ export function matchedFiles(
 
 // Services may add a leading slash or use another path separator. A
 // listed path must stay intact. A basename still has to agree with its folder.
-export function mappedPath(path: string, filename: string) {
+export function mappedPath(
+  path: string,
+  filename: string,
+  catalog?: Media['catalogEpisode'],
+) {
   const relative = (name: string) =>
     name.replaceAll('\\', '/').replace(/^\/+/, '')
   const actual = relative(path)
@@ -283,12 +288,7 @@ export function mappedPath(path: string, filename: string) {
   const identity = name.split(' ').includes(mapping.former.year)
     ? 'former'
     : 'alternate'
-  return !conflicts(
-    mapping,
-    words(parts.join(' ')).evidence,
-    undefined,
-    identity,
-  )
+  return !conflicts(mapping, words(parts.join(' ')).evidence, catalog, identity)
 }
 
 /** A named neighbor or extra cannot stand in for an episode. A name

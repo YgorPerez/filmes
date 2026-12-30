@@ -497,8 +497,10 @@ function pressedOn({ pressed }: SourceOptions) {
   }
 }
 
+type OpenedReady = Awaited<ReturnType<typeof openReady>>
+
 /** A file that a debrid opened, and the key it opened through. */
-type OpenedThrough = Awaited<ReturnType<typeof openReady>> & {
+type OpenedThrough = OpenedReady & {
   checkedTracks?: boolean
   selected: Candidate
   client: DebridClient
@@ -1273,7 +1275,7 @@ function holdBack(slow: Candidate, opening: Opening) {
 async function readied(
   selected: Candidate,
   client: DebridClient,
-  got: Awaited<ReturnType<typeof openReady>>,
+  got: OpenedReady,
   opening: Opening,
   work: AbortSignal,
 ): Promise<OpenedThrough> {
@@ -1342,7 +1344,7 @@ async function openAnew(
   const limit = languages.limitOf(selected)
   const work = limit ? AbortSignal.any([signal, limit]) : signal
   try {
-    const { way, got } = await throughShares(
+    const { way, got } = await throughShares<OpenedReady>(
       selected,
       {
         ways,

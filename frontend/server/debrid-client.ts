@@ -25,6 +25,7 @@ export type DebridSource = Pick<
   | 'index'
   | 'filename'
   | 'exactFilename'
+  | 'catalogEpisode'
   | 'episodeCode'
   | 'uncertainFile'
 >
@@ -320,7 +321,7 @@ export function episodeIdentity(path = ''): EpisodeIdentity {
 
 function namedFile(path: string, source: DebridSource) {
   if (source.exactFilename && source.filename)
-    return mappedPath(path, source.filename)
+    return mappedPath(path, source.filename, source.catalogEpisode)
   return (
     path === source.filename || path.split(/[\\/]/).at(-1) === source.filename
   )

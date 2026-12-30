@@ -43,6 +43,7 @@ export type Stream = {
   filename?: string
   /** A mapped episode must never fall back to another file by position. */
   exactFilename?: true
+  catalogEpisode?: Media['catalogEpisode']
   /** Seeders the addon reported, when it did. */
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */

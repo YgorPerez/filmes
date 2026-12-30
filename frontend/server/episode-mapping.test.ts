@@ -761,6 +761,24 @@ test('A bare desktop filename needs independent catalog evidence on that entry',
   ])
 })
 
+test('The physical folder must agree with the catalog even at index zero', async () => {
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [pack('valid', desktop, 0, 'Black Clover S02E13 tt54016008')],
+  )
+  const selected = streams[0]!
+  expect(selected.index).toBe(0)
+  const wanted = { path: 'Black Clover tt54016008/' + desktop }
+  for (const folder of ['2026-12-28', 'tt54016009', '2018', 'Season 3']) {
+    const wrong = { path: 'Black Clover ' + folder + '/' + desktop }
+    expect(() => chooseFile([wrong], selected)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+    expect(chooseFile([wrong, wanted], selected)).toBe(wanted)
+  }
+})
+
 test('Equal duration pack entries keep the verified path across services', async () => {
   const path = 'Black Clover tt54016008/S02E13.1080p.mkv'
   const { addon } = provider(

@@ -2853,7 +2853,10 @@ async function selectedEpisode(
   engine: Engine,
   { film, season, episode }: Pick<Media, 'film' | 'season' | 'episode'>,
 ) {
-  const show = await engine.run(showEpisodes({ show: film, whole: true }))
+  const airDates = episodeMapping({ film, season, episode }) !== undefined
+  const show = await engine.run(
+    showEpisodes({ show: film, whole: true, airDates }),
+  )
   if (show.exitCode !== 0) {
     console.error('engine: episode lookup:', show.output.error.code)
     return
