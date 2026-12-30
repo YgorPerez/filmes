@@ -233,6 +233,21 @@ test('the steps that the players write are all known', async () => {
   expect(report.steps!.map(({ step }) => step)).not.toContain('other')
 })
 
+test('first-frame timeouts keep only known delivery paths', async () => {
+  const paths = ['direct', 'proxy', 'conversion', 'remux', 'unknown']
+  const timeout = (format: string) => ({
+    step: 'first_frame',
+    reason: 'timeout',
+    format,
+  })
+  const { report } = await evidenceOf(
+    { ...REAL, steps: [...paths, 'private'].map(timeout) },
+    git,
+    'HEAD',
+  )
+  expect(report.steps).toMatchObject([...paths, 'other'].map(timeout))
+})
+
 test('why a file was left before its picture is known (#5013)', async () => {
   const reasons = Object.keys(LEFT_FILE_WORDS)
   const { report } = await evidenceOf(

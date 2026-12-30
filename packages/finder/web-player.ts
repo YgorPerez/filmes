@@ -3006,6 +3006,9 @@ function useSource(
   }
   const measuredAttempt = useRef<string>(undefined)
   function tellDelivery(shown: Source | undefined, result: DeliveryResult) {
+    // An episode can end without a motion sample. Its countdown is not
+    // time spent waiting for a picture, and completion proves no first frame.
+    if (result === 'completed') timer.drop()
     const attempt = shown?.deliveryAttempt
     if (!attempt) return
     sendDelivery(props, deliveryOutcome(attempt, result, pathOf(attempt)))

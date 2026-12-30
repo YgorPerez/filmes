@@ -1068,6 +1068,52 @@ it('nothing her own file does becomes a step or a report', async () => {
   ).toEqual([])
 })
 
+it.each([false, true])(
+  'ends the wait before the episode countdown (moving picture: %s)',
+  async (moving) => {
+    using _ = reporting()
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'performance'],
+    })
+    try {
+      const { player } = open({
+        ...film,
+        episode: {
+          episodeId: 'tt9050713',
+          season: 2,
+          episode: 1,
+          code: 'T2E1',
+        },
+      })
+      await act(() => player().play(0))
+      const { video, run, film: media } = filmingVideo()
+      media.picture = moving
+      if (moving) await act(() => vi.advanceTimersByTimeAsync(8500))
+      await act(async () => {
+        player().attach(video)
+        player().loaded(video)
+        await video.play()
+        player().playingVideo(video)
+      })
+      await act(() => run(150))
+      await settled()
+      expect(codes()).toEqual(moving ? ['slow_start'] : [])
+      await act(async () => {
+        video.pause()
+        video.dispatchEvent(new Event('ended'))
+        player().end(video)
+      })
+      expect(player().ended).toBe(true)
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      cleanup()
+      await settled()
+      expect(codes()).toEqual(moving ? ['slow_start'] : [])
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
 it('emits playback/slow_start once when first frame takes over 8 s, with took, file and steps', async () => {
   using _ = reporting()
   let now = 1000
