@@ -76,7 +76,7 @@ function wanted({ list, original = [] }: Asking) {
 }
 
 /** Her language is not what is missing (#5131). */
-const converterNote = {
+export const converterNote = {
   up: '',
   unknown:
     ' Não conseguimos verificar o conversor do Real-Debrid. Tente de novo em instantes.',

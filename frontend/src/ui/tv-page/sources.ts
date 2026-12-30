@@ -131,6 +131,7 @@ export type Sources = {
 }
 /** `end`: no other of them is wanted, and why there is none. */
 export type Files = Sources & {
+  diagnosis: (cancel?: AbortController) => Promise<string | undefined>
   end: (cancel?: AbortController) => Promise<NoSource>
 }
 
@@ -162,6 +163,7 @@ type Resolved = {
   failures?: Record<string, string>
 }
 type Refused = Preparing & {
+  conversionMessage?: string
   cameraOnly?: boolean
   sourceDetails?: SourceDetail[]
   error?: unknown
@@ -229,6 +231,7 @@ const isReason = (error: unknown): error is string =>
 function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   const {
     debrid,
+    conversionMessage,
     error,
     asks,
     notAired,
@@ -239,6 +242,7 @@ function refusalOf(answer: Answer): Omit<NoSource, 'tried'> {
   const said = debrid ?? (isReason(error) ? error : failureOf(answer))
   return {
     error: said,
+    ...(conversionMessage && { conversionMessage }),
     asks,
     notAired,
     ...(said === 'preparing' && { preparing: preparingIn(answer) }),
@@ -433,10 +437,10 @@ export function fileSources(
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
-    const { asks } = only
+    const { asks, conversionMessage } = only
       ? refusalOf(await resolve({ askOnly: true }, cancel))
       : {}
-    return { error: 'no_source', tried, asks }
+    return { error: 'no_source', tried, asks, conversionMessage }
   }
   const list =
     held &&
@@ -447,6 +451,15 @@ export function fileSources(
     })
   return {
     end,
+    // At the automatic limit there was no final resolver refusal. With
+    // restricted audio, end already asked for the language question.
+    async diagnosis(cancel) {
+      if (only || tried < MOST) return
+      const answer = await resolve({ askOnly: true }, cancel)
+      if (cancel?.signal.aborted) return
+      if (answer?.status === 404) return refusalOf(answer).conversionMessage
+      trouble('source', requestFailure(answer))
+    },
     trouble,
     async atTheEnd(limit) {
       const late = new AbortController()
