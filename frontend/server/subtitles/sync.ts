@@ -76,11 +76,13 @@ export function forgetSync(path = ':memory:') {
 async function referenceOf(
   query: SubtitleQuery,
   listed: Listed[],
-  asker: ForHousehold,
+  asker: ForHousehold | undefined,
 ) {
   const own = listed.find((s) => s.match === 'hash')
   if (own || !(query.hash || query.release)) return own
-  const english = await findSubtitles(query, 'en', asker)
+  // A multilingual batch already includes its references. Another lookup
+  // could stall the initial batch and spend a search outside its budget.
+  const english = asker ? await findSubtitles(query, 'en', asker) : []
   const matched = query.hash
     ? (english.find((s) => s.match === 'hash') ?? embeddedSubtitle(query))
     : null
@@ -112,7 +114,7 @@ type Listed = Omit<Subtitle, 'match'> & { match: string }
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
-  asker: ForHousehold,
+  asker: ForHousehold | undefined,
 ): Promise<(T & { synced?: true; raw?: string })[]> {
   if (!listed.some((s) => s.match === 'imdb')) return listed
   const reference = await referenceOf(query, listed, asker)
@@ -228,7 +230,11 @@ export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   const answer = {
     ...found,
     subtitles: autosync
-      ? await syncedSubtitles(query, subtitles, asker)
+      ? await syncedSubtitles(
+          query,
+          subtitles,
+          'coverage' in found ? undefined : asker,
+        )
       : subtitles,
   }
   return saved === null ? answer : { ...answer, delay: saved }

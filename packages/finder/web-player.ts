@@ -724,10 +724,11 @@ const alignedTracks = new WeakSet<TextTrack>()
 export function addSubtitles(
   video: HTMLVideoElement,
   subtitles: readonly ExternalSubtitle[],
+  offset = 0,
 ) {
   const added = subtitles.map((subtitle, index) => {
     const track = document.createElement('track')
-    track.id = `finder-${subtitle.match}-${index}`
+    track.id = `finder-${subtitle.match}-${offset + index}`
     track.kind = 'subtitles'
     track.srclang = subtitle.language
     track.label = externalLabel(subtitle)
@@ -757,6 +758,7 @@ export async function externalSubtitles(
   props: FilmPlayerProps,
   source: Source,
   chapterFailed: (reason: string) => void,
+  signal?: AbortSignal,
 ): Promise<FoundSubtitles> {
   const url = readAddress(source)
   let ends: FileEnds | undefined
@@ -773,7 +775,12 @@ export async function externalSubtitles(
           inspect,
         )
   ).catch(() => undefined)
-  const listed = listedSubtitles(props, file, releaseOf(source))
+  const listed = listedSubtitles(
+    props,
+    file,
+    { ...releaseOf(source), initialSubtitles: true },
+    signal,
+  )
   if (!ends || !file) return listed
   const { assTracks, readChapters } = await import('./ass-track')
   const chapters = props.episode
@@ -821,26 +828,37 @@ async function listedSubtitles(
   props: FilmPlayerProps,
   file: SubtitleFile | undefined,
   reading: object = {},
+  signal?: AbortSignal,
 ): Promise<FoundSubtitles> {
   try {
-    const response = await post(props, 'legendas', {
-      language: props.profile.subtitleLanguage,
-      subtitleFallbacks: props.profile.subtitleFallbacks,
-      autosync: props.profile.subtitleAutosync,
-      liveSpeech: true,
-      ...file,
-      ...reading,
-    })
+    const response = await post(
+      props,
+      'legendas',
+      {
+        language: props.profile.subtitleLanguage,
+        subtitleFallbacks: props.profile.subtitleFallbacks,
+        autosync: props.profile.subtitleAutosync,
+        liveSpeech: true,
+        ...file,
+        ...reading,
+      },
+      undefined,
+      signal,
+    )
     const data = (await response.json()) as {
+      more?: boolean
       subtitles?: ExternalSubtitle[]
       delay?: number
       local?: string[]
     }
     const subtitles = data.subtitles ?? []
-    if (!file || typeof data.delay !== 'number') return { subtitles }
+    const moreSubtitles = data.more === true
+    if (!file || typeof data.delay !== 'number')
+      return { subtitles, moreSubtitles, subtitleFile: file }
     // A list without needs clears the ones the last list had.
     return {
       subtitles,
+      moreSubtitles,
       subtitleFile: file,
       subtitleDelay: data.delay,
       needsEmbedded: data.local?.includes('embedded'),
@@ -857,6 +875,7 @@ type FoundSubtitles = Pick<
   | 'subtitleFile'
   | 'subtitleDelay'
   | 'needsEmbedded'
+  | 'moreSubtitles'
   | 'markers'
   | 'styledSubtitles'
 >
@@ -1209,6 +1228,7 @@ export type Source = {
   subtitleDelay?: number
   /** What the server asks the Motor to read of that file (#1945). */
   needsEmbedded?: boolean
+  moreSubtitles?: boolean
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
    * is, or reads it in the page (#2764). */
@@ -8303,11 +8323,32 @@ export function usePlayer(
     if (!source.subtitles)
       return found(
         source,
-        await externalSubtitles(reading, source, (reason) => {
-          note({ step: 'track', reason: 'chapter_' + reason })
-          tell('app_error')
-        }),
+        await externalSubtitles(
+          reading,
+          source,
+          (reason) => {
+            note({ step: 'track', reason: 'chapter_' + reason })
+            tell('app_error')
+          },
+          signal,
+        ),
       )
+    if (source.moreSubtitles && video) {
+      const batch = await listedSubtitles(
+        reading,
+        source.subtitleFile,
+        releaseOf(source),
+        signal,
+      )
+      if (signal.aborted) return
+      // Appending leaves manual selection attached to the same TextTrack.
+      const seen = new Set(source.subtitles.map((s) => s.raw ?? s.url))
+      const extra = batch.subtitles?.filter((s) => !seen.has(s.raw ?? s.url))
+      if (extra?.length) {
+        const remove = addSubtitles(video, extra, source.subtitles.length)
+        signal.addEventListener('abort', remove, { once: true })
+      }
+    }
     if (props.shared || !source.needsEmbedded) return
     const motor = await knownLocalService(browserStorage())
     if (!motor) return
@@ -8315,10 +8356,15 @@ export function usePlayer(
     if (embedded !== undefined)
       found(
         source,
-        await listedSubtitles(reading, source.subtitleFile, {
-          embedded,
-          ...releaseOf(source),
-        }),
+        await listedSubtitles(
+          reading,
+          source.subtitleFile,
+          {
+            embedded,
+            ...releaseOf(source),
+          },
+          signal,
+        ),
       )
   })
   useEffect(() => {
