@@ -73,7 +73,14 @@ async function casa(
   const { box, rd, device } = await debridCasa(
     fixture,
     services,
-    Object.entries(files),
+    // Match the first file of the fake Real-Debrid pack. A height alone
+    // cannot identify the episode when the service reorders the files.
+    Object.entries(files).map(([letter, file]) => [
+      letter,
+      services.includes('real-debrid')
+        ? { ...file, filename: letter + '1.mkv' }
+        : file,
+    ]),
     `last-height-${made}`,
   )
   return {
@@ -367,7 +374,11 @@ test.each<[string, Record<string, File>, object, string]>([
     const answer = await asks({ ...body, maxResolution: 1080 })
     const waited = 'advance' in answer
     expect(answer).toMatchObject(waited ? preparing(letter) : plays(letter))
-    expect(answer).toEqual(await asks({ ...body, ...older }))
+    const legacy = await asks({ ...body, ...older })
+    const deliveryAttempt = expect.stringMatching(/^[a-f0-9]{32}$/)
+    const expected = { ...legacy, ...(!waited && { deliveryAttempt }) }
+    expect(legacy).toEqual(expected)
+    expect(answer).toEqual(expected)
   },
 )
 

@@ -286,7 +286,7 @@ internal class FileInMemory(
         val period = period ?: return
         if (from < 0) return
         val held = period.end() - maxOf(from, filmAt)
-        if (full || held >= HELD_US || slow?.waits == true && held >= SlowTrial.LEAST_US) return
+        if (full || held >= HELD_US || slow?.waits == true) return
         period.continueLoading(LoadingInfo.Builder().setPlaybackPositionUs(from).build())
     }
 
@@ -317,6 +317,8 @@ internal class FileInMemory(
             if (large) usualLargeMs = took else usualMs = took
             Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
         }
+        // A new seek would restart loading even though read() yielded.
+        if (slow?.waits == true) return
         // The film jumped back, or stays before this place.
         if (at < from) return if (!place.moving || from - at > 2 * FAR_US) again(place) else Unit
         val last = whole(at, SeekParameters.PREVIOUS_SYNC).coerceIn(from, at)

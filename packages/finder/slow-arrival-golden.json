@@ -1,5 +1,5 @@
 {
-  "about": "When a file is left for being slower than the film (#4999, spec #4998), looked at twice a second. A timeline starts with heldMs of film ahead, on the player and the disk together, and leftMs until its end; in each step of forMs, rate seconds of film arrive a second. The film plays what it has at speed (1), unless paused. A step is spared after a jump, and reads is false when the player reads no more on purpose. It is slow when, at the pace of the last windowMs, less than first.littleMs would be held readyMs from now. slowAtMs is the first look that finds it so, or null. The Android player reads this too (SlowFileTest.kt).",
+  "about": "When a file is left for being slower than the film (#4999, spec #4998), looked at twice a second. A timeline starts with heldMs of film ahead, on the player and the disk together, and leftMs until its end; in each step of forMs, rate seconds of film arrive a second. The film plays what it has at speed (1), unless paused. A step is spared after a jump, and reads is false when the player reads no more on purpose. It is slow when, at the pace of the last windowMs, less than first.littleMs would be held after the preparation horizon (readyMs until a successful handoff takes preparedMs). A constrained device caps this at readyMs. gapMs skips observations before a step, defer lets a pending measurement finish, and warnings lists every alarm. slowAtMs is the first look that finds it so, or null. The Android player reads this too (SlowFileTest.kt).",
   "windowMs": 8000,
   "readyMs": 20000,
   "enoughMs": 4000,
@@ -11,6 +11,60 @@
   "belowAsked": 5,
   "first": { "littleMs": 5000, "windowMs": 3000, "share": 0.75 },
   "slow": [
+    {
+      "name": "a pending network measurement defers the warning without consuming it",
+      "heldMs": 12000,
+      "steps": [
+        { "forMs": 9000, "rate": 0.5, "defer": true },
+        { "forMs": 5000, "rate": 0.5 }
+      ],
+      "slowAtMs": 9500,
+      "warnings": [9500]
+    },
+    {
+      "name": "a fast handoff still leaves one window to prepare",
+      "preparedMs": 1000,
+      "heldMs": 15000,
+      "steps": [{ "forMs": 20000, "rate": 0.5 }],
+      "slowAtMs": 12500
+    },
+    {
+      "name": "a gap in observations is not evidence of a stalled delivery",
+      "heldMs": 12000,
+      "steps": [
+        { "forMs": 3000, "rate": 1 },
+        { "forMs": 12000, "rate": 0.5, "gapMs": 12000 }
+      ],
+      "slowAtMs": 23500
+    },
+    {
+      "name": "a long preparation advances the next warning by at most twenty seconds",
+      "preparedMs": 55000,
+      "heldMs": 30000,
+      "steps": [{ "forMs": 40000, "rate": 0.5 }],
+      "slowAtMs": 10500
+    },
+    {
+      "name": "a constrained device never starts earlier than the default horizon",
+      "preparedMs": 55000,
+      "constrained": true,
+      "heldMs": 30000,
+      "steps": [{ "forMs": 40000, "rate": 0.5 }],
+      "slowAtMs": 30500
+    },
+    {
+      "name": "one warning through a brief burst, then a new drain after sustained recovery",
+      "heldMs": 12000,
+      "steps": [
+        { "forMs": 9000, "rate": 0.5 },
+        { "forMs": 500, "rate": 6 },
+        { "forMs": 7500, "rate": 0.5 },
+        { "forMs": 10000, "rate": 1.5 },
+        { "forMs": 10000, "rate": 0.5 }
+      ],
+      "slowAtMs": 8000,
+      "warnings": [8000, 32500]
+    },
     {
       "name": "half of what plays arrives",
       "heldMs": 10000,
@@ -350,12 +404,15 @@
       "waitsFromMs": null
     },
     {
-      "name": "waiting brought nothing back, so its own source got slower",
+      "name": "the film still needs the link until its reserve recovers",
       "before": 0.8,
       "heldMs": 7000,
-      "steps": [{ "forMs": 9000, "rate": 0.4 }],
+      "steps": [
+        { "forMs": 9000, "rate": 0.4 },
+        { "forMs": 4000, "rate": 2 }
+      ],
       "waitsFromMs": 3500,
-      "goesOnFromMs": 6500
+      "goesOnFromMs": 12500
     }
   ],
   "aboutTries": "Whether the film lasts for another whole try at its quality once one is over (#5304): readyMs of film beyond afterMs, at the pace of the last windowMs, or at before until that is known. The first try needs none of this. While it lasts, the quality has its files; when it does not, the next quality down has its turn at once. stood: it held nothing already as the change began. fits is after the steps, and so are opens, whether the film lasts for a file whose link is there to open (readyMs less windowMs), and stopped, which ends a try that does not arrive well.",

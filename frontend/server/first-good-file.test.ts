@@ -1,7 +1,12 @@
 // The resolver answers with the first good file (#3239). Each addon answers
 // when the test says so.
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { AddonFailure, type Addon, type Stream } from './addons/stremio'
+import {
+  AddonFailure,
+  stremioAddon,
+  type Addon,
+  type Stream,
+} from './addons/stremio'
 import type { DebridClient } from './debrid-client'
 import { closeFileTracks, recordTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
@@ -18,7 +23,7 @@ import {
 } from './real-debrid'
 import { forgetNumbers } from './source-numbers'
 import { forgetKeptLists } from './kept-list'
-import { forgetAddonAnswers, PATIENCE_MS } from './sources'
+import { discoverUntil, forgetAddonAnswers, PATIENCE_MS } from './sources'
 import { checkTracks } from './track-check'
 
 const film = { film: 'tt0063350', from: 0 }
@@ -62,8 +67,23 @@ let downloaded: string[]
 let added: string[]
 /** Real-Debrid opens any file but the `dead` ones. */
 function realDebrid(...dead: string[]) {
+  return downloadedFile('film.mp4', dead)
+}
+
+async function japaneseVideo() {
+  const { audioTrack, matroska, videoTrack } = await import('../test/matroska')
+  return new Response(
+    matroska([
+      videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+      audioTrack({ codec: 'A_AAC', language: 'jpn' }),
+    ]),
+  )
+}
+
+function downloadedFile(filename: string, dead: string[] = []) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const path = new URL(input).pathname
+    if (path === '/final.mkv') return japaneseVideo()
     if (path.endsWith('/torrents'))
       return Response.json(
         downloaded.map((id) => ({
@@ -80,10 +100,11 @@ function realDebrid(...dead: string[]) {
     if (path.includes('/info/'))
       return Response.json({
         status: dead.includes(path.at(-1)!) ? 'dead' : 'downloaded',
-        files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+        files: [{ id: 1, path: '/' + filename, selected: 1 }],
         links: ['https://real-debrid.com/d/' + path.at(-1)],
       })
-    return Response.json({ download: 'https://cdn.example/film.mp4' })
+    const file = filename === 'film.mp4' ? filename : 'final.mkv'
+    return Response.json({ download: 'https://cdn.example/' + file })
   })
 }
 
@@ -1245,4 +1266,442 @@ test('Play respects a fixed height across numberings and never returns a dub', a
   )
   expect(calls).toEqual([5, 2])
   expect(found).toMatchObject({ resolution: 1080, audio: ['ja'] })
+})
+
+const mappedFile = 'Black.Clover.S02E13.Final.Declaration.183.mkv'
+test.each([
+  [mappedFile, true],
+  ['Black.Clover.183.mkv', true],
+  ['Black.Clover.S02E12.Final.Declaration.183.mkv', false],
+  ['Black.Clover.S02E13.183.mkv', false],
+  ['S02E12/' + mappedFile, false],
+  ['Black.Clover.S02E13.S02E12.183.mkv', false],
+])(
+  'a targeted catalog S05E13 opens only the verified alternate %s',
+  async (actual, accepted) => {
+    onTestFinished(closeFileTracks)
+    downloadedFile(actual)
+    const source = stream('b', {
+      index: 0,
+      audio: ['ja'],
+      filename: accepted ? actual : mappedFile,
+    })
+    const addon: Addon = {
+      name: 'fake',
+      streams: async ({ season }) => (season === 2 ? [source] : []),
+    }
+    const result = await play(
+      [addon],
+      { ...originalOnly, play: 'targeted', expectedFile: playbackFile(source) },
+      { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    )
+    expect(result.url).toBe(
+      accepted ? 'https://cdn.example/final.mkv' : undefined,
+    )
+    expect(result.file?.fileIdx).toBe(accepted ? 0 : undefined)
+    expect(result.error ?? result.advance?.reason).toBe(
+      accepted ? undefined : 'no_source',
+    )
+  },
+)
+
+test('Play counts each provider up to selection without waiting for the last answer', async () => {
+  const slow = held('late')
+  const streams = vi.fn<Addon['streams']>(async () => [
+    stream('f', { addons: ['private'], filename: 'secret.mkv' }),
+    stream('d', { addons: ['private'], resolution: 720 }),
+  ])
+  const from = [
+    { name: 'private', streams },
+    { name: 'empty', streams: async () => [] },
+    slow.addon,
+  ]
+  const ask = async () => {
+    const answer = await timeResolver({}, 'debrid', undefined, async () =>
+      Response.json(
+        await play(from, { ...pt, resolution: 1080, exactQuality: 1080 }),
+      ),
+    )
+    const evidence = answer.headers.get('Finder-Discovery')
+    return JSON.parse(evidence ?? 'null') as unknown
+  }
+  const cold = await ask()
+  const warm = await ask()
+  slow.answer()
+  expect(streams).toHaveBeenCalledTimes(1)
+  for (const [reply, cached] of [
+    [cold, false],
+    [warm, true],
+  ] as const) {
+    expect(reply).toMatchObject({
+      listed: 2,
+      providers: [
+        {
+          slot: 1,
+          state: 'answered',
+          listed: 2,
+          matched: 2,
+          admitted: 2,
+          eligible: 1,
+          selected: 1,
+          cached,
+          limit: 'unknown',
+        },
+        { slot: 2, state: 'empty', listed: 0, cached },
+        { slot: 3, state: 'pending' },
+      ],
+    })
+    expect(JSON.stringify(reply)).not.toMatch(/private|secret|ffff|https/)
+  }
+})
+
+test('a cancelled play leaves the late listing to another viewer without ranking it (#5603)', async () => {
+  const slow = held('slow')
+  const last = held('last')
+  const from = [slow.addon, last.addon]
+  const viewer = new AbortController()
+  const deadline = new AbortController().signal
+  const enough = vi.fn<() => boolean>(() => true)
+  const left = discoverUntil(film, deadline, from, false, enough, viewer.signal)
+  const other = discoverUntil(film, deadline, from)
+  viewer.abort()
+  await expect(left).rejects.toMatchObject({ name: 'AbortError' })
+  slow.answer(stream('b'))
+  last.answer()
+  expect((await other).streams).toMatchObject([{ hash: stream('b').hash }])
+  expect(enough).not.toHaveBeenCalled()
+})
+
+test('A late throttle survives early selection without provider details', async () => {
+  const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  onTestFinished(() => {
+    warn.mockRestore()
+  })
+  const quick = held('quick')
+  const late = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', () => late.promise)
+  const slow = stremioAddon('private-provider', 'https://private.test/')
+  const from = [quick.addon, slow]
+  quick.answer(stream('a'))
+  const signal = new AbortController().signal
+  const first = await discoverUntil(film, signal, from, false, () => true)
+  expect(first.waiting).toBe(1)
+  late.resolve(new Response(null, { status: 429 }))
+  await vi.waitFor(() =>
+    expect(warn).toHaveBeenCalledWith('Discovery failed', 'addon_throttled'),
+  )
+  expect(warn.mock.calls).toEqual([['Discovery failed', 'addon_throttled']])
+})
+
+test('a late provider past its deadline cannot hold the reserve or populate the next play (#5603)', async () => {
+  const quick = held('quick')
+  const slow = held('slow')
+  const deadline = new AbortController()
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'))
+  const first = await discoverUntil(
+    film,
+    deadline.signal,
+    from,
+    false,
+    () => true,
+  )
+  expect(first.waiting).toBe(1)
+  const reserve = discoverUntil(film, new AbortController().signal, from)
+  deadline.abort()
+  expect((await reserve).streams.map((s) => s.hash)).toEqual([stream('a').hash])
+  slow.answer(stream('b'))
+  const next = held('slow')
+  next.answer(stream('c'))
+  const fresh = await discoverUntil(film, new AbortController().signal, [
+    next.addon,
+  ])
+  expect(fresh.streams.map((s) => s.hash)).toEqual([stream('c').hash])
+})
+
+test('the same play takes a late original at the picked height before the last provider (#5603)', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const fast = held('fast')
+  const late = held('late')
+  const broken = held('broken')
+  const calls = [fast, late, broken].map(({ addon }) => ({
+    ...addon,
+    streams: vi.fn<Addon['streams']>(addon.streams),
+  }))
+  const original = (letter: string) => stream(letter, { audio: ['ja'] })
+  const options = {
+    ...pt,
+    language: 'ja',
+    requestedAudio: 'ja',
+    exactQuality: 1080,
+  }
+  realDebrid('a')
+  setTimeout(() => fast.answer(original('a')), 10)
+  setTimeout(() => late.answer(original('b')), 300)
+  setTimeout(() => broken.fail(), 800)
+  const first = play(calls, options)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(await waits(first)).toBe(false)
+  expect((await first).advance).toMatchObject({ fileId: fileOf('a') })
+  expect((await first).advance?.remaining).toBeGreaterThan(0)
+  const recovery = play(calls, {
+    ...options,
+    failedFiles: new Set([fileOf('a')]),
+  })
+  await vi.advanceTimersByTimeAsync(289)
+  expect(await waits(recovery)).toBe(true)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await waits(recovery)).toBe(false)
+  expect(await recovery).toMatchObject({
+    next: 2,
+    audio: ['ja'],
+    resolution: 1080,
+    more: true,
+  })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(added).toEqual(['a', 'b'])
+  for (const addon of calls) expect(addon.streams).toHaveBeenCalledOnce()
+})
+
+test.each([
+  { index: undefined, verified: true },
+  { index: 0, verified: true },
+  { index: undefined, verified: false },
+  { index: 0, verified: false },
+])(
+  'equal durations cannot identify a pack replacement, index $index, verified $verified (#5612)',
+  async ({ index, verified }) => {
+    const filename = 'Show.S01E03.mkv'
+    const neighbor = 'Show.S01E04.mkv'
+    const addon = held('pack')
+    addon.answer(
+      stream('e', { filename: neighbor, index: 0, audio: ['en'] }),
+      stream('e', { filename, index, audio: ['en'] }),
+    )
+    const opened: (string | null)[] = []
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      const path = new URL(input).pathname
+      if (path.endsWith('/torrents')) return Response.json([])
+      if (path.endsWith('/addMagnet')) return Response.json({ id: 'pack' })
+      if (path.includes('/info/'))
+        return Response.json({
+          status: 'downloaded',
+          files: [
+            neighbor,
+            verified ? filename : 'Unknown.mkv',
+            'Extras/' + filename,
+          ].map((name, i) => ({
+            id: i + 1,
+            path: '/' + name,
+            selected: 1,
+            duration: 1440,
+          })),
+          links: ['wrong', 'candidate', 'extra'].map(
+            (name) => 'https://real-debrid.com/d/' + name,
+          ),
+        })
+      const link = (init.body as URLSearchParams).get('link')
+      opened.push(link)
+      return Response.json({
+        download: 'https://cdn.example/' + link?.split('/').at(-1),
+      })
+    })
+    const answer = await play(
+      [addon.addon],
+      { ...pt, language: 'en' },
+      { ...film, season: 1, episode: 3 },
+    )
+    expect(opened).toEqual(
+      verified ? ['https://real-debrid.com/d/candidate'] : [],
+    )
+    expect(answer).toMatchObject(
+      verified
+        ? {
+            url: 'https://cdn.example/candidate',
+            file: { infoHash: 'e'.repeat(40), fileIdx: 1 },
+          }
+        : { advance: { reason: 'no_source', remaining: 0 } },
+    )
+  },
+)
+
+const originalOnly = {
+  ...pt,
+  language: 'ja',
+  requestedAudio: 'ja',
+  onlyAudio: true,
+  exactQuality: 1080,
+}
+
+function delayedListing() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const quick = held('primary')
+  const late = held('reserve')
+  setTimeout(() => quick.answer(stream('c')), 10)
+  setTimeout(() => late.answer(stream('d', { audio: ['ja'] })), 300)
+  return [quick, late].map(({ addon }) => ({
+    ...addon,
+    streams: vi.fn<Addon['streams']>(addon.streams),
+  }))
+}
+
+test('a dub-only primary waits for the fixed-quality original once, then Play reuses both listings (#5612)', async () => {
+  const from = delayedListing()
+  for (const delay of [300, 0]) {
+    const start = Date.now()
+    const answer = play(from, { ...originalOnly, play: 'play-' + delay }).then(
+      (result) => ({ result, elapsed: Date.now() - start }),
+    )
+    await vi.advanceTimersByTimeAsync(delay)
+    expect(await waits(answer)).toBe(false)
+    expect(await answer).toMatchObject({
+      elapsed: delay,
+      result: {
+        audio: ['ja'],
+        resolution: 1080,
+        file: { infoHash: 'd'.repeat(40) },
+      },
+    })
+    for (const provider of from) expect(provider.streams).toHaveBeenCalledOnce()
+  }
+  expect(added).toEqual(['d'])
+})
+
+test.each([true, false])(
+  'cancellation wins before a late original can open, reply queued first = %s (#5612)',
+  async (replyFirst) => {
+    const quick = held('dub')
+    const late = held('original')
+    quick.answer(stream('c'))
+    const viewer = new AbortController()
+    const from = [quick.addon, late.addon]
+    const pending = play(replyFirst ? from : from.toReversed(), {
+      ...originalOnly,
+      signal: viewer.signal,
+    })
+    expect(await waits(pending)).toBe(true)
+    const reply = () => late.answer(stream('d', { audio: ['ja'] }))
+    if (replyFirst) reply()
+    viewer.abort()
+    if (!replyFirst) reply()
+    expect(await pending).not.toHaveProperty('url')
+    expect(added).toEqual([])
+  },
+)
+
+test('a capped pack yields only Final Declaration at the requested quality on cold and warm Play (#5612)', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  onTestFinished(closeFileTracks)
+  const { mediafusionAt } = await import('./addons/mediafusion')
+  const provider = mediafusionAt('https://provider.test/', undefined)
+  if (!provider) throw new Error('missing fixture provider')
+  const media = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
+  const names = [
+    'Black.Clover.S02E12.182.mkv',
+    'Extras/Black.Clover.S02E13.Final.Declaration.183.mkv',
+    'Black.Clover.S02E13.Final.Declaration.183.mkv',
+  ]
+  const pack = names.map((filename, fileIdx) => ({
+    name: '1080p \u{1f1ef}\u{1f1f5}',
+    fileIdx,
+    infoHash: 'f'.repeat(40),
+    behaviorHints: { filename },
+  }))
+  const calls: string[] = []
+  const opened: (string | null)[] = []
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const { host, pathname } = new URL(input)
+    if (host === 'cdn.example' && pathname === '/final.mkv')
+      return japaneseVideo()
+    if (host === 'provider.test') {
+      calls.push(pathname)
+      vi.setSystemTime(Date.now() + 40)
+      const header = new Headers(init.headers).get('encoded_user_data')
+      const { mxs, mspr = 60 } = JSON.parse(
+        Buffer.from(header ?? '', 'base64url').toString(),
+      ) as { mxs: number; mspr?: number }
+      const dubs = Array.from({ length: Math.min(60, mspr) }, (_, i) => ({
+        name: '2160p \u{1f1e7}\u{1f1f7}',
+        infoHash: i.toString(16).padStart(40, '0'),
+        behaviorHints: { filename: names[2] },
+      }))
+      return Response.json({
+        streams: pathname.endsWith(':2:13.json')
+          ? [...dubs, ...pack].slice(0, mxs)
+          : [],
+      })
+    }
+    if (pathname.endsWith('/torrents')) return Response.json([])
+    if (pathname.endsWith('/addMagnet')) return Response.json({ id: 'mapped' })
+    if (pathname.includes('/info/'))
+      return Response.json({
+        status: 'downloaded',
+        files: names.map((path, id) => ({
+          path: '/' + path,
+          id: id + 1,
+          selected: 1,
+        })),
+        links: names.map((_, i) => 'https://real-debrid.com/d/' + i),
+      })
+    opened.push((init.body as URLSearchParams).get('link'))
+    return Response.json({ download: 'https://cdn.example/final.mkv' })
+  })
+  for (const delay of [80, 0]) {
+    const start = Date.now()
+    const answer = play(
+      [provider],
+      { ...originalOnly, play: 'mapped-' + delay },
+      media,
+    ).then((result) => ({ result, elapsed: Date.now() - start }))
+    expect(await waits(answer)).toBe(false)
+    expect(await answer).toMatchObject({
+      elapsed: delay,
+      result: {
+        audio: ['ja'],
+        resolution: 1080,
+        file: { infoHash: 'f'.repeat(40), fileIdx: 2 },
+      },
+    })
+    expect(calls).toEqual([
+      '/stream/series/tt7441658:5:13.json',
+      '/stream/series/tt7441658:2:13.json',
+    ])
+  }
+  expect(opened).toEqual([
+    'https://real-debrid.com/d/2',
+    'https://real-debrid.com/d/2',
+  ])
+  // A warm alternate must not rescue the adjacent, unmapped episode.
+  for (const delay of [40, 0]) {
+    const start = Date.now()
+    const adjacent = await play(
+      [provider],
+      { ...originalOnly, play: 'adjacent-' + delay },
+      { ...media, episode: 12 },
+    )
+    expect(adjacent.error).toBe('no_source')
+    expect(Date.now() - start).toBe(delay)
+    expect(calls.slice(2)).toEqual(['/stream/series/tt7441658:5:12.json'])
+    expect(opened).toHaveLength(2)
+  }
+  const { streams } = await discoverUntil(media, new AbortController().signal, [
+    provider,
+  ])
+  const selected = streams.find((s) => s.hash === pack[2]!.infoHash)!
+  const targeted = await play(
+    [provider],
+    { ...originalOnly, play: 'targeted', expectedFile: playbackFile(selected) },
+    media,
+  )
+  expect(targeted).toMatchObject({ audio: ['ja'], file: { fileIdx: 2 } })
+  expect(opened.slice(2)).toEqual(['https://real-debrid.com/d/2'])
 })

@@ -593,8 +593,8 @@ class PickOverTheFilmTest {
 
     private val ultra = listOf(best, File(6, 2160), File(7, 2160))
 
-    /** [file] in a list with three in 4K. */
-    private fun inUltra(file: File) = (ultra + files.drop(1)).let { all ->
+    /** [file] in a list with the given 4K choices. */
+    private fun inUltra(file: File, choices: List<File> = ultra) = (choices + files.drop(1)).let { all ->
         source(file).put("sources", JSONArray(all.map { it.n })).put("sourceDetails", JSONArray(all.map {
             JSONObject().put("next", it.n).put("fileId", it.id).put("resolution", it.height).put("audio", JSONArray().put(it.audio))
         }))
@@ -1534,10 +1534,13 @@ class PickOverTheFilmTest {
     }
 
     @Test fun aFileThatTookOverAndStopsIsTriedAgainAndThenLeft() {
-        val viewing = watching()
+        // A fixed 4K choice allows one other 4K file, never the 1080p neighbor.
+        val choices = ultra.take(2)
+        val replacement = choices.last()
+        val viewing = watching(start = inUltra(playing, choices))
         viewing.player().playWhenReady = true
         viewing.quality("4K")
-        viewing.finds(best)
+        viewing.answers(inUltra(best, choices))
         ready()
         ready()
         assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
@@ -1549,8 +1552,15 @@ class PickOverTheFilmTest {
         assertEquals(asked, viewing.asked.size)
         starved { repeat(20) { idle(1_000) } }
         assertEquals("Qualidade: 4K", viewing.says("Qualidade"))
-        assertEquals(asked + 1, viewing.asked.size)
-        assertEquals(2160, viewing.asked.last().getInt("resolution"))
+        // The alternate was already on its way. No extra foreground request.
+        assertEquals(asked, viewing.asked.size)
+        val (next, answer) = viewing.beside.last { it.first.has("expectedFile") }
+        assertEquals(replacement.id, next.getString("expectedFile"))
+        answer(inUltra(replacement, choices))
+        idle()
+        ready()
+        assertEquals(replacement.url, viewing.player().url)
+        assertEquals(asked, viewing.asked.size)
         assertTrue(viewing.beside.none { it.first.optString("expectedFile") == better.id })
     }
 

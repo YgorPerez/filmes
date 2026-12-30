@@ -1298,7 +1298,8 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       details,
       ...(movie ? pageFromSheet(page, movie) : {}),
       duration: details.runtime,
-      critics: yield* criticsScores(page.id),
+      // `filmPage` reads them each time: a kept page would keep the lack of one.
+      critics: [],
       attributions:
         page.attributions.length > 0 ? page.attributions : details.attributions,
     }
@@ -1484,7 +1485,7 @@ const withoutPlaceholders = Effect.fnUntraced(function* (
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
-    const page = yield* cachedWithAiring(
+    const kept = yield* cachedWithAiring(
       'filmPage',
       request,
       {
@@ -1498,6 +1499,10 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       },
       computeFilmPage(request),
     )
+    const page = {
+      ...kept,
+      critics: yield* criticsScores(kept.id, request.viewer !== undefined),
+    }
     // What the background reads keep may be newer than this page.
     const told = yield* withAnimeFacts(page)
     if (!page.seasons.length) return told

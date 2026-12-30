@@ -15,8 +15,8 @@ import {
   mkdirSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { Effect, Schema } from 'effect'
-import { describe, expect, test, onTestFinished } from 'vite-plus/test'
+import { Clock, Duration, Effect, Schema } from 'effect'
+import { describe, expect, test, onTestFinished, vi } from 'vite-plus/test'
 import {
   watchlistAdd,
   Environment,
@@ -595,6 +595,55 @@ describe('on-demand sources', () => {
         })
         expect(net.calls).toHaveLength(1)
         expect(cacheRows(join(fixture.root, 'filmes-cache.sqlite'))).toEqual([])
+      },
+    )
+
+    /** A clock that moves only by what is slept on it, short pauses only:
+     * a request's time never runs out. */
+    const pausingClock = () => {
+      let at = 0
+      return Object.create(Effect.runSync(Effect.service(Clock.Clock)), {
+        currentTimeMillisUnsafe: { value: () => at },
+        currentTimeMillis: { value: Effect.sync(() => at) },
+        sleep: {
+          value: (time: Duration.Duration) => {
+            const ms = Duration.toMillis(time)
+            if (ms >= 10_000) return Effect.never
+            return Effect.sync(() => void (at += ms))
+          },
+        },
+      }) as Clock.Clock
+    }
+
+    test.each([
+      ['fails', [503, 503, 503], 'source omdb: HTTP 503, 3 tries, 6000ms'],
+      ['is slow', [503, 200, 503, 200], 'source omdb: slow, 2 tries, 2000ms'],
+    ])(
+      'a source that %s is in the log once, with no film (#5582)',
+      async (_, statuses, line) => {
+        const said: string[] = []
+        for (const method of ['log', 'warn'] as const)
+          vi.spyOn(console, method).mockImplementation((...args) => {
+            said.push(args.join(' '))
+          })
+        onTestFinished(() => void vi.restoreAllMocks())
+        const net = fakeFetch((_url, call) =>
+          json({ Response: 'True', Rated: 'PG' }, statuses[call - 1]),
+        )
+
+        await useFixture().ok(
+          over(net.fetch)(
+            Effect.all([ageRating('tt1'), ageRating('tt2')]).pipe(
+              Effect.provideService(Clock.Clock, pausingClock()),
+            ),
+          ),
+          KEYS,
+        )
+
+        expect(net.calls).toHaveLength(statuses.length)
+        const about = said.filter((text) => text.includes('source '))
+        expect(about).toEqual([expect.stringContaining(line)])
+        expect(about.join()).not.toMatch(/tt1|tt2|omdb-key/)
       },
     )
   })

@@ -71,15 +71,21 @@ export function subtitleTrack<T extends Track>(
 ) {
   if (choice === null) return
   if (choice) {
-    const picked =
-      tracks.find(
-        (track) =>
-          track === choice ||
-          (track.id &&
-            track.id === choice.id &&
-            track.language === choice.language),
-      ) ?? preferred(tracks, choice.language)
+    const picked = tracks.find(
+      (track) =>
+        track === choice ||
+        (track.id &&
+          track.id === choice.id &&
+          track.language === choice.language),
+    )
     if (picked) return picked
+    // Her language survives a replacement. Rank its new tracks by their
+    // own evidence even when the previous file used the same track number.
+    const index = chooseSubtitle(tracks.map(describe), {
+      subtitleLanguage: choice.language,
+      onlyWhenAudioDiffers: false,
+    })
+    if (index !== null) return tracks[index]
   }
   const index = chooseSubtitle(tracks.map(describe), {
     audio,

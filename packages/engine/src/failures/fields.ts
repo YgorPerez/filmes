@@ -173,7 +173,19 @@ const DAY_MS = 86_400_000
 
 /** Counts of this request only, before the resolver returned (#5350). */
 const count = upTo(1_000_000)
+const provider = shape({
+  slot: count,
+  state: oneOf(['pending', 'empty', 'answered', 'failed', 'timeout']),
+  cached: flag,
+  limit: oneOf(['unknown', 'truncated']),
+  listed: count,
+  matched: count,
+  admitted: count,
+  eligible: count,
+  selected: count,
+})
 export const discoveryOf = shape({
+  providers: listOf(provider, 32),
   listed: count,
   listMs: upTo(DAY_MS),
   resolveMs: upTo(DAY_MS),
@@ -414,6 +426,26 @@ const report = shape({
   playbackStart: shape({
     id: matching(/^[a-f0-9]{32}$/),
     movingAudioMs: upTo(DAY_MS),
+    delivery: listOf(
+      shape({
+        attempt: count,
+        preparationMs: upTo(DAY_MS),
+        upstreamMs: upTo(DAY_MS),
+        proxyMs: upTo(DAY_MS),
+        conversionMs: upTo(DAY_MS),
+        bufferingMs: upTo(DAY_MS),
+        delay: oneOf([
+          'unknown',
+          'preparation',
+          'upstream',
+          'proxy',
+          'conversion',
+          'buffering',
+          'overlap',
+        ]),
+      }),
+      8,
+    ),
     // Decoder progress (#4323) cannot establish audible dialogue.
     movingAudio: oneOf(['observed', 'unavailable']),
     audible: oneOf(['unavailable']),

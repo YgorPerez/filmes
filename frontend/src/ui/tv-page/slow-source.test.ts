@@ -6,6 +6,9 @@ import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { playbackStarts } from '@filmes/finder/playback-start-gather'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { RestrictedFiles } from '@filmes/finder/player-pick'
+import { playbackFile } from '../../../server/playback-file'
+import { resolveAddon } from '../../../server/real-debrid'
+import { discoverUntil, forgetAddonAnswers } from '../../../server/sources'
 import { Reel } from '../reel.fixture'
 import { titleSources } from './converted-sources'
 import { Openings } from './openings'
@@ -21,6 +24,7 @@ const file = (next: number, letter: string, resolution: number) => ({
   fileId: letter.repeat(64),
   resolution,
   audio: ['pt-BR'],
+  audioEvidence: 'confirmed' as const,
 })
 type Body = Record<string, unknown>
 let files: (ReturnType<typeof file> & {
@@ -56,8 +60,11 @@ function videoOf() {
   }
   video.pause = () => void (reel.paused = true)
   Object.defineProperties(video, {
-    videoWidth: { get: () => (video.getAttribute('src') === blind ? 0 : 1920) },
-    videoHeight: { value: 1080 },
+    videoWidth: {
+      configurable: true,
+      get: () => (video.getAttribute('src') === blind ? 0 : 1920),
+    },
+    videoHeight: { configurable: true, value: 1080 },
     played: { value: { length: 0 } },
     // happy-dom says at once that any address can play.
     src: {
@@ -107,6 +114,7 @@ afterEach(async () => {
   void viewing?.close()
   viewing = undefined
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -139,7 +147,11 @@ const answers: Record<string, (body: Body) => Answer> = {
 }
 
 /** The title plays in the browser of a TV, with `held` seconds of film. */
-async function playing(held = 20, kind?: 'chromecast') {
+async function playing(
+  held = 20,
+  kind?: 'chromecast',
+  pack?: { fileId: string; answer: Answer },
+) {
   const { player, video } = videoPlayer()
   document.body.append(video)
   viewing = new Viewing({
@@ -150,6 +162,12 @@ async function playing(held = 20, kind?: 'chromecast') {
       const { expectedFile } = body as Body
       const wait = takes[(expectedFile as string | undefined)?.[0] ?? '']
       if (wait) await new Promise((done) => setTimeout(done, wait))
+      if (
+        pack &&
+        action === 'resolver' &&
+        (body as Body).expectedFile === pack.fileId
+      )
+        return pack.answer
       return answers[action]?.(body as Body) ?? { status: 204, body: null }
     },
     household: 'casa',
@@ -164,7 +182,9 @@ async function playing(held = 20, kind?: 'chromecast') {
         maxResolution: 0,
       },
     } as unknown as Profile,
-    title: { film: 'tt1' },
+    title: pack
+      ? { film: 'tt9000101', episodeId: 'tt9000105', season: 1, episode: 5 }
+      : { film: 'tt1' },
     starts: playbackStarts(
       (sample) => ({ id: 'one', mode: 'tv-browser', sample, events: [] }),
       (report) => void started.set(report.id, report),
@@ -204,11 +224,19 @@ test('another file of the same quality takes over where the film is', async () =
   expect(on()).toBe('b')
   expect(reel().paused).toBe(false)
   expect(reel().at).toBeCloseTo(56, 0)
+  expect(reels.a!.paused).toBe(true)
   expect(document.querySelectorAll('video')).toHaveLength(1)
   expect(viewing.view()).toMatchObject({ at: 'playing' })
   expect(
     asked.flatMap(([, { stages, client }]) => (stages ? [client] : [])),
   ).toEqual(['site'])
+  reels.a!.at = 900
+  reels.a!.video.dispatchEvent(new Event('timeupdate'))
+  await viewing.close()
+  const writes = asked.flatMap(([action, body]) =>
+    action === 'posicao' && 'position' in body ? [body.position] : [],
+  )
+  expect(writes).toEqual([56_000])
 })
 
 /** What the only start came to. */
@@ -357,6 +385,20 @@ test('stops during a slow change leave the rescue for those after it (#5304)', a
   expect(on()).toBe('b')
 })
 
+test('leaving releases the preview before the saved position comes back', async () => {
+  rates.b = 0.9
+  const { viewing, runs, on, reel } = await playing()
+  await runs(12)
+  const preview = reels.b!.video
+  expect(preview.getAttribute('src')).toBe('b')
+  const saving = viewing.leave()
+  expect(preview.hasAttribute('src')).toBe(false)
+  preview.dispatchEvent(new Event('canplay'))
+  await saving
+  expect(on()).toBe('a')
+  expect(reel().paused).toBe(true)
+})
+
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
   const paused = await playing()
   await paused.runs(5)
@@ -455,6 +497,36 @@ test('a preparing copy gets one more chance beside the same film', async () => {
   expect(reel().at).toBeCloseTo(80, 0)
   expect(document.querySelectorAll('video')).toHaveLength(videos + 1)
 })
+
+test.each([720, 1080])(
+  'a fixed 1080p handoff verifies the decoded %ip picture',
+  async (height) => {
+    const { player, video } = videoPlayer()
+    const current = {
+      detail: files[0]!,
+      converts: { original: ['pt-BR'] },
+    } as Found
+    const next = { ...current, detail: files[1]!, audio: 'pt-BR' }
+    const slow = new SlowSource({
+      fixed: () => 1080,
+      files: () => {
+        throw new Error('No new lookup')
+      },
+      blocked: new RestrictedFiles(),
+      maxResolution: 1080,
+      now: () => player.now(),
+      measures: () => false,
+      takes: () => {},
+    })
+    Object.defineProperties(video, {
+      videoWidth: { value: height === 720 ? 1280 : 1920 },
+      videoHeight: { value: height },
+    })
+    expect(slow.refusal(current, next, player, 'pt-BR')).toBe(
+      height === 720 ? 'source_changed' : undefined,
+    )
+  },
+)
 
 test('a file of the list that breaks still has its converted version', async () => {
   const found = (letter: string) =>
@@ -708,7 +780,7 @@ test('a fixed TV quality never borrows a lower link', async () => {
   const slow = new SlowSource({
     files: () => ({ pick }) as unknown as Sources,
     blocked: new RestrictedFiles(),
-    fixed: () => true,
+    fixed: () => 1080,
     maxResolution: 1080,
     now: () =>
       ({
@@ -727,3 +799,216 @@ test('a fixed TV quality never borrows a lower link', async () => {
   expect(pick).not.toHaveBeenCalled()
   expect(slow.changing).toBe(false)
 })
+
+test('a failed preview cannot take sound or progress after its first frame', async () => {
+  files = files.slice(0, 2)
+  const { on, runs } = await playing()
+  await runs(12)
+  expect(on()).toBe('a')
+  expect(reels.b!.paused).toBe(true)
+  Object.defineProperty(reels.b!.video, 'error', { value: { code: 3 } })
+  await runs(4)
+  expect(on()).toBe('a')
+  expect(reels.a!.paused).toBe(false)
+  expect(reels.b!.heard).toBe(0)
+  expect(asked.some(([, body]) => body.reason === 'media_decoding')).toBe(true)
+})
+
+test('the selected track overrides the advertised original at handoff', async () => {
+  const { on, runs } = await playing()
+  await runs(12)
+  Object.assign(reels.b!.video, {
+    audioTracks: [{ enabled: true, language: 'en' }],
+  })
+  await runs(4)
+  expect(on()).toBe('a')
+  expect(reels.b!.heard).toBe(0)
+})
+
+function packResponses(hash: string, sole?: string) {
+  const links = [
+    'https://real-debrid.com/d/neighbor',
+    'https://real-debrid.com/d/right',
+  ]
+  const opened: string[] = []
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.includes('/info/'))
+      return Response.json({
+        status: 'downloaded',
+        files: (sole ? [sole] : ['Show.S01E04.mkv', 'Show.S01E05.mkv']).map(
+          (name, i) => ({
+            id: i + 1,
+            path: '/' + name,
+            selected: 1,
+            duration: 1440,
+          }),
+        ),
+        links: sole ? [links[sole === 'Show.S01E05.mkv' ? 1 : 0]] : links, // Only the identified episode carries the right bytes.
+      })
+    if (input.includes('/unrestrict/')) {
+      const link = (init.body as URLSearchParams).get('link')!
+      opened.push(link)
+      return Response.json({
+        download:
+          link === links[1]
+            ? 'https://cdn.example/right.mp4'
+            : 'https://cdn.example/neighbor.mp4',
+      })
+    }
+    if (input.endsWith('/addMagnet')) return Response.json({ id: 'pack' })
+    return Response.json([{ id: 'pack', hash, status: 'downloaded' }])
+  })
+
+  return { links, opened }
+}
+
+async function openEpisode(
+  index: number | undefined,
+  filename?: string,
+  sole?: string,
+) {
+  forgetAddonAnswers()
+  const hash = 'e'.repeat(40)
+  const source = {
+    hash,
+    index,
+    filename,
+    addons: ['pack'],
+    audio: ['pt-BR'],
+    resolution: 1080,
+    seeds: 10,
+  }
+  const media = { film: 'tt9000101', season: 1, episode: 5, from: 0 }
+  const neighbor = { ...source, index: 0, filename: 'Show.S01E04.mkv' }
+  const providers = [{ name: 'pack', streams: async () => [neighbor, source] }]
+  const listing = await discoverUntil(
+    media,
+    new AbortController().signal,
+    providers,
+  )
+  // A rejected neighbor can still be requested with its stale id.
+  const fileId = playbackFile(listing.streams[0] ?? source)
+  const { links, opened } = packResponses(hash, sole)
+  const result = await resolveAddon(
+    media,
+    'fixture',
+    {
+      expectedFile: fileId,
+      failedFiles: new Set(),
+      step: true,
+      language: 'pt-BR',
+    },
+    async () => null,
+    providers,
+  )
+  if (result instanceof Response)
+    throw new Error('Unexpected authorization response')
+
+  return { opened, links, result, fileId, slot: sole ? 0 : 1 }
+}
+
+function episodeAnswer(
+  result: Awaited<ReturnType<typeof openEpisode>>['result'],
+  fileId: string,
+) {
+  files = [file(1, 'a', 1080), { ...file(2, 'b', 1080), fileId }]
+  return result.error
+    ? { status: 404, body: result }
+    : {
+        status: 200,
+        body: {
+          ...files[1],
+          fileId: result.fileId,
+          url: result.url,
+          sourceDetails: files,
+        },
+      }
+}
+
+function heard(url: string) {
+  return reels[url]?.heard ?? 0
+}
+
+test.each([
+  {
+    index: 0,
+    filename: undefined,
+    sole: 'Show.S01E04/Show.S01E05.mkv',
+    accepted: false,
+  },
+  {
+    index: 0,
+    filename: 'Show.S01E05.mkv',
+    sole: 'Unknown.mkv',
+    accepted: false,
+  },
+  { index: 1, filename: undefined, accepted: true },
+  {
+    index: undefined,
+    filename: undefined,
+    sole: 'Unknown.mkv',
+    accepted: false,
+  },
+  { index: 0, filename: undefined, sole: 'Unknown.mkv', accepted: false },
+  {
+    index: 0,
+    filename: 'Show.S01E05.mkv',
+    sole: 'Show.S01E04.mkv',
+    accepted: false,
+  },
+  { index: 0, filename: undefined, sole: 'Show.S01E04.mkv', accepted: false },
+  {
+    index: 0,
+    filename: undefined,
+    sole: 'Show.S01E04.S01E05.mkv',
+    accepted: false,
+  },
+  { index: 0, filename: undefined, sole: 'Show.S01E05.mkv', accepted: true },
+  { index: undefined, filename: undefined, accepted: true },
+  { index: undefined, filename: 'Show.S01E04.mkv', accepted: false },
+  { index: 0, filename: undefined, accepted: true },
+  { index: undefined, filename: 'Show.S01E05.mkv', accepted: true },
+  { index: 0, filename: 'Show.S01E05.mkv', accepted: true },
+  { index: 0, filename: 'Show.S01E04.mkv', accepted: false },
+  { index: 1, filename: 'Show.S01E05.mkv', accepted: true },
+])(
+  '1440 s episodes in a pack, listed position $index and file $filename (sole $sole)',
+  async ({ index, filename, accepted, sole }) => {
+    const { opened, links, result, fileId, slot } = await openEpisode(
+      index,
+      filename,
+      sole,
+    )
+    const answer = episodeAnswer(result, fileId)
+    const right = 'https://cdn.example/right.mp4'
+    const neighbor = 'https://cdn.example/neighbor.mp4'
+    lasts.a = lasts[right] = lasts[neighbor] = 1440
+    const { on, runs, viewing } = await playing(20, undefined, {
+      fileId,
+      answer,
+    })
+    await runs(16)
+    expect(
+      asked.some(
+        ([action, body]) =>
+          action === 'resolver' && body.expectedFile === fileId,
+      ),
+    ).toBe(true)
+    expect(on()).toBe(accepted ? right : 'a')
+    expect(heard(neighbor)).toBe(0)
+    expect(reels.a!.paused).toBe(accepted)
+    expect(heard(right) > 0).toBe(accepted)
+    expect(opened).toEqual(accepted ? [links[1]] : [])
+    expect(result.file?.fileIdx).toBe(accepted ? slot : undefined)
+    if (accepted) {
+      reels.a!.at = 900
+      reels.a!.video.dispatchEvent(new Event('timeupdate'))
+    }
+    await viewing.close()
+    expect(
+      asked.flatMap(([action, body]) =>
+        action === 'posicao' && 'position' in body ? [body.position] : [],
+      ),
+    ).toEqual([56000])
+  },
+)
