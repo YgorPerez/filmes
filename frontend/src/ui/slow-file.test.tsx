@@ -1571,6 +1571,44 @@ it('a link that comes while the film reads first opens nothing until it is over'
   expect(opened).toHaveLength(1)
 })
 
+it('a file that proved itself takes over while the film reads first (#5886)', async () => {
+  let ahead = 0
+  const element = document.createElement('video')
+  Object.defineProperties(element, {
+    currentTime: { value: 2.9 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 2.9, end: () => 2.9 + ahead }),
+    },
+  })
+  const won = vi.fn<() => void>()
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      open: async (_file, _signal, placed) => {
+        placed(element)
+        return element
+      },
+      failed: () => expect.fail('it arrives well'),
+      refused: () => undefined,
+      won,
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  const holds = [0, 0, 0, 1, 4, 7]
+  // Every half second the film loses 0.3 s, and has under five at three.
+  for (const [i, held] of holds.entries()) {
+    ahead = held
+    change.look(i * 500, { at: i * 500, held: 6500 - i * 300, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(won).not.toHaveBeenCalled()
+  change.look(3000, { at: 3000, held: 4700, speed: 1 }, false)
+  expect(won).toHaveBeenCalledTimes(1)
+})
+
 const nextEpisode = {
   episodeId: 'tt9000102',
   season: 1,

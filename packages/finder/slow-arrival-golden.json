@@ -157,8 +157,65 @@
       "slowAtMs": 8000
     }
   ],
-  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
+  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first and nothing more arrives, so what came before decides (#5886); one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
   "candidates": [
+    {
+      "name": "the short last read of a fast file into a full buffer is not slowness (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2.6 },
+        { "forMs": 500, "rate": 13 },
+        { "forMs": 500, "rate": 0.5, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "the short last read into a full buffer does not hide slow delivery before it (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 12 },
+        { "forMs": 1500, "rate": 0.71 },
+        { "forMs": 500, "rate": 0.5, "full": true }
+      ],
+      "verdict": "slow",
+      "atMs": 2500
+    },
+    {
+      "name": "with no more reading before the film stops, a file that arrived well may take over (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 1000, "rate": 6 },
+        { "forMs": 5000, "rate": 0, "waits": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 2000
+    },
+    {
+      "name": "while the film reads first, an opening burst alone proves nothing (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 5000, "rate": 0, "waits": true }
+      ],
+      "verdict": null
+    },
+    {
+      "name": "while the film reads first, 0.71x after the burst proves nothing (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 1000, "rate": 0.71 },
+        { "forMs": 5000, "rate": 0, "waits": true }
+      ],
+      "verdict": null
+    },
+    {
+      "name": "a buffer that filled before the film read first is enough (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 500, "rate": 14 },
+        { "forMs": 5000, "rate": 0, "waits": true, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
     {
       "name": "when the film already stands the opening still needs a fresh read",
       "foregroundMs": 0,
@@ -362,7 +419,7 @@
     { "now": 3000, "held": 9000, "keeps": true },
     { "now": 3500, "held": 11000, "seek": true, "left": 5000, "keeps": null },
     { "now": 4000, "held": 12000, "keeps": null },
-    { "now": 12000, "held": 12000, "waits": true, "left": 4500, "keeps": null },
+    { "now": 12000, "held": 12000, "waits": true, "left": 4500, "keeps": true },
     { "now": 13500, "held": 15000, "keeps": true }
   ],
   "aboutFirst": "Whether the file that gets ready beside the film waits, looked at twice a second. The film arrived at before while it read alone.",

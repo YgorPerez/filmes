@@ -605,8 +605,15 @@ export class SlowChange<F extends SourceDetail, S> {
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS
-    // A seek would restart the download even while held.
-    if (waits) return false
+    // A seek would restart the download even while held. One that proved itself
+    // still takes over (#5886).
+    if (waits) {
+      const takes = Boolean(
+        opened && ready && pace.keeps && enough && behind <= BEHIND_MS,
+      )
+      if (takes) holdReading(element, false)
+      return takes
+    }
     // The film went on: what it may hold is counted from where it reads.
     if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
       element.currentTime = at / 1000

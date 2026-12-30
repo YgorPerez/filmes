@@ -233,17 +233,21 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         last = now to held
         this.speed = speed
         keeps = null
-        if (waits) return
+        // Nothing more arrives until the film stops, so what came before decides (#5886). An opening burst alone proves nothing.
+        if (waits) {
+            if (fast && took > 0 && held >= CANDIDATE_HELD_MS && (sustained > 0 || full) && !(restoring && active < SLOW_WINDOW_MS)) keeps = true
+            return
+        }
         val capped = full && held > 0
         val previous = before?.second ?: 0L
         val came = if (previous > 0) held - previous else 0L
         if (before != null && previous > 0) {
             val elapsed = now - before.first
             active += elapsed
-            // Count the last delivery into a full buffer, never time spent at rest.
+            // Count the last delivery into a full buffer, never time spent at rest: it filled at some point of the interval (#5886).
             if (!capped || came > 0) {
                 arrived += came.coerceAtLeast(0)
-                took += elapsed
+                took += if (capped) minOf(elapsed, (came / speed).toLong()) else elapsed
                 if (previous >= CANDIDATE_HELD_MS) sustained += elapsed
                 else {
                     // A split opening can leave a deficit but cannot earn a surplus.
@@ -320,8 +324,9 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     fun look(player: Player) {
         val held = player.totalBufferedDuration
         // Load control can reach its limit before Media3 publishes the idle state.
-        val capped = held >= TRIAL_BUFFER_MS || !player.isLoading
-        look(held, full = capped && !waits && player.playbackState == Player.STATE_READY)
+        // One that waits for the film does not load either, and is full only at that limit.
+        val capped = held >= TRIAL_BUFFER_MS || !player.isLoading && !waits
+        look(held, full = capped && player.playbackState == Player.STATE_READY)
     }
 
     fun look(held: Long, full: Boolean) {

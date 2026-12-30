@@ -358,16 +358,29 @@ export class CandidatePace {
     this.last = { now, held }
     this.speed = speed
     this.keeps = undefined
-    if (waits) return
+    // Nothing more arrives until the film stops, so what came before decides
+    // (#5886). An opening burst alone proves nothing.
+    if (waits) {
+      if (
+        this.fast &&
+        this.took > 0 &&
+        held >= ENOUGH_MS &&
+        (this.sustained > 0 || full) &&
+        !(this.restoring && this.active < WINDOW_MS)
+      )
+        this.keeps = true
+      return
+    }
     const capped = full && held > 0
     const came = before?.held ? held - before.held : 0
     if (before?.held) {
       const elapsed = now - before.now
       this.active += elapsed
-      // Count the last delivery into a full buffer, never time spent at rest.
+      // Count the last delivery into a full buffer, never time spent at rest:
+      // it filled at some point of the interval (#5886).
       if (!capped || came > 0) {
         this.arrived += Math.max(0, came)
-        this.took += elapsed
+        this.took += capped ? Math.min(elapsed, came / speed) : elapsed
         if (before.held >= ENOUGH_MS) this.sustained += elapsed
         else {
           // A split opening can leave a deficit but cannot earn a surplus.
