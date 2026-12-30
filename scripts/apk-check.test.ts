@@ -73,3 +73,38 @@ it('never accepts a partial ExoPlayer dependency alongside mpv', () => {
   const api = "  Class descriptor  : 'Landroidx/media3/exoplayer/ExoPlayer;'"
   expect(checkApk('phone', 'libmpv', [mpv], [api]).status).toBe('unverified')
 })
+
+const standalone = 'E: manifest (line=2)\n    E: application (line=17)'
+it('requires a standalone manifest and positive Media3 DEX evidence for Java-only playback', () => {
+  const inspect = (manifest: string, classes = [exo]) =>
+    checkApk('phone', 'exoplayer', ['classes.dex'], classes, { manifest })
+  expect(inspect(standalone).status).toBe('pass')
+  expect(inspect(standalone, [common]).status).toBe('unverified')
+  for (const marker of [
+    'A: split="config.en"',
+    'A: android:isSplitRequired(0x1010591)=true',
+    'A: android:requiredSplitTypes="base__abi"',
+    'E: uses-split',
+    'A: android:name="com.android.vending.splits.required"',
+  ]) {
+    expect(inspect(standalone + '\n    ' + marker).status).toBe('unverified')
+  }
+})
+
+it('accepts only the reviewed JNI bridge with its matching libmpv and binding', () => {
+  const bridge = arm + 'libplayer.so'
+  const binding = "  Class descriptor  : 'Ldev/jdtech/mpv/MPVLib;'"
+  const digest =
+    '2b8b2704b47c44d8cced6c7c5ebdac8888aa0a49668429610f54b785fca3885f'
+  const inspect = (sha: string, entries = [bridge, mpv], classes = [binding]) =>
+    checkApk('fire-tv', 'libmpv', entries, classes, {
+      bridges: new Map([[bridge, sha]]),
+    })
+  expect(inspect(digest).status).toBe('pass')
+  expect(inspect('unknown').status).toBe('unverified')
+  expect(inspect(digest, [bridge, 'lib/armeabi-v7a/libmpv.so']).status).toBe(
+    'unverified',
+  )
+  expect(inspect(digest, [bridge, mpv], [common]).status).toBe('unverified')
+  expect(inspect(digest, [bridge, mpv], [binding, exo]).status).toBe('fail')
+})
