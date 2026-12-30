@@ -5,8 +5,10 @@ import android.app.Application
 import android.app.Dialog
 import android.os.Looper
 import android.view.View.MeasureSpec
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import androidx.activity.ComponentDialog
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,7 +20,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /** The TV's ring is on what OK would press, on one piece, with no JavaScript in it (#3327). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28, 35], application = Application::class)
+@Config(sdk = [25, 28, 35], application = Application::class)
 class FocusOutlineTest {
     private val screen = Robolectric.buildActivity(Activity::class.java).setup().visible()
     private val activity = screen.get()
@@ -92,5 +94,40 @@ class FocusOutlineTest {
         button.requestFocus()
         sheet.frame()
         assertTrue(button.ringed)
+    }
+
+    /** ReactModalHostView enables focus only after the dialog has been shown. */
+    private fun modal(owner: Activity, sheet: LinearLayout) = ComponentDialog(owner).apply {
+        val panel = checkNotNull(window)
+        panel.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        setContentView(sheet)
+        show()
+        panel.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+    }
+
+    @Test fun onlyReactModalsOfThisActivityTakeItsRingEvenAfterReopening() {
+        val other = Robolectric.buildActivity(Activity::class.java).setup().visible()
+        FocusOutline(activity).follow(page)
+        screen.windowFocusChanged(false)
+        val foreign = LinearLayout(other.get())
+        val outside = item(foreign)
+        val stranger = modal(other.get(), foreign)
+        assertTrue(outside.requestFocus())
+        page.frame()
+        foreign.frame()
+        assertFalse(outside.ringed)
+        stranger.dismiss()
+        other.pause().stop().destroy()
+
+        repeat(2) {
+            val sheet = LinearLayout(activity)
+            val inside = item(sheet)
+            val dialog = modal(activity, sheet)
+            assertTrue(inside.requestFocus())
+            page.frame()
+            sheet.frame()
+            assertTrue(inside.ringed)
+            dialog.dismiss()
+        }
     }
 }
