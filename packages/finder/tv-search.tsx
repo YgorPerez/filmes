@@ -29,7 +29,11 @@ import { cn } from './cn'
 import { cardInfo, cardLabel, restoreCard } from './home'
 import { Stars } from './star-scale'
 import type { Film } from './screens'
-import { pressSearchKey, type TitleSearchField } from './title-search'
+import {
+  keyboardField,
+  pressSearchKey,
+  type TitleSearchField,
+} from './title-search'
 import { suggestedSearches, type TvSuggestion } from './tv-title-search'
 import type { Filters } from './discovery'
 import type { ViewNode } from './native-refs'
@@ -103,31 +107,6 @@ function SuggestedSearches({
         </Text>
       </Button>
     ))
-}
-
-function keyboardField(
-  field: TitleSearchField,
-  suggestion?: string,
-): TitleSearchField {
-  let chosen = suggestion
-  const draft: TitleSearchField = {
-    ...field,
-    value: suggestion ?? field.value,
-    change(value) {
-      chosen = undefined
-      draft.value = value
-      field.change(value)
-    },
-    search(value = draft.value) {
-      // Choosing already started the filtered read. Until it commits, the
-      // old submit handler would replace it with a plain text search.
-      if (value === chosen) return
-      chosen = undefined
-      draft.value = value
-      field.search(value)
-    },
-  }
-  return draft
 }
 
 function FinderKeyboard({
@@ -366,13 +345,22 @@ export function TvSearch({
   scope: string
   open: (film: Film) => void
   /** The result with its sheet (`CardMenu`). */
-  menu: (film: Film, result: (hold: Hold) => ReactNode) => ReactNode
+  menu: (
+    film: Film,
+    result: (hold: Hold) => ReactNode,
+    select: () => void,
+  ) => ReactNode
   children: ReactNode
 }) {
   const [restore, setRestore] = useState(
     () => films.find((film) => film.id === selected)?.id,
   )
   const [focused, setFocused] = useState(restore)
+  // Opening from the sheet and pressing the poster need the same return id.
+  const activate = (film: Film) => {
+    setRestore(film.id)
+    open(film)
+  }
   // Dissolve retries focus on the shell frame once the page has a layout.
   const shell = use(PageFrameContext)
   const [frame] = useState(() => shell ?? pageFrame())
@@ -449,29 +437,32 @@ export function TvSearch({
                   >
                     {line.map((film, column) => (
                       <Fragment key={film.id}>
-                        {menu(film, (hold) => (
-                          <Choice
-                            {...hold}
-                            card
-                            width={grid.cardWidth}
-                            testID={resultKey(
-                              film,
-                              row * grid.columns + column,
-                              grid.columns,
-                            )}
-                            preferred={target?.id === film.id}
-                            onFocus={() => setFocused(film.id)}
-                            onPress={() => {
-                              // Keep the id until focus lands on Back. A late
-                              // answer can remount the row in the meantime.
-                              setRestore(film.id)
-                              open(film)
-                            }}
-                            accessibilityLabel={cardLabel(film)}
-                          >
-                            <TitleCard film={film} caption={false} lettering />
-                          </Choice>
-                        ))}
+                        {menu(
+                          film,
+                          (hold) => (
+                            <Choice
+                              {...hold}
+                              card
+                              width={grid.cardWidth}
+                              testID={resultKey(
+                                film,
+                                row * grid.columns + column,
+                                grid.columns,
+                              )}
+                              preferred={target?.id === film.id}
+                              onFocus={() => setFocused(film.id)}
+                              onPress={() => activate(film)}
+                              accessibilityLabel={cardLabel(film)}
+                            >
+                              <TitleCard
+                                film={film}
+                                caption={false}
+                                lettering
+                              />
+                            </Choice>
+                          ),
+                          () => activate(film),
+                        )}
                       </Fragment>
                     ))}
                   </TVFocusGuideView>

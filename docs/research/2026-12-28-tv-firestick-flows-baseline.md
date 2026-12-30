@@ -182,6 +182,10 @@ A página que a TV guarda conserva a tecla inicial e só escolhia o pôster ao m
 
 O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
 
+**Adendo de 30/12 (#4876).** A tabela acima continua sendo a medição do AFTSS. Os pedidos 286, 306, 353 e 366 usaram outro aparelho, o AFTMM físico, e dados sintéticos locais. Em 129b31e09, os efeitos de layout do campo e dos resultados em JavaScript chegaram antes do que em f045ec9c0 nos dois pares de digitação, Apagar e Limpar. Das 12 rajadas do pedido 366, oito respeitaram a faixa de 135 a 165 ms em todos os intervalos. Só três das seis comparações tinham cadência válida nas duas versões. Nenhuma dessas provas mede o tempo da tecla até a exibição ou a espera de rede. Ao voltar do título, a candidata recuperou o primeiro pôster cinco vezes. A base parou no primeiro retorno com foco em A, sem par válido para comparar tempos.
+
+Na revisão seguinte, editar e confirmar no mesmo lote em 129b31e09 iniciou duas leituras da mesma consulta. Uma falha na segunda substituiu o sucesso da primeira. A busca ao vivo agora reconhece a leitura já iniciada até a atualização do campo. Abrir o título pelo menu do cartão passou a guardar o mesmo destino de retorno que abrir pelo pôster. São correções posteriores aos ensaios acima. Na simulação, forçar outra reordenação depois de estabilizar o foco ainda pode desmontar a linha e perder o foco. Não encontramos uma segunda resposta automática para a mesma busca ao vivo concluída.
+
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))
 
 **Ir de uma aba a outra leva 565 ms, e abrir a aba, 1,3 s (1.523 ms até a seção inteira ficar parada).** Abrir um filme leva 2,2 s, e voltar dele chega a 4,6 s. O que falta está em [#4877](https://github.com/YgorPerez/filmes/issues/4877).

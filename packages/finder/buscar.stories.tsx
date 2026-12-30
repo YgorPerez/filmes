@@ -287,6 +287,11 @@ function KeptSearch() {
   const [opens, count] = useState(0)
   const [query, change] = useState(QUERY)
   const [films, replace] = useState(FOUND)
+  const open = (film: { id: string }) => {
+    select(film.id)
+    count((n) => n + 1)
+    show(true)
+  }
   useEffect(() => {
     const response = DeviceEventEmitter.addListener('searchAnswer', replace)
     return () => response.remove()
@@ -334,14 +339,18 @@ function KeptSearch() {
                   scope={searchScope(page.query)}
                   selected={page.selected}
                   choose={press}
-                  open={(film) => {
-                    select(film.id)
-                    count((n) => n + 1)
-                    show(true)
-                  }}
-                  menu={(_, result) =>
-                    result({ ref: press, onLongPress: press })
-                  }
+                  open={open}
+                  menu={(film, result, activate) => (
+                    <CardMenu
+                      film={film}
+                      row="explore"
+                      tv
+                      select={activate}
+                      resume={press}
+                    >
+                      {result}
+                    </CardMenu>
+                  )}
                 >
                   {null}
                 </TvSearch>
@@ -395,7 +404,10 @@ export const TVKeptReturn = {
         const node = document.activeElement as HTMLElement & {
           requestTVFocus(): void
         }
-        await userEvent.keyboard('{Enter}')
+        if (answer === reordered) {
+          await holdOk(node)
+          await userEvent.click(await find('[role=button]', 'Ver detalhes'))
+        } else await userEvent.keyboard('{Enter}')
         await find('[data-testid="back"]', `Voltar ${index + 1} ${opened.id}`)
         await settles(() => {
           if (node.checkVisibility()) throw new Error('Search still visible')

@@ -23,6 +23,7 @@ import {
   localGalleryEdit,
   searchEntry,
   TitleSearch,
+  keyboardField,
   pressSearchKey,
 } from './title-search.ts'
 import {
@@ -704,6 +705,53 @@ void test('an Explorar answer that already landed is not applied twice', () => {
   const request = searchRequest({ kind: 'shelf' }, { query: 'bo' })
   const done = request.finish(request.pending, { query: 'bo', films: [] })
   assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
+})
+
+void test('a live TV edit and immediate submit share one read until commit', async () => {
+  const reads: string[] = []
+  const live = tvTitleSearch('viewer', {
+    explore: async () => ({ films: [] }),
+    search: async (_, text) => {
+      reads.push(text)
+      if (reads.length === 2) throw new Error('Second read failed')
+      return [{ id: text, title: text }]
+    },
+  })
+  let latest: ReturnType<typeof live> = Promise.resolve([])
+  const read = (text: string) => {
+    // Model the failed screen replacing the previous read.
+    latest = live(text).catch(() => [])
+  }
+  const field = {
+    live: true,
+    label: '',
+    placeholder: '',
+    value: 'Fa',
+    change: read,
+    search: (text = '') => read(text.trim()),
+  }
+  const draft = keyboardField(field)
+  pressSearchKey(draft, 'A')
+  pressSearchKey(draft, 'submit')
+  assert.equal((await latest)[0]?.id, 'FaA')
+  assert.deepEqual(reads, ['FaA'])
+  draft.change('  Edit  ')
+  draft.search('Edit')
+  assert.deepEqual(await latest, [])
+  assert.deepEqual(reads, ['FaA', 'Edit'])
+  const retry = keyboardField({ ...field, value: '  Edit  ' })
+  retry.search()
+  assert.equal((await latest)[0]?.id, 'Edit')
+  retry.change('Next')
+  retry.search('Final')
+  const filtered = keyboardField(field, 'Name')
+  filtered.search()
+  filtered.change('New')
+  filtered.search()
+  const manual = keyboardField({ ...field, live: false, change: () => {} })
+  manual.change('Manual')
+  manual.search()
+  assert.deepEqual(reads.slice(2), ['Edit', 'Next', 'Final', 'New', 'Manual'])
 })
 
 void test('Finder keys edit the same query as the device keyboard and submit it', () => {
