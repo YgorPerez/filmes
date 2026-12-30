@@ -27,9 +27,20 @@ import org.json.JSONObject
 private val LINK_HEADERS = listOf("Referer", "Origin", "User-Agent")
 
 /** What the resolver's [source] asks to be sent with its link; null when it asks for nothing. A key or a cookie never goes. */
-internal fun linkHeaders(source: JSONObject): Map<String, String>? = source.optJSONObject("headers")?.let { asked ->
-    LINK_HEADERS.mapNotNull { name -> asked.optString(name).takeIf { it.isNotBlank() }?.let { name to it } }.toMap()
+internal fun linkHeaders(source: JSONObject, device: String?): Map<String, String>? {
+    val path = source.optString("url").removePrefix(ORIGIN)
+    if (device != null && source.optString("url") == ORIGIN + path && videoPath.matches(path)) {
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(device.encodeToByteArray(), "HmacSHA256"))
+        return mapOf(VIDEO_PROOF to android.util.Base64.encodeToString(mac.doFinal(path.encodeToByteArray()), android.util.Base64.NO_WRAP))
+    }
+    return source.optJSONObject("headers")?.let { asked ->
+        LINK_HEADERS.mapNotNull { name -> asked.optString(name).takeIf { it.isNotBlank() }?.let { name to it } }.toMap()
+    }
 }
+
+private const val VIDEO_PROOF = "X-Finder-Video"
+private val videoPath = Regex("/api/video/[A-Za-z0-9_-]{43}")
 
 /** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
@@ -362,7 +373,12 @@ internal object VideoCache {
         val finder = android.net.Uri.parse(ORIGIN).host
         val files = DefaultDataSource.Factory(context.applicationContext, DefaultHttpDataSource.Factory())
         val sending = ResolvingDataSource.Factory(files) { spec ->
-            if (spec.uri.host in listOf(finder, "127.0.0.1")) spec else spec.withAdditionalHeaders(headers)
+            when {
+                VIDEO_PROOF in headers -> if (spec.uri.toString().startsWith("$ORIGIN/api/video/"))
+                    spec.withAdditionalHeaders(headers) else spec
+                spec.uri.host in listOf(finder, "127.0.0.1") -> spec
+                else -> spec.withAdditionalHeaders(headers)
+            }
         }
         return Phone(BufferedReads(sending)) { null }.also { it.did = null }
     }

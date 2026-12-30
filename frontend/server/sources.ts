@@ -1489,10 +1489,17 @@ const leastHeight = ({ pickedQuality, exactQuality, cap = 2160 }: Ranking) => {
 
 /** Whether a page plays the link. It sends no headers: this server does, for
  * one that reads through it (#3619). */
-const pageTakesLink = (stream: Stream, ranking: Ranking) =>
-  !stream.direct!.hls &&
-  (opensLink(stream, ranking.capabilities) ||
-    (readsByServer(ranking) && pageDelivery(stream, ranking) !== undefined))
+function pageTakesLink(stream: Stream, ranking: Ranking) {
+  const direct = stream.direct!
+  if (direct.hls) return false
+  if (opensLink(stream, ranking.capabilities)) return true
+  // The Motor has no browser session. A private link needs the page reader.
+  const page =
+    'serverOnly' in direct && direct.serverOnly
+      ? { ...ranking, remux: false }
+      : ranking
+  return readsByServer(page) && pageDelivery(stream, page) !== undefined
+}
 
 /** Whether the device plays the link (#3602). Only an app that says so sends
  * its headers. */
