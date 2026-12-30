@@ -131,7 +131,22 @@ const rules: Record<string, Record<string, Rule>> = {
 
 // Group IDs are foreign keys within this playlist. Never forward arbitrary
 // provider strings, even when they look like ordinary track names.
-type Group = { id: string; names: Set<string> }
+type Group = { id: string; names: Set<string>; hasDefault: boolean }
+
+function registerRendition(
+  group: Group,
+  type: string,
+  fields: Map<string, string>,
+  originalName: string | undefined,
+) {
+  if (!originalName || group.names.has(originalName)) invalid()
+  if (fields.has('FORCED') && type !== 'SUBTITLES') invalid()
+  if (fields.get('DEFAULT') === 'YES') {
+    if (group.hasDefault || fields.get('AUTOSELECT') === 'NO') invalid()
+    group.hasDefault = true
+  }
+  group.names.add(originalName)
+}
 
 function metadata(groups: Map<string, Group>) {
   const labels = new Map<string, string>()
@@ -156,11 +171,9 @@ function metadata(groups: Map<string, Group>) {
           const group = groups.get(key) ?? {
             id: `"g${groups.size + 1}"`,
             names: new Set<string>(),
+            hasDefault: false,
           }
-          if (declaration) {
-            if (!originalName || group.names.has(originalName)) invalid()
-            group.names.add(originalName)
-          }
+          if (declaration) registerRendition(group, type, fields, originalName)
           groups.set(key, group)
           fields.set(name, group.id)
           break
