@@ -27,9 +27,23 @@ O primeiro acesso ao WebView2 japonês antecedeu a disponibilidade da porta. A n
 
 ## O que falta para os pares reais
 
-Os IDs `tt7441658`, `tt8014982` e `tt2861424` não estão no catálogo da fixture. É possível adicionar metadados à cópia local como em `frontend/e2e/title-fixture.ts`. A resolução de teste usa `frontend/e2e/live-clock.ts` e fontes simuladas. Faltou uma fonte autorizada independente no Finder. Não transferi links, contas ou histórico entre os players. Para Final Declaration, conferir S05E13 no Finder por título, data e absoluto 183. S02E13 no Finder é outro episódio.
+O catálogo padrão da fixture não inclui as três séries. A cópia isolada descrita abaixo acrescenta os episódios, mas faltou uma fonte autorizada independente no Finder. Não transferi links, contas ou histórico entre os players. A documentação da fixture local descreve provedores simulados. Não encontrei nela um fluxo autorizado para provedores reais.
 
 Manter por episódio duas ordens (Finder primeiro e Desktop primeiro), nas condições fria e quente, para Play natural e confirmação manual. Isso dá 48 pares. Iniciar frio em processo novo e quente repetindo no mesmo processo. Registrar o cache do provedor separadamente. No manual, exigir o mesmo arquivo verificado e a mesma resolução fixa. No natural, não intervir na escolha. Registrar cada tentativa, inclusive falha e desistência, a partir do primeiro clique. Sem fonte ou identidade segura, deixar o par em aberto. As seleções manuais avulsas acima não preenchem essas células.
+
+## Controle local de catálogo e disponibilidade
+
+Conferi os IDs e a numeração no [arquivo de episódios do IMDb](https://datasets.imdbws.com/title.episode.tsv.gz) e os nomes e datas locais nas listas do TVmaze de [Black Clover](https://api.tvmaze.com/shows/31396/episodes), [The Body](https://api.tvmaze.com/shows/87480/episodes) e [Rick and Morty](https://api.tvmaze.com/shows/216/episodes). A [prévia do episódio 183](https://animecorner.me/black-clover-season-2-reveals-episode-13-finale-preview-confirms-december-26-broadcast-time-change/) confirma Final Declaration em 26/12/2026. O S02E13 da lista do Desktop corresponde ao S05E13 do Finder, `tt54016008`. O S02E13 do Finder é `tt10074932`, de 2018. Os demais códigos anteriores são preenchimento sem fonte para o motor contar até 183.
+
+Star Quality e Rick Fu Hustle são os nomes esperados no catálogo. A identidade dos arquivos de The Body S01E06 e Rick and Morty S09E03 no Desktop continua inconclusiva. Uma faixa PT-BR listada não comprova uma fala legendada na tela.
+
+Para repetir, use uma cópia instalada de cada versão, primeiro `5fb425240` e depois o SHA integrado. Na referência, sobreponha somente `frontend/e2e/playback-catalog.ts`, `frontend/e2e/playback-replay.ts` e `frontend/scripts/playback-catalog.test.ts` do ramo do Reteste. Rode na raiz de cada cópia, sem iniciar reprodução.
+
+```sh
+pnpm --filter frontend exec vp test run scripts/playback-catalog.test.ts
+```
+
+Para carregar o controle sobre um build local da mesma versão, em `frontend`, use `node --import ./e2e/playback-replay.ts .output/server/index.mjs`. A cada início o processo prepara uma cópia temporária com Hoje em 30/12/2026. Na Casa fictícia do Bruno, confira primeiro `/serie/tt7441658`, depois `/serie/tt8014982` e `/serie/tt2861424`. Só os seis casos oferecem os clipes locais de 48 e 96 linhas. O controle verifica catálogo e disponibilidade. Ele não mede escolha natural, qualidade real, diálogo, legendas ou equivalência de mídia. O MP4 pareado abaixo é outro ensaio.
 
 ## Mesmo arquivo sintético
 
