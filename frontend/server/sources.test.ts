@@ -27,6 +27,40 @@ beforeEach(() => {
   forgetAddonAnswers()
 })
 
+function debridReply(
+  url: URL,
+  init: RequestInit,
+  held: string[],
+  asked: string[],
+  episodeFile?: string,
+) {
+  expect(url.host).toBe('api.real-debrid.com')
+  if (url.pathname.endsWith('/torrents'))
+    return Response.json(
+      held.map((hash, i) => ({ id: `HELD${i}`, hash, status: 'downloaded' })),
+    )
+  if (url.pathname.endsWith('/addMagnet')) {
+    const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+    asked.push(magnet)
+    return Response.json({ id: 'RD1' })
+  }
+  if (
+    url.pathname.endsWith('/info/RD1') ||
+    (episodeFile &&
+      held.some((_, i) => url.pathname.endsWith('/info/HELD' + i)))
+  )
+    return Response.json({
+      status: 'downloaded',
+      files: Array.from({ length: 8 }, (_, id) => ({
+        id,
+        path: id === 1 && episodeFile ? episodeFile : '/film-' + id + '.mkv',
+        selected: 1,
+      })),
+      links: Array.from({ length: 8 }, () => 'https://real-debrid.com/d/FILM'),
+    })
+  return Response.json({ download: 'https://cdn.example/film.mkv' })
+}
+
 type Answer = () => Response
 /** The three addons answer from their recordings (Brazuca's is the 500 it
  * gave when recorded); Real-Debrid holds `held` and has any torrent cached. */
@@ -67,34 +101,7 @@ function stub(
           audioTrack({ codec: 'A_AAC', language: 'ger' }),
         ]),
       )
-    expect(url.host).toBe('api.real-debrid.com')
-    if (url.pathname.endsWith('/torrents'))
-      return Response.json(
-        held.map((hash, i) => ({ id: `HELD${i}`, hash, status: 'downloaded' })),
-      )
-    if (url.pathname.endsWith('/addMagnet')) {
-      const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
-      asked.push(magnet)
-      return Response.json({ id: 'RD1' })
-    }
-    if (
-      url.pathname.endsWith('/info/RD1') ||
-      (episodeFile &&
-        held.some((_, i) => url.pathname.endsWith('/info/HELD' + i)))
-    )
-      return Response.json({
-        status: 'downloaded',
-        files: Array.from({ length: 8 }, (_, id) => ({
-          id,
-          path: id === 1 && episodeFile ? episodeFile : '/film-' + id + '.mkv',
-          selected: 1,
-        })),
-        links: Array.from(
-          { length: 8 },
-          () => 'https://real-debrid.com/d/FILM',
-        ),
-      })
-    return Response.json({ download: 'https://cdn.example/film.mkv' })
+    return debridReply(url, init, held, asked, episodeFile)
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()

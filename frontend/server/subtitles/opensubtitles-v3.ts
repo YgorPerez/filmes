@@ -1,3 +1,5 @@
+import { subtitleCode, subtitleNames } from './offer-metadata'
+export { subtitleNames } from './offer-metadata'
 import { successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // Stremio's OpenSubtitles v3 addon (map #1932, the first subtitle source):
@@ -33,38 +35,6 @@ export type Offer = {
   /** The player's tag: `pt-BR`, `pt`, `en`... */
   language: string
   match: 'hash' | 'imdb'
-}
-
-/** The addon's codes for each profile language, the closest first. */
-const CODES: Record<string, readonly string[]> = {
-  'pt-BR': ['pob', 'por'],
-  en: ['eng'],
-  es: ['spa', 'spn', 'ea'],
-  fr: ['fre', 'fra'],
-  de: ['ger', 'deu'],
-  it: ['ita'],
-  ja: ['jpn'],
-  ko: ['kor'],
-  zh: ['chi', 'zho', 'zht', 'zhe'],
-  ru: ['rus'],
-  hi: ['hin'],
-  ar: ['ara'],
-}
-const TAG: Record<string, string> = { pob: 'pt-BR', por: 'pt' }
-
-const languages = new Map(
-  Object.entries(CODES).flatMap(([language, codes]) =>
-    codes.map((code, rank) => [code, { language, rank }] as const),
-  ),
-)
-
-export function subtitleLanguage(lang: string) {
-  const code = lang.trim().toLowerCase().replace('_', '-')
-  if (code === 'pt' || code === 'pt-pt') return 'pt'
-  if (code === 'pt-br') return 'pt-BR'
-  const tag = languages.get(code)
-  if (tag) return TAG[code] ?? tag.language
-  return Object.hasOwn(CODES, code) ? code : undefined
 }
 
 /** The addon's resource for the query: `movie/tt1.json`,
@@ -103,14 +73,6 @@ function milliRate(value: unknown) {
   return typeof value === 'number' ? frameRate(value / 1000) : undefined
 }
 
-/** Keep every name until episode validation, in display preference order. */
-export function subtitleNames(...values: unknown[]) {
-  return values
-    .filter((value): value is string => typeof value === 'string')
-    .map((value) => value.trim())
-    .filter(Boolean)
-}
-
 /** The addon's subtitles in every language: the hash matches first, then by the
  * closest code (pt-BR before pt), then in the addon's order. */
 export async function openSubtitlesV3(
@@ -122,7 +84,7 @@ export async function openSubtitlesV3(
   const offers = (subtitles ?? []).flatMap(
     (s): (Offer & { rank: number })[] => {
       const code = typeof s.lang === 'string' ? s.lang : ''
-      const tag = languages.get(code)
+      const tag = subtitleCode(code)
       if (!tag || typeof s.url !== 'string' || !/^https?:\/\//.test(s.url))
         return []
       const match = s.m === 'h' && query.hash ? 'hash' : 'imdb'
@@ -134,7 +96,7 @@ export async function openSubtitlesV3(
           hearingImpaired:
             s.hearingImpaired === true || s.SubHearingImpaired === '1',
           source: s.url,
-          language: TAG[code] ?? tag.language,
+          language: tag.language,
           match,
           rank: tag.rank,
         },
