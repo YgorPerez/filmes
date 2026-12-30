@@ -104,14 +104,19 @@ internal class FinderActivity : ReactActivityLifecycleListener {
             }
             return
         }
-        FocusOutline(activity).follow(root)
+        val timing = if (cloud.temestudo.finder.device.BuildConfig.RING_TIMING) RingTiming() else null
+        if (timing != null) root.viewTreeObserver.addOnGlobalFocusChangeListener { _, next -> timing.focus(next) }
+        FocusOutline(activity, timing).follow(root)
         val rail = RailFocus(root, { FinderHost.reactContext(activity)?.emitDeviceEvent("FinderArrow", null) })
         FinderHost.rail = WeakReference(rail)
         // The rails see a key before the activity, as MainActivity.dispatchKeyEvent did.
         val window = activity.window
         val callback = window.callback
         window.callback = object : Window.Callback by callback {
-            override fun dispatchKeyEvent(event: KeyEvent) = rail.dispatch(event, callback::dispatchKeyEvent)
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                timing?.keyDown(event, root.findFocus())
+                return rail.dispatch(event, callback::dispatchKeyEvent)
+            }
         }
     }
 }

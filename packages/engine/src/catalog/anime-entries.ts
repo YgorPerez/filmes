@@ -231,8 +231,14 @@ interface Context {
   readonly title: Title
   /** Every entry of the Título. */
   readonly entries: ReadonlyArray<AnimeEntry>
-  readonly map: AnimeMapReader
   readonly overrides: ReadonlyArray<Override>
+  /** The Título's own seasons. */
+  readonly own: ReturnType<typeof ownSeasons>
+  /** Its Episódio at a season and number. */
+  readonly episodes: ReadonlyMap<string, AnimeEpisode>
+  /** The seasons the map knows of a show of TMDB or TheTVDB. */
+  readonly seasons: AnimeMapReader['seasons']
+  readonly isOneShow: (provider: string) => boolean
   /** `unasked` until an episode needs it. */
   readonly tmdb: TmdbPlaces | 'unasked' | 'unavailable' | 'none'
 }
@@ -276,14 +282,12 @@ const isAlone = ({ entries }: Context, entry: AnimeEntry) =>
       (isRegular(entry) && !isRegular(other)),
   )
 
-const at = ({ title }: Context, place: TmdbPlace) =>
-  title.run.find(
-    ({ season, number }) => season === place.season && number === place.number,
-  )
+const at = ({ episodes }: Context, place: TmdbPlace) =>
+  episodes.get(placeKey(place))
 
 /** Whether the Título's entries are seasons of one show of TMDB or TheTVDB: a spin-off the IMDb's id is shared with has
  * seasons of its own, which may have as many episodes. */
-const isOneShow = ({ entries }: Context, provider: string) =>
+const isOneShow = (entries: ReadonlyArray<AnimeEntry>, provider: string) =>
   new Set(
     entries
       .filter((entry) => !isFilm(entry))
@@ -292,15 +296,50 @@ const isOneShow = ({ entries }: Context, provider: string) =>
       .map(({ id }) => id),
   ).size === 1
 
+/** `compute`, worked out once for each key. */
+const once = <K extends ReadonlyArray<string>, A>(
+  compute: (...key: K) => A,
+) => {
+  const known = new Map<string, { readonly value: A }>()
+  return (...key: K) => {
+    const at = key.join(':')
+    const found = known.get(at) ?? { value: compute(...key) }
+    known.set(at, found)
+    return found.value
+  }
+}
+
+/** What each number of a Título is located by, worked out once for all of
+ * them: per number, the shows of one account held the server for 20 s (#5546).
+ * It lasts for one read of the map. */
+const contextOf = (
+  title: Title,
+  entries: ReadonlyArray<AnimeEntry>,
+  map: AnimeMapReader,
+  overrides: ReadonlyArray<Override>,
+  tmdb: Context['tmdb'],
+): Context => ({
+  title,
+  entries,
+  overrides,
+  tmdb,
+  own: ownSeasons(title.run),
+  episodes: new Map(
+    title.run.map((episode) => [placeKey(episode), episode] as const),
+  ),
+  seasons: once(map.seasons),
+  isOneShow: once((provider: string) => isOneShow(entries, provider)),
+})
+
 /** The Episódio of a number of an outside season, when every season up to it has as many episodes as the IMDb's. */
 const sameSplit = (
   context: Context,
   { provider, id, season }: AnimeRange,
   number: number,
 ) => {
-  if (!isOneShow(context, provider)) return undefined
-  const outside = context.map.seasons(provider, id)
-  const own = ownSeasons(context.title.run)
+  if (!context.isOneShow(provider)) return undefined
+  const outside = context.seasons(provider, id)
+  const { own } = context
   let before = 0
   for (let n = 1; n <= season!; n++) {
     const theirs = outside.get(n)
@@ -423,7 +462,7 @@ const inShow = (
   if (by === undefined) return { reason: 'no_episode' }
   const { run } = context.title
   const length = lengthOf(entry, by)
-  const [season, ...others] = ownSeasons(run)
+  const [season, ...others] = context.own
   if (
     length === run.length &&
     others.length === 0 &&
@@ -623,7 +662,7 @@ const locateAll = Effect.fnUntraced(function* (
     Effect.map(
       store.read((map) => {
         const entries = entriesOf(map, overrides, title.id)
-        const context = { title, entries, map, overrides, tmdb }
+        const context = contextOf(title, entries, map, overrides, tmdb)
         return asked(entries).map((one) => ({
           ...one,
           located: locate(context, one.entry, one.site, one.episode),
@@ -666,7 +705,7 @@ export const calendarEpisodes = Effect.fnUntraced(function* (
     if (title?.kind !== 'show') continue
     yield* store.read((map) => {
       const entries = entriesOf(map, overrides, show)
-      const context: Context = { title, entries, map, overrides, tmdb: 'none' }
+      const context = contextOf(title, entries, map, overrides, 'none')
       for (const { id, number } of group) {
         const entry =
           map.entry('simkl', id) ?? overridden(overrides, 'simkl', id)

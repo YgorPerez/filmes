@@ -2,6 +2,7 @@
 // Bruno's progress on Estação Norte: every series test starts T1E2, so none
 // may leave it watched or saved past the 60-second clip's end (#2624).
 import type { Locator, Page } from '@playwright/test'
+import { ENGLISH, expectTone, listen } from './embedded-audio-support'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
@@ -362,13 +363,31 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
   page,
 }, info) => {
   await loginAsBruno(page)
+  // Give Web Audio a same-origin clip with the English track's 440 Hz tone.
+  await page.goto('/serie/tt9050703')
+  const clip = await page.evaluate(async (url) => {
+    const response = await fetch(url)
+    return URL.createObjectURL(await response.blob())
+  }, `http://localhost:${GOOGLE_PORT}/fixture-english-480.webm`)
+  const pending = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
   await page.route('**/api/tv/resolver', async (route) => {
     const response = await route.fetch()
     const json = await response.json()
+    if (json.next === 2 && json.url) {
+      pending.resolve()
+      await release.promise
+    }
     await route.fulfill({
       response,
       json: {
         ...json,
+        ...(json.next === 1 &&
+          json.url && {
+            url: clip,
+            resolution: 480,
+          }),
+        originalAudio: ['en'],
         sources: [1, 2],
         sourceDetails: [
           { next: 1, audio: ['en', 'hi'] },
@@ -377,7 +396,6 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
       },
     })
   })
-  await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
@@ -419,12 +437,20 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
   const german = page.getByRole('radio', {
     name: /^Alemão/,
   })
+  await listen(video)
   await german.click()
+  await pending.promise
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const before = await time()
+  await expectTone(page, ENGLISH)
+  await expect.poll(time).toBeGreaterThan(before)
+  release.resolve()
   await expect(
     page.getByText(/^Fonte 2 .*não tem o áudio escolhido/),
   ).toBeVisible()
   await expect(video).toHaveAttribute('data-original', 'yes')
   await expect(video).toHaveJSProperty('paused', false)
+  await expectTone(page, ENGLISH)
   await snap(page, info, 'episode-audio-missing', video.locator('..'))
   await page.evaluate(() => {
     document.body.dataset.language = 'deu'
@@ -433,9 +459,10 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
   await expect(video).not.toHaveAttribute('data-original', 'yes')
   await expect(page.locator('video')).toHaveCount(1)
   await expect(video).toHaveJSProperty('paused', false)
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(15)
+  await expect.poll(time).toBeGreaterThan(15)
+  const resumed = await time()
+  expect(resumed).toBeGreaterThanOrEqual(before)
+  await expect.poll(time).toBeGreaterThan(resumed)
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('subtitles', 'Português', 'por')
     v.addTextTrack('subtitles', 'English', 'en')

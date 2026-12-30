@@ -159,6 +159,53 @@ test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one m
   expect(await servedSubtitle(subtitle!.id)).toEqual({ vtt, final: true })
 })
 
+test('the same PT-BR dialogue follows each edition by its own hash', async () => {
+  const second = { ...film, hash: '1234567890abcdef' }
+  const shiftedLines = reference.map(({ start, end }) => ({
+    start: start + 4200,
+    end: end + 4200,
+  }))
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname
+    if (path.startsWith('/subtitles/'))
+      return Response.json({
+        subtitles: [
+          { url: 'https://subs.test/dialogue', lang: 'pob', m: 'i' },
+          {
+            url: path.includes(second.hash)
+              ? 'https://subs.test/later'
+              : 'https://subs.test/first',
+            lang: 'eng',
+            m: 'h',
+          },
+        ],
+      })
+    return new Response(srt(path === '/later' ? shiftedLines : reference))
+  })
+  onTestFinished(() => void vi.unstubAllGlobals())
+  for (const edition of [film, second, film]) {
+    const [track] = await syncedSubtitles(
+      edition,
+      await findSubtitles(edition, 'pt-BR', CASA),
+      CASA,
+    )
+    const lines = spans((await servedSubtitle(track!.id))!.vtt)
+    expect(lines).toHaveLength(400)
+    // Three known cues in the first 600 s, then the middle and end.
+    const anchors = [
+      [0, 60_501],
+      [40, 268_482],
+      [90, 553_073],
+      [200, 1_165_943],
+      [399, 2_262_086],
+    ] as const
+    for (const [i, start] of anchors) {
+      const expected = start + (edition === second ? 4200 : 0)
+      expect(Math.abs(lines[i]!.start - expected)).toBeLessThanOrEqual(500)
+    }
+  }
+})
+
 test('without the file hash there is nothing to align to', async () => {
   addon()
   const found = await syncedSubtitles(
@@ -341,6 +388,35 @@ test('without the hash, the subtitle of the same group and source ranks above th
   expect((await findSubtitles(title, 'pt-BR', CASA))[0]!.release).toBe(
     'Estacao.Norte.S01E02.720p.HDTV.x264-NEBLINA',
   )
+})
+
+test('a DVD rip, timed at another speed, comes after the others for a file that is not one (#5431)', async () => {
+  const names = [
+    'DvDrip[Eng]-ANTIGA',
+    'HDCAM.x264-SALA',
+    'Legendas',
+    '720p.BluRay.x264-CLARAO',
+  ]
+  releases(names.map((name) => other('pob', name)))
+  const order = async (release?: string) => {
+    const found = await findSubtitles({ ...episode, release }, 'pt-BR', CASA)
+    return found.map((s) =>
+      names.findIndex((name) => s.release!.endsWith(name)),
+    )
+  }
+  const name = 'Estacao.Norte.S01E02'
+  // No candidate shares anything with these names.
+  expect(await order(`${name}.2160p.WEB-DL.DDP5.1.H.265-LUA`)).toEqual([
+    3, 2, 0, 1,
+  ])
+  expect(await order(`${name}.2160p.HDR`)).toEqual([3, 2, 0, 1])
+  // With no name, the addon's order, but for the two.
+  expect(await order()).toEqual([2, 3, 0, 1])
+  expect(await order(`${name}.DVDRip.XviD-OUTRA`)).toEqual([0, 2, 3, 1])
+  expect(await order(`${name}.576p.x264-OUTRA`)).toEqual([0, 2, 3, 1])
+  expect((await order(`${name}.HDTS.x264-OUTRA`))[0]).toBe(1)
+  // The same group still says more than the kind of source.
+  expect((await order(`${name}.2160p.WEB-DL-ANTIGA`))[0]).toBe(0)
 })
 
 test('the answer says which title matches are of the release that plays, aligned or not', async () => {

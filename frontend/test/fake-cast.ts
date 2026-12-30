@@ -27,6 +27,7 @@ export function fakeCast() {
   const volumes = new Set<() => void>()
   const device = {
     options: undefined as object | undefined,
+    label: 'living-room' as string | undefined,
     there: true,
     level: 0.5,
     muted: false,
@@ -46,12 +47,13 @@ export function fakeCast() {
   }
   let session: CastSession | null = null
   let sessions = 0
-  const begin = (state: string) => {
+  const begin = (state: string, same?: string) => {
     sessions += 1
-    const id = `session-${sessions}`
+    const id = same ?? `session-${sessions}`
+    const { label } = device
     session = {
       getSessionId: () => id,
-      getCastDevice: () => ({ friendlyName: 'Chromecast da sala' }),
+      getCastDevice: () => ({ friendlyName: 'Chromecast da sala', label }),
       getVolume: () => device.level,
       setVolume: (level) => {
         device.level = level
@@ -122,6 +124,15 @@ export function fakeCast() {
     },
     /** It was turned off, or someone else took it. */
     end,
+    lateEnd: (session: CastSession) =>
+      tell('sessionstatechanged', { sessionState: 'SESSION_ENDED', session }),
+    reconnect: () => begin('SESSION_RESUMED', session?.getSessionId()),
+    delayed: () => {
+      const old = [...channel]
+      return (frame: object) => {
+        for (const hear of old) hear('', JSON.stringify(frame))
+      }
+    },
     resume: () => begin('SESSION_RESUMED'),
     last: (type: string) => device.messages.findLast((m) => m.type === type),
   }

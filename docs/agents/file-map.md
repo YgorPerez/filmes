@@ -39,6 +39,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json), a queda que a atualização semanal aceita (catalog-checks.json), as Tags do modelo (model-tags.jsonl, ADR 0009), os pares de IDs da mesma obra (other_releases.toml, #3377), as correções do mapa de anime (anime_ids.toml, #4184) e o que não é tema nos Parecidos (theme_rows.toml, #3842), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
 scripts/                   gancho de push (verify-push.ts, install-hooks.ts), plano do CI (affected.ts, plan-run.ts, test-parts.ts, ci-record.ts, compare-with.ts) e o que toda execução local de teste usa (local-workers.ts, end-with-runner.ts); static-check.ts e type-check.ts são o `vp check` e o `tsc` que esperam a vez, como o e2e (machine-turn.ts); lane.ts entrega os worktrees permanentes
+scripts/android-pilot/     APKs de teste isolados. Em src/, main traz o ensaio comum, exo e mpv trazem um player cada e test verifica as regras do ensaio.
 ```
 
 Os módulos (etapas de carga, sinais, Restrições, leitores, seções de Estatísticas, ferramentas MCP e réguas do Painel) ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item.

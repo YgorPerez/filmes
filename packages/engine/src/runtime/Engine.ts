@@ -33,9 +33,10 @@ import {
 import { LiveServices, type LiveService } from '../sources/connected-service.ts'
 import { traktService } from '../sources/trakt-service.ts'
 import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
-import { SourceCache } from '../sources/SourceCache.ts'
+import { SourceCache, sourceCacheLayer } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import { Sqlite } from '../sqlite/Sqlite.ts'
+import { type KeptValues, Sqlite } from '../sqlite/Sqlite.ts'
+import { GalleryJob } from '../catalog/browse.ts'
 import { accessFor } from '../people/people.ts'
 import { BackgroundReads } from './BackgroundReads.ts'
 import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
@@ -137,7 +138,7 @@ const restoreLayer = (ask: boolean) =>
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
  * (`nightly.ts`), and so do the daily read of the Lançamentos, the deletion of expired failure reports and
- * page speeds and what the older Títulos acrescentados lack, unless `nightly` is false (the admin worker's engine, which lives beside
+ * page speeds, the cap of the sources' cache and what the older Títulos acrescentados lack, unless `nightly` is false (the admin worker's engine, which lives beside
  * the app's). */
 export const engineLayer = (
   vars: Vars,
@@ -161,6 +162,7 @@ export const engineLayer = (
           undoExpiryLayer,
         )
       : Layer.empty,
+    sourceCacheLayer(nightly),
     restoreLayer(nightly),
   ).pipe(
     Layer.provideMerge(AniList.layer(vars['FILMES_CONNECTIONS_OFF'])),
@@ -287,6 +289,9 @@ export const makeEngine = (
     /** Who computes the home's Prateleiras (#2795): the app's worker
      * thread. Without it, the call that needs them computes them. */
     readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+    /** Who computes what `warmGallery` keeps (#5546): the app's worker
+     * thread. Without it, the call computes it. */
+    readonly gallery?: () => Promise<Outcome<KeptValues>>
   } = {},
 ): Engine => {
   const services = [
@@ -318,6 +323,7 @@ export const makeEngine = (
             Effect.provideService(ServiceWake, options.wake ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
+            Effect.provideService(GalleryJob, options.gallery ?? null),
           ),
         ),
         { signal: runOptions.signal },

@@ -3,10 +3,12 @@
 // server keeps only the fields it knows (`packages/engine/src/failures/fields.ts`), so a new one is added there too. The
 // codes are one list for both (`packages/engine/src/failures/codes.ts`).
 
+import type { FailureReport } from '@filmes/engine/failure-fields'
 import type { ErrorCode, FailureCode } from '@filmes/engine/failure-codes'
 
 /** One of the last steps before the failure, oldest first. */
 export type FailureStep = {
+  discovery?: NonNullable<FailureReport['steps']>[number]['discovery']
   step: string
   /** Milliseconds before the failure. */
   ago: number
@@ -19,8 +21,16 @@ export type FailureStep = {
   route?: 'debrid' | 'torrent' | 'link'
   /** The audio or subtitle a `track` step turned to; `off` for none. */
   language?: string
+  /** Of a `left_file` step left for its audio (#5256): the languages the play
+   * looked for, the ones the listing gave the file and the ones of its tracks. */
+  wanted?: string[]
+  advertised?: string[]
+  actual?: string[]
   /** In seconds. */
   position?: number
+  /** Of a `network` step (#5448): the bytes a second that the device said its
+   * network brings. */
+  speed?: number
 }
 
 /** The file that was playing or that she chose. */
@@ -104,6 +114,7 @@ type FailedPlay = {
   audio?: string
   /** `off` for no subtitle. */
   subtitle?: string
+  playbackStart?: FailureReport['playbackStart']
   steps?: FailureStep[]
   stutter?: Stutter
   missed?: Missed

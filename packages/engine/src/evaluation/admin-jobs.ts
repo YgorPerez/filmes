@@ -9,6 +9,7 @@ import type {
   HomeJobRequest,
   HomeJobResult,
 } from '../recommendation/shelves.ts'
+import type { KeptValues } from '../sqlite/Sqlite.ts'
 import type { SessionsReplay } from './replay-sessions.ts'
 
 // The heavy admin reads off the caller's event loop (#1032): `evaluate` (with its grid or not) and the replay of
@@ -20,12 +21,14 @@ import type { SessionsReplay } from './replay-sessions.ts'
 //
 // The home's Prateleiras (#2795) run here as well, one at a time but in a line of their own: a home never waits
 // for an `evaluate` of minutes. Two are never joined here, as a setting may change between them; the engine shares
-// the same home's (`sharedRead`). Every worker has less CPU priority than the app's thread, and a home's heap has
+// the same home's (`sharedRead`). What the Galeria reads first (#5546) waits for nothing: the app's start asks for it
+// before anything else. Every worker has less CPU priority than the app's thread, and a home's heap has
 // a bound of its own, for the container's memory.
 
 /** A heavy read. */
 export type AdminJob =
   | { readonly kind: 'home'; readonly request: HomeJobRequest }
+  | { readonly kind: 'gallery' }
   | { readonly kind: 'evaluate'; readonly grid: boolean }
   | { readonly kind: 'replay' }
   | { readonly kind: 'predictions'; readonly person: string }
@@ -56,6 +59,9 @@ export interface AdminJobs {
   ) => Promise<Outcome<ComputedPredictions>>
   /** The home's rows in the worker, for `makeEngine`'s `home`. */
   readonly home: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+  /** What the Galeria reads first in the worker, for `makeEngine`'s
+   * `gallery`. */
+  readonly gallery: () => Promise<Outcome<KeptValues>>
   /** Stops the running workers. */
   readonly dispose: () => Promise<void>
 }
@@ -80,7 +86,7 @@ type Entry = {
 /** The old-space bound of a home's worker, in MB. */
 const HOME_HEAP_MB = 512
 
-const keyOf = (job: Exclude<AdminJob, { kind: 'home' }>) =>
+const keyOf = (job: Exclude<AdminJob, { kind: 'home' | 'gallery' }>) =>
   job.kind === 'replay'
     ? 'replay'
     : job.kind === 'predictions'
@@ -183,6 +189,10 @@ export function makeAdminJobs(
     home: (request) =>
       withHome({ kind: 'home', request }, new Set()) as Promise<
         Outcome<HomeJobResult>
+      >,
+    gallery: () =>
+      spawn({ kind: 'gallery' }, { listeners: new Set() }) as Promise<
+        Outcome<KeptValues>
       >,
     dispose: async () => {
       await Promise.all([...running].map((thread) => thread.terminate()))

@@ -202,6 +202,8 @@ test('nothing new says so by its exit code; something new comes by number, with 
   const two = await p.keep({ code: 'no_source' })
   await p.keep({ code: 'no_source' }, undefined)
   await p.keep({ code: 'no_source' }, { owner: 'bruno' })
+  // A test's is not the routine's to fix.
+  await p.keep({ code: 'media_paused', device: { kind: 'tv', test: true } })
   const { exit, out } = await p.text('new')
   expect(exit).toBe(0)
   expect(out).not.toMatch(/no_source|media/)

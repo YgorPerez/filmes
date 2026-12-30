@@ -36,6 +36,8 @@ export interface FailureSignature {
   /** Only of a slow screen (#3167) or low-FPS screen (#4420), which has no
    * line in the code: its route, with the parameters' names. */
   readonly route?: string | undefined
+  /** Only of a report a test marks (#5919): it never counts as real use. */
+  readonly test?: true | undefined
 }
 
 /** What every query and every engine call goes through: a place there would
@@ -65,6 +67,7 @@ const signatureOf = (report: FailureReport): FailureSignature => ({
   at: placeOf(report),
   route:
     report.code === SLOW || report.code === LOW_FPS ? report.route : undefined,
+  test: report.device?.test || undefined,
 })
 
 /** Whether `version` came after `than`, both of the same `client`. The site's
@@ -149,9 +152,14 @@ const hasRoom = (
   return Number(n) < most
 }
 
-/** Whether the admins are told now: always of one the server or a Conta
- * reports, and of a few nameless ones a day. */
-const mayTell = (db: DatabaseSync, { today, vouched, limits }: Joining) => {
+/** Whether the admins are told now: never of a test's, always of one the server
+ * or a Conta reports, and of a few nameless ones a day. */
+const mayTell = (
+  db: DatabaseSync,
+  { test }: FailureSignature,
+  { today, vouched, limits }: Joining,
+) => {
+  if (test) return false
   if (vouched) return true
   const { n } = db
     .prepare(
@@ -175,7 +183,7 @@ const newFailure = (
 ): Joined | null => {
   if (!hasRoom(db, said, joining)) return null
   const { today, vouched } = joining
-  const told = mayTell(db, joining)
+  const told = mayTell(db, said, joining)
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO failures
@@ -228,7 +236,7 @@ export const joinFailure = (
   // One that only nameless reports knew, past the day's few, is told by the first that is not.
   const untold =
     known.told_on === null && ['new', 'returned'].includes(state) && vouched
-  const tell = (returned || untold) && mayTell(db, joining)
+  const tell = (returned || untold) && mayTell(db, said, joining)
   const toldOn = returned ? null : known.told_on
   const { first, last } = versionsOf(report, known)
   db.prepare(

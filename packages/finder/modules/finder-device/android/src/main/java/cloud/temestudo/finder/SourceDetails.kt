@@ -102,10 +102,14 @@ internal fun sourceNumber(next: Int) = "Fonte $next"
 internal fun sizeLabel(bytes: Long): String {
     val gb = bytes / 1024.0 / 1024 / 1024
     val (amount, unit) = if (gb >= 1) gb to "GB" else bytes / 1024.0 / 1024 to "MB"
-    val format = NumberFormat.getNumberInstance(Locale.forLanguageTag("pt-BR"))
-    format.maximumFractionDigits = if (unit == "GB") 1 else 0
-    return format.format(amount) + " " + unit
+    // Making a format costs a TV some milliseconds, and a film has dozens of sources (#5292).
+    return synchronized(sizes) {
+        sizes.maximumFractionDigits = if (unit == "GB") 1 else 0
+        sizes.format(amount)
+    } + " " + unit
 }
+
+private val sizes = NumberFormat.getNumberInstance(Locale.forLanguageTag("pt-BR"))
 
 internal fun providerLabel(detail: SourceDetail): String? =
     detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }

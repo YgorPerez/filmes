@@ -238,6 +238,15 @@ on_demand_reach = 50
 # dias no cache.
 reach = 200
 
+[source_cache]
+# O quanto do arquivo do cache das fontes o servidor no ar deixa em uso, em
+# MiB (#5525). Acima disso saem as respostas do TMDB há mais tempo sem leitura.
+# Até 23/12/2026 o cache todo tinha uns 150 MB. Os robôs, que abrem página por
+# página do Catálogo, passaram a trazer de 0,5 a 2,5 GB por dia e o levaram a
+# 9,8 GB. 2 GB guardam mais de dez vezes o que as pessoas usavam e ocupam 4% do
+# disco de 48 GB, onde cada banco publicado pede mais 3,7 GB.
+max_mb = 2048
+
 [model_tags]
 # Tags do modelo (#390, ADR 0009): o tom de um filme sem genoma, que subagentes
 # do Claude Code leram do enredo ou da sinopse. Decisão do Dono de 2026-11-28
