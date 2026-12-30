@@ -3479,7 +3479,7 @@ open class ViewingActivity : Activity() {
     /** The live picture can change while the file waits. A memory trial has no decoder
      * of its own, so only the tracks it read belong to the replacement. */
     private sealed class HandoffRefusal(val reason: String) {
-        object Voice : HandoffRefusal("media_wrong_language")
+        class Voice(val missing: Boolean) : HandoffRefusal("media_wrong_language")
         object Position : HandoffRefusal("media_too_far")
         object Length : HandoffRefusal("wrong_length")
         object Buffering : HandoffRefusal("media_stalled")
@@ -3504,20 +3504,23 @@ open class ViewingActivity : Activity() {
             if (preview.playbackState != Player.STATE_READY) return HandoffRefusal.Buffering
             if (isOther(source, preview.duration, length)) return HandoffRefusal.Length
         }
-        if (!ready.matchesVoice(voice)) return HandoffRefusal.Voice
+        val tracks = preview?.currentTracks ?: ready.tracks
+        if (!tracks.matchesVoice(voice, preview != null)) {
+            // The original may be present but not selected, or the voice in play may be a dub.
+            val missing = voice != null && tracks.lackAudio(listOf(voice)) && ready.tracks.lackAudio(listOf(voice))
+            return HandoffRefusal.Voice(missing)
+        }
         val scene = filmPlace()?.at ?: media?.positionMs ?: return HandoffRefusal.Position
         val position = preview?.currentPosition ?: ready.at ?: return null
         return HandoffRefusal.Position.takeUnless { position in (scene - 500L)..(scene + 100L) }
     }
 
-    private fun FileTrial.Ready.matchesVoice(voice: String?): Boolean {
+    private fun Tracks.matchesVoice(voice: String?, requireSelected: Boolean): Boolean {
         if (voice == null) return false
         val original = originals()
         if (original.isNotEmpty() && original.none { language(it) == language(voice) }) return false
-        val preview = player?.takeIf { it.memory == null }?.player
-        val audio = (preview?.currentTracks ?: tracks).available(C.TRACK_TYPE_AUDIO)
-        return audio.any { language(it.language) == language(voice) &&
-            (preview == null || it.group.isTrackSelected(it.index)) }
+        return available(C.TRACK_TYPE_AUDIO).any { language(it.language) == language(voice) &&
+            (!requireSelected || it.group.isTrackSelected(it.index)) }
     }
 
     /** [source] takes the place of [from] once it keeps up, and the film goes on until then (#5442). */
@@ -3548,7 +3551,7 @@ open class ViewingActivity : Activity() {
                 return stopImproving()
             }
             leave(opened)
-            val missing = refusal == HandoffRefusal.Voice
+            val missing = refusal is HandoffRefusal.Voice && refusal.missing
             if (missing) store.setAside.add(file, listOfNotNull(voice))
             else if (refusal is HandoffRefusal.Trial && refusal.retry)
                 source.plain()?.let { return tryBetter(from, it, request) }
@@ -4452,7 +4455,7 @@ open class ViewingActivity : Activity() {
                 return
             }
             leave(opened)
-            val missing = refusal == HandoffRefusal.Voice
+            val missing = refusal is HandoffRefusal.Voice && refusal.missing
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
             else if (!now.timeUp && refusal is HandoffRefusal.Trial && refusal.retry)
                 source.plain()?.let { return trySlow(now, slow, it, raced) }
@@ -7619,6 +7622,8 @@ open class ViewingActivity : Activity() {
                 // The same place again is a new try of the file, and before the picture nobody jumped.
                 if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
                     val now = android.os.SystemClock.elapsedRealtime()
+                    // A trial may answer before followSlow sees the jump.
+                    dropSlow()
                     stallWatch.jumped(now)
                     resetStops()
                     stutterWatch?.jumped(now, new.positionMs)
