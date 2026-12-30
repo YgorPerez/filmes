@@ -32,6 +32,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
@@ -4640,12 +4641,16 @@ function offTime(
   fits: (body: Body) => object | number,
   autosync = true,
   more: object[] = [],
+  /** What the server knows of it as the file opens. */
+  known: object = {},
+  fileId = '9'.repeat(64),
 ) {
   const mistimed = {
     id: 'a',
     url: OWN,
     language: 'pt-BR',
     match: 'imdb',
+    ...known,
   }
   return chromecast({
     receber: () => ({
@@ -4662,6 +4667,7 @@ function offTime(
     }),
     resolver: (body) => ({
       ...(defaults.resolver!(body) as object),
+      sourceDetails: [{ next: 1, resolution: 1080, codec: 'H.264', fileId }],
       fileLines: 'opened',
     }),
     legendas: (body) =>
@@ -4718,6 +4724,45 @@ test('the delay she set stays on the corrected subtitle, and Desfazer brings the
   await settle()
   expect(video.subtitles).toBe(OWN)
   expect(of('legendas')).toHaveLength(2)
+})
+
+test('opened again, the file has the subtitle as she put it back, for 7 days (#5828)', async () => {
+  const fitted = () => ({ answer: 'fitted', url: FITTED })
+  const first = offTime(fitted)
+  first.on.hears(title)
+  await settle()
+  first.on.hears({ ...first.last('state'), type: 'subtitleUndo' })
+  await settle()
+  expect(first.video.subtitles).toBe(OWN)
+  // The server has its time by now, and that of another one.
+  const settled = { url: FITTED, raw: OWN, synced: true, kept: true }
+  const other = {
+    id: 'b',
+    url: OTHER_FITTED,
+    raw: OTHER,
+    language: 'pt-BR',
+    match: 'imdb',
+    synced: true,
+  }
+  for (const known of [{}, settled]) {
+    const { on, last, video, of } = offTime(fitted, true, [other], known)
+    on.hears(title)
+    await settle()
+    expect(video.subtitles).toBe(OWN)
+    await goesOn(video, 200)
+    expect(video.subtitles).toBe(OWN)
+    expect(last('state')).not.toHaveProperty('pick')
+    expect(of('legendas')).toHaveLength(1)
+  }
+  const another = offTime(fitted, true, [], {}, '8'.repeat(64))
+  another.on.hears(title)
+  await settle()
+  expect(another.video.subtitles).toBe(FITTED)
+  vi.setSystemTime(Date.now() + 7 * 24 * 3_600_000)
+  const later = offTime(fitted)
+  later.on.hears(title)
+  await settle()
+  expect(later.video.subtitles).toBe(FITTED)
 })
 
 test('a subtitle already right, or that nothing tells the time of, stays as it is (#5449)', async () => {

@@ -7373,6 +7373,7 @@ open class ViewingActivity : Activity() {
                 if (picking == null) overlay.tellPick(switchNotice(it))
             }
         playback.timesChanged = { keepTimes(playback, source) }
+        playback.undos = store.undone.of(source.data.optString("fileId"))
         val journey = trace
         // Bound below, once the player's own way out is.
         var leaveSilent = {}

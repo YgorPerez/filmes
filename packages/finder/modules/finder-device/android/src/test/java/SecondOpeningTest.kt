@@ -38,6 +38,7 @@ class SecondOpeningTest {
         override val torrentEngine: TorrentEngine? = null
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        var playsFile = "f"
         /** How many subtitle files were read. */
         var files = 0
         override val requests by lazy {
@@ -46,7 +47,7 @@ class SecondOpeningTest {
                 val last = request.url.pathSegments.last()
                 val response = when {
                     last.endsWith(".vtt") -> vtt(last[0]).also { files++ }
-                    last == "resolver" -> """{"url":"https://download.test/1.mkv","next":1,"sources":[1],"fileId":"${"f".repeat(64)}"}"""
+                    last == "resolver" -> """{"url":"https://download.test/1.mkv","next":1,"sources":[1],"fileId":"${playsFile.repeat(64)}"}"""
                     else -> """{"position":10000,"revisions":[2]}"""
                 }
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
@@ -264,6 +265,99 @@ class SecondOpeningTest {
         second {
             assertNull(said(10_300))
             assertEquals("a0", said(10_700))
+        }
+    }
+
+    /** #5828: neither the file's lines, nor what the server knows by now, nor two minutes with no time move it. */
+    @Test fun oneSheUndidStaysSoWhateverIsKnownOnThePhone() = staysUndone(false)
+    @Test fun oneSheUndidStaysSoWhateverIsKnownOnTheTv() = staysUndone(true)
+    private fun staysUndone(tv: Boolean) {
+        first(tv) {
+            answer = { fitted }
+            reads()
+            said(11_500)
+            assertInTime()
+            overwritten()
+            playback.undoSync(player(), "finder-imdb-0")
+        }
+        fun Screen.stays() {
+            // Every question would have an answer that moves or changes it.
+            answer = { JSONObject(fitted).put("answer", if (it.has("others")) "another" else "fitted")
+                .put("subtitle", "b".repeat(32)).put("url", "/api/legendas/${"c".repeat(32)}.vtt").put("sure", true).toString() }
+            reads()
+            serverAnswers()
+            reads()
+            repeat(200) {
+                PlayerEvents.at = 41_500L + it * 1_000
+                main.idleFor(Duration.ofSeconds(1))
+            }
+            assertTrue(asked.isEmpty())
+            assertNull(playback.speech)
+            assertEquals("a900", said(10_500 + 900 * 6_000))
+            assertNull(said(13_500 + 900 * 6_000))
+            assertEquals(SyncState.RAW, playback.syncState("finder-imdb-0"))
+            assertEquals("", notice())
+        }
+        val timed = listOf(subtitle('c', settled = true), subtitle('d', 1, settled = true, raw = 'b'))
+        second(tv) {
+            assertEquals("a0", said(10_500))
+            found = timed
+            stays()
+            leaves()
+        }
+        // What it starts from has the server's time by then.
+        second(tv) {
+            assertEquals("a0", said(10_500))
+            found = timed
+            stays()
+        }
+        // And with nothing kept of the last play, the file is the same one.
+        LastPlays.folder(app.cacheDir).deleteRecursively()
+        opening(tv) {
+            found = timed
+            serverAnswers()
+            plays()
+            stays()
+        }
+    }
+
+    @Test fun askingForItsTimeEndsTheUndoAlsoForTheNextPlay() {
+        first {
+            answer = { fitted }
+            reads()
+            said(11_500)
+            overwritten()
+            playback.undoSync(player(), "finder-imdb-0")
+        }
+        second {
+            answer = { fitted }
+            assertEquals("a0", said(10_500))
+            playback.syncAgain(player(), "finder-imdb-0")
+            reads()
+            said(11_500)
+            assertInTime()
+        }
+        second {
+            answer = { fitted }
+            reads()
+            said(11_500)
+            assertInTime()
+        }
+    }
+
+    @Test fun anotherFileOfTheFilmIsCorrectedAsUsual() {
+        first {
+            playback.undoSync(player(), "finder-imdb-0")
+        }
+        LastPlays.folder(app.cacheDir).deleteRecursively()
+        opening {
+            playsFile = "e"
+            answer = { fitted }
+            serverAnswers()
+            plays()
+            reads()
+            said(11_500)
+            assertInTime()
         }
     }
 

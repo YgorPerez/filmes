@@ -340,8 +340,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
                 else -> listed.copy(fit = null)
             }
         }
-        // One that began this play in its time begins the next one too, wherever the server lists it.
-        val on = subtitleOf(caption?.id)?.takeIf { !captionPicked && askedCaption == null && (it.synced || it.kept || it.fit != null) }
+        // One that began this play in its time, or that she undid, begins the next one too, wherever the server lists it.
+        val on = subtitleOf(caption?.id)?.takeIf { !captionPicked && askedCaption == null && (it.synced || it.kept || it.fit != null || isUndone(it)) }
         val found = lead ?: on?.found
         val first = times.firstOrNull { it.found == found } ?: return times
         val at = times.indexOfFirst { it.origin == first.origin && it.language == first.language }
@@ -362,7 +362,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun takeTime(own: ExternalSubtitle, next: ExternalSubtitle, told: () -> Unit) {
         val reader = late
         fun shown() = caption?.let { subtitleOf(it.id) } == own
-        fun wanted() = late === reader && own in subtitles && own.id !in undone && askedAgainAt(own) == null && !own.synced &&
+        fun wanted() = late === reader && own in subtitles && !isUndone(own) && askedAgainAt(own) == null && !own.synced &&
             (next.synced || next.kept && !own.kept && own.fit == null) &&
             !(shown() && speechSync?.let { it.sure || it.state(own.id) == SyncState.RAW } == true)
         fun put() {
@@ -464,7 +464,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun List<Track>.goingOn(automatic: Track): Track? {
         val own = replaced?.own?.takeUnless { captionPicked } ?: return null
         val listed = subtitleOf(automatic.format.id) ?: return null
-        if (listed.origin != SubtitleOrigin.IMDB || listed.provider == "embedded" || listed.synced || listed.kept || listed.fit != null) return null
+        if (listed.origin != SubtitleOrigin.IMDB || listed.provider == "embedded" || listed.synced || listed.kept || listed.fit != null || isUndone(listed)) return null
         return firstOrNull { identity(it.format) == own && language(it.language) == language(automatic.language) }
     }
 
@@ -477,9 +477,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /**
      * Its time holds for the whole film: the server says so, or this device confirmed it for the one that leads its
-     * kind (#5463). The order of the list decides between two of them.
+     * kind (#5463). One she undid is as she wants it, and no other is chosen for its time (#5828). The order of the list
+     * decides between two of them.
      */
-    private fun inTime(subtitle: ExternalSubtitle) = subtitle.synced || subtitle.fit != null &&
+    private fun inTime(subtitle: ExternalSubtitle) = subtitle.synced || isUndone(subtitle) || subtitle.fit != null &&
         subtitle == subtitles.firstOrNull { !it.asked && it.origin == subtitle.origin && it.language == subtitle.language }
 
     private fun choose(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
@@ -520,12 +521,21 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         return settings.build() to chosen?.format
     }
 
-    /** What [open] opened last: the side-loaded subtitles, and which of them Desfazer put back to their own timing. */
+    /** What [open] opened last: its side-loaded subtitles. */
     private var url = ""
     internal var subtitles: List<ExternalSubtitle> = emptyList()
         private set
     private val loaded = mutableMapOf<String, String>()
+    /** The ones that Desfazer put back in their own time, by [undoneKey], also in an earlier play of the file (#5828). */
     private val undone = mutableSetOf<String>()
+    /** Where the device keeps them for the file that opens next. */
+    internal var undos: UndoneSubtitles.Of? = null
+
+    /** One the server found, wherever its time puts it; one of the file by its track. */
+    private fun undoneKey(formatId: String?): String? = subtitleOf(formatId)?.let(::keyOf)
+        ?: formatId?.let { "track:" + android.net.Uri.encode(it.substringAfterLast(':')) }
+    private fun keyOf(subtitle: ExternalSubtitle) = subtitle.found.substringAfterLast('/').removeSuffix(".vtt")
+    internal fun isUndone(subtitle: ExternalSubtitle) = keyOf(subtitle) in undone
     /** The subtitle whose time she asked for again last, and where in the film, in ms. */
     private var askedAgain: Pair<String, Long>? = null
 
@@ -550,6 +560,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         confirmed.clear()
         loaded.clear()
         undone.clear()
+        undone += undos?.all().orEmpty()
         askedAgain = null
     }
 
@@ -570,7 +581,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
 
     /** Where [subtitle] is read from now. */
-    internal fun addressOf(subtitle: ExternalSubtitle) = loaded[subtitle.id] ?: subtitle.url
+    internal fun addressOf(subtitle: ExternalSubtitle) = loaded[subtitle.id] ?: if (isUndone(subtitle)) subtitle.found else subtitle.url
 
     /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
     internal fun syncState(formatId: String?): SyncState? =
@@ -582,8 +593,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** A server-aligned track has a separate original file, even while speech checks its timing. */
     internal fun referenceState(formatId: String?): SyncState? {
+        if (undoneKey(formatId) in undone) return SyncState.RAW
         val subtitle = subtitleOf(formatId) ?: return null
-        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED.takeIf { subtitle.synced && !(subtitle.settled && askedAgainAt(subtitle) != null) }
+        return SyncState.SYNCED.takeIf { subtitle.synced && !(subtitle.settled && askedAgainAt(subtitle) != null) }
     }
 
     /** Desfazer: the subtitle with the timing it came with. */
@@ -595,12 +607,18 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
         if (undo) subtitleOf(formatId)?.let { keepTime(it, null) }
         val chosen = subtitleOf(formatId)
+        val wasUndone = undoneKey(formatId) in undone
         askedAgain = chosen?.takeUnless { undo }?.let { it.id to media.currentPosition.coerceAtLeast(0) }
         // One the server moved and nobody confirmed yet has its original file too (#5463). A settled one stays on as it is
         // until this film says better.
-        val subtitle = chosen?.takeIf { it.synced && !it.settled || it.raw != null && (undo || it.id in undone) }
+        val subtitle = chosen?.takeIf { it.synced && !it.settled || it.raw != null && (undo || wasUndone) }
+        undoneKey(formatId)?.let { key ->
+            if (undo) undone += key else undone -= key
+            if (undo != wasUndone) undos?.keep(key, undo)
+        }
+        if (undo) timesChanged()
         if (subtitle == null) {
-            speechSync?.takeIf { chosen?.settled == true || it.state(formatId) != null }?.reset(undo)
+            speechSync?.takeIf { chosen?.settled == true || wasUndone || it.state(formatId) != null }?.reset(undo)
             return
         }
         val file = when {
@@ -608,7 +626,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             subtitle.synced && !subtitle.settled -> subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000
             else -> subtitle.url
         }
-        retime(media, subtitle, file, undo)
+        retime(media, subtitle, file)
     }
 
     /**
@@ -616,10 +634,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
      * with the other file, at the same second and play intent (a prepared player prepares it again). The track keeps its id, language
      * and label, so the viewer's choice of it holds; the delay still moves it.
      */
-    private fun retime(media: Player, subtitle: ExternalSubtitle, file: String, raw: Boolean) {
+    private fun retime(media: Player, subtitle: ExternalSubtitle, file: String) {
         speechSync?.select(Tracks.EMPTY)
         loaded[subtitle.id] = file
-        if (raw) undone += subtitle.id else undone -= subtitle.id
         late?.let {
             it.select(caption, reload = true)
             speechSync?.select(listed(media.currentTracks))

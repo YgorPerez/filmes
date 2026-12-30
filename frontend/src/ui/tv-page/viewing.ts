@@ -47,7 +47,7 @@ import {
   recentStops,
   recoveryFallback,
 } from '@filmes/finder/playback-recovery'
-import { needsFit, ownTime, SubtitleFits } from './subtitle-fit'
+import { ownTime, SubtitleFits } from './subtitle-fit'
 import {
   AnotherSubtitle,
   type AnotherFound,
@@ -573,7 +573,10 @@ export class Viewing {
     if (told) this._view = { ...this._view, name: nameOf(told) }
     this._changed()
   }
-  private async _subtitles({ release, fileLines }: Found, mine: number) {
+  private async _subtitles(
+    { release, fileLines, detail }: Found,
+    mine: number,
+  ) {
     const tastes = this._tastes
     const { subtitleLanguage, subtitleFallbacks } = tastes
     const answer = await this._given.ask('legendas', {
@@ -593,6 +596,7 @@ export class Viewing {
       this._casting
         ? subtitles.filter(({ language }) => acceptsSubtitle(tastes, language))
         : subtitles,
+      detail.fileId,
     )
     this._subtitle()
   }
@@ -617,11 +621,12 @@ export class Viewing {
       this._spoken,
       // Only a title known to be an anime follows that preference (#4207).
       { ...this._tastes, animeAudio: undefined },
-      ({ language, match, release, synced }) => ({
-        language,
-        synced,
-        origin: match,
-        label: release,
+      (item) => ({
+        language: item.language,
+        // No other is chosen for its time instead of one she undid.
+        synced: item.synced || this._fits.isUndone(item),
+        origin: item.match,
+        label: item.release,
       }),
     )
     const track = this._goingOn(found) ?? found
@@ -633,7 +638,7 @@ export class Viewing {
   private _goingOn(found?: ExternalSubtitle) {
     const own = this._replaced?.own
     if (!own || !found || this._choice !== undefined) return
-    if (!needsFit(found) || found.kept) return
+    if (this._fits.timed(found) || found.kept) return
     return this._listed.find(
       (it) =>
         ownTime(it) === own &&
@@ -699,6 +704,7 @@ export class Viewing {
           it !== track &&
           it.language === track.language &&
           it.match === 'imdb' &&
+          !this._fits.isUndone(it) &&
           !signs({ label: it.release }),
       )
       .map((it) => subtitleId(it.url)!)
@@ -760,8 +766,8 @@ export class Viewing {
       true,
     )
   }
-  /** Desfazer: the one before it, or the time it came with, for as long as
-   * this title plays. */
+  /** Desfazer: the one before it, for as long as this title plays, or the time
+   * it came with, also when the file is opened again. */
   undoSubtitle = () => {
     const track = this._shown()
     const before =
