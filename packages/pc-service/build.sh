@@ -25,6 +25,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 engine_source "$work"
 patch -s -d "$dir" -p1 < "$here/session-read.patch"
+patch -s -d "$dir" -p1 < "$here/demand.patch"
 
 . "$here/ffmpeg.env"
 
