@@ -1,0 +1,587 @@
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -79,4 +79,5 @@
+ // playlist computed from the media duration lists every segment up front.
+ type hlsSession struct {
++	series          demandSeries
+ 	opening         sessionRead
+ 	mediaURL        string
+@@ -1593,18 +1594,11 @@
+ 	defer l.Unlock()
+ 	if fi, err := os.Stat(segFile); err == nil && fi.Size() > 0 {
++		if !bg && kind == segMuxed {
++			s.series.cached(n)
++		}
+ 		s.noteSegment(filename, fi.Size(), time.Now()) // refresh LRU recency
+ 		return segFile, nil                            // already transcoded; serve from cache
+ 	}
+ 
+-	// Bound concurrent ffmpeg spawns: a client prefetch burst must not fork
+-	// unbounded processes.  Respect the caller context so a disconnected client
+-	// releases the slot rather than blocking indefinitely.
+-	if !bg {
+-		if err := m.acquireTranscodeSlot(ctx); err != nil {
+-			return "", err
+-		}
+-		defer m.releaseTranscodeSlot()
+-	}
+-
+ 	start := float64(n) * segDur
+ 	dur := segDur
+@@ -1663,4 +1657,38 @@
+ 		tm:           tm,
+ 	}
++	if !bg && kind == segMuxed && hasVideo && hasAudio && m.cfg.TranscodeAhead == 0 && s.opening.verified() {
++		want := segExpectation(kind, hasVideo, videoEnd, hasAudio, start, dur)
++		inspect := m.segmentInspector(s, n, filename, sessionDur, want)
++		if want.video && start+segDur < sessionDur {
++			ok, interrupted := m.produceSegment(dctx, s, n, job, sessionDur, inspect, tmp)
++			if interrupted {
++				return "", context.Canceled
++			}
++			if ok {
++				defer os.Remove(tmp)
++				p, err := s.installSegment(filename, tmp, "")
++				if err == nil {
++					now := time.Now()
++					if fi, e := os.Stat(p); e == nil {
++						s.noteSegment(filename, fi.Size(), now)
++					}
++					s.evictSegments(m.segmentCacheBytes(s), filename, now)
++				}
++				return p, err
++			}
++		} else {
++			s.series.reset()
++		}
++	}
++	// Bound concurrent ffmpeg spawns: a client prefetch burst must not fork
++	// unbounded processes.  Respect the caller context so a disconnected client
++	// releases the slot rather than blocking indefinitely.
++	if !bg {
++		if err := m.acquireTranscodeSlot(dctx); err != nil {
++			return "", err
++		}
++		defer m.releaseTranscodeSlot()
++	}
++
+ 	// run executes one transcode with the given encoder and input-seek
+ 	// pre-roll (argv from buildSegmentArgs). enc is either m.enc (hardware
+@@ -1822,4 +1850,5 @@
+ // hardware encode, the libx264 fallback and the longer-pre-roll retry).
+ type segmentJob struct {
++	continuous        bool
+ 	kind              segKind
+ 	audioIdx          int
+@@ -1878,4 +1907,7 @@
+ 		a = append(a, "-ss", ftoa(inputSeek))
+ 	}
++	if j.continuous {
++		a = append(a, "-threads:v", "3")
++	}
+ 	a = append(a, "-protocol_whitelist", j.protoWL, "-i", j.inputURL)
+ 	// Output seek: precise, decodes from inputSeek and discards until start.
+@@ -1930,8 +1962,18 @@
+ 		"-muxdelay", "0",
+ 		"-t", ftoa(dur),
+-		"-mpegts_copyts", "1",
+-		"-f", "mpegts", out,
+ 	)
+-	return a
++	if j.continuous {
++		if !enc.isHW {
++			a = append(a, "-threads:v", "3")
++		}
++		return append(a,
++			"-force_key_frames", "expr:gte(t,n_forced*"+ftoa(segDur)+")",
++			"-f", "hls", "-hls_time", ftoa(segDur),
++			"-avoid_negative_ts", "disabled",
++			"-hls_segment_options", "mpegts_copyts=1:avoid_negative_ts=disabled",
++			"-hls_flags", "single_file+temp_file", "-hls_list_size", "3",
++			"-hls_segment_filename", "pipe:1", out)
++	}
++	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
+ }
+ 
+@@ -2099,4 +2141,5 @@
+ 	m.mu.Lock()
+ 	for _, session := range m.sessions {
++		session.series.close()
+ 		session.opening.close()
+ 	}
+@@ -2169,4 +2212,5 @@
+ 		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
+ 	}
++	s.series.close()
+ 	s.opening.close()
+ 	delete(m.sessions, id)
+@@ -2301,4 +2345,5 @@
+ 			// StartHLS between here and the RemoveAll below is refused
+ 			// instead of having its fresh directory wiped.
++			s.series.close()
+ 			s.opening.close()
+ 			delete(m.sessions, id)
+--- /dev/null
++++ b/internal/media/demand.go
+@@ -0,0 +1,300 @@
++package media
++
++import (
++	"context"
++	"fmt"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++)
++
++// FFmpeg writes one MPEG-TS stream into a bounded OS pipe. Its private,
++// atomically replaced HLS playlist identifies completed byte ranges. Only
++// drain the pipe on demand. No public playlist or network endpoint is added.
++const maxDemandBytes = 16 << 20
++const demandIdle = 3 * time.Second
++
++var demandSlots = make(chan struct{}, 2)
++
++func (s *sessionRead) verified() bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.header != nil
++}
++
++type demandSeries struct {
++	requests  sync.Mutex
++	mu        sync.Mutex
++	closed    bool
++	current   *production
++	active    context.CancelFunc
++	requested int
++}
++
++// A generation owns the process, pipe and private playlist. Never retain
++// output from a previous seek or wait for a pipe while holding mu.
++type production struct {
++	ctx     context.Context
++	cancel  context.CancelFunc
++	done    chan struct{}
++	pipe    io.ReadCloser
++	index   string
++	idle    *time.Timer
++	next    int
++	offset  int64
++	pending []byte
++}
++
++func (s *demandSeries) close() {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	s.closed = true
++	if s.active != nil {
++		s.active()
++	}
++	if s.current != nil {
++		s.current.cancel()
++		s.current = nil
++	}
++}
++
++// A cache hit can also be a seek. Stop a stale encoder even if this
++// request never needs another process.
++func (s *demandSeries) cached(n int) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.active != nil {
++		if n < s.requested-1 || n > s.requested+1 {
++			s.active()
++		}
++		return
++	}
++	if p := s.current; p != nil && n != p.next-1 {
++		p.cancel()
++		s.current = nil
++	}
++}
++
++func (s *demandSeries) reset() {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if p := s.current; p != nil {
++		p.cancel()
++		s.current = nil
++	}
++}
++
++func (s *demandSeries) pause(p *production) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.current != p {
++		return
++	}
++	var timer *time.Timer
++	timer = time.AfterFunc(demandIdle, func() {
++		s.mu.Lock()
++		defer s.mu.Unlock()
++		if s.current == p && p.idle == timer {
++			p.cancel()
++			s.current = nil
++		}
++	})
++	p.idle = timer
++}
++
++func (m *hlsManager) startProduction(ctx context.Context, s *demandSeries, n int, job segmentJob, duration float64) (*production, error) {
++	select {
++	case demandSlots <- struct{}{}:
++	default:
++		return nil, nil
++	}
++	if err := m.acquireTranscodeSlot(ctx); err != nil {
++		<-demandSlots
++		return nil, err
++	}
++	var dir string
++	success := false
++	defer func() {
++		if !success {
++			m.releaseTranscodeSlot()
++			<-demandSlots
++			if dir != "" {
++				removeProductionDir(dir)
++			}
++		}
++	}()
++	dir, err := os.MkdirTemp("", "finder-hls-")
++	if err != nil {
++		return nil, err
++	}
++	run, cancel := context.WithCancel(context.Background())
++	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), index: filepath.Join(dir, "index.m3u8"), next: n}
++	job.dur = duration - job.start
++	job.continuous = true
++	enc := hwEncoder{codec: "libx264"}
++	if m.enc.isHW && job.tc.hwEnabled {
++		enc = m.enc
++	}
++	args := m.buildSegmentArgs(job, enc, 0, p.index)
++	cmd := exec.CommandContext(run, "ffmpeg", args...)
++	pipe, w, err := os.Pipe()
++	if err != nil {
++		cancel()
++		return nil, err
++	}
++	defer w.Close()
++	p.pipe = pipe
++	p.pending = make([]byte, 0, maxDemandBytes)
++	cmd.Stdout = w
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.closed || ctx.Err() != nil {
++		cancel()
++		pipe.Close()
++		return nil, context.Canceled
++	}
++	if err = cmd.Start(); err != nil {
++		cancel()
++		pipe.Close()
++		return nil, err
++	}
++	s.current = p
++	success = true
++	go func() {
++		err := cmd.Wait()
++		if err != nil && run.Err() == nil {
++			logging.For("media").Warn("continuous encoder exited before cancellation")
++		}
++		cancel()
++		pipe.Close()
++		removeProductionDir(dir)
++		m.releaseTranscodeSlot()
++		<-demandSlots
++		close(p.done)
++	}()
++	return p, nil
++}
++
++func (p *production) read(out string) error {
++	buf := make([]byte, 32<<10)
++	for {
++		if p.ctx.Err() != nil {
++			return context.Canceled
++		}
++		b, err := os.ReadFile(p.index)
++		if err != nil && !os.IsNotExist(err) {
++			return err
++		}
++		var duration float64
++		for _, line := range strings.Split(string(b), "\n") {
++			if strings.HasPrefix(line, "#EXTINF:") {
++				if _, err := fmt.Sscanf(line, "#EXTINF:%f,", &duration); err != nil {
++					return err
++				}
++			}
++			var size, offset int64
++			if !strings.HasPrefix(line, "#EXT-X-BYTERANGE:") {
++				continue
++			}
++			if _, err := fmt.Sscanf(line, "#EXT-X-BYTERANGE:%d@%d", &size, &offset); err != nil {
++				return err
++			}
++			if offset != p.offset {
++				continue
++			}
++			if !(duration >= segDur-0.15 && duration <= segDur+0.15) || size <= 0 || size > maxDemandBytes || size%188 != 0 {
++				return io.ErrUnexpectedEOF
++			}
++			if int64(len(p.pending)) >= size {
++				if err := os.WriteFile(out, p.pending[:size], 0600); err != nil {
++					return err
++				}
++				p.pending = p.pending[:copy(p.pending, p.pending[size:])]
++				p.offset += size
++				p.next++
++				return nil
++			}
++		}
++		if len(p.pending) >= maxDemandBytes {
++			return io.ErrShortBuffer
++		}
++		n, err := p.pipe.Read(buf[:min(len(buf), maxDemandBytes-len(p.pending))])
++		if err != nil {
++			return err
++		}
++		p.pending = append(p.pending, buf[:n]...)
++	}
++}
++
++func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n int, job segmentJob, duration float64, inspect func(string) (segVerdict, error), out string) (ready, interrupted bool) {
++	s := &session.series
++	// Supersede an outstanding read on a seek. A neighbour may just be a
++	// concurrent sequential request, so let it wait for the same pipe.
++	s.mu.Lock()
++	if s.active != nil && (n < s.requested || n > s.requested+1) {
++		s.active()
++	}
++	s.mu.Unlock()
++	s.requests.Lock()
++	defer s.requests.Unlock()
++	ctx, cancel := context.WithCancel(ctx)
++	defer cancel()
++	s.mu.Lock()
++	if s.closed || ctx.Err() != nil {
++		s.mu.Unlock()
++		return false, true
++	}
++	s.active = cancel
++	s.requested = n
++	defer func() { s.mu.Lock(); s.active = nil; s.mu.Unlock() }()
++	p := s.current
++	if p != nil && p.idle != nil {
++		p.idle.Stop()
++		p.idle = nil
++	}
++	if p != nil && (p.next != n || p.ctx.Err() != nil) {
++		p.cancel()
++		s.current = nil
++		s.mu.Unlock()
++		<-p.done
++		p = nil
++	} else {
++		s.mu.Unlock()
++	}
++	if p == nil {
++		var err error
++		p, err = m.startProduction(ctx, s, n, job, duration)
++		if err != nil {
++			logging.For("media").Warn("continuous encoder unavailable", "cancelled", ctx.Err() != nil)
++		}
++		if p == nil {
++			return false, ctx.Err() != nil
++		}
++	}
++	stop := context.AfterFunc(ctx, p.cancel)
++	err := p.read(out)
++	v := segVerdict{}
++	if err == nil {
++		v, err = inspect(out)
++	}
++	if !stop() || err != nil || v.reason != "" || p.ctx.Err() != nil || ctx.Err() != nil {
++		s.reset()
++		os.Remove(out)
++		logging.For("media").Warn("continuous segment rejected", "cancelled", ctx.Err() != nil, "invalid", v.reason != "", "read_error", err != nil)
++		return false, ctx.Err() != nil
++	}
++	s.pause(p)
++	return true, false
++}
++
++func removeProductionDir(dir string) {
++	if err := os.RemoveAll(dir); err != nil {
++		logging.For("media").Warn("continuous playlist cleanup failed")
++	}
++}
+--- /dev/null
++++ b/internal/media/demand_test.go
+@@ -0,0 +1,158 @@
++package media
++
++import (
++	"bytes"
++	"context"
++	"io"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++func fakeProduction(t *testing.T, index string, b []byte) *production {
++	t.Helper()
++	ctx, cancel := context.WithCancel(t.Context())
++	t.Cleanup(cancel)
++	path := filepath.Join(t.TempDir(), "index.m3u8")
++	if err := os.WriteFile(path, []byte(index), 0600); err != nil {
++		t.Fatal(err)
++	}
++	return &production{ctx: ctx, cancel: cancel, index: path, pipe: io.NopCloser(bytes.NewReader(b)), done: make(chan struct{})}
++}
++
++const completeRange = "#EXTINF:4.000000,\n#EXT-X-BYTERANGE:188@0\npipe:1\n"
++
++func TestDemandBoundaries(t *testing.T) {
++	a, b := bytes.Repeat([]byte{1}, 188), bytes.Repeat([]byte{2}, 188)
++	p := fakeProduction(t, completeRange+strings.Replace(completeRange, "@0", "@188", 1), append(a, b...))
++	out := filepath.Join(t.TempDir(), "part")
++	for _, want := range [][]byte{a, b} {
++		if err := p.read(out); err != nil {
++			t.Fatal(err)
++		}
++		got, err := os.ReadFile(out)
++		if err != nil || !bytes.Equal(got, want) {
++			t.Fatal("crossed a range boundary")
++		}
++	}
++	if p.offset != 376 || p.next != 2 {
++		t.Fatal("wrong segment cursor")
++	}
++}
++
++func TestDemandRejectPartial(t *testing.T) {
++	for _, index := range []string{"", completeRange, strings.Replace(completeRange, "188", "188000000", 1), strings.Replace(completeRange, "4.000", "1.000", 1), strings.Replace(completeRange, "188", "172", 1)} {
++		p := fakeProduction(t, index, make([]byte, 187))
++		out := filepath.Join(t.TempDir(), "part")
++		if p.read(out) == nil {
++			t.Fatal("accepted broken segment")
++		}
++		if _, err := os.Stat(out); !os.IsNotExist(err) {
++			t.Fatal("published partial file")
++		}
++	}
++}
++
++func TestDemandIdle(t *testing.T) {
++	p := fakeProduction(t, "", nil)
++	s := demandSeries{current: p}
++	start := time.Now()
++	s.pause(p)
++	select {
++	case <-p.ctx.Done():
++		if time.Since(start) < 3*time.Second {
++			t.Fatal("expired before idle grace")
++		}
++	case <-time.After(6 * time.Second):
++		t.Fatal("encoder outlived idle grace")
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.current != nil {
++		t.Fatal("stale producer")
++	}
++}
++
++func TestDemandLifecycle(t *testing.T) {
++	a, b := fakeProduction(t, "", nil), fakeProduction(t, "", nil)
++	first, second := demandSeries{current: a}, demandSeries{current: b}
++	first.close()
++	if a.ctx.Err() == nil || b.ctx.Err() != nil {
++		t.Fatal("wrong session cancelled")
++	}
++	second.reset()
++	if b.ctx.Err() == nil || second.current != nil {
++		t.Fatal("stale generation")
++	}
++}
++
++func TestDemandSeekAndBudget(t *testing.T) {
++	m := newTestHLSManager(t)
++	p := fakeProduction(t, completeRange, make([]byte, 188))
++	close(p.done)
++	s := &hlsSession{}
++	s.series.current = p
++	for i := 0; i < cap(demandSlots); i++ {
++		demandSlots <- struct{}{}
++		defer func() { <-demandSlots }()
++	}
++	ok, interrupted := m.produceSegment(t.Context(), s, 24, segmentJob{}, 120, nil, "")
++	if ok || interrupted || p.ctx.Err() == nil || s.series.current != nil {
++		t.Fatal("seek reused old bytes or exceeded producer budget")
++	}
++}
++
++func TestDemandCancelledRead(t *testing.T) {
++	m := newTestHLSManager(t)
++	p := fakeProduction(t, completeRange, nil)
++	r, w := io.Pipe()
++	p.pipe = r
++	defer r.Close()
++	s := &hlsSession{}
++	s.series.current = p
++	ctx, cancel := context.WithCancel(t.Context())
++	go func() { <-p.ctx.Done(); w.Close() }()
++	go func() {
++		for {
++			s.series.mu.Lock()
++			active := s.series.active != nil
++			s.series.mu.Unlock()
++			if active {
++				cancel()
++				return
++			}
++			time.Sleep(time.Millisecond)
++		}
++	}()
++	ok, interrupted := m.produceSegment(ctx, s, 0, segmentJob{}, 120, nil, filepath.Join(t.TempDir(), "out"))
++	if ok || !interrupted || p.ctx.Err() == nil {
++		t.Fatal("failed to cancel encoder")
++	}
++}
++
++func TestDemandMapsAndTimeline(t *testing.T) {
++	m := newTestHLSManager(t)
++	j := segmentJob{continuous: true, kind: segMuxed, start: 96, dur: 84, protoWL: "http,tcp", inputURL: "fixture"}
++	args := strings.Join(m.buildSegmentArgs(j, hwEncoder{codec: "libx264"}, 0, "private.m3u8"), " ")
++	for _, part := range []string{"-ss 96.000", "-protocol_whitelist http,tcp", "-map 0:v:0? -map 0:a:0?", "-output_ts_offset 96.000", "-hls_segment_filename pipe:1", "-hls_list_size 3", "single_file+temp_file"} {
++		if !strings.Contains(args, part) {
++			t.Errorf("missing %s", part)
++		}
++	}
++}
++
++func TestDemandCachedSeek(t *testing.T) {
++	p := fakeProduction(t, "", nil)
++	p.next = 10
++	s := demandSeries{current: p}
++	s.cached(9)
++	if p.ctx.Err() != nil {
++		t.Fatal("repeat stopped producer")
++	}
++	s.cached(0)
++	if p.ctx.Err() == nil || s.current != nil {
++		t.Fatal("backward seek left stale producer")
++	}
++}
