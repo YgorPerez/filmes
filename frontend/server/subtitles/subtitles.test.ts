@@ -14,7 +14,12 @@ import {
   subtitleFile,
   translationId,
 } from './index'
-import { streamOffers } from './inline'
+import {
+  inlineFile,
+  inlineToken,
+  streamOffers,
+  streamSubtitles,
+} from './inline'
 import { resource } from './opensubtitles-v3'
 import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { translatedFile } from './translate'
@@ -172,6 +177,8 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
   const file = before.prepare('INSERT INTO subtitle_files VALUES (?, ?, ?)')
   file.run(opensubtitles, 'opensubtitles:4600003', 'WEBVTT\n\nkept for all\n')
   file.run(translated(opensubtitles), 'deepl', 'WEBVTT\n\ntraduzida\n')
+  const legacy = madeSubtitleId('private')
+  file.run(legacy, 'inline', 'WEBVTT\n\nprivate\n')
   file.run(addon, 'https://subs.test/1', 'WEBVTT\n\naddon\n')
   file.run(translated(addon), 'deepl', 'WEBVTT\n\naddon traduzida\n')
   before
@@ -187,6 +194,7 @@ test('a store from before map #2650 drops the OpenSubtitles.com files it kept fo
 
   forgetSubtitles(path)
   forgetSync(path)
+  expect(await subtitleFile(legacy)).toBeNull()
   expect(await subtitleFile(opensubtitles)).toBeNull()
   expect(await translatedFile(translated(opensubtitles))).toBeNull()
   expect(await servedSubtitle(aligned)).toBeNull()
@@ -438,6 +446,7 @@ test('decoded inline signs yield to full dialogue unless picked explicitly', asy
   const tracks = await inlineSubtitles(
     selectedOffers(inline!, query, 'pt-BR'),
     new AbortController().signal,
+    inlineToken(CASA.household, inline),
   )
   const partial = tracks.find((track) => track.language === 'pt-BR')
   const pick = (choice?: typeof partial | null) =>
@@ -488,10 +497,189 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
   const tracks = await inlineSubtitles(
     selectedOffers(inline!, film, 'pt-BR'),
     new AbortController().signal,
+    inlineToken(CASA.household, inline),
   )
-  expect(tracks.map((t) => t.id)).toEqual([
-    madeSubtitleId('inline ' + host + 5),
-  ])
+  expect(tracks).toHaveLength(1)
+  expect(inlineFile(tracks[0]!.id)?.vtt).toContain('<i>Hello</i>')
   expect(tracks[0]?.release).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toContain(host)
+})
+
+test('inline requests keep short credentials on the configured origin at every hop', async () => {
+  const base = 'https://8.8.8.8/public/xyz'
+  const start = base + '/start'
+  const clean = base + '/clean'
+  const cdn = 'https://1.1.1.1/dialogue'
+  const unsafe = cdn + '?key=%78yz'
+  const read: string[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    read.push(url)
+    if (url === start) return Response.redirect(unsafe)
+    if (url === unsafe) return Response.redirect(base + '/returned')
+    if (url === clean) return Response.redirect(cdn)
+    return new Response('00:00:02,250 --> 00:00:04,500\nA declaração.')
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { inline } = streamOffers(
+    [unsafe, start, clean].map((url) => ({ lang: 'pob', url })),
+    'Torrentio',
+    base,
+  )
+  const token = inlineToken(CASA.household, inline)
+  const tracks = await inlineSubtitles(
+    selectedOffers(streamSubtitles(CASA.household, token), film, 'pt-BR'),
+    new AbortController().signal,
+    token,
+  )
+  expect(read).toEqual([start, clean, cdn])
+  expect(tracks).toMatchObject([{ language: 'pt-BR' }])
+  expect(JSON.stringify({ token, tracks })).not.toMatch(
+    /xyz|8\.8\.8\.8|1\.1\.1\.1/,
+  )
+  expect(inlineFile(tracks[0]!.id)?.vtt).toBe(
+    'WEBVTT\n\n00:00:02.250 --> 00:00:04.500\nA declaração.\n',
+  )
+})
+
+test('merged and cached inline offers keep independent redirect policies', async () => {
+  const source = 'https://8.8.8.8/start'
+  const target = 'https://1.1.1.1/xyz/dialogue'
+  const offers = (key: string) =>
+    streamOffers(
+      [{ lang: 'pob', url: source }],
+      'Torrentio',
+      'https://8.8.8.8/public/' + key,
+    ).inline!
+  const read: string[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    read.push(url)
+    return url === source
+      ? Response.redirect(target)
+      : new Response('00:00:02,250 --> 00:00:04,500\nA declaração.')
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const list = ['other', 'xyz'].flatMap(offers)
+  const token = inlineToken(CASA.household, list)
+  const resolve = (...keys: string[]) =>
+    inlineSubtitles(
+      selectedOffers(keys.flatMap(offers), film, 'pt-BR'),
+      new AbortController().signal,
+      token,
+    )
+  expect(await resolve('other')).toHaveLength(1)
+  expect(await resolve('xyz')).toEqual([])
+  expect(read).toEqual([source, target, source])
+  read.length = 0
+  expect(await resolve('xyz', 'other')).toHaveLength(1)
+  expect(read).toEqual([source])
+})
+
+test('configured inline dialogue is resolved only through its handle and served as timed VTT', async () => {
+  const base = 'https://8.8.8.8/private-config'
+  const source = base + '/Show.S01E02.srt?key=sentinel'
+  const read = vi.fn<(url: string, init: RequestInit) => Response>(
+    () => new Response('00:00:02,250 --> 00:00:04,500\nA declaração.'),
+  )
+  vi.stubGlobal('fetch', read)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { inline } = streamOffers(
+    [
+      { lang: 'pob', url: base + '/Show.S01E03.srt' },
+      { lang: 'pob', url: 'https://127.0.0.1/private-config' },
+      { lang: 'pob', url: source },
+    ],
+    'Torrentio',
+    base,
+  )
+  const token = inlineToken(CASA.household, inline)
+  expect(token).toBeTruthy()
+  expect(streamSubtitles(CASA.household, source)).toEqual([])
+  const offers = selectedOffers(
+    streamSubtitles(CASA.household, token),
+    { imdb: 'tt9050701', season: 1, episode: 2 },
+    'pt-BR',
+  )
+  expect(read).not.toHaveBeenCalled()
+  const tracks = await inlineSubtitles(
+    offers,
+    new AbortController().signal,
+    token,
+  )
+  expect(read).toHaveBeenCalledExactlyOnceWith(
+    source,
+    expect.objectContaining({ redirect: 'manual' }),
+  )
+  expect(tracks).toMatchObject([{ language: 'pt-BR' }])
+  expect(JSON.stringify({ token, tracks })).not.toMatch(
+    /private-config|sentinel|8\.8\.8\.8/,
+  )
+  expect(inlineFile(tracks[0]!.id)?.vtt).toBe(
+    'WEBVTT\n\n00:00:02.250 --> 00:00:04.500\nA declaração.\n',
+  )
+})
+
+test('a shared offer list gets separate handles per household and never revives an expired handle', () => {
+  const { inline } = streamOffers(
+    [{ lang: 'pob', url: 'https://8.8.8.8/sub.srt' }],
+    'Torrentio',
+    'https://addon.example/',
+  )
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+  onTestFinished(() => {
+    now.mockRestore()
+  })
+  const first = inlineToken(CASA.household, inline)
+  const second = inlineToken('another', inline)
+  expect(first).not.toBe(second)
+  expect(streamSubtitles('another', first)).toEqual([])
+  expect(streamSubtitles('another', second)).toEqual(inline)
+  forgetHouseholdSubtitles('another')
+  expect(streamSubtitles('another', second)).toEqual([])
+  expect(streamSubtitles(CASA.household, first)).toEqual(inline)
+  now.mockReturnValue(6 * 60 * 60 * 1000)
+  expect(streamSubtitles(CASA.household, first)).toEqual([])
+  expect(inlineToken(CASA.household, inline)).not.toBe(first)
+  expect(streamSubtitles(CASA.household, first)).toEqual([])
+})
+
+test('Catalog evidence on the video cannot identify a different S02E13 subtitle', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const correct = 'Black Clover S02E13 2026-12-26'
+  vi.stubGlobal('fetch', async (input: string) => {
+    const mapped = new URL(input).pathname.includes(':2:13')
+    const names = [
+      'Black Clover S02E13',
+      'Black Clover S02E13 2018 E064',
+      'Black Clover S02E13 2026-12-28',
+      'Black Clover S02E13 tt54016009',
+      correct,
+    ]
+    return Response.json({
+      subtitles: mapped
+        ? names.map((movieReleaseName, i) => ({
+            lang: 'pob',
+            movieReleaseName,
+            url: 'https://subs.test/catalog/' + i,
+          }))
+        : [],
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const query = {
+    imdb: 'tt7441658',
+    season: 5,
+    episode: 13,
+    release,
+    catalogEpisode: { episode: 'tt54016008', airDate: '2026-12-26' },
+  }
+  const offers = await findSubtitles(query, 'pt-BR', CASA)
+  expect(offers.map((offer) => offer.release)).toEqual([correct])
 })
