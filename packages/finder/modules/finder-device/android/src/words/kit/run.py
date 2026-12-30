@@ -113,8 +113,12 @@ def start(**extras):
 
 
 def processor():
-    values = [int(x) for x in shell("head -1 /proc/stat").split()[1:9]]
-    return sum(values), values[3] + values[4]
+    """The TV's whole processor; None when adb gave no answer, which does not spoil the play's own numbers."""
+    try:
+        values = [int(x) for x in shell("head -1 /proc/stat", limit=10).split()[1:9]]
+        return sum(values), values[3] + values[4]
+    except (subprocess.TimeoutExpired, ValueError, IndexError):
+        return None
 
 
 class Screen(threading.Thread):
@@ -122,7 +126,7 @@ class Screen(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.shown, self.on, self.layer = set(), True, None
+        self.shown, self.on, self.layer = [], True, None  # One set of times per look.
 
     def run(self):
         while self.on:
@@ -138,7 +142,7 @@ class Screen(threading.Thread):
                             self.layer = inside
                             break
                 if self.layer:
-                    self.shown |= self.ask(self.layer)
+                    self.shown.append(self.ask(self.layer))
             except Exception:
                 pass  # One look lost; the holes it leaves are not counted as stops.
             time.sleep(4)
@@ -148,9 +152,13 @@ class Screen(threading.Thread):
         return {int(r[1]) for r in rows if len(r) == 3 and 0 < int(r[1]) < 1 << 62}
 
     def stops(self):
-        at = sorted(self.shown)
-        gaps = [(b - a) / 1e9 for a, b in zip(at, at[1:])]
-        return len(at), sum(1 for g in gaps if g > .25), round(max(gaps, default=0), 3)
+        """A look holds about 5 s. Two looks that share no picture leave a hole nobody saw, which is not a stop."""
+        gaps = {}
+        for look in self.shown:
+            at = sorted(look)
+            gaps.update({a: (b - a) / 1e9 for a, b in zip(at, at[1:])})
+        every = set().union(*self.shown)
+        return len(every), sum(1 for g in gaps.values() if g > .25), round(max(gaps.values(), default=0), 3), round(sum(gaps.values()))
 
 
 def numbers(text):
@@ -159,6 +167,7 @@ def numbers(text):
 
 def play(kind, on, name, out):
     shell(f"am force-stop {APP}")
+    shell("input keyevent KEYCODE_WAKEUP")  # Counts as a key, so the screensaver's 10 minutes start over.
     time.sleep(2)
     # The app's own home first, so its memory is there as when a person opens a film.
     shell(f"am start -n {APP}/cloud.temestudo.finder.MainActivity")
@@ -192,17 +201,17 @@ def play(kind, on, name, out):
     memory = [numbers(t) for t in lines if t.startswith("memory")]
     sound = b["w_done"] - a["w_done"]
     lag = [t["w_lag"] for t in ticks if "w_lag" in t]
-    seen, held, longest = screen.stops()
+    seen, held, longest, watched = screen.stops()
     row = {
         "play": name, "words": on, "counted_s": round(span), "shown": b["rendered"] - a["rendered"],
         "dropped": b["dropped"] - a["dropped"], "dropped_opening": a["dropped"],
         "over_80ms": b["gaps80"] - a["gaps80"],
         "stops_250ms": sum(1 for s in stops if s["t"] >= FROM * 1000), "stops_opening": sum(1 for s in stops if s["t"] < FROM * 1000),
         "longest_stop_ms": max([s["ms"] for s in stops if s["t"] >= FROM * 1000], default=0),
-        "screen_frames": seen, "screen_stops_250ms": held if seen else None, "screen_longest_s": longest if seen else None,
+        "screen_frames": seen, "screen_stops_250ms": held if seen else None, "screen_longest_s": longest if seen else None, "screen_watched_s": watched,
         "buffering": b["stalls"] - a["stalls"], "sound_underruns": b["underruns"] - a["underruns"],
         "app_cpu_pct_of_core": round((b["cpu"] - a["cpu"]) / span / 10, 1),
-        "tv_cpu_pct": round(100 * (1 - (after[1] - before[1]) / max(1, after[0] - before[0])), 1),
+        "tv_cpu_pct": round(100 * (1 - (after[1] - before[1]) / max(1, after[0] - before[0])), 1) if before and after else None,
         "heap_max_mb": round(max(t["heap_kb"] for t in ticks) / 1024, 1), "heap_limit_mb": b["heap_max_kb"] // 1024,
         "native_max_mb": round(max(t["native_kb"] for t in ticks) / 1024, 1),
         "pss_mb": round(statistics.median(m["pss_kb"] for m in memory) / 1024) if memory else None,
@@ -249,6 +258,8 @@ def main():
     log = Log(os.path.join(a.out, "bench.log"))
     start(do="prepare")
     print(log.wait(["prepared"], 60) or sys.exit("STOP: the model was not copied"), flush=True)
+    log.wait(["left"], 15)  # A start that meets the last one still closing is lost.
+    time.sleep(2)
     if not a.skip_bench:
         for priority in (0, 10, 0, 10):
             seen = len(log.lines)
@@ -274,6 +285,9 @@ def main():
             print(json.dumps(row), flush=True)
             if "problem" not in row and not row["interrupted"]:
                 break
+        if sum(1 for r in result["plays"][-4:] if "problem" in r or r["interrupted"]) == 4:
+            print("STOP: two plays running gave no numbers", flush=True)
+            break
     shell(f"am force-stop {APP}")
     log = Log(os.path.join(a.out, "clean.log"))
     start(do="clean")
