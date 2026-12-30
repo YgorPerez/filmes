@@ -224,19 +224,30 @@
 +	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
  }
  
-@@ -2140,4 +2239,5 @@
+@@ -2138,6 +2237,10 @@
+ 		m.flushAccess()
+ 	}
++	var stopped []*production
  	m.mu.Lock()
  	for _, session := range m.sessions {
-+		session.series.close()
++		if p := session.series.close(); p != nil {
++			stopped = append(stopped, p)
++		}
  		session.opening.close()
  	}
-@@ -2210,4 +2310,5 @@
+@@ -2147,4 +2250,5 @@
+ 	m.persistLock = nil
+ 	m.mu.Unlock()
++	awaitProductions(stopped)
+ 	if m.persist {
+ 		if lock != nil {
+@@ -2210,4 +2314,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.series.close()
  	s.opening.close()
  	delete(m.sessions, id)
-@@ -2342,4 +2443,5 @@
+@@ -2342,4 +2447,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.series.close()
@@ -244,7 +255,7 @@
  			delete(m.sessions, id)
 --- /dev/null
 +++ b/internal/media/demand.go
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,639 @@
 +package media
 +
 +import (
@@ -362,14 +373,32 @@
 +	return w.lost
 +}
 +
-+func (s *demandSeries) close() {
++// close stops the series for good and returns the producer it stopped.
++func (s *demandSeries) close() *production {
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
 +	s.closed = true
 +	if s.active != nil {
 +		s.active()
 +	}
++	p := s.current
 +	s.stopLocked()
++	return p
++}
++
++// awaitProductions gives stopped producers time to end and remove their
++// directories, which nothing would do after the engine exits.
++func awaitProductions(stopped []*production) {
++	limit := time.NewTimer(2 * time.Second)
++	defer limit.Stop()
++	for _, p := range stopped {
++		select {
++		case <-p.done:
++		case <-limit.C:
++			logging.For("media").Warn("continuous encoder still ending at shutdown")
++			return
++		}
++	}
 +}
 +
 +func (s *demandSeries) stopLocked() {
@@ -868,7 +897,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/demand_test.go
-@@ -0,0 +1,823 @@
+@@ -0,0 +1,840 @@
 +package media
 +
 +import (
@@ -1197,6 +1226,21 @@
 +	})
 +}
 +
++// The engine exits right after CloseHLS, so a paused producer must be gone.
++func TestDemandShutdownWaits(t *testing.T) {
++	m := newTestHLSManager(t)
++	var ended atomic.Bool
++	s, p, _ := blockedSession(t, m, func() { time.Sleep(50 * time.Millisecond); ended.Store(true) })
++	s.series.pause(p)
++	m.mu.Lock()
++	m.sessions["demand"] = s
++	m.mu.Unlock()
++	m.CloseHLS()
++	if !ended.Load() {
++		t.Fatal("shutdown left a producer behind")
++	}
++}
++
 +func TestDemandLostInput(t *testing.T) {
 +	var w inputWatch
 +	for _, part := range []string{"Stream ends prematurely at 10, should be 20\n", "[matroska] File ended prem"} {
@@ -1388,7 +1432,9 @@
 +	globalRelay.client = origin.Client()
 +	s := &hlsSession{mediaURL: origin.URL + "/test.mkv", dir: dir, segLocks: map[string]*sync.Mutex{}, tc: m.effectiveSessionConfig(sessionOverrides{}), duration: probe.duration, frameRate: probe.frameRate, hasVideo: true, audioStreams: probe.audioStreams, seekIndexed: true}
 +	t.Cleanup(func() {
-+		s.series.close()
++		if p := s.series.close(); p != nil {
++			<-p.done
++		}
 +		s.opening.close()
 +		globalRelay.client = old
 +		origin.Close()
