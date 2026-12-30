@@ -153,6 +153,7 @@ import {
   pinEpisode,
   followEpisode,
 } from '@filmes/finder/media-reading'
+import { raceEpisode } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
@@ -1904,10 +1905,11 @@ function holdEpisode(
     ceiling: number
     episode: string
     originals: string[]
-    proof?: Source['episodeRenditions']
+    prepare?: Source['prepareEpisode']
   },
 ) {
   let cancel: (() => void) | undefined
+  let prepare = opening.prepare
   const loading = () => {
     cancel?.()
     const engine = media.engine
@@ -1915,21 +1917,38 @@ function holdEpisode(
     // The adapter constructs hls.js lazily. MANIFEST_PARSED runs before
     // the playlist loader starts fragments, including for preview videos.
     const parsed = 'hlsManifestParsed' as Parameters<typeof engine.on>[0]
-    const error = 'hlsError' as Parameters<typeof engine.on>[0]
-    let stop: (() => void) | undefined
+    const loaded = 'hlsFragLoaded' as Parameters<typeof engine.on>[0]
+    const error = 'hlsError' as Extract<
+      Parameters<typeof engine.on>[0],
+      'hlsError'
+    >
+    let stop: ReturnType<typeof followEpisode>
+    let proof:
+      | import('@filmes/finder/media-reading').EpisodeRendition[]
+      | undefined
+    const detach =
+      prepare && opening.picked === undefined
+        ? raceEpisode(engine, prepare, (grant) => {
+            proof = grant.episodeRenditions
+            engine.startLevel = 0
+            engine.autoLevelCapping = 0
+          })
+        : undefined
+    prepare = undefined
     const pin = () => {
       const video = engine.media
       if (!video || media.engine !== engine) return
-      if (opening.picked === undefined && opening.proof?.length) {
+      if (opening.picked === undefined && proof?.length) {
         stop = followEpisode(
           engine,
           opening.episode,
           opening.originals,
-          opening.proof,
+          proof,
           opening.ceiling,
         )
         if (stop) {
-          engine.once(error, stop)
+          engine.on(error, stop.onError)
+          engine.on(loaded, stop.loaded)
           return
         }
       }
@@ -1939,8 +1958,12 @@ function holdEpisode(
     }
     engine.once(parsed, pin)
     cancel = () => {
+      detach?.()
       engine.off(parsed, pin)
-      if (stop) engine.off(error, stop)
+      if (stop) {
+        engine.off(error, stop.onError)
+        engine.off(loaded, stop.loaded)
+      }
       stop?.()
     }
   }
@@ -1974,9 +1997,18 @@ function Media({
   const playlist = useMemo(
     () => ({
       src: source.url,
-      engine: { hlsJs: { maxBufferLength: secondsAhead() } },
+      engine: {
+        hlsJs: {
+          maxBufferLength: secondsAhead(),
+          // Video.js otherwise rewrites autoLevelCapping on every resize,
+          // even after a pause or seek cancelled the episode upgrade.
+          ...(source.prepareEpisode && {
+            capLevelToPlayerSize: false,
+          }),
+        },
+      },
     }),
-    [source.url],
+    [source.url, source.prepareEpisode],
   )
   /** hls.js of this element, which reads the playlist for it. */
   const reader = useRef<HlsJsAdapter | null>(null)
@@ -1986,7 +2018,7 @@ function Media({
     () =>
       episode && {
         episode: episode.episodeId,
-        proof: source.manual ? undefined : source.episodeRenditions,
+        prepare: source.manual ? undefined : source.prepareEpisode,
         originals: source.originalAudio ?? [],
         picked: source.manual ? undefined : player.pickedQuality,
         ceiling: player.ceiling,

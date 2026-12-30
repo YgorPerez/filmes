@@ -119,6 +119,93 @@ const ready = (player: ReturnType<typeof open>) =>
 const letters = (bodies: Body[]) =>
   bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
 
+it.each([
+  'aligned',
+  'stale',
+  'wrong episode',
+  'wrong audio',
+  'duplicate',
+  'embedded',
+])('binds only the current Motor proof (%s)', async (kind) => {
+  vi.stubGlobal('MediaSource', { isTypeSupported: () => true })
+  const resolver = fetch
+  const endpoint = 'http://127.0.0.1:11471/filmes'
+  const calls: string[] = []
+  const leases: string[] = []
+  originalAudio = ['en']
+  files = [file(1, 'a', 720, ['en'])]
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url === endpoint)
+      return Response.json({
+        service: 'filmes-motor',
+        ready: true,
+        remux: true,
+        episodes: true,
+      })
+    if (url.startsWith(endpoint + '/episodes/')) {
+      leases.push(init.method ?? 'GET')
+      return new Response(null, { status: 204 })
+    }
+    if (url === endpoint + '/episodes') {
+      if (typeof init.body !== 'string') throw Error('expected JSON body')
+      const request = JSON.parse(init.body) as Body
+      calls.push(String(request.language))
+      return Response.json({
+        ...request,
+        id: 'A'.repeat(26),
+        manifest: '#EXTM3U\n',
+        height: 720,
+        track: 1,
+        duration: 32,
+        variants: kind === 'duplicate' ? ['low', 'low'] : ['low', 'high'],
+        audio: 'audio',
+        subtitles: kind === 'embedded' ? 'embedded' : 'external-or-off',
+        timeline: 'input/0/1/1000/0',
+        edits: 'identity:0-32/step:8',
+        session: kind === 'stale' ? 'old' : request.session,
+        episode: kind === 'wrong episode' ? 'other' : request.episode,
+        language: kind === 'wrong audio' ? 'pt' : request.language,
+      })
+    }
+    const answer = await resolver(url, init)
+    if (!url.endsWith('resolver')) return answer
+    return Response.json({
+      ...((await answer.json()) as Body),
+      remux: true,
+      episodeRenditions: [{ uri: 'untrusted' }],
+    })
+  })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const props = at(1)
+  const player = open({
+    ...props,
+    profile: { ...props.profile, preferredAudioLanguage: 'original' },
+  })
+  await act(() => player.current.play(0))
+  const source = player.current.source
+  expect(source?.url).toContain('/hlsv2/')
+  expect(calls).toEqual(['en'])
+  const controller = new AbortController()
+  const adapted = await source?.prepareEpisode?.(controller.signal)
+  expect(calls).toEqual(['en'])
+  const root = endpoint + '/episodes/' + 'A'.repeat(26) + '/'
+  expect(adapted?.episodeRenditions.map((r) => r.uri)).toEqual(
+    kind === 'aligned' ? [root + 'low.m3u8', root + 'high.m3u8'] : undefined,
+  )
+  expect(adapted?.url).toBe(
+    kind === 'aligned' ? root + 'master.m3u8' : undefined,
+  )
+  await vi.advanceTimersByTimeAsync(12 * 60000)
+  const renewals = () => leases.filter((method) => method === 'GET').length
+  expect(renewals()).toBe(kind === 'aligned' ? 6 : 0)
+  controller.abort()
+  await vi.advanceTimersByTimeAsync(12 * 60000)
+  expect(renewals()).toBe(kind === 'aligned' ? 6 : 0)
+  expect(leases.includes('DELETE')).toBe(
+    ['aligned', 'duplicate', 'embedded'].includes(kind),
+  )
+})
+
 it('asks for the quality she picks beside her ceiling, and for no other file first', async () => {
   const player = open()
   await act(() => player.current.play(0))

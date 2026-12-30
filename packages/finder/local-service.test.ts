@@ -63,6 +63,18 @@ await test('the site finds the Motor on the loopback, and Stremio only without i
     }).fetcher,
   )
   assert.deepEqual(found, motor)
+  found = await findLocalService(
+    loopback({
+      'http://127.0.0.1:11471/filmes': () =>
+        json({
+          service: 'filmes-motor',
+          ready: true,
+          remux: true,
+          episodes: true,
+        }),
+    }).fetcher,
+  )
+  assert.deepEqual(found, { ...motor, episodes: true })
 
   // The Motor still starting its engine is not ready; Stremio's service is.
   found = await findLocalService(

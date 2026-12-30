@@ -20,6 +20,7 @@ export type LocalService = {
   kind: 'motor' | 'stremio'
   /** It has ffmpeg, so it remuxes any file to HLS for the browser (#1940). */
   remux: boolean
+  episodes?: true
 }
 
 type Fetch = typeof fetch
@@ -54,18 +55,26 @@ export async function findLocalService(
 async function findMotor(fetcher: Fetch): Promise<LocalService | null> {
   const motor = `http://127.0.0.1:${MOTOR_PORT}/`
   let remux = false
+  let episodes = false
   if (
     await answers(fetcher, motor + 'filmes', (body) => {
       const status = body as {
         service?: string
         ready?: boolean
         remux?: boolean
+        episodes?: boolean
       } | null
       remux = status?.remux === true
+      episodes = status?.episodes === true
       return status?.service === 'filmes-motor' && status.ready === true
     })
   )
-    return { base: motor, kind: 'motor', remux }
+    return {
+      base: motor,
+      kind: 'motor',
+      remux,
+      ...(episodes ? { episodes: true as const } : {}),
+    }
   return null
 }
 
@@ -81,6 +90,181 @@ async function findStremio(fetcher: Fetch): Promise<LocalService | null> {
     // Stremio's service ships its own ffmpeg.
     return { base: stremio, kind: 'stremio', remux: true }
   return null
+}
+
+/** Only a Motor with the range packager can prove the common edit.
+ * Never accept child addresses from a resolver or reuse a prior grant. */
+export async function openEpisode(
+  service: LocalService,
+  ask: {
+    url: string
+    episode: string
+    language: string
+    session: string
+    ceiling: number
+  },
+  signal: AbortSignal,
+  refused: (reason: string, status?: number) => void,
+  fetcher: Fetch = fetch,
+) {
+  if (
+    service.kind !== 'motor' ||
+    !service.episodes ||
+    !service.remux ||
+    !ask.url.startsWith('https://') ||
+    ask.ceiling < 720
+  )
+    return
+  const endpoint = service.base + 'filmes/episodes'
+  try {
+    const response = await fetcher(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(ask),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      cache: 'no-store',
+    })
+    if (!response.ok) {
+      refused('refused', response.status)
+      return
+    }
+    const proof = (await response.json()) as {
+      manifest: string
+      variants: unknown
+      audio: string
+      subtitles: string
+      id: string
+      session: string
+      episode: string
+      language: string
+      timeline: string
+      edits: string
+      duration: number
+      height: number
+      track: number
+    }
+    if (
+      !proof ||
+      typeof proof.id !== 'string' ||
+      !/^[A-Z2-7]{26}$/.test(proof.id) ||
+      proof.session !== ask.session ||
+      proof.episode !== ask.episode ||
+      proof.language !== ask.language
+    ) {
+      refused('episode_session')
+      return
+    }
+    const root = endpoint + '/' + proof.id + '/'
+    async function close() {
+      try {
+        const result = await fetcher(root, {
+          method: 'DELETE',
+          keepalive: true,
+        })
+        if (!result.ok) refused('episode_close', result.status)
+      } catch {
+        refused('episode_close_network')
+      }
+    }
+    if (
+      signal.aborted ||
+      typeof proof.manifest !== 'string' ||
+      !proof.manifest.startsWith('#EXTM3U\n') ||
+      !Array.isArray(proof.variants) ||
+      proof.variants.length !== 2 ||
+      proof.variants[0] !== 'low' ||
+      proof.variants[1] !== 'high' ||
+      proof.audio !== 'audio' ||
+      proof.subtitles !== 'external-or-off' ||
+      !Number.isFinite(proof.duration) ||
+      proof.duration <= 0 ||
+      !Number.isInteger(proof.track) ||
+      proof.track < 0 ||
+      ![720, 1080, 2160].includes(proof.height) ||
+      proof.height > ask.ceiling ||
+      typeof proof.timeline !== 'string' ||
+      !proof.timeline ||
+      typeof proof.edits !== 'string' ||
+      !proof.edits
+    ) {
+      void close()
+      if (!signal.aborted) refused('episode_proof')
+      return
+    }
+    const episodeRenditions = ['low', 'high'].map((name) => ({
+      uri: root + name + '.m3u8',
+      episode: ask.episode,
+      local: true,
+      duration: proof.duration,
+      timeline: proof.timeline,
+      edits: proof.edits,
+      audio: root + proof.audio + '.m3u8',
+      subtitles: null,
+    }))
+    const url = root + 'master.m3u8'
+    // A paused or fully buffered element makes no fragment requests.
+    // Detaching stops renewal. A lost tab still expires at the Motor.
+    const renewal = setInterval(async () => {
+      try {
+        const response = await fetcher(url, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        })
+        if (!response.ok) refused('episode_renew', response.status)
+        await response.body?.cancel()
+      } catch {
+        refused('episode_renew_network')
+      }
+    }, 120000)
+    return {
+      url,
+      manifest: proof.manifest,
+      height: proof.height,
+      episodeRenditions,
+      close() {
+        clearInterval(renewal)
+        return close()
+      },
+    }
+  } catch {
+    if (!signal.aborted) refused('episode_unavailable')
+  }
+}
+
+/** Start inspection while the page mounts its lazy HLS reader. Never wait
+ * for it before starting ordinary playback. Only one attachment may claim it. */
+export function prepareEpisode(
+  service: LocalService,
+  ask: Parameters<typeof openEpisode>[1],
+  source: AbortSignal,
+  refused: Parameters<typeof openEpisode>[3],
+) {
+  const work = new AbortController()
+  const cancel = () => work.abort()
+  const deadline = setTimeout(cancel, 4000)
+  source.addEventListener('abort', cancel, { once: true })
+  const pending = openEpisode(service, ask, work.signal, refused)
+  work.signal.addEventListener(
+    'abort',
+    () => {
+      clearTimeout(deadline)
+      source.removeEventListener('abort', cancel)
+      void pending.then((grant) => grant?.close())
+    },
+    { once: true },
+  )
+  if (source.aborted) cancel()
+  let claimed = false
+  return async (attached: AbortSignal) => {
+    if (claimed || work.signal.aborted) return
+    claimed = true
+    clearTimeout(deadline)
+    source.removeEventListener('abort', cancel)
+    attached.addEventListener('abort', cancel, { once: true })
+    if (attached.aborted) cancel()
+    const grant = await pending
+    return work.signal.aborted ? undefined : grant
+  }
 }
 
 /** The torrent the server chose for a Casa without Real-Debrid. */

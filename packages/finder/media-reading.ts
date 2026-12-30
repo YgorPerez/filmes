@@ -175,6 +175,7 @@ export function pinEpisode(
  * the source clock, edits the full ordered cut list. Never infer either from
  * durations, filenames, group labels or nominal fragment start times. */
 export type EpisodeRendition = {
+  local?: boolean
   uri: string
   episode: string
   duration: number
@@ -189,6 +190,7 @@ type EpisodeEngine = {
   firstAutoLevel: number
   currentLevel: number
   autoLevelCapping: number
+  nextAutoLevel?: number
   bandwidthEstimate: number
   audioTrack: number
   audioTracks: readonly { groupId: string; url: string; lang?: string }[]
@@ -244,6 +246,7 @@ export function followEpisode(
     const item = evidence(level.uri)
     if (
       !item ||
+      item.local !== base.local ||
       item.timeline !== base.timeline ||
       item.edits !== base.edits ||
       item.audio !== base.audio ||
@@ -261,11 +264,16 @@ export function followEpisode(
   }
   engine.autoLevelCapping = 0
   const events = ['pause', 'seeking', 'error', 'emptied', 'ended']
+  let stopped = false
   function cancel() {
+    if (stopped) return
+    stopped = true
     video?.removeEventListener('timeupdate', check)
     for (const event of events) video?.removeEventListener(event, cancel)
-    if (engine.media === video)
+    if (engine.media === video) {
       engine.autoLevelCapping = Math.max(0, engine.currentLevel)
+      if (base?.local) engine.nextAutoLevel = engine.autoLevelCapping
+    }
   }
   function check() {
     if (
@@ -277,14 +285,24 @@ export function followEpisode(
       video.paused
     )
       return cancel()
+    const reserve = heldTo(video) - video.currentTime * 1000
+    if (
+      base?.local &&
+      reserve < 20000 &&
+      video.duration - video.currentTime > 20
+    ) {
+      engine.autoLevelCapping = 0
+      engine.nextAutoLevel = 0
+    }
     const voice = engine.audioTracks[engine.audioTrack]
     if (
       !base ||
       video.readyState < 3 ||
-      video.duration !== base.duration ||
+      !Number.isFinite(video.duration) ||
+      Math.abs(video.duration - base.duration) > 0.00001 ||
       !(video.currentTime > 0) ||
       video.currentTime >= video.duration ||
-      heldTo(video) - video.currentTime * 1000 < 20000 ||
+      reserve < 20000 ||
       engine.currentLevel < 0 ||
       !Number.isFinite(engine.bandwidthEstimate)
     )
@@ -298,6 +316,14 @@ export function followEpisode(
       !originals.some((tag) => languageBase(tag) === spoken)
     )
       return cancel()
+    // The loopback rate includes encoding time. A solid-colour picture
+    // can cost as much to decode but transfer almost no bytes. Both tiers
+    // read the same input. Spend only the reserve already in the element.
+    if (base.local && engine.levels.length === 2) {
+      engine.autoLevelCapping = 1
+      engine.nextAutoLevel = 1
+      return
+    }
     let cap = 0
     while (
       engine.levels[cap + 1] &&
@@ -308,7 +334,52 @@ export function followEpisode(
   }
   for (const event of events) video.addEventListener(event, cancel)
   video.addEventListener('timeupdate', check)
-  return cancel
+  // hls.js can report no growth on a level switch after MSE already
+  // holds the entire fragment. Require continuous A/V up to its end.
+  function onError(
+    _event: string,
+    data: {
+      details: string
+      fatal: boolean
+      frag?: { type: string; start: number; end: number }
+    },
+  ) {
+    const frag = data.frag
+    if (
+      base?.local &&
+      video &&
+      engine.media === video &&
+      !video.error &&
+      !video.paused &&
+      !video.seeking &&
+      data.details === 'bufferAppendNoProgress' &&
+      data.fatal === false &&
+      frag?.type === 'main' &&
+      frag.start >= video.currentTime &&
+      frag.end > frag.start
+    ) {
+      const ranges = video.buffered
+      for (let i = 0; i < ranges.length; i++)
+        if (
+          ranges.start(i) <= video.currentTime &&
+          ranges.end(i) + 0.001 >= frag.end
+        )
+          return
+    }
+    cancel()
+    // currentLevel is the frame on screen, which may already be UHD.
+    // Let hls.js retry the same sequence number on the proven low tier.
+    if (base?.local && engine.media === video) {
+      engine.autoLevelCapping = 0
+      engine.nextAutoLevel = 0
+    }
+  }
+  // hls.js clears nextAutoLevel on FRAG_LOADED. Recheck reserve
+  // before it asks for another fragment, even between timeupdates.
+  function loaded() {
+    if (!stopped && base?.local && engine.autoLevelCapping === 1) check()
+  }
+  return Object.assign(cancel, { onError, loaded })
 }
 
 type Playlist = {
