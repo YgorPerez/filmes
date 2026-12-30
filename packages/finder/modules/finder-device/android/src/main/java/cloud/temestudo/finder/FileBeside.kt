@@ -162,7 +162,9 @@ internal class FileBeside(
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context, slow)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
-    private val source = KeptSource(backstage.file!!.createMediaSource(playback.itemOf(url, subtitles)), backstage)
+    // As the title's own, it is tried again as Media3 does.
+    private val source = KeptSource(backstage.file!!.setLoadErrorHandlingPolicy(OnceIfRefused { !backstage.live })
+        .createMediaSource(playback.itemOf(url, subtitles)), backstage)
     private var tracks = Tracks.EMPTY
     private var over = false
     private var cancelled = false
