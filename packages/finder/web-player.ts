@@ -21,7 +21,7 @@ import {
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
 import { measure } from './playback-start-guard'
-import { deliveryOf, lookAt, readsAlone } from './media-reading'
+import { deliveryOf, holdReading, lookAt, readsAlone } from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   handoffVoice,
@@ -122,6 +122,7 @@ import {
   type LeftSource,
   attemptNote,
   JUMP_MS,
+  REMUX_START_MS,
   languageNote,
   missedNote,
   watchStalls,
@@ -3298,6 +3299,7 @@ function useSource(
       : place
   }
   const stalled = useRef(0)
+  const retriedRemux = useRef(false)
   const [recovering, setRecovering] = useState('')
   /** What the loading screen says of the file that the debrid downloads. */
   const opensNote = () => preparingNote('opens', Boolean(props.episode))
@@ -5186,6 +5188,7 @@ function useSource(
       preparing.current.clear()
       if (!triesAgain) setAside.current.clear()
       stalled.current = 0
+      retriedRemux.current = false
       rescueCount.current = 0
       setRecovering('')
       preferredUnplayable.current = 0
@@ -6642,14 +6645,22 @@ function useSource(
       over &&
       (asideFiles().some((id) => id !== source.fileId) ||
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
-    const stop = source.manual || (over && tried.current > 0 && !comeBack)
-    if (stop || stalled.current > 0) tellDelivery(source, 'stalled')
+    // hls.js retries the transport itself. Reloading its MediaSource blob
+    // cannot restart the remux. Allow one resolver recovery per play.
+    const dryRemux =
+      firstFrame && source.container === 'remux' && !video.readyState
+    if (dryRemux) holdReading(video, true)
+    const stop =
+      source.manual ||
+      (dryRemux && retriedRemux.current) ||
+      (over && tried.current > 0 && !comeBack)
+    if (stop || dryRemux || stalled.current > 0) tellDelivery(source, 'stalled')
     if (stop) {
       mediaFailure('stalled', firstFrame)
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
-    if (attempt === 0) {
+    if (attempt === 0 && !dryRemux) {
       trace.media('stalled')
       testFile(source)
       tell(firstFrame ? 'media_first_frame' : 'media_stalled')
@@ -6663,7 +6674,8 @@ function useSource(
       video.load()
       starts.retry()
       starts.watch(video)
-    } else if (comeBack || (attempt === 1 && !over)) {
+    } else if (dryRemux || comeBack || (attempt === 1 && !over)) {
+      if (dryRemux) retriedRemux.current = true
       setRecovering('Tentando outra fonte compatível.')
       void requestPlay({
         from: source.next,
@@ -8884,6 +8896,32 @@ export function usePlayer(
   const began = useRef<HTMLVideoElement>(null)
   // A failed switch keeps the same element without an emptied event.
   // Suspend the deadline while recovery cannot act on it.
+  // playNow waits for loadedmetadata. Until then a dry HLS playlist looks
+  // paused to both the stall and the first-motion observers.
+  const dryRemux = useEffectEvent((element: HTMLVideoElement) => {
+    if (
+      ownsVideo(element) &&
+      attachedAttempt.current === deliveryAttempt &&
+      life.playing &&
+      !element.readyState &&
+      !element.error
+    )
+      stalledVideo(element, true)
+  })
+  const openingRemux =
+    props.episode && shown?.container === 'remux' && !controls.pending
+      ? shown.url
+      : undefined
+  useEffect(() => {
+    if (!video || !openingRemux || video.readyState) return
+    const timer = window.setTimeout(() => dryRemux(video), REMUX_START_MS)
+    const cancel = () => window.clearTimeout(timer)
+    video.addEventListener('loadedmetadata', cancel)
+    return () => {
+      cancel()
+      video.removeEventListener('loadedmetadata', cancel)
+    }
+  }, [video, openingRemux])
   const expectsPicture = useEffectEvent(
     (element: HTMLVideoElement) =>
       ownsVideo(element) &&

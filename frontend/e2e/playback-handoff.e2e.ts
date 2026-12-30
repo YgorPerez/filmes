@@ -1435,7 +1435,7 @@ async function mkvOnlyCasa(page: Page, files: string[]) {
 /** The Motor with its ffmpeg on the loopback: it remuxes to HLS (the
  * fixture's H.264 and AAC playlist) the file it is given. Gives the files it
  * was asked to remux. */
-async function remuxingMotor(page: Page) {
+async function remuxingMotor(page: Page, subtitles = false) {
   const relayed: string[] = []
   await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, async (route) => {
     const url = new URL(route.request().url())
@@ -1454,7 +1454,14 @@ async function remuxingMotor(page: Page) {
       relayed.push(url.searchParams.get('mediaURL') ?? '')
       return route.fulfill({
         headers: { ...cors, 'content-type': 'application/vnd.apple.mpegurl' },
-        body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.64000c,mp4a.40.2"\nmedia.m3u8\n',
+        body:
+          '#EXTM3U\n' +
+          (subtitles
+            ? '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Portuguese",LANGUAGE="pt-BR",DEFAULT=YES,AUTOSELECT=YES,URI="text.m3u8"\n'
+            : '') +
+          '#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.64000c,mp4a.40.2"' +
+          (subtitles ? ',SUBTITLES="s"' : '') +
+          '\nmedia.m3u8\n',
       })
     }
     return route.fulfill({ headers: cors, body: hlsFixture(hls[2] ?? '') })
@@ -1660,3 +1667,101 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   await expect(await vlcLink(page)).toHaveAttribute('href', 'vlc://' + files[0])
   expect(asked.map((a) => a.from)).toEqual([0, 1, 0])
 })
+
+for (const dry of [false, true]) {
+  test(`a known Motor opens a slow episode fragment or recovers once (dry=${dry})`, async ({
+    page,
+  }) => {
+    await page.clock.install()
+    await page.addInitScript(() => {
+      localStorage.setItem('finder-motor', '1')
+      localStorage.setItem('finder-motor-remux', '1')
+    })
+    await openSeriesResult(page)
+    const original = 'https://example.invalid/original.mkv'
+    await page.route(original, (route) => route.fulfill({ status: 404 }))
+    const relayed = await remuxingMotor(page, true)
+    const asked: number[] = []
+    await page.route('**/api/tv/resolver', async (route) => {
+      const body = route.request().postDataJSON() as Asked & {
+        requestedAudio?: string
+      }
+      asked.push(body.from)
+      const response = await route.fetch()
+      expect(response.ok()).toBe(true)
+      const actual = (await response.json()) as { originalAudio: string[] }
+      expect(body.requestedAudio).toBe(
+        body.from ? actual.originalAudio[0] : undefined,
+      )
+      // Keep the real viewer, file order and recovery. Only the first file
+      // needs a remux. Both clips stand in for the title's original audio.
+      return route.fulfill({
+        response,
+        json: {
+          ...actual,
+          audio: actual.originalAudio,
+          ...(!body.from && { url: original, remux: true }),
+        },
+      })
+    })
+    const cors = { 'access-control-allow-origin': new URL(page.url()).origin }
+    await page.route('**/filmes', (route) =>
+      route.fulfill({
+        headers: cors,
+        json: {
+          service: 'filmes-motor',
+          ready: true,
+          remux: true,
+          episodes: dry,
+          matroska: true,
+        },
+      }),
+    )
+    let refused = 0
+    await page.route('**/filmes/episodes', (route) => {
+      refused++
+      return route.fulfill({ headers: cors, status: 422 })
+    })
+    await page.route('**/text.m3u8', (route) =>
+      route.fulfill({
+        headers: cors,
+        contentType: 'application/vnd.apple.mpegurl',
+        body: '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ntext.vtt\n#EXT-X-ENDLIST\n',
+      }),
+    )
+    let captions = 0
+    await page.route('**/text.vtt', () => {
+      captions++
+    })
+    let fragments = 0
+    const generation = Promise.withResolvers<void>()
+    await page.route('**/segment0.m4s', async (route) => {
+      fragments++
+      await generation.promise
+      await route.fallback()
+    })
+    const aborted = dry
+      ? page.waitForEvent('requestfailed', (request) =>
+          request.url().endsWith('/segment0.m4s'),
+        )
+      : undefined
+    await browseSeason(page, 2)
+    await page.getByRole('button', { name: 'Reproduzir T2E1' }).click()
+    const video = page.getByLabel('Reprodução de T2E1')
+    await expect.poll(() => fragments).toBe(1)
+    await page.clock.fastForward(11_000)
+    if (dry) {
+      await page.clock.fastForward(20_000)
+      await aborted
+    }
+    generation.resolve()
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    expect(asked).toEqual(dry ? [0, 1] : [0])
+    expect(refused).toBe(dry ? 1 : 0)
+    expect(fragments).toBe(1)
+    expect(captions).toBe(1)
+    expect(relayed).toEqual([original])
+  })
+}
