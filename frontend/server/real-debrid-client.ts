@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
+  episodeCode,
   cutShort,
   DebridFailure,
   downloadId,
@@ -310,6 +311,7 @@ function readyFile(
   const link = links[files.filter((f) => f.selected === 1).indexOf(file)]
   return {
     position: files.indexOf(file),
+    episodeIdentity: episodeCode(file.path),
     onlyVideo: videosIn(files).length === 1,
     link:
       typeof link === 'string' &&
@@ -323,7 +325,7 @@ function readyFile(
  * account's downloads. */
 async function unrestrict(
   key: string,
-  { link, position, onlyVideo }: ReadyFile,
+  { link, position, onlyVideo, episodeIdentity }: ReadyFile,
   signal: AbortSignal,
 ) {
   if (link === undefined) throw noSource()
@@ -336,6 +338,7 @@ async function unrestrict(
     url: directLink(result.download, key),
     position,
     onlyVideo,
+    episodeIdentity,
     size:
       Number.isSafeInteger(filesize) && Number(filesize) > 0
         ? Number(filesize)

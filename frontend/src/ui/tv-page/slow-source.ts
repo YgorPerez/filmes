@@ -1,7 +1,10 @@
 import { eligibleChallenger, speaks } from '@filmes/finder/playback-lifecycle'
 import { lookAt } from '@filmes/finder/media-reading'
 import { switchNotice } from '@filmes/finder/play-labels'
-import type { RestrictedFiles } from '@filmes/finder/player-pick'
+import {
+  matchesQuality,
+  type RestrictedFiles,
+} from '@filmes/finder/player-pick'
 import {
   handoffVoice,
   PreviewError,
@@ -150,6 +153,26 @@ export class SlowSource {
     )
   }
 
+  refusal(film: Found, file: Found, probe: VideoPlayer, voice: string) {
+    const fixed = this._of.fixed?.()
+    if (
+      fixed &&
+      (file.detail.resolution !== fixed ||
+        !matchesQuality(fixed, probe.height(fixed)))
+    )
+      return 'source_changed'
+    if (
+      !handoffVoice(
+        probe.video(),
+        voice,
+        film.converts.original,
+        confirmedLanguage(file),
+      )
+    )
+      return 'voice_unavailable'
+    return undefined
+  }
+
   rescued(film: Found, next: Found, voice: string) {
     const height = next.detail.resolution
     const lower =
@@ -226,18 +249,9 @@ export class SlowSource {
           if (reason) this._of.files().trouble('source', { reason })
           return true
         },
-        refused: ({ file }, video) => {
-          const fixed = this._of.fixed?.()
-          if (fixed && file.detail.resolution !== fixed)
-            return new Unopened('source_changed')
-          return handoffVoice(
-            video,
-            voice,
-            film.converts.original,
-            confirmedLanguage(file),
-          )
-            ? undefined
-            : new Unopened('voice_unavailable')
+        refused: ({ file, probe }) => {
+          const reason = this.refusal(film, file, probe, voice)
+          return reason && new Unopened(reason)
         },
         won: (ready) => {
           this._slow.watch.prepared(performance.now() - now)

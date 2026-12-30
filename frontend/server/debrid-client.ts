@@ -25,6 +25,7 @@ export type ReadyFile = {
   link?: string
   /** The entry has no other video. */
   onlyVideo?: boolean
+  episodeIdentity?: EpisodeIdentity
 }
 
 export type OpenedFile = {
@@ -33,6 +34,7 @@ export type OpenedFile = {
   url: string | null
   position: number
   onlyVideo?: boolean
+  episodeIdentity?: EpisodeIdentity
   /** How many bytes it has, as the service says with the link. */
   size?: number
   /** The service's name for the download, as `converted` and `tracks` take
@@ -293,15 +295,21 @@ export const videosIn = <File extends { path: string }>(
   files: readonly File[],
 ) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
 
-export function episodeCode(path = '') {
-  const name = path.split('/').at(-1) ?? ''
+type EpisodeIdentity =
+  | { kind: 'absent' }
+  | { kind: 'conflicting' }
+  | { kind: 'identified'; code: string }
+
+export function episodeCode(path = ''): EpisodeIdentity {
   const codes = new Set<string>()
-  for (const match of name.matchAll(
+  for (const match of path.matchAll(
     /(?:^|[^a-z0-9])s(\d+)[ ._-]?e(\d+)(?!\d)/gi,
   ))
     codes.add([Number(match[1]), Number(match[2])].join(':'))
   // A renamed file with conflicting episode codes cannot verify a pack slot.
-  return codes.size > 1 ? null : codes.values().next().value
+  if (codes.size > 1) return { kind: 'conflicting' }
+  const [code] = codes
+  return code ? { kind: 'identified', code } : { kind: 'absent' }
 }
 
 /** The file of `source` in an entry: the video with its name, else the one in
@@ -319,12 +327,15 @@ export function chooseFile<File extends { path: string }>(
   // A pack index can point at a different episode after a service reorders
   // its files. Accept a renamed video only with the same episode code.
   const code = episodeCode(source.filename)
-  if (code === null) throw noSource()
+  if (code.kind === 'conflicting') throw noSource()
   if (
-    code &&
-    (videos.length > 1 || episodeCode(videos[0]?.path) !== undefined)
+    code.kind === 'identified' &&
+    (videos.length > 1 || episodeCode(videos[0]?.path).kind !== 'absent')
   ) {
-    const matching = videos.filter((video) => episodeCode(video.path) === code)
+    const matching = videos.filter((video) => {
+      const actual = episodeCode(video.path)
+      return actual.kind === 'identified' && actual.code === code.code
+    })
     if (matching.length === 1) return matching[0]
     throw noSource()
   }

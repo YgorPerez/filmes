@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
+  episodeCode,
   DebridFailure,
   noSource,
   retryAfter,
@@ -499,10 +500,11 @@ async function entryState(
     file(source) {
       if (!ready) return undefined
       const rows = placed(files)
-      const { id: position } = chooseFile(rows, source)
+      const { id: position, path } = chooseFile(rows, source)
       return {
         position,
         link: `https://torbox.app/${id}/${position}`,
+        episodeIdentity: episodeCode(path),
         onlyVideo: videosIn(rows).length === 1,
       }
     },
@@ -536,7 +538,7 @@ async function whenReady(
  * have it too. */
 async function requestLink(
   key: string,
-  { link = '', position, onlyVideo }: ReadyFile,
+  { link = '', position, onlyVideo, episodeIdentity }: ReadyFile,
   signal: AbortSignal,
 ) {
   const [, entry, file] = REF.exec(link) ?? []
@@ -549,7 +551,7 @@ async function requestLink(
   const url = directLink(data, key)
   if (!url || new URL(url).host === new URL(API).host)
     throw new DebridFailure('account_down', { diagnostic: 'link/unsafe' })
-  return { url, position, onlyVideo }
+  return { url, position, onlyVideo, episodeIdentity }
 }
 
 async function remove(key: string, { id }: Entry, signal: AbortSignal) {
