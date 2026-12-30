@@ -1,3 +1,9 @@
+import { writeFileSync } from 'node:fs'
+import {
+  RECORDED,
+  recordingsCopy,
+} from '../../../packages/engine/test/sources/support.ts'
+import { nameEpisodes } from '@filmes/engine'
 import {
   inlineFile,
   inlineToken,
@@ -10,6 +16,7 @@ import {
   type Fixture,
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
   pairedDevice,
@@ -32,12 +39,14 @@ const filename = 'Black.Clover.2026.S02E13.Final.Declaration.183.720p.mkv'
 
 const higher = filename.replace('720p', '1080p')
 
-function pack(captions: boolean) {
-  const names = [
+function pack(
+  captions: boolean,
+  names = [
     'Black.Clover.S02E12.182.mkv',
     filename,
     'Black.Clover.2018.S02E13.64.mkv',
-  ]
+  ],
+) {
   const streams = names.map((name, fileIdx) => ({
     name: 'Torrentio 720p',
     title: name,
@@ -68,7 +77,7 @@ async function client(fixture: Fixture, paired: boolean) {
   using db = new DatabaseSync(fixture.database)
   db.exec(`
     INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
-    INSERT INTO episodios VALUES ('tt9999183','tt7441658',5,13,'Final Declaration',2026,24);
+    INSERT INTO episodios VALUES ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
     INSERT INTO episodios VALUES ('tt9999064','tt7441658',2,13,'Other',2018,24);
     INSERT INTO idiomas_originais VALUES ('original-ja','tt7441658','Q5287','ja','japonês','fixture','2026-11-20');
   `)
@@ -85,6 +94,7 @@ async function replay(
   fixture: Fixture,
   language: string,
   mode: 'personal' | 'paired' = 'personal',
+  names?: string[],
 ) {
   const { post, engine } = await client(fixture, mode === 'paired')
   await saveDebrid(engine, 'real-debrid', 'offline-replay')
@@ -119,7 +129,9 @@ async function replay(
       return Response.json({ subtitles: [] })
     if (host !== 'torrentio.test') return provider(input, init)
     return Response.json({
-      streams: pathname.endsWith(':2:13.json') ? pack(mode === 'personal') : [],
+      streams: pathname.endsWith(':2:13.json')
+        ? pack(mode === 'personal', names)
+        : [],
     })
   })
   const ask = (more: object) =>
@@ -132,6 +144,42 @@ async function replay(
     })
   return { ask, rd, post }
 }
+
+test('The resolver accepts December 26 and rejects December 29 for Final Declaration', async () => {
+  const fixture = useFixture()
+  const correct = 'Black.Clover.S02E13.2026-12-26.720p.mkv'
+  const { ask } = await replay(fixture, 'jpn', 'personal', [
+    correct,
+    'Black.Clover.S02E13.2026-12-29.720p.mkv',
+    'Black.Clover.S02E13.2026-12-28.Final.Declaration.183.720p.mkv',
+    'Black.Clover.S02E13.720p.mkv',
+  ])
+  const dir = recordingsCopy(fixture)
+  const record = (key: string, body: unknown) =>
+    writeFileSync(join(dir, 'tmdb', key + '.json'), JSON.stringify(body))
+  record('find-tt7441658-pt-BR', {
+    tv_results: [{ id: 9999, name: 'Black Clover' }],
+  })
+  for (const language of ['pt-BR', 'en-US'])
+    record('temporada-9999-5-' + language, {
+      episodes: [
+        {
+          season_number: 5,
+          episode_number: 13,
+          name: 'Final Declaration',
+          air_date: '2026-12-26',
+        },
+      ],
+    })
+  await fixture.ok(nameEpisodes(episode.film, { first: 5 }), {
+    ...RECORDED,
+    FILMES_GRAVACOES: dir,
+  })
+  const list = await ask({ list: true })
+  expect(await list.json()).toMatchObject({
+    sourceDetails: [{ release: correct }],
+  })
+})
 
 test('Final Declaration opens the mapped pack only after confirming Japanese', async () => {
   const { ask, rd, post } = await replay(useFixture(), 'jpn')

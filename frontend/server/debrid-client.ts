@@ -5,7 +5,12 @@
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
 import { AddonFailure, type Stream } from './addons/stremio'
-import { episodeCode as parseEpisode, episodeEntry } from './episode-mapping'
+import {
+  alternateEpisode,
+  episodeCode as parseEpisode,
+  episodeEntry,
+  mappedPath,
+} from './episode-mapping'
 import type { Entry } from './check-entries'
 import type { ConverterChecks } from './converter-verdict'
 import type { FileTracks } from './file-tracks'
@@ -20,7 +25,9 @@ export type DebridSource = Pick<
   | 'nzb'
   | 'index'
   | 'filename'
+  | 'release'
   | 'exactFilename'
+  | 'catalogEpisode'
   | 'episodeCode'
   | 'uncertainFile'
 >
@@ -315,6 +322,8 @@ export function episodeIdentity(path = ''): EpisodeIdentity {
 }
 
 function namedFile(path: string, source: DebridSource) {
+  if (source.exactFilename && source.filename)
+    return mappedPath(path, source.filename, source.catalogEpisode)
   return (
     path === source.filename || path.split(/[\\/]/).at(-1) === source.filename
   )
@@ -336,7 +345,9 @@ function chooseEpisode<File extends { path: string }>(
 ) {
   const named: File[] = []
   const matching: File[] = []
+  const alternate = alternateEpisode(expected, source)
   for (const video of videos) {
+    if (alternate && !alternate(video.path)) continue
     const entry = episodeEntry(video.path, expected)
     if (entry === 'other') continue
     if (entry === 'match') matching.push(video)
@@ -363,8 +374,9 @@ export function chooseFile<File extends { path: string }>(
   source: DebridSource,
 ) {
   const videos = videosIn(files)
-  const expected = source.episodeCode ?? parseEpisode(source.filename)
-  if (expected === null) throw noSource()
+  const listed = parseEpisode(source.filename)
+  if (listed === null) throw noSource()
+  const expected = source.episodeCode ?? listed
   if (expected && needsEpisodeMatch(source, videos))
     return chooseEpisode(videos, source, expected)
   const byName = videos.filter((f) => namedFile(f.path, source))
