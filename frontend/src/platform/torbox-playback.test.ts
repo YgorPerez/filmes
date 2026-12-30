@@ -150,6 +150,7 @@ async function openStalePack(
   lent: boolean,
   alternative: string,
   language = 'jpn',
+  exactQuality?: number,
 ) {
   const filename = 'Black Clover S02E13 Final Declaration 183.mkv'
   const wrong = 'Black Clover 182.mkv'
@@ -173,6 +174,7 @@ async function openStalePack(
     {
       language: 'ja',
       requestedAudio: 'ja',
+      exactQuality,
       step: true,
       failedFiles: new Set<string>(),
     },
@@ -186,6 +188,7 @@ async function openStalePack(
                 hash: hashOf(letter),
                 index: 0,
                 filename,
+                resolution: 720,
                 audio: [letter === 'a' ? 'ja' : alternative],
                 addons: ['offline'],
               }))
@@ -213,6 +216,45 @@ test.each([false, true])(
     ).toHaveLength(1)
   },
 )
+
+test('a denied primary Final Declaration request never tries the other numbering', async () => {
+  const service = fakeTorBox([['a', { cached: true }]])
+  const denied = new Response(null, { status: 403 })
+  const seasons: unknown[] = []
+  const result = await resolveAddon(
+    { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    torBoxClient(state.key),
+    { language: 'pt-BR', requestedAudio: 'pt-BR', exactQuality: 720 },
+    async () => denied,
+    [
+      {
+        name: 'offline',
+        async streams({ season }) {
+          seasons.push(season)
+          return [
+            {
+              hash: hashOf('a'),
+              index: 0,
+              filename: 'Black Clover S05E13 Final Declaration.mkv',
+              resolution: 720,
+              audio: ['ja'],
+              addons: ['offline'],
+            },
+          ]
+        },
+      },
+    ],
+  )
+  expect(result).toBe(denied)
+  expect(seasons).toEqual([5])
+  expect(service.log).not.toContain('torrents/createtorrent')
+})
+
+test('Final Declaration cannot drop to a cached 720p alternate when 1080p was selected', async () => {
+  const { result, service } = await openStalePack(true, 'ja', 'jpn', 1080)
+  expect(result).toMatchObject({ error: 'no_source' })
+  expect(service.log).not.toContain('torrents/createtorrent')
+})
 
 test('a pack advertised as Japanese cannot play with only an English track', async () => {
   const { result, service } = await openStalePack(true, 'ja', 'eng')
