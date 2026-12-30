@@ -47,6 +47,11 @@ export type Stream = {
   audio: string[]
   ambiguousAudio?: boolean
   assumedEnglish?: boolean
+  /** On duplicate listings, keep each addon's hints separate from heard tracks. */
+  audioClaims?: Pick<
+    Stream,
+    'addons' | 'audio' | 'ambiguousAudio' | 'assumedEnglish'
+  >[]
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
@@ -469,12 +474,11 @@ export function configuredAddon(
 }
 
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
-function until<T>(work: Promise<T>, signal: AbortSignal) {
-  work.catch(() => {})
+export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
   return new Promise<T>((done, fail) => {
     const stop = () => fail(new AddonFailure('addon_unavailable'))
-    if (signal.aborted) stop()
-    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) fail(signal.reason)
+    else signal.addEventListener('abort', stop, { once: true })
     work.then(done, fail).finally(() => {
       signal.removeEventListener('abort', stop)
     })
@@ -553,7 +557,7 @@ export function stremioAddon(
       try {
         return await (finish === undefined || patience !== undefined
           ? ask(url, wait)
-          : until(ask(url, AbortSignal.timeout(finish)), wait))
+          : addonUntil(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
         throw error instanceof AddonFailure
           ? error

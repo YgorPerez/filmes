@@ -7,6 +7,7 @@ import { playbackFile } from './playback-file'
 import { forgetKeptLists } from './kept-list'
 import {
   capabilitiesOf,
+  discoverUntil,
   forgetAddonAnswers,
   playsAsItIs,
   type Capabilities,
@@ -707,6 +708,47 @@ test('Concurrent plays share only the listing and a failed lookup can be retried
   expect(streams).toHaveBeenCalledTimes(2)
 })
 
+test.each([false, true])(
+  'duplicate audio hints retain their listing and uncertainty (reversed %s)',
+  async (reverse) => {
+    const answer = (title: string) => () =>
+      Response.json({
+        streams: [{ title, infoHash: 'a'.repeat(40), fileIdx: 0 }],
+      })
+    stub({
+      torrentio: answer('Japanese'),
+      brazuca: answer('Dublado'),
+      mediafusion: answer('Dual'),
+    })
+    const addons = [
+      stremioAddon('torrentio', 'https://torrentio.test/'),
+      stremioAddon('brazuca', 'https://brazuca.test/'),
+      stremioAddon('mediafusion', 'https://mediafusion.test/'),
+    ]
+    const { streams } = await discoverUntil(
+      film,
+      new AbortController().signal,
+      reverse ? addons.reverse() : addons,
+    )
+    expect(streams).toHaveLength(1)
+    expect(streams[0]).toMatchObject({
+      audio: ['ja', 'pt-BR'],
+      ambiguousAudio: true,
+      assumedEnglish: true,
+      audioClaims: expect.arrayContaining([
+        { addons: ['torrentio'], audio: ['ja'] },
+        { addons: ['brazuca'], audio: ['pt-BR'] },
+        {
+          addons: ['mediafusion'],
+          audio: [],
+          ambiguousAudio: true,
+          assumedEnglish: true,
+        },
+      ]),
+    })
+  },
+)
+
 test('untagged duplicates count for English ranking but only named audio informs playback', async () => {
   const pair = (titles: string[]) => () =>
     Response.json({
@@ -728,7 +770,7 @@ test('untagged duplicates count for English ranking but only named audio informs
     result.choices?.map((s) => [s.hash[0], s.audio, s.ambiguousAudio]),
   ).toEqual([
     ['2', ['pt-BR'], undefined],
-    ['3', ['pt-BR', 'en'], undefined],
+    ['3', ['en', 'pt-BR'], undefined],
     ['4', ['pt-BR'], true],
     ['1', ['pt-BR'], undefined],
   ])

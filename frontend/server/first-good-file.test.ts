@@ -18,7 +18,7 @@ import {
 } from './real-debrid'
 import { forgetNumbers } from './source-numbers'
 import { forgetKeptLists } from './kept-list'
-import { forgetAddonAnswers, PATIENCE_MS } from './sources'
+import { discoverUntil, forgetAddonAnswers, PATIENCE_MS } from './sources'
 import { checkTracks } from './track-check'
 
 const film = { film: 'tt0063350', from: 0 }
@@ -1067,6 +1067,96 @@ test.each(
     expect(next.found).toHaveProperty('error', 'no_source')
   },
 )
+
+test('a cancelled play leaves the late listing to another viewer without ranking it (#5603)', async () => {
+  const slow = held('slow')
+  const last = held('last')
+  const from = [slow.addon, last.addon]
+  const viewer = new AbortController()
+  const deadline = new AbortController().signal
+  const enough = vi.fn<() => boolean>(() => true)
+  const left = discoverUntil(film, deadline, from, false, enough, viewer.signal)
+  const other = discoverUntil(film, deadline, from)
+  viewer.abort()
+  await expect(left).rejects.toMatchObject({ name: 'AbortError' })
+  slow.answer(stream('b'))
+  last.answer()
+  expect((await other).streams).toMatchObject([{ hash: stream('b').hash }])
+  expect(enough).not.toHaveBeenCalled()
+})
+
+test('a late provider past its deadline cannot hold the reserve or populate the next play (#5603)', async () => {
+  const quick = held('quick')
+  const slow = held('slow')
+  const deadline = new AbortController()
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'))
+  const first = await discoverUntil(
+    film,
+    deadline.signal,
+    from,
+    false,
+    () => true,
+  )
+  expect(first.waiting).toBe(1)
+  const reserve = discoverUntil(film, new AbortController().signal, from)
+  deadline.abort()
+  expect((await reserve).streams.map((s) => s.hash)).toEqual([stream('a').hash])
+  slow.answer(stream('b'))
+  const next = held('slow')
+  next.answer(stream('c'))
+  const fresh = await discoverUntil(film, new AbortController().signal, [
+    next.addon,
+  ])
+  expect(fresh.streams.map((s) => s.hash)).toEqual([stream('c').hash])
+})
+
+test('the same play takes a late original at the picked height before the last provider (#5603)', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const fast = held('fast')
+  const late = held('late')
+  const broken = held('broken')
+  const calls = [fast, late, broken].map(({ addon }) => ({
+    ...addon,
+    streams: vi.fn<Addon['streams']>(addon.streams),
+  }))
+  const original = (letter: string) => stream(letter, { audio: ['ja'] })
+  const options = {
+    ...pt,
+    language: 'ja',
+    requestedAudio: 'ja',
+    exactQuality: 1080,
+  }
+  realDebrid('a')
+  setTimeout(() => fast.answer(original('a')), 10)
+  setTimeout(() => late.answer(original('b')), 300)
+  setTimeout(() => broken.fail(), 800)
+  const first = play(calls, options)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(await waits(first)).toBe(false)
+  expect((await first).advance).toMatchObject({ fileId: fileOf('a') })
+  expect((await first).advance?.remaining).toBeGreaterThan(0)
+  const recovery = play(calls, {
+    ...options,
+    failedFiles: new Set([fileOf('a')]),
+  })
+  await vi.advanceTimersByTimeAsync(289)
+  expect(await waits(recovery)).toBe(true)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await waits(recovery)).toBe(false)
+  expect(await recovery).toMatchObject({
+    next: 2,
+    audio: ['ja'],
+    resolution: 1080,
+    more: true,
+  })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(added).toEqual(['a', 'b'])
+  for (const addon of calls) expect(addon.streams).toHaveBeenCalledOnce()
+})
 
 test('Play identifies the opened episode when the provider omitted its pack index', async () => {
   const filename = 'Show.S01E03.mkv'
