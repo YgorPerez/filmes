@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
@@ -227,7 +228,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
             contentDescription = hint
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            importantForAutofill = EditText.IMPORTANT_FOR_AUTOFILL_NO
+            if (Build.VERSION.SDK_INT >= 26) importantForAutofill = EditText.IMPORTANT_FOR_AUTOFILL_NO
             filters = arrayOf(InputFilter.LengthFilter(CODE_ROOM))
             isSingleLine = true
         }
