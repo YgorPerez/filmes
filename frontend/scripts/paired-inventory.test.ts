@@ -1,3 +1,4 @@
+import { comparePlayback, measurePlayback } from './paired-playback.ts'
 import { expect, it } from 'vite-plus/test'
 import { MOST_STREAMS } from '../server/addons/stremio'
 import { pairedInventory } from './paired-inventory.ts'
@@ -402,4 +403,192 @@ it('does not credit a rejected row when a matching row has the same direct URL',
     { reason: 'episode-identity' },
     { reason: 'selected' },
   ])
+})
+
+const opened = { infoHash: hash, fileIdx: 0, indexProven: true }
+const run = {
+  opened,
+  fallback: false,
+  viewer: 1,
+  episode: 2,
+  platform: 'computer',
+  build: 3,
+  positionMs: 0,
+  cache: 'cold',
+  order: 1,
+  intent: 100,
+  prelisted: 80,
+  selected: 150,
+  resolverStart: 170,
+  resolved: 190,
+  firstByte: 210,
+  frame: 250,
+  motion: 270,
+  audio: 260,
+  cue: 400,
+  output: 'audible',
+  track: 'original',
+  dialogue: 'unknown',
+  sourceHeight: 720,
+  presentedHeight: 1080,
+} as const
+const second = { ...run, order: 2, build: 4 } as const
+
+it('T9E3 keeps mixed cache and unknown route separate from verified file playback', async () => {
+  const { playback } = await pairedInventory({
+    ...pair,
+    finder: [capture([file(0)])],
+    desktop: [capture([file(0)])],
+    playback: [{ finder: run, desktop: { ...second, cache: 'warm' } }],
+  })
+  expect(playback).toMatchObject([
+    {
+      sameFile: true,
+      sameRoute: null,
+      sameCache: false,
+      samePosition: true,
+      finder: {
+        prelistedBeforeIntentMs: 20,
+        intentToSelectionMs: 50,
+        resolverMs: 20,
+        firstByteFromSelectionMs: 60,
+        frameFromIntentMs: 150,
+        avFromIntentMs: 170,
+        avFromSelectionMs: 120,
+        cueFromIntentMs: 300,
+        quality: 'upscale',
+        track: 'original',
+        dialogue: 'unknown',
+      },
+    },
+  ])
+  expect(JSON.stringify(playback)).not.toContain(hash)
+})
+
+it('B6 separates routes and positions and never promotes silent motion to A/V', async () => {
+  const { playback } = await pairedInventory({
+    ...pair,
+    finder: [capture([file(0)])],
+    desktop: [capture([file(0)])],
+    playback: [
+      {
+        finder: { ...run, route: 1, output: 'silent', sourceHeight: 1080 },
+        desktop: {
+          ...second,
+          route: 2,
+          positionMs: 7000,
+          sourceHeight: undefined,
+        },
+      },
+    ],
+  })
+  expect(playback).toMatchObject([
+    {
+      sameFile: true,
+      sameRoute: false,
+      samePosition: false,
+      finder: { quality: 'native', avFromIntentMs: null, output: 'silent' },
+      desktop: { quality: 'unknown' },
+    },
+  ])
+})
+
+it('rejects unverified opens, fallback, other files and cross-viewer or episode pairs', async () => {
+  const variants = [
+    { opened: undefined },
+    { opened: { ...opened, indexProven: false } },
+    { opened: { ...opened, fileIdx: 1 } },
+    { opened: { ...opened, infoHash: 'b'.repeat(40) } },
+    { fallback: true },
+    { viewer: 3 },
+    { episode: 4 },
+  ]
+  const { playback } = await pairedInventory({
+    ...pair,
+    finder: [capture([file(0)])],
+    desktop: [capture([file(0)])],
+    playback: variants.map((change) => ({
+      finder: run,
+      desktop: { ...second, ...change },
+    })),
+  })
+  expect(playback?.map((row) => row.sameFile)).toEqual([
+    null,
+    null,
+    false,
+    false,
+    null,
+    null,
+    null,
+  ])
+})
+
+it('runs three cold and three warm pairs serially with alternating order and observed cache', async () => {
+  let tick = 0
+  const calls: string[] = []
+  const rows = await measurePlayback(
+    async (client, cache, mark) => {
+      calls.push(client + '-' + cache)
+      mark('intent')
+      mark('selected')
+      mark('frame')
+      mark('frame')
+      return { opened, fallback: false, viewer: 1, episode: 2, cache: 'mixed' }
+    },
+    () => calls.length * 10 + tick++,
+  )
+  expect(calls).toEqual([
+    'finder-cold',
+    'desktop-cold',
+    'desktop-cold',
+    'finder-cold',
+    'finder-cold',
+    'desktop-cold',
+    'desktop-warm',
+    'finder-warm',
+    'finder-warm',
+    'desktop-warm',
+    'desktop-warm',
+    'finder-warm',
+  ])
+  expect(rows.map((row) => row.finder.order)).toEqual([1, 2, 1, 2, 1, 2])
+  expect(rows.map(comparePlayback)[0]).toMatchObject({
+    sameCache: null,
+    sameFile: true,
+    finder: { cache: 'mixed', frameFromSelectionMs: 1, avFromIntentMs: null },
+  })
+})
+
+it('requires positive route evidence and strips collector fields from published rows', () => {
+  const privateRun = {
+    ...run,
+    route: 9,
+    url: origin,
+    title: 'Private',
+    dialogue: 'original' as const,
+    opened: { ...opened, infoHash: hash.toUpperCase() },
+  }
+  const row = comparePlayback({
+    finder: privateRun,
+    desktop: { ...second, route: 9 },
+  })
+  expect(row).toMatchObject({
+    sameFile: true,
+    sameRoute: true,
+    finder: { dialogue: 'original' },
+  })
+  expect(JSON.stringify(row)).not.toMatch(/Private|private|a{40}/i)
+  expect(
+    comparePlayback({ finder: run, desktop: { ...second, viewer: 2 } }),
+  ).toEqual({
+    sameFile: null,
+    sameRoute: null,
+    reason: 'viewer',
+  })
+  expect(
+    comparePlayback({ finder: run, desktop: { ...second, fallback: true } }),
+  ).toMatchObject({
+    sameFile: null,
+    reason: 'fallback',
+  })
 })

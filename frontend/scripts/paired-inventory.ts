@@ -22,6 +22,7 @@ import {
   rank,
   type Ranking,
 } from '../server/sources'
+import { comparePlayback, type PlaybackPair } from './paired-playback.ts'
 import { compareInventories, type Query } from './episode-inventory.ts'
 
 type Identity = { infoHash?: string; fileIdx?: number }
@@ -410,6 +411,7 @@ function lastObservation(
 }
 
 type Pair = {
+  playback?: readonly PlaybackPair[]
   media: Media
   ranking: Omit<Ranking, 'debrid'> & Pick<Partial<Ranking>, 'debrid'>
   finder: readonly Capture[]
@@ -463,6 +465,7 @@ export async function pairedInventory(pair: Pair) {
     const right = desktop.map((item) => query(item))
     return {
       comparison: compareInventories(left, right),
+      playback: pair.playback?.map(comparePlayback),
       // Positions follow the input arrays. No provider or scope labels leave.
       finder: finder.map(({ counts, capture, rows }, i) => {
         const { failed, omitted, discovered, selected } = results[i]
