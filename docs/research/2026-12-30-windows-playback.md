@@ -47,11 +47,13 @@ Avanço conjunto significa que a posição, a contagem de quadros e os bytes de 
 
 Não houve confirmação de arquivo real idêntico entre os clientes. Os resultados não estabelecem causa nem permitem generalizar para outras reproduções.
 
-## O que falta para os pares reais
+## Arquivo real idêntico indisponível
+
+**0 de 48 pares confirmados.** Por decisão do Dono em #5567 e #5572, essa indisponibilidade fica registrada separadamente do Play natural e dos controles sintéticos. Excluí The Body S01E06 e Rick and Morty S09E03 por identidade incerta. Não há registro do addon da retomada de Final Declaration nem confirmação de paridade de provedores.
 
 O catálogo padrão da fixture não inclui as três séries. A cópia isolada descrita abaixo acrescenta os episódios, mas faltou uma fonte autorizada independente no Finder. Não transferi links, contas ou histórico entre os players. A documentação da fixture local descreve provedores simulados. Não encontrei nela um fluxo autorizado para provedores reais.
 
-Manter por episódio duas ordens (Finder primeiro e Desktop primeiro), nas condições fria e quente, para Play natural e confirmação manual. Isso dá 48 pares. Iniciar frio em processo novo e quente repetindo no mesmo processo. Registrar o cache do provedor separadamente. No manual, exigir o mesmo arquivo verificado e a mesma resolução fixa. No natural, não intervir na escolha. Registrar cada tentativa, inclusive falha e desistência, a partir do primeiro clique. Sem fonte ou identidade segura, deixar o par em aberto. As seleções manuais avulsas acima não preenchem essas células.
+O desenho previa por episódio duas ordens (Finder primeiro e Desktop primeiro), nas condições fria e quente, para Play natural e confirmação manual. Isso dá 48 pares. Iniciar frio em processo novo e quente repetindo no mesmo processo. Registrar o cache do provedor separadamente. No manual, exigir o mesmo arquivo verificado e a mesma resolução fixa. No natural, não intervir na escolha. Registrar cada tentativa, inclusive falha e desistência, a partir do primeiro clique. Sem fonte ou identidade segura, deixar o par em aberto. As seleções manuais avulsas acima não preenchem essas células.
 
 ## Controle local de catálogo e disponibilidade
 
@@ -84,9 +86,45 @@ A medida comum é o avanço de posição em cerca de 10 s após comprovar ativid
 
 **Limite dos registros históricos.** O leitor anterior aceitava o fim pelo tempo decorrido mesmo com lacunas e podia deixar de contar relógios parados. O Web anterior observava eventos e os extremos da janela. Preservamos as tentativas acima, inclusive as falhas. Nenhuma comprova a meta de dez minutos ou um par frio ou quente equivalente. A revisão do leitor não recalcula essas observações nem altera #5351.
 
+## Janelas sintéticas de 600 s em 30/12/2026
+
+No Windows, usei o mesmo MP4 de 720p e o mesmo SHA-256 acima em todas as tentativas. Servi os bytes em loopback com suporte a intervalos e `no-store`. O cache do sistema é desconhecido. O Finder usou o cliente e o servidor `5fb425240`, com o benchmark, a entrada dele em `e2e/servers.ts` e o leitor de `7e956d811`. Acrescentei apenas a impressão de estatísticas das amostras do Web depois da janela. Chrome e WebView2 mantiveram as versões das condições iniciais. As duas saídas ficaram ocultas e silenciosas. Não medi o Motor nem o build integrado.
+
+Cada linha começa quando há evidência conjunta. No Web, o início vai do clique até pixels diferentes e tom de 440 Hz. No Desktop, vai da navegação até a segunda amostra com posição, quadro e PTS de áudio avançando, faixa inglesa selecionada e saída configurada. O início tem marcos distintos. Compare o avanço de posição e a espera depois dele. Uma janela inconclusiva em qualquer lado impede validar o par.
+
+| Bloco e cliente  | Início (ms) | Avanço / janela (s) | Quadros | Espera (ms) | Desconhecido (ms) |
+| ---------------- | ----------: | ------------------: | ------: | ----------: | ----------------: |
+| A Web frio       |        2505 |   600,200 / 600,201 |    7193 |         263 |                 0 |
+| A Web quente     |        1493 |   600,200 / 600,192 |    7184 |        1036 |                 0 |
+| A Desktop frio   |        1420 |   595,083 / 600,183 |    7141 |           0 |             15738 |
+| A Desktop quente |        1162 |   600,083 / 600,135 |    7201 |           0 |               254 |
+| B Desktop frio   |        1056 |   598,417 / 600,169 |    7181 |           0 |              8937 |
+| B Desktop quente |        1089 |   598,333 / 600,014 |    7180 |           0 |              8574 |
+| B Web frio       |        2562 |   600,092 / 600,092 |    7194 |           0 |                 0 |
+| B Web quente     |         458 |   600,231 / 600,230 |    7188 |         519 |                 0 |
+
+**Quatro janelas Web válidas e quatro Desktop inconclusivas.** Nenhum dos quatro pares permite concluir superioridade. No Web, os quadros descontam descartes. Na ordem da tabela, houve 1, 4, 0 e 2 intervalos com posição ou quadro repetido, sem evento `waiting`, perda do tom amostrado ou intervalo acima de 500 ms. A espera atribui o intervalo inteiro à parada. Isso não mede a duração exata de uma imagem congelada.
+
+No Desktop, os quadros são estimados. O PTS avançou 595,145, 600,135, 598,529 e 598,362 s, respectivamente. Nenhuma amostra registrou pausa de cache ou repetição de posição, quadro ou PTS. As lacunas impedem descartar congelamentos. Em A frio, A quente, B frio e B quente houve, respectivamente, 12, 0, 8 e 8 intervalos acima de 500 ms, somando 11435, 0, 5661 e 5782 ms por tentativa. Outros 4303, 254, 3276 e 2792 ms excederam a tolerância de avanço dos relógios. Isso não identifica a causa do salto. Só A quente teve avanço acumulado consistente no Desktop.
+
+A CPU é a mediana das leituras a cada 2 s nos dez segundos anteriores e durante a tentativa, do início da etapa Web ou da navegação Desktop até o fim. A memória livre mínima é da tentativa. Houve contenção e a carga variou entre clientes.
+
+| Bloco e cliente  | CPU antes (%) | CPU durante (%) | Amostras a 100% | Mínimo livre (MiB) |
+| ---------------- | ------------: | --------------: | --------------: | -----------------: |
+| A Web frio       |           100 |             100 |         195/300 |               2013 |
+| A Web quente     |           100 |             100 |         299/299 |               4770 |
+| A Desktop frio   |           100 |              16 |         103/300 |               5653 |
+| A Desktop quente |            10 |               9 |           5/300 |               5962 |
+| B Desktop frio   |            15 |              17 |          43/301 |               4166 |
+| B Desktop quente |            94 |              54 |          98/301 |               4198 |
+| B Web frio       |           100 |              22 |          60/301 |                793 |
+| B Web quente     |             4 |               7 |           0/300 |               1642 |
+
+O pré-teste da fixture iniciou antes de carregar o registro do resolvedor, recebeu HTTP 502 `addon_unavailable` e expirou em 70 s. As duas execuções Playwright com o registro carregado e o MP4 passaram, cada uma com um worker e sem repetição automática. No bloco B, entre o fechamento do Desktop e a invocação do Web, houve uma pausa de 62 s que incluiu a cessão da reserva ao teste do Motor. A pausa ocorreu antes do Play. Conferi o hash de novo ao retomar. Nenhuma tentativa longa foi cancelada. O padrão não contém diálogo ou legendas e não comprova sincronismo ou apresentação na tela.
+
 ## Como repetir
 
-Use o build de referência em uma lane instalada. Para repetir sobre outro SHA, grave uma cópia nova dos resultados e refaça o build do e2e. Para testar sem o Desktop ou rede externa, rode na raiz em PowerShell.
+Em uma lane instalada de `5fb425240`, sobreponha de `7e956d811` os arquivos `frontend/e2e/playback-benchmark.e2e.ts`, `frontend/e2e/servers.ts`, `frontend/scripts/playback-window.ts` e `frontend/scripts/playback-window.test.ts` antes de iniciar o Playwright. Para repetir sobre outro SHA, grave uma cópia nova dos resultados e refaça o build do e2e. Para testar sem o Desktop ou rede externa, rode na raiz em PowerShell.
 
 ```powershell
 pnpm --filter frontend exec vp test run scripts/playback-window.test.ts
@@ -96,9 +134,15 @@ pnpm --filter frontend exec playwright test --project desktop --workers=1
 
 O e2e curto de rotina usa `frontend/e2e/audio-tracks.mkv` e o login fictício do Bruno. Para o ensaio pareado, rode `node frontend/scripts/playback-pattern.ts` em um terminal oculto com FFmpeg no PATH. O processo serve apenas o padrão sintético em loopback por até uma hora. Anote a porta e o SHA-256. Em outro terminal, defina `$env:E2E_CONTROL_PORT` com essa porta e repita o e2e. Para 600 s no Finder use também `$env:E2E_CONTROL_LONG='1'` e remova a variável para voltar a 10 s.
 
+### Reserva do Windows
+
+Por decisão do Dono de 30/12/2026 (#5567 e #5573), testes e retestes do Finder × Stremio e do Motor no Windows dispensam nova autorização. Só mídia sintética pode usar janela em foco e som. Mantenha terminais ocultos, preserve o volume global e as configurações persistentes. Com idioma incerto, mantenha silêncio. Use apenas áudio original, respeite a qualidade manual e prossiga sem PT-BR se faltar.
+
+Combine a reserva diretamente por `t3_thread_send` com quem mede na máquina. Antes de começar, confira se não há outra medição ou relay nas portas 5181 e 5182. Aguarde a devolução explícita da reserva se estiver ocupada. Nunca sobreponha medições. Ao ceder a vez, termine a tentativa, guarde o resultado, feche os clientes de teste, confira o fechamento das portas e avise a próxima thread. Registre a pausa entre clientes.
+
 ### Ordem dos controles no Windows
 
-Use uma única cópia do MP4 por bloco e confira o hash nas repetições. Reserve a máquina sem builds ou medições concorrentes durante a coleta. Fixe os dois clientes, o build, a conexão, 720p, velocidade 1× e a faixa única em inglês. Anote a carga antes e durante cada tentativa. Registre o cache externo como desconhecido. Frio e quente descrevem apenas o processo do cliente.
+Use uma única cópia do MP4 por bloco e confira o hash nas repetições. Prefira carga estável e sinalize contenção quando ocorrer. Fixe os dois clientes, o build, a conexão, 720p, velocidade 1× e a faixa única em inglês. Anote a carga antes e durante cada tentativa. Registre o cache externo como desconhecido. Frio e quente descrevem apenas o processo do cliente.
 
 1. No bloco A, execute o comando Playwright acima uma vez com a porta definida e sem retries. Ele abre um Chrome novo, executa `cold` e repete `warm` na mesma página, sessão e processo do navegador, recarregando a ficha. Depois abra um Desktop novo, faça a navegação abaixo, saia do player e repita a navegação no mesmo processo. Use novos limites de início e fim para cada tentativa.
 2. Encerre os dois clientes de teste. No bloco B, execute primeiro o Desktop frio e quente, depois uma nova invocação do Playwright para o Finder frio e quente. Compare apenas a mesma condição dentro do mesmo bloco. Repita A e B separadamente para cada duração, sem misturar os controles com Play natural ou escolha manual de episódios.
