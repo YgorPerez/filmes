@@ -96,6 +96,19 @@ function conflicts(
   )
 }
 
+export function conflictsWithCanonical(
+  mapping: Mapping,
+  release: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  const { season, episode } = mapping
+  return conflicts(
+    { ...mapping, provider: { season, episode } },
+    words(release),
+    catalog,
+  )
+}
+
 export function matchesEpisode(
   mapping: Mapping,
   file: string,
@@ -121,7 +134,10 @@ function namesShow(mapping: Mapping, name: string) {
   return (' ' + name + ' ').includes(' ' + mapping.show + ' ')
 }
 
-function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
+export function matchesFormerEpisode(
+  mapping: Mapping,
+  stream: Pick<Stream, 'filename' | 'release'>,
+) {
   const name = words(stream.filename ?? stream.release ?? '')
   const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
   return (
@@ -129,6 +145,15 @@ function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
     namesShow(mapping, name) &&
     name.split(' ').includes(mapping.formerYear) &&
     !identifiesAlternate(mapping, name)
+  )
+}
+
+export function formerMapping({ film, season, episode }: Omit<Media, 'from'>) {
+  return mappings.find(
+    (m) =>
+      m.film === film &&
+      m.provider.season === season &&
+      m.provider.episode === episode,
   )
 }
 
@@ -140,12 +165,7 @@ export function matchedFiles(
 ): Stream[] {
   const selected = mapping ?? episodeMapping(media)
   if (!selected) {
-    const other = mappings.find(
-      (m) =>
-        m.film === media.film &&
-        m.provider.season === media.season &&
-        m.provider.episode === media.episode,
-    )
+    const other = formerMapping(media)
     if (!other) return streams
     return streams
       .filter((stream) => matchesFormerEpisode(other, stream))
@@ -155,7 +175,6 @@ export function matchedFiles(
         exactFilename: true,
       }))
   }
-  const primary = { ...selected, provider: selected }
   const { season, episode } = selected.provider
   const episodeCode = [season, episode].join(':')
   const files: Stream[] = []
@@ -166,7 +185,8 @@ export function matchedFiles(
         !mapping &&
         [file, stream.release].every(
           (name) =>
-            !name || !conflicts(primary, words(name), media.catalogEpisode),
+            !name ||
+            !conflictsWithCanonical(selected, name, media.catalogEpisode),
         )
       )
         files.push(stream)
