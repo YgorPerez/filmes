@@ -370,8 +370,9 @@ export function chooseFile<File extends { path: string }>(
   source: DebridSource,
 ) {
   const videos = videosIn(files)
-  const expected = source.episodeCode ?? parseEpisode(source.filename)
-  if (expected === null) throw noSource()
+  const listed = parseEpisode(source.filename)
+  if (listed === null) throw noSource()
+  const expected = source.episodeCode ?? listed
   if (expected && needsEpisodeMatch(source, videos))
     return chooseEpisode(videos, source, expected)
   const byName = videos.filter((f) => namedFile(f.path, source))

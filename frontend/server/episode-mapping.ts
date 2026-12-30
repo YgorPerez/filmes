@@ -321,18 +321,57 @@ export function episodeEntry(path: string, expected: string) {
   return code === expected ? 'match' : 'other'
 }
 
+// A separated E183 can corroborate S02E13, but only for the show and
+// provider numbering that explicitly define that absolute number.
+function knownAbsolute(
+  path: string,
+  season: number,
+  episode: number,
+  absolute: number,
+) {
+  return mappings.some(
+    (mapping) =>
+      mapping.provider.season === season &&
+      mapping.provider.episode === episode &&
+      [mapping.alternate.absolute, mapping.former.absolute].includes(
+        absolute,
+      ) &&
+      namesShow(mapping, path.toLowerCase().replace(/[^a-z0-9]+/g, ' ')),
+  )
+}
+
+function continuesEpisode(
+  path: string,
+  tail: string,
+  season: number,
+  episode: number,
+) {
+  const suffix = tail.replace(/^[ ._]*v\d+/i, '')
+  const separator = /^[\s._–—+&-]*/.exec(suffix)![0]
+  const next = suffix.slice(separator.length)
+  if (/^x26[45](?![a-z0-9])/i.test(next)) return false
+  const tag = /^(?:e(?:p(?:isode)?)?|x)[ ._-]*(\d+)/i.exec(next)
+  // An untagged range ends in an episode-sized number, not 1080p or 2026.
+  if (/[-–—+&]/.test(separator))
+    return !!tag || /^\d{1,3}(?:v\d+)?(?![a-z0-9])/i.test(next)
+  if (!tag) return false
+  if (!separator || /^x/i.test(next)) return true
+  return !knownAbsolute(path, season, episode, Number(tag[1]))
+}
+
 // Undefined means unnumbered. Null vetoes conflicting codes.
 export function episodeCode(path = '') {
   let result: string | undefined
-  // A range or chained episode is ambiguous. A hyphen can also introduce
-  // resolution or a release year, so only consume an episode-sized number.
-  for (const [, season, episode, series, number, continuation] of path.matchAll(
-    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)([ex]\d+|\s*[-–—+&]\s*[ex]?\d{1,3}(?:v\d+)?(?![a-z0-9]))?/gi,
+  for (const match of path.matchAll(
+    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)/gi,
   )) {
-    if (continuation) return null
+    const [, season, episode, series, number] = match
     const current = Number(season ?? series)
+    const position = Number(episode ?? number)
+    const tail = path.slice(match.index + match[0].length)
+    if (continuesEpisode(path, tail, current, position)) return null
     if (!result && conflictingSeason(path, current)) return null
-    const code = [current, Number(episode ?? number)].join(':')
+    const code = [current, position].join(':')
     if (result && code !== result) return null
     result = code
   }

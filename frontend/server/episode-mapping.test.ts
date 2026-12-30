@@ -1,3 +1,4 @@
+import { matchedFiles } from './episode-mapping'
 import { torrentSources } from './real-debrid'
 import { lookedFile } from './debrid-files'
 import { playbackFile, tracksFile } from './playback-file'
@@ -890,5 +891,75 @@ test.each([
       expect.objectContaining({ kind: 'file_not_found' }),
     )
     expect(chooseFile([wrong, wanted], source)).toBe(wanted)
+  },
+)
+
+const listedEpisode = {
+  hash: 'b'.repeat(40),
+  index: 0,
+  filename: desktop,
+  release: 'Black Clover S02E13 tt54016008',
+  audio: ['en'],
+  addons: ['offline'],
+}
+
+test.each([
+  'S02E13v2-14',
+  'S02E13.v2.-.14',
+  'S02E13.-.14',
+  'S02E13.E14',
+  'S02E13_E14v2',
+  'S02E13v2 + E14v3',
+  '2x13v2_&_14',
+  '2x13.x14',
+  'S02E13.Ep14',
+  'S02E13 - E.14',
+])('Episode sequence %s cannot win by listing, index or fallback', (code) => {
+  const path = 'Black.Clover.' + code + '.mkv'
+  const media = { ...chosen, catalogEpisode: catalog }
+  const [mapped] = matchedFiles(media, [listedEpisode])
+  expect(mapped).toBeDefined()
+  const wrong = { path }
+  const wanted = { path: desktop }
+  const missing = expect.objectContaining({ kind: 'file_not_found' })
+  for (const source of [
+    mapped!,
+    listedEpisode,
+    { ...listedEpisode, episodeCode: '2:13' },
+  ]) {
+    expect(() => chooseFile([wrong], source)).toThrow(missing)
+    expect(chooseFile([wrong, wanted], source)).toBe(wanted)
+    expect(() => chooseFile([wrong], { ...source, filename: path })).toThrow(
+      missing,
+    )
+  }
+  const alternative = { path: 'Black.Clover.S02E13-x264.mkv' }
+  expect(chooseFile([wrong, alternative], listedEpisode)).toBe(alternative)
+  expect(() =>
+    chooseFile([wanted], {
+      ...listedEpisode,
+      episodeCode: '2:13',
+      filename: path,
+    }),
+  ).toThrow(missing)
+  expect(
+    matchedFiles(media, [
+      { ...listedEpisode, filename: path },
+      { ...listedEpisode, release: path },
+    ]),
+  ).toEqual([])
+})
+
+test.each(['-x264', '-x265', '-2026', '-1080p', '-720p', 'v2', 'v2-x265'])(
+  'Release suffix %s keeps the listed and physical episode',
+  (suffix) => {
+    const filename = 'Black.Clover.S02E13' + suffix + '.mkv'
+    const [mapped] = matchedFiles({ ...chosen, catalogEpisode: catalog }, [
+      { ...listedEpisode, filename },
+    ])
+    expect(mapped).toBeDefined()
+    const wanted = { path: filename }
+    for (const source of [mapped!, listedEpisode])
+      expect(chooseFile([{ path: 'S02E14.mkv' }, wanted], source)).toBe(wanted)
   },
 )
