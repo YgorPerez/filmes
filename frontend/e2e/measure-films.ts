@@ -118,7 +118,11 @@ const limited = () =>
 
 function sendFilm(
   pathname: string,
-  { headers: { range, 'user-agent': agent = '' }, method }: IncomingMessage,
+  {
+    headers: { range, 'user-agent': agent = '' },
+    method,
+    socket,
+  }: IncomingMessage,
   response: ServerResponse,
 ) {
   const [, name = '', number] = /^\/medir-([A-Z])-(\d+)\./.exec(pathname) ?? []
@@ -169,6 +173,10 @@ function sendFilm(
       count.ranges.push(`${mine.at} ${mine.start} ${mine.bytes}`)
   }
   response.once('close', told)
+  // The speed check leaves half-open links on: without this, a film whose reader hung up goes on to nobody, and counts.
+  const hungUp = () => response.destroy()
+  socket.once('end', hungUp)
+  response.once('close', () => socket.off('end', hungUp))
   const add = (chunk: string | Buffer) => {
     count.bytes += chunk.length
     const second = Math.floor(Date.now() / 1000)
