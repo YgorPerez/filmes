@@ -698,6 +698,7 @@ export class SlowChange<F extends SourceDetail, S> {
     if (lower === undefined) return this.end()
     this.dropLinks(({ file }) => file.resolution !== lower)
     this.ahead = undefined
+    this.first.again()
     this.down = lower
     this.tried = 0
     this.began = this.now

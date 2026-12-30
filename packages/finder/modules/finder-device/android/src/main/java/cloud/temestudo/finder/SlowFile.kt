@@ -210,8 +210,9 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     val fast get() = if (took == 0L) (last?.second ?: 0L) > 0 else arrived > 0 && arrived >= took * speed
     /** It would keep up no better so far, and is likely to be left. */
     val behind get() = took >= SLOW_BEHIND_MS && !fast
-    /** It arrives well, and only more reading can prove it: held back now, it would wait until the film stops (#5886). */
-    val needsProof get() = took > 0 && sustained < FRESH_MS && fast
+    /** Only more reading can tell whether it arrives well: held back now, it would wait until the film stops (#5886). A host
+     * may pause between two reads, so one that is behind has the same time as any other to show it. */
+    val needsProof get() = (last?.second ?: 0L) > 0 && sustained < FRESH_MS && (fast || took < SLOW_BEHIND_MS)
     val silent get() = (last?.second ?: 0L) == 0L && arrived == 0.0
     /** How long it still has to keep up. */
     val left get() = (budget - active).coerceAtLeast(0)
@@ -295,9 +296,14 @@ internal class FilmFirst(private val before: Double) {
         foregroundMs = held
         pace.look(now, at + held)
         val lost = pace.rate(now)?.let { it < before * FILM_FIRST_SHARE } == true
-        // Time alone gives no headroom. Once stalled, the other file is recovery.
-        val defer = needsProof && held > CANDIDATE_HELD_MS
-        waits = !stands && held < FILM_LITTLE_MS && (waits || (lost && !defer))
+        // Held back before its verdict, the other file could not take over until the film stops, whatever is held (#5886).
+        waits = !stands && !needsProof && held < FILM_LITTLE_MS && (waits || lost)
+    }
+
+    /** The file that read beside the film is gone: what the film lost to it says nothing of the next one. */
+    fun again() {
+        pace.clear()
+        waits = false
     }
 }
 
@@ -333,9 +339,9 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     fun look(player: Player) {
         val held = player.totalBufferedDuration
         // Load control can reach its limit before Media3 publishes the idle state.
-        // One that waits for the film does not load either, and is full only at that limit.
-        val capped = held >= TRIAL_BUFFER_MS || !player.isLoading && !waits
-        look(held, full = capped && player.playbackState == Player.STATE_READY)
+        // One that waits for the film does not load either, and is full only at that limit. After a seek its decoder may still
+        // be on its way to the picture, and nothing more arrives (#5886).
+        look(held, full = held >= TRIAL_BUFFER_MS || !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
     }
 
     fun look(held: Long, full: Boolean) {

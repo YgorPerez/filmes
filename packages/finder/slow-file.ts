@@ -323,10 +323,15 @@ export class CandidatePace {
   get behind() {
     return this.took >= BEHIND_MS && !this.fast
   }
-  /** It arrives well, and only more reading can prove it: held back now, it
-   * would wait until the film stops (#5886). */
+  /** Only more reading can tell whether it arrives well: held back now, it
+   * would wait until the film stops (#5886). A host may pause between two
+   * reads, so one that is behind has the same time as any other to show it. */
   get needsProof() {
-    return this.took > 0 && this.sustained < FRESH_MS && this.fast
+    return (
+      Boolean(this.last?.held) &&
+      this.sustained < FRESH_MS &&
+      (this.fast || this.took < BEHIND_MS)
+    )
   }
   get silent() {
     return !this.last?.held && this.arrived === 0
@@ -449,9 +454,16 @@ export class FilmFirst {
     this.pace.look(now, at + held)
     const rate = this.pace.rate(now)
     const lost = rate !== undefined && rate < this.before * FIRST_SHARE
-    // Time alone gives no headroom. Once stalled, the other file is recovery.
-    const defer = needsProof && held > ENOUGH_MS
+    // Held back before its verdict, the other file could not take over until the
+    // film stops, whatever is held (#5886).
     this.waits =
-      !stands && held < FILM_LITTLE_MS && (this.waits || (lost && !defer))
+      !stands && !needsProof && held < FILM_LITTLE_MS && (this.waits || lost)
+  }
+
+  /** The file that read beside the film is gone: what the film lost to it says
+   * nothing of the next one. */
+  again() {
+    this.pace.clear()
+    this.waits = false
   }
 }

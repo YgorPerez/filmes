@@ -447,14 +447,17 @@
   ],
   "aboutProofs": "Whether a file that arrives well still needs to read, so that the film's own reading may hold off (#5886).",
   "proofs": [
-    { "now": 0, "held": 1000, "needs": false },
+    { "now": 0, "held": 0, "needs": false },
+    { "now": 0, "held": 1000, "needs": true },
     { "now": 250, "held": 2500, "needs": true },
     { "now": 500, "held": 3900, "needs": true },
     { "now": 750, "held": 5000, "needs": true },
     { "now": 1000, "held": 5600, "needs": true },
     { "now": 1250, "held": 6400, "needs": false },
-    { "now": 1500, "held": 1000, "seek": true, "needs": false },
-    { "now": 2000, "held": 1300, "needs": false }
+    { "now": 1500, "held": 1000, "seek": true, "needs": true },
+    { "now": 2000, "held": 1300, "needs": true },
+    { "now": 3000, "held": 1900, "needs": true },
+    { "now": 3500, "held": 2200, "needs": false }
   ],
   "freshness": [
     { "now": 0, "held": 4000, "keeps": null },
@@ -470,12 +473,22 @@
   "aboutFirst": "Whether the file that gets ready beside the film waits, looked at twice a second. The film arrived at before while it read alone.",
   "filmFirst": [
     {
-      "name": "a pending proof can defer a hold only while more than four seconds remain",
+      "name": "a file with no verdict yet is not held back, whatever the film holds (#5886)",
       "before": 0.8,
       "heldMs": 6000,
-      "needsProof": true,
-      "steps": [{ "forMs": 4000, "rate": 0.4 }],
-      "waitsFromMs": 3500
+      "steps": [{ "forMs": 8000, "rate": 0.4, "needsProof": true }],
+      "waitsFromMs": null
+    },
+    {
+      "name": "held back as it opened, it reads on once it has something to prove (#5886)",
+      "before": 0.8,
+      "heldMs": 6000,
+      "steps": [
+        { "forMs": 3500, "rate": 0.4 },
+        { "forMs": 2000, "rate": 0.4, "needsProof": true }
+      ],
+      "waitsFromMs": 3000,
+      "goesOnFromMs": 4000
     },
     {
       "name": "with little held, the film lost its part of the network",

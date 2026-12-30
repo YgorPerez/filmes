@@ -1609,6 +1609,42 @@ it('a file that proved itself takes over while the film reads first (#5886)', as
   expect(won).toHaveBeenCalledTimes(1)
 })
 
+it('a file held back that is behind gives way to the quality below (#5886)', async () => {
+  const opened: number[] = []
+  let ahead = 0
+  const element = document.createElement('video')
+  Object.defineProperties(element, {
+    currentTime: { value: 6 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 6, end: () => 6 + ahead }),
+    },
+  })
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080, 720]),
+      open: (each, _signal, placed) => {
+        opened.push(each.resolution!)
+        if (each.resolution === 1080) placed(element)
+        return new Promise(() => {})
+      },
+      failed: () => true,
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // The film loses 0.5 s a second, and the other file brings 0.3.
+  for (let now = 0; now <= 8000 && opened.length < 2; now += 500) {
+    ahead = now / 1000 > 1 ? 0.3 * (now / 1000) : 0
+    change.look(now, { at: now, held: 7000 - now / 2, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(opened).toEqual([1080, 720])
+})
+
 const nextEpisode = {
   episodeId: 'tt9000102',
   season: 1,

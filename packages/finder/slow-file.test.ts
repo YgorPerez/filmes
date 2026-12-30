@@ -40,6 +40,7 @@ type Step = {
   reads?: boolean
   waits?: boolean
   full?: boolean
+  needsProof?: boolean
 }
 type Timeline = {
   name: string
@@ -88,7 +89,6 @@ const golden = JSON.parse(
     keeps: boolean | null
   }[]
   filmFirst: (Timeline & {
-    needsProof?: boolean
     before: number
     waitsFromMs: number | null
     goesOnFromMs?: number
@@ -240,8 +240,8 @@ void test('the film’s own reading comes first when little is held', () => {
     film(
       each,
       () => true,
-      ({ ms, at, held }) => {
-        first.look(ms, at, held, held === 0, each.needsProof)
+      ({ ms, at, held }, { needsProof }) => {
+        first.look(ms, at, held, held === 0, needsProof)
         if (first.waits) from ??= ms
         else if (from !== null) on ??= ms
       },

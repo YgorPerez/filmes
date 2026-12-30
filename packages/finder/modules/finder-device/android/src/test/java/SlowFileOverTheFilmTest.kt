@@ -2067,6 +2067,31 @@ class SlowFileOverTheFilmTest {
     }
 
     /** A host that sends the start of a file for real, and leaves the rest of what it is asked for on its way. */
+    /** On the TCL the scenes of the film weigh more as the quality below opens, and it seems to lose the network to it: held back
+     * with nothing proved, that file waited until the film stopped (#5886). */
+    @Test fun aFileThatArrivesWellIsNotHeldBackBeforeItsVerdict() {
+        files = listOf(playing, second, low[0], low[1])
+        val seen = mapOf(second to Seen(2_600, 5_000, .6), low[0] to Seen(3_000, 1_500, 1.6), low[1] to Seen(3_400, 1_500, 1.6))
+        val viewing = replays(rate = .55, held = 11_500, seen = seen) {
+            if ((PacedPlayer.players.firstOrNull()?.held ?: 9_999.0) < 7_000) slow(playing, .3)
+            false
+        }
+        assertEquals(low[0].url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
+    /** One of its quality that is behind and held back does not keep the quality below waiting until the film stops (#5886). */
+    @Test fun aSlowFileHeldBackGivesWayToTheQualityBelow() {
+        files = listOf(playing, second, low[0], low[1])
+        val seen = mapOf(second to Seen(2_600, 1_000, .3), low[0] to Seen(3_000, 500, 3.0), low[1] to Seen(3_400, 500, 3.0))
+        val viewing = replays(rate = .6, held = 9_000, seen = seen) {
+            if ((PacedPlayer.players.firstOrNull()?.held ?: 9_999.0) < 7_000) slow(playing, .3)
+            false
+        }
+        assertEquals(low[0].url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
     private fun host(run: (String) -> Unit) = okhttp3.mockwebserver.MockWebServer().use { host ->
         val size = 5 * 1024 * 1024
         host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
