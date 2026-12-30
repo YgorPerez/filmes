@@ -1400,12 +1400,19 @@ const leadsAlone = (
 /** The highest first (#3735). */
 const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
+const UPSCALED = 1
+
+// Other profiles keep the cached HD preference over a torrent or a link.
+// A known upscale still yields to ready HD.
+const beforeCache = (order: number, asked: Ranking) =>
+  asked.verifyOriginal ? order : Math.max(0, order)
+
 // Before the cache tie-break, within the same playable audio and network
 // tier. Keep the real height for caps and the viewer's manual selection.
 function uhdOrder(s: Stream, asked: Ranking) {
   if (hasPicked(asked)) return 0
   const origin = uhdOriginOf(s)
-  if (origin === 'upscaled') return 1
+  if (origin === 'upscaled') return UPSCALED
   if ((s.resolution ?? 0) < 1080) return 2
   if (!origin) return 0
   return origin === 'native' ? -2 : -1
@@ -1780,7 +1787,7 @@ function placeIn(streams: readonly Stream[], asked: Ranking) {
     return {
       arrives,
       height,
-      uhdOrder: uhdOrder(s, asked),
+      uhdOrder: beforeCache(uhdOrder(s, asked), asked),
       misses,
       picture,
       delivery: browserDelivery(s, asked),
@@ -1995,12 +2002,11 @@ function rankFiles(
       ),
       last(s.camera === true),
       ranking.pickedQuality ? 0 : need,
-      last(!(alone && leadsAlone(s, ranking))),
+      // Keep the direct route, but an automatic upscale gets no head start.
+      last(!(alone && uhd !== UPSCALED && leadsAlone(s, ranking))),
       last(!measured && !sustainable(s, seen)),
       heaviness,
-      // Other profiles retain the cached HD preference over an uncached
-      // torrent (#3240). A known upscale still yields to ready HD.
-      ranking.verifyOriginal ? uhd : Math.max(0, uhd),
+      beforeCache(uhd, ranking),
       last(!(asked.atExact && heldAtExact(s, route, ranking))),
       last(
         !leads ||
@@ -2212,7 +2218,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           last(unshown),
           place.misses,
           place.heaviness,
-          place.uhdOrder,
+          uhdOrder(s, asked),
           qualityOrder(s),
           last(linkUnproven(s, asked)),
           conversionCost(place.delivery),
