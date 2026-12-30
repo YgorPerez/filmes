@@ -58,8 +58,13 @@ internal class LastPlays(private val folder: File, private val now: () -> Long =
             val written = File(folder, file.name + ".new")
             written.writeText(value.toString())
             written.setLastModified(now())
-            written.renameTo(file)
-        }
+            // On Windows renameTo refuses an existing target, leaving the first
+            // file in place after a voice or quality switch.
+            if (!written.renameTo(file)) {
+                if (android.os.Build.VERSION.SDK_INT < 26) throw IOException("rename")
+                java.nio.file.Files.move(written.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }.onFailure { android.util.Log.w("Finder", "replay write: ${it.javaClass.simpleName}") }
     }
 
     companion object {

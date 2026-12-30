@@ -449,7 +449,7 @@ export function fileSources(
     held &&
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
-      fileIn: (answer) => fileOf(answer.body as Resolved, audio),
+      fileIn: (answer) => fileOf(answer.body as Resolved, held.voice ?? audio),
       end,
     })
   return {

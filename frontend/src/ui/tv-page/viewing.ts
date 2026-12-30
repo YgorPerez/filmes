@@ -823,7 +823,12 @@ export class Viewing {
     const failed = [
       ...new Set([...this._broken, ...spent, ...search.known()]),
     ].filter(Boolean)
-    const voice = language ? undefined : this._voice
+    const voice = language
+      ? undefined
+      : (this._voice ??
+        (this._title.episodeId !== undefined && this._found
+          ? this._language()
+          : undefined))
     const held = { quality, voice, failed, search }
     const { acceptedAudio: hers, fallback } = request
     return {
@@ -1101,6 +1106,13 @@ export class Viewing {
       void openAt(this._player, first, position).then((reason) => {
         if (converted) converted()
         if (mine !== this._turn || !this._cancelOpening) return
+        if (
+          !reason &&
+          this._title.episodeId !== undefined &&
+          this._held &&
+          this._player.height(this._held.quality) !== this._held.quality
+        )
+          reason = 'source_changed'
         this._remember(first, reason ? 'failed' : performance.now() - began)
         this._tell(first, asked, reason)
         why = reason
@@ -1119,7 +1131,10 @@ export class Viewing {
     clearInterval(this._sampling)
     this._resetStops = undefined
     const files = this._files!
-    const original = first.converts.original[0]
+    const original =
+      this._title.episodeId !== undefined
+        ? (this._voice ?? this._language())
+        : first.converts.original[0]
     if (
       !original ||
       !files.beside ||
@@ -1400,7 +1415,9 @@ export class Viewing {
     this._starts?.retry()
     const original =
       reason === 'media_stalled' || reason === 'media_first_frame'
-        ? this._found!.converts.original[0]
+        ? this._title.episodeId !== undefined
+          ? (this._voice ?? this._language())
+          : this._found!.converts.original[0]
         : undefined
     void this._play(position, original)
   }
@@ -1594,10 +1611,18 @@ export class Viewing {
     left: SourceDetail[],
   ) {
     const { languages, original } = this._asked()
-    const marked = language ? [language] : languages
     const spoken = this._language()
+    const dialogue =
+      this._title.episodeId !== undefined
+        ? (language ??
+          this._voice ??
+          (namesLanguage(spoken) ? spoken : undefined))
+        : undefined
+    const marked = dialogue ? [dialogue] : language ? [language] : languages
     const kept = marked.length || !namesLanguage(spoken) ? marked : [spoken!]
-    const only = !language && (!languages.length || this._voice !== undefined)
+    const only =
+      Boolean(dialogue) ||
+      (!language && (!languages.length || this._voice !== undefined))
     const hers = ([] as string[]).concat(
       ...kept.map((tag) => (tag === 'original' ? original : tag)),
     )
@@ -1616,7 +1641,12 @@ export class Viewing {
       left.filter(
         (detail) =>
           detail.resolution &&
-          replacesFilm(asked, detail, playing) &&
+          replacesFilm(
+            asked,
+            detail,
+            playing,
+            this._title.episodeId !== undefined,
+          ) &&
           mayPlay(detail),
       ),
       asked,
@@ -2109,7 +2139,9 @@ export class Viewing {
     this._failure ||= failure
     if (
       quality &&
-      !matchesQuality(quality, this._height(file)) &&
+      (this._title.episodeId !== undefined
+        ? this._player.height(quality) !== quality
+        : !matchesQuality(quality, this._height(file))) &&
       !this._failure
     )
       this._failure = 'source_changed'

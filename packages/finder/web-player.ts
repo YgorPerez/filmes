@@ -1176,6 +1176,7 @@ export type FilmPlayerProps = {
 export type { EpisodeMarkers } from './skip-markers.ts'
 import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
+  episodeRenditions?: readonly import('./media-reading').EpisodeRendition[]
   deliveryAttempt?: string
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
@@ -1747,7 +1748,7 @@ function previewCheck(
           return complete('unconfirmed')
         }
         for (const track of tracks) track.enabled = track === choice
-      } else if (audioHint(candidate) !== requestedAudio)
+      } else if (audioHint(candidate) !== language(requestedAudio))
         return complete('unconfirmed')
       // Chrome fires canplay even for an MKV with undecodable audio.
       // Probe it muted before releasing the original video.
@@ -2659,6 +2660,8 @@ function useSource(
   /** A failed play, and what it says of the Fonte she chose from the
    * torrents' list (#2639). */
   function fail(failed: Failure, chosen?: number, error?: string) {
+    if (props.episode && exact.current && !chosen && !failed.terms)
+      failed.offerAutomatic = true
     setTorrents((now) => {
       const list = failed.torrents
         ? { ...failed, torrents: failed.torrents }
@@ -2822,14 +2825,15 @@ function useSource(
   const exact = useRef<ExactQuality>(undefined)
   /** What plays is of a row marked "só em". */
   const marked = useRef(false)
-  const [pickedQuality, setPickedQuality] = useState<number>()
+  const [qualityPick, setQualityPick] = useState<ExactQuality>()
+  const pickedQuality = qualityPick?.height
   /** The height the player said it plays instead of that one. */
   const toldQuality = useRef<number>(undefined)
   function askFor(quality?: ExactQuality) {
     exact.current = quality
     marked.current = quality?.marked !== undefined
     toldQuality.current = undefined
-    setPickedQuality(quality?.height)
+    setQualityPick(quality)
   }
   /** The voice she picked by hand: a quality she picks keeps it (#4669). */
   const [voice, setVoice] = useState<string>()
@@ -3863,8 +3867,13 @@ function useSource(
       rescueCount.current >= CHANGES
     )
       return
-    const wanted =
-      source.originalAudio?.[0] ?? listed.current.originalAudio?.[0]
+    const wanted = props.episode
+      ? (voice ??
+        exact.current?.marked ??
+        exact.current?.voice ??
+        audioHint(source) ??
+        languageNow())
+      : (source.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
     if (!wanted) return
     const choices = besidesSlow(source, wanted).filter((detail) =>
       speaks(detail.audio, wanted),
@@ -4492,7 +4501,8 @@ function useSource(
   /** Whether the kept link is of the quality she picked, in her language: a
    * play that ended in another one starts from it no more. */
   function answersQuality(kept: KeptSource) {
-    if (!exact.current || previousPlay(props).picked) return true
+    if (!exact.current || (!props.episode && previousPlay(props).picked))
+      return true
     const wanted = automaticLanguage(props, kept)
     return (
       heightOf(kept) === exact.current.height &&
@@ -5129,12 +5139,34 @@ function useSource(
     const attempted = new Set<number>()
     const automatic = !manual && !requestedAudio
     if (avoid) holdVoice()
-    const fixed = mediaFailed && trigger === 'stalled' && exact.current?.height
+    const fixed =
+      (!props.episode || exact.current?.anyAudio) &&
+      ((props.episode && !filmInPlay && !manual) ||
+        (mediaFailed && trigger === 'stalled')) &&
+      exact.current?.height
     /** The one language whose files may play: the one she asks for now, or the
      * voice she had picked before she picked the quality (#4669). */
-    const original =
-      mediaFailed && trigger === 'stalled'
-        ? (source?.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
+    const originals = source?.originalAudio ?? listed.current.originalAudio
+    const switching =
+      props.episode &&
+      !manual &&
+      (newQuality || mediaFailed || exact.current?.height)
+    const selected =
+      requestedAudio ?? exact.current?.marked ?? exact.current?.voice ?? voice
+    const tracks = (live() as { audioTracks?: Tracks } | null)?.audioTracks
+    const playingVoice =
+      tracks && Array.from(tracks).find((track) => track.enabled)?.language
+    const heard =
+      playingVoice ||
+      (audioHint(source)
+        ? (source?.audio?.[0] ?? audioHint(source))
+        : undefined)
+    const original = switching
+      ? (selected ??
+        (filmInPlay || mediaFailed || originals?.length ? heard : undefined) ??
+        (originals?.length === 1 ? originals[0] : undefined))
+      : mediaFailed && trigger === 'stalled'
+        ? originals?.[0]
         : undefined
     const only = () =>
       original ??
@@ -5454,6 +5486,12 @@ function useSource(
             if (tracks) keepAside(candidate, tracks, only(), [])
           },
           pick?.kind === 'quality' ? heightOf(candidate) : undefined,
+          props.episode && exact.current?.height && pick?.kind === 'quality'
+            ? (video) =>
+                video.videoWidth > 0 && video.videoHeight > 0
+                  ? undefined
+                  : new PreviewFailure('unconfirmed')
+            : undefined,
         )
         // The preview mounts the same player that will announce the switch.
         setReplacement({
@@ -6035,10 +6073,42 @@ function useSource(
         searched.converted?.leave()
         throw new NoSource()
       }
-      if (original) {
+      const rememberedFallback =
+        props.episode &&
+        !manual &&
+        exact.current &&
+        !exact.current.anyAudio &&
+        heightOf(searched) !== exact.current.height
+      const titleAudio = originals ?? searched.originalAudio
+      const detail = detailOf(searched)
+      const audio = searched.audio ?? detail?.audio
+      // On a cold start the first answer can be our first evidence of the
+      // episode's original. A profile preference need not be that language.
+      const dialogue =
+        original ??
+        (rememberedFallback
+          ? titleAudio?.find(
+              (code) =>
+                namesLanguage(code) &&
+                speaks(audio, code) &&
+                acceptsAudio(props.profile, [code], titleAudio),
+            )
+          : switching
+            ? automaticLanguage(props, searched)
+            : undefined)
+      if (
+        switching &&
+        (rememberedFallback || onlyOriginal(onlyAudio(props.profile))) &&
+        (!dialogue || !speaks(titleAudio, dialogue))
+      ) {
+        searched.converted?.leave()
+        throw new NoSource()
+      }
+      if (dialogue) {
         if (
           guessedAudio(searched) ||
-          !speaks(searched.audio ?? detailOf(searched)?.audio, original)
+          (rememberedFallback && detail?.assumedAudio) ||
+          !speaks(audio, dialogue)
         ) {
           searched.converted?.leave()
           throw new NoSource()
@@ -6058,10 +6128,12 @@ function useSource(
       const asked = exact.current?.height
       const hers = press.covers !== undefined
       const takes = (file: Omit<SourceDetail, 'next'>) =>
-        replacesFilm(qualityAsked(preferredLanguage()), file, {
-          audio: playing.audio,
-          ...detailOf(playing),
-        })
+        replacesFilm(
+          qualityAsked(preferredLanguage()),
+          file,
+          { audio: playing.audio, ...detailOf(playing) },
+          Boolean(props.episode),
+        )
       // What comes after the film is not worth a download (#4669).
       for (const file of playing.sourceDetails ?? [])
         if (file.toFetch && file.fileId && wellKnown(file) && !takes(file))
@@ -6675,10 +6747,18 @@ function useSource(
     found,
     /** The quality she picked, or the higher one that plays for want of it,
      * and the most Ajustes lets her pick. */
-    pickedQuality: qualityShown(
-      pickedQuality,
-      source && !source.manual && !changing ? heightOf(source) : undefined,
-    ),
+    pickedQuality: props.episode
+      ? qualityPick?.anyAudio ||
+        !pickedQuality ||
+        !source ||
+        changing ||
+        source.manual
+        ? pickedQuality
+        : (heightOf(source) ?? pickedQuality)
+      : qualityShown(
+          pickedQuality,
+          source && !source.manual && !changing ? heightOf(source) : undefined,
+        ),
     ceiling: capOf(maxResolution),
     /** What this play knows of its files (#4672). */
     copies,
@@ -8828,6 +8908,24 @@ export function usePlayer(
   // Her own file or link stays in the browser.
   const link =
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
+  function rejectPicture(video: HTMLVideoElement) {
+    const fixed = controls.pickedQuality
+    const playing = controls.source
+    if (
+      props.episode &&
+      playing &&
+      !playing.manual &&
+      fixed &&
+      !controls.pick?.told.changing &&
+      (!(video.videoWidth > 0 && video.videoHeight > 0) ||
+        pictureHeight(video.videoWidth, video.videoHeight, fixed) !== fixed)
+    ) {
+      pause(video)
+      void controls.play(playing.next, true)
+      return true
+    }
+    return false
+  }
   return {
     ...shared,
     chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
@@ -8984,11 +9082,13 @@ export function usePlayer(
       video.currentTime = position.current
       controls.replacement?.placed?.(video)
     },
-    /** The file opened. `sought` is where the element says it is by then: a
-     * seek she made while it opened, as when another track gives the element
-     * a new stream (#3223). */
-    loaded(video: HTMLVideoElement, sought = 0) {
+    /** Native HLS can change its picture after metadata. */
+    resized(video: HTMLVideoElement) {
       if (!ownsVideo(video)) return
+      return rejectPicture(video)
+    },
+    loaded(video: HTMLVideoElement, sought = 0) {
+      if (!ownsVideo(video) || rejectPicture(video)) return
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
       setOpened(video)

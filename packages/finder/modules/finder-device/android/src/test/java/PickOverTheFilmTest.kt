@@ -2,6 +2,8 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +32,22 @@ import org.robolectric.annotation.Config
 class PickOverTheFilmTest {
     @get:Rule val screens = Screens()
 
+    @Test
+    @Config(sdk = [25])
+    fun aPendingPickDrawsAndSchedulesItsNextFrameOnNougat() {
+        val mark = ChangingMark(RuntimeEnvironment.getApplication())
+        mark.setBounds(0, 0, 100, 100)
+        var scheduled = false
+        val host = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) = Unit
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) { scheduled = false }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) { scheduled = true }
+        }
+        mark.callback = host
+        mark.draw(Canvas())
+        assertTrue(scheduled)
+    }
+
     private class File(val n: Int, val height: Int, val audio: String = "de") {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
@@ -57,10 +75,11 @@ class PickOverTheFilmTest {
 
     /** The film is in 720p, in German, 17 s in. */
     private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
-                         start: JSONObject = source(playing), opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
+                         start: JSONObject = source(playing), episode: Boolean = false, opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
+        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",$item
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
@@ -657,6 +676,23 @@ class PickOverTheFilmTest {
         idle()
         assertEquals("Continua em 720p.", other.notice())
         assertEquals(playing.url, other.player().url)
+    }
+
+    @Test fun anEpisodeNeedsAPictureOfTheRequestedSizeBeforeReplacingTheFilm() {
+        val viewing = watching(episode = true)
+        viewing.quality("4K")
+        viewing.finds(best)
+        ready()
+        assertEquals(playing.url, viewing.player().url)
+    }
+
+    @Test fun aFailed4kEpisodeDoesNotReplace720pWith1080p() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv, episode = true)
+        viewing.quality("4K")
+        viewing.answers(source(better).put("failures", JSONObject().put(best.id, "no_source")))
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("4K não abriu. Continua em 720p.", viewing.notice())
+        screens.close(viewing)
     }
 
     @Test fun aWorseQualityThanTheOneInPlayNeverTakesItsPlace() = listOf(false, true).forEach { tv ->

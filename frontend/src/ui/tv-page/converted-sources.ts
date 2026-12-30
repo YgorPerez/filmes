@@ -605,6 +605,18 @@ export function titleSources(
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
       const opens = converting ? await fallback(cancel) : await listed(cancel)
       if (!opens) continue
+      if (held && body.episode !== undefined && !('error' in opens)) {
+        const wanted = dialogue(opens)
+        const heard = opens.film
+          ? selectedVoice(opens.film)
+          : opens.detail.assumedAudio
+            ? undefined
+            : opens.audio
+        if (!wanted || !heard || !speaks([heard], wanted)) {
+          trouble('source', { reason: 'voice_unavailable' })
+          continue
+        }
+      }
       if ('adapted' in opens && opens.adapted) resumeAdapted(opens)
       return opens
     }
@@ -752,8 +764,13 @@ export function titleSources(
       ? undefined
       : conversions.of(file, undefined, cancel)
   }
-  /** A file of a quality she picked, with each way it may play: as it is, and
-   * converted. */
+  function dialogue(file: Found) {
+    const wanted = held?.voice ?? body.audio
+    if (wanted !== 'original') return namesLanguage(wanted) ? wanted : undefined
+    const originals = file.converts.original
+    return originals.length === 1 ? originals[0] : undefined
+  }
+
   function inTurn(
     file: Found,
     said: ReturnType<Judge>,
@@ -761,6 +778,23 @@ export function titleSources(
     cancel?: AbortController,
   ) {
     const { packed } = file.converts
+    if (body.episode !== undefined) {
+      if (file.detail.resolution !== quality.quality) {
+        trouble('source', { reason: 'source_changed' })
+        return
+      }
+      const wanted = dialogue(file)
+      if (!wanted) {
+        trouble('source', { reason: 'voice_unavailable' })
+        return
+      }
+      if (
+        file.detail.assumedAudio ||
+        !file.audio ||
+        !speaks([file.audio], wanted)
+      )
+        said = 'convert'
+    }
     const opens = said === 'plays' && (opensMkv || !packed)
     if (!canAdapt(file)) return opens || said === 'ask' ? file : undefined
     if (opens) {
@@ -778,7 +812,14 @@ export function titleSources(
     { search }: HeldQuality,
     cancel?: AbortController,
   ) {
-    const converted = await conversions.of(file, undefined, cancel)
+    // Remote conversion caps the picture at 1080p. A local remux can preserve 4K.
+    if (body.episode !== undefined && (file.detail.resolution ?? 0) > 1080)
+      return conversions.adapt(file, dialogue(file), cancel)
+    const converted = await conversions.of(
+      file,
+      body.episode !== undefined ? dialogue(file) : undefined,
+      cancel,
+    )
     if (!converted && !cancel?.signal.aborted)
       search.had(file.detail.fileId ?? '', !conversions.restricted(file))
     return converted

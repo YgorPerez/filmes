@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.ui.PlayerView
@@ -1654,6 +1655,8 @@ open class ViewingActivity : Activity() {
     private val heldVoice: String? get() = if (exact?.now != true || exact?.marked != null) null else media?.trackVoice ?: language.held
 
     /** The language this play looks for first. */
+    private fun episodeVoice() = exact?.marked ?: heldVoice ?: prepared?.let(::heard) ?: language.preferred
+
     private val wantedAudio get() = exact?.marked ?: heldVoice ?: language.preferred
 
     /**
@@ -2029,7 +2032,7 @@ open class ViewingActivity : Activity() {
             keepFilm(now, pickTold(now.pick, PickStage.CANCELLED).notice)
             return keepPlaying(film)
         }
-        if (same || quality && !replacesFilm(source.data)) {
+        if (same || quality && (!source.keepsEpisodeQuality() || !replacesFilm(source.data))) {
             val passed = if (same) PickEnding.SAME_FILE else PickEnding.NOT_BETTER
             now.passed = passed
             if (!quality || same && asked == now.pick.playing.quality) return failPick("no_source", ending = passed)
@@ -2072,9 +2075,19 @@ open class ViewingActivity : Activity() {
                 now.trial = afterNoRoom(tried, full, source, place, limit, done = ::opened)
                 return
             }
-            val voice = if (now.pick.kind == PickKind.VOICE) now.pick.asked.language else heldVoice.takeIf { quality }
-            val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
-            if (opened.isSuccess && !missing) {
+            val voice = if (now.pick.kind == PickKind.VOICE) now.pick.asked.language else (if (episode != null) episodeVoice() else heldVoice).takeIf { quality }
+            val missing = voice != null && opened.getOrNull()?.let { ready ->
+                if (episode == null || !quality) ready.tracks.lackAudio(listOf(voice))
+                else {
+                    val tracks = ready.player?.takeIf { it.memory == null }?.player?.currentTracks ?: ready.tracks
+                    val options = tracks.available(C.TRACK_TYPE_AUDIO)
+                    val selected = options.singleOrNull { it.group.isTrackSelected(it.index) } ?: options.singleOrNull()
+                    selected == null || language(selected.language) != language(voice)
+                }
+            } == true
+            val expected = exact?.height.takeIf { episode != null && quality }
+            val wrongPicture = expected != null && opened.isSuccess && opened.getOrNull()?.measuredHeight() != expected
+            if (opened.isSuccess && !missing && !wrongPicture) {
                 // The place she sent is the last this player saves, unless the film stays.
                 if (toTv?.going == true) {
                     leave(shown)
@@ -2090,6 +2103,7 @@ open class ViewingActivity : Activity() {
             // By any link its first picture is as far.
             else if (!missing && !now.timeUp && error !is FileBeside.TooFar && readsDirectly(error)) source.plain()?.let { return tryBeside(id, it) }
             lastMedia = when {
+                wrongPicture && error == null -> "missed_quality" to null
                 missing -> "media_wrong_language" to null
                 error is FileTrial.CannotResume -> "media_cannot_resume" to null
                 error is FileBeside.TooFar -> "media_too_far" to null
@@ -2194,6 +2208,27 @@ open class ViewingActivity : Activity() {
         stage.removeView(view)
     }
 
+    /** Check resolver answers even before the first picture, including race winners. */
+    private fun Source.keepsEpisodeQuality(): Boolean {
+        if (episode == null || manual) return true
+        // A quality inherited from another episode ranks copies and announces a fallback.
+        val height = exact?.takeIf { it.now }?.height ?: return true
+        if (playingResolution(data, next) != height) return false
+        val known = originals().ifEmpty { data.optJSONArray("originalAudio").strings() }
+        val voice = episodeVoice() ?: known.singleOrNull()
+        if (language.originalOnly && (voice == null || known.none { language(it) == language(voice) })) return false
+        return voice?.let(::promises) ?: !language.originalOnly
+    }
+
+    private fun FileTrial.Ready.measuredHeight(): Int? {
+        val preview = player?.takeIf { it.memory == null }?.player
+        val size = preview?.videoSize
+        if (size != null && size.width > 0 && size.height > 0) return pictureQuality(size.width, size.height)
+        val video = tracks.available(C.TRACK_TYPE_VIDEO)
+        val format = (video.singleOrNull { it.group.isTrackSelected(it.index) } ?: video.singleOrNull())?.format ?: return null
+        return pictureQuality(format.width, format.height).takeIf { format.width > 0 && format.height > 0 }
+    }
+
     /** Whether the file of [data], an answer of the server or one of its list, takes the place of the film in play. */
     private fun replacesFilm(data: JSONObject) = replacesFilm(SourceDetail(data.optInt("next"),
         resolution = data.optInt("resolution").takeIf { it > 0 } ?: playingResolution(data, data.optInt("next")),
@@ -2201,6 +2236,7 @@ open class ViewingActivity : Activity() {
 
     private fun replacesFilm(file: SourceDetail): Boolean {
         val asked = exact ?: return true
+        if (episode != null && file.resolution != asked.height) return false
         val film = prepared ?: return true
         val listed = SourceDetail.list(film.data.optJSONArray("sourceDetails")).find { it.next == film.next }
         return replacesFilm(askedQuality(asked), file, SourceDetail(film.next, resolution = picking?.pick?.playing?.quality,
@@ -3234,7 +3270,7 @@ open class ViewingActivity : Activity() {
         if (backupSearch != null || backupRounds >= Stops.MOVES || source.manual || source.local ||
             source.data.has("torrent") || replay != null || picking != null || cameFrom != null ||
             slowKept?.stays(source.data.optString("fileId"), ::listedFiles) == true) return
-        val voice = originals().firstOrNull() ?: heard(source) ?: return
+        val voice = (if (episode != null) episodeVoice() else originals().firstOrNull()) ?: heard(source) ?: return
         val files = othersThan(source, voice).filterNot { it.has("torrent") || it.optBoolean(TO_FETCH) }
         val height = playingResolution(source.data, source.next)
         val links = (if (height == null) files.filter { speaksLanguage(it.optJSONArray("audio"), voice) }
@@ -3270,7 +3306,12 @@ open class ViewingActivity : Activity() {
 
     private fun playingHeight() = prepared?.let { playingResolution(it.data, it.next) }
 
+    private var cancelEpisodeUpgrade: (() -> Unit)? = null
+
     private fun stopImproving() {
+        val cancel = cancelEpisodeUpgrade
+        cancelEpisodeUpgrade = null
+        cancel?.invoke()
         improvingFound = null
         betterFirst = null
         betterTrial?.cancel()
@@ -3293,6 +3334,8 @@ open class ViewingActivity : Activity() {
 
     /** The files that would give [source] a better picture now; none when the play is to stay as it is. */
     private fun betterThan(source: Source): List<JSONObject> {
+        // Separate episode files have no shared edit timeline. Leave them in the quality menu.
+        if (episode != null) return emptyList()
         if (pictureStays || exact != null || watched.ms >= UPGRADE_MS || replacing || source.local || replay != null || !onWifi())
             return emptyList()
         val height = playingResolution(source.data, source.next) ?: return emptyList()
@@ -3308,6 +3351,49 @@ open class ViewingActivity : Activity() {
         return fit
     }
 
+    /** Let Media3 adapt only the video of the current period. It schedules the
+     * next samples on the same timeline, with the existing audio and cue streams.
+     * Keep the current format in the selection so a slow download can back off. */
+    private fun improveEpisode(source: Source) {
+        if (pictureStays || exact != null || watched.ms >= UPGRADE_MS || replacing || source.manual ||
+            picking != null || !onWifi() || !plentyAhead()) return
+        val player = shownMedia as? androidx.media3.exoplayer.ExoPlayer ?: return
+        if (!player.playWhenReady || player.playbackState != Player.STATE_READY || player.playerError != null ||
+            player.currentPosition !in 1 until player.duration || player.currentTimeline.periodCount != 1) return
+        val tracks = player.currentTracks
+        val audio = tracks.available(C.TRACK_TYPE_AUDIO).singleOrNull { it.group.isTrackSelected(it.index) } ?: return
+        if (!namesLanguage(audio.language) || originals().none { language(it) == language(audio.language) }) return
+        val group = tracks.groups.singleOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return
+        val settings = player.trackSelectionParameters
+        if (!group.isAdaptiveSupported || settings.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }) return
+        val current = player.videoFormat ?: return
+        val index = group.mediaTrackGroup.indexOf(current)
+        if (index < 0 || !group.isTrackSelected(index) || current.height <= 0 || current.width <= 0) return
+        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
+        val higher = (0 until group.length).filter { i ->
+            val format = group.getTrackFormat(i)
+            group.isTrackSupported(i) && format.sampleMimeType == current.sampleMimeType &&
+                format.codecs == current.codecs && format.colorInfo == current.colorInfo &&
+                format.width > current.width && format.height > current.height &&
+                pictureQuality(format.width, format.height) <= highest && format.bitrate > 0
+        }
+        if (higher.isEmpty()) return
+        val adaptive = TrackSelectionOverride(group.mediaTrackGroup, listOf(index) + higher)
+        cancelEpisodeUpgrade = {
+            if (player === shownMedia) {
+                val now = player.trackSelectionParameters
+                if (now.overrides[group.mediaTrackGroup] == adaptive) {
+                    // Clearing the override would reopen every rendition to Media3.
+                    val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
+                    val safe = playing?.takeIf { it in adaptive.trackIndices } ?: index
+                    val pinned = TrackSelectionOverride(group.mediaTrackGroup, safe)
+                    player.trackSelectionParameters = now.buildUpon().addOverride(pinned).build()
+                }
+            }
+        }
+        player.trackSelectionParameters = settings.buildUpon().setOverrideForType(adaptive).build()
+    }
+
     private fun plentyAhead() = (titleView?.player?.totalBufferedDuration ?: 0) >= UPGRADE_AHEAD_MS
     private var checkingUpgrade = false
 
@@ -3317,6 +3403,10 @@ open class ViewingActivity : Activity() {
      */
     private fun improve(request: Int) {
         val source = prepared ?: return
+        if (episode != null) {
+            if (request == resolution) improveEpisode(source)
+            return
+        }
         val better = if (request == resolution) betterThan(source) else emptyList()
         if (better.isEmpty()) return stopImproving()
         if (!plentyAhead() || titleView?.player?.playbackState == Player.STATE_BUFFERING) return
@@ -3568,7 +3658,7 @@ open class ViewingActivity : Activity() {
     private var playingSource: Source? = null
 
     private var recovering = false
-    private val stalledVoice get() = if (recovering && lastMedia.first == "media_stalled") originals().firstOrNull() else null
+    private val stalledVoice get() = if (recovering && lastMedia.first == "media_stalled") { if (episode != null) episodeVoice() else originals().firstOrNull() } else null
 
     private fun cancelOpening() {
         opening?.cancel()
@@ -3644,7 +3734,7 @@ open class ViewingActivity : Activity() {
         if (waiting) seeArriving(source, now)
         // A ready dub must neither shorten the wait nor win the handoff.
         if (waiting && controls.prepared != null && race?.ready == true) {
-            originals().firstOrNull()?.let { original ->
+            (if (episode != null) episodeVoice() else originals().firstOrNull())?.let { original ->
                 val going = race ?: return@let
                 for ((detail, prepared) in going.beside()) {
                     val data = prepared?.first ?: continue
@@ -5254,6 +5344,7 @@ open class ViewingActivity : Activity() {
         fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
             val source = response?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
                 ?.takeIf { manual || stalledVoice?.let(it::promises) != false }
+                ?.takeIf { picking != null && controls.prepared != null || it.keepsEpisodeQuality() }
                 ?.takeIf {
                     val file = it.data.optString("fileId")
                     if (tapped != null && file.isNotBlank()) file == tapped
@@ -6234,7 +6325,7 @@ open class ViewingActivity : Activity() {
     /** The race's winner plays, as a source the resolver's step gave would. */
     private fun startAlternative(id: String, opened: JSONObject, video: VideoCache.Phone?, step: () -> Unit) {
         val source = runCatching { parseSource(opened).copy(video = video) }.getOrNull() ?: return step()
-        if (stalledVoice?.let(source::promises) == false) {
+        if (!source.keepsEpisodeQuality() || stalledVoice?.let(source::promises) == false) {
             race?.cancel()
             source.torrent?.let(::closeTorrent)
             return step()
@@ -7083,6 +7174,7 @@ open class ViewingActivity : Activity() {
         val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
+            if (episode != null) stopImproving()
             broke = error
             whole.failed()
             remember()
@@ -7102,11 +7194,19 @@ open class ViewingActivity : Activity() {
                 broken(noSound())
             }
         }
+        fun wrongPicture(height: Int?): Boolean {
+            val fixed = exact?.takeIf { it.now }?.height ?: return false
+            if (episode == null || source.manual || (picking != null && !changingPicture) || height == fixed || dark) return false
+            trace.note("picture", "missed_quality", "route" to source.route)
+            leaveDark(PlaybackException("missed_quality", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
+            return true
+        }
         val promised = (playingResolution(source.data, source.next) ?: 0) > 0
         lookForPicture = { now -> if (!dark) (missingPicture(picture, media, promised, now) ?: picture.crawling(now, drawnBy(media)))?.let(::leaveDark) }
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (ended || titleView !== view || videoSize.height <= 0) return
+                if (wrongPicture(pictureQuality(videoSize.width, videoSize.height).takeIf { videoSize.width > 0 })) return
                 pictureHeight = pictureQuality(videoSize.width, videoSize.height)
                 showQuality()
                 if (controls.prepared != null) showedQuality(playingSource ?: source)
@@ -7114,6 +7214,7 @@ open class ViewingActivity : Activity() {
 
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
+                if (wrongPicture(pictureHeight)) return
                 picture.shown = true
                 if (leavesAtPicture) leftBehind()
                 fileStart.shown()
@@ -7134,6 +7235,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
                 if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) {
+                    if (episode != null) stopImproving()
                     resetStops()
                     ageRating?.leave()
                 }
@@ -7210,6 +7312,7 @@ open class ViewingActivity : Activity() {
                     thumbnails.jumped()
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                    if (episode != null) stopImproving()
                     playback.speechSync?.seek()
                     nextEpisode.clear()
                 }

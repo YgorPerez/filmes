@@ -1718,16 +1718,25 @@ class SourceTest {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
         openEpisode()
-        fun prepare(n: Int, height: Int): Player {
-            phone.answer(source(n).put("resolution", height))
-            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
-            return screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
-        }
-        val first = prepare(1, 1080)
-        pickQuality("720p")
-        phone.answer(source(2).put("resolution", 720))
-        takes()
+        fun episodeFile(n: Int, height: Int) = source(n).put("resolution", height)
+            .put("originalAudio", org.json.JSONArray().put("pt")).put("audio", org.json.JSONArray().put("pt"))
+        phone.answer(episodeFile(1, 1080))
         ready()
+        val first = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        pickQuality("720p")
+        val next = episodeFile(2, 720)
+        fun selected(format: Format) = Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+        PlayerEvents.tracks = mapOf(next.getString("url") to Tracks(listOf(
+            selected(Format.Builder().setSampleMimeType("video/avc").setWidth(1280).setHeight(720).build()),
+            selected(Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("pt").build())
+        )))
+        try {
+            phone.answer(next)
+            takes()
+            ready()
+        } finally {
+            PlayerEvents.tracks = emptyMap()
+        }
         val current = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         assertNotSame(first, current)
         assertFalse(current.playWhenReady)

@@ -9,6 +9,7 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.widget.TextView
@@ -69,7 +70,7 @@ internal class ChangingMark(context: Context) : Drawable() {
         val left = bounds.right - side - 3 * density
         val top = bounds.top + 3 * density
         val now = SystemClock.uptimeMillis()
-        val moves = ValueAnimator.areAnimatorsEnabled()
+        val moves = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
         canvas.drawArc(left, top, left + side, top + side, if (moves) now % TURN_MS * 360f / TURN_MS else 0f, 270f, false, paint)
         // One turn waits at a time, whatever else draws the button.
         unscheduleSelf(turn)

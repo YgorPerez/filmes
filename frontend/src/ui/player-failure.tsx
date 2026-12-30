@@ -211,7 +211,7 @@ export function PlayingFailure({
       >
         <AppWay failure={failure} />
         <PageWays failure={failure} household={household} />
-        {failure.actions?.includes('settings') && (
+        {(failure.offerAutomatic || failure.actions?.includes('settings')) && (
           <Retry player={player} failure={failure} />
         )}
       </div>
