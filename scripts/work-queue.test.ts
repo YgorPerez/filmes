@@ -451,11 +451,24 @@ const nextTicket = {
   ],
 }
 
-it('recovers a lost claim after closure and frees capacity only on verified finish', async () => {
+async function closedClaim(assignees: { login: string }[] = []) {
   const { first, second } = queue()
-  const assigned = { ...input.issue, assignees: [{ login: input.owner }] }
-  await first('claim', { issue: assigned })
-  const issue = { ...assigned, state: 'closed' }
+  const open = { ...input.issue, assignees }
+  await first('claim', { issue: open })
+  const issue = { ...open, state: 'closed' }
+  const recovered = await second('inspect', { issue })
+  expect(recovered).toMatchObject({
+    status: 'active',
+    revision: expect.any(String),
+  })
+  return { first, second, request: { issue, revision: recovered.revision } }
+}
+
+it('keeps a lost claim assigned to its coordinator after closure', async () => {
+  const {
+    second,
+    request: { issue },
+  } = await closedClaim([{ login: input.owner }])
   expect(await second('claim', nextTicket)).toMatchObject({
     status: 'machine-capacity',
   })
@@ -467,14 +480,12 @@ it('recovers a lost claim after closure and frees capacity only on verified fini
     version: 1,
     status: 'owned',
   })
-  const recovered = await second('inspect', { issue })
-  expect(recovered).toMatchObject({
-    status: 'active',
-    revision: expect.any(String),
-  })
+})
+
+it('recovers a lost claim after closure and frees capacity only on verified finish', async () => {
+  const { first, second, request } = await closedClaim([{ login: input.owner }])
   const finish = {
-    issue,
-    revision: recovered.revision,
+    ...request,
     histories: [
       {
         version: 1,
@@ -498,27 +509,27 @@ it('recovers a lost claim after closure and frees capacity only on verified fini
   expect(await first('claim', nextTicket)).toMatchObject({ status: 'claimed' })
 })
 
-it('cancels a lost claim once when the issue closed before assignment', async () => {
-  const { first, second } = queue()
-  await first('claim')
-  const issue = { ...input.issue, state: 'closed' }
-  const recovered = await second('inspect', { issue })
-  expect(recovered).toMatchObject({
-    status: 'active',
-    revision: expect.any(String),
-  })
-  const cancel = { issue, revision: recovered.revision }
+it('rejects normal commands for a lost claim after closure', async () => {
+  const { first, second, request: cancel } = await closedClaim()
   for (const command of ['plan', 'claim', 'pause', 'resume'])
     expect(await second(command, cancel)).toMatchObject({ status: 'not-ready' })
   expect(await first('finish', cancel)).toMatchObject({ status: 'owned' })
+})
+
+it('protects a lost claim when ownership or assignment changes', async () => {
+  const { second, request: cancel } = await closedClaim()
   for (const change of [
     { coordinator: 'other' },
-    { issue: { ...issue, assignees: [{ login: input.owner }] } },
+    { issue: { ...cancel.issue, assignees: [{ login: input.owner }] } },
     { machines: [{ ...machine, lanes: [4373] }] },
   ])
     expect(await second('cancel', { ...cancel, ...change })).toMatchObject({
       status: 'owned',
     })
+})
+
+it('keeps a lost claim reserved when cancellation evidence is stale', async () => {
+  const { first, request: cancel } = await closedClaim()
   const changed = {
     ...input.histories[0].events[0],
     at: '2026-12-27T11:00:00.000Z',
@@ -539,12 +550,16 @@ it('cancels a lost claim once when the issue closed before assignment', async ()
   expect(await first('claim', nextTicket)).toMatchObject({
     status: 'machine-capacity',
   })
+})
+
+it('cancels a lost claim once when the issue closed before assignment', async () => {
+  const { first, second, request: cancel } = await closedClaim()
   const attempts = await Promise.all([
     first('cancel', cancel),
     second('cancel', cancel),
   ])
   expect(attempts.filter((r) => r.status === 'cancelled')).toHaveLength(1)
-  expect(await second('inspect', { issue })).toMatchObject({
+  expect(await second('inspect', { issue: cancel.issue })).toMatchObject({
     status: 'missing',
   })
   expect(await second('claim', nextTicket)).toMatchObject({ status: 'claimed' })
