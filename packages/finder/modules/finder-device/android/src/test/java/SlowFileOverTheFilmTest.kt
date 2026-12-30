@@ -363,6 +363,29 @@ class SlowFileOverTheFilmTest {
         assertEquals("What it brings", 1_000_000, checkNotNull(brings) { "Nothing was learned" }, 100_000)
     }
 
+    /** The host took a second to send the first bytes, and the search would begin before the measure is whole (#5560). */
+    @Test fun theSearchWaitsForTheMeasureToBeWhole() {
+        slow(playing)
+        good(second)
+        PacedPlayer.second = 2_000_000
+        val app = RuntimeEnvironment.getApplication()
+        val networks = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(networks).setLinkProperties(networks.activeNetwork, android.net.LinkProperties())
+        val viewing = watching(held = 12_000)
+        viewing.player().playWhenReady = false
+        pass(1_000)
+        viewing.film().held = 12_000.0
+        viewing.player().playWhenReady = true
+        slow(playing, 0.0)
+        viewing.goesOn(1_000)
+        slow(playing)
+        repeat(40) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+        val brings = NetworkSpeeds(app).usual(app.networkKey())
+        assertEquals("What it brings", 1_000_000, checkNotNull(brings) { "Nothing was learned" }, 100_000)
+    }
+
     /** The change itself is no failure, and a stop that comes later says what it followed (#5290). */
     @Test fun aStopAfterTheChangeSaysItFollowedOne() {
         slow(playing)
