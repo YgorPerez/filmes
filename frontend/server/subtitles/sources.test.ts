@@ -859,3 +859,56 @@ test('private episode copies stay distinct and expire with their Casa', async ()
   expect(await subtitleFile(one)).toBeNull()
   expect(await subtitleFile(two)).toBeNull()
 })
+
+test.each(['v3', 'com'])(
+  '%s checks both subtitle names before caching an alternate',
+  async (provider) => {
+    const title = 'Black Clover S02E13 Final Declaration'
+    const valid = 'Black Clover S02E13 183'
+    const names = [
+      [title, 'Black Clover S02E13 2018.srt'],
+      [title, 'Black Clover 3x13.srt'],
+      ['Black Clover S02E13 2018', title + '.srt'],
+      [valid, title + '.srt'],
+      ['Black Clover S02E13', valid + '.srt'],
+    ]
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(input)
+      asked.push(url.host)
+      if (url.host === 'opensubtitles-v3.strem.io')
+        return Response.json({
+          subtitles:
+            provider === 'v3' && url.pathname.includes(':2:13')
+              ? names.map(([movieReleaseName, subtitleFileName], i) => ({
+                  lang: 'pob',
+                  movieReleaseName,
+                  subtitleFileName,
+                  url: 'https://subs.test/' + i,
+                }))
+              : [],
+        })
+      return Response.json({
+        data:
+          url.searchParams.get('season_number') === '2'
+            ? names.map(([release, file_name], i) => ({
+                attributes: {
+                  language: 'pt-br',
+                  release,
+                  files: [{ file_id: i + 1, file_name }],
+                },
+              }))
+            : [],
+      })
+    })
+    const query = { imdb: 'tt7441658', season: 5, episode: 13 }
+    const list = async () =>
+      (await findSubtitles(query, 'pt-BR', { household: A })).map(
+        (s) => s.release,
+      )
+    const expected = [valid, 'Black Clover S02E13']
+    expect(await list()).toEqual(expected)
+    expect(await list()).toEqual(expected)
+    expect(asked).toHaveLength(provider === 'v3' ? 2 : 4)
+  },
+)

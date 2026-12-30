@@ -26,6 +26,7 @@ export type SubtitleQuery = {
  * hash (it fits this release) or only by the title's IMDb id. */
 export type Offer = {
   provider: string
+  filename?: string
   release?: string
   fps?: number
   hearingImpaired: boolean
@@ -103,6 +104,12 @@ export function releaseName(...names: unknown[]) {
     ?.trim()
 }
 
+/** Keep both names for episode checks and one for display. */
+export function subtitleNames(release: unknown, file: unknown) {
+  const filename = releaseName(file)
+  return { release: releaseName(release) ?? filename, filename }
+}
+
 /** The addon's subtitles in every language: the hash matches first, then by the
  * closest code (pt-BR before pt), then in the addon's order. */
 export async function openSubtitlesV3(
@@ -122,7 +129,7 @@ export async function openSubtitlesV3(
         {
           provider: 'OpenSubtitles',
           fps: milliRate(s.fpsMilli),
-          release: releaseName(s.movieReleaseName, s.subtitleFileName),
+          ...subtitleNames(s.movieReleaseName, s.subtitleFileName),
           hearingImpaired:
             s.hearingImpaired === true || s.SubHearingImpaired === '1',
           source: s.url,

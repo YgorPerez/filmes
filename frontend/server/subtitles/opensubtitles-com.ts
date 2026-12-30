@@ -12,7 +12,11 @@ import type {
   OpenSubtitlesAccount,
   ServiceStatus,
 } from '@filmes/finder/administration'
-import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
+import {
+  subtitleNames,
+  type Offer,
+  type SubtitleQuery,
+} from './opensubtitles-v3'
 
 export type OpenSubtitlesLogin = { username: string; password: string }
 /** The Casa's login, read only when a download needs it. */
@@ -197,7 +201,7 @@ export async function openSubtitlesCom(
 const madeBy = (a: NonNullable<Listed['attributes']>) => ({
   provider: 'OpenSubtitles',
   fps: frameRate(a.fps),
-  release: releaseName(a.release, a.files?.[0]?.file_name),
+  ...subtitleNames(a.release, a.files?.[0]?.file_name),
   hearingImpaired: a.hearing_impaired === true,
 })
 

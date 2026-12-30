@@ -53,7 +53,7 @@ export { translationId } from './store'
 export type ForHousehold = { household: string; login?: LoginReader }
 
 /** A subtitle as the players get it. */
-export type Subtitle = Omit<Offer, 'source'> & {
+export type Subtitle = Omit<Offer, 'source' | 'filename'> & {
   id: string
   url: string
 }
@@ -137,7 +137,7 @@ async function lookup(
   ask: () => Promise<Offer[]>,
 ): Promise<Offer[] | null> {
   const target = name === V3 ? query : { ...query, release: undefined }
-  const key = `v5 ${name} ${language} ${identity} ${fileId(resource(target))}`
+  const key = `v6 ${name} ${language} ${identity} ${fileId(resource(target))}`
   const known = store().lookup(key, LOOKUP_AGE)
   // Older servers cached missing credentials as an empty search for a week.
   if (known && known !== '[]') return JSON.parse(known) as Offer[]
@@ -160,9 +160,9 @@ async function lookup(
   }
 }
 
-function forEpisode(target: SubtitleQuery, offer: Offer) {
+function forEpisode(target: SubtitleQuery, name: string) {
   if (!target.season) return true
-  const code = episodeCode(offer.release)
+  const code = episodeCode(name)
   return code === undefined || code === target.season + ':' + target.episode
 }
 
@@ -182,24 +182,35 @@ async function offersOf(
   const signal = AbortSignal.timeout(TIMEOUT)
   const search = async (
     target: SubtitleQuery,
-    accepts: (offer: Offer) => boolean,
+    accepts: (names: string[]) => boolean,
   ) => {
     const run = (request: SubtitleQuery) =>
       lookup(identity, name, request, language, async () =>
-        (await ask(request, signal)).filter(
-          (offer) => forEpisode(target, offer) && accepts(offer),
-        ),
+        (await ask(request, signal)).flatMap(({ filename, ...offer }) => {
+          const names = [offer.release ?? '']
+          if (filename && filename !== offer.release) names.push(filename)
+          if (!names.every((name) => forEpisode(target, name))) return []
+          return accepts(names) ? [offer] : []
+        }),
       )
     const offers = await run(target)
     if (name !== V3 || offers?.length || signal.aborted) return offers
     const plain = { imdb: film, season: target.season, episode: target.episode }
     return resource(plain) === resource(target) ? offers : run(plain)
   }
-  const canonical = search(query, (offer) => {
-    if (former) return matchesFormerEpisode(former, offer)
+  // One name must identify the episode on its own. Check both together
+  // for contradictions even when the other name is just a filename.
+  const canonical = search(query, (names) => {
+    if (former)
+      return (
+        names.some((release) => matchesFormerEpisode(former, { release })) &&
+        matchesFormerEpisode(former, { release: names.join(' ') })
+      )
     return (
       !mapping ||
-      !conflictsWithCanonical(mapping, offer.release ?? '', catalogEpisode)
+      names.every(
+        (name) => !conflictsWithCanonical(mapping, name, catalogEpisode),
+      )
     )
   })
   if (
@@ -209,10 +220,11 @@ async function offersOf(
     return canonical
   // A provider number also names an older episode. Verify each answer,
   // even when the playing file itself was positively identified.
-  const alternate = search({ ...query, ...mapping.provider }, (offer) =>
-    Boolean(
-      offer.release && matchesEpisode(mapping, offer.release, catalogEpisode),
-    ),
+  const alternate = search(
+    { ...query, ...mapping.provider },
+    (names) =>
+      names.some((name) => matchesEpisode(mapping, name, catalogEpisode)) &&
+      matchesEpisode(mapping, names.join(' '), catalogEpisode),
   )
   const results = await Promise.all([canonical, alternate])
   const merged = new Map<string, Offer>()
