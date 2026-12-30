@@ -164,20 +164,24 @@
 +			"-af", filter,
  			"-sn", // drop subtitle streams from the output
  		)
-@@ -1926,12 +1989,39 @@
+@@ -1926,12 +1989,42 @@
  	//   which would otherwise pad indefinitely in audio-only segments (no video
  	//   reference to signal EOF). Also acts as a safety ceiling for all paths.
 +	offset := ftoa(start)
++	duration := ftoa(dur)
 +	if j.aligned || j.continuous {
 +		offset = strconv.FormatFloat(start, 'f', 9, 64)
++		// Millisecond rounding can add or drop a complete AAC packet at a cut.
++		duration = strconv.FormatFloat(dur, 'f', 9, 64)
 +	}
  	a = append(a,
 -		"-output_ts_offset", ftoa(start),
 +		"-output_ts_offset", offset,
  		"-muxdelay", "0",
- 		"-t", ftoa(dur),
+-		"-t", ftoa(dur),
 -		"-mpegts_copyts", "1",
 -		"-f", "mpegts", out,
++		"-t", duration,
  	)
 -	return a
 +	if j.continuous || j.aligned {
@@ -208,19 +212,19 @@
 +	return append(a, "-mpegts_copyts", "1", "-f", "mpegts", out)
  }
  
-@@ -2099,4 +2189,5 @@
+@@ -2099,4 +2192,5 @@
  	m.mu.Lock()
  	for _, session := range m.sessions {
 +		session.series.close()
  		session.opening.close()
  	}
-@@ -2169,4 +2260,5 @@
+@@ -2169,4 +2263,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.series.close()
  	s.opening.close()
  	delete(m.sessions, id)
-@@ -2301,4 +2393,5 @@
+@@ -2301,4 +2396,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.series.close()
@@ -619,7 +623,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/demand_test.go
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,488 @@
 +package media
 +
 +import (
@@ -1058,5 +1062,53 @@
 +	cmd.Stdin = &joined
 +	if err := cmd.Run(); err != nil {
 +		t.Fatal("decode across encoder restart", err)
++	}
++}
++
++// A short local source stands in for the demuxer's coarse seek. Preserve
++// pre-roll, the absolute output clock and the real fallback mux duration.
++func TestDemandLateFallback(t *testing.T) {
++	for _, tc := range []struct{ n, hz, fps int }{{145, 48000, 24000}, {1493, 44100, 30000}} {
++		t.Run(fmt.Sprint(tc.n), func(t *testing.T) {
++			m := newTestHLSManager(t)
++			rate := float64(tc.fps) / 1001
++			dir := t.TempDir()
++			input := filepath.Join(dir, "in.mkv")
++			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
++			defer cancel()
++			if err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=size=96x64:rate=%d/1001", tc.fps), "-f", "lavfi", "-i", fmt.Sprintf("sine=sample_rate=%d", tc.hz), "-t", "8", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "pcm_s16le", input).Run(); err != nil {
++				t.Fatal(err)
++			}
++			var prev int64
++			for i := tc.n; i <= tc.n+1; i++ {
++				start := frameCut(i, rate)
++				j := segmentJob{kind: segMuxed, aligned: true, inputURL: input, protoWL: "file", start: start, dur: frameCut(i+1, rate) - start, tc: m.effectiveSessionConfig(sessionOverrides{})}
++				out := filepath.Join(dir, "out.ts")
++				args := m.buildSegmentArgs(j, hwEncoder{codec: "libx264"}, 2, out)
++				for k, v := range args {
++					if v == "-ss" {
++						args[k+1] = "0"
++						break
++					}
++				}
++				if err := exec.CommandContext(ctx, "ffmpeg", args...).Run(); err != nil {
++					t.Fatal(err)
++				}
++				b, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "a", "-show_packets", "-show_entries", "packet=pts,dts", "-of", "json", out).Output()
++				if err != nil {
++					t.Fatal(err)
++				}
++				var result struct{ Packets []struct{ PTS, DTS int64 } }
++				if err := json.Unmarshal(b, &result); err != nil || len(result.Packets) == 0 {
++					t.Fatal("missing AAC packets", err)
++				}
++				for _, p := range result.Packets {
++					if p.PTS != p.DTS || prev != 0 && math.Abs(float64(p.PTS-prev)-90000*1024/float64(tc.hz)) > 2 {
++						t.Fatalf("TS%d AAC %d -> %d", i, prev, p.PTS)
++					}
++					prev = p.PTS
++				}
++			}
++		})
 +	}
 +}
