@@ -128,6 +128,27 @@ class FileBesideTest {
         assertNotNull(answer().player)
     }
 
+    /** The host's last word on a link (#5304): asked three times more, it cost the film four seconds of the turn of the next file. */
+    @Test fun aLinkItsHostRefusedForGoodIsLeftAtOnce() {
+        for (status in listOf(404, 410)) {
+            said = null
+            var asked = 0
+            val began = now()
+            open(from = {
+                object : DataSource by FileDataSource() {
+                    override fun open(spec: androidx.media3.datasource.DataSpec): Long {
+                        asked++
+                        throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(status, null, null, emptyMap(), spec, ByteArray(0))
+                    }
+                }
+            })
+            ends()
+            assertEquals(status, mediaStatus(said!!.exceptionOrNull()))
+            assertEquals("Asked once", 1, asked)
+            assertTrue("${now() - began} ms", now() - began < 1_000)
+        }
+    }
+
     private fun now() = SystemClock.elapsedRealtime()
 
     /** A file whose host answers after eight seconds, then this one, that opens at once while the film goes on from 4.2 s. */
@@ -365,6 +386,18 @@ class FileBesideTest {
         assertTrue("$said", said?.exceptionOrNull() is FileBeside.Silent)
         assertEquals(10_000.0, (now() - began).toDouble(), 100.0)
         closes()
+    }
+
+    /** On the TCL one was left as its host, seven seconds late, had it arrive well (#5304). */
+    @Test fun aFileThatArrivesWellHasMoreTimeForItsPicture() {
+        film = FilmPlace(5_000, moving = false)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        val view = open(silentMs = 10_000, slow = slow, from = { Open(FileDataSource(), after = 6_000) })
+        until("It says its tracks") { !view.player!!.currentTracks.groups.isEmpty() }
+        slow.look(0, full = false)
+        slow.look(30_000, full = false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(12_000))
+        assertNull(said)
     }
 
     @Test fun whileTheFilmReadsFirstItHoldsASecondAndNoMore() {

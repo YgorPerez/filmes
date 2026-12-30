@@ -6,6 +6,9 @@
   "changes": 2,
   "files": 3,
   "limitMs": 60000,
+  "behindMs": 2000,
+  "belowReady": 2,
+  "belowAsked": 5,
   "first": { "littleMs": 5000, "windowMs": 3000, "share": 0.75 },
   "slow": [
     {
@@ -154,7 +157,7 @@
       "slowAtMs": 8000
     }
   ],
-  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may.",
+  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
   "candidates": [
     {
       "name": "it holds enough and arrives faster than it plays",
@@ -172,14 +175,16 @@
       "name": "it is slower than the film too",
       "steps": [{ "forMs": 20000, "rate": 0.5 }],
       "verdict": "slow",
-      "atMs": 8500
+      "atMs": 8500,
+      "behindAtMs": 2500
     },
     {
       "name": "at twice the speed, more has to arrive",
       "speed": 2,
       "steps": [{ "forMs": 20000, "rate": 1.5 }],
       "verdict": "slow",
-      "atMs": 8500
+      "atMs": 8500,
+      "behindAtMs": 2500
     },
     {
       "name": "nothing arrived yet",
@@ -246,6 +251,84 @@
       ],
       "waitsFromMs": 3500,
       "goesOnFromMs": 12500
+    }
+  ],
+  "aboutTries": "Whether the film lasts for another whole try at its quality once one is over (#5304): readyMs of film beyond afterMs, at the pace of the last windowMs, or at before until that is known. The first try needs none of this. While it lasts, the quality has its files; when it does not, the next quality down has its turn at once. stood: it held nothing already as the change began. fits is after the steps, and so are opens, whether the film lasts for a file whose link is there to open (readyMs less windowMs), and stopped, which ends a try that does not arrive well.",
+  "tries": [
+    {
+      "name": "half of what plays arrives, and ten seconds are held",
+      "before": 0.5,
+      "heldMs": 14500,
+      "steps": [{ "forMs": 10000, "rate": 0.5 }],
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "one a little slower lasts for another",
+      "before": 0.8,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 10000, "rate": 0.8 }],
+      "fits": true,
+      "opens": true
+    },
+    {
+      "name": "and not for a third",
+      "before": 0.8,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 26000, "rate": 0.8 }],
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "the try under way still takes some of it",
+      "before": 0.8,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 20000, "rate": 0.8 }],
+      "afterMs": 6000,
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "the film arrives well again",
+      "before": 0.5,
+      "heldMs": 6000,
+      "steps": [{ "forMs": 10000, "rate": 1 }],
+      "fits": true,
+      "opens": true
+    },
+    {
+      "name": "the pace before counts until there is another",
+      "before": 0.5,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 2000, "rate": 1 }],
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "the film stops",
+      "before": 0.5,
+      "heldMs": 2000,
+      "steps": [{ "forMs": 6000, "rate": 0.5 }],
+      "fits": false,
+      "opens": false,
+      "stopped": true
+    },
+    {
+      "name": "it stood already: a first file of its quality has its turn",
+      "before": 0.2,
+      "heldMs": 0,
+      "steps": [{ "forMs": 6000, "rate": 0 }],
+      "fits": false,
+      "opens": false,
+      "stopped": false
+    },
+    {
+      "name": "too little is left for a file whose link is there to open",
+      "before": 0.5,
+      "heldMs": 7500,
+      "steps": [{ "forMs": 4000, "rate": 0.5 }],
+      "fits": false,
+      "opens": false
     }
   ],
   "aboutPlaces": "Which files may take the place of a slow one of the quality playing (#5000), by their numbers. The files are those that play here, in the server's order; one of unknown quality has no resolution. voice is the language she hears or, with nobody knowing it, the one she asked for: with neither the film stays. First, up to files of the same quality, for at most limitMs; then the next quality down that has a file in her language, with as many files and as much time, once. With down null the film stays on its file. The change counts in changes. The play then stays at down: no change of its own goes above it, unless nothing else plays. She may still pick the higher quality: files not found slow come first, then the slow ones, in her pick alone.",

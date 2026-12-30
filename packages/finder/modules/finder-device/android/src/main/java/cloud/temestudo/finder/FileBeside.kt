@@ -162,7 +162,9 @@ internal class FileBeside(
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context, slow)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
-    private val source = KeptSource(backstage.file!!.createMediaSource(playback.itemOf(url, subtitles)), backstage)
+    // As the title's own, it is tried again as Media3 does.
+    private val source = KeptSource(backstage.file!!.setLoadErrorHandlingPolicy(OnceIfRefused { !backstage.live })
+        .createMediaSource(playback.itemOf(url, subtitles)), backstage)
     private var tracks = Tracks.EMPTY
     private var over = false
     private var cancelled = false
@@ -180,7 +182,8 @@ internal class FileBeside(
     var opened = false
         private set
     private val follow = Runnable { join() }
-    private val silent = Runnable { if (!opened && !pictured) end(Result.failure(Silent())) }
+    // Some hosts take most of that to begin (#5304): one that arrives well since has the rest of its time.
+    private val silent = Runnable { if (!opened && !pictured && slow?.fast != true) end(Result.failure(Silent())) }
     /** What the decoder had taken when it was last found with no room to read on, or -1. */
     private var taken = -1
     private val room = object : Runnable {

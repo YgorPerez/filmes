@@ -460,6 +460,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 }
 
 /**
+ * MediaTek's MP3 decoder. On a Redmi Note 11 Pro it crashed the process every decoder of the phone runs in, whenever the
+ * player left an MP3 file and once as one began, and the film's picture went with it (#5304). It comes last: Android has its own.
+ */
+private const val BREAKS_THE_PICTURE = "c2.mtk.mp3.decoder"
+
+/**
  * Media3 with the FFmpeg extension (#1941): a platform decoder plays what it can, and FFmpeg
  * plays the audio it cannot (AC3, E-AC3, DTS, TrueHD). The text renderers run [playback]'s
  * subtitle delay ahead of or behind the clock. With a [backstage] they are not the title's until it is live.
@@ -467,15 +473,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 internal class TitleRenderers(context: Context, private val playback: TitlePlayback?,
                               private val backstage: Backstage? = null) : DefaultRenderersFactory(context) {
     private val live get() = backstage?.live != false
+    internal val decoders = MediaCodecSelector { mime, secure, tunneling ->
+        MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            .filter { backstage == null || it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
+            .sortedBy { it.name == BREAKS_THE_PICTURE }
+    }
 
     init {
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
         // A second picture the chip refuses would be left to the processor, too slow for it.
         setEnableDecoderFallback(backstage == null)
-        if (backstage != null) setMediaCodecSelector { mime, secure, tunneling ->
-            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
-                .filter { it.hardwareAccelerated || !MimeTypes.isVideo(mime) }
-        }
+        setMediaCodecSelector(decoders)
     }
 
     // The audio on its way out also feeds the episode's fingerprint (#1947).
