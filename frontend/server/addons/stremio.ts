@@ -98,6 +98,7 @@ export type Addon = {
   ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
+export class AddonTimeout extends AddonFailure {}
 
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -469,12 +470,23 @@ export function configuredAddon(
   )
 }
 
+const timedOut = ({ reason }: AbortSignal) =>
+  reason instanceof DOMException && reason.name === 'TimeoutError'
+
+function addonFailure(signal: AbortSignal) {
+  return timedOut(signal)
+    ? new AddonTimeout('addon_unavailable')
+    : new AddonFailure('addon_unavailable')
+}
+
 /** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
 export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
   return new Promise<T>((done, fail) => {
-    const stop = () => fail(new AddonFailure('addon_unavailable'))
-    if (signal.aborted) fail(signal.reason)
-    else signal.addEventListener('abort', stop, { once: true })
+    const stop = () => fail(addonFailure(signal))
+    if (signal.aborted) {
+      if (timedOut(signal)) stop()
+      else fail(signal.reason)
+    } else signal.addEventListener('abort', stop, { once: true })
     work.then(done, fail).finally(() => {
       signal.removeEventListener('abort', stop)
     })
@@ -483,6 +495,10 @@ export function addonUntil<T>(work: Promise<T>, signal: AbortSignal) {
 
 /** Limit parsing separately so repeated or invalid rows cost no ranking slots. */
 const MAX_ROWS = 512
+// The same array serves cache hits. Remember only an actual cut, never a
+// guess based on the number of rows the provider returned.
+const clipped = new WeakSet<Stream[]>()
+export const wasClipped = (streams: Stream[]) => clipped.has(streams)
 export const MOST_STREAMS = 256
 
 /** Count decoded bytes, including chunked and compressed answers, before JSON. */
@@ -539,7 +555,9 @@ export function stremioAddon(
     const hidden = streams.filter((s) => hidesLink(s, base)).length
     if (hidden)
       console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
-    return streams.flatMap((s) => parse(s, name, base))
+    const parsed = streams.flatMap((s) => parse(s, name, base))
+    if (data.streams.length > MAX_ROWS) clipped.add(parsed)
+    return parsed
   }
   return {
     name,
@@ -555,6 +573,7 @@ export function stremioAddon(
           ? ask(url, wait)
           : addonUntil(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
+        if (wait.aborted) throw addonFailure(wait)
         throw error instanceof AddonFailure
           ? error
           : new AddonFailure('addon_unavailable')
