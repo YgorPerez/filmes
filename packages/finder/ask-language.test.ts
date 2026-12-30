@@ -83,6 +83,19 @@ const cases: {
     languages: { Francês: 'fr' },
   },
   {
+    name: 'a file restriction takes precedence over a pending converter check',
+    asking: {
+      list: ['en', 'pt'],
+      tried: 2,
+      restricted: true,
+      converter: 'late',
+    },
+    files: [{ audio: ['fr'] }],
+    message:
+      'O serviço de debrid bloqueou pelo menos um arquivo. Nenhuma das fontes disponíveis nos seus idiomas abriu. Quer assistir em outro idioma, só neste título?',
+    languages: { Francês: 'fr' },
+  },
+  {
     name: 'nothing but hers is left',
     asking: { list: ['de'] },
     files: [{ audio: ['de'] }],

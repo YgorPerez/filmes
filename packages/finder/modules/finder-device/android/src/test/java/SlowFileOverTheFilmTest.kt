@@ -179,7 +179,10 @@ class PacedPlayer {
     }
     fun tracks(tracks: Tracks) = listeners.toList().forEach { it.onTracksChanged(tracks) }
     fun breaks() = fails(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
-    fun fails(code: Int) = listeners.toList().forEach { it.onPlayerError(PlaybackException("broke", null, code)) }
+    fun fails(code: Int, cause: Throwable? = null) = listeners.toList().forEach { it.onPlayerError(PlaybackException("broke", cause, code)) }
+    /** The host of the file answers with [status]. */
+    fun answers(status: Int) = fails(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(status, null, null, emptyMap(), spec, ByteArray(0)))
 
     @Implementation fun release() {
         gone = true
@@ -443,6 +446,19 @@ class SlowFileOverTheFilmTest {
         repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
         assertEquals(third.url, viewing.player().url)
         assertEquals(listOf("no_answer" to "debrid"), viewing.left().map { it.getString("reason") to it.getString("route") })
+    }
+
+    @Test fun aFileNotFoundInTheSlowOnesPlaceSaysTheStatus() = saysTheStatus(404)
+    @Test fun aFileGoneInTheSlowOnesPlaceSaysTheStatus() = saysTheStatus(410)
+
+    private fun saysTheStatus(status: Int) {
+        slow(playing)
+        good(third)
+        val viewing = watching(held = 20_000)
+        repeat(20) { if (tried.size == 1) viewing.goesOn(500) }
+        PacedPlayer.players.last { it.opened == second.url }.answers(status)
+        repeat(100) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(listOf(listOf("refused", "media_io_bad_http_status", status)), viewing.left().map { listOf(it.opt("reason"), it.opt("origin"), it.opt("status")) })
     }
 
     private fun PickOverTheFilmTest.Searching.reasons() = trace.steps().let { steps -> List(steps.length(), steps::getJSONObject) }

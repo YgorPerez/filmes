@@ -116,7 +116,8 @@ open class ViewingActivity : Activity() {
         }
         /** Whether the file says which languages it has, and [code] is none of them. */
         fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
-        val audioHint: String? get() = audioTag?.let(::language)
+        /** What the player goes by for a track that says no language. */
+        val said get() = SaidAudio(audioTag?.let(::language), saidAudio.strings().filter(::promises))
         /** What is told of it when its [tracks] lack the languages [wanted]. */
         fun leftFor(wanted: List<String>, tracks: Tracks) = LeftAudio(wanted, saidAudio.strings(), tracks.spokenAudio())
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles")) +
@@ -1572,7 +1573,7 @@ open class ViewingActivity : Activity() {
         val shown = controls.prepared?.media3
         val track = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO)?.firstOrNull { language(it.language) == language(code) }
         if (shown != null && playback != null && track != null) {
-            playback.selectTracks(shown, shown.currentTracks, prepared?.audioHint)
+            playback.selectTracks(shown, shown.currentTracks, prepared?.said)
             // Her own file has it: a file on its way for another voice is not wanted. It is no word on a quality.
             if (under?.pick?.kind == PickKind.VOICE) dropVoice()
             tell(switchNotice(Switch.Audio(languageName(code))))
@@ -1602,7 +1603,7 @@ open class ViewingActivity : Activity() {
         playback.askCaptions(code)
         val player = titleView?.player
         if (player != null && !player.currentTracks.isEmpty)
-            playback.selectTracks(player, player.currentTracks, playingSource?.audioHint)
+            playback.selectTracks(player, player.currentTracks, playingSource?.said)
         bringCaptions()
     }
 
@@ -1622,7 +1623,7 @@ open class ViewingActivity : Activity() {
                     val player = titleView?.player
                     if (!ended && player != null && playingSource === source && playback.askedCaption == code) {
                         playback.attachSubtitles(player, playback.subtitles.filterNot { it.asked } + found,
-                            main, torrentWorker, requests::webVtt, source.audioHint)
+                            main, torrentWorker, requests::webVtt, source.said)
                     }
                 }
             }
@@ -2212,7 +2213,7 @@ open class ViewingActivity : Activity() {
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        return FileBeside(playback, view, source.url, source.video, emptyList(), source.audioHint, place, limitMs, silentMs, slow, done)
+        return FileBeside(playback, view, source.url, source.video, emptyList(), source.said, place, limitMs, silentMs, slow, done)
     }
 
     /** [source] gets ready with one decoder: in memory, for the film's player to go on with (#5003), or read to the disk. */
@@ -2225,7 +2226,7 @@ open class ViewingActivity : Activity() {
         val held = full.held
         val playback = media
         if (held != null && playback != null && !paused && toTv?.going != true) return FileInMemory(playback, held.view, held.player,
-            source.url, source.video, emptyList(), source.audioHint, place, limitMs, slow, held, done)
+            source.url, source.video, emptyList(), source.said, place, limitMs, slow, held, done)
         held?.close()
         return if (tried is FileInMemory) trial(source, place, limitMs, slow, done) else alone(source, place, limitMs, slow, done)
     }
@@ -2237,7 +2238,7 @@ open class ViewingActivity : Activity() {
         val playback = media?.takeIf { it.file != null } ?: return null
         val film = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return null
         if (paused || toTv?.going == true || film.getTrackFormat(0).height <= 0 || SecondPicture.shortOfMemory(this)) return null
-        return FileInMemory(playback, view, player, source.url, source.video, emptyList(), source.audioHint, place, limitMs, slow, done = done)
+        return FileInMemory(playback, view, player, source.url, source.video, emptyList(), source.said, place, limitMs, slow, done = done)
     }
 
     /** Nothing waits for what [opened] any more. */
@@ -3897,7 +3898,7 @@ open class ViewingActivity : Activity() {
         val turn = Turn(first)
         /** The files of the quality that had their turn: on trial, or with no link to open. */
         val tried = mutableSetOf<String>()
-        /** The torrents on their way wait for the film's own reading. */
+        /** The next opening waits for the film's own reading. */
         var rests = false
         /** The quality below that is looked at, as none of its own kept up (#5000). */
         var below: Int? = null
@@ -4348,16 +4349,16 @@ open class ViewingActivity : Activity() {
     private fun nextSlow(now: Picking) {
         val slow = now.slow ?: return
         if (controls.prepared == null && now.back == null) return recoverSlow(now)
-        // A failure or a deadline can ask for the next file during a hold.
-        if (slow.first.waits) {
-            slow.rests = true
-            return
-        }
         if (!now.late && goesDown(slow)) return goDown(now)
         slow.timed = null
         slow.since = SystemClock.elapsedRealtime()
         slow.waits = slow.since
         slow.widen = null
+        // A failure or a deadline can ask for the next file during a hold.
+        if (slow.first.waits) {
+            slow.rests = true
+            return
+        }
         val turn = if (now.late) emptyList() else slowOnes(slow)
         val waiting = waitingBeside()
         // It opened already, which the best one of the list still has to.
@@ -4462,7 +4463,7 @@ open class ViewingActivity : Activity() {
             // One that only did not keep up says so in the step above: nothing kept its picture from her (#5013).
             if (error is SlowTrial.TooSlow) slowFiles.add(source.data.optString("fileId"))
             else trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had, reason,
-                audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
+                mediaStatus(error), audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
             dropSlowTry(now, source, reason)
         }
         slow.giveWay = {
@@ -4587,12 +4588,36 @@ open class ViewingActivity : Activity() {
     @Volatile private var arrivedAt = 0L
     private var arrivalAskedAt = 0L
 
-    private fun seeArriving(source: Source, now: Long) {
+    private val torrentPace = TorrentPace()
+
+    /** Asks the engine of the torrent in play and says in the device's log what the film needs and gets (#5531). [then] runs off the main thread. */
+    private fun observeInPlay(source: Source, then: (TorrentObservation) -> Unit) {
         val engine = torrentEngine ?: return
         val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
+        val now = titleView?.player?.let { player ->
+            val state = if (!player.playWhenReady) "paused" else if (player.playbackState == Player.STATE_BUFFERING) "waits" else "plays"
+            PlayerPace(player.duration, heldBy(player), media?.arrivals?.total ?: 0, state, asksForMore(player))
+        }
+        torrentWorker.execute {
+            val seen = engine.observe(hash)
+            if (seen == null) {
+                android.util.Log.i("FinderOpening", "torrent engine did not say how the torrent goes")
+                return@execute
+            }
+            now?.let { torrentPace.look(source.url, android.os.SystemClock.elapsedRealtime(), seen, it) }
+                ?.let { android.util.Log.i("FinderOpening", it) }
+            then(seen)
+        }
+    }
+
+    /** Whether the player reads more of the film now, for itself or for what it keeps ahead. */
+    private fun asksForMore(player: Player) =
+        if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+
+    private fun seeArriving(source: Source, now: Long) {
         if (now - arrivalAskedAt < ARRIVAL_EVERY_MS) return
         arrivalAskedAt = now
-        torrentWorker.execute { if ((engine.observe(hash)?.throughput ?: 0) >= ARRIVING) arrivedAt = now }
+        observeInPlay(source) { if (it.throughput >= ARRIVING) arrivedAt = now }
     }
 
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
@@ -5851,7 +5876,7 @@ open class ViewingActivity : Activity() {
         val alone = controls.prepared != null && !replacing && !source.local && source.route == "debrid" &&
             picking == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
-        val reads = if ((media?.ahead?.heldMs(player.duration) ?: 0) > 0) media?.ahead?.more == true else player.isLoading
+        val reads = asksForMore(player)
         val phase = when {
             replacing || controls.prepared == null -> "preparing"
             !player.playWhenReady -> "held"
@@ -6115,7 +6140,7 @@ open class ViewingActivity : Activity() {
                             keepSubtitleDelay(playback, source)
                             val offers = source.subtitles
                             val requested = playback.subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
-                            playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
+                            playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.said)
                             refreshPanels()
                             readFile(source)
                         }
@@ -6653,13 +6678,10 @@ open class ViewingActivity : Activity() {
 
     /** What the engine sees of the torrent in play, now and then: a later failure ranks by it. */
     private fun observePlaying(source: Source) {
-        val engine = torrentEngine ?: return
-        val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
         val file = source.data.optString("fileId").takeIf { it.isNotBlank() } ?: return
-        torrentWorker.execute {
-            val seen = engine.observe(hash) ?: return@execute
-            observations.record(file, seen)
-            VideoCache.checked(source.url, seen.bad)
+        observeInPlay(source) {
+            observations.record(file, it)
+            VideoCache.checked(source.url, it.bad)
         }
     }
 
@@ -7557,7 +7579,7 @@ open class ViewingActivity : Activity() {
                         dark = true
                         return
                     }
-                    playback.selectTracks(media, tracks, source.audioHint)
+                    playback.selectTracks(media, tracks, source.said)
                     if (checking && original.any { it.group.isTrackSelected(it.index) }) {
                         checking = false
                         media.playWhenReady = playback.playWhenReady
@@ -7645,7 +7667,7 @@ open class ViewingActivity : Activity() {
         titleListener = listener
         keepSubtitleDelay(playback, source)
         // Even when lookup wins the race, WebVTT must fail independently of the video.
-        fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
+        fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.said)
         shown?.memory?.let {
             playback.adopt(source.url, emptyList())
             if (shown.backstage != null) enterAlone(shown, playback)
