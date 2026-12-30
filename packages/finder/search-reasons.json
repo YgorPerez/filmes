@@ -1,5 +1,5 @@
 [
-  { "label": "Outro episódio", "totals": ["conflicts"] },
+  { "label": "Episódio não confirmado", "totals": ["conflicts"] },
   { "label": "Sem o áudio pedido", "evaluation": ["wrongLanguage"] },
   { "label": "Áudio fora do filtro", "evaluation": ["audio"] },
   {

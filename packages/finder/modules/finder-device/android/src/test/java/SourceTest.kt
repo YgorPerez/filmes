@@ -859,10 +859,12 @@ class SourceTest {
         val texts = failedResolution {
             putExtra("status", 404).putExtra("source", """{"error":"no_source"}""")
         }
-        assertFalse("Outro episódio" in texts)
+        assertFalse("Episódio não confirmado" in texts)
         shownButton("Detalhes da busca").performClick()
         val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        assertTrue(shown.toString(), "Outro episódio" in shown)
+        // A conflict can mean the file lacks enough information to identify the episode.
+        assertTrue(shown.toString(), "Episódio não confirmado" in shown)
+        assertFalse("Outro episódio" in shown)
         assertTrue("Idioma do áudio incerto" in shown)
         assertFalse("Sem o áudio pedido" in shown)
         assertFalse(shown.toString().contains("private"))
@@ -876,7 +878,7 @@ class SourceTest {
         ready()
         bar("Detalhes").performClick()
         shownButton("Detalhes da busca").performClick()
-        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Outro episódio" })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Episódio não confirmado" })
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -889,7 +891,7 @@ class SourceTest {
         assertTrue(button.requestFocus())
         press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Outro episódio" })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Episódio não confirmado" })
     }
 
     /** The resolver fails as [answer] sets it up; the loading screen's texts after it (#2147). */
