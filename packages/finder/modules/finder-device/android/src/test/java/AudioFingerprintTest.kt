@@ -213,4 +213,15 @@ class AudioFingerprintTest {
         assertNull(heard.points())
         assertNull(heard.upload())
     }
+
+    /**
+     * Android 7 has no `java.util.Base64` (API 26): leaving a film there closed the app (Falha 138). Robolectric runs on
+     * the PC's Java, which has it, so only the source shows the use.
+     */
+    @Test fun noCodeAsksForTheBase64Android7Lacks() {
+        val sources = listOf("src/main/java", "packages/finder/modules/finder-device/android/src/main/java").map(::File).first { it.exists() }
+            .walk().filter { it.extension == "kt" }.toList()
+        assertTrue(sources.isNotEmpty())
+        assertEquals(emptyList<String>(), sources.filter { "java.util.Base64" in it.readText() }.map { it.name })
+    }
 }
