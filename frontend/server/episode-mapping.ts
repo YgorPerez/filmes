@@ -1,0 +1,207 @@
+import type { Media, Stream } from './addons/stremio'
+
+// Verified numbering differences (#5345). A row permits one lookup only.
+const mappings = [
+  {
+    film: 'tt7441658',
+    season: 5,
+    episode: 13,
+    provider: { season: 2, episode: 13 },
+    formerYear: '2018',
+    absolute: 183,
+    original: 'ja',
+    show: 'black clover',
+    title: 'final declaration',
+  },
+]
+
+export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
+  return mappings.find(
+    (m) => m.film === film && m.season === season && m.episode === episode,
+  )
+}
+
+type Mapping = (typeof mappings)[number]
+
+function words(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .replaceAll('_', ' ')
+      .replace(/(\d)v\d+\b/g, '$1')
+      // Sizes can be decimal. Before a bitrate or bit depth the dot
+      // separates fields, so the preceding episode must remain visible.
+      .replace(/\b\d{1,2}[.,]\d+\s*(?:fps|khz)\b/g, ' ')
+      .replace(/\b\d+\s*(?:bits?|[kmg]i?b(?:ps|\/s)|fps|khz|hz|nits)\b/g, ' ')
+      .replace(/\b\d+(?:[.,]\d+)?\s*[kmg]i?b\b/g, ' ')
+      .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
+      .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
+      .replace(/\bs(\d+)[ .-]+e(\d+)\b/g, 's$1e$2')
+      .replace(/\b(?:ep?|episode)[ .-]*(\d{1,3})\b/g, 'e$1')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+  )
+}
+
+function conflictsWithCatalog(
+  mapping: Mapping,
+  name: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  for (const [id] of name.matchAll(/\btt\d{7,10}\b/g))
+    if (id !== mapping.film && id !== catalog?.episode) return true
+  if (catalog?.airDate)
+    for (const [date] of name.matchAll(/\b20\d\d \d\d \d\d\b/g))
+      if (date.replaceAll(' ', '-') !== catalog.airDate) return true
+  return false
+}
+
+function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
+  return (
+    Number(code?.[1]) === mapping.provider.season &&
+    Number(code?.[2]) === mapping.provider.episode
+  )
+}
+
+function conflictsWithNumbering(mapping: Mapping, name: string) {
+  for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
+    if (!providerCode(mapping, code)) return true
+  for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
+    if (
+      Number(episode) !== mapping.absolute &&
+      Number(episode) !== mapping.provider.episode
+    )
+      return true
+  for (const [number] of name.matchAll(/\b\d{3}\b/g))
+    if (
+      !['480', '720', '264', '265'].includes(number) &&
+      Number(number) !== mapping.absolute
+    )
+      return true
+  return false
+}
+
+function conflicts(
+  mapping: Mapping,
+  name: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  return (
+    /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
+    name.split(' ').includes(mapping.formerYear) ||
+    conflictsWithCatalog(mapping, name, catalog) ||
+    conflictsWithNumbering(mapping, name)
+  )
+}
+
+export function matchesEpisode(
+  mapping: Mapping,
+  file: string,
+  catalog?: Media['catalogEpisode'],
+) {
+  const name = words(file)
+  return (
+    !conflicts(mapping, name, catalog) &&
+    namesShow(mapping, name) &&
+    identifiesAlternate(mapping, name)
+  )
+}
+
+function identifiesAlternate(mapping: Mapping, name: string) {
+  const absolute = String(mapping.absolute)
+  return (
+    name.includes(mapping.title) ||
+    name.split(' ').some((word) => word === absolute || word === 'e' + absolute)
+  )
+}
+
+function namesShow(mapping: Mapping, name: string) {
+  return (' ' + name + ' ').includes(' ' + mapping.show + ' ')
+}
+
+function matchesFormerEpisode(mapping: Mapping, stream: Stream) {
+  const name = words(stream.filename ?? stream.release ?? '')
+  const code = /\bs(\d+) ?e(\d+)\b/.exec(name)
+  return (
+    providerCode(mapping, code) &&
+    namesShow(mapping, name) &&
+    name.split(' ').includes(mapping.formerYear) &&
+    !identifiesAlternate(mapping, name)
+  )
+}
+
+// Filter before merging hashes. Two entries of one pack share the hash.
+export function matchedFiles(
+  media: Media,
+  streams: Stream[],
+  mapping?: Mapping,
+): Stream[] {
+  if (!mapping) {
+    const selected = episodeMapping(media)
+    if (selected) {
+      const primary = { ...selected, provider: selected }
+      return streams.filter((stream) =>
+        [stream.filename, stream.release].every(
+          (name) =>
+            !name ||
+            !conflicts(primary, words(name), media.catalogEpisode) ||
+            matchesEpisode(selected, name, media.catalogEpisode),
+        ),
+      )
+    }
+    const other = mappings.find(
+      (m) =>
+        m.film === media.film &&
+        m.provider.season === media.season &&
+        m.provider.episode === media.episode,
+    )
+    if (!other) return streams
+    return streams.filter((stream) => matchesFormerEpisode(other, stream))
+  }
+  const files: Stream[] = []
+  for (const stream of streams) {
+    const file = stream.filename ?? stream.release
+    if (!file || !matchesEpisode(mapping, file, media.catalogEpisode)) continue
+    if (
+      stream.release &&
+      conflicts(mapping, words(stream.release), media.catalogEpisode)
+    )
+      continue
+    files.push({
+      ...stream,
+      filename: file,
+      release: file,
+      exactFilename: true,
+    })
+  }
+  return files
+}
+
+/** A named neighbor or extra cannot stand in for an episode. A name
+ * without numbering still needs a file listing to settle a pack. */
+export function episodeEntry(path: string, expected: string) {
+  const extra =
+    /(?:^|[^a-z0-9])(?:samples?|extras?|trailers?|featurettes?)(?![a-z0-9])/i
+  // A leading series title can itself be "Extras".
+  const markers = path.replace(
+    /(^|[\\/])extras(?=[ ._-]+(?:s\d+[ ._-]?e\d+|\d{1,2}x\d+)[^\\/]*$)/i,
+    '$1',
+  )
+  if (extra.test(markers)) return 'other'
+  const code = episodeCode(path)
+  if (code === undefined) return 'unknown'
+  return code === expected ? 'match' : 'other'
+}
+
+// Undefined means unnumbered. Null vetoes conflicting codes.
+export function episodeCode(path = '') {
+  let result: string | undefined
+  for (const [, season, episode, series, number] of path.matchAll(
+    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)/gi,
+  )) {
+    const code = [Number(season ?? series), Number(episode ?? number)].join(':')
+    if (result && code !== result) return null
+    result = code
+  }
+  return result
+}

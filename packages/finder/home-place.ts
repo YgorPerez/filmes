@@ -15,6 +15,9 @@ export type HomeCard = {
 /** Without key events, infer a hold from the interval between steps (#3955). */
 export const CARD_REST_MS = 250
 
+/** Give the first few steps time to finish before creating the TV's WebView. */
+export const FIRST_TRAILER_MS = 3000
+
 export function homePlace() {
   let card: HomeCard | undefined
   let away = false
@@ -22,6 +25,9 @@ export function homePlace() {
   let aside = false
   /** She has been on a card since the page opened. */
   let landed = false
+  let navigated = false
+  let firstTrailer = true
+  let restedSince = 0
   /** When she got to it, and whether she had just got to the one before. */
   let since = -Infinity
   let passing = false
@@ -58,6 +64,7 @@ export function homePlace() {
     /** An arrow went down anew: however soon after the one before, it is a step
      * and no arrow held (#3963). */
     onArrow(this: void) {
+      navigated = true
       arrow = 'pressed'
     },
     /** The arrow came up: she is where she stops, with nothing to wait for
@@ -89,6 +96,7 @@ export function homePlace() {
         since = now
         from = landed && !passing ? card : undefined
       }
+      restedSince = Date.now()
       card = next
       away = false
       aside = false
@@ -107,6 +115,20 @@ export function homePlace() {
     isOn: (id: string) => landed && !away && !aside && card?.id === id,
     /** She has been on a card since the page opened. */
     landed: () => landed,
+    /** The initial focus is automatic. Only a viewer moving the remote
+     * starts previews. A lookup overlaps the first rest (#5885). */
+    restForTrailer(id: string, ms: number, mount: () => void): () => void {
+      const delay = () => {
+        if (!navigated) return undefined
+        return firstTrailer
+          ? Math.max(ms, FIRST_TRAILER_MS - (Date.now() - restedSince))
+          : ms
+      }
+      return restsOn(this, id, delay, () => {
+        firstTrailer = false
+        mount()
+      })
+    },
     /** The cards all stay closed between repeats. Only the first repeat
      * closes a card and only the stop opens one (#4316). */
     onOpenChange: openings.listen,
@@ -147,6 +169,8 @@ export function homePlace() {
     },
     /** Another person's Início starts at its top. */
     clear() {
+      navigated = false
+      firstTrailer = true
       card = undefined
       away = false
       aside = false
@@ -168,13 +192,15 @@ export type HomePlace = ReturnType<typeof homePlace>
 export function restsOn(
   place: Pick<HomePlace, 'isOn' | 'onStep'>,
   id: string,
-  ms: number,
+  ms: number | (() => number | undefined),
   still: () => void,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const wait = () => {
     clearTimeout(timer)
-    if (place.isOn(id)) timer = setTimeout(still, ms)
+    if (!place.isOn(id)) return
+    const delay = typeof ms === 'number' ? ms : ms()
+    if (delay !== undefined) timer = setTimeout(still, delay)
   }
   wait()
   const stop = place.onStep(wait)

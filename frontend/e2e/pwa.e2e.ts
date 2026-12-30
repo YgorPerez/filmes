@@ -340,7 +340,7 @@ test(
     expect(titles.join()).not.toContain('Sem conexão')
     // The page took the skeleton's place in the history.
     await cold.goBack()
-    expect(cold.url()).toBe('about:blank')
+    await expect(cold).toHaveURL('about:blank')
   },
 )
 

@@ -4,6 +4,7 @@ import android.app.Application
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.net.Uri
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.ByteArrayDataSource
@@ -74,6 +75,22 @@ class FileTrialPictureTest {
         decoders.only("video/hevc" to CodecProfileLevel.HEVCProfileMain10)
         trial(file("main10.mkv"))
         assertTrue("${answer().exceptionOrNull()}", answer().isSuccess)
+    }
+
+    /** `dolby7.mkv` is `main10.mkv` with the Dolby Vision record of a 4K disc: an HDR10 picture and a second layer. */
+    @Test fun aDiscsDolbyVisionIsReadByWhatTheDeviceHas() {
+        val hevc = "video/hevc" to CodecProfileLevel.HEVCProfileMain10
+        fun read(vararg has: Pair<String, Int>): String? {
+            decoders.only(*has)
+            said = null
+            trial(file("dolby7.mkv"))
+            return answer().fold({ ready -> ready.tracks.groups.first { it.type == C.TRACK_TYPE_VIDEO }.getTrackFormat(0).sampleMimeType },
+                { (it as? PlaybackException)?.let(::mediaCode) })
+        }
+        assertEquals("video/hevc", read(hevc))
+        assertEquals("video/hevc", read(hevc, "video/dolby-vision" to CodecProfileLevel.DolbyVisionProfileDvheSt))
+        assertEquals("video/dolby-vision", read(hevc, "video/dolby-vision" to CodecProfileLevel.DolbyVisionProfileDvheDtb))
+        assertEquals("media_decoding_format_unsupported", read("video/hevc" to CodecProfileLevel.HEVCProfileMain))
     }
 
     @Test fun aFileThatIsOnlySoundIsReady() {

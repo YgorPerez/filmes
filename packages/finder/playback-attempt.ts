@@ -1,5 +1,7 @@
 import { CONVERSION_MS } from './playback-recovery.ts'
 
+export const PROBE_LIMIT = 3
+
 /** One foreground file and at most one paused challenger. The web can
  * offer a growing list. A receiver borrows one resolution at a time and
  * returns null when it must keep that file for normal recovery. */
@@ -24,7 +26,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   let phase: 'opening' | 'waiting' | 'probing' | 'playing' | 'done' = 'opening'
   let failure: { reason: F; recover: () => void | Promise<void> } | undefined
   // Bound speculative work separately from normal foreground recovery.
-  let remaining = 3
+  let remaining = PROBE_LIMIT
 
   function cancel() {
     clearTimeout(timer)
@@ -83,6 +85,11 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   }
 
   return {
+    probe() {
+      if (phase !== 'opening') return
+      phase = 'waiting'
+      return available()
+    },
     converting(on: boolean) {
       if (phase !== 'opening') return
       if (!on) {

@@ -343,7 +343,11 @@ function serveClip(
   if (range)
     response.setHeader('content-range', `bytes ${start}-${end}/${clip.length}`)
   response.writeHead(range ? 206 : 200, {
-    'content-type': path.endsWith('.mkv') ? 'video/x-matroska' : 'video/webm',
+    'content-type': path.endsWith('.mp4')
+      ? 'video/mp4'
+      : path.endsWith('.mkv')
+        ? 'video/x-matroska'
+        : 'video/webm',
     'accept-ranges': 'bytes',
     'content-length': end + 1 - start,
     // The page reads both ends of the clip for its subtitles' hash (#1942).
@@ -394,13 +398,20 @@ function serveClip(
  * the English 440 Hz or the German 880 Hz tone. converted-dia.mp4 is the
  * same of the first 95 s of dialogue.webm's sound. `piece` serves them.
  * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
- * German AAC.
+ * German AAC. cast.mp4 is its 48p H.264 copy with English AAC stereo.
+ * The other cast-*.mp4 clips are H.264 copies of the corresponding
+ * fixture-*.webm with silent AAC stereo for the receiver (#5499).
  * The fixture-wide clips run 60 s of one color at 3840x1600,
  * 1920x800 and 1280x534: what 4K, 1080p and 720p widescreen releases decode
  * (#4605). */
 const CLIPS = new Set([
+  '/cast.mp4',
+  '/cast-96.mp4',
+  '/cast-wide-1080.mp4',
+  '/cast-wide-720.mp4',
   '/fixture.webm',
   '/fixture-96.webm',
+  '/fixture-english-480.webm',
   '/fixture-wide-2160.webm',
   '/fixture-wide-1080.webm',
   '/fixture-wide-720.webm',

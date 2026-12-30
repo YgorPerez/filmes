@@ -79,6 +79,7 @@ const FAILURES: Failure[] = [
     count: 7,
     accounts: 2,
   },
+  { ...FAILURE, id: 5, test: true, count: 34, accounts: 1 },
 ]
 
 const SPEEDS: PageSpeed[] = [

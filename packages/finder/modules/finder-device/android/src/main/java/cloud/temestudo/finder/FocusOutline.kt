@@ -17,14 +17,14 @@ import java.util.WeakHashMap
  * The TV's one focus ring (#3327): it lies on what OK would press, in the frame the remote gets there, whatever
  * JavaScript is doing. React Native opens its sheets in windows of their own, which take the ring with the focus.
  */
-internal class FocusOutline(private val activity: Activity) {
+internal class FocusOutline(private val activity: Activity, private val timing: RingTiming? = null) {
     private val density = activity.resources.displayMetrics.density
     private val roots = WeakHashMap<View, Unit>()
 
     /** Android TV may move focus before React subscribes to the first row. */
     fun follow(root: View) {
         if (roots.put(root.rootView, Unit) != null) return
-        val outline = GradientDrawable().apply {
+        val outline = (timing?.outline() ?: GradientDrawable()).apply {
             setStroke((3 * density).toInt(), activity.token(R.color.finder_fg))
         }
         // React can give a view focus before its first layout or before it becomes clickable.

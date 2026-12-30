@@ -185,6 +185,7 @@ function keepCode(
  * one last place. */
 function end(code: string, { casa, session }: Sender) {
   dropEarly(tokenHash(code), session)
+  dropMedia(tokenHash(code), session)
   within(casa, (db) =>
     db
       .prepare(
@@ -267,6 +268,171 @@ function lookAhead(
   )
 }
 
+// The receiver names a file by an opaque reference. A Cast message can
+// never supply the sender with a URL. Keep at most eight files per grant.
+const media = new Map<
+  string,
+  {
+    code: string
+    session: string
+    url: string
+    until: number
+    playingUntil: number
+  }
+>()
+function dropMedia(code: string, session: string) {
+  for (const [id, file] of media)
+    if (file.code === code && file.session === session) media.delete(id)
+}
+function mediaForGrant(code: string, now: number) {
+  let kept = 0
+  for (const [id, entry] of media) {
+    if (entry.until <= now) media.delete(id)
+    else if (entry.code === code) kept++
+  }
+  return kept
+}
+
+function makeRoom(code: string, now: number) {
+  const full = mediaForGrant(code, now) >= 8
+  if (!full && media.size < 1024) return true
+  return evictOldest(now, full ? code : undefined)
+}
+
+function evictOldest(now: number, code?: string) {
+  for (const [id, entry] of media) {
+    if (entry.playingUntil > now) continue
+    if (code !== undefined && entry.code !== code) continue
+    return media.delete(id)
+  }
+  return false
+}
+
+async function castFile(grant: Grant, answer: Response) {
+  if (answer.status !== 200) return answer
+  const file = (await answer.clone().json()) as Body
+  const { url } = file
+  if (
+    typeof url !== 'string' ||
+    !/^https:\/\/[a-z0-9.-]+\.download\.real-debrid\.com\/d\//i.test(url)
+  )
+    return answer
+  const { code, session } = grant
+  const now = Date.now()
+  if (!makeRoom(code, now)) return answer
+  const castMedia = secret()
+  media.set(castMedia, {
+    code,
+    session,
+    url,
+    until: now + GRANT_MS,
+    playingUntil: 0,
+  })
+  return Response.json({ ...file, castMedia }, { headers: answer.headers })
+}
+type Selection = { id: string; track?: string; at?: number }
+const tickets = new Map<string, Selection & { until: number }>()
+function ticketFor(selection: Selection) {
+  for (const [key, value] of tickets)
+    if (value.until <= Date.now()) tickets.delete(key)
+  if (tickets.size >= 1024) return refused('unavailable')
+  const ticket = secret()
+  tickets.set(tokenHash(ticket), { ...selection, until: Date.now() + 20_000 })
+  return pageAnswer({ ticket })
+}
+function active(code: string) {
+  return found((db) =>
+    db
+      .prepare(
+        'SELECT * FROM cast_grants WHERE code_hash = ? AND grant_hash IS NOT NULL AND expires_at > ?',
+      )
+      .get(code, Date.now() + LAST_PLACE_MS),
+  )
+}
+function motorGrant(id: string, motor: string, handed: Sender) {
+  const file = media.get(id)
+  if (
+    !file ||
+    file.until <= Date.now() ||
+    file.session !== handed.session ||
+    file.code !== tokenHash(motor)
+  )
+    return
+  const grant = active(file.code)
+  if (!grant || grant.opened.person !== handed.opened.person) return
+  return grant
+}
+
+function selectTrack(id: string, track: unknown, at: unknown) {
+  if (track === undefined) return ticketFor({ id })
+  if (
+    typeof track !== 'string' ||
+    !/^\d{1,4}$/.test(track) ||
+    typeof at !== 'number' ||
+    !Number.isSafeInteger(at) ||
+    at < 0
+  )
+    return refused('invalid_request')
+  return ticketFor({ id, track, at })
+}
+
+async function forMotor(
+  { motor, media: id, track, at, check }: Body,
+  handed: Sender,
+  casas: CastCasas,
+) {
+  if (typeof id !== 'string' || typeof motor !== 'string')
+    return refused('forbidden')
+  const grant = motorGrant(id, motor, handed)
+  if (!grant) return refused('forbidden')
+  if (check === true)
+    return (await allowedFile(id, casas, true))
+      ? pageAnswer({ active: true })
+      : refused('forbidden')
+  return selectTrack(id, track, at)
+}
+async function consumeTicket(request: Request) {
+  if (
+    request.headers.has('origin') ||
+    request.headers.has('cookie') ||
+    request.headers.has('authorization')
+  )
+    return
+  const body = await bodyOf(request)
+  if (typeof body?.ticket !== 'string') return
+  const key = tokenHash(body.ticket)
+  const job = tickets.get(key)
+  tickets.delete(key)
+  if (!job || job.until <= Date.now()) return
+  return job
+}
+
+async function redeem(request: Request, casas: CastCasas) {
+  const job = await consumeTicket(request)
+  if (!job) return refused('forbidden')
+  const { id, track, at } = job
+  const file = await allowedFile(id, casas, track !== undefined)
+  if (!file) return refused('forbidden')
+  return pageAnswer({ url: file.url, track, at })
+}
+
+async function allowedFile(id: string, casas: CastCasas, playing: boolean) {
+  const file = media.get(id)
+  if (!file || file.until <= Date.now()) return
+  const live = await standing(active(file.code), casas)
+  if (
+    live instanceof Response ||
+    !mayPlay(live.casa, live.owner) ||
+    media.get(id) !== file ||
+    !active(file.code)
+  )
+    return
+  // Renewal every 15 seconds keeps a stream safe from speculative
+  // resolutions. A disconnected sender stops reserving space automatically.
+  if (playing) file.playingUntil = Date.now() + 45_000
+  return file
+}
+
 /** A code for the title the site plays, or the word that the Cast session of
  * one ended. */
 export async function serveCastSender(
@@ -274,10 +440,16 @@ export async function serveCastSender(
   { casas, ahead }: { casas: CastCasas; ahead: Ahead },
 ): Promise<Response> {
   if (!serverEnv().FILMES_CAST_RECEIVER) return refused('not_found')
+  if (
+    request.method === 'POST' &&
+    request.headers.get('x-finder-motor') === 'cast'
+  )
+    return redeem(request, casas)
   const sender = await senderOf(request)
   if (!sender) return refused('forbidden')
   const { owner, handed } = sender
   const body = (await bodyOf(request)) ?? {}
+  if (typeof body.motor === 'string') return forMotor(body, handed, casas)
   if (typeof body.end === 'string') {
     end(body.end, handed)
     return pageAnswer({ ended: true })
@@ -388,6 +560,8 @@ const covers = ({ household, film, opened: { person } }: Grant, body: Body) =>
 
 /** The receiver is done with what the cookie holds. */
 function leave(token: string, origin: string) {
+  const grant = held(token)
+  if (grant) dropMedia(grant.code, grant.session)
   for (const casa of [undefined, true] as const)
     within(casa, (db) =>
       db
@@ -432,7 +606,7 @@ async function played(
   if (action === 'resolver')
     return takeEarly(grant.code, asked, asking, (signal) =>
       play(asked, owner, signal),
-    )
+    ).then((answer) => castFile(grant, answer))
   if (action !== 'posicao') return play(asked, owner)
   // A signed-in browser says `person` alone.
   const { attendees: _, ...place } = asked
