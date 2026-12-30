@@ -38,30 +38,36 @@
 +				}
  				r := m.runProbeCtx(runCtx, mediaURL)
  				ttl := m.cfg.PosProbeTTL
-@@ -811,4 +821,8 @@
+@@ -811,4 +821,14 @@
  				}
  				m.mu.Lock()
 +				if owned && m.sessions[id] != s {
 +					m.mu.Unlock()
 +					return nil, context.Canceled
 +				}
++				// A slower failed probe must not replace another session's
++				// still valid result, including for the caller that just timed out.
++				if current, ok := m.probeCache[mediaURL]; ok && r.duration == 0 && current.result.duration > 0 && time.Now().Before(current.expiresAt) {
++					m.mu.Unlock()
++					return current.result, nil
++				}
  				m.probeCache[mediaURL] = probeCacheEntry{result: r, expiresAt: time.Now().Add(ttl)}
  				// Prune expired / excess entries to bound cache size.
-@@ -1337,5 +1351,5 @@
+@@ -1337,5 +1357,5 @@
  	// SEC-4: route through the loopback relay instead of handing ffmpeg the
  	// real remote URL directly.
 -	inputURL, protoWL, rerr := relayInput(s.mediaURL, m.selfBase)
 +	inputURL, protoWL, rerr := s.opening.input(s.mediaURL, m.selfBase)
  	if rerr != nil {
  		return "", fmt.Errorf("hls: subtitle extract %s: %w", filename, rerr)
-@@ -1610,5 +1624,5 @@
+@@ -1610,5 +1630,5 @@
  	// real remote URL directly. Computed once and reused by both the
  	// hardware and (on fallback) software encode attempts below.
 -	inputURL, protoWL, rerr := relayInput(s.mediaURL, m.selfBase)
 +	inputURL, protoWL, rerr := s.opening.input(s.mediaURL, m.selfBase)
  	if rerr != nil {
  		return "", fmt.Errorf("hls: transcode %s: %w", filename, rerr)
-@@ -2078,4 +2092,7 @@
+@@ -2078,4 +2098,7 @@
  	}
  	m.mu.Lock()
 +	for _, session := range m.sessions {
@@ -69,13 +75,13 @@
 +	}
  	m.sessions = map[string]*hlsSession{}
  	m.draining = nil
-@@ -2146,4 +2163,5 @@
+@@ -2146,4 +2169,5 @@
  		return fmt.Errorf("hls: %w %s", types.ErrHLSSessionNotFound, id)
  	}
 +	s.opening.close()
  	delete(m.sessions, id)
  	if m.draining == nil {
-@@ -2277,4 +2295,5 @@
+@@ -2277,4 +2301,5 @@
  			// StartHLS between here and the RemoveAll below is refused
  			// instead of having its fresh directory wiped.
 +			s.opening.close()
@@ -444,7 +450,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/session_read_test.go
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,319 @@
 +package media
 +
 +import (
@@ -718,5 +724,49 @@
 +			leader.leave()
 +		}
 +		s.stop()
++	}
++}
++
++func TestSessionReadLateFailure(t *testing.T) {
++	for _, expired := range []bool{false, true} {
++		m := newTestHLSManager(t)
++		defer m.CloseHLS()
++		const raw = "https://192.0.2.1/race.mkv"
++		started, release := make(chan struct{}), make(chan struct{})
++		var probes atomic.Int32
++		m.probe = func(context.Context, string, string, time.Duration) probeMediaResult {
++			if probes.Add(1) == 1 {
++				close(started)
++				<-release
++				return probeMediaResult{}
++			}
++			return probeMediaResult{duration: 60, hasVideo: true}
++		}
++		done := make(chan error, 1)
++		go func() { _, err := m.StartHLS("slow", raw, types.HLSSessionOptions{}); done <- err }()
++		<-started
++		_, err := m.StartHLS("fast", raw, types.HLSSessionOptions{})
++		if err != nil {
++			close(release)
++			t.Fatal(err)
++		}
++		if expired {
++			m.mu.Lock()
++			c := m.probeCache[raw]
++			c.expiresAt = time.Now().Add(-time.Second)
++			m.probeCache[raw] = c
++			m.mu.Unlock()
++		}
++		close(release)
++		err = <-done
++		m.mu.Lock()
++		c, ok := m.probeCache[raw]
++		m.mu.Unlock()
++		if !ok || (c.result.duration == 0) != expired || !c.expiresAt.After(time.Now()) {
++			t.Fatalf("expired=%v invalid probe cache", expired)
++		}
++		if !expired && err != nil {
++			t.Fatal(err)
++		}
 +	}
 +}
