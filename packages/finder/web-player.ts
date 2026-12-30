@@ -6073,18 +6073,33 @@ function useSource(
         searched.converted?.leave()
         throw new NoSource()
       }
-      const dialogue =
-        original ?? (switching ? automaticLanguage(props, searched) : undefined)
       const rememberedFallback =
         props.episode &&
         !manual &&
         exact.current &&
         !exact.current.anyAudio &&
         heightOf(searched) !== exact.current.height
+      const titleAudio = originals ?? searched.originalAudio
+      const detail = detailOf(searched)
+      const audio = searched.audio ?? detail?.audio
+      // On a cold start the first answer can be our first evidence of the
+      // episode's original. A profile preference need not be that language.
+      const dialogue =
+        original ??
+        (rememberedFallback
+          ? titleAudio?.find(
+              (code) =>
+                namesLanguage(code) &&
+                speaks(audio, code) &&
+                acceptsAudio(props.profile, [code], titleAudio),
+            )
+          : switching
+            ? automaticLanguage(props, searched)
+            : undefined)
       if (
         switching &&
         (rememberedFallback || onlyOriginal(onlyAudio(props.profile))) &&
-        (!dialogue || !speaks(originals ?? searched.originalAudio, dialogue))
+        (!dialogue || !speaks(titleAudio, dialogue))
       ) {
         searched.converted?.leave()
         throw new NoSource()
@@ -6092,7 +6107,8 @@ function useSource(
       if (dialogue) {
         if (
           guessedAudio(searched) ||
-          !speaks(searched.audio ?? detailOf(searched)?.audio, dialogue)
+          (rememberedFallback && detail?.assumedAudio) ||
+          !speaks(audio, dialogue)
         ) {
           searched.converted?.leave()
           throw new NoSource()

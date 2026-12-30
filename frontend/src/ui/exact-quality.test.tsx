@@ -21,6 +21,7 @@ type File = {
   fileId: string
   resolution: number
   audio: string[]
+  assumedAudio?: boolean
 }
 
 const id = (letter: string) => letter.repeat(64)
@@ -320,6 +321,62 @@ it('announces the original-language fallback when the next episode lacks the rem
   expect(next.current.source?.fileId).toBe(id('a'))
   expect(next.current.failure).toBeUndefined()
 })
+
+it('announces a remembered 4K fallback in the original learned from the first response', async () => {
+  localStorage.setItem(
+    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+    '2160',
+  )
+  originalAudio = ['en']
+  files = [file(1, 'a', 1080, ['en'])]
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 2160 })
+  expect(next.current.source).toMatchObject({
+    fileId: id('a'),
+    audio: ['en'],
+    otherQuality: 'Sem fonte em 4K aqui. Tocando em 1080p.',
+  })
+  expect(next.current.pickedQuality).toBe(1080)
+})
+
+it.each([
+  { reason: 'unknown original', originals: undefined, audio: ['en'] },
+  { reason: 'unknown track', originals: ['en'], audio: [] },
+  { reason: 'assumed track', originals: ['en'], audio: ['en'], assumed: true },
+  {
+    reason: 'excluded original',
+    originals: ['en'],
+    audio: ['en'],
+    onlyPt: true,
+  },
+])(
+  'refuses a remembered fallback with an $reason',
+  async ({ originals, audio, assumed, onlyPt }) => {
+    localStorage.setItem(
+      'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+      '2160',
+    )
+    originalAudio = originals
+    files = [{ ...file(1, 'a', 1080, audio), assumedAudio: assumed }]
+    const props = at(2)
+    const next = open(
+      onlyPt
+        ? {
+            ...props,
+            profile: {
+              ...props.profile,
+              onlyAudioLanguages: true,
+              audioLanguages: ['pt-BR'],
+            },
+          }
+        : props,
+    )
+    await act(() => next.current.play(0))
+    expect(next.current.source).toBeUndefined()
+    expect(next.current.failure?.offerAutomatic).toBe(true)
+  },
+)
 
 it('refuses a dubbed fallback to a remembered episode quality', async () => {
   const player = open()
