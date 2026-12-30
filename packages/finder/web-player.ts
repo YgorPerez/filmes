@@ -2087,11 +2087,14 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
   async function restore(
     left: () => void,
     restartRequest?: { previous: number },
+    signal?: AbortSignal,
   ) {
     const request = restartRequest ?? restarting.current
     if (write.current || unsaved.current || coming.current) return
-    const saved = await post(props, 'posicao', {})
+    const saved = await post(props, 'posicao', {}, undefined, signal)
     const current = (await saved.json()) as Checkpoint
+    // A late body must never install a writer for a discarded play.
+    signal?.throwIfAborted()
     const savedAt = localPosition(props, current) / 1000
     if (request) request.previous = savedAt
     else position.current = savedAt
@@ -3242,6 +3245,8 @@ function useSource(
   }
   const preparing = useRef(new Set<string>())
   const scope = cacheScope(props)
+  /** A source found while where she stopped could not be read (#2092). */
+  const held = useRef<Source>(undefined)
   const listingScope = useRef(scope)
   const leaveListing = useEffectEvent(() => {
     generation.current++
@@ -3256,6 +3261,10 @@ function useSource(
     if (listingScope.current === scope) return
     listingScope.current = scope
     leaveListing()
+    // The discarded read can no longer finish the old play or its retry.
+    held.current = undefined
+    setPending(false)
+    setFailure((old) => (old?.position ? undefined : old))
   }, [scope])
   useEffect(() => () => leaveListing(), [])
   // Off Wi-Fi, a search that runs by itself stops (#2704).
@@ -3370,8 +3379,6 @@ function useSource(
     setVoice(undefined)
     viewed()
   }
-  /** A source found while where she stopped could not be read (#2092). */
-  const held = useRef<Source>(undefined)
   function show(chosen: Source, fromStart = false, language?: string) {
     setShownGeneration(++generation.current)
     remember(language, true)
@@ -3703,13 +3710,28 @@ function useSource(
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
   async function resume(chosen: Source, version: number) {
+    const play = controller.current?.signal
+    if (!play || play.aborted || version !== revision.current) return
     const read = starts.stage('progress')
+    const limit = new AbortController()
+    const signal = AbortSignal.any([play, limit.signal])
+    const deadline = window.setTimeout(
+      () => limit.abort(new DOMException('late', 'TimeoutError')),
+      LINK_WAIT_MS,
+    )
     try {
-      await restore(leftCasa)
+      await Promise.race([
+        restore(leftCasa, undefined, signal),
+        aborted(signal),
+      ]).finally(() => window.clearTimeout(deadline))
       read()
     } catch (error) {
-      if (version !== revision.current) return
+      if (play.aborted || version !== revision.current) return
       if (error instanceof LeftHousehold) return leftCasa()
+      trace.note({
+        step: 'progress',
+        reason: limit.signal.aborted ? 'network_timeout' : kindOf(error),
+      })
       held.current = chosen
       // From here the wait is hers.
       timer.drop()
@@ -6325,8 +6347,9 @@ function useSource(
       return
     }
     setPending(true)
-    await resume(waiting, revision.current)
-    setPending(false)
+    const version = revision.current
+    await resume(waiting, version)
+    if (version === revision.current) setPending(false)
   }
   const startOnce = useEffectEvent((opening = false) => {
     if (!opening)
