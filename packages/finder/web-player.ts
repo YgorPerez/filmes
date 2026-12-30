@@ -6241,6 +6241,9 @@ function useSource(
         switching &&
         (rememberedFallback ||
           recovery.verifyOriginal ||
+          (!original &&
+            props.profile.preferredAudioLanguage === 'original' &&
+            detail?.audioEvidence === 'confirmed') ||
           onlyOriginal(onlyAudio(props.profile)))
       const dialogue =
         original ??

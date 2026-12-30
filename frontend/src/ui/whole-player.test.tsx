@@ -419,10 +419,15 @@ async function openEpisode(onlyAudioLanguages: boolean) {
   await screen.findByText('Procurando fonte')
 }
 
-it.each([true, false])(
-  'mounts 4K in a second original with the first request pending: %s',
-  async (early) => {
-    await openEpisode(true)
+it.each([
+  { early: true, restricted: true },
+  { early: false, restricted: true },
+  { early: true, restricted: false },
+  { early: false, restricted: false },
+])(
+  'mounts 4K in a second original (early: $early, restricted: $restricted)',
+  async ({ early, restricted }) => {
+    await openEpisode(restricted)
     const first = answer
     const hd = {
       next: 1,
