@@ -753,6 +753,7 @@ for (const detached of [false, true]) {
       }
       const { revisions } = await position()
       await position({ position: detached ? 23000 : 17000, revisions })
+      await reportWholeEpisode(page, true)
       const video = await playEpisode(page)
       await closeDuringPause(page, video, '/api/tv/posicao', detached)
       await expect.poll(async () => (await position()).position).toBe(31000)
