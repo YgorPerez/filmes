@@ -268,6 +268,7 @@ function merged(known: Stream, stream: Stream): Stream {
 // Keep conflicting claims even when matching rejects one of the names.
 function episodeFiles(media: Media) {
   const code = [Number(media.season), Number(media.episode)].join(':')
+  const expected = (s: Stream) => s.episodeCode ?? code
   const applies = (s: Stream) =>
     media.episode !== undefined && !isDirect(s) && !isUsenet(s)
   const names = new Map<string, string>()
@@ -297,9 +298,9 @@ function episodeFiles(media: Media) {
     observe,
     matches: (s: Stream) =>
       !applies(s) ||
-      episodeEntry(s.filename ?? s.release ?? '', code) !== 'other',
+      episodeEntry(s.filename ?? s.release ?? '', expected(s)) !== 'other',
     identify: (s: Stream) =>
-      applies(s) ? episodeStream(s, code, disputed) : s,
+      applies(s) ? episodeStream(s, expected(s), disputed) : s,
   }
 }
 
