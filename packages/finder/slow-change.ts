@@ -25,7 +25,18 @@ type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
 
 /** What a play knows of its slow files. */
 export class SlowFiles {
-  readonly watch = new SlowFileWatch()
+  readonly watch: SlowFileWatch
+
+  constructor(constrained?: boolean) {
+    const device = globalThis.navigator as Navigator & {
+      deviceMemory?: number
+      connection?: { saveData?: boolean }
+    }
+    this.watch = new SlowFileWatch(
+      constrained ??
+        (device?.connection?.saveData || (device?.deviceMemory ?? 0) < 4),
+    )
+  }
   /** How many changes it made. */
   private changes = 0
   /** Those that only arrived too slowly: she may still ask for them. */

@@ -150,32 +150,66 @@ export type FilmLook = {
 /** Looked at twice a second while a film plays. */
 export class SlowFileWatch {
   private readonly pace = new FilmPace(WINDOW_MS)
+  private last?: number
+  private warned = false
+  private ready = READY_MS
+  private readonly constrained: boolean
   /** The pace the file had when it was last found slow. */
   rate = 0
 
+  constructor(constrained = false) {
+    this.constrained = constrained
+  }
+
+  /** Time from warning to successful handoff, including failed attempts.
+   * Limit how early another reader can start on the next drain. */
+  prepared(ms: number) {
+    this.again()
+    const limit = this.constrained ? READY_MS : 2 * READY_MS
+    this.ready = Math.min(limit, Math.max(WINDOW_MS, ms))
+  }
+
   again() {
+    this.last = undefined
+    this.warned = false
     this.pace.clear()
   }
 
   /** Whether little would be left as another file gets ready. A look that does
    * not count, as when she paused or the player rests, starts the window
    * again. */
-  slow(now: number, { at, held, left, speed }: FilmLook, counts: boolean) {
+  slow(
+    now: number,
+    { at, held, left, speed }: FilmLook,
+    counts: boolean,
+    defer = false,
+  ) {
     if (!counts) {
       this.again()
       return false
     }
+    // Never project a gap in observations as zero delivery. Bound the
+    // history even if callbacks bunch up after the player resumes.
+    if (this.last !== undefined) {
+      const gap = now - this.last
+      if (gap < 0 || gap > WINDOW_MS / 2) this.again()
+      else if (gap < (this.constrained ? 250 : 125)) return false
+    }
+    this.last = now
     this.pace.look(now, at + held)
     const whole = this.pace.rate(now)
     if (whole === undefined) return false
     // The end of the window alone tells one that recovered.
-    this.rate = Math.max(whole, this.pace.rate(now, WINDOW_MS / 2)!)
+    const recent = this.pace.rate(now, WINDOW_MS / 2)!
+    this.rate = Math.max(whole, recent)
+    // A burst can interrupt a drain. Only recovery across both windows rearms it.
+    if (Math.min(whole, recent) >= speed) this.warned = false
     const loses = speed - this.rate
-    if (loses <= 0) return false
-    return (
-      (held - FILM_LITTLE_MS) / loses < READY_MS &&
+    if (loses <= 0 || this.warned || defer) return false
+    this.warned =
+      (held - FILM_LITTLE_MS) / loses < this.ready &&
       (left === undefined || left / speed > held / loses)
-    )
+    return this.warned
   }
 }
 
