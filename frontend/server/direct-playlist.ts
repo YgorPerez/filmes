@@ -71,11 +71,8 @@ function variantVideo({ CODECS }: Attributes) {
 }
 
 /** One unknown or different variant leaves the master inconclusive. */
-function playlistVideo(lines: string[]): FileTracks['video'] {
-  const tag = '#EXT-X-STREAM-INF:'
-  const codecs = lines
-    .filter((line) => line.startsWith(tag))
-    .map((line) => variantVideo(attributesOf(line.slice(tag.length))))
+function playlistVideo(variants: Attributes[]): FileTracks['video'] {
+  const codecs = variants.map(variantVideo)
   const [codec] = codecs
   return codec && codecs.every((other) => other === codec)
     ? { codec, width: null, height: null }
@@ -98,10 +95,17 @@ export async function playlistTracks(reply: Response) {
   if (reply.status === 206 || start.length === READ_BYTES) return undefined
   const tag = '#EXT-X-MEDIA:'
   const lines = text.split(/\r?\n/)
+  const stream = '#EXT-X-STREAM-INF:'
+  const variants = lines
+    .filter((line) => line.startsWith(stream))
+    .map((line) => attributesOf(line.slice(stream.length)))
+  const groups = new Set(variants.flatMap(({ AUDIO }) => AUDIO || []))
   const audio = lines
     .filter((line) => line.startsWith(tag))
     .map((line) => attributesOf(line.slice(tag.length)))
-    .filter(({ TYPE }) => TYPE === 'AUDIO')
+    .filter(
+      (media) => media.TYPE === 'AUDIO' && groups.has(media['GROUP-ID'] ?? ''),
+    )
     .map(audioTrack)
-  return { audio, video: playlistVideo(lines) }
+  return { audio, video: playlistVideo(variants) }
 }
