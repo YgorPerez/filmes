@@ -94,7 +94,16 @@ export async function fetchPublic(
     // Only where it leads counts; an error here loses nothing.
     reply.body?.cancel().catch(() => {})
     if (hops === MOST_REDIRECTS) throw new LinkFailure('redirects')
-    url = safeAddress(reply.headers.get('location'), url)
+    const next = safeAddress(reply.headers.get('location'), url)
+    if (allowRequest && next && next.origin !== url.origin) {
+      // Only transport headers survive a change of origin.
+      request.headers = Object.fromEntries(
+        Object.entries(request.headers).filter(([name]) =>
+          /^(?:range|accept-encoding|if-match)$/i.test(name),
+        ),
+      )
+    }
+    url = next
   }
 }
 

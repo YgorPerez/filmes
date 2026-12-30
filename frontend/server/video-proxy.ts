@@ -5,6 +5,7 @@
 // the bytes: they go on as the page takes them. A Real-Debrid link starts only
 // when `real-debrid-proxy.ts` lets it (#3620).
 import { createHmac, randomBytes } from 'node:crypto'
+import { hlsChild, readManifest } from './hls-relay'
 import { isHls } from './direct-http'
 import { errorCode } from './error-code'
 import {
@@ -19,6 +20,7 @@ type Target = {
   /** The Conta or the Casa whose browser opened it. */
   viewer: string
   serverOnly?: boolean
+  hls?: boolean
   allowRequest?: (url: URL) => boolean
   url: string
   /** Only the ones `direct-http.ts` lets through. */
@@ -66,7 +68,8 @@ export function issueVideo(
   },
 ) {
   const now = Date.now()
-  const token = randomBytes(32).toString('base64url')
+  const token =
+    randomBytes(32).toString('base64url') + (target.hls ? '.m3u8' : '')
   const path = '/api/video/' + token
   const viewer =
     typeof target.viewer === 'string' ? target.viewer : target.viewer(path)
@@ -77,7 +80,7 @@ export function issueVideo(
 
 /** A Cast answer (including one prepared ahead) belongs to just that grant. */
 export function bindCastVideo(path: string, person: string, grant: string) {
-  const token = /^\/api\/video\/([\w-]{43})$/.exec(path)?.[1]
+  const token = /^\/api\/video\/([\w-]{43}(?:\.m3u8)?)$/.exec(path)?.[1]
   const video = token && videos.get(token)
   if (video && video.serverOnly && video.viewer === personViewer(person))
     video.viewer = grant
@@ -87,7 +90,9 @@ export function bindCastVideo(path: string, person: string, grant: string) {
 export function videoOf(token: string) {
   const now = Date.now()
   prune(now)
-  return videos.has(token) ? { token, viewer: videos.get(token)!.viewer } : null
+  const parent = hlsChild(token)?.parent ?? token
+  const video = videos.get(parent)
+  return video ? { token, viewer: video.viewer, parent } : null
 }
 
 /** One more read of the video: it lasts longer. A Real-Debrid one that nobody
@@ -282,9 +287,72 @@ async function checkSeek(
   }
 }
 
+async function checkFile(
+  reply: Response,
+  final: URL,
+  video: Video,
+  signal: AbortSignal,
+  pending: Uint8Array[],
+) {
+  checkType(reply, final)
+  if (reply.body) {
+    const part = reply.status === 206 ? fileRange(reply) : undefined
+    if (part && (part.start > 0 || part.end < 11))
+      await checkSeek(reply, final, part.total, video, signal)
+    else {
+      const head = await readStart(reply.body, pending)
+      if (
+        part &&
+        part.end < PREFIX - 1 &&
+        head.length === part.end + 1 &&
+        head[0] === 0x47
+      )
+        await checkSeek(reply, final, part.total, video, signal, head)
+      else if (!mediaHeader(head)) throw new LinkFailure('unplayable')
+    }
+  }
+}
+
+/** Encrypted pieces have no media signature. Never pass through a playlist
+ * in place of one, and accept only a complete identity key. */
+async function checkedPiece(
+  reply: Response,
+  final: URL,
+  key: boolean,
+  pending: Uint8Array[],
+) {
+  const type = reply.headers.get('content-type') ?? ''
+  if (
+    isHls(final) ||
+    /mpegurl|html|json|xml|multipart/i.test(type) ||
+    (reply.headers.get('content-encoding') ?? 'identity').toLowerCase() !==
+      'identity'
+  )
+    throw new LinkFailure('unplayable')
+  if (reply.status === 206) fileRange(reply)
+  if (!reply.body) return reply
+  if (key) {
+    const bytes = await headerBytes(reply, 17)
+    if (reply.status !== 200 || bytes?.length !== 16)
+      throw new LinkFailure('unplayable')
+    return new Response(Buffer.from(bytes))
+  }
+  const head = await readStart(reply.body, pending)
+  if (/^\s*#EXTM3U/.test(head.toString('utf8')))
+    throw new LinkFailure('unplayable')
+  return reply
+}
+
 /** Asks the host, and gives up on one that does not begin to answer. */
-async function askHost(video: Video, request: Request) {
-  const { url, headers, serverOnly, allowRequest } = video
+async function askHost(video: Video, request: Request, token: string) {
+  const { serverOnly, allowRequest } = video
+  const child = hlsChild(token)
+  const url = child?.url ?? video.url
+  const headers =
+    !child || new URL(url).origin === new URL(video.url).origin
+      ? video.headers
+      : undefined
+  const playlist = video.hls && (!child || child.kind === 'playlist')
   const range = request.headers.get('range') ?? ''
   const late = new AbortController()
   const signal = AbortSignal.any([late.signal, request.signal])
@@ -299,34 +367,41 @@ async function askHost(video: Video, request: Request) {
         ...headers,
         // The sizes it says are of the bytes as they come.
         'Accept-Encoding': 'identity',
-        ...(/^bytes=(?:\d+-\d*|-\d+)$/.test(range) && { Range: range }),
+        ...(!playlist &&
+          child?.kind !== 'key' &&
+          /^bytes=(?:\d+-\d*|-\d+)$/.test(range) && { Range: range }),
       },
       signal,
     })
     const pending: Uint8Array[] = []
-    if (serverOnly && reply.ok) {
-      try {
-        checkType(reply, final)
-        if (reply.body) {
-          const part = reply.status === 206 ? fileRange(reply) : undefined
-          if (part && (part.start > 0 || part.end < 11))
-            await checkSeek(reply, final, part.total, video, signal)
-          else {
-            const head = await readStart(reply.body, pending)
-            if (
-              part &&
-              part.end < PREFIX - 1 &&
-              head.length === part.end + 1 &&
-              head[0] === 0x47
+    if (!serverOnly || !reply.ok) return { reply, pending }
+    if (playlist) {
+      const manifest =
+        request.method === 'HEAD'
+          ? new Response(null)
+          : await readManifest(
+              reply,
+              final,
+              allowRequest,
+              child?.parent ?? token,
             )
-              await checkSeek(reply, final, part.total, video, signal, head)
-            else if (!mediaHeader(head)) throw new LinkFailure('unplayable')
-          }
+      return { reply: manifest, pending, playlist: true }
+    }
+    try {
+      if (child)
+        return {
+          reply: await checkedPiece(
+            reply,
+            final,
+            child.kind === 'key',
+            pending,
+          ),
+          pending,
         }
-      } catch (error) {
-        await reply.body?.cancel()
-        throw error
-      }
+      await checkFile(reply, final, video, signal, pending)
+    } catch (error) {
+      await reply.body?.cancel()
+      throw error
     }
     return { reply, pending }
   } catch (error) {
@@ -372,12 +447,12 @@ export async function streamVideo(
   network: string,
   began = performance.now(),
 ) {
-  const video = touch(token)
+  const video = touch(hlsChild(token)?.parent ?? token)
   const held = heldBack(video, network)
   if (held) return held
   const { source } = video
   const sent = performance.now()
-  const result = await askHost(video, request)
+  const result = await askHost(video, request, token)
   const received = performance.now()
   if (result instanceof LinkFailure) {
     if (!request.signal.aborted) failed(source, result.kind, result.detail)
@@ -399,6 +474,13 @@ export async function streamVideo(
         )
     })
   const headers = answerHeaders(reply)
+  if (result.playlist)
+    headers.set('content-type', 'application/vnd.apple.mpegurl')
+  if (
+    video.hls &&
+    /^text\/vtt\b/i.test(reply.headers.get('content-type') ?? '')
+  )
+    headers.set('content-type', 'text/vtt')
   // Private reads include verification in upstream latency.
   if (request.method === 'GET') {
     const proxy = Math.round(sent - began + (performance.now() - received))

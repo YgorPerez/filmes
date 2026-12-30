@@ -151,7 +151,12 @@ async function casa(
   {
     streams = [],
     files,
-  }: { streams?: object[]; files?: [string, TorBoxFile][] },
+    configured = [],
+  }: {
+    configured?: object[]
+    streams?: object[]
+    files?: [string, TorBoxFile][]
+  },
 ) {
   const { api, engine, deviceToken } = await pairedDevice(fixture)
   if (files) {
@@ -167,7 +172,9 @@ async function casa(
       const url = new URL(input)
       if (url.host === 'torrentio.test' && !box)
         return Response.json({ streams })
-      if (/\.test$|^api\./.test(url.host)) {
+      if (url.pathname.startsWith('/public/stream/'))
+        return Response.json({ streams: configured })
+      if (url.host !== 'mediafusion.test' && /\.test$|^api\./.test(url.host)) {
         if (box) return box(input, init)
         throw new TypeError('fetch failed')
       }
@@ -820,4 +827,187 @@ test('a range separates proxy work from the wait for upstream headers', async ()
   expect(part.headers.get('server-timing')).toBe(
     'finder-proxy;dur=300, finder-upstream;dur=1200',
   )
+})
+
+const master = 'https://mediafusion.test/public/SECRET/master.m3u8'
+const playlist = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nmain.m3u8\n'
+const app = {
+  torrents: true,
+  sources: true,
+  pressed: true,
+  waits: true,
+  step: true,
+  failedFiles: [],
+  capabilities: { linkHeaders: true },
+}
+const configuredList = {
+  ...link({ filename: 'Filme.1080p.m3u8' }),
+  url: master,
+}
+
+test('private HLS plays through the paired device only, including nested lists and seeks', async () => {
+  const { device, deviceToken, signedIn, asked, hooks } = await casa(
+    useFixture(),
+    { configured: [configuredList] },
+  )
+  hooks.host = ({ url, method, headers }) => {
+    if (method === 'HEAD') return new Response(null)
+    if (url === master) return new Response(playlist)
+    if (url.endsWith('/main.m3u8'))
+      return new Response(
+        '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nchunk.ts\n',
+      )
+    return media('segment')({ url, method, headers })
+  }
+  const played = await device(app)
+  expect(played.url).toMatch(
+    /^https:\/\/finder\.example\/api\/video\/[\w-]{43}\.m3u8$/,
+  )
+  expect(JSON.stringify(played)).not.toMatch(/SECRET|mediafusion\.test/)
+  const root = new URL(played.url!).pathname
+  signedIn.mockResolvedValue(null)
+  const proof = createHmac('sha256', deviceToken).update(root).digest('base64')
+  const get = (path: string, extra = {}) =>
+    video(path, { headers: { 'x-finder-video': proof, ...extra } })
+  const child = async (path: string) => {
+    const reply = await get(path)
+    expect(reply.headers.get('cache-control')).toBe('no-store')
+    expect(reply.headers.get('content-type')).toContain('mpegurl')
+    const text = await reply.text()
+    expect(text).not.toMatch(/SECRET|mediafusion|\.ts/)
+    return text.trim().split('\n').at(-1)!
+  }
+  const nested = await child(root)
+  const piece = await child(nested)
+  expect(await child(nested)).toBe(piece)
+  asked.length = 0
+  expect((await video(piece)).status).toBe(401)
+  expect((await get(piece, { 'x-finder-video': 'other' })).status).toBe(403)
+  expect(asked).toHaveLength(0)
+  const part = await get(piece, { range: 'bytes=3-5' })
+  expect([part.status, await part.text()]).toEqual([206, 'men'])
+  expect(asked[0]!.headers).not.toHaveProperty('x-finder-video')
+  later(6 * HOUR)
+  expect((await get(piece)).status).toBe(404)
+})
+
+test('private HLS strips addon headers across origins and rejects invalid keys and playlists disguised as pieces', async () => {
+  const { device, deviceToken, hooks, asked } = await casa(useFixture(), {
+    configured: [
+      {
+        ...configuredList,
+        behaviorHints: {
+          ...configuredList.behaviorHints,
+          proxyHeaders: { request: { Referer: 'https://example.org/' } },
+        },
+      },
+    ],
+  })
+  const list =
+    '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXT-X-MAP:URI="init"\n#EXTINF:6,\nchunk\n'
+  let key = '0123456789abcdef'
+  hooks.host = ({ url, method }) => {
+    if (method === 'HEAD') return new Response(null)
+    if (url === master) return new Response(list)
+    if (url.endsWith('/key')) return new Response(key)
+    if (url.endsWith('/init'))
+      return Response.redirect('https://other.example/init.mp4')
+    if (url.endsWith('.mp4')) return new Response(movie)
+    return new Response(playlist, {
+      headers: { 'content-type': 'application/octet-stream' },
+    })
+  }
+  const root = new URL((await device(app)).url!).pathname
+  const headers = {
+    'x-finder-video': createHmac('sha256', deviceToken)
+      .update(root)
+      .digest('base64'),
+  }
+  const get = (path: string) => video(path, { headers })
+  const text = await (await get(root)).text()
+  const [secret, init, piece] = text.match(/\/api\/video\/[\w-]+/g)!
+  expect(await (await get(secret!)).text()).toBe(key)
+  expect(await (await get(init!)).text()).toBe(movie)
+  expect(asked.at(-1)!.headers).not.toHaveProperty('referer')
+  key = 'invalid'
+  expect((await get(secret!)).status).toBe(502)
+  expect((await get(piece!)).status).toBe(502)
+  hooks.host = () => Response.redirect('https://other.example/public/key')
+  const before = asked.length
+  expect((await get(secret!)).status).toBe(502)
+  expect(asked).toHaveLength(before + 1)
+})
+
+test('unsafe private HLS references give way to the next direct file', async () => {
+  const safe = 'https://other.example/film.mp4'
+  const { device, hooks, asked } = await casa(useFixture(), {
+    configured: [
+      configuredList,
+      { ...link({ filename: 'Film.720p.mp4' }), url: safe, name: '720p' },
+    ],
+  })
+  hooks.host = ({ method }) =>
+    method === 'HEAD'
+      ? new Response(null)
+      : new Response(
+          playlist.replace(
+            'main.m3u8',
+            'https://other.example/public/main.m3u8',
+          ),
+        )
+  expect((await device(app)).url).toBe(safe)
+  expect(asked.some((one) => one.url === master && one.method === 'GET')).toBe(
+    true,
+  )
+})
+
+test('private HLS stays private after a redirect and cancels the subtitle stream with the reader', async () => {
+  const { device, deviceToken, hooks, asked } = await casa(useFixture(), {
+    configured: [configuredList],
+  })
+  const final = 'https://video.example/show/list.m3u8'
+  let cancelled = false
+  hooks.host = ({ url, method }) => {
+    if (url === master) return Response.redirect(final)
+    if (method === 'HEAD') return new Response(null)
+    if (url === final)
+      return new Response(
+        playlist.replace(
+          '#EXT-X-STREAM-INF',
+          '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Português",URI="texts.m3u8"\n#EXT-X-STREAM-INF',
+        ),
+      )
+    if (url.endsWith('texts.m3u8'))
+      return new Response(
+        '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ncues.vtt\n',
+      )
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nOlá',
+            ),
+          )
+        },
+        cancel() {
+          cancelled = true
+        },
+      }),
+      { headers: { 'content-type': 'text/vtt' } },
+    )
+  }
+  const played = await device(app)
+  expect(played.url).toContain('/api/video/')
+  const root = new URL(played.url!).pathname
+  const get = (path: string) =>
+    video(path, { headers: { cookie: '__Host-tv=' + deviceToken } })
+  const list = await (await get(root)).text()
+  const subtitles = /URI="([^"]+)"/.exec(list)![1]!
+  const piece = (await (await get(subtitles)).text()).trim().split('\n').at(-1)!
+  const cues = await get(piece)
+  expect(asked.at(-1)?.url).toBe('https://video.example/show/cues.vtt')
+  expect(cues.headers.get('content-type')).toBe('text/vtt')
+  await cues.body!.cancel()
+  expect(cancelled).toBe(true)
 })

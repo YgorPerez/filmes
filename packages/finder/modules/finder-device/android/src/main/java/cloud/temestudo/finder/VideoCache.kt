@@ -40,7 +40,7 @@ internal fun linkHeaders(source: JSONObject, device: String?): Map<String, Strin
 }
 
 private const val VIDEO_PROOF = "X-Finder-Video"
-private val videoPath = Regex("/api/video/[A-Za-z0-9_-]{43}")
+private val videoPath = Regex("/api/video/[A-Za-z0-9_-]{43}(?:[.]m3u8)?")
 
 /** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
