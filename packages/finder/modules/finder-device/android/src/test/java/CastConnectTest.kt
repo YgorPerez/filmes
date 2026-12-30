@@ -174,7 +174,7 @@ class CastConnectTest {
         first.channel.receive = { commands.add(it.getString("type")) }
         first.channel.report(JSONObject("""{"type":"state","sample":1,"generation":1}"""))
         val pause = frames.last().put("type", "pause").toString()
-        receiver.hear("phone", title.put("replace", true).toString())
+        receiver.hear("phone", title.put("replace", true).put("resume", "b".repeat(32)).toString())
         worker.runAll()
         receiver.disconnected("phone")
         receiver.hear("stranger", """{"type":"hello"}""")
@@ -201,6 +201,46 @@ class CastConnectTest {
         assertEquals(1, opened.size)
         receiver.hear("phone", """{"type":"hello"}""")
         assertEquals(1, opened.size)
+        receiver.stop()
+    }
+
+    @Test fun onlyTheLastSuccessfulViewingCanReconnect() {
+        val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        var fail = false
+        val intents = mutableListOf<android.content.Intent>()
+        val frames = mutableListOf<JSONObject>()
+        val receiver = CastReceiver(client, worker, { _, frame -> frames.add(frame) }, {
+            intents.add(it.intent(org.robolectric.RuntimeEnvironment.getApplication()))
+            if (fail) throw IllegalStateException()
+        }, {})
+        fun open(token: String) {
+            receiver.hear("phone", title.put("replace", true).put("resume", token).toString())
+            worker.runAll()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        val old = "a".repeat(32)
+        val active = "b".repeat(32)
+        val refused = "c".repeat(32)
+        open(old)
+        open(old)
+        assertEquals("declined", frames.last().getString("answer"))
+        open(active)
+        assertNull(CastViewing.take(intents.first()))
+        receiver.disconnected("phone")
+        receiver.hear("phone", """{"type":"hello","resume":"$old"}""")
+        receiver.hear("returned", """{"type":"hello","resume":"$active"}""")
+        assertEquals("returned", receiver.sender)
+        receiver.disconnected("returned")
+        receiver.hear("phone", """{"type":"hello","resume":"$active"}""")
+        fail = true
+        open(refused)
+        assertNull(CastViewing.take(intents.last()))
+        assertNotNull(CastViewing.take(intents[1]))
+        assertTrue(receiver.playing)
+        receiver.disconnected("phone")
+        receiver.hear("other", """{"type":"hello","resume":"$refused"}""")
+        receiver.hear("returned", """{"type":"hello","resume":"$active"}""")
+        assertEquals("returned", receiver.sender)
         receiver.stop()
     }
 

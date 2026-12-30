@@ -163,6 +163,50 @@ it('finishes one authorization across a reconnect and sends its return token onl
   expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(1)
 })
 
+it('returns with only the last accepted viewing token after replacement', async () => {
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  await sender.connect()
+  const { link } = sender.connection
+  link.control(link.state().tvs![0]!.id)
+  cast.says({ type: 'open' })
+  const replace = async (film: string) => {
+    link.send({ type: 'title', film, replace: true })
+    await settle()
+    return cast.last('title')?.resume
+  }
+  const first = await replace(report.film)
+  cast.says({ type: 'title', answer: 'opening' })
+  const refused = await replace('tt9000102')
+  expect(refused).not.toBe(first)
+  cast.says({ type: 'title', answer: 'declined', launchFailed: true })
+  cast.reconnect()
+  expect(cast.last('hello')?.resume).toBe(first)
+  const next = await replace('tt9000103')
+  expect(next).not.toBe(first)
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.reconnect()
+  expect(cast.last('hello')?.resume).toBe(next)
+})
+
+it('does not give the return token to a different device with the same session ID', async () => {
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  await sender.connect()
+  const { link } = sender.connection
+  link.control(link.state().tvs![0]!.id)
+  cast.says({ type: 'open' })
+  link.send({ type: 'title', film: report.film })
+  await settle()
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.device.messages.length = 0
+  cast.device.label = 'another'
+  cast.reconnect()
+  expect(cast.device.messages).toEqual([])
+})
+
 it('revokes a late code when the sender cancels but keeps watching (#5590)', async () => {
   const gives = slowCodes()
   const cast = fakeCast()
@@ -572,6 +616,31 @@ it('returns control locally after a native launch failure and ignores its late a
   })
   expect(asked.filter((body) => 'end' in body)).toEqual([{ end: 'code-1' }])
 })
+
+it.each([
+  ['living-room', 'another'],
+  ['living-room', undefined],
+  [undefined, 'living-room'],
+  [undefined, undefined],
+])(
+  'refuses a Web retry without matching receiver IDs (%s to %s)',
+  async (from, to) => {
+    const cast = fakeCast()
+    configureCast(cast.context, '0A1B2C3D', true)
+    cast.device.label = from
+    const first = player(cast)
+    await first.hand.start()
+    await vi.advanceTimersByTimeAsync(15_000)
+    cast.device.label = to
+    cast.device.messages.length = 0
+    const retry = player(cast)
+    await retry.hand.start()
+    await settle()
+    expect(retry.film.stopped).toBe(false)
+    expect(cast.device.messages).toEqual([])
+    expect(cast.context.getCurrentSession()).toBeNull()
+  },
+)
 
 it('with no code from the site the film goes on here', async () => {
   refuses = true

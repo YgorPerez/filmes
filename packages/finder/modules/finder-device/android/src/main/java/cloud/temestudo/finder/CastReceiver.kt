@@ -53,7 +53,8 @@ internal class CastReceiver(
         // migrate to a new Cast sender id. Never trade another grant here.
         if (detached) {
             if (frame.optString("type") != "hello") return
-            if (sender != id && (resume == null || resume != frame.optString("resume"))) return
+            if (resume != null && resume != frame.optString("resume")) return
+            if (resume == null && sender != id) return
             sender = id
             detached = false
             current?.channel?.reconnect()
@@ -64,11 +65,13 @@ internal class CastReceiver(
             "title" -> {
                 sender = id
                 if (pending != null || (playing && frame.opt("replace") != true)) return answer("busy")
+                val token = frame.optString("resume").takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+                if (playing && resume != null && (token == null || token == resume)) return answer("declined")
                 pending = frame
                 worker.execute {
                     val grant = runCatching { CastGrant.open(client, frame) }
                         .onFailure { Log.w("FinderCast", "Trade: ${it.kind()}") }.getOrNull()
-                    main.post { open(frame, grant) }
+                    main.post { open(frame, grant, token) }
                 }
             }
             else -> current?.channel?.command(frame)
@@ -85,7 +88,7 @@ internal class CastReceiver(
         send(frame)
     }
 
-    private fun open(frame: JSONObject, grant: CastGrant?) {
+    private fun open(frame: JSONObject, grant: CastGrant?, token: String?) {
         // The same sender may already have returned with another request.
         if (pending !== frame) {
             if (grant != null) worker.execute(grant::leave)
@@ -106,19 +109,18 @@ internal class CastReceiver(
                 close()
             }
         }
-        resume = frame.optString("resume").takeIf { it.matches(Regex("[a-f0-9]{32}")) }
-        current = next
-        previous?.stop()
         try {
             launch(next)
         } catch (failure: RuntimeException) {
             Log.w("FinderCast", "Launch: ${failure.kind()}")
-            current = null
             next.stop()
-            answer("declined", launchFailed = true)
-            close()
+            answer("declined", launchFailed = previous == null)
+            if (previous == null) close()
             return
         }
+        resume = token
+        current = next
+        previous?.stop()
         answer("opening")
     }
 

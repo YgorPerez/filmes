@@ -27,6 +27,7 @@ export function fakeCast() {
   const volumes = new Set<() => void>()
   const device = {
     options: undefined as object | undefined,
+    label: 'living-room' as string | undefined,
     there: true,
     level: 0.5,
     muted: false,
@@ -49,9 +50,10 @@ export function fakeCast() {
   const begin = (state: string, same?: string) => {
     sessions += 1
     const id = same ?? `session-${sessions}`
+    const { label } = device
     session = {
       getSessionId: () => id,
-      getCastDevice: () => ({ friendlyName: 'Chromecast da sala' }),
+      getCastDevice: () => ({ friendlyName: 'Chromecast da sala', label }),
       getVolume: () => device.level,
       setVolume: (level) => {
         device.level = level

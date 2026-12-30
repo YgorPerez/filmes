@@ -33,6 +33,7 @@ import {
   codeOf,
   connectCast,
   preferWeb,
+  receiverLabel,
   refusalOf,
   hasDevice,
 } from './cast-sender'
@@ -116,11 +117,13 @@ class CastWire {
   #picking = false
   #timedOut = false
   #epoch = 0
+  #label?: string
+  #supportsResume = false
   #resume?: string
   #screen: TvScreen | undefined
   /** Of the title it plays: what its grant ends by. */
   #code: string | undefined
-  #pending: { code: string; motor: boolean } | undefined
+  #pending: { code: string; motor: boolean; resume?: string } | undefined
   #motor: ReturnType<typeof castMotor> | undefined
   /** A new title or cancellation invalidates outstanding code requests. */
   #titles = 0
@@ -166,7 +169,7 @@ class CastWire {
     this.#starts.greeted()
     if (frame.type === 'open' && this.#session) {
       const tv = tvOf(this.#session)
-      this.#resume ??= startId()
+      this.#supportsResume = true
       const panels = (['subtitles', 'quality'] as const).filter((name) =>
         frame.accepts?.includes(name),
       )
@@ -184,15 +187,15 @@ class CastWire {
       frame.answer === 'declined' &&
       'launchFailed' in frame &&
       frame.launchFailed === true &&
-      this.#pending &&
-      this.#resume &&
+      this.#pending?.resume &&
+      !this.#code &&
       this.#session
     this.#follows(frame)
     if (failed) {
       castFailed('connect', { reason: 'native_launch' })
       receive({ type: 'title', answer: 'declined' })
       if (this.#context.getCurrentSession() === failed) failed.endSession(true)
-      preferWeb(this.#context)
+      preferWeb(this.#context, this.#label)
       return
     }
     if (frame.type === 'screen') {
@@ -213,13 +216,14 @@ class CastWire {
 
   #settleGrant(opening: boolean) {
     if (!this.#pending) return
-    const { code, motor } = this.#pending
+    const { code, motor, resume } = this.#pending
     this.#pending = undefined
     if (!opening) {
       void endGrant(code)
       return
     }
     this.#motor?.close()
+    this.#resume = resume
     this.#code = code
     this.#motor =
       motor && this.#session ? castMotor(this.#session, code) : undefined
@@ -253,6 +257,7 @@ class CastWire {
     this.#detach?.()
     this.#detach = undefined
     this.#controlled = false
+    this.#supportsResume = false
     this.#resume = undefined
     this.#session = undefined
     this.#screen = undefined
@@ -266,7 +271,12 @@ class CastWire {
       if (!previous) this.#ears.receive({ type: 'tvs', tvs: [] })
       return
     }
+    const label = receiverLabel(session)
     if (previous) {
+      if (label !== this.#label || (!label && this.#resume)) {
+        castFailed('connect', { reason: 'receiver_mismatch' })
+        return
+      }
       if (previous.getSessionId() !== session.getSessionId()) return
       if (!resumed && session === previous) return
       this.#detach?.()
@@ -275,6 +285,7 @@ class CastWire {
         this.#motor = castMotor(session, this.#code)
       }
     }
+    this.#label = label
     this.#session = session
     const epoch = ++this.#epoch
     const active = () =>
@@ -356,14 +367,15 @@ class CastWire {
     if (!stands()) return endGrant(code)
     // A busy receiver keeps the previous grant, including later seeks.
     const motor = metLocalService(openStorage() ?? undefined)
-    this.#pending = { code, motor }
+    const resume = this.#supportsResume ? startId() : undefined
+    this.#pending = { code, motor, resume }
     this.#say({
       ...title,
       type: 'title',
       // Without her yes, the receiver answers that it is busy (#4921).
       replace: yes,
       ...(motor && { motor: true }),
-      ...(this.#resume && { resume: this.#resume }),
+      ...(resume && { resume }),
       code,
       named: this.#ears.named(),
       start: stamp(),
@@ -458,7 +470,7 @@ class CastWire {
         this.#starts.left()
         // The receiver saves the place, and closes.
         this.#session.endSession(true)
-        if (this.#timedOut) preferWeb(this.#context)
+        if (this.#timedOut) preferWeb(this.#context, this.#label)
         return
       case 'title':
       case 'start':
@@ -543,14 +555,20 @@ export function castLink(
         // start without attaching this page to the late session.
         if (there.is === 'connected') {
           starts.chosen()
-          if (attempt.picking) context.getCurrentSession()?.endSession(false)
+          if (attempt.picking && context.getCurrentSession() === there.session)
+            there.session.endSession(false)
         }
         return { is: 'cancelled' } as const
       }
       if (there.is === 'connected') {
+        if (!there.accept()) {
+          starts.notConnected(hasDevice(context))
+          wire.gaveUp()
+          return { is: 'cancelled' } as const
+        }
         starts.connected()
         wire.connected()
-        return there
+        return { is: 'connected' } as const
       }
       if (there.is === 'cancelled') starts.cancelled()
       else starts.notConnected(hasDevice(context))
