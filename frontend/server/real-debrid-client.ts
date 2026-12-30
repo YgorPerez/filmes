@@ -381,6 +381,34 @@ function readingOf(data: Record<string, unknown>): Reading | undefined {
   }
 }
 
+/** The file of `source` in a torrent as it is, with nothing selected for it. */
+function heldFile(source: DebridSource, data: Record<string, unknown>) {
+  throwDead(data)
+  if (typeof data.hash === 'string' && data.hash.toLowerCase() !== source.hash)
+    throw noSource()
+  const files = availableFiles(data)
+  const links = readyLinks(data)
+  if (!files || !links) return undefined
+  const file = chooseFile(files, source)
+  return file.selected === 1 ? readyFile(files, links, file) : undefined
+}
+
+/** Selects `file`, and gives it if the service has it cached: it is ready by
+ * then, so this look comes with no pause. It settles nothing else, since the
+ * service may say "queued" for a moment (#5921). */
+async function choose(
+  key: string,
+  id: string,
+  source: DebridSource,
+  file: FileRow,
+  signal: AbortSignal,
+) {
+  await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
+    files: String(file.id),
+  })
+  return heldFile(source, await torrentInfo(key, id, signal))
+}
+
 /** The file of `source`, selected if nothing in the torrent is. */
 async function whenReady(
   key: string,
@@ -393,15 +421,8 @@ async function whenReady(
   }: Parameters<DebridClient['ready']>[3] = {},
 ) {
   let reading: Reading | undefined
-  let chosen = false
-  /** One more look, right after the file is chosen: what the service has cached
-   * is ready by then, and it says nothing of what is not (#5921). */
-  let extra = false
-  for (let step = 0; step < (chosen ? 6 : 5); step++) {
-    const early = extra
-    extra = false
-    if (step > 0 && !early)
-      await new Promise((resolve) => setTimeout(resolve, 500))
+  for (let step = 0; step < 5; step++) {
+    if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
     const data = await torrentInfo(key, id, signal)
     throwDead(data)
     reading = readingOf(data)
@@ -410,30 +431,15 @@ async function whenReady(
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
       if (!(await mayPrepare())) throw noSource()
-      await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
-        files: String(file.id),
-      })
-      extra = !chosen
-      chosen = true
+      const cached = await choose(key, id, source, file, signal)
+      if (cached) return cached
       continue
     }
-    if (atOnce && reading && !early) break
+    if (atOnce && reading) break
     const links = readyLinks(data)
     if (links) return readyFile(files, links, file)
   }
   throw new DebridFailure('file_not_ready', { reading })
-}
-
-/** The file of `source` in a torrent as it is, with nothing selected for it. */
-function heldFile(source: DebridSource, data: Record<string, unknown>) {
-  throwDead(data)
-  if (typeof data.hash === 'string' && data.hash.toLowerCase() !== source.hash)
-    throw noSource()
-  const files = availableFiles(data)
-  const links = readyLinks(data)
-  if (!files || !links) return undefined
-  const file = chooseFile(files, source)
-  return file.selected === 1 ? readyFile(files, links, file) : undefined
 }
 
 const NEW = ['magnet_conversion', 'magnet_error', 'waiting_files_selection']
