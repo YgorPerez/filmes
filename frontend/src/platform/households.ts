@@ -3319,10 +3319,11 @@ async function linkAnswer(
     url,
     headers,
     serverOnly: hidden,
+    hls,
     allowRequest,
   }: Pick<
     Parameters<typeof issueVideo>[0],
-    'url' | 'headers' | 'serverOnly' | 'allowRequest'
+    'url' | 'headers' | 'serverOnly' | 'allowRequest' | 'hls'
   > = link
   const account = link[playbackAccount]
   if (
@@ -3350,7 +3351,7 @@ async function linkAnswer(
     return response({ error: 'no_source' }, 404)
   }
   const proxy = hidden
-    ? issueVideo({ ...target, viewer: viewer!, serverOnly: true })
+    ? issueVideo({ ...target, viewer: viewer!, serverOnly: true, hls })
     : videoPath(request, body, target)
   const playable = hidden ? new URL(proxy!, origin).href : url
   // The local Motor cannot present a session cookie. Keep the original

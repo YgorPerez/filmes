@@ -41,6 +41,8 @@ class SourceTest {
         val source = JSONObject().put("url", ORIGIN + path)
         assertEquals(mapOf("X-Finder-Video" to "lhnuokX648DN9BcbnS16A0hRs73DpgnRO7EPVA+gRYk="),
             linkHeaders(source, "paired"))
+        assertEquals(mapOf("X-Finder-Video" to "XyZddAenA7b/pYQhRPibJ5UfD421XJZM8/PkgPDwezY="),
+            linkHeaders(source.put("url", ORIGIN + path + ".m3u8"), "paired"))
         assertNull(linkHeaders(source.put("url", "https://other.example$path"), "paired"))
         assertNull(linkHeaders(source.put("url", "$ORIGIN/api/tv/resolver"), "paired"))
     }

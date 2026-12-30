@@ -1,4 +1,6 @@
 import { expect, test } from 'vite-plus/test'
+import { heardIn } from './direct-tracks'
+import { manifestTracks } from './hls-relay'
 import { rewritePlaylist } from './hls-playlist'
 
 const finalUrl = new URL('https://cdn.example/redirected/video/index?private=1')
@@ -360,4 +362,39 @@ high
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="g2",NAME="2",DEFAULT=YES,AUTOSELECT=YES,FORCED=YES,URI="/child/3"
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="g2",NAME="3",DEFAULT=NO,AUTOSELECT=NO,FORCED=NO,URI="/child/4"`,
   )
+})
+
+const renditions = `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",URI="en"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Director Commentary",LANGUAGE="pt",URI="commentary"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="b",NAME="Portuguese",LANGUAGE="pt",URI="pt"`
+const low = '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nlow'
+const high = '#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO="b"\nhigh'
+
+test.each([
+  [renditions, low, ['en']],
+  [high, renditions, ['pt']],
+  [`${high}\n${low}`, renditions, ['en', 'pt']],
+  [renditions, '#EXT-X-STREAM-INF:BANDWIDTH=1\nlow', []],
+] as const)(
+  'only referenced dialogue proves a language (case %#)',
+  async (first, second, expected) => {
+    const tracks = await manifestTracks(
+      new Response(`#EXTM3U\n${first}\n${second}`),
+      finalUrl,
+      () => true,
+    )
+    expect(heardIn(tracks!)).toEqual(expected)
+  },
+)
+
+test('a missing audio group rejects the manifest before proving dialogue', async () => {
+  await expect(
+    manifestTracks(
+      new Response(
+        `#EXTM3U\n${renditions}\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="missing"\nlow`,
+      ),
+      finalUrl,
+      () => true,
+    ),
+  ).rejects.toMatchObject({ kind: 'unplayable' })
 })

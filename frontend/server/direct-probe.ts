@@ -2,6 +2,7 @@
 // dead one is skipped here. A link comes from outside: every address on the
 // way to the file has to be a public one (`public-fetch.ts`). The log says how
 // a link failed, and never which one.
+import { manifestTracks } from './hls-relay'
 import type { Stream } from './addons/stremio'
 import {
   isDirect,
@@ -68,6 +69,7 @@ export type OpenLink = {
    * plays. */
   url: string
   serverOnly?: boolean
+  hls?: boolean
   allowRequest?: DirectHttp['allowRequest']
   headers?: Record<string, string>
   /** What its header or its playlist says it has, for a play that asks for a language. */
@@ -103,8 +105,31 @@ async function probe(
   if (unsupportedLink(found.url) || type.startsWith('application/dash+xml'))
     throw new LinkFailure('unplayable')
   if (isNotice?.(found.url)) throw new LinkFailure('notice')
-  const serverOnly = showsAddon(found.url) || undefined
+  // A configured playlist can still name private pieces after moving to a CDN.
+  const serverOnly =
+    showsAddon(found.url) ||
+    (isPlaylist({ url: found.url, type }) && showsAddon(new URL(url))) ||
+    undefined
   return { url: found.url, type, serverOnly }
+}
+
+async function privatePlaylist(
+  direct: DirectHttp,
+  url: URL,
+  signal: AbortSignal,
+) {
+  const found = await fetchPublic(url.href, {
+    method: 'GET',
+    headers: { ...direct.headers, 'Accept-Encoding': 'identity' },
+    signal,
+    allowRequest: direct.allowRequest,
+  })
+  const tracks = await manifestTracks(
+    found.reply,
+    found.url,
+    direct.allowRequest,
+  )
+  return tracks && { ...tracks, playlist: true as const }
 }
 
 type Device = Pick<Ranking, 'browser' | 'motor' | 'capabilities'>
@@ -182,18 +207,24 @@ async function openLink(file: Stream, asked: Asked) {
   try {
     observeCandidate(file, 'attempted')
     const found = await probe(file.direct!, signal)
-    // A private manifest can expose the configured address in every segment.
-    if (found.serverOnly && isPlaylist(found))
-      throw new LinkFailure('unplayable')
-    // Until #5818 can deliver these through the authorized proxy, skip them.
-    if (found.serverOnly) throw new LinkFailure('addon')
+    const hls = found.serverOnly && isPlaylist(found)
+    const direct = file.direct!
+    const headers =
+      hls && new URL(direct.url).origin !== found.url.origin
+        ? undefined
+        : direct.headers
+    // #5819 removes the temporary stop for generic files.
+    if (found.serverOnly && !hls) throw new LinkFailure('addon')
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
-    const tracks = await tracksForLink(file, found, asked, signal)
+    const tracks = hls
+      ? await privatePlaylist({ ...direct, headers }, found.url, signal)
+      : await tracksForLink(file, found, asked, signal)
     asked.signal?.throwIfAborted()
     return {
       url: found.url.href,
       serverOnly: found.serverOnly,
-      headers: file.direct!.headers,
+      hls,
+      headers,
       allowRequest: file.direct!.allowRequest,
       tracks,
     }
@@ -385,7 +416,9 @@ function verdictOf(
 ) {
   if (lacksAudio(tracks, languages, file.saysMulti)) return 'other language'
   if (unproven(file, tracks, picked)) return 'unproven'
-  const proven = languages && speaksAny(linkAudio(file) ?? [], languages)
+  const proven =
+    languages &&
+    speaksAny(tracks ? heardIn(tracks) : (linkAudio(file) ?? []), languages)
   return proven || !yields ? undefined : 'unproven'
 }
 
