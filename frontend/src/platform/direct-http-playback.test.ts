@@ -1271,6 +1271,84 @@ test('a ready dub from the late addon plays on the next preparation check', asyn
   })
 })
 
+async function staleEpisode(
+  fixture: Fixture,
+  client: 'device' | 'site',
+  available = true,
+) {
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`
+    INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
+    INSERT INTO episodios VALUES ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
+  `)
+  const entry = (path: string, filename: string) =>
+    link(path, { name: '1080p Japanese', filename, title: filename })
+  const streams: object[] = [entry('stale.mkv', 'Black Clover S05E13.mkv')]
+  if (client === 'site')
+    streams.push({
+      ...torrent('a', '1080p Japanese'),
+      title: 'Black Clover S05E13 Japanese',
+      behaviorHints: { filename: 'Black Clover S05E13.mkv' },
+    })
+  const { device, site, asked } = await casa(fixture, streams, {
+    probe: ({ url, method }) => {
+      if (url.endsWith('stale.mkv')) {
+        streams.splice(
+          0,
+          streams.length,
+          entry('former.mkv', 'Black Clover S02E13 2018 64.mkv'),
+        )
+        if (available)
+          streams.push(
+            entry('right.mkv', 'Black Clover S02E13 Final Declaration 183.mkv'),
+          )
+        return new Response(null, { status: 404 })
+      }
+      return new Response(
+        method === 'HEAD'
+          ? null
+          : matroska([
+              videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+              audioTrack({ codec: 'A_AAC', language: 'ja' }),
+            ]),
+        { headers: { 'content-type': 'video/x-matroska' } },
+      )
+    },
+  })
+  const play = client === 'site' ? site : device
+  const played = await play({
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AAC'],
+      nativeContainers: ['mkv'],
+    },
+    film: 'tt7441658',
+    season: 5,
+    episode: 13,
+    requestedAudio: 'ja',
+  })
+  return { played, asked }
+}
+
+test('an inaccessible torrent stays available when recovery fails', async () => {
+  const { played, asked } = await staleEpisode(useFixture(), 'site', false)
+  expect(played).toMatchObject({ status: 422, error: 'torrent_only' })
+  expect(asked.map(({ url }) => url)).toEqual([at('stale.mkv')])
+})
+
+test.each(['site', 'device'] as const)(
+  'a stale direct link recovers Final Declaration without debrid on %s',
+  async (client) => {
+    const { played, asked } = await staleEpisode(useFixture(), client)
+    expect(played).toMatchObject({ status: 200, audio: ['ja'] })
+    expect(asked.map(({ url }) => url)).toEqual([
+      at('stale.mkv'),
+      at('right.mkv'),
+      at('right.mkv'),
+    ])
+  },
+)
+
 test.each([
   ['Black Clover', 5, 13, 'ja'],
   ['The Body', 1, 5, 'en'],

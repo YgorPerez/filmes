@@ -363,6 +363,7 @@ async function numberedList(
       mayStartEarly(options, whole) ? enough : undefined,
       options.signal,
       usableListing(media, options, numbers),
+      !whole && !manual && !expectedFile,
     ))
   found.useListing?.()
   return {
@@ -388,22 +389,41 @@ export async function torrentSources(
   from: readonly Addon[] = listed,
   whole = false,
 ) {
-  try {
-    const ranking = { ...options, debrid: false as const }
-    const signal = AbortSignal.timeout(SEARCH_MS)
-    const list = await numberedList(media, ranking, from, signal, whole)
-    const streams = await withLiveSeeds(list.streams)
-    const choices = list.choices(rank(streams, ranking))
-    // What is read of a file may move it in the play's next list (#5014).
-    list.keep(choices, list.waiting > 0 || mayLackDecoder(options.capabilities))
-    return {
-      choices,
-      more: list.waiting > 0 || undefined,
-      toCome: toCome(list.waiting) || undefined,
+  const ranking = { ...options, debrid: false as const }
+  const signal = AbortSignal.timeout(SEARCH_MS)
+  const read = async (remaining?: Discovery['remaining']) => {
+    try {
+      signal.throwIfAborted()
+      options.signal?.throwIfAborted()
+      const list = await numberedList(
+        media,
+        ranking,
+        from,
+        signal,
+        whole,
+        remaining,
+      )
+      const streams = await withLiveSeeds(list.streams)
+      const choices = list.choices(rank(streams, ranking))
+      // What is read of a file may move it in the play's next list (#5014).
+      list.keep(
+        choices,
+        list.waiting > 0 || mayLackDecoder(options.capabilities),
+      )
+      return {
+        choices,
+        more: list.waiting > 0 || undefined,
+        toCome: toCome(list.waiting) || undefined,
+        remaining: list.remaining,
+      }
+    } catch (error) {
+      return { error: reason(error) }
     }
-  } catch (error) {
-    return { error: reason(error) }
   }
+  const { remaining, ...first } = await read()
+  if (!remaining || whole || options.manual || options.expectedFile)
+    return first
+  return { ...first, recover: () => read(remaining) }
 }
 /** No candidate opened: how many were tried. */
 class Tried extends Failure {

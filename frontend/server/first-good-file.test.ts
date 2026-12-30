@@ -1665,6 +1665,46 @@ function delayedEpisodes() {
   return { primary, alternate, addon, calls, deadlines }
 }
 
+test('only automatic recovery uses the same discovery deadline', async () => {
+  const { primary, alternate, addon, calls, deadlines } = delayedEpisodes()
+  primary.answer(stream('a', { index: 0, audio: ['ja'] }))
+  alternate.answer(alternateFile)
+  const list = (manual: boolean) =>
+    torrentSources(finalDeclaration, { ...japanese, manual }, [addon])
+  expect(await list(true)).not.toHaveProperty('recover')
+  forgetAddonAnswers()
+  calls.length = 0
+  deadlines.length = 0
+  const first = await list(false)
+  expect(calls).toEqual(['5:13'])
+  if (!('recover' in first) || !first.recover) throw new Error('No recovery')
+  const other = await first.recover()
+  expect(other.choices?.[0]?.hash).toBe('b'.repeat(40))
+  expect(other).not.toHaveProperty('recover')
+  expect(calls).toEqual(['5:13', '2:13'])
+  expect(deadlines[1]).toBe(deadlines[0])
+})
+
+test('a warm mapped episode opens without waiting for a cold primary', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { primary, alternate, addon, calls } = delayedEpisodes()
+  alternate.answer(alternateFile)
+  await discoverUntil(
+    { ...finalDeclaration, season: 2 },
+    new AbortController().signal,
+    [addon],
+  )
+  const list = torrentSources(finalDeclaration, japanese, [addon])
+  const pending = await waits(list)
+  primary.answer()
+  expect(pending).toBe(false)
+  expect((await list).choices?.[0]?.hash).toBe('b'.repeat(40))
+  expect(calls).toEqual(['2:13', '5:13'])
+})
+
 test.each([true, false])(
   'a pending primary shares its deadline with one alternate (primary wins %s)',
   async (first) => {
