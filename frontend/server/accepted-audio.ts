@@ -225,6 +225,7 @@ async function withQuestion(
   const tried =
     (strings(body.failedFiles) ? body.failedFiles.length : 0) +
     (said.tried ?? 0)
+  const restricted = answer.status === 451
   const asks = askLanguage(
     // A recording plays only when she picks it (#4331).
     sourceDetails.filter(
@@ -236,7 +237,8 @@ async function withQuestion(
       original: strings(originalAudio) ? originalAudio : [],
       episode: body.episodeId !== undefined,
       tried,
-      converter: tried > 0 ? diagnosis() : undefined,
+      restricted,
+      converter: !restricted && tried > 0 ? diagnosis() : undefined,
     },
   )
   return Response.json(

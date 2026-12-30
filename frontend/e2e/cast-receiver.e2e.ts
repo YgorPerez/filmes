@@ -4,6 +4,7 @@
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
 import { audioProfile, audioProfileSet } from '@filmes/engine'
+import { askLanguage } from '@filmes/finder/ask-language'
 import { preparingNote } from '@filmes/finder/preparation-words'
 import type { Browser, Page } from '@playwright/test'
 import {
@@ -887,18 +888,25 @@ test(
     )
     try {
       await offerCastFile(tv)
+      const blocked = askLanguage([{ audio: ['de'] }], {
+        list: ['en', 'pt'],
+        tried: 2,
+        restricted: true,
+      })!
       let requests = 0
       await tv.route('**/api/tv/resolver', (route) => {
         if (++requests > 2) return route.fallback()
+        if (requests === 1)
+          return route.fulfill({
+            status: 451,
+            json: { error: 'file_restricted', asks: blocked },
+          })
         return route.fulfill({
           status: 404,
           json: {
             error: 'no_source',
             asks: {
-              message:
-                requests === 1
-                  ? 'Quer assistir em outro idioma?'
-                  : 'Ainda não abriu. Quer assistir em outro idioma?',
+              message: 'Ainda não abriu. Quer assistir em outro idioma?',
               languages: [{ code: 'de', label: 'Alemão' }],
             },
           },
@@ -908,6 +916,11 @@ test(
       await page.getByRole('button', { name: 'Transmitir' }).click()
       await expect(page.getByRole('button', { name: 'Alemão' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Cancelar' })).toBeVisible()
+      for (const screen of [page, tv])
+        await expect(
+          screen.getByText(blocked.message, { exact: true }),
+        ).toBeVisible()
+      await snap(tv, info, 'cast-restricted')
       await snap(page, info, 'cast-retry')
       const retry = page.getByRole('button', { name: 'Tentar de novo' })
       await expect(retry).toBeInViewport({ ratio: 1 })
