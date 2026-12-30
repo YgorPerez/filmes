@@ -150,7 +150,11 @@ async function openStalePack(
   lent: boolean,
   alternative: string,
   language = 'jpn',
-  exactQuality?: number,
+  asked: {
+    exactQuality?: number
+    anyAudio?: boolean
+    resolution?: number
+  } = {},
 ) {
   const filename = 'Black Clover S02E13 Final Declaration 183.mkv'
   const wrong = 'Black Clover 182.mkv'
@@ -174,7 +178,7 @@ async function openStalePack(
     {
       language: 'ja',
       requestedAudio: 'ja',
-      exactQuality,
+      ...asked,
       step: true,
       failedFiles: new Set<string>(),
     },
@@ -250,10 +254,34 @@ test('a denied primary Final Declaration request never tries the other numbering
   expect(service.log).not.toContain('torrents/createtorrent')
 })
 
-test('Final Declaration cannot drop to a cached 720p alternate when 1080p was selected', async () => {
-  const { result, service } = await openStalePack(true, 'ja', 'jpn', 1080)
-  expect(result).toMatchObject({ error: 'no_source' })
-  expect(service.log).not.toContain('torrents/createtorrent')
+test.each([
+  ['the site and the app', { resolution: 1080 }],
+  // Apps up to 1.2.0-beta.69 and the page of the Chromecast.
+  ['a client that sends no resolution', {}],
+])(
+  'Final Declaration cannot drop to a cached 720p alternate when 1080p was selected (%s)',
+  async (_, pin) => {
+    const { result, service } = await openStalePack(true, 'ja', 'jpn', {
+      exactQuality: 1080,
+      anyAudio: true,
+      ...pin,
+    })
+    expect(result).toMatchObject({ error: 'no_source' })
+    expect(service.log).not.toContain('torrents/createtorrent')
+  },
+)
+
+test('Final Declaration plays a cached Japanese 720p when 1080p is only remembered', async () => {
+  const { result, service } = await openStalePack(true, 'ja', 'jpn', {
+    exactQuality: 1080,
+  })
+  expect(result).toMatchObject({
+    url: box('b', 1),
+    audio: ['ja'],
+    resolution: 720,
+    rejectedFiles: [idOf('a')],
+  })
+  expect(service.fetched).toEqual([])
 })
 
 test('a pack advertised as Japanese cannot play with only an English track', async () => {

@@ -1780,6 +1780,34 @@ test.each([
   },
 )
 
+test.each([
+  ['she chose by hand', true, { resolution: 1080, audio: ['ja'] }],
+  ['the app gets ready by itself', undefined, { error: 'no_source' }],
+] as const)(
+  'after a pick of 4K, a 1080p file of Final Declaration that %s',
+  async (_, pressed, expected) => {
+    onTestFinished(closeFileTracks)
+    downloaded = ['b']
+    downloadedFile(alternateFile.filename!)
+    const { addon, answer } = held('fake')
+    answer(alternateFile)
+    const result = await play(
+      [addon],
+      {
+        ...japanese,
+        exactQuality: 2160,
+        anyAudio: true,
+        manual: true,
+        step: false,
+        expectedFile: playbackFile(alternateFile),
+        pressed,
+      },
+      finalDeclaration,
+    )
+    expect(result).toMatchObject(expected)
+  },
+)
+
 function delayedEpisodes() {
   const primary = held('primary')
   const alternate = held('alternate')
