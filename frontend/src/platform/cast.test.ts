@@ -282,13 +282,15 @@ test('only the receiver grant given a private video can read its bytes', async (
   vi.stubGlobal(
     'fetch',
     async () =>
-      new Response('film', { headers: { 'content-type': 'video/mp4' } }),
+      new Response('\0\0\0\x10ftypisomfilm', {
+        headers: { 'content-type': 'video/mp4' },
+      }),
   )
   const read = (device: Browser) =>
     it.scope.withRequestScope(() =>
       serveVideo(device.request(path), path.split('/').at(-1)!),
     )
-  expect(await (await read(tv)).text()).toBe('film')
+  expect(await (await read(tv)).text()).toBe('\0\0\0\x10ftypisomfilm')
   expect((await read(it.browser())).status).toBe(401)
   await it.receives(tv, 'sair')
   expect((await read(tv)).status).toBe(401)

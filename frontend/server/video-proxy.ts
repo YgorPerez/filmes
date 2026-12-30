@@ -7,7 +7,12 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { isHls } from './direct-http'
 import { errorCode } from './error-code'
-import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
+import {
+  fetchPublic,
+  headerBytes,
+  LinkFailure,
+  linkFailureOf,
+} from './public-fetch'
 import { ACTIVE_MS, proxyRefusal, restsAfter } from './real-debrid-proxy'
 
 type Target = {
@@ -129,7 +134,7 @@ function answerHeaders(reply: Response) {
 function passedOn(
   body: ReadableStream<Uint8Array>,
   video: Video,
-  atStart: boolean,
+  pending: Uint8Array[],
   stopped: (error: unknown) => void,
 ) {
   const from = body.getReader()
@@ -137,19 +142,15 @@ function passedOn(
     {
       async pull(to) {
         try {
+          const first = pending.shift()
+          if (first) {
+            to.enqueue(first)
+            return
+          }
           const { done, value } = await from.read()
           video.read = Date.now()
           if (done) to.close()
-          else {
-            // A disguised HLS manifest starts with '#', even if its first
-            // chunk contains only that byte. Never inspect mid-file seeks.
-            if (atStart && value[0] === 0x23) {
-              await from.cancel()
-              throw new LinkFailure('unplayable')
-            }
-            if (value.length) atStart = false
-            to.enqueue(value)
-          }
+          else to.enqueue(value)
         } catch (error) {
           stopped(error)
           to.error(error)
@@ -161,11 +162,127 @@ function passedOn(
   )
 }
 
-/** Asks the host, and gives up on one that does not begin to answer. */
-async function askHost(
-  { url, headers, serverOnly, allowRequest }: Video,
-  request: Request,
+/** Enough for three transport stream sync bytes. */
+const PREFIX = 377
+
+function mediaHeader(bytes: Uint8Array) {
+  const head = Buffer.from(bytes)
+  return (
+    head.subarray(0, 4).toString('hex') === '1a45dfa3' ||
+    (head.length >= 12 &&
+      head.readUInt32BE(0) >= 8 &&
+      head[0] === 0 &&
+      ['ftyp', 'moov', 'mdat', 'wide'].includes(
+        head.toString('latin1', 4, 8),
+      )) ||
+    (head.toString('latin1', 0, 4) === 'RIFF' &&
+      head.toString('latin1', 8, 12) === 'AVI ') ||
+    (head[0] === 0x47 && head[188] === 0x47 && head[376] === 0x47)
+  )
+}
+
+/** Read from this very response and replay the chunks under backpressure. */
+async function checkStart(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader()
+  const pending: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < PREFIX) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!value.length) continue
+      pending.push(value)
+      size += value.length
+      if (size >= 12 && pending[0]![0] !== 0x47) break
+    }
+    if (!mediaHeader(Buffer.concat(pending, Math.min(size, PREFIX))))
+      throw new LinkFailure('unplayable')
+    return pending
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+function fileRange(reply: Response) {
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(
+    reply.headers.get('content-range') ?? '',
+  )
+  if (!match) throw new LinkFailure('unplayable')
+  const start = Number(match[1])
+  const end = Number(match[2])
+  const total = Number(match[3])
+  if (!Number.isSafeInteger(total) || start > end || end >= total)
+    throw new LinkFailure('unplayable')
+  return { start, end, total }
+}
+
+function checkType(reply: Response, url: URL) {
+  const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
+  const encoding = reply.headers.get('content-encoding') ?? 'identity'
+  if (
+    isHls(url) ||
+    (reply.status === 200 && reply.headers.has('content-range')) ||
+    /mpegurl|^text\/|dash\+xml|json|multipart/.test(type) ||
+    encoding.toLowerCase() !== 'identity'
+  )
+    throw new LinkFailure('unplayable')
+}
+
+/** A seek (including a tiny initial range) cannot identify the container.
+ * Strong validators are scoped to a resource, so pin the final URL too. */
+async function checkSeek(
+  reply: Response,
+  final: URL,
+  total: number,
+  video: Video,
+  signal: AbortSignal,
 ) {
+  const etag = reply.headers.get('etag')
+  if (!etag || !/^"[\x21\x23-\x7e\x80-\xff]+"$/.test(etag))
+    throw new LinkFailure('unplayable')
+  const { reply: prefix } = await fetchPublic(final.href, {
+    method: 'GET',
+    signal,
+    allowRequest: (url) =>
+      url.href === final.href && (video.allowRequest?.(url) ?? true),
+    headers: {
+      ...video.headers,
+      'Accept-Encoding': 'identity',
+      'If-Match': etag,
+      Range: 'bytes=0-' + (PREFIX - 1),
+    },
+  })
+  try {
+    checkType(prefix, final)
+    if (prefix.headers.get('etag') !== etag) throw new LinkFailure('unplayable')
+    if (prefix.status === 206) {
+      const range = fileRange(prefix)
+      if (
+        range.start !== 0 ||
+        range.total !== total ||
+        range.end !== Math.min(PREFIX, total) - 1
+      )
+        throw new LinkFailure('unplayable')
+    } else if (
+      prefix.status !== 200 ||
+      prefix.headers.get('content-length') !== String(total)
+    )
+      throw new LinkFailure('unplayable')
+    const bytes = await headerBytes(prefix, PREFIX)
+    if (
+      !bytes ||
+      bytes.length !== Math.min(total, PREFIX) ||
+      !mediaHeader(bytes)
+    )
+      throw new LinkFailure('unplayable')
+  } finally {
+    await prefix.body?.cancel()
+  }
+}
+
+/** Asks the host, and gives up on one that does not begin to answer. */
+async function askHost(video: Video, request: Request) {
+  const { url, headers, serverOnly, allowRequest } = video
   const range = request.headers.get('range') ?? ''
   const late = new AbortController()
   const signal = AbortSignal.any([late.signal, request.signal])
@@ -184,16 +301,22 @@ async function askHost(
       },
       signal,
     })
+    const pending: Uint8Array[] = []
     if (serverOnly && reply.ok) {
-      const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
-      // A redirect or a GET can disagree with the probe. A manifest would
-      // send its signed child URLs to the player.
-      if (isHls(final) || /mpegurl|^text\/|dash\+xml|json/.test(type)) {
+      try {
+        checkType(reply, final)
+        if (reply.body) {
+          const part = reply.status === 206 ? fileRange(reply) : undefined
+          if (part && (part.start > 0 || part.end < 11))
+            await checkSeek(reply, final, part.total, video, signal)
+          else return { reply, pending: await checkStart(reply.body) }
+        }
+      } catch (error) {
         await reply.body?.cancel()
-        return new LinkFailure('unplayable')
+        throw error
       }
     }
-    return reply
+    return { reply, pending }
   } catch (error) {
     return linkFailureOf(error, signal)
   } finally {
@@ -242,23 +365,20 @@ export async function streamVideo(
   if (held) return held
   const { source } = video
   const sent = performance.now()
-  const reply = await askHost(video, request)
+  const result = await askHost(video, request)
   const received = performance.now()
-  if (reply instanceof LinkFailure) {
-    if (!request.signal.aborted) failed(source, reply.kind, reply.detail)
-    return nothing(reply.kind === 'timeout' ? 504 : 502)
+  if (result instanceof LinkFailure) {
+    if (!request.signal.aborted) failed(source, result.kind, result.detail)
+    return nothing(result.kind === 'timeout' ? 504 : 502)
   }
+  const { reply, pending } = result
   const { status, body } = reply
   if (status !== 200 && status !== 206) return refusedBy(video, reply)
   if (!video.started) console.info(`Finder playback reader proxy ${source}`)
   video.started = true
-  const atStart =
-    video.serverOnly === true &&
-    (status === 200 ||
-      /^bytes 0-/i.test(reply.headers.get('content-range') ?? ''))
   const bytes =
     body &&
-    passedOn(body, video, atStart, (error) => {
+    passedOn(body, video, pending, (error) => {
       if (!request.signal.aborted)
         failed(
           source,
@@ -267,7 +387,7 @@ export async function streamVideo(
         )
     })
   const headers = answerHeaders(reply)
-  // Header latency only. Never consume a byte ahead of downstream demand.
+  // Private reads include verification in upstream latency.
   if (request.method === 'GET') {
     const proxy = Math.round(sent - began + (performance.now() - received))
     const upstream = Math.round(received - sent)

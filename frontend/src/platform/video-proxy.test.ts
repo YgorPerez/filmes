@@ -69,6 +69,25 @@ type Asked = {
 type Host = (asked: Asked) => Response | Promise<Response>
 
 const BYTES = 'the bytes of the film'
+const movie = '\0\0\0\x10ftypisom0000film'
+function media(data: string, etag = '"v1"'): Host {
+  return ({ headers }) => {
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? []
+    const start = Number(from ?? 0)
+    const end = Math.min(to ? Number(to) : Infinity, data.length - 1)
+    return new Response(data.slice(start, end + 1), {
+      status: from ? 206 : 200,
+      headers: {
+        'content-type': 'application/octet-stream',
+        etag,
+        ...(from && {
+          'content-range': 'bytes ' + start + '-' + end + '/' + data.length,
+        }),
+      },
+    })
+  }
+}
+
 /** A host of files that answers ranges and says nothing of CORS. */
 const host: Host = ({ method, headers }) => {
   const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? []
@@ -229,19 +248,54 @@ function privateDestination(allowRequest?: (url: URL) => boolean) {
 
 test('a private file exposes only a viewer-bound video URL, including for a seek', async () => {
   privateDestination()
-  const { site, signedIn } = await casa(useFixture(), { streams: [link()] })
+  const { site, signedIn, hooks } = await casa(useFixture(), {
+    streams: [link()],
+  })
   const played = await site()
   expect(JSON.stringify(played)).not.toMatch(/SECRET|vod\.example/)
   expect(played.url).toMatch(
     /^https:\/\/finder\.example\/api\/video\/[\w-]{43}$/,
   )
   const path = new URL(played.url!).pathname
-  expect(await (await video(path, range('bytes=4-8'))).text()).toBe('bytes')
+  hooks.host = media(movie)
+  const part = await video(path, range('bytes=16-19'))
+  expect([part.status, await part.text()]).toEqual([206, 'film'])
+  expect(part.headers.get('content-range')).toBe('bytes 16-19/20')
+  expect(await (await video(path, range('bytes=0-1'))).text()).toBe('\0\0')
+  hooks.host = media(movie, '')
+  expect(await (await video(path, range('bytes=0-'))).text()).toBe(movie)
   signedIn.mockResolvedValue({ ...tvOwner, person: 'vera' })
   expect((await video(path)).status).toBe(403)
   signedIn.mockResolvedValue(tvOwner)
   later(6 * HOUR)
   expect((await video(path)).status).toBe(404)
+})
+
+test('a private seek requires a media header from the same file and version', async () => {
+  privateDestination()
+  const { site, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = new URL((await site()).url!).pathname
+  const playlist = '#EXTM3U\nSECRET-CHILD'
+  const cases: Host[] = [
+    media(playlist),
+    media(movie, ''),
+    media(movie, 'W/"v1"'),
+    (req) =>
+      req.headers.range === 'bytes=8-'
+        ? media(playlist)(req)
+        : media(movie, '"v2"')(req),
+    (req) =>
+      req.headers.range === 'bytes=8-'
+        ? media(playlist)(req)
+        : req.url.includes('vod.example')
+          ? redirect('https://other.example/SECRET')
+          : media(movie)(req),
+  ]
+  for (const answer of cases) {
+    hooks.host = answer
+    const reply = await video(path, range('bytes=8-'))
+    expect([reply.status, await reply.text()]).toEqual([502, ''])
+  }
 })
 
 test('a seek checks the addon policy before following a new redirect with its headers', async () => {
@@ -297,14 +351,15 @@ test('a disguised playlist cannot leak its child addresses as video bytes', asyn
     new Response('#EXTM3U\nhttps://other.example/SECRET', {
       headers: { 'content-type': 'application/octet-stream' },
     })
-  await expect((await video(path)).text()).rejects.toThrow('unplayable')
+  expect((await video(path)).status).toBe(502)
 })
 
 test('private device reads require that device, on Android or in the TV browser', async () => {
   privateDestination()
-  const { device, deviceToken, signedIn, asked } = await casa(useFixture(), {
-    streams: [link({ filename: 'Filme.1080p.AAC.x264.mp4' })],
-  })
+  const { device, deviceToken, signedIn, asked, hooks } = await casa(
+    useFixture(),
+    { streams: [link({ filename: 'Filme.1080p.AAC.x264.mp4' })] },
+  )
   const played = await device({
     torrents: true,
     sources: true,
@@ -319,6 +374,7 @@ test('private device reads require that device, on Android or in the TV browser'
   const path = new URL(played.url!).pathname
   signedIn.mockResolvedValue(null)
   asked.length = 0
+  hooks.host = media(movie)
   const phone = (key: string) =>
     video(path, {
       headers: {
@@ -340,7 +396,7 @@ test('private device reads require that device, on Android or in the TV browser'
 
 test('a Motor page keeps a private file in the signed-in page reader', async () => {
   privateDestination()
-  const { site, signedIn } = await casa(useFixture(), {
+  const { site, signedIn, hooks } = await casa(useFixture(), {
     streams: [link({ filename: 'Filme.1080p.AAC.x264.mp4' })],
   })
   const played = await site({ ...page, motor: true, remux: true })
@@ -349,6 +405,7 @@ test('a Motor page keeps a private file in the signed-in page reader', async () 
     file: played.url,
     container: 'direct',
   })
+  hooks.host = media(movie)
   expect(played.remux).toBeUndefined()
   const path = new URL(played.url!).pathname
   expect((await video(path)).status).toBe(200)
