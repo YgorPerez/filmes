@@ -366,6 +366,20 @@ test.each(['bufferStalledError', 'fragLoadError', 'bufferAppendNoProgress'])(
   },
 )
 
+test('a failed high fragment returns to the low cut even after UHD is visible', () => {
+  const { engine, release, bufferTo } = episodeReader(true)
+  bufferTo(45)
+  engine.currentLevel = 1
+  release?.onError('hlsError', {
+    details: 'fragLoadError',
+    fatal: false,
+    frag: { type: 'main', start: 32, end: 40 },
+  })
+  bufferTo(60)
+  expect(engine.autoLevelCapping).toBe(0)
+  expect(engine.nextAutoLevel).toBe(0)
+})
+
 test.each(['pause', 'seeking', 'error', 'emptied', 'detach', 'local'])(
   'a verified episode can improve until %s',
   (event) => {

@@ -56,11 +56,10 @@ type episodeSession struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	timer       *time.Timer
-	mu          sync.Mutex
+	slot        chan struct{}
 	input, tag  string
 	size        int64
 	cached      []int
-	failed      map[string]bool
 	high, low   map[int]bool
 }
 
@@ -119,10 +118,21 @@ func (e *Episodes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // A stalled browser must not hold the session lock or prevent deletion.
 func (s *episodeSession) fragment(ctx context.Context, bin string, n int, kind string) ([]byte, bool) {
+	// A queued audio read may be waiting for the picture that produces
+	// it. Bound admission separately and let a disconnected reader leave.
+	select {
+	case s.slot <- struct{}{}:
+		defer func() { <-s.slot }()
+	case <-ctx.Done():
+		return nil, false
+	case <-s.ctx.Done():
+		return nil, false
+	case <-time.After(9 * time.Second):
+		logf("episode: encoder queue timeout")
+		return nil, false
+	}
 	ctx, cancel := context.WithTimeout(ctx, 9*time.Second)
 	defer cancel()
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if ctx.Err() != nil || s.ctx.Err() != nil {
 		return nil, false
 	}
@@ -137,15 +147,7 @@ func (s *episodeSession) fragment(ctx context.Context, bin string, n int, kind s
 	prefix := strconv.Itoa(n) + "-"
 	if !cached || high && !s.high[n] || kind == "low" && !s.low[n] {
 		key := prefix + kind
-		if s.failed[key] {
-			return nil, false
-		}
 		if !s.encode(ctx, bin, n, kind, !cached, prefix) {
-			// A retry cannot rescue an encoder that exceeded the fragment
-			// budget. A seek, however, can legitimately return to this cut.
-			if ctx.Err() != context.Canceled {
-				s.failed[key] = true
-			}
 			removePart(s.dir, key)
 			if !cached {
 				removePart(s.dir, prefix+"audio")
@@ -203,8 +205,8 @@ func (e *Episodes) close(s *episodeSession) {
 	s.timer.Stop()
 	s.cancel()
 	e.mu.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.slot <- struct{}{}
+	defer func() { <-s.slot }()
 	removeEpisode(s.dir)
 }
 
@@ -246,7 +248,7 @@ func (e *Episodes) open(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
-	s := &episodeSession{dir: dir, origin: r.Header.Get("Origin"), input: input, high: make(map[int]bool), low: make(map[int]bool), failed: make(map[string]bool)}
+	s := &episodeSession{dir: dir, origin: r.Header.Get("Origin"), input: input, high: make(map[int]bool), low: make(map[int]bool), slot: make(chan struct{}, 1)}
 	if !s.identify(ctx) {
 		removeEpisode(dir)
 		jsonError(w, 422, "episode identity")

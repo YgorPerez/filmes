@@ -367,6 +367,12 @@ export function followEpisode(
           return
     }
     cancel()
+    // currentLevel is the frame on screen, which may already be UHD.
+    // Let hls.js retry the same sequence number on the proven low tier.
+    if (base?.local && engine.media === video) {
+      engine.autoLevelCapping = 0
+      engine.nextAutoLevel = 0
+    }
   }
   // hls.js clears nextAutoLevel on FRAG_LOADED. Recheck reserve
   // before it asks for another fragment, even between timeupdates.

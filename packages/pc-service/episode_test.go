@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -17,6 +18,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 type lostGrant struct {
@@ -27,6 +30,27 @@ type lostGrant struct {
 func (w lostGrant) Write(b []byte) (int, error) {
 	w.cancel()
 	return w.ResponseRecorder.Write(b)
+}
+
+func TestEpisodeContention(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "0-low.ts"), []byte("low"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		s := episodeSession{ctx: t.Context(), dir: dir, slot: make(chan struct{}, 1), cached: []int{0}, low: map[int]bool{0: true}}
+		s.slot <- struct{}{}
+		// A competing encoder holds the slot. A queued high request must
+		// leave at its deadline without blocking the next low read.
+		start := time.Now()
+		if _, ok := s.fragment(t.Context(), "unavailable", 0, "high"); ok || time.Since(start) != 9*time.Second {
+			t.Fatal("unbounded admission")
+		}
+		<-s.slot
+		if b, ok := s.fragment(t.Context(), "unavailable", 0, "low"); !ok || string(b) != "low" {
+			t.Fatal("lost cached cut")
+		}
+	})
 }
 
 func TestEpisodeRanges(t *testing.T) {
@@ -88,7 +112,12 @@ func TestEpisodeHLS(t *testing.T) {
 	}
 	dir := t.TempDir()
 	file := filepath.Join(dir, "source.mkv")
-	cmd := exec.Command(ff, "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=24:d=64,drawbox=color=red:t=fill:enable='gte(t,16)'[bg];testsrc2=s=160x90:r=24:d=64[patch];[bg][patch]overlay=x='mod(t*120,1120)':y=300", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=64", "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=64", "-map", "0:v", "-map", "2:a", "-map", "1:a", "-metadata:s:a:0", "language=por", "-disposition:a:0", "dub", "-metadata:s:a:1", "language=eng", "-c:a", "pcm_s16le", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", file)
+	duration := 64
+	if os.Getenv("EPISODE_FAIL") != "" {
+		duration = 120
+	}
+	seconds := strconv.Itoa(duration)
+	cmd := exec.Command(ff, "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=24:d="+seconds+",drawbox=color=red:t=fill:enable='gte(t,16)'[bg];testsrc2=s=160x90:r=24:d="+seconds+"[patch];[bg][patch]overlay=x='mod(t*120,1120)':y=300", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration="+seconds, "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration="+seconds, "-map", "0:v", "-map", "2:a", "-map", "1:a", "-metadata:s:a:0", "language=por", "-disposition:a:0", "dub", "-metadata:s:a:1", "language=eng", "-c:a", "pcm_s16le", "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", file)
 	hideChild(cmd)
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
@@ -118,6 +147,10 @@ func TestEpisodeHLS(t *testing.T) {
 		w.Header().Set("ETag", `"v1"`)
 		if changed.Load() {
 			w.Header().Set("ETag", `"recut"`)
+		}
+		if r.URL.Path == "/fixture.mkv" {
+			http.ServeFile(w, r, file)
+			return
 		}
 		if r.Header.Get("Range") == "" {
 			http.Error(w, "range required", 400)
@@ -172,7 +205,7 @@ func TestEpisodeHLS(t *testing.T) {
 		Variants            []string
 		Duration            float64
 	}
-	if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Track != 2 || strings.Join(result.Variants, ",") != "low,high" || result.Duration != 64 || result.Timeline == "" || result.Edits == "" || result.ID == "" {
+	if json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Track != 2 || strings.Join(result.Variants, ",") != "low,high" || result.Duration != float64(duration) || result.Timeline == "" || result.Edits == "" || result.ID == "" {
 		t.Fatal("missing proof")
 	}
 	path := "/filmes/episodes/" + result.ID + "/"
@@ -216,6 +249,7 @@ func TestEpisodeHLS(t *testing.T) {
 	}
 	episodes.FFmpeg = ff
 	read("high2.ts")
+	read("low2.ts")
 	read("low0.ts")
 	read("low1.ts")
 	episodes.FFmpeg = "unavailable"
@@ -225,7 +259,7 @@ func TestEpisodeHLS(t *testing.T) {
 	var clock []byte
 	for _, name := range []string{"low", "high", "audio"} {
 		playlist := read(name + ".m3u8")
-		if bytes.Count(playlist, []byte("#EXTINF:")) != 8 {
+		if bytes.Count(playlist, []byte("#EXTINF:")) != duration/8 {
 			t.Fatal("wrong cut")
 		}
 		part := read(name + "1.ts")
@@ -259,28 +293,61 @@ func TestEpisodeHLS(t *testing.T) {
 	if err != nil {
 		t.Skip("reader integration requires Node 24")
 	}
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ordinary.m3u8" {
-			g.ServeHTTP(w, r)
-			return
+	if os.Getenv("EPISODE_CHROME") != "" {
+		binary := os.Getenv("EPISODE_RIVULET")
+		if binary == "" {
+			t.Fatal("EPISODE_RIVULET must point to the pinned engine")
 		}
-		w.Header().Set("Access-Control-Allow-Origin", "http://127.0.0.1:9876")
-		// Model a cold ordinary remux. Produce the initial playable segment.
-		first := exec.Command(ff, "-v", "error", "-i", file, "-t", "8", "-map", "0:v", "-map", "0:a:1", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-f", "mpegts", "pipe:1")
-		hideChild(first)
-		if err := first.Run(); err != nil {
-			t.Error(err)
-			w.WriteHeader(500)
-			return
+		t.Setenv("RIVULET_HLS_PRIVATE_ALLOW", "127.0.0.1")
+		t.Setenv("RIVULET_PROXY_PRIVATE_ALLOW", "127.0.0.1")
+		ctx, cancel := context.WithCancel(t.Context())
+		ready := make(chan struct{}, 1)
+		engine := &Engine{Binary: binary, Data: t.TempDir(), Memory: 128 << 20, Ready: func(up bool) {
+			if up {
+				ready <- struct{}{}
+			}
+		}}
+		done := make(chan struct{})
+		go func() { defer close(done); engine.once(ctx) }()
+		defer func() { cancel(); <-done }()
+		select {
+		case <-ready:
+		case <-done:
+			t.Fatal("engine exited")
+		case <-time.After(10 * time.Second):
+			t.Fatal("engine startup timed out")
 		}
-		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-		w.Write([]byte("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nregular.m3u8\n"))
-	}))
+		g.Engine = engine.Base
+		// Translate the synthetic HTTPS name at the fixture boundary only.
+		proxy := httputil.NewSingleHostReverseProxy(engine.Base())
+		adapter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Get("d") != "https://example.invalid/show.mkv" {
+				http.NotFound(w, r)
+				return
+			}
+			q.Set("d", relay.URL+"/fixture.mkv")
+			r.URL.RawQuery = q.Encode()
+			proxy.ServeHTTP(w, r)
+		}))
+		defer adapter.Close()
+		relayBase, _ := url.Parse(adapter.URL)
+		real := &Episodes{FFmpeg: ff, Probe: probe, Engine: func() *url.URL { return relayBase }}
+		defer real.shutdown()
+		g.Episodes = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Origin") == "http://127.0.0.1:9876" {
+				real.ServeHTTP(w, r)
+				return
+			}
+			episodes.ServeHTTP(w, r)
+		})
+	}
+	server := httptest.NewUnstartedServer(g)
 	g.Port = server.Listener.Addr().(*net.TCPAddr).Port
 	g.Origins["http://127.0.0.1:9876"] = true
 	server.Start()
 	defer server.Close()
-	reader := exec.Command(node, "episode-reader.mjs", "http://127.0.0.1:"+strconv.Itoa(g.Port)+"/")
+	reader := exec.Command(node, "episode-reader.mjs", "http://127.0.0.1:"+strconv.Itoa(g.Port)+"/", relay.URL+"/fixture.mkv")
 	hideChild(reader)
 	if out, err := reader.CombinedOutput(); err != nil {
 		t.Fatalf("reader: %v %s", err, out)
