@@ -26,7 +26,12 @@ const ours = present(mediafusionAt('http://filmes-mediafusion:8000/', PUBLIC))
 type Asked = { url: string; configuration: string | null }
 /** Torrentio answers from its recording and our MediaFusion as `answer`
  * says. */
-function stub(answer: (signal: AbortSignal) => Promise<Response>) {
+function stub(
+  answer: (
+    signal: AbortSignal,
+    configuration: string | null,
+  ) => Promise<Response>,
+) {
   const asked: Asked[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
@@ -34,12 +39,12 @@ function stub(answer: (signal: AbortSignal) => Promise<Response>) {
       return new Response(recorded('torrentio-movie-tt0063350.json'))
     expect(url.host).toBe('filmes-mediafusion:8000')
     if (!init.signal) throw new Error('MediaFusion is asked with a signal')
-    const headers = new Headers(init.headers)
+    const configuration = new Headers(init.headers).get('encoded_user_data')
     asked.push({
       url: url.host + url.pathname,
-      configuration: headers.get('encoded_user_data'),
+      configuration,
     })
-    return answer(init.signal)
+    return answer(init.signal, configuration)
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -74,12 +79,76 @@ test('our MediaFusion is asked with live search on, and its torrents join the ot
   const configuration = asked[0]?.configuration ?? ''
   expect(
     JSON.parse(Buffer.from(configuration, 'base64url').toString()),
-  ).toEqual({ lss: true, mxs: 50 })
+  ).toEqual({ lss: true, mxs: 72, mspr: 12 })
   // 8 torrents, 2 of them also Torrentio's.
   expect(found).toHaveLength(alone + 6)
   expect(
     found.find((s) => s.hash === 'fd58c6d6e2a383e63f0b29e5e57d4fbbb50127f1'),
   ).toMatchObject({ resolution: 2160, seeds: 19 })
+})
+
+// Synthetic instance defaults, not evidence of a deployed cap. Apply the
+// provider's per-resolution limit before its total, without pagination.
+function listingOf(groups: [string, number][], defaultLimit: number) {
+  return stub(async (_, configuration) => {
+    const { mxs, mspr = defaultLimit }: { mxs: number; mspr?: number } =
+      JSON.parse(Buffer.from(configuration ?? '', 'base64url').toString())
+    let id = 0
+    const streams = groups.flatMap(([height, dubs], group) => {
+      const languages = Array<string>(dubs).fill('🇧🇷')
+      if (group === groups.length - 1) languages.push('🇯🇵')
+      return languages.slice(0, mspr).map((language) => ({
+        infoHash: (++id).toString(16).padStart(40, '0'),
+        name: height + ' ' + language,
+      }))
+    })
+    return Response.json({ streams: streams.slice(0, mxs) })
+  })
+}
+
+test('a full group of dubs leaves room for the original at another resolution in one episode lookup', async () => {
+  const episode = { ...film, season: 1, episode: 2 }
+  const asked = listingOf(
+    [
+      ['2160p', 90],
+      ['1080p', 0],
+    ],
+    90,
+  )
+  const cold = await discoverUntil(episode, signal(), [ours])
+  expect(cold.streams).toHaveLength(13)
+  expect(cold.streams).toContainEqual(
+    expect.objectContaining({ resolution: 1080, audio: ['ja'] }),
+  )
+  const warm = await discoverUntil(episode, signal(), [ours])
+  expect(warm.streams).toEqual(cold.streams)
+  expect(asked).toHaveLength(1)
+})
+
+test('a smaller instance default does not hide the original behind ten dubs at the same quality', async () => {
+  const asked = listingOf([['1080p', 10]], 10)
+  const { streams } = await discoverUntil(film, signal(), [ours])
+  expect(streams.filter((s) => s.audio.includes('ja'))).toHaveLength(1)
+  expect(asked).toHaveLength(1)
+})
+
+test('the sixth resolution still reaches discovery after five full groups', async () => {
+  const asked = listingOf(
+    [
+      ['4k', 12],
+      ['2160p', 12],
+      ['1440p', 12],
+      ['1080p', 12],
+      ['720p', 12],
+      ['576p', 0],
+    ],
+    10,
+  )
+  const { streams } = await discoverUntil(film, signal(), [ours])
+  expect(streams).toContainEqual(
+    expect.objectContaining({ resolution: 576, audio: ['ja'] }),
+  )
+  expect(asked).toHaveLength(1)
 })
 
 test('resolution stops waiting for a cold title, and the request goes on until MediaFusion answers', async () => {
