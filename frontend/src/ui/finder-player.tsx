@@ -2073,8 +2073,9 @@ function Media({
         )
       const detach = attach(video)
       return () => {
-        over?.()
+        // The final checkpoint still needs the playlist's duration.
         detach?.()
+        over?.()
       }
     },
     [attach],
@@ -2135,6 +2136,8 @@ function Media({
         }: {
           currentTarget: HTMLVideoElement
         }) => player.loaded(video, video.currentTime),
+        onDurationChange: (event: { currentTarget: HTMLVideoElement }) =>
+          player.durationChanged(event.currentTarget),
         onResize: ({ currentTarget }: { currentTarget: HTMLVideoElement }) =>
           player.resized(currentTarget),
         onTimeUpdate: ({
@@ -2525,11 +2528,16 @@ function TimedOffers({
   ended,
   overlay,
   gapRequest,
-}: Pick<Props, 'source' | 'markers' | 'profile' | 'ended' | 'overlay'> &
+  episode,
+}: Pick<
+  Props,
+  'source' | 'markers' | 'profile' | 'ended' | 'overlay' | 'episode'
+> &
   Pick<PanelProps, 'video'> & { gapRequest: number }) {
   return (
     <OverPicture
       video={video}
+      runtime={episode?.runtime}
       markers={markers ?? source.markers}
       autoSkip={profile.autoSkip}
       ended={ended || gapRequest > 0}

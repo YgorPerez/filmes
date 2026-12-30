@@ -16,6 +16,8 @@ type Attempt<C, T, F> = {
   key: (file: C) => string | number
   prepare: (file: C, signal: AbortSignal) => Promise<T | undefined>
   rejected: (file: C, error: unknown) => boolean
+  /** A paused candidate can learn its final duration while waiting for UHD. */
+  refusal?: (value: T) => Error | undefined
   discard?: (value: T) => void
   idle?: () => void
   won: (value: T, failure?: F) => void
@@ -33,11 +35,22 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   // Conversion and post-start recovery keep their own three-probe budget.
   const { episode } = adapter
   let remaining = episode ? Infinity : 3
-  let held: { value: T } | undefined
+  let held: { file: C; value: T } | undefined
 
   function promote(value: T) {
     clearTimeout(timer)
+    const waiting = held
     held = undefined
+    if (waiting) {
+      const error = adapter.refusal?.(value)
+      if (error) {
+        adapter.discard?.(value)
+        if (!adapter.rejected(waiting.file, error)) return exhausted()
+        phase = 'waiting'
+        void available()
+        return
+      }
+    }
     phase = 'done'
     adapter.won(value, failure?.reason)
   }
@@ -47,7 +60,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
     if (episode?.foregroundUhd && !failure && !episode.uhd(file)) {
       const left = SLOW_START_MS - episode.elapsed()
       if (left > 0) {
-        held = { value }
+        held = { file, value }
         timer = setTimeout(() => promote(value), left)
         return
       }
