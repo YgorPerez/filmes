@@ -10,6 +10,10 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+/** The file that the [installer] intent opens. */
+internal fun downloaded(activity: Activity, installer: Intent) =
+    File(File(activity.cacheDir, "updates"), requireNotNull(installer.data?.lastPathSegment))
+
 // Pin the selection to the immutable version she was shown. Android
 // performs its own signature and user-consent checks when opening the APK.
 fun installer(activity: Activity, update: Update, input: InputStream): Intent {
