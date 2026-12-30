@@ -260,3 +260,138 @@ it('keeps unavailable listings partial and does not leak decoder errors', async 
     }),
   ).rejects.toThrow(/^identity_decoder_failed$/)
 })
+
+it('separates a configured address rejection from insufficient mapped identity in a control', async () => {
+  const row = {
+    ...torrentio('0', 'private-token'),
+    behaviorHints: { filename: 'Black.Clover.S02E13.mkv' },
+  }
+  const entry = {
+    ...capture([row]),
+    variant: 'mapped' as const,
+    base: origin + '/settings/private-token/',
+    urlContract: contract,
+    controlBase: 'https://addon.invalid/',
+  }
+  const result = await pairedInventory({
+    media: { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    ranking,
+    finder: [entry],
+    desktop: [entry],
+  })
+  expect(result.finder[0].options).toMatchObject([
+    {
+      stage: 'listing',
+      reason: 'configured-address',
+      identity: 'resolved',
+      control: { stage: 'filter', reason: 'episode-identity' },
+    },
+  ])
+  expect(result.comparison.shared).toBe(0)
+  expect(JSON.stringify(result)).not.toMatch(/private|https|clover|aaaa/i)
+})
+
+it.each([
+  ['The Body', 1, 5],
+  ['The Body', 1, 6],
+  ['Rick and Morty', 1, 3],
+  ['Rick and Morty', 1, 4],
+  ['Rick and Morty', 9, 3],
+] as const)(
+  'keeps playback evidence on the observed row of %s S%iE%i',
+  async (show, season, episode) => {
+    const row = file(0, show + '.S0' + season + 'E0' + episode + '.mkv')
+    const entry = {
+      ...capture([row, row]),
+      evidence: [
+        { motion: true, requestedTrack: true, requestedDialogue: false },
+      ],
+    }
+    const result = await pairedInventory({
+      media: { ...media, season, episode },
+      ranking,
+      finder: [entry],
+      desktop: [{ ...entry, evidence: [{ available: false }] }],
+    })
+    expect(result.comparison.finder).toMatchObject({ displayed: 2, files: 1 })
+    expect(result.finder[0].options).toMatchObject([
+      {
+        playback: {
+          motion: true,
+          requestedTrack: true,
+          requestedDialogue: false,
+        },
+        stage: 'playback',
+        reason: 'wrong-dialogue',
+      },
+      {
+        playback: { motion: null, requestedDialogue: null },
+        reason: 'selected',
+      },
+    ])
+    expect(result.desktop[0].options[0]).toMatchObject({
+      stage: 'inspection',
+      reason: 'unavailable',
+    })
+  },
+)
+
+it('counts only timed PT-BR cues and separates visibility from offers on both sides', async () => {
+  const cue = { start: 1, end: 2, text: 'private dialogue' }
+  const track = { language: 'pob', cues: [cue], visible: true }
+  const subtitles = [
+    { ...track, source: 'embedded' },
+    { ...track, source: 'inline', cues: [{ ...cue, end: 0 }] },
+    { ...track, language: 'por' },
+    { language: 'pt-BR', available: false },
+    { language: 'pt-BR' },
+    { language: 'pt-BR', cues: [cue] },
+  ]
+  const entry = {
+    ...capture([{ ...torrentio('0'), fileIdx: 1 }]),
+    urlContract: contract,
+    evidence: [{ subtitles }],
+  }
+  const result = await pairedInventory({
+    ...pair,
+    finder: [entry],
+    desktop: [entry],
+  })
+  for (const side of [result.finder, result.desktop]) {
+    expect(side[0].options[0]).toMatchObject({
+      identity: 'conflict',
+      subtitles: [
+        { source: 'embedded', stage: 'playback', reason: 'visible', cues: 1 },
+        { source: 'inline', stage: 'inspection', reason: 'no-cues', cues: 0 },
+        { reason: 'unverified-language', cues: null },
+        { reason: 'unavailable', cues: null },
+        { reason: 'unobserved', cues: null },
+        { reason: 'timed-cues', cues: 1 },
+      ],
+    })
+  }
+  expect(JSON.stringify(result)).not.toMatch(/private|secret|https|aaaa/i)
+})
+
+it('does not credit a rejected row when a matching row has the same direct URL', async () => {
+  const entry = {
+    ...capture(
+      ['Black.Clover.S02E13', 'Black.Clover.S02E13.183'].map((filename) => ({
+        ...torrentio('0'),
+        behaviorHints: { filename: filename + '.mkv' },
+      })),
+    ),
+    variant: 'mapped' as const,
+    urlContract: contract,
+  }
+  const result = await pairedInventory({
+    media: { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    ranking,
+    finder: [entry],
+    desktop: [entry],
+  })
+  expect(result.finder[0].options).toMatchObject([
+    { reason: 'episode-identity' },
+    { reason: 'selected' },
+  ])
+})

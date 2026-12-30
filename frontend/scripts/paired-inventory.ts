@@ -1,5 +1,7 @@
 // Local, isolated test process only. Pass each side's response.json().streams
 // before UI projection. Never serialize a capture or a decoder result.
+import { subtitleLanguage } from '../server/subtitles/offer-metadata'
+import { showsAddon } from '../server/direct-http'
 import { object } from '../src/platform/is-object'
 import {
   AddonFailure,
@@ -23,9 +25,33 @@ import {
 import { compareInventories, type Query } from './episode-inventory.ts'
 
 type Identity = { infoHash?: string; fileIdx?: number }
+type SubtitleEvidence = {
+  source?: string
+  language?: string
+  available?: boolean
+  cues?: readonly { start: number; end: number; text: string }[]
+  visible?: boolean
+}
+
+type Playback = {
+  available?: boolean
+  requestedTrack?: boolean
+  requestedDialogue?: boolean
+  motion?: boolean
+}
+
+type Evidence = Playback & { subtitles?: readonly SubtitleEvidence[] }
+
 type Capture = Omit<Query, 'rows'> & {
   streams: readonly unknown[]
   base?: string
+  // Optional second replay of the same rows with only the addon base changed.
+  // It never contributes to the paired counts.
+  controlBase?: string
+  // Indexed like streams on each side. Omit unknown observations. A requested
+  // track is inspected metadata, dialogue is heard, motion is seen. Pass only
+  // decoded cues for this option. An empty list means inspection found none.
+  evidence?: readonly (Evidence | null)[]
   urlContract?: {
     provider: 'torrentio' | 'mediafusion'
     origin: string
@@ -175,8 +201,8 @@ async function traceRows(
   media: Media,
   signal: AbortSignal,
 ) {
-  const keys: (string | undefined)[] = []
-  if (!parsed.length) return keys
+  const rows: (Stream | undefined)[] = []
+  if (!parsed.length) return rows
   const limit = capture.streams.length - listingRows(parsed).omittedRows
   for (const value of capture.streams.slice(0, limit)) {
     const single = await parse(
@@ -185,9 +211,9 @@ async function traceRows(
       media,
       signal,
     )
-    keys.push(single?.[0] && keyOf(single[0]))
+    rows.push(single?.[0])
   }
-  return keys
+  return rows
 }
 
 async function discovery(
@@ -200,7 +226,7 @@ async function discovery(
   const providers: (Addon & {
     rowKeys: (string | undefined)[]
     parsed: Stream[]
-    matched: Stream[]
+    eligible: boolean[]
     failed: boolean
   })[] = []
   for (const [i, observation] of finder.entries()) {
@@ -211,12 +237,9 @@ async function discovery(
     const { capture } = observation
     const answer = await parse(capture, name, asked, signal)
     const parsed = answer ?? []
-    providers.push({
-      rowKeys: await traceRows(capture, parsed, name, asked, signal),
-      name,
-      parsed,
-      failed: !answer,
-      matched: matchedFiles(asked, parsed, mapped ? mapping : undefined).filter(
+    const rows = await traceRows(capture, parsed, name, asked, signal)
+    const eligible = rows.map((row) =>
+      matchedFiles(asked, row ? [row] : [], mapped ? mapping : undefined).some(
         (s) =>
           s.kind === 'direct' ||
           s.kind === 'usenet' ||
@@ -225,6 +248,13 @@ async function discovery(
             s.episodeCode ?? [asked.season, asked.episode].join(':'),
           ) !== 'other',
       ),
+    )
+    providers.push({
+      rowKeys: rows.map((row) => row && keyOf(row)),
+      name,
+      parsed,
+      failed: !answer,
+      eligible,
       async streams(request: Media) {
         return request.season === asked.season &&
           request.episode === asked.episode
@@ -251,12 +281,11 @@ async function discovery(
   const canonical = choices(first.streams)
   const mapped = choices(second?.streams ?? [])
   return finder.map(({ capture, rows }, i) => {
-    const { name, parsed, matched, failed, rowKeys } = providers[i]
+    const { name, parsed, eligible, failed, rowKeys } = providers[i]
     const { streams, selected } =
       capture.variant === 'mapped' ? mapped : canonical
     const keys = (list: Stream[]) =>
       new Set(list.filter((s) => s.addons.includes(name)).map(keyOf))
-    const eligible = keys(matched)
     const found = keys(streams)
     const kept = keys(selected)
     const omitted = listingRows(parsed).omittedRows
@@ -266,7 +295,7 @@ async function discovery(
       ({ hash, fileIdx }, row) => {
         const key = rowKeys[row]
         if (!key) return 'listing'
-        if (!eligible.has(key)) return 'filter'
+        if (!eligible[row]) return 'filter'
         if (!found.has(key)) return 'admission'
         if (!kept.has(key)) return 'selection'
         // One choice cannot prove two different recovered identities.
@@ -288,6 +317,103 @@ async function discovery(
   })
 }
 
+type Result = Awaited<ReturnType<typeof discovery>>[number]
+
+function identity(row: Row, ambiguous = false) {
+  if (row.conflict || ambiguous) return 'conflict'
+  if (!row.hash || row.fileIdx === null) return 'unknown'
+  return row.recoveredHash || row.recoveredIndex ? 'resolved' : 'explicit'
+}
+
+function outcome(
+  { rows, capture }: Observation,
+  i: number,
+  result: Result,
+  base = capture.base,
+) {
+  const stage = result.losses[i]
+  if (!stage) return { stage: 'selection', reason: 'selected' }
+  if (stage === 'listing') {
+    const { link } = rows[i]
+    if (i >= rows.length - result.omitted) return { stage, reason: 'row-limit' }
+    if (link && base && showsAddon(new URL(link), base))
+      return { stage, reason: 'configured-address' }
+    return { stage, reason: result.failed ? 'unavailable' : 'unparsed' }
+  }
+  if (stage === 'filter') return { stage, reason: 'episode-identity' }
+  if (stage === 'admission') return { stage, reason: 'not-admitted' }
+  return { stage, reason: 'not-ranked' }
+}
+
+const observed = (value: unknown) => (typeof value === 'boolean' ? value : null)
+
+function subtitle(track: SubtitleEvidence) {
+  const source =
+    ['embedded', 'external', 'inline'].find(
+      (value) => value === track.source,
+    ) ?? 'unknown'
+  const pending = { source, cues: null, stage: 'listing' }
+  if (subtitleLanguage(track.language ?? '') !== 'pt-BR')
+    return { ...pending, reason: 'unverified-language' }
+  if (track.available === false)
+    return { ...pending, stage: 'inspection', reason: 'unavailable' }
+  if (!track.cues) return { ...pending, reason: 'unobserved' }
+  const cues = track.cues.filter(
+    ({ start, end, text }) =>
+      Number.isFinite(start) &&
+      Number.isFinite(end) &&
+      start >= 0 &&
+      end > start &&
+      typeof text === 'string' &&
+      text.trim().length > 0,
+  ).length
+  if (!cues) return { source, cues, stage: 'inspection', reason: 'no-cues' }
+  if (typeof track.visible !== 'boolean')
+    return { source, cues, stage: 'inspection', reason: 'timed-cues' }
+  return {
+    source,
+    cues,
+    stage: 'playback',
+    reason: track.visible ? 'visible' : 'not-visible',
+  }
+}
+
+function option(item: Observation, i: number, result?: Result) {
+  const evidence = item.capture.evidence?.[i]
+  const playback = {
+    available: observed(evidence?.available),
+    requestedTrack: observed(evidence?.requestedTrack),
+    requestedDialogue: observed(evidence?.requestedDialogue),
+    motion: observed(evidence?.motion),
+  }
+  const replay = result
+    ? outcome(item, i, result)
+    : { stage: 'listing', reason: 'observed' }
+  return {
+    identity: identity(item.rows[i], result?.ambiguous[i]),
+    playback,
+    subtitles: evidence?.subtitles?.map(subtitle) ?? null,
+    replay,
+    ...lastObservation(playback, replay),
+  }
+}
+
+function lastObservation(
+  playback: Record<keyof Playback, boolean | null>,
+  replay: { stage: string; reason: string },
+) {
+  if (playback.motion === false)
+    return { stage: 'playback', reason: 'no-motion' }
+  if (playback.requestedDialogue === false)
+    return { stage: 'playback', reason: 'wrong-dialogue' }
+  if (playback.motion === true) return { stage: 'playback', reason: 'motion' }
+  if (playback.available === false)
+    return { stage: 'inspection', reason: 'unavailable' }
+  if (playback.requestedTrack === false)
+    return { stage: 'inspection', reason: 'missing-audio' }
+  return replay
+}
+
 type Pair = {
   media: Media
   ranking: Omit<Ranking, 'debrid'> & Pick<Partial<Ranking>, 'debrid'>
@@ -299,10 +425,7 @@ export async function pairedInventory(pair: Pair) {
   const finder = pair.finder.map(observation)
   const desktop = pair.desktop.map(observation)
   const packs = new Map<string, number>()
-  function query(
-    { capture, rows }: Observation,
-    result?: Awaited<ReturnType<typeof discovery>>[number],
-  ): Query {
+  function query({ capture, rows }: Observation, result?: Result): Query {
     const { provider, variant, scope, complete } = capture
     return {
       provider,
@@ -325,6 +448,19 @@ export async function pairedInventory(pair: Pair) {
       { debrid: false, ...pair.ranking },
       finder,
     )
+    let control: Result[] | undefined
+    if (finder.some(({ capture }) => capture.controlBase)) {
+      forgetAddonAnswers()
+      control = await discovery(
+        pair.media,
+        { debrid: false, ...pair.ranking },
+        finder.map(({ capture, rows, counts }) => ({
+          capture: { ...capture, base: capture.controlBase ?? capture.base },
+          rows,
+          counts,
+        })),
+      )
+    }
     const left = finder.map((item, i) => ({
       ...query(item, results[i]),
       complete: item.capture.complete && !results[i].failed,
@@ -345,6 +481,13 @@ export async function pairedInventory(pair: Pair) {
         const other = peers.flatMap((peer) => peer.rows)
         return {
           ...counts,
+          options: rows.map((_, j) => ({
+            ...option(finder[i], j, results[i]),
+            control:
+              capture.controlBase && control
+                ? outcome(finder[i], j, control[i], capture.controlBase)
+                : undefined,
+          })),
           failed,
           omitted,
           discovered,
@@ -359,7 +502,10 @@ export async function pairedInventory(pair: Pair) {
           ).shared,
         }
       }),
-      desktop: desktop.map(({ counts }) => counts),
+      desktop: desktop.map((item) => ({
+        ...item.counts,
+        options: item.rows.map((_, i) => option(item, i)),
+      })),
     }
   } finally {
     forgetAddonAnswers()
