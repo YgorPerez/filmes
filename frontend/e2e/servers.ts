@@ -376,6 +376,7 @@ function additionalSources(file: string) {
     'play-once.e2e.ts',
     'playback-start.e2e.ts',
     'playback-controls.e2e.ts',
+    'lab-finder.e2e.ts',
     'playback-handoff.e2e.ts',
     'episode-comments.e2e.ts',
     'playback-recovery.e2e.ts',
