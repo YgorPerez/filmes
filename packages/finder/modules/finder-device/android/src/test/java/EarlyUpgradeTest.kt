@@ -223,6 +223,13 @@ class EarlyUpgradeTest {
         assertEquals(fourK.url, viewing.player().url)
     }
 
+    @Test fun aDubbedFilmMovesToABetterFileOfTheSameDub() {
+        val viewing = playing(fullHd, fourK, original = "ja")
+        viewing.watch(7)
+        viewing.gotReady(fourK)
+        assertEquals(fourK.url, viewing.player().url)
+    }
+
     @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
         val viewing = playing(fullHd, fourK, File(3, 2160))
         viewing.watch(7)

@@ -3506,7 +3506,7 @@ open class ViewingActivity : Activity() {
         }
         val tracks = preview?.currentTracks ?: ready.tracks
         if (!tracks.mayReplace(voice, originals(), selected = preview != null)) {
-            // The original may be present but not selected, or the voice in play may be a dub.
+            // The voice may be present but not selected.
             val missing = voice != null && tracks.lackAudio(listOf(voice)) && ready.tracks.lackAudio(listOf(voice))
             return HandoffRefusal.Voice(missing)
         }

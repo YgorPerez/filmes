@@ -1500,6 +1500,26 @@ it.each([
   expect(handoffVoice(heardIn(track), wanted, ['pt-BR'], confirmed)).toBe(takes)
 })
 
+it.each([
+  ['the same dub', 'pt-BR', undefined, true],
+  ['the same dub, read in the header', undefined, 'pt-BR', true],
+  ['the original language', 'ja', 'pt-BR', false],
+  ['another dub', 'en', undefined, false],
+  ['no language', '', undefined, false],
+  ['no language, read in the header', undefined, '', false],
+  ['nothing that was read', undefined, undefined, false],
+])('a dubbed film goes on in a file with %s: %o (#5879)', (...row) => {
+  const [, track, confirmed, takes] = row
+  expect(handoffVoice(heardIn(track), 'pt-BR', ['ja'], confirmed)).toBe(takes)
+})
+
+it('a dubbed film leaves a slow file for one with the same dub (#5879)', async () => {
+  originalAudio = ['ja']
+  const { runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('b')
+})
+
 it('a film whose language nobody knows gives way, but not to a dub', () => {
   expect(handoffVoice(heardIn('en'), undefined, undefined)).toBe(true)
   expect(handoffVoice(heardIn(), undefined, undefined)).toBe(true)
