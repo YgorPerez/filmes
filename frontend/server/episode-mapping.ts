@@ -22,11 +22,34 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 
 type Mapping = (typeof mappings)[number]
 
+// A marker can start a field or continue the preceding marker. Commit
+// each token immediately, even when the rest of the run is malformed.
+function episodeTokens(name: string) {
+  let next = -1
+  return name.replace(
+    /(?:s(\d+)[ .-]*e(\d+)|(\d{1,2})x(\d{1,3})(?!\d)|(?:ep?|episode|x(?!26[45]\b))[ .-]*(\d{1,3})(?!\d))(?:[ .]*v\d+)?/g,
+    (token, season, episode, series, position, marker, offset: number) => {
+      if (offset !== next && /[a-z0-9]/.test(name.charAt(offset - 1)))
+        return token
+      const end = offset + token.length
+      // A standalone hexadecimal checksum like E14A09FF is not an episode.
+      if (
+        marker &&
+        offset !== next &&
+        /^e[0-9a-f]{7}\b/.test(name.slice(offset, offset + 9)) &&
+        !name.startsWith('e', end)
+      )
+        return token
+      next = end
+      if (marker) return ' e' + marker + ' '
+      return ' s' + (season ?? series) + 'e' + (episode ?? position) + ' '
+    },
+  )
+}
+
 function releaseFields(name: string, ambiguous: string[]) {
   return (
-    name
-      .toLowerCase()
-      .replaceAll('_', ' ')
+    episodeTokens(name.toLowerCase().replaceAll('_', ' '))
       .replace(/(\d)[ .]*v\d+\b/g, '$1')
       // Bit depth is integral, so 183.10bit has two fields.
       .replace(/\b\d+\s*bits?\b/g, ' ')
@@ -42,11 +65,6 @@ function releaseFields(name: string, ambiguous: string[]) {
       .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
       .replace(/\bh[ .-](26[45])\b/g, 'h$1')
       .replace(/\b(?:[257]\.1|2\.0)(?:ch)?\b/g, ' channels ')
-      .replace(/\b(\d{1,2})x(\d{1,3})(?!\d)/g, 's$1e$2')
-      // Expose attached markers too, e.g. S02E13E14.
-      .replace(/\bs(\d+)[ .-]*e(\d+)/g, 's$1e$2 ')
-      .replace(/\b(?:ep?|episode|x(?!26[45]\b))[ .-]*(\d{1,3})\b/g, 'e$1')
-      .replace(/\b(?:e\d{1,3}){2,}\b/g, (run) => run.replaceAll('e', ' e'))
   )
 }
 

@@ -985,6 +985,13 @@ const runs = Array.from({ length: 6 }, (_, index) => {
 
 test.each([
   ...runs,
+  ...['S02E13', '2x13v2', 'S02E13.[E183v2].'].flatMap((start) =>
+    ['E14', 'S02E14', '[E14]', 'E13v2E14'].flatMap((other) =>
+      ['', 'v2E15', 'S02E15', '[E15]', '.2x15', 'unknown'].map(
+        (tail) => start + other + tail,
+      ),
+    ),
+  ),
   ...pairs,
   '[E14].S02E13',
   '(13-14).S02E13',
