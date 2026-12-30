@@ -4,7 +4,7 @@
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
 import { FileTrackChecks, ReconsiderFile } from './debrid-tracks'
-import { isDirect } from './direct-http'
+import { isDirect, playbackAccount } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
 import {
@@ -2903,7 +2903,14 @@ const linkedFile = (
   }: { link: OpenLink; direct: Candidate; skipped: number },
   options: SourceOptions,
 ) => ({
-  link,
+  link: {
+    ...link,
+    [playbackAccount]: direct.direct?.[playbackAccount],
+    serverOnly:
+      link.serverOnly ||
+      (direct.direct?.relay && !direct.direct[playbackAccount]) ||
+      undefined,
+  },
   /** A browser opens it as it is; otherwise the page reads it (#3619). */
   native:
     opensLink(direct, options.capabilities) && !startsElsewhere(link, options),

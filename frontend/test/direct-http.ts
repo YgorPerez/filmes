@@ -64,6 +64,7 @@ export const video = () =>
 
 export type Answer = {
   status: number
+  proxy?: string
   url?: string
   headers?: Record<string, string>
   error?: string
@@ -130,16 +131,22 @@ export async function casa(
     held,
     key = 'fake-key-direct',
     theirs = [],
+    personal = [],
     probe = video,
   }: {
     files?: [string, TorBoxFile][]
     held?: [string, Listed][]
     key?: string
     theirs?: object[]
+    personal?: object[]
     probe?: Probe
   } = {},
 ) {
   const { api, engine, deviceToken } = await pairedDevice(fixture)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
   if (files) {
     await saveDebrid(engine, 'torbox', key)
     fakeTorBox(files)
@@ -153,6 +160,8 @@ export async function casa(
     'fetch',
     async (input: string | URL, init: RequestInit = {}) => {
       const url = new URL(input)
+      if (url.host === 'personal.example' && url.pathname.includes('/stream/'))
+        return Response.json({ streams: personal })
       if (url.host === 'torrentio.test') {
         const listed = others
           ? ((await (await others(input, init)).json()) as {

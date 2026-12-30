@@ -146,6 +146,11 @@ test.each([
   ['another protocol', { name: 'x', url: 'ftp://a/SECRET/' }, 'its url is not'],
   ['a user', { name: 'x', url: 'https://u:SECRET@a.test/' }, 'its url is not'],
   ['a query', { name: 'x', url: 'https://a.test/?k=SECRET' }, 'its url is not'],
+  [
+    'an invalid owner',
+    { name: 'x', url, ownerAccount: 'SECRET' },
+    'invalid owner account',
+  ],
   ['no time', { name: 'x', url, timeoutMs: 0 }, 'its timeoutMs is not'],
   ['a time in text', { name: 'x', url, timeoutMs: '9' }, 'its timeoutMs is'],
   ['a warm in text', { name: 'x', url, warm: 'yes' }, 'its warm is not'],

@@ -28,8 +28,72 @@ import { matchedFiles } from '../../server/episode-mapping'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
 import { forgetAddonAnswers } from '../../server/sources'
+import { tvOrigin, tvOwner } from '../../test/finder'
+import * as owners from './owners'
+import { serveVideo } from './video-proxy'
+import { setRequestAccount, withRequestScope } from './server-env'
 import { hashOf, type Listed } from '../../test/real-debrid'
 import { type TorBoxFile } from '../../test/torbox'
+
+const account = '00000000-0000-4000-8000-000000000001'
+vi.mock('../../server/addons/index', async (original) => {
+  const known = await original<typeof import('../../server/addons/index')>()
+  const { withConfigured } = await import('../../server/addons/configured')
+  return {
+    ...known,
+    addons: withConfigured(
+      known.addons,
+      JSON.stringify([
+        {
+          name: 'personal',
+          ownerAccount: '00000000-0000-4000-8000-000000000001',
+          url: 'https://personal.example/SECRET-key/',
+        },
+      ]),
+    ),
+  }
+})
+
+test('only the signed-in account can play its addon redirect, even after a cache hit', async () => {
+  const final = at('personal.mp4?ticket=temporary')
+  const start = 'https://personal.example/SECRET-key/play'
+  const { site, device, asked } = await casa(useFixture(), [], {
+    probe: ({ url }) => (url === start ? redirect(final) : video()),
+    personal: [link('', { url: start })],
+  })
+  const play = (id: string) =>
+    withRequestScope(() => {
+      setRequestAccount(id)
+      return site({ ownerAccount: account })
+    })
+  const answer = await play(account)
+  expect(JSON.stringify(answer)).not.toContain(account)
+  expect(JSON.stringify(answer)).not.toContain('SECRET-key')
+  expect(answer).toMatchObject({
+    url: final,
+    proxy: expect.stringMatching(/^\/api\/video\//),
+  })
+  expect(await play(account)).toMatchObject({ url: final })
+  vi.spyOn(owners, 'currentActor').mockResolvedValue(tvOwner)
+  const fallback = (id: string) =>
+    withRequestScope(() => {
+      setRequestAccount(id)
+      const path = answer.proxy!
+      return serveVideo(new Request(tvOrigin + path), path.split('/').at(-1)!)
+    })
+  expect((await fallback(account)).status).toBe(200)
+  const before = asked.length
+  const other = account.slice(0, -1) + '2'
+  expect((await fallback(other)).ok).toBe(false)
+  expect((await play(other)).url).toBeUndefined()
+  const cast = await withRequestScope(() => {
+    setRequestAccount(account)
+    return site({ capabilities: { cast: true } })
+  })
+  expect(cast.url).toBeUndefined()
+  expect((await device({ ownerAccount: account })).url).toBeUndefined()
+  expect(asked).toHaveLength(before)
+})
 
 test("a Casa without debrid plays a link ahead of the device's own peers", async () => {
   const { device, asked } = await casa(useFixture(), [
@@ -790,7 +854,7 @@ test('configured names stay out of the serialized source list and diagnostics', 
   const response = await deviceResponse({ sources: true })
   const body = await response.text()
   const played = JSON.parse(body) as Answer
-  expect(played.url).toBe(final)
+  expect(played.url).toMatch(/^https:\/\/finder\.example\/api\/video\//)
   expect(played.sourceDetails).toHaveLength(6)
   expect(played.sourceDetails).toContainEqual(
     expect.objectContaining({ release: 'Clean title' }),
@@ -829,6 +893,18 @@ test('a configured torrent keeps its identity but exposes only clean trackers', 
   )
 })
 
+test('a deployment credential stays private after a redirect to a signed CDN URL', async () => {
+  const start = 'https://mediafusion.test/public/SECRET/play'
+  const final = at('movie.mp4?ticket=temporary')
+  const { site } = await casa(useFixture(), [], {
+    theirs: [link('', { url: start })],
+    probe: ({ url }) => (url === start ? redirect(final) : video()),
+  })
+  const answer = await site({ ownerAccount: account })
+  expect(answer.url).toMatch(/^https:\/\/finder\.example\/api\/video\//)
+  expect(JSON.stringify(answer)).not.toMatch(/temporary|SECRET|vod\.example/)
+})
+
 test('only the winning configured link is followed to its independent video', async () => {
   const base = 'https://mediafusion.test/public/SECRET/'
   const final = 'https://video.example/episode.mp4'
@@ -842,7 +918,7 @@ test('only the winning configured link is followed to its independent video', as
     },
   })
   const played = await device()
-  expect(played.url).toBe(final)
+  expect(played.url).toMatch(/^https:\/\/finder\.example\/api\/video\//)
   expect(
     asked.map(({ method, url, headers }) => [method, url, headers.range]),
   ).toEqual([
@@ -1023,7 +1099,9 @@ test('a configured loop, DASH redirect and JSON error give way to video', async 
       return url === final ? video() : redirect(final)
     },
   })
-  expect((await device()).url).toBe(final)
+  expect((await device()).url).toMatch(
+    /^https:\/\/finder\.example\/api\/video\//,
+  )
   expect(asked.filter(({ url }) => url === base + 'loop')).toHaveLength(4)
   expect(logged).toContain('Finder resolver direct page')
 })
