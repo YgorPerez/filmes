@@ -820,3 +820,75 @@ test('A catalog release alone cannot supply the missing physical file', async ()
   )
   expect(streams.map((s) => s.index)).toEqual([3])
 })
+
+test('Catalog evidence cannot turn a multi-episode listing into a single episode', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const clean = [
+    desktop,
+    'Black.Clover.S02E13-1080p.mkv',
+    'Black.Clover.S02E13-2026.mkv',
+  ]
+  const ranges = [
+    'S02E13-14',
+    'S02E13E14',
+    'S02E13-E14',
+    'S02E13 - 14',
+    '2x13-14',
+    'S02E13-14v2',
+  ]
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [
+      ...clean.map((name, i) => pack('clean' + i, name, i, release)),
+      ...ranges.map((code, i) =>
+        pack('range' + i, desktop.replace('S02E13', code), i + 3, release),
+      ),
+      pack('release', desktop, 10, 'Black Clover S02E13-14 tt54016008'),
+    ],
+  )
+  expect(streams.map((s) => s.filename)).toEqual(clean)
+})
+
+test('A compact season folder must agree with the listed and physical episode', async () => {
+  const release = 'Black Clover S02E13 tt54016008'
+  const wanted = { path: 'Season02/' + desktop }
+  const wrong = { path: 'Season03/' + desktop }
+  const { streams } = await discoverUntil(
+    { ...chosen, catalogEpisode: catalog },
+    signal,
+    [
+      pack('clean', desktop, 0, release),
+      pack('wrong', wrong.path, 1, release),
+      pack('right', wanted.path, 2, release),
+    ],
+  )
+  expect(streams.map((s) => s.index)).toEqual([0, 2])
+  const selected = streams[0]!
+  expect(() => chooseFile([wrong], selected)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+  expect(chooseFile([wrong, wanted], selected)).toBe(wanted)
+})
+
+test.each([
+  'Season03/' + desktop,
+  'Season 03/' + desktop,
+  'S03\\' + desktop,
+  'Black.Clover.S02E13-14.1080p.mkv',
+  'Black.Clover.S02E13E14.1080p.mkv',
+  'Black.Clover.S02E13-E14.1080p.mkv',
+  'Black.Clover.2x13-14.1080p.mkv',
+  'Black.Clover.S02E13-14v2.1080p.mkv',
+])(
+  'A conflicting path %s cannot win by basename or episode fallback',
+  (path) => {
+    const source = { hash: 'b'.repeat(40), filename: desktop, index: 0 }
+    const wrong = { path }
+    const wanted = { path: 'Season02/Black.Clover.S02E13-1080p.mkv' }
+    expect(() => chooseFile([wrong], source)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+    expect(chooseFile([wrong, wanted], source)).toBe(wanted)
+  },
+)

@@ -1998,6 +1998,9 @@ test.each([
   ['Black Clover tt54016009/', false],
   ['2018/', false],
   ['Season 3/', false],
+  ['Season03/', false],
+  ['Season02/', true],
+  ['S02E13-14/', false],
 ] as const)(
   'targeted original audio checks the catalog date and physical folder "%s"',
   async (folder, accepted) => {

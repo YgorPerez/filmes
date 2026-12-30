@@ -45,7 +45,11 @@ function words(name: string) {
     .replace(/\b(?:ep?|episode)[ .-]*(\d{1,3})\b/g, 'e$1')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-  return { proof, evidence: [proof, ...ambiguous].join(' ') }
+  return {
+    proof,
+    conflicting: episodeCode(name) === null,
+    evidence: [proof, ...ambiguous].join(' '),
+  }
 }
 
 function conflictsWithCatalog(
@@ -68,13 +72,20 @@ function providerCode(mapping: Mapping, code: RegExpMatchArray | null) {
   )
 }
 
+function conflictingSeason(path: string, expected: number) {
+  for (const [, season] of path.matchAll(
+    /(?:^|[^a-z0-9])s(?:eason)?[ ._-]*(\d+)(?![a-z0-9])/gi,
+  ))
+    if (Number(season) !== expected) return true
+  return false
+}
+
 function conflictsWithNumbering(
   mapping: Mapping,
   name: string,
   absolute: number,
 ) {
-  for (const [, season] of name.matchAll(/\b(?:season |s)(\d+)\b/g))
-    if (Number(season) !== mapping.provider.season) return true
+  if (conflictingSeason(name, mapping.provider.season)) return true
   for (const code of name.matchAll(/\bs(\d+) ?e(\d+)\b/g))
     if (!providerCode(mapping, code)) return true
   for (const [, episode] of name.matchAll(/\be(\d{1,3})\b/g))
@@ -94,12 +105,13 @@ function conflictsWithNumbering(
 
 function conflicts(
   mapping: Mapping,
-  name: string,
+  { evidence: name, conflicting }: ReturnType<typeof words>,
   catalog?: Media['catalogEpisode'],
   identity: 'alternate' | 'former' = 'alternate',
 ) {
   const other = identity === 'alternate' ? mapping.former : mapping.alternate
   return (
+    conflicting ||
     /\b(?:specials?|ova|oad|sample|extra|trailer)\b/.test(name) ||
     name.split(' ').includes(other.year) ||
     name.split(' ').includes(String(other.absolute)) ||
@@ -116,7 +128,7 @@ export function conflictsWithCanonical(
   const { season, episode } = mapping
   return conflicts(
     { ...mapping, provider: { season, episode } },
-    words(release).evidence,
+    words(release),
     catalog,
   )
 }
@@ -144,7 +156,7 @@ export function matchesEpisode(
   catalog?: Media['catalogEpisode'],
 ) {
   const name = words(file)
-  if (conflicts(mapping, name.evidence, catalog)) return false
+  if (conflicts(mapping, name, catalog)) return false
   if (!namesShow(mapping, name.proof)) return false
   return (
     identifiesAlternate(mapping, name.proof) ||
@@ -159,7 +171,7 @@ export function mappedRelease(
   { filename, release }: Pick<Stream, 'filename' | 'release'>,
   catalog?: Media['catalogEpisode'],
 ) {
-  if (release && conflicts(mapping, words(release).evidence, catalog)) return
+  if (release && conflicts(mapping, words(release), catalog)) return
   if (!filename) {
     if (!release || !identifiesAlternate(mapping, words(release).proof)) return
     return matchesEpisode(mapping, release, catalog) ? release : undefined
@@ -172,7 +184,7 @@ export function mappedRelease(
     numberedFile(mapping, filename) &&
     !release.includes('://') &&
     numberedFile(mapping, release) &&
-    !conflicts(mapping, name.evidence, catalog) &&
+    !conflicts(mapping, name, catalog) &&
     matchesEpisode(mapping, release, catalog)
   )
     return release
@@ -195,17 +207,18 @@ export function matchesFormerEpisode(
   stream: Pick<Stream, 'filename' | 'release'>,
   catalog?: Media['catalogEpisode'],
 ) {
-  const { proof, evidence } = words(stream.filename ?? stream.release ?? '')
+  const filename = words(stream.filename ?? stream.release ?? '')
+  const { proof } = filename
   const code = /\bs(\d+) ?e(\d+)\b/.exec(proof)
-  const consistent = (name: string) =>
-    !name.includes(mapping.title) &&
+  const consistent = (name: ReturnType<typeof words>) =>
+    !name.proof.includes(mapping.title) &&
     !conflicts(mapping, name, catalog, 'former')
   return (
     providerCode(mapping, code) &&
     namesShow(mapping, proof) &&
     proof.split(' ').includes(mapping.former.year) &&
-    consistent(evidence) &&
-    (!stream.release || consistent(words(stream.release).evidence))
+    consistent(filename) &&
+    (!stream.release || consistent(words(stream.release)))
   )
 }
 
@@ -277,6 +290,7 @@ export function mappedPath(
 ) {
   const relative = (name: string) =>
     name.replaceAll('\\', '/').replace(/^\/+/, '')
+  if (episodeCode(path) === null) return false
   const actual = relative(path)
   if (/[\\/]/.test(filename)) return actual === relative(filename)
   const parts = actual.split('/')
@@ -288,7 +302,7 @@ export function mappedPath(
   const identity = name.split(' ').includes(mapping.former.year)
     ? 'former'
     : 'alternate'
-  return !conflicts(mapping, words(parts.join(' ')).evidence, catalog, identity)
+  return !conflicts(mapping, words(parts.join(' ')), catalog, identity)
 }
 
 /** A named neighbor or extra cannot stand in for an episode. A name
@@ -310,10 +324,15 @@ export function episodeEntry(path: string, expected: string) {
 // Undefined means unnumbered. Null vetoes conflicting codes.
 export function episodeCode(path = '') {
   let result: string | undefined
-  for (const [, season, episode, series, number] of path.matchAll(
-    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)/gi,
+  // A range or chained episode is ambiguous. A hyphen can also introduce
+  // resolution or a release year, so only consume an episode-sized number.
+  for (const [, season, episode, series, number, continuation] of path.matchAll(
+    /(?:^|[^a-z0-9])(?:s(\d+)[ ._-]?e(\d+)|(\d{1,2})x(\d{1,3}))(?!\d)([ex]\d+|\s*[-–—+&]\s*[ex]?\d{1,3}(?:v\d+)?(?![a-z0-9]))?/gi,
   )) {
-    const code = [Number(season ?? series), Number(episode ?? number)].join(':')
+    if (continuation) return null
+    const current = Number(season ?? series)
+    if (!result && conflictingSeason(path, current)) return null
+    const code = [current, Number(episode ?? number)].join(':')
     if (result && code !== result) return null
     result = code
   }
