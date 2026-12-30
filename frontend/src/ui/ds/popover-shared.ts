@@ -20,6 +20,9 @@ export type PopoverBase = {
   /** Loads what the panel draws. With it, the panel starts to load once she reaches the trigger (the pointer over it,
    * or the focus on it), not only at the press (#4693). */
   preload?: () => Promise<void>
+  /** Start data work on a confirmed opening while the popover code loads.
+   * Unlike preload, never runs on hover, focus or a cancelled press. */
+  onFirstOpen?: () => void
 }
 
 /** What a trigger with a `preload` hears. */
