@@ -37,6 +37,26 @@ internal object MeasureProbe {
             "asked ${since[0]} short ${since[1]} offline ${since[2]}")
     }
 
+    /** Times only, in ms of the film, over as many lines as they need: "speech LABEL N/M a-b a-b". */
+    fun times(label: String, all: List<LongArray>) {
+        val lines = all.map { "${it[0]}-${it[1]}" }.chunked(150)
+        if (lines.isEmpty()) Log.i(LOG, "times $label 1/1")
+        lines.forEachIndexed { i, some -> Log.i(LOG, "times $label ${i + 1}/${lines.size} ${some.joinToString(" ")}") }
+    }
+
+    fun stretch(label: String, one: SpokenStretch) = times("$label from ${one.from} to ${one.to} spans ${one.spans.size}", one.spans)
+
+    fun ear(said: String) = Log.i(LOG, "ear $said")
+
+    /** What one question to the server says of the speech, as it is sent. */
+    private var questions = 0
+    @Synchronized fun sent(heard: List<SpokenStretch>, previous: SpeechFit?, videoFps: Float?, releaseFps: Double?) {
+        val n = ++questions
+        Log.i(LOG, "sent $n previous ${previous?.ratio} ${previous?.offset} video $videoFps release $releaseFps")
+        times("sent $n heard", heard.map { longArrayOf(it.from, it.to) })
+        times("sent $n spans", heard.flatMap { it.spans })
+    }
+
     fun part(number: Int, at: Long, spans: Int) = Log.i(LOG, "part $number at $at spans $spans")
 
     fun shown(at: Long?, cues: List<Cue>) {

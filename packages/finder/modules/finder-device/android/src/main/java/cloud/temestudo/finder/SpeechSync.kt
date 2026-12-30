@@ -272,6 +272,7 @@ internal class SpeechSync(
         val previous = fit
         val video = videoFps
         worker.execute {
+            MeasureProbe.sent(heard, previous, video, mine.releaseFps)
             val alignment = JSONObject().put("speech", heard.speech())
             if (video != null && mine.releaseFps != null)
                 alignment.put("videoFps", video.toDouble()).put("subtitleFps", mine.releaseFps)

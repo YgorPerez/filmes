@@ -140,7 +140,7 @@ internal class SpeechAhead(
     private inner class Sound {
         private var decoder: SpeechDecoder? = null
         private var heard = Stretches()
-        private var ear = Ear()
+        private var ear = Ear("ahead")
         private var heardUs = -1L
         /** Until where it was read. */
         var atUs = -1L
@@ -149,7 +149,7 @@ internal class SpeechAhead(
         fun begin() {
             decoder?.flush()
             heard = Stretches()
-            ear = Ear()
+            ear = Ear("ahead")
             atUs = -1
             heardUs = -1
         }
@@ -246,6 +246,7 @@ internal class SpeechAhead(
         override fun stop() {
             now?.let {
                 it.finish()
+                MeasureProbe.stretch("ahead", it.stretch())
                 all += it.stretch()
             }
             now = null

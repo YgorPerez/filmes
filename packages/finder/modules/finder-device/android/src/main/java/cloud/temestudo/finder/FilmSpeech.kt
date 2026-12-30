@@ -46,6 +46,7 @@ internal class FilmSpeech(private val more: () -> Unit) : Heard {
         told = 0
         before += done.heardMs
         done.finish()
+        MeasureProbe.stretch("played", done.stretch())
         add(done.stretch())
     }
 

@@ -240,11 +240,17 @@ internal class HeardAudio(val file: String) : Heard {
 }
 
 /** Gives [Heard] the samples of a sound in stretches: where one is missing, another begins. */
-internal class Ear {
+internal class Ear(/** Only for the log of the measurement (#5465). */ private val label: String? = null) {
+    private var earliestUs = 0L
+    private var latestUs = 0L
+    private var toldFrames = 0L
     private var anchorUs = 0L
     private var frames = 0L
     private var started: Heard? = null
     private var samples = FloatArray(0)
+
+    /** How far the time of a buffer was from the time its samples were counted to. */
+    private fun drift(rate: Int) = "$label at ${anchorUs + frames * 1_000_000L / rate} us, buffers off by $earliestUs to $latestUs us"
 
     fun stop() {
         started?.stop()
@@ -262,15 +268,26 @@ internal class Ear {
         // but never count the missing audio as part of a continuous stretch.
         val expectedUs = anchorUs + frames * 1_000_000L / rate
         if (started !== target || abs(mediaUs - expectedUs) > 100_000) {
+            if (label != null) MeasureProbe.ear("$label starts at $mediaUs us, ${if (started !== target) "new" else "a jump of ${mediaUs - expectedUs} us"}, $channels channels $rate Hz, before: ${drift(rate)}")
+            earliestUs = 0
+            latestUs = 0
+            toldFrames = 0
             anchorUs = mediaUs
             frames = 0
             started?.stop()
             target.start(mediaUs, rate)
             started = target
         }
+        val offUs = mediaUs - (anchorUs + frames * 1_000_000L / rate)
+        earliestUs = minOf(earliestUs, offUs)
+        latestUs = maxOf(latestUs, offUs)
         val data = buffer.duplicate().order(ByteOrder.nativeOrder())
         val frame = width * channels
         frames += data.remaining() / frame
+        if (label != null && frames - toldFrames >= rate * 10L) {
+            toldFrames = frames
+            MeasureProbe.ear(drift(rate))
+        }
         if (samples.size != channels) samples = FloatArray(channels)
         while (data.remaining() >= frame) {
             for (c in 0 until channels) samples[c] = if (width == 2) data.getShort() / 32768f else data.getFloat()
@@ -300,7 +317,7 @@ internal class HeardAudioSink(
     private var channels = 0
     private var rate = 0
     private var offsetUs = 0L
-    private val ear = Ear()
+    private val ear = Ear("played")
     private var lastBuffer: ByteBuffer? = null
     private var lastTimeUs = C.TIME_UNSET
 
@@ -318,6 +335,7 @@ internal class HeardAudioSink(
 
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
         offsetUs = outputStreamOffsetUs
+        MeasureProbe.ear("played, the stream offset is $outputStreamOffsetUs us")
         super.setOutputStreamOffsetUs(outputStreamOffsetUs)
     }
 
@@ -393,6 +411,7 @@ internal class HeardAudioSink(
         // More waits than it may hold: what is missed is not heard, and the film goes on.
         to.flush()
         restart()
+        MeasureProbe.ear("played, the decoder was behind at $mediaUs us")
         if (++behind >= TOO_OFTEN) giveUp("the decoder is too slow")
     }
 
