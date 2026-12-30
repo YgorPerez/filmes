@@ -597,7 +597,6 @@ export function watchStalls(
     pendingJump = false
     const paused = video.paused || video.ended || Boolean(video.error)
     if (check(performance.now(), at, end, waiting, arrived, jumped, paused)) {
-      cancel()
       stalled()
     }
   }, 500)

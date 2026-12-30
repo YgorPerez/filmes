@@ -24,6 +24,8 @@ import { measure } from './playback-start-guard'
 import {
   deliveryOf,
   firstFragmentAt,
+  REMUX_FRAGMENT_TIMEOUT,
+  waitingForFragment,
   episodeLength,
   episodeSeconds,
   holdReading,
@@ -6735,9 +6737,11 @@ function useSource(
   }
   function stalledVideo(
     video: HTMLVideoElement,
-    stage?: 'metadata' | 'picture',
+    stage?: 'metadata' | 'picture' | 'fragment',
   ) {
-    const firstFrame = Boolean(stage)
+    const firstFrame = stage === 'metadata' || stage === 'picture'
+    if (stage === 'fragment')
+      trace.note({ step: 'episode_remux', reason: 'timeout' })
     if (!source || pending || failure) return
     if (firstFrame) {
       const format =
@@ -6758,21 +6762,22 @@ function useSource(
       over &&
       (asideFiles().some((id) => id !== source.fileId) ||
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
-    // Before metadata, reloading the same link or MediaSource can leave
-    // the element paused forever. Allow one resolver recovery per play.
-    const unopened = stage === 'metadata'
-    if (unopened && source.container === 'remux') holdReading(video, true)
+    // Reloading the same unopened file or regenerating a stalled Motor
+    // fragment repeats the same work. Allow one resolver recovery per play.
+    const skipReload = stage === 'metadata' || stage === 'fragment'
+    if (skipReload && source.container === 'remux') holdReading(video, true)
     const stop =
       source.manual ||
-      (unopened && retriedOpening.current) ||
+      (skipReload && retriedOpening.current) ||
       (over && tried.current > 0 && !comeBack)
-    if (stop || unopened || stalled.current > 0) tellDelivery(source, 'stalled')
+    if (stop || skipReload || stalled.current > 0)
+      tellDelivery(source, 'stalled')
     if (stop) {
       mediaFailure('stalled', firstFrame)
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
-    if (attempt === 0 && !unopened) {
+    if (attempt === 0 && !skipReload) {
       trace.media('stalled')
       testFile(source)
       tell(firstFrame ? 'media_first_frame' : 'media_stalled')
@@ -6786,8 +6791,8 @@ function useSource(
       video.load()
       starts.retry()
       starts.watch(video)
-    } else if (unopened || comeBack || (attempt === 1 && !over)) {
-      if (unopened) retriedOpening.current = true
+    } else if (skipReload || comeBack || (attempt === 1 && !over)) {
+      if (skipReload) retriedOpening.current = true
       setRecovering('Tentando outra fonte compatível.')
       void requestPlay({
         from: source.next,
@@ -8662,6 +8667,8 @@ export function usePlayer(
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const stutters = useRef<ReturnType<typeof watchStutter>>(undefined)
   const recover = useEffectEvent((video: HTMLVideoElement) => {
+    if (waitingForFragment(video)) return
+    controls.cancelRescue()
     // While another file opens, nothing is told as `media_stalled`: the stop counts.
     if (!controls.pending) stutters.current?.stalled()
     stalledVideo(video)
@@ -9051,25 +9058,30 @@ export function usePlayer(
     !controls.pending && !askedFirst && !waitingForConversion && openingEpisode
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
-  const unopened = useEffectEvent((element: HTMLVideoElement) => {
-    if (
-      ownsVideo(element) &&
-      attachedAttempt.current === deliveryAttempt &&
-      life.playing &&
-      !element.readyState &&
-      !element.error &&
-      !controls.failure &&
-      activeOpening
-    ) {
-      // stopLoad cannot retract events already queued by the decoder.
-      // Revoke ownership before waiting for a challenger or the resolver.
-      expiredOpening.current = activeOpening
-      current.current = null
-      setVideo(null)
-      life.replace()
-      stalledVideo(element, 'metadata')
-    }
-  })
+  const openingExpired = useEffectEvent(
+    (element: HTMLVideoElement, stage: 'metadata' | 'fragment') => {
+      if (
+        ownsVideo(element) &&
+        attachedAttempt.current === deliveryAttempt &&
+        life.playing &&
+        (stage === 'metadata'
+          ? !element.readyState
+          : element.readyState && !element.paused) &&
+        !element.error &&
+        !controls.failure &&
+        activeOpening
+      ) {
+        if (stage === 'fragment') rememberPosition(element)
+        // stopLoad cannot retract events already queued by the decoder.
+        // Revoke ownership before waiting for a challenger or the resolver.
+        expiredOpening.current = activeOpening
+        current.current = null
+        setVideo(null)
+        life.replace()
+        stalledVideo(element, stage)
+      }
+    },
+  )
   useEffect(() => {
     if (!video || !activeOpening || video.readyState) return
     // A late playlist can leave the Motor too little time to generate
@@ -9082,8 +9094,11 @@ export function usePlayer(
         first === undefined
           ? 0
           : Math.min(limit, first + EPISODE_METADATA_MS) - performance.now()
-      if (left > 0) timers.push(window.setTimeout(() => unopened(video), left))
-      else unopened(video)
+      if (left > 0)
+        timers.push(
+          window.setTimeout(() => openingExpired(video, 'metadata'), left),
+        )
+      else openingExpired(video, 'metadata')
     }
     timers.push(window.setTimeout(check, EPISODE_METADATA_MS))
     const cancel = () => timers.forEach((timer) => window.clearTimeout(timer))
@@ -9095,6 +9110,12 @@ export function usePlayer(
       video.removeEventListener('loadedmetadata', cancel)
     }
   }, [video, activeOpening])
+  useEffect(() => {
+    if (!video || shown?.container !== 'remux') return
+    const expire = () => openingExpired(video, 'fragment')
+    video.addEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
+    return () => video.removeEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
+  }, [video, shown?.container])
   // A failed switch keeps the same element without an emptied event.
   // Suspend the deadline while recovery cannot act on it.
   const expectsPicture = useEffectEvent(
@@ -9102,6 +9123,7 @@ export function usePlayer(
       ownsVideo(element) &&
       attachedAttempt.current === deliveryAttempt &&
       Boolean(shown) &&
+      !waitingForFragment(element) &&
       !controls.pending &&
       !controls.failure &&
       (Boolean(element.videoWidth) || began.current === element),

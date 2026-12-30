@@ -11,6 +11,7 @@ import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
   firstFragmentAt?: number
+  waitingForFragment?: boolean
   /** Only a closed media playlist knows its full length. */
   playlistDuration?: () => number | undefined
   /** It holds all it may, and reads no more for now. */
@@ -141,6 +142,27 @@ export function fragmentLoading(
 
 export const firstFragmentAt = (element: HTMLVideoElement) =>
   readings.get(element)?.firstFragmentAt
+
+export const REMUX_FRAGMENT_TIMEOUT = 'remuxfragmenttimeout'
+
+export const waitingForFragment = (video: HTMLVideoElement) =>
+  readings.get(video)?.waitingForFragment === true
+
+/** Only the reader that started this request can defer a stall. */
+export function waitForFragment(video: HTMLVideoElement, ms: number) {
+  const reading = readings.get(video)
+  if (!reading) return
+  reading.waitingForFragment = true
+  const timer = window.setTimeout(() => {
+    if (readings.get(video) !== reading) return
+    reading.waitingForFragment = false
+    video.dispatchEvent(new Event(REMUX_FRAGMENT_TIMEOUT))
+  }, ms)
+  return () => {
+    window.clearTimeout(timer)
+    reading.waitingForFragment = false
+  }
+}
 
 /** Whether the browser reads the file by itself, from its own address. */
 export const readsAlone = (element: HTMLVideoElement, url: string) =>
@@ -425,7 +447,7 @@ export function followEpisode(
   return Object.assign(cancel, { onError, loaded })
 }
 
-type Playlist = {
+export type Playlist = {
   readonly engine: {
     readonly currentLevel?: number
     readonly levels?: readonly {
