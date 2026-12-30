@@ -83,7 +83,7 @@ class SlowFileTest {
                 film.moves(step, plays = false)
                 pace.look(film.now, film.held.toLong(), film.speed.toFloat(),
                     waits = step.optBoolean("waits"), full = step.optBoolean("full"),
-                    foregroundMs = case.optLong("foregroundMs", Long.MAX_VALUE))
+                    foregroundMs = step.optLong("foregroundMs", case.optLong("foregroundMs", Long.MAX_VALUE)))
                 if (pace.behind && behindAt == null) behindAt = film.now
                 if (said == null) pace.keeps?.let { said = (if (it) "keeps" else "slow") to film.now }
             }

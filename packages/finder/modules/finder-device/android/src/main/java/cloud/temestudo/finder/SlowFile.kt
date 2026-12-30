@@ -176,6 +176,7 @@ internal class CandidatePace(private val restoring: Boolean = false) {
     private var last: Pair<Long, Long>? = null
     private var arrived = 0.0
     private var took = 0L
+    private var sustained = 0L
     /** Seeking invalidates the sample, never the attempt budget. */
     private var active = 0L
     private var budget = SLOW_WINDOW_MS
@@ -197,6 +198,7 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         keeps = null
         arrived = 0.0
         took = 0
+        sustained = 0
     }
 
     /** It holds [held], and waits where it is: its place is only known once it opened. The time it [waits] for the film's own reading is not its own. */
@@ -206,31 +208,37 @@ internal class CandidatePace(private val restoring: Boolean = false) {
         this.speed = speed
         keeps = null
         if (waits) return
-        // A capped reader cannot show further progress until it starts playing.
-        if (full && held > 0) {
-            // A full buffer can finish the return window without another read.
-            if (restoring && before != null && before.second > 0) active += now - before.first
-            if (restoring && active < SLOW_WINDOW_MS) return
+        val capped = full && held > 0
+        val previous = before?.second ?: 0L
+        val came = if (previous > 0) held - previous else 0L
+        if (before != null && previous > 0) {
+            val elapsed = now - before.first
+            active += elapsed
+            // Count the last delivery into a full buffer, never time spent at rest.
+            if (!capped || came > 0) {
+                arrived += came.coerceAtLeast(0)
+                took += elapsed
+                if (previous >= CANDIDATE_HELD_MS) sustained += elapsed
+                else {
+                    // A split opening can leave a deficit but cannot earn a surplus.
+                    sustained = 0
+                    if (held >= CANDIDATE_HELD_MS) arrived = minOf(arrived, (took * speed).toDouble())
+                }
+            }
+        }
+        if (restoring && active < SLOW_WINDOW_MS) return
+        if (capped) {
             keeps = arrived >= took * speed
             return
         }
-        // Spend only the film still available when the candidate has enough.
+        // Foreground time is what remains at the end of this interval.
+        val opening = previous < CANDIDATE_HELD_MS && held >= CANDIDATE_HELD_MS && active < budget
         if (!restoring && held >= CANDIDATE_HELD_MS && foregroundMs != Long.MAX_VALUE)
             budget = minOf(budget, active + (foregroundMs / speed).toLong())
-        // The first nonempty range may be cached, including after a seek.
-        if (before == null || before.second == 0L) return
-        // Even at the deadline, one jump from a partial opening is not a trend.
-        val measured = before.second >= CANDIDATE_HELD_MS || arrived > 0
-        val came = held - before.second
-        arrived += came.coerceAtLeast(0)
-        took += now - before.first
-        active += now - before.first
-        // Media3 can publish the opening in pieces. Keep the time and any deficit, never a surplus.
-        if (before.second < CANDIDATE_HELD_MS && held >= CANDIDATE_HELD_MS)
-            arrived = minOf(arrived, (took * speed).toDouble())
-        if (restoring && active < SLOW_WINDOW_MS) return
+        // Even a stalled film needs one reading after the opening baseline.
+        if (previous == 0L || opening) return
         val due = active >= budget
-        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && measured && (took >= 2_000 || due)) keeps = true
+        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && sustained > 0 && (sustained >= 2_000 || due)) keeps = true
         else if (due) keeps = false
     }
 }

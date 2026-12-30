@@ -262,6 +262,7 @@ export class CandidatePace {
   private last?: { now: number; held: number }
   private arrived = 0
   private took = 0
+  private sustained = 0
   /** Seeking invalidates the sample, never the attempt budget. */
   private active = 0
   private budget = WINDOW_MS
@@ -290,7 +291,7 @@ export class CandidatePace {
   sent() {
     this.last = undefined
     this.keeps = undefined
-    this.arrived = this.took = 0
+    this.arrived = this.took = this.sustained = 0
   }
 
   /** It holds `held` where it is. The time it `waits` for the film's own
@@ -306,37 +307,45 @@ export class CandidatePace {
     this.speed = speed
     this.keeps = undefined
     if (waits) return
-    // A capped reader cannot show further progress until it starts playing.
-    if (full && held > 0) {
-      // A full buffer can finish the return window without another read.
-      if (this.restoring && before?.held) this.active += now - before.now
-      if (this.restoring && this.active < WINDOW_MS) return
+    const capped = full && held > 0
+    const came = before?.held ? held - before.held : 0
+    if (before?.held) {
+      const elapsed = now - before.now
+      this.active += elapsed
+      // Count the last delivery into a full buffer, never time spent at rest.
+      if (!capped || came > 0) {
+        this.arrived += Math.max(0, came)
+        this.took += elapsed
+        if (before.held >= ENOUGH_MS) this.sustained += elapsed
+        else {
+          // A split opening can leave a deficit but cannot earn a surplus.
+          this.sustained = 0
+          if (held >= ENOUGH_MS)
+            this.arrived = Math.min(this.arrived, this.took * speed)
+        }
+      }
+    }
+    if (this.restoring && this.active < WINDOW_MS) return
+    if (capped) {
       this.keeps = this.arrived >= this.took * speed
       return
     }
-    // Spend only the film still available when the candidate has enough.
+    // Foreground time is what remains at the end of this interval.
+    const opening =
+      (before?.held ?? 0) < ENOUGH_MS &&
+      held >= ENOUGH_MS &&
+      this.active < this.budget
     if (!this.restoring && held >= ENOUGH_MS)
       this.budget = Math.min(this.budget, this.active + foregroundMs / speed)
-    // The first nonempty range may be cached, including after a seek.
-    if (!before || !before.held) return
-    // Even at the deadline, one jump from a partial opening is not a trend.
-    const measured = before.held >= ENOUGH_MS || this.arrived > 0
-    const came = held - before.held
-    this.arrived += Math.max(0, came)
-    this.took += now - before.now
-    this.active += now - before.now
-    // The opening can appear in several reads. Keep its elapsed time and any
-    // deficit, but no surplus that could hide slower delivery after it.
-    if (before.held < ENOUGH_MS && held >= ENOUGH_MS)
-      this.arrived = Math.min(this.arrived, this.took * speed)
-    if (this.restoring && this.active < WINDOW_MS) return
+    // Even a stalled film needs one reading after the opening baseline.
+    if (!before?.held || opening) return
     const due = this.active >= this.budget
     if (
       came > 0 &&
       this.fast &&
       held >= ENOUGH_MS &&
-      measured &&
-      (this.took >= 2000 || due)
+      this.sustained > 0 &&
+      (this.sustained >= 2000 || due)
     )
       this.keeps = true
     else if (due) this.keeps = false

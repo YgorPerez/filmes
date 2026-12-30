@@ -106,25 +106,77 @@
   "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
   "candidates": [
     {
+      "name": "when the film already stands the opening still needs a fresh read",
+      "foregroundMs": 0,
+      "steps": [{ "forMs": 2500, "rate": 2 }],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
+      "name": "the final read fills the buffer after a stall",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 500, "rate": 0 },
+        { "forMs": 500, "rate": 8, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "remaining foreground time already excludes the last interval",
+      "steps": [
+        { "forMs": 500, "rate": 8, "foregroundMs": 1000 },
+        { "forMs": 500, "rate": 0, "foregroundMs": 500 },
+        { "forMs": 500, "rate": 2.5, "foregroundMs": 0 }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "a multi-part opening needs two seconds of fresh delivery",
+      "steps": [
+        { "forMs": 500, "rate": 2.296 },
+        { "forMs": 500, "rate": 1.704 },
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 1000, "rate": 1 },
+        { "forMs": 2000, "rate": 1.25 }
+      ],
+      "verdict": "keeps",
+      "atMs": 4500
+    },
+    {
+      "name": "a split opening cannot hide 0.71x across the four second mark",
+      "steps": [
+        { "forMs": 500, "rate": 2.296 },
+        { "forMs": 500, "rate": 3.704 },
+        { "forMs": 7500, "rate": 0.71 }
+      ],
+      "behindAtMs": 3000,
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
       "name": "waiting for the second piece does not prove progress",
       "foregroundMs": 500,
       "steps": [
         { "forMs": 500, "rate": 3 },
         { "forMs": 500, "rate": 0 },
-        { "forMs": 500, "rate": 5 }
+        { "forMs": 500, "rate": 5 },
+        { "forMs": 500, "rate": 0 }
       ],
       "verdict": "slow",
-      "atMs": 1500
+      "atMs": 2000
     },
     {
       "name": "a short deadline cannot promote the second piece of the opening",
       "foregroundMs": 500,
       "steps": [
         { "forMs": 500, "rate": 3 },
-        { "forMs": 500, "rate": 5 }
+        { "forMs": 500, "rate": 5 },
+        { "forMs": 500, "rate": 0 }
       ],
       "verdict": "slow",
-      "atMs": 1000
+      "atMs": 1500
     },
     {
       "name": "a partial first reading cannot credit the rest of the opening to 0.71x delivery",
@@ -200,13 +252,13 @@
       "name": "it holds enough and arrives faster than it plays",
       "steps": [{ "forMs": 10000, "rate": 4 }],
       "verdict": "keeps",
-      "atMs": 2500
+      "atMs": 3000
     },
     {
       "name": "it arrives as fast as it plays",
       "steps": [{ "forMs": 10000, "rate": 1 }],
       "verdict": "keeps",
-      "atMs": 4000
+      "atMs": 6000
     },
     {
       "name": "it is slower than the film too",
@@ -233,10 +285,10 @@
       "steps": [
         { "forMs": 2000, "rate": 1.5 },
         { "forMs": 8000, "rate": 0, "waits": true },
-        { "forMs": 2000, "rate": 1.5 }
+        { "forMs": 3000, "rate": 1.5 }
       ],
       "verdict": "keeps",
-      "atMs": 11000
+      "atMs": 13000
     },
     {
       "name": "a heavy file holds all it may before it has enough",

@@ -30,6 +30,7 @@ import {
 // The cases the Android player reads too (SlowFileTest.kt): one rule for when a
 // file is left for being slower than the film (#4998).
 type Step = {
+  foregroundMs?: number
   forMs: number
   rate: number
   paused?: boolean
@@ -174,8 +175,13 @@ void test('the other file takes over only if it keeps up', () => {
     film(
       each,
       () => false,
-      ({ ms, held, speed }, { waits = false, full = false }) => {
-        pace.look(ms, held, { speed, waits, full }, each.foregroundMs)
+      ({ ms, held, speed }, { waits = false, full = false, foregroundMs }) => {
+        pace.look(
+          ms,
+          held,
+          { speed, waits, full },
+          foregroundMs ?? each.foregroundMs,
+        )
         if (pace.behind) behindAt ??= ms
         if (pace.keeps !== undefined)
           said ??= [pace.keeps ? 'keeps' : 'slow', ms]
