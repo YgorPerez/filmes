@@ -110,7 +110,8 @@ export function keyboardField(
       // The IME can undo a pending edit back to the committed query.
       // Submit would skip it, leaving the pending edit in charge.
       if (field.live && requested !== undefined) return draft.change(query)
-      requested = undefined
+      // Share a live retry only until the next committed field.
+      requested = field.live ? query : undefined
       draft.value = value
       field.search(value)
     },

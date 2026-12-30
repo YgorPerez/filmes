@@ -707,6 +707,40 @@ void test('an Explorar answer that already landed is not applied twice', () => {
   assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
 })
 
+void test('repeated Buscar retries a failed TV suggestion once per commit', async () => {
+  const reads: string[] = []
+  const live = tvTitleSearch('viewer', {
+    explore: async (_, filters) => {
+      reads.push(filters.com ?? '')
+      if (reads.length === 2) throw new Error('Second read failed')
+      return { films: [{ id: 'result', title: 'Result' }] }
+    },
+    search: async () => [],
+  })
+  let latest: ReturnType<typeof live> = Promise.resolve([])
+  const retry = () => {
+    const draft = keyboardField({
+      live: true,
+      label: '',
+      placeholder: '',
+      value: 'Fa',
+      change: () => assert.fail('Retry must keep the suggestion'),
+      search: (text) => {
+        // Only the absence of a result matters for the simulated failure.
+        latest = live(text?.trim() ?? '', { com: 'Q1' }).catch(() => [])
+      },
+    })
+    pressSearchKey(draft, 'submit')
+    draft.search('  Fa  ')
+    return latest
+  }
+  assert.equal((await retry())[0]?.id, 'result')
+  assert.deepEqual(reads, ['Q1'])
+  assert.deepEqual(await retry(), [])
+  assert.equal((await retry())[0]?.id, 'result')
+  assert.deepEqual(reads, ['Q1', 'Q1', 'Q1'])
+})
+
 void test('IME submit can restore the committed TV query before an edit lands', () => {
   for (const newestFirst of [false, true]) {
     const reads: string[] = []
