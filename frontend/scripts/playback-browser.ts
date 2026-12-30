@@ -40,6 +40,16 @@ async function decodedAudio(page: Page, bytes: string) {
     left: Float32Array.from(data.left),
     right: Float32Array.from(data.right),
   }
+  return audioReport(pcm)
+}
+
+function audioVerdict(covered: boolean, failed: boolean) {
+  if (!covered) return 'inconclusive'
+  return failed ? 'failed' : 'passed'
+}
+
+function audioReport(pcm: { left: Float32Array; right: Float32Array }) {
+  const source = 'offline-web-audio'
   const reference = referenceTimeline(25)
   const samples = pcm.left.length
   const expectedSamples = reference.durationMs * 48
@@ -72,93 +82,94 @@ async function decodedAudio(page: Page, bytes: string) {
     signal,
     pulses,
     coverage: complete ? 'complete' : 'partial',
-    markerVerdict: !markersCovered
-      ? 'inconclusive'
-      : failed
-        ? 'failed'
-        : 'passed',
-    verdict: !complete ? 'inconclusive' : failed ? 'failed' : 'passed',
+    markerVerdict: audioVerdict(markersCovered, failed),
+    verdict: audioVerdict(complete, failed),
   }
 }
 
-async function observe(page: Page, bytes: string, sample: boolean) {
-  return page.evaluate(
-    async ({ bytes, sample }) => {
-      const video = document.createElement('video')
-      video.muted = true
-      video.src = 'data:video/webm;base64,' + bytes
-      document.body.replaceChildren(video)
-      const canvas = document.createElement('canvas')
-      canvas.width = 160
-      canvas.height = 96
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-      const frames: {
-        atMs: number
-        mediaMs: number
-        frameId: number
-        bottomId: number
-      }[] = []
-      let readMs = 0
-      const origin = performance.now()
-      function read(_: number, meta: VideoFrameCallbackMetadata) {
-        const start = performance.now()
-        ctx.drawImage(video, 0, 0)
-        const pixels = ctx.getImageData(0, 0, 160, 96).data
-        function counter(y: number) {
-          let id = 0
-          for (let bit = 0; bit < 8; bit++)
-            if (pixels[(160 * y + bit * 20 + 10) * 4] > 127) id |= 1 << bit
-          return id
-        }
-        frames.push({
-          atMs: start - origin,
-          mediaMs: meta.mediaTime * 1000,
-          frameId: counter(4),
-          bottomId: counter(92),
-        })
-        readMs += performance.now() - start
-        video.requestVideoFrameCallback(read)
-      }
-      if (sample) video.requestVideoFrameCallback(read)
-      const ended = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('timeout')), 8000)
-        video.onended = () => {
-          clearTimeout(timer)
-          resolve()
-        }
-        video.onerror = () => {
-          clearTimeout(timer)
-          reject(new Error('media'))
-        }
-      })
-      await Promise.all([video.play(), ended])
-      const quality = video.getVideoPlaybackQuality()
-      return {
-        frames,
-        readMs,
-        elapsedMs: performance.now() - origin,
-        total: quality.totalVideoFrames,
-        dropped: quality.droppedVideoFrames,
-        height: video.videoHeight,
-      }
-    },
-    { bytes, sample },
-  )
+type Observation = {
+  atMs: number
+  mediaMs: number
+  frameId: number
+  bottomId: number
+}
+type Playback = { bytes: string; sample: boolean }
+
+// Executed inside Chromium. All runtime dependencies must be local.
+async function observe({ bytes, sample }: Playback) {
+  const video = document.createElement('video')
+  video.muted = true
+  video.src = 'data:video/webm;base64,' + bytes
+  document.body.replaceChildren(video)
+  const canvas = document.createElement('canvas')
+  canvas.width = 160
+  canvas.height = 96
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const frames: Observation[] = []
+  let readMs = 0
+  const origin = performance.now()
+  function read(_: number, meta: VideoFrameCallbackMetadata) {
+    const start = performance.now()
+    ctx.drawImage(video, 0, 0)
+    const pixels = ctx.getImageData(0, 0, 160, 96).data
+    function counter(y: number) {
+      let id = 0
+      for (let bit = 0; bit < 8; bit++)
+        if (pixels[(160 * y + bit * 20 + 10) * 4] > 127) id |= 1 << bit
+      return id
+    }
+    frames.push({
+      atMs: start - origin,
+      mediaMs: meta.mediaTime * 1000,
+      frameId: counter(4),
+      bottomId: counter(92),
+    })
+    readMs += performance.now() - start
+    video.requestVideoFrameCallback(read)
+  }
+  if (sample) video.requestVideoFrameCallback(read)
+  const ended = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), 8000)
+    video.onended = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    video.onerror = () => {
+      clearTimeout(timer)
+      reject(new Error('media'))
+    }
+  })
+  await Promise.all([video.play(), ended])
+  const quality = video.getVideoPlaybackQuality()
+  return {
+    frames,
+    readMs,
+    elapsedMs: performance.now() - origin,
+    total: quality.totalVideoFrames,
+    dropped: quality.droppedVideoFrames,
+    height: video.videoHeight,
+  }
 }
 
-async function trial(
-  page: Page,
-  folder: string,
-  control: 'clean' | 'impaired',
-) {
+const expectedVerdict = { clean: 'passed', impaired: 'failed' } as const
+
+function prepare(folder: string, control: 'clean' | 'impaired') {
   const path = generateReference(folder, 25, control)
   const source = verifyReference(path, 25)
   if (
     !('frames' in source) ||
     !source.frames ||
-    source.verdict !== (control === 'clean' ? 'passed' : 'failed')
+    source.verdict !== expectedVerdict[control]
   )
     throw new Error('reference')
+  return {
+    bytes: convert(path),
+    expected: source.frames,
+    sourceVerdict: source.verdict,
+  }
+}
+
+function convert(path: string) {
   const webm = path + '.webm'
   const conversion = spawnSync(
     'ffmpeg',
@@ -179,14 +190,25 @@ async function trial(
     { windowsHide: true },
   )
   if (conversion.status !== 0) throw new Error('conversion')
-  const bytes = readFileSync(webm).toString('base64')
-  const baseline = await observe(page, bytes, false)
-  const { frames, ...instrumented } = await observe(page, bytes, true)
-  const expected = source.frames
+  return readFileSync(webm).toString('base64')
+}
+
+async function trial(
+  page: Page,
+  folder: string,
+  control: 'clean' | 'impaired',
+) {
+  const { bytes, expected, sourceVerdict } = prepare(folder, control)
+  // Each pass replaces the page's video. Finish both before decoding audio.
+  const passes = []
+  for (const sample of [false, true]) {
+    passes.push(await page.evaluate(observe, { bytes, sample }))
+  }
+  const [baseline, { frames, ...instrumented }] = passes
   const audio = await decodedAudio(page, bytes)
   return {
     control,
-    sourceVerdict: source.verdict,
+    sourceVerdict,
     expected: expected.length,
     observed: frames.length,
     baseline,
@@ -204,8 +226,11 @@ async function run() {
     const browser = await chromium.launch({ headless: true })
     try {
       const page = await browser.newPage()
-      const clean = await trial(page, folder, 'clean')
-      const impaired = await trial(page, folder, 'impaired')
+      const trials = []
+      for (const control of ['clean', 'impaired'] as const) {
+        trials.push(await trial(page, folder, control))
+      }
+      const [clean, impaired] = trials
       return {
         version: 2,
         build: browser.version(),
