@@ -125,6 +125,129 @@ const starts = () =>
     }
   })
 
+function stallPosition(stage: 'headers' | 'body') {
+  const answer = fetch
+  const late = Promise.withResolvers<Response>()
+  const reads: RequestInit[] = []
+  const writes: Body[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('posicao')) {
+      const body = JSON.parse(init.body as string) as Body
+      if ('position' in body) writes.push(body)
+      else if (reads.push(init) === 1) {
+        if (stage === 'headers') return late.promise
+        const response = Response.json({})
+        response.json = async () => (await late.promise).json()
+        return response
+      }
+    }
+    return answer(url, init)
+  })
+  function release() {
+    late.resolve(Response.json({ position: 9000, revisions: [7] }))
+  }
+  return { reads, writes, release }
+}
+
+it.each(['headers', 'body'] as const)(
+  'offers a fresh read after a stall reading position %s before mounting',
+  async (stage) => {
+    const { reads, writes, release } = stallPosition(stage)
+    const { play, player, show, video, run, leave } = open()
+    await play()
+    expect(reads).toHaveLength(1)
+    expect(player().source).toBeUndefined()
+    await pass(10_000)
+    expect(player().failure?.position).toBe(true)
+    expect(reads[0]?.signal?.aborted).toBe(true)
+    expect(writes).toHaveLength(0)
+    place = 620_000
+    await act(() => player().settle(false))
+    expect(reads).toHaveLength(2)
+    expect(player().source?.url).toBe('https://link.example/1')
+    await act(async () => release())
+    await show()
+    expect(video.currentTime).toBe(620)
+    await run(15_000)
+    await leave()
+    expect(writes[0]?.revisions).toEqual([1])
+  },
+)
+
+it('starts over only by choice and never saves over the late position', async () => {
+  const { writes, release } = stallPosition('body')
+  const { play, player, show, video, run, leave } = open()
+  await play()
+  await pass(10_000)
+  expect(playingNow()?.[0].steps).toContainEqual(
+    expect.objectContaining({ step: 'progress', reason: 'network_timeout' }),
+  )
+  await act(() => player().settle(true))
+  await act(async () => release())
+  await show()
+  expect(video.currentTime).toBe(0)
+  await run(15_000)
+  await leave()
+  expect(writes).toHaveLength(0)
+})
+
+it('discards the pending position when she closes the player', async () => {
+  const { reads, release } = stallPosition('body')
+  const { play, player } = open()
+  await play()
+  act(() => player().stopRecovery(false))
+  expect(reads[0]?.signal?.aborted).toBe(true)
+  await act(async () => release())
+  await pass(10_000)
+  expect(player().failure).toBeUndefined()
+  expect(player().source).toBeUndefined()
+})
+
+it('ends playback when the position retry reports revoked access', async () => {
+  stallPosition('headers')
+  const { play, player } = open()
+  await play()
+  await pass(10_000)
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ error: 'left' }, { status: 401 }),
+  )
+  await act(() => player().settle(false))
+  expect(player().failure?.refused).toBe(true)
+  expect(player().source).toBeUndefined()
+})
+
+it.each(['household', 'episode'])(
+  'aborts the old position when the %s changes',
+  async (change) => {
+    const { reads, release } = stallPosition('body')
+    const { result, rerender } = renderHook(
+      (props: FilmPlayerProps) => usePlayer(props, () => {}),
+      { initialProps: film },
+    )
+    await act(async () => void result.current.play(0))
+    await pass(resolverMs)
+    rerender({
+      ...film,
+      ...(change === 'household'
+        ? { household: 'other' }
+        : {
+            episode: {
+              episodeId: 'tt9050712',
+              season: 1,
+              episode: 2,
+              code: 'T1E2',
+            },
+          }),
+    })
+    expect(reads[0]?.signal?.aborted).toBe(true)
+    await act(async () => release())
+    await act(async () => void result.current.play(0))
+    await pass(resolverMs)
+    expect(reads).toHaveLength(2)
+    expect(result.current.source?.url).toBe('https://link.example/1')
+  },
+)
+
 it('passes ten seconds after the picture moves with its sound', async () => {
   const { play, show, run } = open()
   await play()
