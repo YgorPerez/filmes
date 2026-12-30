@@ -181,34 +181,48 @@ class CastWire {
       })
     }
     if (frame.type === 'panel') return receive(frame)
-    if (frame.type === 'idle') this.#nonce = undefined
+    if (frame.type === 'title') return this.#titleReply(frame)
+    this.#report(frame)
+  }
+
+  #titleReply(frame: Extract<TvFrame, { type: 'title' }>) {
+    // Capture the session before settling the pending grant.
     const failed =
-      frame.type === 'title' &&
       frame.answer === 'declined' &&
       'launchFailed' in frame &&
       frame.launchFailed === true &&
       this.#pending?.resume &&
       !this.#code &&
       this.#session
-    this.#follows(frame)
-    if (failed) {
-      castFailed('connect', { reason: 'native_launch' })
-      receive({ type: 'title', answer: 'declined' })
-      if (this.#context.getCurrentSession() === failed) failed.endSession(true)
-      preferWeb(this.#context, this.#label)
-      return
-    }
+    this.#answered(frame.answer)
+    if (!failed)
+      return this.#ears.receive({ type: 'title', answer: frame.answer })
+    this.#launchFailed(failed)
+  }
+
+  #launchFailed(failed: CastSession) {
+    castFailed('connect', { reason: 'native_launch' })
+    this.#ears.receive({ type: 'title', answer: 'declined' })
+    if (this.#context.getCurrentSession() === failed) failed.endSession(true)
+    preferWeb(this.#context, this.#label)
+  }
+
+  #report(frame: TvFrame) {
+    const { receive } = this.#ears
     if (frame.type === 'screen') {
       this.#screen = frame
       this.#shows()
     } else if (frame.type === 'state') {
+      this.#starts.shown()
       const { sample: _seen, ...report } = frame
       this.#nonce = nonceOf(frame) + '.' + this.#epoch
       receive({ ...report, nonce: this.#nonce })
-    } else if (frame.type === 'title')
-      receive({ type: 'title', answer: frame.answer })
-    else if (frame.type === 'idle') receive(frame)
-    else if (frame.type === 'replaced' && this.#session) {
+    } else if (frame.type === 'idle') {
+      this.#nonce = undefined
+      receive(frame)
+    } else if (frame.type === 'replaced') {
+      this.#starts.replaced()
+      if (!this.#session) return
       const { type: _, controller: __, ...replaced } = frame
       receive({ type: 'tvs', tvs: [tvOf(this.#session)], replaced })
     }
@@ -227,13 +241,6 @@ class CastWire {
     this.#code = code
     this.#motor =
       motor && this.#session ? castMotor(this.#session, code) : undefined
-  }
-
-  /** What of a start a receiver from before `start` says too. */
-  #follows(frame: TvFrame) {
-    if (frame.type === 'state') this.#starts.shown()
-    else if (frame.type === 'replaced') this.#starts.replaced()
-    else if (frame.type === 'title') this.#answered(frame.answer)
   }
 
   #answered(answer: TitleAnswer) {
@@ -266,22 +273,18 @@ class CastWire {
   #tell(resumed = false) {
     if (this.#picking || awaitingChoice(this.#context)) return
     const session = this.#context.getCurrentSession()
-    const previous = this.#session
     if (!session) {
-      if (!previous) this.#ears.receive({ type: 'tvs', tvs: [] })
+      if (!this.#session) this.#ears.receive({ type: 'tvs', tvs: [] })
       return
     }
+    this.#attach(session, resumed)
+  }
+
+  #attach(session: CastSession, resumed: boolean) {
+    const previous = this.#session
     const label = receiverLabel(session)
     if (previous) {
-      if (
-        label !== this.#label ||
-        (!label && (this.#resume || this.#pending?.resume))
-      ) {
-        castFailed('connect', { reason: 'receiver_mismatch' })
-        return
-      }
-      if (previous.getSessionId() !== session.getSessionId()) return
-      if (!resumed && session === previous) return
+      if (!this.#canResume(previous, session, label, resumed)) return
       this.#detach?.()
       if (this.#motor && this.#code && previous !== session) {
         this.#motor.close()
@@ -290,6 +293,31 @@ class CastWire {
     }
     this.#label = label
     this.#session = session
+    this.#listen(session)
+    if (previous && this.#controlled) this.#control(session.getSessionId())
+    else this.#ears.receive({ type: 'tvs', tvs: [tvOf(session)] })
+  }
+
+  #canResume(
+    previous: CastSession,
+    session: CastSession,
+    label: string | undefined,
+    resumed: boolean,
+  ) {
+    if (
+      label !== this.#label ||
+      (!label && (this.#resume || this.#pending?.resume))
+    ) {
+      castFailed('connect', { reason: 'receiver_mismatch' })
+      return false
+    }
+    return (
+      previous.getSessionId() === session.getSessionId() &&
+      (resumed || session !== previous)
+    )
+  }
+
+  #listen(session: CastSession) {
     const epoch = ++this.#epoch
     const active = () =>
       this.#epoch === epoch && this.#context.getCurrentSession() === session
@@ -307,29 +335,27 @@ class CastWire {
       session.removeMessageListener(CAST_CHANNEL, hear)
       session.removeEventListener('volumechanged', show)
     }
-    if (previous && this.#controlled) this.#control(session.getSessionId())
-    else this.#ears.receive({ type: 'tvs', tvs: [tvOf(session)] })
   }
+
   readonly #changed = ({ sessionState, session }: SessionChange) => {
-    if (
-      session &&
-      sessionState === 'SESSION_ENDED' &&
-      session !== this.#session
-    )
-      return
-    // The TV she chose has answered. Google does not promise to say so: without
-    // it, the title asks for its code.
-    if (sessionState === 'SESSION_STARTING' && this.#choosing) {
-      this.#starts.chosen()
-      this.#early = askEarly(this.#household, this.#choosing())
-      this.#choosing = undefined
+    switch (sessionState) {
+      case 'SESSION_STARTING':
+        // Google may skip this event. The title then asks for its own code.
+        if (!this.#choosing) return
+        this.#starts.chosen()
+        this.#early = askEarly(this.#household, this.#choosing())
+        this.#choosing = undefined
+        return
+      case 'SESSION_STARTED':
+      case 'SESSION_RESUMED':
+        return this.#tell(sessionState === 'SESSION_RESUMED')
+      case 'SESSION_ENDED':
+        return this.#ended(session)
     }
-    if (
-      sessionState === 'SESSION_STARTED' ||
-      sessionState === 'SESSION_RESUMED'
-    )
-      this.#tell(sessionState === 'SESSION_RESUMED')
-    if (sessionState !== 'SESSION_ENDED' || !this.#session) return
+  }
+
+  #ended(session?: CastSession) {
+    if (!this.#session || (session && session !== this.#session)) return
     if (this.#pending) void endGrant(this.#pending.code)
     this.#leave()
     this.#dropEarly()
@@ -368,6 +394,15 @@ class CastWire {
     if (code === undefined) return
     // What it was good for is over.
     if (!stands()) return endGrant(code)
+    this.#offer(title, yes, code, stamp)
+  }
+
+  #offer(
+    title: Sent,
+    yes: boolean,
+    code: string,
+    stamp: () => StartStamp | undefined,
+  ) {
     // A busy receiver keeps the previous grant, including later seeks.
     const motor = metLocalService(openStorage() ?? undefined)
     const resume = this.#supportsResume ? startId() : undefined
@@ -467,13 +502,17 @@ class CastWire {
     if (!this.#session || this.#context.getCurrentSession() !== this.#session)
       return
     if (sent.nonce !== undefined && sent.nonce !== this.#nonce) return
+    this.#dispatch(this.#session, sent)
+  }
+
+  #dispatch(session: CastSession, sent: Sent) {
     switch (sent.type) {
       case 'control':
         return this.#control(sent.id)
       case 'release':
         this.#starts.left()
         // The receiver saves the place, and closes.
-        this.#session.endSession(true)
+        session.endSession(true)
         if (this.#timedOut) preferWeb(this.#context, this.#label)
         return
       case 'title':
@@ -481,7 +520,7 @@ class CastWire {
       case 'replace':
         return void this.#play(sent)
       case 'volume':
-        return turn(this.#session, sent.do)
+        return turn(session, sent.do)
       default:
         return this.#say(sent.nonce === undefined ? sent : commandOf(sent))
     }

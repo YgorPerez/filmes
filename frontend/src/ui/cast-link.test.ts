@@ -563,6 +563,21 @@ it('stopping ends the Cast session, and the grant with it', async () => {
   expect(asked.at(-1)).toEqual({ end: 'code-1' })
 })
 
+it('rejects a command from before reconnect even when the TV repeats the same sample', async () => {
+  const { cast, link, now } = await playing()
+  const before = now()
+  cast.reconnect()
+  cast.says(report)
+  link.send({ type: 'pause', nonce: before.nonce })
+  expect(cast.last('pause')).toBeUndefined()
+  link.send({ type: 'pause', nonce: now().nonce })
+  expect(cast.last('pause')).toEqual({
+    type: 'pause',
+    generation: 1,
+    sample: 4,
+  })
+})
+
 it('ignores an old end event and never controls a different session with the same name', async () => {
   const { cast, link, now, remote } = await playing()
   const original = cast.context.getCurrentSession()!
@@ -576,6 +591,21 @@ it('ignores an old end event and never controls a different session with the sam
   expect(cast.last('pause')).toBeUndefined()
   expect(cast.device.stopped).toBe(false)
   expect(asked).toHaveLength(1)
+})
+
+it('ends both grants once if the session ends before a replacement is confirmed', async () => {
+  const { cast, link } = await playing()
+  link.send({ type: 'replace', film: 'tt9000102' })
+  await settle()
+  expect(cast.last('title')).toMatchObject({ code: 'code-2', replace: true })
+  const late = cast.delayed()
+  cast.end()
+  late({ type: 'title', answer: 'opening' })
+  await settle()
+  expect(asked.filter((body) => 'end' in body)).toEqual([
+    { end: 'code-2' },
+    { end: 'code-1' },
+  ])
 })
 
 it('a session that is lost ends the remote and the grant', async () => {
