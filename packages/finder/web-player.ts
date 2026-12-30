@@ -2560,6 +2560,11 @@ function useSource(
 ) {
   const { restore, startOver, startHere } = checkpoint
   const [source, setSource] = useState<Source>()
+  // Each showing owns its media callbacks, even when a later play reuses
+  // the URL. Retire it synchronously, before React detaches the old video.
+  const generation = useRef(0)
+  const [shownGeneration, setShownGeneration] = useState(0)
+  const ownsPlayback = () => shownGeneration === generation.current
   const [failure, setFailure] = useState<Failure>()
   const [torrents, setTorrents] = useState<TorrentChoice>()
   /** A failed play, and what it says of the Fonte she chose from the
@@ -3144,6 +3149,7 @@ function useSource(
   const preparing = useRef(new Set<string>())
   useEffect(
     () => () => {
+      generation.current++
       revision.current++
       controller.current?.abort()
       seeking.current?.stop()
@@ -3241,6 +3247,7 @@ function useSource(
   }
   /** The player leaves the page, whatever it was doing. */
   function close() {
+    generation.current++
     endPlay('left')
     stopSeeking()
     endAttempt()
@@ -3267,6 +3274,7 @@ function useSource(
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<Source>(undefined)
   function show(chosen: Source, fromStart = false, language?: string) {
+    setShownGeneration(++generation.current)
     remember(language, true)
     setPicked(undefined)
     stopped.current = undefined
@@ -4332,7 +4340,7 @@ function useSource(
    * point; without one, Automática. */
   async function chooseQuality(height?: number, marked?: string) {
     const before = changing?.before ?? choice()
-    dropSlow()
+    cancelRescue()
     pickExact(height, marked)
     if (source && playsQuality(source, height)) {
       if (changing) cancelPick(source, true)
@@ -4809,6 +4817,7 @@ function useSource(
       avoid,
       newQuality,
     } = request
+    if (mediaFailed && !ownsPlayback()) return
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger)
       stopped.current = trigger
@@ -6352,6 +6361,7 @@ function useSource(
   }
   return {
     supply,
+    ownsPlayback,
     /** The Episódio withheld as this one opened airs today by now (#4691). */
     aired: (nextEpisode: NonNullable<Source['nextEpisode']>) =>
       setSource((now) => now && { ...now, nextEpisode, stillToAir: undefined }),
@@ -7948,6 +7958,7 @@ export function usePlayer(
     acceptAnyLanguage,
     playAs,
     shows,
+    ownsPlayback,
     ...shared
   } = controls
   const { note } = controls
@@ -8211,8 +8222,12 @@ export function usePlayer(
   useEffect(() => {
     if (!idle) startEpisode(props.restart)
   }, [idle, props.restart])
+  function ownsVideo(video: HTMLVideoElement) {
+    return current.current === video && ownsPlayback()
+  }
   function pause(video: HTMLVideoElement) {
-    if (!isOpen(video)) return
+    if (!ownsVideo(video) || !isOpen(video)) return
+    if (video.paused) controls.cancelRescue()
     life.intend(!video.paused)
     rememberPosition(video)
     save(video)
@@ -8261,7 +8276,7 @@ export function usePlayer(
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
-    if (current.current !== video || video.seeking) return
+    if (!ownsVideo(video) || video.seeking) return
     // The active element can report track problems before its resume
     // position is confirmed. Only confirmed playback counts as progress.
     if (isOpen(video)) {
@@ -8505,7 +8520,7 @@ export function usePlayer(
     },
     restart: () => restart(),
     recovered: (picture = true) => {
-      if (shared.recovered(picture) === false) return
+      if (!ownsPlayback() || shared.recovered(picture) === false) return
       if (picture) checkpoint.shown()
       playback.started()
       successful.current = current.current
@@ -8532,6 +8547,7 @@ export function usePlayer(
     /** Closes the player where the film is, and saves the place. */
     leave: () => {
       setLeft({ position: checkpoint.leave(current.current) })
+      setOpened()
       close()
     },
     left,
@@ -8649,6 +8665,7 @@ export function usePlayer(
     /** A replacement opened, still hidden: it gets ready at the place the film
      * goes on from, the only one a conversion sends (#3245). */
     placed(video: HTMLVideoElement) {
+      if (!ownsPlayback() || current.current === video) return
       video.currentTime = position.current
       controls.replacement?.placed?.(video)
     },
@@ -8656,7 +8673,7 @@ export function usePlayer(
      * seek she made while it opened, as when another track gives the element
      * a new stream (#3223). */
     loaded(video: HTMLVideoElement, sought = 0) {
-      if (current.current !== video) return
+      if (!ownsVideo(video)) return
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
       setOpened(video)
@@ -8670,7 +8687,7 @@ export function usePlayer(
     },
     ended,
     end(video: HTMLVideoElement) {
-      if (!isOpen(video)) return
+      if (!ownsVideo(video) || !isOpen(video)) return
       life.finish()
       pause(video)
       setEnded(true)
@@ -8679,14 +8696,17 @@ export function usePlayer(
         void document.exitFullscreen()
     },
     seeking(video: HTMLVideoElement) {
-      if (!isOpen(video)) return
-      if (!sent.current) jumpedAt.current = performance.now()
+      if (!ownsVideo(video) || !isOpen(video)) return
+      if (!sent.current) {
+        controls.cancelRescue()
+        jumpedAt.current = performance.now()
+      }
       sent.current = false
       life.seek(video.currentTime * 1000, video.duration * 1000)
       setEnded(false)
     },
     seeked(video: HTMLVideoElement) {
-      if (!isOpen(video) || video.seeking) return
+      if (!ownsVideo(video) || !isOpen(video) || video.seeking) return
       if (
         !life.settle(video.currentTime * 1000, (at) => {
           video.currentTime = at / 1000
@@ -8700,7 +8720,7 @@ export function usePlayer(
      * before another source took its place. */
     resumes: () => life.playing,
     started: (video: HTMLVideoElement) => {
-      if (!isOpen(video) || video.paused) return
+      if (!ownsVideo(video) || !isOpen(video) || video.paused) return
       setEnded(false)
       life.intend(true)
     },

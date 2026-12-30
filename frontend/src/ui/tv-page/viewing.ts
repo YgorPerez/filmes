@@ -2180,6 +2180,7 @@ export class Viewing {
   leave() {
     this._starts?.left()
     this._life.intend(false)
+    this._slow?.cancel()
     this._cancelOpening?.()
     this._stopCount()
     this._player.pause()
