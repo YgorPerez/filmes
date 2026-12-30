@@ -63,7 +63,14 @@ const REPORT = {
       duration: 812,
       status: 200,
       reason: 'success',
-      discovery: { mapped: 1, conflicts: 2, empty: 3, failed: 1, exhausted: 1 },
+      discovery: {
+        mapped: 1,
+        conflicts: 2,
+        empty: 3,
+        failed: 1,
+        exhausted: 1,
+        providers: [{ slot: 1, state: 'answered', matched: 2, selected: 1 }],
+      },
     },
     { step: 'track', ago: 900, reason: 'subtitle', language: 'off' },
     { step: 'seek', ago: 400, reason: 'landed', position: 754 },
@@ -94,7 +101,16 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
           step.discovery
             ? {
                 ...step,
-                discovery: { ...step.discovery, opened: 'https://private' },
+                discovery: {
+                  ...step.discovery,
+                  opened: 'https://private',
+                  providers: step.discovery.providers.map((row) => ({
+                    ...row,
+                    name: 'private',
+                    limit: 'private',
+                    listed: 'https://private',
+                  })),
+                },
               }
             : step,
         ),

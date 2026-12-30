@@ -16,7 +16,7 @@ import {
 } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
-import { observed, timed } from './playback-stages'
+import { observed, observeFiles, timed } from './playback-stages'
 import {
   follow,
   isFollowed,
@@ -2792,7 +2792,9 @@ export async function directOrPeerFile(
   files: readonly Candidate[],
   options: SourceOptions,
 ) {
+  observeFiles('eligible', files)
   const { file, link, failed } = await firstAnswering(files, options)
+  if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
   return {
     selected: link ? undefined : file,
@@ -2980,6 +2982,7 @@ async function resolveThrough(
   )
   const { allowed, compatible, signal, waiting, playsNow } = candidates
   observeCandidates(candidates)
+  observeFiles('eligible', compatible)
   const [first] = compatible
   if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
   const denied = await authorize()
@@ -3022,6 +3025,13 @@ function resolvedFile(
 ) {
   const { beside } = opening
   if ('url' in opened) observed('opened')
+  observeFiles('selected', [
+    'url' in opened
+      ? opened.selected
+      : 'direct' in opened
+        ? opened.direct
+        : opened.independent,
+  ])
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
     opened.rejected,

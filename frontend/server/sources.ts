@@ -26,7 +26,12 @@ import { isUnstated, tracksByFile, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { lacksDecoder, readsLinks, withTrackCodecs } from './self-sufficient'
-import { observed, timed } from './playback-stages'
+import {
+  observed,
+  observeListing,
+  timed,
+  type ProviderCounts,
+} from './playback-stages'
 import { listedFile } from './source-numbers'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
@@ -36,10 +41,12 @@ import type {
 } from './playback-aggregates'
 import {
   AddonFailure,
+  AddonTimeout,
   addonUntil,
   MAX_TRACKERS,
   MOST_STREAMS,
   resource,
+  wasClipped,
   type Addon,
   type Media,
   type Stream,
@@ -98,12 +105,16 @@ async function ask(
   refresh: boolean,
   /** Another addon's answer is here. */
   others: boolean,
+  counts: ProviderCounts,
 ) {
   const now = Date.now()
   if (rests(addon)) throw new AddonFailure('addon_throttled')
   const ref = addon.name + ' ' + resource(media)
   const cached = answers.get(ref)
-  if (!refresh && cached && cached.expires > now) return cached.streams
+  if (!refresh && cached && cached.expires > now) {
+    counts.cached = true
+    return cached.streams
+  }
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
   // An answer already here costs nothing, and says nothing of the addon; nor
@@ -245,6 +256,9 @@ function merged(known: Stream, stream: Stream): Stream {
 
 // Keep conflicting claims even when matching rejects one of the names.
 function episodeFiles(media: Media) {
+  const code = [Number(media.season), Number(media.episode)].join(':')
+  const applies = (s: Stream) =>
+    media.episode !== undefined && !isDirect(s) && !isUsenet(s)
   const names = new Map<string, string>()
   const places = new Map<string, number>()
   const disputed = new Set<string>()
@@ -266,17 +280,21 @@ function episodeFiles(media: Media) {
   }
   return {
     observe,
-    identify: (stream: Stream) => episodeStream(stream, media, disputed),
+    matches: (s: Stream) =>
+      !applies(s) ||
+      episodeEntry(s.filename ?? s.release ?? '', code) !== 'other',
+    identify: (s: Stream) =>
+      applies(s) ? episodeStream(s, code, disputed) : s,
   }
 }
 
-function episodeStream(stream: Stream, media: Media, disputed: Set<string>) {
-  if (media.episode === undefined || isDirect(stream) || isUsenet(stream))
-    return stream
-  const episodeCode = [Number(media.season), Number(media.episode)].join(':')
+function episodeStream(
+  stream: Stream,
+  episodeCode: string,
+  disputed: Set<string>,
+) {
   const { hash, filename, index, addons } = stream
   const name = filename ?? stream.release
-  if (episodeEntry(name ?? '', episodeCode) === 'other') return undefined
   const uncertainFile =
     index === undefined || disputed.has(hash + ':' + index)
       ? JSON.stringify([hash, episodeCode, index, name, addons])
@@ -290,9 +308,13 @@ type Replies = (PromiseSettledResult<Stream[]> | undefined)[]
  * addon to list a torrent keeps it, and the others add their seeds, audio
  * languages, names and what it lacked to it. Each keeps its trackers beside
  * the public ones, which find it peers sooner (#2814). */
-function listing(replies: Replies, files: ReturnType<typeof episodeFiles>) {
+function listing(
+  replies: Replies,
+  counts: ProviderCounts[],
+  files: ReturnType<typeof episodeFiles>,
+) {
   const found = new Map<string, Stream>()
-  for (const reply of replies) {
+  for (const [index, reply] of replies.entries()) {
     if (!reply) continue
     if (reply.status === 'rejected') {
       if (reply.reason instanceof AddonFailure) continue
@@ -300,16 +322,20 @@ function listing(replies: Replies, files: ReturnType<typeof episodeFiles>) {
     }
     // Count only distinct files after episode matching. A later duplicate
     // still contributes evidence even when the provider filled its slots.
+    const row = counts[index]!
     const admitted = new Set<string>()
     for (const entry of reply.value) {
       const stream = files.identify(entry)
-      if (!stream) continue
       const key = listedFile(stream)
-      if (admitted.size >= MOST_STREAMS && !admitted.has(key)) continue
+      if (admitted.size >= MOST_STREAMS && !admitted.has(key)) {
+        row.limit = 'truncated'
+        continue
+      }
       admitted.add(key)
       const known = found.get(key)
       found.set(key, known ? merged(known, stream) : { ...stream })
     }
+    row.admitted = admitted.size
   }
   return [...found.values()].map((s) =>
     isDirect(s) ? s : withPublicTrackers(s),
@@ -372,6 +398,12 @@ async function discoverListing(
   if (mapping) observed('mapped')
   const files = episodeFiles(media)
   const replies: Replies = from.map(() => undefined)
+  const counts: ProviderCounts[] = from.map((_, index) => ({
+    slot: index + 1,
+    cached: false,
+    limit: 'unknown',
+    state: 'pending',
+  }))
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   const stop = () => early.reject(cancelled?.reason)
@@ -380,7 +412,7 @@ async function discoverListing(
   let late = false
   const look = () => {
     if (!enough || over || cancelled?.aborted || !waiting()) return
-    const streams = listing(replies, files)
+    const streams = listing(replies, counts, files)
     if (!enough(streams, late)) return
     over = true
     early.resolve({ streams, waiting: waiting() })
@@ -388,16 +420,32 @@ async function discoverListing(
   const others = from.some((addon) => isKept(addon, media))
   const answered = Promise.all(
     from.map(async (addon, i) => {
-      const work = ask(addon, media, signal, refresh, others)
+      const work = ask(addon, media, signal, refresh, others, counts[i]!)
       const [reply] = await Promise.allSettled([work])
       if (reply.status === 'fulfilled') {
+        const truncated = wasClipped(reply.value)
         const count = reply.value.length
         if (!count) observed('empty')
         files.observe(reply.value)
-        reply.value = matchedFiles(media, reply.value, mapping)
+        reply.value = matchedFiles(media, reply.value, mapping).filter(
+          files.matches,
+        )
+        counts[i] = {
+          ...counts[i],
+          state: count ? 'answered' : 'empty',
+          listed: count,
+          matched: reply.value.length,
+          limit: truncated ? 'truncated' : 'unknown',
+        }
         if (count !== reply.value.length)
           observed('conflicts', count - reply.value.length)
-      } else observed('failed')
+      } else {
+        counts[i] = {
+          ...counts[i],
+          state: reply.reason instanceof AddonTimeout ? 'timeout' : 'failed',
+        }
+        observed('failed')
+      }
       replies[i] = reply
       if (!enough || reply.status === 'rejected') return
       // Answers already here come in together.
@@ -405,7 +453,7 @@ async function discoverListing(
       look()
     }),
   ).then(() => {
-    const streams = listing(replies, files)
+    const streams = listing(replies, counts, files)
     if (!replies.some((r) => r?.status === 'fulfilled'))
       throw new AddonFailure('addon_unavailable')
     return { streams, waiting: 0 }
@@ -424,6 +472,10 @@ async function discoverListing(
     over = true
     cancelled?.removeEventListener('abort', stop)
     clearTimeout(patience)
+    observeListing(
+      from.map((addon) => addon.name),
+      counts,
+    )
     observed('listMs', performance.now() - began)
   })
   cancelled?.throwIfAborted()

@@ -46,7 +46,24 @@ test('simultaneous lists keep mapping conflicts apart from empty replies', async
     ask({ ...chosen, season: 1 }),
   ])
   expect(mapped).toMatchObject({ mapped: 1, conflicts: 1, listed: 0, empty: 1 })
+  expect(mapped).toMatchObject({
+    providers: [
+      { slot: 1, state: 'empty', listed: 0 },
+      { slot: 1, state: 'answered', listed: 1, matched: 0, admitted: 0 },
+    ],
+  })
   expect(empty).toEqual({
+    providers: [
+      {
+        slot: 1,
+        state: 'empty',
+        cached: false,
+        listed: 0,
+        matched: 0,
+        admitted: 0,
+        limit: 'unknown',
+      },
+    ],
     empty: 1,
     listed: 0,
     listMs: expect.any(Number),
@@ -381,8 +398,22 @@ test('One pack consumes one slot per distinct file after rejecting neighbors and
       }))
     },
   }
-  const { streams } = await discoverUntil(episode, signal, [addon])
-  expect(streams).toHaveLength(MOST_STREAMS)
-  expect(streams[0]?.index).toBe(2)
-  expect(streams.at(-1)?.index).toBe(MOST_STREAMS + 1)
+  const response = await timeResolver({}, 'list', signal, async () => {
+    const { streams } = await discoverUntil(episode, signal, [addon])
+    expect(streams).toHaveLength(MOST_STREAMS)
+    expect(streams[0]?.index).toBe(2)
+    expect(streams.at(-1)?.index).toBe(MOST_STREAMS + 1)
+    return Response.json({})
+  })
+  const evidence = response.headers.get('Finder-Discovery')
+  expect(JSON.parse(evidence ?? 'null')).toMatchObject({
+    providers: [
+      {
+        listed: MOST_STREAMS + 3,
+        matched: MOST_STREAMS + 1,
+        admitted: MOST_STREAMS,
+        limit: 'truncated',
+      },
+    ],
+  })
 })
