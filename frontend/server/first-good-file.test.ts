@@ -1598,7 +1598,7 @@ function delayedEpisodes() {
   const calls: string[] = []
   const deadlines: AbortSignal[] = []
   const addon: Addon = {
-    name: 'episodes',
+    name: 'fake',
     streams(media, signal) {
       calls.push([media.season, media.episode].join(':'))
       deadlines.push(signal)
@@ -1640,17 +1640,28 @@ test.each([0, PATIENCE_MS])(
     })
     const { primary, alternate, addon, calls } = delayedEpisodes()
     const cancel = new AbortController()
-    const list = discoverUntil(
-      finalDeclaration,
-      new AbortController().signal,
-      [addon],
-      false,
-      undefined,
-      cancel.signal,
-    )
-    await vi.advanceTimersByTimeAsync(delay)
-    cancel.abort()
-    await expect(list).rejects.toMatchObject({ name: 'AbortError' })
+    const reply = await timeResolver({}, 'list', undefined, async () => {
+      const list = discoverUntil(
+        finalDeclaration,
+        new AbortController().signal,
+        [addon],
+        false,
+        undefined,
+        cancel.signal,
+      )
+      await vi.advanceTimersByTimeAsync(delay)
+      cancel.abort()
+      await expect(list).rejects.toMatchObject({ name: 'AbortError' })
+      return new Response(null, { status: 499 })
+    })
+    const evidence = JSON.parse(
+      reply.headers.get('Finder-Discovery') ?? 'null',
+    ) as unknown
+    expect(evidence).toMatchObject({
+      providers: calls.map(() => ({ state: 'cancelled' })),
+    })
+    expect(evidence).not.toHaveProperty('listed')
+    expect(evidence).not.toHaveProperty('opened')
     await vi.advanceTimersByTimeAsync(PATIENCE_MS)
     expect(calls).toEqual(delay ? ['5:13', '2:13'] : ['5:13'])
     alternate.answer(alternateFile)
@@ -1736,18 +1747,29 @@ test.each([
         ],
       }
     }
-    const found = await resolveAddon(
-      finalDeclaration,
-      [client],
-      {
-        ...japanese,
-        verifyOriginal: true,
-        play: 'inspect-' + String(language) + audio.join(),
-      },
-      allow,
-      [addon],
+    const options = {
+      ...japanese,
+      verifyOriginal: true,
+      play: 'inspect-' + String(language) + audio.join(),
+    }
+    const reply = await timeResolver({}, 'debrid', undefined, async () =>
+      Response.json(
+        await resolveAddon(finalDeclaration, [client], options, allow, [addon]),
+      ),
     )
+    const found = await reply.json()
     const first = language === 'ja'
+    const evidence = JSON.parse(
+      reply.headers.get('Finder-Discovery') ?? 'null',
+    ) as unknown
+    expect(evidence).toMatchObject({
+      listed: first ? 1 : 2,
+      opened: 1,
+      providers: [
+        { variant: 'canonical', eligible: 1, selected: first ? 1 : 0 },
+        ...(first ? [] : [{ variant: 'mapped', eligible: 1, selected: 1 }]),
+      ],
+    })
     expect(inspected).toEqual(first ? ['a'] : ['a', 'b'])
     expect(calls).toEqual(first ? ['5:13'] : ['5:13', '2:13'])
     expect(found).toMatchObject({
@@ -1820,5 +1842,62 @@ test.each(['empty', 'dub', 'failure'])(
     primary.answer(stream('a', { index: 0, audio: ['ja'] }))
     expect((await list).choices?.[0]?.hash).toBe('a'.repeat(40))
     expect(calls).toEqual(['5:13', '2:13'])
+  },
+)
+
+test.each([true, false])(
+  'selection stays with the winning listing while opening (canonical wins %s)',
+  async (canonical) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon } = delayedEpisodes()
+    const client = key('winner', 'a', 'b')
+    client.open = async () => {
+      if (canonical) alternate.answer()
+      else primary.answer()
+      // Let discovery batch the second reply before the file opens.
+      await new Promise(setImmediate)
+      await new Promise(setImmediate)
+      return { position: 0, url: 'https://cdn.example/episode.mkv' }
+    }
+    const reply = timeResolver({}, 'debrid', undefined, async () =>
+      Response.json(
+        await resolveAddon(finalDeclaration, [client], japanese, allow, [
+          addon,
+        ]),
+      ),
+    )
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    const file = canonical
+      ? stream('a', { index: 0, audio: ['ja'] })
+      : alternateFile
+    const winner = canonical ? primary : alternate
+    winner.answer(file)
+    const response = await reply
+    expect(await response.json()).toMatchObject({
+      file: { infoHash: file.hash },
+    })
+    const evidence = JSON.parse(
+      response.headers.get('Finder-Discovery') ?? 'null',
+    ) as unknown
+    expect(evidence).toMatchObject({
+      listed: 1,
+      empty: 1,
+      opened: 1,
+      providers: [
+        {
+          variant: canonical ? 'canonical' : 'mapped',
+          state: 'answered',
+          eligible: 1,
+          selected: 1,
+        },
+        { variant: canonical ? 'mapped' : 'canonical', state: 'empty' },
+      ],
+    })
+    expect(evidence).not.toMatchObject({
+      providers: [expect.anything(), { selected: 1 }],
+    })
   },
 )

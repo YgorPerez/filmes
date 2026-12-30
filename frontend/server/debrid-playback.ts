@@ -326,6 +326,7 @@ async function numberedList(
       options.signal,
       usable,
     ))
+  found.useListing?.()
   return {
     remaining: found.remaining,
     streams: numbers.files(found.streams),

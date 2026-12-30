@@ -546,6 +546,7 @@ async function discoverListing(
       // An addon failed as none should: `every` fails with it.
     }
   }, PATIENCE_MS)
+  let useListing: ReturnType<typeof observeListing>
   const found = await Promise.race([early.promise, every]).finally(() => {
     over = true
     cancelled?.removeEventListener('abort', stop)
@@ -563,7 +564,7 @@ async function discoverListing(
     if (empty) observed('empty', empty)
     if (conflicts) observed('conflicts', conflicts)
     if (failed) observed('failed', failed)
-    observeListing(
+    useListing = observeListing(
       from.map((addon) => addon.name),
       counts,
     )
@@ -572,7 +573,7 @@ async function discoverListing(
   cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
   rememberListing(media.film, found.streams)
-  return found
+  return { ...found, useListing }
 }
 
 type DeliveryHistory = ReturnType<
