@@ -569,7 +569,7 @@ it.each([
   },
 )
 
-it('refuses a dubbed fallback to a remembered episode quality', async () => {
+it('refuses a dubbed fallback to a remembered episode quality for a profile that asks for the original', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
@@ -577,10 +577,118 @@ it('refuses a dubbed fallback to a remembered episode quality', async () => {
   originalAudio = ['en']
   files = files.slice(0, 4)
   first = id('a')
-  const next = open(at(2))
+  const props = at(2)
+  const next = open({
+    ...props,
+    profile: { ...props.profile, preferredAudioLanguage: 'original' },
+  })
   await act(() => next.current.play(0))
   expect(next.current.source).toBeUndefined()
   expect(next.current.failure?.offerAutomatic).toBe(true)
+})
+
+/** The next episode of a profile that asks for `asks`, with 1080p remembered from
+ * another play, over `answers` in 720p. The server gives the first that is not
+ * left out. */
+async function fallsBack(
+  asks: string,
+  original: string[] | undefined,
+  answers: (Partial<File> & { audio: string[] })[],
+) {
+  localStorage.setItem(
+    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+    '1080',
+  )
+  files = answers.map((answer, at) => ({
+    ...file(at + 1, 'abcdef'[at]!, 720),
+    ...answer,
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1] })
+    const body = JSON.parse(init.body as string) as Body
+    asked.push(body)
+    const out = (body.failedFiles ?? []) as string[]
+    const left = files.filter((f) => !out.includes(f.fileId))
+    if (!left[0]) return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...left[0],
+      originalAudio: original,
+      remaining: left.length - 1,
+      url: 'https://link.example/' + left[0].fileId[0],
+      sources: files.map((f) => f.next),
+      sourceDetails: files,
+    })
+  })
+  const props = at(2)
+  const next = open({
+    ...props,
+    profile: { ...props.profile, preferredAudioLanguage: asks },
+  })
+  await act(() => next.current.play(0))
+  return next
+}
+
+it.each([
+  {
+    name: 'the German dub before the Japanese original',
+    asks: 'de',
+    originals: ['ja'],
+    answers: [{ audio: ['de'] }, { audio: ['ja'] }],
+    plays: 'a',
+  },
+  {
+    name: 'the German file of a title with no known original',
+    asks: 'de',
+    originals: undefined,
+    answers: [{ audio: ['de'] }],
+    plays: 'a',
+  },
+  {
+    name: 'the original behind two dubs, for a profile that asks for it',
+    asks: 'original',
+    originals: ['ja'],
+    answers: [{ audio: ['en'] }, { audio: ['fr'] }, { audio: ['ja'] }],
+    plays: 'c',
+  },
+  {
+    name: 'the German file behind a dub nobody asked for',
+    asks: 'de',
+    originals: ['ja'],
+    answers: [{ audio: ['fr'] }, { audio: ['de'] }],
+    plays: 'b',
+  },
+  {
+    name: 'the original behind a German that is only assumed',
+    asks: 'de',
+    originals: ['ja'],
+    answers: [{ audio: ['de'], assumedAudio: true }, { audio: ['ja'] }],
+    plays: 'b',
+    missed: 'Nenhuma fonte abriu em alemão. Tocando em japonês.',
+  },
+])(
+  'a remembered quality falls back to $name',
+  async ({ asks, originals, answers, plays, missed }) => {
+    const next = await fallsBack(asks, originals, answers)
+    expect(next.current.source).toMatchObject({
+      fileId: id(plays),
+      otherQuality: 'Sem fonte em 1080p aqui. Tocando em 720p.',
+    })
+    expect(next.current.source?.missed).toBe(missed)
+    expect(next.current.failure).toBeUndefined()
+  },
+)
+
+it('offers Automática only after every dub of a remembered fallback was refused', async () => {
+  const next = await fallsBack(
+    'original',
+    ['ja'],
+    [{ audio: ['en'] }, { audio: ['fr'] }],
+  )
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.failure?.offerAutomatic).toBe(true)
+  expect(asked.at(-1)?.failedFiles).toEqual([id('a')])
+  expect(asked).toHaveLength(2)
 })
 
 it('the language she took with a quality is for that play: the next episode keeps hers', async () => {

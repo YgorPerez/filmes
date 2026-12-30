@@ -2652,6 +2652,19 @@ function guessedAudio({
   )
 }
 
+/** Which file of another height plays for the quality an episode inherits: one in
+ * the language the profile, or a voice she picked, asks for, or in one of the
+ * `known` originals. A profile that asks for the original takes no dub. The
+ * Android player's `mayFallBack` is the same (#5978). */
+const mayFallBack = (
+  audio: readonly string[] | undefined,
+  asked: string | undefined,
+  known: readonly string[] = [],
+) =>
+  [...known, ...(asked && asked !== 'original' ? [asked] : [])].some(
+    (code) => namesLanguage(code) && speaks(audio, code),
+  )
+
 /** The files in `wanted`, each once, and how many of them were `tried`. */
 function languageProgress(
   { sourceDetails = [] }: Listing,
@@ -2956,7 +2969,7 @@ function useSource(
     automaticLanguage(props, listed.current)
   /** The height this play may not leave: the one she picked in it, or of a
    * film. An episode without the quality remembered from another plays the
-   * nearest one, in its original and with a notice (#3652, #5853). */
+   * nearest one that `mayFallBack`, with a notice (#3652, #5853). */
   const pinnedHeight = () =>
     !props.episode || exact.current?.anyAudio
       ? exact.current?.height
@@ -6416,7 +6429,50 @@ function useSource(
           !(found.audio ?? detail.audio)?.length)
       )
     }
-    async function find() {
+    /** Whether `found` has another height than the one an episode inherits. */
+    const isFallback = (found: Source) =>
+      Boolean(props.episode) &&
+      !manual &&
+      exact.current !== undefined &&
+      !exact.current.anyAudio &&
+      heightOf(found) !== exact.current.height
+    /** Whether `found`, a fallback, says that it speaks what plays for one. */
+    function speaksForFallback(found: Source) {
+      const detail = detailOf(found)
+      const audio = found.audio ?? detail?.audio
+      const known = originals ?? found.originalAudio
+      if (guessedAudio(found) || detail?.assumedAudio) return false
+      if (
+        detail?.audioEvidence === 'confirmed' &&
+        (detail.ambiguousAudio || detail.fileId !== found.fileId)
+      )
+        return false
+      // What takes over from a film keeps its voice.
+      if ((mediaFailed || filmInPlay) && original && !speaks(audio, original))
+        return false
+      const asked = selected ?? props.profile.preferredAudioLanguage
+      return (
+        mayFallBack(audio, asked, known) &&
+        ((selected !== undefined && speaks(audio, selected)) ||
+          acceptsAudio(props.profile, audio, known))
+      )
+    }
+    /** The fallbacks refused for their voice. */
+    const otherVoices = new Set<string>()
+    /** Leaves `found` out, and the next file has its turn. False when none is
+     * left. */
+    function passOver({ fileId, remaining, converted }: Source) {
+      converted?.leave()
+      work.signal.throwIfAborted()
+      if (!fileId || otherVoices.has(fileId) || (remaining ?? 1) <= 0)
+        return false
+      otherVoices.add(fileId)
+      gone.add(fileId)
+      recovery.failedFiles.push(fileId)
+      recovery.remaining = remaining
+      return true
+    }
+    async function find(): Promise<Source> {
       let searched = await (newQuality ? searchAgain() : search())
       const titleAudio = originals ?? searched.originalAudio
       if (needsInspection(searched)) {
@@ -6428,6 +6484,11 @@ function useSource(
           waits: waitFor,
           trace: trace.begin('retry'),
         })
+      }
+      if (isFallback(searched)) {
+        if (speaksForFallback(searched)) return searched
+        if (passOver(searched)) return find()
+        throw new NoSource()
       }
       const detail = detailOf(searched)
       const checkTrack =
@@ -6446,19 +6507,12 @@ function useSource(
         searched.converted?.leave()
         throw new NoSource()
       }
-      const rememberedFallback =
-        props.episode &&
-        !manual &&
-        exact.current &&
-        !exact.current.anyAudio &&
-        heightOf(searched) !== exact.current.height
       const audio = searched.audio ?? detail?.audio
       // A cold start may first learn the originals here. Another copy can
       // speak a higher-ranked one. Check this file, keeping a chosen voice.
       const requireOriginal =
         switching &&
-        (rememberedFallback ||
-          recovery.verifyOriginal ||
+        (recovery.verifyOriginal ||
           (!original &&
             props.profile.preferredAudioLanguage === 'original' &&
             detail?.audioEvidence === 'confirmed') ||
@@ -6596,6 +6650,7 @@ function useSource(
         }
       }
     }
+    const budget = recovery.remaining
     let chosen: Source
     try {
       const opens =
@@ -6615,7 +6670,8 @@ function useSource(
               }
               comeBack.current = new Set()
               links.current = recovery.links = []
-              recovery.failedFiles = leftOut()
+              recovery.failedFiles = [...leftOut(), ...otherVoices]
+              recovery.remaining = budget
               return find()
             })
       // One that no race came to goes with the search.
@@ -6634,7 +6690,10 @@ function useSource(
         keepsFilm('cancelled')
         return
       }
-      const preference = preferredLanguage()
+      // A fallback in the language of the profile misses nothing.
+      const preference = isFallback(found)
+        ? (selected ?? languageNow())
+        : preferredLanguage()
       chosen = {
         ...found,
         // Another language plays for the profile's, which this browser did
