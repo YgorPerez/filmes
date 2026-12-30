@@ -2193,7 +2193,10 @@ function useCheckpoint(props: FilmPlayerProps, life: PlaybackLifecycle) {
     write.current = undefined
   }
   function rememberPosition(video: HTMLVideoElement) {
-    if (canSave(video)) position.current = video.currentTime
+    // An open playlist has a real playhead for the next file, even though
+    // its moving end cannot support a persistent checkpoint.
+    if (isOpen(video) && episodeLength(video, runtime) !== 'short')
+      position.current = video.currentTime
   }
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {

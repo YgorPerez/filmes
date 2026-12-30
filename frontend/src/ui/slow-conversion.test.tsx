@@ -714,6 +714,32 @@ it('waits for the growing playlist before offering credits', async () => {
   stop()
 })
 
+it.each([true, false])(
+  'keeps the local place across an episode switch (open playlist: %s)',
+  async (live) => {
+    const { player, video } = await open(hour)
+    const seconds = live ? 360 : 3480
+    const stop = playlist(lasts(video, seconds), live, seconds)
+    await act(async () => player().loaded(video))
+    video.currentTime = 330
+    await act(async () => {
+      player().track(video)
+      player().save(video)
+    })
+    const next = lasts(element(), 3480)
+    await act(async () => player().placed(next))
+    expect(next.currentTime).toBe(330)
+    expect(player().ended).toBe(false)
+    expect(positions).toHaveLength(live ? 0 : 1)
+    expect(told.some((t) => t.deliveryResult === 'completed')).toBe(false)
+    next.currentTime = 0
+    await act(async () => void player().attach(next))
+    await act(async () => player().loaded(next))
+    expect(next.currentTime).toBe(330)
+    stop()
+  },
+)
+
 it('never finishes from the moving end of a six-minute window', async () => {
   const { player, video } = await open(hour)
   const stop = playlist(lasts(video, 360), true, 360)
