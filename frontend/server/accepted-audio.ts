@@ -7,6 +7,7 @@ import { audioOrder, onlyOriginal } from '@filmes/finder/language-lists'
 import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
 import type { converterDiagnosis } from './converter-state'
 import { toCome } from './debrid-playback'
+import type { Capabilities } from './sources'
 import { MOST_UNSTATED_FILES } from './unstated-search'
 
 type Body = Record<string, unknown>
@@ -243,9 +244,10 @@ async function withQuestion(
  * knows whether it actually tried conversion before running out of files. */
 export async function withCastDiagnosis(
   answer: Response,
+  capabilities: Capabilities | undefined,
   diagnosis: typeof converterDiagnosis,
 ) {
-  if (answer.status !== 404) return answer
+  if (!capabilities?.cast || answer.status !== 404) return answer
   const verdict = diagnosis()
   if (!verdict || verdict === 'up') return answer
   const said = (await answer.json()) as { error?: string; asks?: unknown }

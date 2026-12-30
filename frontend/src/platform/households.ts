@@ -4487,9 +4487,7 @@ async function sourceAnswer(
       ? await throughAccepted(body, accepted, play, diagnosis)
       : await play(body)
     const result = await withRecordings(body, answer, recordings, play)
-    return options.capabilities?.cast
-      ? withCastDiagnosis(result, diagnosis)
-      : result
+    return withCastDiagnosis(result, options.capabilities, diagnosis)
   }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
