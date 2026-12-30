@@ -291,3 +291,4 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - OK antes de o cartão abrir vale para o título que está no anel.
   - Um toque até "Ver todos" deixa o último título aberto no lugar fixo, com o anel em "Ver todos", ao lado. Com a seta segurada, "Ver todos" vem para o lugar fixo, e Esquerda traz o último título de volta (#5024).
   - Com as animações do sistema desligadas, a fileira também anda na hora, sem deslizar.
+- **O Início da TV mantém a imagem inicial até a Pessoa navegar.** Depois da primeira seta, o app espera 3 segundos no mesmo cartão para iniciar a primeira prévia. Mudar de cartão reinicia a espera. Nas próximas prévias valem os 1,5 segundo habituais. A busca do trailer pode acontecer durante a espera (#4004). No Fire Stick 2, iniciar a prévia na abertura atrasou a primeira seta e iniciá-la logo depois de navegar atrasou a segunda. Decisão do Dono de 2026-12-30 (#5885).
