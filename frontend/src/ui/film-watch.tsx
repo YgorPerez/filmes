@@ -652,6 +652,36 @@ function MotorUnderPlayer({
   )
 }
 
+function QualityOffer({
+  offer,
+}: {
+  offer: ReturnType<typeof usePlayer>['qualityOffer']
+}) {
+  const automatic = useRef<HTMLButtonElement>(null)
+  if (!offer) return null
+  const quality = resolutionLabel(offer.height)
+  return (
+    <Modal
+      open
+      look="question"
+      label="Qualidade indisponível"
+      initialFocus={automatic}
+      onClose={offer.dismiss}
+    >
+      <div className="flex flex-col gap-3 p-5">
+        <h2 className="text-title-m">Nenhuma fonte em {quality} abriu.</h2>
+        <p>Na qualidade automática, o Finder pode tentar outras resoluções.</p>
+        <Button size="lg" ref={automatic} onClick={offer.accept}>
+          Usar qualidade automática
+        </Button>
+        <Button size="lg" variant="secondary" onClick={offer.dismiss}>
+          Manter {quality}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -665,7 +695,6 @@ export function FilmPlayer({
   const viewing = useViewing(props)
   const onTv = useState<BrowserLink>()
   const [fromTv] = useState(() => comingTo(props, onTv[1]))
-  const automatic = useRef<HTMLButtonElement>(null)
   const player = usePlayer({ ...props, fromTv }, viewing.progress, readSpeech)
   // An episode's player is there only once she picked it: its page looks.
   useEarlySources(
@@ -728,39 +757,7 @@ export function FilmPlayer({
           tv={handed}
         />
       )}
-      {player.qualityOffer && (
-        <Modal
-          open
-          look="question"
-          label="Qualidade indisponível"
-          initialFocus={automatic}
-          onClose={player.qualityOffer.dismiss}
-        >
-          <div className="flex flex-col gap-3 p-5">
-            <h2 className="text-title-m">
-              Nenhuma fonte em {resolutionLabel(player.qualityOffer.height)}{' '}
-              abriu.
-            </h2>
-            <p>
-              Na qualidade automática, o Finder pode tentar outras resoluções.
-            </p>
-            <Button
-              size="lg"
-              ref={automatic}
-              onClick={player.qualityOffer.accept}
-            >
-              Usar qualidade automática
-            </Button>
-            <Button
-              size="lg"
-              variant="secondary"
-              onClick={player.qualityOffer.dismiss}
-            >
-              Manter {resolutionLabel(player.qualityOffer.height)}
-            </Button>
-          </div>
-        </Modal>
-      )}
+      <QualityOffer offer={player.qualityOffer} />
       {remote}
       {!opened && !ended && still?.(() => void player.play(0))}
       {notice}

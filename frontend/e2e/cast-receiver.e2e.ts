@@ -425,7 +425,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       .press('Enter')
     await expect(sheet.getByText('+0,1 s')).toBeVisible()
     await page.keyboard.press('Escape')
-    const preview = async () => {
+    const preview = async (start: number) => {
       const cue = tv.locator('.cues span')
       await expect(cue).toHaveText('O farol apagou.')
       expect(await cue.evaluate((line) => line.style.fontSize)).toBe('1.025em')
@@ -435,8 +435,10 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
             (v: HTMLVideoElement) => v.textTracks[0]?.cues?.[0]?.startTime,
           ),
         )
-        .toBeCloseTo(10.1)
+        .toBeCloseTo(start)
     }
+    // Size follows the session, but only the first file has a manual delay (#5607).
+    await preview(10.1)
     const source = page.getByRole('button', { name: 'Fonte', exact: true })
     const second = page.getByRole('button', { name: 'Fonte 2 · 48p' })
     await source.press('Enter')
@@ -480,14 +482,14 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(cancel).toHaveCount(0)
     await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
     await expect(video).toHaveAttribute('src', /#source-2$/)
-    await preview()
+    await preview(10)
     await stillPaused()
     await page.setViewportSize({ width: 390, height: 844 })
     await source.tap()
     await expect(second).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Fonte 1 · 96p' }).tap()
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
-    await preview()
+    await preview(10.1)
     const voice = page.getByRole('button', { name: 'Voz', exact: true })
     const voices = page.getByRole('dialog', { name: 'Voz' })
     const german = voices.getByRole('button', { name: 'Alemão' })
@@ -499,7 +501,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await german.tap()
     await expect(video).toHaveAttribute('src', /#source-2$/)
     await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
-    await preview()
+    await preview(10)
     await page.setViewportSize({ width: 1280, height: 800 })
     await voice.press('Enter')
     await expect(german).toHaveAttribute('aria-pressed', 'true')
@@ -507,7 +509,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await voices.getByRole('button', { name: 'Inglês' }).press('Enter')
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
     await expect(video).toHaveAttribute('src', /#source-1$/)
-    await preview()
+    await preview(10.1)
     await stillPaused()
     await page.setViewportSize({ width: 390, height: 844 })
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })

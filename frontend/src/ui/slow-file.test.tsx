@@ -713,6 +713,13 @@ it('a film that stands completely still does not wait for the file on its way', 
   expect(current()).toBe('a')
 })
 
+function updatePreparingFile(result: string) {
+  if (result !== 'refused again') delete refused.b
+  if (result === 'waiting')
+    files[1] = { ...file(2, 'b', 1080, originalAudio), toFetch: true }
+  if (result === 'dub') files[1] = file(2, 'b', 1080, ['pt-BR'])
+}
+
 it.each(['ready', 'waiting', 'refused again', 'seek', 'pause', 'dub'])(
   'rechecks a preparing alternative once after %s',
   async (result) => {
@@ -742,10 +749,7 @@ it.each(['ready', 'waiting', 'refused again', 'seek', 'pause', 'dub'])(
     expect(expected()).toEqual(['b'])
     expect(current()).toBe('a')
     expect(checks).toBe(1)
-    if (result !== 'refused again') delete refused.b
-    if (result === 'waiting')
-      files[1] = { ...file(2, 'b', 1080, originalAudio), toFetch: true }
-    if (result === 'dub') files[1] = file(2, 'b', 1080, ['pt-BR'])
+    updatePreparingFile(result)
     if (result === 'seek') reel().video.currentTime = 61
     if (result === 'pause') reel().video.dispatchEvent(new Event('pause'))
     list.resolve()
@@ -1453,7 +1457,7 @@ it('a selected original can take over after a silent inspection', async () => {
   expect(next.heard).toBeGreaterThan(0)
 })
 
-it('a failed alternative yields the link until the film has headroom again', async () => {
+function sharedLink() {
   let ahead: FilmAhead
   let bytes = 0
   const attempts: AbortSignal[] = []
@@ -1498,8 +1502,26 @@ it('a failed alternative yields the link until the film has headroom again', asy
     at += played
     held -= played
   }
+  return {
+    tick,
+    video,
+    first,
+    attempts,
+    change,
+    get bytes() {
+      return bytes
+    },
+    get at() {
+      return at
+    },
+  }
+}
+
+it('a failed alternative yields the link until the film has headroom again', async () => {
+  const link = sharedLink()
+  const { tick, video, first, attempts, change } = link
   for (let second = 0; second < 6; second++) await tick()
-  expect(bytes).toBe(3072)
+  expect(link.bytes).toBe(3072)
   expect(video.currentTime).toBe(0)
   first.reject(new Error('offline'))
   await Promise.resolve()
@@ -1509,13 +1531,13 @@ it('a failed alternative yields the link until the film has headroom again', asy
   await tick(4096)
   expect(attempts).toHaveLength(1)
   await tick(4096)
-  expect(at).toBe(9000)
+  expect(link.at).toBe(9000)
   expect(attempts).toHaveLength(2)
-  expect(bytes).toBe(4096)
+  expect(link.bytes).toBe(4096)
   change.cancel()
   await tick()
   expect(attempts.every((signal) => signal.aborted)).toBe(true)
-  expect(bytes).toBe(4096)
+  expect(link.bytes).toBe(4096)
 })
 
 it('the prepared picture can read again when the foreground fails', async () => {
