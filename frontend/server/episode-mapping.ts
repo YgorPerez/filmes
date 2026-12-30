@@ -9,6 +9,7 @@ const mappings = [
     provider: { season: 2, episode: 13 },
     formerYear: '2018',
     absolute: 183,
+    original: 'ja',
     show: 'black clover',
     title: 'final declaration',
   },
@@ -25,6 +26,14 @@ type Mapping = (typeof mappings)[number]
 function words(name: string) {
   return name
     .toLowerCase()
+    .replace(
+      /\b\d+(?:[.,]\d+)?\s*(?:[kmg]i?b(?:ps)?|kb\/s|fps|khz|hz|bits?|nits)\b/g,
+      ' ',
+    )
+    .replace(/\b\d{3,4}x\d{3,4}\b/g, ' ')
+    .replace(/\b(\d{1,2})x(\d{1,3})\b/g, 's$1e$2')
+    .replace(/\b(?:ep?|episode)[ ._-]*(\d{3})\b/g, '$1')
+    .replace(/\b(\d{3})v\d+\b/g, '$1')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 }
@@ -116,6 +125,18 @@ export function matchedFiles(
   mapping?: Mapping,
 ): Stream[] {
   if (!mapping) {
+    const selected = episodeMapping(media)
+    if (selected) {
+      const primary = { ...selected, provider: selected }
+      return streams.filter((stream) =>
+        [stream.filename, stream.release].every(
+          (name) =>
+            !name ||
+            !conflicts(primary, words(name), media.catalogEpisode) ||
+            matchesEpisode(selected, name, media.catalogEpisode),
+        ),
+      )
+    }
     const other = mappings.find(
       (m) =>
         m.film === media.film &&

@@ -263,3 +263,49 @@ test('Every ID, date and episode code must agree even after a valid match', asyn
   ])
   expect(streams.map((s) => s.filename)).toEqual([valid + '.mkv'])
 })
+
+test('Technical numbers neither contradict nor establish the absolute episode', async () => {
+  const playable = 'Black Clover - 183v2 [10bit HEVC 192 kbps 5.1 384 MB].mkv'
+  const { addon } = provider(
+    'Black Clover S02E13 183 MB.mkv',
+    'Black Clover 183 E182.mkv',
+    'Black Clover 183 sample.mkv',
+    'Black Clover 183 2x12.mkv',
+    playable,
+  )
+  const { streams } = await discoverUntil(
+    chosen,
+    new AbortController().signal,
+    [addon],
+  )
+  expect(streams.map((s) => s.filename)).toEqual([playable])
+})
+
+test('conflicting primary files cannot mask a verified alternate', async () => {
+  const { addon, calls } = provider(file)
+  const alternate = addon.streams
+  addon.streams = async (media, signal) => {
+    const mapped = await alternate(media, signal)
+    if (media.season === 2) return mapped
+    return [
+      'Black Clover S02E13 2018',
+      'Black Clover S05E13 sample',
+      'Black Clover 182',
+      'Black Clover S05E13 2026-12-28',
+    ].map((filename) => ({
+      hash: 'c'.repeat(40),
+      filename,
+      audio: ['ja'],
+      addons: ['offline'],
+    }))
+  }
+  const media = {
+    ...chosen,
+    catalogEpisode: { episode: 'tt9876543', airDate: '2026-12-29' },
+  }
+  const { streams } = await discoverUntil(media, new AbortController().signal, [
+    addon,
+  ])
+  expect(calls).toEqual(['5:13', '2:13'])
+  expect(streams.map((s) => s.filename)).toEqual([file])
+})

@@ -4230,6 +4230,8 @@ test('a spoiler preference also covers casting, player labels and the next episo
 
 test.each([
   ['Black Clover - 183.mkv', '2:13'],
+  ['Black Clover - 183v2 [192 kbps].mkv', '2:13'],
+  ['Black Clover S02E13 183 MB.mkv', '5:13'],
   ['Black Clover S02E13.mkv', '5:13'],
   ['Black Clover 183 S02E12.mkv', '5:13'],
   [undefined, '5:13'],
