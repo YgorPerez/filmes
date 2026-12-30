@@ -6621,6 +6621,7 @@ function useSource(
     endSearch: pending ? endSearch : undefined,
     languageInApp,
     diagnostics: trace.read,
+    searchReasons: trace.searchReasons,
     tellDelivery,
     watchDelivery: trace.watchDelivery,
     selectedSource,

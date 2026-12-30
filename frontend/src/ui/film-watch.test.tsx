@@ -162,6 +162,7 @@ it('keeps discovery under the private start without inventing playback evidence'
         headers: {
           'Finder-Discovery': JSON.stringify({
             mapped: 1,
+            // Missing file names and unknown episode identities share this count.
             conflicts: 2,
             empty: 1,
             failed: 3,
@@ -171,6 +172,7 @@ it('keeps discovery under the private start without inventing playback evidence'
               {
                 slot: 1,
                 variant: 'mapped',
+                evaluation: { wrongLanguage: 2, link: 'private' },
                 raw: 513,
                 omittedRows: 1,
                 name: 'private',
@@ -206,6 +208,18 @@ it('keeps discovery under the private start without inventing playback evidence'
     ]),
   })
   expect(JSON.stringify(reports)).not.toContain('private')
+  const summary = screen.getByText('Detalhes da busca')
+  expect(summary.closest('details')?.open).toBe(false)
+  expect(summary.closest('details')?.textContent).toContain(
+    'Episódio não confirmado',
+  )
+  expect(summary.closest('details')?.textContent).not.toContain(
+    'Outro episódio',
+  )
+  expect(summary.closest('details')?.textContent).toContain(
+    'Sem o áudio pedido',
+  )
+  expect(summary.closest('details')?.textContent).not.toContain('private')
 })
 
 it('keeps the words of a lost connection, whatever the calendar says', async () => {
@@ -213,6 +227,7 @@ it('keeps the words of a lost connection, whatever the calendar says', async () 
     throw new TypeError('offline')
   })
   expect(said).toContain('A conexão com o Finder caiu')
+  expect(screen.queryByText('Detalhes da busca')).toBeNull()
   expect(reports).toHaveLength(1)
 })
 

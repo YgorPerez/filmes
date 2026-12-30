@@ -47,6 +47,8 @@ android {
         // Each fill as Android's own colour, an int: the app reads no colour from text.
         languages.flags.each { flag, paths -> paths.each { it.fill = Long.parseLong('ff' + it.fill.substring(1), 16).intValue() } }
         buildConfigField 'String', 'LANGUAGE_FLAGS', groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(languages))
+        def reasons = new File(finder, 'search-reasons.json').getText('UTF-8')
+        buildConfigField 'String', 'SEARCH_REASONS', groovy.json.JsonOutput.toJson(reasons)
         def timing = new groovy.json.JsonSlurper().parse(new File(finder, 'player-timing.json'))
         buildConfigField 'long', 'CONTROLS_IDLE_MS', "${timing.controlsIdleMs}L"
         buildConfigField 'String', 'ORIGIN', fixture ? '"http://localhost:5182"' : '"https://finder.temestudo.cloud"'

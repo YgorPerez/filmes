@@ -651,6 +651,7 @@ open class ViewingActivity : Activity() {
         val hint = if (vlc == null) details
             else listOfNotNull(details, "O Finder mantém sua posição. O progresso no VLC não volta ao Finder.").joinToString("\n")
         loading.message(message, hint)
+        offerSearchDetails()
         if (vlc != null) loading.offer(loading.action.text.toString(), "Abrir no VLC")
         focusAction()
     }
@@ -2566,7 +2567,14 @@ open class ViewingActivity : Activity() {
 
     private fun detailSections(): List<PanelSection> {
         val (film, subtitle) = currentFilm()
-        return detailsPanel(film, subtitle, if (arriving) null else ::playingNow)
+        return detailsPanel(film, subtitle, trace.searchReasons, if (arriving) null else ::playingNow)
+    }
+
+    private fun offerSearchDetails() {
+        val reasons = trace.searchReasons
+        if (reasons.isEmpty()) return
+        loading.search.visibility = View.VISIBLE
+        loading.search.setOnClickListener { overlay.openPanel(SEARCH_DETAILS, { searchDetails(reasons) }) }
     }
 
     /** Ver mais detalhes (#3466): the player keeps the place and closes, and the app opens the title's page, a show's
@@ -2648,7 +2656,7 @@ open class ViewingActivity : Activity() {
         // OK starts the game, then plays it, until an arrow chooses a button or a control has the focus;
         // Back leaves.
         if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.shown)) return true
-        if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus() || loading.answering) &&
+        if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus() || loading.search.hasFocus() || loading.answering) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
             return super.dispatchKeyEvent(event)
         if (loading.moveAnswer(event)) return true
@@ -4641,6 +4649,7 @@ open class ViewingActivity : Activity() {
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
         })
+        offerSearchDetails()
         if (error == "file_restricted") {
             external = null
             sourceAction(failed = true)

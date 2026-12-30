@@ -4,6 +4,11 @@ package cloud.temestudo.finder
 // técnicos", closed. The port of packages/finder/details-panel.ts; DetailsPanelTest reads the site's examples,
 // details-panel-golden.json.
 
+internal const val SEARCH_DETAILS = "Detalhes da busca"
+
+internal fun searchDetails(reasons: List<String>) =
+    listOf(PanelSection("search", SEARCH_DETAILS, facts = reasons.map { PanelFact(it) }))
+
 private const val TECHNICAL = "Dados técnicos"
 
 /** The subtitle on screen as Legenda names it, and how much she moved it. */
@@ -51,11 +56,17 @@ internal fun technicalFacts(playing: NowPlaying): List<PanelFact> {
 }
 
 /** The panel's sections. Without [playing], as while the title opens, only the film. It is read again with the page open. */
-internal fun detailsPanel(film: FilmFacts, episode: String?, playing: (() -> NowPlaying)?): List<PanelSection> {
+internal fun detailsPanel(film: FilmFacts, episode: String?, reasons: List<String> = emptyList(), playing: (() -> NowPlaying)?): List<PanelSection> {
     val sections = listOf(PanelSection("film", "Detalhes", facts = filmFacts(film, episode)))
     val now = playing?.invoke() ?: return sections
     val technical = PanelPage(TECHNICAL, TECHNICAL) { listOf(PanelSection("technical", TECHNICAL, facts = technicalFacts(playing()))) }
     return sections + PanelSection("playing", "Em reprodução",
         card = sourceCard(now.detail, now.listener, if (now.downloaded) listOf("baixado neste aparelho") else emptyList()),
-        choices = listOf(PanelChoice(TECHNICAL, false, page = technical, checks = false) {}))
+        choices = buildList {
+            add(PanelChoice(TECHNICAL, false, page = technical, checks = false) {})
+            if (!now.downloaded && reasons.isNotEmpty()) {
+                val search = PanelPage(SEARCH_DETAILS, SEARCH_DETAILS) { searchDetails(reasons) }
+                add(PanelChoice(SEARCH_DETAILS, false, page = search, checks = false) {})
+            }
+        })
 }

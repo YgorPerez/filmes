@@ -86,6 +86,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
         cinemaStyle(false)
         visibility = GONE
     }
+    val search = Button(context).apply {
+        cinemaStyle(false)
+        text = SEARCH_DETAILS
+        visibility = GONE
+    }
     /** The two choices: one above the other, or side by side on a phone lying down, which is short. */
     private val buttons = LinearLayout(context).apply {
         gravity = Gravity.CENTER_HORIZONTAL
@@ -124,6 +129,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
             addView(game, LinearLayout.LayoutParams(-1, -2))
             addView(question, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(buttons, LinearLayout.LayoutParams(-2, -2))
+            addView(search, LinearLayout.LayoutParams(-2, dp(48)).apply { topMargin = dp(8) })
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
         arrange(LinearLayout.VERTICAL)
     }
@@ -172,7 +178,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
         if (button != null && button.requestFocus()) return
         chosen = null
         if (game.visibility == VISIBLE && game.requestFocus()) return
-        if (!alternative.hasFocus()) action.requestFocus()
+        if (!alternative.hasFocus() && !search.hasFocus()) action.requestFocus()
     }
 
     /** The player's own buttons (#3466): the ⓘ, above the game, and Voz, Legenda and Opções, below its
@@ -427,6 +433,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient, private val
     }
 
     private fun dropQuestion() {
+        search.visibility = GONE
         answers.removeAllViews()
         question.visibility = GONE
         step.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE

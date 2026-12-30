@@ -27,6 +27,7 @@ import {
 import { onlyMotor, type MotorInstall } from './motor-install'
 import { MotorWay } from './motor-offer'
 import { focusPlayer, frameClass, revealFailure, tap } from './player-frame'
+import { SearchDetails } from './player-details'
 import { useWholePlayer } from './player-panel-shape'
 import { leaveWhole } from './player-whole'
 
@@ -386,6 +387,7 @@ export function FailedPlayer(props: FailedProps) {
           <div className="flex flex-wrap items-center gap-2">
             <Ways {...props} />
           </div>
+          <SearchDetails reasons={player.searchReasons()} />
         </div>
       </div>
       {!whole && (
