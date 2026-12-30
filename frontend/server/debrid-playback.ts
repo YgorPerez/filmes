@@ -17,7 +17,14 @@ import {
 } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { asPlay, playTurn, type PlayTurn } from './play-first'
-import { observed, observeFiles, timed } from './playback-stages'
+import {
+  observeCandidate,
+  observed,
+  observeEvaluation,
+  type Loss,
+  observeFiles,
+  timed,
+} from './playback-stages'
 import {
   follow,
   isFollowed,
@@ -137,7 +144,10 @@ function searchTime(cancelled?: AbortSignal, done?: AbortSignal) {
   }
 }
 
-export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
+export type SourceOptions = Omit<
+  Ranking,
+  'debrid' | 'cached' | 'keys' | 'rankLosses'
+> & {
   signal?: AbortSignal
   failures?: Map<string, string>
   refresh?: boolean
@@ -214,6 +224,14 @@ export function compatibleTorrent(
   media: Media,
   options: SourceOptions,
 ) {
+  return incompatibility(source, media, options) === undefined
+}
+
+function incompatibility(
+  source: Stream & { next: number },
+  media: Media,
+  options: SourceOptions,
+): Loss | undefined {
   const {
     resolution,
     failedFiles,
@@ -230,20 +248,30 @@ export function compatibleTorrent(
       !failedFiles?.has(playbackFile(source))
     : (!manual || source.next === media.from + 1) &&
       untried(source.next, media.from, failedFiles, playbackFile(source))
-  return (
-    chosen &&
-    mayOpen(source, options) &&
-    (manual || !capabilities?.skipUnplayable || !source.unplayable) &&
-    (!requestedAudio ||
-      mayHaveAudio(source, requestedAudio) ||
-      (options.inspectShared === true &&
-        !isDirect(source) &&
-        !source.heard &&
-        !source.audio.length)) &&
-    (!resolution || source.resolution === resolution) &&
-    !passed?.has(playbackFile(source)) &&
-    (!media.quality || media.quality === source.resolution)
+  if (!chosen) {
+    if (expectedFile && playbackFile(source) !== expectedFile) return 'expected'
+    if (!expectedFile && manual && source.next !== media.from + 1)
+      return 'manual'
+    return failedFiles?.size ? 'failedFile' : 'position'
+  }
+  if (!mayOpen(source, options)) return 'recording'
+  if (!manual && capabilities?.skipUnplayable && source.unplayable)
+    return 'unplayable'
+  if (
+    requestedAudio &&
+    !mayHaveAudio(source, requestedAudio) &&
+    !(
+      options.inspectShared === true &&
+      !isDirect(source) &&
+      !source.heard &&
+      !source.audio.length
+    )
   )
+    return 'audio'
+  if (resolution && source.resolution !== resolution) return 'resolution'
+  if (passed?.has(playbackFile(source))) return 'passed'
+  if (media.quality && media.quality !== source.resolution) return 'quality'
+  return undefined
 }
 
 /** Whether the request begins a play, whose files have no numbers yet. */
@@ -598,8 +626,9 @@ function lookThrough(
         signal,
         ({ client, id: entry, inventoryOnly }) =>
           asPlay(client.account, () =>
-            unlessRefused(client, file, () =>
-              openToLook(
+            unlessRefused(client, file, () => {
+              observeCandidate(file, 'attempted')
+              return openToLook(
                 client,
                 file,
                 entry,
@@ -609,8 +638,8 @@ function lookThrough(
                   list: () => listOf(client, signal),
                 },
                 signal,
-              ),
-            ),
+              )
+            }),
           ),
       )
       const { client } = way
@@ -1331,7 +1360,10 @@ async function openAnew(
           }),
       },
       opening,
-      open,
+      (way, signal) => {
+        observeCandidate(selected, 'attempted')
+        return open(way, signal)
+      },
     )
     return await readied(selected, way.client, got, opening, work)
   } catch (error) {
@@ -2116,10 +2148,22 @@ async function rankedCandidates(
   let hasFile: (file: Candidate) => boolean = () => true
   function arrange(streams: Stream[], keys: readonly PlayKey[], list: List) {
     const ranking = { ...options, debrid, keys }
-    const files = list.choices(rank(streams, ranking))
-    const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
+    const losses = new Map<Stream, Loss>()
+    const files = list.choices(
+      rank(streams, { ...ranking, rankLosses: losses }),
+    )
+    const allowed = files.filter((file) => {
+      if (!options.blocked?.has(playbackFile(file))) return true
+      losses.set(file, 'blocked')
+      return false
+    })
+    const matching = allowed.filter((file) => {
+      const loss = incompatibility(file, media, options)
+      if (loss) losses.set(file, loss)
+      return !loss
+    })
     const compatible = atLastHeight(
-      allowed.filter((s) => compatibleTorrent(s, media, options)),
+      matching,
       options,
       (file) => keys.some(({ held }) => held?.has(file.hash)) && hasFile(file),
     )
@@ -2182,6 +2226,12 @@ async function rankedCandidates(
     const { waiting } = list
     return {
       ranking,
+      evaluate(asked: boolean | undefined) {
+        const kept = new Set(compatible)
+        for (const file of matching)
+          if (!kept.has(file)) losses.set(file, 'lastHeight')
+        observeEvaluation(losses, compatible, asked)
+      },
       files,
       allowed,
       compatible,
@@ -3103,7 +3153,9 @@ async function resolveCandidates(
   observeCandidates(candidates)
   observeFiles('eligible', compatible)
   const [first] = compatible
-  if (!first || !isAskedFor(first, options, playsNow)) return fail('no_source')
+  const asked = first && isAskedFor(first, options, playsNow)
+  candidates.evaluate(asked)
+  if (!first || !asked) return fail('no_source')
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()

@@ -1165,6 +1165,7 @@ test('Play counts each provider up to selection without waiting for the last ans
           admitted: 2,
           eligible: 1,
           selected: 1,
+          evaluation: { resolution: 1, asked: 1, attempted: 1 },
           cached,
           limit: 'unknown',
         },
@@ -1766,8 +1767,28 @@ test.each([
       listed: first ? 1 : 2,
       opened: 1,
       providers: [
-        { variant: 'canonical', eligible: 1, selected: first ? 1 : 0 },
-        ...(first ? [] : [{ variant: 'mapped', eligible: 1, selected: 1 }]),
+        {
+          variant: 'canonical',
+          eligible: 1,
+          selected: first ? 1 : 0,
+          evaluation: {
+            round: 1,
+            asked: 1,
+            attempted: 1,
+            wrongLanguage: language === 'en' ? 1 : 0,
+            missedInspection: language === undefined ? 1 : 0,
+          },
+        },
+        ...(first
+          ? []
+          : [
+              {
+                variant: 'mapped',
+                eligible: 1,
+                selected: 1,
+                evaluation: { round: 2, attempted: 1, wrongLanguage: 0 },
+              },
+            ]),
       ],
     })
     expect(inspected).toEqual(first ? ['a'] : ['a', 'b'])
@@ -1901,3 +1922,71 @@ test.each([true, false])(
     })
   },
 )
+
+test('a debrid step counts the first loss per merged file and a declined lead without opening it', async () => {
+  const from = Array.from({ length: 32 }, (_, index) => {
+    const name = 'private-' + index
+    const addons = [name]
+    return {
+      name,
+      streams: async () => [
+        stream('a', {
+          addons,
+          direct: {
+            url: 'https://private.example/a.mp4',
+            showsAddon: () => false,
+          },
+        }),
+        stream('b', { addons, audio: ['en'], resolution: 720 }),
+        stream('c', { addons, camera: true, audio: ['en'] }),
+        stream('d', { addons, resolution: 2160 }),
+      ],
+    }
+  })
+  const authorize = vi.fn<typeof allow>(allow)
+  const response = await timeResolver({}, 'debrid', undefined, async () =>
+    Response.json(
+      await resolveAddon(
+        film,
+        [key('key')],
+        {
+          ...pt,
+          readyDebrid: true,
+          everyAddon: true,
+          cap: 1080,
+          resolution: 1080,
+          requestedAudio: 'pt-BR',
+        },
+        authorize,
+        from,
+      ),
+    ),
+  )
+  expect(await response.json()).toMatchObject({ error: 'no_source' })
+  expect(authorize).not.toHaveBeenCalled()
+  const raw = response.headers.get('Finder-Discovery')!
+  expect(raw.length).toBeLessThanOrEqual(7168)
+  expect(raw).not.toMatch(/private|https|aaaa/)
+  const evidence = JSON.parse(raw) as {
+    providers: unknown[]
+    omittedProviders: number
+  }
+  expect(evidence).toMatchObject({ listed: 4 })
+  expect(evidence.providers.length).toBeGreaterThan(1)
+  expect(evidence.providers.length + evidence.omittedProviders).toBe(32)
+  for (const row of evidence.providers)
+    expect(row).toMatchObject({
+      admitted: 4,
+      eligible: 1,
+      selected: 0,
+      evaluation: {
+        round: 1,
+        asked: 0,
+        ineligible: 3,
+        attempted: 0,
+        audio: 1,
+        recording: 1,
+        cap: 1,
+      },
+    })
+})

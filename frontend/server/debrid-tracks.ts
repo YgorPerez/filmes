@@ -25,6 +25,7 @@ import {
   yieldsUnread,
 } from './heard-audio'
 import { learnTracks } from './learn-tracks'
+import { observeCandidate } from './playback-stages'
 import { definiteFile, playbackFile } from './playback-file'
 import { withTrackCodecs, type StatedRelease } from './self-sufficient'
 import type { LookVerdict } from './side-search'
@@ -319,16 +320,23 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const kept =
       this.asked.requestedAudio === undefined
         ? files
-        : files.filter(
-            (file) =>
-              !(
-                this.asked.verifyOriginal &&
-                (this.#unread.has(file) || this.#late(file))
-              ) &&
-              !lacks(file) &&
-              !this.#forPeers.has(file) &&
-              !this.missed(file),
-          )
+        : files.filter((file) => {
+            if (
+              this.asked.verifyOriginal &&
+              (this.#unread.has(file) || this.#late(file))
+            ) {
+              observeCandidate(file, 'missedInspection')
+              return false
+            }
+            if (lacks(file)) {
+              observeCandidate(file, 'wrongLanguage')
+              return false
+            }
+            if (this.#forPeers.has(file)) return false
+            if (!this.missed(file)) return true
+            observeCandidate(file, 'missedInspection')
+            return false
+          })
     const sunk = sink(
       kept,
       kept.findLastIndex((file) => this.#mayHave(file)) + 1,
@@ -503,6 +511,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   /** Leaves an unstated file behind; the log says why, and of no file. */
   leave(file: F, why: string, opened?: O) {
+    observeCandidate(file, 'missedInspection')
     console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
     if (why !== NO_LANGUAGE) this.asked.ahead?.giveUp(`tracks ${why}`)
@@ -630,6 +639,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
 
   #checkLanguage(file: F, opened: O, tracks: FileTracks | undefined) {
     if (lacksAudio(tracks, this.#languages)) {
+      observeCandidate(file, 'wrongLanguage')
       console.info('Finder resolver debrid tracks other language')
       this.#behind.set(file, opened)
       throw new ReconsiderFile<F>('other language')

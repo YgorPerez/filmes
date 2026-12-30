@@ -7,6 +7,7 @@ import { isDirect, isHls, type DirectHttp } from './direct-http'
 import {
   askedLanguages,
   forgetLinkTracks,
+  heardIn,
   isPlaylist,
   lacksAudio,
   learnLinkTracks,
@@ -18,6 +19,7 @@ import {
 } from './direct-tracks'
 import { knownAlternative, mayHaveOneOf, yieldsUnread } from './heard-audio'
 import type { Ahead } from './debrid-files'
+import { observeCandidate } from './playback-stages'
 import { playCounter } from './play-counter'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 import { lacksDecoder, withTrackCodecs } from './self-sufficient'
@@ -160,6 +162,7 @@ async function openLink(file: Stream, asked: Asked) {
     ? AbortSignal.any([deadline, asked.signal])
     : deadline
   try {
+    observeCandidate(file, 'attempted')
     const found = await probe(file.direct!, signal)
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
     const tracks = await tracksForLink(file, found, asked, signal)
@@ -435,6 +438,12 @@ export async function firstAnswering<F extends Stream>(
       }
       return { file, link, failed, behind: [] }
     }
+    observeCandidate(
+      file,
+      against === 'other language' && link.tracks && heardIn(link.tracks).length
+        ? 'wrongLanguage'
+        : 'missedInspection',
+    )
     console.info('Finder resolver direct tracks', against)
     links.putBehind({ file, link, unstated: against === 'unproven' })
   }

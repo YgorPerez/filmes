@@ -1,6 +1,6 @@
 import type { Request, Response } from '@playwright/test'
 
-// Mirror the aggregate fields of discoveryOf. Provider rows stay in the browser.
+// Only aggregate fields and ordinal evaluation counts leave the browser.
 const fields = [
   'omittedProviders',
   'inspections',
@@ -33,6 +33,68 @@ function parse(raw: string): Record<string, unknown> | undefined {
   return undefined
 }
 
+const reasons = [
+  'unreachable',
+  'cap',
+  'link',
+  'blocked',
+  'expected',
+  'manual',
+  'failedFile',
+  'position',
+  'ineligible',
+  'recording',
+  'unplayable',
+  'audio',
+  'resolution',
+  'passed',
+  'quality',
+  'lastHeight',
+  'attempted',
+  'missedInspection',
+  'wrongLanguage',
+] as const
+
+function bounded(value: unknown, max: number): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= max
+  )
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function evaluation(row: Record<string, unknown>) {
+  const { slot, variant, evaluation: counts } = row
+  if (
+    !record(counts) ||
+    !bounded(slot, 32) ||
+    !slot ||
+    (variant !== 'canonical' && variant !== 'mapped') ||
+    !bounded(counts.round, 32) ||
+    !counts.round
+  )
+    return undefined
+  const kept: Record<string, number> = {}
+  for (const field of ['admitted', 'eligible', 'selected']) {
+    const value = row[field]
+    if (value === undefined) continue
+    if (!bounded(value, 256)) return undefined
+    kept[field] = value
+  }
+  for (const field of [...reasons, 'asked']) {
+    const value = counts[field]
+    if (value === undefined) continue
+    if (!bounded(value, field === 'asked' ? 1 : 256)) return undefined
+    kept[field] = value
+  }
+  return { slot, variant, round: counts.round, ...kept }
+}
+
 type Attempt = {
   step: boolean
   list: boolean
@@ -40,6 +102,7 @@ type Attempt = {
   durationMs: number | null
   state: 'pending' | 'finished' | 'failed'
   counters: Record<string, number>
+  evaluations?: NonNullable<ReturnType<typeof evaluation>>[]
   gap: string | null
 }
 
@@ -87,8 +150,19 @@ export function attach(page: { on: Listen; off: Listen }) {
         attempt.counters[field] = Math.round(value)
       } else if (value !== undefined) invalid = true
     }
+    if (Array.isArray(data?.providers)) {
+      if (data.providers.length > 32) invalid = true
+      for (const row of data.providers.slice(0, 32)) {
+        if (!record(row) || row.evaluation === undefined) continue
+        const kept = evaluation(row)
+        if (kept) (attempt.evaluations ??= []).push(kept)
+        else invalid = true
+      }
+    }
     attempt.gap =
-      invalid || !Object.keys(attempt.counters).length ? 'invalid-header' : null
+      invalid || (!attempt.evaluations && !Object.keys(attempt.counters).length)
+        ? 'invalid-header'
+        : null
   }
   function end(req: Request, state: 'finished' | 'failed') {
     const attempt = attempts.get(req)
