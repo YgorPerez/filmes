@@ -149,14 +149,19 @@ function asksOf(body: Body, codes: readonly string[]) {
   ]
 }
 
-/** `play` in the first of her `codes` that has something to play.
- * `diagnosis` reports what the server knows about the converter. */
+/** Play in the first accepted language with a file. At the Cast limit,
+ * unrestricted audio needs only a refusal for the converter diagnosis. */
 export async function throughAccepted(
   body: Body,
-  codes: readonly string[],
+  capabilities: Capabilities | undefined,
   play: (body: Body) => Promise<Response>,
   diagnosis: typeof converterDiagnosis,
 ): Promise<Response> {
+  const codes = acceptedAudio(body)
+  if (!codes)
+    return body.askOnly === true && capabilities?.cast
+      ? nothingLeft()
+      : play(body)
   // The page of a TV stops before the files end, and has the question left.
   if (body.askOnly === true)
     return withQuestion(body, codes, nothingLeft(), play, diagnosis)

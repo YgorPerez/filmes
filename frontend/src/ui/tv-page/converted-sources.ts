@@ -637,7 +637,7 @@ export function titleSources(
   async function remoteFallback(cancel?: AbortController) {
     if (conversions.isOut()) end ??= await files.end(cancel)
     else if (kept.length) return convertKept(kept.shift()!, cancel)
-    return end ? last(end) : listed(cancel)
+    return end ? last(end, cancel) : listed(cancel)
   }
 
   function convertKept(file: Found, cancel?: AbortController) {
@@ -649,13 +649,22 @@ export function titleSources(
       )
   }
 
-  function last(why: NoSource) {
+  async function last(why: NoSource, cancel?: AbortController) {
     const file = unsaid.shift()
     if (file && refused(file)) return
     if (file) return file
     const last = whyNone(why, conversions.asked(), never)
     const conversionMessage = conversions.message()
-    if (last.error !== 'conversion' || !conversionMessage) return last
+    if (last.error !== 'conversion') return last
+    if (
+      !conversionMessage &&
+      body.capabilities.cast &&
+      !last.conversionMessage
+    ) {
+      const verdict = await files.diagnosis(cancel)
+      if (verdict) return { ...last, conversionMessage: verdict }
+    }
+    if (!conversionMessage) return last
     const { asks } = last
     if (!asks) return { ...last, conversionMessage }
     return {

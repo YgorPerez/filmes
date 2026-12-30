@@ -762,10 +762,17 @@ export class Viewing {
   private _listing() {
     const { ask, sources = titleSources } = this._given
     const request = this._request(this._opens)
-    return sources(
-      ask,
-      this._held ? this._heldRequest(this._held, request) : request,
-    )
+    if (this._held) return sources(ask, this._heldRequest(this._held, request))
+    const voice = this._voice
+    if (!voice || voice === this._accepted?.code) return sources(ask, request)
+    return sources(ask, {
+      ...request,
+      audio: voice,
+      fallback: voice,
+      requestedAudio: voice,
+      acceptedAudio: undefined,
+      avoidAudio: undefined,
+    })
   }
   /** The files of the quality she picked, without the ones it went through. */
   private _heldRequest(

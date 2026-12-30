@@ -3193,6 +3193,23 @@ test.each([
   },
 )
 
+test('Cast retries in the chosen voice with automatic quality (#5539)', async () => {
+  const cast = await castFrom([...EVERY, ...inFrench], undefined, german1st)
+  await cast.picksVoice('Francês')
+  expect(fileIn(cast)).toBe('fr-1080')
+  cast.replies.push(Response.json(SLOW_LAST_FILE, { status: 404 }))
+  await cast.breaks()
+  cast.on.hears(retry)
+  await settle()
+  expect(cast.of('resolver').at(-1)).toMatchObject({
+    audio: 'fr',
+    requestedAudio: 'fr',
+    failedFiles: [],
+  })
+  expect(fileIn(cast)).toBe('fr-1080')
+  expect(cast.video.position).toBe(147_000)
+})
+
 test('retry gives the picked quality another chance in the chosen voice (#5539)', async () => {
   const cast = await castFrom([...EVERY, ...inFrench], undefined, german1st)
   await cast.picksVoice('Francês')
@@ -3265,6 +3282,35 @@ test('a pick over a film that ended by time goes on with the next copy on Cast',
   expect(files).toEqual(['e', 'b'])
   await vi.advanceTimersByTimeAsync(40_000)
   expect(fileIn(cast)).toBe('a')
+})
+
+test('Cast reports the verdict at eight files without offering another voice (#5538)', async () => {
+  const why = 'O conversor do Real-Debrid está fora do ar.'
+  const { on, of, shows, last } = chromecast({
+    resolver: ({ from, askOnly }) => {
+      if (askOnly)
+        return Response.json(
+          { error: 'no_source', conversionMessage: why },
+          { status: 404 },
+        )
+      const next = Number(from) + 1
+      return {
+        url: 'file' + next,
+        next,
+        download: 'download' + next,
+        sourceDetails: [{ next, codec: 'HEVC' }],
+      }
+    },
+    conversao: () => 503,
+  })
+  on.hears(title)
+  await settle()
+  expect(of('resolver')).toHaveLength(9)
+  expect(of('resolver').at(-1)).toMatchObject({ from: 8, askOnly: true })
+  expect(of('resolver').at(-1)).not.toHaveProperty('acceptedAudio')
+  expect(of('conversao').length).toBeGreaterThan(0)
+  expect(shows.at(-1)).toMatchObject({ failure: why })
+  expect(last('idle')).toMatchObject({ failed: { why } })
 })
 
 test('an automatic play still stops at eight files on Cast (#4783)', async () => {
