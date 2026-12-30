@@ -2,9 +2,17 @@
 // The exact quality she picks for a title (#3652): what the play asks for,
 // what it goes on to when that quality fails, and what is kept of it.
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  renderHook,
+  render,
+  screen,
+  fireEvent,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { filmingVideo } from './filming-video.fixture'
+import { PlayingFailure } from './player-failure'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown>
@@ -13,6 +21,7 @@ type File = {
   fileId: string
   resolution: number
   audio: string[]
+  assumedAudio?: boolean
 }
 
 const id = (letter: string) => letter.repeat(64)
@@ -23,6 +32,7 @@ const file = (
   audio = ['pt-BR'],
 ): File => ({ next, fileId: id(letter), resolution, audio })
 
+let originalAudio: string[] | undefined
 let files: File[]
 /** What the server gives for an automatic play. */
 let first: string
@@ -32,6 +42,7 @@ let held: Promise<void> | undefined
 
 beforeEach(() => {
   localStorage.clear()
+  originalAudio = undefined
   files = [
     file(1, 'a', 1080),
     file(2, 'b', 1080),
@@ -55,6 +66,7 @@ beforeEach(() => {
       return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
+      originalAudio,
       url: 'https://link.example/' + found.fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
@@ -92,9 +104,18 @@ async function choose(
   await ready(player)
 }
 const ready = (player: ReturnType<typeof open>) =>
-  act(async () =>
-    player.current.replacement?.check(document.createElement('video')),
-  )
+  act(async () => {
+    const preview = player.current.replacement
+    const height =
+      files.find((file) => file.fileId === preview?.source.fileId)
+        ?.resolution ?? 0
+    const video = document.createElement('video')
+    Object.defineProperties(video, {
+      videoWidth: { value: Math.round((height * 16) / 9) },
+      videoHeight: { value: height },
+    })
+    preview?.check(video)
+  })
 const letters = (bodies: Body[]) =>
   bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
 
@@ -162,7 +183,7 @@ it('offers automatic explicitly after the fixed copies stall', async () => {
 })
 
 it('goes on to the next quality down when all of it fails, says so once and goes back to no failed file', async () => {
-  const player = open()
+  const player = open({ ...at(1), episode: undefined })
   first = id('c')
   await act(() => player.current.play(0))
   first = id('a')
@@ -186,18 +207,189 @@ it('goes on to the next quality down when all of it fails, says so once and goes
   expect(player.current.source?.otherQuality).toBeUndefined()
 })
 
-it('says that the title has none of the quality kept', async () => {
+it('keeps an explicit 4K request strict before the first picture', async () => {
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  expect(player.current.source).toBeUndefined()
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+  await act(() => player.current.chooseQuality())
+  expect(player.current.source?.fileId).toBe(id('a'))
+})
+
+it('keeps a selected second original when changing picture', async () => {
+  originalAudio = ['en', 'de']
+  files = [file(1, 'a', 1080, ['de']), file(2, 'b', 720, ['de'])]
+  const player = open({
+    ...at(1),
+    profile: { ...at(1).profile, preferredAudioLanguage: 'original' },
+  })
+  await act(() => player.current.play(0))
+  first = id('b')
+  await choose(player, 720, 'de')
+  expect(player.current.source?.fileId).toBe(id('b'))
+})
+
+it.each([
+  [1920, 1080],
+  [0, 0],
+])(
+  'rejects a picture labelled 4K that opens at %i x %i',
+  async (width, height) => {
+    first = id('e')
+    const player = open()
+    await act(() => player.current.chooseQuality(2160, 'en'))
+    const video = document.createElement('video')
+    Object.defineProperties(video, {
+      videoWidth: { value: width },
+      videoHeight: { value: height },
+    })
+    const play = vi.spyOn(video, 'play').mockResolvedValue()
+    first = id('a')
+    await act(async () => void player.current.attach(video))
+    await act(async () => player.current.loaded(video))
+    expect(play).not.toHaveBeenCalled()
+    expect(player.current.failure?.offerAutomatic).toBe(true)
+  },
+)
+
+it('rejects a native HLS resize to HD after a measured 4K startup', async () => {
+  first = id('e')
+  const player = open()
+  await act(() => player.current.chooseQuality(2160, 'en'))
+  const video = document.createElement('video')
+  let height = 2160
+  Object.defineProperties(video, {
+    videoWidth: { get: () => (height * 16) / 9 },
+    videoHeight: { get: () => height },
+  })
+  vi.spyOn(video, 'play').mockResolvedValue()
+  await act(async () => void player.current.attach(video))
+  await act(async () => player.current.loaded(video))
+  expect(player.current.source?.fileId).toBe(id('e'))
+  first = id('a')
+  height = 1080
+  await act(async () => void player.current.resized(video))
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+})
+
+it('keeps a failed 4K episode from silently recovering in HD', async () => {
+  first = id('e')
+  const player = open()
+  await act(() => player.current.chooseQuality(2160, 'en'))
+  expect(player.current.source?.fileId).toBe(id('e'))
+  first = id('a')
+  await act(() => player.current.play(5, true))
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+  expect(player.current.source?.fileId).not.toBe(id('a'))
+  render(
+    <PlayingFailure
+      player={player.current}
+      household={film.household}
+      failure={player.current.failure!}
+      over
+    />,
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Usar qualidade/ }))
+  })
+  expect(player.current.pickedQuality).toBeUndefined()
+  expect(player.current.source?.fileId).toBe(id('a'))
+})
+
+it('announces the original-language fallback when the next episode lacks the remembered quality', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
   await choose(player, 2160, 'en')
   files = files.slice(0, 4)
   first = id('a')
+  originalAudio = ['pt-BR']
   const next = open(at(2))
   await act(() => next.current.play(0))
   expect(next.current.source?.otherQuality).toBe(
     'Sem fonte em 4K aqui. Tocando em 1080p.',
   )
+  expect(next.current.pickedQuality).toBe(1080)
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    videoWidth: { value: 1920 },
+    videoHeight: { value: 1080 },
+  })
+  vi.spyOn(video, 'play').mockResolvedValue()
+  await act(async () => void next.current.attach(video))
+  await act(async () => next.current.loaded(video))
+  expect(next.current.source?.fileId).toBe(id('a'))
+  expect(next.current.failure).toBeUndefined()
+})
+
+it('announces a remembered 4K fallback in the original learned from the first response', async () => {
+  localStorage.setItem(
+    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+    '2160',
+  )
+  originalAudio = ['en']
+  files = [file(1, 'a', 1080, ['en'])]
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 2160 })
+  expect(next.current.source).toMatchObject({
+    fileId: id('a'),
+    audio: ['en'],
+    otherQuality: 'Sem fonte em 4K aqui. Tocando em 1080p.',
+  })
+  expect(next.current.pickedQuality).toBe(1080)
+})
+
+it.each([
+  { reason: 'unknown original', originals: undefined, audio: ['en'] },
+  { reason: 'unknown track', originals: ['en'], audio: [] },
+  { reason: 'assumed track', originals: ['en'], audio: ['en'], assumed: true },
+  {
+    reason: 'excluded original',
+    originals: ['en'],
+    audio: ['en'],
+    onlyPt: true,
+  },
+])(
+  'refuses a remembered fallback with an $reason',
+  async ({ originals, audio, assumed, onlyPt }) => {
+    localStorage.setItem(
+      'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+      '2160',
+    )
+    originalAudio = originals
+    files = [{ ...file(1, 'a', 1080, audio), assumedAudio: assumed }]
+    const props = at(2)
+    const next = open(
+      onlyPt
+        ? {
+            ...props,
+            profile: {
+              ...props.profile,
+              onlyAudioLanguages: true,
+              audioLanguages: ['pt-BR'],
+            },
+          }
+        : props,
+    )
+    await act(() => next.current.play(0))
+    expect(next.current.source).toBeUndefined()
+    expect(next.current.failure?.offerAutomatic).toBe(true)
+  },
+)
+
+it('refuses a dubbed fallback to a remembered episode quality', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  first = id('e')
+  await choose(player, 2160, 'en')
+  originalAudio = ['en']
+  files = files.slice(0, 4)
+  first = id('a')
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.failure?.offerAutomatic).toBe(true)
 })
 
 it('the language she took with a quality is for that play: the next episode keeps hers', async () => {
@@ -206,6 +398,7 @@ it('the language she took with a quality is for that play: the next episode keep
   first = id('e')
   await choose(player, 2160, 'en')
   first = id('a')
+  originalAudio = ['pt-BR']
   const next = open(at(2))
   await act(() => next.current.play(0))
   expect(asked.at(-1)).not.toHaveProperty('anyAudio')

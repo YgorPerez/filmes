@@ -147,7 +147,13 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import type { NowPlaying } from '@filmes/finder/details-panel'
-import { playlistReading, readBy } from '@filmes/finder/media-reading'
+import {
+  playlistReading,
+  readBy,
+  pinEpisode,
+  followEpisode,
+} from '@filmes/finder/media-reading'
+import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1891,6 +1897,60 @@ const begins =
     else if (drawing.state !== 'starting') recovered(true)
   }
 
+function holdEpisode(
+  media: HlsJsAdapter,
+  opening: {
+    picked?: number
+    ceiling: number
+    episode: string
+    originals: string[]
+    proof?: Source['episodeRenditions']
+  },
+) {
+  let cancel: (() => void) | undefined
+  const loading = () => {
+    cancel?.()
+    const engine = media.engine
+    if (!engine) return
+    // The adapter constructs hls.js lazily. MANIFEST_PARSED runs before
+    // the playlist loader starts fragments, including for preview videos.
+    const parsed = 'hlsManifestParsed' as Parameters<typeof engine.on>[0]
+    const error = 'hlsError' as Parameters<typeof engine.on>[0]
+    let stop: (() => void) | undefined
+    const pin = () => {
+      const video = engine.media
+      if (!video || media.engine !== engine) return
+      if (opening.picked === undefined && opening.proof?.length) {
+        stop = followEpisode(
+          engine,
+          opening.episode,
+          opening.originals,
+          opening.proof,
+          opening.ceiling,
+        )
+        if (stop) {
+          engine.once(error, stop)
+          return
+        }
+      }
+      if (pinEpisode(engine, opening.picked, opening.ceiling)) return
+      engine.detachMedia()
+      video.dispatchEvent(new Event('error'))
+    }
+    engine.once(parsed, pin)
+    cancel = () => {
+      engine.off(parsed, pin)
+      if (stop) engine.off(error, stop)
+      stop?.()
+    }
+  }
+  media.addEventListener('loadstart', loading)
+  return () => {
+    media.removeEventListener('loadstart', loading)
+    cancel?.()
+  }
+}
+
 function Media({
   source,
   player,
@@ -1919,11 +1979,33 @@ function Media({
     [source.url],
   )
   /** hls.js of this element, which reads the playlist for it. */
-  const reader = useRef<Parameters<typeof holdsWithNetwork>[0]>(null)
-  const readerRef = useCallback((media: typeof reader.current) => {
-    reader.current = media
-    return holdsWithNetwork(media)
-  }, [])
+  const reader = useRef<HlsJsAdapter | null>(null)
+  // A quality pick mounts a second Media. Never reconfigure the one still
+  // playing when the pick changes, fails or is cancelled.
+  const [opening] = useState(
+    () =>
+      episode && {
+        episode: episode.episodeId,
+        proof: source.manual ? undefined : source.episodeRenditions,
+        originals: source.originalAudio ?? [],
+        picked: source.manual ? undefined : player.pickedQuality,
+        ceiling: player.ceiling,
+      },
+  )
+  const readerRef = useCallback(
+    (media: typeof reader.current) => {
+      reader.current = media
+      if (!media) return
+      const stop = holdsWithNetwork(media)
+      const release = opening && holdEpisode(media, opening)
+      return () => {
+        release?.()
+        stop?.()
+        reader.current = null
+      }
+    },
+    [opening],
+  )
   const playlistRef = useCallback(
     (video: HTMLVideoElement | null) => {
       const over =
@@ -1995,8 +2077,15 @@ function Media({
         }: {
           currentTarget: HTMLVideoElement
         }) => player.loaded(video, video.currentTime),
-        onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
-          player.track(event.currentTarget),
+        onResize: ({ currentTarget }: { currentTarget: HTMLVideoElement }) =>
+          player.resized(currentTarget),
+        onTimeUpdate: ({
+          currentTarget,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => {
+          player.track(currentTarget)
+        },
         onPlay: (event: { currentTarget: HTMLVideoElement }) =>
           player.started(event.currentTarget),
         onPlaying: begins(player),
@@ -2569,6 +2658,7 @@ function Skin(
           className={asking.frameClass}
         >
           <Media
+            key={props.episode?.episodeId}
             {...props}
             picture={picture.value}
             styledLanguage={language}

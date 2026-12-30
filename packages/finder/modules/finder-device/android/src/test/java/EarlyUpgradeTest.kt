@@ -13,6 +13,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -48,6 +49,7 @@ class EarlyUpgradeTest {
     class Waiting {
         companion object {
             lateinit var listener: Player.Listener
+            var episodeTracks: Tracks? = null
             var stuck = false
             var wantsPlay = true
             var ahead = 50_000L
@@ -55,6 +57,8 @@ class EarlyUpgradeTest {
         @RealObject lateinit var real: ExoPlayer
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
+        @Implementation fun getCurrentTracks(): Tracks = episodeTracks ?: directlyOn(real, IMPL, "getCurrentTracks")
+        @Implementation fun getVideoFormat(): Format? = episodeTracks?.groups?.first()?.getTrackFormat(0) ?: directlyOn(real, IMPL, "getVideoFormat")
         @Implementation fun getTotalBufferedDuration(): Long = ahead
         // PausedTitle freezes the decoder clock. Both watch and stops simulate a viewer pressing play.
         @Implementation fun getPlayWhenReady() = wantsPlay
@@ -130,6 +134,7 @@ class EarlyUpgradeTest {
         connected(NetworkCapabilities.TRANSPORT_WIFI)
     }
     @After fun reset() {
+        Waiting.episodeTracks = null
         Waiting.stuck = false
         Waiting.wantsPlay = true
         Waiting.ahead = 50_000L
@@ -137,10 +142,11 @@ class EarlyUpgradeTest {
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
-    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null): Viewing {
+    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null, episode: Boolean = false): Viewing {
         files = listed.toList()
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101","household":"home",
+        val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
+        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101",$item"household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
         val first = answer(listed[0])
@@ -191,6 +197,45 @@ class EarlyUpgradeTest {
     private val hd = File(1, 720)
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
+
+    private fun improvingEpisode(): Pair<Player, TrackGroup> {
+        val viewing = playing(fullHd, fourK, original = "de", episode = true)
+        val player = viewing.player()
+        fun picture(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc")
+            .setWidth(width).setHeight(height).setAverageBitrate(height * 1000).build()
+        val video = TrackGroup(picture(1920, 1080), picture(3840, 2160),
+            picture(7680, 4320), picture(2560, 1440).buildUpon().setCodecs("avc1.640033").build())
+        val sound = TrackGroup(Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build())
+        Waiting.episodeTracks = Tracks(listOf(
+            Tracks.Group(video, true, IntArray(video.length) { C.FORMAT_HANDLED }, BooleanArray(video.length) { it == 0 }),
+            Tracks.Group(sound, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+        Waiting.wantsPlay = false
+        viewing.watch(2)
+        assertNull(player.trackSelectionParameters.overrides[video])
+        Waiting.wantsPlay = true
+        viewing.watch(2)
+        assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertEquals(fullHd.url, player.url)
+        assertEquals(4000L, player.currentPosition)
+        assertTrue(viewing.beside.isEmpty())
+        return player to video
+    }
+
+    @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
+        val (player, video) = improvingEpisode()
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+    }
+
+    @Test fun pausingLeavesANewerManualEpisodeSelectionAlone() {
+        val (player, video) = improvingEpisode()
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(video, 1)).build()
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+    }
 
     @Test fun aBetterFilePreparedAtAnOldSceneLeavesTheFilmPlaying() {
         val viewing = playing(fullHd, fourK)

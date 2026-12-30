@@ -249,8 +249,11 @@ export function replacesFilm(
   { picked, languages, original }: Asked,
   opened: PlacedFile,
   playing: PlacedFile,
+  episode = false,
 ) {
   if (picked === undefined) return true
+  // Keep the current episode until she accepts a different quality.
+  if (episode && opened.resolution !== picked) return false
   const placeOf = placeIn({ picked, languages, original })
   // The film is there, however it came to be, and the quality she picked herself is
   // waited for over it.

@@ -2598,6 +2598,7 @@ test.each([
       audioLanguages: ['de', 'fr'],
     })
     const { on, says, state, breaks, of } = cast
+    cast.player.height = () => Number(cast.video.url.split('-').at(-1))
     if (voice) await cast.picksVoice(voice)
     expect(state()).toMatchObject({
       qualities: [1080, 720, 480],
@@ -3476,9 +3477,10 @@ test('a file that stops on pause gives way paused, and the picture of the next o
 test.each(['another title', 'the next episode'])(
   'what a play learned of its qualities does not reach %s',
   async (next) => {
-    const { on, proofs, says } = await proving((fileId) =>
+    const { on, proofs, says, player, video } = await proving((fileId) =>
       fileId === 'd' ? 404 : undefined,
     )
+    player.height = () => [1080, 720, 720, 480][Number(video.url.at(-1))] ?? 0
     on.hears({
       ...title,
       code: 'episode',

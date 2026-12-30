@@ -638,3 +638,75 @@ test('each conversion of a picked quality is stopped before the next one begins'
   expect(waits).toEqual(ids.map(() => 0))
   player.close()
 })
+
+test.each([
+  [1080, 'de'],
+  [2160, 'pt-BR'],
+] as const)(
+  'a receiver recovering a fixed 4K episode refuses %i in %s',
+  async (resolution, language) => {
+    const detail = { next: 1, resolution, fileId: 'a', audio: [language] }
+    const sources = titleSources(
+      async () => ({
+        status: 200,
+        body: {
+          ...detail,
+          originalAudio: ['de'],
+          url: 'a',
+          sourceDetails: [detail],
+        },
+      }),
+      {
+        season: 1,
+        episode: 5,
+        audio: 'de',
+        fallback: 'en',
+        capabilities: CAST_CAPABILITIES,
+        held: { quality: 2160, failed: [], search: new QualitySearch() },
+      },
+    )
+    expect(await sources.next()).toMatchObject({ error: 'no_source' })
+  },
+)
+
+test('the receiver skips a lower resolution and selects the held second original on a multilingual copy', async () => {
+  const sources = titleSources(
+    async (action, body) => {
+      if (action === 'conversao') return { status: 200, body: about }
+      if (action !== 'resolver') return { status: 204, body: null }
+      const failed = (body as { failedFiles: string[] }).failedFiles
+      const fileId = failed.length ? 'b' : 'a'
+      const detail = {
+        fileId,
+        next: 1,
+        resolution: failed.length ? 1080 : 720,
+        audio: ['pt-BR', 'de'],
+      }
+      return {
+        status: 200,
+        body: {
+          ...detail,
+          url: fileId,
+          download: 'D',
+          originalAudio: ['en', 'de'],
+          sourceDetails: [detail],
+        },
+      }
+    },
+    {
+      episode: 5,
+      audio: 'original',
+      fallback: 'en',
+      capabilities: CAST_CAPABILITIES,
+      held: {
+        quality: 1080,
+        voice: 'de',
+        failed: [],
+        search: new QualitySearch(),
+      },
+    },
+    async () => convertedFilm,
+  )
+  const file = await sources.next()
+  expect('film' in file && file.film?.voices.language()).toBe('de')
+})
