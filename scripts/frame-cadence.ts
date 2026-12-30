@@ -170,3 +170,58 @@ if (import.meta.main) {
     process.exitCode = 2
   }
 }
+
+// The callback clock includes scheduling delays. Only advancing media slots
+// with independently readable counters establish repeated picture content.
+export function browserCadence(
+  frames: readonly (Frame & { bottomId: number })[],
+  expected: readonly { frameId: number; mediaMs: number }[],
+) {
+  const toleranceMs = 10
+  const fps = 25
+  const complete =
+    frames.length === expected.length &&
+    frames.length > 1 &&
+    frames.every(
+      (frame, i) =>
+        Math.abs(frame.mediaMs - expected[i].mediaMs) <= toleranceMs &&
+        frame.frameId === frame.bottomId &&
+        Number.isSafeInteger(frame.frameId) &&
+        frame.frameId >= 0 &&
+        (!i ||
+          (frame.mediaMs > frames[i - 1].mediaMs &&
+            frame.frameId >= frames[i - 1].frameId)),
+    )
+  const callback = cadence({
+    fps,
+    frames: frames.map(({ atMs }, frameId) => ({
+      atMs,
+      mediaMs: atMs,
+      frameId,
+    })),
+  })
+  const content = complete
+    ? cadence({
+        fps,
+        frames: frames.map(({ frameId, mediaMs }) => ({
+          frameId,
+          mediaMs,
+          atMs: mediaMs,
+        })),
+      })
+    : null
+  const matchesSource =
+    complete &&
+    frames.every((frame, i) => frame.frameId === expected[i].frameId)
+  return {
+    toleranceMs,
+    callback,
+    content,
+    coverage: complete ? 'complete' : 'inconclusive',
+    calibration: !complete
+      ? 'inconclusive'
+      : matchesSource
+        ? 'passed'
+        : 'failed',
+  }
+}

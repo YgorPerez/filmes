@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { cadence, cadenceReport } from './frame-cadence.ts'
+import { browserCadence, cadence, cadenceReport } from './frame-cadence.ts'
 
 function sample(atMs: number, frameId: number) {
   return { atMs, frameId, mediaMs: frameId * 20 }
@@ -129,4 +129,23 @@ it('counts actual loss despite a separate unmeasured segment', () => {
     unknownMs: 480,
     verdict: 'failed',
   })
+})
+
+it('keeps raw callback alerts across missing slots and counter disagreement', () => {
+  const frames = [0, 1, 2].map((frameId) => ({
+    frameId,
+    bottomId: frameId,
+    atMs: frameId * 120,
+    mediaMs: frameId * 40,
+  }))
+  for (const observed of [
+    frames.slice(1),
+    frames.map((row) => ({ ...row, bottomId: 0 })),
+    frames.map((row) => ({ ...row, mediaMs: 0 })),
+  ]) {
+    const result = browserCadence(observed, frames)
+    expect(result.callback.incidents.length).toBeGreaterThan(0)
+    expect(result.content).toBeNull()
+    expect(result.calibration).toBe('inconclusive')
+  }
 })
