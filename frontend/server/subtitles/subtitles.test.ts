@@ -489,11 +489,79 @@ test('inline tracks need dialogue with a positive duration outside metadata', as
     selectedOffers(inline!, film, 'pt-BR'),
     new AbortController().signal,
   )
-  expect(tracks.map((t) => t.id)).toEqual([
-    madeSubtitleId('inline ' + host + 5),
-  ])
+  expect(tracks).toHaveLength(1)
+  expect(await subtitleFile(tracks[0]!.id)).toContain('<i>Hello</i>')
   expect(tracks[0]?.release).toBeUndefined()
   expect(JSON.stringify(tracks)).not.toContain(host)
+})
+
+test('inline requests keep short credentials on the configured origin at every hop', async () => {
+  const base = 'https://8.8.8.8/public/xyz'
+  const start = base + '/start'
+  const clean = base + '/clean'
+  const cdn = 'https://1.1.1.1/dialogue'
+  const unsafe = cdn + '?key=%78yz'
+  const read: string[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    read.push(url)
+    if (url === start) return Response.redirect(unsafe)
+    if (url === unsafe) return Response.redirect(base + '/returned')
+    if (url === clean) return Response.redirect(cdn)
+    return new Response('00:00:02,250 --> 00:00:04,500\nA declaração.')
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { inline } = streamOffers(
+    [unsafe, start, clean].map((url) => ({ lang: 'pob', url })),
+    'Torrentio',
+    base,
+  )
+  const token = inlineToken(CASA.household, inline)
+  const tracks = await inlineSubtitles(
+    selectedOffers(streamSubtitles(CASA.household, token), film, 'pt-BR'),
+    new AbortController().signal,
+  )
+  expect(read).toEqual([start, clean, cdn])
+  expect(tracks).toMatchObject([{ language: 'pt-BR' }])
+  expect(JSON.stringify({ token, tracks })).not.toMatch(
+    /xyz|8\.8\.8\.8|1\.1\.1\.1/,
+  )
+  expect(await subtitleFile(tracks[0]!.id)).toBe(
+    'WEBVTT\n\n00:00:02.250 --> 00:00:04.500\nA declaração.\n',
+  )
+})
+
+test('merged and cached inline offers keep independent redirect policies', async () => {
+  const source = 'https://8.8.8.8/start'
+  const target = 'https://1.1.1.1/xyz/dialogue'
+  const offers = (key: string) =>
+    streamOffers(
+      [{ lang: 'pob', url: source }],
+      'Torrentio',
+      'https://8.8.8.8/public/' + key,
+    ).inline!
+  const read: string[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    read.push(url)
+    return url === source
+      ? Response.redirect(target)
+      : new Response('00:00:02,250 --> 00:00:04,500\nA declaração.')
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const resolve = (...keys: string[]) =>
+    inlineSubtitles(
+      selectedOffers(keys.flatMap(offers), film, 'pt-BR'),
+      new AbortController().signal,
+    )
+  expect(await resolve('other')).toHaveLength(1)
+  expect(await resolve('xyz')).toEqual([])
+  expect(read).toEqual([source, target, source])
+  read.length = 0
+  expect(await resolve('xyz', 'other')).toHaveLength(1)
+  expect(read).toEqual([source])
 })
 
 test('configured inline dialogue is resolved only through its handle and served as timed VTT', async () => {

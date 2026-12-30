@@ -1,26 +1,33 @@
-import { randomUUID } from 'node:crypto'
-import { safeAddress } from '../direct-http'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { addonPolicy, safeAddress } from '../direct-http'
 import { subtitleLanguage, subtitleNames } from './offer-metadata'
 import type { Offer } from './opensubtitles-v3'
 
-export type InlineOffers = Offer[]
+// A public file id must not let a client guess a short configuration key.
+// Scope reuse to the lifetime of this server, like the handles below.
+const cacheKey = randomBytes(32)
+export const inlinePolicy = Symbol('inlinePolicy')
+export type InlineOffers = (Offer & {
+  [inlinePolicy]: { id: string; allowRequest: (url: URL) => boolean }
+})[]
 
 /** Keep signed addresses on the server. Only the selected source's opaque
  * handle comes back with the authorized subtitle request. */
 const LIFETIME = 6 * 60 * 60 * 1000
 const offers = new Map<
   string,
-  { household: string; list: Offer[]; expires: number }
+  { household: string; list: InlineOffers; expires: number }
 >()
-const tokens = new WeakMap<Offer[], Map<string, string>>()
+const tokens = new WeakMap<InlineOffers, Map<string, string>>()
 
 export function streamOffers(
   value: unknown,
   addon: string,
-  _base: string,
-): { inline?: Offer[] } {
+  base: string,
+): { inline?: InlineOffers } {
   if (!Array.isArray(value)) return {}
-  const inline: Offer[] = []
+  const inline: InlineOffers = []
+  const { allowRequest } = addonPolicy(base)
   for (const entry of value as unknown[]) {
     if (typeof entry !== 'object' || !entry) continue
     const item = entry as Record<string, unknown>
@@ -36,7 +43,12 @@ export function streamOffers(
       item.filename,
     ).filter((name) => !name.includes('://'))
     if (item.forced === true) names.unshift('Forced')
+    const id = createHmac('sha256', cacheKey)
+      .update(JSON.stringify([base, url.href]))
+      .digest('hex')
+      .slice(0, 32)
     inline.push({
+      [inlinePolicy]: { id, allowRequest },
       language,
       provider: addon,
       source: url.href,
@@ -48,7 +60,7 @@ export function streamOffers(
   return inline.length ? { inline } : {}
 }
 
-export function inlineToken(household: string, list?: Offer[]) {
+export function inlineToken(household: string, list?: InlineOffers) {
   if (!list?.length) return undefined
   const byHousehold = tokens.get(list) ?? new Map<string, string>()
   const previous = byHousehold.get(household)
