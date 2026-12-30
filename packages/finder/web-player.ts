@@ -6180,9 +6180,51 @@ function useSource(
       if (!found) throw failed
       return found
     }
+    // The list may only assume English (#5940). Ask for inspected tracks
+    // once, leaving even a lone file eligible for the server to verify.
+    function needsInspection(found: Source) {
+      if (
+        !props.episode ||
+        !fixed ||
+        mediaFailed ||
+        !automatic ||
+        avoided.current
+      )
+        return false
+      const detail = detailOf(found)
+      return (
+        detail?.resolution === fixed &&
+        (props.profile.preferredAudioLanguage === 'original' ||
+          onlyOriginal(onlyAudio(props.profile))) &&
+        (!original || speaks(originals ?? found.originalAudio, original)) &&
+        (detail.assumedAudio ||
+          detail.ambiguousAudio ||
+          detail.audioEvidence === 'advertised' ||
+          !(found.audio ?? detail.audio)?.length)
+      )
+    }
     async function find() {
-      const searched = await (newQuality ? searchAgain() : search())
-      if (fixed && heightOf(searched) !== fixed) {
+      let searched = await (newQuality ? searchAgain() : search())
+      const titleAudio = originals ?? searched.originalAudio
+      if (needsInspection(searched)) {
+        searched.converted?.leave()
+        work.signal.throwIfAborted()
+        recovery.verifyOriginal = true
+        searched = await engine.resolve(0, maxResolution, {
+          ...recovery,
+          waits: waitFor,
+          trace: trace.begin('retry'),
+        })
+      }
+      const detail = detailOf(searched)
+      if (
+        (fixed && heightOf(searched) !== fixed) ||
+        (recovery.verifyOriginal &&
+          (!searched.fileId ||
+            detail?.fileId !== searched.fileId ||
+            detail.audioEvidence !== 'confirmed' ||
+            detail.ambiguousAudio))
+      ) {
         searched.converted?.leave()
         throw new NoSource()
       }
@@ -6192,14 +6234,14 @@ function useSource(
         exact.current &&
         !exact.current.anyAudio &&
         heightOf(searched) !== exact.current.height
-      const titleAudio = originals ?? searched.originalAudio
-      const detail = detailOf(searched)
       const audio = searched.audio ?? detail?.audio
       // A cold start may first learn the originals here. Another copy can
       // speak a higher-ranked one. Check this file, keeping a chosen voice.
       const requireOriginal =
         switching &&
-        (rememberedFallback || onlyOriginal(onlyAudio(props.profile)))
+        (rememberedFallback ||
+          recovery.verifyOriginal ||
+          onlyOriginal(onlyAudio(props.profile)))
       const dialogue =
         original ??
         (requireOriginal
@@ -6220,6 +6262,7 @@ function useSource(
         if (
           guessedAudio(searched) ||
           (requireOriginal && detail?.assumedAudio) ||
+          (recovery.verifyOriginal && !speaks(detail?.audio, dialogue)) ||
           !speaks(audio, dialogue)
         ) {
           searched.converted?.leave()
@@ -6339,7 +6382,12 @@ function useSource(
           ? findBeside(filmInPlay)
           : find().catch((error: unknown) => {
               const stopped = comeBack.current
-              if (!stopped.size || !(error instanceof NoSource)) throw error
+              if (
+                recovery.verifyOriginal ||
+                !stopped.size ||
+                !(error instanceof NoSource)
+              )
+                throw error
               for (const file of stopped) {
                 setAside.current.delete(file)
                 slow.current.files.delete(file)
@@ -6448,6 +6496,7 @@ function useSource(
         if (
           automatic &&
           !pick &&
+          !recovery.verifyOriginal &&
           error instanceof NoSource &&
           !notAiredOf(error)
         ) {
@@ -7225,6 +7274,7 @@ type SaidOfFailure = Pick<
 >
 
 type RecoveryOptions = {
+  verifyOriginal?: boolean
   retainTorrent?: (link: GoingLink) => void
   episodeTap?: number
   remaining?: number
@@ -7519,6 +7569,7 @@ function useLocalEngine(
     {
       trace,
       episodeTap,
+      verifyOriginal,
       expectedFile,
       requestedAudio,
       avoidAudio,
@@ -7568,8 +7619,9 @@ function useLocalEngine(
         expectedFile,
         requestedAudio,
         // "Só estes": the server starts no other language by itself (#3937).
-        acceptedAudio:
-          manual || requestedAudio || avoidAudio
+        acceptedAudio: verifyOriginal
+          ? ['original']
+          : manual || requestedAudio || avoidAudio
             ? undefined
             : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,

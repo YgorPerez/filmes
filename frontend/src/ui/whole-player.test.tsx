@@ -401,24 +401,28 @@ it('with Voz open, what failed is told there and not over the film as well (#377
   ).toBe(false)
 })
 
+async function openEpisode(onlyAudioLanguages: boolean) {
+  landscape = true
+  render(
+    <FilmPlayer
+      {...film}
+      episode={{ episodeId: 'tt1', season: 2, episode: 1, code: 'T2E1' }}
+      profile={{
+        ...film.profile,
+        maxResolution: 2160,
+        preferredAudioLanguage: 'original',
+        audioLanguages: ['original'],
+        onlyAudioLanguages,
+      }}
+    />,
+  )
+  await screen.findByText('Procurando fonte')
+}
+
 it.each([true, false])(
   'mounts 4K in a second original with the first request pending: %s',
   async (early) => {
-    landscape = true
-    render(
-      <FilmPlayer
-        {...film}
-        episode={{ episodeId: 'tt1', season: 2, episode: 1, code: 'T2E1' }}
-        profile={{
-          ...film.profile,
-          maxResolution: 2160,
-          preferredAudioLanguage: 'original',
-          audioLanguages: ['original'],
-          onlyAudioLanguages: true,
-        }}
-      />,
-    )
-    await screen.findByText('Procurando fonte')
+    await openEpisode(true)
     const first = answer
     const hd = {
       next: 1,
@@ -467,3 +471,114 @@ it.each([true, false])(
     expect(screen.queryByRole('alert')).toBeNull()
   },
 )
+
+const uncertain = {
+  ...SOURCE,
+  selfSufficient: true,
+  proxy: '/proxy',
+  audio: ['en'],
+  originalAudio: ['en'],
+  sourceDetails: [
+    {
+      next: 1,
+      fileId: SOURCE.fileId,
+      resolution: 2160,
+      codec: 'hevc',
+      audio: ['en'],
+      ambiguousAudio: true,
+      assumedAudio: true,
+      audioEvidence: 'advertised',
+    },
+  ],
+}
+
+async function inspectEpisode(restricted: boolean, mounted = false) {
+  await openEpisode(restricted)
+  if (mounted) {
+    const hd = {
+      next: 2,
+      fileId: 'c'.repeat(64),
+      resolution: 1080,
+      audio: ['en'],
+    }
+    await answer({
+      ...uncertain,
+      ...hd,
+      sources: [1, 2],
+      sourceDetails: [...uncertain.sourceDetails, hd],
+    })
+  }
+  expect(Boolean(document.querySelector('video'))).toBe(mounted)
+  fireEvent.click(await screen.findByRole('button', { name: /^Qualidade/u }))
+  await choose(/4K/u)
+  await waitFor(() => expect(requests).toHaveLength(2))
+  await answer(uncertain)
+  expect(document.querySelector('video')).toBeNull()
+  expect(requests).toHaveLength(3)
+  const request = JSON.parse(requests[2]!.body as string) as unknown
+  expect(request).toMatchObject({
+    acceptedAudio: ['original'],
+    exactQuality: 2160,
+    maxResolution: 2160,
+    failedFiles: [],
+  })
+}
+
+const track = {
+  next: 1,
+  fileId: SOURCE.fileId,
+  resolution: 2160,
+  audio: ['en'],
+  audioEvidence: 'confirmed',
+}
+const verified = { ...uncertain, sourceDetails: [track] }
+
+it.each([true, false])(
+  'waits for the original track on the only 4K file (restricted: %s)',
+  async (restricted) => {
+    await inspectEpisode(restricted)
+    await answer(verified)
+    expect(document.querySelector('video')?.src).toBe(SOURCE.url)
+    expect(requests).toHaveLength(3)
+  },
+)
+
+it('replaces the mounted HD file only with verified 4K audio', async () => {
+  await inspectEpisode(false, true)
+  const url = 'https://link.example/other.mp4'
+  const fileId = 'b'.repeat(64)
+  await answer({
+    ...verified,
+    url,
+    fileId,
+    sourceDetails: [{ ...track, fileId }],
+  })
+  expect(document.querySelector('video')?.src).toBe(url)
+})
+
+it.each([
+  { reason: 'unverified', source: uncertain.sourceDetails[0] },
+  { reason: 'advertised', source: { audioEvidence: 'advertised' } },
+  { reason: 'lower quality', source: { resolution: 1080 } },
+  { reason: 'dub', source: { audio: ['pt-BR'] } },
+  { reason: 'another file', source: { fileId: 'd'.repeat(64) } },
+])('ends a 4K pick without looping on $reason', async ({ source }) => {
+  await inspectEpisode(true)
+  await answer({
+    ...verified,
+    sourceDetails: [{ ...track, ...source }],
+  })
+  await screen.findByRole('alert')
+  expect(document.querySelector('video')).toBeNull()
+  expect(requests).toHaveLength(3)
+})
+
+it('drops a late verification after leaving the episode', async () => {
+  await inspectEpisode(false)
+  const late = answer
+  fireEvent.click(screen.getByRole('button', { name: 'Fechar o player' }))
+  expect(requests[2]?.signal?.aborted).toBe(true)
+  await late(verified)
+  expect(document.querySelector('video')).toBeNull()
+  expect(requests).toHaveLength(3)
+})
