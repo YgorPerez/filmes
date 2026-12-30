@@ -130,6 +130,9 @@ func run(args []string) error {
 	gate.Fingerprints = fingerprints(layout.Data, filepath.Dir(self), engine.Base)
 	gate.Listening = listening(layout.Data, filepath.Dir(self), engine.Base)
 	if bin, probe := findFFmpeg(filepath.Dir(self)), findFFprobe(filepath.Dir(self)); bin != "" && probe != "" {
+		episodes := &Episodes{FFmpeg: bin, Probe: probe, Engine: engine.Base}
+		defer episodes.shutdown()
+		gate.Episodes = episodes
 		gate.Cast = &Cast{Site: DefaultOrigin, FFmpeg: bin, Probe: probe, Engine: engine.Base}
 	}
 	gate.TVs = newTVs(filepath.Join(layout.Data, "tvs.json"), *tvApp)

@@ -251,6 +251,7 @@ import {
   metLocalService,
   motorInstallers,
   openLocal,
+  openEpisode,
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
@@ -7034,7 +7035,25 @@ function useEngineService(reached: Reached) {
     opened.current.get(url)?.()
     opened.current.delete(url)
   }
-  return { find, known, open, openBrowser, close, activate }
+  async function episode(
+    local: LocalService,
+    ask: Parameters<typeof openEpisode>[1],
+    signal: AbortSignal,
+    note: Note,
+  ) {
+    const result = await openEpisode(local, ask, signal, (reason, status) =>
+      note({ step: 'episode_remux', reason, status }),
+    )
+    if (signal.aborted) {
+      void result?.close()
+      signal.throwIfAborted()
+    }
+    if (!result) return
+    const { url, episodeRenditions, close } = result
+    opened.current.set(url, () => void close())
+    return { url, episodeRenditions }
+  }
+  return { find, known, open, openBrowser, close, activate, episode }
 }
 
 type Advance = {
@@ -7471,6 +7490,8 @@ function useLocalEngine(
         more?: boolean
       }
     signal.throwIfAborted()
+    // Only the current loopback session can attest to its own output.
+    delete (value as Partial<Source>).episodeRenditions
     remember(value.failures)
     listed(value)
     const { fileId, audio } = value
@@ -7655,7 +7676,7 @@ function useLocalEngine(
       if (recovery.pickedOver && download)
         conversions.current(debridRef).again(download)
       const source = linked(chosen)
-      return source.selfSufficient ? source : remuxed(source, recovery.signal)
+      return source.selfSufficient ? source : remuxed(source, recovery, cap)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
       const found = await engine.find()
@@ -7668,14 +7689,47 @@ function useLocalEngine(
    * engine has one, else as it is. */
   async function remuxed(
     { remux: needed, ...source }: Source & { remux?: boolean },
-    signal: AbortSignal,
+    recovery: RecoveryOptions,
+    ceiling: number,
   ): Promise<Source> {
+    const { signal } = recovery
     if (!needed) return source
     const file = source.url
     const local = await engine.find()
     rememberRemux(browserStorage(), local?.remux === true)
     if (!local?.remux) return { ...source, file, container: 'direct' }
     const session = crypto.randomUUID().replaceAll('-', '')
+    const wanted = recovery.requestedAudio ?? automaticLanguage(props, source)
+    if (
+      local.episodes &&
+      props.episode &&
+      typeof MediaSource !== 'undefined' &&
+      MediaSource.isTypeSupported(
+        'video/mp4; codecs="avc1.42c028,mp4a.40.2"',
+      ) &&
+      !recovery.manual &&
+      !recovery.exact &&
+      !recovery.pickedOver &&
+      !recovery.avoidAudio &&
+      !source.manual &&
+      wanted &&
+      source.originalAudio?.includes(wanted)
+    ) {
+      const adapted = await engine.episode(
+        local,
+        {
+          url: file,
+          session,
+          episode: props.episode.episodeId,
+          language: language(wanted),
+          ceiling,
+        },
+        signal,
+        note,
+      )
+      if (adapted)
+        return { ...source, ...adapted, file, local: true, container: 'remux' }
+    }
     const url = await engine.open(local, { remux: file, session }, signal)
     return { ...source, url, file, local: true, container: 'remux' }
   }
@@ -7700,7 +7754,7 @@ function useLocalEngine(
     )
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
     // remuxes one the browser does not open.
-    if (!chosen.torrent) return remuxed(chosen, recovery.signal)
+    if (!chosen.torrent) return remuxed(chosen, recovery, cap)
     try {
       const url = await engine.open(
         local,

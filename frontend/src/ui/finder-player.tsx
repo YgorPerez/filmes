@@ -1974,9 +1974,18 @@ function Media({
   const playlist = useMemo(
     () => ({
       src: source.url,
-      engine: { hlsJs: { maxBufferLength: secondsAhead() } },
+      engine: {
+        hlsJs: {
+          maxBufferLength: secondsAhead(),
+          // Video.js otherwise rewrites autoLevelCapping on every resize,
+          // even after a pause or seek cancelled the episode upgrade.
+          ...(source.episodeRenditions?.length && {
+            capLevelToPlayerSize: false,
+          }),
+        },
+      },
     }),
-    [source.url],
+    [source.url, source.episodeRenditions],
   )
   /** hls.js of this element, which reads the playlist for it. */
   const reader = useRef<HlsJsAdapter | null>(null)

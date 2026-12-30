@@ -119,6 +119,72 @@ const ready = (player: ReturnType<typeof open>) =>
 const letters = (bodies: Body[]) =>
   bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
 
+it.each([
+  'aligned',
+  'stale',
+  'wrong episode',
+  'wrong audio',
+  'duplicate',
+  'embedded',
+])('binds only the current Motor proof (%s)', async (kind) => {
+  vi.stubGlobal('MediaSource', { isTypeSupported: () => true })
+  const resolver = fetch
+  const endpoint = 'http://127.0.0.1:11471/filmes'
+  const calls: string[] = []
+  originalAudio = ['en']
+  files = [file(1, 'a', 720, ['en'])]
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url === endpoint)
+      return Response.json({
+        service: 'filmes-motor',
+        ready: true,
+        remux: true,
+        episodes: true,
+      })
+    if (url === endpoint + '/episodes') {
+      const request = JSON.parse(String(init.body))
+      calls.push(request.language)
+      return Response.json({
+        ...request,
+        id: 'A'.repeat(26),
+        height: 720,
+        track: 1,
+        duration: 32,
+        variants: kind === 'duplicate' ? ['low', 'low'] : ['low', 'high'],
+        audio: 'audio',
+        subtitles: kind === 'embedded' ? 'embedded' : 'external-or-off',
+        timeline: 'input/0/1/1000/0',
+        edits: 'identity:0-32/step:8',
+        session: kind === 'stale' ? 'old' : request.session,
+        episode: kind === 'wrong episode' ? 'other' : request.episode,
+        language: kind === 'wrong audio' ? 'pt' : request.language,
+      })
+    }
+    const answer = await resolver(url, init)
+    if (!url.endsWith('resolver')) return answer
+    return Response.json({
+      ...(await answer.json()),
+      remux: true,
+      episodeRenditions: [{ uri: 'untrusted' }],
+    })
+  })
+  const props = at(1)
+  const player = open({
+    ...props,
+    profile: { ...props.profile, preferredAudioLanguage: 'original' },
+  })
+  await act(() => player.current.play(0))
+  expect(calls).toEqual(['en'])
+  const source = player.current.source
+  const root = endpoint + '/episodes/' + 'A'.repeat(26) + '/'
+  expect(source?.episodeRenditions?.map((r) => r.uri)).toEqual(
+    kind === 'aligned' ? [root + 'low.m3u8', root + 'high.m3u8'] : undefined,
+  )
+  expect(source?.url).toContain(
+    kind === 'aligned' ? root + 'master.m3u8' : '/hlsv2/',
+  )
+})
+
 it('asks for the quality she picks beside her ceiling, and for no other file first', async () => {
   const player = open()
   await act(() => player.current.play(0))
