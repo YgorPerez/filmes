@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { compareRoutes } from './compare-routes.ts'
+import { compareRoutes, probeClip } from './compare-routes.ts'
 
 const clip = { height: 180, original: true, bytes: [1000, 1000, 1000] }
 const link = { bytesPerSecond: 1000, latencyMs: 50, proxyBytesPerSecond: 500 }
@@ -93,4 +93,24 @@ test('cold setup does not change the payload counted after the burst', () => {
     latencyMs: 50,
   })
   for (const run of runs) expect(run.converted).toMatchObject({ bytes: 40003 })
+})
+
+test('invalid probe data cannot supply a bitrate or certify the original', () => {
+  const streams = [
+    { index: 0, codec_name: 'h264', height: 180 },
+    { index: 1, codec_name: 'aac', tags: { language: 'eng' } },
+  ]
+  const packet = { stream_index: 0, size: '100', pts_time: '0.01' }
+  const packets = [packet, packet, { ...packet, stream_index: 1 }]
+  expect(probeClip({ streams, packets }).bytes[0]).toBe(300)
+  for (const invalid of [
+    null,
+    { streams },
+    { streams: [null], packets },
+    { streams: [streams[0], { ...streams[1], tags: 'eng' }], packets },
+    { streams, packets: [{ ...packet, size: '-1' }] },
+    { streams, packets: [{ ...packet, pts_time: 'unknown' }] },
+    { streams, packets: [{ ...packet, stream_index: 3 }] },
+  ])
+    expect(() => probeClip(invalid)).toThrow('invalid-probe')
 })

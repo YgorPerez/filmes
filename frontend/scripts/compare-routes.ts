@@ -146,41 +146,94 @@ function inspect(input: Buffer): Clip {
     ],
     { input, maxBuffer: 4_000_000, windowsHide: true },
   )
-  const {
-    streams,
-    packets,
-  }: {
-    streams: {
-      index: number
-      codec_name: string
-      height?: number
-      tags?: { language?: string }
-    }[]
-    packets: { pts_time: string; size: string; stream_index: number }[]
-  } = JSON.parse(data.toString())
+  return probeClip(JSON.parse(data.toString()))
+}
+
+function fields(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function streamOf(value: unknown, index: number) {
+  if (
+    !fields(value) ||
+    value.index !== index ||
+    typeof value.codec_name !== 'string'
+  )
+    throw new Error('invalid-probe')
+  const { height, tags } = value
+  if (tags !== undefined && !fields(tags)) throw new Error('invalid-probe')
+  return { codec: value.codec_name, height, language: tags?.language }
+}
+
+function packetOf(value: unknown, count: number) {
+  if (!fields(value)) throw new Error('invalid-probe')
+  const { stream_index: index, pts_time: time, size } = value
+  if (
+    typeof index !== 'number' ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= count
+  )
+    throw new Error('invalid-probe')
+  return { index, time: decimal(time), size: payload(size) }
+}
+
+function decimal(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    !Number.isFinite(Number(value))
+  )
+    throw new Error('invalid-probe')
+  return Number(value)
+}
+
+function payload(value: unknown) {
+  const size = decimal(value)
+  if (!Number.isSafeInteger(size) || size <= 0) throw new Error('invalid-probe')
+  return size
+}
+
+function probeData(value: unknown) {
+  if (
+    !fields(value) ||
+    !Array.isArray(value.streams) ||
+    !Array.isArray(value.packets)
+  )
+    throw new Error('invalid-probe')
+  return { streams: value.streams.map(streamOf), packets: value.packets }
+}
+
+export function probeClip(value: unknown): Clip {
+  const { streams, packets } = probeData(value)
   const [video, audio] = streams
+  if (!video || typeof video.height !== 'number' || !audio)
+    throw new Error('invalid-probe')
+  const bytes = secondsOf(packets, streams.length)
+  return {
+    height: video.codec === 'h264' ? video.height : 0,
+    original: audio.codec === 'aac' && audio.language === 'eng',
+    bytes,
+  }
+}
+
+function secondsOf(packets: unknown[], count: number) {
   const seconds = Array.from({ length: 60 }, () => ({
     size: 0,
     frames: 0,
     audio: false,
   }))
   for (const packet of packets) {
-    const second = seconds[Math.floor(Number(packet.pts_time))]
+    const { time, size, index } = packetOf(packet, count)
+    const second = seconds[Math.floor(time)]
     if (!second) continue
-    second.size += Number(packet.size)
-    if (packet.stream_index === 0) second.frames++
-    if (packet.stream_index === 1) second.audio = true
+    second.size += size
+    if (index === 0) second.frames++
+    if (index === 1) second.audio = true
   }
-  return {
-    height: video?.codec_name === 'h264' ? (video.height ?? 0) : 0,
-    original:
-      audio?.index === 1 &&
-      audio.codec_name === 'aac' &&
-      audio.tags?.language === 'eng',
-    bytes: seconds.map((second) =>
-      second.frames >= 2 && second.audio ? second.size : 0,
-    ),
-  }
+  return seconds.map((second) =>
+    second.frames >= 2 && second.audio ? second.size : 0,
+  )
 }
 
 function convert(input: Buffer): Conversion | null {
