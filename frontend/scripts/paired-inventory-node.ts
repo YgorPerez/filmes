@@ -8,7 +8,7 @@
 // Pass null scope if uncertain, complete: false for partial responses, and
 // one entry per numbering actually queried. Never derive trust from a row URL.
 //
-// const { pairedInventory } = require(require('node:path').resolve(
+// const { pairedInventory, measurePlayback } = require(require('node:path').resolve(
 //   repo, 'frontend/scripts/paired-inventory-node.ts'))
 // const entry = async (response, provider, scope, variant) => ({
 //   provider, scope, variant, complete: response.ok,
@@ -16,7 +16,12 @@
 //   // Only for a verified Torrentio endpoint. MediaFusion uses 'mediafusion'.
 //   urlContract: { provider: 'torrentio', origin: new URL(response.url).origin },
 // })
+// Optional: collect(client, targetCache, mark) primes or resets, calls
+// mark('intent'), mark('selected'), etc. at first observation, and returns
+// Run evidence (paired-playback.ts). Never log the raw playback array.
+// const playback = await measurePlayback(collect)
 // const report = await pairedInventory({
+//   playback,
 //   media: { film, season, episode, from: 0 }, ranking: { language: 'ja', debrid: false },
 //   finder: [{ ...await entry(finderReply, 1, 1, 'canonical'), base }],
 //   desktop: [await entry(desktopReply, 1, 1, 'canonical')],
@@ -26,6 +31,11 @@
 // Counts follow input order. Link and pack overlaps use raw rows. File
 // overlaps use Finder's ranked inventory and Desktop's pre-UI listing.
 // Neither one establishes playback, audio or subtitle availability.
+export {
+  measurePlayback,
+  compareExperiment,
+  comparePlayback,
+} from './paired-playback.ts'
 import { readFileSync } from 'node:fs'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import type { pairedInventory as replay } from './paired-inventory.ts'
