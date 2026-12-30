@@ -1176,6 +1176,58 @@ test('Play counts each provider up to selection without waiting for the last ans
   }
 })
 
+test.each(['empty', 'failure', 'conflict', 'cancellation'])(
+  'listing totals stay with the provider rows after a late %s',
+  async (outcome) => {
+    const quick = held('quick')
+    const slow = held('slow')
+    const media = { ...film, season: 1, episode: 1 }
+    const viewer = new AbortController()
+    const signal = new AbortController().signal
+    const cancelled = outcome === 'cancellation'
+    const reply = await timeResolver({}, 'list', undefined, async () => {
+      const work = discoverUntil(
+        media,
+        signal,
+        [quick.addon, slow.addon],
+        false,
+        (streams) => streams.length > 0,
+        viewer.signal,
+      )
+      if (cancelled) viewer.abort()
+      else quick.answer(stream('a', { filename: 'Show.S01E01.mkv' }))
+      const [result] = await Promise.allSettled([work])
+      expect(result).toMatchObject(
+        cancelled
+          ? { status: 'rejected', reason: viewer.signal.reason }
+          : { status: 'fulfilled', value: { waiting: 1 } },
+      )
+      if (cancelled) quick.answer()
+      if (outcome === 'failure') slow.fail()
+      else if (outcome === 'conflict')
+        slow.answer(stream('b', { filename: 'Show.S01E02.mkv' }))
+      else slow.answer()
+      // Drain the provider continuations before the resolver sends its header.
+      await new Promise(setImmediate)
+      return new Response(null, { status: cancelled ? 499 : 200 })
+    })
+    const evidence = JSON.parse(
+      reply.headers.get('Finder-Discovery') ?? 'null',
+    ) as unknown
+    expect(evidence).toMatchObject(
+      cancelled
+        ? { providers: [{ state: 'cancelled' }, { state: 'cancelled' }] }
+        : {
+            listed: 1,
+            providers: [{ state: 'answered' }, { state: 'pending' }],
+          },
+    )
+    expect(evidence).not.toHaveProperty('empty')
+    expect(evidence).not.toHaveProperty('failed')
+    expect(evidence).not.toHaveProperty('conflicts')
+  },
+)
+
 test('a cancelled play leaves the late listing to another viewer without ranking it (#5603)', async () => {
   const slow = held('slow')
   const last = held('last')

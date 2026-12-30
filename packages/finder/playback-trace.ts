@@ -107,6 +107,7 @@ function deliveryAttempt(attempt: number, began: number) {
   const conversion = observation()
   let prepared: WindowMs | undefined
   let openMs: number | undefined
+  let firstMotionMs: number | undefined
   function report(path?: string) {
     const range = path ? measure(() => proxyWait(path, began)) : undefined
     const wait = buffering.read()
@@ -140,6 +141,7 @@ function deliveryAttempt(attempt: number, began: number) {
         : 'unknown'
     return {
       attempt,
+      firstMotionMs,
       bufferingMs,
       preparationMs,
       conversionMs,
@@ -151,6 +153,9 @@ function deliveryAttempt(attempt: number, began: number) {
   return {
     attempt,
     buffering,
+    motion(at: number) {
+      if (at >= began) firstMotionMs ??= Math.round(at - began)
+    },
     opened(ms: number) {
       openMs = Math.max(openMs ?? 0, ms)
     },
@@ -236,7 +241,10 @@ export function playbackTrace() {
     }
     if (event.type === 'started' || event.type === 'retry')
       moving = sound = false
-    if (event.type === 'picture') moving = event.moving
+    if (event.type === 'picture') {
+      moving = event.moving
+      if (moving) delivery.motion(event.at)
+    }
     if (event.type === 'sound') sound = event.state === 'playing'
     if (moving && sound && outcome?.waiting) movingAudioMs = result.startMs
     if (result.reason === 'stalled') stall = 'stalled'
@@ -320,7 +328,7 @@ export function playbackTrace() {
         const header = response?.headers.get('Finder-Resolver')
         const evidence = response?.headers.get('Finder-Discovery')
         const discovery =
-          evidence && evidence.length <= 512
+          evidence && evidence.length <= 12_288
             ? measure(() => discoveryOf(JSON.parse(evidence)))
             : undefined
         if (

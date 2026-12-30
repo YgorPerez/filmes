@@ -233,6 +233,9 @@ it('misses when the picture freezes while the time goes on', async () => {
   await show()
   await run(4000)
   const playbackStart = playingNow()?.[0].playbackStart
+  expect(playbackStart?.delivery).toMatchObject([
+    { attempt: 1, firstMotionMs: expect.any(Number) },
+  ])
   expect(playbackStart?.movingAudio).toBe('observed')
   expect(playbackStart?.audible).toBe('unavailable')
   expect(playbackStart?.movingAudioMs).toBe(starts()[0]?.startMs)
@@ -742,7 +745,12 @@ it('keeps waits separate when recovery follows the steady start window', async (
   await pass(1000)
   expect(player().source?.url).toBe('https://link.example/2')
   expect(playingNow()?.[0].playbackStart?.delivery).toEqual([
-    { attempt: 1, bufferingMs: 500, delay: 'buffering' },
+    {
+      attempt: 1,
+      firstMotionMs: expect.any(Number),
+      bufferingMs: 500,
+      delay: 'buffering',
+    },
     { attempt: 2, delay: 'unknown' },
   ])
 })

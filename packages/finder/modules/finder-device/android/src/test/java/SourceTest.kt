@@ -243,7 +243,7 @@ class SourceTest {
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private"}""")
+                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"opened":"private","dialogue":"private","providers":[{"slot":1,"variant":"mapped","state":"answered","raw":513,"omittedRows":1,"name":"private","matched":-1}]}""")
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
@@ -984,7 +984,12 @@ class SourceTest {
         val discovery = phone.trace.steps().getJSONObject(0).getJSONObject("discovery")
         assertEquals(2, discovery.getInt("failed"))
         assertEquals(1, discovery.getInt("conflicts"))
-        assertEquals(2, discovery.length())
+        val provider = discovery.getJSONArray("providers").getJSONObject(0)
+        assertEquals("mapped", provider.getString("variant"))
+        assertEquals(513, provider.getInt("raw"))
+        assertEquals(1, provider.getInt("omittedRows"))
+        assertFalse(provider.has("matched"))
+        assertEquals(3, discovery.length())
         assertFalse(entry.toString().contains("private"))
         phone.finish()
     }
