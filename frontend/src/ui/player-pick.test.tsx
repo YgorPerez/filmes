@@ -350,6 +350,23 @@ it('short stalls keep the original playing until another original opens at the c
   expect(next.currentTime).toBe(44)
 })
 
+it('confirming the current quality cancels a rescue before its late picture', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  const view = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  const preview = view.player().replacement!
+  await act(async () => void view.player().chooseQuality(720, 'ja'))
+  expect(view.beside()).toBeUndefined()
+  await act(async () => preview.check(element()))
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+  expect(view.player().pickedQuality).toBe(720)
+})
+
 it('short stops during a predicted change share one preview and a seek cancels it', async () => {
   files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
   const view = await interrupted({

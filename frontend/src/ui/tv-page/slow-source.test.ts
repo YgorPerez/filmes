@@ -320,6 +320,20 @@ test('a film whose source drops as another opens beside it goes on to the next o
   expect(on()).not.toBe('a')
 })
 
+test('leaving releases the preview before the saved position comes back', async () => {
+  rates.b = 0.9
+  const { viewing, runs, on, reel } = await playing()
+  await runs(12)
+  const preview = reels.b!.video
+  expect(preview.getAttribute('src')).toBe('b')
+  const saving = viewing.leave()
+  expect(preview.hasAttribute('src')).toBe(false)
+  preview.dispatchEvent(new Event('canplay'))
+  await saving
+  expect(on()).toBe('a')
+  expect(reel().paused).toBe(true)
+})
+
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {
   const paused = await playing()
   await paused.runs(5)
