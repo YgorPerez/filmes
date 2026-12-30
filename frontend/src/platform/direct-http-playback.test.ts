@@ -54,6 +54,30 @@ vi.mock('../../server/addons/index', async (original) => {
   }
 })
 
+test('Cast and malformed capabilities never query the personal addon', async () => {
+  const { site, personalLookup } = await casa(useFixture(), [])
+  const play = (capabilities: unknown) =>
+    withRequestScope(() => {
+      setRequestAccount(account)
+      return site({ capabilities })
+    })
+  for (const capabilities of [
+    { cast: true, audio: 42 },
+    { cast: true },
+    { cast: 'true' },
+    { audio: 42 },
+    { extension: 1 },
+    null,
+    [],
+  ]) {
+    const answer = await play(capabilities)
+    expect(personalLookup).not.toHaveBeenCalled()
+    expect(answer.url).toBeUndefined()
+  }
+  await play({ audio: ['AAC'] })
+  expect(personalLookup).toHaveBeenCalledOnce()
+})
+
 test('only the signed-in account can play its addon redirect, even after a cache hit', async () => {
   const final = at('personal.mp4?ticket=temporary')
   const start = 'https://personal.example/SECRET-key/play'

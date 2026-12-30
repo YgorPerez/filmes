@@ -106,6 +106,7 @@ import type { Media, Stream } from '../../server/addons/stremio'
 import { episodeMapping } from '../../server/episode-mapping'
 import { isUsenet } from '../../server/source-kind'
 import {
+  allowsPersonalSources,
   browserOpens,
   capabilitiesOf,
   groupOf,
@@ -4537,7 +4538,7 @@ async function authorizedPlay(
       viewer,
       deviceViewer,
       [playbackAccount]:
-        token === null && !capabilitiesOf(asked.capabilities)?.cast
+        token === null && allowsPersonalSources(asked.capabilities)
           ? owner?.[playbackAccount]
           : undefined,
     },

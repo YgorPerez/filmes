@@ -931,6 +931,22 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
   }
 }
 
+// Older browsers omit capabilities. Only ranking may treat malformed input
+// as an older client, since that fallback loses the Cast flag.
+export function allowsPersonalSources(value: unknown) {
+  if (value === undefined) return true
+  if (!object(value) || !capabilitiesOf(value) || value.cast === true)
+    return false
+  return [
+    value.cast,
+    value.convertLinks,
+    value.extension,
+    value.linkHeaders,
+    value.skipUnplayable,
+    value.proxy,
+  ].every((flag) => flag === undefined || typeof flag === 'boolean')
+}
+
 const amount = (value: unknown) =>
   value === undefined ||
   (typeof value === 'number' && Number.isFinite(value) && value >= 0)

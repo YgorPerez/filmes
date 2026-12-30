@@ -155,13 +155,16 @@ export async function casa(
   const rd = held && realDebrid(held)
   const others = files || held ? globalThis.fetch : undefined
   const asked: Asked[] = []
+  const personalLookup = vi.fn<() => Response>(() =>
+    Response.json({ streams: personal }),
+  )
   const hooks = { probe }
   vi.stubGlobal(
     'fetch',
     async (input: string | URL, init: RequestInit = {}) => {
       const url = new URL(input)
       if (url.host === 'personal.example' && url.pathname.includes('/stream/'))
-        return Response.json({ streams: personal })
+        return personalLookup()
       if (url.host === 'torrentio.test') {
         const listed = others
           ? ((await (await others(input, init)).json()) as {
@@ -195,6 +198,7 @@ export async function casa(
     rd,
     asked,
     hooks,
+    personalLookup,
     deviceResponse,
     device: async (body: object = {}) => read(await deviceResponse(body)),
     /** What a Download of the app asks. */
