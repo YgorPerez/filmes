@@ -109,6 +109,9 @@ open class ViewingActivity : Activity() {
         val guessedAudio: Boolean get() =
             SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }?.ambiguousAudio == true &&
                 saidAudio.let { audio -> (0 until audio.length()).all { language(audio.optString(it)) == language("en") } }
+        /** Nobody named its language: the server assumed one. */
+        val assumesAudio: Boolean get() =
+            data.optBoolean("assumedAudio") || SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }?.assumedAudio == true
         /** Whether the file itself, and not a guess, says it has [code]. */
         fun promises(code: String): Boolean {
             // A fresh answer can contradict the older list of files.
@@ -1740,7 +1743,7 @@ open class ViewingActivity : Activity() {
     /** The files of [data] still to be tried, those left to the server ([beforeUnread]) too, but the ones it gave their turn. */
     private fun raceable(data: JSONObject, failed: Int?, first: String? = null) =
         raceCandidates(data, failed, leftOut() + blockedFiles, ceiling, originalVoice ?: heldVoice ?: requestedAudio, first, unread = readFor != null)
-            .filter { acceptsHeight(it) }
+            .filter { mayStart(it) }
             .filter { leftAbove.isEmpty() || !isHigher(it) }
             .filterNot { file -> readFor != null && isUnread(file) && passedAbove?.let { file.optInt("resolution") > it } == true }
             .filter { !onlyHers || language.accepts(it) || readFor != null && isUnread(it) }
@@ -2286,10 +2289,12 @@ open class ViewingActivity : Activity() {
     /** Check resolver answers even before the first picture, including race winners. */
     private fun Source.keepsEpisodeQuality(): Boolean {
         if (episode == null || manual) return true
-        // A quality inherited from another episode ranks copies and announces a fallback.
-        val height = exact?.takeIf { it.now }?.height ?: return true
-        if (playingResolution(data, next) != height) return false
+        val asked = exact ?: return true
+        val fallsBack = playingResolution(data, next) != asked.height
         val known = originals().ifEmpty { data.optJSONArray("originalAudio").strings() }
+        // A quality inherited from another episode ranks copies and announces a fallback, never to a dub (#5853).
+        if (!asked.now) return !fallsBack || known.any(::promises) && !assumesAudio && language.accepts(data)
+        if (fallsBack) return false
         val voice = episodeVoice() ?: known.singleOrNull()
         if (language.originalOnly && (voice == null || known.none { language(it) == language(voice) })) return false
         return voice?.let(::promises) ?: !language.originalOnly
@@ -2318,6 +2323,18 @@ open class ViewingActivity : Activity() {
 
     private fun acceptsHeight(data: JSONObject): Boolean =
         pinnedHeight?.let { playingResolution(data, data.optInt("next")) == it } ?: true
+
+    /** Whether [data] has another height than the one an episode inherits, and none of the title's originals: the race
+     * leaves it out, for it would only take the turn of one that may play ([keepsEpisodeQuality]). */
+    private fun isDubbedFallback(data: JSONObject): Boolean {
+        val asked = exact?.takeIf { episode != null && !it.now } ?: return false
+        val audio = data.optJSONArray("audio")
+        val known = originals()
+        return known.isNotEmpty() && audio != null && audio.length() > 0 &&
+            playingResolution(data, data.optInt("next")) != asked.height && known.none { speaksLanguage(audio, it) }
+    }
+
+    private fun mayStart(data: JSONObject) = acceptsHeight(data) && !isDubbedFallback(data)
 
     private fun replacesFilm(file: SourceDetail): Boolean {
         val asked = exact ?: return true
@@ -5773,10 +5790,12 @@ open class ViewingActivity : Activity() {
             resolve(id, 0, choice)
             return true
         }
-        fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
-            val source = response?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
-                ?.takeIf { manual || originalVoice?.let(it::promises) != false }
-                ?.takeIf { picking != null && controls.prepared != null || it.keepsEpisodeQuality() }
+        fun accept(answer: JSONObject?, video: VideoCache.Phone? = null) {
+            val opened = answer?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
+            val keepsQuality = opened == null || picking != null && controls.prepared != null || opened.keepsEpisodeQuality()
+            // Refused for the quality alone, it is as with no file: Automática is offered.
+            val response = if (keepsQuality) answer else JSONObject().put("error", "no_source")
+            val source = opened?.takeIf { keepsQuality && (manual || originalVoice?.let(it::promises) != false) }
                 ?.takeIf {
                     val file = it.data.optString("fileId")
                     if (tapped != null && file.isNotBlank()) file == tapped
@@ -5787,7 +5806,7 @@ open class ViewingActivity : Activity() {
                 source.data.optJSONArray("rejectedFiles")?.let { files ->
                     for (i in 0 until files.length()) failedFiles.add(files.getString(i))
                 }
-                deviceTried += response.optInt("skipped")
+                deviceTried += answer?.optInt("skipped") ?: 0
                 if (picking != null && controls.prepared != null) tryBeside(id, source)
                 else {
                     fileStart.because(if (manual) "picked" else "next_file")
@@ -5940,7 +5959,7 @@ open class ViewingActivity : Activity() {
             val fileId = response.optString("fileId")
             if (fileId in blockedFiles || fileId in excluded || (fileId.isBlank() && response.optInt("next") <= from))
                 return@requestSource accept(JSONObject().put("error", "no_source"))
-            if (!manual && picking == null && !acceptsHeight(response))
+            if (!manual && picking == null && !mayStart(response))
                 return@requestSource accept(JSONObject().put("error", "no_source"))
             countCandidate(response)
             stalls = 0
@@ -6472,7 +6491,7 @@ open class ViewingActivity : Activity() {
         passedAbove = readFor?.let { readAbove(data, it) }
         fun left(): List<JSONObject> {
             val early = raceable(data, failed, first)
-            return early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }.filter(::acceptsHeight)
+            return early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }.filter(::mayStart)
         }
         val every = left()
         // One at a time is downloaded, by the server's own step, which waits for it (#4669).
@@ -6605,7 +6624,7 @@ open class ViewingActivity : Activity() {
 
     /** Apply the same quality rules as the initial list, even if Media3 reached READY before [late] arrived. */
     private fun joining(late: List<JSONObject>, tap: Long?): List<JSONObject> {
-        val tier = firstTier(racing + late.filter(::acceptsHeight), tap)
+        val tier = firstTier(racing + late.filter(::mayStart), tap)
         return late.filter { it in tier && !it.optBoolean(TO_FETCH) }.also { racing = racing + it }
     }
 

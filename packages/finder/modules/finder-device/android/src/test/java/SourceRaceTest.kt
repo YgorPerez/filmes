@@ -985,6 +985,75 @@ class SourceRaceTest {
         }
     }
 
+    /** #5593 in an episode, whose tap at zero gives it until 8 s: H is UHD that the network does not carry. */
+    @Test fun anEpisodesHeavyUhdWaitsForALighterFileThatIsGettingReady() {
+        fun begin(vararg names: String, heavy: Set<String> = setOf("H-UHD")): Triple<Clock, Preparing, Play> {
+            val clock = Clock()
+            val sources = Preparing(names.map(::de))
+            val play = Play(clock)
+            SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
+                wanted = { true }, clock = { clock.now }, episodeTap = 0L, uhd = { it.name.endsWith("UHD") },
+                heavy = { it.name in heavy }).start()
+            // Both slots are open from here on.
+            clock.advance(3_000)
+            assertEquals(names.toSet(), sources.started.toSet())
+            return Triple(clock, sources, play)
+        }
+        for (lighter in listOf("HD", "UHD")) {
+            begin(lighter, "H-UHD").let { (clock, sources, play) ->
+                sources.ready("H-UHD")
+                clock.advance(1_000)
+                assertNull(play.winner)
+                sources.ready(lighter)
+                assertEquals("url:$lighter", play.winner)
+                assertEquals(4_000L, play.at)
+            }
+            // The one it waits for fails: it starts at once.
+            begin(lighter, "H-UHD").let { (_, sources, play) ->
+                sources.ready("H-UHD")
+                sources.fail(lighter)
+                assertEquals("url:H-UHD", play.winner)
+                assertEquals(3_000L, play.at)
+            }
+            // At most five seconds, and never past the deadline of the tap.
+            for ((readyAt, startsAt) in listOf(3_000L to 8_000L, 6_000L to 8_000L, 9_000L to 9_000L))
+                begin(lighter, "H-UHD").let { (clock, sources, play) ->
+                    clock.advance(readyAt - 3_000)
+                    sources.ready("H-UHD")
+                    clock.advance(startsAt - readyAt)
+                    assertEquals("url:H-UHD", play.winner)
+                    assertEquals(startsAt, play.at)
+                }
+        }
+        // A lighter HD that was ready does not wait for the heavy UHD, and nobody waits for one that is as heavy.
+        begin("HD", "H-UHD").let { (_, sources, play) ->
+            sources.ready("HD")
+            assertEquals("url:HD", play.winner)
+        }
+        begin("H-HD", "H-UHD", heavy = setOf("H-HD", "H-UHD")).let { (_, sources, play) ->
+            sources.ready("H-UHD")
+            assertEquals("url:H-UHD", play.winner)
+        }
+    }
+
+    @Test fun anEpisodesHeavyUhdWaitsNoMoreThanFiveSeconds() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("HD"), de("H-UHD")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished,
+            wanted = { true }, clock = { clock.now }, episodeTap = 0L, uhd = { it.name == "H-UHD" }, heavy = { it.name == "H-UHD" },
+            preparedAtOnce = 2)
+        // HD was open before the race gave the heavy one its slot.
+        race.start(sources.candidates[0])
+        clock.advance(1_000)
+        assertTrue(race.widen())
+        sources.ready("H-UHD")
+        clock.advance(4_999)
+        assertNull(play.winner)
+        clock.advance(1)
+        assertEquals("url:H-UHD", play.winner)
+    }
+
     @Test fun aLighterOneThatTurnedUpLateStartsBeforeTheHeavyOneThatWaits() {
         val sources = Preparing(listOf(de("A"), de("H")))
         val (play, race) = race(sources, Clock(), heavy = setOf("H"))

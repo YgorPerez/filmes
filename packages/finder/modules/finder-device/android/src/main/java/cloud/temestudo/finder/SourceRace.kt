@@ -496,17 +496,7 @@ internal class SourceRace<C, T>(
         if (playing) return scheduleOpeningCheck()
         if (episodeTap != null) {
             val ready = states.indices.filter { states[it] is State.Ready }
-            ready.firstOrNull { uhd(candidates[it]) }?.let { return finish(it, null) }
-            if (ready.isNotEmpty()) {
-                val left = episodeTap + SlowStartWatch.SLOW_START_MS - clock()
-                if (left <= 0 || states.indices.none { states[it] != State.Failed && uhd(candidates[it]) })
-                    return finish(ready.first(), null)
-                if (timer == null) {
-                    timer = timers.schedule(left) { decide() }
-                    waiting(candidates[ready.first()])
-                }
-                return
-            }
+            if (ready.isNotEmpty()) return decideEpisode(ready, episodeTap + SlowStartWatch.SLOW_START_MS - clock())
         }
         val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
         val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) }
@@ -531,12 +521,28 @@ internal class SourceRace<C, T>(
         waiting(candidates[ready])
     }
 
+    /** UHD goes first, but not one the network does not carry ([heavy]) before a lighter file. [left]: until the deadline of the tap. */
+    private fun decideEpisode(ready: List<Int>, left: Long) {
+        val light = ready.filterNot { heavy(candidates[it]) }
+        val best = (light.ifEmpty { ready }).let { files -> files.firstOrNull { uhd(candidates[it]) } ?: files.first() }
+        if (left <= 0 || uhd(candidates[best]) && !givesWay(best)) return finish(best, null)
+        // A heavy UHD takes the place of an HD as heavy, and of no lighter one.
+        val awaitsUhd = !uhd(candidates[best]) && states.indices.any {
+            states[it] != State.Failed && uhd(candidates[it]) && (light.isEmpty() || !heavy(candidates[it]))
+        }
+        if (awaitsUhd) {
+            if (timer != null) return
+            timer = timers.schedule(left) { decide() }
+            waiting(candidates[best])
+        } else if (givesWay(best)) waitLighter(best, minOf(GRACE_MS, left)) else finish(best, null)
+    }
+
     private fun givesWay(i: Int) = !heavyWaited && heavy(candidates[i]) &&
         (0 until i).any { states[it] is State.Preparing && wanted(candidates[it]) && !heavy(candidates[it]) }
 
-    private fun waitLighter(i: Int) {
+    private fun waitLighter(i: Int, ms: Long = GRACE_MS) {
         if (heavyTimer != null) return
-        heavyTimer = timers.schedule(GRACE_MS) {
+        heavyTimer = timers.schedule(ms) {
             heavyTimer = null
             heavyWaited = true
             decide()
