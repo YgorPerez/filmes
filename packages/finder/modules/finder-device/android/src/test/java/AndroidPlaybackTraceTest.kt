@@ -35,6 +35,36 @@ class AndroidPlaybackTraceTest {
         look()
     }
 
+    // The offline runner accepts only the numeric summary from this invocation.
+    @Test fun playbackLabControls() {
+        val rows = mutableListOf<String>()
+        for (device in Device.values()) for (impaired in listOf(false, true)) {
+            val trace = AndroidPlaybackTrace(device) { time }
+            trace.open(0, Audio.ORIGINAL, true) { it / 40000 }.play(0)
+            if (device != Device.PHONE) {
+                trace.remote(1)
+                time += 32
+                trace.focus(1)
+            }
+            val next = trace.open(800, Audio.ORIGINAL, false) { it / 40000 }
+            next.play(800)
+            if (impaired) next.onDroppedVideoFrames(position(840), 4, 160)
+            trace.sample(Resources(512000, 200, 0))
+            val report = trace.report()
+            assertTrue(report.gaps.isEmpty())
+            assertFalse(report.incompatibleAudio)
+            val events = report.events
+            assertEquals(false, events.single { it.kind == Kind.SWITCH }.ptBr)
+            assertEquals(listOf(0L, 1L, 20L, 21L), events.filter { it.kind == Kind.FRAME }.map { it.frameId })
+            val drops = events.sumOf { it.count ?: 0 }
+            assertEquals(if (impaired) 4 else 0, drops)
+            val focus = events.singleOrNull { it.kind == Kind.FOCUS }?.durationMs
+            val motion = events.last { it.kind == Kind.MOVING }.atMs
+            rows += "$device,$impaired,$motion,$drops,${focus ?: -1}"
+        }
+        System.getenv("PLAYBACK_LAB_ROWS")?.let { java.io.File(it).writeText(rows.joinToString("\n")) }
+    }
+
     @Test fun phoneKeepsOriginalWithoutCaptionsAcrossSwitch() {
         val trace = AndroidPlaybackTrace(Device.PHONE) { time }
         val first = trace.open(0, Audio.ORIGINAL, true) { it / 40000 }

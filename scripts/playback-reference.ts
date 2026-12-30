@@ -93,6 +93,10 @@ function sound(timeline: Timeline, control: Control) {
   return pcm
 }
 
+function cueStart(atMs: number, control: Control) {
+  return atMs + (control === 'impaired' ? 150 : 0)
+}
+
 function subtitles(timeline: Timeline, control: Control) {
   function timestamp(ms: number) {
     return (
@@ -105,7 +109,7 @@ function subtitles(timeline: Timeline, control: Control) {
   return (
     timeline.cues
       .map(({ atMs, durationMs, text }, i) => {
-        const start = atMs + (control === 'impaired' ? 150 : 0)
+        const start = cueStart(atMs, control)
         return [
           i + 1,
           timestamp(start) + ' --> ' + timestamp(start + durationMs),
@@ -138,6 +142,22 @@ function run(tool: 'ffmpeg' | 'ffprobe', args: string[], input?: Buffer) {
   return result.stdout
 }
 
+export function referenceSamples(timeline: Timeline, control: Control) {
+  const frames = timeline.frames.map((frame, i) => {
+    const freeze = control === 'impaired' && i >= 8 && i < 12
+    return picture(freeze ? timeline.frames[7] : frame)
+  })
+  return {
+    frames,
+    audio: sound(timeline, control),
+    cues: timeline.cues.map(({ atMs, mediaMs, durationMs }) => ({
+      atMs: cueStart(atMs, control),
+      mediaMs,
+      durationMs,
+    })),
+  }
+}
+
 export function generateReference(folder: string, fps: Rate, control: Control) {
   const timeline = referenceTimeline(fps)
   const path = join(folder, fps + '-' + control + '.mkv')
@@ -146,12 +166,9 @@ export function generateReference(folder: string, fps: Rate, control: Control) {
   try {
     const audio = join(scratch, 'tone.pcm')
     const cues = join(scratch, 'pt-BR.srt')
-    writeFileSync(audio, sound(timeline, control))
+    const samples = referenceSamples(timeline, control)
+    writeFileSync(audio, samples.audio)
     writeFileSync(cues, subtitles(timeline, control))
-    const frames = timeline.frames.map((frame, i) => {
-      const freeze = control === 'impaired' && i >= 8 && i < 12
-      return picture(freeze ? timeline.frames[7] : frame)
-    })
     run(
       'ffmpeg',
       [
@@ -188,7 +205,7 @@ export function generateReference(folder: string, fps: Rate, control: Control) {
         'title=PT-BR',
         path,
       ],
-      Buffer.concat(frames),
+      Buffer.concat(samples.frames),
     )
     return path
   } finally {

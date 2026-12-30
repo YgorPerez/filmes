@@ -6,7 +6,7 @@ const waitingLimitMs = 6_000
  * File identity is private and must come from independent verification. */
 export type PlaybackTrial = {
   client: 'finder' | 'stremio-web' | 'stremio-desktop'
-  build: number
+  build: number | null
   device: number
   environment: number
   cache: 'cold' | 'warm'
