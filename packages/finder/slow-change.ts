@@ -4,7 +4,13 @@
 // what a change does are the player's.
 
 import { speaks } from './playback-lifecycle.ts'
-import { heldTo, holdReading, readingRests } from './media-reading.ts'
+import {
+  episodeLength,
+  episodeSeconds,
+  heldTo,
+  holdReading,
+  readingRests,
+} from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
 import { PICK_FILE_LIMIT_MS } from './player-pick.ts'
 import {
@@ -135,6 +141,7 @@ export type SlowChangeOf<F, S> = {
   /** The film's length by the catalogue ("1h46"), for when its file does not
    * say its own. */
   length?: string | null
+  runtime?: number | null
   /** The next file to try, of the same quality or of the one `below`. */
   next: (below: boolean) => F | undefined
   /** Opens `file` beside the film: `placed` hears its element once it is at
@@ -259,7 +266,10 @@ export class SlowChange<F, S> {
   }
 
   /** Whether the file, which said its length as it opened, is not the film. */
-  private isOther({ duration }: HTMLVideoElement, { at, left }: FilmLook) {
+  private isOther(video: HTMLVideoElement, { at, left }: FilmLook) {
+    if (episodeLength(video, this.of.runtime) === 'short') return true
+    const duration = episodeSeconds(video, this.of.runtime)
+    if (duration === undefined) return false
     const film = left === undefined ? undefined : at + left
     return (
       lastsOther(duration * 1000, film, at) ||
