@@ -205,6 +205,13 @@ internal class SourceRace<C, T>(
         launch()
     }
 
+    /** Another search looks for them beside the winner: those ready stay, and the rest close until this one is needed. */
+    fun rest() {
+        if (!playing) return
+        hurried = false
+        states.forEachIndexed { i, state -> if (state !is State.Playing && state !is State.Ready) release(i) }
+    }
+
     /**
      * The winner stopped: the next one ready starts, or the race goes on. One that [played] goes to
      * the end of the line, once. False with no winner playing.

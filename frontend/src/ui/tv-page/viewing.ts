@@ -1081,8 +1081,8 @@ export class Viewing {
     )
       return
     const sample = recentStops(() => {
+      if (this._cancelOpening || !this._slow?.canRescue(first)) return false
       clearInterval(this._sampling)
-      if (this._cancelOpening || !this._slow?.canRescue(first)) return
       this._rescues++
       const attempt = playbackAttempt<Found, Prepared, string>({
         ...this._challenger(first, undefined, original),
@@ -1109,6 +1109,7 @@ export class Viewing {
         this._cancelOpening = undefined
       }
       void attempt.probe()
+      return true
     })
     this._resetStops = () => sample(performance.now(), false, true)
     this._sampling = setInterval(() => {

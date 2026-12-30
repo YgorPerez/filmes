@@ -28,6 +28,8 @@ let files: (ReturnType<typeof file> & {
   assumedAudio?: true
   size?: number
 })[]
+/** What the server says that the film was made in. */
+let original: string[] | undefined
 /** What the server says of a file that it does not open, by its letter. */
 let refused: Record<string, object>
 let reels: Record<string, Reel>
@@ -87,6 +89,7 @@ beforeEach(() => {
   reels = {}
   rates = { a: 0.5 }
   lasts = {}
+  original = undefined
   refused = {}
   asked = []
   takes = {}
@@ -119,7 +122,12 @@ const answers: Record<string, (body: Body) => Answer> = {
     return found
       ? {
           status: 200,
-          body: { ...found, url: found.fileId[0], sourceDetails: files },
+          body: {
+            ...found,
+            url: found.fileId[0],
+            sourceDetails: files,
+            originalAudio: original,
+          },
         }
       : { status: 404, body: { error: 'no_source' } }
   },
@@ -324,6 +332,24 @@ test('a film whose source drops as another opens beside it goes on to the next o
   await vi.advanceTimersByTimeAsync(0)
   // What opens beside it has nothing to do with a connection.
   expect(on()).not.toBe('a')
+})
+
+test('stops during a slow change leave the rescue for those after it (#5304)', async () => {
+  original = ['pt-BR']
+  takes = { b: 1_000_000, c: 1_000_000 }
+  const { on, runs, viewing } = await playing()
+  await runs(12)
+  // The change is under way, and the film stands.
+  reels.a!.end = reels.a!.at
+  reels.a!.rate = 0
+  await runs(9)
+  expect(on()).toBe('a')
+  takes = {}
+  // She jumps: the change is over, and none begins right after it.
+  viewing.seek(48_000)
+  reels.a!.end = reels.a!.at + 1
+  await runs(12)
+  expect(on()).toBe('b')
 })
 
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {

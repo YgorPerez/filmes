@@ -3595,22 +3595,23 @@ open class ViewingActivity : Activity() {
         // One that still opens is waited for paused too, or nothing would end it (#3916).
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
+        // A slow file's search alone asks for the others and closes them: once it is over, the race may.
+        val searching = picking?.slow != null
+        var ready = race?.ready == true
         // A ready dub must neither shorten the wait nor win the handoff.
-        if (waiting && controls.prepared != null && race?.ready == true) {
+        if (waiting && controls.prepared != null && ready) {
             originals().firstOrNull()?.let { original ->
                 val going = race ?: return@let
-                for ((detail, prepared) in going.beside()) {
-                    val data = prepared?.first ?: continue
-                    val replacement = runCatching { parseSource(data) }
+                val dubs = going.beside().filter { (_, prepared) ->
+                    val replacement = runCatching { parseSource(prepared?.first ?: return@filter false) }
                         .onFailure { android.util.Log.w("Finder", "invalid replacement: ${it.kind()}") }.getOrNull()
-                    if (replacement?.promises(original) != true) {
-                        val file = detail.optString("fileId")
-                        going.drop { it.optString("fileId") == file }
-                    }
-                }
+                    replacement?.promises(original) != true
+                }.map { it.first.optString("fileId") }
+                if (!searching) going.drop { it.optString("fileId") in dubs }
+                ready = going.beside().any { (file, prepared) -> prepared != null && file.optString("fileId") !in dubs }
             }
         }
-        val others = race?.ready == true || cameFrom != null || backup != null
+        val others = ready || cameFrom != null || backup != null
         media?.arrivals?.let {
             it.look(now)
             fileStart.look(it.total)
@@ -3634,14 +3635,15 @@ open class ViewingActivity : Activity() {
         }
         val repeated = waiting && !spared && stopMoves < Stops.MOVES && stops.trouble()
         if (repeated && race?.playing != true && controls.prepared != null) seekBackup(source)
-        val stutters = !stuck && repeated && (race?.ready == true || backup != null) && stops.lately() >= Stops.TOO_MUCH_MS
+        val stutters = !stuck && repeated && (ready || backup != null) && stops.lately() >= Stops.TOO_MUCH_MS
         if (stutters) {
             stopMoves++
             whole.failed()
         }
         val stopped = stuck || stutters
         if (!stopped) {
-            if (repeated || (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS)) race?.takeIf { it.playing }?.let {
+            // A search may have begun in this very look.
+            if (picking?.slow == null && (repeated || (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS))) race?.takeIf { it.playing }?.let {
                 stopImproving()
                 raceRequest = resolution
                 it.hurry()
@@ -3670,7 +3672,7 @@ open class ViewingActivity : Activity() {
         trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         // When no backup source is ready yet, retry the active source in place once without closing
         // its torrent or emitting a failure report; unrecovered or repeated stalls report below (#4051).
-        if (replay == null && race?.ready != true && backup == null && stalls == 0) {
+        if (replay == null && !ready && backup == null && stalls == 0) {
             stalls++
             stallWatch = StallWatch()
             loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
@@ -4167,6 +4169,7 @@ open class ViewingActivity : Activity() {
                     length, slowWatch.rate)
             })
         picking = now
+        race?.rest()
         timeSlow(now)
         nextSlow(now)
     }
@@ -6566,6 +6569,8 @@ open class ViewingActivity : Activity() {
             // A relay that failed is the same file again, read directly.
             val plain = source.plain()?.takeIf { readsDirectly(broke) }
             fileStart.because(lastMedia.first)
+            // It did not play: what is left of its opening goes with the search.
+            if (plain == null) picking?.slow?.entering = null
             if (plain != null) fileStart.readAgain()
             else broke?.let(fileStart::failed) ?: fileStart.stalled(lastMedia.first)
             if (plain == null) outcomes.failed(lastMedia)

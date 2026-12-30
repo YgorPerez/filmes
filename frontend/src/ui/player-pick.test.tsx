@@ -370,6 +370,29 @@ it('short stops during a predicted change share one preview and a seek cancels i
   expect(view.file()).toBe('a')
 })
 
+it('short stops during a predicted change leave the preview for those after it (#5304)', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  let ranges = 1
+  const view = await interrupted({
+    buffered: {
+      get: () => ({ length: ranges, start: () => 0, end: () => 44 }),
+    },
+  })
+  for (let i = 0; i < 5; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  await act(async () => void view.video.dispatchEvent(new Event('seeking')))
+  expect(view.beside()).toBeUndefined()
+  // With nothing held no slowness is predicted: only the stops ask.
+  ranges = 0
+  await view.advance()
+  await view.buffer(8500)
+  expect(view.beside()).toBe('b')
+  expect(asked).toHaveLength(2)
+})
+
 it('a stalled episode tries its quality first and rejects a shorter cut before stepping down', async () => {
   files = [
     file(1, 'a', 720, ['ja']),

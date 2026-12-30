@@ -3722,6 +3722,7 @@ function useSource(
     }))
   }
 
+  /** Whether another file began to open beside the one that stops. */
   function rescueVideo(file: string | undefined) {
     if (
       !source ||
@@ -3736,10 +3737,10 @@ function useSource(
       rescue.current ||
       rescueCount.current >= CHANGES
     )
-      return
+      return false
     const wanted =
       source.originalAudio?.[0] ?? listed.current.originalAudio?.[0]
-    if (!wanted) return
+    if (!wanted) return false
     const choices = besidesSlow(source, wanted).filter((detail) =>
       speaks(detail.audio, wanted),
     )
@@ -3752,12 +3753,13 @@ function useSource(
             ...ofQuality(choices, nextDown(choices, height, wanted), wanted),
           ]
     ).map((detail) => ({ first: source, detail, wanted }))
-    if (!files.length) return
+    if (!files.length) return false
     if (offer?.offer.status === 'searching') stopSeeking()
     rescueCount.current++
     const attempt = startPlayback(() => files, wanted)
     rescue.current = attempt
     void attempt.probe()
+    return true
   }
 
   function startPlayback(next: typeof nextBeside, original?: string) {

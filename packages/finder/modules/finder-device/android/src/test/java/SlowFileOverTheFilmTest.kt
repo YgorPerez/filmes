@@ -1882,6 +1882,100 @@ class SlowFileOverTheFilmTest {
         assertEquals("Nor in memory", 0, opening.came)
     }
 
+    /** The same, and she leaves while the film still opens again. */
+    @Test fun leavingAsTheFilmComesBackReadsNoMore() = host { url ->
+        val viewing = searching(tv = false)
+        PacedPlayer.rates[url + low[1].n] = 4.0
+        viewing.gives(low[1], url)
+        val opening = opening(viewing.search(), low[1])
+        repeat(200) { if (viewing.player().url == playing.url) pass(250) }
+        until("It is on its way") { calls > 0 }
+        slow(playing, .0)
+        viewing.film().breaks()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull("The film is on its way back", ReflectionHelpers.getField(ReflectionHelpers.getField(viewing, "picking"), "back"))
+        viewing.finish()
+        until("Nothing is left on its way") { calls == 0 }
+        assertEquals("Nor in memory", 0, opening.came)
+    }
+
+    /** The race the film won, which asked for [asked] and has [others] beside it, the first [pending] of them on their way. */
+    private fun PickOverTheFilmTest.Searching.wonRace(asked: MutableList<String>, others: List<File>, pending: Int = 0): SourceRace<*, *> {
+        val ready = mutableListOf<(Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit>()
+        val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>((listOf(playing) + others).map(::source), { file, stop, done ->
+            val id = file.getString("fileId")
+            asked += id
+            stop.onCancel { asked -= id }
+            ready += done
+        }, { _, _ -> true }, ReflectionHelpers.getField(this, "raceTimers"), finished = {}, preparedAtOnce = 1 + pending, keepsOthers = true)
+        race.start()
+        ready[0](Result.success(source(playing) to null))
+        ReflectionHelpers.setField(this, "race", race)
+        return race
+    }
+
+    /** Stops that repeat hurry the race the film won, which asks for the next ones: not beside a search that asks for them (#5304). */
+    @Test fun stopsDuringTheSearchAskForNothingInTheRaceTheFilmWon() {
+        files = listOf(playing, second, third)
+        slow(playing, .3)
+        val viewing = watching(held = 12_000)
+        val asked = mutableListOf<String>()
+        viewing.wonRace(asked, listOf(third, second))
+        repeat(60) { if (viewing.opening().isEmpty()) pass(250) }
+        slow(playing, .5)
+        repeat(120) { if (PacedPlayer.stood < 9_000) pass(250) }
+        assertNotNull("The search goes on", ReflectionHelpers.getField(viewing, "picking"))
+        assertEquals("It alone asks", listOf(playing.id), asked)
+        // No link comes: the film stays on its file, and what follows a stop goes on.
+        repeat(20) {
+            viewing.opening().also { viewing.beside -= it.toSet() }.forEach { it.second(JSONObject().put("error", "no_source")) }
+            pass(250)
+        }
+        assertNull("It is over", ReflectionHelpers.getField<Any?>(viewing, "picking"))
+        assertEquals(playing.url, viewing.player().url)
+        repeat(120) { if (asked.size == 1) pass(250) }
+        assertTrue("The stop is looked after", asked.size > 1)
+    }
+
+    /** The film and the file on trial are of the dub she hears: a stop closes no file the search has. */
+    @Test fun aStopDuringATrialKeepsTheFileOfTheRaceThatIsOnTrial() {
+        files = listOf(playing, second)
+        slow(playing, .6)
+        slow(second, .0)
+        val viewing = watching(held = 12_000)
+        openedPlayback!!.originalAudio = listOf("en")
+        val ready = mutableListOf<(Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit>()
+        val stops = mutableListOf<RaceCancel>()
+        val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>(listOf(playing, second).map(::source), { _, stop, done ->
+            stops += stop
+            ready += done
+        }, { _, _ -> true }, ReflectionHelpers.getField(viewing, "raceTimers"), finished = {}, preparedAtOnce = 2, keepsOthers = true)
+        race.start()
+        ready.toList().zip(files).forEach { (tell, file) -> tell(Result.success(source(file) to null)) }
+        ReflectionHelpers.setField(viewing, "race", race)
+        repeat(100) { if (viewing.trial() == null) pass(250) }
+        assertNotNull("It has its trial", viewing.trial())
+        viewing.film().held = 0.0
+        slow(playing, .0)
+        pass(1_000)
+        assertNotNull("It goes on", viewing.trial())
+        assertFalse("Nobody closed it", stops[1].cancelled)
+    }
+
+    /** The film stopped before it was found slow: what the race was asking for is the search's from there on. */
+    @Test fun theSearchTakesOverFromARaceThatWasHurried() {
+        files = listOf(playing, second, third)
+        slow(playing, .5)
+        val viewing = watching(held = 12_000)
+        val asked = mutableListOf<String>()
+        val race = viewing.wonRace(asked, listOf(second, third), pending = 1)
+        race.hurry()
+        assertEquals(setOf(playing.id, second.id, third.id), asked.toSet())
+        repeat(60) { if (viewing.opening().isEmpty()) pass(250) }
+        assertEquals(listOf(second.id), viewing.opening().map { it.first.getString("expectedFile") })
+        assertEquals("Only the search asks", listOf(playing.id), asked)
+    }
+
     /** What is left in memory of a search whose second file won, once that one plays: the search itself, and its file. */
     private fun PickOverTheFilmTest.Searching.won(url: String): Pair<java.lang.ref.WeakReference<Any>, OpeningBytes> {
         PacedPlayer.rates[url + low[1].n] = 4.0
