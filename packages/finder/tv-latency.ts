@@ -426,7 +426,11 @@ const AFTER_DUMP_MS = 300
  * kind, key and, on the second row, the poster it aims at (`p1` the first).
  * `layer`: the app's layer in SurfaceFlinger; `shelf`: how many shelves down
  * the taps go, and `far` how many titles along it (#4408). */
-export function launchPlan(layer: string, { shelf = 1, far = 8 } = {}) {
+export function launchPlan(
+  layer: string,
+  { shelf = 1, far = 8 } = {},
+  timingApp?: string,
+) {
   const lines = ['clock']
   let index = 0
   let poster = 0
@@ -442,6 +446,12 @@ export function launchPlan(layer: string, { shelf = 1, far = 8 } = {}) {
     lines.push(
       `wait ${TRIAL_MS - waited}`,
       `exec dumpsys SurfaceFlinger --latency "${layer}"`,
+      ...(timingApp
+        ? [
+            `exec dumpsys gfxinfo ${timingApp} framestats | grep -E '^(Flags,|[0-9]+,[0-9]+,)'`,
+            "exec logcat -d -v raw -s RingTiming:I '*:S' | grep -E '^(key|focus|draw) [0-9]+ [0-9]+ [0-9]+$' | tail -n 24 | sed 's/^/ring /'",
+          ]
+        : []),
       `wait ${AFTER_DUMP_MS}`,
       'clock',
     )
@@ -544,11 +554,13 @@ export const PROFILE_STRIP = strip(96, 272, 64)
 /** On a good screenshot of the picker, the left of the ring and the picture
  * inside it: a title's art shows behind the rest, and one profile more moves
  * them all. */
-export function pickerStrips(pixels: Uint8Array) {
+export function pickerStrips(pixels: Uint8Array, tolerance = 0) {
   const y = 282
   const ringed = (x: number) =>
     [246, 239, 242].every((value, at) => {
-      return pixels[(y * 1920 + x) * 4 + at] === value
+      return (
+        Math.abs((pixels[(y * 1920 + x) * 4 + at] ?? -1) - value) <= tolerance
+      )
     })
   const sides: number[] = []
   for (let x = 1; x < 1914 && sides.length < 2; x++)
@@ -576,9 +588,13 @@ export function pickerStrips(pixels: Uint8Array) {
 export function guardedPlan(
   plan: string,
   looks: Record<'ring' | 'picker' | 'profile', Strip & { sum: string }>,
+  aftmm = false,
 ) {
   const look = (name: keyof typeof looks) => {
     const { from, bytes, sum } = looks[name]
+    // API 25 has a 12-byte header and no head -c. Compare the same pixels.
+    if (aftmm)
+      return `expect ${name} ${sum} screencap | tail -c +${from + 13} | dd bs=1 count=${bytes} 2>/dev/null | md5sum`
     return `expect ${name} ${sum} ${PIXELS} | tail -c +${from + 1} | head -c ${bytes} | md5sum`
   }
   const checks = [[look('ring'), look('picker')], [look('profile')]]
@@ -598,3 +614,98 @@ export function guardedPlan(
 
 /** The look a run stopped at, with no key pressed after it. */
 export const stoppedAt = (log: string) => /^stopped (\w+)/m.exec(log)?.[1]
+
+/** Native evidence for single taps. Neither the draw nor a matching buffer
+ * proves the pixels on the TV. Keep unobserved stages in the denominator. */
+export function ringTimings(log: string) {
+  const events = new Map<
+    number,
+    { code?: number; dispatch?: number; focus?: number; draw?: number }
+  >()
+  const frames = new Map<number, { sync: number; swap: number; end: number }>()
+  const buffers = new Map<number, number>()
+  const taps: { trial: number; down: number; key: number; code: number }[] = []
+  let columns: string[] = []
+  let trial: number | undefined
+  for (const line of log.split(/\r?\n/)) {
+    if (line.startsWith('mark ')) {
+      const match = /^mark trial (\d+) (first|tap) /.exec(line)
+      trial = match ? Number(match[1]) : undefined
+    }
+    const key = /^key down (21|22) 0 (\d+) (\d+)$/.exec(line)
+    if (key && trial !== undefined) {
+      taps.push({
+        trial,
+        code: Number(key[1]),
+        down: Number(key[2]),
+        key: Number(key[3]),
+      })
+      trial = undefined
+    }
+    const event = /^ring (key|focus|draw) (\d+) (\d+) (\d+)$/.exec(line)
+    if (event) {
+      const id = Number(event[2])
+      const item = events.get(id) ?? {}
+      const at = Number(event[3])
+      if (event[1] === 'key') {
+        item.code = Number(event[4])
+        item.dispatch = at
+      } else if (event[1] === 'focus') item.focus = at
+      else item.draw = at
+      events.set(id, item)
+    }
+    if (line.startsWith('Flags,')) columns = line.split(',')
+    if (/^\d+,\d+,/.test(line)) {
+      const fields = line.split(',')
+      const get = (name: string) => Number(fields[columns.indexOf(name)])
+      const draw = get('DrawStart')
+      const sync = get('SyncQueued')
+      const swap = get('SwapBuffers')
+      const end = get('FrameCompleted')
+      if (draw > 0 && draw <= sync && sync <= swap && swap <= end)
+        frames.set(draw, { sync, swap, end })
+    }
+    const buffer = /^\d+\t(\d+)\t(\d+)$/.exec(line)
+    if (buffer && buffer[1] !== PENDING && buffer[2] !== PENDING) {
+      const ready = Number(buffer[2])
+      const present = Number(buffer[1])
+      if (ready > 0 && ready <= present) buffers.set(ready, present)
+    }
+  }
+
+  return taps.map(({ trial, down, key, code }) => {
+    const event = events.get(key)
+    const dispatch =
+      event?.code === code && event.dispatch && event.dispatch >= down
+        ? event.dispatch
+        : undefined
+    const focus =
+      dispatch && event?.focus && event.focus >= dispatch
+        ? event.focus
+        : undefined
+    const draw =
+      focus && event?.draw && event.draw >= focus ? event.draw : undefined
+    const matches = [...frames].filter(
+      ([start, frame]) => draw && start <= draw && draw <= frame.sync,
+    )
+    const frame = matches.length === 1 ? matches[0]?.[1] : undefined
+    // The GPU fence may signal later. Never borrow the next app frame.
+    const candidates = [...buffers].filter(
+      ([ready]) => frame && ready >= frame.swap && ready <= frame.end,
+    )
+    const relative = (at?: number) =>
+      at === undefined ? null : (at - down) / 1e6
+    return {
+      trial,
+      dispatchMs: relative(dispatch),
+      focusMs: relative(focus),
+      drawMs: relative(draw),
+      swapMs: relative(frame?.swap),
+      completedMs: relative(frame?.end),
+      estimatedPresentMs: relative(
+        candidates.length === 1 ? candidates[0]?.[1] : undefined,
+      ),
+      candidates: candidates.length,
+    }
+  })
+}
