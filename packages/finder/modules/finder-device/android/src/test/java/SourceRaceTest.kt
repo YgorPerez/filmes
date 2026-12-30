@@ -122,6 +122,51 @@ class SourceRaceTest {
         }
     }
 
+    @Test fun hdReadyBeforeUhdStillWakesTheDecoderAtEightSeconds() {
+        for ((active, moving) in listOf(true to false, true to true, false to false)) {
+            val clock = Clock()
+            val sources = Preparing(listOf(de("UHD"), de("HD")))
+            val play = Play(clock)
+            val checks = mutableListOf<Long>()
+            lateinit var race: SourceRace<Candidate, String>
+            race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+                finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+                uhd = { it.name == "UHD" }, checkOpening = {
+                    checks += clock.now
+                    if (race.observeOpening(active, true, moving, if (moving) 501 else 500, 500) && race.mayReplaceOpening(0))
+                        race.lost(Exception("stalled"))
+                })
+            race.start()
+            clock.advance(3140)
+            sources.ready("HD")
+            assertNull(play.winner)
+            clock.advance(860)
+            sources.ready("UHD")
+            assertEquals(4000L, play.at)
+            clock.advance(3999)
+            assertEquals("url:UHD", play.winner)
+            assertTrue(checks.isEmpty())
+            clock.advance(1)
+            assertEquals(listOf(8000L), checks)
+            when {
+                !active -> {
+                    assertEquals("url:UHD", play.winner)
+                    assertTrue(race.ready)
+                    assertTrue(sources.aborted.isEmpty())
+                }
+                moving -> {
+                    assertEquals("url:UHD", play.winner)
+                    assertEquals(listOf("HD"), sources.aborted)
+                }
+                else -> {
+                    assertEquals("url:HD", play.winner)
+                    assertEquals(8000L, play.at)
+                    assertEquals(listOf("UHD"), sources.aborted)
+                }
+            }
+        }
+    }
+
     @Test fun readyFirstFrameWithoutMotionKeepsTheTapDeadlines() {
         val clock = Clock()
         val sources = Preparing(listOf(de("UHD"), de("HD"), de("third")))

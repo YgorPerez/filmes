@@ -324,6 +324,8 @@ internal class SourceRace<C, T>(
         val beside = states.count { it is State.Ready || it is State.Preparing }
         quiet.filter { it != i }.take((beside - BESIDE).coerceAtLeast(0)).forEach(::release)
         watches.keys.toList().forEach(::unwatch)
+        // A challenger may already be ready when UHD takes the decoder and ends the initial wait.
+        scheduleOpeningCheck()
         finished(Result.success(candidates[i] to won.value))
     }
 
@@ -449,20 +451,19 @@ internal class SourceRace<C, T>(
         }
     }
 
+    /** Observe the decoder at the tap deadline or on a later answer, outside the prepare callback. */
+    private fun scheduleOpeningCheck() {
+        if (episodeTap == null || !ready || timer != null || checkOpening == null) return
+        val left = episodeTap + SlowStartWatch.SLOW_START_MS - clock()
+        timer = timers.schedule(left.coerceAtLeast(0)) {
+            timer = null
+            if (openingEpisode && ready) checkOpening()
+        }
+    }
+
     private fun decide() {
         if (done) return
-        if (playing) {
-            // The leader already owns the decoder. Wake the player at the tap deadline or on a
-            // later answer, without waiting for the next control refresh or re-entering prepare.
-            if (episodeTap != null && ready && timer == null && checkOpening != null) {
-                val left = episodeTap + SlowStartWatch.SLOW_START_MS - clock()
-                timer = timers.schedule(left.coerceAtLeast(0)) {
-                    timer = null
-                    if (openingEpisode && ready) checkOpening()
-                }
-            }
-            return
-        }
+        if (playing) return scheduleOpeningCheck()
         if (episodeTap != null) {
             val ready = states.indices.filter { states[it] is State.Ready }
             ready.firstOrNull { uhd(candidates[it]) }?.let { return finish(it, null) }
