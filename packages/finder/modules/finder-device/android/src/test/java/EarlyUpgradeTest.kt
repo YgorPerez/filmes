@@ -1039,7 +1039,24 @@ class EarlyUpgradeTest {
         assertFalse(fits(20, 25))
         // Nobody knows what it needs, or what comes: it gets ready beside the film, and shows it.
         assertTrue(fits(0, 1) && fits(110, 63, length = 0) && fits(110, 0))
-        assertTrue(fitsNetwork(JSONObject().put("size", 110_000_000_000).put("torrent", JSONObject()), film, 1))
+        // Peers send through the same network (#5593).
+        assertFalse(fitsNetwork(JSONObject().put("size", 110_000_000_000).put("torrent", JSONObject()), film, 1))
+    }
+
+    /** #5593: on 48 Mb/s, for a film of two hours. */
+    @Test fun aTorrentTheNetworkDoesNotCarryHasItsTurnAfterThoseThatFit() {
+        fun file(gb: Long, torrent: Boolean) =
+            JSONObject().put("size", gb * 1_000_000_000).apply { if (torrent) put("torrent", JSONObject()) }
+        val heavy = file(110, torrent = true)
+        val light = file(20, torrent = true)
+        val link = file(110, torrent = false)
+        fun of(vararg files: JSONObject, best: Long = 6_000_000) = carried(files.toList(), 7_200_000, best)
+        assertEquals(listOf(light) to listOf(link), of(heavy, link, light))
+        assertEquals(listOf(heavy) to listOf(link), of(heavy, link))
+        // Nothing measured: the order does not change.
+        assertEquals(listOf(heavy, link, light) to emptyList<JSONObject>(), of(heavy, link, light, best = 0))
+        assertTrue(isHeavyTorrent(file(110, torrent = true).put("fits", false)))
+        assertFalse(isHeavyTorrent(heavy) || isHeavyTorrent(file(110, torrent = false).put("fits", false)))
     }
 
     @Test fun theBestSecondIsMeasuredAndARestIsNot() {

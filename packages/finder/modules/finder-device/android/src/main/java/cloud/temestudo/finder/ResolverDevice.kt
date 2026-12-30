@@ -51,8 +51,13 @@ internal fun mediaCapabilities(): JSONObject {
     }, ::decodesTenBits).put("linkHeaders", true).put("skipUnplayable", true)
 }
 
+/** A file of a torrent: its size and the useful bytes of it that came. */
+internal data class TorrentFile(val length: Long, val received: Long)
+
 /** Peers the engine held and the bytes a second it received from them. */
-internal data class TorrentObservation(val peers: Int, val throughput: Long, /** Pieces that came corrupt. */ val bad: Int = 0) {
+internal data class TorrentObservation(val peers: Int, val throughput: Long, /** Pieces that came corrupt. */ val bad: Int = 0,
+                                       /** How many peers the engine knows, connected or not. */ val known: Int = 0, /** All the bytes the torrent received. */ val downloaded: Long = 0,
+                                       /** How many of the peers sent lately. */ val sending: Int = 0, val files: List<TorrentFile> = emptyList()) {
     companion object {
         /** A torrent no peer answered for. */
         val NO_PEERS = TorrentObservation(0, 0)
@@ -61,7 +66,12 @@ internal data class TorrentObservation(val peers: Int, val throughput: Long, /**
         fun of(stats: JSONObject): TorrentObservation? {
             if (!stats.has("peers") && !stats.has("downloadSpeed")) return null
             return TorrentObservation(stats.optInt("peers").coerceAtLeast(0), stats.optDouble("downloadSpeed", 0.0).toLong().coerceAtLeast(0),
-                stats.optInt("badPieces"))
+                stats.optInt("badPieces"), stats.optInt("swarmSize"), stats.optLong("downloaded"),
+                stats.optInt("sending"),
+                stats.optJSONArray("files")?.let { files -> List(files.length()) { i ->
+                    val file = files.optJSONObject(i)
+                    TorrentFile(file?.optLong("length") ?: 0, file?.optLong("received") ?: 0)
+                } }.orEmpty())
         }
     }
 }

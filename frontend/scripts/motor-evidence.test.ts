@@ -1,6 +1,12 @@
 import { expect, it } from 'vite-plus/test'
 import { analyze, readManifest } from './motor-evidence.ts'
 
+function markerPosition(i: number) {
+  if (i < 15) return i
+  if (i < 30) return 15
+  return i < 45 ? 40 : i - 5
+}
+
 function trial(hz = 440) {
   const events = ['play', 'pause', 'seek', 'resume', 'stop', 'exit'].map(
     (kind, i) => ({ kind, atMs: i * 1500 }),
@@ -8,7 +14,7 @@ function trial(hz = 440) {
   const audio = Buffer.alloc(6000 * 16)
   const frames = Array.from({ length: 60 }, (_, i) => {
     const moving = i < 15 || i >= 45
-    const position = i < 15 ? i : i < 30 ? 15 : i < 45 ? 40 : i - 5
+    const position = markerPosition(i)
     const pixels = Buffer.alloc(14400, moving ? (i % 2) * 120 : 0)
     pixels.fill(0, 0, 1440)
     for (let y = 0; y < 9; y++)
@@ -40,30 +46,41 @@ it('measures a synthetic play, pause, seek, resume and close', () => {
 it('rejects another tone at the same volume', () => {
   expect(analyze(trial(880)).passed).toBe(false)
 })
-it.each([
-  'silent',
-  'gap',
-  'frozen',
-  'drift',
-  'missed seek',
-  'no close',
-  'noise on pause',
-  'late exit',
-  'missing event',
-])('rejects %s', (fault) => {
-  const t = trial()
-  if (fault === 'silent') t.audio[0].pcm.fill(0)
-  if (fault === 'gap') t.frames.splice(20, 8)
-  if (fault === 'frozen')
+type Trial = ReturnType<typeof trial>
+
+const faults: Record<string, (t: Trial) => void> = {
+  silent(t) {
+    t.audio[0].pcm.fill(0)
+  },
+  gap(t) {
+    t.frames.splice(20, 8)
+  },
+  frozen(t) {
     for (const frame of t.frames) frame.pixels.fill(0, 1440)
-  if (fault === 'drift') t.frames[23].pixels.fill(255, 1440)
-  if (fault === 'missed seek')
+  },
+  drift(t) {
+    t.frames[23].pixels.fill(255, 1440)
+  },
+  'missed seek'(t) {
     t.frames.slice(30, 45).forEach((f) => f.pixels.set(t.frames[20].pixels))
-  if (fault === 'no close') t.closedAtMs = NaN
-  if (fault === 'noise on pause')
+  },
+  'no close'(t) {
+    t.closedAtMs = NaN
+  },
+  'noise on pause'(t) {
     t.audio[0].pcm.copy(t.audio[0].pcm, 32000, 0, 8000)
-  if (fault === 'late exit') t.events[5].atMs = 20000
-  if (fault === 'missing event') t.events.splice(2, 1)
+  },
+  'late exit'(t) {
+    t.events[5].atMs = 20000
+  },
+  'missing event'(t) {
+    t.events.splice(2, 1)
+  },
+}
+
+it.each(Object.entries(faults))('rejects %s', (_, inject) => {
+  const t = trial()
+  inject(t)
   expect(analyze(t).passed).toBe(false)
 })
 

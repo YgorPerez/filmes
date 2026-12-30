@@ -894,11 +894,10 @@ for (const better of ['late', 'within'] as const)
     expect(prepared.toSorted()).toEqual(['b', 'c', 'd'])
   })
 
-/** The resolver answers Brazuca's file, then Torrentio's once the first
- * failed; every resolver request and play report is kept (#2576). Brazuca's
- * file is not a video, so it fails before a frame on any runner; a playable
- * clip with a dispatched error let a slow runner show its first frame. */
-async function reportedPlays(page: Page) {
+/** Only the fallback case needs a broken file before the playable one.
+ * Use invalid bytes there: a dispatched error can race the first frame.
+ * Autoplay refusal is measured on the playable source directly. */
+async function reportedPlays(page: Page, first: 'broken' | 'playable') {
   const asked: Record<string, unknown>[] = []
   const reports: Record<string, unknown>[] = []
   const details = ['a', 'b'].map((id, i) => ({
@@ -912,7 +911,10 @@ async function reportedPlays(page: Page) {
     const body = route.request().postDataJSON() as Record<string, unknown>
     asked.push(body)
     const failed = (body.failedFiles as string[] | undefined) ?? []
-    const file = details.find((d) => !failed.includes(d.fileId)) ?? details[1]
+    const file =
+      first === 'broken' && !failed.includes(details[0].fileId)
+        ? details[0]
+        : details[1]
     return route.fulfill({
       json: {
         fileId: file.fileId,
@@ -965,7 +967,7 @@ test('Play tells the resolver only a coarse device class and network, and report
   page,
 }) => {
   await loginAsBruno(page)
-  const { asked, reports, plays } = await reportedPlays(page)
+  const { asked, reports, plays } = await reportedPlays(page, 'broken')
   await page.goto('/filme/tt9000303')
   const start = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
@@ -1019,7 +1021,7 @@ test('where the browser refuses to start by itself, the play ends with the playe
   page,
 }) => {
   await loginAsBruno(page)
-  const { plays } = await reportedPlays(page)
+  const { plays } = await reportedPlays(page, 'playable')
   await page.addInitScript(() => {
     HTMLMediaElement.prototype.play = () =>
       Promise.reject(new DOMException('No gesture', 'NotAllowedError'))
@@ -1031,6 +1033,8 @@ test('where the browser refuses to start by itself, the play ends with the playe
   await reactHydrated(start)
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toHaveAttribute('src', /file=2/)
+  await expect(video).toHaveJSProperty('paused', true)
   await expect.poll(() => plays.length).toBe(1)
   const times = plays[0].stages as Record<string, number>
   expect(Object.keys(times).sort()).toEqual([

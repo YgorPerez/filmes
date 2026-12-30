@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 
-const languages = { en: ['en', 'eng'], ja: ['ja', 'jpn'] }
+const languages = { en: new Set(['en', 'eng']), ja: new Set(['ja', 'jpn']) }
+
+function validClock(values: string[]) {
+  return values.every((value) => !!value && Number.isFinite(Number(value)))
+}
 
 function read(line: string, language: keyof typeof languages) {
   const [
@@ -36,7 +40,7 @@ function read(line: string, language: keyof typeof languages) {
     ([type, , lang, selected]) =>
       type === 'audio' &&
       selected === 'yes' &&
-      languages[language].includes(lang ?? ''),
+      languages[language].has(lang ?? ''),
   )
   return {
     at,
@@ -49,15 +53,26 @@ function read(line: string, language: keyof typeof languages) {
     cue,
     ready:
       original &&
-      !!pts &&
-      !!position &&
-      !!frame &&
+      validClock([position, frame, pts]) &&
       output === 'yes' &&
       Number(rate) > 0 &&
-      [position, frame, pts].every((value) => Number.isFinite(Number(value))) &&
       pause === 'no' &&
       (cache === 'no' || cache === 'yes'),
   }
+}
+
+function advancing(
+  previous: ReturnType<typeof read>,
+  row: ReturnType<typeof read>,
+) {
+  return (
+    row.at > previous.at &&
+    row.at - previous.at <= 500 &&
+    !jumped(previous, row) &&
+    row.position > previous.position &&
+    row.frame > previous.frame &&
+    row.pts > previous.pts
+  )
 }
 
 /** One uninterrupted attempt from Retestar.ps1. Decoder evidence only. */
@@ -78,12 +93,7 @@ export function desktopWindow(
       !previous.cache &&
       !row.cache &&
       row.ready &&
-      row.at > previous.at &&
-      row.at - previous.at <= 500 &&
-      !jumped(previous, row) &&
-      row.position > previous.position &&
-      row.frame > previous.frame &&
-      row.pts > previous.pts
+      advancing(previous, row)
     )
   })
   if (!first) return null

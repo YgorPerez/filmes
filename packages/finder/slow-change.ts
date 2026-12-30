@@ -103,6 +103,19 @@ export class SlowFiles {
   /** The quality a slow file took the play down to. */
   lowered?: number
 
+  /** Another title begins. */
+  clear() {
+    this.cancelCheck()
+    this.check = undefined
+    this.previous = undefined
+    this.attempted = false
+    this.watch.clear()
+    this.changes = 0
+    this.files.clear()
+    this.kept = undefined
+    this.lowered = undefined
+  }
+
   get canChange() {
     return this.changes < CHANGES
   }
@@ -363,10 +376,7 @@ export class SlowChange<F extends SourceDetail, S> {
     this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
-    if (!trial) {
-      if (this.first.waits) return
-      return this.waits === undefined ? this.tryNext() : this.wait()
-    }
+    if (!trial) return this.waits === undefined ? this.tryNext() : this.wait()
     if (trial.element?.error)
       return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
@@ -520,12 +530,16 @@ export class SlowChange<F extends SourceDetail, S> {
    * open. */
   private wait() {
     const { now, time, mayGoDown, line } = this
-    const late = line.find(({ asked }) => now - asked >= PICK_FILE_LIMIT_MS)
+    const late = line.find(
+      ({ asked, came }) => !came && now - asked >= PICK_FILE_LIMIT_MS,
+    )
     if (late) return this.passOver(late, new TooLate())
     const silent = now - this.waits! >= WINDOW_MS
     if (mayGoDown && (time.stopped || (silent && !time.lasts(OPENS_MS))))
       return this.goDown()
     if (this.first.waits) return
+    // It came while the film read first.
+    if (line.some(({ came }) => came)) return this.takeTurn()
     if (!time.fits(READY_MS)) this.askBelow()
     const { same } = this
     if (mayGoDown && (same === undefined || !time.fits())) {
@@ -607,13 +621,11 @@ export class SlowChange<F extends SourceDetail, S> {
 
   /** Whoever has its link is on trial; with none asked for, the next one is. */
   private takeTurn() {
-    if (this.first.waits) {
-      this.waits = undefined
-      return
-    }
     const { line } = this
     const next = line.find(({ came, broke }) => came || broke)
     if (next?.broke) return this.passOver(next, next.broke.error)
+    // Nothing opens while the film reads first: the link waits for it.
+    if (next && this.first.waits) return
     if (next) return this.open(next)
     if (line.length) return
     const { same } = this
@@ -634,7 +646,7 @@ export class SlowChange<F extends SourceDetail, S> {
     }
     this.trial = trial
     void this.of
-      .open(file, trial.stop.signal, (element) => {
+      .open(file, stop.signal, (element) => {
         if (this.trial !== trial) return
         trial.element = element
         holdReading(element, this.first.waits)

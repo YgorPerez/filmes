@@ -86,6 +86,8 @@ async function playControl(page: Page, file: string, windowMs: number) {
       const interrupt = () => {
         interrupted = true
       }
+      const playing = () =>
+        !interrupted && !v.paused && !v.ended && !v.seeking && !v.error
       const sample = () => {
         const at = performance.now()
         const quality = v.getVideoPlaybackQuality()
@@ -96,11 +98,7 @@ async function playControl(page: Page, file: string, windowMs: number) {
           frame: quality.totalVideoFrames - quality.droppedVideoFrames,
           height: v.videoHeight,
           ready:
-            !interrupted &&
-            !v.paused &&
-            !v.ended &&
-            !v.seeking &&
-            !v.error &&
+            playing() &&
             v.playbackRate === 1 &&
             v.videoHeight === 720 &&
             (waiting !== undefined || Math.abs(tone - 440) < 20),

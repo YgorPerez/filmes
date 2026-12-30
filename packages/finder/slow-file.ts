@@ -194,6 +194,13 @@ export class SlowFileWatch {
     this.ready = Math.min(limit, Math.max(WINDOW_MS, ms))
   }
 
+  /** Another title begins. */
+  clear() {
+    this.again()
+    this.ready = READY_MS
+    this.rate = 0
+  }
+
   again() {
     this.since = undefined
     this.last = undefined

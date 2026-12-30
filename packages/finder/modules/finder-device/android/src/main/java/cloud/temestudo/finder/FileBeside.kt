@@ -125,7 +125,7 @@ internal object SecondPicture {
  */
 internal class FileBeside(
     private val playback: TitlePlayback, private val view: PlayerView, url: String, video: DataSource.Factory?,
-    subtitles: List<ExternalSubtitle>, private val audioHint: String?,
+    subtitles: List<ExternalSubtitle>, private val said: SaidAudio?,
     /** None once the film is gone: nothing is waited for then. */
     private val film: () -> FilmPlace?,
     /** How long it has to open. */
@@ -162,7 +162,9 @@ internal class FileBeside(
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context, slow)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
-    private val source = KeptSource(backstage.file!!.createMediaSource(playback.itemOf(url, subtitles)), backstage)
+    // As the title's own, it is tried again as Media3 does.
+    private val source = KeptSource(backstage.file!!.setLoadErrorHandlingPolicy(OnceIfRefused { !backstage.live })
+        .createMediaSource(playback.itemOf(url, subtitles)), backstage)
     private var tracks = Tracks.EMPTY
     private var over = false
     private var cancelled = false
@@ -211,7 +213,7 @@ internal class FileBeside(
                 if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 // Whether the file has a picture this device shows at all is the other trial's to say.
                 if (SecondPicture.tooLarge(tracks) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
-                playback.selectBeside(player, tracks, audioHint)
+                playback.selectBeside(player, tracks, said)
             }
             override fun onRenderedFirstFrame() {
                 pictured = true
