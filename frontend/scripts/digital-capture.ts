@@ -59,18 +59,25 @@ function timeline(t: Trial) {
   )
 }
 
+function validPicture(
+  frame: Trial['frames'][number],
+  previous: number,
+  first: boolean,
+) {
+  return (
+    Number.isFinite(frame.atMs) &&
+    (first ? frame.atMs >= previous : frame.atMs > previous) &&
+    frame.pixels instanceof Uint8Array &&
+    frame.pixels.length === 160 * 90
+  )
+}
+
 function pictures(t: Trial, play: number, stop: number) {
   let previous = play
   let maxGapMs = 0
   for (const [i, frame] of t.frames.entries()) {
-    const { atMs, pixels } = frame
-    if (
-      !Number.isFinite(atMs) ||
-      atMs < previous ||
-      (i > 0 && atMs === previous) ||
-      !(pixels instanceof Uint8Array) ||
-      pixels.length !== 160 * 90
-    ) {
+    const { atMs } = frame
+    if (!validPicture(frame, previous, i === 0)) {
       return { reason: 'invalid-picture' }
     }
     if (atMs > t.closedAtMs) return { reason: 'picture-after-close' }
@@ -90,36 +97,49 @@ function pictures(t: Trial, play: number, stop: number) {
   }
 }
 
+type Packet = Trial['audio'][number]
+
+function validFormat({ sampleRate, channels }: Packet) {
+  return (
+    Number.isInteger(sampleRate) &&
+    sampleRate >= 8000 &&
+    sampleRate <= 192000 &&
+    Number.isInteger(channels) &&
+    channels >= 1 &&
+    channels <= 8
+  )
+}
+
+function sameFormat(block: Packet, first: Packet) {
+  return (
+    block.format === 's16le' &&
+    block.channels === first.channels &&
+    block.sampleRate === first.sampleRate
+  )
+}
+
+function validPacket({ pcm, channels, atMs }: Packet, previous: number) {
+  return (
+    pcm instanceof Uint8Array &&
+    pcm.length > 0 &&
+    pcm.length % (channels * 2) === 0 &&
+    Number.isFinite(atMs) &&
+    atMs >= 0 &&
+    atMs > previous
+  )
+}
+
 function sound(t: Trial, play: number, stop: number) {
   const first = t.audio[0]
   if (!first) return { reason: 'audio-gap' }
+  if (!validFormat(first)) return { reason: 'invalid-format' }
   const { sampleRate, channels } = first
-  if (
-    !Number.isInteger(sampleRate) ||
-    sampleRate < 8000 ||
-    sampleRate > 192000 ||
-    !Number.isInteger(channels) ||
-    channels < 1 ||
-    channels > 8
-  )
-    return { reason: 'invalid-format' }
-
   let samples = 0
   let maxErrorMs = 0
   let previous = -Infinity
   let endMs = first.atMs
   for (const block of t.audio) {
-    if (
-      block.format !== 's16le' ||
-      block.channels !== channels ||
-      block.sampleRate !== sampleRate ||
-      !(block.pcm instanceof Uint8Array) ||
-      !block.pcm.length ||
-      block.pcm.length % (channels * 2) ||
-      !Number.isFinite(block.atMs) ||
-      block.atMs < 0 ||
-      block.atMs <= previous
-    )
+    if (!sameFormat(block, first) || !validPacket(block, previous))
       return { reason: 'invalid-packet' }
     if (block.discontinuity) return { reason: 'audio-discontinuity' }
     // Anchor to the first packet so small per-packet errors cannot accumulate.

@@ -37,22 +37,36 @@ function portable(part: string) {
   )
 }
 
-function validate(manifest: LibraryManifest) {
+function isEntry(value: unknown): value is LibraryEntry {
+  if (!value || typeof value !== 'object') return false
+  return (
+    ['id', 'path', 'license', 'source', 'sha256'].every((key) => {
+      const field: unknown = Reflect.get(value, key)
+      return typeof field === 'string' && field.trim().length > 0
+    }) &&
+    'bytes' in value &&
+    typeof value.bytes === 'number'
+  )
+}
+
+export function parseManifest(manifest: unknown): LibraryManifest {
   if (
-    manifest?.version !== 1 ||
+    !manifest ||
+    typeof manifest !== 'object' ||
+    !('version' in manifest) ||
+    !('entries' in manifest) ||
+    manifest.version !== 1 ||
     !Array.isArray(manifest.entries) ||
     !manifest.entries.length
   )
     throw new LibraryError('invalid-manifest')
+  const entries: LibraryEntry[] = []
   const ids = new Set<string>()
   const paths = new Set<string>()
   let bytes = 0
   for (const entry of manifest.entries) {
     if (
-      !entry ||
-      ![entry.id, entry.path, entry.license, entry.source, entry.sha256].every(
-        (value) => typeof value === 'string' && value.trim().length > 0,
-      ) ||
+      !isEntry(entry) ||
       !entry.path.split('/').every(portable) ||
       !/^[a-f0-9]{64}$/u.test(entry.sha256) ||
       !Number.isSafeInteger(entry.bytes) ||
@@ -62,11 +76,17 @@ function validate(manifest: LibraryManifest) {
     const path = entry.path.toLowerCase()
     if (ids.has(entry.id) || paths.has(path))
       throw new LibraryError('duplicate-entry')
+    entries.push(entry)
     ids.add(entry.id)
     paths.add(path)
     bytes += entry.bytes
     if (bytes > limit) throw new LibraryError('library-too-large')
   }
+  return { version: 1, entries }
+}
+
+function validate(input: LibraryManifest) {
+  const manifest = parseManifest(input)
   // Ordering and attribution edits need no additional copy of the same files.
   const files = manifest.entries
     .map(({ path, sha256, bytes }) => JSON.stringify([path, sha256, bytes]))
@@ -192,7 +212,7 @@ export function installLibrary(
 if (import.meta.main) {
   try {
     const [command, path, source] = process.argv.slice(2)
-    const manifest: LibraryManifest = JSON.parse(readFileSync(path, 'utf8'))
+    const manifest = parseManifest(JSON.parse(readFileSync(path, 'utf8')))
     if (command === 'install' && source)
       console.log(installLibrary(manifest, source))
     else if (command === 'verify') console.log(verifyLibrary(manifest))

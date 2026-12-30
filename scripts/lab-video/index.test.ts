@@ -6,6 +6,7 @@ import { expect, it } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import {
   generateVideoPack,
+  parseProbe,
   profiles,
   verifyVideo,
   videoTimeline,
@@ -87,3 +88,23 @@ it.runIf(tools)(
     }
   },
 )
+
+it('requires a video stream and finite decimal probe timestamps', () => {
+  const probe = {
+    streams: [{ width: 160 }],
+    frames: [{ pts_time: '0.040000' }],
+  }
+  expect(parseProbe(probe)).toEqual({ stream: { width: 160 }, times: [40] })
+  for (const value of [
+    null,
+    {},
+    { ...probe, streams: [null] },
+    { ...probe, frames: [] },
+    { ...probe, frames: '1' },
+  ])
+    expect(() => parseProbe(value)).toThrow('video-probe')
+  for (const pts_time of [null, 0, '', ' ', 'Infinity', '0x10'])
+    expect(() => parseProbe({ ...probe, frames: [{ pts_time }] })).toThrow(
+      'video-clock',
+    )
+})

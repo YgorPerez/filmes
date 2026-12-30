@@ -12,7 +12,12 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
-import { installLibrary, verifyLibrary, type LibraryManifest } from './index.ts'
+import {
+  parseManifest,
+  installLibrary,
+  verifyLibrary,
+  type LibraryManifest,
+} from './index.ts'
 
 function fixture() {
   const root = tempFolder('lab-library')
@@ -150,4 +155,27 @@ it('requires versioned attribution and unique portable paths', () => {
     ),
   ).toThrow('invalid-manifest')
   expect(existsSync(cache)).toBe(false)
+})
+
+it('validates untrusted JSON before returning a typed manifest', () => {
+  const { manifest, entries } = fixture()
+  expect(parseManifest(manifest)).toEqual(manifest)
+  for (const value of [
+    null,
+    [],
+    {},
+    { version: 1, entries: 'clips' },
+    { version: 2, entries },
+  ])
+    expect(() => parseManifest(value)).toThrow('invalid-manifest')
+  for (const entry of [
+    null,
+    42,
+    {},
+    { ...entries[0], path: 123 },
+    { ...entries[0], bytes: '1' },
+  ])
+    expect(() => parseManifest({ version: 1, entries: [entry] })).toThrow(
+      'invalid-entry',
+    )
 })

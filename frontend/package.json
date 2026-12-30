@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vp dev",
     "finder:assets": "node scripts/finder-assets.ts",
+    "playback:browser": "node scripts/playback-browser.ts",
     "brand": "node scripts/brand.ts",
     "build": "vp build && vp build -c vite.ops.config.ts && vp build -c vite.worker.config.ts && vp build -c vite.tv.config.ts && node scripts/bundle-config.ts",
     "start": "node .output/server/index.mjs",
