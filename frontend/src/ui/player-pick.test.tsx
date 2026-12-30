@@ -1618,6 +1618,60 @@ it('a quality being prepared is offered and says so, and closing forgets it', as
   }
 })
 
+it('keeps the manual delay on its edition when the next file has no hash', async () => {
+  files = [file(1, 'a', 720), file(2, 'b', 720)]
+  const before = tracks()
+  const firstCue = { startTime: 40, endTime: 42 }
+  Object.assign(before.fakes.textTracks.value[0]!, { cues: [firstCue] })
+  const { player, source, opens } = await playing(true, 2160, before.fakes)
+  act(() => before.turns('en', 'pt-BR'))
+  act(() => player().subtitleDelay.shift(1, 1200))
+  expect(firstCue.startTime).toBeCloseTo(41.2)
+  await source(2)
+  await opens()
+  const after = tracks()
+  const cue = { startTime: 43, endTime: 45 }
+  Object.assign(after.fakes.textTracks.value[0]!, { cues: [cue] })
+  const next = element(0, true, after.fakes)
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(after.on()).toEqual({ voice: 'en', subtitle: 'pt-BR' })
+  expect(cue.startTime).toBeCloseTo(43)
+  act(() => player().subtitleDelay.shift(-1, 300))
+  next.dispatchEvent(new Event('load'))
+  expect(cue.startTime).toBeCloseTo(42.7)
+
+  await source(1)
+  await opens()
+  const back = tracks()
+  const restored = { startTime: 40, endTime: 42 }
+  Object.assign(back.fakes.textTracks.value[0]!, { cues: [restored] })
+  const again = element(0, true, back.fakes)
+  await act(async () => void player().attach(again))
+  await act(async () => player().loaded(again))
+  expect(restored.startTime).toBeCloseTo(41.2)
+})
+
+it('keeps PT-BR without trusting a track number reused by another edition', async () => {
+  files = [file(1, 'a', 720), file(2, 'b', 720)]
+  const before = tracks()
+  Object.assign(before.fakes.textTracks.value[0]!, { id: 'finder-imdb-0' })
+  const { player, source, opens } = await playing(true, 2160, before.fakes)
+  act(() => before.turns('en', 'es'))
+  act(() => before.turns('en', 'pt-BR'))
+  await source(2)
+  await opens()
+  const after = tracks()
+  const text = after.fakes.textTracks.value
+  Object.assign(text[0]!, { id: 'finder-imdb-0' })
+  Object.assign(text[1]!, { id: 'finder-hash-1', language: 'pt-BR' })
+  const next = element(0, true, after.fakes)
+  await act(async () => void player().attach(next))
+  await act(async () => player().loaded(next))
+  expect(text[0]!.mode).toBe('disabled')
+  expect(text[1]!.mode).toBe('showing')
+})
+
 /** Three subtitles and two voices, as an element lists them. */
 function tracks() {
   const listOf = <T extends object>(items: T[]) =>

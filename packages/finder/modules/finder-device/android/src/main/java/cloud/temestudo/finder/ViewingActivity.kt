@@ -5651,7 +5651,7 @@ open class ViewingActivity : Activity() {
                         live?.let { source ->
                             val playback = media ?: return@Runnable
                             val player = titleView?.player ?: return@Runnable
-                            keepSubtitleDelay(playback, source.subtitleFile)
+                            keepSubtitleDelay(playback, source)
                             val offers = source.subtitles
                             val requested = playback.subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
                             playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
@@ -5679,12 +5679,14 @@ open class ViewingActivity : Activity() {
     private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)
 
     /**
-     * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
-     * order (#1943); the steps of a held button that wait behind a save go as the last one (#3549). A source whose hash was not read keeps the delay in play, unsaved.
+     * Each step is saved for this file in order (#1943). Without a hash the adjustment
+     * stays local to this file. A held button saves only its last queued step (#3549).
      */
-    private fun keepSubtitleDelay(playback: TitlePlayback, file: SubtitleFile?) {
+    private fun keepSubtitleDelay(playback: TitlePlayback, source: Source) {
         val device = token
-        if (file != null) playback.subtitleDelayMs = file.delayMs
+        val file = source.subtitleFile
+        val key = source.data.optString("fileId").ifBlank { source.direct ?: source.url }
+        playback.useSubtitleFile(key, file?.delayMs)
         val steps = java.util.concurrent.atomic.AtomicInteger()
         playback.delayChanged = if (file == null || device == null) null else { delay ->
             val step = steps.incrementAndGet()
@@ -7141,7 +7143,7 @@ open class ViewingActivity : Activity() {
         }
         media.addListener(listener)
         titleListener = listener
-        keepSubtitleDelay(playback, source.subtitleFile)
+        keepSubtitleDelay(playback, source)
         // Even when lookup wins the race, WebVTT must fail independently of the video.
         fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
         shown?.memory?.let {

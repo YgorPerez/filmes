@@ -13,6 +13,7 @@ export type SubtitleOrigin = 'embedded' | 'hash' | 'imdb' | 'translated'
 export type SubtitleCandidate = {
   language: string
   origin: SubtitleOrigin
+  synced?: boolean
   /** A forced track: only the foreign lines of a dubbed film. */
   forced?: boolean
   label?: string
@@ -110,6 +111,8 @@ export function chooseSubtitle(
     .sort(
       (a, b) =>
         subtitleRank(a.candidate, tag) - subtitleRank(b.candidate, tag) ||
+        Number(b.candidate.synced ?? false) -
+          Number(a.candidate.synced ?? false) ||
         a.index - b.index,
     )
   return full[0]?.index ?? forced?.index ?? null
