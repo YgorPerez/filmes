@@ -39,8 +39,6 @@ function reference(tag: string, fields: Map<string, string>): Kind | undefined {
       if (tag === '#EXT-X-KEY' && method === 'NONE' && fields.size === 1)
         return undefined
       if (method !== 'AES-128' && method !== 'SAMPLE-AES') invalid()
-      if (fields.has('KEYFORMAT') && fields.get('KEYFORMAT') !== '"identity"')
-        invalid()
       return 'key'
     }
     case '#EXT-X-STREAM-INF':
@@ -51,53 +49,140 @@ function reference(tag: string, fields: Map<string, string>): Kind | undefined {
   }
 }
 
-const allowedFields = new Set([
-  'TYPE',
-  'URI',
-  'GROUP-ID',
-  'LANGUAGE',
-  'ASSOC-LANGUAGE',
-  'NAME',
-  'DEFAULT',
-  'AUTOSELECT',
-  'FORCED',
-  'INSTREAM-ID',
-  'CHARACTERISTICS',
-  'CHANNELS',
-  'BANDWIDTH',
-  'AVERAGE-BANDWIDTH',
-  'CODECS',
-  'RESOLUTION',
-  'FRAME-RATE',
-  'HDCP-LEVEL',
-  'AUDIO',
-  'VIDEO',
-  'SUBTITLES',
-  'CLOSED-CAPTIONS',
-  'VIDEO-RANGE',
-  'METHOD',
-  'IV',
-  'KEYFORMAT',
-  'KEYFORMATVERSIONS',
-  'BYTERANGE',
-  'TIME-OFFSET',
-  'PRECISE',
-  'SCORE',
-  'SUPPLEMENTAL-CODECS',
-  'STABLE-VARIANT-ID',
-  'STABLE-RENDITION-ID',
+const yesNo = /^(?:YES|NO)$/
+const language =
+  /^"[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*"$/i
+const codecPattern =
+  /^(?:avc[13](?:\.[\da-f]{6}|\.\d+\.\d+)?|(?:hvc1|hev1)(?:\.[abc]?\d+\.[\da-f]+\.[lh]\d+(?:\.[\da-f]{1,2})*)?|(?:dvhe|dvh1|dvav|dva1|vp09|vp9)(?:\.\d+)*|av01(?:\.\d+\.\d+[mh](?:\.\d+)*)?|mp4a(?:\.[\da-f]{2}(?:\.\d+)?)?|ac-3|ec-3|ac-4|opus|flac|alac|wvtt|stpp(?:\.ttml\.im1t)?)$/i
+const accessibility = new Set([
+  'public.accessibility.describes-video',
+  'public.accessibility.transcribes-spoken-dialog',
+  'public.accessibility.describes-music-and-sound',
+  'public.easy-to-read',
 ])
 
-function rewriteTag(line: string, child: IssueReference) {
+function filterCharacteristics(fields: Map<string, string>, value: string) {
+  const kept = value
+    .slice(1, -1)
+    .split(',')
+    .filter((item) => accessibility.has(item))
+  if (kept.length) fields.set('CHARACTERISTICS', `"${kept.join(',')}"`)
+  else fields.delete('CHARACTERISTICS')
+}
+
+const key = {
+  METHOD: /^(?:AES-128|SAMPLE-AES|NONE)$/,
+  URI: 'uri',
+  IV: /^0[xX][\da-fA-F]{1,32}$/,
+  KEYFORMAT: /^"identity"$/,
+  KEYFORMATVERSIONS: /^"\d+(?:\/\d+)*"$/,
+} as const
+const variant = {
+  BANDWIDTH: /^\d+$/,
+  'AVERAGE-BANDWIDTH': /^\d+$/,
+  CODECS: 'codecs',
+  RESOLUTION: /^\d+x\d+$/,
+  'HDCP-LEVEL': /^(?:NONE|TYPE-0|TYPE-1)$/,
+  VIDEO: 'group',
+  'VIDEO-RANGE': /^(?:SDR|PQ|HLG)$/,
+  SCORE: /^\d+(?:\.\d+)?$/,
+  'SUPPLEMENTAL-CODECS': 'codecs',
+  'STABLE-VARIANT-ID': 'omit',
+} as const
+
+type Rule =
+  | RegExp
+  | 'uri'
+  | 'group'
+  | 'label'
+  | 'omit'
+  | 'codecs'
+  | 'characteristics'
+const rules: Record<string, Record<string, Rule>> = {
+  '#EXT-X-KEY': key,
+  '#EXT-X-SESSION-KEY': key,
+  '#EXT-X-MAP': { URI: 'uri', BYTERANGE: /^"\d+(?:@\d+)?"$/ },
+  '#EXT-X-START': { 'TIME-OFFSET': /^-?\d+(?:\.\d+)?$/, PRECISE: yesNo },
+  '#EXT-X-I-FRAME-STREAM-INF': { ...variant, URI: 'uri' },
+  '#EXT-X-STREAM-INF': {
+    ...variant,
+    'FRAME-RATE': /^\d+(?:\.\d+)?$/,
+    AUDIO: 'group',
+    SUBTITLES: 'group',
+    'CLOSED-CAPTIONS': 'group',
+  },
+  '#EXT-X-MEDIA': {
+    TYPE: /^(?:AUDIO|VIDEO|SUBTITLES|CLOSED-CAPTIONS)$/,
+    URI: 'uri',
+    'GROUP-ID': 'group',
+    LANGUAGE: language,
+    'ASSOC-LANGUAGE': language,
+    NAME: 'label',
+    DEFAULT: yesNo,
+    AUTOSELECT: yesNo,
+    FORCED: yesNo,
+    'INSTREAM-ID': /^"(?:CC[1-4]|SERVICE(?:[1-9]|[1-5]\d|6[0-3]))"$/,
+    CHARACTERISTICS: 'characteristics',
+    CHANNELS: /^"\d+(?:\/(?:JOC|IMSA|ACMOD|BINAURAL))?"$/,
+    'STABLE-RENDITION-ID': 'omit',
+  },
+}
+
+// Group IDs are foreign keys within this playlist. Never forward arbitrary
+// provider strings, even when they look like ordinary track names.
+function metadata() {
+  const groups = new Map<string, string>()
+  let tracks = 0
+  return (tag: string, fields: Map<string, string>) => {
+    for (const [name, value] of fields) {
+      const rule = rules[tag]?.[name]
+      if (!rule) invalid()
+      if (rule instanceof RegExp) {
+        if (!rule.test(value)) invalid()
+        continue
+      }
+      if (name === 'CLOSED-CAPTIONS' && value === 'NONE') continue
+      if (!value.startsWith('"') || value.length < 3) invalid()
+      switch (rule) {
+        case 'group': {
+          const id = groups.get(value) ?? `"g${groups.size + 1}"`
+          groups.set(value, id)
+          fields.set(name, id)
+          break
+        }
+        case 'label': {
+          const lang = fields.get('LANGUAGE')?.slice(1, -1)
+          fields.set(name, `"${lang ? lang + ' ' : ''}${++tracks}"`)
+          break
+        }
+        case 'characteristics':
+          filterCharacteristics(fields, value)
+          break
+        case 'omit':
+          fields.delete(name)
+          break
+        case 'codecs':
+          for (const codec of value.slice(1, -1).split(',')) {
+            if (!codecPattern.test(codec.trim())) invalid()
+          }
+          break
+        case 'uri':
+          break
+      }
+    }
+  }
+}
+
+function rewriteTag(
+  line: string,
+  child: IssueReference,
+  sanitize: ReturnType<typeof metadata>,
+) {
   const colon = line.indexOf(':')
   if (colon < 0) invalid()
   const tag = line.slice(0, colon)
   const fields = attributes(line.slice(colon + 1))
-  for (const [name, value] of fields) {
-    if (!allowedFields.has(name)) invalid()
-    if (name !== 'URI' && (value.includes('//') || value.includes('{$')))
-      invalid()
-  }
+  sanitize(tag, fields)
   const kind = reference(tag, fields)
   const uri = fields.get('URI')
   if (kind) {
@@ -112,9 +197,10 @@ function rewriteTag(line: string, child: IssueReference) {
 type IssueReference = (uri: string, kind: Kind) => string
 
 const simpleTag =
-  /^#EXT-X-(?:(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|DISCONTINUITY-SEQUENCE):\d+|BYTERANGE:\d+(?:@\d+)?|PLAYLIST-TYPE:(?:EVENT|VOD)|PROGRAM-DATE-TIME:[0-9T:.+Z-]+|INDEPENDENT-SEGMENTS|DISCONTINUITY|I-FRAMES-ONLY|GAP|ENDLIST)$/
+  /^#EXT-X-(?:(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|DISCONTINUITY-SEQUENCE):\d+|BYTERANGE:\d+(?:@\d+)?|PLAYLIST-TYPE:(?:EVENT|VOD)|PROGRAM-DATE-TIME:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?|INDEPENDENT-SEGMENTS|DISCONTINUITY|I-FRAMES-ONLY|GAP|ENDLIST)$/
 
 function transform(lines: string[], newline: string, child: IssueReference) {
+  const sanitize = metadata()
   const output: string[] = []
   let bytes = 0
   function append(line: string) {
@@ -141,7 +227,11 @@ function transform(lines: string[], newline: string, child: IssueReference) {
         if (mode && mode !== pending) invalid()
         mode = pending
       }
-      append(duration ? `#EXTINF:${duration[1]},` : rewriteTag(line, child))
+      append(
+        duration
+          ? `#EXTINF:${duration[1]},`
+          : rewriteTag(line, child, sanitize),
+      )
     }
   }
   if (pending || !mode) invalid()

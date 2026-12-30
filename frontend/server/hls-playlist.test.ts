@@ -37,6 +37,11 @@ high`
       'playlist https://cdn.example/redirected/video/high',
     ],
     output: master
+      .replaceAll('"a"', '"g1"')
+      .replaceAll('"s"', '"g2"')
+      .replace('"Main"', '"1"')
+      .replace('"PT, BR"', '"2"')
+      .replace('"EN"', '"3"')
       .replace('audio?sig=a,b', '/child/1')
       .replace('//sub.example/en', '/child/2')
       .replace('/frames', '/child/3')
@@ -208,4 +213,61 @@ test.each([
   expect(() =>
     rewritePlaylist('#EXTM3U\n#EXTINF:1,\ns', new URL(uri), () => '/child'),
   ).toThrow(/^Invalid HLS playlist$/)
+})
+
+test('replaces private rendition labels and group references consistently', () => {
+  const master = `#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="cdn.example",NAME="cdn.example",LANGUAGE="pt-BR",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="2",URI="pt"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="cdn.example",NAME="token=synthetic",LANGUAGE="en",URI="en"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="token=synthetic",NAME="private",INSTREAM-ID="CC1"
+#EXT-X-STREAM-INF:BANDWIDTH=500000,AUDIO="cdn.example",CLOSED-CAPTIONS="token=synthetic",STABLE-VARIANT-ID="cdn.example"
+video`
+  expect(rewrite(master).output).toBe(`#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g1",NAME="pt-BR 1",LANGUAGE="pt-BR",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="2",URI="/child/1"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g1",NAME="en 2",LANGUAGE="en",URI="/child/2"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="g2",NAME="3",INSTREAM-ID="CC1"
+#EXT-X-STREAM-INF:BANDWIDTH=500000,AUDIO="g1",CLOSED-CAPTIONS="g2"
+/child/3`)
+})
+
+test.each([
+  '#EXT-X-KEY:METHOD=AES-128,URI="key",NAME="token=synthetic"',
+  '#EXT-X-KEY:METHOD=AES-128,URI="key",IV=cdn.example',
+  '#EXT-X-MAP:URI="init",BYTERANGE="token=synthetic"',
+  '#EXT-X-START:TIME-OFFSET=cdn.example',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="x",LANGUAGE="cdn.example"',
+  '#EXT-X-STREAM-INF:BANDWIDTH=token=synthetic',
+  '#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="cdn.example"',
+  '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI="i",AUDIO="a"',
+  '#EXT-X-PROGRAM-DATE-TIME:192.0.2.1',
+])('rejects misplaced or unsafe metadata before issuing grants (%#)', (tag) => {
+  const text = `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow\n${tag}${tag.startsWith('#EXT-X-STREAM-INF') ? '\nmid' : ''}\n#EXT-X-STREAM-INF:BANDWIDTH=2\nhigh`
+  const issued: string[] = []
+  expect(() =>
+    rewritePlaylist(text, finalUrl, () => {
+      issued.push('grant')
+      return '/child'
+    }),
+  ).toThrow(/^Invalid HLS playlist$/)
+  expect(issued).toEqual([])
+})
+
+test('keeps accessibility, language, alternate video and session key semantics', () => {
+  const master = `#EXTM3U
+#EXT-X-START:TIME-OFFSET=-2.5,PRECISE=YES
+#EXT-X-SESSION-KEY:METHOD=AES-128,URI="key",KEYFORMAT="identity",KEYFORMATVERSIONS="1"
+#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID="camera",NAME="private",LANGUAGE="zh-Hant-TW",ASSOC-LANGUAGE="en-US",CHARACTERISTICS="public.accessibility.describes-video,cdn.example",URI="angle"
+#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,VIDEO="camera",URI="frames"
+#EXT-X-STREAM-INF:BANDWIDTH=400000,VIDEO="camera",CLOSED-CAPTIONS=NONE,CODECS="hvc1.1.6.L93.B0,mp4a.40.2",RESOLUTION=1280x720,FRAME-RATE=29.970
+main`
+  expect(rewrite(master).output).toBe(
+    master
+      .replaceAll('"camera"', '"g1"')
+      .replace('"private"', '"zh-Hant-TW 1"')
+      .replace(',cdn.example', '')
+      .replace('"key"', '"/child/1"')
+      .replace('"angle"', '"/child/2"')
+      .replace('"frames"', '"/child/3"')
+      .replace('main', '/child/4'),
+  )
 })
