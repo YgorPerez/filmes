@@ -13,10 +13,14 @@ static int start(mpv_handle *p, int window) {
         {"sub-auto","no"}, {"audio-file-auto","no"}, {"osc","no"},
         {"input-default-bindings","no"}, {"input-vo-keyboard","no"},
         {"pause","yes"}, {"mute","yes"}, {"aid","1"}, {"sid","no"},
-        {"keep-open","yes"}, {"ao","null"}, {"vo",window ? "gpu-next" : "null"}
+        {"keep-open","yes"}, {"vo",window ? "gpu-next" : "null"}
     };
     for (int i=0; i<sizeof(options)/sizeof(options[0]); ++i) {
         int rc = mpv_set_option_string(p, options[i][0], options[i][1]);
+        if (rc < 0) return rc;
+    }
+    if (!window) {
+        int rc = mpv_set_option_string(p,"ao","null");
         if (rc < 0) return rc;
     }
     int rc = mpv_initialize(p);
@@ -37,6 +41,15 @@ static int position(mpv_handle *p, double *seconds) {
 }
 static int captions(mpv_handle *p) {
     return mpv_set_property_string(p,"sid","1");
+}
+static int cue(mpv_handle *p) {
+    char *text = mpv_get_property_string(p,"sub-text");
+    int present = text && text[0];
+    mpv_free(text);
+    return present;
+}
+static int unmute(mpv_handle *p) {
+    return mpv_set_property_string(p,"mute","no");
 }
 static int audio(mpv_handle *p) {
     int64_t rate = 0;
@@ -107,6 +120,13 @@ func run() bool {
 					fmt.Fprintln(os.Stderr, "captions", code)
 				}
 			}
+			// Only the locally generated single-tone fixture passes the digest check.
+			if window == 1 {
+				if code := C.unmute(p); code < 0 {
+					fmt.Println("audio", code)
+					return false
+				}
+			}
 			rc = C.pauseVideo(p, 0)
 		case "pause":
 			rc = C.pauseVideo(p, 1)
@@ -126,7 +146,7 @@ func run() bool {
 			fmt.Println("pending", code)
 			continue
 		}
-		fmt.Printf("ok %.4f %d\n", float64(seconds), int(C.audio(p)))
+		fmt.Printf("ok %.4f %d %d\n", float64(seconds), int(C.audio(p)), int(C.cue(p)))
 	}
 	if input.Err() != nil {
 		fmt.Println("pipe")
