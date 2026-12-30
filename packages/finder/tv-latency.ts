@@ -623,7 +623,7 @@ export function ringTimings(log: string) {
     { code?: number; dispatch?: number; focus?: number; draw?: number }
   >()
   const frames = new Map<number, { sync: number; swap: number; end: number }>()
-  const buffers = new Map<number, number>()
+  const buffers = new Map<string, { at: number; present: number }>()
   const taps: { trial: number; down: number; key: number; code: number }[] = []
   let columns: string[] = []
   let trial: number | undefined
@@ -665,11 +665,15 @@ export function ringTimings(log: string) {
       if (draw > 0 && draw <= sync && sync <= swap && swap <= end)
         frames.set(draw, { sync, swap, end })
     }
-    const buffer = /^\d+\t(\d+)\t(\d+)$/.exec(line)
-    if (buffer && buffer[1] !== PENDING && buffer[2] !== PENDING) {
-      const ready = Number(buffer[2])
-      const present = Number(buffer[1])
-      if (ready > 0 && ready <= present) buffers.set(ready, present)
+    const buffer = /^(\d+)\t(\d+)\t(\d+)$/.exec(line)
+    if (buffer && !buffer.slice(1).includes(PENDING)) {
+      const desired = Number(buffer[1])
+      const present = Number(buffer[2])
+      const ready = Number(buffer[3])
+      // AFTMM records desired presentation during swap. The GPU fence
+      // signals after FrameCompleted. Use it for matching only without a target.
+      if (ready > 0 && ready <= present && desired <= present)
+        buffers.set(line, { at: desired || ready, present })
     }
   }
 
@@ -689,9 +693,8 @@ export function ringTimings(log: string) {
       ([start, frame]) => draw && start <= draw && draw <= frame.sync,
     )
     const frame = matches.length === 1 ? matches[0]?.[1] : undefined
-    // The GPU fence may signal later. Never borrow the next app frame.
-    const candidates = [...buffers].filter(
-      ([ready]) => frame && ready >= frame.swap && ready <= frame.end,
+    const candidates = [...buffers.values()].filter(
+      ({ at }) => frame && at >= frame.swap && at <= frame.end,
     )
     const relative = (at?: number) =>
       at === undefined ? null : (at - down) / 1e6
@@ -703,7 +706,7 @@ export function ringTimings(log: string) {
       swapMs: relative(frame?.swap),
       completedMs: relative(frame?.end),
       estimatedPresentMs: relative(
-        candidates.length === 1 ? candidates[0]?.[1] : undefined,
+        candidates.length === 1 ? candidates[0]?.present : undefined,
       ),
       candidates: candidates.length,
     }

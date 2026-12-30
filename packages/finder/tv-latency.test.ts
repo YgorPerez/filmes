@@ -474,3 +474,19 @@ void test('a missing draw, another key, a late fence or two buffers give no pres
     assert.equal(ringTimings(log)[0]?.estimatedPresentMs, null)
   }
 })
+
+void test('AFTMM matches a unique desired time during swap even with a late GPU fence', () => {
+  const run = ringRun.replace(
+    '0\t1033000000\t1016000000',
+    '1015500000\t1033000000\t1025000000',
+  )
+  assert.equal(ringTimings(run)[0]?.estimatedPresentMs, 33)
+  for (const other of [
+    run + '\n1016500000\t1050000000\t1025000000',
+    run.replace('1015500000', '1019000000'),
+    run.replace('1033000000', '9223372036854775807'),
+    run.replace('1025000000', '1035000000'),
+  ]) {
+    assert.equal(ringTimings(other)[0]?.estimatedPresentMs, null)
+  }
+})
