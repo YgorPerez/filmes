@@ -273,19 +273,31 @@ main`
 })
 
 test.each([
+  '#EXT-X-MEDIA:TYPE=AUDIO,NAME="PT",URI="pt"',
+  '#EXT-X-MEDIA:GROUP-ID="a",NAME="PT",URI="pt"',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="pt"',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="PT",NAME="EN"',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="PT",URI="pt"\n#EXT-X-MEDIA:NAME="PT",GROUP-ID="a",TYPE=AUDIO,URI="other"',
+  '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="PT"',
+  '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="c",NAME="PT"',
+  '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="c",NAME="PT",INSTREAM-ID="CC1",URI="cc"',
+  '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="PT",INSTREAM-ID="CC1"',
   '#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO="missing"\nhigh',
   '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="shared",NAME="EN",URI="sub"\n#EXT-X-STREAM-INF:BANDWIDTH=2,SUBTITLES="shared",AUDIO="shared"\nhigh',
   '#EXT-X-STREAM-INF:BANDWIDTH=2,SUBTITLES="missing"\nhigh',
   '#EXT-X-STREAM-INF:BANDWIDTH=2,CLOSED-CAPTIONS="NONE"\nhigh',
   '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=2,VIDEO="missing",URI="frames"',
-])('rejects unresolved groups before issuing grants (%#)', (tags) => {
-  const text = `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow\n${tags}`
-  let issued = 0
-  expect(() =>
-    rewritePlaylist(text, finalUrl, () => `/child/${++issued}`),
-  ).toThrow(/^Invalid HLS playlist$/)
-  expect(issued).toBe(0)
-})
+])(
+  'rejects invalid renditions and unresolved groups before issuing grants (%#)',
+  (tags) => {
+    const text = `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow\n${tags}`
+    let issued = 0
+    expect(() =>
+      rewritePlaylist(text, finalUrl, () => `/child/${++issued}`),
+    ).toThrow(/^Invalid HLS playlist$/)
+    expect(issued).toBe(0)
+  },
+)
 
 test('resolves forward references by type across languages', () => {
   const master = `#EXTM3U
@@ -300,4 +312,27 @@ main
 #EXT-X-MEDIA:GROUP-ID="g1",TYPE=AUDIO,NAME="pt 1",LANGUAGE="pt",URI="/child/2"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g1",NAME="en 2",LANGUAGE="en",URI="/child/3"
 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="g2",NAME="3",URI="/child/4"`)
+})
+
+test('keeps corresponding audio names across variants even when track order changes', () => {
+  const master = `#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="low",CLOSED-CAPTIONS="cc"
+low-video
+#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO="high",CLOSED-CAPTIONS="cc"
+high-video
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="low",NAME="PT",LANGUAGE="pt",URI="main-low"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="low",NAME="private",LANGUAGE="pt",URI="other-low"
+#EXT-X-MEDIA:NAME="private",TYPE=AUDIO,GROUP-ID="high",LANGUAGE="pt",URI="other-high"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="high",NAME="PT",LANGUAGE="pt",URI="main-high"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="PT",LANGUAGE="pt",INSTREAM-ID="SERVICE63"`
+  expect(rewrite(master).output).toBe(`#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="g1",CLOSED-CAPTIONS="g2"
+/child/1
+#EXT-X-STREAM-INF:BANDWIDTH=2,AUDIO="g3",CLOSED-CAPTIONS="g2"
+/child/2
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g1",NAME="pt 1",LANGUAGE="pt",URI="/child/3"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g1",NAME="pt 2",LANGUAGE="pt",URI="/child/4"
+#EXT-X-MEDIA:NAME="pt 2",TYPE=AUDIO,GROUP-ID="g3",LANGUAGE="pt",URI="/child/5"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g3",NAME="pt 1",LANGUAGE="pt",URI="/child/6"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="g2",NAME="pt 3",LANGUAGE="pt",INSTREAM-ID="SERVICE63"`)
 })

@@ -24,6 +24,7 @@ function reference(tag: string, fields: Map<string, string>): Kind | undefined {
   switch (tag) {
     case '#EXT-X-MEDIA': {
       const type = fields.get('TYPE')
+      if ((type === 'CLOSED-CAPTIONS') !== fields.has('INSTREAM-ID')) invalid()
       if (type === 'CLOSED-CAPTIONS') return undefined
       if (type === 'SUBTITLES') return 'playlist'
       if (type !== 'AUDIO' && type !== 'VIDEO') invalid()
@@ -130,11 +131,13 @@ const rules: Record<string, Record<string, Rule>> = {
 
 // Group IDs are foreign keys within this playlist. Never forward arbitrary
 // provider strings, even when they look like ordinary track names.
-type Group = { id: string; declared: boolean }
+type Group = { id: string; names: Set<string> }
 
 function metadata(groups: Map<string, Group>) {
-  let tracks = 0
+  const labels = new Map<string, string>()
   return (tag: string, fields: Map<string, string>) => {
+    const originalName = fields.get('NAME')
+    if (tag === '#EXT-X-MEDIA' && !fields.has('GROUP-ID')) invalid()
     for (const [name, value] of fields) {
       const rule = rules[tag]?.[name]
       if (!rule) invalid()
@@ -152,16 +155,24 @@ function metadata(groups: Map<string, Group>) {
           const key = `${type}:${value}`
           const group = groups.get(key) ?? {
             id: `"g${groups.size + 1}"`,
-            declared: false,
+            names: new Set<string>(),
           }
-          if (declaration) group.declared = true
+          if (declaration) {
+            if (!originalName || group.names.has(originalName)) invalid()
+            group.names.add(originalName)
+          }
           groups.set(key, group)
           fields.set(name, group.id)
           break
         }
         case 'label': {
+          // Variants can switch groups while retaining the selected rendition.
+          const key = `${fields.get('TYPE')}:${value}`
           const lang = fields.get('LANGUAGE')?.slice(1, -1)
-          fields.set(name, `"${lang ? lang + ' ' : ''}${++tracks}"`)
+          const label =
+            labels.get(key) ?? `"${lang ? lang + ' ' : ''}${labels.size + 1}"`
+          labels.set(key, label)
+          fields.set(name, label)
           break
         }
         case 'characteristics':
@@ -247,7 +258,7 @@ function transform(lines: string[], newline: string, child: IssueReference) {
   if (pending || !mode) invalid()
   // A variant can precede its renditions.
   for (const group of groups.values()) {
-    if (!group.declared) invalid()
+    if (!group.names.size) invalid()
   }
   return output.join(newline)
 }
