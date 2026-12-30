@@ -3,6 +3,7 @@
 // names none is taken for English, but not on a title made in another
 // language: there it says nothing until someone reads the file.
 import { languageBase, namesLanguage } from '@filmes/finder/source-details'
+import type { Stream } from './addons/stremio'
 import { isDirect, type DirectHttp } from './direct-http'
 import { heardIn, linkAudio, speaksAny, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
@@ -96,6 +97,7 @@ function namesNothing({
 type Told = {
   audio: string[]
   assumedEnglish?: boolean
+  audioClaims?: Stream['audioClaims']
   heard?: string[]
   unstatedAudio?: true
 }
@@ -111,6 +113,18 @@ function playbackCodecs<S extends StatedRelease>(
   return capabilities.cast && !castTracksPlay(tracks)
     ? { ...read, castIncompatible: true }
     : read
+}
+
+// A duplicate with no definite language still warrants inspection for the
+// original, even when another listing names only a dub.
+function needsInspection(stream: Told, silent: boolean, asked: Asked) {
+  if (silent && !stream.audio.length) return true
+  return (
+    asked.verifyOriginal &&
+    stream.audioClaims?.some(
+      (claim) => !claim.audio.length || claim.ambiguousAudio,
+    )
+  )
 }
 
 /** `streams` with what is known of the audio of each. `reads`: whether the
@@ -129,7 +143,7 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
     const tracks = known.get(listing)
     const stream = playbackCodecs(listing, tracks, asked.capabilities)
     const heard = heardOf(stream, tracks)
-    const unstated = silent && !stream.audio.length
+    const unstated = !heard && needsInspection(stream, silent, asked)
     if (!heard && !unstated) return stream
     const asks = unstated && waitsForAudio(stream)
     return {

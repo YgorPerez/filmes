@@ -6,6 +6,7 @@
 // the page keeps the whole fragments of a piece, sees in the buffer how far
 // they went, and asks for the next one from there, before the film gets to it.
 
+import { readFilm } from '@filmes/finder/media-reading'
 import { audioRole } from '@filmes/finder/embedded-audio'
 import {
   ConversionFailures,
@@ -477,7 +478,7 @@ class Pieces {
       const reader = body.getReader()
       let first = true
       for (;;) {
-        const { done, value } = await reader.read()
+        const { done, value } = await readFilm(this.element, signal, reader)
         if (done || signal.aborted) break
         if (value.length) this.answer.stage = 'fragment'
         // A full buffer waits for the film to go on, not for the converter.

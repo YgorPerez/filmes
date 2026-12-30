@@ -20,7 +20,8 @@ import {
   subtitleTrack,
 } from './playback-lifecycle'
 import { playbackAttempt } from './playback-attempt'
-import { lookAt, readsAlone } from './media-reading'
+import { measure } from './playback-start-guard'
+import { deliveryOf, lookAt, readsAlone } from './media-reading'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   SlowChange,
@@ -225,6 +226,10 @@ import {
 } from './language-search'
 import {
   browserContext,
+  deliveryMeasurement,
+  deliveryOutcome,
+  type DeliveryPath,
+  type DeliveryResult,
   onWifi,
   outcomeAttempt,
   playTimer,
@@ -1191,6 +1196,7 @@ export type FilmPlayerProps = {
 export type { EpisodeMarkers } from './skip-markers.ts'
 import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
+  deliveryAttempt?: string
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
   markers?: EpisodeMarkers
@@ -1695,6 +1701,22 @@ async function post(
     throw new Error('Playback request failed', { cause: response.status })
   }
   return response
+}
+
+function sendDelivery(
+  props: FilmPlayerProps,
+  report: ReturnType<typeof deliveryOutcome | typeof deliveryMeasurement>,
+) {
+  if (!report) return
+  void post(props, 'desfecho', report).catch((error: unknown) => {
+    reportFailure(
+      {
+        operation: 'action',
+        code: actionCode(error instanceof Error ? kindOf(error) : 'error'),
+      },
+      props.shared?.viewers.map((v) => v.person) ?? [props.person],
+    )
+  })
 }
 
 function previewCheck(
@@ -2563,6 +2585,38 @@ function onlyLanguage(audio: readonly string[] = []) {
   return new Set(audio.map(language)).size === 1 ? audio[0] : undefined
 }
 
+function measuredStarts(
+  shared: boolean,
+  trace: ReturnType<typeof playbackTrace>,
+) {
+  let proxyPath: string | undefined
+  let attempts = 0
+  const start = webStarts(shared, (event, result) => {
+    trace.observe(event, result, proxyPath)
+    if (event.type === 'started' || event.type === 'retry') {
+      attempts++
+      proxyPath = undefined
+    }
+  })
+  // Once the start verdict is final the gatherer stops emitting events.
+  // Later recoveries still need their own delivery measurements.
+  function follow(change: () => void) {
+    const before = attempts
+    change()
+    if (attempts !== before) return
+    trace.retry(proxyPath)
+    proxyPath = undefined
+  }
+  return {
+    ...start,
+    selected(path?: string) {
+      proxyPath = path
+    },
+    retry: () => follow(start.retry),
+    replace: () => follow(start.replace),
+  }
+}
+
 function useSource(
   props: FilmPlayerProps,
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
@@ -2681,7 +2735,7 @@ function useSource(
         source ?? listed.current,
         audioCodecs.current,
       ),
-      playbackStart: trace.playbackStart(subtitles),
+      playbackStart: trace.playbackStart(subtitles, source?.proxy),
       steps: trace.steps(),
       ...said,
     }
@@ -2808,9 +2862,7 @@ function useSource(
   const [timer] = useState(playTimer)
   /** The same wait, for the goal of its mode (#4326): on to ten steady seconds
    * of film. */
-  const [starts] = useState(() =>
-    webStarts(Boolean(props.shared), trace.observe),
-  )
+  const [starts] = useState(() => measuredStarts(Boolean(props.shared), trace))
   const attached = useRef<HTMLVideoElement>(undefined)
   /** What the file on its way still has to go through. */
   const opens = useRef<{ player: () => void; buffering: () => void }>(undefined)
@@ -2942,6 +2994,18 @@ function useSource(
   /** Files whose server video proxy fallback was refused (e.g. 409) or
    * unreadable after a converter failure (#4050). */
   const proxyUnread = useRef(new Set<string>())
+  const readerPath = useRef<{ attempt: string; path: DeliveryPath }>(undefined)
+  function pathOf(attempt: string) {
+    return readerPath.current?.attempt === attempt
+      ? readerPath.current.path
+      : 'direct'
+  }
+  const measuredAttempt = useRef<string>(undefined)
+  function tellDelivery(shown: Source | undefined, result: DeliveryResult) {
+    const attempt = shown?.deliveryAttempt
+    if (!attempt) return
+    sendDelivery(props, deliveryOutcome(attempt, result, pathOf(attempt)))
+  }
   /** What the converter or the proxy last failed with, by file (#5287). */
   const readerFailures = useRef(new Map<string, ReaderFailure>())
   /** The audio codec of each file whose tracks were read (#5287). */
@@ -3178,17 +3242,22 @@ function useSource(
     fail({ ...failed, ...asked }, chosen, error)
   }
   const preparing = useRef(new Set<string>())
-  useEffect(
-    () => () => {
-      revision.current++
-      controller.current?.abort()
-      seeking.current?.stop()
-      startup.current?.cancel()
-      slowChange.current?.change.cancel()
-      goingLink.current?.drop()
-    },
-    [],
-  )
+  const scope = cacheScope(props)
+  const listingScope = useRef(scope)
+  const leaveListing = useEffectEvent(() => {
+    revision.current++
+    controller.current?.abort()
+    seeking.current?.stop()
+    startup.current?.cancel()
+    slowChange.current?.change.cancel()
+    goingLink.current?.drop()
+  })
+  useEffect(() => {
+    if (listingScope.current === scope) return
+    listingScope.current = scope
+    leaveListing()
+  }, [scope])
+  useEffect(() => () => leaveListing(), [])
   // Off Wi-Fi, a search that runs by itself stops (#2704).
   useEffect(
     () =>
@@ -3306,6 +3375,7 @@ function useSource(
     remember(language, true)
     setPicked(undefined)
     stopped.current = undefined
+    starts.selected(chosen.proxy)
     trace.mute(Boolean(chosen.supplied))
     trace.note({
       step: 'source',
@@ -4014,6 +4084,25 @@ function useSource(
       !slowChange.current &&
       !pending &&
       !failure
+    measure(() => {
+      const sample = deliveryOf(video)
+      network().delivery = sample
+      const attempt = source?.deliveryAttempt
+      if (
+        !attempt ||
+        measuredAttempt.current === attempt ||
+        source.supplied ||
+        pending ||
+        failure
+      )
+        return
+      if (readsAlone(video, source.url))
+        readerPath.current = { attempt, path: 'direct' }
+      const report = deliveryMeasurement(attempt, sample, pathOf(attempt))
+      if (!report) return
+      measuredAttempt.current = attempt
+      sendDelivery(props, report)
+    })
     network().look(now, film, alone ? detailOf(source) : undefined, counts)
   }
   /** The file that came after a slow one that broke is another film, by its
@@ -4086,6 +4175,7 @@ function useSource(
         },
         won(found, since) {
           tells('changed')
+          tellDelivery(from, 'stalled')
           tellSlow(route)
           slowChange.current = undefined
           takeSlow(from, found, since)
@@ -4754,6 +4844,7 @@ function useSource(
   }
   function mediaFailure(trigger: MediaTrigger) {
     const error = mediaError()
+    if (trigger === 'error' && error === 2) tellDelivery(source, 'failed')
     starts.retry()
     leftByFailure(trigger)
     lastMedia.current =
@@ -6237,10 +6328,15 @@ function useSource(
   useEffect(() => {
     if (currentUrl) startup.current?.converting(waiting)
   }, [currentUrl, waiting])
-  useEffect(
-    () => (waiting ? starts.stage('conversion') : undefined),
-    [waiting, starts],
-  )
+  useEffect(() => {
+    if (!waiting) return
+    const finish = starts.stage('conversion')
+    const converted = trace.converting()
+    return () => {
+      converted()
+      finish()
+    }
+  }, [waiting, starts, trace])
   // A kept link can play before its listing arrives.
   const listedFiles = source?.sourceDetails
   useEffect(() => {
@@ -6262,7 +6358,9 @@ function useSource(
       over &&
       (asideFiles().some((id) => id !== source.fileId) ||
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
-    if (source.manual || (over && tried.current > 0 && !comeBack)) {
+    const stop = source.manual || (over && tried.current > 0 && !comeBack)
+    if (stop || stalled.current > 0) tellDelivery(source, 'stalled')
+    if (stop) {
       mediaFailure('stalled')
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
@@ -6390,6 +6488,16 @@ function useSource(
     /** A step of the page's own reading of `file` (#5287). */
     readerSaid: (file: string, step: Omit<FailureStep, 'ago'>) => {
       if (!isOfReader(step)) return
+      const attempt = source?.deliveryAttempt
+      if (attempt && source.fileId === file) {
+        const path =
+          step.format === 'server'
+            ? 'conversion'
+            : step.format === 'proxy'
+              ? 'proxy'
+              : 'direct'
+        readerPath.current = { attempt, path }
+      }
       const failed = readerFailure(step)
       if (failed) readerFailures.current.set(file, failed)
       else readerFailures.current.delete(file)
@@ -6405,6 +6513,8 @@ function useSource(
     endSearch: pending ? endSearch : undefined,
     languageInApp,
     diagnostics: trace.read,
+    tellDelivery,
+    watchDelivery: trace.watchDelivery,
     selectedSource,
     selectedLanguage,
     audioResults:
@@ -7954,6 +8064,7 @@ export function usePlayer(
     hold,
     wantedAudio,
     reached,
+    watchDelivery,
     converting,
     pictured,
     refuseBeside,
@@ -8325,6 +8436,7 @@ export function usePlayer(
       setVideo(video)
       if (!video) return
       shows(video)
+      const stopDelivery = watchDelivery(video)
       // The preferred file can be refused or fail to decode before playback.
       if (!successful.current)
         selection.current =
@@ -8370,6 +8482,7 @@ export function usePlayer(
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
+        stopDelivery()
         video.removeEventListener(STREAM_CHANGES, changes)
         video.removeEventListener('loadedmetadata', metadata)
         video.removeEventListener('canplay', ready)
@@ -8401,6 +8514,7 @@ export function usePlayer(
       setOpened,
       setVideo,
       shows,
+      watchDelivery,
     ],
   )
   const original = shown?.originalAudio?.join()
@@ -8705,6 +8819,7 @@ export function usePlayer(
     ended,
     end(video: HTMLVideoElement) {
       if (!isOpen(video)) return
+      controls.tellDelivery(controls.source, 'completed')
       life.finish()
       pause(video)
       setEnded(true)
