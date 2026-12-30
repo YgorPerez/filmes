@@ -1662,6 +1662,7 @@ function previewCheck(
   finish: (failure?: PreviewFailure) => void,
   mismatch: (video: HTMLVideoElement) => void,
   quality?: number,
+  verify?: (video: HTMLVideoElement) => PreviewFailure | undefined,
 ) {
   let stop: (() => void) | undefined
   let done = false
@@ -1669,6 +1670,11 @@ function previewCheck(
     done = true
     stop?.()
     finish(failure && new PreviewFailure(failure, lost))
+  }
+  function ready(video: HTMLVideoElement) {
+    done = true
+    stop?.()
+    finish(verify?.(video))
   }
   /** `late`: its time was over. */
   function check(video?: HTMLVideoElement, late = false) {
@@ -1705,7 +1711,7 @@ function previewCheck(
       if (candidate.container === 'direct' && decodedAudio(video) === 0) {
         const muted = video.muted
         const progress = () => {
-          if (decodedAudio(video)) complete()
+          if (decodedAudio(video)) ready(video)
           else if (silent(video) || video.ended) complete('incompatible')
         }
         stop = () => {
@@ -1719,7 +1725,7 @@ function previewCheck(
         return
       }
     }
-    complete()
+    ready(video)
   }
   return check
 }
@@ -3876,7 +3882,7 @@ function useSource(
     }
     const failed = await loadBeside(mine, found, wanted, signal, {
       placed,
-      quality: placed && resolution,
+      quality: placed ? resolution : exact.current?.height,
       original,
     })
     if (!failed && !signal.aborted) return found
@@ -3908,7 +3914,16 @@ function useSource(
       if (signal.aborted) return undefined
     }
     return new Promise<PreviewFailure | undefined>((finish) => {
-      const check = previewCheck(found, original, finish, () => {}, quality)
+      const check = previewCheck(
+        found,
+        original,
+        finish,
+        () => {},
+        quality,
+        original && !placed
+          ? (video) => handoffFailure(found, video, original, [original])
+          : undefined,
+      )
       const over = AbortSignal.any([
         signal,
         AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
@@ -4006,6 +4021,29 @@ function useSource(
     return true
   }
   const spokenNow = () => film.speaks()
+  function handoffFailure(
+    found: Source,
+    video: HTMLVideoElement,
+    wanted: string | undefined,
+    originals?: readonly string[],
+  ) {
+    const fixed = exact.current?.height
+    if (
+      fixed &&
+      (heightOf(found) !== fixed ||
+        !matchesQuality(
+          fixed,
+          pictureHeight(video.videoWidth, video.videoHeight, fixed),
+        ))
+    )
+      return new PreviewFailure('unconfirmed')
+    const heard =
+      detailOf(found)?.audioEvidence === 'confirmed' ? audioHint(found) : null
+    if (!handoffVoice(video, wanted, originals, heard))
+      return new PreviewFailure('incompatible')
+    return undefined
+  }
+
   /** The files that may take the place of `from`, in the server's order. */
   function besidesSlow(from: Source, voice: string | undefined) {
     const cap = capOf(maxResolution)
@@ -4058,15 +4096,12 @@ function useSource(
           return rejectBeside(from, file, error)
         },
         refused(found, video) {
-          const confirmed = detailOf(found)?.audioEvidence === 'confirmed'
-          const originals = from.originalAudio ?? listed.current.originalAudio
-          const fixed = exact.current?.height
-          if (fixed && heightOf(found) !== fixed)
-            return new PreviewFailure('unconfirmed')
-          const heard = confirmed ? audioHint(found) : null
-          if (!handoffVoice(video, wanted, originals, heard))
-            return new PreviewFailure('incompatible')
-          return undefined
+          return handoffFailure(
+            found,
+            video,
+            wanted,
+            from.originalAudio ?? listed.current.originalAudio,
+          )
         },
         won(found, since) {
           slow.current.watch.prepared(performance.now() - now)

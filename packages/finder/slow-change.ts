@@ -45,19 +45,21 @@ export function handoffVoice(
 /** The film's file, and the list it is of. */
 type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
 
+function constrainedDevice() {
+  if (typeof navigator === 'undefined') return true
+  const device = navigator as Navigator & {
+    deviceMemory?: number
+    connection?: { saveData?: boolean }
+  }
+  return device.connection?.saveData || (device.deviceMemory ?? 0) < 4
+}
+
 /** What a play knows of its slow files. */
 export class SlowFiles {
   readonly watch: SlowFileWatch
 
   constructor(constrained?: boolean) {
-    const device = globalThis.navigator as Navigator & {
-      deviceMemory?: number
-      connection?: { saveData?: boolean }
-    }
-    this.watch = new SlowFileWatch(
-      constrained ??
-        (device?.connection?.saveData || (device?.deviceMemory ?? 0) < 4),
-    )
+    this.watch = new SlowFileWatch(constrained ?? constrainedDevice())
   }
   /** How many changes it made. */
   private changes = 0

@@ -106,7 +106,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun useSubtitleFile(key: String, saved: Long?) {
         if (delayKey != null && delayKey != key && !captionsOff) {
             // Media3 format IDs are local to the old file.
-            written?.language?.takeIf(::namesLanguage)?.let { askCaptions(it) }
+            written?.let { choice ->
+                val external = writtenSource
+                written = null
+                askedCaption = choice.language?.takeIf(::namesLanguage)
+                writtenSource = external
+            }
         }
         delayKey = key
         subtitleDelayMs = movedDelays[key] ?: saved ?: 0L
@@ -178,7 +183,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var appliedPlayer: Player? = null
     private var applied: TrackSelectionParameters? = null
     private var spoken: Format? = null
+    private var writtenSource: String? = null
     private var written: Format? = null
+        set(value) {
+            field = value
+            writtenSource = value?.let { identity(it) as? String }
+        }
     private var captionsOff = false
     /** The subtitle the source was turned to; none without one. */
     internal var caption: Format? = null
@@ -337,7 +347,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
                 it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, it.format.label,
                 subtitleOf(it.format.id)?.synced == true)
         }
-        val chosen = if (captionsOff) null else captions.match(written)
+        val chosen = if (captionsOff) null else writtenSource?.let { source ->
+            captions.firstOrNull { identity(it.format) == source }
+        } ?: captions.match(written)
             ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()

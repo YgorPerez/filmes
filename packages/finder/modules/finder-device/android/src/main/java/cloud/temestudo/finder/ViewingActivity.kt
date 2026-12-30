@@ -3379,13 +3379,36 @@ open class ViewingActivity : Activity() {
 
     /** The live picture can change while the file waits. A memory trial has no decoder
      * of its own, so only the tracks it read belong to the replacement. */
-    private fun FileTrial.Ready.matchesScene(source: Source, length: Long?): Boolean {
-        val scene = filmPlace()?.at ?: media?.positionMs ?: return false
-        val preview = player?.takeIf { it.memory == null }?.player
-        if (preview != null && (preview.playerError != null || preview.playbackState != Player.STATE_READY ||
-                isOther(source, preview.duration, length))) return false
-        val position = preview?.currentPosition ?: at ?: return true
-        return position in (scene - 500L)..(scene + 100L)
+    private sealed class HandoffRefusal(val reason: String) {
+        object Voice : HandoffRefusal("media_wrong_language")
+        object Position : HandoffRefusal("media_too_far")
+        object Length : HandoffRefusal("wrong_length")
+        object Buffering : HandoffRefusal("media_stalled")
+        class Decoder(error: PlaybackException) : HandoffRefusal(mediaCode(error))
+        class Trial(reason: String, val retry: Boolean) : HandoffRefusal(reason)
+    }
+
+    private fun Result<FileTrial.Ready>.refusal(source: Source, length: Long?, voice: String?): HandoffRefusal? {
+        val ready = getOrElse { error ->
+            val reason = when (error) {
+                is SlowTrial.TooSlow -> "slow"
+                is SlowTrial.WrongLength -> return HandoffRefusal.Length
+                is FileBeside.TooFar -> return HandoffRefusal.Position
+                is PlaybackException -> mediaCode(error)
+                else -> "media_stalled"
+            }
+            return HandoffRefusal.Trial(reason, error !is FileTrial.Stuck && readsDirectly(error))
+        }
+        val preview = ready.player?.takeIf { it.memory == null }?.player
+        if (preview != null) {
+            preview.playerError?.let { return HandoffRefusal.Decoder(it) }
+            if (preview.playbackState != Player.STATE_READY) return HandoffRefusal.Buffering
+            if (isOther(source, preview.duration, length)) return HandoffRefusal.Length
+        }
+        if (!ready.matchesVoice(voice)) return HandoffRefusal.Voice
+        val scene = filmPlace()?.at ?: media?.positionMs ?: return HandoffRefusal.Position
+        val position = preview?.currentPosition ?: ready.at ?: return null
+        return HandoffRefusal.Position.takeUnless { position in (scene - 500L)..(scene + 100L) }
     }
 
     private fun FileTrial.Ready.matchesVoice(voice: String?): Boolean {
@@ -3417,9 +3440,8 @@ open class ViewingActivity : Activity() {
             }
             val voice = heard(from)
             val ready = opened.getOrNull()
-            val missing = ready != null && !ready.matchesVoice(voice)
-            val misplaced = ready != null && !ready.matchesScene(source, length)
-            if (ready != null && !missing && !misplaced) {
+            val refusal = opened.refusal(source, length, voice)
+            if (ready != null && refusal == null) {
                 val still = request == resolution && prepared === from && controls.prepared != null && toTv?.going != true &&
                     betterThan(from).any { it.getString("fileId") == file }
                 if (still) return takeBetter(from, source, ready)
@@ -3427,17 +3449,11 @@ open class ViewingActivity : Activity() {
                 return stopImproving()
             }
             leave(opened)
+            val missing = refusal == HandoffRefusal.Voice
             if (missing) store.setAside.add(file, listOfNotNull(voice))
-            else if (!misplaced && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (refusal is HandoffRefusal.Trial && refusal.retry)
                 source.plain()?.let { return tryBetter(from, it, request) }
-            trace.note("better", when {
-                misplaced -> "media_stalled"
-                missing -> "media_wrong_language"
-                error is SlowTrial.TooSlow -> "slow"
-                error is SlowTrial.WrongLength -> "wrong_length"
-                error is PlaybackException -> mediaCode(error)
-                else -> "media_stalled"
-            }, "route" to source.route)
+            trace.note("better", checkNotNull(refusal).reason, "route" to source.route)
             refused += file
             stopImproving()
             race?.drop { it.getString("fileId") == file }
@@ -4089,9 +4105,8 @@ open class ViewingActivity : Activity() {
                 return dropPick()
             }
             val ready = opened.getOrNull()
-            val missing = ready != null && !ready.matchesVoice(voice)
-            val misplaced = ready != null && !ready.matchesScene(source, slow.length)
-            if (ready != null && !missing && !misplaced) {
+            val refusal = opened.refusal(source, slow.length, voice)
+            if (ready != null && refusal == null) {
                 if (toTv?.going == true) {
                     leave(shown)
                     now.held = { take(titleId, source, now, null) }
@@ -4099,17 +4114,11 @@ open class ViewingActivity : Activity() {
                 return
             }
             leave(opened)
+            val missing = refusal == HandoffRefusal.Voice
             if (missing) store.setAside.add(source.data.optString("fileId"), listOfNotNull(voice))
-            else if (!misplaced && !now.timeUp && error !is FileTrial.Stuck && error !is FileBeside.TooFar && error !is SlowTrial.WrongLength && readsDirectly(error))
+            else if (!now.timeUp && refusal is HandoffRefusal.Trial && refusal.retry)
                 source.plain()?.let { return trySlow(now, slow, it, raced) }
-            val reason = when {
-                misplaced -> "media_stalled"
-                missing -> "media_wrong_language"
-                error is SlowTrial.TooSlow -> "slow"
-                error is SlowTrial.WrongLength -> "wrong_length"
-                error is PlaybackException -> mediaCode(error)
-                else -> "media_stalled"
-            }
+            val reason = checkNotNull(refusal).reason
             trace.note("slow", reason, "route" to source.route)
             val had = SystemClock.elapsedRealtime() - began
             LinkSource.left(source.route, reason, had)

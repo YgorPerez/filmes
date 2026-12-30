@@ -1110,6 +1110,11 @@ export class Viewing {
           const now = this.now()
           if (!now.playing || !resumes(probe.now(), now.position))
             return probe.close()
+          const reason = this._slow!.refusal(first, file, probe, original)
+          if (reason) {
+            files.trouble('source', { reason })
+            return probe.close()
+          }
           this._slow!.rescued(first, file, original)
           this._failedFile(first, 'media_stalled')
           files.take?.(file)

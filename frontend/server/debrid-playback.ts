@@ -2728,7 +2728,9 @@ function playedFile(played: Opened, options: SourceOptions) {
     file: {
       infoHash: selected.hash,
       fileIdx:
-        episodeCode(selected.filename) || selected.exactFilename
+        opened.episodeIdentity?.kind === 'identified' ||
+        episodeCode(selected.filename).kind === 'identified' ||
+        selected.exactFilename
           ? opened.position
           : (selected.index ?? 0),
     },
@@ -3009,24 +3011,25 @@ async function resolveThrough(
     beside?.answered(undefined)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   }
-  // A listed position alone can alias the first file of a season pack.
-  // chooseFile verifies the name or episode code against the actual entry.
-  if (
-    options.expectedFile &&
-    media.episode !== undefined &&
-    'selected' in opened &&
-    !opened.selected.exactFilename
-  ) {
-    const code = episodeCode(opened.selected.filename)
-    if (
-      (code !== undefined || !opened.onlyVideo) &&
-      code !== [media.season, media.episode].join(':')
-    ) {
-      beside?.answered(undefined)
-      return fail('no_source')
-    }
+  if (options.expectedFile && wrongEpisode(media, opened)) {
+    beside?.answered(undefined)
+    return fail('no_source')
   }
   return resolvedFile(opened, opening, candidates, options)
+}
+
+/** A listed position alone can alias the first file of a season pack. */
+function wrongEpisode(media: Media, opened: OpenedRanked) {
+  if (media.episode === undefined || !('selected' in opened)) return false
+  const expected = [media.season, media.episode].join(':')
+  const listed = episodeCode(opened.selected.filename)
+  const actual = opened.episodeIdentity
+  for (const identity of [listed, actual]) {
+    if (identity?.kind === 'conflicting') return true
+    if (identity?.kind === 'identified' && identity.code !== expected)
+      return true
+  }
+  return !opened.selected.exactFilename && actual?.kind !== 'identified'
 }
 
 function resolvedFile(

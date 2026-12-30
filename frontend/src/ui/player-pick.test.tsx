@@ -39,6 +39,7 @@ type File = {
   fileId: string
   resolution: number
   audio: string[]
+  audioEvidence?: 'confirmed'
   unplayable?: true
 }
 const id = (letter: string) => letter.repeat(64)
@@ -284,7 +285,9 @@ async function playing(
   }
 }
 
-async function interrupted(more: PropertyDescriptorMap = {}) {
+async function interrupted(more: PropertyDescriptorMap = {}, confirmed = true) {
+  if (confirmed)
+    files = files.map((f) => ({ ...f, audioEvidence: 'confirmed' }))
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
   onTestFinished(() => void vi.useRealTimers())
   Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
@@ -311,6 +314,30 @@ async function interrupted(more: PropertyDescriptorMap = {}) {
     },
   }
 }
+
+it('a stall needs more than listed audio and keeps the fixed decoded quality', async () => {
+  files = ['a', 'b', 'c', 'd'].map((letter, i) =>
+    file(i + 1, letter, 720, ['ja']),
+  )
+  const view = await interrupted({}, false)
+  await act(async () => void view.player().chooseQuality(720, 'ja'))
+  await view.advance()
+  await view.buffer(8000)
+  expect(view.beside()).toBe('b')
+  await view.opens()
+  expect(view.file()).toBe('a')
+  const original = (height: number) =>
+    element(41, true, {
+      audioTracks: { value: [{ language: 'ja', enabled: true }] },
+      videoWidth: { value: 0 },
+      videoHeight: { value: height },
+    })
+  await act(async () => view.player().replacement!.check(original(480)))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBe('d')
+  await act(async () => view.player().replacement!.check(original(720)))
+  expect(view.file()).toBe('d')
+})
 
 it('short stalls keep the original playing until another original opens at the current mark', async () => {
   files = [

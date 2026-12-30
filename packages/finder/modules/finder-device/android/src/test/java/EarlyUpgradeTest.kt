@@ -200,6 +200,10 @@ class EarlyUpgradeTest {
         viewing.watch(1)
         assertEquals(fullHd.url, viewing.player().url)
         assertEquals(8_000L, viewing.player().currentPosition)
+        val steps = viewing.trace.steps()
+        assertTrue(List(steps.length(), steps::getJSONObject).any {
+            it.optString("step") == "better" && it.optString("reason") == "media_too_far"
+        })
     }
 
     @Test fun aListingAloneDoesNotConfirmTheOriginalVoiceOfABetterFile() {
