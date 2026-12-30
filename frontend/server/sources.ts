@@ -549,9 +549,12 @@ function fileDelivery(s: Ranked, ranking: Ranking, seen?: Observation) {
   )
     return deliveredSize(seen, ranking.titleLength)
   const via = throughKey(s, ranking)
+  const path = deliveryPath(s, via)
+  // Converted bytes have no known ratio to the original file size.
+  if (path === 'conversion') return undefined
   const rate = ranking.throughput(
     s,
-    deliveryPath(s, via),
+    path,
     via.debrid ? via.debrid.service : undefined,
   )
   return (
@@ -1813,6 +1816,17 @@ function unreliable(
   ranking: Ranking,
 ) {
   if (!ranking.unreliable) return false
+  if (route === 'link' && ranking.deliveryPath === 'proxy' && s.direct) {
+    // Android relays single files only, without addon-specific headers.
+    const playlist = URL.parse(s.direct.url)
+      ?.pathname.toLowerCase()
+      .endsWith('.m3u8')
+    return ranking.unreliable(
+      s,
+      route,
+      s.direct.headers || playlist ? 'direct' : 'proxy',
+    )
+  }
   if (route !== 'debrid') return ranking.unreliable(s, route)
   const path = deliveryPath(s, ranking)
   return ranking.unreliable(

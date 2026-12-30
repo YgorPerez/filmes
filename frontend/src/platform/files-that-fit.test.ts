@@ -322,7 +322,7 @@ test.each([
     other: BROWSER,
   },
 ] as const)(
-  'a sustained $path read changes the next automatic Play only on its own route',
+  'a sustained $path read ranks only comparable bytes on the same route',
   async ({ client, path, other }) => {
     const post = await casa(useFixture())
     const a = {
@@ -368,8 +368,11 @@ test.each([
     const report = deliveryMeasurement(first.deliveryAttempt, sample, path)
     expect(report).toBeDefined()
     expect((await post('desfecho', report!)).status).toBe(204)
-    expect((await play(client)).fileId).toBe(idOf('b'))
-    expect(opened).toEqual(['a', 'b'])
+    // The output of a converter can sustain 500 kB/s at this rate even
+    // though the 8 GiB original would starve. Its output size is unknown.
+    const next = path === 'conversion' ? 'a' : 'b'
+    expect((await play(client)).fileId).toBe(idOf(next))
+    expect(opened).toEqual(['a', next])
     expect((await play(other)).fileId).toBe(idOf('a'))
     expect(
       (await play({ ...client, pickedFile: true, preferredFile: first.fileId }))

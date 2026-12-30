@@ -104,6 +104,28 @@ test('the same host on another link yields only within its profile, provider and
   ).toBe(a.hash)
   tell('completed')
   expect(play()[0]).toBe(a.hash)
+  const relay = {
+    language: 'en',
+    debrid: false,
+    deliveryPath: 'proxy',
+    capabilities: { linkHeaders: true },
+    unreliable: history.unreliable,
+  } as const
+  for (let i = 0; i < 2; i++)
+    recordDelivery(history.issue(a, 'link'), 'failed', 'proxy')
+  expect(rank([a, b], relay)[0]?.hash).toBe(b.hash)
+  expect(play()[0]).toBe(a.hash)
+  const signed = { ...a, direct: { ...a.direct, headers: { Referer: 'test' } } }
+  const signedB = {
+    ...b,
+    direct: { ...b.direct, headers: signed.direct.headers },
+  }
+  expect(rank([signed, signedB], relay)[0]?.hash).toBe(a.hash)
+  const playlist = {
+    ...a,
+    direct: { ...a.direct, url: 'https://a.example/live.M3U8?id=1' },
+  }
+  expect(rank([playlist, b], relay)[0]?.hash).toBe(a.hash)
 })
 
 test('debrid learns a host only from resolution and evicts the oldest penalties', () => {

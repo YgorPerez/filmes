@@ -3,6 +3,7 @@
 // itself; a stream the page builds and a playlist each say their own way.
 
 import { Delivery, unknownDelivery } from './delivery.ts'
+import { measure, measuring, notMeasured } from './playback-start-guard.ts'
 import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
@@ -15,19 +16,23 @@ type Reading = {
 const readings = new WeakMap<HTMLVideoElement, Reading>()
 
 const heldBack = new WeakSet<HTMLVideoElement>()
-const deliveries = new WeakMap<HTMLVideoElement, Delivery>()
+const deliveries = new WeakMap<HTMLVideoElement, Delivery | null>()
 
 /** `element` is read by `reading`, until the returned function runs. */
 export function readBy(element: HTMLVideoElement, reading: Reading) {
   readings.set(element, reading)
   heldBack.delete(element)
   deliveries.delete(element)
-  const reset = () => deliveries.get(element)?.reset()
-  element.addEventListener('seeking', reset)
-  element.addEventListener('pause', reset)
+  const reset = measuring(() => deliveries.get(element)?.reset())
+  measure(() => {
+    element.addEventListener('seeking', reset)
+    element.addEventListener('pause', reset)
+    // Only enable sampling when both interruptions can reset the window.
+    deliveries.set(element, null)
+  })
   return () => {
-    element.removeEventListener('seeking', reset)
-    element.removeEventListener('pause', reset)
+    measure(() => element.removeEventListener('seeking', reset))
+    measure(() => element.removeEventListener('pause', reset))
     if (readings.get(element) === reading) {
       readings.delete(element)
       deliveries.delete(element)
@@ -58,24 +63,26 @@ export async function readFilm(
   run: object,
   reader: ReadableStreamDefaultReader<Uint8Array>,
 ) {
-  if (!readings.has(element)) return reader.read()
-  let delivery = deliveries.get(element)
-  if (!delivery) {
-    delivery = new Delivery()
-    deliveries.set(element, delivery)
+  const current = deliveries.get(element)
+  if (current === undefined) return reader.read()
+  const delivery = current ?? new Delivery()
+  if (!current) deliveries.set(element, delivery)
+  const broke = (error: unknown) => {
+    if (deliveries.get(element) === delivery) deliveries.delete(element)
+    notMeasured(error)
   }
-  if (stopped(element)) {
-    delivery.reset()
-    return reader.read()
-  }
-  const finish = delivery.start(run, performance.now())
+  const finish = measure(() => {
+    if (stopped(element)) return delivery.reset()
+    return delivery.start(run, performance.now())
+  }, broke)
+  if (!finish) return reader.read()
   let bytes = 0
   try {
     const result = await reader.read()
     bytes = result.value?.byteLength ?? 0
     return result
   } finally {
-    finish(performance.now(), bytes)
+    measure(() => finish(performance.now(), bytes), broke)
   }
 }
 
