@@ -6195,11 +6195,14 @@ function useSource(
       const titleAudio = originals ?? searched.originalAudio
       const detail = detailOf(searched)
       const audio = searched.audio ?? detail?.audio
-      // On a cold start the first answer can be our first evidence of the
-      // episode's original. A profile preference need not be that language.
+      // A cold start may first learn the originals here. Another copy can
+      // speak a higher-ranked one. Check this file, keeping a chosen voice.
+      const requireOriginal =
+        switching &&
+        (rememberedFallback || onlyOriginal(onlyAudio(props.profile)))
       const dialogue =
         original ??
-        (rememberedFallback
+        (requireOriginal
           ? titleAudio?.find(
               (code) =>
                 namesLanguage(code) &&
@@ -6209,18 +6212,14 @@ function useSource(
           : switching
             ? automaticLanguage(props, searched)
             : undefined)
-      if (
-        switching &&
-        (rememberedFallback || onlyOriginal(onlyAudio(props.profile))) &&
-        (!dialogue || !speaks(titleAudio, dialogue))
-      ) {
+      if (requireOriginal && (!dialogue || !speaks(titleAudio, dialogue))) {
         searched.converted?.leave()
         throw new NoSource()
       }
       if (dialogue) {
         if (
           guessedAudio(searched) ||
-          (rememberedFallback && detail?.assumedAudio) ||
+          (requireOriginal && detail?.assumedAudio) ||
           !speaks(audio, dialogue)
         ) {
           searched.converted?.leave()

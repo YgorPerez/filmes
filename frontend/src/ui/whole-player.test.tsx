@@ -54,9 +54,11 @@ const change = (to: Element | null) => {
   document.dispatchEvent(new Event('fullscreenchange'))
 }
 
+let requests: RequestInit[]
 let answer: (source: object, init?: ResponseInit) => Promise<void>
 
 beforeEach(() => {
+  requests = []
   localStorage.clear()
   landscape = false
   turns = new Set()
@@ -100,6 +102,7 @@ beforeEach(() => {
     }
     if (!url.endsWith('resolver') || list)
       return Promise.resolve(Response.json({ subtitles: [], sources: [] }))
+    if (init) requests.push(init)
     return new Promise<Response>((resolve) => {
       answer = (source, init) =>
         act(async () => resolve(Response.json(source, init))) as Promise<void>
@@ -397,3 +400,70 @@ it('with Voz open, what failed is told there and not over the film as well (#377
     whole?.contains(screen.getByRole('link', { name: 'Abrir a Casa' })),
   ).toBe(false)
 })
+
+it.each([true, false])(
+  'mounts 4K in a second original with the first request pending: %s',
+  async (early) => {
+    landscape = true
+    render(
+      <FilmPlayer
+        {...film}
+        episode={{ episodeId: 'tt1', season: 2, episode: 1, code: 'T2E1' }}
+        profile={{
+          ...film.profile,
+          maxResolution: 2160,
+          preferredAudioLanguage: 'original',
+          audioLanguages: ['original'],
+          onlyAudioLanguages: true,
+        }}
+      />,
+    )
+    await screen.findByText('Procurando fonte')
+    const first = answer
+    const hd = {
+      next: 1,
+      fileId: SOURCE.fileId,
+      resolution: 1080,
+      audio: ['en'],
+    }
+    const uhd = {
+      next: 2,
+      fileId: 'b'.repeat(64),
+      resolution: 2160,
+      codec: 'hevc',
+      audio: ['en'],
+      audioEvidence: 'confirmed',
+    }
+    const source = {
+      ...SOURCE,
+      selfSufficient: true,
+      proxy: '/proxy',
+      audio: ['en'],
+      originalAudio: ['ja', 'en'],
+      sources: [1, 2, 3],
+      sourceDetails: [
+        hd,
+        uhd,
+        { next: 3, fileId: 'c'.repeat(64), resolution: 720, audio: ['ja'] },
+      ],
+    }
+    if (!early) await first(source)
+    expect(document.querySelector('video')?.src).toBe(
+      early ? undefined : SOURCE.url,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /^Qualidade/u }))
+    await choose(/4K/u)
+    await waitFor(() => expect(answer).not.toBe(first))
+    expect(requests[0]?.signal?.aborted).toBe(true)
+    const request = JSON.parse(requests.at(-1)?.body as string) as unknown
+    expect(request).toMatchObject({
+      exactQuality: 2160,
+      maxResolution: 2160,
+    })
+    const url = 'https://link.example/uhd.mp4'
+    await answer({ ...source, ...uhd, url })
+    if (early) await first(source)
+    await waitFor(() => expect(document.querySelector('video')?.src).toBe(url))
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)

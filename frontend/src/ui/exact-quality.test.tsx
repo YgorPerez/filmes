@@ -303,6 +303,33 @@ it('keeps an explicit 4K request strict before the first picture', async () => {
   expect(player.current.source?.fileId).toBe(id('a'))
 })
 
+it.each([
+  { reason: 'explicit voice', audio: ['en'], voice: 'ja' },
+  { reason: 'dub', audio: ['pt-BR'] },
+  { reason: 'unknown audio', audio: [] },
+  { reason: 'assumed audio', audio: ['en'], assumed: true },
+])(
+  'rejects an opening 4K mismatch: $reason',
+  async ({ audio, voice, assumed }) => {
+    originalAudio = ['ja', 'en']
+    files = [{ ...file(1, 'a', 2160, audio), assumedAudio: assumed }]
+    const props = at(1)
+    const player = open({
+      ...props,
+      profile: {
+        ...props.profile,
+        preferredAudioLanguage: 'original',
+        audioLanguages: ['original'],
+        onlyAudioLanguages: true,
+      },
+    })
+    await act(() => player.current.chooseQuality(2160, voice))
+    expect(player.current.source).toBeUndefined()
+    expect(player.current.failure?.offerAutomatic).toBe(true)
+    expect(asked[0]).toMatchObject({ exactQuality: 2160, maxResolution: 2160 })
+  },
+)
+
 it('keeps a selected second original when changing picture', async () => {
   originalAudio = ['en', 'de']
   files = [file(1, 'a', 1080, ['de']), file(2, 'b', 720, ['de'])]
