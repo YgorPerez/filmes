@@ -73,7 +73,7 @@ class TorrentPlaybackTest {
         val debrid = mutableListOf<String>()
         var ready = emptyMap<String, JSONObject>()
         var torrents = emptyMap<String, JSONObject>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             // The addon that had still to answer never does.
             if (!body.has("expectedFile")) return
             val file = body.getString("expectedFile")

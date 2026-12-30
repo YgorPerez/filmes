@@ -94,7 +94,7 @@ class EarlyUpgradeTest {
         val probes = mutableListOf<JSONObject>()
         /** What is asked of the list alone, and its answer. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
             else {
                 probes += body

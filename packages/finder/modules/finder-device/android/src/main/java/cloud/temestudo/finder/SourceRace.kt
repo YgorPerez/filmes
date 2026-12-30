@@ -109,7 +109,13 @@ internal class SourceRace<C, T>(
     private var slots = 1
     private var openingPaused = false
 
-    fun start() {
+    /** A confirmed replay already owns the decoder and must not call finished a second time. */
+    fun adopt(candidate: C, value: T) {
+        states[candidates.indexOf(candidate)] = State.Playing(RaceCancel(), value)
+        start()
+    }
+
+    fun start(resolved: C? = null) {
         if (episodeTap != null && candidates.isNotEmpty()) {
             val remaining = episodeTap + StallWatch.TROUBLE_MS - clock()
             if (remaining <= 0) slots = 2
@@ -119,6 +125,7 @@ internal class SourceRace<C, T>(
                 if (!paused) launch()
             }
         }
+        if (resolved != null) startPreparing(candidates.indexOf(resolved))
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
     }
 
@@ -214,7 +221,9 @@ internal class SourceRace<C, T>(
     fun mayReplaceOpening(still: Long): Boolean {
         if (episodeTap == null || !playing || !ready) return false
         if (clock() - episodeTap >= SlowStartWatch.SLOW_START_MS) return true
-        if (still < StallWatch.TROUBLE_MS) return false
+        // READY with a frozen position resets the buffering watch on every tick. Until the first
+        // handoff, the original tap still measures the wait for motion.
+        if (still < StallWatch.TROUBLE_MS && (attempted.isNotEmpty() || clock() - episodeTap < StallWatch.TROUBLE_MS)) return false
         return states.indices.none { states[it] is State.Playing && uhd(candidates[it]) } ||
             states.indices.any { states[it] is State.Ready && uhd(candidates[it]) }
     }

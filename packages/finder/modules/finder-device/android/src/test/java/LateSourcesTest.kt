@@ -114,7 +114,7 @@ class LateSourcesTest {
         /** The lists asked for beside the play, and the files the race asked the resolver to open. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         val opened = mutableListOf<String>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) { lists += JSONObject(body.toString()) to done; return }
             val file = body.getString("expectedFile")
             opened += file

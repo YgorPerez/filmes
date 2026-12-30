@@ -44,7 +44,7 @@ class LanguageOrderTest {
             answer = done
         }
         val beside = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             beside += JSONObject(body.toString()) to done
         }
         companion object {
