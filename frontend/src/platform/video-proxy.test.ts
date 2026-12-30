@@ -932,6 +932,13 @@ test('private HLS strips addon headers across origins and rejects invalid keys a
   key = 'invalid'
   expect((await get(secret!)).status).toBe(502)
   expect((await get(piece!)).status).toBe(502)
+  hooks.host = media(
+    '#EXTM3U\n#EXTINF:6,\nhttps://mediafusion.test/public/SECRET/chunk',
+  )
+  expect(
+    (await video(piece!, { headers: { ...headers, range: 'bytes=16-' } }))
+      .status,
+  ).toBe(502)
   hooks.host = () => Response.redirect('https://other.example/public/key')
   const before = asked.length
   expect((await get(secret!)).status).toBe(502)

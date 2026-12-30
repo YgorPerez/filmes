@@ -252,7 +252,9 @@ async function checkSeek(
     allowRequest: (url) =>
       url.href === final.href && (video.allowRequest?.(url) ?? true),
     headers: {
-      ...video.headers,
+      ...(final.origin === new URL(video.url).origin
+        ? video.headers
+        : undefined),
       'Accept-Encoding': 'identity',
       'If-Match': etag,
       Range: 'bytes=0-' + (PREFIX - 1),
@@ -279,7 +281,7 @@ async function checkSeek(
       !bytes ||
       bytes.length !== Math.min(total, PREFIX) ||
       (initial && !initial.equals(bytes.subarray(0, initial.length))) ||
-      !mediaHeader(bytes)
+      (video.hls ? manifestHeader(bytes) : !mediaHeader(bytes))
     )
       throw new LinkFailure('unplayable')
   } finally {
@@ -313,6 +315,9 @@ async function checkFile(
   }
 }
 
+const manifestHeader = (bytes: Uint8Array) =>
+  /^\s*#EXTM3U/.test(Buffer.from(bytes).toString('utf8'))
+
 /** Encrypted pieces have no media signature. Never pass through a playlist
  * in place of one, and accept only a complete identity key. */
 async function checkedPiece(
@@ -320,6 +325,8 @@ async function checkedPiece(
   final: URL,
   key: boolean,
   pending: Uint8Array[],
+  video: Video,
+  signal: AbortSignal,
 ) {
   const type = reply.headers.get('content-type') ?? ''
   if (
@@ -329,7 +336,7 @@ async function checkedPiece(
       'identity'
   )
     throw new LinkFailure('unplayable')
-  if (reply.status === 206) fileRange(reply)
+  const part = reply.status === 206 ? fileRange(reply) : undefined
   if (!reply.body) return reply
   if (key) {
     const bytes = await headerBytes(reply, 17)
@@ -337,9 +344,12 @@ async function checkedPiece(
       throw new LinkFailure('unplayable')
     return new Response(Buffer.from(bytes))
   }
+  if (part && (part.start > 0 || part.end < 11)) {
+    await checkSeek(reply, final, part.total, video, signal)
+    return reply
+  }
   const head = await readStart(reply.body, pending)
-  if (/^\s*#EXTM3U/.test(head.toString('utf8')))
-    throw new LinkFailure('unplayable')
+  if (manifestHeader(head)) throw new LinkFailure('unplayable')
   return reply
 }
 
@@ -395,6 +405,8 @@ async function askHost(video: Video, request: Request, token: string) {
             final,
             child.kind === 'key',
             pending,
+            video,
+            signal,
           ),
           pending,
         }
