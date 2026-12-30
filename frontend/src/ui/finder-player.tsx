@@ -150,12 +150,14 @@ import {
 import type { NowPlaying } from '@filmes/finder/details-panel'
 import {
   fragmentLoading,
-  playlistReading,
-  readBy,
   pinEpisode,
   followEpisode,
 } from '@filmes/finder/media-reading'
-import { protectNextFragment, raceEpisode } from './episode-loader'
+import {
+  protectNextFragment,
+  raceEpisode,
+  usePlaylistRef,
+} from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
@@ -2079,23 +2081,7 @@ function Media({
     },
     [opening],
   )
-  const playlistRef = useCallback(
-    (video: HTMLVideoElement | null) => {
-      const over =
-        video &&
-        readBy(
-          video,
-          playlistReading(video, () => reader.current),
-        )
-      const detach = attach(video)
-      return () => {
-        // The final checkpoint still needs the playlist's duration.
-        detach?.()
-        over?.()
-      }
-    },
-    [attach],
-  )
+  const playlistRef = usePlaylistRef(reader, attach)
   const { converted, proxy } = source
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])

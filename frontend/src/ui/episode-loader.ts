@@ -1,4 +1,10 @@
-import { waitForFragment } from '@filmes/finder/media-reading'
+import { useCallback, useRef, type RefObject } from 'react'
+import {
+  playlistReading,
+  readBy,
+  waitForFragment,
+  type Playlist,
+} from '@filmes/finder/media-reading'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import type { Source } from '@filmes/finder/web-player'
@@ -165,4 +171,36 @@ export function protectNextFragment(engine: Engine) {
     release?.()
     if (config.fLoader === Fragment) config.fLoader = previous
   }
+}
+
+type Attach = (video: HTMLVideoElement | null) => (() => void) | undefined
+
+// Promotion replaces the callback ref, not the video or its HLS reader.
+// Carry the reading across that handoff, including the original deadline.
+export function usePlaylistRef(reader: RefObject<Playlist>, attach: Attach) {
+  const previous = useRef<{
+    video: HTMLVideoElement
+    media: Playlist
+    reading: ReturnType<typeof playlistReading>
+  } | null>(null)
+  return useCallback(
+    (video: HTMLVideoElement | null) => {
+      if (!video) return
+      const last = previous.current
+      previous.current = null
+      const reading =
+        last?.video === video && last.media === reader.current
+          ? last.reading
+          : playlistReading(video, () => reader.current)
+      const over = readBy(video, reading)
+      const detach = attach(video)
+      return () => {
+        // The final checkpoint still needs the playlist's duration.
+        detach?.()
+        over()
+        previous.current = { video, media: reader.current, reading }
+      }
+    },
+    [reader, attach],
+  )
 }

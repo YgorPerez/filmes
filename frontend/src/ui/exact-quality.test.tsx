@@ -3,6 +3,7 @@
 // what it goes on to when that quality fails, and what is kept of it.
 import {
   fragmentLoading,
+  waitingForFragment,
   playlistReading,
   readBy,
 } from '@filmes/finder/media-reading'
@@ -16,7 +17,7 @@ import {
   fireEvent,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { protectNextFragment } from './episode-loader'
+import { protectNextFragment, usePlaylistRef } from './episode-loader'
 import { filmingVideo } from './filming-video.fixture'
 import { PlayingFailure } from './player-failure'
 import { film } from './film-props.fixture'
@@ -1083,7 +1084,7 @@ it.each(['standalone', 'download'])(
 function remuxReader(video: HTMLVideoElement, firstByte = 26_500) {
   const budgets: number[] = []
   const stopLoad = vi.fn<() => void>()
-  const startLoad = vi.fn<(at: number) => void>()
+  const startLoad = vi.fn<(at?: number) => void>()
   class Loader {
     load(
       context: {
@@ -1130,6 +1131,7 @@ function remuxReader(video: HTMLVideoElement, firstByte = 26_500) {
   return {
     load,
     budgets,
+    engine,
     stopLoad,
     startLoad,
     close() {
@@ -1260,3 +1262,76 @@ it.each(['pagehide', 'pause'])(
     reader.close()
   },
 )
+
+it.each(['timeout', 'replace', 'pause'])(
+  'preserves the pending Motor segment during preview promotion (%s)',
+  async (action) => {
+    const { player } = await openRemux('hung')
+    const { video } = filmingVideo()
+    const reader = remuxReader(video, 16_452)
+    const adapter = { current: { engine: reader.engine } }
+    const preload = () => undefined
+    const binding = renderHook(
+      (active: boolean) =>
+        usePlaylistRef(adapter, active ? player.current.attach : preload),
+      { initialProps: false },
+    )
+    const endPreview = binding.result.current(video)
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    reader.load(1)
+    await pass(6_000)
+    binding.rerender(true)
+    endPreview?.()
+    let detach: (() => void) | undefined
+    await act(async () => {
+      detach = binding.result.current(video)
+    })
+    await act(async () => player.current.loaded(video))
+    Object.defineProperty(video, 'readyState', { get: () => 2 })
+    first = id('b')
+    expect(waitingForFragment(video)).toBe(true)
+    if (action === 'replace') {
+      await act(async () => {
+        detach?.()
+      })
+      reader.close()
+      await act(async () => void player.current.attach(filmingVideo().video))
+    }
+    if (action === 'pause') act(() => video.pause())
+    await pass(23_999)
+    expect(asked).toHaveLength(1)
+    await pass(1)
+    expect(waitingForFragment(video)).toBe(false)
+    expect(asked).toHaveLength(action === 'timeout' ? 2 : 1)
+    await pass(6_000)
+    expect(asked).toHaveLength(action === 'timeout' ? 2 : 1)
+    if (action !== 'replace') {
+      await act(async () => {
+        detach?.()
+      })
+      reader.close()
+    }
+  },
+)
+
+it('starts a fresh reading when a different HLS reader takes the same video', () => {
+  vi.useFakeTimers()
+  const { video } = filmingVideo()
+  const old = remuxReader(video, 16_452)
+  const adapter = { current: { engine: old.engine } }
+  const binding = renderHook(() => usePlaylistRef(adapter, () => undefined))
+  const detach = binding.result.current(video)
+  old.load(1)
+  expect(waitingForFragment(video)).toBe(true)
+  detach?.()
+  const replacement = remuxReader(video)
+  adapter.current = { engine: replacement.engine }
+  const close = binding.result.current(video)
+  expect(waitingForFragment(video)).toBe(false)
+  old.close()
+  replacement.load(1)
+  expect(waitingForFragment(video)).toBe(true)
+  close?.()
+  replacement.close()
+  expect(vi.getTimerCount()).toBe(0)
+})

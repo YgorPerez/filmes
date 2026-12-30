@@ -447,7 +447,7 @@ export function followEpisode(
   return Object.assign(cancel, { onError, loaded })
 }
 
-type Playlist = {
+export type Playlist = {
   readonly engine: {
     readonly currentLevel?: number
     readonly levels?: readonly {
