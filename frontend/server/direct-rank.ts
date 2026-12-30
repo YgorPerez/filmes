@@ -9,6 +9,7 @@ export type Place = {
   misses: number
   /** The picture's height, no more than what is enough. */
   height: number
+  uhdOrder: number
   /** The picture's own height. */
   picture: number
   delivery?: 'direct' | 'select' | 'remux' | 'converted'
@@ -55,7 +56,11 @@ const isOut = (file: Place) => file.arrives === 'refused' || isDark(file)
 
 /** Whether `file` is less of a picture, or a less certain one. */
 const isLesser = (file: Place, link: Place) =>
-  file.height < link.height || isDoubted(file, link) || costsMore(file, link)
+  file.uhdOrder !== link.uhdOrder
+    ? file.uhdOrder > link.uhdOrder
+    : file.height < link.height ||
+      isDoubted(file, link) ||
+      costsMore(file, link)
 
 /** Whether `file`, which plays here, is further from what was asked than a link
  * at `link`, or comes later. */

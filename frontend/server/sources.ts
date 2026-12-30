@@ -4,7 +4,7 @@ import { setImmediate as turn } from 'node:timers/promises'
 import { castDelivery, languageBase } from '@filmes/finder/source-details'
 import { addons as listed, disabled } from './addons/index'
 import { episodeEntry, episodeMapping, matchedFiles } from './episode-mapping'
-import { hdrFormats } from './addons/release'
+import { hdrFormats, uhdOriginOf } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect, playbackAccount } from './direct-http'
 import {
@@ -261,6 +261,10 @@ function merged(known: Stream, stream: Stream): Stream {
       stream.privateNames && {
         privateNames: new Set([...known.privateNames, ...stream.privateNames]),
       }),
+    uhdOrigin:
+      known.uhdOrigin === 'upscaled' || stream.uhdOrigin === 'upscaled'
+        ? 'upscaled'
+        : (known.uhdOrigin ?? stream.uhdOrigin),
     seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
     audio: union(known.audio, stream.audio).sort(),
     ambiguousAudio: known.ambiguousAudio || stream.ambiguousAudio,
@@ -1396,6 +1400,25 @@ const leadsAlone = (
 /** The highest first (#3735). */
 const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
+const UPSCALED = 1
+const BELOW_FULL_HD = 2
+
+// Other profiles keep the cached HD preference over a torrent or a link.
+// A known upscale still yields to ready HD.
+const beforeCache = (order: number, asked: Ranking) =>
+  asked.verifyOriginal ? order : Math.max(0, order)
+
+// Before the cache tie-break, within the same playable audio and network
+// tier. Keep the real height for caps and the viewer's manual selection.
+function uhdOrder(s: Stream, asked: Ranking) {
+  if (hasPicked(asked)) return 0
+  const origin = uhdOriginOf(s)
+  if (origin === 'upscaled') return UPSCALED
+  if ((s.resolution ?? 0) < 1080) return BELOW_FULL_HD
+  if (!origin) return 0
+  return origin === 'native' ? -2 : -1
+}
+
 /** A browser reaches the BitTorrent peers of few releases (#2638): in the
  * wanted language, a file the device already received leads the rest, unless
  * she picked a quality above it (#3735). A held Real-Debrid file leads only
@@ -1678,9 +1701,19 @@ function heightInLanguage(streams: readonly Stream[], asked: Ranking) {
   )
 }
 
+// A confirmed dub is worse than a listing still awaiting inspection.
+function dialogueOrder(s: Stream, asked: Omit<Ranking, 'debrid'>) {
+  if (!asked.verifyOriginal) return 0
+  const heard = isDirect(s) ? linkAudio(s) : s.heard
+  if (!heard) return 1
+  const languages = [asked.requestedAudio ?? asked.language].flat()
+  return speaksAny(heard, languages) ? 0 : 2
+}
+
 /** How far the audio and the picture are from what was asked: 0 is in the
  * wanted language, and no recording of a screen. */
 const missesOf = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
+  4 * dialogueOrder(s, asked) +
   2 *
     last(
       !(isDirect(s)
@@ -1755,6 +1788,7 @@ function placeIn(streams: readonly Stream[], asked: Ranking) {
     return {
       arrives,
       height,
+      uhdOrder: beforeCache(uhdOrder(s, asked), asked),
       misses,
       picture,
       delivery: browserDelivery(s, asked),
@@ -1910,7 +1944,8 @@ function byOpening(ranked: FileRank[], asked: Ranking) {
  * quality she picked (#4917), and a file the converter failed likewise (#4918) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > what its network carries, and of the rest the lighter (#5448), but for
- * a quality she picked and a torrent > at the exact height she picked, held by the debrid (#4807) > held by
+ * a quality she picked and a torrent > UHD origin for original dialogue (#5851)
+ * > at the exact height she picked, held by the debrid (#4807) > held by
  * Real-Debrid from 1080p up (#3240, #3735); for a browser, also
  * already received (#2638) > highest quality (#3735) > a language it is known
  * to have, over one the server still has to read (#3778) > lower conversion cost > the throughput and peers the device
@@ -1947,16 +1982,19 @@ function rankFiles(
     const need = converterNeed(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     const measured = measuredDelivery(s, route, ranking, seen)
+    const uhd = uhdOrder(s, ranking)
     // The device's own peers bring a file that nobody read.
     const unstated = isUnstated(s) && route === 'debrid'
     const leads =
       wanted(s, language, ranking) ||
       (unstated && (s.resolution ?? 0) > inLanguage)
+    const exact = asked.atExact && heldAtExact(s, route, ranking)
+    const received = leads && readyInBrowser(ranking, seen)
     return [
       last(way === undefined),
       last(lacksDecoder(s, ranking.capabilities)),
       last(refused),
-      last(asked.verifyOriginal === true && !s.heard),
+      dialogueOrder(s, ranking),
       turnOf(
         {
           hers: wanted(s, language, ranking),
@@ -1967,14 +2005,17 @@ function rankFiles(
       ),
       last(s.camera === true),
       ranking.pickedQuality ? 0 : need,
-      last(!(alone && leadsAlone(s, ranking))),
+      // Keep the direct route, but an automatic upscale gets no head start.
+      last(!(alone && uhd !== UPSCALED && leadsAlone(s, ranking))),
       last(!measured && !sustainable(s, seen)),
       heaviness,
-      last(!(asked.atExact && heldAtExact(s, route, ranking))),
-      last(
-        !leads ||
-          !(heldInFullHd(s, route, ranking) || readyInBrowser(ranking, seen)),
-      ),
+      // A browser may already be receiving a lower resolution (#2638).
+      (received || exact) && uhd === BELOW_FULL_HD
+        ? 0
+        : beforeCache(uhd, ranking),
+      last(!exact),
+      last(!(received || (leads && heldInFullHd(s, route, ranking)))),
+      uhd,
       qualityOrder(s),
       need,
       last(unstated),
@@ -2180,6 +2221,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           last(unshown),
           place.misses,
           place.heaviness,
+          uhdOrder(s, asked),
           qualityOrder(s),
           last(linkUnproven(s, asked)),
           conversionCost(place.delivery),

@@ -52,6 +52,9 @@ const reasons = [
   'lastHeight',
   'attempted',
   'missedInspection',
+  'nativeUhd',
+  'unknownUhd',
+  'upscaledUhd',
   'wrongLanguage',
 ] as const
 
