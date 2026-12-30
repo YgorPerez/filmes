@@ -3,6 +3,8 @@ import { lookAt } from '@filmes/finder/media-reading'
 import { switchNotice } from '@filmes/finder/play-labels'
 import type { RestrictedFiles } from '@filmes/finder/player-pick'
 import {
+  handoffVoice,
+  PreviewError,
   SlowChange,
   SlowFiles,
   TooLate,
@@ -15,7 +17,12 @@ import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
 import { errorCode } from '@filmes/finder/failure-report'
 import { sameFile } from './cast-files'
 import { passes } from './quality-search'
-import { type Playing, videoPlayer, type VideoPlayer } from './player'
+import {
+  type Playing,
+  videoFailure,
+  videoPlayer,
+  type VideoPlayer,
+} from './player'
 import type { Found, NoSource, Sources } from './sources'
 
 // A file that arrives slower than it plays gives way to another before the film
@@ -44,6 +51,7 @@ class Unopened extends Error {
 }
 /** By the page's own clock, or by what the file said. */
 function reasonOf(error: unknown) {
+  if (error instanceof PreviewError) return videoFailure(error.code)
   if (error instanceof TooSlow) return 'slow'
   if (error instanceof TooLate) return 'media_stalled'
   if (error instanceof WrongLength) return 'wrong_length'
@@ -57,6 +65,7 @@ type Of = {
   files: () => Sources
   blocked: RestrictedFiles
   maxResolution: number
+  fixed?: () => number | undefined
   now: () => Playing
   /** The network's speed is known in a moment, and is waited for. */
   measures: (now: number, film: FilmLook) => boolean
@@ -180,7 +189,7 @@ export class SlowSource {
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
           !this._slow.passes(detail) &&
-          eligibleChallenger(detail, maxResolution) &&
+          eligibleChallenger(detail, maxResolution, this._of.fixed?.()) &&
           confirmedVoice(detail, voice),
       )
       .sort((a, b) => a.next - b.next)
@@ -202,6 +211,19 @@ export class SlowSource {
           const reason = reasonOf(error)
           if (reason) this._of.files().trouble('source', { reason })
           return true
+        },
+        refused: ({ file }, video) => {
+          const fixed = this._of.fixed?.()
+          if (fixed && file.detail.resolution !== fixed)
+            return new Unopened('source_changed')
+          const confirmed = file.film
+            ? file.film.voices.language()
+            : file.detail.audioEvidence === 'confirmed'
+              ? file.audio
+              : undefined
+          return handoffVoice(video, voice, film.converts.original, confirmed)
+            ? undefined
+            : new Unopened('voice_unavailable')
         },
         won: (ready) => {
           this._change = undefined

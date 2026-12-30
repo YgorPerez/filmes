@@ -724,6 +724,7 @@ export class Viewing {
     this._pressed = false
     this._beganAt = performance.now()
     this._slow = new SlowSource({
+      fixed: () => this._held?.quality,
       files: () => this._files!,
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,

@@ -27,10 +27,18 @@ const file = (
   letter: string,
   resolution: number,
   audio = ['pt-BR'],
-) => ({ next, fileId: id(letter), resolution, audio, addons: ['torrentio'] })
+) => ({
+  next,
+  fileId: id(letter),
+  resolution,
+  audio,
+  audioEvidence: 'confirmed' as SourceDetail['audioEvidence'],
+  addons: ['torrentio'],
+})
 
 let files: (ReturnType<typeof file> &
   Pick<SourceDetail, 'toFetch' | 'size' | 'fits'>)[]
+let originals: string[] | undefined
 let asked: Body[]
 /** Every search, also the ones before the film plays. */
 let sent: Body[]
@@ -68,6 +76,7 @@ beforeEach(() => {
     NETWORK_IDLE: 1,
   })
   localStorage.clear()
+  originals = undefined
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
   asked = []
   sent = []
@@ -89,6 +98,7 @@ beforeEach(() => {
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
+      originalAudio: originals,
       url: 'https://link.example/' + found.fileId[0],
       linkId: 'link' + found.fileId[0],
       sources: files.map((f) => f.next),
@@ -120,8 +130,8 @@ const pass = (ms = 0) =>
 
 /** The title plays from its first file, with `held` seconds of film; one that
  * `converts` gave no picture yet. */
-async function playing(rate = 0.5, held = 20, converts = false) {
-  const { result } = renderHook(() => usePlayer(props, () => {}))
+async function playing(rate = 0.5, held = 20, converts = false, title = props) {
+  const { result } = renderHook(() => usePlayer(title, () => {}))
   const player = () => result.current
   await act(() => player().play(0))
   /** How fast each file arrives. */
@@ -202,6 +212,7 @@ async function playing(rate = 0.5, held = 20, converts = false) {
     /** Nothing more of the film arrives. */
     breaks: () => reel.breaks(),
     file: () => player().source?.fileId?.[0],
+    preview: () => beside?.reel,
     beside: () => player().replacement?.source.fileId?.[0],
   }
 }
@@ -277,16 +288,12 @@ it('one quality down is said once, stays down, and is not her choice', async () 
   expect(current()).toBe('d')
 })
 
-it('the quality she picked is still her choice when it plays one below', async () => {
+it('a slow file cannot lower the quality she fixed for this play', async () => {
   const { player, runs, rates, file: current } = await playing(0.5, 40)
   rates.b = 0.4
   await act(async () => void player().chooseQuality(1080))
   await runs(75)
-  expect(current()).toBe('c')
-  expect(player().source?.told).toBe(
-    'A fonte de 1080p estava lenta. Tocando em 720p.',
-  )
-  expect(player().source?.otherQuality).toBeUndefined()
+  expect(current()).toBe('a')
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
 })
@@ -731,4 +738,77 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   await runs(17)
   expect(current()).toBe('b')
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
+
+it.each([false, true])(
+  'a preview that lost the playing voice cannot take over (film failed: %s)',
+  async (failed) => {
+    originals = ['pt-BR']
+    const { player, runs, preview, breaks, file: current } = await playing()
+    await runs(12)
+    const video = preview()!.video
+    const audioTracks = Object.assign(new EventTarget(), {
+      0: { language: 'en', enabled: true },
+      length: 1,
+    })
+    Object.assign(video, { audioTracks })
+    if (failed) {
+      breaks()
+      await act(async () => void player().play(1, true))
+    }
+    await runs(3)
+    expect(current()).not.toBe('b')
+  },
+)
+
+it('an advertised voice alone cannot take over from the film', async () => {
+  files[1]!.audioEvidence = 'advertised'
+  const { runs, file: current } = await playing()
+  await runs(15)
+  expect(current()).toBe('a')
+})
+
+it('an episode cannot move to a different timeline after the first frame', async () => {
+  const {
+    runs,
+    preview,
+    file: current,
+    reel,
+  } = await playing(0.5, 20, false, {
+    ...props,
+    episode: { episodeId: 'tt2', season: 1, episode: 2, code: 'T1E2' },
+  })
+  await runs(12)
+  preview()!.lasts = 1800
+  await runs(3)
+  expect(current()).toBe('a')
+  expect(reel().at).toBe(55)
+})
+
+it('a preview that has skipped ahead never replaces the current scene', async () => {
+  const { runs, preview, file: current } = await playing()
+  await runs(12)
+  const next = preview()!
+  next.from = next.at = 120
+  next.end = 140
+  await runs(3)
+  expect(current()).toBe('a')
+})
+
+it('a selected original can take over after a silent inspection', async () => {
+  originals = ['pt-BR']
+  files[1]!.audioEvidence = 'advertised'
+  const { runs, preview, file: current, reel } = await playing()
+  await runs(12)
+  const next = preview()!
+  expect(next.heard).toBe(0)
+  const audioTracks = Object.assign(new EventTarget(), {
+    0: { language: 'pt-BR', enabled: true },
+    length: 1,
+  })
+  Object.assign(next.video, { audioTracks })
+  await runs(4)
+  expect(current()).toBe('b')
+  expect(reel().at).toBe(56)
+  expect(next.heard).toBeGreaterThan(0)
 })

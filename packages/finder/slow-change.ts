@@ -3,6 +3,7 @@
 // its place. `slow-file.ts` has the rule. What a file is, how it opens and
 // what a change does are the player's.
 
+import { speaks } from './playback-lifecycle.ts'
 import { heldTo, holdReading, readingRests } from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
 import { PICK_FILE_LIMIT_MS } from './player-pick.ts'
@@ -19,6 +20,27 @@ import {
   SlowFileWatch,
 } from './slow-file.ts'
 import type { SourceDetail } from './source-details.ts'
+
+/** A track that arrived after canplay takes precedence over the file header.
+ * A listing alone never establishes which voice will play. */
+export function handoffVoice(
+  video: HTMLVideoElement,
+  wanted: string | undefined,
+  originals: readonly string[] | undefined,
+  confirmed?: string | null,
+) {
+  type Track = { enabled: boolean; language: string }
+  const tracks = (video as { audioTracks?: ArrayLike<Track> }).audioTracks
+  const heard = tracks?.length
+    ? Array.from(tracks).find((track) => track.enabled)?.language
+    : confirmed
+  return Boolean(
+    heard &&
+    wanted &&
+    speaks([heard], wanted) &&
+    (!originals?.length || speaks(originals, heard)),
+  )
+}
 
 /** The film's file, and the list it is of. */
 type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
@@ -71,6 +93,13 @@ export class SlowFiles {
   }
 }
 
+/** A decoder or network error after the preview had a picture. */
+export class PreviewError extends Error {
+  constructor(readonly code: number) {
+    super()
+  }
+}
+
 export class TooSlow extends Error {}
 /** The file took too long to show a picture. */
 export class TooLate extends Error {}
@@ -104,6 +133,8 @@ export type SlowChangeOf<F, S> = {
   ) => Promise<S>
   /** `file` does not take the place. False when no other would open. */
   failed: (file: F, error: unknown) => boolean
+  /** Recheck the prepared stream immediately before either transfer. */
+  refused: (opened: S, video: HTMLVideoElement) => Error | undefined
   won: (opened: S, began: number) => void
   /** None keeps up: the film stays on its file. */
   over: () => void
@@ -140,7 +171,7 @@ export class SlowChange<F, S> {
   /** The film is gone, and the change with it (#4998). What was getting ready
    * is for whoever looks for the next file: with its picture there already, or
    * still on its way. `length` is the film's, in ms. */
-  lose() {
+  lose(position: number) {
     const { trial, film } = this
     const length = film?.left === undefined ? undefined : film.at + film.left
     const other =
@@ -148,6 +179,16 @@ export class SlowChange<F, S> {
     if (this.done || !trial || other) {
       this.cancel()
       return { length, another: other ? trial?.file : undefined }
+    }
+    if (trial.opened) {
+      const error = trial.element
+        ? this.refusal(trial, trial.element, position)
+        : new TooLate()
+      if (error) {
+        this.cancel()
+        this.of.failed(trial.file, error)
+        return { length }
+      }
     }
     this.done = true
     this.trial = undefined
@@ -170,15 +211,33 @@ export class SlowChange<F, S> {
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
     if (!trial) return this.tryNext()
+    if (trial.element?.error)
+      return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
       return this.passOver(trial, new WrongLength())
     if (trial.element && this.keepsUp(now, trial, trial.element, film)) {
+      const error = this.refusal(trial, trial.element, film.at)
+      if (error) return this.passOver(trial, error)
       this.done = true
       return this.of.won(trial.opened!, trial.began)
     }
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
     else if (!trial.opened && now - trial.began >= PICK_FILE_LIMIT_MS)
       this.passOver(trial, new TooLate())
+  }
+
+  private refusal(trial: Trial<F, S>, video: HTMLVideoElement, at: number) {
+    if (video.error) return new PreviewError(video.error.code)
+    if (
+      !Number.isFinite(at) ||
+      video.ended ||
+      video.seeking ||
+      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+      video.currentTime * 1000 > at ||
+      heldTo(video) <= at
+    )
+      return new TooLate()
+    return this.of.refused(trial.opened!, video)
   }
 
   /** Whether the file, which said its length as it opened, is not the film. */
