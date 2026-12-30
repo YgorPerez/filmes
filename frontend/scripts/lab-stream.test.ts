@@ -19,7 +19,7 @@ async function serve(
   options: Partial<Parameters<typeof startLabStream>[0]> = {},
 ) {
   const stream = await startLabStream({ vod, live, ...options })
-  onTestFinished(stream.close)
+  onTestFinished(() => stream.close())
   return stream
 }
 
