@@ -3719,6 +3719,8 @@ async function torrentPlayback(
     listing(body),
   )
   if (sources.error !== undefined) return addonFailure(sources.error)
+  // A browser can hand torrents to the app if neither numbering plays here.
+  let handoff: Response | undefined
   const attempt = async (
     found: Pick<typeof sources, 'choices' | 'more' | 'toCome'>,
   ) => {
@@ -3768,17 +3770,21 @@ async function torrentPlayback(
       })
     const torrents = own.filter((c) => !isDirect(c))
     if (!options.torrents && torrents.length)
-      return torrentList(torrents, options, debrid)
+      handoff ??= torrentList(torrents, options, debrid)
   }
   const answer = await attempt(sources)
   if (answer) return answer
   if ('recover' in sources && sources.recover) {
     const next = await sources.recover()
-    if (next.error !== undefined) return addonFailure(next.error)
+    if (next.error !== undefined) {
+      if (!handoff) return addonFailure(next.error)
+      console.warn('Finder resolver alternate discovery', next.error)
+      return handoff
+    }
     const recovered = await attempt(next)
     if (recovered) return recovered
   }
-  return response({ error: 'no_source' }, 404)
+  return handoff ?? response({ error: 'no_source' }, 404)
 }
 
 /** Whether the device plays the file with no debrid: a link (#3602), or a
