@@ -129,8 +129,17 @@ test('she connects Simkl, her list comes in, and disconnecting takes it out', as
     using auth = new DatabaseSync(process.env['AUTH_DATABASE_PATH']!)
     auth.exec('UPDATE service_syncs SET tried_at = 0')
   }
+  const waits = vi
+    .spyOn(globalThis, 'setTimeout')
+    .mockReturnValue({ unref: () => {} } as unknown as NodeJS.Timeout)
   readServicesSoon('vera')
   readServicesSoon('vera')
+  const scheduled = waits.mock.calls.slice()
+  waits.mockRestore()
+  // One sync for the two, after the page she opened (#5581).
+  expect(scheduled).toEqual([[expect.any(Function), 10_000]])
+  expect(site.asked).toEqual([])
+  scheduled[0]![0]()
   await vi.waitFor(async () =>
     expect(await view('simkl')).toMatchObject({ syncing: false }),
   )
