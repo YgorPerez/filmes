@@ -1271,6 +1271,52 @@ test('a ready dub from the late addon plays on the next preparation check', asyn
   })
 })
 
+test('a stale direct link recovers Final Declaration without debrid', async () => {
+  const fixture = useFixture()
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`
+    INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
+    INSERT INTO episodios VALUES ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
+  `)
+  const entry = (path: string, filename: string) =>
+    link(path, { name: '1080p Japanese', filename, title: filename })
+  const streams = [entry('stale.mkv', 'Black Clover S05E13.mkv')]
+  const { device, asked } = await casa(fixture, streams, {
+    probe: ({ url, method }) => {
+      if (url.endsWith('stale.mkv')) {
+        streams.splice(
+          0,
+          1,
+          entry('former.mkv', 'Black Clover S02E13 2018 64.mkv'),
+          entry('right.mkv', 'Black Clover S02E13 Final Declaration 183.mkv'),
+        )
+        return new Response(null, { status: 404 })
+      }
+      return new Response(
+        method === 'HEAD'
+          ? null
+          : matroska([
+              videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+              audioTrack({ codec: 'A_AAC', language: 'ja' }),
+            ]),
+        { headers: { 'content-type': 'video/x-matroska' } },
+      )
+    },
+  })
+  const played = await device({
+    film: 'tt7441658',
+    season: 5,
+    episode: 13,
+    requestedAudio: 'ja',
+  })
+  expect(played).toMatchObject({ status: 200, audio: ['ja'] })
+  expect(asked.map(({ url }) => url)).toEqual([
+    at('stale.mkv'),
+    at('right.mkv'),
+    at('right.mkv'),
+  ])
+})
+
 test.each([
   ['Black Clover', 5, 13, 'ja'],
   ['The Body', 1, 5, 'en'],

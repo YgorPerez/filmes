@@ -3711,57 +3711,74 @@ async function torrentPlayback(
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const options = { ...sourceOptions(body, request), recordings }
-  const found = await torrentSources(request, options, undefined, listing(body))
-  if (found.error !== undefined) return addonFailure(found.error)
-  const choices = found.choices
-    .filter((c) => !options.blocked?.has(playbackFile(c)))
-    .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
-  if (listing(body))
-    return response(
-      playbackOptions(choices, request.household, body, undefined),
-    )
-  const own = choices.filter((c) => mayOpen(c, options))
-  if (!own.length) return response({ error: 'no_source' }, 404)
-  const eligible = atLastHeight(
-    own.filter(
-      (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
-    ),
+  const options = { ...sourceOptions(body, request), recordings, signal }
+  const sources = await torrentSources(
+    request,
     options,
+    undefined,
+    listing(body),
   )
-  preferLastFile(eligible, options)
-  const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
-    eligible,
-    { ...options, signal },
-  )
-  const step = {
-    remaining:
-      options.step || found.more
-        ? remainingFiles(options.step ? left : own, found.toCome)
-        : undefined,
-    more: found.more,
-    rejectedFiles,
-  }
-  if (linked)
-    return linkAnswer(
-      engine,
-      request,
-      body,
-      { ...linked, ...step, choices },
-      title,
-    )
-  if (selected)
-    return torrentAnswer(engine, request, body, {
-      selected,
+  if (sources.error !== undefined) return addonFailure(sources.error)
+  const attempt = async (
+    found: Pick<typeof sources, 'choices' | 'more' | 'toCome'>,
+  ) => {
+    const choices = found.choices
+      .filter((c) => !options.blocked?.has(playbackFile(c)))
+      .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
+    if (listing(body))
+      return response(
+        playbackOptions(choices, request.household, body, undefined),
+      )
+    const own = choices.filter((c) => mayOpen(c, options))
+    if (!own.length) return
+    const eligible = atLastHeight(
+      own.filter(
+        (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
+      ),
       options,
-      choices,
-      title,
-      step,
-    })
-  const torrents = own.filter((c) => !isDirect(c))
-  return options.torrents || !torrents.length
-    ? response({ error: 'no_source' }, 404)
-    : torrentList(torrents, options, debrid)
+    )
+    preferLastFile(eligible, options)
+    const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
+      eligible,
+      options,
+    )
+    const step = {
+      remaining:
+        options.step || found.more
+          ? remainingFiles(options.step ? left : own, found.toCome)
+          : undefined,
+      more: found.more,
+      rejectedFiles,
+    }
+    if (linked)
+      return linkAnswer(
+        engine,
+        request,
+        body,
+        { ...linked, ...step, choices },
+        title,
+      )
+    if (selected)
+      return torrentAnswer(engine, request, body, {
+        selected,
+        options,
+        choices,
+        title,
+        step,
+      })
+    const torrents = own.filter((c) => !isDirect(c))
+    if (!options.torrents && torrents.length)
+      return torrentList(torrents, options, debrid)
+  }
+  const answer = await attempt(sources)
+  if (answer) return answer
+  if ('recover' in sources && sources.recover) {
+    const next = await sources.recover()
+    if (next.error !== undefined) return addonFailure(next.error)
+    const recovered = await attempt(next)
+    if (recovered) return recovered
+  }
+  return response({ error: 'no_source' }, 404)
 }
 
 /** Whether the device plays the file with no debrid: a link (#3602), or a

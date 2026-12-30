@@ -397,6 +397,7 @@ export async function discoverUntil(
   enough?: (streams: Stream[], late: boolean) => boolean,
   cancelled?: AbortSignal,
   usable: (streams: Stream[]) => boolean = (streams) => streams.length > 0,
+  preferWarm = false,
 ): Promise<Listing> {
   // Only the provider deadline ends a listing shared by other viewers.
   signal.throwIfAborted()
@@ -418,11 +419,12 @@ export async function discoverUntil(
   )
   const mapping = episodeMapping(media)
   if (!mapping) return primary
+  const mapped = { ...media, ...mapping.provider }
   const alternate = () => {
     signal.throwIfAborted()
     cancelled?.throwIfAborted()
     return discoverListing(
-      { ...media, ...mapping.provider },
+      mapped,
       signal,
       eligible,
       refresh,
@@ -431,7 +433,15 @@ export async function discoverUntil(
       mapping,
     )
   }
-  return firstUsable(primary, alternate, usable)
+  // Race only a complete warm listing. A partial hit would start cold requests.
+  const warm =
+    preferWarm &&
+    !refresh &&
+    eligible.every((addon) => isKept(addon, mapped)) &&
+    eligible.some(
+      (addon) => answers.get(listingKey(addon, mapped))?.streams.length,
+    )
+  return firstUsable(primary, alternate, usable, warm)
 }
 
 type Answer = Awaited<ReturnType<typeof discoverListing>>
@@ -454,9 +464,11 @@ async function firstUsable(
   primary: Promise<Answer>,
   alternate: () => Promise<Answer>,
   usable: (streams: Stream[]) => boolean,
+  warm: boolean,
 ): Promise<Listing> {
   const slow = Promise.withResolvers<null>()
   const timer = setTimeout(() => slow.resolve(null), PATIENCE_MS)
+  if (warm) slow.resolve(null)
   const catalog = available(primary)
   const first = await Promise.race([catalog, slow.promise]).finally(() =>
     clearTimeout(timer),
