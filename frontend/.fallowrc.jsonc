@@ -3,6 +3,16 @@
 // pesquisa-relacionamentos.
 {
   "$schema": "./node_modules/fallow/schema.json",
+  "entry": [
+    // Standalone Node commands for the two opt-in playback experiments.
+    "scripts/player-browser.mjs",
+    "scripts/player-pressure.mjs",
+    "scripts/player-report.mjs",
+    "scripts/wasm-browser.mjs",
+    // esbuild input in player-assets.sh and classic worker served by wasm-browser.
+    "scripts/player-captions.mjs",
+    "scripts/wasm-worker.js",
+  ],
   "dynamicallyLoaded": [
     // The Nginx workflow invokes the browser check by path. It imports admission.ts.
     "nginx/screens.ts",
