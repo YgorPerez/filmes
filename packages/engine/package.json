@@ -18,6 +18,7 @@
     "./merge-fields": "./src/reading/merge-fields.ts",
     "./line-link": "./src/evidence/line-link.ts",
     "./star-wording": "./src/evidence/star-wording.ts",
+    "./episode-duration": "./src/episodes/duration.ts",
     "./continuing": "./src/households/continuing.ts",
     "./tv-kinds": "./src/households/tv-kinds.ts",
     "./title-word": "./src/catalog/title-word.ts",

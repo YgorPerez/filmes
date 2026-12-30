@@ -861,6 +861,42 @@ playback_positions:
   expect(await play(target)).toMatchObject({ position: 60_000 })
 })
 
+test.each([false, true])(
+  'incompatible episode playback preserves the pause and revision (completed=%s)',
+  async (completed) => {
+    const { f, token } = await viewingFixture(useFixture())
+    const target = { episode: 'tt9050711', season: 1, number: 1 }
+    const db = new DatabaseSync(f.database)
+    db.prepare('UPDATE episodios SET duracao_min = 58 WHERE id = ?').run(
+      target.episode,
+    )
+    db.close()
+    const play = (position?: number, duration?: number, revision = 1) =>
+      f.ok(
+        tvPosition(
+          token,
+          ['iara'],
+          VILA,
+          position,
+          [revision],
+          { ...target, completed: position === 0 && completed },
+          'iara',
+          duration,
+        ),
+      )
+    const saved = await play(600_000, undefined, 0)
+    expect(saved).toMatchObject({ position: 600_000, revisions: [1] })
+    const position = completed ? 0 : 45_000
+    expect(await play(position, 120_000)).toEqual(saved)
+    expect(await play(position, 347_000)).toEqual(saved)
+    expect(await play()).toEqual(saved)
+    expect(await play(position, 348_000)).toMatchObject({
+      position,
+      revisions: [2],
+    })
+  },
+)
+
 test('a file far shorter than the title ends without marking the episode watched (#5130)', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const done = {
@@ -876,14 +912,15 @@ test('a file far shorter than the title ends without marking the episode watched
       .filter(({ show }) => show === VILA)
       .flatMap(({ seasons }) => seasons.flatMap((one) => one.episodes)).length
   const before = await watched()
-  expect(await end(60_000, 0)).toMatchObject({ position: 0, revisions: [1] })
+  expect(await end(60_000, 0)).toMatchObject({ position: 0, revisions: [0] })
   expect(await watched()).toBe(before)
-  await end(2_700_000, 1)
+  await end(2_700_000, 0)
   expect(await watched()).toBe(before + 1)
 })
 
 test.each([
   ['its own length', 22, 60_000, 22 * 60_000],
+  ['a short episode', 1, 5_000, 60_000],
   ['90 s with no length of its own', null, 89_000, 91_000],
 ])(
   'an episode ends by %s, never by the length of its whole show (#5162)',
@@ -906,7 +943,7 @@ test.each([
       return JSON.stringify(history).split(`"${episode}"`).length - 1
     }
     const before = await end(notice, 0)
-    expect(await end(whole, 1)).toBe(before + 1)
+    expect(await end(whole, own === null ? 1 : 0)).toBe(before + 1)
   },
 )
 
