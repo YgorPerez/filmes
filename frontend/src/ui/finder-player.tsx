@@ -155,7 +155,7 @@ import {
 } from '@filmes/finder/media-reading'
 import { raceEpisode } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
-import { REMUX_START_MS } from '@filmes/finder/playback-recovery'
+import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1968,7 +1968,10 @@ function holdEpisode(
     }
     if (opening.remux) {
       engine.config.fragLoadPolicy = {
-        default: { ...policy.default, maxTimeToFirstByteMs: REMUX_START_MS },
+        default: {
+          ...policy.default,
+          maxTimeToFirstByteMs: EPISODE_METADATA_MS,
+        },
       }
       media.addEventListener('loadedmetadata', restore)
     }

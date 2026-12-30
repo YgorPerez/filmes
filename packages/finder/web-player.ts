@@ -122,7 +122,7 @@ import {
   type LeftSource,
   attemptNote,
   JUMP_MS,
-  REMUX_START_MS,
+  EPISODE_METADATA_MS,
   languageNote,
   missedNote,
   watchStalls,
@@ -3299,7 +3299,7 @@ function useSource(
       : place
   }
   const stalled = useRef(0)
-  const retriedRemux = useRef(false)
+  const retriedOpening = useRef(false)
   const [recovering, setRecovering] = useState('')
   /** What the loading screen says of the file that the debrid downloads. */
   const opensNote = () => preparingNote('opens', Boolean(props.episode))
@@ -5188,7 +5188,7 @@ function useSource(
       preparing.current.clear()
       if (!triesAgain) setAside.current.clear()
       stalled.current = 0
-      retriedRemux.current = false
+      retriedOpening.current = false
       rescueCount.current = 0
       setRecovering('')
       preferredUnplayable.current = 0
@@ -6624,7 +6624,11 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
-  function stalledVideo(video: HTMLVideoElement, firstFrame = false) {
+  function stalledVideo(
+    video: HTMLVideoElement,
+    stage?: 'metadata' | 'picture',
+  ) {
+    const firstFrame = Boolean(stage)
     if (!source || pending || failure) return
     if (firstFrame) {
       const format =
@@ -6645,22 +6649,21 @@ function useSource(
       over &&
       (asideFiles().some((id) => id !== source.fileId) ||
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
-    // hls.js retries the transport itself. Reloading its MediaSource blob
-    // cannot restart the remux. Allow one resolver recovery per play.
-    const dryRemux =
-      firstFrame && source.container === 'remux' && !video.readyState
-    if (dryRemux) holdReading(video, true)
+    // Before metadata, reloading the same link or MediaSource can leave
+    // the element paused forever. Allow one resolver recovery per play.
+    const unopened = stage === 'metadata'
+    if (unopened && source.container === 'remux') holdReading(video, true)
     const stop =
       source.manual ||
-      (dryRemux && retriedRemux.current) ||
+      (unopened && retriedOpening.current) ||
       (over && tried.current > 0 && !comeBack)
-    if (stop || dryRemux || stalled.current > 0) tellDelivery(source, 'stalled')
+    if (stop || unopened || stalled.current > 0) tellDelivery(source, 'stalled')
     if (stop) {
       mediaFailure('stalled', firstFrame)
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
-    if (attempt === 0 && !dryRemux) {
+    if (attempt === 0 && !unopened) {
       trace.media('stalled')
       testFile(source)
       tell(firstFrame ? 'media_first_frame' : 'media_stalled')
@@ -6674,8 +6677,8 @@ function useSource(
       video.load()
       starts.retry()
       starts.watch(video)
-    } else if (dryRemux || comeBack || (attempt === 1 && !over)) {
-      if (dryRemux) retriedRemux.current = true
+    } else if (unopened || comeBack || (attempt === 1 && !over)) {
+      if (unopened) retriedOpening.current = true
       setRecovering('Tentando outra fonte compatível.')
       void requestPlay({
         from: source.next,
@@ -8553,7 +8556,7 @@ export function usePlayer(
     }
     rememberPosition(element)
     stutters.current?.stalled()
-    stalledVideo(element, true)
+    stalledVideo(element, 'picture')
   })
   const speed = useEffectEvent(receiving)
   const probe = useEffectEvent(controls.rescueVideo)
@@ -8894,11 +8897,9 @@ export function usePlayer(
   }
   const motion = useRef<HTMLVideoElement>(null)
   const began = useRef<HTMLVideoElement>(null)
-  // A failed switch keeps the same element without an emptied event.
-  // Suspend the deadline while recovery cannot act on it.
-  // playNow waits for loadedmetadata. Until then a dry HLS playlist looks
+  // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
-  const dryRemux = useEffectEvent((element: HTMLVideoElement) => {
+  const unopened = useEffectEvent((element: HTMLVideoElement) => {
     if (
       ownsVideo(element) &&
       attachedAttempt.current === deliveryAttempt &&
@@ -8906,22 +8907,30 @@ export function usePlayer(
       !element.readyState &&
       !element.error
     )
-      stalledVideo(element, true)
+      stalledVideo(element, 'metadata')
   })
-  const openingRemux =
-    props.episode && shown?.container === 'remux' && !controls.pending
-      ? shown.url
+  const openingEpisode =
+    props.episode &&
+    shown &&
+    !controls.pending &&
+    (shown.container === 'remux' ||
+      (!shown.supplied &&
+        !shown.converted &&
+        (shown.manual || controls.pickedQuality)))
+      ? (deliveryAttempt ?? shown.url)
       : undefined
   useEffect(() => {
-    if (!video || !openingRemux || video.readyState) return
-    const timer = window.setTimeout(() => dryRemux(video), REMUX_START_MS)
+    if (!video || !openingEpisode || video.readyState) return
+    const timer = window.setTimeout(() => unopened(video), EPISODE_METADATA_MS)
     const cancel = () => window.clearTimeout(timer)
     video.addEventListener('loadedmetadata', cancel)
     return () => {
       cancel()
       video.removeEventListener('loadedmetadata', cancel)
     }
-  }, [video, openingRemux])
+  }, [video, openingEpisode])
+  // A failed switch keeps the same element without an emptied event.
+  // Suspend the deadline while recovery cannot act on it.
   const expectsPicture = useEffectEvent(
     (element: HTMLVideoElement) =>
       ownsVideo(element) &&

@@ -730,3 +730,81 @@ it.each([
     expect(player.current.failure).toBeDefined()
   },
 )
+
+it.each(['timeout', 'proxy', 'slow', 'pause', 'leave', 'file'])(
+  'bounds direct episode startup after a 4K pick (%s)',
+  async (action) => {
+    vi.useFakeTimers()
+    files = [file(1, 'a', 2160), file(2, 'b', 2160), file(3, 'c', 1080)]
+    if (action === 'proxy') {
+      const resolver = fetch
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        if (url.startsWith('http://127.0.0.1:')) return Response.error()
+        const answer = await resolver(url, init)
+        if (!url.endsWith('resolver')) return answer
+        return Response.json({
+          ...((await answer.json()) as Body),
+          remux: true,
+          proxy: '/api/video/fixture',
+        })
+      })
+    }
+    const player = open()
+    if (action === 'file') await act(() => player.current.chooseSource(1))
+    else {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      held = promise
+      act(() => void player.current.play(0))
+      await act(() => vi.advanceTimersByTimeAsync(221))
+      await act(async () => player.current.viewing.pickQuality(2160))
+      await act(async () => resolve())
+    }
+    expect(asked.at(-1)?.exactQuality).toBe(
+      action === 'file' ? undefined : 2160,
+    )
+    expect(player.current.source?.fileId).toBe(id('a'))
+    expect(player.current.source?.container).toBe(
+      action === 'proxy' ? 'direct' : undefined,
+    )
+    const before = asked.length
+    const { video, run } = filmingVideo()
+    let state = 0
+    Object.defineProperties(video, {
+      readyState: { get: () => state },
+      videoWidth: { get: () => (state ? 3840 : 0) },
+      videoHeight: { get: () => (state ? 2160 : 0) },
+    })
+    await act(async () => void player.current.attach(video))
+    await act(() => vi.advanceTimersByTimeAsync(10_860))
+    expect(asked).toHaveLength(before)
+    if (action === 'leave') cleanup()
+    if (action === 'slow' || action === 'pause') {
+      state = 4
+      await act(async () => {
+        video.dispatchEvent(new Event('loadedmetadata'))
+        player.current.loaded(video)
+        if (action === 'pause') {
+          video.pause()
+          player.current.save(video)
+        }
+      })
+      await act(() => run(21_000))
+    } else await act(() => vi.advanceTimersByTimeAsync(21_000))
+    expect(video.currentTime > 20).toBe(action === 'slow')
+    expect(video.paused).toBe(action !== 'slow')
+    const retry = action === 'timeout' || action === 'proxy'
+    expect(asked).toHaveLength(before + Number(retry))
+    expect(Boolean(player.current.failure)).toBe(action === 'file')
+    if (!retry) return
+    expect(asked[before]).toMatchObject({
+      exactQuality: 2160,
+      expectedFile: id('b'),
+    })
+    expect(player.current.source?.fileId).toBe(id('b'))
+    const next = document.createElement('video')
+    await act(async () => void player.current.attach(next))
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(asked).toHaveLength(before + 1)
+    expect(player.current.failure).toBeDefined()
+  },
+)
