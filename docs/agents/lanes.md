@@ -24,7 +24,7 @@ node scripts/lane.ts release <número>                 # libera; o ramo continua
 - **Leia duas vezes, com 10 segundos entre elas, e use a segunda.** Sem uma leitura recente, a primeira mede só 0,2 segundo e já deu 0% num PC em uso. A segunda mede o intervalo entre as duas. No Windows, o Gerenciador de Tarefas costuma mostrar um número maior, porque também conta a frequência do processador: compare as máquinas sempre pelo `t3_environment_read`.
 - Leia de novo a cada trabalho: a carga muda em minutos. Ao mandar vários de uma vez, conte os que você acabou de mandar.
 - Continua onde está o trabalho que já tem uma lane, e o que depende da máquina: o lançamento do APK e a rotina das Falhas são da `IT-LT-87`, e um teste num aparelho USB vai para onde ele está ligado. A TCL, o Redmi e o Fire Stick recebem pedidos de qualquer máquina (`devq help request`).
-- O `ygor-note` fica de fora enquanto o Dono não disser que a ventoinha foi trocada.
+- **Entram os quatro PCs:** `WIN-6M5JNNS9AOU`, `IT-LT-87`, `DESKTOP-16MM6UD` e `ygor-note`. A `vps-filmes` só recebe o que precisa rodar nela: ela tem um núcleo e serve os sites. Decisão do Dono de 2026-12-29.
 - Se nenhuma serve, espere e leia de novo.
 - Na outra máquina, o trabalho segue estas mesmas regras, com uma lane de lá. Não copie arquivo sem commit: envie o ramo.
 
