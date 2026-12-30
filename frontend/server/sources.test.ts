@@ -1997,6 +1997,69 @@ const converterPage = {
   capabilities: { video: ['H.264'], convertLinks: true },
 }
 
+test('At equal quality a page prefers direct, then repackaging, then transcoding (#5608)', async () => {
+  const files = [
+    { name: '1080p', title: 'Film German x265 AAC ?? 99', file: 'video.mp4' },
+    { name: '1080p', title: 'Film German x264 DTS ?? 60', file: 'audio.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 9', file: 'copy.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...german,
+    capabilities: {
+      video: ['H.264'],
+      convertVideo: ['HEVC'],
+      convertAudio: ['DTS'],
+      repackage: ['mkv'],
+      extension: true,
+      skipUnplayable: true as const,
+    },
+  }
+  expect(await ranking(files, page)).toEqual([
+    'plain.mp4',
+    'copy.mkv',
+    'video.mp4',
+    'audio.mkv',
+  ])
+})
+
+test('The Motor keeps conversion for unsupported audio behind a container copy (#5608)', async () => {
+  const files = [
+    { name: '1080p', title: 'Film German x264 DTS ?? 99', file: 'audio.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 9', file: 'copy.mkv' },
+    { name: '1080p', title: 'Film German x264 AAC ?? 1', file: 'plain.mp4' },
+  ]
+  const motor = {
+    ...pt,
+    requestedAudio: 'de',
+    motor: true,
+    remux: true,
+    capabilities: { video: ['H.264'], skipUnplayable: true as const },
+  }
+  expect(await ranking(files, motor)).toEqual([
+    'plain.mp4',
+    'copy.mkv',
+    'audio.mkv',
+  ])
+})
+
+test('A browser needing the converter to select a track prefers a single original track (#5608)', async () => {
+  const page = {
+    ...converterPage,
+    capabilities: {
+      ...converterPage.capabilities,
+      skipUnplayable: true as const,
+    },
+  }
+  const files = converterFiles.slice(1, 4)
+  for (const converterDown of [false, true])
+    expect(await ranking(files, { ...page, converterDown })).toEqual([
+      'plain.mp4',
+      'two.mp4',
+      'dts.mkv',
+    ])
+})
+
 test('With the converter down, what the browser opens alone leads, and what needs it stays, last of its language (#4917)', async () => {
   expect(await ranking(converterFiles, converterPage)).toEqual([
     'uhd.mkv',
