@@ -2467,7 +2467,7 @@ class SourceTest {
     @org.robolectric.annotation.Implements(StallWatch::class)
     class Stalled {
         @org.robolectric.annotation.Implementation
-        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean, arrived: Long) = true
+        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean, arrived: Long, carries: Boolean) = true
     }
 
     @org.robolectric.annotation.Implements(FinderRequests::class)

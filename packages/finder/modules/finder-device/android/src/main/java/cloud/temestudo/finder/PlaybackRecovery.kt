@@ -301,10 +301,12 @@ internal class StallWatch {
 
     /**
      * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
-     * still trickles in (#2819), unless she just jumped ([spares]). With none, bytes that [arrived], by the
+     * still trickles in (#2819), unless she just jumped ([spares]) or its torrent [carries] the film (#5863),
+     * which a heavy stretch stops too: then after [CARRIED_MS]. With none, bytes that [arrived], by the
      * same clock, buy it time (#2794), and a jump still gets [JUMP_MS] (#4051).
      */
-    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
+    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0,
+                carries: Boolean = false): Boolean {
         if (!waiting || at != position || end > buffered) since = now
         if (!waiting || at != position) stoodAt = now
         if (!waiting && !landed) {
@@ -312,7 +314,7 @@ internal class StallWatch {
         }
         position = at
         buffered = end
-        val limit = if (others) READY_MS else STUCK_MS
+        val limit = if (!others) STUCK_MS else if (carries) CARRIED_MS else READY_MS
         if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
         if (spares(now, arrived, others)) return false
         since = now
@@ -323,6 +325,8 @@ internal class StallWatch {
         /** A source in trouble this long has others looked for beside it. */
         const val TROUBLE_MS = 3_000L
         private const val READY_MS = 8_000L
+        /** Of a torrent that carries the film, in one stop or in many short ones. */
+        const val CARRIED_MS = 15_000L
         private const val JUMP_MS = 20_000L
         private const val QUIET_MS = 15_000L
         /** The longest wait without the video moving, however much still arrives. */
