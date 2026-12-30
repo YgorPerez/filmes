@@ -363,6 +363,17 @@ test.describe('Continuar no app', () => {
   })
 })
 
+// Both WebMs are video-only. Simulate Portuguese audio in the resolver
+// for both files. The catalogue still supplies the episode's original.
+async function episodeAudio(page: Page) {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { next?: number }
+    if (!json.next) return route.fulfill({ response })
+    await route.fulfill({ response, json: { ...json, audio: ['pt'] } })
+  })
+}
+
 for (const [device, agent] of [
   ['phone', 'Android 14; Pixel 7 Mobile'],
   ['Android TV', 'Android 12; Android TV'],
@@ -379,6 +390,7 @@ for (const [device, agent] of [
       await browseSeason(page, 2)
       const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
       await reactHydrated(start)
+      await episodeAudio(page)
       const { attempts, tested, resolved } = await failBothSources(page)
       await start.click()
       await expect(await vlcLink(page)).toBeVisible()
@@ -596,6 +608,7 @@ async function openSeriesResult(page: Page) {
 test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
+  await episodeAudio(page)
   await reportWholeEpisode(page)
   await openSeriesResult(page)
   const html = await (await page.reload())!.text()

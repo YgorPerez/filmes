@@ -41,6 +41,7 @@ import {
   useEffect,
   useMemo,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   Fragment,
   useState,
@@ -2342,23 +2343,19 @@ function catchUp(
 function useVideo(player: PlayerControls, source: Source) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const { attach } = player
-  // What the element did before it was in the page (below), handled with the
-  // player of the last render.
-  const early = useRef((video: HTMLVideoElement) =>
-    catchUp(video, player, source.next),
-  )
-  useEffect(() => {
-    early.current = (video) => catchUp(video, player, source.next)
+  // A promoted preview already has metadata. Its previous render still
+  // belongs to the old play, so catch up with the newly committed player.
+  const attached = useRef<HTMLVideoElement | null>(null)
+  useLayoutEffect(() => {
+    const element = attached.current
+    attached.current = null
+    if (element) catchUp(element, player, source.next)
   })
   const ref = useCallback(
     (element: HTMLVideoElement | null) => {
       setVideo(element)
+      attached.current = element
       const detach = attach(element)
-      // React builds the element before it commits it, and a lazy chunk's
-      // render can wait in between: a quick file may have its metadata, or
-      // its error, before the element is in the page, where React hears none
-      // of its events.
-      if (element) early.current(element)
       return detach
     },
     [attach],
