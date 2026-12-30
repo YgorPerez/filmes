@@ -1036,6 +1036,12 @@ export class Viewing {
   }
   private _cancelOpening?: () => void
 
+  private _matchesChallenger(file: Found, original?: string) {
+    if (this._held && file.detail.resolution !== this._held.quality)
+      return false
+    return !original || (!!file.audio && speaks([file.audio], original))
+  }
+
   /** A hidden direct file at the opening position, or the current one
    * during a stall. The conversion and stall paths share the probe budget. */
   private _challenger(first: Found, position?: number, original?: string) {
@@ -1046,11 +1052,7 @@ export class Viewing {
         if (first.detail.camera || Date.now() >= deadline) return
         const file = await files.beside?.(first, stop)
         if (!file) return file
-        if (this._held && file.detail.resolution !== this._held.quality)
-          return null
-        if (original && (!file.audio || !speaks([file.audio], original)))
-          return null
-        return [file]
+        return this._matchesChallenger(file, original) ? [file] : null
       },
       key: (file: Found) => file.detail.fileId ?? file.detail.next!,
       prepare: (file: Found, signal: AbortSignal) =>

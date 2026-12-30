@@ -367,6 +367,29 @@ test('a film whose source drops as another opens beside it goes on to the next o
   expect(on()).not.toBe('a')
 })
 
+test.each([
+  ['pt-BR', 'b'],
+  ['ja', 'a'],
+] as const)(
+  'two short waits together allow only a rescue matching the original %s',
+  async (language, expected) => {
+    original = [language]
+    rates.a = 2
+    const { on, runs, reel } = await playing()
+    await runs(2)
+    reel().breaks()
+    await runs(4)
+    reel().rate = 2
+    await runs(2)
+    reel().breaks()
+    await runs(3.5)
+    expect(Object.keys(reels)).toEqual(['a'])
+    await runs(2)
+    expect(on()).toBe(expected)
+    expect(Object.keys(reels)).toEqual(expected === 'b' ? ['a', 'b'] : ['a'])
+  },
+)
+
 test('stops during a slow change leave the rescue for those after it (#5304)', async () => {
   original = ['pt-BR']
   takes = { b: 1_000_000, c: 1_000_000 }
@@ -397,6 +420,18 @@ test('leaving releases the preview before the saved position comes back', async 
   await saving
   expect(on()).toBe('a')
   expect(reel().paused).toBe(true)
+})
+
+test('pausing during a preview keeps the current file and releases the other one', async () => {
+  const { viewing, runs, on } = await playing()
+  await runs(12)
+  const preview = reels.b!.video
+  expect(preview.getAttribute('src')).toBe('b')
+  viewing.pause()
+  await runs(4)
+  expect(preview.hasAttribute('src')).toBe(false)
+  expect(on()).toBe('a')
+  expect(reels.b!.heard).toBe(0)
 })
 
 test('nothing changes while paused, after a jump, nor on a Chromecast', async () => {

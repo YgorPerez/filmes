@@ -137,16 +137,23 @@ export class SlowSource {
     const look = lookAt(video, at, duration)
     const goes = counts && playing
     if (!goes) this._slow.cancelCheck()
-    const { watch } = this._slow
-    if (this._change) {
-      watch.again()
-      if (!goes || this._change.voice !== voice) return this.cancel()
-      const { stands } = look
-      return this._change.change.look(now, look.film, stands)
-    }
-    if (this._isSlow(now, look.film, film, goes && look.reads))
+    if (!this._change) return this._consider(film, voice, now, look, goes)
+
+    this._slow.watch.again()
+    if (!goes || this._change.voice !== voice) return this.cancel()
+    this._change.change.look(now, look.film, look.stands)
+  }
+
+  private _consider(
+    film: Found,
+    voice: string,
+    now: number,
+    { film: look, reads }: ReturnType<typeof lookAt>,
+    goes: boolean,
+  ) {
+    if (this._isSlow(now, look, film, goes && reads))
       return this._leave(film, voice, now)
-    const restore = this._slow.restore(now, look.film, !this._of.fixed?.())
+    const restore = this._slow.restore(now, look, !this._of.fixed?.())
     if (restore) this._leave(film, voice, now, restore)
   }
 
