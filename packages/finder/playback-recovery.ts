@@ -495,8 +495,9 @@ export const JUMP_MS = 25_000
 const STUCK_MS = 40_000
 
 /** Like Android's Stops (#3245), count only recent samples after playback
- * begins. A suspended tab cannot turn one sample into a long interruption. */
-export function recentStops(probe: () => void) {
+ * begins. A suspended tab cannot turn one sample into a long interruption.
+ * `probe` says whether it began: until it does, the stops ask again (#5304). */
+export function recentStops(probe: () => boolean) {
   const recent: { now: number; ms: number }[] = []
   let last: number | undefined
   let asked = false
@@ -513,8 +514,7 @@ export function recentStops(probe: () => void) {
     while (recent.length && recent[0]!.now <= now - 30_000) recent.shift()
     recent.push({ now, ms: Math.min(now - since, 1000) })
     if (recent.reduce((sum, stop) => sum + stop.ms, 0) < 8000) return
-    asked = true
-    probe()
+    asked = probe()
   }
 }
 
@@ -522,7 +522,7 @@ export function recentStops(probe: () => void) {
  * Bytes of a torrent that `arrived`, by the same clock, buy it time: a part of
  * it shows only once it is whole (#2794, #3726). A seek (`jumped`) gets
  * `JUMP_MS` before counting as stalled (#4155). */
-export function stallWatch(probe?: () => void) {
+export function stallWatch(probe?: () => boolean) {
   const stops = probe && recentStops(probe)
   let last = 0
   let position = -1
@@ -562,7 +562,7 @@ export function watchStalls(
   video: HTMLVideoElement,
   speed: () => Promise<number>,
   stalled: () => void,
-  probe: () => void,
+  probe: () => boolean,
   cancel: () => void,
 ) {
   const check = stallWatch(probe)

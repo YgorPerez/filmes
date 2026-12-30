@@ -659,4 +659,20 @@ class SourceRaceTest {
         val (play) = race(Preparing(emptyList()), clock)
         assertTrue(play.error is RaceExhausted)
     }
+
+    @Test fun oneMoreBeginsBesideThoseThatAreSilentAndTheFirstThatIsReadyWins() {
+        val clock = Clock()
+        val sources = Preparing(listOf(en("a"), en("b"), en("c")))
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock, finished = play.finished, preparedAtOnce = 1)
+        race.start()
+        assertEquals(listOf("a"), sources.started)
+        assertTrue(race.widen())
+        assertEquals("One at a time", listOf("a", "b"), sources.started)
+        sources.ready("b")
+        assertEquals("With no wait for the better one", "url:b", play.winner)
+        assertEquals(0L, play.at)
+        assertEquals(listOf("a"), sources.aborted)
+        assertFalse("It is over", race.widen())
+    }
 }

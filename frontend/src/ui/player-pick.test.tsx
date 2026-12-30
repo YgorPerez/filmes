@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A pick in Qualidade, Voz or Fonte that opens another file (#3914): the film
 // goes on until the new file is ready, and what is said meanwhile.
+import { tracks } from './reel.fixture'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
@@ -433,6 +434,29 @@ it('short stops during a predicted change share one preview and a seek cancels i
   })
   expect(view.beside()).toBeUndefined()
   expect(view.file()).toBe('a')
+})
+
+it('short stops during a predicted change leave the preview for those after it (#5304)', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720, ['ja'])]
+  let ranges = 1
+  const view = await interrupted({
+    buffered: {
+      get: () => ({ length: ranges, start: () => 0, end: () => 44 }),
+    },
+  })
+  for (let i = 0; i < 5; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  await act(async () => void view.video.dispatchEvent(new Event('seeking')))
+  expect(view.beside()).toBeUndefined()
+  // With nothing held no slowness is predicted: only the stops ask.
+  ranges = 0
+  await view.advance()
+  await view.buffer(8500)
+  expect(view.beside()).toBe('b')
+  expect(asked).toHaveLength(2)
 })
 
 it('a stalled episode tries its quality first and rejects a shorter cut before stepping down', async () => {
@@ -1682,39 +1706,6 @@ it('a quality being prepared is offered and says so, and closing forgets it', as
     vi.useRealTimers()
   }
 })
-
-/** Three subtitles and two voices, as an element lists them. */
-function tracks() {
-  const listOf = <T extends object>(items: T[]) =>
-    Object.assign(new EventTarget(), items, { length: items.length })
-  const texts = listOf(
-    ['pt-BR', 'es', 'en'].map((language) => ({
-      kind: 'subtitles',
-      language,
-      mode: 'disabled',
-    })),
-  )
-  const voices = listOf(
-    ['pt-BR', 'en'].map((language, at) => ({ language, enabled: at === 0 })),
-  )
-  return {
-    fakes: { textTracks: { value: texts }, audioTracks: { value: voices } },
-    /** She turns to them, or to no subtitle. */
-    turns(voice: string, subtitle?: string) {
-      for (const each of Array.from(voices))
-        each.enabled = each.language === voice
-      voices.dispatchEvent(new Event('change'))
-      for (const each of Array.from(texts))
-        each.mode = each.language === subtitle ? 'showing' : 'disabled'
-      texts.dispatchEvent(new Event('change'))
-    },
-    on: () => ({
-      voice: Array.from(voices).find(({ enabled }) => enabled)?.language,
-      subtitle: Array.from(texts).find(({ mode }) => mode === 'showing')
-        ?.language,
-    }),
-  }
-}
 
 it.each([
   ['playing', false],
