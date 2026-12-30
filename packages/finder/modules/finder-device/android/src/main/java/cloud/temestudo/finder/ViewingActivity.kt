@@ -113,7 +113,8 @@ open class ViewingActivity : Activity() {
         }
         /** Whether the file says which languages it has, and [code] is none of them. */
         fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
-        val audioHint: String? get() = audioTag?.let(::language)
+        /** What the player goes by for a track that says no language. */
+        val said get() = SaidAudio(audioTag?.let(::language), saidAudio.strings().filter(::promises))
         /** What is told of it when its [tracks] lack the languages [wanted]. */
         fun leftFor(wanted: List<String>, tracks: Tracks) = LeftAudio(wanted, saidAudio.strings(), tracks.spokenAudio())
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles")) +
@@ -1534,7 +1535,7 @@ open class ViewingActivity : Activity() {
         val shown = controls.prepared?.media3
         val track = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO)?.firstOrNull { language(it.language) == language(code) }
         if (shown != null && playback != null && track != null) {
-            playback.selectTracks(shown, shown.currentTracks, prepared?.audioHint)
+            playback.selectTracks(shown, shown.currentTracks, prepared?.said)
             // Her own file has it: a file on its way for another voice is not wanted. It is no word on a quality.
             if (under?.pick?.kind == PickKind.VOICE) dropVoice()
             tell(switchNotice(Switch.Audio(languageName(code))))
@@ -1564,7 +1565,7 @@ open class ViewingActivity : Activity() {
         playback.askCaptions(code)
         val player = titleView?.player
         if (player != null && !player.currentTracks.isEmpty)
-            playback.selectTracks(player, player.currentTracks, playingSource?.audioHint)
+            playback.selectTracks(player, player.currentTracks, playingSource?.said)
         bringCaptions()
     }
 
@@ -1584,7 +1585,7 @@ open class ViewingActivity : Activity() {
                     val player = titleView?.player
                     if (!ended && player != null && playingSource === source && playback.askedCaption == code) {
                         playback.attachSubtitles(player, playback.subtitles.filterNot { it.asked } + found,
-                            main, torrentWorker, requests::webVtt, source.audioHint)
+                            main, torrentWorker, requests::webVtt, source.said)
                     }
                 }
             }
@@ -2162,7 +2163,7 @@ open class ViewingActivity : Activity() {
             !SecondPicture.fits(this, film?.getTrackFormat(0))) return null
         val view = titleView(this, playback)
         stage.addView(view, 0, FrameLayout.LayoutParams(FileBeside.SIDE, FileBeside.SIDE))
-        return FileBeside(playback, view, source.url, source.video, emptyList(), source.audioHint, place, limitMs, silentMs, slow, done)
+        return FileBeside(playback, view, source.url, source.video, emptyList(), source.said, place, limitMs, silentMs, slow, done)
     }
 
     /** [source] gets ready with one decoder: in memory, for the film's player to go on with (#5003), or read to the disk. */
@@ -2175,7 +2176,7 @@ open class ViewingActivity : Activity() {
         val held = full.held
         val playback = media
         if (held != null && playback != null && !paused && toTv?.going != true) return FileInMemory(playback, held.view, held.player,
-            source.url, source.video, emptyList(), source.audioHint, place, limitMs, slow, held, done)
+            source.url, source.video, emptyList(), source.said, place, limitMs, slow, held, done)
         held?.close()
         return if (tried is FileInMemory) trial(source, place, limitMs, slow, done) else alone(source, place, limitMs, slow, done)
     }
@@ -2187,7 +2188,7 @@ open class ViewingActivity : Activity() {
         val playback = media?.takeIf { it.file != null } ?: return null
         val film = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return null
         if (paused || toTv?.going == true || film.getTrackFormat(0).height <= 0 || SecondPicture.shortOfMemory(this)) return null
-        return FileInMemory(playback, view, player, source.url, source.video, emptyList(), source.audioHint, place, limitMs, slow, done = done)
+        return FileInMemory(playback, view, player, source.url, source.video, emptyList(), source.said, place, limitMs, slow, done = done)
     }
 
     /** Nothing waits for what [opened] any more. */
@@ -5088,7 +5089,7 @@ open class ViewingActivity : Activity() {
                     val player = titleView?.player
                     // It was kept before they had come.
                     if (without && player != null) {
-                        playback.attachSubtitles(player, playing.subtitles + playback.subtitles, main, torrentWorker, requests::webVtt, playing.audioHint)
+                        playback.attachSubtitles(player, playing.subtitles + playback.subtitles, main, torrentWorker, requests::webVtt, playing.said)
                         return@post refreshPanels()
                     }
                     playback.takeTimes(found.subtitles) { if (picking == null) overlay.tellPick(switchNotice(Switch.Synced)) }
@@ -5788,7 +5789,7 @@ open class ViewingActivity : Activity() {
                             keepSubtitleDelay(playback, source)
                             val offers = source.subtitles
                             val requested = playback.subtitles.filter { it.asked && offers.none { offer -> offer.id == it.id } }
-                            playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
+                            playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.said)
                             refreshPanels()
                             readFile(source)
                             // It was kept without them, as it began to play.
@@ -7206,7 +7207,7 @@ open class ViewingActivity : Activity() {
                         dark = true
                         return
                     }
-                    playback.selectTracks(media, tracks, source.audioHint)
+                    playback.selectTracks(media, tracks, source.said)
                     if (checking && original.any { it.group.isTrackSelected(it.index) }) {
                         checking = false
                         media.playWhenReady = playback.playWhenReady
@@ -7292,7 +7293,7 @@ open class ViewingActivity : Activity() {
         titleListener = listener
         keepSubtitleDelay(playback, source)
         // Even when lookup wins the race, WebVTT must fail independently of the video.
-        fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.audioHint)
+        fun captions() = playback.attachSubtitles(media, source.subtitles, main, torrentWorker, requests::webVtt, source.said)
         shown?.memory?.let {
             playback.adopt(source.url, emptyList())
             if (shown.backstage != null) enterAlone(shown, playback)
