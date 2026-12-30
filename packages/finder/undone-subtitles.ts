@@ -40,7 +40,8 @@ export const undoneIn = (
   new Set(
     entries(storage, now)
       .map((line) => line.split(' '))
-      .flatMap(([of, key]) => (of === file ? [key!] : [])),
+      .filter(([of]) => of === file)
+      .map(([, key]) => key!),
   )
 
 export function keepUndone(
