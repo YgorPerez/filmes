@@ -19,9 +19,6 @@ function Pages({ state, descriptors }: NavigatorContentProps<object>) {
   return state.routes.map(({ key }, i) => (
     <View
       key={key}
-      // Keep the root native even while visible. Otherwise display: none
-      // reparents the shelves on every push and return (#4871).
-      collapsable={i !== 0}
       style={[
         StyleSheet.absoluteFill,
         i === state.index ? undefined : { display: 'none' },
