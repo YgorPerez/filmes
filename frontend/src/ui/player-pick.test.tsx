@@ -314,6 +314,71 @@ async function interrupted(more: PropertyDescriptorMap = {}) {
   }
 }
 
+it('choosing the playing quality cancels an automatic lower preview', async () => {
+  files = [file(1, 'a', 1080, ['ja']), file(2, 'b', 720, ['ja'])]
+  const view = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  const preview = view.player().replacement!
+  expect(view.beside()).toBe('b')
+  await view.quality(1080)
+  await act(async () => preview.check(element()))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBeUndefined()
+})
+
+it('short stalls respect fixed quality even when a listed 1080p copy decodes at 720p', async () => {
+  files = [
+    file(1, 'a', 1080, ['ja']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 720, ['ja']),
+  ]
+  const view = await interrupted()
+  await view.quality(1080)
+  asked = []
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  expect(view.beside()).toBe('b')
+  const video = element(0, true, {
+    videoWidth: { value: 1280 },
+    videoHeight: { value: 720 },
+  })
+  await act(async () => view.player().replacement!.check(video))
+  expect(view.file()).toBe('a')
+  expect(view.beside()).toBeUndefined()
+  expect(asked).toHaveLength(1)
+})
+
+it('short stalls reach 720p within three probes despite three broken 1080p alternatives', async () => {
+  files = [
+    file(1, 'a', 1080, ['ja']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 1080, ['ja']),
+    file(4, 'd', 1080, ['ja']),
+    file(5, 'e', 720, ['ja']),
+  ]
+  const view = await interrupted()
+  for (let i = 0; i < 4; i++) {
+    await view.advance()
+    await view.buffer(2000)
+  }
+  await view.breaks()
+  await view.breaks()
+  expect(view.beside()).toBe('e')
+  expect(view.file()).toBe('a')
+  await view.opens()
+  expect(view.file()).toBe('e')
+  expect(asked.map((body) => body.expectedFile)).toEqual([
+    id('b'),
+    id('c'),
+    id('e'),
+  ])
+})
+
 it('short stalls keep the original playing until another original opens at the current mark', async () => {
   files = [
     file(1, 'a', 720, ['ja']),

@@ -3274,10 +3274,19 @@ open class ViewingActivity : Activity() {
             slowKept?.stays(source.data.optString("fileId"), ::listedFiles) == true) return
         val voice = originals().firstOrNull() ?: heard(source) ?: return
         val files = othersThan(source, voice).filterNot { it.has("torrent") || it.optBoolean(TO_FETCH) }
+        val fixed = exact?.height
         val height = playingResolution(source.data, source.next)
-        val links = (if (exact != null) ofQuality(files, exact?.height, voice)
-            else if (height == null) files.filter { speaksLanguage(it.optJSONArray("audio"), voice) }
-            else ofQuality(files, height, voice) + ofQuality(files, nextDown(files, height, voice), voice)).take(SLOW_FILES_TRIED)
+        val links = if (fixed != null) {
+            ofQuality(files, fixed, voice).take(SLOW_FILES_TRIED)
+        } else if (height == null) {
+            files.filter { speaksLanguage(it.optJSONArray("audio"), voice) }.take(SLOW_FILES_TRIED)
+        } else {
+            val same = ofQuality(files, height, voice)
+            val lower = ofQuality(files, nextDown(files, height, voice), voice)
+            // Reserve the last probe for the next quality, as in web-player.ts.
+            if (lower.isEmpty()) same.take(SLOW_FILES_TRIED)
+            else (same.take(SLOW_FILES_TRIED - 1) + lower).take(SLOW_FILES_TRIED)
+        }
         if (links.isEmpty()) return
         stopImproving()
         backupRounds++
@@ -4075,7 +4084,10 @@ open class ViewingActivity : Activity() {
         val behind = timed.behind || timed.silent && at - slow.since >= SLOW_WINDOW_MS
         if (below(slow) != null && (slow.time.stands && (slow.time.stopped || behind) || behind && !slow.time.lasts(OTHER_OPENS_MS)))
             return goDown(now)
-        if ((silent || behind) && answersMore(now, slow)) return slow.giveWay()
+        // With little film left, give an already faster host its turn after two seconds from opening.
+        // The replacement still has to prove its own sustained delivery.
+        val short = !timed.silent && at - slow.since >= SLOW_BEHIND_MS && (slow.time.held ?: Long.MAX_VALUE) < FILM_LITTLE_MS
+        if ((silent || behind || short) && answersMore(now, slow)) return slow.giveWay()
         if (silent || behind)
             askAhead(slow, lower = goesDown(slow, timed.left) || slowOnes(slow).isEmpty())
         askBelow(slow)

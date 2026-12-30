@@ -284,8 +284,6 @@ internal class FileBeside(
             return
         }
         if (!place.moving) return if (abs(aim - place.at) <= STILL_MS) finish() else send(place.at)
-        // A new aim must allow for the measured wait for delivery as well as decoding.
-        if (slow != null) tookMs = SystemClock.elapsedRealtime() - sentAt
         val left = ((aim - place.at) / place.speed).toLong()
         when {
             // The film jumped back, or was faster than the picture.
