@@ -2968,6 +2968,8 @@ function useSource(
     (heightOf(playing) === exact.current?.height
       ? exact.current?.height
       : undefined)
+  /** The same for what plays now. */
+  const heldNow = () => (source ? heldHeight(source) : pinnedHeight())
   /** What a play of `files` tries, tier by tier. */
   function tiersOf(files: readonly SourceDetail[], wanted?: string) {
     const height = pinnedHeight()
@@ -4214,7 +4216,7 @@ function useSource(
             episodeTap.current !== undefined &&
             !exact.current?.anyAudio
           ? undefined
-          : exact.current?.height,
+          : heldNow(),
       original,
     })
     if (!failed && !signal.aborted) return found
@@ -4395,7 +4397,7 @@ function useSource(
     wanted: string | undefined,
     originals?: readonly string[],
   ) {
-    const fixed = exact.current?.height
+    const fixed = heldNow()
     if (
       fixed &&
       (heightOf(found) !== fixed ||
