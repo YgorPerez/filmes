@@ -140,6 +140,10 @@ open class ViewingActivity : Activity() {
     private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
     /** This play from the tap to its first frame, its failure or her leaving (#3236). */
     private val stages = PlayStages(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
+    private fun tellDelivery(source: Source, result: String) {
+        val attempt = source.data.optString("deliveryAttempt")
+        if (attempt.isNotEmpty()) tellOutcome(JSONObject().put("deliveryAttempt", attempt).put("deliveryResult", result))
+    }
     private fun tellOutcome(outcome: JSONObject) {
         val device = token ?: return
         runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
@@ -3673,6 +3677,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
+        tellDelivery(source, "stalled")
         fileStart.stalled("media_stalled")
         stutterWatch?.stalled()
         testLink(source)
@@ -4134,6 +4139,7 @@ open class ViewingActivity : Activity() {
             race = null
         }
         trace.note("slow", "changed", "route" to slow.from.route)
+        tellDelivery(slow.from, "stalled")
         stages.slow(SystemClock.elapsedRealtime() - startedAt, slow.from.route.takeIf { it != "link" } ?: "none")
         previous = PlaybackRecovery.LeftSource.SLOW
         chosenSource = false
@@ -7085,6 +7091,10 @@ open class ViewingActivity : Activity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (ended || titleView !== view || dark) return
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+                    tellDelivery(source, "failed")
+                }
                 broken(error)
             }
 
@@ -7123,6 +7133,7 @@ open class ViewingActivity : Activity() {
                 if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null || replacing) return
+                    tellDelivery(source, "completed")
                     completePlayback()
                     phone?.refreshAction()
                     offerEnding(id, source, view)

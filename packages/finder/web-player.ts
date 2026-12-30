@@ -1145,6 +1145,7 @@ export type FilmPlayerProps = {
 export type { EpisodeMarkers } from './skip-markers.ts'
 import type { EpisodeMarkers } from './skip-markers.ts'
 export type Source = {
+  deliveryAttempt?: string
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
   markers?: EpisodeMarkers
@@ -1646,6 +1647,18 @@ async function post(
     throw new Error('Playback request failed', { cause: response.status })
   }
   return response
+}
+
+function tellDelivery(
+  props: FilmPlayerProps,
+  source: Source | undefined,
+  deliveryResult: 'stalled' | 'completed' | 'failed',
+) {
+  const deliveryAttempt = source?.deliveryAttempt
+  if (!deliveryAttempt) return
+  void post(props, 'desfecho', { deliveryAttempt, deliveryResult }).catch(
+    (error: unknown) => console.warn('Delivery report failed', kindOf(error)),
+  )
 }
 
 function previewCheck(
@@ -4078,6 +4091,7 @@ function useSource(
         },
         won(found, since) {
           tells('changed')
+          tellDelivery(props, from, 'stalled')
           tellSlow(route)
           slowChange.current = undefined
           takeSlow(from, found, since)
@@ -4746,6 +4760,8 @@ function useSource(
   }
   function mediaFailure(trigger: MediaTrigger) {
     const error = mediaError()
+    if (trigger === 'error' && error === 2)
+      tellDelivery(props, source, 'failed')
     starts.retry()
     leftByFailure(trigger)
     lastMedia.current =
@@ -6259,7 +6275,9 @@ function useSource(
       over &&
       (asideFiles().some((id) => id !== source.fileId) ||
         source.sourceDetails?.some((d) => slow.current.isHigher(d)))
-    if (source.manual || (over && tried.current > 0 && !comeBack)) {
+    const stop = source.manual || (over && tried.current > 0 && !comeBack)
+    if (stop || stalled.current > 0) tellDelivery(props, source, 'stalled')
+    if (stop) {
       mediaFailure('stalled')
       return void ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
@@ -8692,6 +8710,7 @@ export function usePlayer(
     ended,
     end(video: HTMLVideoElement) {
       if (!isOpen(video)) return
+      tellDelivery(props, controls.source, 'completed')
       life.finish()
       pause(video)
       setEnded(true)

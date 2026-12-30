@@ -365,6 +365,7 @@ async function discoverListing(
 }
 
 export type Ranking = {
+  unreliable?: (stream: Stream, route: PlaybackRoute | 'link') => boolean
   /** The profile's audio language (`pt-BR`, `en`...), or the title's original
    * ones when the profile asks for the original (#2702). */
   language: string | readonly string[]
@@ -1434,6 +1435,7 @@ const before = (a: readonly number[], b: readonly number[]) => {
 type GroupRanking = Ranking & { atExact?: boolean }
 
 type Ranked = Stream & {
+  unreliable?: true
   route?: 'torrent'
   /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
   selfSufficient?: true
@@ -1643,6 +1645,7 @@ function rankFiles(
       last(!alone),
       conversionCost(preferredDelivery(s, ranking, way, route)),
       ...seenOrder(seen),
+      last(asked.unreliable?.(s, route) === true),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
@@ -1711,6 +1714,7 @@ function rankFiles(
         ...listed,
         saysMulti: listed.ambiguousAudio,
         ...whyLast(listed, asked),
+        ...(asked.unreliable?.(listed, route) && { unreliable: true as const }),
         ...(route === 'debrid' &&
           needOf(listed, asked) === 2 && { needsConverter: true as const }),
         ...(heaviness > 0 && { tooHeavy: true as const }),
@@ -1768,7 +1772,12 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     .map((s) => {
       const place = placeOf(s)
       const unshown = place.arrives === 'unshown'
-      const link = unshown ? { ...s, unshown } : s
+      const unreliable = asked.unreliable?.(s, 'link') === true
+      const link = {
+        ...s,
+        ...(unshown && { unshown }),
+        ...(unreliable && { unreliable: true as const }),
+      }
       return {
         s: asked.capabilities?.skipUnplayable
           ? { ...link, converts: false }
@@ -1780,6 +1789,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           qualityOrder(s),
           last(linkUnproven(s, asked)),
           conversionCost(place.delivery),
+          last(unreliable),
         ],
       }
     })

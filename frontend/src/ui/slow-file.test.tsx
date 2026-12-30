@@ -38,6 +38,7 @@ let sent: Body[]
 let refused: Record<string, object>
 /** What the server counts of the play. */
 let told: {
+  deliveryAttempt?: string
   client?: string
   stages?: { slow?: number }
   start?: StartReport
@@ -89,6 +90,7 @@ beforeEach(() => {
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
       ...found,
+      deliveryAttempt: found.fileId.slice(0, 32),
       url: 'https://link.example/' + found.fileId[0],
       linkId: 'link' + found.fileId[0],
       sources: files.map((f) => f.next),
@@ -218,6 +220,9 @@ it('another file of the same quality takes over where the film is, before it sto
   expect(player().source).toMatchObject({ previous: 'slow' })
   expect(player().source?.told).toBeUndefined()
   expect(player().recovering).toBe('')
+  expect(told.filter((body) => body.deliveryAttempt)).toMatchObject([
+    { deliveryAttempt: 'a'.repeat(32), deliveryResult: 'stalled' },
+  ])
   expect(told.filter(({ stages }) => stages?.slow !== undefined)).toMatchObject(
     [{ client: 'site', route: 'debrid' }],
   )
@@ -372,6 +377,7 @@ it('a file on its way goes when she picks another', async () => {
   expect(beside()).toBe('c')
   await runs(6)
   expect(current()).toBe('c')
+  expect(told.some((body) => body.deliveryAttempt)).toBe(false)
   expect(player().source?.told).toBe('Tocando em 720p.')
 })
 
