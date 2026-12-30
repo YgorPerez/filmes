@@ -86,6 +86,7 @@ const SENT = {
     'media_error_4',
     'media_silent',
     'media_stalled',
+    'media_first_frame',
     'media_paused',
     'media_too_far',
     'media_wrong_language',

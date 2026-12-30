@@ -9,6 +9,7 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
+import { filmingVideo } from '../filming-video.fixture'
 import { followKeys } from './keys'
 import { pairing, screenAwake } from './pairing'
 import { VideoPlayer } from './player'
@@ -344,6 +345,28 @@ test('a film the page feeds says itself why it ended', async () => {
   await opened
   ends('media_stalled')
   expect(heard).toEqual([{ failed: 'media_stalled' }])
+})
+
+test('a TV with audio alone gives back the unseen time once', async () => {
+  vi.useFakeTimers()
+  const { video, film, run } = filmingVideo()
+  const player = new VideoPlayer(video, document.createElement('span'))
+  const heard: unknown[] = []
+  let position = 0
+  player.heard = (event) => {
+    if (typeof event === 'object') position = player.now().position
+    heard.push(event)
+  }
+  film.opens = true
+  film.picture = false
+  await player.open('https://files.example/a.mkv', 90_000)
+  await player.play()
+  await run(16_000)
+  expect(heard).toContainEqual({ failed: 'media_first_frame' })
+  expect(position).toBe(90_000)
+  player.close()
+  await run(16_000)
+  expect(heard.filter((event) => typeof event === 'object')).toHaveLength(1)
 })
 
 test('a file that never opens, or stops loading, is given up', async () => {

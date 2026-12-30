@@ -6,6 +6,7 @@
 // The browser says `playing` and `canplay` before anything is on the screen,
 // so neither is told. What each browser cannot say is never told as if it were
 // known: `unsure` says since when.
+import { heldUntil, QUIET_MS } from './playback-recovery.ts'
 import type { StartEvent } from './playback-start.ts'
 import { measure, measuring } from './playback-start-guard.ts'
 import { startClock } from './start-intent.ts'
@@ -64,6 +65,104 @@ type Shown = {
   at: number
   sound: 'playing' | 'stopped' | 'none' | 'unknown' | undefined
   heardAt: number
+}
+
+/** A ready decoder can advance the audio clock forever without showing a
+ * second picture. Keep this independent of the optional startup measurements.
+ * An old browser without frame evidence can only prove a stopped clock. */
+export function watchFirstMotion(
+  video: HTMLVideoElement,
+  moving: () => void,
+  failed: (position: number) => void,
+  expected: () => boolean = () => Boolean(video.videoWidth),
+) {
+  const each = typeof video.requestVideoFrameCallback === 'function'
+  let callback: number | undefined
+  let last: number | undefined
+  let from = video.currentTime
+  let waited = 0
+  let done = false
+  const active = () =>
+    !video.paused && !video.ended && !video.seeking && !video.error
+  function ask() {
+    if (each && !done && active() && callback === undefined)
+      callback = video.requestVideoFrameCallback(frame)
+  }
+  function frame(_: number, { mediaTime }: VideoFrameCallbackMetadata) {
+    callback = undefined
+    if (done) return
+    if (active() && last !== undefined && mediaTime > last) {
+      done = true
+      moving()
+      return
+    }
+    last = active() ? mediaTime : undefined
+    ask()
+  }
+  function reset() {
+    last = undefined
+    from = video.currentTime
+    waited = 0
+  }
+  function cancelFrame() {
+    if (callback !== undefined) video.cancelVideoFrameCallback(callback)
+    callback = undefined
+  }
+  function restart() {
+    cancelFrame()
+    done = false
+    reset()
+  }
+  function pause() {
+    last = undefined
+    waited = 0
+  }
+  const timer = window.setInterval(() => {
+    if (done || !active() || !expected() || !isSeen(video)) return
+    ask()
+    if (!each && video.videoWidth) {
+      const count = video.getVideoPlaybackQuality?.()
+      const shown = count && count.totalVideoFrames - count.droppedVideoFrames
+      if (
+        video.currentTime > from &&
+        (shown === undefined || (shown >= 2 && shown > (last ?? 0)))
+      ) {
+        done = true
+        moving()
+        return
+      }
+      last = shown
+    }
+    // A dry transport has its own deadline, including torrent and seek grace.
+    // Four seconds held ahead, as in Media3's PictureWatch, are enough
+    // to expect a picture even if the browser never says canplay.
+    if (
+      video.readyState < 3 &&
+      video.currentTime === from &&
+      heldUntil(video.buffered, from) < from + 4
+    )
+      return
+    waited += 500
+    if (waited >= QUIET_MS) {
+      done = true
+      cancelFrame()
+      failed(from)
+    }
+  }, 500)
+  video.addEventListener('playing', ask)
+  video.addEventListener('pause', pause)
+  video.addEventListener('seeking', reset)
+  video.addEventListener('emptied', restart)
+  ask()
+  return () => {
+    done = true
+    window.clearInterval(timer)
+    video.removeEventListener('playing', ask)
+    video.removeEventListener('pause', pause)
+    video.removeEventListener('seeking', reset)
+    video.removeEventListener('emptied', restart)
+    cancelFrame()
+  }
 }
 
 export function watchFilm(

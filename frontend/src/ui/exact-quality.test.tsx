@@ -142,6 +142,23 @@ it('keeps it for the episodes of the séries, in her language, until Automática
   expect(asked.at(-1)).not.toHaveProperty('exactQuality')
 })
 
+it('offers automatic explicitly after the fixed copies stall', async () => {
+  const player = open()
+  first = id('c')
+  await act(() => player.current.play(0))
+  first = id('a')
+  await choose(player, 1080)
+  first = id('c')
+  await act(() => player.current.play(1, true, 'stalled'))
+  expect(player.current.source?.fileId).toBe(id('b'))
+  await act(() => player.current.play(2, true, 'stalled'))
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+  expect(player.current.pickedQuality).toBe(1080)
+  await act(() => player.current.chooseQuality())
+  expect(player.current.source?.fileId).toBe(id('c'))
+  expect(player.current.pickedQuality).toBeUndefined()
+})
+
 it('goes on to the next quality down when all of it fails, says so once and goes back to no failed file', async () => {
   const player = open()
   first = id('c')
