@@ -150,7 +150,7 @@ import type { NowPlaying } from '@filmes/finder/details-panel'
 import {
   playlistReading,
   readBy,
-  upgradeEpisode,
+  pinEpisode,
 } from '@filmes/finder/media-reading'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
@@ -1896,6 +1896,35 @@ const begins =
     else if (drawing.state !== 'starting') recovered(true)
   }
 
+function holdEpisode(
+  media: HlsJsAdapter,
+  opening: { picked?: number; ceiling: number },
+) {
+  let cancel: (() => void) | undefined
+  const loading = () => {
+    cancel?.()
+    const engine = media.engine
+    if (!engine) return
+    // The adapter constructs hls.js lazily. MANIFEST_PARSED runs before
+    // the playlist loader starts fragments, including for preview videos.
+    const parsed = 'hlsManifestParsed' as Parameters<typeof engine.on>[0]
+    const pin = () => {
+      const video = engine.media
+      if (!video || media.engine !== engine) return
+      if (pinEpisode(engine, opening.picked, opening.ceiling)) return
+      engine.detachMedia()
+      video.dispatchEvent(new Event('error'))
+    }
+    engine.once(parsed, pin)
+    cancel = () => engine.off(parsed, pin)
+  }
+  media.addEventListener('loadstart', loading)
+  return () => {
+    media.removeEventListener('loadstart', loading)
+    cancel?.()
+  }
+}
+
 function Media({
   source,
   player,
@@ -1925,10 +1954,29 @@ function Media({
   )
   /** hls.js of this element, which reads the playlist for it. */
   const reader = useRef<HlsJsAdapter | null>(null)
-  const readerRef = useCallback((media: typeof reader.current) => {
-    reader.current = media
-    return holdsWithNetwork(media)
-  }, [])
+  // A quality pick mounts a second Media. Never reconfigure the one still
+  // playing when the pick changes, fails or is cancelled.
+  const [opening] = useState(
+    () =>
+      episode && {
+        picked: source.manual ? undefined : player.pickedQuality,
+        ceiling: player.ceiling,
+      },
+  )
+  const readerRef = useCallback(
+    (media: typeof reader.current) => {
+      reader.current = media
+      if (!media) return
+      const stop = holdsWithNetwork(media)
+      const release = opening && holdEpisode(media, opening)
+      return () => {
+        release?.()
+        stop?.()
+        reader.current = null
+      }
+    },
+    [opening],
+  )
   const playlistRef = useCallback(
     (video: HTMLVideoElement | null) => {
       const over =
@@ -2006,18 +2054,6 @@ function Media({
           currentTarget: HTMLVideoElement
         }) => {
           player.track(currentTarget)
-          const engine = reader.current?.engine
-          if (
-            engine &&
-            episode &&
-            player.source === source &&
-            !source.manual &&
-            !player.pickedQuality &&
-            !player.pick &&
-            !player.pending &&
-            !player.replacement
-          )
-            upgradeEpisode(currentTarget, engine, player.ceiling)
         },
         onPlay: (event: { currentTarget: HTMLVideoElement }) =>
           player.started(event.currentTarget),
@@ -2591,6 +2627,7 @@ function Skin(
           className={asking.frameClass}
         >
           <Media
+            key={props.episode?.episodeId}
             {...props}
             picture={picture.value}
             styledLanguage={language}

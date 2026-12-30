@@ -20,7 +20,7 @@ import {
 import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
 import {
   holdReading,
-  upgradeEpisode,
+  pinEpisode,
   playlistReading,
   readingRests,
 } from '@filmes/finder/media-reading'
@@ -241,72 +241,54 @@ async function restsPast(seconds: number) {
   return until
 }
 
-test('only aligned episode renditions can improve the next segment in place', () => {
-  until = 40
-  element.currentTime = 10
-  let paused = false
-  let seeking = false
-  Object.defineProperties(element, {
-    paused: { get: () => paused },
-    seeking: { get: () => seeking },
-  })
+test('only the requested episode rendition remains available to the reader', () => {
   const level = (height: number) => ({
     height,
-    bitrate: 4_000_000,
-    videoCodec: 'avc1',
     audioGroups: ['voices'],
     subtitleGroups: ['dialogue'],
     details: {
-      live: false,
-      fragments: [0, 20].map((start) => ({
-        start,
-        duration: 20,
-        cc: 0,
-        programDateTime: 1000 + start * 1000,
-      })),
+      fragments: [{ start: 0, duration: 40, cc: 0, programDateTime: 1000 }],
     },
   })
-  const high = level(2160)
+  const levels = [level(720), level(1080), level(2160)]
   const engine = {
-    media: element,
-    levels: [level(720), high],
-    currentLevel: 0,
-    audioTrack: 0,
-    audioTracks: [{ groupId: 'voices', url: 'audio.m3u8' }],
-    maxAutoLevel: 1,
-    autoLevelEnabled: true,
-    bandwidthEstimate: 10_000_000,
-    nextAutoLevel: 0,
+    levels,
+    firstAutoLevel: 0,
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
   }
-  const check = () => upgradeEpisode(element, engine, 2160)
-  paused = true
-  check()
-  paused = false
-  seeking = true
-  check()
-  seeking = false
-  engine.media = document.createElement('video')
-  check()
-  engine.media = element
-  high.audioGroups = ['dub']
-  check()
-  high.audioGroups = ['voices']
-  high.subtitleGroups = ['other']
-  check()
-  high.subtitleGroups = ['dialogue']
-  const edit = high.details.fragments[1]!
-  edit.cc++
-  check()
-  edit.cc--
-  edit.programDateTime++
-  check()
-  edit.programDateTime--
-  upgradeEpisode(element, engine, 1080)
-  expect(engine.nextAutoLevel).toBe(0)
-  check()
-  expect(engine.nextAutoLevel).toBe(1)
-  expect(element.currentTime).toBe(10)
-  expect(element.paused).toBe(false)
+  const high = levels[2]
+  expect(pinEpisode(engine, 2160, 2160)).toBe(true)
+  expect(levels).toEqual([high])
+  expect(pinEpisode(engine, 1080, 2160)).toBe(false)
+})
+
+test('automatic startup keeps its first rendition', () => {
+  const levels = [720, 1080, 2160].map((height) => ({ height }))
+  const engine = {
+    levels,
+    firstAutoLevel: 1,
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
+  }
+  expect(pinEpisode(engine, undefined, 2160)).toBe(true)
+  expect(levels).toEqual([{ height: 1080 }])
+})
+
+test('the reader refuses unavailable 4K and respects the ceiling on automatic startup', () => {
+  const levels = [720, 1080].map((height) => ({ height }))
+  const engine = {
+    levels,
+    firstAutoLevel: 1,
+    removeLevel(index: number) {
+      levels.splice(index, 1)
+    },
+  }
+  expect(pinEpisode(engine, 2160, 2160)).toBe(false)
+  expect(pinEpisode(engine, undefined, 720)).toBe(true)
+  expect(levels).toEqual([{ height: 720 }])
 })
 
 test("the Motor's playlist follows the network during the film", () => {

@@ -433,6 +433,15 @@ it('a stalled episode tries its quality first and rejects a shorter cut before s
   expect(asked).toHaveLength(2)
 })
 
+it('does not trade the original dialogue for a dub on a higher episode quality', async () => {
+  files = [file(1, 'a', 720, ['ja']), file(2, 'b', 2160, ['pt-BR'])]
+  const view = await interrupted()
+  await view.quality(2160)
+  expect(view.beside()).toBeUndefined()
+  expect(view.file()).toBe('a')
+  expect(view.video.currentTime).toBe(40)
+})
+
 it('a stalled episode never falls through to a dub after the retry', async () => {
   files = [file(1, 'a', 720, ['ja']), file(2, 'b', 720)]
   const view = await interrupted()

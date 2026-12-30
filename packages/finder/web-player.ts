@@ -2659,6 +2659,8 @@ function useSource(
   /** A failed play, and what it says of the Fonte she chose from the
    * torrents' list (#2639). */
   function fail(failed: Failure, chosen?: number, error?: string) {
+    if (props.episode && exact.current && !chosen && !failed.terms)
+      failed.offerAutomatic = true
     setTorrents((now) => {
       const list = failed.torrents
         ? { ...failed, torrents: failed.torrents }
@@ -4492,7 +4494,8 @@ function useSource(
   /** Whether the kept link is of the quality she picked, in her language: a
    * play that ended in another one starts from it no more. */
   function answersQuality(kept: KeptSource) {
-    if (!exact.current || previousPlay(props).picked) return true
+    if (!exact.current || (!props.episode && previousPlay(props).picked))
+      return true
     const wanted = automaticLanguage(props, kept)
     return (
       heightOf(kept) === exact.current.height &&
@@ -5129,11 +5132,15 @@ function useSource(
     const attempted = new Set<number>()
     const automatic = !manual && !requestedAudio
     if (avoid) holdVoice()
-    const fixed = mediaFailed && trigger === 'stalled' && exact.current?.height
+    const fixed =
+      ((props.episode && !filmInPlay && !manual) ||
+        (mediaFailed && trigger === 'stalled')) &&
+      exact.current?.height
     /** The one language whose files may play: the one she asks for now, or the
      * voice she had picked before she picked the quality (#4669). */
     const original =
-      mediaFailed && trigger === 'stalled'
+      (mediaFailed && trigger === 'stalled') ||
+      (props.episode && !manual && (newQuality || mediaFailed || fixed))
         ? (source?.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
         : undefined
     const only = () =>
@@ -6035,10 +6042,13 @@ function useSource(
         searched.converted?.leave()
         throw new NoSource()
       }
-      if (original) {
+      const dialogue =
+        original ??
+        (props.episode && fixed ? searched.originalAudio?.[0] : undefined)
+      if (dialogue) {
         if (
           guessedAudio(searched) ||
-          !speaks(searched.audio ?? detailOf(searched)?.audio, original)
+          !speaks(searched.audio ?? detailOf(searched)?.audio, dialogue)
         ) {
           searched.converted?.leave()
           throw new NoSource()
@@ -8991,6 +9001,22 @@ export function usePlayer(
      * a new stream (#3223). */
     loaded(video: HTMLVideoElement, sought = 0) {
       if (!ownsVideo(video)) return
+      const fixed = controls.pickedQuality
+      const playing = controls.source
+      if (
+        props.episode &&
+        playing &&
+        !playing.manual &&
+        fixed &&
+        !controls.pick?.told.changing &&
+        !matchesQuality(
+          fixed,
+          pictureHeight(video.videoWidth, video.videoHeight, fixed),
+        )
+      ) {
+        pause(video)
+        return void controls.play(playing.next, true)
+      }
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
       setOpened(video)

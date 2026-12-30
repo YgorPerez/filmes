@@ -2029,7 +2029,7 @@ open class ViewingActivity : Activity() {
             keepFilm(now, pickTold(now.pick, PickStage.CANCELLED).notice)
             return keepPlaying(film)
         }
-        if (same || quality && !replacesFilm(source.data)) {
+        if (same || quality && (!source.keepsEpisodeQuality() || !replacesFilm(source.data))) {
             val passed = if (same) PickEnding.SAME_FILE else PickEnding.NOT_BETTER
             now.passed = passed
             if (!quality || same && asked == now.pick.playing.quality) return failPick("no_source", ending = passed)
@@ -2072,7 +2072,7 @@ open class ViewingActivity : Activity() {
                 now.trial = afterNoRoom(tried, full, source, place, limit, done = ::opened)
                 return
             }
-            val voice = if (now.pick.kind == PickKind.VOICE) now.pick.asked.language else heldVoice.takeIf { quality }
+            val voice = if (now.pick.kind == PickKind.VOICE) now.pick.asked.language else (originals().firstOrNull().takeIf { episode != null } ?: heldVoice).takeIf { quality }
             val missing = voice != null && opened.getOrNull()?.tracks?.lackAudio(listOf(voice)) == true
             if (opened.isSuccess && !missing) {
                 // The place she sent is the last this player saves, unless the film stays.
@@ -2192,6 +2192,15 @@ open class ViewingActivity : Activity() {
         view.player = null
         player?.release()
         stage.removeView(view)
+    }
+
+    /** Check resolver answers even before the first picture, including race winners. */
+    private fun Source.keepsEpisodeQuality(): Boolean {
+        if (episode == null || manual) return true
+        val height = exact?.height ?: return true
+        if (playingResolution(data, next) != height) return false
+        val original = originals().firstOrNull() ?: data.optJSONArray("originalAudio")?.optString(0)?.takeIf { it.isNotBlank() }
+        return original == null || promises(original)
     }
 
     /** Whether the file of [data], an answer of the server or one of its list, takes the place of the film in play. */
@@ -5257,6 +5266,7 @@ open class ViewingActivity : Activity() {
         fun accept(response: JSONObject?, video: VideoCache.Phone? = null) {
             val source = response?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
                 ?.takeIf { manual || stalledVoice?.let(it::promises) != false }
+                ?.takeIf { picking != null && controls.prepared != null || it.keepsEpisodeQuality() }
                 ?.takeIf {
                     val file = it.data.optString("fileId")
                     if (tapped != null && file.isNotBlank()) file == tapped
@@ -6237,7 +6247,7 @@ open class ViewingActivity : Activity() {
     /** The race's winner plays, as a source the resolver's step gave would. */
     private fun startAlternative(id: String, opened: JSONObject, video: VideoCache.Phone?, step: () -> Unit) {
         val source = runCatching { parseSource(opened).copy(video = video) }.getOrNull() ?: return step()
-        if (stalledVoice?.let(source::promises) == false) {
+        if (!source.keepsEpisodeQuality() || stalledVoice?.let(source::promises) == false) {
             race?.cancel()
             source.torrent?.let(::closeTorrent)
             return step()

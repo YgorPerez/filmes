@@ -638,3 +638,33 @@ test('each conversion of a picked quality is stopped before the next one begins'
   expect(waits).toEqual(ids.map(() => 0))
   player.close()
 })
+
+test.each([
+  [1080, 'de'],
+  [2160, 'pt-BR'],
+] as const)(
+  'a receiver recovering a fixed 4K episode refuses %i in %s',
+  async (resolution, language) => {
+    const detail = { next: 1, resolution, fileId: 'a', audio: [language] }
+    const sources = titleSources(
+      async () => ({
+        status: 200,
+        body: {
+          ...detail,
+          originalAudio: ['de'],
+          url: 'a',
+          sourceDetails: [detail],
+        },
+      }),
+      {
+        season: 1,
+        episode: 5,
+        audio: 'de',
+        fallback: 'en',
+        capabilities: CAST_CAPABILITIES,
+        held: { quality: 2160, failed: [], search: new QualitySearch() },
+      },
+    )
+    expect(await sources.next()).toMatchObject({ error: 'no_source' })
+  },
+)

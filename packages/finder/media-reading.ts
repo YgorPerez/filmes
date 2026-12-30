@@ -138,103 +138,36 @@ export function lookAt(
   }
 }
 
-type Segment = {
-  start: number
-  duration: number
-  cc: number
-  programDateTime: number | null
-  gap?: boolean
-}
-
-type Rendition = {
-  height: number
-  bitrate: number
-  videoCodec?: string
-  audioGroups?: (string | undefined)[]
-  subtitleGroups?: (string | undefined)[]
-  details?: { live: boolean; fragments: readonly Segment[] }
-}
-
-type EpisodeReader = {
-  media: HTMLMediaElement | null
-  levels: readonly Rendition[]
-  currentLevel: number
-  maxAutoLevel: number
-  autoLevelEnabled: boolean
-  bandwidthEstimate: number
-  audioTrack: number
-  audioTracks: readonly { groupId: string; url: string }[]
-  nextAutoLevel: number
-}
-
-function aligned(a: Rendition, b: Rendition) {
-  if (!a.details || !b.details || a.details.live || b.details.live) return false
-  const { fragments } = b.details
-  return (
-    fragments.length > 0 &&
-    fragments.length === a.details.fragments.length &&
-    a.details.fragments.every((part, index) => {
-      const other = fragments[index]
-      return (
-        other &&
-        !part.gap &&
-        !other.gap &&
-        part.cc === other.cc &&
-        part.start === other.start &&
-        part.duration === other.duration &&
-        Number.isFinite(part.programDateTime) &&
-        part.programDateTime === other.programDateTime
-      )
-    })
-  )
-}
-
-/** Only suggest the next segment of the same master playlist. Keep the
- * decoder, buffered picture, selected external audio and text tracks alive.
- * Independent files and unseen timelines stay in the manual menu. */
-export function upgradeEpisode(
-  element: HTMLVideoElement,
-  engine: EpisodeReader,
+/** A master has no proof that two renditions carry the same episode cut,
+ * dialogue and cues at the handoff. Keep just the startup rendition before
+ * hls.js starts loading. Even error recovery cannot switch to another cut. */
+export function pinEpisode(
+  engine: {
+    levels: readonly { height: number }[]
+    firstAutoLevel: number
+    removeLevel(index: number): void
+  },
+  picked: number | undefined,
   ceiling: number,
 ) {
-  if (
-    engine.media !== element ||
-    !engine.autoLevelEnabled ||
-    element.paused ||
-    element.seeking ||
-    element.ended ||
-    element.error ||
-    element.readyState < 3 ||
-    !(element.currentTime > 0) ||
-    heldTo(element) - element.currentTime * 1000 < 20_000
-  )
-    return
-  const current = engine.levels[engine.currentLevel]
-  const voice = engine.audioTracks[engine.audioTrack]
-  if (!current?.height || !current.videoCodec || !voice?.url) return
-  const sameVoice = (level: Rendition) =>
-    level.audioGroups?.length === 1 && level.audioGroups[0] === voice.groupId
-  if (!sameVoice(current)) return
-  let best = current.height
-  let next = -1
-  engine.levels.forEach((level, index) => {
-    if (
-      index <= engine.maxAutoLevel &&
-      level.height > best &&
-      level.height <= ceiling &&
-      level.bitrate > 0 &&
-      level.bitrate * 1.25 <= engine.bandwidthEstimate &&
-      level.videoCodec === current.videoCodec &&
-      sameVoice(level) &&
-      JSON.stringify(level.subtitleGroups) ===
-        JSON.stringify(current.subtitleGroups) &&
-      aligned(current, level)
-    ) {
-      best = level.height
-      next = index
-    }
-  })
-  if (next >= 0) engine.nextAutoLevel = next
+  const { levels } = engine
+  // A direct media playlist (the Motor's remux) has no variant heights.
+  if (levels.length === 1 && !levels[0]!.height) return true
+  const first =
+    picked === undefined
+      ? engine.firstAutoLevel
+      : levels.findIndex((level) => level.height === picked)
+  let keep = first
+  if (!levels[first]?.height || levels[first]!.height > ceiling) {
+    if (picked !== undefined) return false
+    keep = levels.findIndex(
+      (level) => level.height > 0 && level.height <= ceiling,
+    )
+    if (keep < 0) return false
+  }
+  for (let index = levels.length - 1; index >= 0; index--)
+    if (index !== keep) engine.removeLevel(index)
+  return true
 }
 
 type Playlist = {

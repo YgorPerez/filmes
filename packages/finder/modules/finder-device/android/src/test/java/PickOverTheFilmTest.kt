@@ -57,10 +57,11 @@ class PickOverTheFilmTest {
 
     /** The film is in 720p, in German, 17 s in. */
     private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java,
-                         start: JSONObject = source(playing), opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
+                         start: JSONObject = source(playing), episode: Boolean = false, opened: (LanguageOrderTest.Viewing) -> Unit = {}): LanguageOrderTest.Viewing {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
+        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",$item
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
@@ -657,6 +658,15 @@ class PickOverTheFilmTest {
         idle()
         assertEquals("Continua em 720p.", other.notice())
         assertEquals(playing.url, other.player().url)
+    }
+
+    @Test fun aFailed4kEpisodeDoesNotReplace720pWith1080p() = listOf(false, true).forEach { tv ->
+        val viewing = watching(tv, episode = true)
+        viewing.quality("4K")
+        viewing.answers(source(better).put("failures", JSONObject().put(best.id, "no_source")))
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals("4K não abriu. Continua em 720p.", viewing.notice())
+        screens.close(viewing)
     }
 
     @Test fun aWorseQualityThanTheOneInPlayNeverTakesItsPlace() = listOf(false, true).forEach { tv ->

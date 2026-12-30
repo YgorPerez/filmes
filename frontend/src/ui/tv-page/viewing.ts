@@ -1594,10 +1594,14 @@ export class Viewing {
     left: SourceDetail[],
   ) {
     const { languages, original } = this._asked()
-    const marked = language ? [language] : languages
+    const dialogue =
+      this._title.episodeId !== undefined ? original[0] : undefined
+    const marked = dialogue ? [dialogue] : language ? [language] : languages
     const spoken = this._language()
     const kept = marked.length || !namesLanguage(spoken) ? marked : [spoken!]
-    const only = !language && (!languages.length || this._voice !== undefined)
+    const only =
+      Boolean(dialogue) ||
+      (!language && (!languages.length || this._voice !== undefined))
     const hers = ([] as string[]).concat(
       ...kept.map((tag) => (tag === 'original' ? original : tag)),
     )

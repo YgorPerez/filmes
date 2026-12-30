@@ -321,7 +321,7 @@ function heldList(
     end,
   }: {
     ask: (failedFiles: string[], cancel?: AbortController) => Promise<Answer>
-    fileIn: (answer: NonNullable<Answer>) => Found
+    fileIn: (answer: NonNullable<Answer>) => Found | undefined
     end: (cancel?: AbortController) => Promise<NoSource>
   },
 ) {
@@ -449,7 +449,19 @@ export function fileSources(
     held &&
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
-      fileIn: (answer) => fileOf(answer.body as Resolved, audio),
+      fileIn: (answer) => {
+        const file = fileOf(answer.body as Resolved, audio)
+        if (body.episode !== undefined) {
+          if (file.detail.resolution !== held.quality) return undefined
+          const original = file.converts.original[0]
+          if (
+            original &&
+            (!file.audio || languageBase(file.audio) !== languageBase(original))
+          )
+            return undefined
+        }
+        return file
+      },
       end,
     })
   return {

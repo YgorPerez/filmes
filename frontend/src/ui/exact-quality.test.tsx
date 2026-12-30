@@ -2,9 +2,17 @@
 // The exact quality she picks for a title (#3652): what the play asks for,
 // what it goes on to when that quality fails, and what is kept of it.
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  renderHook,
+  render,
+  screen,
+  fireEvent,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { filmingVideo } from './filming-video.fixture'
+import { PlayingFailure } from './player-failure'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown>
@@ -162,7 +170,7 @@ it('offers automatic explicitly after the fixed copies stall', async () => {
 })
 
 it('goes on to the next quality down when all of it fails, says so once and goes back to no failed file', async () => {
-  const player = open()
+  const player = open({ ...at(1), episode: undefined })
   first = id('c')
   await act(() => player.current.play(0))
   first = id('a')
@@ -186,7 +194,57 @@ it('goes on to the next quality down when all of it fails, says so once and goes
   expect(player.current.source?.otherQuality).toBeUndefined()
 })
 
-it('says that the title has none of the quality kept', async () => {
+it('keeps an explicit 4K request strict before the first picture', async () => {
+  const player = open()
+  await act(() => player.current.chooseQuality(2160))
+  expect(player.current.source).toBeUndefined()
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+  await act(() => player.current.chooseQuality())
+  expect(player.current.source?.fileId).toBe(id('a'))
+})
+
+it('rejects a picture labelled 4K that opens in HD before playback', async () => {
+  first = id('e')
+  const player = open()
+  await act(() => player.current.chooseQuality(2160, 'en'))
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    videoWidth: { value: 1920 },
+    videoHeight: { value: 1080 },
+  })
+  const play = vi.spyOn(video, 'play').mockResolvedValue()
+  first = id('a')
+  await act(async () => void player.current.attach(video))
+  await act(async () => player.current.loaded(video))
+  expect(play).not.toHaveBeenCalled()
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+})
+
+it('keeps a failed 4K episode from silently recovering in HD', async () => {
+  first = id('e')
+  const player = open()
+  await act(() => player.current.chooseQuality(2160, 'en'))
+  expect(player.current.source?.fileId).toBe(id('e'))
+  first = id('a')
+  await act(() => player.current.play(5, true))
+  expect(player.current.failure?.offerAutomatic).toBe(true)
+  expect(player.current.source?.fileId).not.toBe(id('a'))
+  render(
+    <PlayingFailure
+      player={player.current}
+      household={film.household}
+      failure={player.current.failure!}
+      over
+    />,
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Usar qualidade/ }))
+  })
+  expect(player.current.pickedQuality).toBeUndefined()
+  expect(player.current.source?.fileId).toBe(id('a'))
+})
+
+it('offers automatic when the next episode lacks the quality kept', async () => {
   const player = open()
   await act(() => player.current.play(0))
   first = id('e')
@@ -195,9 +253,8 @@ it('says that the title has none of the quality kept', async () => {
   first = id('a')
   const next = open(at(2))
   await act(() => next.current.play(0))
-  expect(next.current.source?.otherQuality).toBe(
-    'Sem fonte em 4K aqui. Tocando em 1080p.',
-  )
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.failure?.offerAutomatic).toBe(true)
 })
 
 it('the language she took with a quality is for that play: the next episode keeps hers', async () => {
@@ -209,9 +266,8 @@ it('the language she took with a quality is for that play: the next episode keep
   const next = open(at(2))
   await act(() => next.current.play(0))
   expect(asked.at(-1)).not.toHaveProperty('anyAudio')
-  expect(next.current.source?.otherQuality).toBe(
-    '4K aqui só em outro idioma. Tocando em 1080p.',
-  )
+  expect(next.current.source).toBeUndefined()
+  expect(next.current.failure?.offerAutomatic).toBe(true)
 })
 
 it('a quality only in another language plays it without looking for hers', async () => {
