@@ -2,6 +2,8 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +31,22 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [PausedTitle::class, PlayerEvents::class])
 class PickOverTheFilmTest {
     @get:Rule val screens = Screens()
+
+    @Test
+    @Config(sdk = [25])
+    fun aPendingPickDrawsAndSchedulesItsNextFrameOnNougat() {
+        val mark = ChangingMark(RuntimeEnvironment.getApplication())
+        mark.setBounds(0, 0, 100, 100)
+        var scheduled = false
+        val host = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) = Unit
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) { scheduled = false }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) { scheduled = true }
+        }
+        mark.callback = host
+        mark.draw(Canvas())
+        assertTrue(scheduled)
+    }
 
     private class File(val n: Int, val height: Int, val audio: String = "de") {
         val id = "$n".repeat(64)
