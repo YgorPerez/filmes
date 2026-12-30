@@ -2276,7 +2276,8 @@ it('appends later subtitle files without replacing a selected track or duplicati
       })
     if (path.endsWith('legendas')) {
       requests++
-      const body = JSON.parse(String(init?.body)) as {
+      if (typeof init?.body !== 'string') throw new Error('Expected JSON')
+      const body = JSON.parse(init.body) as {
         initialSubtitles?: boolean
       }
       if (body.initialSubtitles)
