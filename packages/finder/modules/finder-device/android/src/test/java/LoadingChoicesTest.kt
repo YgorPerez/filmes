@@ -44,7 +44,7 @@ class LoadingChoicesTest {
         }
         val lookedUp = mutableListOf<String>()
         internal val found = mutableMapOf<String, FoundSubtitles>()
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
             lookedUp += language
             return found[language] ?: FoundSubtitles(emptyList())
         }

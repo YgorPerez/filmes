@@ -51,7 +51,7 @@ class SpeechTransitionsTest {
                     .code(200).message("OK").body(response.toResponseBody()).build()
             }.build(), store)
         }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles((if (url.endsWith("1.mkv")) "ab" else if (sameEdition) "cb" else "cd").mapIndexed { index, key ->
                 ExternalSubtitle("finder-imdb-$index", "$ORIGIN/api/legendas/${key.toString().repeat(32)}.vtt", "pt", SubtitleOrigin.IMDB)
             })

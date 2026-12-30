@@ -66,8 +66,11 @@ class EarlyUpgradeTest {
 
     class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
-            FoundSubtitles(emptyList())
+        internal val readsByUrl = mutableMapOf<String, RaceCancel>()
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
+            if (reads != null) readsByUrl[url] = reads
+            return FoundSubtitles(emptyList())
+        }
         override val torrentEngine by lazy { if (torrents) TorrentEngine(engine, OkHttpClient()) else null }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
@@ -94,7 +97,7 @@ class EarlyUpgradeTest {
         val probes = mutableListOf<JSONObject>()
         /** What is asked of the list alone, and its answer. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
             else {
                 probes += body
@@ -151,9 +154,17 @@ class EarlyUpgradeTest {
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
         val first = answer(listed[0])
         if (original != null) first.put("originalAudio", JSONArray().put(original))
+        // Start in Full HD before the slower add-on lists a separate UHD file.
+        if (episode) first.put("more", true).put("sources", JSONArray().put(listed[0].n))
+            .put("sourceDetails", JSONArray().put(listed[0].detail()))
         viewing.answer(first)
         idle()
         plays()
+        if (episode) {
+            viewing.lists.single().second(JSONObject().put("sources", JSONArray(files.map { it.n }))
+                .put("sourceDetails", JSONArray(files.map { it.detail() })))
+            idle()
+        }
         return viewing
     }
 
@@ -674,8 +685,12 @@ class EarlyUpgradeTest {
         viewing.stops(2_000)
         viewing.watch(2)
         assertEquals(fourK.url, viewing.player().url)
+        val original = viewing.readsByUrl.getValue(fullHd.url)
+        assertFalse(original.cancelled)
         viewing.stops(2_000)
         plays()
+        assertFalse(original.cancelled)
+        assertTrue(viewing.readsByUrl.getValue(fourK.url).cancelled)
         assertEquals(fullHd.url, viewing.player().url)
         assertEquals(11_000, viewing.player().currentPosition)
         viewing.beside.clear()

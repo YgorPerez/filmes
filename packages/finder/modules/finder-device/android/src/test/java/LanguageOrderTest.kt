@@ -31,7 +31,7 @@ class LanguageOrderTest {
     @get:Rule val screens = Screens()
     open class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         // One key for every activity of a test: a second play reads what the first saved.
@@ -44,7 +44,7 @@ class LanguageOrderTest {
             answer = done
         }
         val beside = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             beside += JSONObject(body.toString()) to done
         }
         companion object {

@@ -22,7 +22,9 @@ import okhttp3.Response
  * Media3's own reader has connections of its own: its first read waited for a new one, about 0.7 s more. It fails
  * as Media3's reader does, so a failure is told the same.
  */
-internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(true) {
+internal class LinkSource(private val client: OkHttpClient, private val reads: RaceCancel? = null,
+                          private val ifMatch: String? = null) : BaseDataSource(true) {
+    private var cancel: (() -> Unit)? = null
     private var call: Call? = null
     private var response: Response? = null
     private var body: InputStream? = null
@@ -39,11 +41,20 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
         transferInitializing(spec)
         val last = if (spec.length == C.LENGTH_UNSET.toLong()) "" else "${spec.position + spec.length - 1}"
         val request = Request.Builder().url(spec.uri.toString()).header("Accept-Encoding", "identity").apply {
+            ifMatch?.let { header("If-Match", it) }
             if (spec.position > 0 || last.isNotEmpty()) header("Range", "bytes=${spec.position}-$last")
         }.build()
         val asked = SystemClock.elapsedRealtime()
         val reply = try {
-            client.newCall(request).also { call = it }.execute()
+            reads?.checkActive()
+            val next = client.newCall(request)
+            call = next
+            if (reads != null) {
+                val stop = next::cancel
+                cancel = stop
+                reads.onCancel(stop)
+            }
+            next.execute()
         } catch (error: IOException) {
             throw HttpDataSourceException.createForIOException(error, spec, HttpDataSourceException.TYPE_OPEN)
         }
@@ -102,6 +113,8 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
     override fun close() {
         // Whole, its connection serves the next read; cut short, closing alone would read on for a while.
         if (left != 0L || !open) call?.cancel()
+        cancel?.let { reads?.forget(it) }
+        cancel = null
         response?.close()
         call = null
         response = null

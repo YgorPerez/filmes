@@ -216,7 +216,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
 
-    fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
+    fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null): Pair<Int, String> {
         if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
         if (action == "perfis") {
             proof = null
@@ -224,7 +224,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             store.lockProfiles()
         }
         val bearer = bearer(token, castProof)
-        val response = send(action, token, bearer, body, trace)
+        val response = send(action, token, bearer, body, trace, cancel = cancel)
         val (status, data) = response
         if (status !in 200..299) return response
         if (action == "perfis") {
@@ -354,7 +354,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null) = post("resolver", token, body, trace)
+    fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null) =
+        post("resolver", token, body, trace, cancel)
 
     /** Has the server look at the files a play of [body] would try (#5015), until it is done or [cancel]. */
     fun lookAhead(token: String, body: JSONObject, cancel: RaceCancel) =
@@ -381,11 +382,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    fun subtitles(token: String, body: JSONObject) =
-        post("legendas", token, JSONObject(body.toString()).put("privateSubtitles", true))
+    fun subtitles(token: String, body: JSONObject, cancel: RaceCancel? = null) =
+        post("legendas", token, JSONObject(body.toString()).put("privateSubtitles", true), cancel = cancel)
 
-    private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null): JSONObject {
-        val (status, source) = request(action, token, body.toString(), trace)
+    private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null, cancel: RaceCancel? = null): JSONObject {
+        val (status, source) = request(action, token, body.toString(), trace, cancel)
         if (action == "resolver" && status !in 200..299)
             throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
         if (action == "posicao" && status == 400) {

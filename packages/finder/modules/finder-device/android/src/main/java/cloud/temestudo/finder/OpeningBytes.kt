@@ -25,7 +25,8 @@ import okhttp3.Response
  * last bytes, asked for by their count, from the first one. So each part is asked for by its first byte, and its
  * answer is closed once the part is whole.
  */
-internal class OpeningBytes(private val client: OkHttpClient, internal val link: String, private val bytes: Long? = null) {
+internal class OpeningBytes(private val client: OkHttpClient, internal val link: String, private val bytes: Long? = null,
+                            val reads: RaceCancel = RaceCancel()) {
     /** What the server says of the file; [tag] only when it is strong and [link] answered by itself. */
     class File(val size: Long, val tag: String?, val keeps: Boolean)
 
@@ -42,6 +43,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
     private val index = Part()
 
     init {
+        reads.onCancel { synchronized(lock) { lock.notifyAll() } }
         ask(head, 0, HEAD)
         bytes?.takeIf { it > 0 }?.let(::askEnd)
     }
@@ -62,24 +64,32 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
     }
 
     private fun ask(part: Part, start: Long, count: Long) {
-        client.newCall(Request.Builder().url(link).header("Range", "bytes=$start-${start + count - 1}")
+        if (reads.cancelled) return
+        val call = client.newCall(Request.Builder().url(link).header("Range", "bytes=$start-${start + count - 1}")
             .header("Accept-Encoding", "identity").build())
-            .enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    LinkSource.say("opening, ${e.javaClass.simpleName},", start, 0)
+        val cancel = call::cancel
+        reads.onCancel(cancel)
+        if (reads.cancelled) return
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                reads.forget(cancel)
+                LinkSource.say("opening, ${e.javaClass.simpleName},", start, 0)
+                end(part)
+            }
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    if (!reads.cancelled) fill(part, start, count, response)
+                } catch (error: IOException) {
+                    LinkSource.say("opening, ${error.javaClass.simpleName},", start, 0)
+                } finally {
+                    reads.forget(cancel)
                     end(part)
+                    // Closing alone would first read some of what goes on past the part.
+                    call.cancel()
+                    response.close()
                 }
-                override fun onResponse(call: Call, response: Response) =
-                    try {
-                        fill(part, start, count, response)
-                    } catch (_: IOException) {
-                    } finally {
-                        end(part)
-                        // Closing alone would first read some of what goes on past the part.
-                        call.cancel()
-                        response.close()
-                    }
-            })
+            }
+        })
     }
 
     private fun end(part: Part) = synchronized(lock) {
@@ -127,7 +137,8 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
 
     private fun await(until: () -> Boolean) {
         try {
-            while (!until()) lock.wait()
+            while (!until() && !reads.cancelled) lock.wait()
+            reads.checkActive()
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException()
@@ -176,6 +187,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
                 throw InvalidResponseCodeException(it, null, null, emptyMap(), spec, ByteArray(0))
             }
             reading = size == null || position >= size
+            reads.checkActive()
             if (reading) return upstream.open(spec)
             val left = size!! - position
             val length = if (spec.length == C.LENGTH_UNSET.toLong()) left else minOf(spec.length, left)
@@ -186,12 +198,14 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         }
 
         private fun rest() {
+            reads.checkActive()
             reading = true
             val asked = checkNotNull(spec)
             upstream.open(asked.subrange(position - asked.position))
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            reads.checkActive()
             if (length == 0) return 0
             if (!reading) {
                 if (position == end) return C.RESULT_END_OF_INPUT

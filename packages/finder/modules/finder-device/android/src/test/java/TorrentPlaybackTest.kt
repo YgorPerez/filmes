@@ -59,7 +59,7 @@ class TorrentPlaybackTest {
             }.build(), store)
         }
         /** Reads the start of the file, as the subtitles' hash and the player do. */
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
             if (!hashes) return FoundSubtitles(emptyList())
             val source = video!!.createDataSource()
             source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), 0, 5))
@@ -73,7 +73,7 @@ class TorrentPlaybackTest {
         val debrid = mutableListOf<String>()
         var ready = emptyMap<String, JSONObject>()
         var torrents = emptyMap<String, JSONObject>()
-        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+        override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             // The addon that had still to answer never does.
             if (!body.has("expectedFile")) return
             val file = body.getString("expectedFile")

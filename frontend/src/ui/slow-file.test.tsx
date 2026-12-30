@@ -447,6 +447,28 @@ it.each(['seek', 'pause', 'end'] as const)(
   },
 )
 
+it('handles pause, play and failure on the same video restored from the page cache', async () => {
+  const { player, reel, file } = await playing()
+  const { video } = reel()
+  video.addEventListener('pause', () => player().save(video))
+  video.addEventListener('play', () => player().started(video))
+  video.addEventListener('error', () => void player().play(1, true))
+  for (const type of ['pagehide', 'pageshow']) {
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event(type), { persisted: true }))
+    })
+  }
+  reel().paused = true
+  await act(async () => void video.dispatchEvent(new Event('pause')))
+  expect(player().resumes()).toBe(false)
+  reel().paused = false
+  await act(async () => void video.dispatchEvent(new Event('play')))
+  expect(player().resumes()).toBe(true)
+  await act(async () => void video.dispatchEvent(new Event('error')))
+  await pass()
+  expect(file()).toBe('b')
+})
+
 it('exit rejects progress and playback from the old video before detach', async () => {
   const { player, runs, reel, rates, progress, beside } = await playing()
   rates.b = 1.2

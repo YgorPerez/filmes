@@ -48,6 +48,15 @@ class SourceWarmupTest {
     private fun answer(vararg files: JSONObject) = JSONObject()
         .put("sources", JSONArray(files.map { it.getInt("next") })).put("sourceDetails", JSONArray(files.toList()))
 
+    @Test fun rememberedUhdKeepsCompatibleHdInTheEpisodeRaceOnly() {
+        val data = answer(file('a', 1, "de").put("resolution", 2160), file('b', 2, "en"), file('c', 3, "de"))
+        val files = raceCandidates(data, null, emptySet(), 2160, "de")
+        val uhd = AskedQuality(2160, listOf("de"))
+        fun candidates(tap: Long?) = raceTier(files, uhd, tap).map { it.getInt("next") }
+        assertEquals(listOf(1), candidates(null))
+        assertEquals(listOf(1, 3), candidates(0L))
+    }
+
     private fun viewing(film: String = "tt9000102") = JSONObject("""{"household":"home","film":"$film","attendees":["bruno"],
         "chooser":"bruno","playbackProfile":{"preferredAudioLanguage":"de"}}""")
 

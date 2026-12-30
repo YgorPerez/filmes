@@ -142,6 +142,21 @@ test('the next file has all the time that is left', async () => {
   expect(await device()).toMatchObject({ ms: HALF + 7000, url: urlOf('b') })
 })
 const uhd = { held: true, quality: '2160p' }
+const episode = { ...stepped, film: 'tt9050703', season: 2, episode: 1 }
+
+test('an automatic episode opens another UHD after three silent seconds', async () => {
+  const { silent, device } = await casa(useFixture(), {
+    a: uhd,
+    b: uhd,
+    c: held,
+  })
+  silent.add('info a')
+  expect(await device(episode)).toMatchObject({
+    ms: 3000,
+    url: urlOf('b'),
+    asked: ['torrents', 'info a', 'info b', 'link b'],
+  })
+})
 
 test('no lower quality takes the place of a slow file of the quality she picked', async () => {
   const { slow, device } = await casa(useFixture(), { a: uhd, b: held })
@@ -163,7 +178,7 @@ test.each([
     silent.add('info a')
     const kept = { ...stepped, ...title, exactQuality: 2160 }
     expect(await device(kept)).toMatchObject({
-      ms: HALF,
+      ms: 'episode' in title ? 8000 : HALF,
       url: urlOf('b'),
       failures: { [idOf('a')]: 'file_stalled' },
     })
@@ -503,5 +518,56 @@ test.each(
     })
     expect(box.fetched).toEqual([])
     expect(asked.filter((name) => name.startsWith('add'))).toEqual([])
+  },
+)
+
+test('the episode tap includes time before the resolver and repeated requests cannot extend it', async () => {
+  const { silent, device } = await casa(useFixture(), { a: uhd, b: held })
+  silent.add('info a')
+  const play = { ...episode, play: 'test-episode-start' }
+  expect(await device({ ...play, startupMs: 2000 })).toMatchObject({
+    ms: 6000,
+    url: urlOf('b'),
+  })
+  expect(await device(play)).toMatchObject({ ms: 0, url: urlOf('b') })
+})
+
+test('a second provider can open the very same episode file when the first is silent', async () => {
+  const { silent, device } = await casa(
+    useFixture(),
+    { a: { ...bothKeys, filename: 'a1.mkv' } },
+    {
+      services: ['real-debrid', 'torbox'],
+    },
+  )
+  silent.add('info a')
+  expect(await device(episode)).toMatchObject({
+    status: 200,
+    ms: 3000,
+    fileId: idOf('a'),
+  })
+})
+
+test('a neighboring episode yields immediately to the right file', async () => {
+  const { device } = await casa(useFixture(), {
+    a: { ...uhd, filenames: ['Series.S02E02.mkv'] },
+    b: { ...held, filenames: ['Series.S02E01.mkv'] },
+  })
+  expect(await device(episode)).toMatchObject({ ms: 0, url: urlOf('b') })
+})
+
+test.each([
+  [7999, 'a', 7999],
+  [8001, 'b', 8000],
+] as const)(
+  'episode UHD arriving at %i ms races the ready HD only until the deadline',
+  async (delay, winner, ms) => {
+    const { slow, device } = await casa(useFixture(), {
+      a: uhd,
+      b: held,
+      c: lower,
+    })
+    slow.set('info a', delay)
+    expect(await device(episode)).toMatchObject({ ms, url: urlOf(winner) })
   },
 )

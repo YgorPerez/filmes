@@ -3587,6 +3587,12 @@ function sourceOptions(
     ...heightOf(body),
     passed: strings(body.passed) ? new Set(body.passed) : undefined,
     play: playOf(body),
+    startupMs:
+      typeof body.startupMs === 'number' &&
+      Number.isSafeInteger(body.startupMs) &&
+      body.startupMs >= 0
+        ? body.startupMs
+        : undefined,
     readyDebrid: asksReadyDebrid(body),
     language:
       audio === 'original'

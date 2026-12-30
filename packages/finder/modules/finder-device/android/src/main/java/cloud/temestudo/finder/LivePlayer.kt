@@ -5,6 +5,19 @@ import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun Player.wantsPlay(playback: TitlePlayback?) =
+    if (playback != null && playback.checkingOriginal === this) playback.playWhenReady else playWhenReady
+
+internal fun Player.requestPlay(playback: TitlePlayback?, play: Boolean) {
+    if (playback != null && playback.checkingOriginal === this) playback.requestWhileChecking(play)
+    else playWhenReady = play
+}
+
+internal fun SourceRace<*, *>.observePlayer(
+    player: Player, playback: TitlePlayback?, replacing: Boolean, current: LivePlayer?, initial: Int,
+) = observeOpening(!replacing && player.wantsPlay(playback), player.playbackState == Player.STATE_READY,
+    player.isPlaying, current?.currentPosition, initial)
+
 /** Before the player knows the length, clamp only to the start. */
 internal fun seekPosition(target: Int, duration: Int) =
     if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0)
@@ -25,9 +38,9 @@ class LivePlayer private constructor(
     internal val media3: Player? = null
 ) {
     constructor(media: Player, film: String, generation: Int, source: Int = 1, playback: TitlePlayback? = null, now: () -> Long = SystemClock::elapsedRealtime) :
-        this(film, generation, source, LiveTracks(media, playback), now, media::getPlayWhenReady,
+        this(film, generation, source, LiveTracks(media, playback), now, { media.wantsPlay(playback) },
             { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
-            media::play, media::pause, { media.seekTo(it.toLong()) }, media)
+            { media.requestPlay(playback, true) }, { media.requestPlay(playback, false) }, { media.seekTo(it.toLong()) }, media)
 
     val isPlaying get() = playing()
     val currentPosition get() = position().coerceAtLeast(0)

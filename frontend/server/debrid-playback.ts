@@ -120,6 +120,8 @@ import { sourceNumbers } from './source-numbers'
 import { mayOpen } from './cinema-recording'
 import { keyWorks } from './key-rests'
 import { listTime, type ListTime } from './list-time'
+import { EPISODE_IDLE_MS, SLOW_START_MS } from '@filmes/finder/playback-outcome'
+import { playMemory } from './play-counter'
 import { lateFiles, type LateFiles } from './late-files'
 import { isStalled, stalledWith, unlessStalled } from './stalled-file'
 import { converterKnownDown } from './converter-state'
@@ -131,6 +133,9 @@ const LEGACY_BATCH = 2
 const CACHED_BATCH = 5
 /** How long a request searches. */
 const SEARCH_MS = 15_000
+// Only an elapsed duration crosses devices. playOf scopes the clock to the
+// household, attendees, title and play across stepped responses.
+const episodeStarts = playMemory<{ at?: number }>(() => ({}))
 /** The time of one request, from now. */
 function searchTime(cancelled?: AbortSignal, done?: AbortSignal) {
   const deadline = AbortSignal.timeout(SEARCH_MS)
@@ -190,6 +195,7 @@ export type SourceOptions = Omit<
    * files keep their numbers. Any other client waits for all, as it always
    * did. */
   play?: string
+  startupMs?: number
   /** Who plays, and what: a search of the play ends when the same player goes on
    * to another title (#5012). */
   playing?: { player: string; title: string }
@@ -474,6 +480,7 @@ type Candidate = ReturnType<typeof rank>[number] & { next: number }
 
 /** How a play opens files: through which keys each one, and until when. */
 type Opening = {
+  episodeStart?: number
   clients: readonly DebridClient[]
   waysOf: (file: Candidate) => Ways
   signal: AbortSignal
@@ -1087,12 +1094,20 @@ const throughShares = <A>(
           work,
           {
             ends: opening.ends,
+            alternativeMs:
+              opening.episodeStart === undefined
+                ? undefined
+                : Math.max(
+                    0,
+                    opening.episodeStart + EPISODE_IDLE_MS - Date.now(),
+                  ),
             client,
             file: playbackFile(selected),
             // What the service began to fetch is the one file it fetches (#3454). The
             // list of its account has its own time, however long the file took.
             givesWay: () =>
               // Its silence would count against the key, for the play as well.
+              (opening.episodeStart === undefined || !opening.late.pending()) &&
               !opening.options.ahead &&
               !opening.lists.reading(client.account) &&
               !fetches &&
@@ -3042,7 +3057,7 @@ async function inPlace(
 function goesBefore(
   slow: Candidate,
   it: OpenedRanked | Advanced | undefined,
-  { languages, stalled, options, compatible }: Opening,
+  { languages, stalled, options, compatible, episodeStart }: Opening,
 ) {
   if (!it) return true
   if (!('advance' in it)) {
@@ -3053,7 +3068,14 @@ function goesBefore(
           ? it.independent
           : it.selected
     // Nobody knows that a file which names no language is in hers.
-    return !isUnstated(slow) && !languages.mayReplace(slow, file)
+    if (!isUnstated(slow) && !languages.mayReplace(slow, file)) return true
+    if (
+      episodeStart !== undefined &&
+      slow.resolution === 2160 &&
+      file.resolution !== 2160
+    )
+      return episodeStart + SLOW_START_MS
+    return false
   }
   const { fileId, remaining } = it.advance
   const left = compatible.filter(
@@ -3186,6 +3208,20 @@ async function resolveCandidates(
   signal.throwIfAborted()
   options.resume?.weigh(new Set(compatible.map(playbackFile)))
   const opening = openingOf(candidates, { clients, options, turn, lists })
+  if (
+    media.episode !== undefined &&
+    !options.manual &&
+    !options.pickedFile &&
+    !picksQuality(options) &&
+    !options.ahead &&
+    !options.readyDebrid &&
+    !options.preparingOnly
+  ) {
+    const start: { at?: number } = episodeStarts.of(options.play) ?? {}
+    const elapsed = Math.min(options.startupMs ?? 0, SLOW_START_MS)
+    start.at ??= opening.ends - SEARCH_MS - elapsed
+    opening.episodeStart = start.at
+  }
   const { beside } = opening
   const opened = await openedFirst(
     opening,
