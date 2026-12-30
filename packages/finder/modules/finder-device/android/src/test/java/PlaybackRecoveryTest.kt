@@ -116,6 +116,18 @@ class PlaybackRecoveryTest {
         assertTrue(watch.stalled(20_001, 20, 25, waiting = true, others = true, arrived = 20_000))
     }
 
+    /** #5863: a heavy stretch stops a torrent that sends more than the film needs; it gets fifteen seconds. */
+    @Test fun withOthersReadyATorrentThatCarriesTheFilmHasFifteenSeconds() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, waiting = true, others = true, carries = true))
+        assertFalse(watch.stalled(14_999, 20, 25, waiting = true, others = true, carries = true))
+        assertTrue(watch.stalled(15_000, 20, 25, waiting = true, others = true, carries = true))
+        // It stops sending enough: the eight seconds are over already.
+        val slower = StallWatch()
+        assertFalse(slower.stalled(0, 20, 25, waiting = true, others = true, carries = true))
+        assertTrue(slower.stalled(9_000, 20, 25, waiting = true, others = true, carries = false))
+    }
+
     /** #2794: with nothing else to play, a torrent whose bytes still come is waited for. */
     @Test fun aloneASourceWhoseBytesStillArriveIsWaitedForUpToFortySeconds() {
         val watch = StallWatch()

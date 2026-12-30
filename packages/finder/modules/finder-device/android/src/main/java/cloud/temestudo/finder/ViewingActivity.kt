@@ -3754,7 +3754,8 @@ open class ViewingActivity : Activity() {
         followSlow(source, player, now, waiting)
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
-        val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
+        val carries = source.torrent != null && torrentPace.carries
+        val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived, carries)
         val spared = !stuck && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
@@ -3768,7 +3769,8 @@ open class ViewingActivity : Activity() {
         }
         val repeated = !spared && controls.prepared != null && cameFrom == null && stopMoves < Stops.MOVES && stops.trouble()
         if (repeated && race?.playing != true) seekBackup(source)
-        val stutters = !stuck && repeated && (ready || backup != null) && stops.lately() >= Stops.TOO_MUCH_MS
+        val stutters = !stuck && repeated && (ready || backup != null) &&
+            stops.lately() >= if (carries) StallWatch.CARRIED_MS else Stops.TOO_MUCH_MS
         if (stutters) {
             stopMoves++
             whole.failed()
