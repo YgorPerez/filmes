@@ -13,7 +13,7 @@ export PLAYBACK_LAB_ROWS="$work/rows"
 node scripts/playback-lab.ts "$PLAYBACK_LAB_ROWS"
 ```
 
-À parte, com FFmpeg (FFV1, VP9, Opus), ffprobe e Chromium do Playwright instalados, rode `node frontend/scripts/playback-browser.ts`. O script cria e confere as duas referências, converte para WebM sem legendas, reproduz em memória com áudio silenciado e apaga os arquivos no fim. Os dois comandos Node escrevem JSON no terminal. Só o segundo usa relógio real.
+À parte, com FFmpeg (FFV1, VP9, Opus), ffprobe e Chromium do Playwright instalados, rode `pnpm --filter frontend run playback:browser`. O script cria e confere as duas referências, converte para WebM sem legendas, reproduz em memória com áudio silenciado e apaga os arquivos no fim. Os dois comandos Node escrevem JSON no terminal. Só o segundo usa relógio real.
 
 ## Resultado de 30/12/2026
 

@@ -75,19 +75,76 @@ function remote(now: () => number) {
   return { start, command }
 }
 
+function expectJourney(
+  report: ReturnType<ReturnType<typeof webPlayback>['report']>,
+) {
+  expect(report).toMatchObject({
+    version: 1,
+    coverage: { requested: 6, observed: 6 },
+    buffers: [{ start: { atMs: 90 }, end: { atMs: 140 }, durationMs: 50 }],
+  })
+  expect(
+    report.actions.map((row) => [row.action, row.verdict, row.latencyMs]),
+  ).toEqual([
+    ['start', 'passed', 90],
+    ['pause', 'passed', 8],
+    ['seek', 'passed', 20],
+    ['resume', 'passed', 40],
+    ['switch', 'passed', 60],
+    ['stop', 'passed', 7],
+  ])
+  expect(report.actions[0]).toMatchObject({
+    ackMs: 10,
+    observed: { atMs: 90, mediaMs: 0 },
+  })
+  expect(report.actions[0]?.observed).not.toHaveProperty('frameId')
+  expect(report.actions[4]).toMatchObject({
+    audio: 'original',
+    ptBR: 'absent',
+    errorMs: 40,
+    observed: { frameId: 101 },
+  })
+}
+
+function controller(
+  device: Parameters<typeof webPlayback>[0],
+  now: () => number,
+) {
+  const tv =
+    device === 'chromecast' || device === 'tv-web' ? remote(now) : undefined
+  function command(video: HTMLVideoElement, type: 'play' | 'pause' | 'cancel') {
+    expect(tv?.command(video, type)?.do).toBe(tv ? type : undefined)
+  }
+  function seek(video: HTMLVideoElement) {
+    const move = tv?.command(video, 'seek')
+    expect(move?.do).toBe(tv ? 'seek' : undefined)
+    return move?.do === 'seek' ? move.position / 1000 : 4
+  }
+  function source(video: HTMLVideoElement) {
+    expect(tv?.command(video, 'source')).toEqual(
+      tv ? { do: 'source', value: 1 } : undefined,
+    )
+  }
+  return {
+    command,
+    seek,
+    source,
+    start: () => expect(tv?.start()?.do).toBe(tv ? 'start' : undefined),
+  }
+}
+
 test.each(['desktop', 'mobile', 'tv-web', 'chromecast'] as const)(
   '%s plays original without PT-BR and preserves the switch position',
   async (device) => {
     let clock = 500
     const now = () => clock
     const lab = webPlayback(device, now)
-    const tv =
-      device === 'chromecast' || device === 'tv-web' ? remote(now) : undefined
+    const tv = controller(device, now)
     const first = screen()
     const { video } = first
     const start = lab.intent('start', 0)
     clock += 10
-    expect(tv?.start()?.do).toBe(tv ? 'start' : undefined)
+    tv.start()
     start.accept(video, 'original')
     await video.play()
     clock += 80
@@ -100,28 +157,25 @@ test.each(['desktop', 'mobile', 'tv-web', 'chromecast'] as const)(
 
     const pause = lab.intent('pause', 0)
     clock += 5
-    expect(tv?.command(video, 'pause')?.do).toBe(tv ? 'pause' : undefined)
+    tv.command(video, 'pause')
     pause.accept(video, 'original')
     clock += 3
     video.pause()
     const seek = lab.intent('seek', 4000)
-    const move = tv?.command(video, 'seek')
-    expect(move?.do).toBe(tv ? 'seek' : undefined)
+    const position = tv.seek(video)
     seek.accept(video, 'original')
-    video.currentTime = move?.do === 'seek' ? move.position / 1000 : 4
+    video.currentTime = position
     clock += 20
     first.fire('seeked')
 
     const resume = lab.intent('resume', 4000)
-    expect(tv?.command(video, 'play')?.do).toBe(tv ? 'play' : undefined)
+    tv.command(video, 'play')
     resume.accept(video, 'original')
     await video.play()
     clock += 40
     first.present(4)
     const change = lab.intent('switch', video.currentTime * 1000)
-    expect(tv?.command(video, 'source')).toEqual(
-      tv ? { do: 'source', value: 1 } : undefined,
-    )
+    tv.source(video)
     const next = screen()
     change.accept(next.video, 'original', (ms) =>
       ms === 4040 ? 101 : undefined,
@@ -131,41 +185,14 @@ test.each(['desktop', 'mobile', 'tv-web', 'chromecast'] as const)(
     clock += 60
     next.present(4.04)
     const stop = lab.intent('stop', 4040)
-    expect(tv?.command(next.video, 'cancel')?.do).toBe(
-      tv ? 'cancel' : undefined,
-    )
+    tv.command(next.video, 'cancel')
     stop.accept(next.video, 'original')
     clock += 7
     next.fire('emptied')
 
     const report = lab.report()
-    expect(report).toMatchObject({
-      version: 1,
-      device,
-      coverage: { requested: 6, observed: 6 },
-      buffers: [{ start: { atMs: 90 }, end: { atMs: 140 }, durationMs: 50 }],
-    })
-    expect(
-      report.actions.map((row) => [row.action, row.verdict, row.latencyMs]),
-    ).toEqual([
-      ['start', 'passed', 90],
-      ['pause', 'passed', 8],
-      ['seek', 'passed', 20],
-      ['resume', 'passed', 40],
-      ['switch', 'passed', 60],
-      ['stop', 'passed', 7],
-    ])
-    expect(report.actions[0]).toMatchObject({
-      ackMs: 10,
-      observed: { atMs: 90, mediaMs: 0 },
-    })
-    expect(report.actions[0]?.observed).not.toHaveProperty('frameId')
-    expect(report.actions[4]).toMatchObject({
-      audio: 'original',
-      ptBR: 'absent',
-      errorMs: 40,
-      observed: { frameId: 101 },
-    })
+    expect(report.device).toBe(device)
+    expectJourney(report)
   },
 )
 
