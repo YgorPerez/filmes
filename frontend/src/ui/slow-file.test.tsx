@@ -1730,6 +1730,43 @@ it('another title in the same player starts with nothing of the slow files befor
   expect(current()).toBe('e')
 })
 
+/** An episode for which 4K was picked in another play, and that has only 1080p. */
+function playingFallback() {
+  const { household, person, film: title } = props
+  localStorage.setItem(
+    'finder:quality:' + JSON.stringify([household, person, title]),
+    '2160',
+  )
+  originalAudio = ['pt-BR']
+  return playing(0.5, 20, false, nextEpisode, ({ video }, letter) => {
+    const height = files.find((f) => f.fileId === id(letter))!.resolution
+    Object.defineProperties(video, {
+      videoWidth: { value: (height / 9) * 16 },
+      videoHeight: { value: height },
+    })
+  })
+}
+
+it('an episode at a fallback height leaves a slow file for another of that height', async () => {
+  const { runs, file: current } = await playingFallback()
+  expect(current()).toBe('a')
+  await runs(16)
+  expect(current()).toBe('b')
+  // What she asked for is still what the next episode starts from.
+  expect(kept()).toBe('2160')
+})
+
+it('an episode at a fallback height that stops is rescued by another of that height', async () => {
+  const { player, runs, breaks, file: current } = await playingFallback()
+  breaks()
+  let began: boolean | undefined
+  await act(async () => void (began = player().rescueVideo(id('a'))))
+  expect(began).toBe(true)
+  await runs(2)
+  expect(current()).toBe('b')
+  expect(asked.map((body) => body.expectedFile)).toEqual([id('b')])
+})
+
 it('a jump in the episode before does not hide a slow file of the next one (#5757)', async () => {
   const { player, runs, reel, turnsTo, file: current } = await playing(2)
   await runs(1)

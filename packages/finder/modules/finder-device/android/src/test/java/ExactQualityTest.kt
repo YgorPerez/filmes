@@ -479,7 +479,11 @@ class ExactQualityTest {
         assertFalse(asked.has("anyAudio"))
         assertEquals("de", asked.getString("requestedAudio"))
         val lower = listOf(files[3], files[4])
-        next.plays(files[3], lower)
+        // Only the original stands in for the quality.
+        next.answer(source(files[3], lower).put("originalAudio", JSONArray().put("de")))
+        idle()
+        ready()
+        ready()
         assertEquals("Sem fonte em 1080p aqui. Tocando em 720p.", notice())
         next.pick("Automática")
         assertFalse(next.asked.last().has("exactQuality"))
@@ -500,6 +504,47 @@ class ExactQualityTest {
         ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         assertFalse(next.asked.last().has("exactQuality"))
+    }
+
+    /** The web's "refuses a dubbed fallback to a remembered episode quality": another height plays only in a known original. */
+    @Test fun aRememberedEpisodeQualityRefusesADubbedFallback() {
+        val dub = File(4, 720, "en")
+        val original = File(4, 720, "ja")
+        for ((file, known, assumed) in listOf(Triple(dub, "ja", false), Triple(dub, null, false), Triple(File(4, 720, null), "ja", false),
+            Triple(original, "ja", true))) {
+            val case = "$known ${file.audio} $assumed"
+            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+            ShadowAlertDialog.reset()
+            val viewing = open(episode = 2)
+            // With nothing in her language, the next request asks for any.
+            var offered = 0
+            for (step in 0 until 4) {
+                if (ShadowAlertDialog.getLatestAlertDialog() != null) break
+                val any = !viewing.asked.last().has("requestedAudio")
+                if (any) offered++
+                viewing.answer(if (!any) JSONObject().put("error", "no_source") else source(file, listOf(file)).apply {
+                    if (known != null) put("originalAudio", JSONArray().put(known))
+                    put("assumedAudio", assumed)
+                })
+                idle()
+            }
+            assertTrue(case, offered > 0)
+            assertNull(case, viewing.shown())
+            assertTrue(case, ShadowAlertDialog.getLatestAlertDialog().isShowing)
+            assertEquals(1080, kept)
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aRememberedEpisodeQualityFallsBackInTheOriginal() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        val file = File(4, 720, "ja")
+        val viewing = open(episode = 2)
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle()
+        viewing.answer(source(file, listOf(file)).put("originalAudio", JSONArray().put("ja")))
+        idle()
+        assertEquals(file.url, viewing.shown())
     }
 
     @Test fun aDifferentHeightCannotStandInForAnUnstatedLanguage() {

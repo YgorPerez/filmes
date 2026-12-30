@@ -266,18 +266,26 @@ function compatibleAudio(source: Stream, options: SourceOptions) {
   )
 }
 
+/** The only height that may open. `exactQuality` alone was kept from another
+ * play and just ranks (#3652). The site and the app say `resolution` with a
+ * quality picked in this one, but apps up to 1.2.0-beta.69 and the page of the
+ * Chromecast do not: a mapped episode holds theirs too. A file she pressed for
+ * herself plays at its own height. */
+function onlyHeight(media: Media, options: SourceOptions) {
+  if (options.resolution) return options.resolution
+  const byHand = options.manual && options.pressed !== undefined
+  return picksQuality(options) && !byHand && episodeMapping(media)
+    ? options.exactQuality
+    : undefined
+}
+
 function compatibleHeight(
   source: Stream,
   media: Media,
-  { exactQuality, resolution }: SourceOptions,
+  options: SourceOptions,
 ) {
-  if (
-    exactQuality &&
-    episodeMapping(media) &&
-    source.resolution !== exactQuality
-  )
-    return false
-  return !resolution || source.resolution === resolution
+  const height = onlyHeight(media, options)
+  return !height || source.resolution === height
 }
 
 export function compatibleTorrent(
