@@ -11,11 +11,13 @@
 //   /medir/nova?caso=A    A becomes a file never seen: its next play is a first
 //                         one. Without it, the next play is a second opening.
 //   /medir/velocidade?mb=60  that many bytes, for the speed of the device's link
+//   /medir/limite?mbps=20  what all films together may take, as a home link; 0 is no limit
 //   /medir/zerar          the bytes sent start again from zero
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { Transform } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import { isMainThread } from 'node:worker_threads'
 import './finder-fixture.ts'
@@ -96,6 +98,23 @@ type Connection = {
 }
 const sent = new Map<string, Sent>()
 
+/** Bits in a millisecond for all the connections together; 0 is no limit. */
+let limit = 0
+let free = 0
+/** Each piece takes its turn on the one link. A timer here is
+ * late by up to 16 ms: pieces go 25 ms early at most, and what it loses is made up for. */
+const limited = () =>
+  new Transform({
+    transform(chunk: Buffer, _, done) {
+      if (!limit) return done(null, chunk)
+      const now = performance.now()
+      const from = Math.max(free, now - 50)
+      free = from + (chunk.length * 8) / limit
+      if (from - now < 25) return done(null, chunk)
+      setTimeout(() => done(null, chunk), from - now)
+    },
+  })
+
 function sendFilm(
   pathname: string,
   { headers: { range, 'user-agent': agent = '' }, method }: IncomingMessage,
@@ -160,11 +179,16 @@ function sendFilm(
   const rest = () =>
     response.end(tail.subarray(Math.max(0, start - film), end + 1 - film))
   if (start >= film) return rest()
-  const body = createReadStream(path, { start, end: Math.min(end, film - 1) })
+  const file = createReadStream(path, {
+    start,
+    end: Math.min(end, film - 1),
+    ...(limit && { highWaterMark: 16 * 1024 }),
+  })
+  const body = limit ? file.pipe(limited()) : file
   body.on('data', add)
   body.once('end', () => (end >= film ? rest() : response.end()))
-  body.once('error', () => response.destroy())
-  response.once('close', () => body.destroy())
+  file.once('error', () => response.destroy())
+  response.once('close', () => file.destroy())
   body.pipe(response, { end: false })
 }
 
@@ -223,21 +247,29 @@ function serve(
     Object.assign((request.socket as { server?: object }).server ?? {}, {
       httpAllowHalfOpen: true,
     })
-    const piece = randomBytes(1_000_000)
-    let left = Math.min(Number(searchParams.get('mb')) || 60, 200)
+    const piece = randomBytes(10_000)
+    let left = 100 * Math.min(Number(searchParams.get('mb')) || 60, 200)
     response.writeHead(200, {
       'content-type': 'application/octet-stream',
       'content-length': left * piece.length,
       connection: 'close',
     })
+    const link = limited()
+    link.pipe(response)
+    response.once('close', () => link.destroy())
     const more = () => {
-      while (left > 0 && !response.destroyed) {
+      while (left > 0 && !link.destroyed) {
         left--
-        if (!response.write(piece)) return void response.once('drain', more)
+        if (!link.write(piece)) return void link.once('drain', more)
       }
-      response.end()
+      link.end()
     }
     return more()
+  }
+  if (pathname === '/medir/limite') {
+    limit = Math.max(0, Number(searchParams.get('mbps')) || 0) * 1000
+    free = 0
+    return tell(response, { mbps: limit / 1000 })
   }
   if (pathname === '/medir/zerar') {
     sent.clear()
