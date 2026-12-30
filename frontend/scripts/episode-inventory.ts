@@ -12,7 +12,7 @@ type Stage = (typeof stages)[number]
 // Tokens live only for one paired replay. Share pack tokens across providers.
 // A scope attests equivalent settings, permissions and observation window.
 // Use null when any of these is unknown, even for the same provider.
-type Query = {
+export type Query = {
   provider: number
   scope: number | null
   variant: 'canonical' | 'mapped'

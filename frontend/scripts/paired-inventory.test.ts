@@ -1,0 +1,199 @@
+import { expect, it } from 'vite-plus/test'
+import { MOST_STREAMS } from '../server/addons/stremio'
+import { pairedInventory } from './paired-inventory.ts'
+
+const media = { film: 'tt9050701', season: 1, episode: 3, from: 0 }
+const ranking = { language: 'ja', torrents: true }
+const origin = 'https://private.example'
+const hash = 'a'.repeat(40)
+const file = (fileIdx: number, filename = 'Private.S01E03.mkv') => ({
+  infoHash: hash,
+  fileIdx,
+  behaviorHints: { filename },
+})
+const capture = (streams: unknown[], provider = 901) => ({
+  provider,
+  scope: 902,
+  variant: 'canonical' as const,
+  complete: true,
+  streams,
+})
+const torrentio = (index: string, token = 'secret') => ({
+  url:
+    origin +
+    '/resolve/rd/' +
+    token +
+    '/' +
+    hash +
+    '/123/' +
+    index +
+    '/Private.mkv',
+})
+const contract = { provider: 'torrentio' as const, origin }
+const pair = { media, ranking }
+
+it('counts 14 + 10 anonymous Desktop rows without guessing from names or links', async () => {
+  const rows = Array.from({ length: 14 }, () => ({
+    ...torrentio('0'),
+    title: 'Private.S01E03',
+    size: 123,
+  }))
+  const result = await pairedInventory({
+    ...pair,
+    finder: [capture([file(0)]), capture([], 903)],
+    desktop: [capture(rows), capture(rows.slice(0, 10), 903)],
+  })
+  expect(result.desktop).toMatchObject([
+    { raw: 14, missingBoth: 14 },
+    { raw: 10, missingBoth: 10 },
+  ])
+  expect(result.comparison).toMatchObject({
+    shared: 0,
+    finderOnly: 0,
+    indeterminate: { unidentifiedRows: 24, possibleMatch: 1 },
+  })
+  expect(JSON.stringify(result)).not.toMatch(
+    /private|secret|https|aaaa|90[123]/i,
+  )
+})
+
+it('keeps zero and provider duplicates while Finder rejects a pack neighbor', async () => {
+  const finder = [
+    capture([file(0), file(0), file(1, 'Private.S01E04.mkv')]),
+    capture([file(0)], 903),
+  ]
+  const result = await pairedInventory({ ...pair, finder, desktop: finder })
+  expect(result.comparison).toMatchObject({
+    finder: { files: 1, providerFiles: 2, losses: { filter: 1 } },
+    shared: 1,
+    stremioOnly: 1,
+  })
+  expect(result.finder).toMatchObject([
+    { raw: 3, discovered: 1, selected: 1, sharedFiles: 1 },
+    { raw: 1, sharedFiles: 1 },
+  ])
+})
+
+it('counts exact links, packs and files independently, including rotating URLs', async () => {
+  const finder = [capture([file(0), torrentio('undefined')])]
+  const desktop = [
+    {
+      ...capture([torrentio('0', 'rotated'), torrentio('undefined')]),
+      urlContract: contract,
+    },
+  ]
+  const result = await pairedInventory({ ...pair, finder, desktop })
+  expect(result.finder[0]).toMatchObject({
+    sharedLinks: 1,
+    sharedPacks: 1,
+    sharedFiles: 1,
+  })
+  expect(result.desktop[0]).toMatchObject({
+    recoveredHash: 2,
+    recoveredIndex: 1,
+    missingIndex: 1,
+  })
+  expect(JSON.stringify(result)).not.toMatch(/rotated|secret|private|aaaa/i)
+})
+
+it('trusts only configured routes and never uses season, episode or debrid IDs as indices', async () => {
+  const url =
+    origin +
+    '/streaming_provider/secret/playback/rd/' +
+    hash +
+    '/1/3/Private.mkv'
+  const desktop = [
+    {
+      ...capture([{ url }, torrentio('0')]),
+      urlContract: { provider: 'mediafusion' as const, origin },
+    },
+    {
+      ...capture(
+        [
+          { url: torrentio('0').url.replace('private', 'other') },
+          torrentio('-1'),
+          torrentio('9007199254740992'),
+          { ...torrentio('0'), fileIdx: 1 },
+          { fileIdx: 0 },
+        ],
+        903,
+      ),
+      urlContract: contract,
+    },
+  ]
+  const result = await pairedInventory({
+    ...pair,
+    finder: [capture([file(0)]), capture([], 903)],
+    desktop,
+  })
+  expect(result.desktop).toMatchObject([
+    { recoveredHash: 1, missingIndex: 2, missingBoth: 1 },
+    { recoveredIndex: 0, missingHash: 4, missingBoth: 3, conflicts: 1 },
+  ])
+  expect(result.comparison.shared).toBe(0)
+})
+
+it('separates mapped discovery and refuses to compare an unknown scope', async () => {
+  const mapped = {
+    ...capture([file(0, 'Black.Clover.S02E13.Final.Declaration.183.mkv')]),
+    variant: 'mapped' as const,
+  }
+  const result = await pairedInventory({
+    media: { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    ranking,
+    finder: [capture([]), mapped],
+    desktop: [capture([]), { ...mapped, scope: null }],
+  })
+  expect(result.finder[1]).toMatchObject({ selected: 1, comparable: false })
+  expect(result.comparison.indeterminate.scope).toBe(2)
+})
+
+it('distinguishes the provider admission limit from an episode conflict', async () => {
+  const streams = Array.from({ length: MOST_STREAMS + 1 }, (_, i) =>
+    file(i, 'S01E03.' + i + '.mkv'),
+  )
+  const finder = [capture(streams)]
+  const result = await pairedInventory({ ...pair, finder, desktop: finder })
+  expect(result.comparison.finder.losses).toEqual({ admission: 1 })
+})
+
+it('allows a verified CDN on either side and keeps the original direct route in Finder', async () => {
+  const row = { url: torrentio('0').url.replace('private', 'cdn') }
+  const entry = {
+    ...capture([row]),
+    urlContract: { ...contract, cdnOrigins: ['https://cdn.example'] },
+  }
+  const result = await pairedInventory({
+    ...pair,
+    finder: [entry],
+    desktop: [capture([file(0)])],
+  })
+  expect(result.finder[0]).toMatchObject({
+    recoveredHash: 1,
+    recoveredIndex: 1,
+    sharedFiles: 1,
+    sharedLinks: 0,
+  })
+})
+
+it('keeps unavailable listings partial and does not leak decoder errors', async () => {
+  const finder = [capture([{ url: origin + '/' }])]
+  const desktop = [capture([file(0)])]
+  const result = await pairedInventory({ ...pair, finder, desktop })
+  expect(result.finder[0]).toMatchObject({ failed: true, partial: true })
+  expect(result.comparison.indeterminate.partial).toBe(1)
+  await expect(
+    pairedInventory({
+      ...pair,
+      finder: [],
+      desktop: [
+        {
+          ...capture([torrentio('0')]),
+          identifyUrl(url) {
+            throw new Error(url.href)
+          },
+        },
+      ],
+    }),
+  ).rejects.toThrow(/^identity_decoder_failed$/)
+})
