@@ -86,8 +86,9 @@ const server: Record<
   },
   async resolver(body) {
     if (body.list) {
-      await late!.arrives
-      return Response.json(listing([...new Set([...files, late!.file])]))
+      if (!late) return Response.json(listing(files))
+      await late.arrives
+      return Response.json(listing([...new Set([...files, late.file])]))
     }
     resolved.push(body)
     const chosen = wantedFile(body)
@@ -606,6 +607,56 @@ it('keeps a ready HD alternative until eight seconds from the episode tap', asyn
   expect(shown()).toEqual([A, B])
   await pass(1)
   expect(shown()).toEqual([B, undefined])
+})
+
+it.each(['ready', 'pending'])(
+  'keeps the current UHD when she picks 2160p with HD %s',
+  async (state) => {
+    files[0]!.resolution = 2160
+    const hd = Promise.withResolvers<void>()
+    if (state === 'pending') holds.set(B!, hd.promise)
+    const { player, files: shown, besideReady } = await open(episode)
+    const current = player().source!
+    const requests = vi.spyOn(server, 'resolver')
+    void current.converted!.ask()
+    await pass(3000)
+    expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+    const signal = requests.mock.calls[0]![1]!.signal!
+    expect(signal.aborted).toBe(false)
+    if (state === 'ready') {
+      void player().replacement!.source.converted!.ask()
+      await besideReady()
+    }
+    await pass(1000)
+    await act(async () => player().chooseQuality(2160))
+    expect(player().pickedQuality).toBe(2160)
+    expect(signal.aborted).toBe(true)
+    expect(shown()).toEqual([A, undefined])
+    await pass(4000)
+    expect(shown()).toEqual([A, undefined])
+    hd.resolve()
+    await pass(1000)
+    expect(shown()).toEqual([A, undefined])
+    expect(player().source!.converted).toBe(current.converted)
+    expect(conversions.map((signal) => signal.aborted)).toEqual(
+      state === 'ready' ? [false, true] : [false],
+    )
+    expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+  },
+)
+
+it('can return to automatic after picking the current UHD', async () => {
+  files[0]!.resolution = 2160
+  const { player, files: shown, besideReady } = await open(episode)
+  await pass(3000)
+  await besideReady()
+  await act(async () => player().chooseQuality(2160))
+  await act(async () => void player().chooseQuality())
+  await pass()
+  expect(player().pickedQuality).toBeUndefined()
+  expect(resolved).toHaveLength(3)
+  expect(resolved.at(-1)).not.toHaveProperty('exactQuality')
+  expect(shown()).toEqual([A, undefined])
 })
 
 it('tries another UHD before HD, even if the HD row comes first', async () => {

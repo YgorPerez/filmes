@@ -4594,7 +4594,11 @@ function useSource(
    * point; without one, Automática. */
   async function chooseQuality(height?: number, marked?: string) {
     const before = changing?.before ?? choice()
-    cancelRescue()
+    // Picking the current height keeps the player, so no new play will
+    // cancel the automatic alternative for this episode.
+    if (props.episode && episodeTap.current !== undefined && height)
+      dropBeside()
+    else cancelRescue()
     pickExact(height, marked)
     if (source && !failure?.mediaFailed && playsQuality(source, height)) {
       if (changing) cancelPick(source, true)
