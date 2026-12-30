@@ -2055,13 +2055,17 @@ function Media({
       if (!media) return
       const stop = holdsWithNetwork(media)
       const release = opening && holdEpisode(media, opening)
+      // Video.js applies the source prop during render and queues a load
+      // even if React discards that render. Only the attached adapter
+      // should open the playlist, after its load listeners are installed.
+      media.source = playlist
       return () => {
         release?.()
         stop?.()
         reader.current = null
       }
     },
-    [opening],
+    [opening, playlist],
   )
   const playlistRef = useCallback(
     (video: HTMLVideoElement | null) => {
@@ -2161,7 +2165,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} source={playlist} mediaRef={readerRef} />
+      <HlsJsVideo {...props} mediaRef={readerRef} />
     </Suspense>
   ) : (
     <Video {...props} />
