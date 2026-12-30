@@ -432,6 +432,8 @@ open class ViewingActivity : Activity() {
         read.start(playback)
     }
 
+    private val measureWifi by lazy { WifiCheck(this) }
+
     /** A file she picked gets ready beside the film, and goes before the text of the one in play (#3915). */
     internal open fun mayRead(wifi: WifiCheck) = picking == null && wifi.now()
 
@@ -441,7 +443,7 @@ open class ViewingActivity : Activity() {
         // What is read here is not kept: it would take the place of the film on the disk. A link that asks for headers keeps nothing.
         val files = source.video?.takeIf { it.did == null } ?: androidx.media3.datasource.DefaultHttpDataSource.Factory()
         return SpeechAhead(files.createDataSource(), android.net.Uri.parse(source.url), audio, ::SpeechFfmpeg, cancelled,
-            { playback.wantsMore || reading?.second?.busy == true || !mayRead(wifi) })
+            { MeasureProbe.waits(playback.loading, playback.ahead?.more == true, reading?.second?.busy == true, mayRead(wifi)) })
     }
 
     private fun stopReading() {
@@ -1074,6 +1076,10 @@ open class ViewingActivity : Activity() {
                 lookForPicture(android.os.SystemClock.elapsedRealtime())
                 lookForStutters(android.os.SystemClock.elapsedRealtime())
                 MeasureProbe.look(this@ViewingActivity, titleView?.player as? androidx.media3.exoplayer.ExoPlayer)
+                titleView?.player?.let { now ->
+                    MeasureProbe.reasons(now.currentPosition, media?.loading == true, media?.ahead?.more == true,
+                        reading?.second?.busy == true, mayRead(measureWifi), media?.ahead?.heldMs(now.duration) ?: 0)
+                }
                 if (playingSource != null) watch?.look()
                 thumbnails.pace(networkToSpare(), android.os.SystemClock.elapsedRealtime())
             }

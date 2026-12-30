@@ -21,6 +21,22 @@ internal object MeasureProbe {
     private var player = WeakReference<Player>(null)
     private var line: String? = null
     private var listening = false
+    /** How often the reading of the speech asked, and how often each reason held it back. */
+    private val asked = java.util.concurrent.atomic.AtomicIntegerArray(6)
+
+    /** What the reading of the speech asks before each read: the same answer, with every reason counted. */
+    fun waits(loading: Boolean, disk: Boolean, text: Boolean, network: Boolean): Boolean {
+        val waits = loading || disk || text || !network
+        listOf(true, waits, loading, disk, text, !network).forEachIndexed { at, holds -> if (holds) asked.incrementAndGet(at) }
+        return waits
+    }
+
+    /** The reasons as they are now, and what was counted since the last look. */
+    fun reasons(at: Long, loading: Boolean, disk: Boolean, text: Boolean, network: Boolean, diskMs: Long) {
+        val since = (0 until 6).map { asked.getAndSet(it, 0) }
+        Log.i(LOG, "speech at $at loading $loading disk $disk text $text network $network diskms $diskMs " +
+            "asked ${since[0]} waited ${since[1]} by loading ${since[2]} disk ${since[3]} text ${since[4]} network ${since[5]}")
+    }
 
     fun shown(at: Long?, cues: List<Cue>) {
         val text = cues.mapNotNull { it.text?.toString()?.replace('\n', ' ')?.take(24) }.joinToString("/")

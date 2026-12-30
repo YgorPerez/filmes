@@ -81,12 +81,21 @@ type Sent = {
   files: string[]
   /** The bytes of each second, from the first one asked. */
   seconds: Record<string, number>
+  /** Each connection as it opened, still open or not: what it asked and what it got in each second. */
+  connections: Connection[]
+}
+type Connection = {
+  at: number
+  asked: string
+  agent: string
+  closed?: number
+  seconds: Record<string, number>
 }
 const sent = new Map<string, Sent>()
 
 function sendFilm(
   pathname: string,
-  { headers: { range }, method }: IncomingMessage,
+  { headers: { range, 'user-agent': agent = '' }, method }: IncomingMessage,
   response: ServerResponse,
 ) {
   const [, name = '', number] = /^\/medir-([A-Z])-(\d+)\./.exec(pathname) ?? []
@@ -116,6 +125,7 @@ function sendFilm(
     ranges: [],
     files: [],
     seconds: {},
+    connections: [],
   }
   sent.set(name, count)
   count.requests++
@@ -123,7 +133,15 @@ function sendFilm(
   // Its own connection, so what is read apart from the film can be told.
   const mine = { at: Date.now(), start, bytes: 0 }
   if (method === 'HEAD') return response.end()
+  const connection: Connection = {
+    at: mine.at,
+    asked: range ?? 'all',
+    agent,
+    seconds: {},
+  }
+  if (count.connections.length < 400) count.connections.push(connection)
   const told = () => {
+    connection.closed = Date.now()
     if (count.ranges.length < 400)
       count.ranges.push(`${mine.at} ${mine.start} ${mine.bytes}`)
   }
@@ -132,6 +150,8 @@ function sendFilm(
     count.bytes += chunk.length
     const second = Math.floor(Date.now() / 1000)
     count.seconds[second] = (count.seconds[second] ?? 0) + chunk.length
+    connection.seconds[second] =
+      (connection.seconds[second] ?? 0) + chunk.length
     mine.bytes += chunk.length
   }
   const rest = () =>
