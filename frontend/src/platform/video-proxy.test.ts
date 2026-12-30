@@ -1018,3 +1018,33 @@ test('private HLS stays private after a redirect and cancels the subtitle stream
   await cues.body!.cancel()
   expect(cancelled).toBe(true)
 })
+
+test('a private HLS refresh never hands the player an addon address in audio metadata', async () => {
+  const { device, deviceToken, hooks } = await casa(useFixture(), {
+    configured: [configuredList],
+  })
+  let body = playlist
+  hooks.host = ({ url, method }) =>
+    url === master
+      ? Response.redirect('https://video.example/list.m3u8')
+      : new Response(method === 'HEAD' ? null : body)
+  const root = new URL((await device(app)).url!).pathname
+  body = playlist.replace(
+    '#EXT-X-STREAM-INF',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="mediafusion.test/public/SECRET",LANGUAGE="pt-BR",URI="audio.m3u8"\n#EXT-X-STREAM-INF',
+  )
+  const reply = await video(root, {
+    headers: { cookie: '__Host-tv=' + deviceToken },
+  })
+  expect(reply.status).toBe(200)
+  const text = await reply.text()
+  expect(text).not.toMatch(/mediafusion|SECRET|public/)
+  expect(text).toContain('LANGUAGE="pt-BR"')
+  const audio = /URI="([^"]+)"/.exec(text)![1]!
+  body = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\naudio.aac\n'
+  const nested = await video(audio, {
+    headers: { cookie: '__Host-tv=' + deviceToken },
+  })
+  expect(nested.status).toBe(200)
+  expect(await nested.text()).not.toContain('audio.aac')
+})
