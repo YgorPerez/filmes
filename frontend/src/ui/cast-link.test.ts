@@ -3,6 +3,7 @@
 // to the remote, and what a lost session leaves here.
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { liveController } from '@filmes/finder/live'
+import type { PanelFrame } from '@filmes/finder/remote-panels'
 import {
   afterEach,
   beforeEach,
@@ -628,12 +629,20 @@ it('opens the TV player panels only when Cast Connect offers them', async () => 
   expect(link.state().accepts).not.toContain('settings')
   link.send({ type: 'panel', name: 'quality', do: 'open' })
   expect(cast.last('panel')).toMatchObject({ name: 'quality', do: 'open' })
-  cast.says({
+  const panel = {
     type: 'panel',
     name: 'quality',
     title: 'Qualidade',
     sample: 42,
     sections: [{ title: 'Qualidade', rows: [{ row: 0, label: '720p' }] }],
-  })
-  expect(link.state().panel).toMatchObject({ name: 'quality', sample: 42 })
+  } satisfies PanelFrame
+  cast.says(panel)
+  expect(link.state().panel).toEqual(panel)
+  const closed = {
+    type: 'panel',
+    name: 'quality',
+    closed: true,
+  } satisfies PanelFrame
+  cast.says(closed)
+  expect(link.state().panel).toEqual(closed)
 })
