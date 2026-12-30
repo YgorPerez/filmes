@@ -1,0 +1,211 @@
+import { expect, test } from 'vite-plus/test'
+import { rewritePlaylist } from './hls-playlist'
+
+const finalUrl = new URL('https://cdn.example/redirected/video/index?private=1')
+
+function rewrite(text: string) {
+  const children: string[] = []
+  const output = rewritePlaylist(text, finalUrl, (url, kind) => {
+    children.push(`${kind} ${url.href}`)
+    return `/child/${children.length}`
+  })
+  return { output, children }
+}
+
+test('resolves variants against the final URL after a redirect without relying on suffixes', () => {
+  const stream =
+    '#EXT-X-STREAM-INF:BANDWIDTH=200000,CODECS="avc1.42e01e,mp4a.40.2"'
+  expect(rewrite(`#EXTM3U\r\n${stream}\r\n../low?token=a,b\r\n`)).toEqual({
+    output: `#EXTM3U\r\n${stream}\r\n/child/1\r\n`,
+    children: ['playlist https://cdn.example/redirected/low?token=a,b'],
+  })
+})
+
+test('rewrites alternate audio, subtitles and I-frame playlists while keeping in-band audio', () => {
+  const master = `#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Main"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="PT, BR",URI="audio?sig=a,b"
+#EXT-X-MEDIA:TYPE=SUBTITLES,URI="//sub.example/en",GROUP-ID="s",NAME="EN"
+#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI="/frames"
+#EXT-X-STREAM-INF:BANDWIDTH=400000,AUDIO="a",SUBTITLES="s"
+high`
+  expect(rewrite(master)).toEqual({
+    children: [
+      'playlist https://cdn.example/redirected/video/audio?sig=a,b',
+      'playlist https://sub.example/en',
+      'playlist https://cdn.example/frames',
+      'playlist https://cdn.example/redirected/video/high',
+    ],
+    output: master
+      .replace('audio?sig=a,b', '/child/1')
+      .replace('//sub.example/en', '/child/2')
+      .replace('/frames', '/child/3')
+      .replace('high', '/child/4'),
+  })
+})
+
+test('keeps VOD timing, implicit byte offsets and AES key rotation intact', () => {
+  const vod = `#EXTM3U
+#EXT-X-VERSION:6
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-TARGETDURATION:6
+#EXT-X-KEY:METHOD=AES-128,URI="https://keys.example/k",IV=0x00000000000000000000000000000001
+#EXT-X-MAP:URI="init",BYTERANGE="100@0"
+#EXTINF:5.950,
+#EXT-X-BYTERANGE:400@100
+movie
+#EXT-X-KEY:METHOD=NONE
+#EXTINF:2.500,
+#EXT-X-BYTERANGE:200
+movie
+#EXT-X-ENDLIST`
+  expect(rewrite(vod)).toEqual({
+    children: [
+      'key https://keys.example/k',
+      'map https://cdn.example/redirected/video/init',
+      'segment https://cdn.example/redirected/video/movie',
+    ],
+    output: vod
+      .replace('https://keys.example/k', '/child/1')
+      .replace('init', '/child/2')
+      .replaceAll('movie', '/child/3'),
+  })
+})
+
+test('refreshes a live window without reusing grants or forwarding private metadata', () => {
+  const live = `#EXTM3U
+# https://cdn.example/token
+#EXT-X-TARGETDURATION:8
+#EXT-X-MEDIA-SEQUENCE:42
+#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z
+#EXTINF:7.75,https://cdn.example/title
+seg42`
+  for (const sequence of [42, 43]) {
+    const result = rewrite(live.replaceAll('42', String(sequence)))
+    expect(result.children).toEqual([
+      `segment https://cdn.example/redirected/video/seg${sequence}`,
+    ])
+    expect(result.output).toBe(`#EXTM3U
+#EXT-X-TARGETDURATION:8
+#EXT-X-MEDIA-SEQUENCE:${sequence}
+#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z
+#EXTINF:7.75,
+/child/1`)
+  }
+})
+
+test.each([
+  'not a playlist',
+  '#EXTM3U',
+  '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1',
+  '#EXTM3U\n#EXTINF:3,',
+  '#EXTM3U\n#EXTINF:3,\ndata:text/plain,secret',
+  '#EXTM3U\n#EXTINF:3,\nhttps://user:secret@cdn.example/s',
+  '#EXTM3U\n#EXTINF:3,\nhttps://[invalid',
+  '#EXTM3U\n#EXTINF:3,\ns%ZZ',
+  '#EXTM3U\n#EXTINF:3,\n{$token}/segment',
+  '#EXTM3U\n#EXTINF:3,\ns\r#EXT-X-KEY:URI="secret"',
+  '#EXTM3U\n#EXT-X-DEFINE:NAME="a",VALUE="secret"\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-CONTENT-STEERING:SERVER-URI="private"\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=private\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="x",URI="secret"\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-KEY:METHOD=NONE,URI="secret"\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="drm",URI="x"\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-MAP:URI=""\n#EXTINF:1,\ns',
+  '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="x"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv',
+  '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,URI="private"\nv',
+  '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv\n#EXTINF:1,\ns',
+])('rejects malformed or unsupported input with a safe reason (%#)', (text) => {
+  expect(() => rewrite(text)).toThrow(/^Invalid HLS playlist$/)
+})
+
+test('bounds UTF-8 bytes, individual references, grant count and expanded output', () => {
+  const segment = '#EXTINF:1,\ns'
+  const large = '#EXTM3U\n#' + 'á'.repeat(524288) + '\n' + segment
+  expect(() => rewrite(large)).toThrow(/^Invalid HLS playlist$/)
+  expect(() => rewrite('#EXTM3U\n' + segment + 'x'.repeat(8192))).toThrow(
+    /^Invalid HLS playlist$/,
+  )
+  const many = Array.from({ length: 8193 }, (_, i) => segment + i)
+  expect(() => rewrite(['#EXTM3U', ...many].join('\n'))).toThrow(
+    /^Invalid HLS playlist$/,
+  )
+  const repeated = '#EXTM3U\n' + (segment + '\n').repeat(5000)
+  expect(() =>
+    rewritePlaylist(repeated, finalUrl, () => '/' + 'a'.repeat(1024)),
+  ).toThrow(/^Invalid HLS playlist$/)
+})
+
+test('rejects unused private fields and validates the whole window before issuing paths', () => {
+  const issued: string[] = []
+  const text = `#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=1
+low
+#EXT-X-STREAM-INF:BANDWIDTH=2,X-URI="secret"
+high`
+  expect(() =>
+    rewritePlaylist(text, finalUrl, (url) => {
+      issued.push(url.href)
+      return '/child'
+    }),
+  ).toThrow(/^Invalid HLS playlist$/)
+  expect(issued).toEqual([])
+})
+
+test('contains issuer errors and rejects paths that would escape the relay', () => {
+  const text = '#EXTM3U\n#EXTINF:1,\nsecret'
+  expect(() =>
+    rewritePlaylist(text, finalUrl, (url) => {
+      throw new Error(url.href)
+    }),
+  ).toThrow(/^HLS child issuance failed$/)
+  for (const path of [
+    '//private.example/s',
+    'https://private.example/s',
+    '/x\nsecret',
+  ]) {
+    expect(() => rewritePlaylist(text, finalUrl, () => path)).toThrow(
+      /^Invalid HLS playlist$/,
+    )
+  }
+})
+
+test('keeps the session key and playlists distinct even when their references match', () => {
+  const master = `#EXTM3U
+#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI="same",KEYFORMAT="identity"
+#EXT-X-STREAM-INF:BANDWIDTH=600000
+same`
+  expect(rewrite(master)).toEqual({
+    output: master.replace('same', '/child/1').replace('same', '/child/2'),
+    children: [
+      'key https://cdn.example/redirected/video/same',
+      'playlist https://cdn.example/redirected/video/same',
+    ],
+  })
+})
+
+test.each([
+  'https:missing',
+  'https:///missing',
+  '///missing',
+  'https://',
+  'http:/x',
+])('never repairs a malformed authority into a different child (%#)', (uri) => {
+  expect(() => rewrite(`#EXTM3U\n#EXTINF:1,\n${uri}`)).toThrow(
+    /^Invalid HLS playlist$/,
+  )
+})
+
+test.each([
+  'http://cdn.example/file',
+  'https://127.0.0.1/file',
+  'https://router.local/file',
+  'https://[::1]/file',
+])('applies Direct HTTP address restrictions to base and child (%#)', (uri) => {
+  expect(() => rewrite(`#EXTM3U\n#EXTINF:1,\n${uri}`)).toThrow(
+    /^Invalid HLS playlist$/,
+  )
+  expect(() =>
+    rewritePlaylist('#EXTM3U\n#EXTINF:1,\ns', new URL(uri), () => '/child'),
+  ).toThrow(/^Invalid HLS playlist$/)
+})
