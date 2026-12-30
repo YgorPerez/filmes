@@ -194,6 +194,138 @@ test('a Casa with a key that plays never uses the Chave do Finder', async () => 
   expect([...rd.keys]).toEqual([OWN])
 })
 
+async function episodeInventory(fixture: Fixture, quality = '1080p') {
+  const filename = 'Series.S02E01.mkv'
+  const file = {
+    filename,
+    filenames: [filename],
+    name: 'Japanese',
+    language: 'jpn',
+  }
+  const { device, rd, engine, authorize } = await casa(
+    fixture,
+    ['a', file],
+    ['b', { ...file, quality }],
+  )
+  for (const letter of ['a', 'b'])
+    rd.torrents.set(letter.toUpperCase(), {
+      hash: hashOf(letter),
+      status: 'downloaded',
+      selected: [1],
+    })
+  const play = (options: object = {}) =>
+    device({
+      ...stepped,
+      film: 'tt9050703',
+      season: 2,
+      episode: 1,
+      requestedAudio: 'ja',
+      acceptedAudio: ['original'],
+      ...options,
+    })
+  return { play, rd, engine, authorize }
+}
+
+test('episode inventory forgets only a vanished entry and opens the other without adding', async () => {
+  const { play, rd } = await episodeInventory(useFixture())
+  rd.hooks.set('torrents/info/A', () => rejected(404, 7))
+  for (let turn = 0; turn < 2; turn++)
+    expect(await play()).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/b1.mkv',
+    })
+  expect(rd.log.filter((path) => path === 'torrents/info/A')).toHaveLength(1)
+  expect(rd.log.filter((path) => path === 'torrents')).toHaveLength(1)
+  expect(rd.log).not.toContain('torrents/addMagnet')
+})
+
+test.each([
+  ['link 404', 'unrestrict/link', () => rejected(404, 7)],
+  ['media 404', 'read', () => new Response(null, { status: 404 })],
+  ['empty media', 'read', () => new Response(null)],
+  ['media denial', 'read', () => new Response(null, { status: 403 })],
+  [
+    'media timeout',
+    'read',
+    () => {
+      throw new DOMException('timeout', 'TimeoutError')
+    },
+  ],
+] as const)(
+  'episode inventory recovers once after %s',
+  async (_, path, fail) => {
+    const { play, rd } = await episodeInventory(useFixture())
+    rd.hooks.set('streaming/mediaInfos/DOWNLOAD1', () =>
+      Response.json({
+        details: { audio: { jpn1: { lang_iso: 'jpn', codec: 'aac' } } },
+      }),
+    )
+    rd.hooks.set(path, () => {
+      rd.hooks.delete(path)
+      return fail()
+    })
+    expect(await play()).toMatchObject({
+      status: 200,
+      url: 'https://cdn.example/b1.mkv',
+    })
+    expect(rd.reads).toEqual(path === 'read' ? ['a', 'b'] : ['b'])
+    expect(rd.log).not.toContain('torrents/addMagnet')
+    expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(2)
+  },
+)
+
+test('episode inventory checks a fresh link even when the original tracks are known', async () => {
+  const { play, rd } = await episodeInventory(useFixture())
+  expect(await play()).toMatchObject({ url: 'https://cdn.example/a1.mkv' })
+  rd.hooks.set('read', () => {
+    rd.hooks.delete('read')
+    return new Response(null, { status: 404 })
+  })
+  expect(await play()).toMatchObject({ url: 'https://cdn.example/b1.mkv' })
+  expect(rd.reads).toEqual(['a', 'a', 'b'])
+})
+
+test('episode inventory leaves a pinned file in place when its link expires', async () => {
+  const { play, rd } = await episodeInventory(useFixture())
+  rd.hooks.set('unrestrict/link', () => rejected(404, 7))
+  const answer = await play({ pickedFile: true, preferredFile: idOf('a') })
+  expect(answer.url).toBeUndefined()
+  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+  expect(rd.log).not.toContain('torrents/info/B')
+  rd.hooks.delete('unrestrict/link')
+  expect(await play()).toMatchObject({ url: 'https://cdn.example/a1.mkv' })
+})
+
+test('episode inventory keeps the manually selected resolution', async () => {
+  const { play, rd } = await episodeInventory(useFixture(), '720p')
+  rd.hooks.set('torrents/info/A', () => rejected(404, 7))
+  const answer = await play({
+    exactQuality: 1080,
+    anyAudio: true,
+    pickedQuality: true,
+  })
+  expect(answer.url).toBeUndefined()
+  expect(rd.log).toContain('torrents/info/A')
+  expect(rd.log).not.toContain('torrents/info/B')
+})
+
+test.each([false, true])(
+  'episode inventory stops at an account denial (own key %s)',
+  async (own) => {
+    onTestFinished(forgetKeyFailures)
+    const { play, rd, engine, authorize } = await episodeInventory(useFixture())
+    if (own) {
+      await authorize(false)
+      await saveDebrid(engine, 'real-debrid', OWN)
+    }
+    rd.hooks.set('torrents/info/A', () => rejected(403, 8))
+    expect((await play()).url).toBeUndefined()
+    expect(rd.log).toContain('torrents/info/A')
+    expect(rd.log).not.toContain('torrents/info/B')
+    expect(rd.log).not.toContain('torrents/addMagnet')
+  },
+)
+
 test('a platform account without cache checks never selects an unverified episode for download', async () => {
   const { device, rd } = await casa(useFixture(), ['a', { neverReady: true }])
   const result = await device({

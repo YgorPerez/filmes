@@ -42,6 +42,7 @@ const NO_LANGUAGE = 'no language'
 /** What is read here of a file of a play, link or not. */
 type Listed = StatedRelease & {
   kind?: SourceKind
+  episodeCode?: string
   hash: string
   unplayable?: true
   unshown?: true
@@ -157,8 +158,12 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     const unsure = this.#files.filter((f) => this.#doubts(f) || this.#claims(f))
     for (const [file, tracks] of tracksByFile(unsure)) {
       if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
-      else if (this.#proves(tracks)) this.#proven.add(file)
-      else if (yieldsUnread(file, this.asked)) this.#unread.set(file, undefined)
+      else if (this.#proves(tracks)) {
+        // A known language does not establish that this episode link still opens.
+        if (!file.episodeCode || !this.asked.verifyOriginal)
+          this.#proven.add(file)
+      } else if (yieldsUnread(file, this.asked))
+        this.#unread.set(file, undefined)
     }
   }
 
@@ -573,6 +578,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   }
 
   async #readTracks(
+    file: F,
     fileIds: readonly string[] | undefined,
     url: string,
     { download, client }: O,
@@ -580,7 +586,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   ) {
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(
-      { fileIds, url, download },
+      { fileIds, url, download, requireRead: file.episodeCode !== undefined },
       client,
       AbortSignal.any([limit, signal]),
     )
@@ -599,7 +605,13 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     if (!opened.url || !(language || checkVideo)) return
     opened.checkedTracks = true
     this.#tried(file)
-    const tracks = await this.#readTracks(fileIds, opened.url, opened, signal)
+    const tracks = await this.#readTracks(
+      file,
+      fileIds,
+      opened.url,
+      opened,
+      signal,
+    )
     const shown = this.#learnPicture(file, tracks)
     if (fileIds) this.#checkCodecs(file, tracks, opened.client)
     if (language) this.#checkLanguage(file, opened, tracks)

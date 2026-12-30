@@ -44,6 +44,7 @@ import {
   DebridFailure,
   debridKind,
   episodeIdentity,
+  noSource,
   Failure,
   fail,
   notReady,
@@ -584,7 +585,11 @@ function lookThrough(
       }
       const fileIds = definiteFile(file, opened)
       const time = AbortSignal.any([AbortSignal.timeout(LOOK_READ_MS), signal])
-      const tracks = await learnTracks({ fileIds, url, download }, client, time)
+      const tracks = await learnTracks(
+        { fileIds, url, download, requireRead: file.episodeCode !== undefined },
+        client,
+        time,
+      )
       if (signal.aborted) drop()
       signal.throwIfAborted()
       return { opened, keep, drop, read: { client, tracks } }
@@ -805,6 +810,15 @@ async function openFile(
     .catch((error: unknown) => {
       // The time is over, and this may be what took it.
       if (signal.aborted || inventoryOnly) throw error
+      // A denial is not a missing listing. Adding it again cannot grant access.
+      if (
+        selected.episodeCode &&
+        error instanceof DebridFailure &&
+        (error.kind === 'account_refused' ||
+          error.kind === 'account_no_premium' ||
+          refusedFile(error))
+      )
+        throw error
       console.warn('Finder resolver entry unavailable', whyUnopened(error))
     })
   if (held)
@@ -917,6 +931,26 @@ const goesDown = (
       (file) => file !== selected && mayFollow(selected, opening, true)(file),
     ))
 
+// Only an entry lookup can invalidate inventory. A missing entry or
+// expired link leaves the key available for the next episode candidate.
+function episodeFailure(error: unknown) {
+  if (
+    error instanceof DebridFailure &&
+    error.kind === 'entry_gone' &&
+    error.upstreamStatus === 404 &&
+    (error.diagnostic === 'info/rejected' ||
+      error.diagnostic === 'link/rejected')
+  ) {
+    console.warn(
+      'Finder resolver stale episode',
+      error.diagnostic,
+      error.upstreamStatus,
+    )
+    return noSource()
+  }
+  return error
+}
+
 /** What `open` gets of the file through the first of `ways` that has it, each
  * with its share of the time (`stalled-file.ts`). `rest` are the files that
  * are left after it. */
@@ -948,7 +982,7 @@ const throughShares = <A>(
     if ((answered || goesDown(selected, rest(), opening)) && outOfTime(opening))
       return stalledWith(client, playbackFile(selected))
     answered = true
-    return error
+    return selected.episodeCode && !work.aborted ? episodeFailure(error) : error
   }
   const through = (some: Ways) =>
     throughWays(some, work, (one) => {
