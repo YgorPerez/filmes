@@ -290,13 +290,49 @@ const right = { path: 'Show.S01E03.mkv' }
 const neighbor = { path: 'Show.S01E04.mkv' }
 const sample = { path: 'Show.S01E03.sample.mkv' }
 
-function pack(name: string, filename?: string, index?: number): Addon {
+test('A renamed pack without an explicit episode rejects conflicting codes', () => {
+  const source = { hash: 'c'.repeat(40), filename: 'Show.1x03.mkv', index: 0 }
+  const wrong = { path: 'S01E04\\Show.1x03.mkv' }
+  expect(chooseFile([wrong, right], source)).toBe(right)
+  expect(() => chooseFile([wrong], source)).toThrow(
+    expect.objectContaining({ kind: 'file_not_found' }),
+  )
+  expect(() =>
+    chooseFile([right], { ...source, filename: 'Show.S01E03.1x04.mkv' }),
+  ).toThrow(expect.objectContaining({ kind: 'file_not_found' }))
+})
+
+test('An uncertain basename cannot override episode evidence in a pack', async () => {
+  const { streams } = await discoverUntil(episode, signal, [
+    pack('generic', 'video.mkv'),
+  ])
+  for (const path of [
+    'S01E04/video.mkv',
+    'video.mkv',
+    '1x04/Show.S01E03.mkv',
+  ]) {
+    expect(chooseFile([{ path }, right], streams[0]!)).toBe(right)
+    expect(() => chooseFile([{ path }], streams[0]!)).toThrow(
+      expect.objectContaining({ kind: 'file_not_found' }),
+    )
+  }
+  const nested = { path: '1x03/video.mkv' }
+  expect(chooseFile([nested, neighbor], streams[0]!)).toBe(nested)
+})
+
+function pack(
+  name: string,
+  filename?: string,
+  index?: number,
+  release?: string,
+): Addon {
   return {
     name,
     async streams() {
       return [
         {
           hash: 'b'.repeat(40),
+          release,
           filename,
           index,
           audio: ['en'],
@@ -344,6 +380,17 @@ test('Peers never guess a missing or disputed index, even if the neighbor was fi
   expect(answer.choices?.map((s) => s.index)).toEqual([2])
 })
 
+test('Peers reject conflicting release-only claims before filtering', async () => {
+  const from = [
+    pack('wanted', undefined, 0, 'Show.S01E03'),
+    pack('neighbor', undefined, 0, 'Show.S01E04'),
+    pack('verified', right.path, 2),
+  ]
+  const options = { language: 'en', torrents: true }
+  const answer = await torrentSources(episode, options, from)
+  expect(answer.choices?.map((s) => s.index)).toEqual([2])
+})
+
 test('A warm list preserves the numbers of two files for one episode in the same torrent', async () => {
   const from = [pack('a', right.path, 0), pack('b', 'Other.S01E03.mkv', 1)]
   const options = {
@@ -376,6 +423,17 @@ test('Disputed pack entries cannot borrow a lookup or tracks from the claimed po
     expect(tracksFile(stream)).not.toBe(
       tracksFile({ hash: stream.hash, index: stream.index }),
     )
+})
+
+test('Extras as a series title survives filtering alongside bonus files', async () => {
+  const title = 'Extras.S01E03.mkv'
+  const { streams } = await discoverUntil(episode, signal, [
+    pack('show', title),
+    pack('bonus', 'Extras/' + title),
+    pack('sample', 'Extras.S01E03.sample.mkv'),
+  ])
+  expect(streams.map((s) => s.filename)).toEqual([title])
+  expect(chooseFile([{ path: title }], streams[0]!)).toEqual({ path: title })
 })
 
 test('One pack consumes one slot per distinct file after rejecting neighbors and extras', async () => {

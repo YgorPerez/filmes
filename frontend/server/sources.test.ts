@@ -861,6 +861,7 @@ test('two candidates pointing to a refused link exhaust the bound without sendin
   expect(magnets(asked)).toHaveLength(2)
   expect(calls).toBe(1)
   expect(warn.mock.calls).toEqual([
+    ['Discovery failed', 'addon_unavailable'],
     ['Finder resolver no_source', 'link/rejected', 400, 35],
   ])
 })

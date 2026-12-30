@@ -115,6 +115,18 @@ function playbackCodecs<S extends StatedRelease>(
     : read
 }
 
+// A duplicate with no definite language still warrants inspection for the
+// original, even when another listing names only a dub.
+function needsInspection(stream: Told, silent: boolean, asked: Asked) {
+  if (silent && !stream.audio.length) return true
+  return (
+    asked.verifyOriginal &&
+    stream.audioClaims?.some(
+      (claim) => !claim.audio.length || claim.ambiguousAudio,
+    )
+  )
+}
+
 /** `streams` with what is known of the audio of each. `reads`: whether the
  * server reads the file before it plays. */
 export function withHeardAudio<S extends Listed & Told & StatedRelease>(
@@ -131,14 +143,7 @@ export function withHeardAudio<S extends Listed & Told & StatedRelease>(
     const tracks = known.get(listing)
     const stream = playbackCodecs(listing, tracks, asked.capabilities)
     const heard = heardOf(stream, tracks)
-    // A duplicate that leaves the language open still warrants inspection
-    // for the original, even when another listing names only a dub.
-    const uncertain =
-      asked.verifyOriginal &&
-      stream.audioClaims?.some(
-        (claim) => !claim.audio.length || claim.ambiguousAudio,
-      )
-    const unstated = !heard && ((silent && !stream.audio.length) || uncertain)
+    const unstated = !heard && needsInspection(stream, silent, asked)
     if (!heard && !unstated) return stream
     const asks = unstated && waitsForAudio(stream)
     return {

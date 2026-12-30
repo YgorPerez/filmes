@@ -1,7 +1,12 @@
 // The resolver answers with the first good file (#3239). Each addon answers
 // when the test says so.
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { AddonFailure, type Addon, type Stream } from './addons/stremio'
+import {
+  AddonFailure,
+  stremioAddon,
+  type Addon,
+  type Stream,
+} from './addons/stremio'
 import type { DebridClient } from './debrid-client'
 import { closeFileTracks, recordTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
@@ -1135,6 +1140,27 @@ test('a cancelled play leaves the late listing to another viewer without ranking
   expect(enough).not.toHaveBeenCalled()
 })
 
+test('A late throttle survives early selection without provider details', async () => {
+  const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined)
+  onTestFinished(() => {
+    warn.mockRestore()
+  })
+  const quick = held('quick')
+  const late = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', () => late.promise)
+  const slow = stremioAddon('private-provider', 'https://private.test/')
+  const from = [quick.addon, slow]
+  quick.answer(stream('a'))
+  const signal = new AbortController().signal
+  const first = await discoverUntil(film, signal, from, false, () => true)
+  expect(first.waiting).toBe(1)
+  late.resolve(new Response(null, { status: 429 }))
+  await vi.waitFor(() =>
+    expect(warn).toHaveBeenCalledWith('Discovery failed', 'addon_throttled'),
+  )
+  expect(warn.mock.calls).toEqual([['Discovery failed', 'addon_throttled']])
+})
+
 test('a late provider past its deadline cannot hold the reserve or populate the next play (#5603)', async () => {
   const quick = held('quick')
   const slow = held('slow')
@@ -1342,6 +1368,8 @@ test('a capped pack yields only Final Declaration at the requested quality on co
   onTestFinished(() => {
     vi.useRealTimers()
   })
+  onTestFinished(closeFileTracks)
+  const { audioTrack, matroska, videoTrack } = await import('../test/matroska')
   const { mediafusionAt } = await import('./addons/mediafusion')
   const provider = mediafusionAt('https://provider.test/', undefined)
   if (!provider) throw new Error('missing fixture provider')
@@ -1361,6 +1389,13 @@ test('a capped pack yields only Final Declaration at the requested quality on co
   const opened: (string | null)[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const { host, pathname } = new URL(input)
+    if (host === 'cdn.example' && pathname === '/final.mkv')
+      return new Response(
+        matroska([
+          videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+          audioTrack({ codec: 'A_AAC', language: 'jpn' }),
+        ]),
+      )
     if (host === 'provider.test') {
       calls.push(pathname)
       vi.setSystemTime(Date.now() + 40)
@@ -1392,7 +1427,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
         links: names.map((_, i) => 'https://real-debrid.com/d/' + i),
       })
     opened.push((init.body as URLSearchParams).get('link'))
-    return Response.json({ download: 'https://cdn.example/final.mp4' })
+    return Response.json({ download: 'https://cdn.example/final.mkv' })
   })
   for (const delay of [80, 0]) {
     const start = Date.now()

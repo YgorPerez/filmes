@@ -367,6 +367,13 @@ type Evidence = {
 }
 const discovery = new AsyncLocalStorage<Evidence>()
 
+// An early reply has already frozen the provider rows when a late call fails.
+export function logListingFailure(
+  reason: 'addon_throttled' | 'addon_unavailable' | 'timeout' | 'unexpected',
+) {
+  console.warn('Discovery failed', reason)
+}
+
 /** Only the ordinal goes into the report. A mapped search gets its own rows. */
 export function observeListing(names: string[], rows: ProviderCounts[]) {
   const evidence = discovery.getStore()
