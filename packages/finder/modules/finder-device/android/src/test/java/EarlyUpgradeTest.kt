@@ -661,6 +661,39 @@ class EarlyUpgradeTest {
         assertEquals("pt-BR", title.askedCaption)
     }
 
+    @Test fun directLinkKeepsFixedQualityAfterSameQualityFails() {
+        val a = File(1, 1080)
+        val same = File(2, 1080)
+        val lower = File(3, 720)
+        val viewing = playing(a, same, lower, original = "de")
+        viewing.watch(2)
+        viewing.quality("1080p")
+        viewing.stops(3500)
+        viewing.beside.getValue(same.id)(JSONObject().put("error", "no_source"))
+        idle()
+        assertEquals(1, viewing.probes.size)
+        assertEquals(a.url, viewing.player().url)
+    }
+
+    @Test fun directLinkReaches720WithinThreeProbesDespiteThreeBroken1080Alternatives() {
+        val a = File(1, 1080, "en")
+        val broken = (2..4).map { File(it, 1080, "en") }
+        val lower = File(5, 720, "en")
+        val viewing = playing(a, *broken.toTypedArray(), lower, original = "en")
+        viewing.watch(2)
+        viewing.stops(3500)
+        for (file in broken.take(2)) {
+            viewing.beside.getValue(file.id)(JSONObject().put("error", "no_source"))
+            idle()
+        }
+        assertEquals(lower.id, viewing.probes.last().getString("expectedFile"))
+        viewing.gotReady(lower)
+        viewing.stops(5000)
+        assertEquals(lower.url, viewing.player().url)
+        assertEquals(3, viewing.probes.size)
+        assertEquals(1, viewing.asked.size)
+    }
+
     @Test fun directLinkTriesTheSameQualityInTheOriginalBeforeSteppingDown() {
         val a = File(1, 1080, "en")
         val lower = File(2, 720, "en")
