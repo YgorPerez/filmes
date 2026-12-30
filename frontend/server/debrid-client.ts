@@ -327,10 +327,17 @@ function chooseEpisode<File extends { path: string }>(
     const entry = episodeEntry(video.path, expected)
     if (entry === 'other') continue
     if (entry === 'match') matching.push(video)
-    if (entry === 'unknown' && source.uncertainFile && !source.exactFilename)
-      continue
+    else if (source.uncertainFile && !source.exactFilename) continue
     if (namedFile(video.path, source)) named.push(video)
   }
+  return resolveEpisode(named, matching, source)
+}
+
+function resolveEpisode<File>(
+  named: File[],
+  matching: File[],
+  source: DebridSource,
+) {
   if (named.length === 1) return named[0]
   if (source.exactFilename || matching.length !== 1) throw noSource()
   return matching[0]
