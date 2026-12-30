@@ -155,6 +155,7 @@ import {
 } from '@filmes/finder/media-reading'
 import { raceEpisode } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
+import { REMUX_START_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1906,6 +1907,7 @@ function holdEpisode(
     ceiling: number
     episode: string
     originals: string[]
+    remux: boolean
     prepare?: Source['prepareEpisode']
   },
 ) {
@@ -1928,7 +1930,7 @@ function holdEpisode(
       | import('@filmes/finder/media-reading').EpisodeRendition[]
       | undefined
     const detach =
-      prepare && opening.picked === undefined
+      prepare && !engine.url && opening.picked === undefined
         ? raceEpisode(engine, prepare, (grant) => {
             proof = grant.episodeRenditions
             engine.startLevel = 0
@@ -1957,8 +1959,22 @@ function holdEpisode(
       engine.detachMedia()
       video.dispatchEvent(new Event('error'))
     }
+    // Rivulet cancels generation when its request closes. A ten-second
+    // first-byte timeout can therefore restart the same work indefinitely.
+    const policy = engine.config.fragLoadPolicy
+    const restore = () => {
+      engine.config.fragLoadPolicy = policy
+      media.removeEventListener('loadedmetadata', restore)
+    }
+    if (opening.remux) {
+      engine.config.fragLoadPolicy = {
+        default: { ...policy.default, maxTimeToFirstByteMs: REMUX_START_MS },
+      }
+      media.addEventListener('loadedmetadata', restore)
+    }
     engine.once(parsed, pin)
     cancel = () => {
+      if (opening.remux) restore()
       detach?.()
       engine.off(parsed, pin)
       if (stop) {
@@ -1969,6 +1985,9 @@ function holdEpisode(
     }
   }
   media.addEventListener('loadstart', loading)
+  // The adapter can dispatch loadstart before React hands us its ref.
+  // A master already in flight must never race the next fragment.
+  if (opening.remux && media.engine) loading()
   return () => {
     media.removeEventListener('loadstart', loading)
     cancel?.()
@@ -2019,6 +2038,7 @@ function Media({
     () =>
       episode && {
         episode: episode.episodeId,
+        remux: source.container === 'remux',
         prepare: source.manual ? undefined : source.prepareEpisode,
         originals: source.originalAudio ?? [],
         picked: source.manual ? undefined : player.pickedQuality,
@@ -2131,7 +2151,11 @@ function Media({
           player.end(event.currentTarget),
         onSeeking: (event: { currentTarget: HTMLVideoElement }) =>
           player.seeking(event.currentTarget),
-        onError: () => void player.play(source.next, true),
+        onError: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
+          if (source.container === 'remux' && player.video() !== currentTarget)
+            return
+          void player.play(source.next, true)
+        },
       }
   return hls ? (
     <Suspense fallback={null}>

@@ -638,3 +638,132 @@ it('forgets the missing picture when stopped during a quality switch', async () 
   await screen.run(32_000)
   expect(load).not.toHaveBeenCalled()
 })
+
+it.each([
+  'pause',
+  'leave',
+  'replace',
+  'episode',
+  'person',
+  'manual',
+  'early pause',
+  'pagehide',
+  'waiting',
+  'challenger',
+  'quality',
+  'lower',
+  'timeout',
+])(
+  'only the active unopened episode remux may recover once (%s)',
+  async (action) => {
+    vi.useFakeTimers()
+    originalAudio = ['ja']
+    const quality = action === 'quality' || action === 'lower'
+    const height = quality ? 2160 : 1080
+    files = [
+      file(1, 'a', height, ['ja']),
+      file(2, 'b', action === 'lower' ? 1080 : height, ['ja']),
+    ]
+    const resolver = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === 'http://127.0.0.1:11471/filmes')
+        return Response.json({
+          service: 'filmes-motor',
+          ready: true,
+          remux: true,
+        })
+      const answer = await resolver(url, init)
+      if (!url.endsWith('resolver')) return answer
+      return Response.json({
+        ...((await answer.json()) as Body),
+        remux: true,
+        manual: action === 'manual',
+        ...(action !== 'challenger' && !quality && { sourceDetails: [] }),
+        remaining: 1,
+      })
+    })
+    const props = at(1)
+    const { result: player, rerender } = renderHook(
+      (input: FilmPlayerProps) => usePlayer(input, () => {}),
+      {
+        initialProps: {
+          ...props,
+          profile: { ...props.profile, preferredAudioLanguage: 'original' },
+        },
+      },
+    )
+    if (quality) await act(() => player.current.chooseQuality(height))
+    else await act(() => player.current.play(0))
+    expect(player.current.source?.container).toBe('remux')
+    const { video } = filmingVideo()
+    let state = 0
+    Object.defineProperty(video, 'readyState', { get: () => state })
+    await act(async () => void player.current.attach(video))
+    first = id('b')
+    const pending = Promise.withResolvers<void>()
+    if (action === 'waiting') held = pending.promise
+    if (action === 'early pause') {
+      await act(async () => {
+        await video.play()
+        video.pause()
+        player.current.save(video)
+      })
+    }
+    if (action === 'pagehide')
+      act(() => {
+        window.dispatchEvent(
+          Object.assign(new Event('pagehide'), { persisted: true }),
+        )
+      })
+    if (action === 'leave') cleanup()
+    if (action === 'episode') rerender(at(2))
+    if (action === 'person') rerender({ ...props, person: 'other' })
+    if (action === 'replace')
+      await act(async () => void player.current.attach(filmingVideo().video))
+    if (action === 'pause') {
+      state = 4
+      await act(async () => player.current.loaded(video))
+      await act(async () => {
+        video.pause()
+        player.current.save(video)
+      })
+    }
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(Boolean(player.current.failure)).toBe(
+      action === 'manual' || action === 'lower',
+    )
+    const waiting = action === 'waiting' || action === 'challenger'
+    const recovery = quality || action === 'timeout' || waiting
+    expect(asked).toHaveLength(recovery ? 2 : 1)
+    expect(asked[1]?.expectedFile).toBe(
+      action === 'challenger' ? id('b') : undefined,
+    )
+    expect(asked[1]?.exactQuality).toBe(quality ? height : undefined)
+    let takeover: boolean[] | undefined
+    if (waiting) {
+      await act(async () => void player.current.attach(video))
+      state = 4
+      await act(async () => player.current.loaded(video))
+      const abandoned = video.paused
+      await act(async () => pending.resolve())
+      await ready(player)
+      const replacement = filmingVideo().video
+      await act(async () => void player.current.attach(replacement))
+      await act(async () => player.current.loaded(replacement))
+      takeover = [abandoned, replacement.paused]
+    }
+    expect(takeover).toEqual(waiting ? [true, false] : undefined)
+    expect(asked).toHaveLength(recovery ? 2 : 1)
+    expect(waiting ? player.current.source?.fileId : undefined).toBe(
+      waiting ? id('b') : undefined,
+    )
+    if (action !== 'timeout' && action !== 'quality') return
+    expect(asked[1]).toMatchObject({ requestedAudio: 'ja' })
+    expect(player.current.source?.fileId).toBe(id('b'))
+    const next = document.createElement('video')
+    await act(async () => void player.current.attach(next))
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(asked).toHaveLength(2)
+    expect(player.current.failure).toBeDefined()
+  },
+)

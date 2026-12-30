@@ -489,6 +489,9 @@ export function heldUntil(held: TimeRanges, at: number) {
 }
 
 export const QUIET_MS = 15_000
+/** The Motor may need to probe the file and then generate a complete
+ * fragment before sending headers. Both stages share one deadline. */
+export const REMUX_START_MS = 2 * QUIET_MS
 /** Extra patience after a seek on the web, such as a 4K MKV read through the proxy (#4155). */
 export const JUMP_MS = 25_000
 /** The longest wait without the video moving, however much still arrives. */
