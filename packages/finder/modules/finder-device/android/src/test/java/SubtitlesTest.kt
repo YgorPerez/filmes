@@ -116,9 +116,10 @@ class SubtitlesTest {
         val release = "Estacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv"
         val resolved = JSONObject().put("next", 2).put("sourceDetails", JSONArray()
             .put(JSONObject().put("next", 1).put("release", "Other.S01E02.720p.HDTV-NEBLINA"))
-            .put(JSONObject().put("next", 2).put("release", release)))
+            .put(JSONObject().put("next", 2).put("release", release).put("inline", "selected")))
         val body = JSONObject().put("film", "tt9050703")
 
+        assertEquals("selected", subtitleRequest(body, null, resolved).getString("inline"))
         assertEquals(release, subtitleRequest(body, null, resolved).getString("release"))
         // An older server, or a source it says nothing of, sends none: the subtitles keep the addon's order.
         assertFalse(subtitleRequest(body, null, JSONObject().put("next", 3)).has("release"))

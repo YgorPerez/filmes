@@ -20,6 +20,8 @@ export type SourceDetail = {
   /** The picture's height. */
   resolution?: number
   release?: string
+  /** Opaque reference to the subtitle offers of this source. */
+  inline?: string
   codec?: string
   /** The audio's, when the listing names it: only a Relatório de falha says it
    * (#5287). */

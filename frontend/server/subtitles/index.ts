@@ -42,6 +42,7 @@ import {
   subtitleStore,
   type SubtitleStore,
 } from './store'
+import { fetchPublic, headerBytes, linkFailureOf } from '../public-fetch'
 import { toVtt } from './vtt'
 
 export type { SubtitleQuery } from './opensubtitles-v3'
@@ -182,6 +183,37 @@ function alternateMapping(query: SubtitleQuery) {
   return mapping
 }
 
+function canonicalNames(query: SubtitleQuery) {
+  const { imdb: film, season, episode, catalogEpisode } = query
+  const media = { film, season, episode }
+  const mapping = episodeMapping(media)
+  const former = formerMapping(media)
+  // One name must identify the episode on its own. Check all together
+  // for contradictions even when another name is just a filename.
+  return (names: string[]) => {
+    if (former)
+      return (
+        names.some((release) => matchesFormerEpisode(former, { release })) &&
+        matchesFormerEpisode(former, { release: names.join(' ') })
+      )
+    return (
+      !mapping ||
+      names.every(
+        (name) => !conflictsWithCanonical(mapping, name, catalogEpisode),
+      )
+    )
+  }
+}
+
+function alternateNames(
+  query: SubtitleQuery,
+  mapping: NonNullable<ReturnType<typeof alternateMapping>>,
+) {
+  return (names: string[]) =>
+    names.some((name) => matchesEpisode(mapping, name, query.catalogEpisode)) &&
+    matchesEpisode(mapping, names.join(' '), query.catalogEpisode)
+}
+
 async function offersOf(
   name: string,
   query: SubtitleQuery,
@@ -190,9 +222,6 @@ async function offersOf(
   cancel?: AbortSignal,
 ) {
   const { imdb: film, season, episode, catalogEpisode } = query
-  const media = { film, season, episode }
-  const mapping = episodeMapping(media)
-  const former = formerMapping(media)
   const identity = fileId(
     JSON.stringify([film, season, episode, catalogEpisode]),
   )
@@ -221,31 +250,14 @@ async function offersOf(
     const plain = { imdb: film, season: target.season, episode: target.episode }
     return resource(plain) === resource(target) ? offers : run(plain)
   }
-  // One name must identify the episode on its own. Check all together
-  // for contradictions even when another name is just a filename.
-  const canonical = search(query, (names) => {
-    if (former)
-      return (
-        names.some((release) => matchesFormerEpisode(former, { release })) &&
-        matchesFormerEpisode(former, { release: names.join(' ') })
-      )
-    return (
-      !mapping ||
-      names.every(
-        (name) => !conflictsWithCanonical(mapping, name, catalogEpisode),
-      )
-    )
-  })
+  const canonical = search(query, canonicalNames(query))
   const alternateEpisode = alternateMapping(query)
   if (!alternateEpisode) return canonical
   // A provider number also names an older episode. Verify each answer,
   // even when the playing file itself was positively identified.
   const alternate = search(
     { ...query, ...alternateEpisode.provider },
-    (names) =>
-      names.some((name) =>
-        matchesEpisode(alternateEpisode, name, catalogEpisode),
-      ) && matchesEpisode(alternateEpisode, names.join(' '), catalogEpisode),
+    alternateNames(query, alternateEpisode),
   )
   const results = await Promise.all([canonical, alternate])
   if (results.every((list) => !list)) return null
@@ -579,6 +591,75 @@ export function keptSubtitle(id: string): string | null {
 export function keepSubtitle(id: string, origin: string, vtt: string) {
   store().offer(id, origin)
   store().keepFile(id, vtt)
+}
+
+/** Inline offers belong to this stream, but a conflicting episode name
+ * still vetoes a file before we fetch it. */
+export function selectedOffers(
+  offers: ProviderOffer[],
+  query: SubtitleQuery,
+  language: string,
+) {
+  if (!offers.length) return []
+  const canonical = canonicalNames(query)
+  const alternate = alternateMapping(query)
+  const accepted = offers.flatMap(({ names, ...offer }) => {
+    const direct =
+      names.every((name) => forEpisode(query, name)) && canonical(names)
+    if (!direct) {
+      if (!alternate || !alternateNames(query, alternate)(names)) return []
+      const target = { ...query, ...alternate.provider }
+      if (!names.every((name) => forEpisode(target, name))) return []
+    }
+    return [{ ...offer, release: names.join(' ').slice(0, 120) || undefined }]
+  })
+  return ranked(accepted, query.release)
+    .sort(
+      (a, b) => Number(group(b) === language) - Number(group(a) === language),
+    )
+    .slice(0, 8)
+}
+
+const MAX_BYTES = 1024 * 1024
+
+async function downloadInline(source: string, cancel: AbortSignal) {
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(3000)])
+  try {
+    const { reply } = await fetchPublic(source, {
+      method: 'GET',
+      headers: {},
+      signal,
+    })
+    const bytes = await headerBytes(reply, MAX_BYTES + 1)
+    if (!bytes || bytes.length > MAX_BYTES) {
+      console.warn('inline subtitles', bytes ? 'oversize' : reply.status)
+      return null
+    }
+    const vtt = toVtt(new TextDecoder().decode(bytes))
+    if (!vtt) console.warn('inline subtitles malformed')
+    return vtt
+  } catch (error) {
+    const { kind, detail } = linkFailureOf(error, signal)
+    console.warn('inline subtitles', kind, detail)
+    return null
+  }
+}
+
+export async function inlineSubtitles(selected: Offer[], signal: AbortSignal) {
+  signal.throwIfAborted()
+  const checked = await Promise.all(
+    selected.map(async ({ source, ...details }) => {
+      const id = fileId('inline ' + source)
+      if (!keptSubtitle(id)) {
+        const vtt = await downloadInline(source, signal)
+        if (!vtt) return null
+        keepSubtitle(id, 'inline', vtt)
+      }
+      return { ...details, id, url: '/api/legendas/' + id + '.vtt' }
+    }),
+  )
+  signal.throwIfAborted()
+  return checked.filter((s) => s !== null)
 }
 
 /** The id of a file the server makes from `origin`. */

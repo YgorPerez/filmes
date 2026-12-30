@@ -58,6 +58,15 @@ const languages = new Map(
   ),
 )
 
+export function subtitleLanguage(lang: string) {
+  const code = lang.trim().toLowerCase().replace('_', '-')
+  if (code === 'pt' || code === 'pt-pt') return 'pt'
+  if (code === 'pt-br') return 'pt-BR'
+  const tag = languages.get(code)
+  if (tag) return TAG[code] ?? tag.language
+  return Object.hasOwn(CODES, code) ? code : undefined
+}
+
 /** The addon's resource for the query: `movie/tt1.json`,
  * `series/tt1:2:3/videoHash=…&videoSize=….json`. */
 export function resource(query: SubtitleQuery) {

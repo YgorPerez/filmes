@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
 import { directOf, showsAddon, type DirectHttp } from '../direct-http'
+import { streamOffers, type InlineOffers } from '../subtitles/inline'
 import type { SourceKind } from '../source-kind'
 import { addonAddress } from './address'
 import { releaseInfo, type Release } from './release'
@@ -18,6 +19,7 @@ export type Media = {
   quality?: number
 }
 export type Stream = {
+  inline?: InlineOffers
   /** A torrent when it does not say. */
   kind?: SourceKind
   /** The infoHash of a torrent; of an NZB, the MD5 of its link, which is the
@@ -445,6 +447,7 @@ function parse(value: unknown, addon: string, base: string): Stream[] {
     {
       ...releaseInfo(label, about, filename),
       addons: [addon],
+      ...streamOffers(value.subtitles, addon, base),
       ...source,
       filename,
       resolution: height(label) ?? height(all),

@@ -1397,6 +1397,28 @@ test('a paired TV reports a subtitle load failure without the track address', as
   })
 })
 
+test('inline subtitles follow the playing source and missing dialogue leaves audio playing', async () => {
+  const { video, of } = await playing({
+    site: {
+      resolver: () =>
+        ok({
+          url: 'file',
+          next: 2,
+          audio: ['en'],
+          sourceDetails: [
+            { next: 1, inline: 'other' },
+            { next: 2, inline: 'selected' },
+          ],
+        }),
+    },
+  })
+  expect(of('legendas')).toContainEqual(
+    expect.objectContaining({ inline: 'selected' }),
+  )
+  expect(video.playing).toBe(true)
+  expect(video.subtitles).toBe('')
+})
+
 test('the subtitle follows the profile: none for a film heard in its language', async () => {
   const subtitles = [
     { id: 'a', url: '/api/legendas/en.vtt', language: 'en', match: 'hash' },

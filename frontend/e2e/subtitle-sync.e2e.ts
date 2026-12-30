@@ -114,6 +114,48 @@ test('later playback replaces the first correction without a seek', async ({
   await expect.poll(async () => (await showing(video)).start).toBeCloseTo(2, 3)
 })
 
+test('the player renders the corrected line only inside its interval after seeking', async ({
+  page,
+}) => {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const source = (await response.json()) as { next: number }
+    return route.fulfill({
+      response,
+      json: {
+        ...source,
+        sourceDetails: [
+          { next: source.next + 1, inline: 'other' },
+          { next: source.next, inline: 'selected' },
+        ],
+      },
+    })
+  })
+  const asked = page.waitForRequest('**/api/tv/legendas')
+  const video = await motorDialogue(page, 1)
+  expect((await asked).postDataJSON()).toMatchObject({ inline: 'selected' })
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  // Keep the confirmed fit: subsequent scenes supply no new speech sample.
+  await page.route(/filmes\/listen\?/, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { audio: 'en', streams: 1, speech: [] },
+    }),
+  )
+  const cue = page.locator('[data-cue]').filter({ hasText: 'Olá' })
+  const seek = (seconds: number) =>
+    video.evaluate((v: HTMLVideoElement, time) => {
+      v.pause()
+      v.currentTime = time
+    }, seconds)
+  await seek(1.5)
+  await expect(cue).toBeVisible()
+  await seek(2.5)
+  await expect(cue).toHaveCount(0)
+  await seek(1.5)
+  await expect(cue).toHaveText('Olá')
+})
+
 test('seeking into silence keeps the confirmed dialogue correction', async ({
   page,
 }) => {
@@ -211,6 +253,17 @@ test('embedded dialogue uses observed intervals and retains the manual off choic
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
     .toBe('disabled')
+  await video.evaluate((v: HTMLVideoElement) => {
+    const late = v.addTextTrack('subtitles', 'Outra versão', 'pt-BR')
+    late.addCue(new VTTCue(0, 60, 'Outra fala'))
+  })
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) =>
+        Array.from(v.textTracks, (track) => track.mode),
+      ),
+    )
+    .toEqual(['disabled', 'disabled'])
 })
 
 test('turning captions off rejects a pending correction', async ({ page }) => {

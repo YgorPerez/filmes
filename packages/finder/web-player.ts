@@ -809,13 +809,10 @@ export async function externalSubtitles(
   }
 }
 
-/** The release name of the file `source` plays, which ranks the subtitles
- * found by the title alone (#2640). */
+/** Only the playing source contributes a release name and inline offers. */
 function releaseOf(source: Source) {
-  const release = source.sourceDetails?.find(
-    (d) => d.next === source.next,
-  )?.release
-  return release ? { release } : {}
+  const detail = source.sourceDetails?.find((d) => d.next === source.next)
+  return { release: detail?.release, inline: detail?.inline }
 }
 
 /** The server's subtitles for `file`, sending what the Motor read of it
