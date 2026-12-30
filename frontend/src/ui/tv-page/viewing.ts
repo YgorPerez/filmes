@@ -496,6 +496,7 @@ export class Viewing {
     this._proof.spoil()
     this._life.replace()
     this._starts?.replace()
+    this._delivery(this._found, 'stalled')
     this._player.promote!(probe)
     // Not hers: the start would take it for a jump.
     movesByItself(this._player.video!())
@@ -1328,7 +1329,18 @@ export class Viewing {
     this._spare = next
     this._recover('media_silent')
   }
-  private _failedFile({ detail }: Found, reason?: string) {
+  private _delivery(
+    file: Found | undefined,
+    deliveryResult: 'stalled' | 'completed' | 'failed',
+  ) {
+    const deliveryAttempt = file?.deliveryAttempt
+    if (deliveryAttempt)
+      void this._given.ask('desfecho', { deliveryAttempt, deliveryResult })
+  }
+  private _failedFile(file: Found, reason?: string) {
+    if (lostMedia(reason))
+      this._delivery(file, reason === 'media_stalled' ? 'stalled' : 'failed')
+    const { detail } = file
     this._tried.failed(detail, reason)
     if (!detail.fileId) return
     this._broken.add(detail.fileId)
@@ -1353,6 +1365,7 @@ export class Viewing {
     return episode?.season && episode.number ? episode : undefined
   }
   private _finish() {
+    this._delivery(this._found, 'completed')
     this._slow?.cancel()
     this._cancelOpening?.()
     this._life.finish()

@@ -134,6 +134,8 @@ export type LastFile = {
 }
 
 type Burdened = {
+  unreliable?: true
+  resolution?: number
   selfSufficient?: true
   needsConverter?: true
   tooHeavy?: true
@@ -180,6 +182,12 @@ export function preferLastFile<
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
     if (pickedFile) return false
+    if (
+      last.unreliable &&
+      !item.unreliable &&
+      item.resolution === last.resolution
+    )
+      return true
     const decided = byItself(item, last)
     if (decided !== undefined) return decided
     if (!speaks(item, wanted)) return false

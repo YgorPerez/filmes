@@ -114,6 +114,7 @@ import {
   usesConverter,
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
+import { deliveryHistory } from '../../server/delivery-history'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
@@ -3086,7 +3087,7 @@ async function addonPlayback(
     undefined
   if (listing(body)) {
     const found = await refreshAddon(request, clients, {
-      ...sourceOptions(body),
+      ...sourceOptions(body, request),
       ...recovery,
     })
     if (found.error !== undefined)
@@ -3100,7 +3101,7 @@ async function addonPlayback(
     request,
     clients,
     {
-      ...sourceOptions(body),
+      ...sourceOptions(body, request),
       ...recovery,
       playing: { player: recovery.from.player, title: titleOf(body) },
     },
@@ -3177,6 +3178,7 @@ async function addonPlayback(
   else await plays(recovery.from)
   return response({
     url,
+    deliveryAttempt: deliveryReceipt(request, body, resolved, url),
     remaining: resolved.remaining,
     more: resolved.more,
     linkId: resolved.linkId,
@@ -3242,6 +3244,7 @@ async function torrentAnswer(
   if (denied) return denied
   return response({
     ...step,
+    deliveryAttempt: deliveryFor(request, body).issue(selected, 'torrent'),
     ...torrentDetails(
       selected,
       options,
@@ -3288,6 +3291,7 @@ async function linkAnswer(
   const proxy = videoPath(request, body, { url, headers, source: 'direct' })
   return response({
     url,
+    deliveryAttempt: deliveryReceipt(request, body, { ...step, choices }, url),
     headers: proxy ? undefined : headers,
     proxy,
     ...step,
@@ -3419,7 +3423,36 @@ const heightOf = ({ resolution, pickedQuality }: Record<string, unknown>) =>
     ? { lastHeight: resolution }
     : { resolution }
 
-function sourceOptions(body: Record<string, unknown>) {
+function deliveryReceipt(
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  { choices, next }: { choices: Choice[]; next: number },
+  url: string,
+) {
+  const selected = choices.find((choice) => choice.next === next)
+  if (!selected?.hash || !selected.addons) return undefined
+  const { hash, addons, direct } = selected
+  return deliveryFor(request, body).issue(
+    { hash, addons, direct },
+    direct ? 'link' : 'debrid',
+    url,
+  )
+}
+
+function deliveryFor(request: PlaybackRequest, body: Record<string, unknown>) {
+  const mode =
+    body.motor === true ? 'motor' : body.browser === true ? 'web' : 'app'
+  const device = playbackContextOf(body.context)?.device ?? 'unknown'
+  return deliveryHistory(
+    request,
+    capabilitiesOf(body.capabilities)?.cast ? 'cast' : mode + '-' + device,
+  )
+}
+
+function sourceOptions(
+  body: Record<string, unknown>,
+  request?: PlaybackRequest,
+) {
   const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
@@ -3479,6 +3512,10 @@ function sourceOptions(body: Record<string, unknown>) {
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),
     carried: carriedSize(body.networkSpeed, body.titleLength),
+    unreliable:
+      request && body.manual !== true
+        ? deliveryFor(request, body).unreliable
+        : undefined,
     history: playbackHistory(body.context),
     converterFailed: converterFailedFile,
   }
@@ -3579,7 +3616,7 @@ async function torrentPlayback(
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const options = { ...sourceOptions(body), recordings }
+  const options = { ...sourceOptions(body, request), recordings }
   const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
