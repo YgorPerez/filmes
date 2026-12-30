@@ -422,7 +422,7 @@ it('opens only attached HLS sources, including a replacement and a fresh retry',
   const first = 'https://example.invalid/first.m3u8'
   const second = 'https://example.invalid/second.m3u8'
   const targets: unknown[] = []
-  const dispatch = EventTarget.prototype.dispatchEvent
+  const dispatch = Reflect.get(EventTarget.prototype, 'dispatchEvent')
   // Video.js emits sourcechange synchronously on the adapter. A render
   // abandoned before commit has no video target and must never get a URL.
   const events = vi
