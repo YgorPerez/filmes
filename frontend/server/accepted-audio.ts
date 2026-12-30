@@ -2,7 +2,7 @@
 // looks for her languages one after the other, each the way a language she
 // picked in the player is looked for, and nothing else starts.
 
-import { askLanguage } from '@filmes/finder/ask-language'
+import { askLanguage, converterNote } from '@filmes/finder/ask-language'
 import { audioOrder, onlyOriginal } from '@filmes/finder/language-lists'
 import { languageBase, type SourceDetail } from '@filmes/finder/source-details'
 import type { converterDiagnosis } from './converter-state'
@@ -235,6 +235,26 @@ async function withQuestion(
   )
   return Response.json(
     { ...said, asks },
+    { status: answer.status, headers: answer.headers },
+  )
+}
+
+/** Without a language question Cast still needs the verdict. Only the receiver
+ * knows whether it actually tried conversion before running out of files. */
+export async function withCastDiagnosis(
+  answer: Response,
+  diagnosis: typeof converterDiagnosis,
+) {
+  if (answer.status !== 404) return answer
+  const verdict = diagnosis()
+  if (!verdict || verdict === 'up') return answer
+  const said = (await answer.json()) as { error?: string; asks?: unknown }
+  const conversionMessage =
+    said.error === 'no_source' && !said.asks
+      ? converterNote[verdict].trim()
+      : undefined
+  return Response.json(
+    { ...said, conversionMessage },
     { status: answer.status, headers: answer.headers },
   )
 }

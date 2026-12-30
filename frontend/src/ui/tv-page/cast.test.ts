@@ -1094,10 +1094,27 @@ async function askedOnCast() {
   return { ...receiver, now, choose }
 }
 
-test('a refusal explains the same language choice on Cast and its phone without starting another voice', async () => {
-  const message = 'Quer assistir em outro idioma?'
-  const asks = { message, languages: [{ label: 'Inglês', code: 'en' }] }
-  const { on, last, shows, video } = chromecast({
+test('an empty Cast selection is explained even during a converter outage', async () => {
+  const { on, last, shows } = chromecast({
+    resolver: () =>
+      Response.json(
+        {
+          error: 'no_source',
+          conversionMessage: 'O conversor do Real-Debrid está fora do ar.',
+        },
+        { status: 404 },
+      ),
+  })
+  on.hears(title)
+  await settle()
+  const why =
+    'Nenhuma fonte deste título combina com o áudio, a qualidade e a reprodução do perfil.'
+  expect(shows.at(-1)).toMatchObject({ failure: why })
+  expect(last('idle')).toMatchObject({ failed: { why } })
+})
+
+async function failedConversion(status: number, reason: object) {
+  const receiver = chromecast({
     resolver: ({ from }) =>
       from === 0
         ? {
@@ -1106,11 +1123,34 @@ test('a refusal explains the same language choice on Cast and its phone without 
             download: 'a',
             sourceDetails: [{ next: 1, codec: 'HEVC' }],
           }
-        : Response.json({ error: 'no_source', asks }, { status: 404 }),
-    conversao: () => 451,
+        : Response.json({ error: 'no_source', ...reason }, { status: 404 }),
+    conversao: () => status,
   })
-  on.hears(title)
+  receiver.on.hears(title)
   await settle()
+  return receiver
+}
+
+test.each([
+  'Ainda estamos verificando o conversor do Real-Debrid.',
+  'Não conseguimos verificar o conversor do Real-Debrid.',
+  'O conversor do Real-Debrid está fora do ar.',
+])(
+  'Cast and its remote explain a failed conversion without a language prompt: %s',
+  async (why) => {
+    const { shows, last, video } = await failedConversion(503, {
+      conversionMessage: why,
+    })
+    expect(shows.at(-1)).toMatchObject({ failure: why })
+    expect(last('idle')).toMatchObject({ failed: { why } })
+    expect(video.playing).toBe(false)
+  },
+)
+
+test('a refusal explains the same language choice on Cast and its phone without starting another voice', async () => {
+  const message = 'Quer assistir em outro idioma?'
+  const asks = { message, languages: [{ label: 'Inglês', code: 'en' }] }
+  const { shows, last, video } = await failedConversion(451, { asks })
   const pick =
     'O conversor do Real-Debrid recusou este arquivo. Tente outra fonte. ' +
     message

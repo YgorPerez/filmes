@@ -909,3 +909,48 @@ test('the Cast remote retries the same selection by touch and keyboard without r
     await room.close()
   }
 })
+
+test('the title the app opens in Chrome reports a confirmed Cast outage on both screens without a language prompt', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    const conversionMessage =
+      'O conversor do Real-Debrid está fora do ar: tente de novo em alguns minutos.'
+    await tv.route('**/api/tv/resolver', (route) => {
+      const { from } = route.request().postDataJSON() as { from: number }
+      if (from)
+        return route.fulfill({
+          status: 404,
+          json: { error: 'no_source', conversionMessage },
+        })
+      return route.fulfill({
+        json: {
+          url: new URL('/cast.mp4', baseURL).href,
+          download: 'a',
+          next: 1,
+          sourceDetails: [{ next: 1, codec: 'HEVC' }],
+        },
+      })
+    })
+    await tv.route('**/api/tv/conversao', (route) =>
+      route.fulfill({ status: 503 }),
+    )
+    await page.goto('/transmitir?titulo=tt9000101&ponto=20')
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    for (const screen of [tv, page])
+      await expect(
+        screen.getByText(conversionMessage, { exact: true }),
+      ).toBeVisible()
+    await snap(tv, info, 'cast-receiver-outage')
+    await snapSizes(page, info, 'cast-remote-outage')
+    await tell(tv, 'castShutsDown')
+    await expect.poll(async () => (await room.cookies()).length).toBe(0)
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})

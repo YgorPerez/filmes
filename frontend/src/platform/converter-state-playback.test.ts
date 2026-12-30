@@ -117,6 +117,7 @@ async function casa(fixture: Fixture, mp4 = false) {
         download?: string
         debridRef?: string
         remux?: boolean
+        conversionMessage?: string
         converterDown?: boolean
         converterFailedFile?: boolean
         asks?: { message: string }
@@ -249,6 +250,16 @@ const cast = {
   },
 }
 
+test('Cast gets a confirmed outage even without an alternative language', async () => {
+  const { rd, play } = await casa(useFixture())
+  rd.converter = down
+  await play()
+  expect(await play({ ...cast, from: 99 })).toMatchObject({
+    status: 404,
+    conversionMessage: expect.stringContaining('fora do ar'),
+  })
+})
+
 test('Cast keeps a conversion when the first track contradicts the advertised AAC stereo (#5496)', async () => {
   const { play } = await casa(useFixture(), true)
   recordTracks(tracksFile({ hash: hashOf('b'), index: 0 }), {
@@ -294,7 +305,10 @@ test('Cast opens a direct MP4 without waiting for the converter check (#5496)', 
   const opening = play(cast)
   await rd.when(() => rd.pieces.length > 0)
   const found = await opening
+  const pending = await play({ ...cast, from: 99 })
   release()
+  expect(pending.conversionMessage).toContain('Ainda estamos verificando')
+  expect(pending.conversionMessage).not.toContain('fora do ar')
   expect(found.url).toContain('/b1.mp4')
   expect(found.remux).toBeUndefined()
   expect(found.converterDown).toBeUndefined()
@@ -336,6 +350,9 @@ test('a network error on conversions is inconclusive even if direct links work',
   const stopped = { acceptedAudio: ['ko'], askOnly: true, failedFiles: ['x'] }
   const { asks } = await play(stopped)
   expect(asks?.message).toContain('Não conseguimos verificar')
+  expect((await play({ ...cast, from: 99 })).conversionMessage).toContain(
+    'Não conseguimos verificar',
+  )
   expect(asks?.message).not.toContain('fora do ar')
   expect((await play()).url).toContain('/a')
   expect((await play({ ...stopped, motor: true })).asks?.message).not.toContain(
