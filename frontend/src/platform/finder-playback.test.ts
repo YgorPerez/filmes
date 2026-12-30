@@ -1253,8 +1253,6 @@ test('offline playback requires a current device and membership and validates th
   expect((await send({})).status).toBe(401)
 })
 
-/** Torrentio lists one torrent; the other addons are down, and the list
- * still comes. */
 const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
 function addonReply(url: URL, filename?: string, extra: object[] = []) {
   return url.host === 'torrentio.test'
@@ -1291,6 +1289,7 @@ function stubRealDebrid(
   held: string[] = [],
 ) {
   const calls: string[] = []
+  const addons = { othersDown: false }
   const account = {
     path: '/film.mp4',
     reject: undefined as (() => Response) | undefined,
@@ -1305,6 +1304,11 @@ function stubRealDebrid(
     if (url.host !== 'api.real-debrid.com') {
       // The server reads the file that opened too (#5010).
       if (url.host !== 'cdn.example') addonHeaders ??= init.headers
+      if (
+        !addons.othersDown &&
+        (url.host === 'brazuca.test' || url.host === 'mediafusion.test')
+      )
+        return Response.json({ streams: [] })
       return addonReply(url, filename, extra)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
@@ -1335,6 +1339,7 @@ function stubRealDebrid(
   })
   return {
     calls,
+    addons,
     account,
     selected: () => selected,
     addonHeaders: () => addonHeaders,
@@ -4168,7 +4173,8 @@ test('refreshing a cached browser listing asks the addons again without opening 
   const key = 'refresh-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { calls } = stubRealDebrid(key)
+  const { calls, addons } = stubRealDebrid(key)
+  addons.othersDown = true
   const request = {
     household,
     film: 'tt9000102',
