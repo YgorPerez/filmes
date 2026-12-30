@@ -3,6 +3,7 @@
 // answer from here, and each side's messages go to the other as Cast would
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
+import { audioProfile, audioProfileSet } from '@filmes/engine'
 import { preparingNote } from '@filmes/finder/preparation-words'
 import type { Browser, Page } from '@playwright/test'
 import {
@@ -13,10 +14,16 @@ import {
   type Log,
 } from './playback-marks'
 import { GOOGLE_PORT } from './servers'
-import { filmPage, openOptions, startFilm } from './playback-steps'
+import {
+  advancingVideo,
+  filmPage,
+  openOptions,
+  startFilm,
+} from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
 import {
   expect,
+  engineRun,
   googleLogin,
   loginAsBruno,
   snap,
@@ -120,7 +127,9 @@ async function besideChromecast(browser: Browser, page: Page, baseURL: string) {
   await tv.exposeFunction('castReplies', (said: string) =>
     tell(page, 'castSays', said),
   )
+  let sessions = 0
   await page.exposeFunction('castOpens', async () => {
+    sessions++
     await tv.goto('/receptor')
     await namespace
   })
@@ -128,7 +137,7 @@ async function besideChromecast(browser: Browser, page: Page, baseURL: string) {
     tell(tv, 'castHears', said),
   )
   await page.exposeFunction('castEnds', () => tell(tv, 'castShutsDown'))
-  return { room, tv, refused, namespace }
+  return { room, tv, refused, namespace, sessions: () => sessions }
 }
 
 async function offerSubtitles(tv: Page) {
@@ -860,7 +869,7 @@ test('Cast finishes the last released episode without opening the next one (#549
   }
 })
 
-test('the Cast remote retries the same selection by touch and keyboard without reconnecting (#5539)', async ({
+test('the title the app opens in Chrome lets the Cast remote retry the same selection by touch and keyboard without reconnecting (#5539)', async ({
   page,
   browser,
   baseURL,
@@ -947,6 +956,263 @@ test('the title the app opens in Chrome reports a confirmed Cast outage on both 
       ).toBeVisible()
     await snap(tv, info, 'cast-receiver-outage')
     await snapSizes(page, info, 'cast-remote-outage')
+    await tell(tv, 'castShutsDown')
+    await expect.poll(async () => (await room.cookies()).length).toBe(0)
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+const episodePath =
+  '/transmitir?titulo=tt9050703&episodio=tt9050732&temporada=1&numero=2&ponto=20'
+const outage =
+  'O conversor do Real-Debrid está fora do ar: tente de novo em alguns minutos. Quer assistir em outro idioma, só neste episódio?'
+
+const profile = async () =>
+  (
+    await engineRun((engine) =>
+      engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+    )
+  ).profile
+
+const saveProfile = (next: object) =>
+  engineRun((engine) =>
+    engine.run(audioProfileSet({ person: 'bruno', profile: next }), {
+      owner: 'bruno',
+    }),
+  )
+
+async function unavailable(tv: Page) {
+  const searches: object[] = []
+  let grants = 0
+  tv.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/receber')) grants++
+  })
+  await tv.route('**/api/tv/resolver', (route) => {
+    const body = route.request().postDataJSON() as { from: number }
+    if (body.from)
+      return route.fulfill({
+        status: 404,
+        json: {
+          error: 'no_source',
+          asks: {
+            message: outage,
+            languages: [{ code: 'de', label: 'Alemão' }],
+          },
+        },
+      })
+    searches.push(body)
+    return route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/sustained.mkv`,
+        download: 'E2EDOWNLOAD1',
+        next: 1,
+        audio: ['en'],
+        originalAudio: ['en'],
+        sourceDetails: [
+          { next: 1, codec: 'HEVC', resolution: 720, audio: ['en'] },
+        ],
+      },
+    })
+  })
+  return {
+    searches,
+    grants: () => grants,
+    failures: await refuseConversion(tv),
+  }
+}
+
+async function refuseConversion(tv: Page) {
+  let failures = 0
+  await tv.route('**/api/tv/conversao', (route) => {
+    failures++
+    return route.fulfill({ status: 503 })
+  })
+  return () => failures
+}
+
+test('the title the app opens in Chrome recovers from a Cast outage in the same session (#5540)', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  await loginAsBruno(page)
+  const original = await profile()
+  const { room, tv, refused, sessions } = await besideChromecast(
+    browser,
+    page,
+    baseURL!,
+  )
+  try {
+    const { profile: saved } = await saveProfile({
+      ...original,
+      preferredAudioLanguage: 'en',
+      audioLanguages: ['en'],
+      onlyAudioLanguages: true,
+      maxResolution: 720,
+    })
+    const attempt = await unavailable(tv)
+    await page.goto(episodePath)
+    await page.getByRole('button', { name: 'Transmitir' }).tap()
+    for (const screen of [page, tv])
+      await expect(screen.getByText(outage, { exact: true })).toBeVisible()
+    expect(attempt.failures()).toBeGreaterThan(0)
+    await expect(page.getByRole('button', { name: 'Alemão' })).toBeVisible()
+    await snap(tv, info, 'cast-receiver-retry')
+    await snapSizes(page, info, 'cast-outage-retry')
+    await offerConversion(tv)
+    const pieces: string[] = []
+    tv.on('request', (request) => {
+      const { pathname, search } = new URL(request.url())
+      if (pathname.startsWith('/converted/')) pieces.push(pathname + search)
+    })
+    await page.getByRole('button', { name: 'Tentar de novo' }).press('Enter')
+    const video = tv.locator('video')
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    const frame = () =>
+      video.evaluate(async (v: HTMLVideoElement) => {
+        const stamp = await new Promise<number>((resolve) => {
+          v.requestVideoFrameCallback((_, data) => resolve(data.mediaTime))
+        })
+        const canvas = document.createElement('canvas')
+        canvas.width = 32
+        canvas.height = 18
+        canvas.getContext('2d')!.drawImage(v, 0, 0, 32, 18)
+        return { stamp, time: v.currentTime, image: canvas.toDataURL() }
+      })
+    const first = await frame()
+    expect(first.time).toBeGreaterThanOrEqual(20)
+    expect(first.time).toBeLessThan(22)
+    let previous = first
+    for (const seconds of [5, 10]) {
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+          timeout: 8500,
+        })
+        .toBeGreaterThan(first.time + seconds)
+      const next = await frame()
+      expect(next.stamp).toBeGreaterThan(previous.stamp)
+      expect(next.image).not.toBe(previous.image)
+      previous = next
+    }
+    expect(pieces[0]).toBe('/converted/eng1/none/aac/full.mp4?t=20')
+    expect(attempt.searches).toHaveLength(2)
+    for (const search of attempt.searches)
+      expect(search).toMatchObject({
+        film: 'tt9050703',
+        season: 1,
+        episode: 2,
+        from: 0,
+        failedFiles: [],
+        audio: 'en',
+        acceptedAudio: ['en'],
+        maxResolution: 720,
+      })
+    expect(sessions()).toBe(1)
+    expect(attempt.grants()).toBe(1)
+    await tell(tv, 'castShutsDown')
+    await expect.poll(async () => (await room.cookies()).length).toBe(0)
+    expect(await profile()).toEqual(saved)
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+    await saveProfile(original)
+  }
+})
+
+test('cancelling a Cast retry discards a late source without saving progress (#5540)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    await unavailable(tv)
+    await page.goto(episodePath)
+    await page.getByRole('button', { name: 'Transmitir' }).tap()
+    await expect(page.getByText(outage)).toBeVisible()
+    await offerCastFile(tv)
+    // Hold a complete, playable answer past cancellation, even if the
+    // receiver aborts its request. Count writes before keepPositionsInPage.
+    const late = await tv.evaluateHandle(() => {
+      const ready = Promise.withResolvers<boolean>()
+      const release = Promise.withResolvers<void>()
+      const request = window.fetch.bind(window)
+      const seen = { writes: 0, plays: 0, loads: 0 }
+      document.addEventListener(
+        'loadstart',
+        (event) => {
+          if (
+            event.target instanceof HTMLVideoElement &&
+            event.target.currentSrc
+          )
+            seen.loads++
+        },
+        true,
+      )
+      document.addEventListener('playing', () => seen.plays++, true)
+      window.fetch = async (input, init) => {
+        if (
+          input === '/api/tv/posicao' &&
+          typeof init?.body === 'string' &&
+          'position' in JSON.parse(init.body)
+        )
+          seen.writes++
+        const response = await request(input, init)
+        if (input !== '/api/tv/resolver') return response
+        const file = (await response.json()) as { url: string }
+        ready.resolve(response.ok && file.url.endsWith('/cast.mp4'))
+        await release.promise
+        return Response.json(file)
+      }
+      return { ready: ready.promise, release: release.resolve, seen }
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Tentar de novo' }).tap()
+    expect(await late.evaluate(({ ready }) => ready)).toBe(true)
+    const idle = tv.getByRole('heading', { name: 'Pronto para transmitir' })
+    await expect(tv.getByRole('heading', { name: /T1E2/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancelar' }).tap()
+    await expect(idle).toBeVisible()
+    await late.evaluate(({ release }) => release())
+    await expect(tv.locator('video[src]')).toHaveCount(0)
+    await expect(idle).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pausar' })).toHaveCount(0)
+    await tell(tv, 'castShutsDown')
+    await expect.poll(async () => (await room.cookies()).length).toBe(0)
+    expect(await late.evaluate(({ seen }) => seen)).toEqual({
+      writes: 0,
+      plays: 0,
+      loads: 0,
+    })
+    expect(refused).toEqual([])
+  } finally {
+    await room.close()
+  }
+})
+
+test('a compatible Cast episode plays during an outage without conversion or a language choice (#5540)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const { room, tv, refused } = await besideChromecast(browser, page, baseURL!)
+  try {
+    const failures = await refuseConversion(tv)
+    await offerCastFile(tv)
+    await page.goto(episodePath)
+    await page.getByRole('button', { name: 'Transmitir' }).tap()
+    const video = tv.locator('video')
+    await expect(video).toHaveAttribute('src', /cast\.mp4$/)
+    await advancingVideo(video, 20)
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Tentar de novo' }),
+    ).toHaveCount(0)
+    expect(failures()).toBe(0)
     await tell(tv, 'castShutsDown')
     await expect.poll(async () => (await room.cookies()).length).toBe(0)
     expect(refused).toEqual([])
