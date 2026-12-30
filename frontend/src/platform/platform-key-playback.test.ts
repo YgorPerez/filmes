@@ -296,6 +296,56 @@ test('episode inventory leaves a pinned file in place when its link expires', as
   expect(await play()).toMatchObject({ url: 'https://cdn.example/a1.mkv' })
 })
 
+const videoOnly = {
+  requestedAudio: undefined,
+  acceptedAudio: undefined,
+  anyAudio: true,
+  capabilities: { video: ['H.264'], audio: [], skipUnplayable: true },
+}
+
+test('a video check rejects an expired pinned episode without switching files', async () => {
+  const { play, rd } = await episodeInventory(useFixture())
+  rd.hooks.set('read', () => new Response(null, { status: 404 }))
+  const answer = await play({
+    ...videoOnly,
+    pickedFile: true,
+    preferredFile: idOf('a'),
+  })
+  expect(rd.reads).toEqual(['a'])
+  expect(answer.url).toBeUndefined()
+  expect(rd.log).not.toContain('torrents/info/B')
+})
+
+test('a video check skips a denied link and accepts readable media without track metadata', async () => {
+  const { play, rd } = await episodeInventory(useFixture())
+  rd.hooks.set('read', () =>
+    rd.reads.length === 1
+      ? new Response(null, { status: 403 })
+      : new Response('unknown container'),
+  )
+  expect(await play(videoOnly)).toMatchObject({
+    status: 200,
+    url: 'https://cdn.example/b1.mkv',
+  })
+  expect(rd.reads).toEqual(['a', 'b'])
+  expect(rd.log).not.toContain('torrents/addMagnet')
+})
+
+test('a video read timeout cannot override a manually selected episode quality', async () => {
+  const { play, rd } = await episodeInventory(useFixture(), '720p')
+  rd.hooks.set('read', () => {
+    throw new DOMException('timeout', 'TimeoutError')
+  })
+  const answer = await play({
+    ...videoOnly,
+    exactQuality: 1080,
+    pickedQuality: true,
+  })
+  expect(rd.reads).toEqual(['a'])
+  expect(answer.url).toBeUndefined()
+  expect(rd.log).not.toContain('torrents/info/B')
+})
+
 test('episode inventory keeps the manually selected resolution', async () => {
   const { play, rd } = await episodeInventory(useFixture(), '720p')
   rd.hooks.set('torrents/info/A', () => rejected(404, 7))

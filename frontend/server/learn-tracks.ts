@@ -72,6 +72,7 @@ function keep(fileIds: readonly string[], tracks: FileTracks) {
  * else from the service's list, when it has one. `fileIds` is its
  * `definiteFile`, and `url` and `download` are the `OpenedFile`'s.
  * With requireRead, even a known header needs one byte from this link.
+ * Null means that required read failed. Undefined means no tracks were identified.
  * It never throws. */
 export async function learnTracks(
   {
@@ -87,7 +88,7 @@ export async function learnTracks(
   },
   access: DebridAccess,
   signal?: AbortSignal,
-): Promise<FileTracks | undefined> {
+): Promise<FileTracks | undefined | null> {
   const client = clientOf(access)
   const known = knownOf(fileIds)
   const knownHeader = known?.source === 'header' ? known : undefined
@@ -113,7 +114,7 @@ export async function learnTracks(
   )
   // A provider can describe the tracks even when the media link has expired.
   // A readable non-Matroska file can still use that description.
-  if (requireRead && header === null) return undefined
+  if (requireRead && header === null) return null
   const learned =
     header ??
     known ??

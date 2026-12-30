@@ -5,7 +5,7 @@
 // link. A failure proves nothing against the file: one whose listing names a
 // language plays all the same, and one that names none (#3778) waits behind the
 // files that may have hers.
-import type { DebridClient } from './debrid-client'
+import { noSource, type DebridClient } from './debrid-client'
 import type { Read } from './debrid-files'
 import { isDirect, type DirectHttp } from './direct-http'
 import {
@@ -593,6 +593,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     signal.throwIfAborted()
     if (!tracks && limit.aborted)
       console.warn('Finder resolver debrid tracks timeout')
+    if (tracks === null) throw noSource()
     return tracks
   }
 

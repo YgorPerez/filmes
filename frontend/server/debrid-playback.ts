@@ -590,8 +590,9 @@ function lookThrough(
         client,
         time,
       )
-      if (signal.aborted) drop()
+      if (signal.aborted || tracks === null) drop()
       signal.throwIfAborted()
+      if (tracks === null) throw noSource()
       return { opened, keep, drop, read: { client, tracks } }
     } catch (error) {
       throw whyNotLooked(error, signal, failed)
