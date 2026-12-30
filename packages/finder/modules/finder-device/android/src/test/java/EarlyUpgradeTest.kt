@@ -8,8 +8,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import okhttp3.OkHttpClient
@@ -70,9 +74,15 @@ class EarlyUpgradeTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        var previewAt: Long? = null
+        var previewVoice: String? = "de"
         /** The better file keeps up at once: BetterFileOverTheFilmTest has how it gets ready (#5442). */
         override fun betterTrial(done: (Result<FileTrial.Ready>) -> Unit, start: () -> Trial): Trial? {
-            done(Result.success(FileTrial.Ready(androidx.media3.common.Tracks.EMPTY, null)))
+            val tracks = previewVoice?.let {
+                val format = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).build()
+                Tracks(listOf(Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+            } ?: Tracks.EMPTY
+            done(Result.success(FileTrial.Ready(tracks, previewAt)))
             return null
         }
         /** What is got ready beside the video, by file, and its answer. */
@@ -181,6 +191,29 @@ class EarlyUpgradeTest {
     private val hd = File(1, 720)
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
+
+    @Test fun aBetterFilePreparedAtAnOldSceneLeavesTheFilmPlaying() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(7)
+        viewing.previewAt = 1_000L
+        viewing.gotReady(fourK)
+        viewing.watch(1)
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(8_000L, viewing.player().currentPosition)
+        val steps = viewing.trace.steps()
+        assertTrue(List(steps.length(), steps::getJSONObject).any {
+            it.optString("step") == "better" && it.optString("reason") == "media_too_far"
+        })
+    }
+
+    @Test fun aListingAloneDoesNotConfirmTheOriginalVoiceOfABetterFile() {
+        val viewing = playing(fullHd, fourK, original = "de")
+        viewing.previewVoice = null
+        viewing.watch(7)
+        viewing.gotReady(fourK)
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(7_000L, viewing.player().currentPosition)
+    }
 
     @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
         val viewing = playing(fullHd, fourK, File(3, 2160))

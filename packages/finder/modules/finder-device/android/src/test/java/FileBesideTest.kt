@@ -375,6 +375,7 @@ class FileBesideTest {
         for (now in 0L..3_500 step 500) first.look(now, now, 4_500 - now, stands = false)
         assertFalse(backstage.reads(2_000_000, 0))
         assertTrue("With nothing held and nothing read the player would take itself for broken", backstage.reads(500_000, 0))
+        assertFalse("A partial picture cannot consume the whole player budget", backstage.reads(500_000, 16 * 1024 * 1024))
         first.look(4_000, 4_000, 0, stands = true)
         assertTrue("Only this one helps a film that stands", backstage.reads(2_000_000, 0))
     }

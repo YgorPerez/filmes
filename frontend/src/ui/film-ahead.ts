@@ -10,8 +10,6 @@ import { heldUntil } from '@filmes/finder/playback-recovery'
 const LEAST = 10
 /** What it holds from then on, of what it held as the buffer filled. */
 const KEEP = 0.9
-/** What is still read while another film reads first. */
-const HELD_BACK = 1
 
 /** An append the browser's buffer had no room for. */
 export const isFull = (error: unknown) =>
@@ -45,10 +43,10 @@ export class FilmAhead {
   }
 
   private limit() {
-    return this.held ? HELD_BACK : Math.min(this.most(), this.takes)
+    return Math.min(this.most(), this.takes)
   }
 
-  /** Waits while another film reads first and enough is held. */
+  /** Waits while another film reads first, even before a full fragment arrives. */
   turn(signal: AbortSignal) {
     if (!this.held) return
     const at = this.playhead()
@@ -57,7 +55,8 @@ export class FilmAhead {
 
   /** Waits while the second `at` is too far ahead. */
   room(at: number, signal: AbortSignal) {
-    const near = () => at <= this.playhead() + this.limit()
+    if (signal.aborted || this.stopped.aborted) return
+    const near = () => !this.held && at <= this.playhead() + this.limit()
     if (near()) return
     const { element } = this
     const began = performance.now()

@@ -67,8 +67,23 @@ let downloaded: string[]
 let added: string[]
 /** Real-Debrid opens any file but the `dead` ones. */
 function realDebrid(...dead: string[]) {
+  return downloadedFile('film.mp4', dead)
+}
+
+async function japaneseVideo() {
+  const { audioTrack, matroska, videoTrack } = await import('../test/matroska')
+  return new Response(
+    matroska([
+      videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+      audioTrack({ codec: 'A_AAC', language: 'jpn' }),
+    ]),
+  )
+}
+
+function downloadedFile(filename: string, dead: string[] = []) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const path = new URL(input).pathname
+    if (path === '/final.mkv') return japaneseVideo()
     if (path.endsWith('/torrents'))
       return Response.json(
         downloaded.map((id) => ({
@@ -85,10 +100,11 @@ function realDebrid(...dead: string[]) {
     if (path.includes('/info/'))
       return Response.json({
         status: dead.includes(path.at(-1)!) ? 'dead' : 'downloaded',
-        files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+        files: [{ id: 1, path: '/' + filename, selected: 1 }],
         links: ['https://real-debrid.com/d/' + path.at(-1)],
       })
-    return Response.json({ download: 'https://cdn.example/film.mp4' })
+    const file = filename === 'film.mp4' ? filename : 'final.mkv'
+    return Response.json({ download: 'https://cdn.example/' + file })
   })
 }
 
@@ -1073,6 +1089,43 @@ test.each(
   },
 )
 
+const mappedFile = 'Black.Clover.S02E13.Final.Declaration.183.mkv'
+test.each([
+  [mappedFile, true],
+  ['Black.Clover.183.mkv', true],
+  ['Black.Clover.S02E12.Final.Declaration.183.mkv', false],
+  ['Black.Clover.S02E13.183.mkv', false],
+  ['S02E12/' + mappedFile, false],
+  ['Black.Clover.S02E13.S02E12.183.mkv', false],
+])(
+  'a targeted catalog S05E13 opens only the verified alternate %s',
+  async (actual, accepted) => {
+    onTestFinished(closeFileTracks)
+    downloadedFile(actual)
+    const source = stream('b', {
+      index: 0,
+      audio: ['ja'],
+      filename: accepted ? actual : mappedFile,
+    })
+    const addon: Addon = {
+      name: 'fake',
+      streams: async ({ season }) => (season === 2 ? [source] : []),
+    }
+    const result = await play(
+      [addon],
+      { ...originalOnly, play: 'targeted', expectedFile: playbackFile(source) },
+      { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    )
+    expect(result.url).toBe(
+      accepted ? 'https://cdn.example/final.mkv' : undefined,
+    )
+    expect(result.file?.fileIdx).toBe(accepted ? 0 : undefined)
+    expect(result.error ?? result.advance?.reason).toBe(
+      accepted ? undefined : 'no_source',
+    )
+  },
+)
+
 test('Play counts each provider up to selection without waiting for the last answer', async () => {
   const slow = held('late')
   const streams = vi.fn<Addon['streams']>(async () => [
@@ -1369,7 +1422,6 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     vi.useRealTimers()
   })
   onTestFinished(closeFileTracks)
-  const { audioTrack, matroska, videoTrack } = await import('../test/matroska')
   const { mediafusionAt } = await import('./addons/mediafusion')
   const provider = mediafusionAt('https://provider.test/', undefined)
   if (!provider) throw new Error('missing fixture provider')
@@ -1390,12 +1442,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const { host, pathname } = new URL(input)
     if (host === 'cdn.example' && pathname === '/final.mkv')
-      return new Response(
-        matroska([
-          videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
-          audioTrack({ codec: 'A_AAC', language: 'jpn' }),
-        ]),
-      )
+      return japaneseVideo()
     if (host === 'provider.test') {
       calls.push(pathname)
       vi.setSystemTime(Date.now() + 40)
@@ -1467,4 +1514,15 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     expect(calls.slice(2)).toEqual(['/stream/series/tt7441658:5:12.json'])
     expect(opened).toHaveLength(2)
   }
+  const { streams } = await discoverUntil(media, new AbortController().signal, [
+    provider,
+  ])
+  const selected = streams.find((s) => s.hash === pack[2]!.infoHash)!
+  const targeted = await play(
+    [provider],
+    { ...originalOnly, play: 'targeted', expectedFile: playbackFile(selected) },
+    media,
+  )
+  expect(targeted).toMatchObject({ audio: ['ja'], file: { fileIdx: 2 } })
+  expect(opened.slice(2)).toEqual(['https://real-debrid.com/d/2'])
 })
