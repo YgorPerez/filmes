@@ -285,15 +285,13 @@ test('an episode with no catalog language starts in the cached original ahead of
   ).toMatchObject({ originalAudio: ['it'], torrent: { infoHash: hashOf('b') } })
 })
 
-test('an unknown original asks before playing another language', async () => {
+test('an unknown original cannot offer a language switch', async () => {
   const ask = casa(cachedSeries(useFixture(), episode.film, []), () =>
     list(file('a', 'English'), file('b', 'Portuguese')),
   )
   const answer = await ask(episode)
-  expect(answer).toMatchObject({
-    error: 'no_source',
-    asks: { message: expect.stringContaining('idioma original') },
-  })
+  expect(answer).toMatchObject({ error: 'no_source' })
+  expect(answer).not.toHaveProperty('asks')
   expect(answer.torrent).toBeUndefined()
 })
 
