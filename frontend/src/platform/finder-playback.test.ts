@@ -3423,17 +3423,23 @@ test('only the requesting Casa reads sanitized inline files until the original h
       base +
       '\n\nNOTE ' +
       base +
-      '\n\nxyz\n00:01.000 --> 00:03.000 line:90%\n<i>Até amanhã!</i>',
+      '\n\nxyz\n00:01.000 --> 00:03.000 line:90%\nVolto em 10 minutos.\n<v Speaker>\n<i>Até amanhã!</i>',
     'WEBVTT\n\n00:01.000 --> 00:03.000\n' + base,
     '00:00:01,000 --> 00:00:03,000\n%78yz',
     '00:00:01,000 --> 00:00:03,000\nsentinel',
     'WEBVTT\n\n00:01.000 --> 00:03.000\nx<i>y</i>z',
     'WEBVTT\n\n00:01.000 --> 00:03.000\n&#120;yz',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nOi!\n<v Speaker>\nhttps://example.org/sentinel\nTchau!',
+    '00:00:01,000 --> 00:00:03,000\nVolto em 10 minutos.',
   ]
   const { inline } = streamOffers(
     [
       ...Array.from({ length: 8 }, (_, i) => 'https://1.1.1.1/xyz/' + i),
-      ...files.map((_, i) => base + '/' + i + '?key=sentinel'),
+      ...files.map((_, i) => {
+        if (i === 0) return base + '/0?episode=1'
+        if (i === 7) return base + '/7?episode=1&key=1'
+        return base + '/' + i + '?key=sentinel'
+      }),
     ].map((url) => ({ lang: 'pob', url })),
     'Torrentio',
     base,
@@ -3480,7 +3486,7 @@ test('only the requesting Casa reads sanitized inline files until the original h
   expect(answer.headers.get('cache-control')).toContain('no-store')
   expect(answer.headers.has('access-control-allow-origin')).toBe(false)
   expect(await answer.text()).toBe(
-    'WEBVTT\n\n00:01.000 --> 00:03.000\n<i>Até amanhã!</i>\n',
+    'WEBVTT\n\n00:01.000 --> 00:03.000\nVolto em 10 minutos.\n<i>Até amanhã!</i>\n',
   )
   const other = inlineToken('another', inline)
   const [foreign] = await inlineSubtitles(

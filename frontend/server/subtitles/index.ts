@@ -704,8 +704,11 @@ async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
     const secrets = new Set<string>()
     const { reply } = await fetchPublic(offer.source, {
       allowRequest: (url) => {
-        for (const [name, value] of url.searchParams)
+        for (const [name, value] of url.searchParams) {
+          if (/^(?:season|episode)$/i.test(name) && /^\d{1,4}$/.test(value))
+            continue
           if (value || name) secrets.add(value || name)
+        }
         return policy.allowRequest(url)
       },
       method: 'GET',
@@ -717,20 +720,14 @@ async function downloadInline(offer: SelectedOffer, cancel: AbortSignal) {
       console.warn('inline subtitles', bytes ? 'oversize' : reply.status)
       return null
     }
-    const vtt = inlineVtt(new TextDecoder().decode(bytes))
-    // Only dialogue is provider text. A short numeric setting may
-    // coincidentally match every generated timestamp.
-    const dialogue = vtt
-      ?.split('\n\n')
-      .slice(1)
-      .map((cue) => cue.slice(cue.indexOf('\n') + 1))
-      .join('\n')
-    if (dialogue && privateDialogue(dialogue, policy.sensitiveText, secrets)) {
-      console.warn('inline subtitles sensitive')
+    const result = inlineVtt(new TextDecoder().decode(bytes), (text) =>
+      privateDialogue(text, policy.sensitiveText, secrets),
+    )
+    if ('reason' in result) {
+      console.warn('inline subtitles', result.reason)
       return null
     }
-    if (!vtt) console.warn('inline subtitles malformed')
-    return vtt
+    return result.vtt
   } catch (error) {
     const { kind, detail } = linkFailureOf(error, signal)
     console.warn('inline subtitles', kind, detail)
