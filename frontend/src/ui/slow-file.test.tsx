@@ -1350,17 +1350,19 @@ it('a link that comes while the film reads first opens nothing until it is over'
   expect(opened).toHaveLength(1)
 })
 
+const nextEpisode = {
+  episodeId: 'tt9000102',
+  season: 1,
+  episode: 2,
+  code: 'S01E02',
+}
+
 it('another title in the same player starts with nothing of the slow files before it', async () => {
   files = [file(1, 'a', 1080), file(3, 'c', 720)]
   const { player, runs, reel, turnsTo, file: current } = await playing()
   await runs(16)
   expect(current()).toBe('c')
-  await turnsTo({
-    episodeId: 'tt9000102',
-    season: 1,
-    episode: 2,
-    code: 'S01E02',
-  })
+  await turnsTo(nextEpisode)
   // This one has another file in 1080p.
   files = [file(1, 'd', 1080), file(2, 'e', 1080), file(3, 'f', 720)]
   await act(() => player().play(0))
@@ -1372,6 +1374,36 @@ it('another title in the same player starts with nothing of the slow files befor
   reel().rate = 0.5
   await runs(18)
   expect(current()).toBe('e')
+})
+
+it('a jump in the episode before does not hide a slow file of the next one (#5757)', async () => {
+  const { player, runs, reel, turnsTo, file: current } = await playing(2)
+  await runs(1)
+  await act(async () => player().seeking(reel().video))
+  await turnsTo(nextEpisode)
+  files = [file(1, 'd', 1080), file(2, 'e', 1080)]
+  await act(() => player().play(0))
+  await runs(1)
+  expect(current()).toBe('d')
+  reel().at = 40
+  reel().from = 0
+  reel().end = 60
+  reel().rate = 0.5
+  await runs(18)
+  expect(current()).toBe('e')
+})
+
+it('the qualities shown in the episode before prove nothing of the next one (#5757)', async () => {
+  const { player, runs, turnsTo, file: current } = await playing(2)
+  await runs(1)
+  expect(player().copies.shown).toEqual([1080])
+  await turnsTo(nextEpisode)
+  expect(player().copies.shown).toEqual([])
+  files = [file(1, 'f', 720), file(2, 'd', 1080)]
+  await act(() => player().play(0))
+  await runs(1)
+  expect(current()).toBe('f')
+  expect(player().copies.shown).toEqual([720])
 })
 
 it('a failed alternative yields the link until the film has headroom again', async () => {

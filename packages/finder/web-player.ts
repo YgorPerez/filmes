@@ -6419,7 +6419,8 @@ function useSource(
     }
   }, [waiting, starts, trace])
   // The player may stay for another title: nothing of the slow files of the one
-  // before is left to it, once `leaveListing` let go of them (#5304).
+  // before is left to it, once `leaveListing` let go of them (#5304), nor of
+  // the copies it tried (#5757).
   const slowScope = useRef(scope)
   useEffect(() => {
     if (slowScope.current === scope) return
@@ -6428,6 +6429,8 @@ function useSource(
     goingLinks.current = new GoingLinks()
     afterSlow.current = undefined
     slow.current.clear()
+    learned.current.clear()
+    setCopies(NO_COPIES)
   }, [scope])
   // A kept link can play before its listing arrives.
   const listedFiles = source?.sourceDetails
@@ -8207,8 +8210,10 @@ export function usePlayer(
         () => cancel(),
       )
   }, [video, fileId])
-  /** When she last jumped, in the time a jump has to recover. */
-  const jumpedAt = useRef(-Infinity)
+  const title = titleOf(props)
+  /** When she last jumped, in the time a jump has to recover. A jump in the
+   * title before gives this one no time (#5757). */
+  const lastJump = useRef({ title, at: -Infinity })
   /** The player's own seek, to where the film goes on, is no jump of hers. */
   const sent = useRef(false)
   const look = useEffectEvent((video: HTMLVideoElement) => {
@@ -8216,7 +8221,8 @@ export function usePlayer(
     const length = Number.isFinite(duration) ? duration * 1000 : undefined
     const { film, reads, stands } = lookAt(video, currentTime * 1000, length)
     const now = performance.now()
-    const spared = now - jumpedAt.current < JUMP_MS
+    const { at, title: where } = lastJump.current
+    const spared = where === title && now - at < JUMP_MS
     const goes = isOpen(video) && !paused && !spared && !handing.current
     // Before a slow file gives way: it is the one that teaches what the
     // network brings (#5448).
@@ -8234,7 +8240,6 @@ export function usePlayer(
     return () => window.clearInterval(timer)
   }, [video])
   const holds = useEffectEvent(hold)
-  const title = titleOf(props)
   /** The title a file already played of: the next one changes its source. */
   const begun = useRef<string>(undefined)
   useEffect(() => {
@@ -8922,7 +8927,7 @@ export function usePlayer(
       if (!ownsVideo(video) || !isOpen(video)) return
       if (!sent.current) {
         controls.cancelRescue()
-        jumpedAt.current = performance.now()
+        lastJump.current = { title, at: performance.now() }
       }
       sent.current = false
       life.seek(video.currentTime * 1000, video.duration * 1000)
