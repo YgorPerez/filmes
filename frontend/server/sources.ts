@@ -541,6 +541,21 @@ function excessOf(s: Ranked, ranking: Ranking) {
   return size > limit ? size : 0
 }
 
+// Do not penalize by height when the file's measured bitrate already decides.
+function measuredDelivery(
+  s: Ranked,
+  route: PlaybackRoute,
+  ranking: Ranking,
+  seen?: Observation,
+) {
+  return (
+    route === 'debrid' &&
+    !hasPicked(ranking) &&
+    isPositive(s.size) &&
+    deliveredSize(seen, ranking.titleLength) !== undefined
+  )
+}
+
 /** The same in the order of a play: not for one she picked the quality of, nor
  * for a torrent, which goes by what the device saw of it (`sustainable`). */
 function heavinessOf(s: Ranked, ranking: Ranking) {
@@ -1380,6 +1395,15 @@ function preferredDelivery(
   if (!way || !asked.browser || !capabilities?.skipUnplayable) return way
   if (capabilities.cast && onCast(s) !== 'plays') return 'converted'
   if (asked.remux || route === 'torrent') return way
+  return preferredDebrid(s, asked, capabilities, way)
+}
+
+function preferredDebrid(
+  s: Ranked,
+  asked: Ranking,
+  capabilities: Capabilities,
+  way: Delivery,
+): Delivery {
   if (!isDirect(s) && asked.debrid && usesConverter(asked, asked.debrid)) {
     if (!ownDelivery(s, capabilities)) return 'converted'
     return needsTrackSelection(s) ? 'select' : 'direct'
@@ -1604,13 +1628,7 @@ function rankFiles(
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const need = converterNeed(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
-    // When heaviness accounts for measured delivery, a rough bitrate by
-    // height would penalize a small file twice, even when it fits.
-    const measured =
-      route === 'debrid' &&
-      !hasPicked(ranking) &&
-      isPositive(s.size) &&
-      deliveredSize(seen, ranking.titleLength) !== undefined
+    const measured = measuredDelivery(s, route, ranking, seen)
     // The device's own peers bring a file that nobody read.
     const unstated = isUnstated(s) && route === 'debrid'
     const leads =
@@ -1714,7 +1732,7 @@ function rankFiles(
         ...listed,
         saysMulti: listed.ambiguousAudio,
         ...whyLast(listed, asked),
-        ...(asked.unreliable?.(listed, route) && { unreliable: true as const }),
+        ...reliabilityOf(listed, route, asked),
         ...(route === 'debrid' &&
           needOf(listed, asked) === 2 && { needsConverter: true as const }),
         ...(heaviness > 0 && { tooHeavy: true as const }),
@@ -1754,6 +1772,14 @@ const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
     ? { ...stream, audio: ['en'], ambiguousAudio: true, assumedAudio: true }
     : stream
 
+function reliabilityOf(
+  s: Stream,
+  route: PlaybackRoute | 'link',
+  asked: Ranking,
+) {
+  return asked.unreliable?.(s, route) ? { unreliable: true as const } : {}
+}
+
 /** The links the device plays, best first. */
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(links, asked)
@@ -1772,11 +1798,11 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     .map((s) => {
       const place = placeOf(s)
       const unshown = place.arrives === 'unshown'
-      const unreliable = asked.unreliable?.(s, 'link') === true
+      const reliability = reliabilityOf(s, 'link', asked)
       const link = {
         ...s,
         ...(unshown && { unshown }),
-        ...(unreliable && { unreliable: true as const }),
+        ...reliability,
       }
       return {
         s: asked.capabilities?.skipUnplayable
@@ -1789,7 +1815,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           qualityOrder(s),
           last(linkUnproven(s, asked)),
           conversionCost(place.delivery),
-          last(unreliable),
+          last(reliability.unreliable === true),
         ],
       }
     })

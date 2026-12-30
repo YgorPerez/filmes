@@ -146,6 +146,9 @@ const doesWithout = (item: Burdened, last: Burdened) =>
   (last.needsConverter && !item.needsConverter) ||
   (last.tooHeavy && !item.tooHeavy)
 
+const moreReliable = (item: Burdened, last: Burdened) =>
+  last.unreliable && !item.unreliable && item.resolution === last.resolution
+
 /** Whether the browser playing one of them by itself decides that `item` goes
  * ahead of `last`; undefined when neither is so. */
 function byItself(item: Burdened, last: Burdened) {
@@ -182,12 +185,7 @@ export function preferLastFile<
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
     if (pickedFile) return false
-    if (
-      last.unreliable &&
-      !item.unreliable &&
-      item.resolution === last.resolution
-    )
-      return true
+    if (moreReliable(item, last)) return true
     const decided = byItself(item, last)
     if (decided !== undefined) return decided
     if (!speaks(item, wanted)) return false

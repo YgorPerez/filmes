@@ -12,6 +12,7 @@ import {
   TV,
   type Files,
 } from '../../test/direct-resume'
+import { compareRoutes } from '../../scripts/compare-routes'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile, preferLastFile } from '../../server/playback-file'
@@ -243,4 +244,56 @@ test('an unknown size stays eligible and a peer sample stays separate (#5602)', 
   services({ a: { ...named(1080), size: 38.77 }, b: named(720) })
   const swarm = { [idOf('a')]: { ...slow, peers: 3 } }
   expect(await order(post, swarm, APP)).toBe('ab')
+})
+
+test('initial choice under host pressure and recovery, over the same 600 seconds (#5615)', async () => {
+  const post = await casa(useFixture())
+  // Two copies of the same original, 8 GiB over 98 minutes. The third is
+  // a separate 720p encode at a quarter of the payload.
+  const a = { ...named(1080), size: 8, seeds: 90 }
+  const b = { ...a, seeds: 80 }
+  const c = { ...named(720), size: 2 }
+  const play = async (
+    speed: number,
+    measured: boolean,
+    copies: Files,
+    fixed = false,
+  ) => {
+    const opened = services({ a, ...copies })
+    const seen = measured ? { [idOf('a')]: { throughput: speed } } : undefined
+    const reply = await ask(post, seen, {
+      ...APP,
+      refresh: false,
+      ...(fixed && { exactQuality: 1080 }),
+    })
+    expect(reply.status).toBe(200)
+    expect(opened).toHaveLength(1)
+    const [file] = opened
+    const height = file === 'c' ? 720 : 1080
+    const bytes = Array<number>(600).fill(file === 'c' ? 365218 : 1460873)
+    const runs = compareRoutes({ height, original: true, bytes }, null, {
+      bytesPerSecond: file === 'b' ? 2000000 : speed,
+      proxyBytesPerSecond: 2000000,
+      latencyMs: 50,
+    })
+    return [
+      file,
+      ...runs.map(({ direct }) => [
+        Math.round(direct.movingWithAudioMs ?? NaN),
+        Math.round(direct.waitMs),
+      ]),
+    ]
+  }
+  const clear = ['a', [880, 0], [780, 0]]
+  const starved = ['a', [1611, 276063], [1511, 276063]]
+  expect.soft(await play(2000000, true, { b })).toEqual(clear)
+  expect.soft(await play(1000000, false, { b })).toEqual(starved)
+  expect
+    .soft(await play(1000000, true, { b }))
+    .toEqual(['b', [880, 0], [780, 0]])
+  expect.soft(await play(2000000, true, { b })).toEqual(clear)
+  expect
+    .soft(await play(1000000, true, { c }))
+    .toEqual(['c', [515, 0], [415, 0]])
+  expect.soft(await play(1000000, true, { c }, true)).toEqual(starved)
 })
