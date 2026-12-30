@@ -1216,6 +1216,7 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
+        reasons={source.supplied ? undefined : player.searchReasons()}
         playing={nowPlaying(
           source,
           audioList(profile),

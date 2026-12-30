@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.os.SystemClock
+import cloud.temestudo.finder.device.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +16,24 @@ internal fun Throwable.status(): Int? = generateSequence(this) { it.cause }.firs
     (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode ?: (it as? NoRange)?.status ?: (it as? Refusal)?.code
 }
 
+// As on the web, several providers or rounds may describe the same file.
+private val reasons by lazy { JSONArray(BuildConfig.SEARCH_REASONS) }
+
+private fun searchReasons(reply: JSONObject): List<String> {
+    fun JSONObject.counted(keys: JSONArray?): Boolean {
+        if (keys == null) return false
+        return (0 until keys.length()).any { (opt(keys.getString(it)) as? Int ?: 0) in 1..1_000_000 }
+    }
+    val rows = reply.optJSONArray("providers")
+    return (0 until reasons.length()).mapNotNull { index ->
+        val rule = reasons.getJSONObject(index)
+        val matched = reply.counted(rule.optJSONArray("totals")) || (0 until minOf(rows?.length() ?: 0, 32)).any {
+            rows?.optJSONObject(it)?.optJSONObject("evaluation")?.counted(rule.optJSONArray("evaluation")) == true
+        }
+        if (matched) rule.getString("label") else null
+    }
+}
+
 /** One play in the debugger, and the last steps of a Relatório de falha. No request, throwable, body or arbitrary header survives. */
 internal class PlaybackTrace {
     data class Entry(val operation: String, val reason: String, val duration: Long = 0,
@@ -22,6 +41,8 @@ internal class PlaybackTrace {
     // Never reuse the anonymous timing id in a private report.
     val id by lazy { java.util.UUID.randomUUID().toString().replace("-", "") }
     @Volatile var stall = "unavailable"
+        private set
+    @Volatile var searchReasons = emptyList<String>()
         private set
     private val entries = ArrayDeque<Pair<Long, Entry>>()
     private val originPattern = Regex("(add|info|select|link)/(rejected|malformed|timeout|transport|local)")
@@ -114,10 +135,12 @@ internal class PlaybackTrace {
         private var origin: String? = null
 
         private var discovery: JSONObject? = null
+        private var found: List<String>? = null
 
         fun received(code: Int, header: String?, evidence: String? = null) {
             if (evidence != null && evidence.length <= 12_288) discovery = StartGuard.measure {
                 val reply = JSONObject(evidence)
+                found = searchReasons(reply)
                 val counts = JSONObject()
                 for (field in listOf("listed", "listMs", "resolveMs", "openMs", "inventoryMs", "empty", "failed", "mapped", "conflicts", "rejected",
                     "tried", "uncertain", "inventory", "opened", "exhausted", "inspections", "inspected", "omittedProviders")) {
@@ -162,6 +185,7 @@ internal class PlaybackTrace {
                 !parsed && status in 200..299 -> "malformed"
                 else -> PlaybackRecovery.kind(error)
             }
+            if (error != "cancelled") searchReasons = found.orEmpty()
             record(Entry(operation, reason, SystemClock.elapsedRealtime() - start, status, format, origin, discovery))
         }
     }

@@ -1,4 +1,5 @@
 import type { StartEvent, StartOutcome } from './playback-start'
+import reasons from './search-reasons.json' with { type: 'json' }
 import { discoveryOf } from '@filmes/engine/failure-fields'
 import { startClock } from './start-intent'
 import { measure, measuring } from './playback-start-guard'
@@ -9,6 +10,32 @@ import {
   recoveryKind,
   resolverOrigin,
 } from './playback-recovery'
+
+// One file may appear in several providers and rounds. Keep reasons once,
+// never a sum that could be mistaken for a count of different files.
+function searchReasons(reply: unknown) {
+  const field = (row: unknown, key: string) =>
+    (row as Record<string, unknown> | null)?.[key]
+  const counted = (row: unknown, fields?: string[]) =>
+    fields?.some((key) => {
+      const value = field(row, key)
+      return (
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value > 0 &&
+        value <= 1_000_000
+      )
+    })
+  const providers = field(reply, 'providers')
+  const rows: unknown[] = Array.isArray(providers) ? providers.slice(0, 32) : []
+  return reasons
+    .filter(
+      ({ totals, evaluation }) =>
+        counted(reply, totals) ||
+        rows.some((row) => counted(field(row, 'evaluation'), evaluation)),
+    )
+    .map(({ label }) => label)
+}
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
 type Entry = {
@@ -177,6 +204,7 @@ function deliveryAttempt(attempt: number, began: number) {
  * (#2924). Never retain the Response, an exception or arbitrary text from
  * either side of the proxy. */
 export function playbackTrace() {
+  let found: string[] = []
   let generation = 0
   let delivery = deliveryAttempt(1, startClock())
   let previous: ReturnType<typeof delivery.report>[] = []
@@ -235,6 +263,7 @@ export function playbackTrace() {
     if (event.type === 'started' && outcome) {
       id = measure(startId)
       generation++
+      found = []
       notes = []
       stall = 'unavailable'
       movingAudioMs = undefined
@@ -327,10 +356,12 @@ export function playbackTrace() {
         if (generation !== mine) return
         const header = response?.headers.get('Finder-Resolver')
         const evidence = response?.headers.get('Finder-Discovery')
-        const discovery =
+        const reply: unknown =
           evidence && evidence.length <= 12_288
-            ? measure(() => discoveryOf(JSON.parse(evidence)))
+            ? measure(() => JSON.parse(evidence))
             : undefined
+        const discovery = measure(() => discoveryOf(reply))
+        if (reason !== 'cancelled') found = searchReasons(reply)
         if (
           current === delivery &&
           reason !== 'cancelled' &&
@@ -396,6 +427,7 @@ export function playbackTrace() {
     begin,
     note,
     mute,
+    searchReasons: () => found,
     read: () => recent().map(({ entry }) => entry),
     steps,
   }
