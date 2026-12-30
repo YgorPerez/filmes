@@ -955,8 +955,9 @@ it('a promoted route never retries the stalled foreground before confirmation', 
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
 })
 
-async function originalEpisode() {
+async function originalEpisode(uhd = false) {
   files = [file(1, 'a', ['ja']), file(2, 'b', ['ja']), file(3, 'c', ['ja'])]
+  if (uhd) files[0]!.resolution = 2160
   for (const row of files) Object.assign(row, { originalAudio: ['ja'] })
   return open({
     ...hour,
@@ -990,6 +991,26 @@ it.each([
     expect(resolved[1]?.requestedAudio).toBe('ja')
     expect(shown()[0]).toBe(accepted ? B : A)
     stop()
+  },
+)
+
+it.each([2400, 3480])(
+  'rechecks the original HD cut after waiting for %i s UHD',
+  async (seconds) => {
+    const { player, video, files: shown } = await originalEpisode(true)
+    const current = playlist(lasts(video, seconds), false, seconds)
+    await pass(3000)
+    const hd = Object.assign(lasts(element(), 120), {
+      audioTracks: [{ language: 'ja', enabled: true }],
+    })
+    const pending = playlist(hd, true)
+    await act(async () => player().replacement!.check(hd))
+    expect(shown()).toEqual([A, B])
+    Object.assign(pending.details, { live: false, totalduration: 3480 })
+    await pass(5000)
+    expect(shown()[0]).toBe(seconds === 3480 ? B : A)
+    pending()
+    current()
   },
 )
 

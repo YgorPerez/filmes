@@ -5,6 +5,7 @@
 
 import { speaks } from './playback-lifecycle.ts'
 import {
+  episodeLength,
   episodeSeconds,
   heldTo,
   holdReading,
@@ -266,6 +267,7 @@ export class SlowChange<F, S> {
 
   /** Whether the file, which said its length as it opened, is not the film. */
   private isOther(video: HTMLVideoElement, { at, left }: FilmLook) {
+    if (episodeLength(video, this.of.runtime) === 'short') return true
     const duration = episodeSeconds(video, this.of.runtime)
     if (duration === undefined) return false
     const film = left === undefined ? undefined : at + left

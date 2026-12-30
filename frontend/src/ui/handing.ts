@@ -51,10 +51,19 @@ export function titleOf(
   { film, episode, details }: Pick<Handing, 'film' | 'episode' | 'details'>,
   position?: number,
 ) {
-  const { code, ...target } = episode ?? {}
+  const code = episode?.code
   const name = [details ? titleLine(details) : 'O título', code].filter(Boolean)
   const place = position !== undefined && { position }
-  return [{ film, ...target, ...place } as TvTitle, name.join(' · ')] as const
+  const title: TvTitle = episode
+    ? {
+        film,
+        ...place,
+        episodeId: episode.episodeId,
+        season: episode.season,
+        episode: episode.episode,
+      }
+    : { film, ...place }
+  return [title, name.join(' · ')] as const
 }
 
 /** What stands over the film or its page, a wait only for its time. */

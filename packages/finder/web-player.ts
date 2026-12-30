@@ -1334,7 +1334,7 @@ type Beside = {
   settle: () => void
   link?: GoingLink
   /** The file whose player loads, and how to give up on it. */
-  loading?: { file: string; refuse: () => void; video?: HTMLVideoElement }
+  loading?: { file: string; refuse: () => void; wrongLength?: () => boolean }
 }
 /** The change from a slow file (#5001), while another gets ready. */
 type SlowChanging = Pick<Beside, 'loading'> & {
@@ -3994,11 +3994,7 @@ function useSource(
       },
       refusal: (found) => {
         const loading = beside.current?.loading
-        if (
-          loading?.video &&
-          loading.file === found.fileId &&
-          wrongLength(loading.video)
-        )
+        if (loading && loading.file === found.fileId && loading.wrongLength?.())
           return new PreviewFailure('unconfirmed')
       },
       discard: (found) => found.converted?.leave(),
@@ -4112,8 +4108,21 @@ function useSource(
     signal.throwIfAborted()
     throw failed!
   }
-  function wrongLength(video: HTMLVideoElement) {
-    if (episodeLength(video, props.episode?.runtime) !== 'short') return false
+  function wrongLength(video: HTMLVideoElement, compare = false) {
+    const runtime = props.episode?.runtime
+    const film = compare && live()
+    if (
+      episodeLength(video, runtime) !== 'short' &&
+      !(
+        film &&
+        lastsOther(
+          episodeSeconds(video, runtime),
+          episodeSeconds(film, runtime),
+          film.currentTime,
+        )
+      )
+    )
+      return false
     trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
     return true
   }
@@ -4143,7 +4152,7 @@ function useSource(
     return new Promise<PreviewFailure | undefined>((finish) => {
       const check = previewCheck(
         found,
-        wrongLength,
+        (video) => wrongLength(video, Boolean(original)),
         original,
         finish,
         () => {},
@@ -4167,21 +4176,9 @@ function useSource(
         source: found,
         placed,
         check(video) {
-          if (mine.loading && mine.loading.file === fileId)
-            mine.loading.video = video
-          const film = original && live()
-          if (
-            film &&
-            video &&
-            lastsOther(
-              episodeSeconds(video, props.episode?.runtime),
-              episodeSeconds(film, props.episode?.runtime),
-              film.currentTime,
-            )
-          ) {
-            trace.note({ step: 'slow', reason: 'wrong_length', route: 'link' })
-            return finish(new PreviewFailure('unconfirmed'))
-          }
+          if (video && mine.loading && mine.loading.file === fileId)
+            mine.loading.wrongLength = () =>
+              wrongLength(video, Boolean(original))
           check(video)
         },
       })
