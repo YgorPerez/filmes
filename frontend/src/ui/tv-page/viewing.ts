@@ -728,6 +728,7 @@ export class Viewing {
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,
       now: this.now,
+      measures: (now, film) => this._network.almost(now, film),
       takes: (ready, told) => this._takeOver(ready, told),
     })
     // Where the sender stopped is newer than what was saved.

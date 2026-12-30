@@ -44,8 +44,18 @@ internal class NetworkSpeedWatch {
         return speed
     }
 
+    /** The first measure is whole in a moment, and the film has enough [held] to wait for it: another file on its way
+     * would end it (#5560). */
+    fun almost(now: Long, held: Long): Boolean {
+        if (best > 0 || looks.size < 2 || held < FILM_LITTLE_MS) return false
+        return WINDOW_MS - (now - looks.first().first) in 1..MEASURE_WAIT_MS
+    }
+
     companion object {
         const val WINDOW_MS = 8_000L
+        /** How long the search for a file in place of a slow one waits for the first measure: hosts take a second or so to
+         * send the first bytes. */
+        const val MEASURE_WAIT_MS = 2_000L
         /** How much better a play has to do to be written again. */
         private const val BETTER = 1.05
     }

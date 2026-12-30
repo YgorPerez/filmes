@@ -5,6 +5,7 @@ import {
   FilmSpeedWatch,
   KEEPS_MS,
   LEAST_BYTES,
+  MEASURE_WAIT_MS,
   NETWORKS,
   MOVES_KEEPS_MS,
   NetworkSpeeds,
@@ -160,4 +161,27 @@ void test('a report says the speed that was sent and whether the file fits it', 
   })
   assert.equal(networkStep(5e6, { fits: true }).reason, 'fits')
   assert.equal(networkStep(5e6, undefined).reason, 'unknown')
+})
+
+void test('only a first measure about to be whole is waited for (#5560)', () => {
+  const HELD = 5000
+  const near = WINDOW_MS - MEASURE_WAIT_MS
+  const watch = new NetworkSpeedWatch()
+  assert.equal(watch.almost(0, HELD), false)
+  watch.look(0, 0, true)
+  // Nothing came yet.
+  assert.equal(watch.almost(near, HELD), false)
+  watch.look(LOOK_MS, 1e6, true)
+  assert.equal(watch.almost(near - LOOK_MS, HELD), false)
+  assert.equal(watch.almost(near, HELD), true)
+  assert.equal(watch.almost(near, HELD - 1), false)
+  assert.equal(watch.almost(WINDOW_MS, HELD), false)
+  watch.look(WINDOW_MS, 8e6, true)
+  assert.equal(watch.best, 1e6)
+  assert.equal(watch.almost(near, HELD), false)
+  const rested = new NetworkSpeedWatch()
+  rested.look(0, 0, true)
+  rested.look(LOOK_MS, 1e6, true)
+  rested.look(near, 1e6, false)
+  assert.equal(rested.almost(near, HELD), false)
 })

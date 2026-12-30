@@ -718,3 +718,17 @@ it('a file left for being slow says what the network brings (#5448)', async () =
   // Half a second of the film, of 1 MB each, came in each one.
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
+
+it('the search for another file waits for the measure to be whole (#5560)', async () => {
+  files = files.map((each) => ({ ...each, size: 5.4e9 }))
+  const { player, runs, reel, file: current } = await playing(0, 12)
+  const { video } = reel()
+  const { url } = player().source!
+  Object.defineProperty(video, 'currentSrc', { get: () => url })
+  // The host took a second to send the first bytes.
+  await runs(1)
+  reel().rate = 0.5
+  await runs(17)
+  expect(current()).toBe('b')
+  expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
+})
