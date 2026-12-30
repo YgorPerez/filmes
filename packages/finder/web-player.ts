@@ -6001,9 +6001,13 @@ function useSource(
       }
       function automaticFiles() {
         const seen = new Set<string>()
+        // With one language asked of every file, the server refuses the others:
+        // a request each, and a film that stands still meanwhile.
+        const one = only()
         return details.filter(
           (d) =>
             automaticAlternative(d) &&
+            (!one || speaks(d.audio, one) || namesNone(d)) &&
             !seen.has(d.fileId!) &&
             seen.add(d.fileId!),
         )
@@ -7370,7 +7374,7 @@ function conversion(
   { next, audio, sourceDetails, debridRef }: KeptSource,
   failures: ConversionFailures,
   note: Note,
-  down = false,
+  { down, last }: { down?: boolean; last?: boolean } = {},
 ): Conversion {
   failures.heard(download, (gave) => {
     // Only a hint for the server, which checks by itself: without it, what it
@@ -7432,6 +7436,7 @@ function conversion(
         })
     },
     oneLanguage: audio?.length === 1,
+    last,
     about,
     ask: async () => {
       if (!down && !converterRests(download)) return about()
@@ -7690,6 +7695,7 @@ function useLocalEngine(
     converts,
     converterDown,
     converterFailedFile,
+    converterLast,
     ...link
   }: Source & {
     remux?: boolean
@@ -7697,6 +7703,8 @@ function useLocalEngine(
     /** The browser opens the file, and the converter is known to be down. */
     converterDown?: boolean
     converterFailedFile?: boolean
+    /** The same, of a file that the browser does not open (#5111). */
+    converterLast?: boolean
     /** False from a debrid that converts nothing, which no Extension reads. */
     converts?: false
   }): Source & {
@@ -7713,7 +7721,7 @@ function useLocalEngine(
             link,
             conversions.current(link.debridRef),
             note,
-            converterDown || converterFailedFile,
+            { down: converterDown || converterFailedFile, last: converterLast },
           )
         : undefined,
       ...(link.selfSufficient && { file: link.url, container: 'direct' }),

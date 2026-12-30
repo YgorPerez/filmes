@@ -483,16 +483,22 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private fun inTime(subtitle: ExternalSubtitle) = subtitle.synced || isUndone(subtitle) || subtitle.fit != null &&
         subtitle == subtitles.firstOrNull { !it.asked && it.origin == subtitle.origin && it.language == subtitle.language }
 
+    /** The voice that a file with these [tracks] would play, and null when nothing asks for one of them. */
+    internal fun voiceBeside(tracks: Tracks, said: SaidAudio?): Track? {
+        val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+        fun unnamed(code: String) = tracks.unnamedAudio(code, said?.all.orEmpty())
+        return audio.match(spoken)
+            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } ?: unnamed(code) }
+            ?: plan?.audioIndex(audio.map { it.language }, originalAudio) { code -> audio.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { audio[it] }
+    }
+
     private fun choose(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
         val automatic = !captionPicked && askedCaption == null && player === appliedPlayer
         val captions = tracks.available(C.TRACK_TYPE_TEXT).filter {
             !automatic || (rejectedCaptions.size < 5 && identity(it.format) !in rejectedCaptions)
         }
-        fun unnamed(code: String) = tracks.unnamedAudio(code, said?.all.orEmpty())
-        val preferred = audio.match(spoken)
-            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } ?: unnamed(code) }
-            ?: plan?.audioIndex(audio.map { it.language }, originalAudio) { code -> audio.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { audio[it] }
+        val preferred = voiceBeside(tracks, said)
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
         val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
             if (audio.size <= 1) said?.only.orEmpty() else ""
@@ -1060,6 +1066,24 @@ internal fun Tracks.spokenAudio(): List<String> = groups.filter { it.type == C.T
 internal fun Tracks.lackAudio(codes: List<String>): Boolean {
     val said = spokenAudio()
     return said.isNotEmpty() && said.none { it in NO_LANGUAGE || codes.any { code -> language(it) == language(code) } }
+}
+
+/**
+ * Whether a file with these tracks may take the place of a film heard in [voice], whose [originals] are known or not.
+ * It needs a track of that language, or one that says none: the listing named it, and only a track in another language
+ * proves it wrong (#5868). With [selected], that is the track it plays; one read in memory
+ * selected none yet, and [plays] is the one it would. When nobody knows [voice], the originals are what counts.
+ * A film in a dub goes on only in a file that names that dub: a track that says none may be the original (#5879).
+ */
+internal fun Tracks.mayReplace(voice: String?, originals: List<String>, selected: Boolean, plays: Track? = null): Boolean {
+    val heard = voice?.takeUnless { it in NO_LANGUAGE }
+    fun among(codes: List<String>, tag: String) = codes.any { language(it) == language(tag) }
+    val dubbed = heard != null && originals.isNotEmpty() && !among(originals, heard)
+    val expected = heard?.let(::listOf) ?: originals
+    if (expected.isEmpty()) return true
+    return (plays?.let(::listOf) ?: available(C.TRACK_TYPE_AUDIO)).any {
+        (if (it.language in NO_LANGUAGE) !dubbed else among(expected, it.language)) && (!selected || it.group.isTrackSelected(it.index))
+    }
 }
 private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
 

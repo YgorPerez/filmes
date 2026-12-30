@@ -3,7 +3,7 @@
 // before it stops (#5001).
 import { readBy, readFilm } from '@filmes/finder/media-reading'
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
-import { SlowChange } from '@filmes/finder/slow-change'
+import { handoffVoice, SlowChange } from '@filmes/finder/slow-change'
 import { NetworkSpeeds } from '@filmes/finder/network-speed'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
@@ -251,6 +251,7 @@ async function playing(
     lasts,
     runs,
     reel: () => reel,
+    candidate: () => beside?.reel,
     /** Nothing more of the film arrives. */
     breaks: () => reel.breaks(),
     file: () => player().source?.fileId?.[0],
@@ -363,6 +364,26 @@ it('a fixed quality never asks below, even if every copy is slow', async () => {
   expect(asked.some((body) => body.expectedFile === id('c'))).toBe(false)
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
+})
+
+it('checks delivery after the opening burst and again after takeover', async () => {
+  files = many()
+  const film = await playing(0.5, 20)
+  film.rates.b = 8
+  film.rates.c = 2
+  for (let step = 0; step < 60 && !film.candidate(); step++)
+    await film.runs(0.5)
+  expect(film.beside()).toBe('b')
+  const preview = film.candidate()!
+  expect(preview.end - preview.at).toBeCloseTo(4)
+  preview.rate = 0.71
+  for (let step = 0; step < 36 && film.file() === 'a'; step++)
+    await film.runs(0.5)
+  expect(film.file()).toBe('c')
+  await film.runs(0.5)
+  film.reel().rate = 0.71
+  await film.runs(25)
+  expect(film.file()).toBe('d')
 })
 
 it('a file too slow to take over leaves the turn to the next one', async () => {
@@ -1440,6 +1461,72 @@ it('a selected original can take over after a silent inspection', async () => {
   expect(next.heard).toBeGreaterThan(0)
 })
 
+it.each(['', 'und'])(
+  'a selected track with no language (%o) can take over (#5868)',
+  async (language) => {
+    originalAudio = ['pt-BR']
+    files[1]!.audioEvidence = 'advertised'
+    const { runs, preview, file: current, reel } = await playing()
+    await runs(12)
+    const audioTracks = Object.assign(new EventTarget(), {
+      0: { language, enabled: true },
+      length: 1,
+    })
+    Object.assign(preview()!.video, { audioTracks })
+    await runs(4)
+    expect(current()).toBe('b')
+    expect(reel().at).toBe(56)
+  },
+)
+
+/** A preview whose browser says that it plays a track in `language`, or says
+ * nothing of its tracks. */
+const heardIn = (language?: string) =>
+  Object.assign(
+    document.createElement('video'),
+    language === undefined
+      ? {}
+      : { audioTracks: [{ enabled: true, language }] },
+  )
+
+it.each([
+  ['the language of the film', 'pt-BR', 'pt-BR', undefined, true],
+  ['no language, in a header that names another', '', 'pt-BR', 'en', false],
+  ['another language', 'en', 'pt-BR', 'pt-BR', false],
+  ['no language that was read in a header', undefined, 'pt-BR', '', true],
+  ['nothing that was read', undefined, 'pt-BR', undefined, false],
+])('the voice of the film goes on in a file with %s: %o', (...row) => {
+  const [, track, wanted, confirmed, takes] = row
+  expect(handoffVoice(heardIn(track), wanted, ['pt-BR'], confirmed)).toBe(takes)
+})
+
+it.each([
+  ['the same dub', 'pt-BR', undefined, true],
+  ['the same dub, read in the header', undefined, 'pt-BR', true],
+  ['the original language', 'ja', 'pt-BR', false],
+  ['another dub', 'en', undefined, false],
+  ['no language', '', undefined, false],
+  ['no language, read in the header', undefined, '', false],
+  ['nothing that was read', undefined, undefined, false],
+])('a dubbed film goes on in a file with %s: %o (#5879)', (...row) => {
+  const [, track, confirmed, takes] = row
+  expect(handoffVoice(heardIn(track), 'pt-BR', ['ja'], confirmed)).toBe(takes)
+})
+
+it('a dubbed film leaves a slow file for one with the same dub (#5879)', async () => {
+  originalAudio = ['ja']
+  const { runs, file: current } = await playing()
+  await runs(16)
+  expect(current()).toBe('b')
+})
+
+it('a film whose language nobody knows gives way, but not to a dub', () => {
+  expect(handoffVoice(heardIn('en'), undefined, undefined)).toBe(true)
+  expect(handoffVoice(heardIn(), undefined, undefined)).toBe(true)
+  expect(handoffVoice(heardIn(''), undefined, ['ja'])).toBe(true)
+  expect(handoffVoice(heardIn('en'), undefined, ['ja'])).toBe(false)
+})
+
 /** The files of a change by their quality, whose links come at once. */
 const linked = (heights: number[]) => ({
   height: 1080,
@@ -1482,6 +1569,115 @@ it('a link that comes while the film reads first opens nothing until it is over'
   look(6000)
   look(6500)
   expect(opened).toHaveLength(1)
+})
+
+it('a file that proved itself takes over while the film reads first (#5886)', async () => {
+  let ahead = 0
+  const element = document.createElement('video')
+  Object.defineProperties(element, {
+    currentTime: { value: 2.9 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 2.9, end: () => 2.9 + ahead }),
+    },
+  })
+  const won = vi.fn<() => void>()
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      open: async (_file, _signal, placed) => {
+        placed(element)
+        return element
+      },
+      failed: () => expect.fail('it arrives well'),
+      refused: () => undefined,
+      won,
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  const holds = [0, 0, 0, 1, 4, 7]
+  // Every half second the film loses 0.3 s, and has under five at three.
+  for (const [i, held] of holds.entries()) {
+    ahead = held
+    change.look(i * 500, { at: i * 500, held: 6500 - i * 300, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(won).not.toHaveBeenCalled()
+  change.look(3000, { at: 3000, held: 4700, speed: 1 }, false)
+  expect(won).toHaveBeenCalledTimes(1)
+})
+
+it('a file held back that is behind gives way to the quality below (#5886)', async () => {
+  const opened: number[] = []
+  let ahead = 0
+  const element = document.createElement('video')
+  Object.defineProperties(element, {
+    currentTime: { value: 6 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 6, end: () => 6 + ahead }),
+    },
+  })
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080, 720]),
+      open: (each, _signal, placed) => {
+        opened.push(each.resolution!)
+        if (each.resolution === 1080) placed(element)
+        return new Promise(() => {})
+      },
+      failed: () => true,
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // The film loses 0.5 s a second, and the other file brings 0.3.
+  for (let now = 0; now <= 8000 && opened.length < 2; now += 500) {
+    ahead = now / 1000 > 1 ? 0.3 * (now / 1000) : 0
+    change.look(now, { at: now, held: 7000 - now / 2, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(opened).toEqual([1080, 720])
+})
+
+it('a file that arrives well reads on until it has enough from where the film is (#5886)', async () => {
+  let ahead = 0
+  const element = document.createElement('video')
+  element.preload = 'auto'
+  Object.defineProperties(element, {
+    currentTime: { value: 1 },
+    readyState: { value: HTMLMediaElement.HAVE_FUTURE_DATA },
+    buffered: {
+      get: () => ({ length: 1, start: () => 1, end: () => 1 + ahead }),
+    },
+  })
+  const change = new SlowChange<SourceDetail, HTMLVideoElement>(
+    {
+      ...linked([1080]),
+      open: (_file, _signal, placed) => {
+        placed(element)
+        return new Promise(() => {})
+      },
+      failed: () => expect.fail('it arrives well'),
+      refused: () => undefined,
+      won: () => expect.fail('no picture yet'),
+      over: () => expect.fail('still within the search budget'),
+    },
+    1,
+    0,
+  )
+  // At 4.5 s it proved itself with 5.4 s held, 1.9 of them ahead of the film.
+  for (let now = 0; now <= 5000; now += 500) {
+    ahead = Math.max(0, (now - 1000) / 1000) * 1.55
+    change.look(now, { at: now, held: 6500 - now / 2, speed: 1 }, false)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  expect(element.preload).toBe('auto')
 })
 
 const nextEpisode = {
@@ -1977,10 +2173,11 @@ it.each(['control', 'PT-BR', 'no PT-BR'])(
     expect(cancelled).toBe(!control)
     expect(failed).toBe(!control)
     expect(waits).toBe(1)
-    expect(waiting).toBe(control ? 7.75 : 3.25)
+    // At 2× delivery the fresh half-second after the opening adds 1 MiB.
+    expect(waiting).toBe(control ? 7.75 : 3.75)
     // Synthetic constant bitrate of 1 MiB per second of film. Only buffered
     // time ahead is represented by Reel, never process or decoder memory.
-    expect(session.speculative() * 1024 ** 2).toBe(control ? 0 : 13631488)
+    expect(session.speculative() * 1024 ** 2).toBe(control ? 0 : 14 * 1024 ** 2)
     expect(peak).toBe(control ? 16 : 14.25)
     expect(cueErrors).toHaveLength(mode === 'no PT-BR' ? 1 : 3)
     expect(Math.max(...cueErrors)).toBeLessThanOrEqual(0.5)

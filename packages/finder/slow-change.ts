@@ -3,6 +3,7 @@
 // its place. `slow-file.ts` has the rule. What a file is, how it opens and
 // what a change does are the player's.
 
+import { namesLanguage } from './language-lists.ts'
 import { speaks } from './playback-lifecycle.ts'
 import { heldTo, holdReading, readingRests } from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
@@ -30,7 +31,12 @@ import {
 import type { SourceDetail } from './source-details.ts'
 
 /** A track that arrived after canplay takes precedence over the file header.
- * A listing alone never establishes which voice will play. */
+ * A listing alone never establishes which voice will play, but a track that was
+ * read and names no language does not prove it wrong (#5868): `confirmed` is
+ * empty for one in the header. When nobody knows what the film is `wanted` in,
+ * its original languages are what counts. A film in a dub goes on only in a
+ * file that names that dub: a track with no language may be the original
+ * (#5879). */
 export function handoffVoice(
   video: HTMLVideoElement,
   wanted: string | undefined,
@@ -39,16 +45,19 @@ export function handoffVoice(
 ) {
   type Track = { enabled: boolean; language: string }
   const tracks = (video as { audioTracks?: ArrayLike<Track> }).audioTracks
-  const heard = tracks?.length
-    ? Array.from(tracks).find((track) => track.enabled)?.language
-    : confirmed
-  return Boolean(
-    heard &&
-    wanted &&
-    speaks([heard], wanted) &&
-    (!originals?.length || speaks(originals, heard)),
-  )
+  const track = Array.from(tracks ?? []).find(({ enabled }) => enabled)
+  if (tracks?.length && !track) return false
+  const film = names(wanted) ? wanted : undefined
+  const expected = film ? [film] : (originals ?? [])
+  if (!expected.length) return true
+  const heard = [track?.language, confirmed].find(names)
+  if (heard) return speaks(expected, heard)
+  const dubbed = film && originals?.length && !speaks(originals, film)
+  return !dubbed && (track !== undefined || confirmed === '')
 }
+
+const names = (tag?: string | null): tag is string =>
+  namesLanguage(tag ?? undefined)
 
 /** The film's file, and the list it is of. */
 type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
@@ -228,6 +237,8 @@ type Trial<F, S> = {
   element?: HTMLVideoElement
   /** Where it began to read, in ms. */
   from: number
+  /** It holds too little from where the film is. */
+  lacks?: boolean
 }
 
 export type SlowChangeOf<F extends SourceDetail, S> = {
@@ -366,7 +377,13 @@ export class SlowChange<F extends SourceDetail, S> {
     this.film = film
     if (this.of.restoring && (stands || film.held < ENOUGH_MS * film.speed))
       return this.end()
-    this.first.look(now, film.at, film.held, stands)
+    this.first.look(
+      now,
+      film.at,
+      film.held,
+      stands,
+      this.trial && this.mayRead(this.trial),
+    )
     this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
@@ -387,6 +404,13 @@ export class SlowChange<F extends SourceDetail, S> {
       this.passOver(trial, new TooLate())
     else if (this.givesWay(now, trial)) this.goDown()
     else this.askNext(now, trial)
+  }
+
+  /** Whether it reads on beside a film with little held: held back, one with no
+   * verdict gets none, and one that arrives well but holds too little from where
+   * the film is never has enough (#5886). */
+  private mayRead({ pace, lacks }: Trial<F, S>) {
+    return pace.needsProof || (Boolean(lacks) && pace.fast)
   }
 
   /** How long a file has to open: less for one whose host is silent, when the
@@ -573,21 +597,33 @@ export class SlowChange<F extends SourceDetail, S> {
     now: number,
     trial: Trial<F, S>,
     element: HTMLVideoElement,
-    { at, speed }: FilmLook,
+    { at, speed, held }: FilmLook,
   ) {
     const { pace, from, opened } = trial
     const { waits } = this.first
     holdReading(element, waits)
-    if (element.seeking) return false
+    if (element.seeking) {
+      pace.sent()
+      return false
+    }
     const until = heldTo(element)
     const ready = element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
     const full = ready && !waits && readingRests(element)
-    pace.look(now, Math.max(0, until - from), { speed, waits, full })
+    pace.look(now, Math.max(0, until - from), { speed, waits, full }, held)
+    if (pace.keeps === false) return false
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS
-    // A seek would restart the download even while held.
-    if (waits) return false
+    trial.lacks = !enough
+    // A seek would restart the download even while held. One that proved itself
+    // still takes over (#5886).
+    if (waits) {
+      const takes = Boolean(
+        opened && ready && pace.keeps && enough && behind <= BEHIND_MS,
+      )
+      if (takes) holdReading(element, false)
+      return takes
+    }
     // The film went on: what it may hold is counted from where it reads.
     if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
       element.currentTime = at / 1000
@@ -672,6 +708,7 @@ export class SlowChange<F extends SourceDetail, S> {
     if (lower === undefined) return this.end()
     this.dropLinks(({ file }) => file.resolution !== lower)
     this.ahead = undefined
+    this.first.again()
     this.down = lower
     this.tried = 0
     this.began = this.now

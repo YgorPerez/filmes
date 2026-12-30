@@ -262,7 +262,11 @@ internal class FileInMemory(
         // What it holds of another place may already have it.
         val here = to > from && to < period.end() && !period.cut
         from = to
-        slow?.sent()
+        // Do not sample the old range again while the loader seeks.
+        if (slow != null) {
+            held = null
+            slow.sent()
+        }
         if (!here) {
             sentAt = SystemClock.elapsedRealtime()
             began = to
@@ -304,7 +308,8 @@ internal class FileInMemory(
         filmAt = at
         read()
         val end = period.end()
-        held = Held(from, end, full)
+        // The time cap in read() also stops loading deliberately.
+        held = Held(from, end, full || end - maxOf(from, at) >= HELD_US)
         if (flowsAt == 0L && end > began) flowsAt = SystemClock.elapsedRealtime()
         if (!measured && end - began >= READY_US) {
             measured = true
@@ -312,12 +317,13 @@ internal class FileInMemory(
             if (large) usualLargeMs = took else usualMs = took
             Log.i(TAG, "4 s held in $took ms, ${share.bytes shr 20} MB")
         }
-        // A new seek would restart loading even though read() yielded.
-        if (slow?.waits == true) return
+        val enough = enough(end - at, place.speed, full)
+        slow?.lacks = !enough
+        // A new seek would restart loading even though read() yielded. One that proved itself still takes over (#5886).
+        if (slow?.waits == true && !(slow.keeps == true && at >= from && enough)) return
         // The film jumped back, or stays before this place.
         if (at < from) return if (!place.moving || from - at > 2 * FAR_US) again(place) else Unit
         val last = whole(at, SeekParameters.PREVIOUS_SYNC).coerceIn(from, at)
-        val enough = enough(end - at, place.speed, full)
         when {
             enough && (!place.moving || !waits(last, place)) -> main.post(::join)
             enough -> Unit
@@ -469,7 +475,7 @@ internal class FileInMemory(
         const val LEAST_BYTES = 16 * 1024 * 1024
         /** What it holds ahead of the film before it takes over, and at most. */
         const val READY_US = SWITCH_BUFFER_MS * 1000L
-        const val HELD_US = 8_000_000L
+        const val HELD_US = TRIAL_BUFFER_MS * 1000L
         const val MOST_US = 60_000_000L
         /** With no room for more, this is enough: Media3 starts with no less. */
         const val LEAST_US = 2_500_000L

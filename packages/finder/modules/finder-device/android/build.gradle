@@ -33,6 +33,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // The app's version, which a library's BuildConfig does not carry.
+        buildConfigField 'boolean', 'RING_TIMING', (project.findProperty('finderRingTiming') == 'true').toString()
         buildConfigField 'int', 'VERSION_CODE', "${version.code}"
         buildConfigField 'String', 'VERSION_NAME', groovy.json.JsonOutput.toJson(version.name)
         buildConfigField 'String', 'APPLICATION_ID', groovy.json.JsonOutput.toJson(

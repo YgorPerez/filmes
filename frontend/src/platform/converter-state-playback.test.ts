@@ -4,7 +4,10 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { forgetConverterFiles } from '../../server/converter-files'
-import { forgetConverterState } from '../../server/converter-state'
+import {
+  converterDiagnosis,
+  forgetConverterState,
+} from '../../server/converter-state'
 import { tracksFile } from '../../server/playback-file'
 import { closeFileTracks, recordTracks } from '../../server/file-tracks'
 import { forgetKeptLists } from '../../server/kept-list'
@@ -120,6 +123,7 @@ async function casa(fixture: Fixture, mp4 = false) {
         conversionMessage?: string
         converterDown?: boolean
         converterFailedFile?: boolean
+        converterLast?: boolean
         asks?: { message: string }
         sourceDetails?: { resolution: number; next: number; fileId: string }[]
       }),
@@ -186,7 +190,54 @@ test('down, the file the browser opens leads for 1 minute, the other stays in th
   expect(rd.pieces).toHaveLength(2)
   rd.converter = undefined
   later(1)
-  expect(await starts()).toBe(UHD)
+  // The answer that ended still orders the play that asks for a new one.
+  expect(await starts()).toBe(PLAIN)
+  await vi.waitFor(async () => expect(await starts()).toBe(UHD))
+  expect(rd.pieces).toHaveLength(3)
+})
+
+test('in an outage that goes on, no play waits for the next check, until the last answer is too old (#5921)', async () => {
+  const { rd, starts } = await casa(useFixture())
+  rd.converter = down
+  expect(await starts()).toBe(PLAIN)
+  const { promise, release } = rd.gate()
+  rd.converter = async () => {
+    await promise
+    return down()
+  }
+  const waits: number[] = []
+  const wait = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    if (ms !== 2 * SECOND) return wait(then, ms)
+    waits.push(ms)
+    return wait(then, 0)
+  })
+  later(MINUTE)
+  expect(await starts()).toBe(PLAIN)
+  expect(await starts()).toBe(PLAIN)
+  expect(waits).toEqual([])
+  await rd.when(() => rd.pieces.length === 3)
+  release()
+  await vi.waitFor(() => expect(converterDiagnosis()).toBe('down'))
+  later(31 * MINUTE + 1)
+  await starts()
+  expect(waits).toHaveLength(1)
+})
+
+test('down, the page hears it of a file that only the converter opens too, to ask for it last (#5111)', async () => {
+  const { rd, play } = await casa(useFixture())
+  const up = await play()
+  expect(up.url).toContain('/a')
+  expect(up.converterLast).toBeUndefined()
+  later(5 * MINUTE)
+  rd.converter = down
+  const plain = await play()
+  expect(plain.converterLast).toBeUndefined()
+  const file = plain.sourceDetails!.find((one) => one.resolution === 1080)!
+  const found = await play({ failedFiles: [file.fileId] })
+  expect(found.url).toContain('/a')
+  expect(found.converterDown).toBeUndefined()
+  expect(found.converterLast).toBe(true)
 })
 
 test('down, a file and a quality picked by hand are obeyed', async () => {
@@ -523,7 +574,7 @@ test('an outage marks no file, and the file is not even asked for', async () => 
   rd.converter = undefined
   rd.converts = false
   later(MINUTE)
-  expect(await starts()).toBe(UHD)
+  await vi.waitFor(async () => expect(await starts()).toBe(UHD))
 })
 
 test('a file known to fail is no sign of an outage: the check asks for the next one, and with too few it cannot tell', async () => {

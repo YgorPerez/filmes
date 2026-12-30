@@ -9,7 +9,9 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Gravity
 import android.widget.TextView
 
@@ -60,7 +62,7 @@ internal class PickNotice(context: Context) : TextView(context) {
 }
 
 /** The loading mark in the corner of a button whose pick is still on its way; still when the device wants no animation. */
-internal class ChangingMark(context: Context) : Drawable() {
+internal class ChangingMark(private val context: Context) : Drawable() {
     private val density = context.resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -74,12 +76,16 @@ internal class ChangingMark(context: Context) : Drawable() {
         val left = bounds.right - side - 3 * density
         val top = bounds.top + 3 * density
         val now = SystemClock.uptimeMillis()
-        val moves = ValueAnimator.areAnimatorsEnabled()
+        val moves = animates()
         canvas.drawArc(left, top, left + side, top + side, if (moves) now % TURN_MS * 360f / TURN_MS else 0f, 270f, false, paint)
         // One turn waits at a time, whatever else draws the button.
         unscheduleSelf(turn)
         if (moves) scheduleSelf(turn, now + FRAME_MS)
     }
+
+    /** Whether the device wants animation. Android 7 only has the setting to ask. */
+    private fun animates() = if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled() else
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 
     override fun setAlpha(alpha: Int) {
         paint.alpha = alpha

@@ -15,6 +15,10 @@ internal class TorrentPace {
     private class Look(val url: String, val at: Long, val file: Long, val torrent: Long, val read: Long)
     private var last: Look? = null
 
+    /** Whether the last whole window of the file in play brought a quarter more than the film needs on average (#5863). */
+    @Volatile var carries = false
+        private set
+
     /** [url] is the engine's own, with the file's number at its end. Null until a whole window of the same file was seen. */
     @Synchronized fun look(url: String, now: Long, seen: TorrentObservation, player: PlayerPace): String? {
         val file = url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.toIntOrNull()?.let(seen.files::getOrNull)
@@ -22,9 +26,13 @@ internal class TorrentPace {
         val since = last?.takeIf { it.url == url && it.file <= came && it.torrent <= seen.downloaded && it.read <= player.bytes }
         if (since != null && now - since.at < WINDOW_MS) return null
         last = Look(url, now, came, seen.downloaded, player.bytes)
-        if (since == null) return null
+        if (since == null) {
+            carries = false
+            return null
+        }
         fun aSecond(bytes: Long) = bytes * 1000 / (now - since.at)
         val needs = file?.takeIf { player.filmMs > 0 }?.let { it.length * 1000 / player.filmMs }
+        carries = needs != null && aSecond(came - since.file) * 4 >= needs * 5
         return "torrent file of ${file?.let { it.length / 1_000_000 } ?: "?"} MB, needs ${needs ?: "?"}, " +
             "file receives ${file?.let { aSecond(came - since.file) } ?: "?"}, torrent receives ${aSecond(seen.downloaded - since.torrent)}, " +
             "player reads ${aSecond(player.bytes - since.read)} bytes a second, " +

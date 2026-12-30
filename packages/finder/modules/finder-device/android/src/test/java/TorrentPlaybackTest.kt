@@ -250,6 +250,40 @@ class TorrentPlaybackTest {
         assertTrue(removed().containsAll("abc".toList()))
     }
 
+    /** The film stands for [seconds] while its torrent receives [rate] bytes a second; it needs a few thousand. */
+    private fun stands(seconds: Int, rate: Long) = repeat(seconds) {
+        received += rate
+        fake.stats = """{"peers":12,"downloadSpeed":812345.6,"downloaded":$received,"files":[{},{},{"length":1000000,"received":$received}]}"""
+        after(1)
+    }
+    private var received = 0L
+
+    /** #5863: one that sends more than the film needs is not left at eight seconds for another that may send less. */
+    @Test fun aTorrentThatCarriesTheFilmIsLeftLaterThanOneThatDoesNot() {
+        answerSix()
+        playing('a')
+        val player = video.view!!.player!!.apply { settle() }
+        assertTrue(player.duration > 0)
+        PlayerEvents.at = 5_000L
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        stands(12, 1_000_000)
+        assertFalse('a' in removed())
+        stands(5, 1_000_000)
+        assertTrue('a' in removed())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun aTorrentThatDoesNotCarryTheFilmIsLeftAtEightSeconds() {
+        answerSix()
+        playing('a')
+        video.view!!.player!!.settle()
+        PlayerEvents.at = 5_000L
+        PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+        stands(10, 1)
+        assertTrue('a' in removed())
+        controller.pause().stop().destroy()
+    }
+
     /** #4051: a stall with no backup ready retries the active torrent in place without closing it. */
     @Test fun aStallWithNoBackupReadyRetriesTheActiveTorrentInPlaceWithoutClosingIt() {
         fake.dead = "bcdef"

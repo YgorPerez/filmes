@@ -66,6 +66,9 @@ class PacedPlayer {
         private val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
         /** For how long the first film plays before its picture moves. */
         var dark = 0L
+        var spoken = "de"
+        /** The tag of the audio track, by file, when it is not that. */
+        val tags = mutableMapOf<String?, String>()
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -77,6 +80,8 @@ class PacedPlayer {
             players.clear()
             stood = 0
             second = 0
+            spoken = "de"
+            tags.clear()
             dark = 0
             shared = 1.0
             others = { false }
@@ -108,7 +113,8 @@ class PacedPlayer {
     private var last = 0L
     var state = Player.STATE_IDLE
     var plays = false
-    private var gone = false
+    var gone = false
+        private set
     /** It holds all it may. */
     var full = false
     var ends = FILM_MS
@@ -190,8 +196,9 @@ class PacedPlayer {
         itself<Unit>("release")
     }
     @Implementation fun seekTo(index: Int, place: Long, command: Int, again: Boolean) = go(place)
-    @Implementation fun getCurrentTracks(): Tracks {
-        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build()
+    @Implementation fun getCurrentTracks() = audioTracks(tags[opened] ?: spoken)
+    fun audioTracks(tag: String): Tracks {
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(tag).build()
         return Tracks(listOf(Tracks.Group(TrackGroup(audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
     }
     @Implementation fun getTotalBufferedDuration() = held.toLong()
@@ -276,7 +283,7 @@ class SlowFileOverTheFilmTest {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
-            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
+            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"${PacedPlayer.spoken}","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":1080,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         val rate = PacedPlayer.rates[playing.url]
@@ -761,6 +768,121 @@ class SlowFileOverTheFilmTest {
         stays(30_000, viewing)
     }
 
+    private val replacement = File(3, 720, "en")
+
+    private fun pending(original: String = "en", tv: Boolean = true): PickOverTheFilmTest.Searching {
+        PacedPlayer.spoken = "en"
+        val first = File(1, 1080, "en")
+        files = listOf(first, replacement)
+        slow(first)
+        good(replacement)
+        val viewing = watching(tv, held = 20_000) {
+            answer(source(first).put("originalAudio", JSONArray().put(original)))
+        }
+        repeat(60) { if (viewing.trial() == null) viewing.goesOn(500) }
+        assertEquals(replacement.url, PacedPlayer.players.last().opened)
+        return viewing
+    }
+
+    /** Deliver an already dispatched result synchronously, before the next slow-file check. */
+    private fun PickOverTheFilmTest.Searching.result() =
+        ReflectionHelpers.getField<(Result<FileTrial.Ready>) -> Unit>(trial() as FileTrial, "done")
+
+    private fun PickOverTheFilmTest.Searching.excluded() = replacement.id in store.setAside.of("tt9050701", "en")
+
+    @Test fun handoffAfterASeekCannotTakeOverEvenAtTheNewScene() {
+        val viewing = pending()
+        val done = viewing.result()
+        val film = viewing.film()
+        val trial = PacedPlayer.players.last()
+        film.jump(30_000)
+        done(Result.success(FileTrial.Ready(film.real.currentTracks, 30_000)))
+        assertSame(film, viewing.film())
+        assertTrue(trial.gone)
+        assertEquals(30_000L, viewing.player().currentPosition)
+    }
+
+    @Test fun handoffAtTheOldSceneLeavesTheOriginalAvailableForHerPick() {
+        val viewing = pending()
+        val done = viewing.result()
+        val film = viewing.film()
+        val old = film.real.currentPosition
+        film.jump(30_000)
+        done(Result.success(FileTrial.Ready(film.real.currentTracks, old)))
+        assertFalse(viewing.excluded())
+        viewing.quality("720p")
+        assertFalse(viewing.asked.last().leavesOut(replacement))
+        viewing.answer(source(replacement))
+        viewing.goesOn(8_000)
+        assertEquals(replacement.url, viewing.player().url)
+        assertEquals("Qualidade: 720p", viewing.says())
+        assertTrue(viewing.player().currentPosition >= 30_000)
+    }
+
+    @Test fun handoffAfterASeekCannotRecordAnOldLanguageFailure() {
+        val viewing = pending()
+        val done = viewing.result()
+        val film = viewing.film()
+        val ready = FileTrial.Ready(film.audioTracks("pt"), film.real.currentPosition)
+        film.jump(30_000)
+        done(Result.success(ready))
+        assertSame(film, viewing.film())
+        assertFalse(viewing.excluded())
+    }
+
+    @Test fun handoffWithTheOriginalPlaysWithoutSubtitlesOnThePhone() {
+        val viewing = pending(tv = false)
+        viewing.goesOn(6_000)
+        assertEquals(replacement.url, viewing.player().url)
+        assertTrue(viewing.player().playWhenReady)
+    }
+
+    @Test fun handoffWithUnknownAudioCannotProveTheOriginalIsMissing() {
+        val viewing = pending()
+        val done = viewing.result()
+        viewing.trial()!!.cancel()
+        done(Result.success(FileTrial.Ready(Tracks.EMPTY, viewing.player().currentPosition)))
+        assertEquals(playing.url, viewing.player().url)
+        assertFalse(viewing.excluded())
+    }
+
+    /** The film plays the English dub of a Portuguese title (#5879). */
+    @Test fun aDubbedFilmGivesWayToAFileOfTheSameDub() {
+        val viewing = pending("pt")
+        viewing.goesOn(6_000)
+        assertEquals(replacement.url, viewing.player().url)
+        assertFalse(viewing.excluded())
+    }
+
+    @Test fun aDubbedFilmStaysWithAFileThatNamesNoLanguage() {
+        PacedPlayer.tags[replacement.url] = "und"
+        val viewing = pending("pt")
+        val film = viewing.film()
+        viewing.goesOn(6_000)
+        assertSame(film, viewing.film())
+        assertNull(viewing.trial())
+        assertFalse(viewing.excluded())
+    }
+
+    @Test fun aDubbedFilmStaysWithAFileInItsOriginalLanguage() {
+        PacedPlayer.tags[replacement.url] = "pt"
+        val viewing = pending("pt")
+        val film = viewing.film()
+        viewing.goesOn(6_000)
+        assertSame(film, viewing.film())
+        assertTrue(viewing.excluded())
+    }
+
+    @Test fun handoffRemembersAProvenMissingLanguage() {
+        val viewing = pending()
+        val done = viewing.result()
+        viewing.trial()!!.cancel()
+        val tracks = viewing.film().audioTracks("pt")
+        done(Result.success(FileTrial.Ready(tracks, viewing.player().currentPosition)))
+        assertEquals(playing.url, viewing.player().url)
+        assertTrue(viewing.excluded())
+    }
+
     @Test fun rightAfterAJumpTheFilmStays() {
         slow(playing)
         good(second)
@@ -1099,6 +1221,62 @@ class SlowFileOverTheFilmTest {
 
     @Test fun onTheTvAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = true)
     @Test fun onThePhoneAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = false)
+
+    /** Nobody but the listing says its language, and none of its tracks says another (#5868). */
+    @Test fun aFileWithNoLanguageOnItsTrackTakesThePlaceOfASlowOne() {
+        PacedPlayer.tags[lower.url] = "und"
+        goesDown(tv = true)
+    }
+
+    @Test fun aFilmWithNoLanguageOnItsTrackGivesWayToo() {
+        for (file in listOf(playing, second, lower)) PacedPlayer.tags[file.url] = "und"
+        goesDown(tv = false)
+    }
+
+    @Test fun aFileInAnotherLanguageDoesNotTakeThePlaceOfASlowOne() {
+        files = listOf(playing, lower)
+        slow(playing, .8)
+        good(lower)
+        PacedPlayer.tags[lower.url] = "en"
+        val viewing = watching(held = 9_000)
+        assertEquals(listOf(playing.url), viewing.plays(40_000))
+        assertTrue(lower.url in tried)
+    }
+
+    /** The [tags] of the audio tracks of a file that plays the first one. */
+    private fun tracks(vararg tags: String) = Tracks(tags.mapIndexed { index, tag ->
+        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(tag).build()
+        Tracks.Group(TrackGroup("$index", audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(index == 0))
+    })
+
+    @Test fun onlyTracksInOtherLanguagesKeepAFileFromTheFilm() {
+        val original = listOf("de")
+        assertTrue(tracks("en", "und").mayReplace("de", original, selected = false))
+        assertFalse("The track that plays is in another", tracks("en", "und").mayReplace("de", original, selected = true))
+        assertTrue(tracks("und", "en").mayReplace("de", original, selected = true))
+        assertFalse(tracks("en", "pt").mayReplace("de", original, selected = false))
+        assertFalse("No track was read", Tracks.EMPTY.mayReplace("de", original, selected = false))
+    }
+
+    @Test fun aDubIsKeptOnlyByATrackThatNamesIt() {
+        val original = listOf("de")
+        for (selected in listOf(true, false)) {
+            assertTrue(tracks("pt-BR").mayReplace("pt", original, selected))
+            for (other in listOf("de", "en", "und", "")) assertFalse(other, tracks(other).mayReplace("pt", original, selected))
+            assertFalse("The original never turns into a dub", tracks("pt").mayReplace("de", original, selected))
+        }
+        assertFalse("The original plays", tracks("de", "pt").mayReplace("pt", original, selected = true))
+        assertTrue(tracks("de", "pt").mayReplace("pt", original, selected = false))
+    }
+
+    @Test fun aFilmWhoseLanguageNobodyKnowsGivesWayButNotToADub() {
+        for (unknown in listOf(null, "und")) {
+            assertTrue(tracks("en").mayReplace(unknown, emptyList(), selected = true))
+            assertTrue(tracks("und").mayReplace(unknown, listOf("de"), selected = true))
+            assertTrue(tracks("de").mayReplace(unknown, listOf("de"), selected = true))
+            assertFalse(tracks("en").mayReplace(unknown, listOf("de"), selected = true))
+        }
+    }
 
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
         files = listOf(playing, lower)
@@ -1661,17 +1839,19 @@ class SlowFileOverTheFilmTest {
     private val linked = mutableListOf<File>()
 
     /** The film arrives at [rate] with [held] ahead, and each file as [seen]; one seen by nobody has no link. */
-    private fun replays(rate: Double, held: Long, seen: Map<File, Seen>, ms: Long = 60_000): PickOverTheFilmTest.Searching {
+    private fun replays(rate: Double, held: Long, seen: Map<File, Seen>, until: () -> Boolean = { false }): PickOverTheFilmTest.Searching {
         slow(playing, rate)
         for ((file, how) in seen) slow(file, how.rate)
-        // It is found slow at its eighth second.
+        // Allow for eight seconds of playback before detection.
         val viewing = watching(held = held + (8_000 * (1 - rate)).toLong(), player = Hosts::class.java)
         val due = mutableListOf<Pair<Long, () -> Unit>>()
-        repeat((ms / 250).toInt()) {
-            if (viewing.player().url != playing.url) return@repeat
+        repeat(60_000 / 250) {
+            if (viewing.player().url != playing.url || until()) return viewing
+            val before = SystemClock.elapsedRealtime()
             pass(250)
             val now = SystemClock.elapsedRealtime()
             val asked = viewing.opening()
+            if (asked.isNotEmpty() && linked.isEmpty()) began = before
             viewing.beside -= asked.toSet()
             for ((body, answer) in asked) {
                 val file = files.single { it.id == body.getString("expectedFile") }
@@ -1730,9 +1910,9 @@ class SlowFileOverTheFilmTest {
         assertTrue("$took", took < 11_000)
     }
 
-    /** How long the change took: the film is found slow at its eighth second, after the four of the start. */
-    private val took get() = SystemClock.elapsedRealtime() - began - 12_000
-    private val began = SystemClock.elapsedRealtime()
+    /** Include the entire tick that requested the first link. Startup and slow detection precede the search. */
+    private val took get() = SystemClock.elapsedRealtime() - checkNotNull(began)
+    private var began: Long? = null
 
     /** Both links of the quality below are on their way as its turn begins: the one that comes takes it, whichever it is. */
     @Test fun theLinkThatComesFirstBelowHasTheTurnAtOnce() {
@@ -1794,12 +1974,27 @@ class SlowFileOverTheFilmTest {
         assertEquals(emptyList<Any>(), viewing.opening())
     }
 
+    /** The other host has sent more, but opening time does not count towards two seconds of slow reading. */
+    @Test fun aLateOpeningGetsItsFullReadingWindowEvenWithLittleFilmLeft() {
+        files = listOf(playing, second, low[0], low[1])
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER),
+            low[0] to Seen(17_000, 1_500, .3), low[1] to Seen(17_500, 0, 3.0))) { low[1].url in PacedPlayer.wakes }
+        pass(2_000)
+        val reading = SystemClock.elapsedRealtime() - PacedPlayer.wakes.getValue(low[0].url)
+        assertTrue("reading $reading ms", reading in 500L until SLOW_BEHIND_MS)
+        assertTrue(viewing.film().held < FILM_LITTLE_MS)
+        good(low[0])
+        pass(6_000)
+        assertEquals(low[0].url, viewing.player().url)
+    }
+
     /** Both links below are on their way as its turn begins. The first that comes proves slow, and the other one's bytes are here. */
     @Test fun theOtherLinkGoesOnWhileTheFirstOneHasItsTrial() {
         files = listOf(playing, second, low[0], low[1])
         val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER), low[0] to Seen(17_000, 0, .3), low[1] to Seen(17_500, 0, 3.0)))
         assertEquals(low[1].url, viewing.player().url)
         assertEquals("Each is asked for once", listOf(second, low[0], low[1]), linked)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
         assertTrue("$took", took < 24_000)
     }
 
@@ -1872,6 +2067,31 @@ class SlowFileOverTheFilmTest {
     }
 
     /** A host that sends the start of a file for real, and leaves the rest of what it is asked for on its way. */
+    /** On the TCL the scenes of the film weigh more as the quality below opens, and it seems to lose the network to it: held back
+     * with nothing proved, that file waited until the film stopped (#5886). */
+    @Test fun aFileThatArrivesWellIsNotHeldBackBeforeItsVerdict() {
+        files = listOf(playing, second, low[0], low[1])
+        val seen = mapOf(second to Seen(2_600, 5_000, .6), low[0] to Seen(3_000, 1_500, 1.6), low[1] to Seen(3_400, 1_500, 1.6))
+        val viewing = replays(rate = .55, held = 11_500, seen = seen) {
+            if ((PacedPlayer.players.firstOrNull()?.held ?: 9_999.0) < 7_000) slow(playing, .3)
+            false
+        }
+        assertEquals(low[0].url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
+    /** One of its quality that is behind and held back does not keep the quality below waiting until the film stops (#5886). */
+    @Test fun aSlowFileHeldBackGivesWayToTheQualityBelow() {
+        files = listOf(playing, second, low[0], low[1])
+        val seen = mapOf(second to Seen(2_600, 1_000, .3), low[0] to Seen(3_000, 500, 3.0), low[1] to Seen(3_400, 500, 3.0))
+        val viewing = replays(rate = .6, held = 9_000, seen = seen) {
+            if ((PacedPlayer.players.firstOrNull()?.held ?: 9_999.0) < 7_000) slow(playing, .3)
+            false
+        }
+        assertEquals(low[0].url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
     private fun host(run: (String) -> Unit) = okhttp3.mockwebserver.MockWebServer().use { host ->
         val size = 5 * 1024 * 1024
         host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {

@@ -1380,6 +1380,38 @@ it('one "Tentar de novo" after the only file stopped looks for another one, and 
   expect(player().failure).toBeDefined()
 })
 
+/** An episode made in Japanese stopped. After its file, 30 in German and `more`. */
+async function stoppedAmongOthers(...more: File[]) {
+  const others = Array.from({ length: 30 }, (_, at) => ({
+    ...file(at + 3, 'x', 720, ['de']),
+    fileId: String(at).padStart(64, '0'),
+  }))
+  files = [file(1, 'a', 720, ['ja']), ...others, ...more]
+  refused = new Set(others.map(({ fileId }) => fileId))
+  const episode = { episodeId: 'tt9000601', season: 5, episode: 13 }
+  const view = await playing(false, 2160, {}, { ...episode, code: 'T5E13' })
+  await act(async () => void view.player().play(1, true, 'stalled'))
+  await waitFor(() => expect(view.player().pending).toBe(false))
+  return view
+}
+
+// The server opens no file in another language then: each one cost a request,
+// and a long list half a minute (Falha 44).
+it('a film that stopped asks for no file known to be only in another language than the original', async () => {
+  const { player } = await stoppedAmongOthers()
+  // The server's own step alone, which reads what names no language.
+  expect(asked.map((b) => [b.manual, b.requestedAudio])).toEqual([
+    [undefined, 'ja'],
+  ])
+  expect(player().failure).toBeDefined()
+})
+
+it('a film that stopped goes on with another file in the original, past those in other languages', async () => {
+  const view = await stoppedAmongOthers(file(2, 'b', 480, ['ja']))
+  expect(asked.map((b) => b.expectedFile)).toEqual([id('b')])
+  expect(view.file()).toBe('b')
+})
+
 // A converter that went silent for the film says nothing of the next try (#4783).
 it('the file that "Tentar de novo" goes back to may be converted again', async () => {
   files = [{ ...file(1, 'a', 720), download: 'converted' } as File]

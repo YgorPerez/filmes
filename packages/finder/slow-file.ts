@@ -292,6 +292,9 @@ export class FilmTime {
   }
 }
 
+// Observe at least one web interval after the opening, even on faster polling players.
+const FRESH_MS = 500
+
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
   private readonly restoring: boolean
@@ -301,32 +304,54 @@ export class CandidatePace {
   }
 
   private last?: { now: number; held: number }
-  private moved = false
   private arrived = 0
   private took = 0
+  private sustained = 0
+  /** Seeking invalidates the sample, never the attempt budget. */
+  private active = 0
+  /** For how long the reader rested with nothing new, and whether it was held
+   * back since it last read: it takes a while to begin again, and is no full
+   * one meanwhile (#5886). */
+  private rested = 0
+  private heldBack = false
+  private budget = WINDOW_MS
   private speed = 1
   /** None while nobody knows. */
   keeps?: boolean
 
-  /** Something arrived, as fast as it plays or faster. */
+  /** The opening range defers speculative requests but cannot qualify a file. */
   get fast() {
+    if (!this.took) return Boolean(this.last?.held)
     return this.arrived > 0 && this.arrived >= this.took * this.speed
   }
   /** It would keep up no better so far, and is likely to be left. */
   get behind() {
     return this.took >= BEHIND_MS && !this.fast
   }
+  /** Only more reading can tell whether it arrives well: held back now, it
+   * would wait until the film stops (#5886). A host may pause between two
+   * reads, so one that is behind has the same time as any other to show it. */
+  get needsProof() {
+    return (
+      Boolean(this.last?.held) &&
+      this.sustained < FRESH_MS &&
+      (this.fast || this.took < BEHIND_MS)
+    )
+  }
   get silent() {
-    return this.arrived === 0
+    return !this.last?.held && this.arrived === 0
   }
   /** How long it still has to keep up. */
   get left() {
-    return Math.max(0, WINDOW_MS - this.took)
+    return Math.max(0, this.budget - this.active)
   }
 
   /** It reads from another place now. */
   sent() {
-    this.moved = true
+    this.last = undefined
+    this.keeps = undefined
+    this.arrived = this.took = this.sustained = this.rested = 0
+    this.heldBack = false
   }
 
   /** It holds `held` where it is. The time it `waits` for the film's own
@@ -335,25 +360,87 @@ export class CandidatePace {
     now: number,
     held: number,
     { speed, waits, full }: { speed: number; waits: boolean; full: boolean },
+    foregroundMs = Infinity,
   ) {
     const before = this.last
     this.last = { now, held }
     this.speed = speed
-    if (this.keeps) return
-    // What it holds at another place may have come before.
-    if (this.moved) {
-      this.moved = false
+    this.keeps = undefined
+    // Nothing more arrives until the film stops, so what came before decides
+    // (#5886). An opening burst alone proves nothing.
+    if (waits) {
+      this.heldBack = true
+      this.rested = 0
+      if (
+        this.fast &&
+        this.took > 0 &&
+        held >= ENOUGH_MS &&
+        (this.sustained > 0 || full) &&
+        !(this.restoring && this.active < WINDOW_MS)
+      )
+        this.keeps = true
       return
     }
-    // The time until its first bytes is the opening's, which has a limit of
-    // its own.
-    if (before && this.arrived > 0 && !waits && !full)
-      this.took += now - before.now
-    this.arrived += Math.max(0, held - (before?.held ?? 0))
-    if (this.restoring && this.took < WINDOW_MS) return
-    if (this.fast && (held >= ENOUGH_MS || full)) this.keeps = true
-    else if (this.arrived < this.took * speed && this.took >= WINDOW_MS)
-      this.keeps = false
+    const came = before?.held ? held - before.held : 0
+    // With little held and more on its way, the reader only paused between two
+    // reads (#5886).
+    const capped = full && held > 0 && (held >= ENOUGH_MS || came <= 0)
+    let filling = false
+    if (before?.held) {
+      const elapsed = now - before.now
+      this.active += elapsed
+      // Count the last delivery into a full buffer, never time spent at rest:
+      // it filled at some point of the interval (#5886).
+      if (!capped || came > 0) {
+        this.arrived += Math.max(0, came)
+        filling = capped && this.arrived < (this.took + elapsed) * speed
+        this.took += filling ? Math.min(elapsed, came / speed) : elapsed
+        if (before.held >= ENOUGH_MS) this.sustained += elapsed
+        else {
+          // A split opening can leave a deficit but cannot earn a surplus.
+          this.sustained = 0
+          if (held >= ENOUGH_MS)
+            this.arrived = Math.min(this.arrived, this.took * speed)
+        }
+      }
+    }
+    if (!full || came > 0) {
+      this.rested = 0
+      this.heldBack = false
+    } else if (before?.held) this.rested += now - before.now
+    if (this.restoring && this.active < WINDOW_MS) return
+    if (capped) {
+      // It may only pause between two reads: the next look tells whether it
+      // rests (#5886).
+      if (filling) return
+      const well = this.arrived >= this.took * speed
+      if (held >= ENOUGH_MS) this.keeps = well
+      else if (well && this.rested >= (this.heldBack ? BEHIND_MS : FRESH_MS))
+        this.keeps = true
+      else if (this.active >= this.budget) this.keeps = false
+      return
+    }
+    // Foreground time is what remains at the end of this interval.
+    const opening =
+      (before?.held ?? 0) < ENOUGH_MS &&
+      held >= ENOUGH_MS &&
+      this.active < this.budget
+    if (!this.restoring && held >= ENOUGH_MS)
+      this.budget = Math.min(this.budget, this.active + foregroundMs / speed)
+    // Even a stalled film needs one reading after the opening baseline.
+    if (!before?.held || opening) return
+    const due = this.active >= this.budget
+    if (
+      came > 0 &&
+      this.fast &&
+      held >= ENOUGH_MS &&
+      this.sustained > 0 &&
+      ((this.took >= 2000 && this.sustained >= FRESH_MS) || due)
+    )
+      this.keeps = true
+    // Little film left cuts the time of one that is behind, not of one that
+    // arrives well (#5886).
+    else if (due && !(this.fast && this.active < WINDOW_MS)) this.keeps = false
   }
 }
 
@@ -371,11 +458,26 @@ export class FilmFirst {
     this.before = before
   }
 
-  look(now: number, at: number, held: number, stands: boolean) {
+  look(
+    now: number,
+    at: number,
+    held: number,
+    stands: boolean,
+    needsProof = false,
+  ) {
     this.pace.look(now, at + held)
     const rate = this.pace.rate(now)
     const lost = rate !== undefined && rate < this.before * FIRST_SHARE
-    // Time alone gives no headroom. Once stalled, the other file is recovery.
-    this.waits = !stands && held < FILM_LITTLE_MS && (this.waits || lost)
+    // Held back before its verdict, the other file could not take over until the
+    // film stops, whatever is held (#5886).
+    this.waits =
+      !stands && !needsProof && held < FILM_LITTLE_MS && (this.waits || lost)
+  }
+
+  /** The file that read beside the film is gone: what the film lost to it says
+   * nothing of the next one. */
+  again() {
+    this.pace.clear()
+    this.waits = false
   }
 }

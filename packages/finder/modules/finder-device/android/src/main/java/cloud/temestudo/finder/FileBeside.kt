@@ -72,7 +72,7 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null) 
 
     companion object {
         /** Held of the file meanwhile: the film in play holds most of the memory. */
-        private const val HELD_US = 8_000_000L
+        private const val HELD_US = TRIAL_BUFFER_MS * 1000L
         private const val HELD_BYTES = 16 * 1024 * 1024
     }
 }
@@ -183,7 +183,7 @@ internal class FileBeside(
         private set
     private val follow = Runnable { join() }
     // Some hosts take most of that to begin (#5304): one that arrives well since has the rest of its time.
-    private val silent = Runnable { if (!opened && !pictured && slow?.fast != true) end(Result.failure(Silent())) }
+    private val silent = Runnable { if (!opened && !pictured && slow?.waitsForPicture != true) end(Result.failure(Silent())) }
     /** What the decoder had taken when it was last found with no room to read on, or -1. */
     private var taken = -1
     private val room = object : Runnable {
@@ -241,8 +241,8 @@ internal class FileBeside(
         slow?.start(player, film) { end(Result.failure(SlowTrial.TooSlow())) }
     }
 
-    /** The time a picture is given to come, by what the last one took. */
-    private fun lead() = (tookMs * 5 / 4 + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
+    /** The decoder and the pace check run together. A seek starts both again (#5569). */
+    private fun lead() = (maxOf(tookMs * 5 / 4, slow?.readingMs ?: 0L) + SPARE_MS).coerceAtMost(MOST_LEAD_MS)
 
     /** Where [place] is once a picture had that time. */
     private fun ahead(place: FilmPlace) = if (!place.moving) place.at else place.at + (lead() * place.speed).toLong()

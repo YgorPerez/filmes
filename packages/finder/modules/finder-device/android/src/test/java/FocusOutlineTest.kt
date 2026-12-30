@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.app.Dialog
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View.MeasureSpec
+import android.widget.HorizontalScrollView
 import android.widget.Button
 import android.widget.LinearLayout
 import org.junit.Assert.*
@@ -38,6 +40,31 @@ class FocusOutlineTest {
     }
 
     private val Button.ringed get() = foreground != null
+
+    @Test fun onlyTheExpectedNeighborAtTheFixedSpotCountsOnce() {
+        val scroll = HorizontalScrollView(activity).apply { tag = RowSlide.ROW }
+        page.addView(scroll, LinearLayout.LayoutParams(100, 60))
+        val row = LinearLayout(activity)
+        scroll.addView(row)
+        val cards = List(3) { i -> item(row).apply { tag = "poster/0/$i" } }
+        val events = mutableListOf<String>()
+        val timing = RingTiming { events.add(it.substringBefore(' ')) }
+        screen.windowFocusChanged(true)
+        page.frame()
+        timing.keyDown(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT), cards[0])
+        timing.focus(cards[2])
+        timing.drawn(cards[2])
+        assertEquals(listOf("key"), events)
+        assertTrue(cards[1].requestFocus())
+        timing.focus(cards[1])
+        scroll.scrollTo(0, 0)
+        timing.drawn(cards[1])
+        assertEquals(listOf("key", "focus"), events)
+        scroll.scrollTo(100, 0)
+        timing.drawn(cards[1])
+        timing.drawn(cards[1])
+        assertEquals(listOf("key", "focus", "draw"), events)
+    }
 
     @Test fun theRingIsOnOnePieceInTheFrameTheRemoteGetsThere() {
         val cards = List(3) { item(page) }
