@@ -3442,7 +3442,7 @@ function useSource(
     }
     // The same file tried again goes on with its time.
     if (begun.current?.url !== chosen.url) begun.current = beginning(chosen.url)
-    engine.activate(chosen.url)
+    engine.activate(chosen.url, retained.current?.fileId)
     // The play says what it switched on its own (#2052, #2092).
     const note = fromStart
       ? POSITION_FAILURE.fromStart
@@ -5365,6 +5365,10 @@ function useSource(
     const recovery: Omit<RecoveryOptions, 'trace'> = {
       press,
       episodeTap: props.episode && automatic ? episodeTap.current : undefined,
+      retainTorrent: (link) => {
+        retained.current?.drop()
+        retained.current = link
+      },
       requestedAudio: only(),
       avoidAudio: avoided.current,
       aside: automatic ? () => [...asideFiles(), ...higher()] : undefined,
@@ -7063,11 +7067,13 @@ const besideMotor = ({ remux }: LocalService) => ({
  * an engine installed meanwhile is found. */
 function useEngineService(reached: Reached) {
   const service = useRef<Promise<LocalService | null>>(null)
-  const opened = useRef(new Map<string, () => void>())
+  const opened = useRef(
+    new Map<string, { close: () => void; fileId?: string }>(),
+  )
   useEffect(() => {
     // Leaving the page unmounts nothing: the engine is told on the way out.
     function close() {
-      for (const close of opened.current.values()) close()
+      for (const { close } of opened.current.values()) close()
       opened.current.clear()
     }
     window.addEventListener('pagehide', close)
@@ -7104,30 +7110,33 @@ function useEngineService(reached: Reached) {
       signal.throwIfAborted()
     }
     // Keep the playing torrent or remux open until the replacement is usable.
-    opened.current.set(url, () => closeLocal(local, source))
+    opened.current.set(url, { close: () => closeLocal(local, source) })
     return url
   }
   /** A torrent in this browser (#2573), its peers kept, as an engine's
    * source is, until a replacement plays or she leaves. */
-  async function openBrowser(torrent: BrowserTorrent, signal: AbortSignal) {
+  async function openBrowser(
+    { torrent, fileId }: Offered,
+    signal: AbortSignal,
+  ) {
     const played = await openBrowserTorrent(torrent, signal, reached)
     if (signal.aborted) {
       played.close()
       signal.throwIfAborted()
     }
-    opened.current.get(played.url)?.()
-    opened.current.set(played.url, played.close)
+    opened.current.get(played.url)?.close()
+    opened.current.set(played.url, { fileId, close: played.close })
     return played
   }
-  function activate(url?: string) {
-    for (const [other, close] of opened.current)
-      if (other !== url) {
+  function activate(url?: string, retainedFile?: string) {
+    for (const [other, { close, fileId }] of opened.current)
+      if (other !== url && (!retainedFile || fileId !== retainedFile)) {
         close()
         opened.current.delete(other)
       }
   }
   function close(url: string) {
-    opened.current.get(url)?.()
+    opened.current.get(url)?.close()
     opened.current.delete(url)
   }
   return { find, known, open, openBrowser, close, activate }
@@ -7185,6 +7194,7 @@ type SaidOfFailure = Pick<
 >
 
 type RecoveryOptions = {
+  retainTorrent?: (link: GoingLink) => void
   episodeTap?: number
   remaining?: number
   signal: AbortSignal
@@ -7826,7 +7836,7 @@ function useLocalEngine(
     }
   }
   /** Opens the torrents side by side (#2738): the best whose video began to
-   * arrive wins, and the others are closed. TorrentUnavailable when none
+   * arrive opens first. An episode lends one alternative to the decoder. TorrentUnavailable when none
    * sends any. */
   async function openFirst(
     torrents: Offered[],
@@ -7840,6 +7850,11 @@ function useLocalEngine(
       progress,
       episodeTap,
     }: RecoveryOptions,
+    retain: (
+      candidate: Offered,
+      answer: ReturnType<typeof engine.openBrowser>,
+      stop: AbortController,
+    ) => void,
   ) {
     const [chosen] = torrents
     const won = await raceSources({
@@ -7854,8 +7869,9 @@ function useLocalEngine(
       atOnce: torrents.length,
       sameLanguage: (a, b) => audio(a.next) === audio(b.next),
       signal,
-      prepare: async ({ torrent }, stop) => {
-        const played = await engine.openBrowser(torrent, stop)
+      retain,
+      prepare: async (offer, stop) => {
+        const played = await engine.openBrowser(offer, stop)
         // A ready one that lost is let go of too.
         stop.addEventListener('abort', () => engine.close(played.url), {
           once: true,
@@ -7901,6 +7917,25 @@ function useLocalEngine(
       recovery.requestedAudio ?? props.profile.preferredAudioLanguage
     const inWanted = (next: number) =>
       speaks(chosen.sourceDetails?.find((d) => d.next === next)?.audio, wanted)
+    async function playable(
+      offer: Offered,
+      played: Awaited<ReturnType<typeof engine.openBrowser>>,
+      signal: AbortSignal,
+    ) {
+      const { url, seen } = played
+      if (offer.fileId) observations.current.set(offer.fileId, seen)
+      const source =
+        offer.next === chosen.next
+          ? chosen
+          : await besideSource(offer, chosen, cap, {
+              ...recovery,
+              signal,
+            }).catch((error: unknown) => {
+              engine.close(url)
+              throw error
+            })
+      return ownPlay(source, url)
+    }
     try {
       const won = await openFirst(
         torrents,
@@ -7909,20 +7944,28 @@ function useLocalEngine(
           chosen.sourceDetails?.find((d) => d.next === next)?.resolution ===
           2160,
         recovery,
-      )
-      const { url, seen } = won.played
-      if (won.fileId) observations.current.set(won.fileId, seen)
-      const source =
-        won.next === chosen.next
-          ? chosen
-          : await besideSource(won, chosen, cap, recovery).catch(
-              (error: unknown) => {
-                engine.close(url)
-                throw error
+        (offer, answer, stop) => {
+          if (!offer.fileId || !recovery.retainTorrent || recovery.manual) {
+            stop.abort()
+            return
+          }
+          recovery.retainTorrent(
+            new GoingLink(
+              offer.fileId,
+              async (signal) => {
+                signal.addEventListener('abort', () => stop.abort(), {
+                  once: true,
+                })
+                const played = await answer
+                signal.throwIfAborted()
+                return playable(offer, played, signal)
               },
-            )
-      // Its address is this page's: never handed to another player.
-      return ownPlay(source, url)
+              recovery.signal,
+            ),
+          )
+        },
+      )
+      return await playable(won, won.played, recovery.signal)
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable)) throw error

@@ -6,6 +6,8 @@ import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import * as torrents from '../../../packages/finder/browser-torrent'
+import * as motor from '@filmes/finder/local-service'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown> & { expectedFile?: string }
@@ -708,6 +710,99 @@ it('rejects an advertised original when the prepared episode only has a dub', as
   await pass()
   expect(shown()).toEqual([A, C])
   expect(resolved.at(-1)?.requestedAudio).toBe('ja')
+})
+
+async function browserEpisode(hd?: Promise<void>) {
+  files = [{ ...file(1, 'a'), resolution: 2160 }, file(2, 'b')]
+  const offer = ({ next, fileId }: ReturnType<typeof file>) => ({
+    next,
+    fileId,
+    torrent: { infoHash: fileId.slice(0, 40), webTrackers: [] },
+  })
+  vi.spyOn(server, 'resolver').mockImplementation((body) => {
+    resolved.push(body)
+    const chosen = wantedFile(body)!
+    return Response.json({
+      ...chosen,
+      ...listing(files),
+      ...offer(chosen),
+      beside: body.manual ? [] : [offer(files[1]!)],
+    })
+  })
+  vi.spyOn(motor, 'findLocalService').mockResolvedValue(null)
+  vi.spyOn(torrents, 'browserTorrents').mockReturnValue(true)
+  const uhd = Promise.withResolvers<void>()
+  const closed: string[] = []
+  const opens = vi
+    .spyOn(torrents, 'openBrowserTorrent')
+    .mockImplementation(async ({ infoHash }) => {
+      const id = infoHash[0]!
+      if (id === 'a') await uhd.promise
+      else if (hd) await hd
+      return {
+        url: '/stream/' + id,
+        seen: () => ({ peers: 1, throughput: 100 }),
+        close: () => {
+          closed.push(id)
+        },
+      }
+    })
+  const play = await open(episode)
+  await pass(3000)
+  expect(opens).toHaveBeenCalledTimes(2)
+  uhd.resolve()
+  await pass()
+  await pass()
+  return { ...play, closed, opens }
+}
+
+it('keeps the browser torrent with bytes through UHD decode failure', async () => {
+  const {
+    player,
+    files: shown,
+    besideReady,
+    closed,
+    opens,
+  } = await browserEpisode()
+  expect(closed).toEqual([])
+  expect(shown()).toEqual([A, B])
+  await besideReady()
+  await act(() => player().play(1, true))
+  expect(shown()).toEqual([B, undefined])
+  expect(opens).toHaveBeenCalledTimes(2)
+  expect(closed).toEqual(['a'])
+})
+
+it('closes the other browser torrent on motion, not canplay', async () => {
+  const { player, firstReady, closed, unmount } = await browserEpisode()
+  await firstReady()
+  expect(closed).toEqual([])
+  await act(async () => {
+    player().recovered()
+  })
+  expect(closed).toEqual(['b'])
+  unmount()
+  expect(closed).toEqual(['b', 'a'])
+})
+
+it('closes both browser torrents when she leaves before motion', async () => {
+  const { closed, unmount } = await browserEpisode()
+  unmount()
+  expect(closed.sort()).toEqual(['a', 'b'])
+})
+
+it('cancels a pending browser torrent and closes a late result', async () => {
+  const hd = Promise.withResolvers<void>()
+  const { player, closed, opens } = await browserEpisode(hd.promise)
+  const signal = opens.mock.calls[1]![1]
+  expect(signal.aborted).toBe(false)
+  await act(async () => {
+    player().recovered()
+  })
+  expect(signal.aborted).toBe(true)
+  hd.resolve()
+  await pass()
+  expect(closed).toEqual(['b'])
 })
 
 it('keeps the resolved HD when the replacement UHD decoder fails before motion', async () => {

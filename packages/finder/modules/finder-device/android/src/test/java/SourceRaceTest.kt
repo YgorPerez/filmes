@@ -100,6 +100,79 @@ class SourceRaceTest {
         assertEquals(listOf("UHD"), sources.aborted)
     }
 
+    @Test fun anEpisodeKeepsTheSameTorrentCheckThroughDecoderStartup() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), de("HD")))
+        val play = Play(clock)
+        val checks = mutableListOf<String>()
+        lateinit var answer: (Result<Unit>) -> Unit
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            uhd = { it.name == "UHD" },
+            check = SourceRace.Check({ it.name == "HD" }) { file, stop, done ->
+                checks += file.name
+                stop.onCancel { checks += "closed" }
+                answer = done
+            })
+        race.start()
+        clock.advance(3000)
+        sources.ready("UHD")
+        answer(Result.success(Unit))
+        assertEquals(listOf("UHD", "HD"), sources.started)
+        race.lost(Exception("decoder"))
+        sources.ready("HD")
+        assertEquals("url:HD", play.winner)
+        assertEquals(listOf("HD"), checks)
+    }
+
+    @Test fun growingBufferCannotExtendTheEpisodeDeadlineWhenUhdOpensAtSevenSeconds() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("UHD"), de("HD")))
+        val play = Play(clock)
+        val watch = StallWatch()
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            uhd = { it.name == "UHD" })
+        race.start()
+        clock.advance(3000)
+        sources.ready("HD")
+        clock.advance(4000)
+        sources.ready("UHD")
+        assertEquals("url:UHD", play.winner)
+        fun tick(ms: Long, buffer: Long): Boolean {
+            clock.advance(ms)
+            watch.stalled(clock.now, 0L, buffer, waiting = true, others = race.ready)
+            return race.mayReplaceOpening(watch.still(clock.now))
+        }
+        assertFalse(tick(999, 500))
+        assertTrue(tick(1, 1000))
+        race.lost(Exception("stalled"))
+        assertEquals("url:HD", play.winner)
+    }
+
+    @Test fun cancellingAnOpeningEpisodeClosesItsPendingCheckAndIgnoresTheAnswer() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val play = Play(clock)
+        lateinit var answer: (Result<Unit>) -> Unit
+        lateinit var pending: RaceCancel
+        val race = SourceRace(sources.candidates, sources.prepare, { _, _ -> true }, clock,
+            finished = play.finished, clock = { clock.now }, episodeTap = 0L, keepsOthers = true,
+            check = SourceRace.Check({ it.name == "B" }) { _, stop, done ->
+                pending = stop
+                answer = done
+            })
+        race.start()
+        clock.advance(3000)
+        sources.ready("A")
+        assertFalse(pending.cancelled)
+        race.cancel()
+        assertTrue(pending.cancelled)
+        answer(Result.success(Unit))
+        clock.advance(20000)
+        assertEquals(listOf("A"), sources.started)
+    }
+
     @Test fun onlyOneChallengerWhileWaitingForTheFirstPicture() {
         val clock = Clock()
         val sources = Preparing(listOf(de("A"), de("B"), de("C")))

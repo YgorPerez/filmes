@@ -3656,6 +3656,7 @@ open class ViewingActivity : Activity() {
     private var languageTried = 0
     private var stalls = 0
     private var stallWatch = StallWatch()
+    private var openingPosition = 0
     private var playingSource: Source? = null
 
     private var recovering = false
@@ -3733,8 +3734,12 @@ open class ViewingActivity : Activity() {
         // One that still opens is waited for paused too, or nothing would end it (#3916).
         val waiting = !replacing && (player.playWhenReady || controls.prepared == null) && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
+        // Media3 can be ready without advancing. Observe motion before deciding the tap deadline.
+        val current = controls.prepared
+        if (player.isPlaying && current != null && current.currentPosition > openingPosition) race?.confirmed()
+        val opening = waiting || (race?.openingEpisode == true && !replacing && player.playWhenReady && player.playbackState == Player.STATE_READY)
         // A ready dub must neither shorten the wait nor win the handoff.
-        if (waiting && (controls.prepared != null || episode != null && language.originalOnly) && race?.ready == true) {
+        if (opening && (controls.prepared != null || episode != null && language.originalOnly) && race?.ready == true) {
             (if (episode != null) episodeVoice() else originals().firstOrNull())?.let { original ->
                 val going = race ?: return@let
                 for ((detail, prepared) in going.beside()) {
@@ -3759,7 +3764,7 @@ open class ViewingActivity : Activity() {
         // With no other ready a link waits as before: only a torrent's engine buys it time.
         val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
         val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
-        val openingReady = waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS && race?.mayReplaceOpening() == true
+        val openingReady = opening && race?.mayReplaceOpening(stallWatch.still(now)) == true
         val spared = !stuck && !openingReady && stallWatch.spares(now, arrived, others)
         if (stuck) whole.failed()
         if (controls.prepared != null && cameFrom == null) {
@@ -6611,6 +6616,7 @@ open class ViewingActivity : Activity() {
             var ticks = 0
             var kept = false
             val started = current.currentPosition
+            openingPosition = started
             val request = resolution
             watched.opened(started.toLong())
             countSource(shown, hers)
@@ -6621,7 +6627,6 @@ open class ViewingActivity : Activity() {
                         observePlaying(shown)
                         place()?.let { torrentWorker.execute(it) }
                     }
-                    if (current.currentPosition > started && titleView?.player?.isPlaying == true) race?.confirmed()
                     if (current.currentPosition - started >= SETTLED_MS) {
                         settledFile = shown.data.optString("fileId").takeIf { it.isNotBlank() }
                         if (titleView?.player?.playbackState != Player.STATE_BUFFERING) race?.settle()
