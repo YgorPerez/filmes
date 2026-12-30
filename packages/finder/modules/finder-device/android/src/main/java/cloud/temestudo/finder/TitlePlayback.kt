@@ -273,6 +273,88 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The one it took the place of. */
     private var before: Format? = null
 
+    /** Told that a time of [subtitles] was confirmed or undone, which the next play is to know (#5463). */
+    internal var timesChanged: () -> Unit = {}
+
+    /** The subtitles whose time this play confirmed, by id. */
+    private val confirmed = mutableSetOf<String>()
+    /** Where the subtitle that the next play is to begin with was found: it took the place of one with no time. */
+    private var lead: String? = null
+
+    /** [subtitle] has the time [fit], confirmed in this play; none once she undid it. */
+    internal fun keepTime(subtitle: ExternalSubtitle, fit: SpeechFit?) {
+        if (subtitle.fit == fit) return
+        if (fit == null) confirmed -= subtitle.id else confirmed += subtitle.id
+        replace(subtitle, subtitle.copy(fit = fit))
+        timesChanged()
+    }
+
+    private fun replace(own: ExternalSubtitle, next: ExternalSubtitle) {
+        subtitles = subtitles.map { if (it == own) next else it }
+        instead = instead?.let { (listed, shown) -> listed to if (shown == own) next else shown }
+    }
+
+    private fun ownOf(listed: ExternalSubtitle) =
+        subtitles.firstOrNull { !it.asked && it.found == listed.found && it.language == listed.language }
+
+    /**
+     * The [list] as the next play is to have it (#5463): with the times confirmed here and without those undone, and
+     * first, of its kind, the subtitle that took the place of one with no time.
+     */
+    internal fun timed(list: List<ExternalSubtitle>): List<ExternalSubtitle> {
+        val times = list.map { listed ->
+            val own = ownOf(listed)
+            when {
+                own == null || listed.synced -> listed
+                own.id in confirmed || own.fit != null && !listed.kept || own.kept && own == instead?.second -> own.copy(id = listed.id)
+                else -> listed.copy(fit = null)
+            }
+        }
+        // One that began this play in its time begins the next one too, wherever the server lists it.
+        val on = subtitleOf(caption?.id)?.takeIf { !captionPicked && askedCaption == null && (it.synced || it.kept || it.fit != null) }
+        val found = lead ?: on?.found
+        val first = times.firstOrNull { it.found == found } ?: return times
+        val at = times.indexOfFirst { it.origin == first.origin && it.language == first.language }
+        return (times - first).toMutableList().apply { add(at, first) }
+    }
+
+    /**
+     * The server knows by now the time of a subtitle this play began without (#5463). It goes in place at once, and as
+     * no line shows if the subtitle is on, which is [told]. One undone, asked for again or confirmed here stays.
+     */
+    internal fun takeTimes(list: List<ExternalSubtitle>, told: () -> Unit) {
+        for (listed in list) {
+            val own = ownOf(listed) ?: continue
+            takeTime(own, listed.copy(id = own.id, fit = null), told)
+        }
+    }
+
+    private fun takeTime(own: ExternalSubtitle, next: ExternalSubtitle, told: () -> Unit) {
+        val reader = late
+        fun shown() = caption?.let { subtitleOf(it.id) } == own
+        fun wanted() = late === reader && own in subtitles && own.id !in undone && askedAgainAt(own) == null && !own.synced &&
+            (next.synced || next.kept && !own.kept && own.fit == null) &&
+            !(shown() && speechSync?.let { it.sure || it.state(own.id) == SyncState.RAW } == true)
+        fun put() {
+            loaded -= own.id
+            replace(own, next)
+        }
+        if (!wanted()) return
+        if (!shown() || next.url == own.url) return put()
+        readyInstead(next) { ready ->
+            if (ready && wanted()) betweenLines {
+                if (!wanted()) return@betweenLines
+                val here = shown()
+                if (here) speechSync?.select(Tracks.EMPTY)
+                put()
+                if (!here) return@betweenLines
+                reader?.select(caption, reload = true)
+                reader?.player?.let { speechSync?.select(listed(it.currentTracks)) }
+                if (own.fit == null) told()
+            }
+        }
+    }
+
     /** Reads the lines of [other], so that none is lost as it takes its place. */
     internal fun readyInstead(other: ExternalSubtitle, done: (Boolean) -> Unit) = late?.prepare(other.url, done) ?: done(false)
 
@@ -284,6 +366,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         instead = own to other
         subtitles = subtitles.map { if (it == own) other else it }
         applyTracks(player, player.currentTracks, hint, textOnly = true)
+        if (!other.kept) return
+        lead = other.found
+        timesChanged()
     }
 
     /** Whether the subtitle [formatId] took the place of another, which [backToBefore] brings back. */
@@ -293,7 +378,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun backToBefore(player: Player) {
         val own = before ?: return
         before = null
+        lead = subtitleOf(own.id)?.found
         listed(player.currentTracks).available(C.TRACK_TYPE_TEXT).firstOrNull { it.format == own }?.let { pickText(player, it) }
+        timesChanged()
     }
 
     internal fun pickText(player: Player, track: Track?) {
@@ -406,6 +493,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         this.subtitles = subtitles
         instead = null
         before = null
+        lead = null
+        confirmed.clear()
         loaded.clear()
         undone.clear()
         askedAgain = null
@@ -451,6 +540,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal fun syncAgain(media: Player, formatId: String?) = resetSync(media, formatId, undo = false)
 
     private fun resetSync(media: Player, formatId: String?, undo: Boolean) {
+        if (undo) subtitleOf(formatId)?.let { keepTime(it, null) }
         val chosen = subtitleOf(formatId)
         askedAgain = chosen?.takeUnless { undo }?.let { it.id to media.currentPosition.coerceAtLeast(0) }
         // One the server moved and nobody confirmed yet has its original file too (#5463). A settled one stays on as it is

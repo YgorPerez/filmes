@@ -4987,7 +4987,17 @@ open class ViewingActivity : Activity() {
         return { lastPlays.moved(key, at, saving?.position ?: before ?: -1, delay) }
     }
 
-    /** The subtitles may be newer than the ones kept: they are looked up again for the next play. */
+    /** The next play begins with the times that this one confirmed (#5463). */
+    private fun keepTimes(playback: TitlePlayback, source: Source) {
+        val playing = playingSource?.takeIf { it.data === source.data || it.data.optString("fileId") == source.data.optString("fileId") } ?: return
+        if (ended || media !== playback || playing.local) return
+        val list = ExternalSubtitle.list(playing.data.optJSONArray("subtitles"))
+        playing.data.put("subtitles", JSONArray(playback.timed(list).map { it.json() }))
+        // Until it plays, it is kept as it starts.
+        if (controls.prepared != null) keepReplay(playing)
+    }
+
+    /** The subtitles may be newer than the ones kept: they are looked up again, for the next play and the times this one lacks. */
     private fun refreshSubtitles(key: String, source: Source, body: JSONObject) {
         val profile = session.optJSONObject("playbackProfile")
         val wanted = profile?.optString("subtitleLanguage").orEmpty()
@@ -4999,10 +5009,21 @@ open class ViewingActivity : Activity() {
                 val found = lookUpSubtitles(device, asking, url, wanted, source.video)
                 if (found.subtitles.isEmpty()) return@execute
                 main.post {
-                    if (ended || replayKey != key) return@post
-                    val data = JSONObject(source.data.toString()).put("subtitles", JSONArray(found.subtitles.map { it.json() }))
-                    found.file?.let { data.put("subtitleFile", it.json()) }
-                    keepReplay(source.copy(data = data))
+                    val playback = media
+                    val playing = playingSource
+                    if (ended || replayKey != key || playback == null || playing == null ||
+                        playing.data.optString("fileId") != source.data.optString("fileId")) return@post
+                    val without = playback.subtitles.none { !it.asked }
+                    playing.data.put("subtitles", JSONArray(playback.timed(found.subtitles).map { it.json() }))
+                    found.file?.let { playing.data.put("subtitleFile", it.json()) }
+                    keepReplay(playing)
+                    val player = titleView?.player
+                    // It was kept before they had come.
+                    if (without && player != null) {
+                        playback.attachSubtitles(player, playing.subtitles + playback.subtitles, main, torrentWorker, requests::webVtt, playing.audioHint)
+                        return@post refreshPanels()
+                    }
+                    playback.takeTimes(found.subtitles) { if (picking == null) overlay.tellPick(switchNotice(Switch.Synced)) }
                 }
             }
         }
@@ -5702,6 +5723,8 @@ open class ViewingActivity : Activity() {
                             playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.audioHint)
                             refreshPanels()
                             readFile(source)
+                            // It was kept without them, as it began to play.
+                            if (controls.prepared != null) keepReplay(source)
                         }
                     }
                     if (Looper.myLooper() == Looper.getMainLooper()) deliver.run() else main.post(deliver)
@@ -7011,6 +7034,7 @@ open class ViewingActivity : Activity() {
                 { audio, cancelled -> speechAhead(source, playback, audio, cancelled) }) {
                 if (picking == null) overlay.tellPick(switchNotice(it))
             }
+        playback.timesChanged = { keepTimes(playback, source) }
         val journey = trace
         // Bound below, once the player's own way out is.
         var leaveSilent = {}

@@ -18,8 +18,8 @@ internal class FileReference(
     private val worker: Executor,
     private val request: (JSONObject) -> JSONObject,
     private val lines: () -> FileLines?,
-    /** The time is known, and in place. */
-    private val answered: () -> Unit,
+    /** The time is known, and in place; whether it holds for the whole film. */
+    private val answered: (lasts: Boolean) -> Unit,
     /** Puts the subtitle in a time, as no line shows, if it is still wanted by then. */
     private val move: (SpeechFit?, wanted: () -> Boolean) -> Unit,
 ) {
@@ -100,10 +100,11 @@ internal class FileReference(
         Log.i(SUBTITLE_LOG, "${said.optString("answer")} $by, ratio ${fit.ratio}, shift ${fit.offset} ms, " +
             "${maxOf(1, fit.pieces.size)} pieces ${fit.pieces.joinToString { "${it.from}:${it.offset}" }}, $sureness, " +
             "covers ${said.optJSONArray("covers")}, drift ${said.optInt("drift")} ms/h, $took")
-        val next = fit.takeUnless { it.ratio == 1.0 && it.offset == 0L && it.pieces.isEmpty() }
+        val next = fit.takeUnless(SpeechFit::still)
         sure = true
         move(next) { search === mine }
-        answered()
+        // Until #5463 the server did not say it of a part.
+        answered(said.optBoolean("lasts", reference.whole))
     }
 
     private companion object {
