@@ -41,7 +41,7 @@ function fixture() {
       'lavfi',
       '-i',
       capture
-        ? "testsrc2=size=320x180:rate=24[base];color=black:s=320x18:r=24,geq=lum='if(lt(X,32*T),235,16)':cb=128:cr=128[bar];[base][bar]overlay=0:0"
+        ? "testsrc2=size=320x162:rate=24[base];color=black:s=320x18:r=24,geq=lum='if(lt(X,32*T),235,16)':cb=128:cr=128[bar];[bar][base]vstack,format=yuv420p"
         : 'testsrc2=size=320x180:rate=24',
       '-f',
       'lavfi',
