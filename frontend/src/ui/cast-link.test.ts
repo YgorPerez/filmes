@@ -585,3 +585,22 @@ it('ends an active Motor stream when the grant check does not affirm access', as
     reason: 'grant_invalid',
   })
 })
+
+it('opens the TV player panels only when Cast Connect offers them', async () => {
+  const { cast, link } = await playing()
+  expect(link.state().accepts).toEqual(['place', 'replace', 'lists'])
+  cast.says({ type: 'open', accepts: ['settings', 'subtitles', 'quality'] })
+  cast.says(report)
+  expect(link.state().accepts).toContain('quality')
+  expect(link.state().accepts).not.toContain('settings')
+  link.send({ type: 'panel', name: 'quality', do: 'open' })
+  expect(cast.last('panel')).toMatchObject({ name: 'quality', do: 'open' })
+  cast.says({
+    type: 'panel',
+    name: 'quality',
+    title: 'Qualidade',
+    sample: 42,
+    sections: [{ title: 'Qualidade', rows: [{ row: 0, label: '720p' }] }],
+  })
+  expect(link.state().panel).toMatchObject({ name: 'quality', sample: 42 })
+})

@@ -151,6 +151,19 @@ class CastWire {
     if (frame.type === 'motor') return this.#motor?.hear(frame)
     if (frame.type === 'start') return this.#starts.got(frame)
     this.#starts.greeted()
+    if (frame.type === 'open' && this.#session) {
+      const tv = tvOf(this.#session)
+      const panels = (['subtitles', 'quality'] as const).filter((name) =>
+        frame.accepts?.includes(name),
+      )
+      return receive({
+        type: 'connected',
+        tv: tv.id,
+        name: tv.name,
+        accepts: ['place', 'replace', 'lists', ...panels],
+      })
+    }
+    if (frame.type === 'panel') return receive(frame)
     this.#follows(frame)
     if (frame.type === 'screen') {
       this.#screen = frame
