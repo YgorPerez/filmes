@@ -18,6 +18,8 @@ internal const val OTHER_READY_MS = 20_000L
 internal const val OTHER_OPENS_MS = OTHER_READY_MS - SLOW_WINDOW_MS
 /** What the other file holds before it takes over. */
 internal const val CANDIDATE_HELD_MS = 4_000L
+/** How much the paused trial loads before resting. */
+internal const val TRIAL_BUFFER_MS = 8_000
 /** How many files of a quality are tried in the place of one, and for how long: then the next quality down has the same,
  * once (#5000), and after it the network is slow, not the file. */
 internal const val SLOW_FILES_TRIED = 3
@@ -190,57 +192,99 @@ internal class FilmTime(before: Double) {
     }
 }
 
+private const val READING_MS = 2_000L
+// Observe at least one web interval after the opening, even on faster polling players.
+private const val FRESH_MS = 500L
+
 /** Whether the file got ready beside the film would keep up in its place. */
 internal class CandidatePace(private val restoring: Boolean = false) {
     private var last: Pair<Long, Long>? = null
-    private var sent = false
-    private var arrived = 0L
+    private var arrived = 0.0
     private var took = 0L
+    private var sustained = 0L
+    /** Seeking invalidates the sample, never the attempt budget. */
+    private var active = 0L
+    private var budget = SLOW_WINDOW_MS
     private var speed = 1f
-    /** Something arrived, as fast as it plays or faster. */
-    val fast get() = arrived > 0 && arrived >= took * speed
+    /** The opening range defers speculative requests but cannot qualify a file. */
+    val fast get() = if (took == 0L) (last?.second ?: 0L) > 0 else arrived > 0 && arrived >= took * speed
     /** It would keep up no better so far, and is likely to be left. */
     val behind get() = took >= SLOW_BEHIND_MS && !fast
-    val silent get() = arrived == 0L
+    val needsProof get() = took >= READING_MS && sustained < FRESH_MS && (last?.second ?: 0L) >= CANDIDATE_HELD_MS && fast
+    val silent get() = (last?.second ?: 0L) == 0L && arrived == 0.0
     /** How long it still has to keep up. */
-    val left get() = (SLOW_WINDOW_MS - took).coerceAtLeast(0)
+    val left get() = (budget - active).coerceAtLeast(0)
     /** None while nobody knows. */
     @Volatile var keeps: Boolean? = null
         private set
 
     /** It reads from another place now. */
-    fun sent() { sent = true }
+    @Synchronized fun sent() {
+        last = null
+        keeps = null
+        arrived = 0.0
+        took = 0
+        sustained = 0
+    }
 
     /** It holds [held], and waits where it is: its place is only known once it opened. The time it [waits] for the film's own reading is not its own. */
-    fun look(now: Long, held: Long, speed: Float, waits: Boolean, full: Boolean) {
+    @Synchronized fun look(now: Long, held: Long, speed: Float, waits: Boolean, full: Boolean, foregroundMs: Long = Long.MAX_VALUE) {
         val before = last
         last = now to held
         this.speed = speed
-        if (keeps == true) return
-        // What it holds at another place may have come before.
-        if (sent) return Unit.also { sent = false }
-        val came = (held - (before?.second ?: 0)).coerceAtLeast(0)
-        // The time until its first bytes is the opening's, which has a limit of its own.
-        if (before != null && arrived > 0 && !waits && !full) took += now - before.first
-        arrived += came
-        if (restoring && took < SLOW_WINDOW_MS) return
-        if (fast && (held >= CANDIDATE_HELD_MS || full)) keeps = true
-        else if (arrived < took * speed && took >= SLOW_WINDOW_MS) keeps = false
+        keeps = null
+        if (waits) return
+        val capped = full && held > 0
+        val previous = before?.second ?: 0L
+        val came = if (previous > 0) held - previous else 0L
+        if (before != null && previous > 0) {
+            val elapsed = now - before.first
+            active += elapsed
+            // Count the last delivery into a full buffer, never time spent at rest.
+            if (!capped || came > 0) {
+                arrived += came.coerceAtLeast(0)
+                took += elapsed
+                if (previous >= CANDIDATE_HELD_MS) sustained += elapsed
+                else {
+                    // A split opening can leave a deficit but cannot earn a surplus.
+                    sustained = 0
+                    if (held >= CANDIDATE_HELD_MS) arrived = minOf(arrived, (took * speed).toDouble())
+                }
+            }
+        }
+        if (restoring && active < SLOW_WINDOW_MS) return
+        if (capped) {
+            keeps = arrived >= took * speed
+            return
+        }
+        // Foreground time is what remains at the end of this interval.
+        val opening = previous < CANDIDATE_HELD_MS && held >= CANDIDATE_HELD_MS && active < budget
+        if (!restoring && held >= CANDIDATE_HELD_MS && foregroundMs != Long.MAX_VALUE)
+            budget = minOf(budget, active + (foregroundMs / speed).toLong())
+        // Even a stalled film needs one reading after the opening baseline.
+        if (previous == 0L || opening) return
+        val due = active >= budget
+        if (came > 0 && fast && held >= CANDIDATE_HELD_MS && sustained > 0 && (took >= READING_MS && sustained >= FRESH_MS || due)) keeps = true
+        else if (due) keeps = false
     }
 }
 
 /** The film reads before the file that gets ready beside it, which must not be what stops it. [before] is the film's pace alone. */
 internal class FilmFirst(private val before: Double) {
     private val pace = FilmPace(FILM_FIRST_WINDOW_MS)
+    var foregroundMs = Long.MAX_VALUE
+        private set
     /** The other file reads no more for now. */
     @Volatile var waits = false
         private set
 
-    fun look(now: Long, at: Long, held: Long, stands: Boolean) {
+    fun look(now: Long, at: Long, held: Long, stands: Boolean, needsProof: Boolean = false) {
+        foregroundMs = held
         pace.look(now, at + held)
         val lost = pace.rate(now)?.let { it < before * FILM_FIRST_SHARE } == true
         // Time alone gives no headroom. Once stalled, the other file is recovery.
-        waits = !stands && held < FILM_LITTLE_MS && (waits || lost)
+        val defer = needsProof && held > CANDIDATE_HELD_MS
+        waits = !stands && held < FILM_LITTLE_MS && (waits || (lost && !defer))
     }
 }
 
@@ -254,18 +298,38 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     class WrongLength : Exception()
 
     private val pace = CandidatePace(restoring)
+    /** A new position needs a baseline sample and another reading within the original budget. */
+    val readingMs get() = minOf(left, READING_MS) + LOOK_MS
     val waits get() = first.waits
     val keeps get() = pace.keeps
     val fast get() = pace.fast
     val behind get() = pace.behind
+    val needsProof get() = pace.needsProof
     val silent get() = pace.silent
     val left get() = pace.left
 
-    fun sent() = pace.sent()
+    // The opening range can give the decoder time for a picture, never a verdict.
+    private var pictureUntil: Long? = null
+    val waitsForPicture get() = fast || SystemClock.elapsedRealtime() < (pictureUntil ?: 0L)
 
-    fun look(player: Player) = look(player.totalBufferedDuration, full = !player.isLoading && !waits && player.playbackState == Player.STATE_READY)
+    fun sent() {
+        pictureUntil = null
+        pace.sent()
+    }
 
-    fun look(held: Long, full: Boolean) = pace.look(SystemClock.elapsedRealtime(), held, speed(), waits, full)
+    fun look(player: Player) {
+        val held = player.totalBufferedDuration
+        // Load control can reach its limit before Media3 publishes the idle state.
+        val capped = held >= TRIAL_BUFFER_MS || !player.isLoading
+        look(held, full = capped && !waits && player.playbackState == Player.STATE_READY)
+    }
+
+    fun look(held: Long, full: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        val rate = speed()
+        if (held > 0 && pictureUntil == null) pictureUntil = now + (held / rate).toLong()
+        pace.look(now, held, rate, waits, full, first.foregroundMs)
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var looks: Runnable? = null

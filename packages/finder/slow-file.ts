@@ -292,6 +292,9 @@ export class FilmTime {
   }
 }
 
+// Observe at least one web interval after the opening, even on faster polling players.
+const FRESH_MS = 500
+
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
   private readonly restoring: boolean
@@ -301,32 +304,46 @@ export class CandidatePace {
   }
 
   private last?: { now: number; held: number }
-  private moved = false
   private arrived = 0
   private took = 0
+  private sustained = 0
+  /** Seeking invalidates the sample, never the attempt budget. */
+  private active = 0
+  private budget = WINDOW_MS
   private speed = 1
   /** None while nobody knows. */
   keeps?: boolean
 
-  /** Something arrived, as fast as it plays or faster. */
+  /** The opening range defers speculative requests but cannot qualify a file. */
   get fast() {
+    if (!this.took) return Boolean(this.last?.held)
     return this.arrived > 0 && this.arrived >= this.took * this.speed
   }
   /** It would keep up no better so far, and is likely to be left. */
   get behind() {
     return this.took >= BEHIND_MS && !this.fast
   }
+  get needsProof() {
+    return (
+      this.took >= 2000 &&
+      this.sustained < FRESH_MS &&
+      (this.last?.held ?? 0) >= ENOUGH_MS &&
+      this.fast
+    )
+  }
   get silent() {
-    return this.arrived === 0
+    return !this.last?.held && this.arrived === 0
   }
   /** How long it still has to keep up. */
   get left() {
-    return Math.max(0, WINDOW_MS - this.took)
+    return Math.max(0, this.budget - this.active)
   }
 
   /** It reads from another place now. */
   sent() {
-    this.moved = true
+    this.last = undefined
+    this.keeps = undefined
+    this.arrived = this.took = this.sustained = 0
   }
 
   /** It holds `held` where it is. The time it `waits` for the film's own
@@ -335,25 +352,55 @@ export class CandidatePace {
     now: number,
     held: number,
     { speed, waits, full }: { speed: number; waits: boolean; full: boolean },
+    foregroundMs = Infinity,
   ) {
     const before = this.last
     this.last = { now, held }
     this.speed = speed
-    if (this.keeps) return
-    // What it holds at another place may have come before.
-    if (this.moved) {
-      this.moved = false
+    this.keeps = undefined
+    if (waits) return
+    const capped = full && held > 0
+    const came = before?.held ? held - before.held : 0
+    if (before?.held) {
+      const elapsed = now - before.now
+      this.active += elapsed
+      // Count the last delivery into a full buffer, never time spent at rest.
+      if (!capped || came > 0) {
+        this.arrived += Math.max(0, came)
+        this.took += elapsed
+        if (before.held >= ENOUGH_MS) this.sustained += elapsed
+        else {
+          // A split opening can leave a deficit but cannot earn a surplus.
+          this.sustained = 0
+          if (held >= ENOUGH_MS)
+            this.arrived = Math.min(this.arrived, this.took * speed)
+        }
+      }
+    }
+    if (this.restoring && this.active < WINDOW_MS) return
+    if (capped) {
+      this.keeps = this.arrived >= this.took * speed
       return
     }
-    // The time until its first bytes is the opening's, which has a limit of
-    // its own.
-    if (before && this.arrived > 0 && !waits && !full)
-      this.took += now - before.now
-    this.arrived += Math.max(0, held - (before?.held ?? 0))
-    if (this.restoring && this.took < WINDOW_MS) return
-    if (this.fast && (held >= ENOUGH_MS || full)) this.keeps = true
-    else if (this.arrived < this.took * speed && this.took >= WINDOW_MS)
-      this.keeps = false
+    // Foreground time is what remains at the end of this interval.
+    const opening =
+      (before?.held ?? 0) < ENOUGH_MS &&
+      held >= ENOUGH_MS &&
+      this.active < this.budget
+    if (!this.restoring && held >= ENOUGH_MS)
+      this.budget = Math.min(this.budget, this.active + foregroundMs / speed)
+    // Even a stalled film needs one reading after the opening baseline.
+    if (!before?.held || opening) return
+    const due = this.active >= this.budget
+    if (
+      came > 0 &&
+      this.fast &&
+      held >= ENOUGH_MS &&
+      this.sustained > 0 &&
+      ((this.took >= 2000 && this.sustained >= FRESH_MS) || due)
+    )
+      this.keeps = true
+    else if (due) this.keeps = false
   }
 }
 
@@ -371,11 +418,19 @@ export class FilmFirst {
     this.before = before
   }
 
-  look(now: number, at: number, held: number, stands: boolean) {
+  look(
+    now: number,
+    at: number,
+    held: number,
+    stands: boolean,
+    needsProof = false,
+  ) {
     this.pace.look(now, at + held)
     const rate = this.pace.rate(now)
     const lost = rate !== undefined && rate < this.before * FIRST_SHARE
     // Time alone gives no headroom. Once stalled, the other file is recovery.
-    this.waits = !stands && held < FILM_LITTLE_MS && (this.waits || lost)
+    const defer = needsProof && held > ENOUGH_MS
+    this.waits =
+      !stands && held < FILM_LITTLE_MS && (this.waits || (lost && !defer))
   }
 }

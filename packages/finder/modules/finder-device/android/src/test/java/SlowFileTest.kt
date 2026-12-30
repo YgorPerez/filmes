@@ -90,12 +90,24 @@ class SlowFileTest {
             film.each { step ->
                 film.moves(step, plays = false)
                 pace.look(film.now, film.held.toLong(), film.speed.toFloat(),
-                    waits = step.optBoolean("waits"), full = step.optBoolean("full"))
+                    waits = step.optBoolean("waits"), full = step.optBoolean("full"),
+                    foregroundMs = step.optLong("foregroundMs", case.optLong("foregroundMs", Long.MAX_VALUE)))
                 if (pace.behind && behindAt == null) behindAt = film.now
                 if (said == null) pace.keeps?.let { said = (if (it) "keeps" else "slow") to film.now }
             }
             assertEquals(case.getString("name"), if (case.isNull("verdict")) null else case.getString("verdict") to case.getLong("atMs"), said)
             assertEquals(case.getString("name"), if (case.has("behindAtMs")) case.getLong("behindAtMs") else null, behindAt)
+        }
+    }
+
+    @Test fun onlyCurrentProgressQualifiesTheFileWhileItsPictureOpens() {
+        val pace = CandidatePace()
+        for (step in golden.objects("freshness")) {
+            if (step.optBoolean("seek")) pace.sent()
+            val now = step.getLong("now")
+            pace.look(now, step.getLong("held"), 1f, waits = step.optBoolean("waits"), full = false)
+            if (step.has("left")) assertEquals(step.getLong("left"), pace.left)
+            assertEquals(now.toString(), if (step.isNull("keeps")) null else step.getBoolean("keeps"), pace.keeps)
         }
     }
 
@@ -106,7 +118,7 @@ class SlowFileTest {
             var from: Long? = null
             var on: Long? = null
             fun look(stands: Boolean) {
-                first.look(film.now, film.at.toLong(), film.held.toLong(), stands)
+                first.look(film.now, film.at.toLong(), film.held.toLong(), stands, case.optBoolean("needsProof"))
                 if (first.waits && from == null) from = film.now
                 if (!first.waits && from != null && on == null) on = film.now
             }

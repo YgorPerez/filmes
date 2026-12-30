@@ -251,6 +251,7 @@ async function playing(
     lasts,
     runs,
     reel: () => reel,
+    candidate: () => beside?.reel,
     /** Nothing more of the film arrives. */
     breaks: () => reel.breaks(),
     file: () => player().source?.fileId?.[0],
@@ -363,6 +364,26 @@ it('a fixed quality never asks below, even if every copy is slow', async () => {
   expect(asked.some((body) => body.expectedFile === id('c'))).toBe(false)
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
+})
+
+it('checks delivery after the opening burst and again after takeover', async () => {
+  files = many()
+  const film = await playing(0.5, 20)
+  film.rates.b = 8
+  film.rates.c = 2
+  for (let step = 0; step < 60 && !film.candidate(); step++)
+    await film.runs(0.5)
+  expect(film.beside()).toBe('b')
+  const preview = film.candidate()!
+  expect(preview.end - preview.at).toBeCloseTo(4)
+  preview.rate = 0.71
+  for (let step = 0; step < 36 && film.file() === 'a'; step++)
+    await film.runs(0.5)
+  expect(film.file()).toBe('c')
+  await film.runs(0.5)
+  film.reel().rate = 0.71
+  await film.runs(25)
+  expect(film.file()).toBe('d')
 })
 
 it('a file too slow to take over leaves the turn to the next one', async () => {
@@ -1977,10 +1998,11 @@ it.each(['control', 'PT-BR', 'no PT-BR'])(
     expect(cancelled).toBe(!control)
     expect(failed).toBe(!control)
     expect(waits).toBe(1)
-    expect(waiting).toBe(control ? 7.75 : 3.25)
+    // At 2× delivery the fresh half-second after the opening adds 1 MiB.
+    expect(waiting).toBe(control ? 7.75 : 3.75)
     // Synthetic constant bitrate of 1 MiB per second of film. Only buffered
     // time ahead is represented by Reel, never process or decoder memory.
-    expect(session.speculative() * 1024 ** 2).toBe(control ? 0 : 13631488)
+    expect(session.speculative() * 1024 ** 2).toBe(control ? 0 : 14 * 1024 ** 2)
     expect(peak).toBe(control ? 16 : 14.25)
     expect(cueErrors).toHaveLength(mode === 'no PT-BR' ? 1 : 3)
     expect(Math.max(...cueErrors)).toBeLessThanOrEqual(0.5)

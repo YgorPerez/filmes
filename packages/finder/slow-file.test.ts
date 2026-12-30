@@ -30,6 +30,7 @@ import {
 // The cases the Android player reads too (SlowFileTest.kt): one rule for when a
 // file is left for being slower than the film (#4998).
 type Step = {
+  foregroundMs?: number
   defer?: boolean
   gapMs?: number
   forMs: number
@@ -42,6 +43,7 @@ type Step = {
 }
 type Timeline = {
   name: string
+  foregroundMs?: number
   preparedMs?: number
   constrained?: boolean
   heldMs?: number
@@ -76,7 +78,16 @@ const golden = JSON.parse(
     atMs?: number
     behindAtMs?: number
   })[]
+  freshness: {
+    now: number
+    held: number
+    left?: number
+    seek?: boolean
+    waits?: boolean
+    keeps: boolean | null
+  }[]
   filmFirst: (Timeline & {
+    needsProof?: boolean
     before: number
     waitsFromMs: number | null
     goesOnFromMs?: number
@@ -172,8 +183,13 @@ void test('the other file takes over only if it keeps up', () => {
     film(
       each,
       () => false,
-      ({ ms, held, speed }, { waits = false, full = false }) => {
-        pace.look(ms, held, { speed, waits, full })
+      ({ ms, held, speed }, { waits = false, full = false, foregroundMs }) => {
+        pace.look(
+          ms,
+          held,
+          { speed, waits, full },
+          foregroundMs ?? each.foregroundMs,
+        )
         if (pace.behind) behindAt ??= ms
         if (pace.keeps !== undefined)
           said ??= [pace.keeps ? 'keeps' : 'slow', ms]
@@ -182,6 +198,17 @@ void test('the other file takes over only if it keeps up', () => {
     )
     assert.deepEqual(said, each.verdict && [each.verdict, each.atMs], each.name)
     assert.equal(behindAt, each.behindAtMs, each.name)
+  }
+})
+
+void test('only current progress qualifies the file while its picture opens', () => {
+  const pace = new CandidatePace()
+  for (const step of golden.freshness) {
+    const { now, held, seek, waits = false, keeps, left } = step
+    if (seek) pace.sent()
+    pace.look(now, held, { speed: 1, waits, full: false })
+    assert.equal(pace.keeps ?? null, keeps, String(now))
+    if (left !== undefined) assert.equal(pace.left, left)
   }
 })
 
@@ -204,7 +231,7 @@ void test('the film’s own reading comes first when little is held', () => {
       each,
       () => true,
       ({ ms, at, held }) => {
-        first.look(ms, at, held, held === 0)
+        first.look(ms, at, held, held === 0, each.needsProof)
         if (first.waits) from ??= ms
         else if (from !== null) on ??= ms
       },

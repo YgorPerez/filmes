@@ -4109,7 +4109,7 @@ open class ViewingActivity : Activity() {
             val unsafe = slow.restore != null && (stands || held < CANDIDATE_HELD_MS * player.playbackParameters.speed)
             if (!player.playWhenReady || spared || unsafe) dropSlow()
             else if (!change.taking && change.back == null) {
-                slow.first.look(now, player.currentPosition, held, stands)
+                slow.first.look(now, player.currentPosition, held, stands, slow.timed?.needsProof == true)
                 slow.time.look(now, player.currentPosition, held, player.playbackParameters.speed, stands)
                 if (slow.first.waits) restSlow(change, slow)
                 else {

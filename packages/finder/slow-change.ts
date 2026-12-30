@@ -366,7 +366,13 @@ export class SlowChange<F extends SourceDetail, S> {
     this.film = film
     if (this.of.restoring && (stands || film.held < ENOUGH_MS * film.speed))
       return this.end()
-    this.first.look(now, film.at, film.held, stands)
+    this.first.look(
+      now,
+      film.at,
+      film.held,
+      stands,
+      this.trial?.pace.needsProof,
+    )
     this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
@@ -573,16 +579,20 @@ export class SlowChange<F extends SourceDetail, S> {
     now: number,
     trial: Trial<F, S>,
     element: HTMLVideoElement,
-    { at, speed }: FilmLook,
+    { at, speed, held }: FilmLook,
   ) {
     const { pace, from, opened } = trial
     const { waits } = this.first
     holdReading(element, waits)
-    if (element.seeking) return false
+    if (element.seeking) {
+      pace.sent()
+      return false
+    }
     const until = heldTo(element)
     const ready = element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
     const full = ready && !waits && readingRests(element)
-    pace.look(now, Math.max(0, until - from), { speed, waits, full })
+    pace.look(now, Math.max(0, until - from), { speed, waits, full }, held)
+    if (pace.keeps === false) return false
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS

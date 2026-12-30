@@ -1762,17 +1762,19 @@ class SlowFileOverTheFilmTest {
     private val linked = mutableListOf<File>()
 
     /** The film arrives at [rate] with [held] ahead, and each file as [seen]; one seen by nobody has no link. */
-    private fun replays(rate: Double, held: Long, seen: Map<File, Seen>, ms: Long = 60_000): PickOverTheFilmTest.Searching {
+    private fun replays(rate: Double, held: Long, seen: Map<File, Seen>, until: () -> Boolean = { false }): PickOverTheFilmTest.Searching {
         slow(playing, rate)
         for ((file, how) in seen) slow(file, how.rate)
-        // It is found slow at its eighth second.
+        // Allow for eight seconds of playback before detection.
         val viewing = watching(held = held + (8_000 * (1 - rate)).toLong(), player = Hosts::class.java)
         val due = mutableListOf<Pair<Long, () -> Unit>>()
-        repeat((ms / 250).toInt()) {
-            if (viewing.player().url != playing.url) return@repeat
+        repeat(60_000 / 250) {
+            if (viewing.player().url != playing.url || until()) return viewing
+            val before = SystemClock.elapsedRealtime()
             pass(250)
             val now = SystemClock.elapsedRealtime()
             val asked = viewing.opening()
+            if (asked.isNotEmpty() && linked.isEmpty()) began = before
             viewing.beside -= asked.toSet()
             for ((body, answer) in asked) {
                 val file = files.single { it.id == body.getString("expectedFile") }
@@ -1831,9 +1833,9 @@ class SlowFileOverTheFilmTest {
         assertTrue("$took", took < 11_000)
     }
 
-    /** How long the change took: the film is found slow at its eighth second, after the four of the start. */
-    private val took get() = SystemClock.elapsedRealtime() - began - 12_000
-    private val began = SystemClock.elapsedRealtime()
+    /** Include the entire tick that requested the first link. Startup and slow detection precede the search. */
+    private val took get() = SystemClock.elapsedRealtime() - checkNotNull(began)
+    private var began: Long? = null
 
     /** Both links of the quality below are on their way as its turn begins: the one that comes takes it, whichever it is. */
     @Test fun theLinkThatComesFirstBelowHasTheTurnAtOnce() {
@@ -1895,12 +1897,27 @@ class SlowFileOverTheFilmTest {
         assertEquals(emptyList<Any>(), viewing.opening())
     }
 
+    /** The other host has sent more, but opening time does not count towards two seconds of slow reading. */
+    @Test fun aLateOpeningGetsItsFullReadingWindowEvenWithLittleFilmLeft() {
+        files = listOf(playing, second, low[0], low[1])
+        val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER),
+            low[0] to Seen(17_000, 1_500, .3), low[1] to Seen(17_500, 0, 3.0))) { low[1].url in PacedPlayer.wakes }
+        pass(2_000)
+        val reading = SystemClock.elapsedRealtime() - PacedPlayer.wakes.getValue(low[0].url)
+        assertTrue("reading $reading ms", reading in 500L until SLOW_BEHIND_MS)
+        assertTrue(viewing.film().held < FILM_LITTLE_MS)
+        good(low[0])
+        pass(6_000)
+        assertEquals(low[0].url, viewing.player().url)
+    }
+
     /** Both links below are on their way as its turn begins. The first that comes proves slow, and the other one's bytes are here. */
     @Test fun theOtherLinkGoesOnWhileTheFirstOneHasItsTrial() {
         files = listOf(playing, second, low[0], low[1])
         val viewing = replays(rate = .5, held = 14_000, seen = mapOf(second to Seen(NEVER), low[0] to Seen(17_000, 0, .3), low[1] to Seen(17_500, 0, 3.0)))
         assertEquals(low[1].url, viewing.player().url)
         assertEquals("Each is asked for once", listOf(second, low[0], low[1]), linked)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
         assertTrue("$took", took < 24_000)
     }
 
