@@ -42,6 +42,7 @@ import {
   forgetSubtitles,
   keepSubtitle,
   madeSubtitleId,
+  subtitleFile,
 } from '../../server/subtitles/index'
 import { forgetLocal } from '../../server/subtitles/local'
 import { forgetSync } from '../../server/subtitles/sync'
@@ -3403,6 +3404,114 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect(removed.exitCode).toBe(0)
   expect((await deviceRequest('resolver')).status).toBe(422)
   expect((await resolve()).status).toBe(422)
+})
+
+test('inline offers stay with their source and only playable cues join external dialogue', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const filename = 'sentinel.S01E02.Signs.srt'
+  const key = 'inline-subtitles'
+  await saveDebrid(engine, 'real-debrid', key)
+  const host = 'https://8.8.8.8/'
+  stubRealDebrid(key, 'Show.S01E02.1080p.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Show.S01E02.720p.mkv' },
+      subtitles: [
+        { lang: 'pob', url: 'https://127.0.0.1/private' },
+        { lang: 'pob', url: host + 'redirect' },
+        { lang: 'pob', url: host + 'broken' },
+        { lang: 'pob', url: host + 'empty' },
+        { lang: 'pob', name: 'Full', title: 'S01E03', url: host + 'neighbor' },
+        {
+          lang: 'por',
+          name: 'sentinel name',
+          title: 'sentinel title',
+          provider: 'sentinel provider',
+          label: filename,
+          filename,
+          url: host + filename + '?secret',
+        },
+        { lang: 'pob', url: host + 'dialogue?secret' },
+      ],
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9050701',
+    season: 1,
+    episode: 2,
+    attendees: ['bruno'],
+  }
+  const resolved = await post('resolver', {
+    ...request,
+    sources: true,
+    refresh: true,
+    browser: true,
+  })
+  expect(await resolved.clone().text()).not.toMatch(/sentinel|8\.8\.8\.8/)
+  const { sourceDetails } = (await resolved.json()) as {
+    sourceDetails: { resolution: number; inline?: string }[]
+  }
+  expect(JSON.stringify(sourceDetails)).not.toContain(host)
+  const inline = sourceDetails.find((s) => s.resolution === 720)?.inline
+  expect(inline).toEqual(expect.any(String))
+  expect(
+    sourceDetails.find((s) => s.resolution === 1080)?.inline,
+  ).toBeUndefined()
+  recordedSubtitles()
+  const external = fetch
+  const read: string[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    read.push(url)
+    if (url.endsWith('redirect'))
+      return Response.redirect('https://127.0.0.1/private')
+    if (url.endsWith('broken')) return new Response(null, { status: 404 })
+    if (url.endsWith('empty')) return new Response('WEBVTT\n\n')
+    if (url.startsWith(host))
+      return new Response('00:00:02,000 --> 00:00:04,000\nHello')
+    return external(url)
+  })
+  const initial = await post('legendas', {
+    ...request,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    initialSubtitles: true,
+    inline,
+    autosync: false,
+  })
+  expect(await initial.json()).toMatchObject({ more: true })
+  expect(read.some((url) => url.startsWith(host))).toBe(false)
+  const answer = await post('legendas', {
+    ...request,
+    language: 'pt-BR',
+    subtitleFallbacks: [],
+    inline,
+    autosync: false,
+  })
+  expect(await answer.clone().text()).not.toMatch(/sentinel|secret|8\.8\.8\.8/)
+  const { subtitles } = (await answer.json()) as {
+    subtitles: { id: string; provider: string; language: string }[]
+  }
+  expect(read).not.toContain(host + 'neighbor')
+  expect(read).toContain(host + 'redirect')
+  expect(read).toContain(host + 'broken')
+  expect(read).toContain(host + 'empty')
+  expect(read.join()).not.toContain('127.0.0.1')
+  expect(read).toContain(host + filename + '?secret')
+  expect(subtitles).toContainEqual(
+    expect.objectContaining({ provider: 'OpenSubtitles', language: 'pt-BR' }),
+  )
+  const added = subtitles.filter((s) => s.provider !== 'OpenSubtitles')
+  expect(added).toMatchObject([
+    { language: 'pt-BR', provider: expect.stringMatching(/torrentio/i) },
+    { language: 'pt', release: 'Forced' },
+  ])
+  expect(await subtitleFile(added[0]!.id)).toContain(
+    '00:00:02.000 --> 00:00:04.000\nHello',
+  )
 })
 
 // OpenSubtitles answers from its recordings; returns the paths it was asked.

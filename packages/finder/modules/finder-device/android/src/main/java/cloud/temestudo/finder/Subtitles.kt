@@ -227,7 +227,10 @@ private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String,
 internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSONObject? = null): JSONObject {
     val ask = JSONObject(body.toString())
     profile?.optJSONArray("subtitleFallbacks")?.let { ask.put("subtitleFallbacks", it) }
-    source?.let { playingRelease(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { ask.put("release", it) }
+    source?.let { playingDetail(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { detail ->
+        detail.release?.let { ask.put("release", it) }
+        detail.inlineSubtitles?.let { ask.put("inline", it) }
+    }
     return ask.put("autosync", profile?.optBoolean("subtitleAutosync", true) ?: true)
 }
 

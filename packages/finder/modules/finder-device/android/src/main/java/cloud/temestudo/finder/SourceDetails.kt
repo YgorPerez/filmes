@@ -34,7 +34,8 @@ internal data class SourceDetail(
     val toFetch: Boolean = false,
     /** Recorded in a cinema: CAM, telesync or telecine. It plays only when she picks it (#4331). */
     val camera: Boolean = false,
-    val fileId: String? = null
+    val fileId: String? = null,
+    val inlineSubtitles: String? = null
 ) {
     companion object {
         /** The resolver's `sourceDetails`; an entry without its number is skipped. */
@@ -66,7 +67,8 @@ internal data class SourceDetail(
                 camera = item.optBoolean("camera"),
                 channels = text("channels"),
                 addons = texts("addons"),
-                fileId = text("fileId")
+                fileId = text("fileId"),
+                inlineSubtitles = text("inline")
             )
         }
     }
@@ -183,10 +185,6 @@ internal fun sourceLabel(detail: SourceDetail): String =
 /** What the resolver said of the playing source, else its number. */
 internal fun playingDetail(details: JSONArray?, playing: Int) =
     SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
-
-/** The release name of the playing source, when the resolver said it. */
-internal fun playingRelease(details: JSONArray?, playing: Int): String? =
-    playingDetail(details, playing).release?.takeIf { it.isNotBlank() }
 
 /**
  * The height of what plays, which Continuar asks for again: the resolver's `resolution` when it says it,

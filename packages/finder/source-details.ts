@@ -20,6 +20,8 @@ export type SourceDetail = {
   /** The picture's height. */
   resolution?: number
   release?: string
+  /** Opaque reference to the subtitle offers of this source. */
+  inline?: string
   codec?: string
   /** The audio's, when the listing names it: only a Relatório de falha says it
    * (#5287). */
@@ -182,7 +184,12 @@ export function castDelivery(
     release = '',
     filename,
     deep,
-  }: Partial<SourceDetail> & { filename?: string; deep?: boolean },
+  }: Partial<
+    Pick<
+      SourceDetail,
+      'resolution' | 'codec' | 'hdr' | 'channels' | 'audioCodec' | 'release'
+    >
+  > & { filename?: string; deep?: boolean },
   url?: string,
 ): 'plays' | 'ask' | 'convert' {
   const outside =

@@ -258,6 +258,10 @@ function merged(known: Stream, stream: Stream): Stream {
     assumedEnglish: known.assumedEnglish || stream.assumedEnglish,
     audioClaims: [...audioClaims(known), ...audioClaims(stream)],
     addons: union(known.addons, stream.addons),
+    ...(known.inline &&
+      stream.inline && {
+        inline: union(known.inline, stream.inline),
+      }),
     hdr: hdrFormats(union(known.hdr, stream.hdr)),
     trackers: mergedTrackers(known.trackers, stream.trackers),
     webTrackers: mergedTrackers(known.webTrackers, stream.webTrackers),

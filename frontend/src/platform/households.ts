@@ -161,9 +161,12 @@ import {
 } from './household-services'
 import {
   forgetHouseholdSubtitles,
+  inlineSubtitles,
+  selectedOffers,
   moreLanguages,
   type ForHousehold,
 } from '../../server/subtitles'
+import { inlineToken, streamSubtitles } from '../../server/subtitles/inline'
 import { deeplStatus, deeplTarget } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
@@ -4918,18 +4921,33 @@ async function translatedSubtitles(
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
   const asker = subtitleAsker(engine, household)
+  const initial = body.initialSubtitles === true
+  const list = subtitleListing(
+    engine,
+    wanted,
+    asker,
+    fallbacks,
+    signal,
+    initial,
+  )
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
     asker,
-    subtitleListing(
-      engine,
-      wanted,
-      asker,
-      fallbacks,
-      signal,
-      body.initialSubtitles === true,
-    ),
+    async () => {
+      const offers = selectedOffers(
+        streamSubtitles(body.inline),
+        wanted.query,
+        wanted.language,
+      )
+      if (!offers.length) return list()
+      if (initial) return { ...(await list()), more: true }
+      const [listed, inline] = await Promise.all([
+        list(),
+        inlineSubtitles(offers, signal),
+      ])
+      return { ...listed, subtitles: [...listed.subtitles, ...inline] }
+    },
     autosync,
   )
   if (!answer) return invalid()
@@ -5091,6 +5109,7 @@ const sourceDetail = (
       ? playbackFile({ hash: stream.hash, index: stream.index })
       : undefined,
     release: stream.release,
+    inline: inlineToken(stream.inline),
     codec: stream.codec,
     audioCodec: stream.audioCodec,
     hdr: stream.hdr,

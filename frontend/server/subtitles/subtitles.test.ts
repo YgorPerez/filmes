@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { subtitleTrack } from '@filmes/finder/playback-lifecycle'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
+  inlineSubtitles,
+  selectedOffers,
   forgetHouseholdSubtitles,
   forgetSubtitles,
   madeSubtitleId,
@@ -11,6 +14,7 @@ import {
   subtitleFile,
   translationId,
 } from './index'
+import { streamOffers } from './inline'
 import { resource } from './opensubtitles-v3'
 import { forgetSync, servedSubtitle, syncedSubtitles } from './sync'
 import { translatedFile } from './translate'
@@ -389,4 +393,105 @@ test('a shared provider URL cannot replace the fallback listing of another episo
     return (await findSubtitles(query, 'pt-BR', CASA))[0]!.id
   }
   expect(await first(1)).not.toBe(await first(2))
+})
+
+test('inline episode checks use the decoded filename privately before downloading', () => {
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    [
+      { lang: 'pob', url: host + 'Show.S01E03.srt' },
+      { lang: 'pob', name: 'S01E02', url: host + 'Show.%5301E03.srt' },
+      { lang: 'pob', url: host + 'private.S01E02.srt?token=S01E03' },
+    ],
+    'Torrentio',
+    'https://addon.example/',
+  )
+  const selected = selectedOffers(
+    inline!,
+    { imdb: 'tt9050701', season: 1, episode: 2 },
+    'pt-BR',
+  )
+  expect(selected.map((s) => s.source)).toEqual([
+    host + 'private.S01E02.srt?token=S01E03',
+  ])
+  expect(selected[0]?.release).toBeUndefined()
+})
+
+test('decoded inline signs yield to full dialogue unless picked explicitly', async () => {
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    [
+      { lang: 'pob', url: host + 'Show.S01E02.%53igns.srt?token=secret' },
+      { lang: 'por', name: 'Full', url: host + 'Show.S01E02.srt' },
+    ],
+    'Torrentio',
+    'https://addon.example/',
+  )
+  vi.stubGlobal(
+    'fetch',
+    () => new Response('00:00:01,000 --> 00:00:03,000\nHello'),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const query = { imdb: 'tt9050701', season: 1, episode: 2 }
+  const tracks = await inlineSubtitles(
+    selectedOffers(inline!, query, 'pt-BR'),
+    new AbortController().signal,
+  )
+  const partial = tracks.find((track) => track.language === 'pt-BR')
+  const pick = (choice?: typeof partial | null) =>
+    subtitleTrack(
+      tracks,
+      choice,
+      'en',
+      {
+        subtitleLanguage: 'pt-BR',
+        subtitleFallbacks: [],
+        subtitlesOnlyWhenAudioDiffers: true,
+      },
+      ({ language, match, release }) => ({
+        language,
+        origin: match,
+        label: release,
+      }),
+    )
+  expect(pick()?.release).toBe('Full')
+  expect(partial?.release).toBe('Forced')
+  expect(pick(partial)).toBe(partial)
+  expect(pick(null)).toBeUndefined()
+  expect(JSON.stringify(tracks)).not.toMatch(/8\.8\.8\.8|Show|S01E02|secret/)
+})
+
+test('inline tracks need dialogue with a positive duration outside metadata', async () => {
+  const files = [
+    'WEBVTT\n\nNOTE comment\n00:01.000 --> 00:03.000\nHello',
+    '00:00:03,000 --> 00:00:01,000\nHello',
+    'WEBVTT\n\n00:01.000 --> 00:01.000\nHello',
+    'WEBVTT\n\n00:61.000 --> 01:03.000\nHello',
+    'WEBVTT\n\n00:01.000 --> 00:02.000\n<i></i>',
+    'WEBVTT\n\nNOTE comment\n\nid\n00:01.000 --> 00:02.000 line:90%\n<i>Hello</i>',
+  ]
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    files.map((_, i) => ({ lang: 'pob', url: host + i, name: 'Track ' + i })),
+    'Torrentio',
+    'https://addon.example/',
+  )
+  vi.stubGlobal(
+    'fetch',
+    (url: string) => new Response(files[Number(url.slice(host.length))]),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const tracks = await inlineSubtitles(
+    selectedOffers(inline!, film, 'pt-BR'),
+    new AbortController().signal,
+  )
+  expect(tracks.map((t) => t.id)).toEqual([
+    madeSubtitleId('inline ' + host + 5),
+  ])
+  expect(tracks[0]?.release).toBeUndefined()
+  expect(JSON.stringify(tracks)).not.toContain(host)
 })
