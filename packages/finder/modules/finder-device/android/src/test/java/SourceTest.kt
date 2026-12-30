@@ -325,6 +325,68 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun pendingOriginalSelectionKeepsJapaneseHdThroughTheStallCheck() = pendingOriginal(false)
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun pendingOriginalSelectionDropsADubAndRefillsWithJapaneseHd() = pendingOriginal(true)
+
+    private fun pendingOriginal(dubFirst: Boolean) {
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"bruno","attendees":["bruno"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"original","audioLanguages":["original"],"onlyAudioLanguages":true,
+            "subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val japanese = org.json.JSONArray().put("ja")
+        fun detail(n: Int) = JSONObject().put("next", n).put("fileId", n.toString().repeat(64))
+            .put("resolution", if (n == 1) 2160 else 1080).put("audio", japanese)
+        val details = org.json.JSONArray((1..3).map(::detail))
+        fun listed(data: JSONObject) = data.put("sources", org.json.JSONArray("[1,2,3]"))
+            .put("originalAudio", japanese).put("sourceDetails", details)
+        fun answer(n: Int) = listed(detail(n)).put("url", "https://fixture.test/$n")
+        val start = android.os.SystemClock.uptimeMillis()
+        phone.answer(listed(JSONObject().put("advance", JSONObject().put("fileId", "a".repeat(64))
+            .put("next", 4).put("reason", "no_source").put("remaining", 3))))
+        idleUntil(start + 1000)
+        assertEquals(1, phone.alternatives.size)
+        phone.alternatives.single().second(answer(1).put("audio", org.json.JSONArray().put("pt").put("ja")))
+        shadowOf(Looper.getMainLooper()).idle()
+        val group = TrackGroup(*listOf("pt", "ja").map {
+            Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it).build()
+        }.toTypedArray())
+        val dub = Tracks(listOf(Tracks.Group(group, false, IntArray(2) { C.FORMAT_HANDLED }, booleanArrayOf(true, false))))
+        PlayerEvents.held = PlayerEvents.Held(0)
+        PlayerEvents.tracks = mapOf("https://fixture.test/1" to dub)
+        try {
+            PlayerEvents.listener.onTracksChanged(dub)
+            ready()
+            assertFalse(player.playWhenReady)
+            assertEquals(listOf(1), player.trackSelectionParameters.overrides[group]?.trackIndices)
+            idleUntil(start + 3500)
+            assertEquals(2, phone.alternatives.size)
+            if (dubFirst) {
+                // The resolver's fresh answer contradicts the listing.
+                phone.alternatives[1].second(answer(2).put("audio", org.json.JSONArray().put("pt")))
+                idleUntil(start + 4500)
+                assertEquals(3, phone.alternatives.size)
+            }
+            val hd = if (dubFirst) 3 else 2
+            phone.alternatives[hd - 1].second(answer(hd))
+            idleUntil(start + 7500)
+            assertEquals(hd, phone.alternatives.size)
+            assertEquals("https://fixture.test/1", player.url)
+            assertFalse(player.playWhenReady)
+            idleUntil(start + 8500)
+            assertEquals("https://fixture.test/$hd", player.url)
+            assertFalse(player.playWhenReady)
+            PlayerEvents.listener.onTracksChanged(Tracks(listOf(Tracks.Group(TrackGroup(group.getFormat(1)), false,
+                intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+            assertTrue(player.playWhenReady)
+        } finally {
+            PlayerEvents.held = null
+            PlayerEvents.tracks = emptyMap()
+        }
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun originalHoldKeepsTheChallengerWithoutPlayingTheDub() {
         openOriginal()
         PlayerEvents.held = PlayerEvents.Held(0)

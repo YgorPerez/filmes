@@ -3330,9 +3330,13 @@ open class ViewingActivity : Activity() {
     }
 
     /** The language she hears: the track's own, else what the source says it has. */
-    private fun heard(source: Source): String? = shownMedia?.currentTracks?.available(C.TRACK_TYPE_AUDIO)
-        ?.firstOrNull { it.group.isTrackSelected(it.index) }?.language?.takeIf { it.isNotBlank() && it != "und" }
-        ?: source.audioTag ?: language.preferred?.takeIf(source::speaks)
+    private fun heard(source: Source): String? {
+        // Until Media3 confirms the original, neither its temporary selection nor the file tag is audible.
+        if (media?.checkingOriginal != null) return null
+        return shownMedia?.currentTracks?.available(C.TRACK_TYPE_AUDIO)
+            ?.firstOrNull { it.group.isTrackSelected(it.index) }?.language?.takeIf { it.isNotBlank() && it != "und" }
+            ?: source.audioTag ?: language.preferred?.takeIf(source::speaks)
+    }
 
     /** The files that would give [source] a better picture now; none when the play is to stay as it is. */
     private fun betterThan(source: Source): List<JSONObject> {
