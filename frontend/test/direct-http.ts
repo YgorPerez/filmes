@@ -180,19 +180,14 @@ export async function casa(
   const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
   const read = async (reply: Response) =>
     ({ status: reply.status, ...((await reply.json()) as object) }) as Answer
+  const deviceResponse = (body: object = {}) =>
+    api('resolver', deviceToken, { ...film, ...app, ...stepped, ...body })
   return {
     rd,
     asked,
     hooks,
-    device: async (body: object = {}) =>
-      read(
-        await api('resolver', deviceToken, {
-          ...film,
-          ...app,
-          ...stepped,
-          ...body,
-        }),
-      ),
+    deviceResponse,
+    device: async (body: object = {}) => read(await deviceResponse(body)),
     /** What a Download of the app asks. */
     download: async (body: object = {}) =>
       read(await api('resolver', deviceToken, { ...film, ...body })),

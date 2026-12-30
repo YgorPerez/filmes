@@ -739,15 +739,52 @@ test('an unstated link is read too: it plays ahead of a lower one that names her
     }
 })
 
-test('unstated links leave enough of what a play asks for to the one that names her language, and the best of them plays without it (#3778)', async () => {
-  const unstatedLinks = [1, 2, 3, 4, 5].map((n) =>
+function firstEvaluation(reply: Response) {
+  const evidence = JSON.parse(
+    reply.headers.get('Finder-Discovery') ?? 'null',
+  ) as {
+    providers: { evaluation: unknown }[]
+  }
+  return evidence.providers[0]?.evaluation
+}
+
+test('a direct fallback counts its wrong language once on both fresh and cached tracks (#5809)', async () => {
+  const { deviceResponse } = await casa(useFixture(), [link('other.mkv')], {
+    files: [],
+    probe: mkvs({ 'other.mkv': inMkv('eng') }),
+  })
+  for (const play of ['fresh', 'cached']) {
+    const reply = await deviceResponse({ play })
+    expect(await reply.json()).toMatchObject({ url: at('other.mkv') })
+    expect(firstEvaluation(reply)).toMatchObject({
+      wrongLanguage: 1,
+      missedInspection: 0,
+    })
+  }
+})
+
+const unstatedLinks = () => [
+  ...[1, 2, 3, 4, 5].map((n) =>
     link(`unstated${n}.mp4`, { name: '2160p', title: 'Filme' }),
-  )
-  const { device, hooks } = await casa(
-    useFixture(),
-    [...unstatedLinks, link('pt.mp4', { name: '720p' })],
-    {},
-  )
+  ),
+  link('pt.mp4', { name: '720p' }),
+]
+
+test('the inspection limit counts skipped links without counting extra attempts (#5809)', async () => {
+  const { deviceResponse } = await casa(useFixture(), unstatedLinks(), {
+    files: [],
+  })
+  const reply = await deviceResponse({ play: 'limited-links' })
+  expect(await reply.json()).toMatchObject({ url: at('pt.mp4') })
+  expect(firstEvaluation(reply)).toMatchObject({
+    attempted: 4,
+    missedInspection: 5,
+    wrongLanguage: 0,
+  })
+})
+
+test('unstated links leave enough of what a play asks for to the one that names her language, and the best of them plays without it (#3778)', async () => {
+  const { device, hooks } = await casa(useFixture(), unstatedLinks(), {})
   expect(await device({ play: 'unstated-links' })).toMatchObject({
     url: at('pt.mp4'),
   })

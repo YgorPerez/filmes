@@ -342,6 +342,13 @@ class Links<F extends Stream> {
   }
 }
 
+function observeLanguageLoss(file: Stream, tracks?: LinkTracks) {
+  observeCandidate(
+    file,
+    tracks && heardIn(tracks).length ? 'wrongLanguage' : 'missedInspection',
+  )
+}
+
 /** What the tracks of an open link say of the language asked for. */
 function verdictOf(
   file: Stream,
@@ -405,7 +412,9 @@ export async function firstAnswering<F extends Stream>(
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }
     }
-    if (lacksAudio(linkTracks(file.hash), languages, file.saysMulti)) {
+    const cached = linkTracks(file.hash)
+    if (lacksAudio(cached, languages, file.saysMulti)) {
+      observeLanguageLoss(file, cached)
       links.putBehind({ file })
       continue
     }
@@ -414,6 +423,7 @@ export async function firstAnswering<F extends Stream>(
       yieldsUnread(file, asked) &&
       files.slice(i + 1).some((other) => mayHaveOneOf(other, languages))
     if (yields && links.unstatedOver()) {
+      observeCandidate(file, 'missedInspection')
       console.info(
         'Finder resolver direct tracks',
         asked.enough?.aborted ? 'time over' : 'enough tried',
@@ -438,11 +448,9 @@ export async function firstAnswering<F extends Stream>(
       }
       return { file, link, failed, behind: [] }
     }
-    observeCandidate(
+    observeLanguageLoss(
       file,
-      against === 'other language' && link.tracks && heardIn(link.tracks).length
-        ? 'wrongLanguage'
-        : 'missedInspection',
+      against === 'other language' ? link.tracks : undefined,
     )
     console.info('Finder resolver direct tracks', against)
     links.putBehind({ file, link, unstated: against === 'unproven' })
