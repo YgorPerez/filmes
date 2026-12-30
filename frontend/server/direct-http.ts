@@ -73,16 +73,25 @@ function headersOf(
   )
 }
 
+// Match the whole preference. The same value in a different setting or
+// an opaque segment must still count as a credential.
+const publicPreference = (setting: string) =>
+  /^(?:sort=(?:size|quality|seeders)|quality=(?:480|720|1080|1440|2160)p)$/.test(
+    setting,
+  )
+
 // querystring.unescape still decodes a key beside a malformed escape.
 // An opaque path segment or a setting value can be a key of any length.
 const keysIn = (pathname: string) =>
   pathname
     .split('/')
     .map(decoded)
+    .filter((part) => !publicPreference(part))
     .flatMap((part) => [
       part,
       ...part
         .split(/[|,&;]/)
+        .filter((setting) => !publicPreference(setting))
         .map((setting) => setting.slice(setting.indexOf('=') + 1)),
     ])
     .filter(Boolean)

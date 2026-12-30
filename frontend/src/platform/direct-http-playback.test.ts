@@ -678,6 +678,76 @@ test('the key alone, out of the settings in the address of the addon, is found t
   expect(streams[0]?.direct?.serverOnly).toBe(true)
 })
 
+test.each([
+  ['sort=size', 'movie.mp4?size=1234', 'size', 'SECRETKEY'],
+  ['quality=1080p', 'Movie.1080p.mp4', '1080p', 'SECRET'],
+])(
+  'public %s survives listing, labels, subtitles and redirects',
+  async (setting, path, value, key) => {
+    const base = 'https://addon.example/' + setting + '%7Cdebrid=' + key + '/'
+    const final = 'https://video.example/' + path
+    const title = 'Movie.' + value
+    const subtitle = 'https://subs.example/' + title + '.srt'
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.startsWith(base + 'stream/'))
+        return Response.json({
+          streams: [
+            { url: final },
+            {
+              url: base + 'play',
+              title,
+              subtitles: [
+                { lang: 'eng', url: subtitle },
+                { lang: 'eng', url: subtitle + '?key=' + key },
+              ],
+            },
+          ],
+        })
+      return url === base + 'play' ? redirect(final) : video()
+    })
+    const streams = await stremioAddon('one', base).streams(
+      { film: 'tt9000102', from: 0 },
+      new AbortController().signal,
+    )
+    const configured = streams.filter((stream) => stream.direct?.serverOnly)
+    expect
+      .soft(streams.map((stream) => stream.direct?.url))
+      .toEqual([final, base + 'play'])
+    expect.soft(configured[0]?.release).toBe(title)
+    expect.soft(configured[0]?.privateNames).toBeUndefined()
+    expect
+      .soft(configured[0]?.inline?.map((offer) => offer.source))
+      .toEqual([subtitle])
+    const result = await firstAnswering(configured, { language: 'pt-BR' })
+    expect(result.link?.url).toBe(final)
+  },
+)
+
+test.each([
+  ['sort=size%7Cdebrid=size', 'size'],
+  ['quality=1080p%7Ctoken=1080p', '1080p'],
+  ['quality=1080p/1080p', '1080p'],
+  ['sort=SECRET', 'SECRET'],
+])('a private value stays private in %s', async (settings, key) => {
+  const base = 'https://addon.example/' + settings + '/'
+  const title = 'Movie.' + key
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [
+        { url: 'https://video.example/' + title + '.mp4' },
+        { url: 'https://addon.example/' + title + '.mp4', title },
+      ],
+    }),
+  )
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  expect(streams).toHaveLength(1)
+  expect(streams[0]?.direct?.serverOnly).toBe(true)
+  expect(streams[0]?.privateNames?.has(title)).toBe(true)
+})
+
 test('private episode names still prove identity and veto conflicting releases', async () => {
   const base = 'https://addon.example/SECRET/'
   const filename = 'Black.Clover.S02E13.Final.Declaration.183.SECRET.mp4'
