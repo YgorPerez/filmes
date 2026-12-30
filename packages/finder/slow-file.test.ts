@@ -3,12 +3,16 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { SourceDetail } from './source-details.ts'
 import {
+  BEHIND_MS,
+  BELOW_ASKED,
+  BELOW_READY,
   CandidatePace,
   CHANGES,
   ENOUGH_MS,
   FILES,
   FILM_LITTLE_MS,
   FilmFirst,
+  FilmTime,
   FIRST_SHARE,
   FIRST_WINDOW_MS,
   KeptFile,
@@ -16,6 +20,7 @@ import {
   LIMIT_MS,
   lastsOther,
   nextDown,
+  OPENS_MS,
   ofQuality,
   READY_MS,
   SlowFileWatch,
@@ -50,6 +55,9 @@ const golden = JSON.parse(
   changes: number
   files: number
   limitMs: number
+  behindMs: number
+  belowReady: number
+  belowAsked: number
   first: { littleMs: number; windowMs: number; share: number }
   lengthShare: number
   lengths: {
@@ -60,10 +68,15 @@ const golden = JSON.parse(
     other: boolean
   }[]
   slow: (Timeline & { slowAtMs: number | null })[]
-  candidates: (Timeline & { verdict: string | null; atMs?: number })[]
+  candidates: (Timeline & {
+    verdict: string | null
+    atMs?: number
+    behindAtMs?: number
+  })[]
   freshness: {
     now: number
     held: number
+    left?: number
     seek?: boolean
     waits?: boolean
     keeps: boolean | null
@@ -72,6 +85,13 @@ const golden = JSON.parse(
     before: number
     waitsFromMs: number | null
     goesOnFromMs?: number
+  })[]
+  tries: (Timeline & {
+    before: number
+    afterMs?: number
+    fits: boolean
+    opens: boolean
+    stopped?: boolean
   })[]
   places: {
     name: string
@@ -148,26 +168,31 @@ void test('the other file takes over only if it keeps up', () => {
   for (const each of golden.candidates) {
     const pace = new CandidatePace()
     let said: [string, number] | null = null
+    let behindAt: number | undefined
     film(
       each,
       () => false,
       ({ ms, held, speed }, { waits = false, full = false }) => {
         pace.look(ms, held, { speed, waits, full }, each.foregroundMs)
+        if (pace.behind) behindAt ??= ms
         if (pace.keeps !== undefined)
           said ??= [pace.keeps ? 'keeps' : 'slow', ms]
       },
       false,
     )
     assert.deepEqual(said, each.verdict && [each.verdict, each.atMs], each.name)
+    assert.equal(behindAt, each.behindAtMs, each.name)
   }
 })
 
 void test('only current progress qualifies the file while its picture opens', () => {
   const pace = new CandidatePace()
-  for (const { now, held, seek, waits = false, keeps } of golden.freshness) {
+  for (const step of golden.freshness) {
+    const { now, held, seek, waits = false, keeps, left } = step
     if (seek) pace.sent()
     pace.look(now, held, { speed: 1, waits, full: false })
     assert.equal(pace.keeps ?? null, keeps, String(now))
+    if (left !== undefined) assert.equal(pace.left, left)
   }
 })
 
@@ -197,6 +222,21 @@ void test('the film’s own reading comes first when little is held', () => {
     )
     assert.equal(from, each.waitsFromMs, each.name)
     assert.equal(on, each.goesOnFromMs, each.name)
+  }
+})
+
+void test('the quality has another try only while the film lasts for it', () => {
+  assert.ok(golden.tries.length)
+  for (const each of golden.tries) {
+    const time = new FilmTime(each.before)
+    film(
+      each,
+      () => true,
+      ({ ms, ...now }) => time.look(ms, now, now.held === 0),
+    )
+    assert.equal(time.fits(each.afterMs), each.fits, each.name)
+    assert.equal(time.lasts(OPENS_MS), each.opens, each.name)
+    assert.equal(time.stopped, each.stopped ?? false, each.name)
   }
 })
 
@@ -237,7 +277,17 @@ void test('a file that is not as long as the film in play is not the film', () =
 
 void test('the numbers are the app’s', () => {
   assert.deepEqual(
-    [WINDOW_MS, READY_MS, ENOUGH_MS, CHANGES, FILES, LIMIT_MS],
+    [
+      WINDOW_MS,
+      READY_MS,
+      ENOUGH_MS,
+      CHANGES,
+      FILES,
+      LIMIT_MS,
+      BEHIND_MS,
+      BELOW_READY,
+      BELOW_ASKED,
+    ],
     [
       golden.windowMs,
       golden.readyMs,
@@ -245,6 +295,9 @@ void test('the numbers are the app’s', () => {
       golden.changes,
       golden.files,
       golden.limitMs,
+      golden.behindMs,
+      golden.belowReady,
+      golden.belowAsked,
     ],
   )
   assert.deepEqual(

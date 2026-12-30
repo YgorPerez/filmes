@@ -78,14 +78,17 @@ class SlowFileTest {
             val pace = CandidatePace()
             val film = Film(case)
             var said: Pair<String, Long>? = null
+            var behindAt: Long? = null
             film.each { step ->
                 film.moves(step, plays = false)
                 pace.look(film.now, film.held.toLong(), film.speed.toFloat(),
                     waits = step.optBoolean("waits"), full = step.optBoolean("full"),
                     foregroundMs = case.optLong("foregroundMs", Long.MAX_VALUE))
+                if (pace.behind && behindAt == null) behindAt = film.now
                 if (said == null) pace.keeps?.let { said = (if (it) "keeps" else "slow") to film.now }
             }
             assertEquals(case.getString("name"), if (case.isNull("verdict")) null else case.getString("verdict") to case.getLong("atMs"), said)
+            assertEquals(case.getString("name"), if (case.has("behindAtMs")) case.getLong("behindAtMs") else null, behindAt)
         }
     }
 
@@ -95,6 +98,7 @@ class SlowFileTest {
             if (step.optBoolean("seek")) pace.sent()
             val now = step.getLong("now")
             pace.look(now, step.getLong("held"), 1f, waits = step.optBoolean("waits"), full = false)
+            if (step.has("left")) assertEquals(step.getLong("left"), pace.left)
             assertEquals(now.toString(), if (step.isNull("keeps")) null else step.getBoolean("keeps"), pace.keeps)
         }
     }
@@ -117,6 +121,22 @@ class SlowFileTest {
             }
             assertEquals(case.getString("name"), case.time("waitsFromMs"), from)
             assertEquals(case.getString("name"), if (case.has("goesOnFromMs")) case.getLong("goesOnFromMs") else null, on)
+        }
+    }
+
+    @Test fun theQualityHasAnotherTryOnlyWhileTheFilmLastsForIt() {
+        for (case in golden.objects("tries")) {
+            val time = FilmTime(case.getDouble("before"))
+            val film = Film(case)
+            fun look() = time.look(film.now, film.at.toLong(), film.held.toLong(), film.speed.toFloat(), stands = film.held == 0.0)
+            look()
+            film.each { step ->
+                film.moves(step, plays = true)
+                look()
+            }
+            assertEquals(case.getString("name"), case.getBoolean("fits"), time.fits(case.optLong("afterMs")))
+            assertEquals(case.getString("name"), case.getBoolean("opens"), time.lasts(OTHER_OPENS_MS))
+            assertEquals(case.getString("name"), case.optBoolean("stopped"), time.stopped)
         }
     }
 
@@ -157,6 +177,9 @@ class SlowFileTest {
         assertEquals("Counted with the changes for many short stops", golden.getInt("changes"), Stops.MOVES)
         assertEquals(golden.getInt("files"), SLOW_FILES_TRIED)
         assertEquals(golden.getLong("limitMs"), SLOW_LIMIT_MS)
+        assertEquals(golden.getLong("behindMs"), SLOW_BEHIND_MS)
+        assertEquals(golden.getInt("belowReady"), SLOW_BELOW_READY)
+        assertEquals(golden.getInt("belowAsked"), SLOW_BELOW_ASKED)
         val first = golden.getJSONObject("first")
         assertEquals(first.getLong("littleMs"), FILM_LITTLE_MS)
         assertEquals(first.getLong("windowMs"), FILM_FIRST_WINDOW_MS)
