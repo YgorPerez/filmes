@@ -18,6 +18,8 @@ internal class CastReceiver(
     private val main = Handler(Looper.getMainLooper())
     private var current: CastViewing? = null
     private var pending: JSONObject? = null
+    private var detached = false
+    private var resume: String? = null
     private var stopped = false
     val playing get() = current != null
 
@@ -25,37 +27,57 @@ internal class CastReceiver(
         private set
 
     fun hello() {
-        sender?.let { hello(it) }
+        if (!detached) sender?.let { hello(it) }
     }
 
-    private fun hello(id: String) {
+    private fun hello(id: String, pendingResume: String? = null) {
         sendTo(id, CastChannel.options())
         sendTo(id, JSONObject().put("type", "screen").put("at", "player"))
+        // A launch may have committed just before its answer was lost.
+        // A trade still in flight will send its own answer.
+        if (pendingResume != null && pending == null) {
+            answer(if (playing && pendingResume == resume) "opening" else "declined", to = id)
+        }
         current?.refresh() ?: sendTo(id, JSONObject().put("type", "idle"))
     }
 
     fun disconnected(id: String) {
         if (sender != id) return
         pending = null
+        detached = playing
         if (!playing) sender = null
     }
 
     fun hear(id: String, message: String) {
-        if (stopped || id.isBlank() || (sender != null && sender != id)) return
+        if (stopped || id.isBlank()) return
         val frame = runCatching { JSONObject(message) }.getOrElse {
             Log.w("FinderCast", "Frame: ${it.kind()}")
             return
         }
+        // Only the page holding this viewing's private return token can
+        // migrate to a new Cast sender id. Never trade another grant here.
+        val pendingResume = frame.opt("pendingResume") as? String
+        if (detached) {
+            if (frame.optString("type") != "hello") return
+            if (resume != null && resume != frame.optString("resume") && resume != pendingResume) return
+            if (resume == null && sender != id) return
+            sender = id
+            detached = false
+            current?.channel?.reconnect()
+        }
+        if (sender != null && sender != id) return
         when (frame.optString("type")) {
-            "hello" -> hello(id)
+            "hello" -> hello(id, pendingResume)
             "title" -> {
                 sender = id
                 if (pending != null || (playing && frame.opt("replace") != true)) return answer("busy")
+                val token = frame.optString("resume").takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+                if (playing && resume != null && (token == null || token == resume)) return answer("declined")
                 pending = frame
                 worker.execute {
                     val grant = runCatching { CastGrant.open(client, frame) }
                         .onFailure { Log.w("FinderCast", "Trade: ${it.kind()}") }.getOrNull()
-                    main.post { open(frame, grant) }
+                    main.post { open(frame, grant, token) }
                 }
             }
             else -> current?.channel?.command(frame)
@@ -63,13 +85,16 @@ internal class CastReceiver(
     }
 
     private fun send(frame: JSONObject) {
-        sender?.let { sendTo(it, frame) }
+        if (!detached) sender?.let { sendTo(it, frame) }
     }
 
-    private fun answer(answer: String) =
-        send(JSONObject().put("type", "title").put("controller", "site").put("answer", answer))
+    private fun answer(answer: String, launchFailed: Boolean = false, to: String? = sender) {
+        val frame = JSONObject().put("type", "title").put("controller", "site").put("answer", answer)
+        if (launchFailed) frame.put("launchFailed", true)
+        if (!detached && to != null) sendTo(to, frame)
+    }
 
-    private fun open(frame: JSONObject, grant: CastGrant?) {
+    private fun open(frame: JSONObject, grant: CastGrant?, token: String?) {
         // The same sender may already have returned with another request.
         if (pending !== frame) {
             if (grant != null) worker.execute(grant::leave)
@@ -90,18 +115,18 @@ internal class CastReceiver(
                 close()
             }
         }
-        current = next
-        previous?.stop()
         try {
             launch(next)
         } catch (failure: RuntimeException) {
             Log.w("FinderCast", "Launch: ${failure.kind()}")
-            current = null
             next.stop()
-            answer("declined")
-            close()
+            answer("declined", launchFailed = previous == null)
+            if (previous == null) close()
             return
         }
+        resume = token
+        current = next
+        previous?.stop()
         answer("opening")
     }
 

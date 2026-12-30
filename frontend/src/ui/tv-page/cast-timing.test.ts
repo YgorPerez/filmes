@@ -532,7 +532,7 @@ test('a silent conversion yields to a ready direct copy even across a sender rec
     await baseline(true)
   await advance(2250)
   expect(timing.copies).toHaveLength(1)
-  cast.resume()
+  cast.reconnect()
   link.control(link.state().tvs![0]!.id)
   on.event('senderconnected')
   await advance(270)

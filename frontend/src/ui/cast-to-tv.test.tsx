@@ -77,7 +77,7 @@ it('with one, ours replaces it, and is offered only while there is a Chromecast'
     await Promise.resolve()
   })
   expect(device.options).toMatchObject({
-    androidReceiverCompatible: true,
+    androidReceiverCompatible: false,
     receiverApplicationId: '0A1B2C3D',
   })
   act(() => void result.current.look())
