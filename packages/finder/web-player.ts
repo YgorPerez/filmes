@@ -6774,6 +6774,7 @@ function useSource(
   }
   return {
     supply,
+    waitingForConversion: waiting,
     currentPlay,
     ownsPlayback,
     /** The Episódio withheld as this one opened airs today by now (#4691). */
@@ -8527,6 +8528,7 @@ export function usePlayer(
     acceptAnyLanguage,
     playAs,
     shows,
+    waitingForConversion,
     currentPlay,
     ownsPlayback,
     ...shared
@@ -8842,9 +8844,7 @@ export function usePlayer(
     props.episode &&
     shown &&
     (shown.container === 'remux' ||
-      (!shown.supplied &&
-        !shown.converted &&
-        (shown.manual || controls.pickedQuality)))
+      (!shown.supplied && (shown.manual || controls.pickedQuality)))
       ? currentPlay
       : undefined
   // The resolver can issue the same link again, even without a delivery ID.
@@ -8916,6 +8916,10 @@ export function usePlayer(
   }
   const motion = useRef<HTMLVideoElement>(null)
   const began = useRef<HTMLVideoElement>(null)
+  // A download ID offers a converter even when the browser reads the file
+  // directly. Only an active conversion owns its own startup recovery.
+  const activeOpening =
+    !controls.pending && !askedFirst && !waitingForConversion && openingEpisode
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
   const unopened = useEffectEvent((element: HTMLVideoElement) => {
@@ -8925,20 +8929,18 @@ export function usePlayer(
       life.playing &&
       !element.readyState &&
       !element.error &&
-      !controls.pending &&
       !controls.failure &&
-      openingEpisode
+      activeOpening
     ) {
       // stopLoad cannot retract events already queued by the decoder.
       // Revoke ownership before waiting for a challenger or the resolver.
-      expiredOpening.current = openingEpisode
+      expiredOpening.current = activeOpening
       current.current = null
       setVideo(null)
       life.replace()
       stalledVideo(element, 'metadata')
     }
   })
-  const activeOpening = !controls.pending && openingEpisode
   useEffect(() => {
     if (!video || !activeOpening || video.readyState) return
     const timer = window.setTimeout(() => unopened(video), EPISODE_METADATA_MS)

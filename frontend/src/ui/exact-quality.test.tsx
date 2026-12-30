@@ -957,3 +957,48 @@ it('gives Retry a fresh deadline for the same direct 4K link', async () => {
   await act(() => vi.advanceTimersByTimeAsync(31_000))
   expect(player.current.source?.fileId).toBe(id('a'))
 })
+
+it.each(['standalone', 'download'])(
+  'bounds a quick original 4K pick before loadstart (%s)',
+  async (mode) => {
+    vi.useFakeTimers()
+    originalAudio = ['ja']
+    files = [file(1, 'a', 2160, ['ja']), file(2, 'b', 2160, ['ja'])]
+    const resolver = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.startsWith('http://127.0.0.1:')) return Response.error()
+      const answer = await resolver(url, init)
+      if (!url.endsWith('resolver')) return answer
+      return Response.json({
+        ...((await answer.json()) as Body),
+        proxy: '/api/video/fixture',
+        selfSufficient: mode === 'standalone',
+        download: 'ABCDEFGH12345',
+      })
+    })
+    const props = at(1)
+    const player = open({
+      ...props,
+      profile: { ...props.profile, preferredAudioLanguage: 'original' },
+    })
+    const pending = Promise.withResolvers<void>()
+    held = pending.promise
+    act(() => void player.current.play(0))
+    await act(() => vi.advanceTimersByTimeAsync(223))
+    await act(async () => player.current.viewing.pickQuality(2160))
+    await act(() => vi.advanceTimersByTimeAsync(790))
+    await act(async () => pending.resolve())
+    expect(player.current.source?.fileId).toBe(id('a'))
+    const before = asked.length
+    const video = document.createElement('video')
+    expect(player.current.source?.converted).toBeDefined()
+    await act(async () => void player.current.attach(video))
+    await act(() => vi.advanceTimersByTimeAsync(80_000))
+    expect(asked).toHaveLength(before + 1)
+    expect(asked[before]).toMatchObject({
+      exactQuality: 2160,
+      requestedAudio: 'ja',
+    })
+    expect(player.current.source?.fileId).toBe(id('b'))
+  },
+)
