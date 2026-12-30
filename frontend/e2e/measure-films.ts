@@ -13,6 +13,8 @@
 //   /medir/velocidade?mb=60  that many bytes, for the speed of the device's link
 //   /medir/limite?mbps=20  what all films together may take, as a home link; 0 is no limit
 //   /medir/zerar          the bytes sent start again from zero
+//   /medir/cair?caso=K    that file stops answering in the middle of the film, until
+//                         /medir/nova: K has a second file, L, which begins later
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -27,7 +29,14 @@ const MEDIA = process.env.MEASURE_MEDIA!
 const LOGIN = { identifier: 'casa-fixture', password: '246810' }
 const RELEASE = 'Film.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRP'
 
-type Case = { film: string; what: string; type?: 'mp4'; peers?: true }
+type Case = {
+  film: string
+  what: string
+  type?: 'mp4'
+  peers?: true
+  /** The other file of the same title, listed after it. */
+  second?: string
+}
 const CASES: Record<string, Case> = {
   A: { film: 'tt9000101', what: 'text subtitles in the index' },
   B: { film: 'tt9000102', what: 'images only' },
@@ -39,6 +48,8 @@ const CASES: Record<string, Case> = {
   H: { film: 'tt9000202', what: 'the first head only points to another' },
   I: { film: 'tt9000203', what: 'text subtitles, not in the index' },
   J: { film: 'tt9000302', what: 'as C, with a second one of another cut' },
+  K: { film: 'tt9000402', what: 'as A, with a second file', second: 'L' },
+  L: { film: 'tt9000402', what: 'the second file of K, without its start' },
   N: { film: 'tt9000301', what: 'no subtitles, E-AC3, speech too hard to fit' },
   S: {
     film: 'tt9000303',
@@ -48,6 +59,8 @@ const CASES: Record<string, Case> = {
 }
 const truth = JSON.parse(readFileSync(join(MEDIA, 'truth.json'), 'utf8')) as {
   minutes: number
+  /** By how much the lines of the second file come earlier, in seconds. */
+  second?: Record<string, number>
 }
 /** The films that are shorter than the others, by name, in minutes. */
 const SHORTER = join(MEDIA, 'minutes.json')
@@ -98,6 +111,9 @@ type Connection = {
   seconds: Record<string, number>
 }
 const sent = new Map<string, Sent>()
+/** The files that stopped answering, and what is being sent now. */
+const fallen = new Set<string>()
+const open = new Map<ServerResponse, string>()
 
 /** Bits in a millisecond for all the connections together; 0 is no limit. */
 let limit = 0
@@ -128,7 +144,11 @@ function sendFilm(
   const [, name = '', number] = /^\/medir-([A-Z])-(\d+)\./.exec(pathname) ?? []
   // The app starts a title from the link it last played, kept for a week, while
   // it lives (kept-links.ts). After /medir/nova the one from before is gone.
-  if (!there.includes(name) || Number(number) !== numberOf(name))
+  if (
+    !there.includes(name) ||
+    fallen.has(name) ||
+    Number(number) !== numberOf(name)
+  )
     return response.writeHead(404).end()
   const path = fileOf(name)
   const tail = tailOf(name, Number(number))
@@ -173,6 +193,8 @@ function sendFilm(
       count.ranges.push(`${mine.at} ${mine.start} ${mine.bytes}`)
   }
   response.once('close', told)
+  open.set(response, name)
+  response.once('close', () => open.delete(response))
   // The speed check leaves half-open links on: without this, a film whose reader hung up goes on to nobody, and counts.
   const hungUp = () => response.destroy()
   socket.once('end', hungUp)
@@ -240,6 +262,7 @@ const state = () => ({
     ...CASES[name],
     minutes: minutesOf(name),
     address: addressOf(name),
+    second_less_s: truth.second?.[name],
     size: statSync(fileOf(name)).size + tailOf(name, numberOf(name)).length,
   })),
   sent: Object.fromEntries(sent),
@@ -291,7 +314,15 @@ function serve(
     const name = searchParams.get('caso') ?? ''
     if (!there.includes(name)) return response.writeHead(404).end()
     nth.set(name, numberOf(name) + 1)
+    fallen.delete(name)
     return tell(response, { name, address: addressOf(name) })
+  }
+  if (pathname === '/medir/cair') {
+    const name = searchParams.get('caso') ?? ''
+    if (!CASES[name]?.second) return response.writeHead(404).end()
+    fallen.add(name)
+    for (const [mine, of] of open) if (of === name) mine.destroy()
+    return tell(response, { fallen: name, second: CASES[name].second })
   }
   const file = /^\/medir\/legenda\/([\w-]+\.srt)$/.exec(pathname)?.[1]
   if (file) {
@@ -309,21 +340,27 @@ const known = new Map<string, string>()
 const answer = (data: unknown) =>
   Response.json({ success: true, error: null, data })
 const rowOf = (hash: string) => ({ id: [...known.keys()].indexOf(hash), hash })
+const releaseOf = (name: string) =>
+  name === 'L' ? RELEASE.replace('-GRP', '-ALT') : RELEASE
 const byId = (id: string | null) => [...known][Number(id)]!
 function streams(film: string) {
   const name = caseOf(film)
   if (!name) return []
-  const nzbUrl = `https://indexer.test/${name}/${numberOf(name)}`
-  known.set(hashOf(nzbUrl), name)
-  const filename = `${RELEASE}.${CASES[name]!.type ?? 'mkv'}`
-  return [
-    {
-      name: 'Fixture 1080p',
-      title: RELEASE,
-      nzbUrl,
-      behaviorHints: { filename },
+  const { second } = CASES[name]!
+  return [name, ...(second && there.includes(second) ? [second] : [])].map(
+    (each) => {
+      const nzbUrl = `https://indexer.test/${each}/${numberOf(each)}`
+      known.set(hashOf(nzbUrl), each)
+      return {
+        name: 'Fixture 1080p',
+        title: releaseOf(each),
+        nzbUrl,
+        behaviorHints: {
+          filename: `${releaseOf(each)}.${CASES[each]!.type ?? 'mkv'}`,
+        },
+      }
     },
-  ]
+  )
 }
 const TORBOX: Record<
   string,
@@ -354,7 +391,7 @@ const TORBOX: Record<
       files: [
         {
           id: 0,
-          name: `${RELEASE}.${CASES[name]!.type ?? 'mkv'}`,
+          name: `${releaseOf(name)}.${CASES[name]!.type ?? 'mkv'}`,
           size:
             statSync(fileOf(name)).size + tailOf(name, numberOf(name)).length,
         },
