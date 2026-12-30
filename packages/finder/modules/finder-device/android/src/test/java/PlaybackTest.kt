@@ -189,17 +189,28 @@ class PlaybackTest {
         assertEquals(3, retry.getInt("from"))
         assertEquals("tt9050713", retry.getString("episodeId"))
         val checkpoint = PlaybackCheckpoint(JSONObject("""{"position":0,"revisions":[1,4]}"""))
-        val sent = mutableListOf<String>()
+        val sent = mutableListOf<JSONObject>()
         fun send(body: JSONObject): JSONObject {
-            assertEquals("tt9050713", body.getString("episodeId"))
-            assertEquals("""["iara","bruno"]""", body.getJSONArray("attendees").toString())
-            sent.add(body.getJSONArray("revisions").toString())
+            sent.add(JSONObject(body.toString()))
             if (sent.size == 1) throw java.io.IOException()
             return JSONObject().put("position", body.getInt("position")).put("revisions", org.json.JSONArray(listOf(sent.size, sent.size + 3)))
         }
         assertFalse(checkpoint.save(playback.sample(1000), false, ::send))
         assertTrue(checkpoint.save(playback.sample(23456), false, ::send))
-        repeat(2) { assertTrue(checkpoint.save(playback.sample(60000), true, ::send)) }
-        assertEquals(listOf("[1,4]", "[1,4]", "[2,5]"), sent)
+        assertEquals(3, sent.size)
+        assertTrue(checkpoint.save(playback.sample(60000), true, ::send))
+        assertEquals(4, sent.size)
+        assertTrue(checkpoint.save(playback.sample(60000), true, ::send))
+
+        assertEquals(listOf(1000, 1000, 23456, 0), sent.map { it.getInt("position") })
+        assertEquals(listOf(false, false, false, true), sent.map { it.getBoolean("completed") })
+        assertEquals(listOf("[1,4]", "[1,4]", "[2,5]", "[3,6]"), sent.map { it.getJSONArray("revisions").toString() })
+        assertEquals(sent[0].toString(), sent[1].toString())
+        assertEquals(3, sent.map { it.getString("checkpoint") }.distinct().size)
+        for (body in sent) {
+            assertEquals("tt9050713", body.getString("episodeId"))
+            assertEquals("""["iara","bruno"]""", body.getJSONArray("attendees").toString())
+        }
+        assertEquals(0, checkpoint.position)
     }
 }

@@ -666,6 +666,59 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
   expect(await series('teo')).toBeUndefined()
 })
 
+test('a device can recover only its exact lost episode acknowledgement', async () => {
+  const { send } = await groupEpisode(useFixture())
+  const pause = {
+    checkpoint: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    position: 219000,
+    duration: 1800000,
+    revisions: [0, 0],
+  }
+  expect((await send(pause)).ok).toBe(true)
+  const recovered = await send(pause)
+  expect(recovered.status).toBe(200)
+  expect(await recovered.json()).toMatchObject(point(219000, 1, 1))
+  const legacy = await send({ ...pause, checkpoint: undefined })
+  expect(legacy.status).toBe(400)
+  expect(await legacy.json()).toEqual({ error: 'invalid_request' })
+  for (const change of [
+    { position: 345000 },
+    { duration: 1801000 },
+    { checkpoint: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' },
+  ]) {
+    const refused = await send({ ...pause, ...change })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({
+      error: 'invalid_request',
+      reason: 'stale_revisions',
+    })
+  }
+  for (const change of [
+    { duration: 0 },
+    { position: -1 },
+    { duration: 2147483648 },
+  ]) {
+    expect(await (await send({ ...pause, ...change })).json()).toMatchObject({
+      reason: 'invalid_progress',
+    })
+  }
+  for (const [change, reason] of [
+    [{ checkpoint: 'bad' }, 'invalid_checkpoint'],
+    [{ revisions: [-1, 0] }, 'invalid_revisions'],
+    [{ episode: 0 }, 'invalid_target'],
+    [{ chooser: 0 }, 'invalid_viewers'],
+    [{ chooser: 'absent' }, 'invalid_selection'],
+  ] as const) {
+    const rejected = await send({ ...pause, ...change })
+    expect(rejected.status).toBe(400)
+    expect(await rejected.json()).toEqual({ error: 'invalid_request', reason })
+  }
+  expect(
+    (await send({ position: 345000, duration: 1801000, revisions: [1, 1] })).ok,
+  ).toBe(true)
+  expect(await (await send({})).json()).toMatchObject(point(345000, 2, 2))
+})
+
 test('Finder TV: completion skips unavailable episodes and rejects a stale reconnect for the group', async () => {
   const { film, send, shelf, removeSource } = await groupEpisode(useFixture())
   const pause = { position: 14000, revisions: [0, 0] }

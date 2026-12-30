@@ -326,7 +326,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return call.execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"), it.header("Finder-Discovery"))
             store.revokeIfRejected(token, it.code)
-            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
+            val readable = it.isSuccessful || (action == "posicao" && it.code == 400) || (it.code == 409 && action == "sincronizar") ||
                 (it.code in setOf(403, 429) && action == "desbloquear") ||
                 // Why a Continuar no app is refused (#2571): the right profile can still take it.
                 (it.code in setOf(403, 404, 409) && action == "retomar")
@@ -388,6 +388,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val (status, source) = request(action, token, body.toString(), trace)
         if (action == "resolver" && status !in 200..299)
             throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
+        if (action == "posicao" && status == 400) {
+            val reason = runCatching { JSONObject(source).optString("reason") }.getOrNull()
+            throw Refusal(status, reason?.takeIf { it in setOf("invalid_target", "invalid_viewers",
+                "invalid_checkpoint", "invalid_revisions", "invalid_progress", "stale_revisions", "invalid_selection") })
+        }
         if (status !in 200..299) throw Refusal(status)
         return JSONObject(source)
     }

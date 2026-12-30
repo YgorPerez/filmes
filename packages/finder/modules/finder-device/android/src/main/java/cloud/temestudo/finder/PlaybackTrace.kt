@@ -6,10 +6,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What kind of error it is, the only thing said of one: its message may carry a link. */
-internal fun Throwable.kind() = javaClass.simpleName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
+internal fun Throwable.kind() = (this as? Refusal)?.reason ?: javaClass.simpleName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
 
 /** The server refused a request other than a source's. */
-internal class Refusal(val code: Int) : IllegalStateException()
+internal class Refusal(val code: Int, val reason: String? = null) : IllegalStateException()
 
 /** The status a server refused with, when that is why. */
 internal fun Throwable.status(): Int? = generateSequence(this) { it.cause }.firstNotNullOfOrNull {

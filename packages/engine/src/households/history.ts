@@ -2369,6 +2369,7 @@ export const tvPosition = Effect.fnUntraced(function* (
   selection?: EpisodeReport | string,
   chooser = attendees[0],
   duration?: number,
+  deviceCheckpoint?: string,
 ) {
   const session = typeof selection === 'string' ? selection : selection?.session
   const target = typeof selection === 'object' ? selection : undefined
@@ -2378,7 +2379,28 @@ export const tvPosition = Effect.fnUntraced(function* (
   const scoped = (id?: string) =>
     id && digest(JSON.stringify([browser, session, film, target?.episode, id]))
   const previous = scoped(ids?.previous)
-  const checkpoint = scoped(ids?.checkpoint)
+  // A paired device retries the exact request after a lost reply. Bind the
+  // receipt to its grant, ordered group and sample, including the old revisions.
+  const receipt =
+    typeof access === 'string' && deviceCheckpoint && target
+      ? digest(
+          JSON.stringify([
+            access.split('.').slice(0, 2),
+            deviceCheckpoint,
+            attendees,
+            chooser,
+            film,
+            target.episode,
+            target.season,
+            target.number,
+            ended,
+            position,
+            duration,
+            expected,
+          ]),
+        )
+      : undefined
+  const checkpoint = receipt ?? scoped(ids?.checkpoint)
   const reading = position === undefined && !ended
   const run = Effect.fnUntraced(function* (db: Connection) {
     const { h, members } = yield* playbackGroup(access, attendees, session)
@@ -2392,14 +2414,32 @@ export const tvPosition = Effect.fnUntraced(function* (
     const start = startOf(saved[index], h.slug, episode)
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
+    if (!validReport(position, ended, duration))
+      return yield* engineError(
+        'invalid_usage',
+        'Confira a posição e a duração.',
+        'invalid_progress',
+      )
+    if (
+      receipt &&
+      expected?.length === revisions.length &&
+      saved.every(
+        (p, i) =>
+          p?.household === h.slug &&
+          p.checkpoint === receipt &&
+          p.revision === expected[i] + 1,
+      )
+    )
+      return { result: { film, position, revisions }, due: undefined }
     const follows = saved.every(
       (p) => p?.household === h.slug && p.checkpoint === previous,
     )
-    if (
-      !validReport(position, ended, duration) ||
-      !currentRevisions(revisions, expected, !!previous && follows)
-    )
-      return yield* invalid()
+    if (!currentRevisions(revisions, expected, !!previous && follows))
+      return yield* engineError(
+        'invalid_usage',
+        'A posição mudou.',
+        'stale_revisions',
+      )
     const next = revisions.map((r) => r + 1)
     const at = yield* Clock.currentTimeMillis
     const completed = yield* watchedWhole(

@@ -6079,14 +6079,27 @@ async function reportPosition(
   owner?: Owner,
   session?: string,
 ) {
+  function positionRefusal(reason: string) {
+    console.warn('Playback position refused', reason)
+    // Keep the generic response for browsers and older devices.
+    if (typeof access !== 'string' || body.checkpoint === undefined)
+      return invalid()
+    return response({ error: 'invalid_request', reason }, 400)
+  }
   const { film, position, revisions, duration } = body
   const expected = positionRevisions(revisions)
   const target = positionSelection(body, session)
   const viewers = positionViewers(body)
-  if (target === null || typeof film !== 'string' || !viewers) return invalid()
+  if (target === null || typeof film !== 'string')
+    return positionRefusal('invalid_target')
+  if (!viewers) return positionRefusal('invalid_viewers')
+  const checkpoint = typeof access === 'string' ? body.checkpoint : undefined
+  if (!validCheckpoint(checkpoint)) return positionRefusal('invalid_checkpoint')
+  if (position !== undefined && !expected)
+    return positionRefusal('invalid_revisions')
   const { attendees, chooser } = viewers
   const progress = validProgress(position, expected, duration)
-  if (!progress) return invalid()
+  if (!progress) return positionRefusal('invalid_progress')
   const source = positionAccess(access, body, owner)
   if (!source) return invalid()
   const report = tvPosition(
@@ -6098,11 +6111,19 @@ async function reportPosition(
     target,
     chooser,
     progress.duration,
+    checkpoint,
   )
   const saved = await engine.run(
     report,
     owner ? { owner: owner.person } : undefined,
   )
+  if (saved.exitCode !== 0) {
+    const { reason, code } = saved.output.error
+    if (reason === 'invalid_progress' || reason === 'stale_revisions')
+      return positionRefusal(reason)
+    if (code === 'invalid_usage' && !reason)
+      return positionRefusal('invalid_selection')
+  }
   return positionAnswer(saved, body, from)
 }
 

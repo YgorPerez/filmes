@@ -4455,10 +4455,7 @@ open class ViewingActivity : Activity() {
         val key = replayKey
         worker.execute {
             if (revoked) return@execute
-            val saved = saving.save(body, done) { sample ->
-                runCatching { requests.position(requireNotNull(token), sample) }
-                    .onFailure { trace.note("place", it.kind(), "status" to it.status()) }.getOrThrow()
-            }
+            val saved = saving.save(body, done, ::postPosition)
             // A finished title starts over: it plays as a new one.
             if (done) key?.let(lastPlays::forget) else place?.invoke()
             if (!saved || after != null) main.post {
@@ -4492,12 +4489,16 @@ open class ViewingActivity : Activity() {
         main.post { if (languageSearch?.automatic == true && !onWifi()) stopLanguageSearch() }
     }
 
+    private fun postPosition(sample: JSONObject) =
+        runCatching { requests.position(requireNotNull(token), sample) }
+            .onFailure { trace.note("place", it.kind(), "status" to it.status()) }.getOrThrow()
+
     private fun retryPositions() {
         if (!revoked) retries.retry(history = {
             !revoked && requests.save("episodio-visto", requireNotNull(token), it)
         }) {
             check(!revoked && !elsewhere)
-            requests.position(requireNotNull(token), it)
+            postPosition(it)
         }
     }
 
@@ -4614,7 +4615,7 @@ open class ViewingActivity : Activity() {
         checkpoint?.let { previous ->
             worker.execute {
                 if (revoked) return@execute
-                previous.flush { requests.position(requireNotNull(token), it) }
+                previous.flush(::postPosition)
                 retries.retire(previous)
             }
         }
