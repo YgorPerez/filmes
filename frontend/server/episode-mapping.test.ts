@@ -633,7 +633,11 @@ test.each(quantities)(
           signal,
           addons,
         )
-        const expected = season === 5 ? [title, absolute, bare] : [former]
+        // Only a dotted fraction can also be a separate filename field.
+        const dotted = suffix.startsWith('.5')
+        const mapped = dotted ? [bare] : [title, absolute, bare]
+        const original = dotted ? [] : [former]
+        const expected = season === 5 ? mapped : original
         expect(streams.map((s) => s.filename)).toEqual(expected)
         for (const stream of streams) {
           expect(stream.uncertainFile).toBeDefined()
@@ -660,13 +664,14 @@ test.each(['700MB', '1024.MiB', '384 kbps'])(
   async (size) => {
     const name = (label: string) =>
       'Black.Clover.S02E13.' + label + '.' + size + '.mkv'
-    const former = name('2018')
+    const former = name('2018.E064')
     const valid = name('E183v2.2026')
     const { addon } = provider(
       name('Final.Declaration.182'),
       name('E183.2018'),
       name('Final.Declaration.184'),
       name('183'),
+      name('2018'),
       former,
       valid,
     )
@@ -676,5 +681,42 @@ test.each(['700MB', '1024.MiB', '384 kbps'])(
       addon,
     ])
     expect(original.streams.map((s) => s.filename)).toEqual([former])
+  },
+)
+
+test.each(['5.Mbit', '24fps', '60fps', '96_kHz', '700MB', '1024 MiB'])(
+  'A dotted %s quantity cannot hide a conflict or prove episode 183',
+  async (quantity) => {
+    const name = (suffix: string) => 'Black.Clover.S02E13.' + suffix + '.mkv'
+    const conflicts = [
+      name('Final.Declaration.182.' + quantity),
+      name('E183.2018.' + quantity),
+      name('183.' + quantity),
+      name('2018.E182'),
+      name('2018.E182v2.' + quantity),
+      name('2018.182.' + quantity),
+      name('2018.S02E14'),
+      name('2018.2026'),
+    ]
+    const original = [name('2018'), name('2018.E064v2')]
+    const mapped = [name('E183v2.2026'), name('183.10bit')]
+    const paths = [...conflicts, ...original, ...mapped]
+    const rejected = conflicts.map((path) => ({ path }))
+    const videos = paths.toReversed().map((path) => ({ path }))
+    for (const season of [2, 5]) {
+      forgetAddonAnswers()
+      const { addon } = listingFor(season, paths)
+      const { streams } = await discoverUntil({ ...chosen, season }, signal, [
+        addon,
+      ])
+      const expected = season === 2 ? original : mapped
+      expect(streams.map((stream) => stream.filename)).toEqual(expected)
+      for (const stream of streams) {
+        expect(chooseFile(videos, stream).path).toBe(stream.filename)
+        expect(() => chooseFile(rejected, stream)).toThrow(
+          expect.objectContaining({ kind: 'file_not_found' }),
+        )
+      }
+    }
   },
 )
