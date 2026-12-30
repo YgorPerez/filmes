@@ -11,6 +11,7 @@ import type {
   TvTitle,
 } from '@filmes/finder/live'
 import type { StartFailure } from '@filmes/finder/playback-start'
+import type { PanelFrame } from '@filmes/finder/remote-panels'
 import { siteFetch } from '@filmes/finder/web-profile'
 import { metLocalService } from '@filmes/finder/local-service'
 import { openStorage } from './open-storage'
@@ -36,6 +37,7 @@ import { handing } from './handing'
 
 /** What the receiver says of a title it got (#4328). One from before does not. */
 type Got = { type: 'start' } & StartStamp
+type ReceiverFrame = TvFrame | PanelFrame | Got | MotorRequest
 
 const VOLUME_STEPS = 20
 const sender = '/api/tv/transmissao'
@@ -147,10 +149,23 @@ class CastWire {
   }
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
-    const frame = JSON.parse(message) as TvFrame | Got | MotorRequest
+    const frame = JSON.parse(message) as ReceiverFrame
     if (frame.type === 'motor') return this.#motor?.hear(frame)
     if (frame.type === 'start') return this.#starts.got(frame)
     this.#starts.greeted()
+    if (frame.type === 'open' && this.#session) {
+      const tv = tvOf(this.#session)
+      const panels = (['subtitles', 'quality'] as const).filter((name) =>
+        frame.accepts?.includes(name),
+      )
+      return receive({
+        type: 'connected',
+        tv: tv.id,
+        name: tv.name,
+        accepts: ['place', 'replace', 'lists', ...panels],
+      })
+    }
+    if (frame.type === 'panel') return receive(frame)
     this.#follows(frame)
     if (frame.type === 'screen') {
       this.#screen = frame
