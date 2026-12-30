@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { subtitleTrack } from '@filmes/finder/playback-lifecycle'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   findSubtitles,
@@ -414,6 +415,51 @@ test('inline episode checks use the decoded filename privately before downloadin
     host + 'private.S01E02.srt?token=S01E03',
   ])
   expect(selected[0]?.release).toBeUndefined()
+})
+
+test('decoded inline signs yield to full dialogue unless picked explicitly', async () => {
+  const host = 'https://8.8.8.8/'
+  const { inline } = streamOffers(
+    [
+      { lang: 'pob', url: host + 'Show.S01E02.%53igns.srt?token=secret' },
+      { lang: 'por', name: 'Full', url: host + 'Show.S01E02.srt' },
+    ],
+    'Torrentio',
+    'https://addon.example/',
+  )
+  vi.stubGlobal(
+    'fetch',
+    () => new Response('00:00:01,000 --> 00:00:03,000\nHello'),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const query = { imdb: 'tt9050701', season: 1, episode: 2 }
+  const tracks = await inlineSubtitles(
+    selectedOffers(inline!, query, 'pt-BR'),
+    new AbortController().signal,
+  )
+  const partial = tracks.find((track) => track.language === 'pt-BR')
+  const pick = (choice?: typeof partial) =>
+    subtitleTrack(
+      tracks,
+      choice,
+      'en',
+      {
+        subtitleLanguage: 'pt-BR',
+        subtitleFallbacks: [],
+        subtitlesOnlyWhenAudioDiffers: true,
+      },
+      ({ language, match, release }) => ({
+        language,
+        origin: match,
+        label: release,
+      }),
+    )
+  expect(pick()?.release).toBe('Full')
+  expect(partial?.release).toBe('Forced')
+  expect(pick(partial)).toBe(partial)
+  expect(JSON.stringify(tracks)).not.toMatch(/8\.8\.8\.8|Show|S01E02|secret/)
 })
 
 test('inline tracks need dialogue with a positive duration outside metadata', async () => {

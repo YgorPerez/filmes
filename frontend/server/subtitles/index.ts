@@ -617,7 +617,12 @@ export function selectedOffers(
       const target = { ...query, ...alternate.provider }
       if (!names.every((name) => forEpisode(target, name))) return []
     }
-    return [{ ...offer, release: labels.join(' ').slice(0, 120) || undefined }]
+    const publicLabels = signs({ label: filename })
+      ? ['Forced', ...labels]
+      : labels
+    return [
+      { ...offer, release: publicLabels.join(' ').slice(0, 120) || undefined },
+    ]
   })
   return ranked(accepted, query.release)
     .sort(
