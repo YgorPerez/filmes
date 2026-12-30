@@ -120,8 +120,16 @@ const pass = (ms = 0) =>
 
 /** The title plays from its first file, with `held` seconds of film; one that
  * `converts` gave no picture yet. */
-async function playing(rate = 0.5, held = 20, converts = false) {
-  const { result } = renderHook(() => usePlayer(props, () => {}))
+async function playing(
+  rate = 0.5,
+  held = 20,
+  converts = false,
+  episode?: FilmPlayerProps['episode'],
+) {
+  const progress = vi.fn<(video: HTMLVideoElement) => void>()
+  const { result, unmount } = renderHook(() =>
+    usePlayer({ ...props, episode }, progress),
+  )
   const player = () => result.current
   await act(() => player().play(0))
   /** How fast each file arrives. */
@@ -195,6 +203,8 @@ async function playing(rate = 0.5, held = 20, converts = false) {
   }
   return {
     player,
+    unmount,
+    progress,
     rates,
     lasts,
     runs,
@@ -362,6 +372,73 @@ it.each<
   expect(film.file()).toBe('a')
 })
 
+it.each(['seek', 'pause', 'end'] as const)(
+  '%s retires a ready file before a failure can promote it',
+  async (action) => {
+    const { player, reel, runs, rates, beside, file } = await playing()
+    rates.b = 1.2
+    await runs(14)
+    expect(beside()).toBe('b')
+    const { video } = reel()
+    const position = video.currentTime
+    await act(async () => {
+      if (action === 'seek') {
+        reel().at = 90
+        player().seeking(video)
+      } else {
+        reel().paused = true
+        if (action === 'pause') player().save(video)
+        else player().end(video)
+      }
+    })
+    expect(beside()).toBeUndefined()
+    expect(file()).toBe('a')
+    expect(video.currentTime).toBe(action === 'seek' ? 90 : position)
+    expect(player().resumes()).toBe(action === 'seek')
+  },
+)
+
+it('exit rejects progress and playback from the old video before detach', async () => {
+  const { player, runs, reel, rates, progress, beside } = await playing()
+  rates.b = 1.2
+  await runs(14)
+  expect(beside()).toBe('b')
+  const old = player()
+  const { video } = reel()
+  const play = vi.spyOn(video, 'play')
+  progress.mockClear()
+  await act(async () => {
+    old.leave()
+    old.track(video)
+    old.loaded(video)
+    await old.play(1, true)
+  })
+  expect(progress).not.toHaveBeenCalled()
+  expect(play).not.toHaveBeenCalled()
+  expect(player().source).toBeUndefined()
+  expect(beside()).toBeUndefined()
+})
+
+it('a late error from the previous episode cannot reopen it', async () => {
+  const episode = { episodeId: 'tt1', season: 1, episode: 1, code: 'T1E1' }
+  const first = await playing(0.5, 20, false, episode)
+  first.rates.b = 1.2
+  await first.runs(14)
+  expect(first.beside()).toBe('b')
+  const previous = first.player()
+  first.unmount()
+  const next = await playing(2, 20, false, {
+    ...episode,
+    episodeId: 'tt2',
+    episode: 2,
+    code: 'T1E2',
+  })
+  await act(async () => void previous.play(1, true))
+  await pass()
+  expect(asked).toEqual([])
+  expect(next.file()).toBe('a')
+})
+
 it('a file on its way goes when she picks another', async () => {
   const { player, runs, rates, beside, file: current } = await playing(0.5, 20)
   rates.b = 0.9
@@ -476,6 +553,28 @@ it('a film that breaks beside a file with a picture goes on in it', async () => 
   expect(current()).toBe('b')
   expect(asked).toHaveLength(1)
   expect(player().recovering).toBe('')
+})
+
+it('a late error from the broken file cannot restart its ready successor', async () => {
+  const { player, runs, rates, breaks, file } = await playing()
+  rates.b = 1.2
+  await runs(14)
+  const broken = player()
+  breaks()
+  await act(async () => void broken.play(1, true))
+  await runs(1)
+  expect(file()).toBe('b')
+  const successor = player().video()!
+  const place = successor.currentTime
+  await act(async () => {
+    successor.currentTime = place + 10
+    broken.placed(successor)
+  })
+  expect(successor.currentTime).toBe(place + 10)
+  await act(async () => void broken.play(1, true))
+  await pass()
+  expect(asked).toHaveLength(1)
+  expect(file()).toBe('b')
 })
 
 it('a film that breaks between two tries is looked for at once', async () => {
