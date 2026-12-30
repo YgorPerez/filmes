@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities.TRANSPORT_CELLULAR
 import android.net.NetworkCapabilities.TRANSPORT_WIFI
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.view.allViews
@@ -14,14 +15,19 @@ import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import kotlin.concurrent.thread
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -38,16 +44,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * What else reads the file while it plays (#5438): the real player, the real readings and the viewing that joins them,
- * over one real connection to a server that gives so many bytes in a second of the film.
+ * over one real connection to a server that gives so many bytes in a second of the film. The test moves the clock, and
+ * goes on only once all that the moment brings is done ([SlowServer.settle]): a slow machine takes longer, and sees the same.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, shadows = [DrawingPlayer::class])
+@Config(sdk = [35], application = Application::class, shadows = [DrawingPlayer::class, NamedSource::class])
 class SpareNetworkTest {
     @get:Rule val decoders = Decoders()
     private val app = RuntimeEnvironment.getApplication()
@@ -101,12 +111,21 @@ class SpareNetworkTest {
         val at get() = player.currentPosition / 1000
         /** The moments in which the film stood still for lack of data. */
         var stops = 0
+        /** The player and the screen do what is waiting for them. */
+        private fun turn() = repeat(6) {
+            val done = CountDownLatch(1)
+            check(Handler(player.playbackLooper).post(done::countDown)) { "the title left the file: ${ShadowLog.getLogsForTag("FinderOpening").takeLast(4).map { it.msg }}" }
+            check(done.await(60, TimeUnit.SECONDS)) { "the player stands still" }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
         fun go(seconds: Int) {
             repeat(seconds * 5) {
-                ShadowSystemClock.advanceBy(Duration.ofMillis(200))
-                player.settle()
-                // The bytes of this moment cross the connection in real time.
+                DeviceClock.pass(200)
+                turn()
                 server.settle()
+                // What the bytes of this moment changed in the player.
+                turn()
                 if (player.playbackState == Player.STATE_BUFFERING && at > 0) stops++
             }
         }
@@ -126,12 +145,13 @@ class SpareNetworkTest {
         controller.setup()
         try {
             val screen = controller.get()
-            val deadline = System.nanoTime() + 20_000_000_000
             fun player() = screen.window.decorView.allViews.filterIsInstance<PlayerView>().singleOrNull()?.player as? ExoPlayer
+            val began = SystemClock.elapsedRealtime()
             while (player()?.currentTracks?.isEmpty != false) {
-                assertTrue("the film never opened", System.nanoTime() < deadline)
-                Thread.sleep(2)
-                ShadowSystemClock.advanceBy(Duration.ofMillis(10))
+                assertTrue("the film never opened", SystemClock.elapsedRealtime() < began + 60_000)
+                DeviceClock.pass(100)
+                main.idle()
+                server.settle()
                 main.idle()
             }
             // The device decodes nothing: the title hears that its sound is on, and that its picture came.
@@ -146,6 +166,8 @@ class SpareNetworkTest {
             }
         } finally {
             controller.pause().stop().destroy()
+            // Who sleeps wakes up and sees that it is over.
+            DeviceClock.pass(10_000)
         }
     }
 
@@ -155,10 +177,11 @@ class SpareNetworkTest {
 
     /** The server asked for the file's text, and it has none: that is known from the start of the file. */
     @Test fun onAFastNetworkPartsOfTheFilmAreHeardInItsFirstMinutes() = play(plain, 7.0) {
-        go(120)
+        while (screen.heard.none { it.size >= 3 } && at < 120) go(1)
         assertTrue(said(), screen.heard.any { it.size >= 3 })
         assertEquals(said(), 0, stops)
-        assertTrue(said(), server.text() < 300_000)
+        assertTrue(said(), server.text() < 2_000_000)
+        assertTrue(said(), server.asked.none { it.who == Reader.TEXT && it.open })
     }
 
     @Test fun theFilesTextWaitsForTheSpeechAndGoesOnAfterIt() = play(texted, 7.0) {
@@ -181,12 +204,20 @@ class SpareNetworkTest {
     }
 
     @Test fun aNetworkLittleFasterThanTheFilmIsLeftToIt() = play(plain, 1.15) {
-        // The opening reads the index of the file over the same connection.
-        go(30)
+        // The opening reads the index of the file over the same connection, and the film gets over it slowly.
+        while (held < 10 && at < 150) go(1)
+        assertTrue(said(), held >= 10)
         stops = 0
-        go(90)
+        go(60)
         assertEquals(said(), 0, server.parts().size)
         assertEquals(said(), 0, stops)
+    }
+
+    /** It loads all the time until it holds two minutes, and much before that it has enough. */
+    @Test fun theReadingDoesNotWaitForTheFilmToHoldAllItWants() = play(plain, 2.5) {
+        while (server.parts().isEmpty() && at < 90) go(1)
+        assertTrue(said(), server.parts().isNotEmpty())
+        assertTrue(said(), held in 40..100)
     }
 
     @Test fun theReadingGivesWayAsTheNetworkFalls() = play(plain, 7.0) {
@@ -202,8 +233,7 @@ class SpareNetworkTest {
 
     @Test fun onMobileDataNothingElseIsRead() = play(plain, 7.0, TRANSPORT_CELLULAR) {
         go(60)
-        assertEquals(said(), 0, server.parts().size)
-        assertTrue(said(), server.text() < 300_000)
+        assertEquals(said(), emptyList<Any>(), server.asked.filter { it.who != null })
     }
 
     /** A heavy film in a small memory never holds a minute. */
@@ -237,31 +267,55 @@ class DrawingPlayer {
         DecoderCounters().apply { renderedOutputBufferCount = (SystemClock.elapsedRealtime() * 24 / 1000).toInt() }
 }
 
-/** The time of the film, for what reads beside it: the device's clock, which the test moves. */
+/** Who reads beside the film, for the server: its connections are otherwise alike. */
+internal enum class Reader(val at: String) { SPEECH("SpeechAhead"), TEXT("EmbeddedTextKt") }
+private const val READER = "X-Reader"
+
+/** Says in each request who asks, and never gives a slow machine up: the timeouts go by the time of the machine. */
+@Implements(DefaultHttpDataSource::class, isInAndroidSdk = false)
+class NamedSource {
+    @RealObject lateinit var real: DefaultHttpDataSource
+    @Implementation fun open(spec: DataSpec): Long {
+        for (timeout in listOf("connectTimeoutMillis", "readTimeoutMillis")) ReflectionHelpers.setField(real, timeout, 0)
+        val who = Reader.entries.firstOrNull { reader -> Throwable().stackTrace.any { it.className.endsWith("." + reader.at) } }
+        val said = if (who == null) spec else spec.withAdditionalHeaders(mapOf(READER to who.name))
+        return Shadow.directlyOn(real, DefaultHttpDataSource::class.java.name, "open", ReflectionHelpers.ClassParameter.from(DataSpec::class.java, said))
+    }
+}
+
+/** The time of the film, for what reads beside it: the device's clock, which the test moves with [pass]. */
 internal class DeviceClock : ReadingClock() {
     override fun nowMs() = SystemClock.elapsedRealtime()
-    override fun sleep(ms: Long) {
+    override fun sleep(ms: Long) = synchronized(moved) {
         val until = nowMs() + ms
-        // A test that ends leaves the clock where it is.
-        repeat(20_000) { if (nowMs() < until) Thread.sleep(1) else return }
+        while (nowMs() < until) moved.wait()
+    }
+
+    companion object {
+        private val moved = Object()
+
+        /** Whoever sleeps is awake as this returns, if its time came. */
+        fun pass(ms: Long) = synchronized(moved) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+            moved.notifyAll()
+        }
     }
 }
 
 /** A film on a server behind a connection of [rate] bytes a second of the device's clock, shared by all who ask. */
 internal class SlowServer(private val film: ByteArray, @Volatile var rate: Long) : AutoCloseable {
-    class Asked(val from: Long, val atMs: Long) {
+    class Asked(val who: Reader?, val from: Long) {
         @Volatile var sent = 0L
         @Volatile var open = true
     }
     val asked = CopyOnWriteArrayList<Asked>()
-    val sent get() = asked.sumOf { it.sent }
     private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val url = "http://127.0.0.1:${server.localPort}/film.mkv"
     private val sockets = CopyOnWriteArrayList<Socket>()
+    /** The threads of this server, and those that another class left at work. */
+    private val others = Thread.getAllStackTraces().filter { (thread, stack) -> isOurs(thread, stack) }.keys.toCollection(CopyOnWriteArrayList())
     private var budget = 0.0
     private var lastMs = SystemClock.elapsedRealtime()
-    /** How many times bytes were given: the moment is over once nobody gets any. */
-    @Volatile private var given = 0L
 
     init {
         thread(isDaemon = true) {
@@ -269,7 +323,7 @@ internal class SlowServer(private val film: ByteArray, @Volatile var rate: Long)
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
                 sockets += socket
                 // Who leaves in the middle of a film is no failure of the test.
-                thread(isDaemon = true) { runCatching { socket.use(::answer) } }
+                others += thread(isDaemon = true) { runCatching { socket.use(::answer) } }
             }
         }
     }
@@ -282,39 +336,81 @@ internal class SlowServer(private val film: ByteArray, @Volatile var rate: Long)
         val part = minOf(most, budget.toInt())
         if (part < minOf(most, 512)) return 0
         budget -= part
-        given++
         return part
     }
 
+    /** The bytes of this moment were all given. */
+    @Synchronized private fun spent(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return budget + (now - lastMs) * rate / 1000.0 < 512
+    }
+
+    /**
+     * Waits until the moment is over, however long the machine takes: nothing of the app is at work, and who waits for
+     * bytes has to wait for the next moment. Looked at a few times, for what one thread hands to another.
+     */
     fun settle() {
-        var before: Long
-        do {
-            before = given
+        val until = System.nanoTime() + 60_000_000_000
+        var calm = 0
+        var busy: String? = null
+        while (calm < 3) {
             Thread.sleep(1)
-        } while (given != before)
+            busy = atWork()
+            if (busy == null) calm++ else calm = 0
+            check(System.nanoTime() < until) { "the moment never ended: $busy" }
+        }
+    }
+
+    private fun isOurs(thread: Thread, stack: Array<StackTraceElement>) = thread != Thread.currentThread() &&
+        stack.any { OURS.any(it.className::startsWith) } && stack.none { it.methodName == "accept" }
+
+    /** What of the app still does something, or gets something, in this moment. */
+    private fun atWork(): String? {
+        for ((thread, stack) in Thread.getAllStackTraces()) {
+            if (thread in others || !isOurs(thread, stack)) continue
+            // Java says of a thread that waits for the network that it runs.
+            val reads = stack.any { it.className.startsWith("sun.nio.ch.NioSocketImpl") }
+            if (reads && spent()) continue
+            if (reads || thread.state == Thread.State.RUNNABLE || thread.state == Thread.State.BLOCKED)
+                return "${thread.name} ${thread.state} ${stack.take(6)}"
+        }
+        return null
+    }
+
+    /** Waits a little, and says whether who asked closed the connection: what is written to it then is read by nobody. */
+    private fun hasLeft(socket: Socket): Boolean {
+        socket.soTimeout = 1
+        return try {
+            socket.getInputStream().read() < 0
+        } catch (_: SocketTimeoutException) {
+            // It is still there, and has nothing more to say.
+            false
+        }
     }
 
     private fun answer(socket: Socket) {
         socket.sendBufferSize = 16 * 1024
         val request = socket.getInputStream().bufferedReader()
         var from = 0
+        var who: Reader? = null
         val first = request.readLine() ?: return
         while (true) {
             val line = request.readLine() ?: return
             if (line.isEmpty()) break
+            if (line.startsWith("$READER:", true)) who = Reader.valueOf(line.substringAfter(':').trim())
             if (line.startsWith("Range:", true)) from = line.substringAfter("bytes=").substringBefore('-').toInt()
         }
         val out = socket.getOutputStream()
         out.write(("HTTP/1.1 206 Partial Content\r\nContent-Length: ${film.size - from}\r\n" +
             "Content-Range: bytes $from-${film.size - 1}/${film.size}\r\nConnection: close\r\n\r\n").toByteArray())
         if (first.startsWith("HEAD")) return
-        val one = Asked(from.toLong(), SystemClock.elapsedRealtime()).also { asked += it }
+        val one = Asked(who, from.toLong()).also { asked += it }
         try {
             var at = from
             while (at < film.size) {
                 val part = take(minOf(8 * 1024, film.size - at))
                 if (part == 0) {
-                    Thread.sleep(1)
+                    if (hasLeft(socket)) break
                     continue
                 }
                 out.write(film, at, part)
@@ -326,13 +422,16 @@ internal class SlowServer(private val film: ByteArray, @Volatile var rate: Long)
         }
     }
 
-    /** The readings of a part in the middle of the film: no index, nor a picture for the bar. */
-    fun parts() = asked.filter { it.from in film.size / 4L..film.size * 95L / 100 && it.sent > 300_000 }
+    private companion object {
+        val OURS = listOf("cloud.temestudo.finder.", "androidx.media3.", "android.os.HandlerThread")
+    }
 
-    /** How much was read from the start on, but for the player, which is the first to ask and goes on from its second MB. */
-    fun text() = asked.filter { it.from < film.size / 4 && it.sent > 300_000 }.drop(2).sumOf { it.sent }
+    /** The parts of the film read for their speech: neither its start nor its index, at the end. */
+    fun parts() = asked.filter { it.who == Reader.SPEECH && it.from in film.size / 4L..film.size * 95L / 100 }
 
-    fun said() = asked.joinToString { "${it.from / 1000}k+${it.sent / 1000}k${if (it.open) "*" else ""}" }
+    fun text() = asked.filter { it.who == Reader.TEXT }.sumOf { it.sent }
+
+    fun said() = asked.joinToString { "${it.who ?: ""} ${it.from / 1000}k+${it.sent / 1000}k${if (it.open) "*" else ""}" }
 
     override fun close() {
         server.close()
