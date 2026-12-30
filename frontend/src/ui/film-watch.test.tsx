@@ -1711,6 +1711,49 @@ it.each([
   await act(async () => detach?.())
 })
 
+it.each(['en', null])(
+  'keeps a manual subtitle choice (%s) across replacement before first motion',
+  async (choice) => {
+    vi.stubGlobal('fetch', async (path: string) =>
+      path.endsWith('resolver')
+        ? episodeSource()
+        : Response.json({ position: 0, revisions: [0] }),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    async function attach() {
+      const video = document.createElement('video')
+      const tracks = ['en', 'pt-BR'].map((language) => ({
+        language,
+        kind: 'subtitles',
+        mode: 'disabled',
+      }))
+      const text = Object.assign(new EventTarget(), tracks, { length: 2 })
+      Object.defineProperties(video, {
+        textTracks: { value: text },
+        readyState: { value: 4 },
+      })
+      let detach: (() => void) | undefined
+      await act(async () => {
+        detach = result.current.attach(video)
+      })
+      return { tracks, text, detach }
+    }
+    const first = await attach()
+    expect(first.tracks.map((t) => t.mode)).toEqual(['disabled', 'showing'])
+    for (const track of first.tracks)
+      track.mode = track.language === choice ? 'showing' : 'disabled'
+    first.text.dispatchEvent(new Event('change'))
+    await act(async () => first.detach?.())
+    const next = await attach()
+    expect(next.tracks.map((t) => t.mode)).toEqual([
+      choice ? 'showing' : 'disabled',
+      'disabled',
+    ])
+    await act(async () => next.detach?.())
+  },
+)
+
 it.each(['showing', 'disabled'])(
   'hands off the current external subtitle choice (%s)',
   async (mode) => {
