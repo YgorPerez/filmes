@@ -34,7 +34,7 @@ const inOwnTime = (track: ExternalSubtitle): ExternalSubtitle => ({
 })
 
 /** One of the file, or made for it, needs none. */
-export const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
+const needsFit = ({ match, provider, synced }: ExternalSubtitle) =>
   match !== 'hash' && provider !== 'embedded' && !synced
 
 /** What the server said; no answer is one to ask for again. */
