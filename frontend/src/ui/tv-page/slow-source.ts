@@ -75,7 +75,7 @@ function confirmedVoice(detail: SourceDetail, voice: string) {
 
 export class SlowSource {
   private readonly _of: Of
-  private readonly _slow = new SlowFiles()
+  private readonly _slow = new SlowFiles(true)
   private _change:
     | { change: SlowChange<SourceDetail, SlowReady>; voice?: string }
     | undefined
@@ -118,9 +118,11 @@ export class SlowSource {
 
   private _isSlow(now: number, look: FilmLook, film: Found, reads: boolean) {
     const mayLeave = !this._off && this._slow.mayLeave(playingOf(film))
-    return (
-      this._slow.watch.slow(now, look, reads && mayLeave) &&
-      !this._of.measures(now, look)
+    return this._slow.watch.slow(
+      now,
+      look,
+      reads && mayLeave,
+      this._of.measures(now, look),
     )
   }
 
@@ -204,6 +206,7 @@ export class SlowSource {
           return true
         },
         won: (ready) => {
+          this._slow.watch.prepared(performance.now() - now)
           this._change = undefined
           this._won(film, ready, voice)
         },

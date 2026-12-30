@@ -3959,10 +3959,7 @@ function useSource(
       pictured.current === source.url &&
       converting !== source.fileId &&
       slow.current.mayLeave(source)
-    if (
-      slow.current.watch.slow(now, film, counts) &&
-      !network().almost(now, film)
-    )
+    if (slow.current.watch.slow(now, film, counts, network().almost(now, film)))
       leaveSlow(source!, now)
   }
   /** What the network brings, by a film that the browser reads by itself from
@@ -4053,6 +4050,7 @@ function useSource(
           return rejectBeside(from, file, error)
         },
         won(found, since) {
+          slow.current.watch.prepared(performance.now() - now)
           tells('changed')
           tellSlow(route)
           slowChange.current = undefined
