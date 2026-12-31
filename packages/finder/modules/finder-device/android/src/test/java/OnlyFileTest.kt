@@ -787,10 +787,19 @@ class OnlyFileTest {
 
     /** What the phone sends, from the last thing it heard. */
     private fun ViewingActivity.phone(type: String, position: Int? = null) {
-        val heard = state()
-        assertEquals("$heard", "state", heard.getString("type"))
+        val heard = held()
         receive(JSONObject().put("type", type).put("generation", heard.getInt("generation")).put("sample", heard.getLong("sample")).put("position", position))
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The film that waits, as the phones hear it beside the buttons of the loading screen. */
+    private fun ViewingActivity.held() = state().let { said ->
+        assertEquals("$said", "idle", said.getString("type"))
+        val loading = said.getJSONObject("loading")
+        val choices = loading.getJSONArray("choices").let { all -> List(all.length(), all::getString) }
+        assertTrue("$said", choices.size == 2 && choices[0] in listOf("Escolher fonte", "Tentar novamente") && choices[1] == "Cancelar")
+        assertTrue("$said", choices.all { says(it) })
+        loading.getJSONObject("held").also { assertEquals("$said", "state", it.getString("type")) }
     }
 
     /** The phone pauses the film and jumps in it during the whole wait, after a search or a relay that broke (#6050). */
@@ -810,18 +819,17 @@ class OnlyFileTest {
                 pass(500)
             }
             assertTrue(case, viewing.waits)
-            val heard = viewing.state()
-            assertEquals("$case $heard", "state", heard.getString("type"))
+            val heard = viewing.held()
             assertTrue(case, heard.getBoolean("playing") && heard.getBoolean("buffering"))
             assertEquals(case, at.toDouble(), heard.getInt("position").toDouble(), 2_000.0)
             assertEquals(case, PacedPlayer.FILM_MS, heard.getLong("duration"))
             viewing.phone("pause")
-            assertFalse(case, viewing.state().getBoolean("playing"))
+            assertFalse(case, viewing.held().getBoolean("playing"))
             // Longer than the 2 minutes.
             pass(150_000)
             assertTrue(case, viewing.waits)
             viewing.phone("seek", 600_000)
-            assertEquals(case, 600_000, viewing.state().getInt("position"))
+            assertEquals(case, 600_000, viewing.held().getInt("position"))
             viewing.phone("play")
             arrives(4.0)
             pass(60_000)
@@ -830,5 +838,35 @@ class OnlyFileTest {
             assertTrue("$case ${viewing.player!!.currentPosition}", viewing.player!!.currentPosition in 600_000..665_000)
             screens.close(viewing)
         }
+    }
+
+    /** What it says to the phones, as a connected TV does. */
+    class Telling : PickOverTheFilmTest.Searching() {
+        var reports = 0
+        override fun report() {
+            reports++
+            state()
+        }
+    }
+
+    /** The buttons were told once: the wait says no more than what plays does (#6050). */
+    @Test fun theWaitReportsNoMoreOftenThanTheFilm() {
+        listed = listOf(film, other)
+        val viewing = watching("tt9062601", tv = true, remaining = null, type = Telling::class.java) as Telling
+        fun reports(ms: Long) = viewing.reports.let { before -> pass(ms); viewing.reports - before }
+        val plays = reports(20_000)
+        arrives(.0)
+        viewing.paced.breaks()
+        pass(1_000)
+        viewing.answers(failed("no_source"))
+        pass(1_000)
+        assertTrue(viewing.waits)
+        val waits = reports(20_000)
+        assertTrue(viewing.waits)
+        assertTrue("$waits in the wait, and $plays as it plays", waits <= plays + 2)
+        assertEquals("Escolher fonte", viewing.held().let { viewing.state().getJSONObject("loading").getJSONArray("choices").getString(0) })
+        viewing.receive(JSONObject().put("type", "choose").put("value", "Escolher fonte"))
+        pass(500)
+        assertEquals(2, viewing.screen.allViews.filterIsInstance<SourceCardView>().count { it.isShown })
     }
 }
