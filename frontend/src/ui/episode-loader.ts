@@ -107,17 +107,17 @@ type Load = Parameters<InstanceType<Engine['config']['loader']>['load']>
 type Retry = NonNullable<
   Engine['config']['fragLoadPolicy']['default']['errorRetry']
 >
-type ShouldRetry = Parameters<NonNullable<Retry['shouldRetry']>>
 
 /** The Motor sends a segment only once it is whole, and works on one for 120 s
  * at most, or 240 s with the encoder of the graphics card. Then it says that it
  * gave up. A page that waits longer than that waits for a Motor that hangs. */
 const MOTOR_SEGMENT_MS = 250_000
 
-/** How long the same place is asked for again once hls.js gave up, and how long
- * between two of its rounds, which take 31 s each of their own (#6022). */
+/** How long the same place is asked for again, and how long before the `turn`th
+ * request: 2, 4 and then 8 s, so the source is not asked more often than
+ * hls.js alone would (#6022). */
 const AGAIN_MS = 120_000
-const AGAIN_GAP_MS = 2000
+const againGap = (turn: number) => Math.min(8000, 2000 * 2 ** turn)
 
 /** Why hls.js got no more of the film, by the status the Motor answered. */
 const LOST: Record<number, LostReason> = {
@@ -141,16 +141,18 @@ export type SegmentOwner = {
 }
 
 /** Waits for each segment the Motor makes until the Motor itself gives up, so a
- * link slower than the film does not end it (#6022). When hls.js gives up on a
- * film with no other file, asks for the same place for `AGAIN_MS` more. */
+ * link slower than the film does not end it (#6022). One that fails is not
+ * asked for again by hls.js, whose tries would each last as long: with no other
+ * file, this asks for the same place for `AGAIN_MS` more. */
 export function guardSegments(engine: Engine, owner: SegmentOwner) {
   const { config } = engine
   const { loader: Usual, fragLoadPolicy: usualPolicy } = config
   let release: (() => void) | undefined
-  let failing: number | undefined
+  /** Since when segments of this `kind` fail, and how many times they did. */
+  let failing: { since: number; kind: string; turn: number } | undefined
   let over = false
-  /** The Motor had all the time it has for the segment that just failed. */
-  let spent = false
+  /** The last request to fail was for the film, once it had opened. */
+  let filmFailed = false
   const film = () =>
     engine.media instanceof HTMLVideoElement ? engine.media : undefined
   /** Does it once the film has nothing left to play. */
@@ -162,8 +164,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     video.addEventListener('waiting', act, { once: true })
     return () => video.removeEventListener('waiting', act)
   }
-  const came = () => {
-    if (failing === undefined) return
+  const came = (kind: string) => {
+    if (failing?.kind !== kind) return
     failing = undefined
     release?.()
     release = undefined
@@ -174,8 +176,22 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     private leave?: () => void
     override load(...[context, options, callbacks]: Load) {
       const { frag } = context as Load[0] & { frag?: { type: string } }
-      const video = frag && frag.type !== 'subtitle' && film()
-      if (!video) return super.load(context, options, callbacks)
+      const video = film()
+      if (!frag || frag.type === 'subtitle' || !video) {
+        const [heard, late] = [callbacks.onError, callbacks.onTimeout]
+        return super.load(context, options, {
+          ...callbacks,
+          onError: (...data) => {
+            filmFailed = false
+            heard(...data)
+          },
+          onTimeout: (...data) => {
+            filmFailed = false
+            late(...data)
+          },
+        })
+      }
+      filmFailed = false
       const done = askSegment(video, frag.type)
       this.leave = done
       super.load(
@@ -192,21 +208,20 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ...callbacks,
           onSuccess: (...data) => {
             done?.()
-            if (frag.type === 'main') came()
+            came(frag.type)
             callbacks.onSuccess(...data)
           },
-          // It stays asked: hls.js asks again, or gives up (`onFatal`).
+          // It stays asked, until `onFatal` says what comes next. hls.js only
+          // decides after this returns, so the mark holds until the next one.
           onError: (...data) => {
             this.leave = undefined
-            spent = data[0].code === 504
+            filmFailed = video.readyState > 0
             callbacks.onError(...data)
-            spent = false
           },
           onTimeout: (...data) => {
             this.leave = undefined
-            spent = true
+            filmFailed = video.readyState > 0
             callbacks.onTimeout(...data)
-            spent = false
           },
         },
       )
@@ -221,18 +236,22 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     }
   }
   config.loader = Guarded
-  const unlessSpent = (retry: Retry | null) =>
+  // Not `shouldRetry`: with a single quality, hls.js asks again up to this
+  // number whatever that one says.
+  const unlessFilm = (retry: Retry | null) =>
     retry && {
       ...retry,
-      shouldRetry: (...[, , , , usual]: ShouldRetry) => !spent && usual,
+      get maxNumRetry() {
+        return filmFailed ? 0 : retry.maxNumRetry
+      },
     }
   const { errorRetry, timeoutRetry } = usualPolicy.default
-  // A subtitle goes by the same policy, and keeps its usual tries.
+  // A subtitle, and the opening, go by the same policy and keep their tries.
   config.fragLoadPolicy = {
     default: {
       ...usualPolicy.default,
-      timeoutRetry: unlessSpent(timeoutRetry),
-      errorRetry: unlessSpent(errorRetry),
+      timeoutRetry: unlessFilm(timeoutRetry),
+      errorRetry: unlessFilm(errorRetry),
     },
   }
   const failed = 'hlsError' as Extract<
@@ -244,7 +263,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     data: {
       fatal: boolean
       details: string
-      frag?: unknown
+      frag?: { type: string }
       response?: { code?: number }
     },
   ) => {
@@ -263,13 +282,13 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     if (
       MAY_COME_BACK.has(reason) &&
       owner.only() &&
-      now - (failing ?? now) < AGAIN_MS
+      now - (failing?.since ?? now) < AGAIN_MS
     ) {
-      failing ??= now
+      failing ??= { since: now, kind: data.frag.type, turn: 0 }
       const unsaid = whenDry(video, () => owner.again(true))
       const timer = window.setTimeout(
         () => engine.startLoad(video.currentTime),
-        AGAIN_GAP_MS,
+        againGap(failing.turn++),
       )
       release = () => {
         window.clearTimeout(timer)
@@ -281,7 +300,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     const goOn = () => {
       if (over) return
       askSegment(video, 'main')
-      failing = performance.now()
+      failing = { since: performance.now(), kind: 'main', turn: 0 }
       owner.again(true)
       engine.startLoad(video.currentTime)
     }

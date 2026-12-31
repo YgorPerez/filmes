@@ -49,7 +49,7 @@ function reader({ only = true, readyState = 2 } = {}) {
     config: {
       loader: Loader,
       fragLoadPolicy: {
-        default: { errorRetry: {} as { shouldRetry?: () => boolean } },
+        default: { errorRetry: { maxNumRetry: 6 } },
       },
     },
     media: video,
@@ -81,20 +81,19 @@ function reader({ only = true, readyState = 2 } = {}) {
       heard?.('hlsError', {
         fatal: true,
         details,
-        frag: {},
+        frag: { type: 'main' },
         response: code === undefined ? undefined : { code },
       }),
     engine,
-    /** What hls.js decides as a request for this `type` answers `code`. */
-    fails: (type: string, code: number, decides: () => boolean) => {
-      let decided: boolean | undefined
+    /** How many tries hls.js has once a request for this `type` failed. */
+    triesAfter: (type: string) => {
       new engine.config.loader().load(
         { frag: { type } } as never,
         { loadPolicy: {} } as never,
-        { onError: () => (decided = decides()) } as never,
+        { onError: () => {} } as never,
       )
-      answer!.onError!({ code })
-      return decided
+      answer!.onError!({ code: 502 })
+      return engine.config.fragLoadPolicy.default.errorRetry.maxNumRetry
     },
     segmentComes: () => {
       new engine.config.loader().load(
@@ -191,18 +190,12 @@ it('says nothing, and breaks nothing, once the player let it go', () => {
   expect(broke).not.toHaveBeenCalled()
 })
 
-it('a segment the Motor gave up on is not asked for at once, and a subtitle keeps its tries', () => {
-  const shouldRetry = vi.fn<() => boolean>()
-  const { engine, fails } = reader()
-  const asksAgain = () =>
-    engine.config.fragLoadPolicy.default.errorRetry!.shouldRetry!(
-      ...([{}, 0, false, undefined, true] as never as Parameters<
-        typeof shouldRetry
-      >),
-    )
-  expect(fails('main', 502, asksAgain)).toBe(true)
-  expect(fails('main', 504, asksAgain)).toBe(false)
-  expect(fails('subtitle', 504, asksAgain)).toBe(true)
+it('hls.js has no try of its own for the film, and its usual ones for a subtitle and an opening', () => {
+  const { state, triesAfter } = reader()
+  expect(triesAfter('main')).toBe(0)
+  expect(triesAfter('subtitle')).toBe(6)
+  state.readyState = 0
+  expect(triesAfter('main')).toBe(6)
 })
 
 /** A film the browser plays as it is, `remaining` files after it. */
