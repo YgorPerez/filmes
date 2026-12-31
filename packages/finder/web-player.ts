@@ -2695,6 +2695,15 @@ function guessedAudio({
   )
 }
 
+/** Whether nothing says which voice a file has (#6053): what the server only
+ * assumed or guessed says nothing. */
+const statesNone = (file: Omit<SourceDetail, 'next'>) =>
+  namesNone(file) ||
+  Boolean(file.assumedAudio) ||
+  Boolean(
+    file.ambiguousAudio && file.audio?.every((tag) => language(tag) === 'en'),
+  )
+
 /** The files in `wanted`, each once, and how many of them were `tried`. */
 function languageProgress(
   { sourceDetails = [] }: Listing,
@@ -4088,6 +4097,21 @@ function useSource(
           !file.assumedAudio &&
           speaks(file.audio, code),
       ),
+    )
+  /** Whether a listed file that says no voice may still take over: a search can
+   * leave one aside for a file in the voice it looks for (#6053). */
+  const silentLeft = (playing: Source) =>
+    !props.profile.onlyAudioLanguages &&
+    playing.sourceDetails?.some(
+      (file) =>
+        file.fileId &&
+        file.fileId !== playing.fileId &&
+        !leftOut().includes(file.fileId) &&
+        !blocked.current.has(file.fileId) &&
+        !file.camera &&
+        !file.unplayable &&
+        (!exact.current?.height || file.resolution === exact.current.height) &&
+        statesNone(file),
     )
   /** What is said when `found` speaks another voice than the one that was lost. */
   const lostNote = (kept: KeptVoices | undefined, found: Source) =>
@@ -5842,6 +5866,8 @@ function useSource(
      * nothing else left. */
     const otherVoices = new Set<string>()
     const forLast = new Set<string>()
+    /** Those of `forLast` that say no voice: they are no dub (#6053). */
+    const silent = new Set<string>()
     const voices = { lastTurn: false }
     const recovery: Omit<RecoveryOptions, 'trace'> = {
       press,
@@ -5901,7 +5927,9 @@ function useSource(
       ? leaving(change.current, pictured.current === source?.url)
       : NO_CHANGE
     const over = mediaFailed && source?.remaining === 0
-    const goesOn = over && turns && voiceLeft(source, turns) !== undefined
+    const goesOn =
+      over &&
+      ((turns && voiceLeft(source, turns) !== undefined) || silentLeft(source))
     if (goesOn) recovery.remaining = undefined
     // Only the files left out for her language may still play.
     if (over && automatic && !source.manual) {
@@ -6690,6 +6718,43 @@ function useSource(
           isFallback(found))
       )
     }
+    /** What `found` says of its voice: its tracks, once the server read them. */
+    function voiceOf(found: Voiced) {
+      const detail = detailOf(found)
+      const confirmed = detail?.audioEvidence === 'confirmed'
+      return {
+        ...detail,
+        audio: confirmed ? detail.audio : (found.audio ?? detail?.audio),
+      }
+    }
+    /** After a file that stopped, when `found` plays if it says no voice: after
+     * every one that says it has the `wanted` one, and before any in another
+     * voice (#3778, #6053). Undefined when it says one, or when it may not play
+     * without: with "Só estes" (#3937), or at another height than the one
+     * remembered (#5978). */
+    function silentTurn(found: Voiced, wanted: string | undefined) {
+      if (
+        !mediaFailed ||
+        props.profile.onlyAudioLanguages ||
+        isFallback(found) ||
+        !statesNone(voiceOf(found))
+      )
+        return undefined
+      const waits =
+        wanted &&
+        found.sourceDetails?.some(
+          (file) =>
+            file.fileId &&
+            file.fileId !== found.fileId &&
+            !file.unplayable &&
+            !file.camera &&
+            !statesNone(file) &&
+            !leftOut().includes(file.fileId) &&
+            !blocked.current.has(file.fileId) &&
+            speaks(file.audio, wanted),
+        )
+      return voices.lastTurn || !waits ? 'now' : 'last'
+    }
     /** When `found` plays for a remembered quality, by the voice it says it has.
      * In another height only for `mayFallBack`. In that height any language she
      * lets start plays too, but for a profile that asks for the original a dub
@@ -6698,8 +6763,7 @@ function useSource(
      * not bring it back: Automática is offered. */
     function turnOf(found: Voiced): 'now' | 'last' | 'never' {
       const detail = detailOf(found)
-      const confirmed = detail?.audioEvidence === 'confirmed'
-      const audio = confirmed ? detail.audio : (found.audio ?? detail?.audio)
+      const { audio } = voiceOf(found)
       const known = originals ?? found.originalAudio ?? []
       const fallback = isFallback(found)
       const said =
@@ -6707,7 +6771,7 @@ function useSource(
         !guessedAudio(found) &&
         !detail?.assumedAudio &&
         !(
-          confirmed &&
+          detail?.audioEvidence === 'confirmed' &&
           (detail.ambiguousAudio || detail.fileId !== found.fileId)
         )
       // What takes over from a film keeps its voice.
@@ -6716,7 +6780,7 @@ function useSource(
         takesOver.voice &&
         !speaks(audio, takesOver.voice)
       )
-        return 'never'
+        return silentTurn(found, takesOver.voice) ?? 'never'
       const left = voices.lastTurn ? undefined : avoided.current
       if (left) {
         const other = audio?.some(
@@ -6777,6 +6841,7 @@ function useSource(
       work.signal.throwIfAborted()
       if (!fileId || otherVoices.has(fileId)) return false
       leaveVoice(fileId, turn)
+      if (turn === 'last' && statesNone(voiceOf(found))) silent.add(fileId)
       recovery.remaining = remaining
       leaveListed(found)
       const { failedFiles } = recovery
@@ -6825,6 +6890,7 @@ function useSource(
       recovery.requestedAudio = only()
       bringBackVoices(otherVoices)
       forLast.clear()
+      silent.clear()
       voices.lastTurn = false
       leaveListed(listed.current)
       return true
@@ -6832,17 +6898,18 @@ function useSource(
     /** With nothing else left, those left for last have their turn, once. */
     function takeLast(error: unknown) {
       work.signal.throwIfAborted()
+      // One that says no voice is no dub: it waits for no original (#6053).
+      const files = originalWaits() ? silent : forLast
       if (
         voices.lastTurn ||
-        !forLast.size ||
-        originalWaits() ||
+        !files.size ||
         error instanceof PreparationUnknown ||
         notOfAFile(error) ||
         refuses(error)
       )
         throw error
       voices.lastTurn = true
-      bringBackVoices(forLast)
+      bringBackVoices(files)
       return find()
     }
     async function find(): Promise<Source> {
@@ -6872,12 +6939,25 @@ function useSource(
       const pinned = filmInPlay || manual ? undefined : pinnedHeight()
       if (
         (fixed && heightOf(searched) !== fixed) ||
-        (pinned && heightOf(searched) !== pinned) ||
-        (checkTrack &&
-          (!searched.fileId ||
-            detail?.fileId !== searched.fileId ||
-            detail.audioEvidence !== 'confirmed' ||
-            detail.ambiguousAudio))
+        (pinned && heightOf(searched) !== pinned)
+      ) {
+        searched.converted?.leave()
+        throw new NoSource()
+      }
+      const lookedFor = takesOver.voice ?? automaticLanguage(props, searched)
+      const its =
+        (takesOver.voice || switching) && silentTurn(searched, lookedFor)
+      if (its === 'now') return searched
+      if (its) {
+        if (passOver(searched, its)) return find()
+        throw new NoSource()
+      }
+      if (
+        checkTrack &&
+        (!searched.fileId ||
+          detail?.fileId !== searched.fileId ||
+          detail.audioEvidence !== 'confirmed' ||
+          detail.ambiguousAudio)
       ) {
         searched.converted?.leave()
         throw new NoSource()

@@ -100,6 +100,15 @@ export async function serveLoopedEpisode(page: Page) {
   })
 }
 
+/** Waits until the film goes on past its second picture: the player keeps a
+ * play only from there (#5770), and the clips have two a second. The clock says
+ * it: the browser counts a decoded picture before it shows it. */
+export async function playsOn(video: Locator) {
+  const clock = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const from = await clock()
+  await expect.poll(clock).toBeGreaterThan(from + 1.5)
+}
+
 /** Holds the next source lookup until the returned function lets it go. */
 export async function holdResolver(page: Page) {
   let answer = () => {}

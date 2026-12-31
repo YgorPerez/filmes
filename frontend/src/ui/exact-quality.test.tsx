@@ -624,11 +624,13 @@ async function fallsBack(
     act(() => next.current.play(0)),
   film = false,
   profile = at(2).profile,
+  remembered = true,
 ) {
-  localStorage.setItem(
-    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
-    '1080',
-  )
+  if (remembered)
+    localStorage.setItem(
+      'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+      '1080',
+    )
   files = answers.map((answer, at) => ({
     ...file(at + 1, 'abcdef'[at]!, 720),
     ...answer,
@@ -649,12 +651,15 @@ async function fallsBack(
         !out.includes(f.fileId) &&
         !slow.includes(f.fileId) &&
         (!body.requestedAudio ||
+          !f.audio.length ||
+          f.assumedAudio ||
           f.audio.includes(body.requestedAudio as string)),
     )
     const failures = Object.fromEntries(slow.map((f) => [f, 'file_stalled']))
-    if (!left[0])
+    const gives = left.find((f) => f.fileId === body.expectedFile) ?? left[0]
+    if (!gives)
       return Response.json({ error: 'no_source', failures }, { status: 404 })
-    const { fileId, next } = left[0]
+    const { fileId, next } = gives
     const { lost, dead } = answers[next - 1]!
     if (lost || dead) {
       const advance = {
@@ -670,11 +675,11 @@ async function fallsBack(
       )
     }
     return Response.json({
-      ...left[0],
+      ...gives,
       failures,
       originalAudio: original,
       remaining: left.length - 1,
-      url: 'https://link.example/' + left[0].fileId[0],
+      url: 'https://link.example/' + fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
     })
@@ -1037,6 +1042,137 @@ it.each([
       }
   },
 )
+
+const silent: string[] = []
+/** A film that breaks with no remembered quality: the player looks for no voice
+ * of its own, and the order is the server's alone (#3778). */
+const serverOrders = (way: string) =>
+  way.includes('"film":true,"trigger":"error","remembered":false')
+/** Every way that the first file of `answers` stops: of a film and of an episode,
+ * stalled and broken, with a quality remembered from another play and without. */
+async function everyStop(
+  asks: string,
+  original: string[],
+  answers: (Partial<File> & { audio: string[] })[],
+  check: (player: ReturnType<typeof open>, way: string) => Promise<void> | void,
+  profile = at(2).profile,
+) {
+  for (const film of [true, false])
+    for (const trigger of ['stalled', 'error'] as const)
+      for (const remembered of [true, false]) {
+        const player = await fallsBack(
+          asks,
+          original,
+          answers.map((answer) => ({ resolution: 1080, ...answer })),
+          undefined,
+          film,
+          profile,
+          remembered,
+        )
+        const way = JSON.stringify({ film, trigger, remembered })
+        expect({ way, plays: player.current.source?.fileId }).toEqual({
+          way,
+          plays: id('a'),
+        })
+        await act(async () => player.current.recovered())
+        await act(() => player.current.play(1, true, trigger))
+        await check(player, way)
+        cleanup()
+        localStorage.clear()
+      }
+}
+
+it.each([
+  { name: 'the original', asks: 'original', heard: japanese, known: ['ja'] },
+  {
+    name: 'one of two originals',
+    asks: 'original',
+    heard: ['ja', 'ko'],
+    known: ['ja', 'ko'],
+  },
+  { name: 'a dub', asks: 'de', heard: german, known: ['ja'] },
+])(
+  'after a file in $name stops, one that states no voice plays with nothing else left (#6053)',
+  ({ asks, heard, known }) =>
+    everyStop(asks, known, [{ audio: heard }, { audio: silent }], (p, way) => {
+      const { source, failure } = p.current
+      expect({ way, plays: source?.fileId, failure }).toEqual({
+        way,
+        plays: id('b'),
+        failure: undefined,
+      })
+    }),
+)
+
+it('a file that states the voice goes before one that states none, which plays when that one stops too', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese }],
+    async (player, way) => {
+      if (serverOrders(way)) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('c'),
+      })
+      await act(async () => player.current.recovered())
+      await act(() => player.current.play(3, true, 'error'))
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it('English that the server only assumed is no voice, and one that is read is a dub', async () => {
+  for (const assumedAudio of [true, false])
+    await everyStop(
+      'original',
+      ['ja'],
+      [{ audio: japanese }, { audio: english, assumedAudio }],
+      (player, way) => {
+        if (serverOrders(way)) return
+        const plays = player.current.source?.fileId === id('b')
+        expect({ way, plays }).toEqual({ way, plays: assumedAudio })
+      },
+    )
+})
+
+it('a file that states no voice goes before one in another voice', () =>
+  everyStop(
+    'de',
+    ['ja'],
+    [{ audio: german }, { audio: japanese }, { audio: silent }],
+    (player, way) => {
+      // Without a remembered quality, no film keeps the dub that stopped.
+      if (/"film":true.*"remembered":false/.test(way)) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('c'),
+      })
+    },
+  ))
+
+it('with "Só estes" no file that states no voice plays after one that stopped', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }],
+    (player, way) => {
+      if (serverOrders(way)) return
+      const { source, failure } = player.current
+      expect({
+        way,
+        silent: source?.fileId === id('b'),
+        failed: Boolean(failure),
+      }).toEqual({ way, silent: false, failed: true })
+    },
+    {
+      ...at(2).profile,
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    },
+  ))
 
 it.each([true, false])(
   'a file that stops does not bring back the language she left (film: %s)',
