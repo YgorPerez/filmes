@@ -1,6 +1,7 @@
 import type { OutsideEntry } from '../catalog/anime-entries.ts'
 import { Clock, Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import { readingOnce } from '../data/read-once.ts'
 import { readHistory, saveHistory } from '../episodes/facts.ts'
 import { readShowStates, writeShowStates } from '../episodes/show-states.ts'
 import { seenId } from '../people/facts.ts'
@@ -1508,6 +1509,7 @@ const transfer = Effect.fnUntraced(function* (input: SyncServicesInput) {
 export const syncServices = (input: SyncServicesInput) =>
   transfer(input).pipe(
     Effect.scoped,
+    readingOnce,
     // Its own writes are no news to send.
     Effect.provideService(ServiceWake, null),
     Effect.timeoutOrElse({
