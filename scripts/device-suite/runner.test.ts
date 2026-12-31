@@ -1,0 +1,543 @@
+import { describe, expect, it } from 'vite-plus/test'
+import { LAB_PACKAGE } from '../lab-apk-check.ts'
+import type { DeviceSession, ShellResult } from './devq.ts'
+import type { ApkInspector, MediaProbe } from './preflight.ts'
+import {
+  planAlternatingSchedule,
+  runDeviceSuite,
+  type Clock,
+  type SuiteRunOptions,
+} from './runner.ts'
+import { FLOWS, parseDeviceResult, validateDeviceResult } from './index.ts'
+
+function okShell(stdout: string): ShellResult {
+  return { exitCode: 0, stdout, stderr: '' }
+}
+
+function createFakeClock() {
+  let now = 1_000
+  const clock: Clock = {
+    nowMs: () => now,
+    async sleep(ms: number) {
+      now += ms
+    },
+  }
+  return {
+    clock,
+    advance: (ms: number) => {
+      now += ms
+    },
+  }
+}
+
+type FakeDeviceBehavior = {
+  readonly baseSlowdownMs?: number
+  readonly candidateSlowdownMs?: number
+  readonly humanAtSlot?: number
+  readonly throwAtSlot?: number
+  readonly missingTempAtSlot?: number
+  readonly failRestore?: boolean
+  readonly screenOffInitially?: boolean
+  readonly hdmiCecOn?: boolean
+}
+
+function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
+  const { clock, advance } = createFakeClock()
+  const commands: string[] = []
+  const installs: string[] = []
+  const restoredActions: string[] = []
+  let activeBuild: 'base' | 'candidate' = 'base'
+  let slotCounter = 0
+  let inMeasurement = false
+
+  const session: DeviceSession = {
+    device: 'firestick2',
+    requestId: 77,
+    async checkInUse() {
+      if (
+        behavior.humanAtSlot !== undefined &&
+        slotCounter >= behavior.humanAtSlot
+      ) {
+        return { state: 'human', reason: 'remote_button_pressed' }
+      }
+      return { state: 'free' }
+    },
+    async open() {
+      advance(40)
+      commands.push('devq:open')
+      return okShell('opened')
+    },
+    async relay(devicePort, hostPort) {
+      advance(15)
+      commands.push(`devq:relay:${devicePort}:${hostPort}`)
+      return okShell('relayed')
+    },
+    async recordDid(what, opts) {
+      advance(10)
+      commands.push(
+        `devq:did:${what}:${opts?.persist ? 'persist' : (opts?.undo ?? '')}`,
+      )
+      return okShell('recorded')
+    },
+    async installApk(apkPath: string) {
+      advance(250)
+      installs.push(apkPath)
+      commands.push(`install:${apkPath}`)
+      activeBuild = apkPath.includes('candidate') ? 'candidate' : 'base'
+      return okShell('Success')
+    },
+    async begin() {
+      advance(20)
+      slotCounter++
+      inMeasurement = true
+      commands.push(`devq:begin:${slotCounter}`)
+      if (
+        behavior.humanAtSlot !== undefined &&
+        slotCounter === behavior.humanAtSlot
+      ) {
+        inMeasurement = false
+        return { ok: false, cause: 'human', reason: 'remote_button_pressed' }
+      }
+      return { ok: true }
+    },
+    async end() {
+      advance(20)
+      inMeasurement = false
+      commands.push(`devq:end:${slotCounter}`)
+      return { ok: true }
+    },
+    async startSample(pkg) {
+      advance(5)
+      commands.push(`devq:sample:start:${pkg}`)
+      return okShell('sampling')
+    },
+    async stopSample() {
+      advance(5)
+      commands.push('devq:sample:stop')
+      restoredActions.push('stopSample')
+      return { frames: 60, lateFrames: 1, relayBytes: 8192 }
+    },
+    async clearAppData(pkg) {
+      advance(35)
+      commands.push(`devq:clear:${pkg}`)
+      restoredActions.push(`clear:${pkg}`)
+      if (behavior.failRestore) {
+        return { exitCode: 1, stdout: '', stderr: 'device offline' }
+      }
+      return okShell('Success')
+    },
+    async close() {
+      advance(30)
+      commands.push('devq:close')
+      restoredActions.push('close')
+      return okShell('closed')
+    },
+    async shell(command: string) {
+      advance(inMeasurement ? 25 : 10)
+      commands.push(`shell:${command}`)
+      if (
+        inMeasurement &&
+        behavior.throwAtSlot !== undefined &&
+        slotCounter === behavior.throwAtSlot &&
+        command.includes('am start')
+      ) {
+        throw new Error('adb transport closed unexpectedly')
+      }
+      if (command.includes('ro.product.model')) {
+        return okShell('model=AFTMM\nrelease=7.1.2\nsdk=25\nfireos=6.7.0.2\n')
+      }
+      if (command.includes('dumpsys power')) {
+        return okShell(
+          behavior.screenOffInitially
+            ? '  Display Power: state=OFF\n  mWakefulness=Asleep\n'
+            : '  Display Power: state=ON\n  mWakefulness=Awake\n',
+        )
+      }
+      if (command.includes('hdmi_control_enabled')) {
+        return okShell(behavior.hdmiCecOn ? '1\n' : '0\n')
+      }
+      if (command.includes('dumpsys hdmi_control')) {
+        return okShell(
+          behavior.hdmiCecOn
+            ? 'mHdmiControlEnabled: true\n'
+            : 'mHdmiControlEnabled: false\n',
+        )
+      }
+      if (command.includes('df /data')) {
+        return okShell(
+          'Filesystem Size Used Free Blksize\n/data 5.2G 2.1G 3.1G 4096\n',
+        )
+      }
+      if (command.includes('am force-stop')) {
+        if (!inMeasurement) restoredActions.push(`force-stop:${command}`)
+        return okShell('')
+      }
+      const extra =
+        activeBuild === 'candidate'
+          ? (behavior.candidateSlowdownMs ?? 0)
+          : (behavior.baseSlowdownMs ?? 0)
+      const jitter = (slotCounter % 3) * 4
+
+      if (command.includes('am start -W')) {
+        return okShell(
+          `Status: ok\nTotalTime: ${1100 + extra + jitter}\nComplete\n`,
+        )
+      }
+      if (
+        command.includes('dumpsys gfxinfo') &&
+        command.includes('framestats')
+      ) {
+        const lateDuration =
+          activeBuild === 'candidate' && extra > 0 ? 32_000_000 : 12_000_000
+        return okShell(
+          [
+            'Total frames rendered: 10',
+            `Janky frames: ${extra > 0 ? 3 : 1} (${extra > 0 ? '30.00' : '10.00'}%)`,
+            '---PROFILEDATA---',
+            'Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,AnimationStart,PerformTraversalsStart,DrawStart,SyncQueued,SyncStart,IssueDrawCommandsStart,SwapBuffers,FrameCompleted,',
+            `0,100000000,100000000,0,0,101000000,102000000,103000000,104000000,105000000,106000000,107000000,108000000,${100_000_000 + lateDuration},`,
+            '0,116666667,116666667,0,0,117000000,118000000,119000000,120000000,121000000,122000000,123000000,124000000,126000000,',
+            '---PROFILEDATA---',
+          ].join('\n'),
+        )
+      }
+      if (command.includes('dumpsys meminfo')) {
+        const pssKb = (175 + Math.round(extra / 20)) * 1024
+        return okShell(
+          `        TOTAL:   ${pssKb}      TOTAL SWAP (KB):        0\n`,
+        )
+      }
+      if (command.includes('logcat -d')) {
+        const drawNs =
+          1_000_000_000 + (40 + Math.round(extra / 5) + jitter) * 1_000_000
+        const openMs = 1200 + extra + jitter
+        const seekMs = 420 + Math.round(extra / 2) + jitter
+        const switchMs = 820 + Math.round(extra / 2) + jitter
+        return okShell(
+          [
+            '01-01 12:00:00.100  1000  1000 I RingTiming: key 1 1000000000 22',
+            `01-01 12:00:00.150  1000  1000 I RingTiming: draw 1 ${drawNs} 0`,
+            `01-01 12:00:01.000  1000  1000 I FinderOpening: step link, opened, duration ${openMs}`,
+            `01-01 12:00:06.000  1000  1000 I FinderOpening: step seek, landed, position 120, duration ${seekMs}`,
+            `01-01 12:00:09.000  1000  1000 I FinderOpening: step file_change, manual, route direct, duration ${switchMs}`,
+            '01-01 12:00:10.000  1000  1000 W VideoFrameReleaseHelper: droppedFrames=0',
+          ].join('\n'),
+        )
+      }
+      if (command.includes('/sys/class/thermal')) {
+        if (
+          behavior.missingTempAtSlot !== undefined &&
+          slotCounter === behavior.missingTempAtSlot
+        ) {
+          return okShell('0\n')
+        }
+        return okShell(`${43000 + slotCounter * 200}\n`)
+      }
+      if (command.includes('dumpsys battery')) {
+        return okShell('  temperature: 0\n')
+      }
+      return okShell('')
+    },
+  }
+
+  const apkInspector: ApkInspector = async (path) => ({
+    status: 'pass',
+    sha256: path.includes('candidate') ? 'b'.repeat(64) : 'a'.repeat(64),
+    reasons: [],
+  })
+
+  const mediaProbe: MediaProbe = async () => {
+    advance(30)
+    return {
+      reachable: true,
+      speedMBps: 22.5,
+      bytesRead: 4 * 1024 * 1024,
+      durationMs: 180,
+    }
+  }
+
+  const baseOptions: SuiteRunOptions = {
+    session,
+    apkInspector,
+    mediaProbe,
+    clock,
+    baseApkPath: '/tmp/base.apk',
+    candidateApkPath: '/tmp/candidate.apk',
+    builds: {
+      base: {
+        id: 'finder-1.4.0',
+        version: '1.4.0',
+        commit: '62f1cd6fe7072475bebcc2a48eb5ebea27947f18',
+      },
+      candidate: {
+        id: 'finder-1.4.1',
+        version: '1.4.1',
+        commit: '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b',
+      },
+    },
+    clipUrl: 'http://192.168.1.10:5181/clip.mp4',
+    minLinkMBps: 5,
+    manageSession: true,
+    relayPorts: [
+      { devicePort: 5182, hostPort: 5182 },
+      { devicePort: 5181, hostPort: 5181 },
+    ],
+    settleMs: 10,
+    playbackWindowMs: 20,
+  }
+
+  return { baseOptions, commands, installs, restoredActions }
+}
+
+describe('Fire Stick device suite runner (#5894)', () => {
+  it('plans alternating AB/BA/AB schedule that skips redundant consecutive reinstalls', () => {
+    const plan = planAlternatingSchedule({ includeControls: false })
+    expect(plan.map((s) => `${s.scope}:${s.pair}:${s.role}`)).toEqual([
+      'pair:1:base',
+      'pair:1:candidate',
+      'pair:2:candidate',
+      'pair:2:base',
+      'pair:3:base',
+      'pair:3:candidate',
+    ])
+
+    const withControls = planAlternatingSchedule({ includeControls: true })
+    expect(withControls.slice(0, 4).map((s) => s.role)).toEqual([
+      'base',
+      'base',
+      'base',
+      'base',
+    ])
+  })
+
+  it('aborts with not_run before mutating device when preflight or link-speed gate fails', async () => {
+    const { baseOptions, installs, commands } = createFakeHarness({
+      hdmiCecOn: true,
+    })
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      mediaProbe: async () => ({
+        reachable: true,
+        speedMBps: 1.0,
+        bytesRead: 1024 * 1024,
+        durationMs: 1000,
+      }),
+    })
+
+    expect(report.preflight.ok).toBe(false)
+    expect(report.overallVerdict).toBe('not_run')
+    expect(installs).toEqual([])
+    expect(report.restoration.executed).toBe(false)
+    expect(report.timings.measureMs).toBe(0)
+    expect(report.timings.restoreMs).toBe(0)
+    expect(commands.some((c) => c.startsWith('devq:open'))).toBe(false)
+    expect(commands.some((c) => c.includes('am start'))).toBe(false)
+    expect(report.results.length).toBeGreaterThan(0)
+    for (const result of report.results) {
+      expect(result.verdict).toBe('not_run')
+      expect(validateDeviceResult(result).ok).toBe(true)
+    }
+  })
+
+  it('runs all 6 flows with minimal reinstalls (4 instead of 6), separate phase timings, API 25 commands, and valid #5893 passed results', async () => {
+    const { baseOptions, installs, commands } = createFakeHarness({
+      screenOffInitially: true,
+    })
+
+    const report = await runDeviceSuite(baseOptions)
+
+    expect(report.preflight.ok).toBe(true)
+    expect(report.overallVerdict).toBe('passed')
+    // AB, BA, AB -> base, candidate, (skip candidate), base, (skip base), candidate = 4 installs
+    expect(installs).toEqual([
+      '/tmp/base.apk',
+      '/tmp/candidate.apk',
+      '/tmp/base.apk',
+      '/tmp/candidate.apk',
+    ])
+    expect(report.schedule.filter((s) => s.skippedInstall)).toHaveLength(2)
+
+    // Separate prepare, measure, restore timings
+    expect(report.timings.prepareMs).toBeGreaterThan(0)
+    expect(report.timings.measureMs).toBeGreaterThan(0)
+    expect(report.timings.restoreMs).toBeGreaterThan(0)
+    expect(report.timings.totalMs).toBe(
+      report.timings.prepareMs +
+        report.timings.measureMs +
+        report.timings.restoreMs,
+    )
+
+    // Covers all 6 canonical flows and every #5891 metric
+    const coveredFlows = new Set(report.results.map((r) => r.flow))
+    expect(coveredFlows).toEqual(new Set(FLOWS))
+    const coveredMetrics = new Set(report.results.map((r) => r.metric))
+    expect(coveredMetrics).toEqual(
+      new Set([
+        'app_start_usable',
+        'key_response',
+        'late_frames',
+        'late_frame_rate',
+        'play_to_picture',
+        'stalls',
+        'stall_time',
+        'dropped_frames',
+        'seek_time',
+        'switch_time',
+        'memory',
+      ]),
+    )
+
+    // Every result round-trips cleanly through #5893 strict parser + privacy checks
+    for (const result of report.results) {
+      expect(result.verdict).toBe('passed')
+      const roundTripped = parseDeviceResult(JSON.stringify(result))
+      expect(roundTripped).toEqual(result)
+    }
+
+    // API 25 compatibility: no API 26+-only commands, no screenrecord, no force-stop of launcher
+    const shellCmds = commands.filter((c) => c.startsWith('shell:'))
+    for (const cmd of shellCmds) {
+      expect(cmd).not.toMatch(
+        /\bcmd\s+(package|activity|thermalservice|connectivity)\b/,
+      )
+      expect(cmd).not.toMatch(/\bhead\s+-c\b/)
+      expect(cmd).not.toMatch(/\bstat\s+-c\b/)
+      expect(cmd).not.toMatch(/\bscreenrecord\b/)
+      expect(cmd).not.toMatch(/--bypass-low-target-sdk-block/)
+    }
+
+    // Restoration ran and verified
+    expect(report.restoration).toEqual({
+      executed: true,
+      verified: true,
+      errors: [],
+    })
+  })
+
+  it('detects a real slowdown in candidate as regressed across alternating pairs', async () => {
+    const { baseOptions } = createFakeHarness({
+      candidateSlowdownMs: 400,
+    })
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start', 'play_to_picture'],
+    })
+
+    expect(report.overallVerdict).toBe('regressed')
+    const appStart = report.results.find((r) => r.metric === 'app_start_usable')
+    const play = report.results.find((r) => r.metric === 'play_to_picture')
+    expect(appStart?.verdict).toBe('regressed')
+    expect(play?.verdict).toBe('regressed')
+  })
+
+  it('stops immediately on human interruption, yields interrupted/inconclusive without fake zeros, and restores device', async () => {
+    const { baseOptions, restoredActions } = createFakeHarness({
+      humanAtSlot: 3,
+    })
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start', 'navigation'],
+    })
+
+    expect(report.overallVerdict).toBe('inconclusive')
+    expect(report.schedule.length).toBeLessThanOrEqual(3)
+    expect(report.restoration.executed).toBe(true)
+    expect(report.restoration.verified).toBe(true)
+    expect(restoredActions).toContain(`clear:${LAB_PACKAGE}`)
+    expect(restoredActions).toContain('close')
+
+    for (const result of report.results) {
+      expect(result.status).toBe('interrupted')
+      expect(result.verdict).toBe('inconclusive')
+      expect(validateDeviceResult(result).ok).toBe(true)
+    }
+  })
+
+  it('always restores the device in finally after an unexpected mid-run transport failure', async () => {
+    const { baseOptions, restoredActions } = createFakeHarness({
+      throwAtSlot: 2,
+      failRestore: false,
+    })
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start'],
+    })
+
+    expect(report.overallVerdict).toBe('inconclusive')
+    expect(report.restoration.executed).toBe(true)
+    expect(report.restoration.verified).toBe(true)
+    expect(report.timings.restoreMs).toBeGreaterThan(0)
+    expect(restoredActions).toContain(`clear:${LAB_PACKAGE}`)
+    expect(restoredActions).toContain('close')
+    for (const result of report.results) {
+      expect(result.verdict).toBe('inconclusive')
+      expect(validateDeviceResult(result).ok).toBe(true)
+    }
+  })
+
+  it('skips the first install too when initialInstalledSha256 already matches base', async () => {
+    const { baseOptions, installs } = createFakeHarness()
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start'],
+      initialInstalledSha256: 'a'.repeat(64),
+    })
+
+    expect(report.overallVerdict).toBe('passed')
+    expect(installs).toEqual([
+      '/tmp/candidate.apk',
+      '/tmp/base.apk',
+      '/tmp/candidate.apk',
+    ])
+  })
+
+  it('marks missing temperature as inconclusive rather than faking 0', async () => {
+    const { baseOptions } = createFakeHarness({ missingTempAtSlot: 2 })
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start'],
+    })
+
+    expect(report.overallVerdict).toBe('inconclusive')
+    expect(report.results[0]?.reason).toBe('missing_temperature')
+    expect(report.results[0]?.pairs[0]?.candidate?.temperatureC).toBeNull()
+  })
+
+  it('reports unverified restoration errors when cleanup fails but still attempts session close', async () => {
+    const { baseOptions, restoredActions } = createFakeHarness({
+      throwAtSlot: 1,
+      failRestore: true,
+    })
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start'],
+    })
+
+    expect(report.restoration.executed).toBe(true)
+    expect(report.restoration.verified).toBe(false)
+    expect(report.restoration.errors.length).toBeGreaterThan(0)
+    expect(restoredActions).toContain('close')
+  })
+
+  it('shares a single base install across optional control runs and Pair 1 base', async () => {
+    const { baseOptions, installs } = createFakeHarness()
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      flows: ['app_start'],
+      includeControls: true,
+    })
+
+    expect(report.overallVerdict).toBe('passed')
+    expect(report.schedule).toHaveLength(9)
+    expect(installs).toHaveLength(4)
+    expect(report.results[0]?.controls).toHaveLength(3)
+  })
+})

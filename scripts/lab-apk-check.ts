@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const PACKAGE = 'cloud.temestudo.finder.lab'
+export const LAB_PACKAGE = 'cloud.temestudo.finder.lab'
+const PACKAGE = LAB_PACKAGE
 /** The same in every lab build (`packages/finder/lab/lab.gradle`): Android
  * refuses a lower one over a higher one in an app that cannot be debugged. */
 const VERSION_CODE = '1'
@@ -31,6 +32,19 @@ export type LabEvidence = {
   /** `aapt dump xmltree … AndroidManifest.xml` */
   manifest: string
 }
+
+export type LabApkInspection =
+  | {
+      readonly status: 'pass'
+      readonly sha256: string
+      readonly reasons: readonly string[]
+    }
+  | {
+      readonly status: 'fail'
+      readonly sha256: string
+      readonly reasons: readonly string[]
+    }
+  | { readonly status: 'unverified'; readonly reason: string }
 
 /** Why the APK is not the lab app; nothing when it is. */
 export function checkLabApk({ badging, signers, manifest }: LabEvidence) {
@@ -83,17 +97,24 @@ function read(file: string): LabEvidence {
   }
 }
 
-if (import.meta.main) {
+/** Inspect an APK file on disk against the lab app contract. */
+export function inspectLabApk(filePath: string): LabApkInspection {
   try {
-    const file = resolve(process.argv[2] ?? '')
+    const file = resolve(filePath)
     const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex')
     const reasons = checkLabApk(read(file))
-    const status = reasons.length ? 'fail' : 'pass'
-    console.log(JSON.stringify({ status, sha256, reasons }))
-    process.exitCode = reasons.length ? 1 : 0
+    return reasons.length
+      ? { status: 'fail', sha256, reasons }
+      : { status: 'pass', sha256, reasons }
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'inspection failed'
-    console.log(JSON.stringify({ status: 'unverified', reason }))
-    process.exitCode = 2
+    return { status: 'unverified', reason }
   }
+}
+
+if (import.meta.main) {
+  const result = inspectLabApk(process.argv[2] ?? '')
+  console.log(JSON.stringify(result))
+  process.exitCode =
+    result.status === 'pass' ? 0 : result.status === 'fail' ? 1 : 2
 }

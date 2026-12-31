@@ -1,0 +1,384 @@
+// API 25-compatible parsers for Android shell, dumpsys, and logcat outputs
+// used by the Fire Stick device suite runner (#5894). Plain `node` runs files
+// that import this, so only erasable TypeScript syntax is used.
+
+export type ParsedDeviceProps = {
+  readonly model: string
+  readonly os: string
+  readonly apiLevel: number
+}
+
+export type ScreenState = 'on' | 'off' | 'dozing' | 'unknown'
+
+export type HdmiCecState = {
+  readonly configuredOff: boolean | null
+  readonly liveOff: boolean | null
+  readonly off: boolean
+}
+
+export type ParsedGfxInfo = {
+  readonly totalFrames: number | null
+  readonly lateFrames: number | null
+  readonly lateFrameRate: number | null
+  readonly keyResponseMs: number | null
+}
+
+export type ParsedPlaybackLogs = {
+  readonly playToPictureMs: number | null
+  readonly stalls: number
+  readonly stallTimeMs: number
+  readonly droppedFrames: number | null
+  readonly seekTimesMs: readonly number[]
+  readonly switchTimesMs: readonly number[]
+  readonly keyResponsesMs: readonly number[]
+}
+
+const FRAME_BUDGET_MS = 1000 / 60
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/** Parse key=value property probe output into privacy-safe device info. */
+export function parseDeviceProps(output: string): ParsedDeviceProps | null {
+  const props = new Map<string, string>()
+  for (const raw of output.split(/\r?\n/)) {
+    const line = raw.trim()
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    props.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim())
+  }
+  const model = props.get('model') || ''
+  const release = props.get('release') || ''
+  const fireos = props.get('fireos') || ''
+  const sdkText = props.get('sdk') || ''
+  const apiLevel = Number.parseInt(sdkText, 10)
+  if (!model || !Number.isInteger(apiLevel) || apiLevel <= 0) return null
+  const os = fireos
+    ? `Fire OS ${fireos} (API ${apiLevel})`
+    : release
+      ? `Android ${release} (API ${apiLevel})`
+      : `Android (API ${apiLevel})`
+  return { model, os, apiLevel }
+}
+
+/** Parse screen power / wakefulness from API 25+ `dumpsys power`. */
+export function parseScreenState(dumpsysPower: string): ScreenState {
+  const display = /Display Power:\s*state=([A-Z_]+)/i.exec(dumpsysPower)?.[1]
+  if (display) {
+    const upper = display.toUpperCase()
+    if (upper === 'ON') return 'on'
+    if (upper === 'OFF') return 'off'
+    if (upper === 'DOZE' || upper === 'DOZE_SUSPEND') return 'dozing'
+  }
+  const wake = /mWakefulness=([A-Za-z]+)/i.exec(dumpsysPower)?.[1]
+  if (wake) {
+    const lower = wake.toLowerCase()
+    if (lower === 'awake') return 'on'
+    if (lower === 'asleep') return 'off'
+    if (lower === 'dozing' || lower === 'dreaming') return 'dozing'
+  }
+  return 'unknown'
+}
+
+/** Parse HDMI-CEC isolation state from `settings get global hdmi_control_enabled`
+ * and optional `dumpsys hdmi_control`. Both configured and live must be off
+ * when live evidence is present. */
+export function parseHdmiCecState(
+  settingOutput: string,
+  dumpsysHdmi = '',
+): HdmiCecState {
+  const trimmed = settingOutput.trim()
+  const configuredOff = trimmed === '0' ? true : trimmed === '1' ? false : null
+  const liveMatch = /mHdmiControlEnabled\s*:\s*(true|false)/i.exec(dumpsysHdmi)
+  const liveOff = liveMatch ? liveMatch[1]!.toLowerCase() === 'false' : null
+  const off = configuredOff === true && liveOff !== false
+  return { configuredOff, liveOff, off }
+}
+
+function parseHumanSizeMiB(token: string): number | null {
+  const match = /^(\d+(?:\.\d+)?)([KMGT])?$/i.exec(token.trim())
+  if (!match) return null
+  const value = Number.parseFloat(match[1]!)
+  if (!Number.isFinite(value) || value < 0) return null
+  const unit = (match[2] ?? '').toUpperCase()
+  if (unit === 'T') return round2(value * 1024 * 1024)
+  if (unit === 'G') return round2(value * 1024)
+  if (unit === 'M') return round2(value)
+  if (unit === 'K') return round2(value / 1024)
+  return round2(value / (1024 * 1024))
+}
+
+/** Parse free MiB on `/data` from either API 25 human-readable `df /data`
+ * (`Size Used Free Blksize`) or POSIX 1K-block `df` output. */
+export function parseStorageFreeMiB(dfOutput: string): number | null {
+  const lines = dfOutput
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (lines.length < 2) return null
+  const header = lines[0]!
+  const dataLine =
+    lines.slice(1).find((line) => line.includes('/data')) ?? lines[1]!
+  const cols = dataLine.split(/\s+/)
+  if (/1K-blocks/i.test(header) || /Available/i.test(header)) {
+    const availKb = Number.parseInt(cols[3] ?? '', 10)
+    if (!Number.isFinite(availKb) || availKb < 0) return null
+    return round2(availKb / 1024)
+  }
+  if (/Free/i.test(header) && cols.length >= 4) {
+    return parseHumanSizeMiB(cols[3]!)
+  }
+  return null
+}
+
+/** Parse Celsius temperature from thermal zone sysfs output or `dumpsys battery`.
+ * Returns `null` rather than faking `0` when no valid sensor reading exists. */
+export function parseTemperatureC(
+  thermalOutput: string,
+  batteryOutput = '',
+): number | null {
+  for (const line of thermalOutput.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!/^-?\d+$/.test(trimmed)) continue
+    const raw = Number.parseInt(trimmed, 10)
+    if (raw === 0) continue
+    const celsius = Math.abs(raw) >= 1000 ? raw / 1000 : raw
+    if (celsius > -20 && celsius <= 150) return round2(celsius)
+  }
+  const battery = /temperature:\s*(-?\d+)/i.exec(batteryOutput)?.[1]
+  if (battery) {
+    const tenths = Number.parseInt(battery, 10)
+    if (tenths > 0) {
+      const celsius = tenths / 10
+      if (celsius <= 150) return round2(celsius)
+    }
+  }
+  return null
+}
+
+/** Parse launch duration in ms from `am start -W` output. */
+export function parseLaunchTimeMs(amStartOutput: string): number | null {
+  const total = /^\s*TotalTime:\s*(\d+)/m.exec(amStartOutput)?.[1]
+  if (total) return Number.parseInt(total, 10)
+  const wait = /^\s*WaitTime:\s*(\d+)/m.exec(amStartOutput)?.[1]
+  if (wait) return Number.parseInt(wait, 10)
+  return null
+}
+
+/** Parse `dumpsys gfxinfo <pkg> framestats` (API 23+ / API 25 compatible),
+ * falling back to summary totals if CSV frame rows are absent. */
+export function parseGfxInfo(output: string): ParsedGfxInfo {
+  let columns: string[] | undefined
+  let csvTotal = 0
+  let csvLate = 0
+  const inputToComplete: number[] = []
+
+  for (const raw of output.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (line.startsWith('Flags,')) {
+      columns = line.split(',')
+      continue
+    }
+    if (line.startsWith('---PROFILEDATA---')) {
+      columns = undefined
+      continue
+    }
+    if (!columns || !/^\d+,/.test(line)) continue
+    const values = line.split(',')
+    const readNs = (name: string) => {
+      const idx = columns!.indexOf(name)
+      if (idx < 0) return NaN
+      return Number(values[idx] ?? NaN)
+    }
+    const flags = readNs('Flags')
+    const intended = readNs('IntendedVsync')
+    const completed = readNs('FrameCompleted')
+    const syncStart = readNs('SyncStart')
+    if (
+      !Number.isFinite(flags) ||
+      !Number.isFinite(intended) ||
+      !Number.isFinite(completed) ||
+      completed < intended ||
+      (Number.isFinite(syncStart) && completed < syncStart)
+    ) {
+      continue
+    }
+    if (flags !== 0) continue
+    csvTotal++
+    const elapsedMs = (completed - intended) / 1e6
+    if (elapsedMs > FRAME_BUDGET_MS) csvLate++
+    const inputStart = readNs('HandleInputStart')
+    if (
+      Number.isFinite(inputStart) &&
+      inputStart > 0 &&
+      completed >= inputStart
+    ) {
+      inputToComplete.push((completed - inputStart) / 1e6)
+    }
+  }
+
+  if (csvTotal > 0) {
+    const sorted = [...inputToComplete].sort((a, b) => a - b)
+    const mid = Math.floor(sorted.length / 2)
+    const keyResponseMs =
+      sorted.length === 0
+        ? null
+        : sorted.length % 2 === 1
+          ? round2(sorted[mid]!)
+          : round2((sorted[mid - 1]! + sorted[mid]!) / 2)
+    return {
+      totalFrames: csvTotal,
+      lateFrames: csvLate,
+      lateFrameRate: round2((csvLate / csvTotal) * 100),
+      keyResponseMs,
+    }
+  }
+
+  const totalMatch = /Total frames rendered:\s*(\d+)/i.exec(output)?.[1]
+  const jankyMatch = /Janky frames:\s*(\d+)\s*\(([\d.]+)%\)/i.exec(output)
+  const totalFrames = totalMatch ? Number.parseInt(totalMatch, 10) : null
+  const lateFrames = jankyMatch?.[1] ? Number.parseInt(jankyMatch[1], 10) : null
+  const lateFrameRate = jankyMatch?.[2]
+    ? round2(Number.parseFloat(jankyMatch[2]))
+    : totalFrames && totalFrames > 0 && lateFrames !== null
+      ? round2((lateFrames / totalFrames) * 100)
+      : null
+  return {
+    totalFrames,
+    lateFrames,
+    lateFrameRate,
+    keyResponseMs: null,
+  }
+}
+
+/** Parse TOTAL PSS in MiB from `dumpsys meminfo <pkg>` (API 25+ formats). */
+export function parseMemInfoMiB(dumpsysMeminfo: string): number | null {
+  const summaryTotal = /^\s*TOTAL:\s*(\d+)/m.exec(dumpsysMeminfo)?.[1]
+  if (summaryTotal) {
+    return round2(Number.parseInt(summaryTotal, 10) / 1024)
+  }
+  const tableTotal = /^\s*TOTAL\s+(\d+)\b/m.exec(dumpsysMeminfo)?.[1]
+  if (tableTotal) {
+    return round2(Number.parseInt(tableTotal, 10) / 1024)
+  }
+  return null
+}
+
+function parseThreadtimeMs(line: string): number | null {
+  const match = /^\d{2}-\d{2}\s+(\d{2}):(\d{2}):(\d{2})\.(\d{3})\b/.exec(line)
+  if (!match) return null
+  const hours = Number.parseInt(match[1]!, 10)
+  const minutes = Number.parseInt(match[2]!, 10)
+  const seconds = Number.parseInt(match[3]!, 10)
+  const millis = Number.parseInt(match[4]!, 10)
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + millis
+}
+
+/** Parse Finder logcat lines (`FinderOpening`, `RingTiming`, Media3/ExoPlayer
+ * dropped frames) into flow metrics. */
+export function parsePlaybackLogs(
+  logcatOutput: string,
+  extraDumpsys = '',
+): ParsedPlaybackLogs {
+  let playStartAt: number | null = null
+  let playToPictureMs: number | null = null
+  let stalls = 0
+  let stallStartAt: number | null = null
+  let stallTimeMs = 0
+  let droppedFrames: number | null = null
+  const seekTimesMs: number[] = []
+  const switchTimesMs: number[] = []
+  const ringKeyDown = new Map<number, number>()
+  const keyResponsesMs: number[] = []
+
+  const combined = extraDumpsys
+    ? `${logcatOutput}\n${extraDumpsys}`
+    : logcatOutput
+
+  for (const raw of combined.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const ts = parseThreadtimeMs(line)
+
+    const ringKey = /RingTiming:\s*key\s+(\d+)\s+(\d+)\s+\d+/.exec(line)
+    if (ringKey) {
+      ringKeyDown.set(Number(ringKey[1]), Number(ringKey[2]))
+      continue
+    }
+    const ringDraw = /RingTiming:\s*draw\s+(\d+)\s+(\d+)\s+\d+/.exec(line)
+    if (ringDraw) {
+      const id = Number(ringDraw[1])
+      const downNs = ringKeyDown.get(id)
+      const drawNs = Number(ringDraw[2])
+      if (downNs !== undefined && drawNs >= downNs) {
+        keyResponsesMs.push(round2((drawNs - downNs) / 1e6))
+      }
+      continue
+    }
+
+    if (/FinderOpening:.*step\s+play,\s*started/i.test(line)) {
+      if (ts !== null) playStartAt = ts
+      continue
+    }
+    const openedWithDuration =
+      /FinderOpening:.*step\s+link,\s*opened(?:.*duration\s+(\d+))?/i.exec(line)
+    if (openedWithDuration) {
+      if (openedWithDuration[1]) {
+        playToPictureMs = Number.parseInt(openedWithDuration[1], 10)
+      } else if (ts !== null && playStartAt !== null && ts >= playStartAt) {
+        playToPictureMs = ts - playStartAt
+      }
+      continue
+    }
+
+    if (
+      /FinderOpening:.*step\s+media,\s*stalled/i.test(line) ||
+      /\bmedia_stalled\b/i.test(line)
+    ) {
+      stalls++
+      if (ts !== null && stallStartAt === null) stallStartAt = ts
+      continue
+    }
+    if (/FinderOpening:.*step\s+recovery,\s*playing/i.test(line)) {
+      if (ts !== null && stallStartAt !== null && ts >= stallStartAt) {
+        stallTimeMs += ts - stallStartAt
+      }
+      stallStartAt = null
+      continue
+    }
+
+    const seekLanded =
+      /FinderOpening:.*step\s+seek,\s*landed.*duration\s+(\d+)/i.exec(line)
+    if (seekLanded?.[1]) {
+      seekTimesMs.push(Number.parseInt(seekLanded[1], 10))
+      continue
+    }
+
+    const fileChange =
+      /FinderOpening:.*step\s+file_change,.*duration\s+(\d+)/i.exec(line)
+    if (fileChange?.[1]) {
+      switchTimesMs.push(Number.parseInt(fileChange[1], 10))
+      continue
+    }
+
+    const dropped =
+      /(?:droppedFrames\s*=\s*|Dropped(?:\s+video)?\s+frames\s*:\s*)(\d+)/i.exec(
+        line,
+      )
+    if (dropped?.[1]) {
+      const count = Number.parseInt(dropped[1], 10)
+      droppedFrames = (droppedFrames ?? 0) + count
+    }
+  }
+
+  return {
+    playToPictureMs,
+    stalls,
+    stallTimeMs,
+    droppedFrames,
+    seekTimesMs,
+    switchTimesMs,
+    keyResponsesMs,
+  }
+}
