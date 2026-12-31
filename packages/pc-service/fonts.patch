@@ -688,7 +688,7 @@
  		if n := origin.n.Load(); n > openingBlock {
 --- a/internal/media/relay.go
 +++ b/internal/media/relay.go
-@@ -680,4 +680,9 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+@@ -698,4 +698,9 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
  			return
  		}
 +		if reader != nil {

@@ -160,11 +160,11 @@
 +++ b/internal/media/relay.go
 @@ -150,4 +150,5 @@ type mediaRelay struct {
  	tokens map[string]*list.Element // token → element of order (*relayEntry)
- 	cuts   map[string]func()        // of the readers of watched, by the end of their URL
+ 	cuts   map[string]*watcher      // of the readers of watched, by watchedID
 +	asked  map[string]chan struct{} // by address; see asking
  	byURL  map[string]string        // relayEntryKey → token (dedupe)
  	// order holds every live entry, least recently (re-)registered at the
-@@ -571,5 +572,10 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+@@ -589,5 +590,10 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
  		return
  	}
 +	answered := func() {}
