@@ -269,57 +269,129 @@ test('with 6 files listed, a source that never comes back ends the film with its
   expect(seen.asked).toEqual([0, 1])
 })
 
-for (const files of [1, 6])
+/** A film through a Motor whose playlists and segments `answer` gives. The
+ * title has `files`, and only this one is allowed. */
+async function opensAFilm(
+  page: Page,
+  files: number,
+  answer: (file: string) => Promise<string | Buffer>,
+) {
+  await loginAsBruno(page)
+  await page.clock.install()
+  await page.addInitScript(() => {
+    localStorage.setItem('finder-motor', '1')
+    localStorage.setItem('finder-motor-remux', '1')
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const cors = { 'access-control-allow-origin': new URL(page.url()).origin }
+  const seen = { asked: [] as number[], files: [] as string[] }
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, async (route) => {
+    const { port, pathname } = new URL(route.request().url())
+    if (port !== '11471') return route.abort('connectionrefused')
+    if (pathname === '/filmes')
+      return route.fulfill({
+        headers: cors,
+        json: { service: 'filmes-motor', ready: true, remux: true },
+      })
+    const file = pathname.split('/').at(-1)!
+    if (!/\.(m3u8|mp4|m4s)$/.test(file))
+      return route.fulfill({ headers: cors, status: 404 })
+    seen.files.push(file)
+    const body = await answer(file)
+    const type = file.endsWith('.m3u8')
+      ? 'application/vnd.apple.mpegurl'
+      : 'video/mp4'
+    // The page may have left this request.
+    await route
+      .fulfill({ headers: { ...cors, 'content-type': type }, body })
+      .catch(() => {})
+  })
+  await page.route('**/api/tv/resolver', (route) => {
+    const { from, expectedFile } = route.request().postDataJSON() as {
+      from: number
+      expectedFile?: string
+    }
+    if (!expectedFile) seen.asked.push(from)
+    if (from) return route.fulfill(NOTHING)
+    const found = listOf(files, 'https://example.invalid/a.mkv', 'en')
+    return route.fulfill({ json: { ...found, remux: true } })
+  })
+  await start.click()
+  await expect.poll(() => seen.files.length).toBeGreaterThan(0)
+  return seen
+}
+
+const never = () => new Promise<never>(() => {})
+const passes = async (page: Page, seconds: number) => {
+  for (let left = seconds; left > 0; left -= 5)
+    await page.clock.fastForward(Math.min(left, 5) * 1000)
+}
+
+for (const files of [1, 6]) {
   test(`a film that a hung Motor does not open ends with its reason, of ${files} listed`, async ({
     page,
   }) => {
-    await loginAsBruno(page)
-    await page.clock.install()
-    await page.addInitScript(() => {
-      localStorage.setItem('finder-motor', '1')
-      localStorage.setItem('finder-motor-remux', '1')
-    })
-    await page.goto('/filme/tt9000101')
-    const start = page.getByRole('button', {
-      name: /Assistir filme|Continuar de/,
-    })
-    await reactHydrated(start)
-    const cors = { 'access-control-allow-origin': new URL(page.url()).origin }
-    let hung = 0
-    await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) => {
-      const { port, pathname } = new URL(route.request().url())
-      if (port !== '11471') return route.abort('connectionrefused')
-      if (pathname === '/filmes')
-        return route.fulfill({
-          headers: cors,
-          json: { service: 'filmes-motor', ready: true, remux: true },
-        })
-      // No answer, ever.
-      if (pathname.endsWith('.m3u8')) hung++
-      else return route.fulfill({ headers: cors, status: 404 })
-    })
-    const asked: number[] = []
-    await page.route('**/api/tv/resolver', (route) => {
-      const { from, expectedFile } = route.request().postDataJSON() as {
-        from: number
-        expectedFile?: string
-      }
-      if (!expectedFile) asked.push(from)
-      if (from) return route.fulfill(NOTHING)
-      const found = listOf(files, 'https://example.invalid/a.mkv', 'en')
-      return route.fulfill({ json: { ...found, remux: true } })
-    })
-    await start.click()
-    await expect.poll(() => hung).toBeGreaterThan(0)
+    const seen = await opensAFilm(page, files, never)
     const says = page.getByText('O Motor do filmes parou de responder.')
     await page.clock.fastForward(20_000)
     await expect(says).toBeHidden()
-    expect(asked).toEqual([0])
+    expect(seen.asked).toEqual([0])
     await expect(async () => {
       await page.clock.fastForward(8000)
       await expect(says).toBeVisible({ timeout: 200 })
     }).toPass({ timeout: 10_000 })
   })
+
+  for (const comes of [true, false])
+    test(`a film whose first segment ${comes ? 'takes 70 seconds opens' : 'never comes ends with its reason'}, of ${files} listed`, async ({
+      page,
+    }) => {
+      const listed = Promise.withResolvers<void>()
+      const made = Promise.withResolvers<void>()
+      const seen = await opensAFilm(page, files, async (file) => {
+        if (file.endsWith('.m3u8')) {
+          await listed.promise
+          return PLAYLISTS[file]!
+        }
+        if (file === 'init.mp4') return hls(file)
+        await made.promise
+        return hls('segment0.m4s')
+      })
+      await passes(page, 15)
+      listed.resolve()
+      await expect.poll(() => seen.files).toContain('segment0.m4s')
+      const slow = page.getByText('A fonte está lenta.')
+      await passes(page, 20)
+      await expect(slow).toBeHidden()
+      expect(seen.asked).toEqual([0])
+      await passes(page, 35)
+      await expect(slow).toBeVisible()
+      // Another file was looked for once, and the first one was not left.
+      expect(seen.asked).toEqual(files > 1 ? [0, 1] : [0])
+      if (comes) {
+        made.resolve()
+        const at = () =>
+          page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)
+        await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(1)
+        await expect(slow).toBeHidden()
+        expect(
+          seen.files.filter((file) => file === 'segment0.m4s'),
+        ).toHaveLength(1)
+        return
+      }
+      const says = page.getByText('A fonte parou de mandar o vídeo.')
+      await passes(page, 40)
+      await expect(says).toBeHidden()
+      await expect(async () => {
+        await passes(page, 5)
+        await expect(says).toBeVisible({ timeout: 200 })
+      }).toPass({ timeout: 10_000 })
+    })
+}
 
 const CLIP = readFileSync(new URL('sustained.mkv', import.meta.url))
 

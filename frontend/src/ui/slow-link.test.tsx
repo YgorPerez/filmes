@@ -7,7 +7,7 @@ import {
   playlistReading,
   readBy,
 } from '@filmes/finder/media-reading'
-import { usePlayer } from '@filmes/finder/web-player'
+import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { guardSegments, type SegmentOwner } from './episode-loader'
@@ -461,7 +461,14 @@ async function plays(
   remaining: number,
   error = 'no_source',
   remux = false,
-  more: { manual?: boolean; still?: boolean; closed?: boolean } = {},
+  more: {
+    manual?: boolean
+    still?: boolean
+    closed?: boolean
+    /** What the search for another file answers, once it does. */
+    search?: Promise<Response>
+    episode?: FilmPlayerProps['episode']
+  } = {},
 ) {
   const asked: Asked[] = []
   const told: string[] = []
@@ -472,6 +479,7 @@ async function plays(
     }
     const body = JSON.parse(init?.body as string) as Asked
     asked.push(body)
+    if (body.from && more.search) return (await more.search).clone()
     if (body.from && !more.manual)
       return Response.json(
         { error },
@@ -489,7 +497,9 @@ async function plays(
       deliveryAttempt: '1'.repeat(32),
     })
   })
-  const { result } = renderHook(() => usePlayer(film, () => {}))
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, episode: more.episode }, () => {}),
+  )
   await act(() => result.current.play(0, false, 'error', more.manual))
   const screen = filmingVideo()
   const { video } = screen
@@ -955,21 +965,143 @@ it('a film with no other file ends when a hung Motor does not open it', async ()
   )
 })
 
-it('a film whose playlist came late has 15 seconds more for its first segment', async () => {
-  const { player, video, asked, run } = await plays(0, 'no_source', true, {
+/** A film whose playlist comes after 20 seconds, and that owes its first
+ * segment from then on. */
+async function opensSlowly(
+  remaining: number,
+  search?: Promise<Response>,
+  episode?: FilmPlayerProps['episode'],
+) {
+  const screen = await plays(remaining, 'no_source', true, {
     closed: true,
+    search,
+    episode,
   })
+  const { video, asked, run } = screen
   readBy(
     video,
     playlistReading(video, () => null as never),
   )
-  await run(25_000)
+  await run(20_000)
   fragmentLoading(video, { type: 'main', sn: 0 })
-  await run(18_000)
-  expect(asked.filter(({ from }) => from)).toHaveLength(0)
+  return { ...screen, searches: () => asked.filter(({ from }) => from).length }
+}
+
+const EPISODE = {
+  episodeId: 'tt9000102',
+  season: 1,
+  episode: 1,
+  code: 'T1E1',
+}
+/** A search that takes 5 seconds to find nothing. */
+const findsNothing = () =>
+  new Promise<Response>((resolve) => {
+    // From the moment that the search is made, 45 seconds into the opening.
+    setTimeout(
+      () => resolve(Response.json({ error: 'no_source' }, { status: 404 })),
+      50_000,
+    )
+  })
+const OPENINGS = [
+  ['film', 'no other file', 0, undefined],
+  ['film', 'a search that finds nothing', 3, undefined],
+  ['episode', 'no other file', 0, EPISODE],
+  ['episode', 'a search that finds nothing', 3, EPISODE],
+] as const
+
+it.each(OPENINGS)(
+  'a first segment after 70 seconds opens the %s, with %s',
+  async (_, _why, left, episode) => {
+    const { player, video, load, searches, run, flows } = await opensSlowly(
+      left,
+      findsNothing(),
+      episode,
+    )
+    await run(24_000)
+    expect(searches()).toBe(0)
+    expect(player.current.recovering).toBe('')
+    await run(26_000)
+    expect(searches()).toBe(left ? 1 : 0)
+    expect(player.current.failure).toBeUndefined()
+    expect(player.current.pending).toBe(false)
+    expect(player.current.recovering).toContain('A fonte está lenta')
+    await flows()
+    expect(video.paused).toBe(false)
+    expect(player.current.recovering).toBe('')
+    expect(load).not.toHaveBeenCalled()
+    // Its time to open does not end it later.
+    await run(60_000)
+    expect(player.current.failure).toBeUndefined()
+  },
+)
+
+it.each(OPENINGS)(
+  'a first segment that never comes ends the %s after 2 minutes, with %s',
+  async (_, _why, left, episode) => {
+    const { player, run } = await opensSlowly(left, findsNothing(), episode)
+    await run(98_000)
+    expect(player.current.failure).toBeUndefined()
+    await run(5000)
+    expect(player.current.failure?.message).toContain(
+      'A fonte parou de mandar o vídeo.',
+    )
+  },
+)
+
+it('a film paused as it opens is not closed until she plays it', async () => {
+  const { player, rests, run } = await opensSlowly(0)
+  await rests(true)
+  await run(150_000)
   expect(player.current.failure).toBeUndefined()
-  await run(4000)
-  expect(player.current.failure?.message).toContain(
-    'A fonte parou de mandar o vídeo.',
+  await rests(false)
+  await run(3000)
+  expect(player.current.failure?.mediaFailed).toBe(true)
+})
+
+it('a film that opens while another file is looked for ends the search', async () => {
+  const answer = Promise.withResolvers<Response>()
+  const { player, video, searches, run, flows } = await opensSlowly(
+    3,
+    answer.promise,
   )
+  await run(28_000)
+  expect(searches()).toBe(1)
+  expect(player.current.pending).toBe(true)
+  await flows()
+  expect(player.current.pending).toBe(false)
+  expect(player.current.recovering).toBe('')
+  answer.resolve(
+    Response.json({
+      next: 2,
+      url: 'https://link.example/2',
+      fileId: '2'.repeat(64),
+      remaining: 0,
+    }),
+  )
+  await run(5000)
+  expect(player.current.source?.url).toBe('https://link.example/1')
+  expect(player.current.failure).toBeUndefined()
+  expect(video.paused).toBe(false)
+})
+
+it('another file takes the place of one that opens too slowly', async () => {
+  const { player, run } = await opensSlowly(
+    1,
+    Promise.resolve(
+      Response.json({
+        next: 2,
+        url: 'https://link.example/2',
+        fileId: '2'.repeat(64),
+        audio: ['pt-BR'],
+        container: 'remux',
+        sources: [2],
+        sourceDetails: [{ next: 2, fileId: '2'.repeat(64), audio: ['pt-BR'] }],
+        remaining: 0,
+      }),
+    ),
+  )
+  await run(24_000)
+  expect(player.current.source?.url).toBe('https://link.example/1')
+  await run(4000)
+  expect(player.current.source?.url).toBe('https://link.example/2')
 })
