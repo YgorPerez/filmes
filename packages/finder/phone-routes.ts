@@ -158,16 +158,17 @@ export const PHONE_ROUTES: Record<string, Route> = {
       ]),
     ],
   },
-  // Every kind of page that opens over another, and Back (#4871).
+  // The kinds of page that open over another, and Back (#4871). A Sessão is
+  // not among them: the test account has none, and no route creates one.
   pages: {
     steps: (app) => [
       ...toHome(app),
-      scroll(-1100),
-      ...times(3, () => opened('shelf', { id: 'poster/1/' })),
+      // Further than the shelves route: the card "Para começar", which a new
+      // account has, pushes the second shelf down.
+      scroll(-1760),
+      ...times(4, () => opened('shelf', { id: 'poster/1/' })),
       toTab('Explorar'),
-      ...times(3, () => opened('list', CARD)),
-      toTab('Sessões'),
-      ...times(3, () => opened('session', { tall: 200, under: 450 })),
+      ...times(4, () => opened('list', CARD)),
       toTab('Você'),
       // Ajustes ends Você, two screens down.
       scroll(-1100),

@@ -69,6 +69,10 @@ void test('no tap on Início lands on Continuar assistindo, whose cards play at 
       'id' in target && target.id === 'poster/1/',
       JSON.stringify(target),
     )
+  for (const [flow, { steps }] of Object.entries(PHONE_ROUTES))
+    for (const id of JSON.stringify(steps(APP)).match(/"id":"poster[^"]*"/g) ??
+      [])
+      assert.equal(id, '"id":"poster/1/"', flow)
 })
 
 void test('a page is moved to a rehearsed place by a wheel, never by a finger', () => {
