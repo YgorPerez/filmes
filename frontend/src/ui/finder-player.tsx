@@ -154,7 +154,7 @@ import {
   followEpisode,
 } from '@filmes/finder/media-reading'
 import {
-  protectNextFragment,
+  guardPlaylist,
   tellSpareNetwork,
   raceEpisode,
   usePlaylistRef,
@@ -1938,7 +1938,6 @@ function holdEpisode(
     let proof:
       | import('@filmes/finder/media-reading').EpisodeRendition[]
       | undefined
-    const unprotect = opening.remux && protectNextFragment(engine)
     const detach =
       prepare && !engine.url && opening.picked === undefined
         ? raceEpisode(engine, prepare, (grant) => {
@@ -1969,8 +1968,6 @@ function holdEpisode(
       engine.detachMedia()
       video.dispatchEvent(new Event('error'))
     }
-    // Rivulet cancels generation when its request closes. A ten-second
-    // first-byte timeout can therefore restart the same work indefinitely.
     const fragment = 'hlsFragLoading' as Extract<
       Parameters<typeof engine.on>[0],
       'hlsFragLoading'
@@ -1990,6 +1987,7 @@ function holdEpisode(
     }
     if (opening.remux) {
       engine.on(fragment, requested)
+      // Its subtitles come after the first segment, however long that takes.
       engine.config.fragLoadPolicy = {
         default: {
           ...policy.default,
@@ -2000,7 +1998,6 @@ function holdEpisode(
     }
     engine.once(parsed, pin)
     cancel = () => {
-      if (unprotect) unprotect()
       if (opening.remux) restore()
       detach?.()
       engine.off(parsed, pin)
@@ -2072,12 +2069,16 @@ function Media({
         ceiling: player.ceiling,
       },
   )
+  const { segments } = player
+  const remux = source.container === 'remux'
   const readerRef = useCallback(
     (media: typeof reader.current) => {
       reader.current = media
       if (!media) return
       const stop = holdsWithNetwork(media)
       const quiet = tellSpareNetwork(media)
+      // First: `holdEpisode` lends its loader to the first playlist.
+      const unguard = remux ? guardPlaylist(media, segments) : undefined
       const kept = keepSubtitles(media)
       const release = opening && holdEpisode(media, opening)
       // Video.js applies the source prop during render and queues a load
@@ -2086,13 +2087,14 @@ function Media({
       media.source = playlist
       return () => {
         release?.()
+        unguard?.()
         kept()
         quiet()
         stop?.()
         reader.current = null
       }
     },
-    [opening, playlist],
+    [opening, playlist, remux, segments],
   )
   const playlistRef = usePlaylistRef(reader, attach)
   const { converted, proxy } = source

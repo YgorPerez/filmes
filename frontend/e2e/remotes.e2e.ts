@@ -20,7 +20,11 @@ import {
 } from './live-device'
 import { endOwnServers, startServer } from './own-server'
 import { filmPage, openOptions, START, startFilm } from './playback-steps'
-import { holdResolver, keepPositionsInPage } from './playback-support'
+import {
+  holdResolver,
+  keepPositionsInPage,
+  serveLoopedEpisode,
+} from './playback-support'
 import {
   engineRoot,
   engineRun,
@@ -933,6 +937,7 @@ test('an episode comes from the TV into its place in the series page (#3767)', a
   baseURL,
 }, info) => {
   const tv = await connect(baseURL!, true)
+  await serveLoopedEpisode(page)
   await keepPositionsInPage(page)
   const episode = { episodeId: 'tt9050733', season: 2, episode: 1 }
   const { options } = await watchesOnTv(
@@ -1019,6 +1024,7 @@ test('an episode goes to the TV from its menu, over what plays there, and comes 
   baseURL,
 }, info) => {
   const tv = await connect(baseURL!, true)
+  await serveLoopedEpisode(page)
   await keepPositionsInPage(page)
   const { options, report } = await watchesOnTv(
     page,
