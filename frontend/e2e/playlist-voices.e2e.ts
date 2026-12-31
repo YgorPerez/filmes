@@ -2,7 +2,7 @@
 // from the first segment, whatever the file's own default is.
 import { readFileSync } from 'node:fs'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 const hls = (file: string) =>
   readFileSync(new URL('fixture-hls/' + file, import.meta.url))
@@ -74,9 +74,25 @@ async function motorServes(page: Page, files: string[][]) {
   return heard
 }
 
+/** Starts the film; the account goes on from one test to the next, and the film
+ * may already have a place to go on from. */
+async function presses(page: Page) {
+  const start = page
+    .getByRole('button', { name: /^(Assistir filme|Continuar)/ })
+    .first()
+  await reactHydrated(start)
+  await start.click()
+}
+
 /** Plays a film made in `original` whose `files` have these voices, all said to
  * be in `original`. Gives the voices the page asked for, by file. */
-async function plays(page: Page, files: string[][], original = 'en') {
+async function plays(
+  page: Page,
+  files: string[][],
+  /** Nobody knows it when it is undefined. */
+  original: string | undefined = 'en',
+  known = original,
+) {
   await loginAsBruno(page)
   await page.route('https://example.invalid/**', (route) =>
     route.fulfill({ status: 404 }),
@@ -89,8 +105,9 @@ async function plays(page: Page, files: string[][], original = 'en') {
     next: at + 1,
     fileId: 'abcdef'[at]!.repeat(64),
     resolution: 1080,
-    audio: [original],
+    audio: original ? [original] : [],
   }))
+  let said = original
   await page.route('**/api/tv/resolver', (route) => {
     const { failedFiles = [], list } = route.request().postDataJSON() as {
       failedFiles?: string[]
@@ -99,7 +116,7 @@ async function plays(page: Page, files: string[][], original = 'en') {
     const listing = {
       sources: sourceDetails.map(({ next }) => next),
       sourceDetails,
-      originalAudio: [original],
+      originalAudio: said && [said],
     }
     if (list) return route.fulfill({ json: listing })
     const at = sourceDetails.findIndex((d) => !failedFiles.includes(d.fileId))
@@ -111,14 +128,41 @@ async function plays(page: Page, files: string[][], original = 'en') {
   })
   await page.goto('/filme/tt9000302')
   const heard = await motorServes(page, files)
-  const start = page.getByRole('button', { name: 'Assistir filme' })
-  await reactHydrated(start)
-  await start.click()
+  await presses(page)
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(1)
-  return { heard, video }
+  /** The title again, on a new page. */
+  const again = async () => {
+    said = known
+    heard.length = 0
+    await page.reload()
+    await presses(page)
+    await expect.poll(() => heard.length).toBeGreaterThan(0)
+  }
+  return { heard, video, again }
+}
+
+/** The names of the voices that are on. */
+const onNow = (video: Locator) =>
+  video.evaluate((v) =>
+    Array.from(
+      (
+        v as unknown as {
+          audioTracks: Iterable<{ enabled: boolean; label: string }>
+        }
+      ).audioTracks,
+    )
+      .filter(({ enabled }) => enabled)
+      .map(({ label }) => label),
+  )
+
+/** Opens Voz over the film. */
+async function openVoices(page: Page) {
+  await page.getByLabel('Reprodução do filme').hover()
+  await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  return page.getByRole('dialog', { name: 'Voz', exact: true })
 }
 
 test('a file whose default is a dub starts in the original', async ({
@@ -126,19 +170,7 @@ test('a file whose default is a dub starts in the original', async ({
 }) => {
   const { heard, video } = await plays(page, [['ru', 'fr', 'en']])
   expect(heard).toEqual(['0 en'])
-  expect(
-    await video.evaluate((v) =>
-      Array.from(
-        (
-          v as unknown as {
-            audioTracks: Iterable<{ enabled: boolean; language: string }>
-          }
-        ).audioTracks,
-      )
-        .filter(({ enabled }) => enabled)
-        .map(({ language }) => language),
-    ),
-  ).toEqual(['en'])
+  expect(await onNow(video)).toEqual(['en'])
 })
 
 test('of two voices in the original language, the commentary is not the one that starts', async ({
@@ -153,22 +185,50 @@ test('of two voices in the original language, the commentary is not the one that
 test('a voice she picks in Voz plays, and the next play starts in it', async ({
   page,
 }) => {
-  const { heard, video } = await plays(page, [['ru', 'ja', 'en']], 'ja')
+  const { heard, again } = await plays(page, [['ru', 'ja', 'en']], 'ja')
   expect(heard).toEqual(['0 ja'])
-  await video.hover()
-  await page.getByRole('button', { name: 'Voz', exact: true }).click()
-  await page
-    .getByRole('dialog', { name: 'Voz', exact: true })
-    .getByRole('radio', { name: /inglês/i })
-    .click()
+  const voices = await openVoices(page)
+  await voices.getByRole('radio', { name: /inglês/i }).click()
   await expect.poll(() => heard).toEqual(['0 ja', '0 en'])
   await page.keyboard.press('Escape')
-  await page.reload()
-  const start = page
-    .getByRole('button', { name: /^(Assistir|Continuar)/ })
-    .first()
-  await reactHydrated(start)
-  await start.click()
-  await expect.poll(() => heard.length).toBeGreaterThan(2)
-  expect(heard.slice(2)).toEqual(['0 en'])
+  await again()
+  expect(heard).toEqual(['0 en'])
+})
+
+test('the voice that played while nobody knew the original is not kept', async ({
+  page,
+}) => {
+  const files = [['ru', 'ja']]
+  const { heard, again } = await plays(page, files, undefined, 'ja')
+  expect(heard).toEqual(['0 ru'])
+  await again()
+  expect(heard).toEqual(['0 ja'])
+})
+
+test('a dub that was on already is kept once she picks it', async ({
+  page,
+}) => {
+  const files = [['ru', 'ja']]
+  const { heard, again } = await plays(page, files, undefined, 'ja')
+  const voices = await openVoices(page)
+  await voices.getByRole('radio', { checked: true }).click()
+  await page.keyboard.press('Escape')
+  await again()
+  expect(heard).toEqual(['0 ru'])
+})
+
+test('of two voices of a language, the one she picked stays when the film loads again', async ({
+  page,
+}) => {
+  const files = [['ru', 'ja Stereo', 'ja Surround']]
+  const { heard, video } = await plays(page, files, 'ja')
+  expect(heard).toEqual(['0 ja Stereo'])
+  const voices = await openVoices(page)
+  await voices.getByRole('button', { name: /^Versões: Japonês/ }).click()
+  await page.getByRole('radio', { name: /faixa 3/ }).click()
+  await expect.poll(() => heard.at(-1)).toBe('0 ja Surround')
+  await video.evaluate((v) => v.dispatchEvent(new Event('loadedmetadata')))
+  // A turn back would ask for the first one again.
+  await page.waitForTimeout(500)
+  expect(await onNow(video)).toEqual(['ja Surround'])
 })
