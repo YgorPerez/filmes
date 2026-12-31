@@ -61,8 +61,16 @@ internal class Backstage(context: Context, private val slow: SlowTrial? = null) 
         what()
     }
 
-    /** The film's player is gone, and the title is this one's. On the main thread. */
-    fun enter() {
+    /**
+     * What was read around the film's place stays for the jump there. Only its player's thread ends it, once that jump
+     * was made: sooner, the sound before the place it waits at would go, and all of the file be read again (#5403).
+     */
+    @Volatile var holds = true
+        private set
+
+    /** The film's player is gone, and the title is [player]'s, already sent to its place. On the main thread. */
+    fun enter(player: ExoPlayer) {
+        Handler(player.playbackLooper).post { holds = false }
         val told = synchronized(this) {
             live = true
             waiting.toList().also { waiting.clear() }
