@@ -45,6 +45,8 @@ class FinderStore internal constructor(
         private const val PICKED = "+"
         /** After [PICKED]. */
         private const val BY_HAND = "!"
+        /** Before the voice she picked, after the others. */
+        private const val VOICE = "@"
         private const val SHOW_TORRENT = "torrent:"
         const val LAST_FILES_KEPT = 200
         val proofs = mutableMapOf<String, String>()
@@ -215,19 +217,23 @@ class FinderStore internal constructor(
     /** The file a title last played from for her (#2607): a reopened play goes straight to it. */
     fun lastFile(person: String, title: String): LastFile? = synchronized(DownloadStore.lock) {
         val saved = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title).orEmpty()
-        val picked = saved.removeSuffix(BY_HAND)
+        val marked = saved.substringBefore(VOICE)
+        val picked = marked.removeSuffix(BY_HAND)
         picked.removeSuffix(PICKED).takeIf { it.matches(Regex("[a-f0-9]{64}")) }
-            ?.let { LastFile(it, picked.endsWith(PICKED), saved.endsWith(BY_HAND)) }
+            ?.let { LastFile(it, picked.endsWith(PICKED), marked.endsWith(BY_HAND), saved.substringAfter(VOICE, "").ifEmpty { null }) }
     }
 
     /**
      * A title's last file, and whether she chose it, or its language, by hand (#2705). [byHand]: she chose the file itself,
-     * which one kept by an older version does not say (#4323).
+     * which one kept by an older version does not say (#4323). [voice]: the language she picked in Voz, which the title
+     * starts in again (#6156).
      */
-    data class LastFile(val file: String, val picked: Boolean, val byHand: Boolean = false)
+    data class LastFile(val file: String, val picked: Boolean, val byHand: Boolean = false, val voice: String? = null) {
+        fun playedIn(code: String?) = code != null && voice != null && language(voice) == language(code)
+    }
 
-    fun saveLastFile(person: String, title: String, file: String, picked: Boolean, byHand: Boolean = false) =
-        keepLast(person, title, file + (if (picked || byHand) PICKED else "") + (if (byHand) BY_HAND else ""))
+    fun saveLastFile(person: String, title: String, file: String, picked: Boolean, byHand: Boolean = false, voice: String? = null) =
+        keepLast(person, title, file + (if (picked || byHand) PICKED else "") + (if (byHand) BY_HAND else "") + voice?.let { VOICE + it }.orEmpty())
 
     /** The next play of [title] starts from nothing of the last one. */
     fun forgetLastFile(person: String, title: String) = synchronized(DownloadStore.lock) {

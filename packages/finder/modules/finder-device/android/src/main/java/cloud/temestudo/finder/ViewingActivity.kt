@@ -1539,7 +1539,7 @@ open class ViewingActivity : Activity() {
             }
             if (offline || (source == null && download != null)) audioSection(tracks, plan?.lists, originals(), take)
             else voicesOf(source?.data ?: JSONObject(), tracks, take, forPresets)
-        }, ::appearanceMenu, ::keepVoice) {
+        }, ::appearanceMenu, ::keepTurn) {
             view?.let { playback?.style(it) }
             report()
         }
@@ -1568,7 +1568,10 @@ open class ViewingActivity : Activity() {
         }
         return sourceAudioSection(data, choices, active, tracks, { track, name ->
             if (coming == null) take(track, name)
-            else if (track.group.isTrackSelected(track.index)) stay()
+            else if (track.group.isTrackSelected(track.index)) {
+                stay()
+                keepTurn(track)
+            }
             else {
                 undoVoice()
                 dropVoice()
@@ -1606,6 +1609,7 @@ open class ViewingActivity : Activity() {
             playback.selectTracks(shown, shown.currentTracks, prepared?.said)
             // Her own file has it: a file on its way for another voice is not wanted. It is no word on a quality.
             if (under?.pick?.kind == PickKind.VOICE) dropVoice()
+            rememberVoice(code)
             tell(switchNotice(Switch.Audio(languageName(code))))
             return
         }
@@ -1617,6 +1621,40 @@ open class ViewingActivity : Activity() {
         outcomes.search()
         resolve(titleId, 0)
     }
+
+    /**
+     * She picked [track] of the file in play in Voz, the one that already played too: its language is the voice of the
+     * next episodes, as one of another file is ([pickAudio]), and of this title in its next play (#6156). A commentary
+     * is no voice of a film, and leaves the one she had.
+     */
+    private fun keepTurn(track: Track) {
+        val code = track.language.takeIf(::namesLanguage) ?: prepared?.takeIf { track.group.isTrackSelected(track.index) }?.audioTag
+        code?.let(::keepVoice)
+        if (track.format.audioRole != null) return
+        pickedAudio = code
+        pickedEarlier = true
+        recalledAudio = null
+        rememberVoice(code)
+    }
+
+    /** The title's next play starts in [code], which she picked of the file in play, or in none of hers. */
+    private fun rememberVoice(code: String?) {
+        fun of(last: FinderStore.LastFile) = last.copy(picked = last.picked || code != null && inHerQuality(prepared), voice = voiceKept(code))
+        val under = picking
+        val left = under?.last
+        // A pick of a quality under way gives the title its last file back when it ends.
+        if (left != null) under.last = of(left) else prepared?.let(::keptOf)?.let(::of)?.let(::keepLast)
+    }
+
+    /** Anime with a voice of its own keeps it for the whole show ([AnimeAudio]), and not for the title. */
+    private fun voiceKept(code: String?) = code.takeIf { anime == null }
+
+    private fun keepLast(last: FinderStore.LastFile) =
+        localProfile?.saveLastFile(chooser, playedTitle(titleId), last.file, last.picked, last.byHand, last.voice)
+
+    /** A file played in place of the quality she picked is not her choice, though the language was. */
+    private fun inHerQuality(source: Source?) = exact?.marked == null &&
+        (exact == null || source != null && playingResolution(source.data, source.next) == exact?.height)
 
     /** She turned to a voice of the film in play: the file on its way for another is not waited for. */
     private fun dropVoice() {
@@ -1869,7 +1907,7 @@ open class ViewingActivity : Activity() {
         /** The title's quality before the first of the picks under way. */
         val before: Choice,
         /** The file the title goes back to in its next play, while the film in play stays. */
-        val last: FinderStore.LastFile?,
+        var last: FinderStore.LastFile?,
         /** Asked for in a phone's remote, which says it: the TV says nothing over the film. */
         val onPhone: Boolean,
         /** Not hers: the film's file is slow, and another gets ready in silence to take its place (#4999). */
@@ -2137,7 +2175,7 @@ open class ViewingActivity : Activity() {
         chosenSource = false
         fellBack = false
         changed(PlaybackRecovery.SourceChange())
-        now.last?.let { localProfile?.saveLastFile(chooser, playedTitle(titleId), it.file, it.picked, it.byHand) }
+        now.last?.let(::keepLast)
         sourceAction(failed = false)
         report()
     }
@@ -3415,6 +3453,8 @@ open class ViewingActivity : Activity() {
     private var pickedAudio: String? = null
     /** She picked it in a title before this one: it goes ahead of hers, and "Só estes" limits the play again (#3936). */
     private var pickedEarlier = false
+    /** The one of a play before this viewing, when [pickedAudio] is still it: it is of its title and of the show's next episodes (#6156). */
+    private var recalledAudio: String? = null
     /** What the play asked for before her last pick, back in place when no source has the picked language. */
     private var beforePick: BeforePick? = null
     private class BeforePick(val audio: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?, val track: String?)
@@ -5504,9 +5544,14 @@ open class ViewingActivity : Activity() {
         closePanels()
         trace = PlaybackTrace()
         operation = "start"
-        if (id != titleId && anime != null) pickedAudio = null
+        if (id != titleId && (anime != null || pickedAudio == recalledAudio)) pickedAudio = null
         titleId = id
         prepareAudio(id, item)
+        // A play the browser hands over comes with the voice she chose there.
+        if (pickedAudio == null && session.optJSONObject("resume") == null) {
+            recalledAudio = voiceKept(localProfile?.lastFile(chooser, item?.getString("episode") ?: id)?.voice)
+            pickedAudio = recalledAudio
+        }
         filmDetails = null
         playerDownload?.close()
         localFailed = false
@@ -5790,12 +5835,12 @@ open class ViewingActivity : Activity() {
     private fun startReplay(id: String, wanted: Int, alone: Boolean = false): Boolean {
         withoutHers = false
         val key = replayKey ?: return false
-        if (pickedAudio != null || handedOver != null || sentPlace != null) return false
+        if (handedOver != null || sentPlace != null) return false
         val last = lastPlays.of(key) ?: return false
         val data = last.source
         val file = data.getString("fileId")
         val before = localProfile?.lastFile(chooser, playedTitle(id))
-        if (before?.file != file || !language.accepts(data)) return false
+        if (before?.file != file || pickedAudio != null && !before.playedIn(pickedAudio) || !language.accepts(data)) return false
         // Only the one she picked itself plays again: not one that played by itself before #4331, nor for its language.
         if (!before.byHand && isRecording(data)) return false
         if (!acceptsHeight(data) || !before.picked && !answersQuality(data)) return false
@@ -6620,9 +6665,10 @@ open class ViewingActivity : Activity() {
         // the first are asked for in that language, until it runs out.
         val untouched = failedFiles.isEmpty() && setAside.isEmpty() && blockedFiles.isEmpty()
         // A quality she picked does not go back to it either, unless she picked the file after it (#3653), or it plays already.
-        if (!manual && language.picked == null && (untouched || language.requested == null))
+        if (!manual && (untouched || language.requested == null))
             localProfile?.lastFile(chooser, playedTitle(id))?.takeIf {
-                it.file !in excluded + blockedFiles && (exact == null || it.picked || replay != null)
+                (language.picked == null || pickedEarlier && it.playedIn(language.picked)) &&
+                    it.file !in excluded + blockedFiles && (exact == null || it.picked || replay != null)
             }?.let {
                 body.put("preferredFile", it.file)
                 if (it.picked) body.put("pickedFile", true)
@@ -6631,7 +6677,7 @@ open class ViewingActivity : Activity() {
         val anyAudio = exact?.anyAudio == true
         language.write(body, asking = !manual && !anyAudio && !body.has("preferredFile"))
         // Not limited to it, the files in a language she picked in an earlier title still go first.
-        if (anyAudio && exact?.marked == null) language.picked?.let { body.put("audio", it) }
+        if ((anyAudio || body.has("preferredFile")) && exact?.marked == null) language.picked?.let { body.put("audio", it) }
         (originalVoice ?: heldVoice)?.takeUnless { manual }?.let {
             body.put("requestedAudio", it)
             body.remove("acceptedAudio")
@@ -7666,10 +7712,11 @@ open class ViewingActivity : Activity() {
             if (shown.manual || hers) pictureStays = true
             shown.data.optString("fileId").takeIf { it.isNotBlank() && !shown.local }
                 ?.let {
-                    // A file played in place of the quality she picked is not her choice, though the language was.
-                    val spoken = language.picked != null && exact?.marked == null && (exact == null || playingResolution(shown.data, shown.next) == exact?.height)
-                    localProfile?.saveLastFile(chooser, playedTitle(id), it, shown.manual || spoken || hers,
-                        byHand = shown.manual || keptOf(shown)?.byHand == true)
+                    val spoken = language.picked != null && inHerQuality(shown)
+                    val kept = keptOf(shown)
+                    // A voice that did not come is not kept, unless she heard it in this very file.
+                    val voice = voiceKept(pickedAudio)?.takeUnless { shown.lacks(it) && kept?.playedIn(it) != true }
+                    keepLast(FinderStore.LastFile(it, shown.manual || spoken || hers, shown.manual || kept?.byHand == true, voice))
                 }
             if (episode == null && phone == null) announceFilm(id, shown)
             show(id, shown)

@@ -258,6 +258,8 @@ class ExactQualityTest {
         assertTrue("only=$only: ${viewing.asked.size} requests after $requests", viewing.asked.size <= requests + 1)
         // Every request after she picked the voice, whatever it asks for.
         assertEquals("only=$only", emptyList<String>(), viewing.asked.drop(before.size).filter { it.optString("requestedAudio") != "fr" }.map { it.toString() })
+        // The title would start the other case in the voice she picked in this one (#6156).
+        viewing.store.forgetLastFile("bruno", title)
         screens.close(viewing)
     }
 
