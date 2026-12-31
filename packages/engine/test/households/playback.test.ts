@@ -37,15 +37,21 @@ import {
   childBirthYearSet,
   childMayPlay,
   originalLanguages,
+  playedLanguages,
   titleLength,
   tvSearch,
   dismissPlayback,
   episodeHistory,
   titleNamesSet,
 } from '../../src/index.ts'
-import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
+import { ROOT, useFixture, FIXTURE_TODAY, type Fixture } from '../fixture.ts'
 import { loveHelena } from '../recommendation/support.ts'
-import { cachedSeries, cacheRows, RECORDINGS } from '../sources/support.ts'
+import {
+  cachedSeries,
+  cacheRows,
+  OFFLINE,
+  RECORDINGS,
+} from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AS_BRUNO,
@@ -249,6 +255,77 @@ test("a title's original languages come as codes, none when the Catálogo does n
   const f = useFixture()
   expect(await f.ok(originalLanguages('tt9000102'))).toEqual(['pt'])
   expect(await f.ok(originalLanguages('tt9999999'))).toEqual([])
+})
+
+/** What TMDB's /find is known to say of a title without catalog languages. */
+function found(fixture: Fixture, film: string, answer: object) {
+  const f = cachedSeries(fixture, film, [])
+  using cache = new DatabaseSync(join(f.root, 'filmes-cache.sqlite'))
+  cache
+    .prepare('UPDATE respostas SET corpo = ? WHERE chave = ?')
+    .run(JSON.stringify(answer), `find-${film}-pt-BR`)
+  using db = new DatabaseSync(f.database)
+  db.prepare('DELETE FROM main_countries WHERE film_id = ?').run(film)
+  return f
+}
+
+test.each([
+  ['ko', 'ko'],
+  // TMDB's own code for Cantonese.
+  ['cn', 'zh'],
+])(
+  'a play asks TMDB for an original language the Catálogo lacks: %s (#6130)',
+  async (original_language, language) => {
+    const film = 'tt9000102'
+    const fixture = useFixture()
+    expect(await fixture.ok(playedLanguages(film))).toEqual({
+      languages: ['pt'],
+    })
+    const f = found(fixture, film, {
+      movie_results: [{ id: 5, original_language }],
+    })
+    expect(await f.ok(playedLanguages(film))).toEqual({
+      languages: [language],
+    })
+  },
+)
+
+test.each([
+  ['no title', {}],
+  ['a title without words', { movie_results: [{ original_language: 'xx' }] }],
+  [
+    'two titles',
+    {
+      movie_results: [{ original_language: 'en' }],
+      tv_results: [{ original_language: 'ko' }],
+    },
+  ],
+])(
+  'when TMDB answers %s, the country speaks for it, as a guess (#6130)',
+  async (_, answer) => {
+    const film = 'tt9000102'
+    const f = found(useFixture(), film, answer)
+    expect(await f.ok(playedLanguages(film))).toEqual({
+      languages: [],
+      guessed: 'nothing',
+    })
+    using db = new DatabaseSync(f.database)
+    db.prepare("INSERT INTO main_countries VALUES (?, 'Q9055401')").run(film)
+    expect(await f.ok(playedLanguages(film))).toEqual({
+      languages: ['pt'],
+      guessed: 'country',
+    })
+  },
+)
+
+test('a play goes on without TMDB (#6130)', async () => {
+  const film = 'tt9000102'
+  const f = cachedSeries(useFixture(), film, [])
+  using cache = new DatabaseSync(join(f.root, 'filmes-cache.sqlite'))
+  cache.exec('DELETE FROM respostas')
+  expect(await f.ok(playedLanguages(film), OFFLINE)).toMatchObject({
+    guessed: expect.any(String) as string,
+  })
 })
 
 test("a title's length is the film's or the episode's own, never the show's (#5448)", async () => {

@@ -369,6 +369,8 @@ type Selection = {
   recalled?: string
   /** The title's original languages, when the server knows them (#2702). */
   original?: string[]
+  /** What its country speaks, when nobody knows them (#6130). */
+  guessed?: string[]
   /** The voice that plays though none of hers is in the file: undefined with
    * one of hers, and empty until it is heard. The next play does not start
    * from it (#6130). */
@@ -632,18 +634,21 @@ function voiceTurn({ kind, language, label }: Voice) {
 }
 
 /** The voice a file starts in, of those it lists; undefined when none is hers.
- * Nobody knows the original of some titles: the main voice passes for it. */
+ * Nobody knows the original of some titles: the voice of its country passes for
+ * it, and then the main one. */
 function startingVoice<T extends Voice>(
   listed: readonly T[],
   selection: Selection,
   profile: PlaybackProfile,
 ) {
   const tracks = [...listed].sort((a, b) => voiceTurn(a) - voiceTurn(b))
-  const { original, promised } = selection
+  const { original, guessed = [], promised } = selection
   const speaking = (code: string) =>
     preferred(tracks, code) ?? unnamedTrack(tracks, code, promised)
   const wanted = wantedTrack(selection, profile)
-  const guess = () => tracks.find((track) => track.kind === 'main')
+  const guess = () =>
+    guessed.map(speaking).find(Boolean) ??
+    tracks.find((track) => track.kind === 'main')
   return (
     (wanted && speaking(wanted)) ||
     (originalUnknown(profile, original) && guess()) ||
@@ -1313,6 +1318,9 @@ export type Source = {
   /** The title's original languages: what a profile's "Áudio original"
    * stands for (#2702). */
   originalAudio?: string[]
+  /** What the title's country speaks, when nobody knows the original; empty
+   * when nobody knows the country either (#6130). */
+  guessedOriginal?: string[]
   /** The external subtitles the server found for this file (#1942). */
   subtitles?: ExternalSubtitle[]
   /** The file those subtitles are for, by its hash, when the browser read
@@ -8487,6 +8495,7 @@ function around(answer: Source, playing: string | undefined): Partial<Source> {
     seasonEpisodes,
     markers,
     originalAudio,
+    guessedOriginal,
   } = answer
   const title = {
     nextEpisode,
@@ -8495,6 +8504,7 @@ function around(answer: Source, playing: string | undefined): Partial<Source> {
     seasonEpisodes,
     markers,
     originalAudio,
+    guessedOriginal,
   }
   if (answer.fileId !== playing) return title
   const { audioFile, styledSubtitles, linkId } = answer
@@ -10269,6 +10279,7 @@ export function usePlayer(
     selection.current.hint = audioHint(shown)
     selection.current.promised = promisedAudio(shown)
     selection.current.original = shown?.originalAudio
+    selection.current.guessed = shown?.guessedOriginal
     const again = shown?.fileId === initialTracks.fileId
     selection.current.picked = shown?.manual || (initialTracks.picked && again)
     selection.current.byHand = shown?.byHand || (initialTracks.byHand && again)
@@ -10800,6 +10811,16 @@ export function usePlayer(
     ],
   )
   const original = shown?.originalAudio?.join()
+  const guessed = shown?.guessedOriginal?.join()
+  const unknown =
+    guessed !== undefined && originalUnknown(profile, shown?.originalAudio)
+  const tellUnknown = useEffectEvent((why: string) => {
+    note({ step: 'track', reason: 'original_unknown', origin: why })
+    tell('original_unknown')
+  })
+  useEffect(() => {
+    if (fileId && unknown) tellUnknown(guessed ? 'country' : 'nothing')
+  }, [fileId, unknown, guessed])
   /** The file has her language and only another of its tracks plays here:
    * Real-Debrid's converter is down (#2904). */
   const [unheard, setUnheard] = useState<{
@@ -10848,10 +10869,11 @@ export function usePlayer(
           : [wanted],
         original?.split(','),
       )
-      /** With none of `languages` in the file: hers that come after. */
+      /** With none of `languages` in the file: hers that come after, or what
+       * passes for an original nobody knows. */
       const otherwise = original
         ? audioOrder(audioList(profile), original.split(','))
-        : []
+        : (guessed?.split(',').filter(Boolean) ?? [])
       return {
         time: position.current,
         languages,
@@ -10885,7 +10907,7 @@ export function usePlayer(
         },
       }
     },
-    [position, profile, original, fileId, note, fileRead],
+    [position, profile, original, guessed, fileId, note, fileRead],
   )
   /** Which of a playlist's voices `file` starts in, before its first segment
    * is asked for: none leaves the playlist's own. `leaves`: none is hers, and
@@ -10906,6 +10928,7 @@ export function usePlayer(
             asked && { audio: asked, recalled: undefined }),
           promised: promised(file),
           original: shown?.originalAudio,
+          guessed: shown?.guessedOriginal,
         },
         profile,
       ),

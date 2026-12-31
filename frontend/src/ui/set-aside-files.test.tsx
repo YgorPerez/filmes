@@ -6,6 +6,7 @@ import {
   usePlayer,
   type FilmPlayerProps,
 } from '@filmes/finder/web-player'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
@@ -27,6 +28,8 @@ const ENGLISH = 'a'.repeat(64)
 let files: File[]
 /** What it says the title was made in; none when nobody knows. */
 let original: string[] | undefined
+/** What its country speaks, when nobody knows the original. */
+let guess: string[] | undefined
 let asked: Body[]
 
 const german = (more: Partial<FilmPlayerProps> = {}, audio = 'de') => ({
@@ -63,6 +66,7 @@ function answer(body: Body) {
     sources: list.map((f) => f.next),
     sourceDetails: list,
     originalAudio: original,
+    guessedOriginal: guess,
   }
   if (body.list || body.refresh) return Response.json(listing)
   const left = files.filter(
@@ -94,6 +98,7 @@ beforeEach(() => {
   localStorage.clear()
   asked = []
   original = undefined
+  guess = undefined
   files = [
     { id: MISLABELED, audio: ['de'] },
     { id: GERMAN, audio: ['de'] },
@@ -560,5 +565,37 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     )
     expect(await voices(page, 'ru', 'en')).toEqual({ leaves: true })
     expect(page.player().failure).toBeDefined()
+  })
+})
+
+describe('an original that nobody knows (#6130)', () => {
+  const start = async (film: string, guessed: string[], ...tags: string[]) => {
+    guess = guessed
+    const page = await open(german({ film }, 'original'))
+    const { voice } = await voices(page, ...tags)
+    return voice?.language
+  }
+
+  it("starts in the voice of the title's country", async () => {
+    expect(await start('tt9000811', ['de'], 'ru', 'de')).toBe('de')
+  })
+
+  it("starts in the file's main voice when nothing says more, and reports it", async () => {
+    const send = vi.fn<(failure: object) => void>()
+    const stop = receiveFailures({ leaves: async () => false, send })
+    expect(await start('tt9000812', [], 'ru', 'de')).toBe('ru')
+    stop()
+    expect(send.mock.calls.map(([failure]) => failure)).toEqual([
+      expect.objectContaining({
+        code: 'original_unknown',
+        steps: expect.arrayContaining([
+          expect.objectContaining({
+            step: 'track',
+            reason: 'original_unknown',
+            origin: 'nothing',
+          }),
+        ]),
+      }),
+    ])
   })
 })

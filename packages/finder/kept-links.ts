@@ -17,6 +17,7 @@ export type KeptSource = Pick<
   | 'next'
   | 'audio'
   | 'originalAudio'
+  | 'guessedOriginal'
   | 'container'
   | 'file'
   | 'sourceDetails'
@@ -77,6 +78,7 @@ function keptOf(source: Source): KeptSource {
     next,
     audio,
     originalAudio,
+    guessedOriginal: source.guessedOriginal,
     container,
     file,
     sourceDetails: source.sourceDetails?.filter((d) => d.fileId === fileId),

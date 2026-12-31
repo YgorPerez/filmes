@@ -10,7 +10,7 @@ import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
 /** `config/official_languages.toml`: a language's Wikidata item → the
  * items of the countries where it is official. */
-const OfficialLanguagesToml = Schema.Record(
+export const OfficialLanguagesToml = Schema.Record(
   Schema.String,
   Schema.Array(Schema.String),
 )
