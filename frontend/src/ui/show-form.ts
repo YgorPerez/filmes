@@ -1,5 +1,5 @@
 import { SHOW_MARK_PATH, type ShowFormWhere } from '#/content/person-action'
-import { SHOW_PROGRESS } from './import-status'
+import { SHOW_PROGRESS } from './show-progress'
 
 // Where the forms of a Continuar assistindo post: a Pessoa's list goes to `/series/marcar` (#520), a Casa's to its
 // own address (#526).

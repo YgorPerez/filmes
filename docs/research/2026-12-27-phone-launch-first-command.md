@@ -112,6 +112,38 @@ Coleta em 28/12/2026, das 12h26 às 12h37, no mesmo aparelho, carregando pelo US
 
 **Em 4 dos 40 arrastos a página já estava no alto** e não tinha para onde ir. Eles contam só no custo dos quadros.
 
+## Com login, o primeiro comando (#4816, #5054)
+
+**O primeiro toque, uns 5,5 s depois da abertura fria, acende a aba em 127 ms, contra 1282 ms antes. Um toque logo na abertura fria quase sempre se perde.** A mudança e a comparação inteira estão em [Menu e transições](2026-12-28-phone-flows-baseline.md#a-aba-acende-antes-da-página-4816). Tempos em ms:
+
+| Medida                               | Pedido | Antes, p50 / pior | Depois, p50 / pior |
+| ------------------------------------ | -----: | ----------------: | -----------------: |
+| Primeiro toque, fria (3 por versão)  |    537 |       1282 / 1325 |          127 / 129 |
+| Primeiro toque, morna (3 por versão) |    537 |         328 / 340 |          134 / 150 |
+
+**O toque logo na abertura.** `--early <ms>` no `record` faz um só toque, a tantos milissegundos do primeiro quadro. No pedido 544, com pacotes que não são depuráveis, o app ficou no Início em 32 de 36 aberturas: nenhum toque a 250 ou 500 ms abriu Explorar, e a 1000 ms abriram 4 de 12. A barra da última abertura é desenhada em uns 0,8 s e não recebe toque até o app saber de quem é o perfil. O medidor não via isso, porque comparava a barra com o último quadro dela, e a barra aparecendo contava como resposta. Por isso os tempos desse toque no pedido 526 não valem.
+
+**Montar o Início de um jeito que o toque interrompe não mudou isso** (versão E do pedido 544): perdeu tantos toques quanto a outra, e a mudança não ficou.
+
+## Sobre o Finder diz o nome primeiro (#5054)
+
+**Sem login, o título de Sobre aparece em 205 ms depois do toque, contra 442 ms antes, e a página inteira fica pronta em 352 ms, contra 451 ms (medianas).** A meta de 100 ms continua aberta.
+
+A página montava de uma vez as novidades de todas as versões, e a lista cresceu desde a linha de base: o toque passou de uns 270 ms na 1140 para 442 ms na versão medida aqui. As duas medidas têm rotas e pacotes diferentes, então a comparação entre elas é só indicativa. Agora o primeiro desenho tem o nome, a versão e os botões dela. Depois vem a novidade mais recente, que enche a tela, e por fim o resto. A TV continua a desenhar tudo de uma vez, porque o foco precisa da página inteira.
+
+O pedido 533 do `devq` alternou A B B A A B no Redmi, num pacote próprio e sem login, com a rota `about` e 10 aberturas e 10 voltas por rodada. A é o `2cae49760` e B, a mudança. A regra foi escrita na issue antes de medir. Tempos em ms:
+
+| Medida                        | A, p50 / p95 / pior | B, p50 / p95 / pior | Mediana por rodada, A → B       |
+| ----------------------------- | ------------------: | ------------------: | ------------------------------- |
+| Toque, até o título           |     442 / 525 / 540 |     205 / 222 / 223 | 436 → 210, 442 → 201, 448 → 210 |
+| Toque, até a página parada    |     451 / 534 / 548 |     352 / 389 / 655 | 448 → 358, 451 → 344, 464 → 361 |
+| Voltar, até Entrar            |     167 / 190 / 193 |     149 / 198 / 207 | 162 → 140, 168 → 152, 168 → 155 |
+| Toque, CPU do JavaScript, p50 |                 181 |                 222 | 183 → 222, 176 → 223, 181 → 217 |
+
+Os 120 comandos responderam. O custo dos quadros mais lentos do toque caiu de 224 para 110 ms, e o médio ficou em 16 ms: as duas metas continuam abertas. A abertura usa uns 40 ms a mais de CPU do JavaScript, o preço dos dois desenhos a mais. O pior caso até a página parada (655 ms) é a resposta atrasada da checagem de versão.
+
+**A primeira tentativa não passou (pedido 528).** Com o resto da página num só desenho, o título vinha em 203 ms, mas a página parava 24 ms mais tarde que em A, e a linha "Relatar problema" aparecia no lugar das novidades antes delas. Por isso são dois desenhos, com o que vem embaixo fora da tela até o fim.
+
 ## Situação por métrica
 
 | Métrica                                       | Sem login                                             | Com login                                          |

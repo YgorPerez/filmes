@@ -3660,6 +3660,12 @@ open class ViewingActivity : Activity() {
     private var stalls = 0
     private var stallWatch = StallWatch()
     private var playingSource: Source? = null
+        set(value) {
+            field = value
+            value?.video?.opening?.let { filmBytes = it }
+        }
+    /** The first bytes of the last film shown, which may be on their way still as she leaves (#6017). */
+    private var filmBytes: OpeningBytes? = null
 
     private var recovering = false
     private val originalVoice get() = if (exact != null || automaticRetry || picking?.pick?.kind == PickKind.QUALITY ||
@@ -7802,6 +7808,9 @@ open class ViewingActivity : Activity() {
         worker.shutdown()
         fileStart.because("closed")
         if (::stage.isInitialized) releaseTitle()
+        // Once its player is gone: one that still reads would ask the host for what is taken away.
+        filmBytes?.cancel()
+        filmBytes = null
         cameFrom = null
         moved = null
         releaseTorrents(keep = null)

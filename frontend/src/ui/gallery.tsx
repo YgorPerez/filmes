@@ -71,6 +71,7 @@ import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import {
   preloadTitlePage,
   preloadTitleSheet,
+  sheetAtRest,
   TitleSheetAhead,
   titleIntent,
 } from './title-ahead'
@@ -1024,6 +1025,7 @@ export function FilmSheetHost({
   const [local, setFilm] = useState<string | null>(null)
   const controlled = sheet !== undefined
   const film = controlled ? (sheet.film ?? null) : local
+  useEffect(sheetAtRest, [])
   // Back from a name in the sheet (#1534) opens it again on the film.
   // Search already restores the sheet from history. Consume the saved
   // copy without reopening it when Back clears the search entry.

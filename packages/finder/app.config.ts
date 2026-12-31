@@ -61,9 +61,11 @@ export const UPDATES_CERTIFICATE = './certs/updates.pem'
 
 /** Updates over the air from the site (#2757, map #2752), only signed ones:
  * without the certificate the app takes no update at all, never an unsigned
- * one. `FINDER_UPDATES_URL` points a local build at another server. */
+ * one. `FINDER_UPDATES_URL` points a local build at another server. The lab app
+ * takes none either (#5892): it measures the JavaScript it was built with. */
 export function updatesFor(certificate: boolean): ExpoConfig['updates'] {
-  if (!certificate) return { enabled: false }
+  if (!certificate || process.env.EXPO_PUBLIC_FINDER_LAB)
+    return { enabled: false }
   return {
     enabled: true,
     url:

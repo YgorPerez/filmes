@@ -96,6 +96,28 @@ test('the app reads the title page the web builds, with her explained Nota previ
   )
 })
 
+test('where to watch is asked beside the page, not after it', async () => {
+  Object.assign(useFixture().vars, RECORDED)
+  const engine = engines.appEngine()
+  const page = Promise.withResolvers<void>()
+  let started = 0
+  const held = {
+    ...engine,
+    run: (async (...call: Parameters<typeof engine.run>) => {
+      started += 1
+      // The first read is the page's.
+      if (started === 1) await page.promise
+      return engine.run(...call)
+    }) as typeof engine.run,
+  }
+  const reading = titlePage(held, 'tt9000101', 'bruno', { log: () => {} })
+  await expect.poll(() => started).toBe(2)
+  page.resolve()
+  expect(await reading).toEqual(
+    await titlePage(engine, 'tt9000101', 'bruno', { log: () => {} }),
+  )
+})
+
 test('the app reads her reasons, and an app from before them its old lines (#3825)', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useNeighbours())
   const page = (await (

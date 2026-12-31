@@ -21,6 +21,7 @@
     "failures": "node frontend/scripts/failures.ts",
     "failures:routine": "node frontend/scripts/routine/main.ts",
     "finder:release": "node frontend/scripts/finder-release.ts",
+    "device-suite": "node scripts/device-suite/run.ts",
     "cloudflare": "node frontend/scripts/cloudflare.ts",
     "check": "pnpm check:app && pnpm check:engine",
     "check:static": "node scripts/static-check.ts",

@@ -13,6 +13,7 @@ import type {
   ProgramSaveRefusal,
 } from '#/content/gallery-search'
 import { imdbLine } from './ds/nota'
+import { evidenceNames } from './evidence-words'
 import { interestText } from './interest'
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
@@ -128,34 +129,9 @@ export const BILLBOARD = {
         .join(', ') || 'mesma lista'
     }.`,
   redoneWhy: 'por quê',
-  /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
-  elo: {
-    director: 'Direção',
-    series: 'Série',
-    creator: 'Criação',
-    writer: 'Roteiro',
-    cast: 'Elenco',
-    cinematography: 'Fotografia',
-    producer: 'Produção',
-    genre: 'Gênero',
-    tmdbCollection: 'Coleção',
-  },
-  eloCount: (label: string, n: number) => `${label} · ${n}`,
-  /** What an elo's fold keeps: "Mais 2 em elenco". */
-  eloMore: (n: number, label: string) =>
-    `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
-  /** The lines through no elo, past the first few. */
-  more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
+  names: evidenceNames,
   empty: (kind: TitleKind = 'film') =>
     `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
-  /** Who an Evidência or a Nota prevista is about, in the Cartaz's names (#277): "Você e Iara", "Iara e você". */
-  names: (people: readonly { label: string; owner: boolean }[]) =>
-    listed(
-      people.map((p, i) =>
-        p.owner && i > 0 ? p.label.toLowerCase() : p.label,
-      ),
-    ),
-
   /** After the Falta, when cards came in from outside the request (#1229). */
   shortfallMarked: 'Cada um está marcado como fora do pedido.',
   card: {
@@ -170,12 +146,6 @@ export const BILLBOARD = {
     /** A film the Falta let in from outside the request (#1229): "Fora do pedido: de 1951". */
     outsideRequest: (why: string) => `Fora do pedido: ${why}`,
     imdb: imdbLine,
-    /** The Nota prevista line under "Por que" (#326): "previsto · Ana 8,3 · Iara 7,1". */
-    predicted: 'previsto',
-    /** The hint of a name in it, when the version kept how many taste neighbours back it. */
-    predictedHint: (raters: number) =>
-      `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
-    predictedLabel: (name: string, hint: string) => `${name}: ${hint}`,
     /** An Aposta no Presente has a Nota prevista for (#1349): said once, in place of the line of who has no Fato. */
     betNone: 'Ninguém de gosto parecido viu ainda: é uma Aposta.',
     why: 'Por que cada um vai gostar',

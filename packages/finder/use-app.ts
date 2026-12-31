@@ -36,6 +36,7 @@ import {
   accountOf,
   liveAccount,
   lastLaunch,
+  launchTv,
   home,
   openWeb,
 } from './app-device'
@@ -271,6 +272,11 @@ async function shelfOf(
   return { ...shell, shelf }
 }
 
+const tabOf = (screen: Screen) =>
+  screenTab(screen) ??
+  // Her settings are pages of Você; a TV's code page stands alone.
+  (screen.kind === 'administration' && !device.television ? 'you' : undefined)
+
 /** Her screen, what she has chosen and every way from one page to another.
  * It gives the root what no page owns, and each page its part, `pages`
  * (`app-parts.ts`). */
@@ -495,13 +501,9 @@ export function useApp() {
   const [stage, setStage] = useState<string>()
   // Her tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
-  const tab =
-    shelfShell &&
-    (screenTab(screen) ??
-      // Her settings are pages of Você; a TV's code page stands alone.
-      (screen.kind === 'administration' && !device.television
-        ? 'you'
-        : undefined))
+  const tab = shelfShell && tabOf(screen)
+  /** The same of the page on its way to being drawn (`useArrived`). */
+  const heading = nextShell && tabOf(nextScreen)
   // The TV's rail stays on every page (#2170), as the phone's bar does.
   const { rail } = shellChrome({
     tab,
@@ -645,10 +647,7 @@ export function useApp() {
   useEffect(() => {
     if (device.television) {
       if (!returned)
-        void open(
-          async () => lastHome.passed(await client.startPhone()),
-          LAUNCH,
-        )
+        void open(async () => lastHome.passed(await launchTv()), LAUNCH)
       return
     }
     return listenHandoff(
@@ -1798,6 +1797,7 @@ export function useApp() {
     enterHousehold,
     exiting,
     goHome,
+    heading,
     householdLink,
     invitation,
     leaveUnopened,

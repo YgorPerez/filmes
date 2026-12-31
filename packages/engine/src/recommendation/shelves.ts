@@ -8,7 +8,8 @@ import {
 import { Context, Effect, Layer } from 'effect'
 import { resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
-import type { EngineServices, Outcome } from '../runtime/Engine.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import { askWorker, type WorkerJob } from '../runtime/worker-job.ts'
 import { type EngineError, engineError } from '../runtime/EngineError.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
 import { type HomeKey, RestartStore } from '../runtime/RestartStore.ts'
@@ -347,7 +348,7 @@ export interface HomeJobResult {
 /** Who computes the home's rows: the app's worker thread. `null` (a script,
  * the tests, the worker itself) computes them in the call. */
 export const HomeJobs = Context.Reference<
-  ((request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>) | null
+  WorkerJob<HomeJobRequest, HomeJobResult>
 >('@filmes/engine/recommendation/HomeJobs', { defaultValue: () => null })
 
 /** Hands `request` to the worker and keeps the shelves it gives. */
@@ -356,16 +357,11 @@ const askJob = (
   request: HomeJobRequest,
 ) =>
   Effect.gen(function* () {
-    const outcome = yield* Effect.promise(() => jobs(request))
-    if (outcome.exitCode !== 0) {
-      const { code, message, reason } = outcome.output.error
-      return yield* engineError(code, message, reason)
-    }
-    const { shelves, sourceFailed, stalePredictions } = outcome.output
+    const made = yield* askWorker('home job', jobs, request)
+    const { shelves, stalePredictions } = made
     if (shelves !== null) (yield* ShelfCache).set(shelves)
-    if (sourceFailed) yield* (yield* Run).disableSource('home job', 'failed')
     if (stalePredictions) (yield* PredictionJobs)?.(request.person)
-    return outcome.output
+    return made
   })
 
 /** Her shelves, and whether they were computed for this very call. */

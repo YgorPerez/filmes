@@ -93,6 +93,7 @@ function Finder({ children }: { children: ReactNode }) {
     downloads,
     enterHousehold,
     exiting,
+    heading,
     householdLink,
     invitation,
     leaveUnopened,
@@ -209,6 +210,7 @@ function Finder({ children }: { children: ReactNode }) {
         <PhoneTabs
           still={chrome === 'still'}
           current={tab || 'today'}
+          heading={heading || 'today'}
           origin={device.origin}
           items={
             shelfShell ? navigation(shelfShell) : launchTabs(launching ?? {})

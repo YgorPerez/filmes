@@ -4,7 +4,7 @@ import { episodeCommentTarget } from '@filmes/finder/social-views'
 import { CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
-import { ShowDoneStatus, UndoMarked } from './stale-sessions'
+import { ShowDoneStatus, UndoMarked } from './show-done'
 import { personTarget } from './show-form'
 import {
   SHOW_MARK_PATH,
@@ -23,10 +23,10 @@ import { type Preview, useSeason } from './season-previews'
 import { absoluteText } from '@filmes/finder/show-parts'
 import { emptySeason, withSeason } from '@filmes/finder/title-page'
 import { EpisodeCard } from './episode-card'
+import { useEarlyPlay } from './film-watch'
 import { playerOf } from './episode-player'
 import { useDropPlayNow } from './use-play-now'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
-import { useEarlySources } from '@filmes/finder/web-player'
 
 type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
@@ -382,7 +382,7 @@ function usePageSeason(
   })
 }
 
-/** Looks for the sources of the episode the page's main button plays
+/** Gets ready to play the episode of the page's main button
  * (#3241), until one plays. */
 function useMainEpisode(
   page: FilmPage,
@@ -393,7 +393,7 @@ function useMainEpisode(
     .flatMap((s) => s.episodes)
     .find((e) => e.episode === main)
   const player = episode && playerOf(page, episode, episode.title, undefined)
-  useEarlySources(
+  useEarlyPlay(
     player && { ...player, position: 0 },
     Boolean(selection[0] ?? resume),
   )
