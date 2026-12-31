@@ -158,8 +158,9 @@ export const PHONE_ROUTES: Record<string, Route> = {
       ]),
     ],
   },
-  // The kinds of page that open over another, and Back (#4871). A Sessão is
-  // not among them: the test account has none, and no route creates one.
+  // The kinds of page that open over another, and Back (#4871). A Sessão and
+  // Conta are not among them: the test account has no Sessão, and only the
+  // profile of the account's owner has Conta.
   pages: {
     steps: (app) => [
       ...toHome(app),
@@ -175,8 +176,8 @@ export const PHONE_ROUTES: Record<string, Route> = {
       scroll(-1100),
       ...times(3, (): PhoneStep[] => [
         { kind: 'open-settings', do: [words('Ajustes')], ...page },
-        { kind: 'open-account', do: [words('Conta')], ...page },
-        { kind: 'back-account', do: [BACK], ...page },
+        { kind: 'open-playback', do: [words('Reprodução')], ...page },
+        { kind: 'back-playback', do: [BACK], ...page },
         { kind: 'back-settings', do: [BACK], ...page },
       ]),
       memory(app),
