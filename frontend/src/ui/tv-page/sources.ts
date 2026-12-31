@@ -319,7 +319,7 @@ const holding = ({ quality, voice }: HeldQuality) => ({
  * language that she lets start plays once hers ran out (#4669), for nobody can
  * be asked at the TV (#5985). */
 export const mayStandIn = (
-  { audio, assumedAudio, ambiguousAudio }: SourceDetail,
+  { audio, assumedAudio, ambiguousAudio }: Partial<SourceDetail>,
   asked: string | undefined,
   original: readonly string[],
 ) =>
