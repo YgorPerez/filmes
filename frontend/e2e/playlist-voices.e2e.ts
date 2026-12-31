@@ -93,6 +93,8 @@ async function plays(
   /** Null when nobody knows it. */
   original: string | null = 'en',
   known = original,
+  /** What the title's country speaks. */
+  guessed: string[] = [],
 ) {
   await loginAsBruno(page)
   await page.route('https://example.invalid/**', (route) =>
@@ -118,6 +120,7 @@ async function plays(
       sources: sourceDetails.map(({ next }) => next),
       sourceDetails,
       originalAudio: said ? [said] : undefined,
+      guessedOriginal: said ? undefined : guessed,
     }
     if (list) return route.fulfill({ json: listing })
     const at = sourceDetails.findIndex((d) => !failedFiles.includes(d.fileId))
@@ -242,4 +245,12 @@ test('of two voices of a language, the one she picked stays when the film loads 
   // A turn back would ask for the first one again.
   await page.waitForTimeout(500)
   expect(await onNow(video)).toEqual(['ja Surround'])
+})
+
+test('of the languages of a country, the voice that is the main one starts', async ({
+  page,
+}) => {
+  const files = [['hi', 'en']]
+  const { heard } = await plays(page, files, null, 'hi', ['en', 'hi'])
+  expect(heard).toEqual(['0 hi'])
 })
