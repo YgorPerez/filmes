@@ -3,6 +3,7 @@ import {
   at,
   video,
   type Answer,
+  type Probe,
   logged,
   later,
   casa,
@@ -737,6 +738,28 @@ test('an unstated link is read too: it plays ahead of a lower one that names her
       expect(played).toMatchObject({ url: at(plays) })
       expect(audioListed(played)[0]).toEqual(told)
     }
+})
+
+test('the app names the language of the profile on every play: a 2160p whose tracks come late still plays before a lower link that proves it, and not for a voice she picked (#6078)', async () => {
+  const late: Probe = (one, signal) =>
+    one.method === 'HEAD' || !one.url.endsWith('late.mkv')
+      ? mkvs({ 'late.mkv': inMkv(), 'pt.mkv': inMkv('por') })(one, signal)
+      : new Promise((_, reject) =>
+          signal.addEventListener('abort', () =>
+            reject(signal.reason as Error),
+          ),
+        )
+  const links = [
+    link('late.mkv', { name: '2160p', title: 'Filme' }),
+    link('pt.mkv', { name: '720p', title: 'Filme' }),
+  ]
+  const { device } = await casa(useFixture(), links, { probe: late })
+  const plays = async (audio: string) => {
+    forgetDirectLinks()
+    return (await device({ audio, requestedAudio: 'pt-BR' })).url
+  }
+  expect(await plays('pt-BR')).toBe(at('late.mkv'))
+  expect(await plays('de')).toBe(at('pt.mkv'))
 })
 
 function firstEvaluation(reply: Response) {
