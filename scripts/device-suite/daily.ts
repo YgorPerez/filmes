@@ -2,6 +2,8 @@
 // Redmi, each with the last released version against `master`. A regression is
 // repeated once; a confirmed one opens an issue and holds the APK release
 // (`daily-issue.ts`). A run that did not happen or stopped is reported as such.
+// What is left of a device's 30 minutes goes to a few starts with real sources,
+// which only inform (`real-sources.ts`, #5901).
 //
 //   node scripts/device-suite/daily.ts \
 //     --base-apk release.apk --base-commit <the commit of the release> \
@@ -28,6 +30,12 @@ import {
   type RegressionIssues,
 } from './daily-issue.ts'
 import { buildsFor, worldHere } from './daily-world.ts'
+import { failureKind } from './failure-kind.ts'
+import {
+  recordRealSources,
+  type RealSourcesRecord,
+  type RealSourcesRunner,
+} from './real-sources.ts'
 import type { SuiteRunReport } from './runner.ts'
 import type { DeviceId, DeviceRunResult } from './schema.ts'
 
@@ -35,11 +43,13 @@ export type { DailyBuilds } from './daily-issue.ts'
 
 export const DAILY_TVS = ['tcl', 'firestick', 'firestick2'] as const
 export const DAILY_PHONE = 'redmi'
+export const DEVICE_MINUTES = 30
 /** A device's 30 minutes hold a run and the repeat of a regression. */
-export const RUN_MINUTES = 15
+export const RUN_MINUTES = DEVICE_MINUTES / 2
 
 /** What the day reads of a run; the whole report goes along. */
-export type SuiteReport = Pick<SuiteRunReport, 'results'>
+export type SuiteReport = Pick<SuiteRunReport, 'results'> &
+  Partial<Pick<SuiteRunReport, 'timings'>>
 
 export type Measured =
   | { readonly report: SuiteReport }
@@ -72,6 +82,8 @@ export type DailyWorld = {
   /** What `master` has and the release does not. */
   commits: (builds: DailyBuilds) => Promise<readonly DailyCommit[]>
   issues: RegressionIssues
+  /** Opens a few titles with real sources. Without it the day has none. */
+  realSources?: RealSourcesRunner
 }
 
 export type DailyRun = {
@@ -97,14 +109,8 @@ export type DailyReport = {
   readonly runs: readonly DailyRun[]
   readonly cancelledPrevious?: readonly CancelledPreviousRun[]
   readonly issue: IssueOutcome
-}
-
-/** The kind of a failure, without its text: that may have a path or a name. */
-export function failureKind(error: unknown): string {
-  const { code, name } = error as { code?: unknown; name?: unknown }
-  if (typeof code === 'number') return `exit_${code}`
-  if (typeof code === 'string') return code
-  return typeof name === 'string' ? name : 'unknown'
+  /** Informative: no verdict, issue or exit code reads it (#5901). */
+  readonly realSources?: readonly RealSourcesRecord[]
 }
 
 const notRun = (
@@ -324,8 +330,45 @@ async function cancelStaleRequests(
   }
 }
 
+/** The device time of an attempt; one that does not say took all it could. */
+function minutesOf(attempt: Measured): number {
+  const ms = 'report' in attempt ? attempt.report.timings?.totalMs : undefined
+  return typeof ms === 'number' && ms >= 0 ? ms / 60_000 : RUN_MINUTES
+}
+
+function suiteCompleted({ attempts }: DailyRun): boolean {
+  const last = attempts.at(-1)
+  return (
+    last !== undefined &&
+    'report' in last &&
+    last.report.results[0]?.status === 'completed'
+  )
+}
+
+/** The starts with real sources, one device after the other, in what the fixed
+ * suite left of its minutes. */
+async function startRealSources(
+  { realSources }: DailyWorld,
+  runs: readonly DailyRun[],
+): Promise<Pick<DailyReport, 'realSources'>> {
+  if (realSources === undefined) return {}
+  const records: RealSourcesRecord[] = []
+  for (const run of runs) {
+    const used = run.attempts.reduce((sum, one) => sum + minutesOf(one), 0)
+    records.push(
+      await recordRealSources(realSources, {
+        device: run.device,
+        suiteCompleted: suiteCompleted(run),
+        minutesLeft: DEVICE_MINUTES - used,
+      }),
+    )
+  }
+  return { realSources: records }
+}
+
 /** One day: cancel stale previous-day requests, run the devices one after the
- * other since they share the network the clips come from, and then the issue. */
+ * other since they share the network the clips come from, and then the issue.
+ * The starts with real sources come last, when the day is already decided. */
 export async function runDaily(
   world: DailyWorld,
   builds: DailyBuilds,
@@ -334,11 +377,16 @@ export async function runDaily(
   const date = now.toISOString().slice(0, 10)
   if (builds.base.commit === builds.candidate.commit) {
     const reason = 'master_is_the_release'
+    const none = [
+      notRun('tv', null, reason),
+      notRun('phone', DAILY_PHONE, reason),
+    ]
     return {
       date,
       builds,
-      runs: [notRun('tv', null, reason), notRun('phone', DAILY_PHONE, reason)],
+      runs: none,
       issue: { action: 'none' },
+      ...(await startRealSources(world, none)),
     }
   }
   const order = tvOrder(now, await waitingNow(world))
@@ -364,6 +412,7 @@ export async function runDaily(
     runs,
     ...(cancelledPrevious.length > 0 ? { cancelledPrevious } : {}),
     issue,
+    ...(await startRealSources(world, runs)),
   }
 }
 
