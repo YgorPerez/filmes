@@ -1,0 +1,355 @@
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -95,4 +95,7 @@ type production struct {
+ 	done    chan struct{}
+ 	pipe    io.ReadCloser
++	exited  chan struct{} // closed when the process is gone, after broken is set
++	broken  bool          // it failed, or its input stopped short
++	last    int           // the file's last segment, the only one that may be short
+ 	index   string
+ 	manager *hlsManager
+@@ -172,4 +175,14 @@ func (m *hlsManager) awaitProductions() {
+ }
+ 
++// ended reports whether the process is gone. What it wrote may still be read.
++func (p *production) ended() bool {
++	select {
++	case <-p.exited:
++		return p.exited != nil
++	default:
++		return false
++	}
++}
++
+ func (s *demandSeries) stopLocked() {
+ 	if p := s.current; p != nil {
+@@ -205,4 +218,11 @@ func (s *demandSeries) cached(n int) {
+ }
+ 
++// at reports whether the producer's next segment is n.
++func (s *demandSeries) at(n int) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.current != nil && s.current.next == n && s.current.ctx.Err() == nil
++}
++
+ func (s *demandSeries) reset() {
+ 	s.mu.Lock()
+@@ -231,5 +251,5 @@ func (s *demandSeries) pause(p *production) {
+ 		}
+ 		left := demandIdle - time.Since(start)
+-		if left <= 0 || p.opening.crowded() || p.manager != nil && p.manager.slots.queued() {
++		if left <= 0 || !p.ended() && (p.opening.crowded() || p.manager != nil && p.manager.slots.queued()) {
+ 			s.stopLocked()
+ 			return
+@@ -250,5 +270,6 @@ func yieldProduction(m *hlsManager) *production {
+ 		parked.Lock()
+ 		for p, at := range parked.since {
+-			if m != nil && p.manager != m || time.Since(at) < demandCrowded {
++			// One that ended holds no place.
++			if m != nil && p.manager != m || time.Since(at) < demandCrowded || p.ended() {
+ 				continue
+ 			}
+@@ -351,5 +372,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 	}
+ 	run, cancel := context.WithCancel(context.Background())
+-	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), index: filepath.Join(dir, "index.m3u8"), next: n, cut: job.start, manager: m, series: s, opening: &session.opening, url: session.mediaURL}
++	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), exited: make(chan struct{}), last: session.lastSegment(), index: filepath.Join(dir, "index.m3u8"), next: n, cut: job.start, manager: m, series: s, opening: &session.opening, url: session.mediaURL}
+ 	job.dur = duration - job.start
+ 	job.continuous = true
+@@ -395,9 +416,15 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 			logging.For("media").Warn("continuous encoder exited before cancellation", "input_lost", p.input.failed())
+ 		}
++		p.broken = err != nil || p.input.failed()
++		close(p.exited)
++		m.releaseTranscodeSlot()
++		<-demandSlots
++		if !p.broken {
++			// The end of the file is still in the pipe and the playlist.
++			<-run.Done()
++		}
+ 		cancel()
+ 		pipe.Close()
+ 		removeProductionDir(dir)
+-		m.releaseTranscodeSlot()
+-		<-demandSlots
+ 		p.end()
+ 	}()
+@@ -453,4 +480,8 @@ func (p *production) fill() error {
+ 			p.pending = append(p.pending, r.b...)
+ 			if r.err != nil {
++				// The process ends after it lists the last segments.
++				if err := p.outcome(); err != nil {
++					return err
++				}
+ 				if whole, err := p.listed(); whole || err != nil {
+ 					return err
+@@ -464,4 +495,22 @@ func (p *production) fill() error {
+ }
+ 
++// outcome waits for the process, which is ending, and gives an error if what it
++// wrote last cannot be trusted: FFmpeg also finishes the file, and exits 0,
++// when its input was cut.
++func (p *production) outcome() error {
++	if p.exited == nil {
++		return nil
++	}
++	select {
++	case <-p.exited:
++	case <-p.ctx.Done():
++		return context.Canceled
++	}
++	if p.broken {
++		return io.ErrUnexpectedEOF
++	}
++	return nil
++}
++
+ // listed reports whether the playlist has the next segment and all of it came
+ // through the pipe. It opens the playlist only when that changed: on Windows,
+@@ -485,4 +534,5 @@ func (p *production) listed() (bool, error) {
+ 		p.list, p.looked, p.entries = fi, time.Now(), string(b)
+ 	}
++	finished := strings.Contains(p.entries, "#EXT-X-ENDLIST")
+ 	var duration float64
+ 	for _, line := range strings.Split(p.entries, "\n") {
+@@ -502,8 +552,14 @@ func (p *production) listed() (bool, error) {
+ 			continue
+ 		}
+-		if !(duration >= segDur-0.15 && duration <= segDur+0.15) || size <= 0 || size > maxDemandBytes || size%188 != 0 {
++		short := finished && p.next == p.last && duration > 0
++		if !(duration >= segDur-0.15 || short) || !(duration <= segDur+0.15) || size <= 0 || size > maxDemandBytes || size%188 != 0 {
+ 			return false, io.ErrUnexpectedEOF
+ 		}
+ 		if int64(len(p.pending)) >= size {
++			if finished {
++				if err := p.outcome(); err != nil {
++					return false, err
++				}
++			}
+ 			p.size, p.length = size, duration
+ 			return true, nil
+@@ -667,4 +723,26 @@ func frameCut(n int, rate float64) float64 {
+ 	return math.Ceil(t*rate-1e-8) / rate
+ }
++
++// lastSegment is the index of the last segment a playlist lists. A film may end
++// a moment after a boundary with no video frame there: FFmpeg puts the audio
++// left over in the segment before, and one more would have nothing in it.
++func (s *hlsSession) lastSegment() int {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	last := int(math.Ceil(s.duration/segDur)) - 1
++	if last < 1 || s.multiAudio || !s.hasVideo || s.frameRate < 1 || s.frameRate > 240 {
++		return last
++	}
++	end := s.duration
++	if s.videoEnd > 0 {
++		end = min(end, s.videoEnd)
++	}
++	// The playlist's target duration leaves room for one second more.
++	if frameCut(last, s.frameRate) > end-0.5/s.frameRate && s.duration-float64(last)*segDur < 1 {
++		last--
++	}
++	return last
++}
++
+ func (s *demandSeries) boundary(n int, rate float64) float64 {
+ 	s.mu.Lock()
+--- a/internal/media/demand_test.go
++++ b/internal/media/demand_test.go
+@@ -15,4 +15,5 @@ import (
+ 	"os/exec"
+ 	"path/filepath"
++	"runtime"
+ 	"strings"
+ 	"sync"
+@@ -1028,2 +1029,156 @@ func TestDemandLateFallback(t *testing.T) {
+ 	}
+ }
++
++// scriptedProduction starts a producer whose FFmpeg is script. $last is the
++// playlist, $packet a file of one packet, and $list and $end the playlist of a
++// file whose only segment that is.
++func scriptedProduction(t *testing.T, script string) (*hlsManager, *hlsSession, *production) {
++	t.Helper()
++	if runtime.GOOS == "windows" {
++		t.Skip("needs a shell")
++	}
++	dir := t.TempDir()
++	packet := filepath.Join(dir, "packet")
++	if err := os.WriteFile(packet, testPacket(7), 0600); err != nil {
++		t.Fatal(err)
++	}
++	script = "#!/bin/sh\nfor last; do :; done\npacket='" + packet + "'\nlist='" + completeRange + "'\nend='#EXT-X-ENDLIST'\n" + script + "\n"
++	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	m := newTestHLSManager(t)
++	s := &hlsSession{}
++	p, err := m.startProduction(t.Context(), s, 0, segmentJob{dur: segDur, tc: m.effectiveSessionConfig(sessionOverrides{})}, 60)
++	if err != nil || p == nil {
++		t.Fatal(p, err)
++	}
++	t.Cleanup(func() { s.series.close(); <-p.done })
++	return m, s, p
++}
++
++// FFmpeg lists the last segments of a file and exits. What it wrote stands,
++// however late it is read.
++func TestDemandLastSegment(t *testing.T) {
++	_, _, p := scriptedProduction(t, `cat "$packet"; printf '%s\n%s\n' "$list" "$end" > "$last"`)
++	time.Sleep(300 * time.Millisecond) // it has exited
++	out := filepath.Join(t.TempDir(), "part")
++	if err := p.read(out); err != nil {
++		t.Fatal(err)
++	}
++	if got, err := os.ReadFile(out); err != nil || !bytes.Equal(got, testPacket(7)) {
++		t.Fatal("not the segment", err)
++	}
++}
++
++// What an input cut short left behind, or an FFmpeg that failed, is no segment.
++func TestDemandLastSegmentOfCutInput(t *testing.T) {
++	for name, end := range map[string]string{
++		"cut":    `echo "File ended prematurely at pos. 9" >&2`,
++		"failed": "exit 1",
++	} {
++		_, _, p := scriptedProduction(t, `cat "$packet"; printf '%s\n%s\n' "$list" "$end" > "$last"; sleep 0.3; `+end)
++		if err := p.read(filepath.Join(t.TempDir(), "part")); err == nil {
++			t.Error(name, "was served")
++		}
++	}
++}
++
++// The short last segment is served only as the file's last, once FFmpeg says
++// the file is complete.
++func TestDemandShortLastSegment(t *testing.T) {
++	short := strings.Replace(completeRange, "4.000000", "2.500000", 1)
++	for _, tt := range []struct {
++		last int
++		list string
++		want bool
++	}{{0, short + "#EXT-X-ENDLIST\n", true}, {1, short + "#EXT-X-ENDLIST\n", false}, {0, short, false}} {
++		p := fakeProduction(t, tt.list, testPacket(1))
++		p.last = tt.last
++		if err := p.read(filepath.Join(t.TempDir(), "part")); (err == nil) != tt.want {
++			t.Error(tt, err)
++		}
++	}
++}
++
++// A producer whose FFmpeg ended holds no place, keeps what it wrote for its
++// player, and goes when nobody comes for it.
++func TestDemandEndedProducer(t *testing.T) {
++	m, s, p := scriptedProduction(t, `cat "$packet"; printf '%s\n%s\n' "$list" "$end" > "$last"`)
++	<-p.exited
++	for end := time.Now().Add(3 * time.Second); len(demandSlots) > 0 || m.slots.full(1); time.Sleep(5 * time.Millisecond) {
++		if time.Now().After(end) {
++			t.Fatal("still holds a place")
++		}
++	}
++	s.series.pause(p)
++	age(p)
++	if yieldProduction(nil) != nil {
++		t.Fatal("stopped for a place it does not hold")
++	}
++	if ok, err := m.produceSegment(t.Context(), s, 0, segmentJob{}, 60, passSegment, filepath.Join(t.TempDir(), "out")); !ok || err != nil {
++		t.Fatal(err)
++	}
++	s.series.close()
++	select {
++	case <-p.done:
++	case <-time.After(3 * time.Second):
++		t.Fatal("left behind")
++	}
++}
++
++func TestDemandLastIndex(t *testing.T) {
++	for _, tt := range []struct {
++		duration, video, rate float64
++		want                  int
++	}{
++		{24, 0, 24, 5}, {24.024, 0, 24000. / 1001, 5}, {24.024, 24.024, 24000. / 1001, 5},
++		{24.066, 0, 24000. / 1001, 6}, {24.5, 24, 24, 5}, {24.5, 0, 24, 6}, {26, 24, 24, 6}, {22.5, 22.5, 24, 5}, {24.02, 0, 0, 6}, {3, 3, 24, 0},
++	} {
++		s := &hlsSession{duration: tt.duration, videoEnd: tt.video, frameRate: tt.rate, hasVideo: true}
++		if got := s.lastSegment(); got != tt.want {
++			t.Error(tt, got)
++		}
++	}
++}
++
++// Every segment the playlist lists is served whole by the one producer, up to
++// the end of the film, wherever that falls.
++func TestDemandToTheEnd(t *testing.T) {
++	for _, length := range []float64{8, 8.02, 8.5, 10.5} {
++		f := newDemandFixture(t.Context(), t, "24000/1001", length, 48000, nil)
++		f.s.videoEnd = f.probe.videoEnd
++		if err := f.s.writePlaylist(filepath.Join(f.s.dir, "playlist.m3u8"), ""); err != nil {
++			t.Fatal(err)
++		}
++		list, err := os.ReadFile(filepath.Join(f.s.dir, "playlist.m3u8"))
++		if err != nil {
++			t.Fatal(err)
++		}
++		count := strings.Count(string(list), "#EXTINF")
++		var first *production
++		frames := 0
++		for n := range count {
++			path, err := f.m.transcodeSegment(t.Context(), f.s, n, segMuxed, 0, segLive)
++			if err != nil {
++				t.Fatal(length, n, err)
++			}
++			if n == 0 {
++				first = f.s.series.current
++			}
++			if f.s.series.current != first || filepath.Base(path) != fmt.Sprintf("seg%d.ts", n) {
++				t.Error(length, "segment", n, "is not the producer's")
++			}
++			out, err := exec.CommandContext(t.Context(), "ffprobe", "-v", "error", "-select_streams", "v", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", path).Output()
++			if err != nil {
++				t.Fatal(err)
++			}
++			got := 0
++			fmt.Sscan(strings.SplitN(string(out), "\n", 2)[0], &got)
++			frames += got
++		}
++		if want := int(math.Ceil(length * 24000 / 1001)); frames < want-1 || frames > want+1 {
++			t.Error(length, "has", frames, "frames of", want)
++		}
++	}
++}
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -1288,5 +1288,5 @@ func (s *hlsSession) writePlaylist(path, segPrefix string) error {
+ 	n := 0
+ 	if dur > 0 {
+-		n = int(math.Ceil(dur / segDur))
++		n = s.lastSegment() + 1
+ 	}
+ 	if n == 0 {
+@@ -1677,5 +1677,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	dur := segDur
+ 	if sessionDur > 0 {
+-		if rem := sessionDur - start; rem > 0 && rem < dur {
++		if rem := sessionDur - start; rem > 0 && (rem < dur || kind == segMuxed && n == s.lastSegment()) {
+ 			dur = rem
+ 		}
+@@ -1735,4 +1735,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 		job.start = s.series.boundary(n, rate)
+ 		job.dur = math.Min(sessionDur, frameCut(n+1, rate)) - job.start
++		if n == s.lastSegment() {
++			job.dur = sessionDur - job.start
++		}
+ 		if job.dur <= 0 {
+ 			job.start = start
+@@ -1741,5 +1744,6 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 		want := segExpectation(kind, hasVideo, videoEnd, hasAudio, start, dur)
+ 		inspect := m.segmentInspector(s, n, filename, sessionDur, want)
+-		if want.video && start+segDur < sessionDur {
++		// A producer that got this far has the last segment too, video or not.
++		if want.video || s.series.at(n) {
+ 			ok, cause := m.produceSegment(dctx, s, n, job, sessionDur, inspect, tmp)
+ 			if cause != nil {
