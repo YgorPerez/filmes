@@ -140,7 +140,7 @@ it.each([
     }
     expect(rounds).toBe(5)
     expect(startLoad.mock.calls).toEqual([[12], [12], [12], [12]])
-    expect(owner.again).toHaveBeenLastCalledWith(true)
+    expect(owner.again).toHaveBeenLastCalledWith(true, reason)
     // Its 2 minutes were given: it does not offer to go on.
     expect(owner.lost.mock.calls).toEqual([[reason, code, undefined]])
     expect(broke).toHaveBeenCalledOnce()
@@ -219,7 +219,7 @@ it.each([
     }
     segmentComes()
     expect(owner.lost).not.toHaveBeenCalled()
-    expect(owner.again).not.toHaveBeenCalledWith(true)
+    expect(owner.again.mock.calls.filter(([on]) => on)).toEqual([])
     expect(broke).not.toHaveBeenCalled()
     // The next failure begins again.
     startLoad.mockClear()
@@ -314,7 +314,7 @@ it('what the only file holds is too short to play: it is told, and has its 2 min
   const { owner, givesUp, fails } = holdsTooLittle(true)
   givesUp(502)
   fails(11_000)
-  expect(owner.again).toHaveBeenLastCalledWith(true)
+  expect(owner.again).toHaveBeenLastCalledWith(true, 'source_failed')
   fails(100_000)
   expect(owner.lost).not.toHaveBeenCalled()
   fails(20_000)
@@ -365,7 +365,7 @@ it('the 2 minutes of the only file begin when the film runs dry', () => {
   givesUp(502)
   vi.advanceTimersByTime(110_000)
   dries()
-  expect(owner.again).toHaveBeenLastCalledWith(true)
+  expect(owner.again).toHaveBeenLastCalledWith(true, 'source_failed')
   givesUp(502)
   vi.advanceTimersByTime(110_000)
   givesUp(502)
@@ -478,6 +478,7 @@ async function plays(
     /** One more file in the list, and what asking for it beside answers. */
     second?: Promise<Response>
     episode?: FilmPlayerProps['episode']
+    profile?: Partial<FilmPlayerProps['profile']>
   } = {},
 ) {
   const asked: Asked[] = []
@@ -518,7 +519,14 @@ async function plays(
     })
   })
   const { result } = renderHook(() =>
-    usePlayer({ ...film, episode: more.episode }, () => {}),
+    usePlayer(
+      {
+        ...film,
+        episode: more.episode,
+        profile: { ...film.profile, ...more.profile },
+      },
+      () => {},
+    ),
   )
   await act(() => result.current.play(0, false, 'error', more.manual))
   const screen = filmingVideo()
@@ -700,8 +708,33 @@ it('a server that refuses the play ends it, and the file is not tried again', as
   expect(player.current.failure).toBeDefined()
 })
 
+it.each([0, 3])(
+  'a film the Motor could not write ends with the disk, and no search (%i other files)',
+  async (others) => {
+    // With only some languages accepted, an end offers the others.
+    const { player, video, asked, dry } = await plays(others, undefined, true, {
+      profile: { onlyAudioLanguages: true },
+    })
+    dry()
+    await act(async () => player.current.segments.again(true, 'not_written'))
+    expect(player.current.recovering).toContain('não conseguiu gravar')
+    await act(async () => player.current.segments.again(false))
+    expect(player.current.recovering).toBe('')
+    await act(async () => {
+      player.current.segments.lost('not_written', 500)
+      void player.current.mediaFailed(video, 1)
+    })
+    expect(asked).toHaveLength(1)
+    expect(player.current.failure?.message).toContain('Libere espaço em disco')
+    // Asked for again, the file is not among those that failed.
+    await act(() => player.current.play(0))
+    expect(asked.at(-1)).toMatchObject({ from: 0, failedFiles: [] })
+  },
+)
+
 it.each([
   ['motor_gone', 0],
+  ['not_written', 0],
   ['source_failed', 1],
 ] as const)(
   'only a source that failed counts against how the file arrives (%s)',
@@ -1031,6 +1064,27 @@ const OPENINGS = [
   ['episode', 'no other file', 0, EPISODE],
   ['episode', 'a search that finds nothing', 3, EPISODE],
 ] as const
+
+it('an opening the disk refuses has 2 minutes and no search, and ends with the disk', async () => {
+  const { player, searches, run } = await opensSlowly(3)
+  await act(async () => player.current.segments.again(true, 'not_written'))
+  await run(60_000)
+  expect(player.current.recovering).toContain('não conseguiu gravar')
+  expect(player.current.failure).toBeUndefined()
+  await run(45_000)
+  expect(player.current.failure?.message).toContain('Libere espaço em disco')
+  expect(searches()).toBe(0)
+})
+
+it('an opening the disk refused for a while is slow as any other after that', async () => {
+  const { player, searches, run } = await opensSlowly(3)
+  await act(async () => {
+    player.current.segments.again(true, 'not_written')
+    player.current.segments.again(false)
+  })
+  await run(30_000)
+  expect(searches()).toBe(1)
+})
 
 it.each(OPENINGS)(
   'a first segment after 70 seconds opens the %s, with %s',

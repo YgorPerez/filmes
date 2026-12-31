@@ -163,6 +163,7 @@ async function plays(
     ended,
     requests: asked.length,
     said: said[0],
+    times: said.length,
     first: firstFragmentAt(video),
   }
 }
@@ -206,7 +207,6 @@ it.each([
   [502, 'application/json', 'motor_gone'],
   [503, 'application/json', 'motor_gone'],
   [503, 'text/plain', 'refused'],
-  [500, 'application/json', 'refused'],
 ])(
   'a %i of the Motor in %s ends at once as %s',
   async (status, type, reason) => {
@@ -216,6 +216,23 @@ it.each([
     expect(requests).toBe(1)
   },
 )
+
+it('a segment the Motor could not write has 2 minutes and no search, with other files listed', async () => {
+  motor = () => ({ status: 500, after: 1, type: 'text/plain' })
+  const { ended, said, requests } = await plays(false)
+  expect(said).toBeLessThan(3)
+  expect(requests).toBeGreaterThan(10)
+  expect(ended).toMatchObject({ reason: 'not_written', goOn: false })
+  expect(ended!.at).toBeGreaterThan(110)
+  expect(ended!.at).toBeLessThan(140)
+})
+
+it('a source that fails once the disk has room is looked beyond', async () => {
+  motor = (n) => ({ status: n < 4 ? 500 : 502, after: 1 })
+  const { ended, requests } = await plays(false)
+  expect(requests).toBe(4)
+  expect(ended).toMatchObject({ reason: 'source_failed', goOn: true })
+})
 
 it.each([502, 504])(
   'with other files listed, the search begins at the first %i',
@@ -303,6 +320,7 @@ it.each([true, false])(
 it.each([
   [502, undefined, 'source_failed'],
   [404, undefined, 'session_gone'],
+  [500, undefined, 'not_written'],
   // The engine inside the Motor is down.
   [502, 'application/json', 'motor_gone'],
   [503, 'application/json', 'motor_gone'],
@@ -312,9 +330,12 @@ it.each([
     readyState = 0
     motor = () => ({ status, after: 1, type })
     let told = false
-    const { ended, requests } = await plays(false, (_, video) => {
+    const { ended, requests, said, times } = await plays(false, (_, video) => {
       video.onerror = () => (told = true)
     })
+    // Said at the first, before another file is looked for.
+    expect(said).toBe(status === 500 ? 0 : undefined)
+    expect(times).toBe(status === 500 ? 1 : 0)
     expect(requests).toBeGreaterThan(1)
     expect(ended).toMatchObject({ reason, goOn: false })
     expect(ended!.at).toBeLessThan(60)

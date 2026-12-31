@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { isolateEpisodePosition } from './playback-steps'
 import { browseSeason, serveWholeEpisode } from './playback-support'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 import type { Page, Route } from '@playwright/test'
@@ -103,6 +104,8 @@ async function playsTheOnlyFile(
   await page.route('https://example.invalid/**', (route) =>
     route.fulfill({ status: 404 }),
   )
+  // Where one test stops is not where the next begins.
+  await isolateEpisodePosition(page)
   await page.route('**/api/tv/resolver', (route) => {
     const { from } = route.request().postDataJSON() as { from: number }
     seen.asked.push(from)
@@ -181,6 +184,39 @@ test('a source that fails is asked for the same place again, and comes back', as
   await expect(says).toBeHidden()
   expect(seen.asked).toEqual([0])
 })
+
+for (const room of [true, false])
+  test(`with 6 files listed, a full disk ${room ? 'that gets room goes on' : 'ends the film'} with no other file asked for`, async ({
+    page,
+  }) => {
+    let full = true
+    const { at, seen, passes } = await playsTheOnlyFile(
+      page,
+      (route, headers) =>
+        full
+          ? route.fulfill({ headers, status: 500, contentType: 'text/plain' })
+          : route.fulfill({ headers, body: hls('segment0.m4s') }),
+      { files: 6 },
+    )
+    const says = page.getByText('não conseguiu gravar o filme.')
+    await expect(async () => {
+      await passes(5)
+      await expect(says).toBeVisible({ timeout: 200 })
+    }).toPass({ timeout: 20_000 })
+    if (room) {
+      full = false
+      await passes(10)
+      await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(8)
+      await expect(says).toBeHidden()
+    } else
+      await expect(async () => {
+        await passes(24)
+        await expect(
+          page.getByText('Libere espaço em disco e tente de novo.'),
+        ).toBeVisible({ timeout: 100 })
+      }).toPass({ timeout: 40_000 })
+    expect(seen.asked).toEqual([0])
+  })
 
 test('with 6 files listed, one failure while the film plays changes nothing on the screen', async ({
   page,
@@ -405,10 +441,27 @@ for (const files of [1, 6]) {
 const SOURCE_LOST = 'A fonte parou de mandar o vídeo.'
 const NOTHING_MORE = 'As tentativas automáticas terminaram.'
 const MOTOR_LOST = 'O Motor do filmes parou de responder.'
+const DISK_FULL = 'Libere espaço em disco e tente de novo.'
+test('a film that opens on a full disk says so, with no other file asked for', async ({
+  page,
+}) => {
+  const seen = await opensAFilm(page, 6, async (file) => {
+    if (file.endsWith('.m3u8')) return PLAYLISTS[file]!
+    return file === 'init.mp4' ? hls(file) : 500
+  })
+  await expect.poll(() => seen.files).toContain('segment0.m4s')
+  await expect(async () => {
+    await passes(page, 5)
+    await expect(page.getByText(DISK_FULL)).toBeVisible({ timeout: 300 })
+  }).toPass({ timeout: 15_000 })
+  expect(seen.asked).toEqual([0])
+})
+
 for (const during of [true, false])
   for (const [what, gives, says] of [
     ['502', 502, SOURCE_LOST],
     ['404', 404, MOTOR_LOST],
+    ['500', 500, DISK_FULL],
     ['a broken segment', Buffer.alloc(200_000, 7), NOTHING_MORE],
   ] as const)
     test(`a slow opening that ends in ${what} ${during ? 'during' : 'after'} the search says why`, async ({

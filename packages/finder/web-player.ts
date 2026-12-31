@@ -2630,12 +2630,14 @@ function nativeOffer(
 
 /** Why no more of the film came from the Motor (#6022): the Motor closed, or
  * forgot the play; its source did not give a segment, or not in the time the
- * Motor has for one; the Motor never answered; or it answered something else. */
+ * Motor has for one; the disk of this computer did not take a segment; the
+ * Motor never answered; or it answered something else. */
 export type LostReason =
   | 'motor_gone'
   | 'session_gone'
   | 'source_failed'
   | 'segment_timeout'
+  | 'not_written'
   | 'motor_silent'
   | 'refused'
   | 'unreadable'
@@ -2649,10 +2651,20 @@ const LOST_MESSAGES: Partial<Record<LostReason, string>> = {
   motor_silent: MOTOR_LOST,
   source_failed: SOURCE_LOST,
   segment_timeout: SOURCE_LOST,
+  not_written:
+    'O Motor do filmes não conseguiu gravar o filme neste computador. Libere espaço em disco e tente de novo.',
 }
+/** These are of this computer, and say nothing of how the file arrives. */
+const OF_THIS_COMPUTER = new Set<LostReason | undefined>([
+  'motor_gone',
+  'not_written',
+])
 /** While the only file is asked for the same place again (#6022). */
 const SAME_PLACE =
   'A fonte parou de responder. Tentando de novo do mesmo ponto.'
+/** The same, while the disk does not take the film (#6047). */
+const DISK_REFUSES =
+  'O Motor do filmes não conseguiu gravar o filme. Libere espaço em disco. Tentando de novo do mesmo ponto.'
 
 /** While the film stands still and the Motor still works on what comes next. */
 const SLOW_LINK =
@@ -3497,6 +3509,8 @@ function useSource(
     if (last || !shown.manual) failed.playEnd = endedBy(last)
     const why = lostWhy()
     failed.message = (why && LOST_MESSAGES[why]) || failed.message
+    // Nor does a file of another kind or voice go past the disk.
+    if (why === 'not_written') return fail(failed, chosen, error)
     if (
       exact.current &&
       (lastMedia.current === 'media_stalled' ||
@@ -5546,19 +5560,25 @@ function useSource(
       if (current()) stop(error)
     })
   }
+  /** The play the disk does not take, until a segment of it comes (#6047). */
+  const refusedByDisk = useRef<string>(undefined)
   /** What the reader of the Motor's playlist asks and tells (#6022). */
   const [segments] = useState(() => ({
     // The search may have found nothing since the last render.
     only: () => waitsNow.current || onlyOne.current === sourceNow.current?.url,
     hadItsTime: () => hadItsTime(sourceNow.current?.url),
-    again: (on: boolean) => {
+    again: (on: boolean, reason?: LostReason) => {
+      const { url } = sourceNow.current ?? {}
+      refusedByDisk.current = on && reason === 'not_written' ? url : undefined
       if (on) {
         trace.note({ step: 'recovery', reason: 'same_file' })
-        failsAgain(sourceNow.current?.url)
-        return setRecovering(SAME_PLACE)
+        failsAgain(url)
+        return setRecovering(
+          reason === 'not_written' ? DISK_REFUSES : SAME_PLACE,
+        )
       }
       setRecovering((now) =>
-        now === SAME_PLACE || now === SLOW_LINK ? '' : now,
+        [SAME_PLACE, DISK_REFUSES, SLOW_LINK].includes(now) ? '' : now,
       )
     },
     /** The film stands still, and the Motor still owes what comes next. */
@@ -5630,8 +5650,7 @@ function useSource(
   }
   function mediaFailure(trigger: MediaTrigger, firstFrame = false) {
     const error = mediaError()
-    // A Motor that closed says nothing of how the file arrives.
-    if (trigger === 'error' && error === 2 && lostWhy() !== 'motor_gone')
+    if (trigger === 'error' && error === 2 && !OF_THIS_COMPUTER.has(lostWhy()))
       tellDelivery(source, 'failed')
     starts.retry()
     leftByFailure(trigger)
@@ -5822,6 +5841,17 @@ function useSource(
       return
     }
     if (mediaFailed && loseSlow(trigger)) return
+    // Another file through the same Motor meets the same disk (#6047).
+    if (
+      mediaFailed &&
+      source &&
+      !pending &&
+      !failure &&
+      lostWhy() === 'not_written'
+    ) {
+      mediaFailure(trigger, request.firstFrame)
+      return ranOut(source, torrents?.chosen, NOT_PLAYED)
+    }
     if (
       trigger === 'error' &&
       mediaFailed &&
@@ -7763,6 +7793,7 @@ function useSource(
     segments.slow(video)
     if (
       retriedOpening.current ||
+      refusedByDisk.current === source.url ||
       isHers(source) ||
       (noOther(source) && !leftForLast(source))
     )
@@ -7823,9 +7854,11 @@ function useSource(
       lostFilm.current = {
         url: source.url,
         reason:
-          firstFragmentAt(video) === undefined
-            ? 'motor_silent'
-            : 'segment_timeout',
+          refusedByDisk.current === source.url
+            ? 'not_written'
+            : firstFragmentAt(video) === undefined
+              ? 'motor_silent'
+              : 'segment_timeout',
       }
     remember()
     const over = !source.manual && noOther(source)

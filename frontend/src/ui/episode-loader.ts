@@ -128,6 +128,8 @@ const DECODES_MS = 10_000
 const LOST: Record<number, LostReason> = {
   0: 'motor_gone',
   404: 'session_gone',
+  // The Motor keeps the segment, and gives it once the disk takes it (#6047).
+  500: 'not_written',
   502: 'source_failed',
   504: 'segment_timeout',
 }
@@ -138,8 +140,12 @@ const engineDown = (status: number, request: unknown) =>
   (status === 502 || status === 503) &&
   request instanceof XMLHttpRequest &&
   /json/.test(request.getResponseHeader('content-type') ?? '')
-/** With these the Motor still works, and its source may come back. */
-const MAY_COME_BACK = new Set<LostReason>(['source_failed', 'segment_timeout'])
+/** With these the Motor still works, and what failed may come back. */
+const MAY_COME_BACK = new Set<LostReason>([
+  'source_failed',
+  'segment_timeout',
+  'not_written',
+])
 
 /** What the player hears of the segments that do not come. */
 export type SegmentOwner = {
@@ -147,8 +153,9 @@ export type SegmentOwner = {
   only: () => boolean
   /** Whether this file broke for too long to be asked for again. */
   hadItsTime: () => boolean
-  /** The same place is asked for again, or a segment of the film came. */
-  again: (on: boolean) => void
+  /** The same place is asked for again, and why, or a segment of the film
+   * came. */
+  again: (on: boolean, reason?: LostReason) => void
   /** Nothing more comes, and why. The film breaks once it plays what it has.
    * `goOn` asks for the same place again, when the source may come back. */
   lost: (reason: LostReason, status?: number, goOn?: () => void) => void
@@ -178,6 +185,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   let over = false
   /** The last request to fail was for the film, once it had opened. */
   let filmFailed = false
+  /** The player knows that the disk refuses the opening (#6047). */
+  let diskTold = false
   const film = () =>
     engine.media instanceof HTMLVideoElement ? engine.media : undefined
   const holdsPlace = (video: HTMLVideoElement) =>
@@ -272,6 +281,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     return () => video.removeEventListener('seeking', goes)
   }
   const came = (kind: string) => {
+    diskTold = false
     if (failing?.kind === kind) {
       failing = undefined
       release?.()
@@ -327,6 +337,11 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           onError: (...data) => {
             this.leave = undefined
             filmFailed = video.readyState > 0
+            // hls.js asks for an opening again by itself, and says nothing.
+            if (!filmFailed && !diskTold && data[0].code === 500) {
+              diskTold = true
+              owner.again(true, 'not_written')
+            }
             callbacks.onError(...data)
           },
           onTimeout: (...data) => {
@@ -400,7 +415,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     count()
     failing ??= fails(data.frag.type)
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
-    const only = owner.only()
+    // Another file through the same Motor meets the same disk.
+    const isOnly = () => reason === 'not_written' || owner.only()
+    const only = isOnly()
     // What it holds plays on meanwhile, and nothing of this is seen (#6022).
     if (mayComeBack && (inHand(video) || (only && failing.waited < AGAIN_MS))) {
       const stop = askAgain(video, failing)
@@ -408,7 +425,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       const stay = elsewhere(video)
       const unsaid = whenDry(video, () => {
         count()
-        if (owner.only()) return owner.again(true)
+        if (isOnly()) return owner.again(true, reason)
         // Another file may play from here.
         engine.stopLoad()
         givesUp(video, reason, status, true)
