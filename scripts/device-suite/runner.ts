@@ -30,6 +30,7 @@ import {
   runPreflight,
   type ApkInspector,
   type MediaProbe,
+  type PreflightIssue,
   type PreflightOutcome,
 } from './preflight.ts'
 import {
@@ -232,6 +233,7 @@ async function readTemperatureC(
 /** Redmi Note 11 Pro (1080 x 2400 upright, 2400 x 1080 landscape player)
  * touch targets from `packages/finder/phone-latency.ts` and `phone-routes.ts`. */
 const REDMI_TOUCH = {
+  defaultProfile: { x: 540, y: 1100 },
   tabs: {
     today: { x: 108, y: 2250 },
     explore: { x: 324, y: 2250 },
@@ -248,6 +250,8 @@ const REDMI_TOUCH = {
 type InputDriver = {
   readonly responseMetric: 'key_response' | 'touch_response'
   readonly timingLogTag: string
+  /** Dismiss the lab app's "Quem está assistindo?" profile picker on launch. */
+  readonly confirmProfileStep: string
   readonly navigationSteps: readonly string[]
   readonly playToPictureSteps: readonly string[]
   readonly seekSteps: readonly string[]
@@ -263,6 +267,7 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
   key: {
     responseMetric: 'key_response',
     timingLogTag: 'RingTiming:I',
+    confirmProfileStep: 'input keyevent 23',
     navigationSteps: [22, 22, 21, 20, 19].map(
       (code) => `input keyevent ${code}`,
     ),
@@ -284,6 +289,7 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
   touch: {
     responseMetric: 'touch_response',
     timingLogTag: 'TouchTiming:I',
+    confirmProfileStep: `input tap ${REDMI_TOUCH.defaultProfile.x} ${REDMI_TOUCH.defaultProfile.y}`,
     navigationSteps: [
       `input tap ${REDMI_TOUCH.tabs.explore.x} ${REDMI_TOUCH.tabs.explore.y}`,
       `input tap ${REDMI_TOUCH.tabs.sessions.x} ${REDMI_TOUCH.tabs.sessions.y}`,
@@ -348,6 +354,7 @@ async function runFlowOnDevice(
   clock: Clock,
   settleMs: number,
   playbackWindowMs: number,
+  slotState: { profileConfirmed: boolean },
 ): Promise<Partial<Record<DeviceMetric, readonly number[]>>> {
   const driver = INPUT_DRIVERS[profile.inputMode]
 
@@ -356,12 +363,18 @@ async function runFlowOnDevice(
     await clock.sleep(settleMs)
     const startRes = await session.shell(`am start -W -n ${LAB_ACTIVITY}`)
     await clock.sleep(settleMs)
+    slotState.profileConfirmed = false
     const launchMs =
       startRes.exitCode === 0 ? parseLaunchTimeMs(startRes.stdout) : null
     return { app_start_usable: asSampleList(launchMs) }
   }
 
   if (flow === 'navigation') {
+    if (!slotState.profileConfirmed) {
+      await session.shell(driver.confirmProfileStep)
+      await clock.sleep(settleMs)
+      slotState.profileConfirmed = true
+    }
     await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
     await session.shell('logcat -c')
     await runSteps(session, driver.navigationSteps, clock, settleMs, settleMs)
@@ -386,6 +399,11 @@ async function runFlowOnDevice(
   }
 
   if (flow === 'play_to_picture') {
+    if (!slotState.profileConfirmed) {
+      await session.shell(driver.confirmProfileStep)
+      await clock.sleep(settleMs)
+      slotState.profileConfirmed = true
+    }
     await session.shell('logcat -c')
     await runSteps(
       session,
@@ -509,8 +527,27 @@ export async function runDeviceSuite(
     }
   }
 
-  // Phase 1: Read-only preflight before any device mutation.
-  const preflight = await timePhase('prepareMs', () =>
+  // Phase 1: Open configured relays before preflight probes clipUrl (Fire TV
+  // over Wi-Fi refuses `adb reverse`, so 127.0.0.1:5181/5182 is only reachable
+  // from the device once `devq session relay` is up), then run read-only
+  // preflight checks before any device mutation.
+  const relayIssues: PreflightIssue[] = []
+  if (options.relayPorts?.length && options.session.relay) {
+    await timePhase('prepareMs', async () => {
+      for (const { devicePort, hostPort } of options.relayPorts!) {
+        const relayRes = await options.session.relay!(devicePort, hostPort)
+        if (relayRes.exitCode !== 0) {
+          relayIssues.push({
+            check: 'link_speed',
+            message: `failed to relay port ${devicePort} to host ${hostPort} (exit ${relayRes.exitCode})`,
+          })
+          break
+        }
+      }
+    })
+  }
+
+  const rawPreflight = await timePhase('prepareMs', () =>
     runPreflight({
       session: options.session,
       profile,
@@ -520,10 +557,19 @@ export async function runDeviceSuite(
       minLinkMBps: options.minLinkMBps,
       minStorageMiB: options.minStorageMiB,
       minApiLevel: options.minApiLevel,
+      sessionAlreadyOpen: !options.manageSession,
       apkInspector: options.apkInspector,
       mediaProbe: options.mediaProbe,
     }),
   )
+  const preflight: PreflightOutcome =
+    relayIssues.length === 0
+      ? rawPreflight
+      : {
+          ok: false,
+          issues: [...relayIssues, ...rawPreflight.issues],
+          facts: rawPreflight.facts,
+        }
 
   const observedModel = preflight.facts.device?.model ?? 'unknown'
   const historyKey = buildHistoryKey(profile.id, observedModel)
@@ -644,7 +690,8 @@ export async function runDeviceSuite(
   }
 
   try {
-    // Phase 2: Session open, relays, and isolated Stick wake (in prepareMs).
+    // Phase 2: Session open and isolated Stick wake (in prepareMs; relays were
+    // opened before preflight so clipUrl probing can traverse them).
     await timePhase('prepareMs', async () => {
       if (options.manageSession && options.session.open) {
         const openRes = await options.session.open()
@@ -664,15 +711,6 @@ export async function runDeviceSuite(
           )
         }
         sessionOpened = true
-      }
-
-      if (options.relayPorts && options.session.relay) {
-        for (const { devicePort, hostPort } of options.relayPorts) {
-          const relayRes = await options.session.relay(devicePort, hostPort)
-          if (relayRes.exitCode !== 0) {
-            throw new Error(`failed to relay port ${devicePort}`)
-          }
-        }
       }
 
       if (preflight.facts.screenState !== 'on') {
@@ -705,7 +743,10 @@ export async function runDeviceSuite(
           statusReason = 'human_activity_detected'
           break
         }
-        if (inUse.state !== 'free') {
+        if (
+          inUse.state === 'unreachable' ||
+          (inUse.state === 'busy' && options.manageSession && !sessionOpened)
+        ) {
           runStatus = 'interrupted'
           statusReason = `device_${inUse.state}`
           break
@@ -780,6 +821,7 @@ export async function runDeviceSuite(
           }
 
           const collected = new Map<MetricKey, readonly number[]>()
+          const slotState = { profileConfirmed: false }
           let flowInterrupted = false
 
           try {
@@ -797,6 +839,7 @@ export async function runDeviceSuite(
                 clock,
                 settleMs,
                 playbackWindowMs,
+                slotState,
               )
               for (const metric of profile.flowMetrics[flow]) {
                 collected.set(metricKey(flow, metric), metrics[metric] ?? [])

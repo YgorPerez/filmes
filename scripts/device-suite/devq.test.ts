@@ -35,6 +35,7 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(req.ticket).toBe('filmes#5894')
     expect(req.script).toContain('scripts/device-suite/run.ts')
     expect(req.script).toContain('--device firestick2')
+    expect(req.script).toContain('--relay 5182:5182,5181:5181')
     expect(req.script).not.toContain('--max-minutes')
   })
 
@@ -207,6 +208,24 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(firstStickReq.measure).toContain('key_response')
     expect(firstStickReq.measure).not.toContain('touch_response')
     expect(firstStickReq.script).toContain('--device firestick')
+    expect(firstStickReq.script).toContain('--relay 5182:5182,5181:5181')
+
+    expect(redmiReq.script).not.toContain('--relay')
+    expect(tclReq.script).not.toContain('--relay')
+
+    const customRelayReq = buildSuiteRequest({
+      ...common,
+      device: 'redmi',
+      relayPorts: [{ devicePort: 5181, hostPort: 5181 }],
+    })
+    expect(customRelayReq.script).toContain('--relay 5181:5181')
+
+    const noRelayFireStickReq = buildSuiteRequest({
+      ...common,
+      device: 'firestick2',
+      relayPorts: [],
+    })
+    expect(noRelayFireStickReq.script).not.toContain('--relay')
 
     expect(() => buildSuiteRequest({ ...common, device: 'pixel-9' })).toThrow(
       /unknown device/i,

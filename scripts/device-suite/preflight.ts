@@ -51,6 +51,10 @@ export type PreflightOptions = {
   readonly minLinkMBps?: number
   readonly minStorageMiB?: number
   readonly minApiLevel?: number
+  /** True when the caller already runs inside an open keeper `devq` session,
+   * so `devq in-use` returning `busy` reflects our own session rather than an
+   * external conflict. */
+  readonly sessionAlreadyOpen?: boolean
   readonly apkInspector: ApkInspector
   readonly mediaProbe?: MediaProbe
 }
@@ -285,7 +289,12 @@ export async function runPreflight(
   let hdmiCecOff: boolean | null = requiresHdmiCec ? false : null
   let storageFreeMiB: number | null = null
 
-  if (inUse.state !== 'free') {
+  const inUseBlocked =
+    inUse.state === 'human' ||
+    inUse.state === 'unreachable' ||
+    (inUse.state === 'busy' && !options.sessionAlreadyOpen)
+
+  if (inUseBlocked) {
     issues.push({
       check: 'connection',
       message:

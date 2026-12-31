@@ -644,6 +644,110 @@ describe('Fire Stick device suite runner (#5894)', () => {
       'stopSample: sampler socket reset',
     )
   })
+
+  it('allows busy in-use inside an already-open keeper session (manageSession: false) while failing when manageSession: true', async () => {
+    const busyHarness = createFakeHarness()
+    const busySession: DeviceSession = {
+      ...busyHarness.baseOptions.session,
+      async checkInUse() {
+        return { state: 'busy', reason: 'keeper session active' }
+      },
+    }
+
+    const keeperReport = await runDeviceSuite({
+      ...busyHarness.baseOptions,
+      session: busySession,
+      manageSession: false,
+      flows: ['app_start'],
+    })
+    expect(keeperReport.preflight.ok).toBe(true)
+    expect(keeperReport.overallVerdict).toBe('passed')
+
+    const managedReport = await runDeviceSuite({
+      ...busyHarness.baseOptions,
+      session: busySession,
+      manageSession: true,
+      flows: ['app_start'],
+    })
+    expect(managedReport.preflight.ok).toBe(false)
+    expect(managedReport.overallVerdict).toBe('not_run')
+  })
+
+  it('opens configured relays before preflight probes clipUrl and does not re-open them in Phase 2', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const order: string[] = []
+    const trackedSession: DeviceSession = {
+      ...baseOptions.session,
+      async relay(devicePort, hostPort) {
+        order.push(`relay:${devicePort}:${hostPort}`)
+        return baseOptions.session.relay!(devicePort, hostPort)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: trackedSession,
+      manageSession: false,
+      flows: ['app_start'],
+      mediaProbe: async (clipUrl) => {
+        order.push(`probe:${clipUrl}`)
+        return {
+          reachable: true,
+          speedMBps: 20,
+          bytesRead: 4 * 1024 * 1024,
+          durationMs: 200,
+        }
+      },
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    expect(report.overallVerdict).toBe('passed')
+    expect(order).toEqual([
+      'relay:5182:5182',
+      'relay:5181:5181',
+      `probe:${baseOptions.clipUrl}`,
+    ])
+    expect(commands.filter((c) => c.startsWith('devq:relay:'))).toEqual([
+      'devq:relay:5182:5182',
+      'devq:relay:5181:5181',
+    ])
+  })
+
+  it('confirms the lab profile picker once per launch before navigation or play_to_picture on TV and phone', async () => {
+    const tvHarness = createFakeHarness()
+    const tvReport = await runDeviceSuite({
+      ...tvHarness.baseOptions,
+      manageSession: false,
+      flows: ['app_start', 'navigation', 'play_to_picture'],
+    })
+    expect(tvReport.overallVerdict).toBe('passed')
+
+    // In each slot, DPAD_CENTER (23) runs before navigation resets gfxinfo,
+    // and play_to_picture does not press an extra 23 before logcat -c.
+    const slot1Start = tvHarness.commands.indexOf('devq:begin:1')
+    const slot1End = tvHarness.commands.indexOf('devq:end:1')
+    const slot1Cmds = tvHarness.commands.slice(slot1Start, slot1End)
+    const gfxResetIdx = slot1Cmds.findIndex(
+      (c) => c.includes('dumpsys gfxinfo') && c.includes('reset'),
+    )
+    expect(gfxResetIdx).toBeGreaterThan(0)
+    expect(slot1Cmds[gfxResetIdx - 1]).toBe('shell:input keyevent 23')
+
+    // When navigation is skipped, play_to_picture itself confirms the profile picker first.
+    const playOnlyHarness = createFakeHarness()
+    const playOnlyReport = await runDeviceSuite({
+      ...playOnlyHarness.baseOptions,
+      manageSession: false,
+      flows: ['app_start', 'play_to_picture'],
+    })
+    expect(playOnlyReport.overallVerdict).toBe('passed')
+    const pStart = playOnlyHarness.commands.indexOf('devq:begin:1')
+    const pEnd = playOnlyHarness.commands.indexOf('devq:end:1')
+    const pCmds = playOnlyHarness.commands.slice(pStart, pEnd)
+    const logcatClearIdx = pCmds.indexOf('shell:logcat -c')
+    expect(logcatClearIdx).toBeGreaterThan(0)
+    expect(pCmds[logcatClearIdx - 1]).toBe('shell:input keyevent 23')
+  })
 })
 
 describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separation and noise guard (#5896)', () => {

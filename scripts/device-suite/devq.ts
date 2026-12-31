@@ -80,6 +80,18 @@ export type DeviceSession = {
   close?(): Promise<ShellResult>
 }
 
+export type RelayPortPair = {
+  readonly devicePort: number
+  readonly hostPort: number
+}
+
+/** Default lab relays for Fire TV sticks, which refuse `adb reverse` over
+ * Wi-Fi: 5182 (lab stub server) and 5181 (local clip server). */
+export const FIRE_TV_DEFAULT_RELAYS: readonly RelayPortPair[] = [
+  { devicePort: 5182, hostPort: 5182 },
+  { devicePort: 5181, hostPort: 5181 },
+]
+
 export type SuiteRequestOptions = {
   readonly device: string
   readonly requester: string
@@ -95,6 +107,7 @@ export type SuiteRequestOptions = {
   readonly minutes?: number
   /** Where the script stops by itself; `minutes` is only an estimate. */
   readonly maxMinutes?: number
+  readonly relayPorts?: readonly RelayPortPair[]
   readonly onlyThisDevice?: boolean
   readonly urgency?: DevqUrgency
 }
@@ -147,6 +160,17 @@ export function buildSuiteRequest(
   }
   const minLink = options.minLinkMBps ?? 5
   const scriptDevice = isTvPool ? '$DEVQ_DEVICE' : profile.id
+  const defaultRelays =
+    isTvPool || profile.id === 'firestick' || profile.id === 'firestick2'
+      ? FIRE_TV_DEFAULT_RELAYS
+      : []
+  const relayPorts = options.relayPorts ?? defaultRelays
+  const relayArg =
+    relayPorts.length > 0
+      ? [
+          `--relay ${relayPorts.map((r) => `${r.devicePort}:${r.hostPort}`).join(',')}`,
+        ]
+      : []
   const scriptParts = [
     'node scripts/device-suite/run.ts',
     `--device ${scriptDevice}`,
@@ -157,6 +181,7 @@ export function buildSuiteRequest(
     `--clip-url ${options.clipUrl}`,
     `--min-link-mbps ${minLink}`,
     `--flows ${activeFlows.join(',')}`,
+    ...relayArg,
     ...(options.maxMinutes === undefined
       ? []
       : [`--max-minutes ${options.maxMinutes}`]),

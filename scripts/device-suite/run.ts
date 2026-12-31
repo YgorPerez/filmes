@@ -376,6 +376,7 @@ if (import.meta.main) {
         flows: args.flows,
         minLinkMBps: args.minLinkMBps,
         minutes: args.minutes,
+        ...(args.relayPorts.length > 0 ? { relayPorts: args.relayPorts } : {}),
         ...(args.maxMinutes !== undefined
           ? { maxMinutes: args.maxMinutes }
           : {}),
