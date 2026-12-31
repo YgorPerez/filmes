@@ -336,6 +336,40 @@ class KeptVoiceTest {
         assertFalse(play(film = true).asked.last().optBoolean("pickedFile"))
     }
 
+    /** The list says nothing of the file's voices, and its tracks do: only one of the kept voice, or of none said, is still hers. */
+    @Test fun aFileWithNoLanguageIsHersOnlyUntilItsTracksNameAnother() {
+        for ((spoken, stays) in listOf(listOf("fr") to false, listOf("fr", "it") to true, listOf("fr", null) to true)) for (byHand in listOf(false, true)) {
+            val second = recalled()
+            // A file she chose herself stays hers, in whatever voice.
+            if (byHand) second.store.saveLastFile("bruno", "tt9000101", other, true, true, "it")
+            has(2, *spoken.map { voice(it) }.toTypedArray())
+            for (step in 0 until 4) {
+                second.answer(if (step == 0) JSONObject().put("error", "no_source") else source(2, other))
+                idle()
+                if (second.screen().allViews.any { it is PlayerView && it.player != null }) break
+            }
+            PlayerEvents.listener.onTracksChanged(second.player().currentTracks)
+            ready()
+            assertEquals("https://fixture.test/2", second.player().url)
+            val last = second.store.lastFile("bruno", "tt9000101")!!
+            assertEquals("$spoken, by hand $byHand", FinderStore.LastFile(other, stays || byHand, byHand, "it".takeIf { stays }), last)
+            screens.close(second)
+            assertEquals("$spoken, by hand $byHand", stays || byHand, play(film = true).also(screens::close).asked.last().optBoolean("pickedFile"))
+            second.store.forgetLastFile("bruno", "tt9000101")
+        }
+    }
+
+    /** Only titles count, and each leaves with its voice. */
+    @Test fun aKeptVoiceTakesNoTitlesPlace() {
+        val store = play().store
+        fun name(n: Int) = "tt91${n.toString().padStart(5, '0')}"
+        for (n in 0..200) store.saveLastFile("bruno", name(n), file, true, voice = "it")
+        assertNull(store.lastFile("bruno", name(0)))
+        assertEquals("it", store.lastFile("bruno", name(1))!!.voice)
+        val hers = JSONObject(DeviceRecords(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.read(DeviceRecord.LAST_FILES)!!).getJSONObject("bruno")
+        assertEquals(2 * 200, hers.length())
+    }
+
     /** Picked again by hand while the film opens, it is no longer only recalled. */
     @Test fun aRecalledVoiceSheAlsoPickedGoesOnToTheNextFilm() {
         has(1, voice("de"), voice("it"))

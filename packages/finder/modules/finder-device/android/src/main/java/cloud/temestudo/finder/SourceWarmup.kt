@@ -67,7 +67,8 @@ internal class SourceWarmup(
         val chooser = viewing.optString("chooser", viewing.getJSONArray("attendees").getString(0))
         // As the play does: anime with a voice of its own and a play from the browser recall none.
         val own = viewing.has("resume") || AnimeAudio.owns(viewing.optJSONObject("details"), viewing.optJSONObject("playbackProfile"))
-        val voice = if (own) null else store.lastFile(chooser, viewing.optJSONObject("episode")?.getString("episode") ?: viewing.getString("film"))?.voice
+        // The next episode goes on in the voice of the viewing, before the one it was left in.
+        val voice = if (own) null else viewing.optString("voice").ifEmpty { null } ?: store.lastFile(chooser, viewing.optJSONObject("episode")?.getString("episode") ?: viewing.getString("film"))?.voice
         val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"), voice, earlier = true)
         cancel.onCancel(stop)
         val list = ask(body(viewing, chooser, language)) ?: return

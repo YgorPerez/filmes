@@ -956,6 +956,33 @@ class ExactQualityTest {
         assertEquals(german.url, viewing.playsAfterAStall(film, mapOf(italian to "it", german to "de")))
     }
 
+    /** She turned to it from her phone while the film was tried again where it stopped. */
+    @Test fun aVoiceShePickedDuringTheRetryInPlaceIsLookedForAfterIt() {
+        original = "ja"
+        for (episode in listOf(0, 2)) {
+            title = "tt90622${10 + cases++}"
+            val film = File(1, 1080, "ja", also = "it")
+            val italian = File(2, 1080, "it")
+            val japanese = File(3, 1080, "ja")
+            val viewing = playsRemembered(film, listOf(film, italian, japanese), "original", episode, quality = null)
+            viewing.store.setAside.forget()
+            ShadowToast.reset()
+            viewing.stops(film, Entry.STALL) { ShadowToast.shownToastCount() > 0 }
+            assertEquals("Sem progresso. Tentando a mesma fonte novamente.", ShadowToast.getTextOfLatestToast())
+            for (what in listOf("open", "take")) viewing.receive(JSONObject().put("type", "panel").put("name", "voice")
+                .put("controller", "phone").put("do", what).put("sample", 1).put("row", 1))
+            assertEquals("it", viewing.player().trackSelectionParameters.overrides.keys.single().getFormat(0).language)
+            // The player then has that track on, which the fake one does not do.
+            val turned = Tracks(twoVoices(film).groups.mapIndexed { n, group ->
+                Tracks.Group(group.mediaTrackGroup, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 1)) })
+            PlayerEvents.tracks = mapOf(film.url to turned)
+            PlayerEvents.listener.onTracksChanged(turned)
+            idle()
+            assertEquals("episode $episode", italian.url, viewing.playsAfterAStall(film, mapOf(japanese to "ja", italian to "it")))
+            screens.close(viewing)
+        }
+    }
+
     /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */
     @Test fun aFilmThatStallsBeforeAVoiceThatNoFileHasGoesOnInTheOriginal() {
         val film = File(1, 1080, "ja")
