@@ -809,9 +809,10 @@ class ExactQualityTest {
 
     /** [left] by what each file really speaks, or null for one that breaks: what plays once [film] stalls, when the server
      * gives them all in turn. */
-    private fun LanguageOrderTest.Viewing.playsAfterAStall(film: File, left: Map<File, String?>): String? {
+    private fun LanguageOrderTest.Viewing.playsAfterAStall(film: File, left: Map<File, String?>, picking: Boolean = false): String? {
         served = listOf(film) + left.keys
-        val before = asked.size
+        // What she picked is still to be answered.
+        var answered = if (picking) asked.size - 1 else asked.size
         val opened = mutableListOf<String?>()
         stops(film, Entry.STALL)
         for (step in 0 until 16) {
@@ -822,8 +823,12 @@ class ExactQualityTest {
                 idle()
                 if (shown() == now) return now
             } else if (beside.isNotEmpty()) beside.removeAt(0).let { (body, done) -> done(answers(body, film)) }
-            else if (now != null) break
-            else answer(answers(asked.last(), film))
+            // Nothing more is asked for: the film is back, or the play is over.
+            else if (now != null || asked.size == answered) break
+            else {
+                answered = asked.size
+                answer(answers(asked.last(), film))
+            }
             idle()
         }
         // The film did leave its place to them.
@@ -862,6 +867,101 @@ class ExactQualityTest {
             screens.close(viewing)
         }
         assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** Once the original runs out, the voice she was hearing has its turn before the film comes back. */
+    @Test fun aFilmThatStallsGoesOnInTheVoiceShePickedOrHeard() {
+        val broken = File(5, 1080, "ja")
+        val french = File(3, 1080, "fr")
+        val wrong = mutableListOf<String>()
+        for ((voice, picks) in listOf("en" to true, "de" to false)) for (other in listOf(true, false)) {
+            title = "tt90617${10 + cases++}"
+            original = "ja"
+            val film = File(1, 1080, voice)
+            val same = File(4, 1080, voice)
+            val left = mapOf(broken to null, same to voice.takeIf { other }, french to "fr")
+            val listed = listOf(broken, film, same, french)
+            val viewing = if (picks) playsRemembered(broken, listed, "original", 0, quality = null).apply {
+                pickVoice("Inglês")
+                plays(film, listed)
+                PlayerEvents.listener.onRenderedFirstFrame()
+                idle()
+            } else playsRemembered(film, listed, "de", 0, quality = null)
+            assertEquals(film.url, viewing.shown())
+            viewing.store.setAside.forget()
+            val shown = viewing.playsAfterAStall(film, left)
+            val expected = (if (other) same else film).url
+            if (shown != expected) wrong += "$voice, another $other: $shown, not $expected"
+            screens.close(viewing)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** What she picked comes before the original, as with a quality remembered. */
+    @Test fun aVoiceShePickedComesBeforeTheOriginalAfterAStall() {
+        val japanese = File(5, 1080, "ja")
+        val film = File(1, 1080, "en")
+        val same = File(4, 1080, "en")
+        val listed = listOf(japanese, film, same)
+        val viewing = playsRemembered(japanese, listed, "original", 0, quality = null)
+        viewing.pickVoice("Inglês")
+        viewing.plays(film, listed)
+        PlayerEvents.listener.onRenderedFirstFrame()
+        idle()
+        assertEquals(same.url, viewing.playsAfterAStall(film, mapOf(japanese to "ja", same to "en")))
+    }
+
+    /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */
+    @Test fun aFilmThatStallsBeforeAVoiceThatNoFileHasGoesOnInTheOriginal() {
+        val film = File(1, 1080, "ja")
+        val other = File(2, 1080, "ja")
+        val viewing = playsRemembered(film, listOf(film, other), "original", 0, quality = null)
+        viewing.pickVoice("Inglês")
+        assertEquals(other.url, viewing.playsAfterAStall(film, mapOf(other to "ja"), picking = true))
+    }
+
+    /** It never showed a picture, so there is no film to come back to: a dub plays with nothing else left (#2703). */
+    @Test fun aFileThatStallsAsItOpensLeavesTheTurnToADub() {
+        original = "ja"
+        val film = File(1, 1080, "ja")
+        val french = File(3, 1080, "fr")
+        val wrong = mutableListOf<String>()
+        for ((name, left) in listOf(
+            "broken" to mapOf(File(2, 1080, "ja") to null, french to "fr"),
+            "wrongly stated" to mapOf(File(2, 1080, "ja") to "fr", french to "fr"),
+            "silent" to mapOf(File(2, 1080, null) to "fr", french to "fr"),
+            "a dub alone" to mapOf(french to "fr"))) {
+            title = "tt90618${10 + cases++}"
+            val viewing = open(asks = "original")
+            viewing.store.setAside.forget()
+            val listed = listOf(film) + left.keys
+            viewing.answer(source(film, listed).known())
+            idle()
+            assertEquals(film.url, viewing.shown())
+            val shown = viewing.playsAfterAStall(film, left)
+            if (left.none { (file, speaks) -> file.url == shown && speaks == "fr" }) wrong += "$name: $shown"
+            screens.close(viewing)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** The film broke, and what opened in its place stalls with no picture: the film can still come back, before a dub. */
+    @Test fun aFileThatStallsInThePlaceOfAFilmDoesNotLeaveItToADub() {
+        val film = File(1, 1080, "ja")
+        val next = File(2, 1080, "ja")
+        served = listOf(film, next, File(3, 1080, "fr"))
+        val viewing = playsRemembered(film, served, "original", 0, quality = null)
+        viewing.stops(film, Entry.ERROR)
+        viewing.serves(film)
+        assertEquals(next.url, viewing.shown())
+        var answered = viewing.asked.size
+        viewing.stops(next, Entry.STALL)
+        while (viewing.shown() == null && viewing.asked.size > answered) {
+            answered = viewing.asked.size
+            viewing.answer(answers(viewing.asked.last(), film))
+            idle()
+        }
+        assertEquals(film.url, viewing.shown())
     }
 
     /** Her voice of the last episode is the one looked for in this one, and a silent file refused does not lose it. */
