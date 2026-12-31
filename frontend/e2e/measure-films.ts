@@ -115,11 +115,39 @@ type Connection = {
   agent: string
   closed?: number
   seconds: Record<string, number>
+  /** Of each second, the ms in which the link or the app took no more. */
+  full: Record<string, number>
+  /** Of each second, the ms in which this server had nothing ready to give. */
+  empty: Record<string, number>
 }
 const sent = new Map<string, Sent>()
 /** The files that stopped answering, and what is being sent now. */
 const fallen = new Set<string>()
 const open = new Map<ServerResponse, string>()
+/** Each connection of a film still open, and when it last got a piece. */
+const flowing = new Map<ServerResponse, { to: Connection; last: number }>()
+/** When this process itself stood still: at, and for how many ms. */
+const late: [number, number][] = []
+const LOOK = 100
+if (isMainThread) {
+  let before = performance.now()
+  setInterval(() => {
+    const now = performance.now()
+    const over = now - before - LOOK
+    before = now
+    if (over > 150 && late.length < 2000)
+      late.push([Date.now(), Math.round(over)])
+    const second = Math.floor(Date.now() / 1000)
+    for (const [response, { to, last }] of flowing) {
+      const why = response.writableNeedDrain
+        ? to.full
+        : now - last > 300
+          ? to.empty
+          : null
+      if (why) why[second] = (why[second] ?? 0) + LOOK
+    }
+  }, LOOK).unref()
+}
 
 /** Bits in a millisecond for all the connections together; 0 is no limit. */
 let limit = 0
@@ -192,6 +220,8 @@ function sendFilm(
     asked: range ?? 'all',
     agent,
     seconds: {},
+    full: {},
+    empty: {},
   }
   if (count.connections.length < 400) count.connections.push(connection)
   const told = () => {
@@ -201,13 +231,19 @@ function sendFilm(
   }
   response.once('close', told)
   open.set(response, name)
-  response.once('close', () => open.delete(response))
+  const flow = { to: connection, last: performance.now() }
+  flowing.set(response, flow)
+  response.once('close', () => {
+    open.delete(response)
+    flowing.delete(response)
+  })
   // The speed check leaves half-open links on: without this, a film whose reader hung up goes on to nobody, and counts.
   const hungUp = () => response.destroy()
   socket.once('end', hungUp)
   response.once('close', () => socket.off('end', hungUp))
   const add = (chunk: string | Buffer) => {
     count.bytes += chunk.length
+    flow.last = performance.now()
     const second = Math.floor(Date.now() / 1000)
     count.seconds[second] = (count.seconds[second] ?? 0) + chunk.length
     connection.seconds[second] =
@@ -273,6 +309,7 @@ const state = () => ({
     size: statSync(fileOf(name)).size + tailOf(name, numberOf(name)).length,
   })),
   sent: Object.fromEntries(sent),
+  late,
 })
 
 function serve(
@@ -315,6 +352,7 @@ function serve(
   }
   if (pathname === '/medir/zerar') {
     sent.clear()
+    late.length = 0
     return tell(response, state())
   }
   if (pathname === '/medir/nova') {
