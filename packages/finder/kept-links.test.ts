@@ -57,7 +57,9 @@ void test('keeps the 20 newest, and forgets one or all', () => {
 
 void test('a torrent or a file of hers that plays replaces the kept link with none', () => {
   const kept = storage()
-  for (const own of [{ local: true }, { supplied: true }]) {
+  // The last plays by itself only beside the Motor (#6014).
+  const throughMotor = () => Promise.reject(new Error('not asked'))
+  for (const own of [{ local: true }, { supplied: true }, { throughMotor }]) {
     keepLink(kept, 'film', link('a'))
     keepLink(kept, 'film', { ...link('b'), ...own })
     assert.equal(keptLink(kept, 'film', undefined, 'b'), undefined)

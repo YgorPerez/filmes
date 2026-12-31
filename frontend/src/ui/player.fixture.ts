@@ -116,6 +116,7 @@ export const storyPlayer = {
   voice: undefined,
   changes: idle,
   styledFailed: idle,
+  styledChosen: idle,
   awaitingTap: idle,
   askedFirst: undefined,
   viewing: {
@@ -130,4 +131,5 @@ export const storyPlayer = {
   acceptLanguage: idle,
   leave: idle,
   left: undefined,
+  goesToMotor: () => false,
 } satisfies ReturnType<typeof usePlayer>

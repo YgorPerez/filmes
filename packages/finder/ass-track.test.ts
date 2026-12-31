@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileHash } from './subtitles.ts'
-import { assTracks } from './ass-track.ts'
+import { assTracks, showsSubtitles } from './ass-track.ts'
 
 const clip = readFileSync(
   new URL('../../frontend/e2e/styled.mkv', import.meta.url),
@@ -97,3 +97,60 @@ void test('a server that ignores ranges never sends a whole film to the subtitle
     /ass_range/,
   )
 })
+
+const element = (id: number[], ...body: number[]) => [
+  ...id,
+  0x40 | (body.length >> 8),
+  body.length & 0xff,
+  ...body,
+]
+const ascii = (words: string) => Array.from(new TextEncoder().encode(words))
+const NUMBER = element([0xd7], 3)
+const HEADER = element([0x63, 0xa2], ...ascii('[Script Info]'))
+/** Its lines are packed with zlib. */
+const PACKED = element([0x6d, 0x80], ...element([0x62, 0x40]))
+const headOf = (codec: string, ...more: number[][]) =>
+  new Uint8Array([
+    ...element([0x1a, 0x45, 0xdf, 0xa3]),
+    ...element(
+      [0x18, 0x53, 0x80, 0x67],
+      ...element(
+        [0x16, 0x54, 0xae, 0x6b],
+        ...element(
+          [0xae],
+          ...element([0x83], 0x11),
+          ...element([0x86], ...ascii(codec)),
+          ...more.flat(),
+        ),
+      ),
+    ),
+  ])
+
+for (const [codec, more, listed, shows] of [
+  ['S_TEXT/ASS', [NUMBER, HEADER], 1, true],
+  ['S_TEXT/ASS', [NUMBER], 0, false],
+  ['S_TEXT/ASS', [HEADER], 0, false],
+  ['S_TEXT/ASS', [NUMBER, HEADER, PACKED], 0, false],
+  ['S_ASS', [NUMBER, HEADER], 0, false],
+  ['S_SSA', [NUMBER, HEADER], 0, false],
+  ['S_TEXT/SSA', [NUMBER, HEADER], 0, false],
+  ['S_TEXT/UTF8', [NUMBER], 0, false],
+  ['S_TEXT/WEBVTT', [NUMBER], 0, false],
+  ['D_WEBVTT/SUBTITLES', [NUMBER], 0, false],
+  ['S_NEW', [NUMBER], 0, false],
+  ['S_HDMV/PGS', [NUMBER], 0, true],
+  ['S_VOBSUB', [NUMBER, PACKED], 0, true],
+  ['S_DVBSUB', [NUMBER], 0, true],
+] as const)
+  void test(`${codec} with ${more.length} more elements: listed ${listed}, stays with the page ${shows} (#6014)`, () => {
+    const head = headOf(codec, ...more)
+    const tracks = assTracks({
+      head,
+      tail: head,
+      size: head.length,
+      url: 'https://example.test/film.mkv',
+      fetcher: () => Promise.reject(new Error('not asked')),
+    })
+    assert.equal(tracks.length, listed)
+    assert.equal(showsSubtitles(head), shows)
+  })

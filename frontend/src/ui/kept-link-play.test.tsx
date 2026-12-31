@@ -349,6 +349,22 @@ it('before its first frame, a resume moves to the file that plays by itself, at 
   })
 })
 
+it('beside the Motor, a resume stays on its file (#6014)', async () => {
+  await watchedUntil(620)
+  localStorage.setItem('finder-motor', '1')
+  localStorage.setItem('finder-motor-remux', '1')
+  const server = fetch
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) =>
+    url.startsWith('http://127.0.0.1')
+      ? Response.json({ service: 'filmes-motor', ready: true, remux: true })
+      : server(url, init),
+  )
+  const again = await resumed()
+  await again.respond(alone)
+  expect(asked[0]).toMatchObject({ motor: true })
+  expect(again.player().source?.fileId).toBe(FILE)
+})
+
 it('a resume that moved gets the files of the addons still searching too', async () => {
   await watchedUntil(620)
   const again = await resumed()
