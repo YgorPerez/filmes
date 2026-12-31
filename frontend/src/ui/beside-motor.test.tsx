@@ -290,6 +290,29 @@ it('a picture that stands still with the film at hand goes on through the Motor 
   expect(resolved()).toHaveLength(1)
 })
 
+it.each([
+  ['with the film at hand, its Motor goes', 30, 1, [A]],
+  ['with a slow link, the other goes', 0, 2, [A, B]],
+] as const)(
+  'before another file opens beside a picture that stands still: %s',
+  async (_, ahead, networkState, files) => {
+    const detail = { resolution: 1080, audio: ['pt-BR'] }
+    answer = {
+      ...detail,
+      selfSufficient: true,
+      originalAudio: ['pt-BR'],
+      sourceDetails: [
+        { ...detail, next: 1, fileId: A },
+        { ...detail, next: 2, fileId: B },
+      ],
+    }
+    const { result } = await standsStill(ahead, 0, networkState)
+    expect(result.current.source?.fileId).toBe(A)
+    const opened = resolved().map(({ expectedFile }) => expectedFile ?? A)
+    expect([...new Set(opened)]).toEqual(files)
+  },
+)
+
 it('a slow download stays on the file', async () => {
   const { result, load } = await standsStill(0, 0.04)
   expect(result.current.source).toMatchObject({ url: LINK, fileId: A })

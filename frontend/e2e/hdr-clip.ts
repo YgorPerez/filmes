@@ -58,6 +58,13 @@ const CLIPS: Record<string, Clip> = {
     quality: 36,
     sounds: [GERMAN],
   },
+  // Over a tenth of the fixture's episodes: the player refuses less (#5929).
+  'hdr-episode': {
+    transfer: 'pq',
+    seconds: 190,
+    quality: 28,
+    sounds: [{ ...GERMAN, codec: ['aac', '-b:a', '16k'] }],
+  },
   // The sounds of a disc.
   'hdr-disc': {
     transfer: 'pq',

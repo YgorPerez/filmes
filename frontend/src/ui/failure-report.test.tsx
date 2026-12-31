@@ -177,6 +177,24 @@ it('says the title, the last file, the version and the steps once the play ends,
   expect(JSON.stringify(posted)).not.toContain('T0K3N')
 })
 
+it('says why the Motor gave no more of the film (#6022)', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  await breaks()
+  act(() => player().segments.lost('segment_timeout', 504))
+  await breaks()
+  await settled()
+  const { report } = posted[0] as { report: { steps: Body[] } }
+  expect(report.steps).toContainEqual(
+    expect.objectContaining({
+      step: 'episode_remux',
+      reason: 'segment_timeout',
+      status: 504,
+    }),
+  )
+})
+
 it('plays, recovers and fails the same with the reports on, off, refused or out of reach', async () => {
   const without = await brokenPlay()
   cleanup()

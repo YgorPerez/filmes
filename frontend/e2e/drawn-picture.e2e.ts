@@ -26,6 +26,7 @@ import {
   startTheCut,
   watchForGaps,
   openPlayerPanel,
+  serveLoopedEpisode,
 } from './playback-support'
 import { barPointer, pickVersion } from './playback-steps'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
@@ -599,13 +600,14 @@ test('an HDR film keeps its proportions in a window of any other (#3157)', async
 })
 
 for (const [way, first, second] of [
-  ['into', 'fixture.webm', 'hdr-tracks.mkv'],
-  ['out of', 'hdr-tracks.mkv', 'fixture.webm'],
+  ['into', 'fixture.webm', 'hdr-episode.mkv'],
+  ['out of', 'hdr-episode.mkv', 'fixture.webm'],
 ] as const)
   test(`the next episode starts ${way} a film the page draws (#3157)`, async ({
     page,
   }) => {
     await withoutHevc(page)
+    await serveLoopedEpisode(page)
     await serveEpisodes(page, { tt9050732: first, tt9050733: second })
     await loginAsBruno(page)
     await page.goto('/serie/tt9050703')
@@ -614,7 +616,7 @@ for (const [way, first, second] of [
     await reactHydrated(start)
     await start.click()
     const plays = async (video: Locator, file: string) => {
-      const drawn = file === 'hdr-tracks.mkv'
+      const drawn = file === 'hdr-episode.mkv'
       await expect(video).toHaveAttribute(
         'src',
         drawn ? /^blob:/ : /fixture\.webm$/,
