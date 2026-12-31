@@ -4,7 +4,7 @@ import {
   isServiceNotice,
   type ServiceError,
   type ServiceNotice,
-} from '@filmes/finder/service-connections'
+} from '@filmes/finder/service-result'
 
 // The addresses of the connected services (#4193, #4196): their one screen, where its forms post, and where each service's login
 // goes and comes back to. Client-safe.
