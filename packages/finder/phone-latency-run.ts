@@ -758,9 +758,11 @@ function analyze(folder: string) {
   const ends = readTab(text)
   if (ends)
     judged = judged.map((trial) =>
-      trial.kind === 'first' && trial.target !== ends
-        ? { ...trial, verdict: 'ignored', answered: undefined, ends }
-        : trial,
+      trial.kind !== 'first'
+        ? trial
+        : trial.target === ends
+          ? { ...trial, ends }
+          : { ...trial, ends, verdict: 'ignored', answered: undefined },
     )
   const results = {
     setup: setupFile,
