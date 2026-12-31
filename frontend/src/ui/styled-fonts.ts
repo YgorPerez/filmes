@@ -93,6 +93,16 @@ async function readWhileSpared(
   }
 }
 
+/** Waits until the film can lend its link, unless the fonts need none. */
+async function spared(
+  film: ReturnType<typeof lender>,
+  fonts: FilmFonts,
+  signal: AbortSignal,
+) {
+  while (!signal.aborted && !fonts.here && !film.spares())
+    await pause(LOOK_MS, signal)
+}
+
 /** The fonts once they are all here and good, reading them again after a
  * failure of the network, each time after a longer wait. */
 async function readFonts(
@@ -104,8 +114,7 @@ async function readFonts(
   const film = lender(video, fonts.lead)
   let turn = 0
   while (!signal.aborted) {
-    while (!signal.aborted && !fonts.here && !film.spares())
-      await pause(LOOK_MS, signal)
+    await spared(film, fonts, signal)
     if (signal.aborted) return
     const { held } = fonts
     try {
@@ -164,16 +173,14 @@ export function useFonts(
     }
     void readFonts(video, source, signal, missed)
       .then((fonts) => fonts && check(fonts))
-      .then(
-        (ready) => {
-          if (ready && !signal.aborted) setCame({ ready })
-        },
-        ({ message }: Error) => {
-          if (signal.aborted) return
-          setCame({ fault: message })
-          tell(message)
-        },
-      )
+      .then((ready) => {
+        if (ready && !signal.aborted) setCame({ ready })
+      })
+      .catch(({ message }: Error) => {
+        if (signal.aborted) return
+        setCame({ fault: message })
+        tell(message)
+      })
     return () => stop.abort()
   }, [video, source, lacks, wanted])
   return lacks ? { fault: 'ass_no_fonts' } : came

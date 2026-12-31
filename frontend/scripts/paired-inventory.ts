@@ -61,31 +61,32 @@ type Capture = Omit<Query, 'rows'> & {
   identifyUrl?: (url: URL) => Identity | undefined
 }
 
+// Torrentio server.rs / support.rs: the entry is not a file index.
+function fromTorrentio(path: string): Identity | undefined {
+  const match =
+    /^\/resolve\/[^/]+\/[^/]+\/([a-fA-F\d]{40})\/[^/]+\/(undefined|0|[1-9]\d*)(?:\/[^/]+)?$/.exec(
+      path,
+    )
+  return match ? { infoHash: match[1], fileIdx: Number(match[2]) } : undefined
+}
+
+// MediaFusion 6.1.5 routes/mod.rs: optional season and episode, never fileIdx.
+function fromMediafusion(path: string): Identity | undefined {
+  const match =
+    /^\/streaming_provider\/[^/]+\/playback\/[^/]+\/([a-fA-F\d]{40})(?:\/\d+\/\d+)?(?:\/[^/]+)?$/.exec(
+      path,
+    )
+  return match ? { infoHash: match[1] } : undefined
+}
+
 function fromUrl(url: URL, capture: Capture): Identity | undefined {
   const contract = capture.urlContract
   if (!contract) return capture.identifyUrl?.(url)
-  if (url.protocol !== 'https:') return
-  if (
-    url.origin !== contract.origin &&
-    !contract.cdnOrigins?.includes(url.origin)
-  )
-    return
-  // Torrentio server.rs / support.rs: the entry is not a file index.
-  if (contract.provider === 'torrentio') {
-    const match =
-      /^\/resolve\/[^/]+\/[^/]+\/([a-fA-F\d]{40})\/[^/]+\/(undefined|0|[1-9]\d*)(?:\/[^/]+)?$/.exec(
-        url.pathname,
-      )
-    if (match) return { infoHash: match[1], fileIdx: Number(match[2]) }
-  }
-  // MediaFusion 6.1.5 routes/mod.rs: optional season and episode, never fileIdx.
-  if (contract.provider === 'mediafusion') {
-    const match =
-      /^\/streaming_provider\/[^/]+\/playback\/[^/]+\/([a-fA-F\d]{40})(?:\/\d+\/\d+)?(?:\/[^/]+)?$/.exec(
-        url.pathname,
-      )
-    if (match) return { infoHash: match[1] }
-  }
+  const origins = [contract.origin, ...(contract.cdnOrigins ?? [])]
+  if (url.protocol !== 'https:' || !origins.includes(url.origin)) return
+  return contract.provider === 'torrentio'
+    ? fromTorrentio(url.pathname)
+    : fromMediafusion(url.pathname)
 }
 
 const hashOf = (value: unknown) =>
@@ -97,30 +98,43 @@ const indexOf = (value: unknown) =>
     ? value
     : null
 
-function readRow(value: unknown, capture: Capture) {
-  const raw = object(value) ? value : {}
-  const url = typeof raw.url === 'string' ? raw.url : null
-  const address = url && URL.parse(url)
-  let decoded: Identity | undefined
+function decode(address: URL | null, capture: Capture) {
   try {
-    if (address) decoded = fromUrl(address, capture)
+    return address ? fromUrl(address, capture) : undefined
   } catch {
     // A caller's decoder error may contain the entire private URL.
     throw new Error('identity_decoder_failed')
   }
-  const hash = hashOf(raw.infoHash)
-  const index = indexOf(raw.fileIdx)
-  const linkedHash = hashOf(decoded?.infoHash)
-  const linkedIndex = indexOf(decoded?.fileIdx)
-  const conflict =
-    (hash !== null && linkedHash !== null && hash !== linkedHash) ||
-    (index !== null && linkedIndex !== null && index !== linkedIndex)
+}
+
+/** What the row says and what its link says, of the same thing. */
+function agree<T>(said: T | null, linked: T | null) {
+  if (said === null) return { value: linked, recovered: linked !== null }
+  return { value: said, conflict: linked !== null && said !== linked }
+}
+
+function readRow(value: unknown, capture: Capture) {
+  const raw = object(value) ? value : {}
+  const address = typeof raw.url === 'string' ? URL.parse(raw.url) : null
+  const decoded = decode(address, capture)
+  const hash = agree(hashOf(raw.infoHash), hashOf(decoded?.infoHash))
+  const index = agree(indexOf(raw.fileIdx), indexOf(decoded?.fileIdx))
+  const conflict = Boolean(hash.conflict || index.conflict)
+  if (conflict)
+    return {
+      link: address && (raw.url as string),
+      hash: null,
+      fileIdx: null,
+      recoveredHash: false,
+      recoveredIndex: false,
+      conflict,
+    }
   return {
-    link: address ? url : null,
-    hash: conflict ? null : (hash ?? linkedHash),
-    fileIdx: conflict ? null : (index ?? linkedIndex),
-    recoveredHash: !conflict && !hash && !!linkedHash,
-    recoveredIndex: !conflict && index === null && linkedIndex !== null,
+    link: address && (raw.url as string),
+    hash: hash.value,
+    fileIdx: index.value,
+    recoveredHash: Boolean(hash.recovered),
+    recoveredIndex: Boolean(index.recovered),
     conflict,
   }
 }
@@ -172,9 +186,21 @@ function observation(capture: Capture) {
 
 type Observation = ReturnType<typeof observation>
 
+// `parse` stands in for the process's own `fetch`, so one runs at a time.
+let last: Promise<unknown> = Promise.resolve()
+function inTurn<A>(run: () => Promise<A>) {
+  const answer = last.then(run)
+  // Who asked hears the error. The next in line only waits for the end.
+  last = answer.catch(() => undefined)
+  return answer
+}
+
+const parse = (...asked: Parameters<typeof replay>) =>
+  inTurn(() => replay(...asked))
+
 // Let the production parser see the whole listing (including notices and
 // limits). Mock only its transport, before it can send any request.
-async function parse(
+async function replay(
   capture: Capture,
   name: string,
   media: Media,
@@ -202,19 +228,92 @@ async function traceRows(
   media: Media,
   signal: AbortSignal,
 ) {
-  const rows: (Stream | undefined)[] = []
-  if (!parsed.length) return rows
+  if (!parsed.length) return []
   const limit = capture.streams.length - listingRows(parsed).omittedRows
-  for (const value of capture.streams.slice(0, limit)) {
-    const single = await parse(
-      { ...capture, streams: [value] },
-      name,
-      media,
-      signal,
-    )
-    rows.push(single?.[0])
+  const singles = await Promise.all(
+    capture.streams
+      .slice(0, limit)
+      .map((value) =>
+        parse({ ...capture, streams: [value] }, name, media, signal),
+      ),
+  )
+  return singles.map((single) => single?.[0])
+}
+
+type Provider = Addon & {
+  rowKeys: (string | undefined)[]
+  parsed: Stream[]
+  eligible: boolean[]
+  failed: boolean
+}
+
+/** What `capture` listed, as an addon that answers only what it was asked. */
+async function provided(
+  media: Media,
+  capture: Capture,
+  name: string,
+  signal: AbortSignal,
+): Promise<Provider> {
+  const mapping =
+    capture.variant === 'mapped' ? episodeMapping(media) : undefined
+  if (capture.variant === 'mapped' && !mapping)
+    throw new Error('unmapped_episode')
+  const asked = { ...media, ...mapping?.provider }
+  const answer = await parse(capture, name, asked, signal)
+  const parsed = answer ?? []
+  const rows = await traceRows(capture, parsed, name, asked, signal)
+  const isEpisode = (s: Stream) =>
+    s.kind === 'direct' ||
+    s.kind === 'usenet' ||
+    episodeEntry(
+      s.filename ?? s.release ?? '',
+      s.episodeCode ?? [asked.season, asked.episode].join(':'),
+    ) !== 'other'
+  return {
+    rowKeys: rows.map((row) => row && keyOf(row)),
+    name,
+    parsed,
+    failed: !answer,
+    eligible: rows.map((row) =>
+      matchedFiles(asked, row ? [row] : [], mapping).some(isEpisode),
+    ),
+    async streams(request: Media) {
+      return request.season === asked.season &&
+        request.episode === asked.episode
+        ? parsed
+        : []
+    },
   }
-  return rows
+}
+
+/** The stage that dropped each row of an observation. */
+function rowLosses(
+  rows: Row[],
+  { rowKeys, eligible }: Provider,
+  found: Set<string>,
+  kept: Set<string>,
+) {
+  const identities = new Map<string, string>()
+  const ambiguous = new Set<string>()
+  const losses: Query['rows'][number]['loss'][] = rows.map(
+    ({ hash, fileIdx }, row) => {
+      const key = rowKeys[row]
+      if (!key) return 'listing'
+      if (!eligible[row]) return 'filter'
+      if (!found.has(key)) return 'admission'
+      if (!kept.has(key)) return 'selection'
+      // One choice cannot prove two different recovered identities.
+      const identity = JSON.stringify([hash, fileIdx])
+      if (identities.has(key) && identities.get(key) !== identity)
+        ambiguous.add(key)
+      identities.set(key, identity)
+      return undefined
+    },
+  )
+  return {
+    losses,
+    ambiguous: rowKeys.map((key) => key !== undefined && ambiguous.has(key)),
+  }
 }
 
 async function discovery(
@@ -223,47 +322,11 @@ async function discovery(
   finder: Observation[],
 ) {
   const signal = new AbortController().signal
-  const mapping = episodeMapping(media)
-  const providers: (Addon & {
-    rowKeys: (string | undefined)[]
-    parsed: Stream[]
-    eligible: boolean[]
-    failed: boolean
-  })[] = []
-  for (const [i, observation] of finder.entries()) {
-    const name = 'slot-' + i
-    const mapped = observation.capture.variant === 'mapped'
-    if (mapped && !mapping) throw new Error('unmapped_episode')
-    const asked = mapped ? { ...media, ...mapping?.provider } : media
-    const { capture } = observation
-    const answer = await parse(capture, name, asked, signal)
-    const parsed = answer ?? []
-    const rows = await traceRows(capture, parsed, name, asked, signal)
-    const eligible = rows.map((row) =>
-      matchedFiles(asked, row ? [row] : [], mapped ? mapping : undefined).some(
-        (s) =>
-          s.kind === 'direct' ||
-          s.kind === 'usenet' ||
-          episodeEntry(
-            s.filename ?? s.release ?? '',
-            s.episodeCode ?? [asked.season, asked.episode].join(':'),
-          ) !== 'other',
-      ),
-    )
-    providers.push({
-      rowKeys: rows.map((row) => row && keyOf(row)),
-      name,
-      parsed,
-      failed: !answer,
-      eligible,
-      async streams(request: Media) {
-        return request.season === asked.season &&
-          request.episode === asked.episode
-          ? parsed
-          : []
-      },
-    })
-  }
+  const providers = await Promise.all(
+    finder.map(({ capture }, i) =>
+      provided(media, capture, 'slot-' + i, signal),
+    ),
+  )
   // Observe both numberings separately, even if the first one has choices.
   const first = await discoverUntil(
     media,
@@ -282,36 +345,17 @@ async function discovery(
   const canonical = choices(first.streams)
   const mapped = choices(second?.streams ?? [])
   return finder.map(({ capture, rows }, i) => {
-    const { name, parsed, eligible, failed, rowKeys } = providers[i]
+    const provider = providers[i]
     const { streams, selected } =
       capture.variant === 'mapped' ? mapped : canonical
     const keys = (list: Stream[]) =>
-      new Set(list.filter((s) => s.addons.includes(name)).map(keyOf))
+      new Set(list.filter((s) => s.addons.includes(provider.name)).map(keyOf))
     const found = keys(streams)
     const kept = keys(selected)
-    const omitted = listingRows(parsed).omittedRows
-    const identities = new Map<string, string>()
-    const ambiguous = new Set<string>()
-    const losses: Query['rows'][number]['loss'][] = rows.map(
-      ({ hash, fileIdx }, row) => {
-        const key = rowKeys[row]
-        if (!key) return 'listing'
-        if (!eligible[row]) return 'filter'
-        if (!found.has(key)) return 'admission'
-        if (!kept.has(key)) return 'selection'
-        // One choice cannot prove two different recovered identities.
-        const identity = JSON.stringify([hash, fileIdx])
-        if (identities.has(key) && identities.get(key) !== identity)
-          ambiguous.add(key)
-        identities.set(key, identity)
-        return undefined
-      },
-    )
     return {
-      losses,
-      ambiguous: rowKeys.map((key) => key !== undefined && ambiguous.has(key)),
-      failed,
-      omitted,
+      ...rowLosses(rows, provider, found, kept),
+      failed: provider.failed,
+      omitted: listingRows(provider.parsed).omittedRows,
       discovered: found.size,
       selected: kept.size,
     }
@@ -371,16 +415,20 @@ function subtitle(track: SubtitleEvidence) {
   }
 }
 
-function option(item: Observation, i: number, result?: Result) {
-  const { link } = item.rows[i]
-  const { base } = item.capture
-  const evidence = item.capture.evidence?.[i]
-  const playback = {
+function playbackOf(evidence?: Evidence | null) {
+  return {
     available: observed(evidence?.available),
     requestedTrack: observed(evidence?.requestedTrack),
     requestedDialogue: observed(evidence?.requestedDialogue),
     motion: observed(evidence?.motion),
   }
+}
+
+function option(item: Observation, i: number, result?: Result) {
+  const { link } = item.rows[i]
+  const { base } = item.capture
+  const evidence = item.capture.evidence?.[i]
+  const playback = playbackOf(evidence)
   const replay = result
     ? outcome(item, i, result)
     : { stage: 'listing', reason: 'observed' }
@@ -418,11 +466,25 @@ type Pair = {
   desktop: readonly Capture[]
 }
 
-export async function pairedInventory(pair: Pair) {
-  const finder = pair.finder.map(observation)
-  const desktop = pair.desktop.map(observation)
+/** The same rows read again from the control's address, when one has it. */
+async function controlOf({ media, ranking }: Pair, finder: Observation[]) {
+  if (!finder.some(({ capture }) => capture.controlBase)) return undefined
+  forgetAddonAnswers()
+  return discovery(
+    media,
+    { debrid: false, ...ranking },
+    finder.map(({ capture, rows, counts }) => ({
+      capture: { ...capture, base: capture.controlBase ?? capture.base },
+      rows,
+      counts,
+    })),
+  )
+}
+
+/** Gives each pack the same number wherever it shows up. */
+function numbering() {
   const packs = new Map<string, number>()
-  function query({ capture, rows }: Observation, result?: Result): Query {
+  return ({ capture, rows }: Observation, result?: Result): Query => {
     const { provider, variant, scope, complete } = capture
     return {
       provider,
@@ -439,25 +501,26 @@ export async function pairedInventory(pair: Pair) {
       }),
     }
   }
+}
+
+/** The listings of the desktop that ask for what `item` asked. */
+const peersOf = ({ capture, counts }: Observation, desktop: Observation[]) =>
+  desktop.filter(
+    ({ capture: peer }) =>
+      !counts.unscoped &&
+      peer.scope === capture.scope &&
+      peer.provider === capture.provider &&
+      peer.variant === capture.variant,
+  )
+
+export async function pairedInventory(pair: Pair) {
+  const finder = pair.finder.map(observation)
+  const desktop = pair.desktop.map(observation)
+  const query = numbering()
   try {
-    const results = await discovery(
-      pair.media,
-      { debrid: false, ...pair.ranking },
-      finder,
-    )
-    let control: Result[] | undefined
-    if (finder.some(({ capture }) => capture.controlBase)) {
-      forgetAddonAnswers()
-      control = await discovery(
-        pair.media,
-        { debrid: false, ...pair.ranking },
-        finder.map(({ capture, rows, counts }) => ({
-          capture: { ...capture, base: capture.controlBase ?? capture.base },
-          rows,
-          counts,
-        })),
-      )
-    }
+    const ranking: Ranking = { debrid: false, ...pair.ranking }
+    const results = await discovery(pair.media, ranking, finder)
+    const control = await controlOf(pair, finder)
     const left = finder.map((item, i) => ({
       ...query(item, results[i]),
       complete: item.capture.complete && !results[i].failed,
@@ -467,23 +530,18 @@ export async function pairedInventory(pair: Pair) {
       comparison: compareInventories(left, right),
       playback: pair.playback && compareExperiment(pair.playback),
       // Positions follow the input arrays. No provider or scope labels leave.
-      finder: finder.map(({ counts, capture, rows }, i) => {
+      finder: finder.map((item, i) => {
+        const { counts, capture, rows } = item
         const { failed, omitted, discovered, selected } = results[i]
-        const peers = desktop.filter(
-          ({ capture: peer }) =>
-            !counts.unscoped &&
-            peer.scope === capture.scope &&
-            peer.provider === capture.provider &&
-            peer.variant === capture.variant,
-        )
+        const peers = peersOf(item, desktop)
         const other = peers.flatMap((peer) => peer.rows)
         return {
           ...counts,
           options: rows.map((_, j) => ({
-            ...option(finder[i], j, results[i]),
+            ...option(item, j, results[i]),
             control:
               capture.controlBase && control
-                ? outcome(finder[i], j, control[i])
+                ? outcome(item, j, control[i])
                 : undefined,
           })),
           failed,

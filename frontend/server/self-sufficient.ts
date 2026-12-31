@@ -226,6 +226,13 @@ const isHighDefinition = (
   video: NonNullable<FileTracks['video']>,
 ) => resolution >= 720 || (video.width ?? 0) >= 1280
 
+/** The container of the file. Only a Matroska header is read
+ * (`matroska-tracks.ts`). */
+const containerIn = (
+  source: FileTracks['source'],
+  { filename }: StatedRelease,
+) => containerOf(filename) ?? (source === 'header' ? 'mkv' : undefined)
+
 /** Whether a browser that does what `capabilities` says opens the container and
  * decodes the first audio track and the picture. What is unknown does not
  * count. */
@@ -234,9 +241,7 @@ function opensAlone(
   stated: StatedRelease,
   capabilities: Capabilities,
 ) {
-  // Only a Matroska header is read (`matroska-tracks.ts`).
-  const container =
-    containerOf(stated.filename) ?? (source === 'header' ? 'mkv' : undefined)
+  const container = containerIn(source, stated)
   const codec = VIDEO[video?.codec ?? '']
   return (
     container !== undefined &&

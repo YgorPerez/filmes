@@ -148,6 +148,21 @@ const engineDown = (status: number, request: unknown) =>
   (status === 502 || status === 503) &&
   request instanceof XMLHttpRequest &&
   /json/.test(request.getResponseHeader('content-type') ?? '')
+/** What hls.js says of a request it gave up. */
+type Failed = {
+  fatal: boolean
+  details: string
+  frag?: { type: string }
+  response?: { code?: number }
+  networkDetails?: unknown
+}
+function reasonOf({ details, response, networkDetails }: Failed): LostReason {
+  const status = response?.code
+  if (status === undefined)
+    return details === 'fragLoadTimeOut' ? 'motor_silent' : 'unreadable'
+  if (engineDown(status, networkDetails)) return 'motor_gone'
+  return LOST[status] ?? 'refused'
+}
 /** With these the Motor still works, and what failed may come back. */
 const MAY_COME_BACK = new Set<LostReason>([
   'source_failed',
@@ -401,49 +416,44 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     Parameters<typeof engine.on>[0],
     'hlsError'
   >
-  const onFatal = (
-    _: typeof failed,
-    data: {
-      fatal: boolean
-      details: string
-      frag?: { type: string }
-      response?: { code?: number }
-      networkDetails?: unknown
-    },
-  ) => {
+  const onFatal = (_: typeof failed, data: Failed) => {
     const video = film()
     if (!data.fatal || !data.frag || !video) return
     const status = data.response?.code
-    const reason =
-      status === undefined
-        ? data.details === 'fragLoadTimeOut'
-          ? 'motor_silent'
-          : 'unreadable'
-        : engineDown(status, data.networkDetails)
-          ? 'motor_gone'
-          : (LOST[status] ?? 'refused')
+    const reason = reasonOf(data)
     // hls.js had its tries, and nothing else tells the player.
     if (!video.readyState) {
       owner.lost(reason, status || undefined)
       video.dispatchEvent(new Event('error'))
       return
     }
-    // What she turned to does not play here, and the list did not say so: the
-    // voice before it goes on (#6109).
     if (
       reason === 'no_decoder' &&
       data.frag.type === 'audio' &&
-      sounded !== undefined &&
-      sounded !== engine.audioTrack
-    ) {
-      setUnheard(video, [...unheardOn(video), String(engine.audioTrack)])
-      engine.audioTrack = sounded
-      engine.startLoad(video.currentTime)
+      turnsBack(video)
+    )
       return
-    }
+    breaks(video, data.frag.type, reason, status)
+  }
+  /** What she turned to does not play here, and the list did not say so: the
+   * voice before it, if one sounded, goes on (#6109). */
+  const turnsBack = (video: HTMLVideoElement) => {
+    if (sounded === undefined || sounded === engine.audioTrack) return false
+    setUnheard(video, [...unheardOn(video), String(engine.audioTrack)])
+    engine.audioTrack = sounded
+    engine.startLoad(video.currentTime)
+    return true
+  }
+  /** A segment of a film that opened does not come. */
+  const breaks = (
+    video: HTMLVideoElement,
+    kind: string,
+    reason: LostReason,
+    status: number | undefined,
+  ) => {
     release?.()
     count()
-    failing ??= fails(data.frag.type)
+    failing ??= fails(kind)
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
     // Another file through the same Motor meets the same disk.
     const isOnly = () => reason === 'not_written' || owner.only()
@@ -493,11 +503,11 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       engine.startLoad(video.currentTime)
     }
     owner.lost(reason, status || undefined, mayGoOn ? goOn : undefined)
-    const breaks = whenDry(video, () => video.dispatchEvent(new Event('error')))
+    const ends = whenDry(video, () => video.dispatchEvent(new Event('error')))
     // She goes elsewhere before the film gets here: that place is asked for.
     const stay = elsewhere(video)
     release = () => {
-      breaks()
+      ends()
       stay()
     }
   }

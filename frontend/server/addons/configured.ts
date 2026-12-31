@@ -40,10 +40,26 @@ const validTimeout = (ms: unknown): ms is number | undefined =>
 const validWarm = (warm: unknown): warm is boolean | undefined =>
   warm === undefined || typeof warm === 'boolean'
 
+const OWNER_ACCOUNT =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+
+const validOwner = (account: unknown): account is string | undefined =>
+  account === undefined ||
+  (typeof account === 'string' && OWNER_ACCOUNT.test(account))
+
+/** What an entry may leave out, or why what it says is not valid. */
+function optionsOf(entry: Record<string, unknown>) {
+  const { timeoutMs: timeout, warm, ownerAccount } = entry
+  if (!validTimeout(timeout))
+    return `its timeoutMs is not a whole number from 1 to ${LONGEST_TIMEOUT}`
+  if (!validWarm(warm)) return 'its warm is not true or false'
+  if (!validOwner(ownerAccount)) return 'invalid owner account'
+  return { timeout, warm, ownerAccount }
+}
+
 /** The addon an entry describes, or why it is none. */
 function addonOf(entry: unknown): Addon | string {
   if (!object(entry)) return 'it is not an object'
-  const { timeoutMs: timeout, warm } = entry
   if (typeof entry.name !== 'string' || !entry.name.trim())
     return 'it has no name'
   // An address there by mistake may carry a key, and the name is in the log.
@@ -54,19 +70,10 @@ function addonOf(entry: unknown): Addon | string {
   const base = baseOf(entry.url)
   if (!base)
     return 'its url is not an http(s) address without user, query or fragment'
-  if (!validTimeout(timeout))
-    return `its timeoutMs is not a whole number from 1 to ${LONGEST_TIMEOUT}`
-  if (!validWarm(warm)) return 'its warm is not true or false'
-  const { ownerAccount } = entry
-  if (
-    ownerAccount !== undefined &&
-    (typeof ownerAccount !== 'string' ||
-      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
-        ownerAccount,
-      ))
-  )
-    return 'invalid owner account'
-  return stremioAddon(name, base, { timeout, warm, ownerAccount })
+  const options = optionsOf(entry)
+  return typeof options === 'string'
+    ? options
+    : stremioAddon(name, base, options)
 }
 
 /** The entries of `list`, or none when it is not a JSON array. */

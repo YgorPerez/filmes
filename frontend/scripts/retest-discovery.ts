@@ -72,31 +72,84 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-function evaluation(row: Record<string, unknown>) {
-  const { slot, variant, evaluation: counts } = row
-  if (
-    !record(counts) ||
-    !bounded(slot, 32) ||
-    !slot ||
-    (variant !== 'canonical' && variant !== 'mapped') ||
-    !bounded(counts.round, 32) ||
-    !counts.round
-  )
-    return undefined
+/** The counts of `row` under `names`, or none when one is out of bounds. */
+function countsOf(
+  row: Record<string, unknown>,
+  names: readonly string[],
+  maxOf: (name: string) => number,
+) {
   const kept: Record<string, number> = {}
-  for (const field of ['admitted', 'eligible', 'selected']) {
-    const value = row[field]
+  for (const name of names) {
+    const value = row[name]
     if (value === undefined) continue
-    if (!bounded(value, 256)) return undefined
-    kept[field] = value
+    if (!bounded(value, maxOf(name))) return undefined
+    kept[name] = value
   }
-  for (const field of [...reasons, 'asked']) {
-    const value = counts[field]
-    if (value === undefined) continue
-    if (!bounded(value, field === 'asked' ? 1 : 256)) return undefined
-    kept[field] = value
+  return kept
+}
+
+const ordinal = (value: unknown) =>
+  bounded(value, 32) && value ? value : undefined
+
+function evaluation(row: Record<string, unknown>) {
+  const { variant, evaluation: counts } = row
+  if (!record(counts)) return undefined
+  const slot = ordinal(row.slot)
+  const round = ordinal(counts.round)
+  const admitted = countsOf(
+    row,
+    ['admitted', 'eligible', 'selected'],
+    () => 256,
+  )
+  const rejected = countsOf(counts, [...reasons, 'asked'], (name) =>
+    name === 'asked' ? 1 : 256,
+  )
+  if (!slot || !round || !admitted || !rejected) return undefined
+  if (variant !== 'canonical' && variant !== 'mapped') return undefined
+  return { slot, variant, round, ...admitted, ...rejected }
+}
+
+/** The counters of an answer's header, and whether one was out of bounds. */
+function countersOf(data?: Record<string, unknown>) {
+  const counters: Record<string, number> = {}
+  let invalid = false
+  for (const field of fields) {
+    const value = data?.[field]
+    const max = field.endsWith('Ms') ? 86_400_000 : 1_000_000
+    if (typeof value === 'number' && value >= 0 && value <= max)
+      counters[field] = Math.round(value)
+    else if (value !== undefined) invalid = true
   }
-  return { slot, variant, round: counts.round, ...kept }
+  return { counters, invalid }
+}
+
+/** The evaluations of an answer's header, and whether one was not valid. */
+function evaluationsOf(providers: unknown) {
+  const listed: unknown[] = Array.isArray(providers) ? providers : []
+  const rows = listed
+    .slice(0, 32)
+    .filter(record)
+    .filter((row) => row.evaluation !== undefined)
+    .map(evaluation)
+  const evaluations = rows.filter((row) => row !== undefined)
+  return {
+    evaluations,
+    invalid: listed.length > 32 || evaluations.length < rows.length,
+  }
+}
+
+/** What the header of a discovery says. */
+function readHeader(raw: string): Partial<Attempt> {
+  const data = parse(raw)
+  const { counters, invalid } = countersOf(data)
+  const found = evaluationsOf(data?.providers)
+  const { length } = found.evaluations
+  const isEmpty = !length && !Object.keys(counters).length
+  return {
+    counters,
+    ...(length && { evaluations: found.evaluations }),
+    gap: invalid || found.invalid || isEmpty ? 'invalid-header' : null,
+  }
 }
 
 type Attempt = {
@@ -117,6 +170,19 @@ type Listen = {
   (event: 'response', listener: (response: Response) => void): void
 }
 
+function attemptOf(req: Request): Attempt {
+  const body = parse(req.postData() ?? '')
+  return {
+    step: body?.step === true,
+    list: body?.list === true,
+    status: null,
+    durationMs: null,
+    state: 'pending',
+    counters: {},
+    gap: 'no-response',
+  }
+}
+
 export function attach(page: { on: Listen; off: Listen }) {
   const seen = new WeakSet<Request>()
   const attempts = new Map<Request, Attempt>()
@@ -125,16 +191,7 @@ export function attach(page: { on: Listen; off: Listen }) {
     const path = new URL(req.url()).pathname
     if (path !== '/api/tv/resolver' && path !== '/api/casa/resolver') return
     seen.add(req)
-    const body = parse(req.postData() ?? '')
-    attempts.set(req, {
-      step: body?.step === true,
-      list: body?.list === true,
-      status: null,
-      durationMs: null,
-      state: 'pending',
-      counters: {},
-      gap: 'no-response',
-    })
+    attempts.set(req, attemptOf(req))
   }
   function receive(response: Response) {
     const attempt = attempts.get(response.request())
@@ -145,28 +202,7 @@ export function attach(page: { on: Listen; off: Listen }) {
       attempt.gap = 'missing-header'
       return
     }
-    const data = parse(raw)
-    let invalid = false
-    for (const field of fields) {
-      const value = data?.[field]
-      const max = field.endsWith('Ms') ? 86_400_000 : 1_000_000
-      if (typeof value === 'number' && value >= 0 && value <= max) {
-        attempt.counters[field] = Math.round(value)
-      } else if (value !== undefined) invalid = true
-    }
-    if (Array.isArray(data?.providers)) {
-      if (data.providers.length > 32) invalid = true
-      for (const row of data.providers.slice(0, 32)) {
-        if (!record(row) || row.evaluation === undefined) continue
-        const kept = evaluation(row)
-        if (kept) (attempt.evaluations ??= []).push(kept)
-        else invalid = true
-      }
-    }
-    attempt.gap =
-      invalid || (!attempt.evaluations && !Object.keys(attempt.counters).length)
-        ? 'invalid-header'
-        : null
+    Object.assign(attempt, readHeader(raw))
   }
   function end(req: Request, state: 'finished' | 'failed') {
     const attempt = attempts.get(req)

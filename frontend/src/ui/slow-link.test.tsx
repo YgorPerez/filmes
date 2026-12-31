@@ -463,59 +463,69 @@ type Asked = {
   expectedFile?: string
   links?: string[]
 }
+type More = {
+  manual?: boolean
+  still?: boolean
+  closed?: boolean
+  /** What the search for another file answers, once it does. */
+  search?: Promise<Response>
+  /** What a search in another language than hers answers. */
+  another?: Promise<Response>
+  /** One more file in the list, and what asking for it beside answers. */
+  second?: Promise<Response>
+  episode?: FilmPlayerProps['episode']
+  profile?: Partial<FilmPlayerProps['profile']>
+}
+/** What the test has ready for this request, if any. */
+function awaited(body: Asked, { search, another, second }: More) {
+  if (body.expectedFile && second) return second
+  if (body.avoidAudio && another) return another
+  return body.from ? search : undefined
+}
+const refusal = (error: string) =>
+  Response.json(
+    { error },
+    { status: { no_source: 404, forbidden: 403 }[error] ?? 503 },
+  )
+const listing = (second: boolean) =>
+  ['1', '2'].slice(0, second ? 2 : 1).map((n) => ({
+    next: Number(n),
+    fileId: n.repeat(64),
+    audio: ['pt-BR'],
+  }))
 /** A film the browser plays as it is, `remaining` files after it. */
 async function plays(
   remaining: number,
   error = 'no_source',
   remux = false,
-  more: {
-    manual?: boolean
-    still?: boolean
-    closed?: boolean
-    /** What the search for another file answers, once it does. */
-    search?: Promise<Response>
-    /** What a search in another language than hers answers. */
-    another?: Promise<Response>
-    /** One more file in the list, and what asking for it beside answers. */
-    second?: Promise<Response>
-    episode?: FilmPlayerProps['episode']
-    profile?: Partial<FilmPlayerProps['profile']>
-  } = {},
+  more: More = {},
 ) {
   const asked: Asked[] = []
   const signals: AbortSignal[] = []
   const told: string[] = []
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  const container = remux ? 'remux' : undefined
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (!url.endsWith('resolver')) {
-      if (url.endsWith('desfecho')) told.push(init?.body as string)
+      if (url.endsWith('desfecho')) told.push(init.body as string)
       return Response.json({ position: 0, revisions: [1] })
     }
-    const body = JSON.parse(init?.body as string) as Asked
+    const body = JSON.parse(init.body as string) as Asked
     asked.push(body)
-    if (body.from && init?.signal) signals.push(init.signal)
-    if (body.expectedFile && more.second) return (await more.second).clone()
-    if (body.avoidAudio && more.another) return (await more.another).clone()
-    if (body.from && more.search) return (await more.search).clone()
-    if (body.from && !more.manual)
-      return Response.json(
-        { error },
-        { status: { no_source: 404, forbidden: 403 }[error] ?? 503 },
-      )
+    if (body.from && init.signal) signals.push(init.signal)
+    const answer = awaited(body, more)
+    if (answer) return (await answer).clone()
+    if (body.from && !more.manual) return refusal(error)
+    const sourceDetails = listing(Boolean(more.second))
     return Response.json({
       next: 1,
       url: 'https://link.example/1',
       fileId: '1'.repeat(64),
-      sources: more.second ? [1, 2] : [1],
+      sources: sourceDetails.map((each) => each.next),
       audio: ['pt-BR'],
       linkId: 'link-1',
-      sourceDetails: [
-        { next: 1, fileId: '1'.repeat(64), audio: ['pt-BR'] },
-        ...(more.second
-          ? [{ next: 2, fileId: '2'.repeat(64), audio: ['pt-BR'] }]
-          : []),
-      ],
+      sourceDetails,
       remaining,
-      ...(remux && { container: 'remux' }),
+      container,
       deliveryAttempt: '1'.repeat(32),
     })
   })

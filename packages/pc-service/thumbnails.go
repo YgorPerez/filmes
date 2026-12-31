@@ -23,8 +23,11 @@ import (
 	"time"
 )
 
-// Grab writes the frame of input at the given time to out, as a JPEG.
-type Grab func(ctx context.Context, input string, at time.Duration, out string) error
+// Grab opens input for the frames of one job, which ends with ctx.
+type Grab func(ctx context.Context, input string) Frame
+
+// Frame writes the frame at the given time to out, as a JPEG.
+type Frame func(at time.Duration, out string) error
 
 // Thumbnails makes the seek-bar thumbnails of the file the browser plays
 // (#1948), in the background and cached per file: a frame every few seconds,
@@ -71,7 +74,9 @@ const (
 	thumbnailMinStep = 10
 	// A source that fails this many frames in a row is given up.
 	thumbnailFailures = 3
-	thumbnailsPath    = "/filmes/thumbnails"
+	// How many seconds from its time a frame's keyframe may be.
+	keyframeReach  = 30
+	thumbnailsPath = "/filmes/thumbnails"
 )
 
 var (
@@ -233,6 +238,7 @@ func (t *Thumbnails) ensure(sheet Sheet, input string) {
 // frame not far before the point.
 func (t *Thumbnails) frames(ctx context.Context, sheet Sheet, input, dir string) {
 	failures := 0
+	frame := t.Grab(ctx, input)
 	for _, i := range coarseFirst(sheet.Count) {
 		out := filepath.Join(dir, strconv.Itoa(i)+".jpg")
 		if _, err := os.Stat(out); err == nil {
@@ -242,7 +248,7 @@ func (t *Thumbnails) frames(ctx context.Context, sheet Sheet, input, dir string)
 			return
 		}
 		at := time.Duration((float64(i) + .5) * sheet.Interval * float64(time.Second))
-		if err := t.grab(ctx, input, at, out); err != nil {
+		if err := grab(frame, at, out); err != nil {
 			if ctx.Err() != nil {
 				return
 			}
@@ -257,10 +263,10 @@ func (t *Thumbnails) frames(ctx context.Context, sheet Sheet, input, dir string)
 }
 
 // grab writes the frame beside out first, so a frame on disk is whole.
-func (t *Thumbnails) grab(ctx context.Context, input string, at time.Duration, out string) error {
+func grab(frame Frame, at time.Duration, out string) error {
 	part := out + ".part"
 	defer os.Remove(part)
-	if err := t.Grab(ctx, input, at, part); err != nil {
+	if err := frame(at, part); err != nil {
 		return err
 	}
 	if info, err := os.Stat(part); err != nil || info.Size() == 0 {
@@ -338,20 +344,38 @@ func jsonError(w http.ResponseWriter, status int, reason string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": reason})
 }
 
-// FFmpegGrab grabs frames with the ffmpeg at bin: only the keyframe at or
-// before the time is decoded, so one frame reads a few seconds of the file.
+// FFmpegGrab grabs frames with the ffmpeg at bin: the keyframe at or before the
+// time, the only one decoded, so one frame reads little more than itself.
 func FFmpegGrab(bin string) Grab {
-	return func(ctx context.Context, input string, at time.Duration, out string) error {
-		cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
-			"-protocol_whitelist", "http,https,tcp,tls",
-			"-skip_frame", "nokey", "-ss", fmt.Sprintf("%.3f", at.Seconds()), "-i", input,
-			"-frames:v", "1", "-vf", "scale="+strconv.Itoa(thumbnailWidth)+":-2",
-			"-c:v", "mjpeg", "-q:v", "6", "-f", "image2", "-y", out)
-		hideChild(cmd)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(output)))
+	return func(ctx context.Context, input string) Frame {
+		file := newFrameReader(ctx, input)
+		return func(at time.Duration, out string) error {
+			address, closed, err := file.serve()
+			if err != nil {
+				return err
+			}
+			defer closed()
+			return file.try(func() error {
+				// Without an index FFmpeg goes on from the start of the file: that
+				// picture is of another scene. And unless its time is reset, FFmpeg
+				// drops a frame from before the time asked.
+				filter := fmt.Sprintf("select='between(t,-%[1]d,%[1]d)',setpts=0,scale=%[2]d:-2", keyframeReach, thumbnailWidth)
+				cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
+					"-protocol_whitelist", "http,tcp",
+					"-skip_frame", "nokey", "-noaccurate_seek", "-ss", fmt.Sprintf("%.3f", at.Seconds()), "-i", address,
+					"-map", "0:V:0", "-frames:v", "1", "-vf", filter,
+					"-c:v", "mjpeg", "-q:v", "6", "-f", "image2", "-y", out)
+				hideChild(cmd)
+				output, err := cmd.CombinedOutput()
+				if info, missing := os.Stat(out); missing == nil && info.Size() > 0 {
+					return nil // its input may have ended by design
+				}
+				if err != nil {
+					return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(output)))
+				}
+				return errors.New("no frame")
+			})
 		}
-		return nil
 	}
 }
 

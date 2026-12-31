@@ -53,6 +53,21 @@ let asked: { url: string; body: Record<string, unknown> }[]
 const resolved = () =>
   asked.filter(({ url }) => url.endsWith('resolver')).map(({ body }) => body)
 
+async function motorSays(path: string) {
+  asked.push({ url: path, body: {} })
+  if (!running) throw new TypeError('refused')
+  if (path === 'filmes') {
+    if (held) await held
+    return Response.json({ service: 'filmes-motor', ready: true, remux: true })
+  }
+  if (!path.startsWith('proxy/') || !head)
+    return new Response(null, { status: 404 })
+  return new Response(head, {
+    status: 206,
+    headers: { 'content-range': `bytes 0-1/${head.length}` },
+  })
+}
+
 beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('finder-motor-remux', '1')
@@ -65,24 +80,7 @@ beforeEach(() => {
   subtitles = { position: 90_000, revisions: [1] }
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.startsWith(MOTOR)) {
-      const path = url.slice(MOTOR.length)
-      asked.push({ url: path, body: {} })
-      if (!running) throw new TypeError('refused')
-      if (path === 'filmes' && held) await held
-      if (path === 'filmes')
-        return Response.json({
-          service: 'filmes-motor',
-          ready: true,
-          remux: true,
-        })
-      if (!path.startsWith('proxy/') || !head)
-        return new Response(null, { status: 404 })
-      return new Response(head, {
-        status: 206,
-        headers: { 'content-range': `bytes 0-1/${head.length}` },
-      })
-    }
+    if (url.startsWith(MOTOR)) return motorSays(url.slice(MOTOR.length))
     const body = JSON.parse(
       (init?.body as string | undefined) ?? '{}',
     ) as Record<string, unknown>
