@@ -332,6 +332,7 @@ async function giveCommands<Look extends BaseLook>(
       first: flow.isFirst,
       load: busy,
       frames: samples.length,
+      drew: samples.map(({ at, moving }) => [at, moving]),
       cost,
       ...(i === 0 && { moved: movedOf(samples) }),
       ...(answers[i] ?? { taken: null, landed: null, unheard: true }),

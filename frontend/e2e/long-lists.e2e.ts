@@ -22,6 +22,7 @@ import {
   swipe,
   type Input,
 } from './command-launch'
+import { writePack } from './phone-pack'
 import { addListProbe, forget, latest, rest, seen } from './list-probe'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 import {
@@ -132,6 +133,8 @@ const only = process.env.E2E_LISTS_BY
 /** Only a title's sheet, its page and Back, with no long scroll before: a
  * launch takes seconds. */
 const titlesOnly = process.env.E2E_LISTS_TITLES === '1'
+/** No trip from end to end and no memory: a phone lent for minutes. */
+const short = process.env.E2E_LISTS_SHORT === '1'
 const NEVER_MS = 5000
 /** From one turn of the wheel, one swipe or one repeat of a held key to the
  * next. */
@@ -158,7 +161,7 @@ interface Title {
 
 /** Every title of the list, in order, as the page draws it with no hurry;
  * the first `enough`, when that will do. */
-async function wholeList(page: Page, enough: number) {
+export async function wholeList(page: Page, enough: number) {
   const titles: Title[] = []
   for (;;) {
     const drawn = await page.locator(LIST).evaluate((list) => ({
@@ -222,7 +225,7 @@ async function memoryOf(page: Page, cdp: CDPSession) {
   }
 }
 
-async function openPage({ chrome, context }: Stage) {
+export async function openPage({ chrome, context }: Stage) {
   const page = await (await chrome.newContext(context)).newPage()
   // What a command left out of reach fails here, and does not hang.
   page.setDefaultTimeout(20_000)
@@ -231,7 +234,7 @@ async function openPage({ chrome, context }: Stage) {
 }
 
 /** Explorar with its first titles and their pictures. */
-async function explore(page: Page, origin: string) {
+export async function explore(page: Page, origin: string) {
   await arrive(page, `${origin}/explorar`)
   await rest(page)
 }
@@ -268,7 +271,7 @@ type List = Awaited<ReturnType<typeof openList>>
 
 async function memory(list: List, when: string) {
   const { page, cdp, line, lines, images } = list
-  if (traced) return
+  if (traced || short) return
   await forget(page)
   const pendingBefore = images().pending
   const held = await memoryOf(page, cdp)
@@ -330,6 +333,7 @@ function told(
     load: loadavg()[0],
     cost,
     frames: samples.length,
+    drew: samples.map((now) => [now.at, now.y + now.shown]),
     gap: longestGap(samples, at, answer.landed),
     ...answer,
   })
@@ -671,7 +675,7 @@ async function walkTheList(list: List) {
       step(list, dir),
     )
   await severalScreens(list)
-  await endToEnd(list)
+  if (!short) await endToEnd(list)
   if (idleRun) return
   await toTheMiddle(page)
   if (by === 'keyboard') {
@@ -682,7 +686,11 @@ async function walkTheList(list: List) {
   }
 }
 
-async function launch(stage: Stage, titles: readonly Title[], by: Input) {
+export async function launch(
+  stage: Stage,
+  titles: readonly Title[],
+  by: Input,
+) {
   const list = await openList(stage, titles, by)
   const { page, middle, line, lines } = list
   await memory(list, 'ready')
@@ -738,3 +746,13 @@ test(
         if (!only || only === by) await launch(stage, titles, by)
   },
 )
+
+test('pack the list for a phone', { tag: '@layout' }, async ({ page }) => {
+  const folder = process.env.E2E_PHONE_PACK
+  test.skip(!folder, 'Set E2E_PHONE_PACK to a folder')
+  test.setTimeout(600_000)
+  await loginAsBruno(page)
+  await writePack(folder!, 'lists', page, {
+    lists: { cookies: await page.context().cookies() },
+  })
+})
