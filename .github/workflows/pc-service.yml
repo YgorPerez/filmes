@@ -107,7 +107,7 @@ jobs:
             patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
           done
           export PATH="$PWD/dist/windows-amd64:$PATH"
-          cd "$dir" && GOWORK=off go test -count=3 -run "^TestDemand(Text|Voice|ToTheEnd|LastSegmentWithoutVideo|DroppedSource|List|Short|Serves|Reject|RefusalNamed|Head)|^TestSessionReadHead" ./internal/media
+          cd "$dir" && GOWORK=off go test -count=3 -run "^TestDemand(Text|Voice|Cut|Whole|ToTheEnd|LastSegmentWithoutVideo|DroppedSource|List|Short|Serves|Reject|RefusalNamed|Head)|^TestSessionReadHead" ./internal/media
       - name: Install, start, answer, uninstall
         shell: pwsh
         run: |
