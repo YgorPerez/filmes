@@ -65,7 +65,9 @@ internal class SourceWarmup(
         fun connects() = wanted() && onWifi()
         if (wanted() && !onWifi()) engine.dropWaiting(keepPlayed = false)
         val chooser = viewing.optString("chooser", viewing.getJSONArray("attendees").getString(0))
-        val voice = store.lastFile(chooser, viewing.optJSONObject("episode")?.getString("episode") ?: viewing.getString("film"))?.voice
+        // As the play does: anime with a voice of its own and a play from the browser recall none.
+        val own = viewing.has("resume") || AnimeAudio.owns(viewing.optJSONObject("details"), viewing.optJSONObject("playbackProfile"))
+        val voice = if (own) null else store.lastFile(chooser, viewing.optJSONObject("episode")?.getString("episode") ?: viewing.getString("film"))?.voice
         val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"), voice, earlier = true)
         cancel.onCancel(stop)
         val list = ask(body(viewing, chooser, language)) ?: return

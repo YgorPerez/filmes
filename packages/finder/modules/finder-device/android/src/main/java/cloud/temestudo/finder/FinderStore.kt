@@ -45,8 +45,8 @@ class FinderStore internal constructor(
         private const val PICKED = "+"
         /** After [PICKED]. */
         private const val BY_HAND = "!"
-        /** Before the voice she picked, after the others. */
-        private const val VOICE = "@"
+        /** Before a title: the voice she picked in it. An older app reads a last file with nothing else beside it. */
+        private const val VOICE = "voice:"
         private const val SHOW_TORRENT = "torrent:"
         const val LAST_FILES_KEPT = 200
         val proofs = mutableMapOf<String, String>()
@@ -216,11 +216,11 @@ class FinderStore internal constructor(
 
     /** The file a title last played from for her (#2607): a reopened play goes straight to it. */
     fun lastFile(person: String, title: String): LastFile? = synchronized(DownloadStore.lock) {
-        val saved = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title).orEmpty()
-        val marked = saved.substringBefore(VOICE)
-        val picked = marked.removeSuffix(BY_HAND)
+        val hers = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)
+        val saved = hers?.optString(title).orEmpty()
+        val picked = saved.removeSuffix(BY_HAND)
         picked.removeSuffix(PICKED).takeIf { it.matches(Regex("[a-f0-9]{64}")) }
-            ?.let { LastFile(it, picked.endsWith(PICKED), marked.endsWith(BY_HAND), saved.substringAfter(VOICE, "").ifEmpty { null }) }
+            ?.let { LastFile(it, picked.endsWith(PICKED), saved.endsWith(BY_HAND), hers?.optString(VOICE + title)?.ifEmpty { null }) }
     }
 
     /**
@@ -233,21 +233,25 @@ class FinderStore internal constructor(
     }
 
     fun saveLastFile(person: String, title: String, file: String, picked: Boolean, byHand: Boolean = false, voice: String? = null) =
-        keepLast(person, title, file + (if (picked || byHand) PICKED else "") + (if (byHand) BY_HAND else "") + voice?.let { VOICE + it }.orEmpty())
+        keepLast(person, title to file + (if (picked || byHand) PICKED else "") + (if (byHand) BY_HAND else ""), VOICE + title to voice)
 
     /** The next play of [title] starts from nothing of the last one. */
     fun forgetLastFile(person: String, title: String) = synchronized(DownloadStore.lock) {
         val all = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject) ?: return@synchronized
-        if (all.optJSONObject(person)?.remove(title) != null) preferences.write(DeviceRecord.LAST_FILES, all.toString())
+        val hers = all.optJSONObject(person) ?: return@synchronized
+        // Both leave, whichever is there.
+        if (listOfNotNull(hers.remove(title), hers.remove(VOICE + title)).isNotEmpty()) preferences.write(DeviceRecord.LAST_FILES, all.toString())
     }
 
-    private fun keepLast(person: String, title: String, value: String) = synchronized(DownloadStore.lock) {
+    private fun keepLast(person: String, vararg values: Pair<String, String?>) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
         val all = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject) ?: JSONObject()
         val hers = all.optJSONObject(person) ?: JSONObject()
         // The newest last: the oldest titles leave first.
-        hers.remove(title)
-        hers.put(title, value)
+        for ((title, value) in values) {
+            hers.remove(title)
+            hers.put(title, value)
+        }
         while (hers.length() > LAST_FILES_KEPT) hers.remove(hers.keys().next())
         preferences.write(DeviceRecord.LAST_FILES, all.put(person, hers).toString())
     }
@@ -258,7 +262,7 @@ class FinderStore internal constructor(
             ?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }
     }
 
-    fun saveShowTorrent(person: String, show: String, hash: String) = keepLast(person, SHOW_TORRENT + show, hash)
+    fun saveShowTorrent(person: String, show: String, hash: String) = keepLast(person, SHOW_TORRENT + show to hash)
 
     fun localPlan(person: String) = if (locked(person)) null
         else (playback(person) as? JSONObject)?.let(FinderPlaybackPlan::of)

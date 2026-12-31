@@ -940,6 +940,22 @@ class ExactQualityTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
+    /** The title started in the voice she picked in it before, and she turned back: that one is no longer hers (#6156). */
+    @Test fun aRecalledVoiceSheLeftHasNoTurnAfterAStall() {
+        original = "ja"
+        val film = File(1, 1080, "de", also = "it")
+        val italian = File(2, 1080, "it")
+        val german = File(3, 1080, "de")
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.apply {
+            if (deviceToken() == null) pair("fixture")
+            saveLastFile("bruno", title, film.id, true, voice = "it")
+        }
+        val viewing = playsRemembered(film, listOf(film, italian, german), "de", 0, quality = null)
+        assertEquals("it", viewing.asked.first().getString("audio"))
+        viewing.pickVoice("Alemão")
+        assertEquals(german.url, viewing.playsAfterAStall(film, mapOf(italian to "it", german to "de")))
+    }
+
     /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */
     @Test fun aFilmThatStallsBeforeAVoiceThatNoFileHasGoesOnInTheOriginal() {
         val film = File(1, 1080, "ja")

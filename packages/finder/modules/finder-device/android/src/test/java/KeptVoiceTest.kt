@@ -150,6 +150,30 @@ class KeptVoiceTest {
         assertEquals("fr", viewing.next().getString("requestedAudio"))
     }
 
+    /** Nor does it become the voice of the file that takes the place of a broken one. */
+    @Test fun aCommentaryIsNotTheVoiceOfTheFileThatFollowsABrokenOne() {
+        for (had in listOf(null, "it")) {
+            has(1, voice("de"), voice("en", C.ROLE_FLAG_COMMENTARY), voice("it"))
+            has(2, voice("de"), voice("en"), voice("it"))
+            val viewing = play(film = true).opens("de", "en", "it")
+            if (had != null) viewing.pick("Italiano")
+            viewing.pick("Inglês")
+            PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+            idle()
+            viewing.answer(source(2, other, "de", "en", "it"))
+            idle()
+            ready()
+            assertEquals("https://fixture.test/2", viewing.player().url)
+            PlayerEvents.listener.onTracksChanged(viewing.player().currentTracks)
+            val last = viewing.store.lastFile("bruno", "tt9000101")!!
+            assertEquals(other to had, last.file to last.voice)
+            val on = viewing.player().trackSelectionParameters.overrides.values.single().trackIndices.single()
+            assertNotEquals("the dub, had $had", 1, on)
+            screens.close(viewing)
+            viewing.store.forgetLastFile("bruno", "tt9000101")
+        }
+    }
+
     @Test fun aVoiceWithNoNameEndsTheOneSheHad() {
         has(1, voice("it"), voice(null))
         val viewing = play().opens("it").pick("Italiano")
@@ -255,6 +279,90 @@ class KeptVoiceTest {
         viewing.answer(null)
         idle()
         assertEquals("de", send("tt9000102").getString("requestedAudio"))
+    }
+
+    /** The title of [film] starts in Italian, which she picked in it before. */
+    private fun recalled(film: Boolean = true): LanguageOrderTest.Viewing {
+        has(1, voice("de"), voice("it"))
+        screens.close(play(film = film).opens("de", "it").pick("Italiano"))
+        return play(film = film)
+    }
+
+    /** She turned back from the recalled voice: what comes next is in the one she turned to. */
+    @Test fun afterSheTurnsBackAFileThatFailsGoesOnInTheNewVoice() {
+        for (film in listOf(true, false)) {
+            val viewing = recalled(film).opens("de", "it").pick("Alemão")
+            PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+            idle()
+            assertEquals("film $film", "de", viewing.asked.last().getString("requestedAudio"))
+            screens.close(viewing)
+            viewing.store.forgetLastFile("bruno", if (film) "tt9000101" else "tt9050713")
+        }
+    }
+
+    @Test fun afterSheTurnsBackAPickedQualityComesInTheNewVoice() {
+        val viewing = recalled()
+        val here = source(1, file, "de", "it")
+        here.getJSONArray("sourceDetails").apply {
+            getJSONObject(0).put("resolution", 1080)
+            getJSONObject(1).put("resolution", 720).put("audio", JSONArray("""["de","it"]"""))
+        }
+        viewing.answer(here)
+        idle()
+        ready()
+        viewing.pick("Alemão")
+        viewing.press("Qualidade")
+        viewing.press("720p")
+        val asked = viewing.asked.last()
+        assertEquals(720, asked.getInt("exactQuality"))
+        assertEquals("de", asked.getString("audio"))
+    }
+
+    /** A dub that played for lack of the kept voice is not her choice: the play after it lets another file lead. */
+    @Test fun aFileWithoutTheKeptVoiceIsNotHerChoice() {
+        val second = recalled()
+        has(2, voice("fr"))
+        for (step in 0 until 4) {
+            second.answer(if (step == 0) JSONObject().put("error", "no_source") else source(2, other, "fr"))
+            idle()
+            if (second.screen().allViews.any { it is PlayerView && it.player != null }) break
+        }
+        ready()
+        assertEquals("https://fixture.test/2", second.player().url)
+        val last = second.store.lastFile("bruno", "tt9000101")!!
+        assertEquals(other, last.file)
+        assertFalse(last.picked)
+        screens.close(second)
+        assertFalse(play(film = true).asked.last().optBoolean("pickedFile"))
+    }
+
+    /** Picked again by hand while the film opens, it is no longer only recalled. */
+    @Test fun aRecalledVoiceSheAlsoPickedGoesOnToTheNextFilm() {
+        has(1, voice("de"), voice("it"))
+        screens.close(play(tv = true, film = true).opens("de", "it").pick("Italiano"))
+        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"films":[],"household":"home",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
+            "subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":true}}""")).get()
+        fun send(film: String): JSONObject {
+            viewing.receive(viewing.state().put("type", "start").put("film", film))
+            return viewing.asked.last().also { assertEquals(film, it.getString("film")) }
+        }
+        assertEquals("it", send("tt9000101").getString("audio"))
+        viewing.pick("Italiano")
+        assertEquals("it", viewing.asked.last().getString("requestedAudio"))
+        viewing.answer(null)
+        idle()
+        assertEquals("it", send("tt9000102").getString("requestedAudio"))
+    }
+
+    /** An older app reads the title's own field, and still finds its last file there. */
+    @Test fun theVoiceStaysOutOfWhatAnOlderAppReads() {
+        val store = play().store
+        store.saveLastFile("bruno", "tt9000101", file, true, true, "it")
+        val hers = DeviceRecords(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.read(DeviceRecord.LAST_FILES)!!
+        assertEquals("$file+!", JSONObject(hers).getJSONObject("bruno").getString("tt9000101"))
+        store.saveLastFile("bruno", "tt9000101", file, true)
+        assertNull(store.lastFile("bruno", "tt9000101")!!.voice)
     }
 
     @Test fun aVoiceThatDidNotComeIsNotKept() {

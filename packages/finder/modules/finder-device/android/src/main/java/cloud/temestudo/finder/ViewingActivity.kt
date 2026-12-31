@@ -755,8 +755,7 @@ open class ViewingActivity : Activity() {
 
     private fun prepareAudio(id: String, episode: JSONObject?) {
         val base = session.optJSONObject("playbackProfile")
-        val card = session.optJSONObject("details")?.takeIf { id == session.optString("film") } ?: listed()
-        anime = if (casting == null && card?.optBoolean("anime") == true && base?.optString("animeAudio") in listOf("dubbed", "subtitled") && session.optJSONObject("resume")?.has("subtitlesOff") != true)
+        anime = if (casting == null && AnimeAudio.owns(titleCard(), base) && session.optJSONObject("resume")?.has("subtitlesOff") != true)
             AnimeAudio(this, chooser, id.takeIf { episode != null }) else null
         animeProfile = base?.let { anime?.profile(it) }
     }
@@ -1594,9 +1593,10 @@ open class ViewingActivity : Activity() {
         if (under?.pick?.kind == PickKind.VOICE && under.pick.asked.language == code) return
         starts.picked(controls.prepared != null)
         undoVoice()
-        beforePick = BeforePick(pickedAudio, pickedEarlier, language, exact, turnedVoice())
+        beforePick = BeforePick(pickedAudio, recalledAudio, pickedEarlier, language, exact, turnedVoice())
         keepVoice(code)
         pickedAudio = code
+        recalledAudio = null
         pickedEarlier = false
         language = playLanguage().also { it.learn(JSONArray(language.originals), null) }
         // From here on the language comes before the quality, and no other plays in the one she picked now.
@@ -1634,6 +1634,9 @@ open class ViewingActivity : Activity() {
         pickedAudio = code
         pickedEarlier = true
         recalledAudio = null
+        // The one the play started in, or was asked for, is no longer hers.
+        if (language.picked?.let { code == null || language(it) != language(code) } == true)
+            language = playLanguage().also { it.learn(JSONArray(language.originals), null) }
         rememberVoice(code)
     }
 
@@ -2078,6 +2081,7 @@ open class ViewingActivity : Activity() {
     private fun undoVoice() {
         val before = beforePick?.takeIf { picking?.pick?.kind == PickKind.VOICE } ?: return
         pickedAudio = before.audio
+        recalledAudio = before.recalled
         pickedEarlier = before.earlier
         language = before.language
         exact = before.exact
@@ -2878,6 +2882,9 @@ open class ViewingActivity : Activity() {
         return FilmFacts.of(title, filmDetails.takeIf { episode == null }, card) to subtitle
     }
 
+    /** The title on screen, as the one who opened the player told it, or as the list does. */
+    private fun titleCard() = session.optJSONObject("details")?.takeIf { titleId == session.optString("film") } ?: listed()
+
     /** The title on screen, as the list of the group knows it. */
     private fun listed() = (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
 
@@ -2887,8 +2894,7 @@ open class ViewingActivity : Activity() {
         ageRating?.describe(playedTitle(titleId), film.brazilianRating.takeIf { episode == null })
         overlay.describe(film, subtitle)
         // A TV that got the title from a phone has it in its own list.
-        val card = if (download != null) null
-            else session.optJSONObject("details")?.takeIf { titleId == session.optString("film") } ?: listed()
+        val card = if (download != null) null else titleCard()
         // An episode is its code and its name, as on the site.
         val line = episode?.title ?: subtitle.takeIf { download?.show != null } ?: film.title
         fun picture(of: String) = card?.optString(of)?.takeIf { it.startsWith("https://") }
@@ -3457,7 +3463,7 @@ open class ViewingActivity : Activity() {
     private var recalledAudio: String? = null
     /** What the play asked for before her last pick, back in place when no source has the picked language. */
     private var beforePick: BeforePick? = null
-    private class BeforePick(val audio: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?, val track: String?)
+    private class BeforePick(val audio: String?, val recalled: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?, val track: String?)
     /** The language she took when the title had none of hers (#3940): for this title or episode, not the next. */
     private var acceptedAudio: String? = null
     /** The server was asked what the title has, once this device's files ran out. */
@@ -7036,7 +7042,7 @@ open class ViewingActivity : Activity() {
     private fun prepareNext() {
         val next = successor?.takeIf { !it.has("missing") } ?: return
         if (offline || casting != null || castSession != null || !onWifi()) return
-        warmup?.prepare(JSONObject(session.toString()).put("film", titleId).put("episode", next))
+        warmup?.prepare(JSONObject(session.toString()).put("film", titleId).put("details", titleCard()).put("episode", next))
     }
 
     private val raceTimers = object : RaceTimers {
@@ -7715,7 +7721,7 @@ open class ViewingActivity : Activity() {
             if (shown.manual || hers) pictureStays = true
             shown.data.optString("fileId").takeIf { it.isNotBlank() && !shown.local }
                 ?.let {
-                    val spoken = language.picked != null && inHerQuality(shown)
+                    val spoken = language.picked?.let(shown::lacks) == false && inHerQuality(shown)
                     val kept = keptOf(shown)
                     // A voice that did not come is not kept, unless she heard it in this very file.
                     val voice = voiceKept(pickedAudio)?.takeUnless { shown.lacks(it) && kept?.playedIn(it) != true }
