@@ -10,16 +10,35 @@ import { SideSearch } from './side-search'
 const SEARCH_MS = 9000
 export const MOST_UNSTATED_FILES = 6
 
+/** Whether `file` is a lower picture than `better`. A quality that was asked for
+ * is the best one there is. */
+export function isLower(
+  file: { resolution?: number },
+  better: { resolution?: number },
+  { exactQuality }: { exactQuality?: number },
+) {
+  const place = ({ resolution = 0 }) =>
+    resolution === exactQuality ? Infinity : resolution
+  return place(file) < place(better)
+}
+
 type Spent = {
   ms: number
   /** The files that were opened to be read, or did not open for it. */
   tried: Set<string>
   /** Those of them that opened, and whose language nobody could tell. */
   unread: Set<string>
+  /** Those of them whose tracks did not come in time (#6081). */
+  late: Set<string>
   /** Looks at such files while the play tries others (#5012). */
   side?: SideSearch
 }
-const none = (): Spent => ({ ms: 0, tried: new Set(), unread: new Set() })
+const none = (): Spent => ({
+  ms: 0,
+  tried: new Set(),
+  unread: new Set(),
+  late: new Set(),
+})
 const searches = playMemory(none)
 
 type Asked = AskedAudio & {
@@ -27,6 +46,7 @@ type Asked = AskedAudio & {
   onlyAudio?: boolean
   exactQuality?: number
   anyAudio?: boolean
+  verifyOriginal?: boolean
 }
 
 /** She picked a quality for this very play: every file that may have her
@@ -37,16 +57,18 @@ const picksQuality = ({ exactQuality, anyAudio }: Asked) =>
 
 /** Whether the request asks for a language picked in the player. The app sends its
  * profile's as `requestedAudio` too, and "Só estes" each of hers. */
-export const picksVoice = ({
-  onlyAudio,
-  requestedAudio,
-  language = [],
-}: Asked) =>
+const picksVoice = ({ onlyAudio, requestedAudio, language = [] }: Asked) =>
   requestedAudio !== undefined &&
   !onlyAudio &&
   ![language]
     .flat()
     .some((l) => languageBase(l) === languageBase(requestedAudio))
+
+/** Whether only a file whose tracks prove the language will do, however good the
+ * picture of one that nobody read: "Só estes", the original that is checked, and
+ * a voice she picked in the player. */
+export const needsProof = (asked: Asked) =>
+  asked.onlyAudio === true || asked.verifyOriginal === true || picksVoice(asked)
 
 /** The search a request is part of. A language she picks in the player starts
  * one of its own; the profile's, and all of hers with "Só estes", share the
@@ -70,6 +92,7 @@ const sideOf = (spent: Spent) =>
     },
     tried: (id) => spent.tried.add(id),
     unread: (id) => spent.unread.add(id),
+    late: (id) => spent.late.add(id),
   }))
 
 /** The part of one request in it. */
@@ -111,6 +134,7 @@ export function unstatedSearch(asked: Asked) {
       spent.ms = Math.max(spent.ms, ms)
     },
     unread: spent.unread,
+    late: spent.late,
     /** The play tried all it may. */
     enoughTried: () => spent.tried.size >= MOST_UNSTATED_FILES,
     /** It did, or its time is over. */

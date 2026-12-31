@@ -747,7 +747,12 @@ const SENT_MS = 10_000
 const CLEANUP_MS = 30_000
 
 /** What was read of a file, and through which key it opened. */
-export type Read = { client: DebridClient; tracks?: FileTracks }
+export type Read = {
+  client: DebridClient
+  tracks?: FileTracks
+  /** It opened, and its time was over before its tracks were read. */
+  late?: boolean
+}
 
 export type Opened = {
   opened: OpenedFile & { linkId: string }

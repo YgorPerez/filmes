@@ -37,7 +37,7 @@ import { playCounter, playMemory } from './play-counter'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 import { lacksDecoder, withTrackCodecs } from './self-sufficient'
 import { takesLink, type Ranking } from './sources'
-import { picksVoice } from './unstated-search'
+import { isLower, needsProof } from './unstated-search'
 
 const WAIT_MS = 2500
 /** How long the best link is waited for alone. From then on, one more of the links
@@ -340,14 +340,6 @@ type Early = {
   begun?: true
   /** The requests of the play that wait for it: none stops it for another. */
   heldBy: Set<object>
-}
-
-/** Whether `file` is a lower picture than `better`. A quality that was asked for
- * is the best one there is. */
-function isLower(file: Stream, better: Stream, { exactQuality }: Asked) {
-  const place = ({ resolution = 0 }: Stream) =>
-    resolution === exactQuality ? Infinity : resolution
-  return place(file) < place(better)
 }
 
 /** Whether the listing of `file` names one of the `languages`. */
@@ -850,8 +842,7 @@ class Links<F extends Stream> {
    * (#3778). Where only proof will do, none does: "Só estes", the original that
    * is checked, and a voice she picked in the player. */
   unreadBefore(file: F, left: readonly F[]) {
-    const { onlyAudio, verifyOriginal } = this.asked
-    if (onlyAudio || verifyOriginal || picksVoice(this.asked)) return undefined
+    if (needsProof(this.asked)) return undefined
     const waits = this.someNames([file, ...left])
     return this.unread.find(
       ({ file: better, link }) =>
