@@ -275,7 +275,7 @@ it('brings it back when the last of the others stops for good, once', async () =
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
   const again = await open(german())
   /** The video stands still for longer than the player waits. */
-  const stalls = async () => {
+  const stalls = async (ms = 16_000) => {
     const video = document.createElement('video')
     video.load = () => {}
     Object.defineProperties(video, {
@@ -288,7 +288,7 @@ it('brings it back when the last of the others stops for good, once', async () =
     await act(async () => {
       detach = again.player().attach(video)
     })
-    await act(async () => void vi.advanceTimersByTime(16_000))
+    await act(async () => void vi.advanceTimersByTime(ms))
     await act(async () => detach?.())
   }
   expect(again.file()).toBe(GERMAN)
@@ -297,10 +297,11 @@ it('brings it back when the last of the others stops for good, once', async () =
   await stalls()
   expect(again.file()).toBe(MISLABELED)
   expect(again.player().failure).toBeUndefined()
-  // No other is left now: the play ends.
+  // No other is left now: it is waited for, and then the play ends.
   const before = asked.length
   await stalls()
-  await stalls()
+  expect(again.player().failure).toBeUndefined()
+  await stalls(120_000)
   expect(again.player().failure).toBeDefined()
   expect(asked).toHaveLength(before)
 })
