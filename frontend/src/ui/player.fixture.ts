@@ -130,4 +130,5 @@ export const storyPlayer = {
   acceptLanguage: idle,
   leave: idle,
   left: undefined,
+  goesToMotor: () => false,
 } satisfies ReturnType<typeof usePlayer>

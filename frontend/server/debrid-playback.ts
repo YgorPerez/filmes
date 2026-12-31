@@ -106,6 +106,7 @@ import {
   heardFirst,
   lacksDecoder,
   mayLackDecoder,
+  playsBesideMotor,
   withTrackCodecs,
 } from './self-sufficient'
 import type { FileTracks } from './file-tracks'
@@ -2923,6 +2924,19 @@ function playbackTracks(
   }
 }
 
+/** Whether the page beside the Motor opens the file with no conversion, by the
+ * tracks known of it (#6014). */
+function opensBesideMotor(selected: Candidate, options: SourceOptions) {
+  const tracks = tracksByFile([selected]).get(selected)
+  return (
+    tracks !== undefined &&
+    playsBesideMotor(tracks, selected, {
+      ...options,
+      languages: askedLanguages(options),
+    })
+  )
+}
+
 function playbackMode(
   selected: Candidate,
   tracksIds: readonly string[] | undefined,
@@ -2930,7 +2944,9 @@ function playbackMode(
 ) {
   const { verified, nativeAudio } = playbackTracks(selected, tracksIds, options)
   const canPlayStandalone =
-    nativeAudio && tracksIds !== undefined && selected.selfSufficient === true
+    nativeAudio &&
+    tracksIds !== undefined &&
+    (selected.selfSufficient === true || opensBesideMotor(selected, options))
   return {
     selfSufficient: canPlayStandalone || undefined,
     audio: verified

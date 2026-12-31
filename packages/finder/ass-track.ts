@@ -368,6 +368,21 @@ function reader(file: FileEnds, segment: Uint8Array) {
   }
 }
 
+/** Whether the subtitles of a Matroska file all show with the file as it is
+ * (#6014): the page draws ASS by itself, and a text of any other kind only the
+ * Motor takes out of the file. A picture (PGS, VobSub) shows with neither.
+ * False when `head` does not hold the whole list of tracks. */
+export function showsSubtitles(head: Uint8Array) {
+  const [, segment] = elements(head)
+  if (segment?.id !== 0x18538067) return false
+  const tracks = [...elements(segment.body)].find(({ id }) => id === 0x1654ae6b)
+  if (!tracks?.whole) return false
+  return [...elements(tracks.body)].every(({ id, body }) => {
+    const codec = id === 0xae ? (text(body, 0x86) ?? '') : ''
+    return !codec.startsWith('S_TEXT/') || codec === 'S_TEXT/ASS'
+  })
+}
+
 export function assTracks(file: FileEnds) {
   const [, segment] = elements(file.head)
   if (segment?.id !== 0x18538067) return []

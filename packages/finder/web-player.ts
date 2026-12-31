@@ -117,6 +117,7 @@ import {
   type TorrentReason,
 } from './source-details'
 import {
+  heldUntil,
   LEFT_HOUSEHOLD,
   POSITION_FAILURE,
   isResolverCode,
@@ -314,6 +315,7 @@ import {
   type SpeechStatus,
 } from './speech-sync'
 import { pause, readLocally } from './local-reading'
+import { spares } from './seek-thumbnails'
 
 export type { SpeechReader } from './speech-sync'
 
@@ -768,6 +770,24 @@ function readAddress({ file, url, converted }: Source) {
   return converted && extensionVersion() ? neutralLink(address) : address
 }
 
+/** The hash of a file, and its two ends when it is a Matroska. */
+type Inspected = { file: SubtitleFile; ends?: FileEnds }
+
+async function inspectFile(
+  source: Source,
+  motor = () => knownLocalService(browserStorage()),
+): Promise<Inspected> {
+  const url = readAddress(source)
+  let ends: FileEnds | undefined
+  const inspect = (value: FileEnds) => {
+    ends = value
+  }
+  const file = await (source.local && !source.file
+    ? fileHash(url, fetch, inspect)
+    : sourceHash(url, motor, fetch, inspect))
+  return { file, ends }
+}
+
 /** The external subtitles of the file the browser plays (the file itself,
  * never the remux playlist): by its hash when the bytes answer a range (the
  * local engine, or a link that allows it), else by the title alone. None
@@ -778,21 +798,10 @@ export async function externalSubtitles(
   chapterFailed: (reason: string) => void,
   signal?: AbortSignal,
 ): Promise<FoundSubtitles> {
-  const url = readAddress(source)
-  let ends: FileEnds | undefined
-  const inspect = (value: FileEnds) => {
-    ends = value
-  }
-  const file = await (
-    source.local && !source.file
-      ? fileHash(url, fetch, inspect)
-      : sourceHash(
-          url,
-          () => knownLocalService(browserStorage()),
-          fetch,
-          inspect,
-        )
-  ).catch(() => undefined)
+  const { file, ends } =
+    (await source.inspected) ??
+    (await inspectFile(source).catch(() => undefined)) ??
+    {}
   const listed = listedSubtitles(
     props,
     file,
@@ -1274,6 +1283,12 @@ export type Source = {
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
+  /** Beside the Motor, the browser plays the file as it is (#6014): this opens
+   * the same file through the Motor, for when it does not. */
+  throughMotor?: (signal: AbortSignal) => Promise<Source>
+  /** What the Motor read of that file as it opened: undefined when it could
+   * not. The subtitles are looked up by it, with no second read. */
+  inspected?: Promise<Inspected | undefined>
   /** Only the native element reads this. All other readers keep the original. */
   nativePlayback?: string
   /** The file as the server gave it, for the hand-off (`url` may be the
@@ -2725,6 +2740,7 @@ function useSource(
     | 'restore'
     | 'startOver'
     | 'startHere'
+    | 'retrySeek'
     | 'come'
     | 'arrived'
     | 'onItsWay'
@@ -5300,6 +5316,77 @@ function useSource(
     if (intent.at !== undefined) starts.stage('player', at)()
   }
 
+  /** The file the browser was left to play alone, once it was given up. */
+  const leftAlone = useRef<Source['throughMotor']>(undefined)
+  /** Beside the Motor, a file the browser does not play as it is, or whose
+   * subtitle only the Motor gives, goes on through the Motor from the same
+   * place, once (#6014). A slow or broken download is no reason. Gives whether
+   * it does. */
+  function goesToMotor(
+    why: Exclude<MediaTrigger, 'wrong_length'> | 'subtitle',
+  ) {
+    const alone = source
+    if (
+      !alone?.throughMotor ||
+      leftAlone.current === alone.throughMotor ||
+      pending ||
+      failure
+    )
+      return false
+    const video = live()
+    // The Motor would read the same bytes over the same link.
+    if (why === 'stalled' && video && starves(video)) return false
+    if (why === 'error' && mediaError() === 2) return false
+    leftAlone.current = alone.throughMotor
+    dropBeside()
+    // The place she asked for, which the file never reached.
+    if (video?.seeking && Number.isFinite(video.currentTime))
+      checkpoint.retrySeek(video.currentTime)
+    const code = why === 'error' ? mediaError() : undefined
+    trace.note({
+      step: 'link',
+      reason: 'alone_' + why,
+      origin: code ? mediaCode(code) : undefined,
+    })
+    if (why !== 'subtitle') {
+      trace.media(why)
+      starts.retry()
+    }
+    recover('same_file')
+    const version = revision.current
+    const play = controller.current?.signal
+    void alone
+      .throughMotor(
+        play?.aborted === false ? play : new AbortController().signal,
+      )
+      .then(
+        (found) => (found.container === 'remux' ? found : undefined),
+        (error: unknown) => {
+          trace.note({
+            step: 'link',
+            reason: 'motor_gone',
+            origin: kindOf(error),
+          })
+          return undefined
+        },
+      )
+      .then((found) => {
+        if (version !== revision.current) return
+        // A subtitle that is missing is no reason to leave the film.
+        if (!found) {
+          if (why !== 'subtitle')
+            void requestPlay({
+              from: alone.next,
+              mediaFailed: true,
+              trigger: why,
+            })
+          return
+        }
+        setRecovering(THROUGH_MOTOR)
+        show({ ...found, inspected: alone.inspected, note: THROUGH_MOTOR })
+      })
+    return true
+  }
   function play(
     from: number,
     mediaFailed = false,
@@ -5327,6 +5414,8 @@ function useSource(
       return
     }
     if (mediaFailed && loseSlow(trigger)) return
+    if (mediaFailed && trigger !== 'wrong_length' && goesToMotor(trigger))
+      return
     if (
       (pending &&
         !avoid &&
@@ -5647,6 +5736,8 @@ function useSource(
       blocked: blocked.current,
       manual: manual || undefined,
       pickedOver: pick !== undefined,
+      // One prepared out of sight has nothing to go on from.
+      opensAlone: pick === undefined,
       remaining: mediaFailed ? source?.remaining : undefined,
       signal: work.signal,
       links: manual ? [] : links.current,
@@ -7084,6 +7175,7 @@ function useSource(
     // One that stands completely still has its own rule: the file that gets
     // ready for a slow one is not waited for.
     dropSlow()
+    if (goesToMotor('stalled')) return
     remember()
     const over = !source.manual && source.remaining === 0
     // The files left for last are still to be tried (#4891).
@@ -7304,6 +7396,7 @@ function useSource(
     ),
     acceptAnyLanguage,
     chooseSource,
+    goesToMotor,
     /** Her pick that opens another file, from the tap until it plays, fails or
      * is cancelled; ended, what was said of it. */
     pick:
@@ -7711,6 +7804,9 @@ type RecoveryOptions = {
   press?: Press
   /** The title's files a play by itself leaves for last. */
   aside?: () => string[]
+  /** Beside the Motor, a file the browser opens by itself may play as it is:
+   * this play goes on through the Motor when that fails (#6014). */
+  opensAlone?: boolean
   trace: ResolverAttempt
 }
 
@@ -7720,6 +7816,28 @@ type Offered = { next: number; fileId?: string; torrent: BrowserTorrent }
 
 /** A torrent no peer answered for. */
 const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
+
+/** Whether the film waits for bytes: one that holds the next second of itself
+ * and stands still is not waiting for the network. */
+const starves = (video: HTMLVideoElement) =>
+  video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA &&
+  heldUntil(video.buffered, video.currentTime) - video.currentTime < 1
+
+/** Waits until the film can spare the network. */
+async function untilSpared(video: HTMLVideoElement, signal: AbortSignal) {
+  while (!signal.aborted && !spares(video)) await pause(1000, signal)
+}
+
+/** What the loading screen says as the Motor takes the file (#6014). */
+const THROUGH_MOTOR = 'Continuando pelo Motor do filmes.'
+
+/** Whether nothing of the file's subtitles is lost with it played as it is. */
+async function subtitlesShow(inspected: Promise<Inspected | undefined>) {
+  const head = (await inspected)?.ends?.head
+  if (!head) return false
+  const { showsSubtitles } = await import('./ass-track')
+  return showsSubtitles(head)
+}
 
 /** What the loading screen says while a ready source waits for a better
  * one (#2575). */
@@ -8334,7 +8452,7 @@ function useLocalEngine(
     recovery: RecoveryOptions,
   ): Promise<Source> {
     motor.current = besideMotor(local)
-    const chosen = await request<
+    const { selfSufficient, ...chosen } = await request<
       Source & { remux?: boolean; torrent?: LocalTorrent }
     >(
       {
@@ -8349,8 +8467,33 @@ function useLocalEngine(
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
     // remuxes one the browser does not open.
     if (!chosen.torrent) {
-      const source = await remuxed(chosen, recovery, cap)
+      const convert = (signal: AbortSignal) =>
+        remuxed({ ...chosen, remux: true }, { ...recovery, signal }, cap)
+      const alone =
+        selfSufficient && recovery.opensAlone && local.kind === 'motor'
+      const source: Source = alone
+        ? {
+            ...chosen,
+            file: chosen.url,
+            container: 'direct',
+            selfSufficient,
+            throughMotor: convert,
+            inspected: inspectFile(chosen, () => Promise.resolve(local)).catch(
+              (error: unknown) => {
+                note({
+                  step: 'track',
+                  reason: 'file_unread',
+                  origin: kindOf(error),
+                })
+                return undefined
+              },
+            ),
+          }
+        : selfSufficient
+          ? await convert(recovery.signal)
+          : await remuxed(chosen, recovery, cap)
       if (
+        (alone || !selfSufficient) &&
         !chosen.remux &&
         !chosen.container &&
         !chosen.converted &&
@@ -8639,7 +8782,9 @@ function useLocalEngine(
     }
     while (true) {
       try {
-        return await request<Source>(asked, recovery)
+        const answer = await request<Source>(asked, recovery)
+        // Beside the Motor, a resume moves to no other file (#3317).
+        return motor.current ? { ...answer, selfSufficient: undefined } : answer
       } catch (error) {
         const step = error instanceof AdvanceSource ? error.step : undefined
         if (
@@ -9181,6 +9326,8 @@ export function usePlayer(
     if (props.shared || !source.needsEmbedded) return
     const motor = await knownLocalService(browserStorage())
     if (!motor) return
+    // The Motor reads the whole file for it: the film goes first (#6014).
+    if (source.throughMotor && video) await untilSpared(video, signal)
     const embedded = await readLocally(motor, source.file ?? source.url, signal)
     if (embedded !== undefined)
       found(
@@ -9218,6 +9365,18 @@ export function usePlayer(
       remove?.()
     }
   }, [shown, video, initialTracks])
+  // A subtitle that only the Motor gives sends the file to it (#6014).
+  const inspected = shown?.throughMotor && shown.inspected
+  const settled = !controls.pending
+  const wantsMotor = useEffectEvent(() => controls.goesToMotor('subtitle'))
+  useEffect(() => {
+    if (!inspected || !settled) return
+    const left = new AbortController()
+    void subtitlesShow(inspected).then((show) => {
+      if (!show && !left.signal.aborted) wantsMotor()
+    })
+    return () => left.abort()
+  }, [inspected, settled])
   const { stay } = checkpoint
   // Another page: the TV goes on when the picture did not come here.
   useEffect(() => stay, [stay])
@@ -10074,6 +10233,9 @@ export function usePlayer(
     styledFailed: (reason: string, language: string) => {
       note({ step: 'track', reason, language })
       tell('wrong_subtitle', { subtitle: language })
+      // The Motor gives the same subtitle as plain text.
+      if (/^ass_(?:index|size|range|cluster|read)$/.test(reason))
+        controls.goesToMotor('subtitle')
     },
     subtitleDelay,
     subtitleSync,

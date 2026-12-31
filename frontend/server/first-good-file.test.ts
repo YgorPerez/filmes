@@ -8,7 +8,7 @@ import {
   type Stream,
 } from './addons/stremio'
 import type { DebridClient } from './debrid-client'
-import { closeFileTracks, recordTracks } from './file-tracks'
+import { closeFileTracks, recordTracks, type FileTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
 import {
   closeServerStages,
@@ -738,6 +738,123 @@ test('the check of the files sees every addon, whatever play asks it, and moves 
   expect(await check).toEqual({ fileId: playbackFile(late) })
   const whole = await refreshAddon(film, 'key', website, from)
   expect(numbers(whole)).toEqual({ a: 1, c: 2 })
+})
+
+/** The website beside a Motor that converts, in a browser that opens an MKV
+ * by itself (#6014). */
+const besideMotor: SourceOptions = {
+  ...website,
+  language: 'ja',
+  browser: undefined,
+  motor: true,
+  remux: true,
+  capabilities: {
+    skipUnplayable: true,
+    nativeContainers: ['mp4', 'webm'],
+    opensMkv: true,
+    extension: false,
+    video: ['H.264', 'HEVC'],
+    audio: [],
+  },
+}
+const track = (
+  language: string | null,
+  codec = 'aac',
+): FileTracks['audio'][number] => ({
+  language,
+  codec,
+  channels: 2,
+  role: 'main',
+  default: null,
+})
+/** An MKV with these tracks, which nobody read when there are none. */
+function withTracks(
+  letter: string,
+  audio: FileTracks['audio'],
+  video: Partial<NonNullable<FileTracks['video']>> = {},
+) {
+  onTestFinished(closeFileTracks)
+  const file = stream(letter, {
+    index: 0,
+    resolution: 1080,
+    filename: 'film.mkv',
+    audio: ['ja'],
+  })
+  if (audio.length)
+    recordTracks(playbackFile(file), {
+      source: 'header',
+      video: { codec: 'h264', width: 1920, height: 1080, ...video },
+      audio,
+    })
+  return file
+}
+const ja = track('ja')
+const en = track('en')
+
+test.each<
+  [
+    string,
+    boolean,
+    FileTracks['audio'],
+    Partial<NonNullable<FileTracks['video']>>?,
+    Partial<SourceOptions>?,
+  ]
+>([
+  ['H.264 with one Japanese AAC track', true, [ja]],
+  ['HEVC the browser decodes', true, [ja], { codec: 'hevc' }],
+  ['Japanese first and a dub second', true, [ja, en]],
+  ['one track that states no language', true, [track(null)]],
+  ['H.264 in 10 bits', false, [ja], { deep: true }],
+  ['a picture the browser lacks', false, [ja], { codec: 'vp9' }],
+  ['AC-3 the browser lacks', false, [track('ja', 'ac3')]],
+  ['FLAC the browser did not name', false, [track('ja', 'flac')]],
+  ['a dub first and Japanese second', false, [en, ja]],
+  ['a first track with no language', false, [track(null), ja]],
+  ['tracks nobody read', false, []],
+  [
+    'a voice she asks for that is second',
+    false,
+    [ja, en],
+    {},
+    { requestedAudio: 'en' },
+  ],
+  [
+    'a page that does not say it opens an MKV',
+    false,
+    [ja],
+    {},
+    { capabilities: { ...besideMotor.capabilities, opensMkv: undefined } },
+  ],
+])(
+  'beside the Motor, %s: plays as it is, %s (#6014)',
+  async (_, native, audio, video, more) => {
+    const only = held('only')
+    only.answer(withTracks('a', audio, video))
+    const found = await play([only.addon], { ...besideMotor, ...more })
+    expect(found).toMatchObject({ next: 1, native })
+    expect(found).toHaveProperty('selfSufficient', native || undefined)
+  },
+)
+
+test('beside the Motor, a file that plays as it is moves ahead of no other (#6014)', async () => {
+  const listed = [
+    withTracks('a', [en, ja]),
+    withTracks('b', [ja]),
+    stream('c', { audio: ['ja'], resolution: 720, filename: 'film.mp4' }),
+  ]
+  const order = async (opensMkv?: true) => {
+    forgetNumbers()
+    forgetAddonAnswers()
+    const only = held('only')
+    only.answer(...listed)
+    return numbers(
+      await play([only.addon], {
+        ...besideMotor,
+        capabilities: { ...besideMotor.capabilities, opensMkv },
+      }),
+    )
+  }
+  expect(await order(true)).toEqual(await order())
 })
 
 /** The list the title's page asks for before the tap (#3241). */
