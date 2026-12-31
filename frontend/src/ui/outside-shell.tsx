@@ -33,7 +33,7 @@ function waitOnCard(link: Element, router: ReturnType<typeof useRouter>) {
  * local state on a new query. Standalone pieces also render outside a router. */
 export function AppLink({ preload, ...props }: Props) {
   const router = useRouter({ warn: false })
-  const { href, onClick, ...rest } = props
+  const { href, onClick, onMouseDown, ...rest } = props
   if (
     !router ||
     !href?.startsWith('/') ||
@@ -53,14 +53,21 @@ export function AppLink({ preload, ...props }: Props) {
     router.options.stringifySearch(search) !== url.search
   )
     return <a {...props} />
+  const to = { to: url.pathname, search, hash: url.hash.slice(1) }
   return (
     <Link
       {...rest}
+      {...to}
       preload={preload}
-      to={url.pathname}
-      search={search}
-      hash={url.hash.slice(1)}
       activeProps={{}}
+      // The router reads the page of a link 50 ms after the mouse reaches it,
+      // and whoever presses before that would wait for the click (#4814).
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        if (preload !== false && plainClick(event))
+          // One that fails is read again by the click, which says why.
+          void router.preloadRoute(to).catch(() => undefined)
+      }}
       onClick={(event) => {
         onClick?.(event)
         if (
