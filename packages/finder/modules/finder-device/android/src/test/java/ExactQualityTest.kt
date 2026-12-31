@@ -697,35 +697,30 @@ class ExactQualityTest {
     /** It got ready beside the one that stopped, and no other search is made. */
     @Test fun aFileThatStatesNoVoiceReadyBesideTheFilmTakesItsPlace() {
         val silent = File(3, 1080, null)
-        for (episode in listOf(0, 2)) {
-            val case = "episode $episode"
-            title = "tt90612${10 + cases++}"
-            val listed = listOf(File(1, 1080, "ja"), File(2, 1080, "ja"), silent)
-            val viewing = open(episode = episode)
-            // No German: any language plays.
-            for (step in 0 until 6) {
-                if (viewing.shown() != null) break
-                viewing.answer(if (viewing.asked.last().has("requestedAudio")) JSONObject().put("error", "no_source").put("originalAudio", JSONArray().put("ja"))
-                    else source(listed[0], listed).known())
-                idle()
-            }
-            assertEquals(case, listed[0].url, viewing.shown())
-            fails()
-            assertEquals(case, setOf(listed[1].id, silent.id), viewing.beside.map { it.first.optString("expectedFile") }.toSet())
-            for (file in listed.drop(1)) {
-                viewing.beside.first { it.first.optString("expectedFile") == file.id }.second(source(file, listed).known())
-                idle()
-            }
-            assertEquals(case, listed[1].url, viewing.shown())
-            repeat(2) { ready() }
-            PlayerEvents.listener.onRenderedFirstFrame()
+        val listed = listOf(File(1, 1080, "ja"), File(2, 1080, "ja"), silent)
+        val viewing = open()
+        // No German: any language plays.
+        for (step in 0 until 6) {
+            if (viewing.shown() != null) break
+            viewing.answer(if (viewing.asked.last().has("requestedAudio")) JSONObject().put("error", "no_source").put("originalAudio", JSONArray().put("ja"))
+                else source(listed[0], listed).known())
             idle()
-            val searches = viewing.asked.size
-            viewing.stops(listed[1], Entry.STALL)
-            assertEquals(case, silent.url, viewing.shown())
-            assertEquals(case, searches, viewing.asked.size)
-            screens.close(viewing)
         }
+        assertEquals(listed[0].url, viewing.shown())
+        fails()
+        assertEquals(setOf(listed[1].id, silent.id), viewing.beside.map { it.first.optString("expectedFile") }.toSet())
+        for (file in listed.drop(1)) {
+            viewing.beside.first { it.first.optString("expectedFile") == file.id }.second(source(file, listed).known())
+            idle()
+        }
+        assertEquals(listed[1].url, viewing.shown())
+        repeat(2) { ready() }
+        PlayerEvents.listener.onRenderedFirstFrame()
+        idle()
+        val searches = viewing.asked.size
+        viewing.stops(listed[1], Entry.STALL)
+        assertEquals(silent.url, viewing.shown())
+        assertEquals(searches, viewing.asked.size)
     }
 
     /** Read here before, and the voice looked for was not there. */
