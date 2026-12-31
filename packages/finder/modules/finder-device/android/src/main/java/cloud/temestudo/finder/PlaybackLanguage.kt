@@ -60,6 +60,9 @@ internal class PlaybackLanguage(profile: JSONObject?, picked: String? = null, pr
         return lists.acceptsAudio(spokenAudio(file.optJSONArray("audio").strings(), file.optBoolean("assumedAudio"), known), known)
     }
 
+    /** Whether a file in [code] may start by itself. */
+    fun acceptsVoice(code: String) = !onlyHers || lists.acceptsAudio(listOf(code), originals)
+
     /** With "Só estes", those of [files] in the first of her languages that has any; else all. */
     fun nextOf(files: List<JSONObject>): List<JSONObject> = if (!onlyHers) files else order.firstNotNullOfOrNull { code ->
         files.filter { speaksLanguage(it.optJSONArray("audio"), code) }.takeIf { it.isNotEmpty() }

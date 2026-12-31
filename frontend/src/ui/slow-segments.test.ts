@@ -113,6 +113,7 @@ async function plays(only: boolean, limit = 2000) {
   let ended: { reason: string; at: number; goOn: boolean } | undefined
   const owner: SegmentOwner = {
     only: () => only,
+    hadItsTime: () => false,
     again: (on) => on && said.push(at()),
     lost: (reason, _, goOn) => {
       ended ??= { reason, at: at(), goOn: Boolean(goOn) }

@@ -271,18 +271,28 @@ test.each([
   },
 )
 
-test('Final Declaration plays a cached Japanese 720p when 1080p is only remembered', async () => {
-  const { result, service } = await openStalePack(true, 'ja', 'jpn', {
-    exactQuality: 1080,
-  })
-  expect(result).toMatchObject({
-    url: box('b', 1),
-    audio: ['ja'],
-    resolution: 720,
-    rejectedFiles: [idOf('a')],
-  })
-  expect(service.fetched).toEqual([])
-})
+test.each([
+  ['is only remembered', {}],
+  [
+    'was picked on the Chromecast',
+    { anyAudio: true, marksAudio: true, nearestQuality: true },
+  ],
+])(
+  'Final Declaration plays a cached Japanese 720p when 1080p %s',
+  async (_, asked) => {
+    const { result, service } = await openStalePack(true, 'ja', 'jpn', {
+      exactQuality: 1080,
+      ...asked,
+    })
+    expect(result).toMatchObject({
+      url: box('b', 1),
+      audio: ['ja'],
+      resolution: 720,
+      rejectedFiles: [idOf('a')],
+    })
+    expect(service.fetched).toEqual([])
+  },
+)
 
 test('a pack advertised as Japanese cannot play with only an English track', async () => {
   const { result, service } = await openStalePack(true, 'ja', 'eng')

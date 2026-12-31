@@ -133,7 +133,9 @@ const MAY_COME_BACK = new Set<LostReason>(['source_failed', 'segment_timeout'])
 export type SegmentOwner = {
   /** Whether no other file may take the place of this one. */
   only: () => boolean
-  /** The same place is asked for again, or its segment came after that. */
+  /** Whether this file broke for too long to be asked for again. */
+  hadItsTime: () => boolean
+  /** The same place is asked for again, or a segment of the film came. */
   again: (on: boolean) => void
   /** Nothing more comes, and why. The film breaks once it plays what it has.
    * `goOn` asks for the same place again, when the source may come back. */
@@ -148,8 +150,11 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   const { config } = engine
   const { loader: Usual, fragLoadPolicy: usualPolicy } = config
   let release: (() => void) | undefined
-  /** Since when segments of this `kind` fail, and how many times they did. */
-  let failing: { since: number; kind: string; turn: number } | undefined
+  /** Since when segments of this `kind` fail at this place, and how many times
+   * they did. */
+  let failing:
+    | { since: number; at: number; kind: string; turn: number }
+    | undefined
   let over = false
   /** The last request to fail was for the film, once it had opened. */
   let filmFailed = false
@@ -165,10 +170,11 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     return () => video.removeEventListener('waiting', act)
   }
   const came = (kind: string) => {
-    if (failing?.kind !== kind) return
-    failing = undefined
-    release?.()
-    release = undefined
+    if (failing?.kind === kind) {
+      failing = undefined
+      release?.()
+      release = undefined
+    } else if (kind !== 'main') return
     owner.again(false)
   }
 
@@ -279,12 +285,16 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           : 'unreadable'
         : (LOST[status] ?? 'refused')
     const now = performance.now()
+    const at = video.currentTime
+    // Another place she went to has its own time.
+    if (failing && Math.abs(failing.at - at) > 1) failing = undefined
+    const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
     if (
-      MAY_COME_BACK.has(reason) &&
+      mayComeBack &&
       owner.only() &&
       now - (failing?.since ?? now) < AGAIN_MS
     ) {
-      failing ??= { since: now, kind: data.frag.type, turn: 0 }
+      failing ??= { since: now, at, kind: data.frag.type, turn: 0 }
       const unsaid = whenDry(video, () => owner.again(true))
       const timer = window.setTimeout(
         () => engine.startLoad(video.currentTime),
@@ -299,17 +309,35 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     forgetSegments(video)
     const goOn = () => {
       if (over) return
+      release?.()
       askSegment(video, 'main')
-      failing = { since: performance.now(), kind: 'main', turn: 0 }
+      const { currentTime } = video
+      failing = {
+        since: performance.now(),
+        at: currentTime,
+        kind: 'main',
+        turn: 0,
+      }
       owner.again(true)
       engine.startLoad(video.currentTime)
     }
     owner.lost(
       reason,
       status || undefined,
-      MAY_COME_BACK.has(reason) && failing === undefined ? goOn : undefined,
+      mayComeBack && failing === undefined ? goOn : undefined,
     )
-    release = whenDry(video, () => video.dispatchEvent(new Event('error')))
+    const breaks = whenDry(video, () => video.dispatchEvent(new Event('error')))
+    // She goes elsewhere before the film gets here: that place is asked for.
+    const goes = () => {
+      release?.()
+      failing = undefined
+      engine.startLoad(video.currentTime)
+    }
+    video.addEventListener('seeking', goes, { once: true })
+    release = () => {
+      breaks()
+      video.removeEventListener('seeking', goes)
+    }
   }
   engine.on(failed, onFatal)
   return () => {

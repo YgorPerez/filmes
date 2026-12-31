@@ -718,11 +718,13 @@ test('each conversion of a picked quality is stopped before the next one begins'
 })
 
 test.each([
-  [1080, 'de'],
-  [2160, 'pt-BR'],
+  [1080, 'de', { url: 'a', detail: { resolution: 1080 } }],
+  [1080, 'pt-BR', { error: 'no_source' }],
+  [2160, 'pt-BR', { error: 'no_source' }],
 ] as const)(
-  'a receiver recovering a fixed 4K episode refuses %i in %s',
-  async (resolution, language) => {
+  // The nearest height plays there, and never another voice (#5985).
+  'a receiver recovering a 4K episode answers %i in %s by its voice',
+  async (resolution, language, expected) => {
     const detail = { next: 1, resolution, fileId: 'a', audio: [language] }
     const sources = titleSources(
       async () => ({
@@ -743,7 +745,7 @@ test.each([
         held: { quality: 2160, failed: [], search: new QualitySearch() },
       },
     )
-    expect(await sources.next()).toMatchObject({ error: 'no_source' })
+    expect(await sources.next()).toMatchObject(expected)
   },
 )
 
