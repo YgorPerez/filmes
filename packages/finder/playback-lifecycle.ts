@@ -46,6 +46,10 @@ export const guessedFirst = (
   main: string | undefined,
 ) => (main && speaks(guessed, main) ? [main, ...guessed] : guessed)
 
+/** The files a play leaves for their voices before it takes what there is
+ * (#6130). */
+export const VOICE_LEAVES = 3
+
 /** The one track that says no language, taken for `code`: the source promised
  * it, and every other track says another (#5556). The app has the same rule
  * (`unnamedAudio`). */
