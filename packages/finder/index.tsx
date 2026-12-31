@@ -209,6 +209,7 @@ function Finder({ children }: { children: ReactNode }) {
       tabs: tabBar && (
         <PhoneTabs
           still={chrome === 'still'}
+          early={chrome === 'still' && !!launching}
           current={tab || 'today'}
           heading={heading || 'today'}
           origin={device.origin}

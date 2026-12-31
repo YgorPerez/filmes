@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DeviceEventEmitter, Text, View } from 'react-native'
 import { deviceDestinations } from './navigation'
-import { PhoneTabs } from './phone-tabs'
+import { launchTabs, PhoneTabs } from './phone-tabs'
 import { hardwareBack } from './story-react-native'
 import { framed, phone } from './story-rooms'
 import { ORIGIN } from './story-you'
@@ -28,9 +28,20 @@ const lit = () =>
 const shown = () => document.querySelector('[data-testid="page"]')?.textContent
 const note = (what: string) => asked.push(`${what}: ${lit()} > ${shown()}`)
 
-/** `refuses`: a tab whose page never opens. */
-function Tabs({ refuses }: { refuses?: string }) {
+type Room = {
+  /** A tab whose page never opens. */
+  refuses?: string
+  /** A cold launch: her shell comes at `arrive`. */
+  launch?: boolean
+}
+let arrive = () => undefined as void
+
+function Tabs({ refuses, launch = false }: Room) {
   const [tab, open] = useState<string>('today')
+  const [early, setEarly] = useState(launch)
+  useEffect(() => {
+    arrive = () => setEarly(false)
+  }, [])
   const items = deviceDestinations(false).map(({ id, label, icon }) => ({
     id,
     name: label,
@@ -52,7 +63,14 @@ function Tabs({ refuses }: { refuses?: string }) {
       <Text testID="page" className="text-body text-fg">
         {items.find(({ id }) => id === tab)?.name}
       </Text>
-      <PhoneTabs still={false} current={tab} items={items} origin={ORIGIN} />
+      <PhoneTabs
+        still={early}
+        early={early}
+        current={tab}
+        // A launch has the same tabs, which lead nowhere yet.
+        items={early ? launchTabs({}) : items}
+        origin={ORIGIN}
+      />
     </View>
   )
 }
@@ -76,9 +94,9 @@ async function ends(wanted: string[], on: string) {
   if (state() !== want) throw Error(`${state()}, not ${want}`)
 }
 
-const story = (play: () => Promise<void>, refuses?: string) => ({
+const story = (play: () => Promise<void>, room: Room = {}) => ({
   ...phone,
-  render: () => <Tabs refuses={refuses} />,
+  render: () => <Tabs {...room} />,
   play: async ({ canvasElement }: Play) => {
     if (!canvasElement.querySelector('[role="tab"]')) throw Error('No tabs')
     asked = []
@@ -115,7 +133,48 @@ export const BackAfterTap = story(async () => {
 })
 
 /** A page that does not open leaves the tab she is on lit. */
-export const Refused = story(async () => {
-  tap('Sessões')
-  await ends(['Sessões: Sessões > Início'], 'Início')
-}, 'sessions')
+export const Refused = story(
+  async () => {
+    tap('Sessões')
+    await ends(['Sessões: Sessões > Início'], 'Início')
+  },
+  { refuses: 'sessions' },
+)
+
+const nothingAsked = async () => {
+  await new Promise((done) => setTimeout(done, 50))
+  if (asked.length) throw Error(`Asked before her shell: ${asked.join()}`)
+}
+
+/** A tap on the bar of a cold launch lights the tab, and opens its page once
+ * her shell is there (#5054): it used to be lost. */
+export const AtLaunch = story(
+  async () => {
+    const tab = document.querySelector('[role="tab"]')
+    if (!tab || getComputedStyle(tab).pointerEvents === 'none')
+      throw Error('The bar takes no tap')
+    tap('Sessões')
+    tap('Explorar')
+    await nothingAsked()
+    if (lit() !== 'Explorar') throw Error(`${lit()} is lit`)
+    arrive()
+    await ends(['Explorar: Explorar > Início'], 'Explorar')
+  },
+  { launch: true },
+)
+
+/** Back, or a tap on Início, gives up the tab tapped at a launch. */
+export const LaunchGivenUp = story(
+  async () => {
+    tap('Explorar')
+    await nothingAsked()
+    if (!hardwareBack()) throw Error('Back left the app')
+    tap('Amigos')
+    await nothingAsked()
+    tap('Início')
+    await nothingAsked()
+    arrive()
+    await ends([], 'Início')
+  },
+  { launch: true },
+)

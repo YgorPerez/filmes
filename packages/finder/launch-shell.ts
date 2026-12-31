@@ -82,8 +82,9 @@ export function launchMemory(
 type Screen = Parameters<typeof screenTab>[0]
 
 /** Her shell around the phone's page: `live` once it is known whose it is,
- * and `still`, drawn in its place and answering no tap, while a launch only
- * expects it or another profile is on its way in. */
+ * and `still`, drawn in its place, while a launch only expects it or another
+ * profile is on its way in. A tap at a launch waits for `live` (#5054), and on
+ * the way to another profile it does nothing. */
 export function phoneShell({
   screen,
   shell,

@@ -114,7 +114,7 @@ Coleta em 28/12/2026, das 12h26 às 12h37, no mesmo aparelho, carregando pelo US
 
 ## Com login, o primeiro comando (#4816, #5054)
 
-**O primeiro toque, uns 5,5 s depois da abertura fria, acende a aba em 127 ms, contra 1282 ms antes. Um toque logo na abertura fria quase sempre se perde.** A mudança e a comparação inteira estão em [Menu e transições](2026-12-28-phone-flows-baseline.md#a-aba-acende-antes-da-página-4816). Tempos em ms:
+**O primeiro toque, uns 5,5 s depois da abertura fria, acende a aba em 127 ms, contra 1282 ms antes. Um toque logo na abertura fria, que quase sempre se perdia, agora abre a página.** A mudança e a comparação inteira estão em [Menu e transições](2026-12-28-phone-flows-baseline.md#a-aba-acende-antes-da-página-4816). Tempos em ms:
 
 | Medida                               | Pedido | Antes, p50 / pior | Depois, p50 / pior |
 | ------------------------------------ | -----: | ----------------: | -----------------: |
@@ -124,6 +124,20 @@ Coleta em 28/12/2026, das 12h26 às 12h37, no mesmo aparelho, carregando pelo US
 **O toque logo na abertura.** `--early <ms>` no `record` faz um só toque, a tantos milissegundos do primeiro quadro. No pedido 544, com pacotes que não são depuráveis, o app ficou no Início em 32 de 36 aberturas: nenhum toque a 250 ou 500 ms abriu Explorar, e a 1000 ms abriram 4 de 12. A barra da última abertura é desenhada em uns 0,8 s e não recebe toque até o app saber de quem é o perfil. O medidor não via isso, porque comparava a barra com o último quadro dela, e a barra aparecendo contava como resposta. Por isso os tempos desse toque no pedido 526 não valem.
 
 **Montar o Início de um jeito que o toque interrompe não mudou isso** (versão E do pedido 544): perdeu tantos toques quanto a outra, e a mudança não ficou.
+
+**Guardar o toque resolveu a perda** (pedido 547). A barra da abertura passou a aceitar o toque: acende a aba na hora e abre a página quando o app sabe de quem é o perfil. D é a versão sem isso e F, com isso, em pacotes não depuráveis, na ordem D F F D D F, com 6 toques em cada célula:
+
+| Toque depois do primeiro quadro | D, abriu Explorar | F, abriu Explorar | F, até a aba acender (ms) |
+| ------------------------------- | ----------------: | ----------------: | ------------------------- |
+| 500 ms                          |            0 de 6 |            6 de 6 | 94 a 115                  |
+| 700 ms                          |            0 de 6 |            6 de 6 | 95 a 99                   |
+| 1000 ms                         |            3 de 6 |            6 de 6 | 220 numa vez, 726 a 799   |
+
+Voltar logo depois do toque deixou o app aberto no Início nas 3 vezes. A aba final vem dos pixels das 36 gravações e confere com a que o Android diz selecionada. O kit desse pedido ainda não levava essa leitura para o relatório, que por isso conta como respondidos os toques de D a 500 ms.
+
+**A regra pedia também o Início desenhado a até 16,7 ms de D, e as 3 aberturas frias normais não mostram isso:** 875 ms em D (869 a 921) e 914 em F (879 a 917). Contando também as aberturas dos toques a 700 e 1000 ms, desenhadas antes ou perto do toque, são 15 por versão, e F fica abaixo: 901 contra 918. Essa conta não estava na regra. Uma piora não se repete nos dados, mas 3 aberturas não bastam para excluí-la. Os toques seguintes ficaram em 79 ms, contra 84 (p50), e 105 contra 241 (p95).
+
+**A 1000 ms o toque é guardado, mas a aba demora uns 0,75 s para acender**, igual em D quando ele não se perde. A causa não foi isolada.
 
 ## Sobre o Finder diz o nome primeiro (#5054)
 
@@ -148,8 +162,8 @@ Os 120 comandos responderam. O custo dos quadros mais lentos do toque caiu de 22
 
 | Métrica                                       | Sem login                                             | Com login                                          |
 | --------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- |
-| Resposta certa em até 100 ms em 95%           | Aberta: 0% dos toques e de Voltar                     | Aberta: 0% dos 170 toques                          |
-| Primeiro comando (ignorado, duplicado, tempo) | Medido: nenhum ignorado ou duplicado; 275 ms frio     | Medido: nenhum ignorado; 658 ms frio, 317 ms morno |
+| Resposta certa em até 100 ms em 95%           | Aberta: 0% dos toques e de Voltar                     | Aberta: 85% dos toques seguintes (pedido 547)      |
+| Primeiro comando (ignorado, duplicado, tempo) | Medido: nenhum ignorado ou duplicado; 275 ms frio     | Medido: nenhum ignorado; 124 ms frio, 134 ms morno |
 | Abertura fria e morna, prontidão              | Medida                                                | Medida                                             |
 | 165 FPS médio, computacional                  | Aberta: proxy de 18,5 a 41,1 ms                       | Aberta: proxy de 11,7 a 47,6 ms                    |
 | 60 FPS 1% low, computacional                  | Aberta: proxy de 89,7 a 116,0 ms                      | Aberta: proxy de 43,9 a 224,2 ms                   |
@@ -160,6 +174,6 @@ Os 120 comandos responderam. O custo dos quadros mais lentos do toque caiu de 22
 
 ## O que fica aberto
 
-- Nenhuma meta de resposta foi atingida no celular, com ou sem login. Falta medir, com login, um toque logo na abertura.
+- Nenhuma meta de resposta foi atingida no celular, com ou sem login. Com login, um toque 1 s depois do primeiro quadro da abertura fria ainda leva uns 0,75 s para acender a aba.
 - A causa nos toques é a montagem da página no JavaScript e na thread de UI, e o caminho do candidato é encurtá-la. Testar um candidato pede um APK com a mesma identidade e assinatura do 1140 (ou duas compilações novas, a linha de base e a candidata, na mesma identidade) e a rota acima em aberturas alternadas. Este PC não tem a chave de lançamento, e um APK de depuração não serve de comparação. Fica para o próximo passo.
 - A medida é da camada do app. Ela não mede a luz no painel nem o atraso da tela sensível ao toque.
