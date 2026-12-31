@@ -172,6 +172,7 @@ type Fingerprints struct {
 	running string
 	cancel  context.CancelFunc
 	failed  map[string]bool
+	cuts    cuts
 }
 
 // Reading is what the player learns: points once done, base64 of
@@ -238,7 +239,14 @@ func (f *Fingerprints) ensure(key, input string) {
 		if f.running == key {
 			f.running, f.cancel = "", nil
 		}
+		if err == nil {
+			delete(f.cuts, key)
+		}
 		if err != nil && ctx.Err() == nil {
+			if f.cuts.again(key, err) {
+				logf("fingerprint: %s will be read again: %v", key, err)
+				return
+			}
 			logf("fingerprint: giving up on %s: %v", key, err)
 			if f.failed == nil {
 				f.failed = map[string]bool{}
