@@ -258,6 +258,25 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
 
   const baseOptions: SuiteRunOptions = {
     session,
+    noiseCalibration: {
+      status: 'calibrated',
+      floors: {
+        app_start_usable: 0,
+        key_response: 0,
+        touch_response: 0,
+        late_frames: 0,
+        late_frame_rate: 0,
+        play_to_picture: 0,
+        stalls: 0,
+        stall_time: 0,
+        dropped_frames: 0,
+        switch_time: 0,
+        seek_time: 0,
+        memory: 0,
+      },
+      calibratedAt: '2026-12-31',
+      note: 'Calibrated fixture for Fire Stick runner tests',
+    },
     apkInspector,
     mediaProbe,
     clock,
@@ -539,5 +558,262 @@ describe('Fire Stick device suite runner (#5894)', () => {
     expect(report.schedule).toHaveLength(9)
     expect(installs).toHaveLength(4)
     expect(report.results[0]?.controls).toHaveLength(3)
+  })
+})
+
+describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separation and noise guard (#5896)', () => {
+  const calibratedFloors = {
+    status: 'calibrated' as const,
+    floors: {
+      app_start_usable: 0,
+      key_response: 0,
+      touch_response: 0,
+      late_frames: 0,
+      late_frame_rate: 0,
+      play_to_picture: 0,
+      stalls: 0,
+      stall_time: 0,
+      dropped_frames: 0,
+      switch_time: 0,
+      seek_time: 0,
+      memory: 0,
+    },
+    calibratedAt: '2026-12-31',
+    note: 'Test calibration fixture',
+  }
+
+  it('drives redmi by touch, records touch_response instead of key_response, and skips TV HDMI-CEC preflight', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const redmiSession: DeviceSession = {
+      ...baseOptions.session,
+      device: 'redmi',
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=2201116TG\nrelease=16\nsdk=36\nfireos=\n')
+        }
+        if (command.includes('logcat -d') && command.includes('TouchTiming')) {
+          return okShell(
+            [
+              '01-01 12:00:00.100  1000  1000 I TouchTiming: down 1 1000000000 324 2250',
+              '01-01 12:00:00.125  1000  1000 I TouchTiming: draw 1 1024000000 0',
+            ].join('\n'),
+          )
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: redmiSession,
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    expect(report.preflight.facts.hdmiCecOff).toBeNull()
+    expect(report.preflight.facts.skippedChecks).toEqual(['hdmi_cec'])
+    expect(report.device.id).toBe('redmi')
+    expect(report.device.historyKey).toBe('redmi/2201116TG')
+    expect(report.overallVerdict).toBe('passed')
+
+    const metrics = new Set(report.results.map((r) => r.metric))
+    expect(metrics.has('touch_response')).toBe(true)
+    expect(metrics.has('key_response')).toBe(false)
+    expect(
+      report.results
+        .filter((r) => r.metric === 'touch_response')
+        .map((r) => r.flow),
+    ).toEqual(['navigation', 'back'])
+
+    expect(report.excludedMetrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          metric: 'key_response',
+          status: 'unsupported',
+        }),
+      ]),
+    )
+
+    const shellCmds = commands.filter((c) => c.startsWith('shell:'))
+    expect(shellCmds.some((c) => c.includes('input tap'))).toBe(true)
+    expect(shellCmds.some((c) => c.includes('input swipe'))).toBe(true)
+    expect(
+      shellCmds.some((c) => /input keyevent (19|20|21|22|23)\b/.test(c)),
+    ).toBe(false)
+    expect(shellCmds.some((c) => c.includes('hdmi_control'))).toBe(false)
+
+    for (const result of report.results) {
+      expect(parseDeviceResult(JSON.stringify(result))).toEqual(result)
+    }
+  })
+
+  it('runs tcl in player-only mode without screen capture and excludes unsupported metrics with clear reasons', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const tclSession: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    // Pass all 6 canonical flows to prove TCL excludes UI/screen-capture flows cleanly.
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: tclSession,
+      flows: FLOWS,
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    expect(report.device.id).toBe('tcl')
+    expect(report.device.historyKey).toBe('tcl/BeyondTV6')
+    expect(report.overallVerdict).toBe('passed')
+
+    const coveredFlows = new Set(report.results.map((r) => r.flow))
+    expect(coveredFlows).toEqual(
+      new Set(['play_to_picture', 'seek', 'source_switch']),
+    )
+    const coveredMetrics = new Set(report.results.map((r) => r.metric))
+    expect(coveredMetrics).toEqual(
+      new Set([
+        'play_to_picture',
+        'stalls',
+        'stall_time',
+        'dropped_frames',
+        'memory',
+        'seek_time',
+        'switch_time',
+      ]),
+    )
+
+    // Every screen-capture / UI metric is explicitly excluded, never fake 0 and never failing.
+    const excludedNames = report.excludedMetrics.map((m) => m.metric)
+    expect(excludedNames).toEqual(
+      expect.arrayContaining([
+        'app_start_usable',
+        'key_response',
+        'touch_response',
+        'late_frames',
+        'late_frame_rate',
+      ]),
+    )
+    for (const excluded of report.excludedMetrics) {
+      expect(excluded.status).toBe('unsupported')
+      expect(excluded.reason.length).toBeGreaterThan(10)
+    }
+
+    // Strictly zero screen capture or gfxinfo or frame sampler commands on TCL.
+    expect(commands.some((c) => /screenrecord|screencap|gfxinfo/.test(c))).toBe(
+      false,
+    )
+    expect(commands.some((c) => c.startsWith('devq:sample:start'))).toBe(false)
+    for (const result of report.results) {
+      expect(result.verdict).toBe('passed')
+      expect(parseDeviceResult(JSON.stringify(result))).toEqual(result)
+    }
+  })
+
+  it('keeps firestick and firestick2 strictly separate in model identity and historyKey', async () => {
+    const h1 = createFakeHarness()
+    const h2 = createFakeHarness()
+
+    const firstStickSession: DeviceSession = {
+      ...h1.baseOptions.session,
+      device: 'firestick',
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=AFTSS\nrelease=9\nsdk=28\nfireos=7.7.1.8\n')
+        }
+        return h1.baseOptions.session.shell(command)
+      },
+    }
+
+    const r1 = await runDeviceSuite({
+      ...h1.baseOptions,
+      session: firstStickSession,
+      flows: ['app_start'],
+      noiseCalibration: calibratedFloors,
+    })
+    const r2 = await runDeviceSuite({
+      ...h2.baseOptions,
+      flows: ['app_start'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(r1.device.id).toBe('firestick')
+    expect(r1.device.model).toBe('AFTSS')
+    expect(r1.device.historyKey).toBe('firestick/AFTSS')
+
+    expect(r2.device.id).toBe('firestick2')
+    expect(r2.device.model).toBe('AFTMM')
+    expect(r2.device.historyKey).toBe('firestick2/AFTMM')
+
+    expect(r1.device.historyKey).not.toBe(r2.device.historyKey)
+    expect(r1.results[0]?.device.historyKey).toBe('firestick/AFTSS')
+    expect(r2.results[0]?.device.historyKey).toBe('firestick2/AFTMM')
+  })
+
+  it('prevents an uncalibrated device from failing/gating even when candidate has a large slowdown', async () => {
+    const { baseOptions } = createFakeHarness({ candidateSlowdownMs: 500 })
+
+    // Omit noiseCalibration so the default profile's uncalibrated gate applies.
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      noiseCalibration: undefined,
+      flows: ['app_start', 'play_to_picture'],
+    })
+
+    expect(report.gating).toBe(false)
+    expect(report.noiseCalibration.status).toBe('uncalibrated')
+    expect(report.overallVerdict).toBe('inconclusive')
+    expect(report.overallVerdict).not.toBe('regressed')
+
+    for (const result of report.results) {
+      expect(result.gating).toBe(false)
+      expect(result.verdict).toBe('inconclusive')
+      expect(result.reason).toBe('uncalibrated_device_noise')
+      expect(result.noise).not.toBeNull()
+      expect(result.comparisons).toHaveLength(3)
+      expect(parseDeviceResult(JSON.stringify(result))).toEqual(result)
+    }
+  })
+
+  it('does not install or fail when tcl is asked to run only unsupported screen/UI flows', async () => {
+    const { baseOptions, installs } = createFakeHarness()
+    const tclSession: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: tclSession,
+      flows: ['navigation', 'back'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    expect(report.overallVerdict).toBe('not_run')
+    expect(report.results).toEqual([])
+    expect(installs).toEqual([])
+    expect(report.excludedMetrics.map((m) => m.metric)).toEqual(
+      expect.arrayContaining([
+        'app_start_usable',
+        'key_response',
+        'touch_response',
+        'late_frames',
+        'late_frame_rate',
+      ]),
+    )
   })
 })

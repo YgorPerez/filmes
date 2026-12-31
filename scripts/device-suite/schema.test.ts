@@ -337,3 +337,73 @@ describe('privacy enforcement — no titles, accounts, addresses or keys', () =>
     )
   })
 })
+
+describe('multi-device identity, history key and gating invariants (#5896)', () => {
+  it('validates and round-trips device.id, device.historyKey and gating', () => {
+    const judged = judgeDeviceRun(
+      validInput({
+        device: {
+          id: 'firestick',
+          model: 'AFTSS',
+          os: 'Fire OS 7.7.1.8 (API 28)',
+          historyKey: 'firestick/AFTSS',
+        },
+      }),
+    )
+    const parsed = parseDeviceResult(JSON.stringify(judged))
+    expect(parsed.device.id).toBe('firestick')
+    expect(parsed.device.historyKey).toBe('firestick/AFTSS')
+    expect(parsed.gating).toBe(true)
+  })
+
+  it('rejects unknown device.id, cross-labeled historyKey or forbidden content in historyKey', () => {
+    expect(() =>
+      judgeDeviceRun(
+        validInput({
+          device: {
+            id: 'unknown' as 'firestick',
+            model: 'AFTSS',
+            os: 'Fire OS 7.7.1.8 (API 28)',
+          },
+        }),
+      ),
+    ).toThrow(DeviceResultValidationError)
+
+    expect(() =>
+      judgeDeviceRun(
+        validInput({
+          device: {
+            id: 'firestick',
+            model: 'AFTSS',
+            os: 'Fire OS 7.7.1.8 (API 28)',
+            historyKey: 'firestick2/AFTSS',
+          },
+        }),
+      ),
+    ).toThrow(DeviceResultValidationError)
+
+    expect(() =>
+      judgeDeviceRun(
+        validInput({
+          device: {
+            id: 'redmi',
+            model: 'Redmi Note 11 Pro',
+            os: 'Android 16 (API 36)',
+            historyKey: 'redmi/192.168.1.10',
+          },
+        }),
+      ),
+    ).toThrow(DeviceResultValidationError)
+  })
+
+  it('rejects a tampered result that marks gating: false while claiming regressed', () => {
+    const judged = judgeDeviceRun(validInput())
+    const tampered = {
+      ...judged,
+      gating: false,
+      verdict: 'regressed',
+    }
+    const check = validateDeviceResult(tampered)
+    expect(check.ok).toBe(false)
+  })
+})

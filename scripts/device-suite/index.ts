@@ -1,3 +1,4 @@
+export * from './devices.ts'
 export * from './devq.ts'
 export * from './history.ts'
 export * from './parsers.ts'

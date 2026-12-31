@@ -200,4 +200,80 @@ describe('preflight checks before device mutation', () => {
       expect.arrayContaining(['connection', 'link_speed']),
     )
   })
+
+  it('skips TV-only HDMI-CEC preflight on redmi while verifying phone screen, storage, connection, API and APKs', async () => {
+    const { session, shellCalls, mutatingCalls } = makeFakeSession({
+      shell(command) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=2201116TG\nrelease=16\nsdk=36\nfireos=\n')
+        }
+        if (command.includes('dumpsys power')) {
+          return okShell('  Display Power: state=ON\n  mWakefulness=Awake\n')
+        }
+        if (command.includes('df /data')) {
+          return okShell(
+            'Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-0 60000000 20000000 40000000 34% /data\n',
+          )
+        }
+        return okShell('')
+      },
+    })
+    const redmiSession: DeviceSession = { ...session, device: 'redmi' }
+
+    const outcome = await runPreflight({
+      session: redmiSession,
+      baseApkPath: '/tmp/base.apk',
+      candidateApkPath: '/tmp/candidate.apk',
+      clipUrl: 'http://192.168.1.10:5181/clip.mp4',
+      apkInspector: passingApkInspector,
+      mediaProbe: fastMediaProbe,
+    })
+
+    expect(outcome.ok).toBe(true)
+    expect(outcome.facts.hdmiCecOff).toBeNull()
+    expect(outcome.facts.skippedChecks).toEqual(['hdmi_cec'])
+    expect(outcome.facts.device).toEqual({
+      model: '2201116TG',
+      os: 'Android 16 (API 36)',
+      apiLevel: 36,
+    })
+    expect(shellCalls.some((c) => c.includes('hdmi_control'))).toBe(false)
+    expect(mutatingCalls).toEqual([])
+  })
+
+  it('skips HDMI-CEC stick isolation on tcl and never invokes screen capture during preflight', async () => {
+    const { session, shellCalls, mutatingCalls } = makeFakeSession({
+      shell(command) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command.includes('dumpsys power')) {
+          return okShell('  Display Power: state=ON\n  mWakefulness=Awake\n')
+        }
+        if (command.includes('df /data')) {
+          return okShell(
+            'Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-0 8000000 4000000 4000000 50% /data\n',
+          )
+        }
+        return okShell('')
+      },
+    })
+    const tclSession: DeviceSession = { ...session, device: 'tcl' }
+
+    const outcome = await runPreflight({
+      session: tclSession,
+      baseApkPath: '/tmp/base.apk',
+      candidateApkPath: '/tmp/candidate.apk',
+      clipUrl: 'http://192.168.1.10:5181/clip.mp4',
+      apkInspector: passingApkInspector,
+      mediaProbe: fastMediaProbe,
+    })
+
+    expect(outcome.ok).toBe(true)
+    expect(outcome.facts.hdmiCecOff).toBeNull()
+    expect(outcome.facts.skippedChecks).toEqual(['hdmi_cec'])
+    expect(shellCalls.some((c) => c.includes('hdmi_control'))).toBe(false)
+    expect(shellCalls.some((c) => /screenrecord|screencap/.test(c))).toBe(false)
+    expect(mutatingCalls).toEqual([])
+  })
 })

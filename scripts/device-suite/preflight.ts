@@ -4,6 +4,7 @@
 // or failing requirement before anything changes on the device.
 
 import type { LabApkInspection } from '../lab-apk-check.ts'
+import { getDeviceProfile, isDeviceId, type DeviceProfile } from './devices.ts'
 import type { DeviceSession } from './devq.ts'
 import {
   parseDeviceProps,
@@ -43,6 +44,7 @@ export type MediaProbe = (clipUrl: string) => Promise<MediaProbeOutcome>
 
 export type PreflightOptions = {
   readonly session: DeviceSession
+  readonly profile?: DeviceProfile
   readonly baseApkPath: string
   readonly candidateApkPath: string
   readonly clipUrl: string
@@ -56,7 +58,8 @@ export type PreflightOptions = {
 export type PreflightFacts = {
   readonly device: ParsedDeviceProps | null
   readonly screenState: ScreenState
-  readonly hdmiCecOff: boolean
+  readonly hdmiCecOff: boolean | null
+  readonly skippedChecks: readonly PreflightCheckName[]
   readonly storageFreeMiB: number | null
   readonly linkSpeedMBps: number | null
   readonly baseApkSha256: string | null
@@ -102,10 +105,18 @@ function checkApkOutcome(
 export async function runPreflight(
   options: PreflightOptions,
 ): Promise<PreflightOutcome> {
+  const profile =
+    options.profile ??
+    (isDeviceId(options.session.device)
+      ? getDeviceProfile(options.session.device)
+      : undefined)
+  const requiresHdmiCec = profile ? profile.requiresHdmiCecIsolation : true
   const minLinkMBps = options.minLinkMBps ?? DEFAULT_MIN_LINK_MBPS
   const minStorageMiB = options.minStorageMiB ?? DEFAULT_MIN_STORAGE_MIB
-  const minApiLevel = options.minApiLevel ?? DEFAULT_MIN_API_LEVEL
+  const minApiLevel =
+    options.minApiLevel ?? profile?.minApiLevel ?? DEFAULT_MIN_API_LEVEL
   const issues: PreflightIssue[] = []
+  const skippedChecks: PreflightCheckName[] = []
 
   const [baseInspection, candidateInspection, mediaOutcome, inUse] =
     await Promise.all([
@@ -139,7 +150,7 @@ export async function runPreflight(
 
   let device: ParsedDeviceProps | null = null
   let screenState: ScreenState = 'unknown'
-  let hdmiCecOff = false
+  let hdmiCecOff: boolean | null = requiresHdmiCec ? false : null
   let storageFreeMiB: number | null = null
 
   if (inUse.state !== 'free') {
@@ -174,10 +185,8 @@ export async function runPreflight(
       }
     }
 
-    const [powerRes, cecSettingRes, cecLiveRes, dfRes] = await Promise.all([
+    const [powerRes, dfRes] = await Promise.all([
       options.session.shell('dumpsys power'),
-      options.session.shell('settings get global hdmi_control_enabled'),
-      options.session.shell('dumpsys hdmi_control'),
       options.session.shell('df /data'),
     ])
 
@@ -196,22 +205,31 @@ export async function runPreflight(
       }
     }
 
-    const cec = parseHdmiCecState(
-      cecSettingRes.exitCode === 0 ? cecSettingRes.stdout : '',
-      cecLiveRes.exitCode === 0 ? cecLiveRes.stdout : '',
-    )
-    hdmiCecOff = cec.off
-    if (!cec.off) {
-      const detail =
-        cec.configuredOff === false
-          ? 'hdmi_control_enabled is on'
-          : cec.liveOff === false
-            ? 'live HDMI-CEC service is enabled'
-            : 'HDMI-CEC state could not be verified as off'
-      issues.push({
-        check: 'hdmi_cec',
-        message: `HDMI-CEC isolation required: ${detail}`,
-      })
+    if (requiresHdmiCec) {
+      const [cecSettingRes, cecLiveRes] = await Promise.all([
+        options.session.shell('settings get global hdmi_control_enabled'),
+        options.session.shell('dumpsys hdmi_control'),
+      ])
+      const cec = parseHdmiCecState(
+        cecSettingRes.exitCode === 0 ? cecSettingRes.stdout : '',
+        cecLiveRes.exitCode === 0 ? cecLiveRes.stdout : '',
+      )
+      hdmiCecOff = cec.off
+      if (!cec.off) {
+        const detail =
+          cec.configuredOff === false
+            ? 'hdmi_control_enabled is on'
+            : cec.liveOff === false
+              ? 'live HDMI-CEC service is enabled'
+              : 'HDMI-CEC state could not be verified as off'
+        issues.push({
+          check: 'hdmi_cec',
+          message: `HDMI-CEC isolation required: ${detail}`,
+        })
+      }
+    } else {
+      hdmiCecOff = null
+      skippedChecks.push('hdmi_cec')
     }
 
     if (dfRes.exitCode !== 0) {
@@ -242,6 +260,7 @@ export async function runPreflight(
       device,
       screenState,
       hdmiCecOff,
+      skippedChecks,
       storageFreeMiB,
       linkSpeedMBps: mediaOutcome.speedMBps,
       baseApkSha256,

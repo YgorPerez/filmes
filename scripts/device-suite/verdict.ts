@@ -3,6 +3,7 @@
 // from #5726 (`scripts/lab-regression/index.ts`) and non-rematching rules from
 // `scripts/paired-playback-report.ts`.
 
+import { getNoiseFloor, type DeviceNoiseCalibration } from './devices.ts'
 import {
   DeviceResultValidationError,
   validateDeviceInput,
@@ -182,11 +183,19 @@ function inconclusiveReason(
   return missing[0]?.reason ?? 'incomplete_run'
 }
 
+export type JudgeDeviceRunOptions = {
+  /** Optional measured noise profile for the target device (#5896).
+   * When provided and uncalibrated (or missing this metric's floor), the run
+   * stays informative (`gating: false`, never `regressed`). */
+  readonly calibration?: DeviceNoiseCalibration
+}
+
 function buildResult(
   input: DeviceMeasurementInput,
   outcome: {
     verdict: DeviceRunResult['verdict']
     reason: string
+    gating: boolean
     noise: number | null
     comparisons: readonly PairComparison[]
     exceedingPairs: number
@@ -211,11 +220,13 @@ function judgeCompletePairs(
   input: DeviceMeasurementInput,
   comparisons: readonly PairComparison[],
   controlValues: readonly number[] | undefined,
+  calibration: { readonly calibrated: boolean; readonly floor: number },
 ): DeviceRunResult {
   if (!isAlternatingOrder(input.pairs.map((pair) => pair.order))) {
     return buildResult(input, {
       verdict: 'inconclusive',
       reason: 'order_not_alternated',
+      gating: calibration.calibrated,
       noise: null,
       comparisons,
       exceedingPairs: 0,
@@ -229,7 +240,10 @@ function judgeCompletePairs(
   const alignedControls = controlValues
     ? comparisons.map((item) => controlValues[item.pair - 1]!)
     : undefined
-  const noise = measureNoise(baseValues, alignedControls)
+  const runNoise = measureNoise(baseValues, alignedControls)
+  const noise = calibration.calibrated
+    ? Math.max(runNoise, calibration.floor)
+    : runNoise
   const compared = comparePairs(
     baseValues.map((base, index) => ({
       base,
@@ -237,23 +251,48 @@ function judgeCompletePairs(
     })),
     noise,
   )
+  const scoredComparisons = comparisons.map((item, index) => ({
+    ...item,
+    delta: compared.deltas[index]!,
+    exceedsNoise: compared.exceedsNoise[index]!,
+  }))
+  if (!calibration.calibrated) {
+    return buildResult(input, {
+      verdict: 'inconclusive',
+      reason: 'uncalibrated_device_noise',
+      gating: false,
+      noise,
+      comparisons: scoredComparisons,
+      exceedingPairs: compared.exceedingPairs,
+      missing: [],
+    })
+  }
   return buildResult(input, {
     verdict: compared.regressed ? 'regressed' : 'passed',
     reason: compared.regressed ? 'loss_above_noise' : 'within_noise',
+    gating: true,
     noise,
-    comparisons: comparisons.map((item, index) => ({
-      ...item,
-      delta: compared.deltas[index]!,
-      exceedsNoise: compared.exceedsNoise[index]!,
-    })),
+    comparisons: scoredComparisons,
     exceedingPairs: compared.exceedingPairs,
     missing: [],
   })
 }
 
-export function judgeDeviceRun(input: DeviceMeasurementInput): DeviceRunResult {
+export function judgeDeviceRun(
+  input: DeviceMeasurementInput,
+  options: JudgeDeviceRunOptions = {},
+): DeviceRunResult {
   const checked = validateDeviceInput(input)
   if (!checked.ok) throw new DeviceResultValidationError(checked.issues)
+
+  const calibrationFloor =
+    options.calibration === undefined
+      ? 0
+      : getNoiseFloor(options.calibration, input.metric)
+  const calibration = {
+    calibrated: calibrationFloor !== null,
+    floor: calibrationFloor ?? 0,
+  }
 
   if (
     input.status === 'not_run' ||
@@ -267,6 +306,7 @@ export function judgeDeviceRun(input: DeviceMeasurementInput): DeviceRunResult {
     return buildResult(input, {
       verdict: 'not_run',
       reason,
+      gating: calibration.calibrated,
       noise: null,
       comparisons: [],
       exceedingPairs: 0,
@@ -289,11 +329,12 @@ export function judgeDeviceRun(input: DeviceMeasurementInput): DeviceRunResult {
     return buildResult(input, {
       verdict: 'inconclusive',
       reason: inconclusiveReason(input, missing),
+      gating: calibration.calibrated,
       noise: null,
       comparisons,
       exceedingPairs: 0,
       missing,
     })
   }
-  return judgeCompletePairs(input, comparisons, controlValues)
+  return judgeCompletePairs(input, comparisons, controlValues, calibration)
 }
