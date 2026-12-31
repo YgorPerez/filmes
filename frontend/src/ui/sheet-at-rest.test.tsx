@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'connection')
 })
 
 const pass = (ms: number) =>
@@ -61,7 +61,10 @@ it('brings nothing to a list left before it rests', async () => {
 })
 
 it('brings nothing to whoever saves data', async () => {
-  vi.stubGlobal('navigator', { ...navigator, connection: { saveData: true } })
+  Object.defineProperty(navigator, 'connection', {
+    configurable: true,
+    value: { saveData: true },
+  })
   list()
   await pass(5000)
   await vi.dynamicImportSettled()
