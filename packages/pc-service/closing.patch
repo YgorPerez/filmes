@@ -1,0 +1,82 @@
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -11,4 +11,5 @@ import (
+ 	"fmt"
+ 	"io"
++	"maps"
+ 	"math"
+ 	"os"
+@@ -2424,4 +2425,6 @@ func (m *hlsManager) CloseHLS() {
+ 		session.opening.close()
+ 	}
++	writing := slices.Collect(maps.Values(m.sessions))
++	writing = slices.AppendSeq(writing, maps.Values(m.draining))
+ 	m.sessions = map[string]*hlsSession{}
+ 	m.draining = nil
+@@ -2436,6 +2439,29 @@ func (m *hlsManager) CloseHLS() {
+ 		return
+ 	}
++	awaitWriting(writing)
+ 	// RemoveAll outside the lock: disk I/O must not stall concurrent requests.
+-	_ = os.RemoveAll(m.base)
++	if err := os.RemoveAll(m.base); err != nil {
++		step, errno := stepOf(err)
++		logging.For("media").Warn("hls folder left at shutdown", "step", step, "errno", errno)
++	}
++}
++
++// awaitWriting stops what still writes in the folders of sessions, and gives it
++// time to end: on Windows a file that is open cannot be removed.
++func awaitWriting(sessions []*hlsSession) {
++	for _, s := range sessions {
++		s.prep.cancelJob()
++		s.ahead.cancelAll()
++	}
++	limit := time.Now().Add(2 * time.Second)
++	for _, s := range sessions {
++		for s.inFlight.Load() > 0 {
++			if time.Now().After(limit) {
++				logging.For("media").Warn("still writing at shutdown")
++				return
++			}
++			time.Sleep(5 * time.Millisecond)
++		}
++	}
+ }
+ 
+--- a/internal/media/priority_test.go
++++ b/internal/media/priority_test.go
+@@ -76,4 +76,7 @@ func TestPrioritySharedOpening(t *testing.T) {
+ 				t.Fatal(err)
+ 			}
++			// No link is faster than the held reader's turn. One the player
++			// gets a window ahead of is dropped, on purpose.
++			synctest.Wait()
+ 		}
+ 		synctest.Wait()
+@@ -265,4 +268,12 @@ func TestPrioritySubtitleEndsWithSession(t *testing.T) {
+ 			case "shutdown":
+ 				f.m.CloseHLS()
++				// The engine ends here. On Windows the folder of a running
++				// FFmpeg cannot go, and nobody would come back for it.
++				if n := f.s.inFlight.Load(); n != 0 {
++					t.Error("the folder went before what writes in it:", n)
++				}
++				if _, err := os.Stat(f.m.base); !os.IsNotExist(err) {
++					t.Error("directory left behind at the end", err)
++				}
+ 			}
+ 			select {
+--- a/internal/media/session_read_test.go
++++ b/internal/media/session_read_test.go
+@@ -462,5 +462,9 @@ func TestSessionReadComesBack(t *testing.T) {
+ 	var calls atomic.Int32
+ 	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-		calls.Add(1)
++		if calls.Add(1) == 1 {
++			// As far as the test reads. The system may take in the rest of so
++			// small a file at once, and an opening read to its end is over.
++			w = &gatedWriter{ResponseWriter: w, after: back + 1<<20 + 2*openingBlock, ctx: r.Context()}
++		}
+ 		http.ServeContent(w, r, "fixture.mkv", time.Time{}, bytes.NewReader(data))
+ 	}))
