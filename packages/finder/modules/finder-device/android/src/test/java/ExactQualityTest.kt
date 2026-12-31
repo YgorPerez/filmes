@@ -36,11 +36,14 @@ import org.robolectric.shadows.ShadowToast
 class ExactQualityTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String? = "de", val unplayable: Boolean = false) {
+    private class File(val n: Int, val height: Int, val audio: String? = "de", val unplayable: Boolean = false, val assumed: Boolean = false) {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
         fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height)
-            .put("audio", JSONArray(listOfNotNull(audio))).apply { if (unplayable) put("unplayable", true) }
+            .put("audio", JSONArray(listOfNotNull(audio))).apply {
+                if (unplayable) put("unplayable", true)
+                if (assumed) put("assumedAudio", true)
+            }
     }
 
     private val files = listOf(File(1, 1080), File(2, 1080), File(3, 1080, "en"), File(4, 720), File(5, 720))
@@ -534,10 +537,12 @@ class ExactQualityTest {
     }
 
     /** With 1080p remembered from another episode: the first of [answers] that may play, by the server's own steps. */
-    private fun fallsBack(answers: List<File>, original: String?, asks: String = "de", only: Boolean = false): Pair<String?, LanguageOrderTest.Viewing> {
+    private fun fallsBack(answers: List<File>, original: String?, asks: String = "de", only: Boolean = false,
+                          another: Boolean = false): Pair<String?, LanguageOrderTest.Viewing> {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
         ShadowAlertDialog.reset()
         val viewing = open(episode = 2, asks = asks, only = only, hers = listOf(asks))
+        if (another) viewing.tap { it is Button && it.text == PlaybackRecovery.OTHER_LANGUAGE }
         for (step in 0 until 8) {
             if (viewing.shown() != null || ShadowAlertDialog.getLatestAlertDialog() != null) break
             val asked = viewing.asked.last()
@@ -559,6 +564,41 @@ class ExactQualityTest {
         for ((files, known) in listOf(listOf(dub, original) to "ja", listOf(dub) to "ja", listOf(dub) to null)) {
             val (shown, viewing) = fallsBack(files, known)
             assertEquals("${files.size} $known", dub.url, shown)
+            screens.close(viewing)
+        }
+    }
+
+    /** #2703: she gave up on German. Any other language that a file says plays, and German only with nothing else left. */
+    @Test fun inAnotherLanguageARememberedQualityLeavesHersForLast() {
+        val english = File(2, 720, "en")
+        val assumed = File(3, 720, "en", assumed = true)
+        for ((files, plays) in listOf(
+            listOf(english, File(4, 720)) to english,
+            listOf(File(4, 720), english) to english,
+            listOf(File(1, 1080), english) to english,
+            listOf(assumed, File(5, 720, "fr")) to File(5, 720, "fr"),
+            listOf(File(4, 720), assumed) to File(4, 720),
+        )) for (known in listOf("ja", null)) {
+            val case = files.map { "${it.audio} ${it.height}" } + known
+            val (shown, viewing) = fallsBack(files, known, another = true)
+            assertEquals("$case", "de", viewing.asked.last().getString("avoidAudio"))
+            assertEquals("$case", plays.url, shown)
+            screens.close(viewing)
+        }
+    }
+
+    /** A profile that asks for the original gets no dub by itself, at the remembered height either, while an original is left. */
+    @Test fun aDubInTheRememberedHeightWaitsForTheOriginals() {
+        val dub = File(1, 1080, "en")
+        val original = File(2, 720, "ja")
+        for ((files, plays) in listOf(listOf(dub, original) to original, listOf(dub) to dub)) {
+            val (shown, viewing) = fallsBack(files, "ja", "original")
+            assertEquals("${files.size}", plays.url, shown)
+            screens.close(viewing)
+        }
+        // One that prefers German takes the other language there.
+        fallsBack(listOf(dub), "ja").let { (shown, viewing) ->
+            assertEquals(dub.url, shown)
             screens.close(viewing)
         }
     }
