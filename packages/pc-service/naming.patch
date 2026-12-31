@@ -184,7 +184,7 @@
 +	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
  	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
  )
-@@ -753,4 +754,5 @@ func (r *mediaRelay) upstreamRequest(ctx context.Context, method, upstream, self
+@@ -757,4 +758,5 @@ func (r *mediaRelay) upstreamRequest(ctx context.Context, method, upstream, self
  		return nil, nil, err
  	}
 +	agent.Set(outReq)
