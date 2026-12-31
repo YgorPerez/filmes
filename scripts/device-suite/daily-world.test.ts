@@ -108,6 +108,7 @@ it('sends one marked request with both APKs and reads the report of its result',
     only_this_device: true,
     minutes: 15,
     urgency: 'idle',
+    build: { apk_sha256: 'b'.repeat(64) },
   })
   expect(request).not.toHaveProperty('ticket')
   expect(request.script).toContain('--base-apk release.apk')

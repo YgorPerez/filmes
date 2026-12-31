@@ -130,7 +130,8 @@ describe('API 25+ Android device output parsers', () => {
     expect(parsed.totalFrames).toBe(2)
     expect(parsed.lateFrames).toBe(1)
     expect(parsed.lateFrameRate).toBe(50)
-    expect(parsed.keyResponseMs).toBeCloseTo(16, 1)
+    // Neither frame took input, though both have a `HandleInputStart`.
+    expect(parsed.frames.map((frame) => frame.responseMs)).toEqual([null, null])
 
     const summaryOnly = [
       'Total frames rendered: 120',
@@ -140,9 +141,35 @@ describe('API 25+ Android device output parsers', () => {
       totalFrames: 120,
       lateFrames: 6,
       lateFrameRate: 5,
-      keyResponseMs: null,
-      touchResponseMs: null,
+      frames: [],
     })
+  })
+
+  it('takes the response only from frames with input, before and after Android 12 (#5895)', () => {
+    const before12 = [
+      '---PROFILEDATA---',
+      'Flags,IntendedVsync,OldestInputEvent,NewestInputEvent,HandleInputStart,SyncStart,FrameCompleted,',
+      '0,100000000,9223372036854775807,0,101000000,102000000,110000000,',
+      '0,200000000,199000000,199000000,201000000,202000000,260000000,',
+      '---PROFILEDATA---',
+    ].join('\n')
+    expect(parseGfxInfo(before12).frames.map((f) => f.responseMs)).toEqual([
+      null,
+      60,
+    ])
+
+    // `adb shell input` gives negative ids.
+    const since12 = [
+      '---PROFILEDATA---',
+      'Flags,FrameTimelineVsyncId,IntendedVsync,Vsync,InputEventId,HandleInputStart,SyncStart,FrameCompleted,',
+      '0,1,100000000,100000000,-1034,101000000,102000000,125000000,',
+      '0,2,200000000,200000000,0,201000000,202000000,206000000,',
+      '---PROFILEDATA---',
+    ].join('\n')
+    expect(parseGfxInfo(since12).frames.map((f) => f.responseMs)).toEqual([
+      25,
+      null,
+    ])
   })
 
   it('parses TOTAL PSS memory in MiB from dumpsys meminfo', () => {
@@ -195,12 +222,10 @@ describe('API 25+ Android device output parsers', () => {
 
     const tv60 = parseGfxInfo(framestats, { refreshRateHz: 60 })
     expect(tv60.lateFrames).toBe(0)
-    expect(tv60.touchResponseMs).toBeCloseTo(7.33, 1)
 
     const phone120 = parseGfxInfo(framestats, { refreshRateHz: 120 })
     expect(phone120.lateFrames).toBe(1)
     expect(phone120.lateFrameRate).toBe(50)
-    expect(phone120.touchResponseMs).toBeCloseTo(7.33, 1)
 
     const touchLog = [
       '01-01 12:00:00.100  1000  1000 I TouchTiming: down 3 2000000000 324 2250',

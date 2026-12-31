@@ -100,6 +100,8 @@ export type SuiteRequestOptions = {
   readonly purpose: string
   readonly baseApkPath: string
   readonly candidateApkPath: string
+  /** `devq` needs the build under test named when two APKs go along. */
+  readonly candidateSha256?: string
   readonly baseId: string
   readonly candidateId: string
   readonly clipUrl: string
@@ -123,6 +125,7 @@ export type DevqSuiteRequest = {
   readonly device: string
   readonly only_this_device: boolean
   readonly ticket?: string
+  readonly build?: { readonly apk_sha256: string }
   readonly requester: string
   readonly purpose: string
   readonly setup: string
@@ -195,6 +198,9 @@ export function buildSuiteRequest(
     device: isTvPool ? 'tv' : profile.id,
     only_this_device: options.onlyThisDevice ?? !isTvPool,
     ...(options.ticket ? { ticket: options.ticket } : {}),
+    ...(options.candidateSha256
+      ? { build: { apk_sha256: options.candidateSha256 } }
+      : {}),
     requester: options.requester,
     purpose: options.purpose,
     setup: isTvPool
