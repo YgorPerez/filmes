@@ -1,6 +1,6 @@
 // Sobre o Finder on the phone and the TV (#2945), drawn from what
 // `about-screen.tsx` reads. The site's is `frontend/src/ui/about-page.tsx`.
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import {
   ABOUT,
@@ -181,6 +181,37 @@ export function Legal({
         )}
       </RowGroup>
     </View>
+  )
+}
+
+/** What is under the version. On the phone it is drawn right after the page's
+ * name: all the news in the page's first drawing held the answer to the tap
+ * (#5054). The TV's remote finds the whole page at once. */
+export function AboutRest({
+  television,
+  origin,
+  guide,
+  open,
+}: {
+  television: boolean
+  origin: string
+  /** The guide that puts Finder on a TV. */
+  guide: () => void
+  open: (path: string) => void
+}) {
+  const [here, come] = useState(television)
+  useEffect(() => {
+    if (here) return
+    const next = setTimeout(() => come(true))
+    return () => clearTimeout(next)
+  }, [here])
+  if (!here) return null
+  return (
+    <>
+      <News />
+      {!television && <TvGuideRow open={guide} />}
+      <Legal origin={origin} open={television ? undefined : open} />
+    </>
   )
 }
 
