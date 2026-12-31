@@ -75,7 +75,7 @@ func clockFilm(t *testing.T, name string, more ...string) (bin, film string) {
 	}
 	film = filepath.Join(t.TempDir(), name)
 	args := []string{
-		"-loglevel", "error", "-f", "lavfi", "-i", "color=black:size=64x36:rate=4,format=gray,geq=lum='2*floor(T)',format=yuv420p",
+		"-loglevel", "error", "-f", "lavfi", "-i", "color=black:size=64x36:rate=4,format=gray,geq=lum='2*floor(T)',scale=out_range=pc,format=yuv420p",
 		"-f", "lavfi", "-i", "anoisesrc=sample_rate=48000,aformat=channel_layouts=5.1", "-t", "120",
 		"-c:v", "libx264", "-threads", "2", "-preset", "ultrafast", "-qp", "4", "-bf", "2", "-g", "20", "-keyint_min", "20", "-sc_threshold", "0",
 		"-color_range", "pc", "-c:a", "pcm_s24le",
@@ -109,8 +109,7 @@ func second(t *testing.T, path string) int {
 		t.Fatal(err)
 	}
 	r, _, _, _ := picture.At(100, 50).RGBA()
-	// The film's black is 16 and its white 235.
-	return int(math.Round((float64(r>>8) - 16) * 255 / 219 / 2))
+	return int(math.Round(float64(r>>8) / 2))
 }
 
 func TestTheFramesOfAFilmReadLittleMoreThanThemselves(t *testing.T) {

@@ -508,13 +508,13 @@ function Opening({
   title,
   loading,
   face,
-  choose,
-}: Pick<TvRemoteViewProps, 'title' | 'choose'> & {
+  offers,
+}: Pick<TvRemoteViewProps, 'title'> & {
   tv: string
   loading: NonNullable<Face['loading']>
   face: Face['face']
+  offers: ReactNode
 }) {
-  const offers = <LoadingChoices choices={loading.choices} choose={choose} />
   return (
     <Faces
       face={face}
@@ -544,6 +544,7 @@ function Now({
   tv: NonNullable<TvRemoteViewProps['tv']>
   now: Face
 }) {
+  const offers = <LoadingChoices choices={loading?.choices} choose={choose} />
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -562,15 +563,23 @@ function Now({
         />
       )}
       {playing && (
-        <Playing {...props} tv={tv.name} playing={playing} face={face} />
+        <Playing
+          {...props}
+          tv={tv.name}
+          playing={playing}
+          face={face}
+          offers={offers}
+        />
       )}
-      {loading && (
+      {/* While the TV waits for the only file it says both, and the player
+            has the choices. */}
+      {loading && !playing && (
         <Opening
           tv={tv.name}
           title={props.title}
           loading={loading}
           face={face}
-          choose={choose}
+          offers={offers}
         />
       )}
       <Failed failed={failed} again={again} />
@@ -586,6 +595,7 @@ function Now({
 
 type PlayingProps = Pick<TvRemoteViewProps, 'title' | 'playback'> & {
   playing: NonNullable<Face['playing']>
+  offers: ReactNode
 }
 
 /** The player, which is beside the keys where both fit; where they do not,
@@ -658,14 +668,17 @@ function PlayerFace({
   return <RemotePlayer {...props} panel={useRemotePanel(ask, said, accepts)} />
 }
 
-function PlayingLine({ title, playing, playback }: PlayingProps) {
+function PlayingLine({ title, playing, playback, offers }: PlayingProps) {
   return (
     <Line
       title={title}
       more={
-        playing.countdown !== undefined && (
-          <Countdown steps={playbackSteps(playing, playback)} />
-        )
+        <>
+          {offers}
+          {playing.countdown !== undefined && (
+            <Countdown steps={playbackSteps(playing, playback)} />
+          )}
+        </>
       }
     >
       {playbackStatus({ ...playing, source: undefined })}

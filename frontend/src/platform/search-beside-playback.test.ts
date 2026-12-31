@@ -1232,3 +1232,64 @@ test.each([
     expect(it.adding.letters).toEqual(['1'])
   },
 )
+
+test.each([
+  ['is added late', unstated('por', { adds: 6000 }), 1],
+  ['shows its tracks late', late(), 2],
+])(
+  'two requests at once add a proved file once while the better one %s (#6135)',
+  async (_, better, links) => {
+    const it = await casa(useFixture(), [
+      ['4', better],
+      ['1', unstated('por')],
+    ])
+    const asks = [it.ask({ failedFiles: [] }), it.ask({ failedFiles: [] })]
+    const { answer } = await timed(Promise.all(asks))
+    for (const one of answer) expect(one).toMatchObject({ url: linkOf('1') })
+    await it.report()
+    await pass(9000)
+    expect(it.adding.letters).toEqual(['4', '1'])
+    expect(opensOf(it)).toBe(links)
+    expect(it.has()).toEqual(['1'])
+  },
+)
+
+test('two requests of one play open no file twice while one is read (#6135)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', late()],
+    ['2', unstated('por', { held: true, reads: 1500 })],
+  ])
+  const first = it.ask({ failedFiles: [] })
+  await settled()
+  await pass(300)
+  await timed(Promise.all([first, it.ask({ failedFiles: [] })]))
+  expect(opensOf(it)).toBe(2)
+})
+
+test('while the first file downloads, one that gives way to the file the search found is the last to open (#6135)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ neverReady: true })],
+    ['b', labelled({ adds: 1100 })],
+    ['c', labelled()],
+    ['1', unstated('por', { adds: 500 })],
+  ])
+  const { answer } = await timed(it.watch())
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  await it.report()
+  await pass(9000)
+  expect(it.adding.letters).toEqual(['a', 'b', '1'])
+  expect(opensOf(it)).toBe(2)
+})
+
+test('what the account already had stays when the search takes the place of a file that opened (#6135)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ neverReady: true })],
+    ['b', labelled({ adds: 1100 })],
+    ['c', labelled({ held: true, neverReady: true })],
+    ['1', unstated('por', { adds: 500 })],
+  ])
+  await timed(it.watch())
+  await it.report()
+  await pass(9000)
+  expect(it.has()).toContain('c')
+})

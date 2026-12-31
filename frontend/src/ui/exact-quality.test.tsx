@@ -2239,6 +2239,7 @@ function remuxReader(video: HTMLVideoElement, bound = false) {
     engine as unknown as Parameters<typeof guardSegments>[0],
     {
       only: () => true,
+      startsAt: () => 0,
       hadItsTime: () => false,
       again: () => {},
       lost: () => {},
