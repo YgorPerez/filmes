@@ -424,4 +424,5 @@ async function main() {
 
 if (values.undo) await undoPorts()
 else await main()
-process.exit(0)
+// No `process.exit`: on Windows, Node 24 fails an assertion when it ends right
+// after a `fetch`, and a good run would look like a failed one.

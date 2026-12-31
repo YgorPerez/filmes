@@ -58,7 +58,12 @@ async function check() {
   }
   return bad
 }
-if (process.argv.includes('--check')) process.exit((await check()) ? 1 : 0)
+if (process.argv.includes('--check')) {
+  // Not right after the `fetch`: Node 24 on Windows fails an assertion there.
+  const code = (await check()) ? 1 : 0
+  await sleep(500)
+  process.exit(code)
+}
 
 const children = []
 let ending = false
