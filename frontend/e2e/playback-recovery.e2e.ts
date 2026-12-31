@@ -1010,6 +1010,7 @@ test('a manual episode switch only replaces the saved audio once it plays @layou
       video.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 3),
     )
     .toBe(true)
+  await playsOn(video)
   const { switchAudio } = playbackTracks(page, video)
   await switchAudio('pt')
   await video.evaluate((v: HTMLVideoElement) => v.pause())

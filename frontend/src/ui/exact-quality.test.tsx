@@ -18,6 +18,7 @@ import {
   fireEvent,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { setAside } from '../../../packages/finder/set-aside-files.ts'
 import { guardSegments, usePlaylistRef } from './episode-loader'
 import { filmingVideo } from './filming-video.fixture'
 import { PlayingFailure } from './player-failure'
@@ -31,6 +32,9 @@ type File = {
   audio: string[]
   assumedAudio?: boolean
   toFetch?: boolean
+  ambiguousAudio?: boolean
+  camera?: boolean
+  unplayable?: boolean
 }
 
 const id = (letter: string) => letter.repeat(64)
@@ -610,7 +614,8 @@ it('refuses a dubbed fallback to a remembered episode quality for a profile that
 /** The next episode of a profile that asks for `asks`, with 1080p remembered from
  * another play, over `answers` in 720p. The server gives the first that is not
  * left out, says which of them were `slow` to open, cannot tell how the
- * download of a `lost` one goes, and opens no `dead` one. */
+ * download of a `lost` one goes, and opens no `dead` one. This browser read
+ * before that a file `lacks` some languages. */
 async function fallsBack(
   asks: string,
   original: string[] | undefined,
@@ -619,20 +624,25 @@ async function fallsBack(
     slow?: boolean
     lost?: boolean
     dead?: boolean
+    lacks?: string[]
   })[],
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
   film = false,
   profile = at(2).profile,
+  remembered = true,
 ) {
-  localStorage.setItem(
-    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
-    '1080',
-  )
+  if (remembered)
+    localStorage.setItem(
+      'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+      '1080',
+    )
   files = answers.map((answer, at) => ({
     ...file(at + 1, 'abcdef'[at]!, 720),
     ...answer,
   }))
+  for (const [at, { lacks }] of answers.entries())
+    if (lacks) setAside(localStorage, files[at]!.fileId, lacks)
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
@@ -649,12 +659,16 @@ async function fallsBack(
         !out.includes(f.fileId) &&
         !slow.includes(f.fileId) &&
         (!body.requestedAudio ||
+          !f.audio.length ||
+          f.assumedAudio ||
+          f.ambiguousAudio ||
           f.audio.includes(body.requestedAudio as string)),
     )
     const failures = Object.fromEntries(slow.map((f) => [f, 'file_stalled']))
-    if (!left[0])
+    const gives = left.find((f) => f.fileId === body.expectedFile) ?? left[0]
+    if (!gives)
       return Response.json({ error: 'no_source', failures }, { status: 404 })
-    const { fileId, next } = left[0]
+    const { fileId, next } = gives
     const { lost, dead } = answers[next - 1]!
     if (lost || dead) {
       const advance = {
@@ -670,11 +684,11 @@ async function fallsBack(
       )
     }
     return Response.json({
-      ...left[0],
+      ...gives,
       failures,
       originalAudio: original,
       remaining: remaining ?? left.length - 1,
-      url: 'https://link.example/' + left[0].fileId[0],
+      url: 'https://link.example/' + fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
     })
@@ -1038,9 +1052,316 @@ it.each([
   },
 )
 
+const silent: string[] = []
+/** A film that breaks with no remembered quality: the player looks for no voice
+ * of its own, and the order is the server's alone (#3778). */
+const serverOrders = (way: string) =>
+  way.includes('"film":true,"trigger":"error","remembered":false')
+/** Every way that the first file of `answers` stops: of a film and of an episode,
+ * stalled and broken, with a quality remembered from another play and without. */
+async function everyStop(
+  asks: string,
+  original: string[],
+  answers: (Partial<File> & {
+    audio: string[]
+    dead?: boolean
+    lacks?: string[]
+  })[],
+  check: (player: ReturnType<typeof open>, way: string) => Promise<void> | void,
+  profile = at(2).profile,
+) {
+  for (const film of [true, false])
+    for (const trigger of ['stalled', 'error'] as const)
+      for (const remembered of [true, false]) {
+        const player = await fallsBack(
+          asks,
+          original,
+          answers.map((answer) => ({ resolution: 1080, ...answer })),
+          undefined,
+          film,
+          profile,
+          remembered,
+        )
+        const way = JSON.stringify({ film, trigger, remembered })
+        expect({ way, plays: player.current.source?.fileId }).toEqual({
+          way,
+          plays: id('a'),
+        })
+        await act(async () => player.current.recovered())
+        await act(() => player.current.play(1, true, trigger))
+        await check(player, way)
+        cleanup()
+        localStorage.clear()
+      }
+}
+
+it.each([
+  { name: 'the original', asks: 'original', heard: japanese, known: ['ja'] },
+  {
+    name: 'one of two originals',
+    asks: 'original',
+    heard: ['ja', 'ko'],
+    known: ['ja', 'ko'],
+  },
+  { name: 'a dub', asks: 'de', heard: german, known: ['ja'] },
+])(
+  'after a file in $name stops, one that states no voice plays with nothing else left (#6053)',
+  ({ asks, heard, known }) =>
+    everyStop(asks, known, [{ audio: heard }, { audio: silent }], (p, way) => {
+      const { source, failure } = p.current
+      expect({ way, plays: source?.fileId, failure }).toEqual({
+        way,
+        plays: id('b'),
+        failure: undefined,
+      })
+    }),
+)
+
+it('a file that states the voice goes before one that states none, which plays when that one stops too', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese }],
+    async (player, way) => {
+      if (serverOrders(way)) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('c'),
+      })
+      await act(async () => player.current.recovered())
+      await act(() => player.current.play(3, true, 'error'))
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it('a silent file passed over has its turn when the one that states the voice does not open', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese, dead: true }],
+    (player, way) => {
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it.each([
+  {
+    name: 'nothing else is left',
+    asks: 'original',
+    known: ['ja'],
+    heard: japanese,
+    lacks: 'ja',
+  },
+  {
+    name: 'a file in the other original is left',
+    asks: 'original',
+    known: ['ja', 'ko'],
+    heard: japanese,
+    lacks: 'ja',
+    other: ['ko'],
+  },
+  {
+    name: 'only the original is left to a dub',
+    asks: 'de',
+    known: ['ja'],
+    heard: german,
+    lacks: 'de',
+    other: japanese,
+    missed: lost,
+  },
+])(
+  'a silent file that this browser found without the voice takes no place when $name (#4891)',
+  ({ asks, known, heard, lacks, other, missed }) =>
+    everyStop(
+      asks,
+      known,
+      [
+        { audio: heard },
+        { audio: silent, lacks: [lacks] },
+        ...(other ? [{ audio: other }] : []),
+      ],
+      ({ current: { source, failure } }, way) => {
+        // With nothing else, the server gives it as the last there is.
+        if (!other && serverOrders(way)) return
+        expect({ way, silent: source?.fileId === id('b') }).toEqual({
+          way,
+          silent: false,
+        })
+        if (!way.includes('"remembered":true')) return
+        expect({ way, plays: source?.fileId, missed: source?.missed }).toEqual({
+          way,
+          plays: id(other ? 'c' : 'a'),
+          missed,
+        })
+        expect({ way, failed: Boolean(failure) }).toEqual({
+          way,
+          failed: !other,
+        })
+      },
+    ),
+)
+
+it('a silent file has its turn when the server does not give the one that states the voice', () => {
+  broken.add(id('c'))
+  return everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese }],
+    (player, way) => {
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  )
+})
+
+it('after a silent episode breaks, one in the language of the profile goes before another silent one', async () => {
+  const player = await fallsBack(
+    'de',
+    ['ja'],
+    [silent, silent, german].map((audio) => ({ audio, resolution: 1080 })),
+    undefined,
+    false,
+    at(2).profile,
+    false,
+  )
+  expect(player.current.source?.fileId).toBe(id('a'))
+  await act(async () => player.current.recovered())
+  await act(() => player.current.play(1, true, 'error'))
+  expect(player.current.source?.fileId).toBe(id('c'))
+})
+
+it('an episode she opens again in the quality she picked does not go to a silent file: that is only for one that stopped (#6053)', async () => {
+  const player = await fallsBack(
+    'de',
+    ['ja'],
+    [german, silent].map((audio) => ({ audio, resolution: 1080 })),
+    undefined,
+    false,
+    at(2).profile,
+    false,
+  )
+  await act(async () => player.current.recovered())
+  await choose(player, 1080)
+  broken.add(id('a'))
+  await act(() => player.current.play(0))
+  expect(player.current.source?.fileId).not.toBe(id('b'))
+  expect(player.current.failure).toBeDefined()
+})
+
+it('a silent file goes before a camera copy that states the voice', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese, camera: true }],
+    (player, way) => {
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it('a silent file in another height than the remembered one takes no place (#5978)', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent, resolution: 720 }],
+    (player, way) => {
+      if (!way.includes('"remembered":true')) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('a'),
+      })
+    },
+  ))
+
+it('a film that breaks with no remembered quality takes the file that the server gives, silent or not (#3778)', async () => {
+  const player = await fallsBack(
+    'original',
+    ['ja'],
+    [
+      { audio: japanese, resolution: 1080 },
+      { audio: silent, resolution: 1080 },
+      { audio: japanese },
+    ],
+    undefined,
+    true,
+    at(2).profile,
+    false,
+  )
+  await act(async () => player.current.recovered())
+  await act(() => player.current.play(1, true, 'error'))
+  expect(player.current.source?.fileId).toBe(id('b'))
+})
+
+it('English that the server only assumed or guessed is no voice, and one that is read is a dub', async () => {
+  for (const guess of [{ assumedAudio: true }, { ambiguousAudio: true }, {}])
+    await everyStop(
+      'original',
+      ['ja'],
+      [{ audio: japanese }, { audio: english, ...guess }],
+      (player, way) => {
+        if (serverOrders(way)) return
+        const plays = player.current.source?.fileId === id('b')
+        expect({ way, plays }).toEqual({
+          way,
+          plays: Object.keys(guess).length > 0,
+        })
+      },
+    )
+})
+
+it('a file that states no voice goes before one in another voice', () =>
+  everyStop(
+    'de',
+    ['ja'],
+    [{ audio: german }, { audio: japanese }, { audio: silent }],
+    (player, way) => {
+      // Without a remembered quality, no film keeps the dub that stopped.
+      if (/"film":true.*"remembered":false/.test(way)) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('c'),
+      })
+    },
+  ))
+
+it('with "Só estes" no file that states no voice plays after one that stopped', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }],
+    (player, way) => {
+      if (serverOrders(way)) return
+      const { source, failure } = player.current
+      expect({
+        way,
+        silent: source?.fileId === id('b'),
+        failed: Boolean(failure),
+      }).toEqual({ way, silent: false, failed: true })
+    },
+    {
+      ...at(2).profile,
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    },
+  ))
+
 /** The German file of a remembered quality on the screen, standing still with
  * nothing more of it. */
-async function germanStops(others: { audio: string[] }[], broken = false) {
+async function germanStops(
+  others: (Partial<File> & { audio: string[]; lacks?: string[] })[],
+  broken = false,
+  profile = at(2).profile,
+) {
   // The link of the play before would open with no search.
   localStorage.clear()
   vi.useFakeTimers()
@@ -1051,6 +1372,7 @@ async function germanStops(others: { audio: string[] }[], broken = false) {
     [{ audio: german, resolution: 1080 }, ...others],
     undefined,
     true,
+    profile,
   )
   expect(next.current.source?.fileId).toBe(id('a'))
   const screen = filmingVideo()
@@ -1095,6 +1417,14 @@ it.each([
       missed: lost,
     })
     cleanup()
+    // One that states no voice goes before the other voice (#6053).
+    const unsaid = await germanStops(
+      [{ audio: japanese }, { audio: silent, resolution: 1080 }],
+      broken,
+    )
+    await unsaid.run(within)
+    expect(unsaid.next.current.source?.fileId).toBe(id('c'))
+    cleanup()
     // An English dub is no voice of this profile, nor the original.
     for (const others of [[], [{ audio: english }]]) {
       const alone = await germanStops(others, broken)
@@ -1113,8 +1443,37 @@ it('through the Motor, only a file with no voice left is asked for the same plac
   const left = await germanStops([{ audio: japanese }])
   expect(left.next.current.segments.only()).toBe(false)
   cleanup()
+  const unsaid = await germanStops([{ audio: silent, resolution: 1080 }])
+  expect(unsaid.next.current.segments.only()).toBe(false)
+  cleanup()
   const alone = await germanStops([])
   expect(alone.next.current.segments.only()).toBe(true)
+  cleanup()
+  // Nor do the silent ones that may not take its place.
+  const others = [
+    { resolution: 720 },
+    { camera: true },
+    { unplayable: true },
+    { lacks: ['de', 'ja'] },
+  ]
+  for (const other of others) {
+    const left = await germanStops([
+      { audio: silent, resolution: 1080, ...other },
+    ])
+    const only = left.next.current.segments.only()
+    expect({ other, only }).toEqual({ other, only: true })
+    cleanup()
+  }
+  const strict = await germanStops(
+    [{ audio: silent, resolution: 1080 }],
+    false,
+    {
+      ...at(2).profile,
+      audioLanguages: ['de'],
+      onlyAudioLanguages: true,
+    },
+  )
+  expect(strict.next.current.segments.only()).toBe(true)
 })
 
 it.each([true, false])(
