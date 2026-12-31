@@ -17,7 +17,7 @@ import { FILM_PAGE, type Kind } from './film-declared'
 import type { ReactNode } from 'react'
 import { AppLink } from './ds/button'
 import { calendarKey } from '#/content/calendar'
-import { seasonPath } from '#/content/paths'
+import { seasonPath, titlePath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { keepOnOpen, nameClicks } from './keep-sheet'
 import type { KeptSheet } from './kept-sheet'
@@ -26,13 +26,14 @@ import { EmptyState } from './ds/notice'
 import { QueryClientContext, useQuery } from '@tanstack/react-query'
 import { stampPoster } from './gallery-stamp'
 import { PostAnswers } from './post-form'
+import { whenRests } from './when-rests'
 
 // The Galeria's film sheet (#990): a tap on a poster opens the film's page over the grid, the same `FilmView` as
 // `/filme/<id>`, in the design system's `tall` sheet (85% of a phone's screen; a panel on the right from 900px, the
 // grid in view; #1342). While it reads, the page's skeleton. Its actions post as on the page, and an answer that
 // comes back to the film's page stays in the sheet: the sheet reads the film again and says what was done. An answer
-// that goes elsewhere (the Diário, a new Sessão) goes there. The film's own page, read ahead when "Abrir página" came
-// into view (`client-links.ts`), is read again after each answer, so it opens with what the sheet just did (#1039). A
+// that goes elsewhere (the Diário, a new Sessão) goes there. The film's own page, read ahead once the sheet rests
+// (`usePageAhead`), is read again after each answer, so it opens with what the sheet just did (#1039). A
 // name in it leads to `/nome/<QID>`, and Back opens the sheet again on the same film (#1534, `film-sheet-back.ts`).
 // Until the page hydrates, a tap on the poster follows its link to the page.
 
@@ -98,6 +99,28 @@ function usePlayingPage(id: string, close: () => void) {
   }
 }
 
+/** The title's own page, read once its sheet is drawn and the browser rests: "Abrir página" opens it at once (#4914).
+ * No `kind` until the sheet has the title. One that fails is read again by the link, which says why. */
+function usePageAhead(
+  id: string,
+  kind: 'film' | 'show' | undefined,
+  season: number | undefined,
+) {
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
+  useEffect(() => {
+    if (!router || !kind) return
+    return whenRests(
+      () =>
+        void router.preloadRoute({
+          to: titlePath(id, kind),
+          search: season === undefined ? {} : { temporada: season },
+        }),
+    )
+  }, [router, id, kind, season])
+}
+
 /** The sheet over the Galeria, as `state` has the film. */
 function FilmViewSheet({
   id,
@@ -119,6 +142,7 @@ function FilmViewSheet({
 }) {
   const page = state.status === 'ready' ? state.data.page : null
   const title = page !== null && page !== 'unknown' ? page : { kind }
+  usePageAhead(id, page === null ? undefined : title.kind, season)
   return (
     <TitleSheet
       id={id}
