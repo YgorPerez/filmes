@@ -168,17 +168,26 @@ export const FRAME = { width: 480, height: 270 }
  * comes with the page and fades by itself some 1.4 s later (#4877), which is
  * no answer to a key. */
 const EDGE = 475
+/** Início's own scroll bar: the page ends 28 dp before the screen's edge
+ * (`pr-7`, cinema.tsx), and the bar, 4 dp wide, stands inside it at columns
+ * 464 and 465. */
+const HOME_BAR = { from: 463, to: 467 }
+/** A box that crosses that bar, in the two parts beside it. */
+const besideHomeBar = ({ x, y, w, h }: Box): Box[] => [
+  { x, y, w: HOME_BAR.from - x, h },
+  { x: HOME_BAR.to, y, w: x + w - HOME_BAR.to, h },
+]
 export const BOXES: Record<string, Box[]> = {
-  screen: [{ x: 0, y: 14, w: EDGE, h: 256 }],
+  screen: besideHomeBar({ x: 0, y: 14, w: EDGE, h: 256 }),
   /** The side menu, open or closed. */
   rail: [{ x: 16, y: 55, w: 128, h: 190 }],
   /** Everything right of the closed menu. */
-  page: [{ x: 48, y: 14, w: EDGE - 48, h: 256 }],
+  page: besideHomeBar({ x: 48, y: 14, w: EDGE - 48, h: 256 }),
   /** Início without the focused card, where a trailer may play. */
   home: [
     { x: 0, y: 14, w: 50, h: 256 },
-    { x: 276, y: 14, w: EDGE - 276, h: 150 },
-    { x: 50, y: 160, w: EDGE - 50, h: 110 },
+    ...besideHomeBar({ x: 276, y: 14, w: EDGE - 276, h: 150 }),
+    ...besideHomeBar({ x: 50, y: 160, w: EDGE - 50, h: 110 }),
   ],
   /** Buscar: the query, the letters and the results. */
   query: [{ x: 56, y: 14, w: 156, h: 26 }],
