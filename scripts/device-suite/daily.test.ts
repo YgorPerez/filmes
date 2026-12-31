@@ -1,0 +1,468 @@
+import { expect, it } from 'vite-plus/test'
+import {
+  dailyExitCode,
+  runDaily,
+  type DailyBuilds,
+  type DailyWorld,
+  type Measured,
+} from './daily.ts'
+import type { RegressionIssue } from './daily-issue.ts'
+import {
+  METRIC_UNITS,
+  PLANNED_PAIR_ORDERS,
+  type DeviceId,
+  type PairNumber,
+} from './schema.ts'
+import { judgeDeviceRun } from './verdict.ts'
+
+const RELEASE = '62f1cd6fe7072475bebcc2a48eb5ebea27947f18'
+const MASTER = '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b'
+const FIX = 'c'.repeat(40)
+const BUILDS: DailyBuilds = {
+  base: { id: 'finder-1.2.0-beta.66', commit: RELEASE },
+  candidate: { id: 'master-9a8b7c6d5', commit: MASTER },
+}
+const FIXED: DailyBuilds = {
+  ...BUILDS,
+  candidate: { id: 'master-ccccccccc', commit: FIX },
+}
+
+/** A run of the suite: the release at 1000 ms and `master` later by `loss`,
+ * for each metric, over a noise of 20 ms. */
+function ran(
+  device: DeviceId,
+  loss: Partial<Record<'seek_time' | 'switch_time', number>> = {},
+  stopped?: string,
+  builds = BUILDS,
+): Measured {
+  const info = { id: device, model: `${device} model`, os: 'Android 11' }
+  const results = (['seek_time', 'switch_time'] as const).map((metric) =>
+    judgeDeviceRun({
+      schemaVersion: 1,
+      device: info,
+      builds,
+      flow: metric === 'seek_time' ? 'seek' : 'source_switch',
+      metric,
+      unit: METRIC_UNITS[metric],
+      status: stopped === undefined ? 'completed' : 'interrupted',
+      ...(stopped === undefined ? {} : { statusReason: stopped }),
+      pairs: PLANNED_PAIR_ORDERS.map((order, i) => ({
+        pair: (i + 1) as PairNumber,
+        order,
+        base: { samples: [1000 + i * 10], temperatureC: 40 },
+        candidate: {
+          samples: [1000 + i * 10 + (loss[metric] ?? 0)],
+          temperatureC: 40,
+        },
+      })),
+    }),
+  )
+  return { report: { results } }
+}
+
+type Setup = {
+  /** Why a device cannot be taken; the others are free. */
+  taken?: Partial<Record<DeviceId, string>>
+  /** What each run of a device gives, in order; then the last one again. */
+  runs?: Partial<Record<DeviceId, (Measured | Error)[]>>
+  issues?: RegressionIssue[]
+  day?: string
+}
+
+/** The devices and GitHub of one or more days, with what was asked of them. */
+function lab({ taken = {}, runs = {}, issues = [], day }: Setup = {}) {
+  const measured: { device: DeviceId; base: string; candidate: string }[] = []
+  const minutes: number[] = []
+  const world: DailyWorld = {
+    now: () => new Date(`${day ?? '2026-12-31'}T03:00:00Z`),
+    unavailable: async (device) => taken[device] ?? null,
+    measure: async (device, builds, limit) => {
+      measured.push({
+        device,
+        base: builds.base.commit,
+        candidate: builds.candidate.commit,
+      })
+      minutes.push(limit)
+      const planned = runs[device] ?? []
+      const next =
+        (planned.length > 1 ? planned.shift() : planned[0]) ??
+        ran(device, {}, undefined, builds)
+      if (next instanceof Error) throw next
+      return next
+    },
+    commits: async () => [
+      { sha: MASTER, subject: 'Seek waits for @someone and `x` of #12' },
+      { sha: 'a'.repeat(40), subject: 'Another change' },
+    ],
+    issues: {
+      list: async () => issues,
+      open: async (title, body) => {
+        const number = 7000 + issues.length
+        issues.push({
+          number,
+          title,
+          body,
+          state: 'open',
+          released: false,
+        })
+        return number
+      },
+      update: async (number, body) => {
+        issues.find((issue) => issue.number === number)!.body = body
+      },
+      close: async (number) => {
+        issues.find((issue) => issue.number === number)!.state = 'closed'
+      },
+    },
+  }
+  return { world, measured, minutes, issues }
+}
+
+it('measures one free TV and the Redmi, the last release against master, within 30 minutes each', async () => {
+  const { world, measured, minutes, issues } = lab({
+    taken: { tcl: 'person', firestick: 'queue' },
+  })
+  const report = await runDaily(world, BUILDS)
+
+  expect(measured).toEqual([
+    { device: 'firestick2', base: RELEASE, candidate: MASTER },
+    { device: 'redmi', base: RELEASE, candidate: MASTER },
+  ])
+  // A regression has one repeat: both fit in the 30 minutes.
+  for (const limit of minutes) expect(limit * 2).toBeLessThanOrEqual(30)
+  expect(report.runs).toMatchObject([
+    { kind: 'tv', device: 'firestick2', outcome: 'passed' },
+    { kind: 'phone', device: 'redmi', outcome: 'passed' },
+  ])
+  expect(report.issue).toEqual({ action: 'none' })
+  expect(issues).toEqual([])
+})
+
+it('takes another TV on another day when all are free', async () => {
+  const tvs = await Promise.all(
+    ['2026-12-29', '2026-12-30', '2026-12-31'].map(async (day) => {
+      const { world } = lab({ day })
+      return (await runDaily(world, BUILDS)).runs[0]!.device
+    }),
+  )
+  expect(new Set(tvs)).toEqual(new Set(['firestick', 'firestick2', 'tcl']))
+})
+
+it('says that a run did not happen, and why, for each kind of device', async () => {
+  const { world, measured } = lab({
+    taken: {
+      tcl: 'person',
+      firestick: 'unreachable',
+      firestick2: 'queue',
+      redmi: 'person',
+    },
+  })
+  const report = await runDaily(world, BUILDS)
+  expect(measured).toEqual([])
+  expect(report.runs[0]).toMatchObject({
+    kind: 'tv',
+    device: null,
+    outcome: 'not_run',
+  })
+  for (const why of [
+    'tcl: person',
+    'firestick: unreachable',
+    'firestick2: queue',
+  ])
+    expect(report.runs[0]!.reason).toContain(why)
+  expect(report.runs[1]).toMatchObject({
+    kind: 'phone',
+    device: 'redmi',
+    outcome: 'not_run',
+    reason: 'person',
+  })
+})
+
+it('says that a run stopped or never came back, and goes on to the other device', async () => {
+  const tvs = { tcl: 'person', firestick: 'person' }
+  const stopped = lab({
+    taken: tvs,
+    runs: {
+      firestick2: [ran('firestick2', {}, 'human_activity_detected')],
+      redmi: [{ status: 'not_run', reason: 'request_returned' }],
+    },
+  })
+  expect((await runDaily(stopped.world, BUILDS)).runs).toMatchObject([
+    { outcome: 'interrupted', reason: 'human_activity_detected' },
+    { outcome: 'not_run', reason: 'request_returned' },
+  ])
+
+  const broken = lab({
+    taken: tvs,
+    runs: {
+      firestick2: [
+        Object.assign(new Error('secret at /home/x'), { code: 'ENOENT' }),
+      ],
+    },
+  })
+  const { runs } = await runDaily(broken.world, BUILDS)
+  expect(runs).toMatchObject([
+    { outcome: 'not_run', reason: 'ENOENT' },
+    { outcome: 'passed' },
+  ])
+})
+
+it('leaves the devices alone when master is the release', async () => {
+  const { world, measured } = lab()
+  const report = await runDaily(world, {
+    base: BUILDS.base,
+    candidate: { id: 'master-62f1cd6fe', commit: RELEASE },
+  })
+  expect(measured).toEqual([])
+  expect(report.runs.map(({ outcome, reason }) => [outcome, reason])).toEqual([
+    ['not_run', 'master_is_the_release'],
+    ['not_run', 'master_is_the_release'],
+  ])
+})
+
+const TVS_TAKEN = { tcl: 'person', firestick: 'person', firestick2: 'person' }
+
+it('repeats a regression, and one that does not come back opens nothing', async () => {
+  const { world, measured, issues } = lab({
+    taken: TVS_TAKEN,
+    runs: { redmi: [ran('redmi', { seek_time: 300 }), ran('redmi')] },
+  })
+  const report = await runDaily(world, BUILDS)
+  expect(measured).toHaveLength(2)
+  expect(report.runs[1]).toMatchObject({
+    outcome: 'unconfirmed',
+    reason: 'repeat_did_not_regress',
+    regressions: [],
+  })
+  expect(issues).toEqual([])
+})
+
+it('does not confirm with another metric nor with a repeat that stopped', async () => {
+  for (const [repeat, reason] of [
+    [ran('redmi', { switch_time: 300 }), 'repeat_did_not_regress'],
+    [
+      ran('redmi', { seek_time: 300 }, 'time_limit_reached'),
+      'repeat_interrupted: time_limit_reached',
+    ],
+  ] as const) {
+    const { world, issues } = lab({
+      taken: TVS_TAKEN,
+      runs: { redmi: [ran('redmi', { seek_time: 300 }), repeat] },
+    })
+    const report = await runDaily(world, BUILDS)
+    expect(report.runs[1]).toMatchObject({ outcome: 'unconfirmed', reason })
+    expect(issues).toEqual([])
+  }
+})
+
+it('opens one issue for the day, with the numbers and the commits since the release', async () => {
+  const { world, issues } = lab({
+    taken: { firestick: 'person', firestick2: 'person' },
+    runs: {
+      tcl: [ran('tcl', { switch_time: 555 }), ran('tcl', { switch_time: 444 })],
+      redmi: [
+        ran('redmi', { seek_time: 333 }),
+        ran('redmi', { seek_time: 222 }),
+      ],
+    },
+  })
+  const report = await runDaily(world, BUILDS)
+  expect(report.runs.map(({ outcome }) => outcome)).toEqual([
+    'regressed',
+    'regressed',
+  ])
+  expect(report.issue).toEqual({ action: 'opened', number: 7000 })
+  expect(issues).toHaveLength(1)
+
+  const { body } = issues[0]!
+  // The release, master and the loss of each run, with the noise.
+  expect(body).toContain('| 1010 | 1565 | +555 | 20 | 3 of 3 |')
+  expect(body).toContain('| 1010 | 1454 | +444 | 20 | 3 of 3 |')
+  expect(body).toContain('| 1010 | 1343 | +333 | 20 | 3 of 3 |')
+  expect(body).toContain('| 1010 | 1232 | +222 | 20 | 3 of 3 |')
+  expect(body).toContain('tcl model')
+  expect(body).toContain('finder-1.2.0-beta.66')
+  // Neither a mention nor a link to the issues the commits name.
+  expect(body).toContain('- 9a8b7c6d5 `Seek waits for @someone and x of #12`')
+  expect(body).toContain('- aaaaaaaaa `Another change`')
+})
+
+const confirmed = (device: DeviceId, metric: 'seek_time' | 'switch_time') => [
+  ran(device, { [metric]: 300 }),
+]
+
+it('opens no second issue while one is open, and adds to it what is new', async () => {
+  const setup = {
+    taken: { ...TVS_TAKEN },
+    runs: { redmi: confirmed('redmi', 'seek_time') } as Setup['runs'],
+    issues: [] as RegressionIssue[],
+  }
+  await runDaily(lab(setup).world, BUILDS)
+  const first = setup.issues[0]!.body
+  expect((await runDaily(lab(setup).world, BUILDS)).issue).toEqual({
+    action: 'already_open',
+    number: 7000,
+  })
+  expect(setup.issues).toHaveLength(1)
+  expect(setup.issues[0]!.body).toBe(first)
+
+  setup.runs = { redmi: confirmed('redmi', 'switch_time') }
+  expect((await runDaily(lab(setup).world, BUILDS)).issue).toEqual({
+    action: 'updated',
+    number: 7000,
+  })
+  expect(setup.issues).toHaveLength(1)
+  expect(setup.issues[0]!.body).toContain('seek / seek_time')
+  expect(setup.issues[0]!.body).toContain('source_switch / switch_time')
+})
+
+it('closes the issue only when a newer commit passes on the same device, which it prefers', async () => {
+  const setup: Setup & { issues: RegressionIssue[] } = {
+    taken: { tcl: 'person', firestick: 'person' },
+    runs: { firestick2: confirmed('firestick2', 'seek_time') },
+    issues: [],
+  }
+  await runDaily(lab(setup).world, BUILDS)
+  expect(setup.issues).toHaveLength(1)
+  setup.runs = {}
+
+  // The same commit passing is noise, not a fix.
+  await runDaily(lab(setup).world, BUILDS)
+  expect(setup.issues[0]!.state).toBe('open')
+
+  // Another TV says nothing of this one.
+  setup.taken = { firestick: 'person', firestick2: 'person' }
+  await runDaily(lab(setup).world, FIXED)
+  expect(setup.issues[0]!.state).toBe('open')
+
+  setup.taken = {}
+  for (const day of ['2026-12-29', '2026-12-30', '2026-12-31']) {
+    setup.issues[0]!.state = 'open'
+    const { world, measured } = lab({ ...setup, day })
+    const report = await runDaily(world, FIXED)
+    expect(measured[0]!.device).toBe('firestick2')
+    expect(report.issue).toEqual({ action: 'closed', number: 7000 })
+    expect(setup.issues[0]!.state).toBe('closed')
+  }
+})
+
+it('keeps the issue open while one of its regressions has no fix', async () => {
+  const setup: Setup & { issues: RegressionIssue[] } = {
+    taken: TVS_TAKEN,
+    runs: { redmi: [ran('redmi', { seek_time: 300, switch_time: 300 })] },
+    issues: [],
+  }
+  await runDaily(lab(setup).world, BUILDS)
+  setup.runs = {
+    redmi: [ran('redmi', { switch_time: 300 }, undefined, FIXED)],
+  }
+  expect((await runDaily(lab(setup).world, FIXED)).issue).toEqual({
+    action: 'updated',
+    number: 7000,
+  })
+  // It still regressed at this commit, so only a later one can fix it.
+  setup.runs = {}
+  await runDaily(lab(setup).world, FIXED)
+  expect(setup.issues[0]!.state).toBe('open')
+  const later = {
+    ...BUILDS,
+    candidate: { id: 'master-ddddddddd', commit: 'd'.repeat(40) },
+  }
+  expect((await runDaily(lab(setup).world, later)).issue).toEqual({
+    action: 'closed',
+    number: 7000,
+  })
+})
+
+it('does not take for a fix a metric that got worse in one of the two runs', async () => {
+  const setup: Setup & { issues: RegressionIssue[] } = {
+    taken: TVS_TAKEN,
+    runs: { redmi: confirmed('redmi', 'seek_time') },
+    issues: [],
+  }
+  await runDaily(lab(setup).world, BUILDS)
+  setup.runs = {
+    redmi: [
+      ran('redmi', { seek_time: 300 }, undefined, FIXED),
+      ran('redmi', {}, undefined, FIXED),
+    ],
+  }
+  const report = await runDaily(lab(setup).world, FIXED)
+  expect(report.runs[1]!.outcome).toBe('unconfirmed')
+  expect(setup.issues[0]!.state).toBe('open')
+})
+
+it('does not ask again for what the Owner released, until the next release or another regression', async () => {
+  for (const released of [
+    { state: 'closed', released: true },
+    { state: 'open', released: true },
+  ] as const) {
+    const setup = {
+      taken: TVS_TAKEN,
+      runs: { redmi: confirmed('redmi', 'seek_time') } as Setup['runs'],
+      issues: [] as RegressionIssue[],
+    }
+    await runDaily(lab(setup).world, BUILDS)
+    Object.assign(setup.issues[0]!, released)
+    expect((await runDaily(lab(setup).world, BUILDS)).issue).toEqual({
+      action: 'released',
+      number: 7000,
+    })
+    expect(setup.issues).toHaveLength(1)
+    expect(setup.issues[0]).toMatchObject(released)
+
+    // Another regression blocks again.
+    setup.runs = { redmi: confirmed('redmi', 'switch_time') }
+    await runDaily(lab(setup).world, BUILDS)
+    expect(
+      setup.issues.filter((i) => i.state === 'open' && !i.released),
+    ).toHaveLength(1)
+  }
+})
+
+it('opens a new issue when a regression whose issue was closed as fixed comes back', async () => {
+  const setup = {
+    taken: TVS_TAKEN,
+    runs: { redmi: confirmed('redmi', 'seek_time') } as Setup['runs'],
+    issues: [] as RegressionIssue[],
+  }
+  await runDaily(lab(setup).world, BUILDS)
+  setup.issues[0]!.state = 'closed'
+  expect((await runDaily(lab(setup).world, BUILDS)).issue).toEqual({
+    action: 'opened',
+    number: 7001,
+  })
+})
+
+it('never closes an issue whose list of regressions was edited away', async () => {
+  const issues: RegressionIssue[] = [
+    { number: 5, title: 'x', body: 'by hand', state: 'open', released: false },
+  ]
+  const { world } = lab({ taken: TVS_TAKEN, issues })
+  expect((await runDaily(world, FIXED)).issue).toEqual({ action: 'none' })
+  expect(issues[0]!.state).toBe('open')
+})
+
+it('still gives the measurements when GitHub does not answer', async () => {
+  const { world } = lab({
+    taken: TVS_TAKEN,
+    runs: { redmi: confirmed('redmi', 'seek_time') },
+  })
+  world.issues.list = () =>
+    Promise.reject(Object.assign(new Error('a token'), { code: 1 }))
+  const report = await runDaily(world, BUILDS)
+  expect(report.runs[1]).toMatchObject({ outcome: 'regressed' })
+  expect(report.issue).toEqual({ action: 'failed', reason: 'exit_1' })
+})
+
+it('ends with 0 for a measured day, 1 for a regression and 2 for a device not measured', async () => {
+  const end = async (setup: Setup) =>
+    dailyExitCode(await runDaily(lab(setup).world, BUILDS))
+  expect(await end({})).toBe(0)
+  expect(await end({ runs: { redmi: confirmed('redmi', 'seek_time') } })).toBe(
+    1,
+  )
+  expect(await end({ taken: TVS_TAKEN })).toBe(2)
+  const stopped = [ran('redmi', { seek_time: 300 }), ran('redmi', {}, 'human')]
+  expect(await end({ runs: { redmi: stopped } })).toBe(2)
+})

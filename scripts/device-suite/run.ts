@@ -9,7 +9,7 @@
 //     --clip-url http://127.0.0.1:5181/clip.mp4 \
 //     [--min-link-mbps 5] [--flows app_start,navigation,...] \
 //     [--controls] [--manage-session] [--relay 5182:5182,5181:5181] \
-//     [--noise-profile calibration.json] [--out report.json]
+//     [--noise-profile calibration.json] [--max-minutes 15] [--out report.json]
 //
 // Or print a marked fixed-suite `devq` request JSON (#5900):
 //
@@ -61,6 +61,7 @@ export type CliArgs = {
   readonly requester: string
   readonly purpose: string
   readonly minutes: number
+  readonly maxMinutes?: number
 }
 
 const FLOW_SET = new Set<string>(FLOWS)
@@ -175,6 +176,14 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (!Number.isFinite(minStorageMiB) || minStorageMiB <= 0) {
     throw new Error('Invalid --min-storage-mib')
   }
+  const maxMinutesRaw = values.get('max-minutes')
+  const maxMinutes = Number(maxMinutesRaw)
+  if (
+    maxMinutesRaw !== undefined &&
+    (!Number.isFinite(maxMinutes) || maxMinutes <= 0)
+  ) {
+    throw new Error('Invalid --max-minutes')
+  }
 
   const base: BuildRef = {
     id: baseId,
@@ -218,6 +227,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       values.get('purpose') ??
       `fixed device suite paired comparison on ${profile.id}`,
     minutes: Number.isInteger(minutes) && minutes > 0 ? minutes : 15,
+    ...(maxMinutesRaw !== undefined ? { maxMinutes } : {}),
   }
 }
 
@@ -360,6 +370,9 @@ if (import.meta.main) {
         flows: args.flows,
         minLinkMBps: args.minLinkMBps,
         minutes: args.minutes,
+        ...(args.maxMinutes !== undefined
+          ? { maxMinutes: args.maxMinutes }
+          : {}),
       })
       console.log(JSON.stringify(req, null, 2))
       process.exitCode = 0
@@ -390,6 +403,9 @@ if (import.meta.main) {
         minStorageMiB: args.minStorageMiB,
         manageSession: args.manageSession,
         relayPorts: args.relayPorts,
+        ...(args.maxMinutes !== undefined
+          ? { maxMinutes: args.maxMinutes }
+          : {}),
         signal: abort.signal,
       })
 

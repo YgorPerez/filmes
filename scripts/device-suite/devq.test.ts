@@ -34,6 +34,24 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(req.ticket).toBe('filmes#5894')
     expect(req.script).toContain('scripts/device-suite/run.ts')
     expect(req.script).toContain('--device firestick2')
+    expect(req.script).not.toContain('--max-minutes')
+  })
+
+  it('passes the time limit on to the script that has to respect it (#5898)', () => {
+    const req = buildSuiteRequest({
+      device: 'redmi',
+      requester: 'filmes, daily device suite',
+      purpose: 'daily run',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'master-9a8b7c6d5',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+      minutes: 15,
+      maxMinutes: 15,
+    })
+    expect(req.minutes).toBe(15)
+    expect(req.script).toContain('--max-minutes 15')
   })
 
   it('translates devq in-use, begin, end, exec, install, relay, clear, and close commands cleanly', async () => {
