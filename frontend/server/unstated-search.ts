@@ -35,18 +35,28 @@ type Asked = AskedAudio & {
 const picksQuality = ({ exactQuality, anyAudio }: Asked) =>
   exactQuality !== undefined && anyAudio === true
 
+/** Whether the request asks for a language picked in the player. The app sends its
+ * profile's as `requestedAudio` too, and "Só estes" each of hers. */
+export const picksVoice = ({
+  onlyAudio,
+  requestedAudio,
+  language = [],
+}: Asked) =>
+  requestedAudio !== undefined &&
+  !onlyAudio &&
+  ![language]
+    .flat()
+    .some((l) => languageBase(l) === languageBase(requestedAudio))
+
 /** The search a request is part of. A language she picks in the player starts
  * one of its own; the profile's, and all of hers with "Só estes", share the
  * play's. */
-function searchOf({ play, onlyAudio, requestedAudio, language = [] }: Asked) {
+function searchOf(asked: Asked) {
+  const { play, requestedAudio } = asked
   if (play === undefined) return undefined
-  const picked =
-    requestedAudio !== undefined &&
-    !onlyAudio &&
-    ![language]
-      .flat()
-      .some((l) => languageBase(l) === languageBase(requestedAudio))
-  return picked ? play + ' ' + languageBase(requestedAudio) : play
+  return requestedAudio !== undefined && picksVoice(asked)
+    ? play + ' ' + languageBase(requestedAudio)
+    : play
 }
 
 /** The search beside the play, with what the play may still spend. */
