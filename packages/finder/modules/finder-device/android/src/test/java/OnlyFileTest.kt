@@ -588,6 +588,24 @@ class OnlyFileTest {
         assertFalse(viewing.waits)
     }
 
+    /** Nor when the next one opens while the one before is still searched for. */
+    @Test fun anEpisodeOpenedDuringTheSearchNeverBringsBackTheOneBefore() {
+        val viewing = watching("tt9062206", episode = true, remaining = null)
+        viewing.paced.breaks()
+        pass(1_000)
+        assertEquals("The search is on", 2, viewing.asked.size)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(ViewingActivity::class.java, viewing, "play",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String::class.java, "tt9062206"),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(JSONObject::class.java,
+                JSONObject("""{"episode":"tt9060714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")))
+        pass(500)
+        assertEquals("tt9060714", viewing.asked.last().getString("episodeId"))
+        viewing.answers(failed("no_source"))
+        pass(5_000)
+        assertNull(viewing.url)
+        assertFalse(viewing.waits)
+    }
+
     /** Her pick has all its time, past the end of the wait. */
     @Test fun aPickLateInTheWaitIsStillWaitedFor() {
         listed = listOf(film, other)
@@ -642,6 +660,36 @@ class OnlyFileTest {
             pass(5_000)
             assertFalse(viewing.waits)
             assertNull(viewing.url)
+            screens.close(viewing)
+        }
+    }
+
+    /** Nor is it once the film came back after a wait, or went from the relay to its link. */
+    @Test fun aPictureTheDeviceRefusesAfterAWaitEndsTheFilm() {
+        for (remaining in listOf(0, null)) for (relayed in listOf(false, true)) {
+            val case = "remaining $remaining, relayed $relayed"
+            val viewing = watching("tt90631${if (relayed) 1 else 0}${if (remaining == null) 1 else 0}", remaining = remaining,
+                type = if (relayed) Relaying::class.java else PickOverTheFilmTest.Searching::class.java)
+            viewing.paced.breaks()
+            pass(1_000)
+            viewing.answers(failed("no_source"))
+            pass(15_000)
+            assertFalse(case, viewing.waits)
+            assertEquals(case, film.url, viewing.url)
+            var refused = 0
+            // The film plays on a little each time it is opened.
+            repeat(6) {
+                if (viewing.url != null) {
+                    refused++
+                    viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
+                }
+                pass(1_000)
+                viewing.answers(failed("no_source"))
+                pass(15_000)
+            }
+            assertNull(case, viewing.url)
+            assertFalse(case, viewing.waits)
+            assertEquals(case, 1, refused)
             screens.close(viewing)
         }
     }
