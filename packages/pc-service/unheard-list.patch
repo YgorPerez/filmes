@@ -16,6 +16,15 @@
 +		{"no decoder → 415", fmt.Errorf("hls: audio track 1: %w", types.ErrHLSNoDecoder), http.StatusUnsupportedMediaType},
  		{"segment timed out → 504", fmt.Errorf("hls: transcode seg3.ts: %w: upstream timed out: exit status 1", types.ErrHLSSegmentTimeout), http.StatusGatewayTimeout},
  		{"unknown session stays 404", fmt.Errorf("hls: %w %q", types.ErrHLSSessionNotFound, "s1"), http.StatusNotFound},
+--- a/internal/media/demand_test.go
++++ b/internal/media/demand_test.go
+@@ -534,5 +534,5 @@ func TestDemandTimeoutClassification(t *testing.T) {
+ 			defer s.opening.close()
+ 			defer s.series.close()
+-			s.audioStreams = append(s.audioStreams, audioStream{})
++			s.audioStreams = append(s.audioStreams, audioStream{CodecName: "aac"})
+ 			s.opening.header = make(map[string][]string)
+ 			ctx, cancel := context.WithCancel(t.Context())
 --- /dev/null
 +++ b/internal/media/heard_list.go
 @@ -0,0 +1,44 @@
