@@ -1,0 +1,177 @@
+--- a/internal/media/opening_head.go
++++ b/internal/media/opening_head.go
+@@ -197,5 +197,5 @@ func (r *mediaRelay) sendHead(w http.ResponseWriter, req *http.Request, token, u
+ 		}
+ 		return rest, err
+-	}, ctx: req.Context()}
++	}, ctx: req.Context(), busy: func() <-chan struct{} { return r.unanswered(req) }}
+ 	if prove {
+ 		ctx, cancel := context.WithTimeout(req.Context(), headLimit)
+@@ -261,6 +261,35 @@ func (r *mediaRelay) openProven(req *http.Request, token, upstream, self string,
+ }
+ 
++// asking notes that the source is asked for something at the address of req, which
++// is one FFmpeg's own, until answered is called.
++func (r *mediaRelay) asking(req *http.Request) (answered func()) {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if r.asked == nil {
++		r.asked = map[string]chan struct{}{}
++	}
++	address, done := req.URL.Path, make(chan struct{})
++	r.asked[address] = done
++	return func() {
++		r.mu.Lock()
++		defer r.mu.Unlock()
++		close(done)
++		if r.asked[address] == done {
++			delete(r.asked, address)
++		}
++	}
++}
++
++// unanswered is closed when the source has answered the latest request at the
++// address of req. It is nil if there is none.
++func (r *mediaRelay) unanswered(req *http.Request) <-chan struct{} {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	return r.asked[req.URL.Path]
++}
++
+ // headReader is the head, and then the rest of the file for an FFmpeg that
+-// stays: one without an index to seek by. The one that has it goes away first.
++// stays: one without an index to seek by. The one that has it goes away once its
++// next request is answered, and comes back here if that one fails.
+ type headReader struct {
+ 	h    *openingHead
+@@ -268,4 +297,5 @@ type headReader struct {
+ 	ctx  context.Context
+ 	open func(at int64) (io.ReadCloser, error)
++	busy func() <-chan struct{} // the same FFmpeg waits for another answer; nil if not
+ 	rest io.ReadCloser
+ }
+@@ -279,8 +309,17 @@ func (b *headReader) Read(p []byte) (int, error) {
+ 		return n, nil
+ 	}
+-	select {
+-	case <-time.After(headPatient):
+-	case <-b.ctx.Done():
+-		return 0, context.Canceled
++	for patient := true; patient; {
++		busy := b.busy()
++		var stays <-chan time.Time
++		if busy == nil {
++			stays = time.After(headPatient)
++		}
++		select {
++		case <-busy:
++		case <-stays:
++			patient = b.busy() != nil
++		case <-b.ctx.Done():
++			return 0, context.Canceled
++		}
+ 	}
+ 	rest, err := b.open(b.at - headProof)
+--- a/internal/media/opening_head_test.go
++++ b/internal/media/opening_head_test.go
+@@ -13,4 +13,5 @@ import (
+ 	"os/exec"
+ 	"path/filepath"
++	"strings"
+ 	"sync"
+ 	"sync/atomic"
+@@ -64,4 +65,10 @@ func (w *stallWriter) Write(b []byte) (int, error) {
+ }
+ 
++type slowAnswer struct {
++	span  string
++	wait  time.Duration
++	fails bool
++}
++
+ type headFixture struct {
+ 	t      *testing.T
+@@ -71,4 +78,5 @@ type headFixture struct {
+ 	modify time.Time
+ 	stall  atomic.Bool // the proof, after its first bytes
++	slow   atomic.Pointer[slowAnswer]
+ 	s      sessionRead
+ 	url    string
+@@ -83,4 +91,11 @@ func newHeadFixture(t *testing.T, film []byte) *headFixture {
+ 		at := f.modify
+ 		f.mu.Unlock()
++		if slow := f.slow.Load(); slow != nil && r.Header.Get("Range") == slow.span {
++			time.Sleep(slow.wait)
++			if slow.fails {
++				w.WriteHeader(http.StatusServiceUnavailable)
++				return
++			}
++		}
+ 		if f.stall.Load() && r.Header.Get("Range") == "bytes=0-65535" {
+ 			w = &stallWriter{ResponseWriter: w, ctx: r.Context()}
+@@ -300,4 +315,46 @@ func TestSessionReadHeadKept(t *testing.T) {
+ }
+ 
++// An FFmpeg at the end of the head that waits for a slow answer to its next
++// request is not one that stays, unless that request fails.
++func TestSessionReadHeadWaitsForAnswer(t *testing.T) {
++	film, _ := fontsFilm(24<<20, 2<<20)
++	for name, fails := range map[string]bool{"answered": false, "refused": true} {
++		t.Run(name, func(t *testing.T) {
++			t.Parallel()
++			f := newHeadFixture(t, film)
++			have, target := int(f.held()), 20<<20
++			f.slow.Store(&slowAnswer{fmt.Sprintf("bytes=%d-", target), headPatient + time.Second, fails})
++			req, _ := http.NewRequestWithContext(t.Context(), "GET", f.url+"?jump", nil)
++			req.Header.Set("Range", "bytes=0-")
++			res, err := http.DefaultClient.Do(req)
++			if err != nil {
++				t.Fatal(err)
++			}
++			defer res.Body.Close()
++			if _, err := io.CopyN(io.Discard, res.Body, int64(have)); err != nil {
++				t.Fatal(err)
++			}
++			req = req.Clone(t.Context())
++			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", target))
++			next, err := http.DefaultClient.Do(req)
++			if err != nil {
++				t.Fatal(err)
++			}
++			defer next.Body.Close()
++			behind := fmt.Sprintf("bytes=%d-", have-headProof)
++			if got := f.asked(); strings.Contains(got, behind) {
++				t.Error("opened behind it", got)
++			}
++			if !fails {
++				return
++			}
++			got := make([]byte, 1000)
++			if _, err := io.ReadFull(res.Body, got); err != nil || next.StatusCode != http.StatusServiceUnavailable || !bytes.Equal(got, film[have:have+1000]) {
++				t.Error("does not go on", next.Status, err)
++			}
++		})
++	}
++}
++
+ // Segments made after a seek are the same with the head from memory.
+ func TestDemandHeadSameSegments(t *testing.T) {
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -150,4 +150,5 @@ type mediaRelay struct {
+ 	tokens map[string]*list.Element // token → element of order (*relayEntry)
+ 	cuts   map[string]func()        // of the readers of watched, by the end of their URL
++	asked  map[string]chan struct{} // by address; see asking
+ 	byURL  map[string]string        // relayEntryKey → token (dedupe)
+ 	// order holds every live entry, least recently (re-)registered at the
+@@ -571,5 +572,10 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		return
+ 	}
++	answered := func() {}
++	if req.URL.RawQuery == jumpQuery {
++		answered = r.asking(req)
++	}
+ 	outReq, resp, err := r.fetchUpstream(fetch, req.Method, token, upstream, self, req.Header.Get("Range"), cacheable, cacheStart, cacheEnd)
++	answered()
+ 	if errors.Is(err, errRelayBadUpstream) {
+ 		http.Error(w, "bad upstream url", http.StatusBadGateway)
