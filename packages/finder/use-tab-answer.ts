@@ -4,7 +4,7 @@ import { BackHandler, DeviceEventEmitter } from 'react-native'
 
 type Tapped = {
   id: string
-  /** Its page was asked for. */
+  /** Its page was asked for, and this drawing has it. */
   gone?: true
   /** Back came before that, and goes after it. */
   back?: true
@@ -12,8 +12,9 @@ type Tapped = {
 
 /** The lit tab, and what a tap does. Lighting the tab and opening its page in
  * one drawing held the tab until the whole page was built (#4816): the tap
- * draws the bar alone, and `go` comes in the next turn, once Android has it.
- * `heading`: the tab of the page she is on the way to. */
+ * draws the bar alone, and `go` comes as soon as it is drawn. A timer there
+ * waited for the next frame, and the page came later. `heading`: the tab of
+ * the page she is on the way to. */
 export function useTabAnswer(
   current: string,
   heading: string | undefined,
@@ -27,8 +28,8 @@ export function useTabAnswer(
     (heading !== tapped.id || current === tapped.id)
   )
     tap(undefined)
-  const leave = useEffectEvent((id: string, back?: true) => {
-    tap({ id, gone: true, back })
+  const leave = useEffectEvent((id: string) => {
+    tap({ id, gone: true })
     go(id)
   })
   useEffect(() => {
@@ -44,16 +45,14 @@ export function useTabAnswer(
       })
       return () => clearTimeout(again)
     }
-    const next = setTimeout(() => leave(id))
+    // Back before the page is drawn would be answered by the one she left.
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      clearTimeout(next)
-      leave(id, true)
+      tap({ id, gone: true, back: true })
       return true
     })
-    return () => {
-      clearTimeout(next)
-      listener.remove()
-    }
+    // Past the tap's event: React draws what this asks for in another task.
+    queueMicrotask(() => leave(id))
+    return () => listener.remove()
   }, [tapped])
   return {
     lit: tapped?.id ?? current,
