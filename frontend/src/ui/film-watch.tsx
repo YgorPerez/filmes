@@ -213,7 +213,8 @@ const searching = onDemand<ComponentProps<typeof Searching>>(
 
 /** What a play needs before its tap: its sources, once the page is open for a
  * second (#3241), and the loading screen, once the browser rests, to stand
- * with the tap (#4827). The player, far heavier, still waits for the tap. */
+ * with the tap (#4827). The player, far heavier, still waits for the press
+ * (`pressed`). */
 export function useEarlyPlay(
   props: FilmPlayerProps | undefined,
   playing: boolean,
@@ -225,6 +226,20 @@ export function useEarlyPlay(
     // One that does not come is asked for again by the play, which says why.
     return whenRests(() => void searching.preload().catch(() => undefined))
   }, [waits])
+}
+
+const bringPlayer = () =>
+  // One that does not come is asked for again by the play, which says why.
+  void wholePlayer.preload().catch(() => undefined)
+
+/** Asks for the player as the finger or the key goes down on a button that
+ * plays (#4827): the time until it comes up is the player's to load, and its
+ * click has that much less to do. */
+const pressed = {
+  onPointerDown: bringPlayer,
+  onKeyDown: ({ key }: { key: string }) => {
+    if (key === 'Enter' || key === ' ') bringPlayer()
+  },
 }
 
 /** The loading screen's place, empty until its chunk arrives. */
@@ -981,6 +996,7 @@ function PlayRow({
         <Button
           size={fullWidth ? 'lg' : 'md'}
           className={fullWidth ? 'w-full' : undefined}
+          {...pressed}
           onClick={play}
         >
           <PlayIcon />
@@ -991,7 +1007,7 @@ function PlayRow({
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
         {start > 0 && (
-          <Button variant="secondary" onClick={restart}>
+          <Button variant="secondary" {...pressed} onClick={restart}>
             {startOverLabel}
           </Button>
         )}
