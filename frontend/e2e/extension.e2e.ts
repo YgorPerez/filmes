@@ -3,6 +3,7 @@ import {
   devices,
   type BrowserContext,
   type Page,
+  type Locator,
 } from '@playwright/test'
 import { writeExtension } from '@filmes/extension/build'
 import {
@@ -75,6 +76,16 @@ const test = base.extend<{ extension: boolean }>({
 const DOLBY = 'no-cors/dolby-tracks/A%20Film%20(1920).mkv'
 
 const HDR = 'no-cors/hdr-tracks/film.mkv'
+
+/** The converter can change src and seek before it delivers any samples. */
+function convertedFrame(video: Locator) {
+  return video.evaluate(
+    (v: HTMLVideoElement) =>
+      new Promise<void>((resolve) => {
+        v.requestVideoFrameCallback(() => resolve())
+      }),
+  )
+}
 
 /** What the page asks for: the file by its last name, and the converter. */
 function asked(page: Page) {
@@ -237,6 +248,7 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     const cdp = await context.browser()!.newBrowserCDPSession()
     await cdp.send('Browser.crashGpuProcess')
     await expect(video).not.toHaveAttribute('src', drawn!)
+    await convertedFrame(video)
     await listen(video)
     await expectTone(page, GERMAN)
     await expectMoving(video)
@@ -270,13 +282,7 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     const stood = (performance.now() - since) / 1000 - (last - start)
     expect(stood).toBeGreaterThan(3)
     expect(last).toBeLessThan(11)
-    // The resume seek advances currentTime before the converter shows a frame.
-    await video.evaluate(
-      (v: HTMLVideoElement) =>
-        new Promise<void>((resolve) => {
-          v.requestVideoFrameCallback(() => resolve())
-        }),
-    )
+    await convertedFrame(video)
     await expectMoving(video)
     expect(seen.converter).toBeGreaterThan(0)
     expect(await time()).toBeGreaterThan(last)

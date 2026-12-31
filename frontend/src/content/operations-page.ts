@@ -153,6 +153,9 @@ export const failureState = ({ state, fixedIn, lacking }: Failure) => {
 export const failureTimes = (n: number) => (n === 1 ? '1 vez' : `${n} vezes`)
 
 /** Contas among the reports still kept. */
+/** Who saw it, when that was a test (#5919). */
+export const FAILURE_TEST = 'Só em testes'
+
 export const failureAccounts = (n: number) =>
   n === 1 ? '1 Conta em 30 dias' : `${n} Contas em 30 dias`
 

@@ -39,9 +39,9 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   Fragment,
   useState,
@@ -155,6 +155,7 @@ import {
 } from '@filmes/finder/media-reading'
 import {
   protectNextFragment,
+  tellSpareNetwork,
   raceEpisode,
   usePlaylistRef,
 } from './episode-loader'
@@ -2072,6 +2073,7 @@ function Media({
       reader.current = media
       if (!media) return
       const stop = holdsWithNetwork(media)
+      const quiet = tellSpareNetwork(media)
       const release = opening && holdEpisode(media, opening)
       // Video.js applies the source prop during render and queues a load
       // even if React discards that render. Only the attached adapter
@@ -2079,6 +2081,7 @@ function Media({
       media.source = playlist
       return () => {
         release?.()
+        quiet()
         stop?.()
         reader.current = null
       }
@@ -2365,8 +2368,7 @@ function useVideo(player: PlayerControls, source: Source) {
     (element: HTMLVideoElement | null) => {
       setVideo(element)
       attached.current = element
-      const detach = attach(element)
-      return detach
+      return attach(element)
     },
     [attach],
   )

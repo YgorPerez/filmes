@@ -2,7 +2,9 @@ package cloud.temestudo.finder
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +40,26 @@ class TorrentPaceTest {
     @Test fun anotherFileStartsAgain() {
         look(1_000, 0, 0)
         assertNull(look(6_000, 5_000_000, 5_000_000, url = "http://127.0.0.1:1/b/1"))
+    }
+
+    /** 36 GB in two hours is 5 MB a second: a quarter more carries it (#5863). */
+    @Test fun aTorrentCarriesTheFilmWithAQuarterMoreThanItsAverage() {
+        look(1_000, 0, 0)
+        assertFalse(pace.carries)
+        look(5_000, 25_000_000, 0)
+        assertTrue(pace.carries)
+        look(9_000, 49_000_000, 0)
+        assertFalse(pace.carries)
+    }
+
+    @Test fun anotherFileOrAFilmOfUnknownLengthIsNotCarried() {
+        look(1_000, 0, 0)
+        look(5_000, 90_000_000, 0)
+        assertTrue(pace.carries)
+        look(6_000, 0, 0, url = "http://127.0.0.1:1/b/1")
+        assertFalse(pace.carries)
+        look(10_000, 90_000_000, 0, url = "http://127.0.0.1:1/b/1", film = 0)
+        assertFalse(pace.carries)
     }
 
     @Test fun aLengthNobodyKnowsLeavesTheNeedOut() {

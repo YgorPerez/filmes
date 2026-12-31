@@ -1,4 +1,5 @@
-import { Route } from '../routes/api/legendas/$file'
+import { Route as PublicSubtitle } from '../routes/api/legendas/$file'
+import { Route as InlineSubtitle } from '../routes/api/legendas/i-{$id}[.]vtt'
 import {
   inlineFile,
   inlineToken,
@@ -3098,6 +3099,9 @@ test('with "Só estes" the question also comes when the debrid blocked every fil
   // Nothing is in Korean, which comes after the files that are blocked.
   const blocked = await ask({ acceptedAudio: ['it', 'ko'] })
   expect(blocked).toMatchObject({ status: 451, error: 'file_restricted' })
+  expect(blocked.asks?.message).toContain('O serviço de debrid bloqueou')
+  expect(blocked.asks?.message).not.toMatch(/conversor|Tentamos/)
+  expect(blocked.asks?.message).toContain('Quer assistir em outro idioma')
   expect(blocked.labels).toContain('Inglês')
   expect(blocked.labels).not.toContain('Italiano')
   // Without "Só estes" there is no question.
@@ -3469,16 +3473,7 @@ test('subtitle GETs require the authorized device, episode, file and active pair
   expect(tracks.map((s) => s.language)).toEqual(['pt-BR', 'pt-BR'])
   const get = (index: number, headers: Record<string, string>) => {
     const { url } = tracks[index]!
-    const handlers = Route.options.server?.handlers as {
-      GET: (ctx: {
-        request: Request
-        params: { file: string }
-      }) => Promise<Response>
-    }
-    return handlers.GET({
-      request: new Request(tvOrigin + url, { headers }),
-      params: { file: url.split('/').at(-1)! },
-    })
+    return inlineSubtitle(new Request(tvOrigin + url, { headers }))
   }
   const android = { authorization: 'Bearer ' + deviceToken }
   const tv = { cookie: '__Host-tv=' + deviceToken }
@@ -3525,6 +3520,34 @@ test('subtitle GETs require the authorized device, episode, file and active pair
   expect((await get(0, android)).status).toBe(404)
   expect((await get(0, tv)).status).toBe(404)
 })
+
+/** What the private route answers `request`. */
+function inlineSubtitle(request: Request) {
+  const handlers = InlineSubtitle.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { id: string }
+    }) => Promise<Response>
+  }
+  const id = /\/i-([^/]+)\.vtt$/.exec(new URL(request.url).pathname)![1]!
+  return handlers.GET({ request, params: { id } })
+}
+
+/** What the public route answers at `url`. */
+function publicSubtitle(url: string, cookie = '') {
+  const handlers = PublicSubtitle.options.server?.handlers as {
+    GET: (ctx: {
+      request: Request
+      params: { file: string }
+    }) => Promise<Response>
+  }
+  return handlers.GET({
+    request: new Request('https://finder.example' + url, {
+      headers: { cookie },
+    }),
+    params: { file: url.split('/').at(-1)! },
+  })
+}
 
 test('only the requesting Casa reads sanitized inline files until the original handle expires', async () => {
   const base = 'https://8.8.8.8/xyz'
@@ -3578,19 +3601,10 @@ test('only the requesting Casa reads sanitized inline files until the original h
   expect(tracks).toMatchObject([{ language: 'pt-BR' }])
   const { id, url } = tracks[0]!
   expect(await subtitleFile(id)).toBeNull()
-  const handlers = Route.options.server?.handlers as {
-    GET: (ctx: {
-      request: Request
-      params: { file: string }
-    }) => Promise<Response>
-  }
   const get = (url: string, cookie: string) =>
-    handlers.GET({
-      request: new Request('https://finder.example' + url, {
-        headers: { cookie },
-      }),
-      params: { file: url.split('/').at(-1)! },
-    })
+    inlineSubtitle(
+      new Request('https://finder.example' + url, { headers: { cookie } }),
+    )
   const answer = await get(url, cookie)
   expect(answer.status).toBe(200)
   expect(answer.headers.get('cache-control')).toContain('no-store')
@@ -3605,11 +3619,27 @@ test('only the requesting Casa reads sanitized inline files until the original h
     other,
   )
   expect(foreign!.url).not.toBe(url)
-  expect((await get(foreign!.url, cookie)).status).toBe(404)
-  expect((await get(url, '')).status).toBe(404)
+  // Another Casa's, no login, and one that does not exist answer the same.
+  const seen = async (response: Response) => ({
+    status: response.status,
+    headers: Object.fromEntries(response.headers),
+    body: await response.text(),
+  })
+  const missing = await seen(
+    await get('/api/legendas/i-' + '0'.repeat(32) + '.vtt', cookie),
+  )
+  expect(missing).toMatchObject({
+    status: 404,
+    headers: { 'cache-control': 'private, no-store' },
+    body: '',
+  })
+  expect(await seen(await get(foreign!.url, cookie))).toEqual(missing)
+  expect(await seen(await get(url, ''))).toEqual(missing)
+  // The public route has none of it, whoever asks.
+  expect((await publicSubtitle(url, cookie)).status).toBe(404)
   const publicId = madeSubtitleId('public-dialogue')
   keepSubtitle(publicId, 'public', 'WEBVTT\n\n00:01.000 --> 00:03.000\nOi!\n')
-  const ordinary = await get('/api/legendas/' + publicId + '.vtt', '')
+  const ordinary = await publicSubtitle('/api/legendas/' + publicId + '.vtt')
   expect(ordinary.status).toBe(200)
   expect(ordinary.headers.get('cache-control')).toContain('public')
   now.mockReturnValue(start + 6 * 60 * 60 * 1000)
@@ -4646,6 +4676,13 @@ test('a spoiler preference also covers casting, player labels and the next episo
 
 test.each([
   ['Black Clover - 183.mkv', '2:13'],
+  ['Black Clover - 183v2 [192 kbps].mkv', '2:13'],
+  ['Black Clover 183.192kbps.mkv', '2:13'],
+  ['Black Clover E183v2.mkv', '2:13'],
+  ['Black Clover 183 S02E12v2.mkv', '5:13'],
+  ['Black Clover 183_E182v2.mkv', '5:13'],
+  ['Black Clover Final Declaration 182.192kbps.mkv', '5:13'],
+  ['Black Clover S02E13 183 MB.mkv', '5:13'],
   ['Black Clover S02E13.mkv', '5:13'],
   ['Black Clover 183 S02E12.mkv', '5:13'],
   [undefined, '5:13'],

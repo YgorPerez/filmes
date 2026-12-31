@@ -353,7 +353,7 @@
 +}
 --- /dev/null
 +++ b/readerfirst_test.go
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,172 @@
 +package torrent
 +
 +import (
@@ -459,6 +459,73 @@
 +	delete(to.writingChunks, 0)
 +	qt.Assert(t, qt.Equals(r.available(0, 1<<14), int64(1<<14)))
 +}
++
++// A peer's queue follows its rate, which falls between any two looks at the clock. Filling the
++// queue while it falls stops at the limit instead of closing the app.
++func TestAPeerThatSlowsWhileItsQueueFills(t *testing.T) {
++	dir := t.TempDir()
++	film := make([]byte, 32<<20)
++	rand.New(rand.NewSource(1)).Read(film)
++	qt.Assert(t, qt.IsNil(os.WriteFile(filepath.Join(dir, "film"), film, 0o600)))
++	info := metainfo.Info{PieceLength: 1 << 20}
++	qt.Assert(t, qt.IsNil(info.BuildFromFilePath(filepath.Join(dir, "film"))))
++	infoBytes, err := bencode.Marshal(info)
++	qt.Assert(t, qt.IsNil(err))
++	mi := &metainfo.MetaInfo{InfoBytes: infoBytes}
++	seeder, seeded := filmPeer(t, dir, 1<<10, mi)
++	<-seeded.Complete().On()
++	cl, to := filmPeer(t, t.TempDir(), 0, mi)
++	to.AddPeers([]PeerInfo{{Addr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: seeder.LocalPort()}, Trusted: true}})
++	r := to.NewReader()
++	defer r.Close()
++	r.SetResponsive()
++	r.SetReadahead(int64(len(film)))
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	r.SetContext(ctx)
++	go r.Read(make([]byte, 1))
++
++	var cn *PeerConn
++	for range 1000 {
++		cl.lock()
++		for c := range to.conns {
++			if !c.wireState.PeerChoking() && !to.readerNowPieces().IsEmpty() && c.wireState.NumRequests() > 0 {
++				cn = c
++			}
++		}
++		if cn != nil {
++			break
++		}
++		cl.unlock()
++		time.Sleep(10 * time.Millisecond)
++	}
++	qt.Assert(t, qt.IsNotNil(cn))
++	defer cl.unlock()
++	filled := 0
++	for range 1000 {
++		// An empty queue, and a rate that drops at each reading of it.
++		var asked []RequestIndex
++		cn.requestIndexes().Requests.Iterate(func(r RequestIndex) bool {
++			asked = append(asked, r)
++			return true
++		})
++		for _, r := range asked {
++			to.cancelRequest(r)
++			cn.wireState.RecvReject(to.requestIndexToRequest(r))
++			cn.requestIndexes().Cancelled.CheckedRemove(r)
++		}
++		cn.messageWriter.writeBuffer.Reset()
++		cn._stats.BytesReadUsefulData = Count{}
++		cn._stats.BytesReadUsefulData.Add(100)
++		cn.peakRequests, cn.needRequestUpdate = maxLocalToRemoteRequests, "test"
++		next := cn.getDesiredRequestState()
++		cn.cumulativeExpectedToReceiveChunks = 0
++		cn.lastStartedExpectingToReceiveChunks = time.Now()
++		cn.applyRequestState(next)
++		filled = max(filled, int(cn.wireState.NumRequests()))
++	}
++	qt.Assert(t, qt.IsTrue(filled > 20), qt.Commentf("filled %d", filled))
++}
 --- a/requesting.go
 +++ b/requesting.go
 @@ -82,6 +82,7 @@
@@ -537,17 +604,23 @@
  		},
  	)
  	requestHeap.requestIndexes = mergeRequestCandidates(
-@@ -424,7 +445,8 @@
+@@ -424,7 +445,14 @@
  	originalRequestCount := current.Requests.GetCardinality()
  	for requestHeap.Len() > 0 {
  		numPending := maxRequests(current.Requests.GetCardinality() + current.Cancelled.GetCardinality())
 -		if numPending >= p.nominalMaxRequests() {
 +		blocked := next.Requests.readers.blockedDistance(next.Requests.requestIndexes[0]) >= 0
-+		if numPending >= p.nominalMaxRequests() && (!blocked || numPending >= p.blockedMaxRequests()) {
++		// Read once: it follows the peer's rate, which falls with every look at the clock, and a
++		// request over it is a panic.
++		limit := p.nominalMaxRequests()
++		if blocked {
++			limit = p.blockedMaxRequests()
++		}
++		if numPending >= limit {
  			break
  		}
  		req := heap.Pop(requestHeap)
-@@ -449,22 +471,32 @@
+@@ -449,22 +477,28 @@
  				continue
  			}
  
@@ -585,10 +658,6 @@
  			t.cancelRequest(req)
  		}
 -		more = p.mustRequest(req)
-+		limit := p.nominalMaxRequests()
-+		if blocked {
-+			limit = p.blockedMaxRequests()
-+		}
 +		more = p.mustRequestUpTo(req, limit)
  		if !more {
  			break

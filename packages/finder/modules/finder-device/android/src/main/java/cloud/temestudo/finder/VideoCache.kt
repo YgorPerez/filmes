@@ -294,6 +294,8 @@ internal object VideoCache {
         /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads,
          * and null for a file that never goes through it. */
         @Volatile var did: String? = "idle"
+        /** The first bytes that were asked for with the link. */
+        @Volatile var opening: OpeningBytes? = null
     }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
@@ -366,6 +368,7 @@ internal object VideoCache {
                 }
             } ?: opening?.file()?.size
         }
+        phone.opening = opening
         return phone
     }
 

@@ -12,6 +12,9 @@
 // name and no process: a release lasts longer than one command, and one that died goes on under the same name. A
 // version on `master` that `teste` does not have yet is a release someone is on, with or without the lock.
 //
+// A PR merged before its device measurement has the label `device-pending` (#5903). No release takes the lock while one
+// is on `master`, and none publishes a commit that has one.
+//
 // After `teste` only, the lock stays, as `owner`: no other release begins, the Falhas routine's included, which would
 // take what waits to `estavel` too. `publish <sha> owner` finishes it there; `unlock owner` leaves it in `teste`.
 //
@@ -40,6 +43,7 @@ import {
 } from './routine/workspace.ts'
 import { cacheFor, emptyCache, type BuildCache } from './finder-build-cache.ts'
 import { discard, HOME, runInSandbox } from './routine/sandbox.ts'
+import { OWNER as ACCOUNT, tokenOf } from './routine/github.ts'
 import { keyFile } from './ssh-key.ts'
 import { overSsh, targetFrom, type Vps } from './vps.ts'
 
@@ -63,6 +67,8 @@ const NOTES = 'Correção de uma falha relatada pelo app.'
 
 export type Version = { code: number; name: string }
 type Lock = { who: string; since: string; version: Version }
+/** A PR merged before a device measured it, and its merge. */
+export type Pending = { number: number; commit: string }
 /** What marks a folder this script made, and may delete. */
 type Mark = { code: number; commit: string }
 
@@ -76,7 +82,9 @@ export type Release = {
 
 export type ReleaseWorld = {
   folder: string
-  workspace: Pick<Repository, 'checkout' | 'git' | 'fetch'>
+  workspace: Pick<Repository, 'checkout' | 'git' | 'fetch' | 'isAncestor'>
+  /** The merged PRs that still wait for a device; it throws when GitHub does not say. */
+  pending: () => Promise<Pending[]>
   /** The version `teste` has, and the code of `estavel`, from the site. */
   published: () => Promise<{ teste: Version; estavel: number }>
   vps: () => Vps
@@ -100,6 +108,18 @@ const bumped = ({ code, name }: Version): Version => ({
   name: name.replace(/\d+$/, (last) => String(Number(last) + 1)),
 })
 
+/** The PRs in `commit` that no device measured yet. */
+async function unmeasured(
+  { pending, workspace }: ReleaseWorld,
+  commit: string,
+) {
+  const all = await pending()
+  const inside = await Promise.all(
+    all.map((pr) => workspace.isAncestor(pr.commit, commit)),
+  )
+  return all.filter((_, i) => inside[i]).map(({ number }) => `#${number}`)
+}
+
 async function take(world: ReleaseWorld, who: string) {
   const held = holder(world)
   if (held !== null) return held.who === who ? held.version : null
@@ -112,6 +132,13 @@ async function take(world: ReleaseWorld, who: string) {
   ) as Version
   const { teste } = await world.published()
   if (master.code !== teste.code) return null
+  const waiting = await unmeasured(world, 'origin/master')
+  if (waiting.length > 0) {
+    console.error(
+      `finder-release: no release while these wait for a device (device-pending): ${waiting.join(', ')}`,
+    )
+    return null
+  }
   const version = bumped(teste)
   const lock: Lock = { who, since: world.now().toISOString(), version }
   mkdirSync(world.folder, { recursive: true })
@@ -404,6 +431,11 @@ async function publish(
 ) {
   const held = holder(world)
   if (held?.who !== who) throw new Error('the release lock is not held')
+  const waiting = await unmeasured(world, commit)
+  if (waiting.length > 0)
+    throw new Error(
+      `${commit} has PRs that wait for a device (device-pending): ${waiting.join(', ')}`,
+    )
   const { code, name } = held.version
   const { teste, estavel } = await world.published()
   const last = lastBefore(world, code, teste.code)
@@ -481,6 +513,35 @@ async function publishedNow() {
   return { teste: teste!, estavel: estavel!.code }
 }
 
+async function pendingNow(): Promise<Pending[]> {
+  const { stdout } = await run(
+    'gh',
+    [
+      'pr',
+      'list',
+      '-R',
+      `${ACCOUNT}/filmes`,
+      '--state',
+      'merged',
+      '--label',
+      'device-pending',
+      '--limit',
+      '1000',
+      '--json',
+      'number,mergeCommit',
+    ],
+    { env: { ...process.env, GH_TOKEN: await tokenOf(run), NO_COLOR: '1' } },
+  )
+  const prs = JSON.parse(stdout) as {
+    number: number
+    mergeCommit: { oid: string }
+  }[]
+  return prs.map(({ number, mergeCommit }) => ({
+    number,
+    commit: mergeCommit.oid,
+  }))
+}
+
 const worldHere = (
   workspace: ReleaseWorld['workspace'],
   owners: boolean,
@@ -490,6 +551,7 @@ const worldHere = (
     join(homedir(), '.local', 'share', 'finder-releases'),
   workspace,
   published: publishedNow,
+  pending: pendingNow,
   vps: serverHere,
   execute: run,
   build: buildApk,
