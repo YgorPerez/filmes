@@ -260,7 +260,7 @@ const makeUntilCurrent = Effect.fnUntraced(function* (
   if (yield* settled(person, limit)) yield* makeOneBehind(person, limit)
 })
 
-const kindOf = (cause: Cause.Cause<unknown>) => {
+export const failureKind = (cause: Cause.Cause<unknown>) => {
   const error = Cause.squash(cause)
   if (typeof error === 'object' && error !== null && '_tag' in error)
     return { ...error, _tag: String(error._tag) }
@@ -278,7 +278,7 @@ const startBehind = Effect.fnUntraced(function* (person: string, limit: Limit) {
         // The engine closed, or it took too long, which is told of there.
         Cause.hasInterruptsOnly(cause)
           ? Effect.interrupt
-          : Effect.as(notMade('one behind the last', kindOf(cause)), {
+          : Effect.as(notMade('one behind the last', failureKind(cause)), {
               value: undefined,
               complete: false,
             }),
