@@ -40,6 +40,8 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       '--manage-session',
       '--relay',
       '5182:5182,5181:5181',
+      '--max-minutes',
+      '15',
       '--out',
       'result.json',
     ])
@@ -54,6 +56,7 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       { devicePort: 5182, hostPort: 5182 },
       { devicePort: 5181, hostPort: 5181 },
     ])
+    expect(parsed.maxMinutes).toBe(15)
     expect(parsed.outPath).toBe('result.json')
 
     expect(() =>

@@ -142,6 +142,9 @@ export type SuiteRunOptions = {
   readonly initialInstalledSha256?: string | null
   readonly settleMs?: number
   readonly playbackWindowMs?: number
+  /** Device minutes the run may take. It stops before a build that, by the
+   * longest one so far, would go over them (#5898). */
+  readonly maxMinutes?: number
   readonly signal?: AbortSignal
 }
 
@@ -571,6 +574,10 @@ export async function runDeviceSuite(
   const settleMs = options.settleMs ?? 800
   const playbackWindowMs = options.playbackWindowMs ?? 5_000
 
+  const startedAt = clock.nowMs()
+  const limitMs = (options.maxMinutes ?? Infinity) * 60_000
+  let longestSlotMs = 0
+
   let prepareMs = 0
   let measureMs = 0
   let restoreMs = 0
@@ -780,6 +787,12 @@ export async function runDeviceSuite(
     // Phase 3: Alternating build slots.
     if (runStatus === 'completed') {
       for (const slot of schedulePlan) {
+        const slotStart = clock.nowMs()
+        if (slotStart - startedAt + longestSlotMs > limitMs) {
+          runStatus = 'interrupted'
+          statusReason = 'time_limit_reached'
+          break
+        }
         if (options.signal?.aborted) {
           runStatus = 'interrupted'
           statusReason = 'human_activity_detected'
@@ -945,6 +958,7 @@ export async function runDeviceSuite(
           status: slotOutcome,
         })
 
+        longestSlotMs = Math.max(longestSlotMs, clock.nowMs() - slotStart)
         if (stopSuite) break
       }
     }

@@ -35,6 +35,7 @@ export type ShellResult = {
 export type CommandRunner = (
   file: string,
   args: readonly string[],
+  env?: NodeJS.ProcessEnv,
 ) => Promise<ShellResult>
 
 export type HumanUseCheck =
@@ -92,8 +93,13 @@ export type SuiteRequestOptions = {
   readonly flows?: readonly DeviceFlow[]
   readonly minLinkMBps?: number
   readonly minutes?: number
+  /** Where the script stops by itself; `minutes` is only an estimate. */
+  readonly maxMinutes?: number
   readonly onlyThisDevice?: boolean
+  readonly urgency?: DevqUrgency
 }
+
+export type DevqUrgency = 'normal' | 'idle'
 
 export type DevqSuiteRequest = {
   readonly format: 1
@@ -111,7 +117,7 @@ export type DevqSuiteRequest = {
   readonly minutes: number
   readonly min_mb_per_s: number
   readonly quiet: true
-  readonly urgency: 'normal'
+  readonly urgency: DevqUrgency
 }
 
 /** Build a `devq submit` request JSON marked as the fixed device suite so it
@@ -144,6 +150,9 @@ export function buildSuiteRequest(
     `--clip-url ${options.clipUrl}`,
     `--min-link-mbps ${minLink}`,
     `--flows ${activeFlows.join(',')}`,
+    ...(options.maxMinutes === undefined
+      ? []
+      : [`--max-minutes ${options.maxMinutes}`]),
   ]
   return {
     format: 1,
@@ -163,18 +172,21 @@ export function buildSuiteRequest(
     minutes: options.minutes ?? 15,
     min_mb_per_s: minLink,
     quiet: true,
-    urgency: 'normal',
+    urgency: options.urgency ?? 'normal',
   }
 }
 
-async function defaultRunCommand(
+/** Runs a command without a window. A nonzero exit is an answer, not an error. */
+export async function runCommand(
   file: string,
   args: readonly string[],
+  env?: NodeJS.ProcessEnv,
 ): Promise<ShellResult> {
   try {
     const { stdout, stderr } = await execFileAsync(file, [...args], {
       encoding: 'utf8',
       windowsHide: true,
+      ...(env === undefined ? {} : { env }),
       maxBuffer: 16 * 1024 * 1024,
     })
     return {
@@ -246,7 +258,7 @@ export type DevqSessionOptions = {
 /** Create a live `DeviceSession` backed by the `devq` CLI. */
 export function createDevqSession(options: DevqSessionOptions): DeviceSession {
   const bin = options.devqBin ?? 'devq'
-  const run = options.runCommand ?? defaultRunCommand
+  const run = options.runCommand ?? runCommand
   const { device, requestId } = options
 
   const beginOrEnd = async (

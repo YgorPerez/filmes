@@ -359,6 +359,28 @@ describe('Fire Stick device suite runner (#5894)', () => {
     }
   })
 
+  it('stops before a build that would not fit in the time limit, says so and still restores (#5898)', async () => {
+    const whole = await runDeviceSuite(createFakeHarness().baseOptions)
+    expect(whole.schedule).toHaveLength(6)
+
+    const { baseOptions, restoredActions } = createFakeHarness()
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      maxMinutes: whole.timings.totalMs / 2 / 60_000,
+    })
+
+    expect(report.schedule.length).toBeGreaterThan(0)
+    expect(report.schedule.length).toBeLessThan(6)
+    expect(report.timings.totalMs).toBeLessThan(whole.timings.totalMs * 0.6)
+    expect(report.overallVerdict).toBe('inconclusive')
+    for (const result of report.results) {
+      expect(result.status).toBe('interrupted')
+      expect(result.reason).toBe('time_limit_reached')
+    }
+    expect(restoredActions).toContain('close')
+    expect(report.restoration).toMatchObject({ executed: true, verified: true })
+  })
+
   it('runs all 6 flows with minimal reinstalls (4 instead of 6), separate phase timings, API 25 commands, and valid #5893 passed results', async () => {
     const { baseOptions, installs, commands } = createFakeHarness({
       screenOffInitially: true,

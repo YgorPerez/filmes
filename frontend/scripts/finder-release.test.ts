@@ -171,6 +171,7 @@ async function pc() {
   /** What each build found in the cache, and whether it could write. */
   const caches: { found: string[]; writes: boolean }[] = []
   const pending: Pending[] = []
+  const regressions: number[] = []
   const world: ReleaseWorld = {
     folder: at('releases'),
     workspace: {
@@ -183,6 +184,7 @@ async function pc() {
         }).status === 0,
     },
     pending: async () => pending,
+    regressions: async () => regressions,
     published: async () => ({
       teste: (
         JSON.parse(
@@ -245,6 +247,7 @@ async function pc() {
     codeAt,
     last,
     pending,
+    regressions,
     release: makeRelease(world),
     trouble,
     version,
@@ -314,6 +317,33 @@ test('a merged PR that waits for a device holds the release until its label goes
   p.pending.push({ number: 9, commit })
   await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow('#9')
   expect(p.codeAt('teste')).toBe(1106)
+})
+
+test('a regression the daily run confirmed holds the release until its issue closes or loses the label (#5898)', async () => {
+  const p = await pc()
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => said.mockRestore())
+  p.regressions.push(12)
+  expect(await p.release.take('failure 3')).toBeNull()
+  expect(said.mock.lastCall?.[0]).toMatch(/device-regression\): #12$/)
+  expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
+  p.regressions.length = 0
+  expect(await p.release.take('failure 3')).not.toBeNull()
+
+  // One the daily run confirmed after the lock.
+  const commit = p.version(1107, '1.2.0-beta.28')
+  p.regressions.push(13)
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
+    'device-regression): #13',
+  )
+  expect(p.codeAt('teste')).toBe(1106)
+})
+
+test('no release begins when GitHub does not say whether a regression is open', async () => {
+  const p = await pc()
+  p.world.regressions = () => Promise.reject(new Error('GitHub did not answer'))
+  await expect(p.release.take('failure 3')).rejects.toThrow('did not answer')
+  expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
 })
 
 test('no release begins when GitHub does not say what waits for a device', async () => {
