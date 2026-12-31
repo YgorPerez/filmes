@@ -598,7 +598,7 @@
 +	m, s, p := scriptedProduction(t, `cat "$packet"; printf '%s\n%s\n' "$list" "$end" >&0`)
  	<-p.exited
  	for end := time.Now().Add(3 * time.Second); len(demandSlots) > 0 || m.slots.full(1); time.Sleep(5 * time.Millisecond) {
-@@ -1226,2 +1226,101 @@ func TestDemandLastSegmentWithoutVideo(t *testing.T) {
+@@ -1226,2 +1226,229 @@ func TestDemandLastSegmentWithoutVideo(t *testing.T) {
  	ask(2, 1) // and it is remembered
  }
 +
@@ -700,9 +700,192 @@
 +		t.Error(step, errno)
 +	}
 +}
++
++// failingFilm is a film whose source fails for reads that begin in its middle,
++// after sending that many zeros, while failing is set.
++func failingFilm(t *testing.T, status, sent int) (f demandFixture, failing *atomic.Bool) {
++	failing = &atomic.Bool{}
++	var size atomic.Int64
++	f = newDemandFixture(t.Context(), t, "24", 47.5, 48000, func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			var from int64
++			if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from); err != nil || !failing.Load() || from < size.Load()/10 || from > size.Load()*9/10 {
++				next.ServeHTTP(w, r)
++				return
++			}
++			if status != http.StatusPartialContent {
++				http.Error(w, "no", status)
++				return
++			}
++			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, size.Load()-1, size.Load()))
++			w.Header().Set("Content-Length", fmt.Sprint(size.Load()-from))
++			w.WriteHeader(status)
++			w.Write(make([]byte, sent))
++			w.(http.Flusher).Flush()
++			panic(http.ErrAbortHandler)
++		})
++	})
++	size.Store(f.size)
++	return f, failing
++}
++
++func videoFrames(t *testing.T, path string) int {
++	t.Helper()
++	file, err := os.Open(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer file.Close()
++	got, err := countTSPackets(file)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return got.video
++}
++
++// FFmpeg exits 0 after its input is lost, with sound it made up and no picture.
++// That is the source's failure, for the player to ask again, and no segment.
++func TestDemandRejectsLostInput(t *testing.T) {
++	for name, tt := range map[string]struct {
++		status, sent int
++		want         error
++	}{
++		"refused":  {http.StatusServiceUnavailable, 0, types.ErrHLSSourceFailed},
++		"too slow": {http.StatusGatewayTimeout, 0, types.ErrHLSSegmentTimeout},
++		"dropped":  {http.StatusPartialContent, 300 << 10, types.ErrHLSSourceFailed},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f, failing := failingFilm(t, tt.status, tt.sent)
++			ask := func(kind segKind) (string, error) {
++				return f.m.transcodeSegment(t.Context(), f.s, 8, kind, 0, segLive)
++			}
++			failing.Store(true)
++			for range 2 {
++				if path, err := ask(segMuxed); !errors.Is(err, tt.want) {
++					t.Error("answered", path, err)
++				}
++			}
++			if path, err := ask(segAudioOnly); !errors.Is(err, tt.want) {
++				t.Error("silence for sound", path, err)
++			}
++			if left, _ := filepath.Glob(filepath.Join(f.s.dir, "*seg8.ts*")); len(left) > 0 {
++				t.Error("left behind", left)
++			}
++			failing.Store(false)
++			path, err := ask(segMuxed)
++			if err != nil {
++				t.Fatal("the source is back", err)
++			}
++			if n := videoFrames(t, path); n != 96 || filepath.Base(path) != "seg8.ts" {
++				t.Error("not the whole segment", n, path)
++			}
++		})
++	}
++}
++
++// FFmpeg need not say so: the source failed and the picture is missing.
++func TestDemandRejectsLostInputUnsaid(t *testing.T) {
++	if runtime.GOOS == "windows" {
++		t.Skip("needs a shell")
++	}
++	f, failing := failingFilm(t, http.StatusServiceUnavailable, 0)
++	real, err := exec.LookPath("ffmpeg")
++	if err != nil {
++		t.Fatal(err)
++	}
++	dir := t.TempDir()
++	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nexec '"+real+"' \"$@\" 2>/dev/null\n"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	failing.Store(true)
++	if path, err := f.m.transcodeSegment(t.Context(), f.s, 8, segMuxed, 0, segLive); !errors.Is(err, types.ErrHLSSourceFailed) {
++		t.Error("answered", path, err)
++	}
++}
++
++// A damaged film gives FFmpeg the same message, and the source did not fail:
++// it has nothing better to give.
++func TestDemandServesDamagedFilm(t *testing.T) {
++	f := newDemandFixture(t.Context(), t, "24", 47.5, 48000, func(next http.Handler) http.Handler {
++		var once sync.Once
++		var film []byte
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			once.Do(func() {
++				got := httptest.NewRecorder()
++				next.ServeHTTP(got, httptest.NewRequest("GET", "/", nil))
++				film = got.Body.Bytes()
++				film = film[:len(film)*7/10]
++			})
++			http.ServeContent(w, r, "film.mkv", time.Time{}, bytes.NewReader(film))
++		})
++	})
++	path, err := f.m.transcodeSegment(t.Context(), f.s, 10, segMuxed, 0, segLive)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if filepath.Base(path) == "seg10.ts" {
++		t.Error("kept as good")
++	}
++}
 --- a/internal/media/hls.go
 +++ b/internal/media/hls.go
-@@ -1992,4 +1992,7 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+@@ -1836,4 +1836,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	// refused retry counts as a failed one, so the first output is served).
+ 	attempts := 0
++	began := time.Now()
+ 	encodeOnce := func(preRoll float64, out string) (string, error) {
+ 		attempts++
+@@ -1841,5 +1842,9 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 			return "", errShuttingDown
+ 		}
+-		return encode(preRoll, out)
++		hit, err := encode(preRoll, out)
++		if err == nil && hit != "" {
++			err = lostInput(globalRelay, filename, hit, inputURL, began)
++		}
++		return hit, err
+ 	}
+ 	// ffmpeg can exit 0 with a segment missing its video or cut short by an
+@@ -1847,7 +1852,13 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	// The optional retry writes to its own tmp file so the first attempt's
+ 	// output survives a failed or timed-out retry.
+-	began := time.Now()
+ 	want := segExpectation(kind, hasVideo, videoEnd, hasAudio, start, dur)
+-	inspect := m.segmentInspector(s, n, filename, sessionDur, want)
++	judge := m.segmentInspector(s, n, filename, sessionDur, want)
++	inspect := func(path string) (segVerdict, error) {
++		v, err := judge(path)
++		if err == nil && v.reason != "" {
++			err = lostInput(globalRelay, filename, v.reason, inputURL, began)
++		}
++		return v, err
++	}
+ 	retryTmp := segFile + ".retry.tmp.ts"
+ 	out, reason, err := transcodeChecked(dctx, filename, start, preRolls, [2]string{tmp, retryTmp}, encodeOnce, inspect)
+@@ -1924,4 +1935,21 @@ func fullVideoEnd(sessionDur, videoEnd float64) int {
+ }
+ 
++// errInputLost is a segment made from an input that the source cut.
++var errInputLost = errors.New("ffmpeg lost its input")
++
++// lostInput is the error of a segment with a fault (why) whose source failed
++// since began, or nil if the source did not. ffmpeg exits 0 after that, with
++// made up silence and maybe no picture: a player would take it for the film,
++// while it asks again after an error. A file that is itself damaged has the
++// same faults and nothing better to give.
++func lostInput(rl *mediaRelay, filename, why, inputURL string, began time.Time) error {
++	f, failed := rl.failureSince(inputURL, began)
++	if !failed {
++		return nil
++	}
++	logging.For("media").Warn("hls segment refused: its input was lost", "segment", filename, "fault", why, "source", f.reason)
++	return errInputLost
++}
++
+ // classifySegmentError marks a failed segment transcode whose cause lies
+ // with the source, so the HTTP layer can tell it from a missing segment:
+@@ -1992,4 +2020,7 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
  
  	a := []string{"-hide_banner", "-loglevel", "error", "-y"}
 +	if j.continuous {
@@ -710,7 +893,7 @@
 +	}
  
  	// Input robustness: re-generate missing timestamps; cap probe overhead.
-@@ -2107,5 +2110,5 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+@@ -2107,5 +2138,5 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
  			"-f", "hls", "-hls_time", threshold,
  			"-hls_segment_options", "mpegts_copyts=1:avoid_negative_ts=disabled:mpegts_flags=+initial_discontinuity",
 -			"-hls_flags", "single_file+temp_file", "-hls_list_size", "3",
