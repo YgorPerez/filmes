@@ -217,14 +217,23 @@ export function LoadingChoices({
   choices = [],
   choose,
   overKeys = false,
+  inRow = false,
 }: {
   choices?: readonly string[]
   choose: (words: string) => void
   overKeys?: boolean
+  /** Over the controls of a phone lying down. */
+  inRow?: boolean
 }) {
   if (!choices.length) return null
   return (
-    <View className="w-full max-w-md gap-3 self-center">
+    <View
+      className={
+        inRow
+          ? 'flex-row flex-wrap justify-center gap-3'
+          : 'w-full max-w-md gap-3 self-center'
+      }
+    >
       {choices.map((words, at) => (
         <Button
           key={words}

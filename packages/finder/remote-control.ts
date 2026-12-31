@@ -1,12 +1,13 @@
 import { PROOF_WORDS } from './quality-proof.ts'
 import { resolutionLabel } from './source-details.ts'
-import type {
-  liveController,
-  Playback,
-  RemoteFrame,
-  RemoteInput,
-  RemoteKey,
-  TvScreen,
+import {
+  controlled,
+  type liveController,
+  type Playback,
+  type RemoteFrame,
+  type RemoteInput,
+  type RemoteKey,
+  type TvScreen,
 } from './live.ts'
 
 // What the phone's remote does with a touch (#3036), apart from how it looks
@@ -170,8 +171,7 @@ export function volumeNote(volume: TvScreen['volume']) {
 export function remoteNow(screen?: TvScreen, frame?: RemoteFrame) {
   const field = screen?.field
   // The last report outlives the player it came from.
-  const playing =
-    frame?.type === 'state' && screen?.at !== 'app' ? frame : undefined
+  const playing = screen?.at !== 'app' ? controlled(frame) : undefined
   const loading =
     frame && frame.type !== 'state' && screen?.at !== 'app'
       ? frame.loading

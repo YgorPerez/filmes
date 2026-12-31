@@ -2861,10 +2861,11 @@ open class ViewingActivity : Activity() {
         // From the end too: Media3 goes on from there, and the title counts as playing again.
         val online = controls.prepared
         if (online != null) online.seekTo(value)
-        else titleView?.player?.takeIf { download != null && localReady || only != null }?.let {
+        else if (only != null || download != null && localReady) {
+            val player = titleView?.player
             starts.interrupted(StartInterruption.SEEK)
-            val target = seekPosition(value, it.duration.coerceAtLeast(0).toInt())
-            it.seekTo(target.toLong())
+            val target = seekPosition(value, maxOf(player?.duration?.toInt() ?: 0, only?.length ?: 0))
+            player?.seekTo(target.toLong())
             // The file may still be opened by another player.
             if (only != null) media?.run { restore(target, playWhenReady) }
         }
@@ -2890,7 +2891,7 @@ open class ViewingActivity : Activity() {
             online.currentPosition
         } else {
             if (only == null && (download == null || !localReady || (localEnded && delta > 0))) return
-            titleView?.player?.currentPosition?.toInt() ?: return
+            (titleView?.player?.currentPosition ?: only?.let { media?.positionMs })?.toInt() ?: return
         }
         broughtToEnd = null
         seekTo(position + delta)
@@ -3019,18 +3020,24 @@ open class ViewingActivity : Activity() {
                     markers()?.skipAt(it.getLong("position"))?.let { skip ->
                         it.put("skip", JSONObject().put("label", skip.label).put("to", minOf(skip.toMs, it.getLong("duration"))))
                     }
-                } else it.loadingTitle()
+                } else it.loadingTitle(heldFilm)
             }
         }
 
     /** The title on its way, for the phones' remotes to stay on it (#3769); a failure or a choice has none, but the
-     * question of the language, which they answer too (#3940). */
-    private fun JSONObject.loadingTitle() = apply {
-        if (!arriving && !replacing && !loading.asking) return@apply
+     * question of the language, which they answer too (#3940). [held]: they control it too, beside its buttons (#6050). An
+     * older phone or site reads the title and the buttons alone, as before. */
+    private fun JSONObject.loadingTitle(held: LivePlayer? = null) = apply {
+        if (!arriving && !replacing && !loading.asking && held == null) return@apply
         val coming = JSONObject().put("film", titleId).also { episode?.report(it) }
         toldOffers = offersNow()
         if (toldOffers.isNotEmpty()) coming.put("choices", JSONArray(toldOffers))
         coming.put("pick", loading.asked)
+        held?.state()?.let {
+            if (it.getBoolean("playing")) it.put("buffering", true)
+            episode?.report(it)
+            coming.put("held", it)
+        }
         put("loading", coming)
     }
 
@@ -3267,6 +3274,10 @@ open class ViewingActivity : Activity() {
                 }
             }
             else -> if (!replacing) {
+                heldFilm?.let {
+                    it.applyCommand(frame)
+                    return report()
+                }
                 val plays = when (frame.getString("type")) { "play" -> true; "pause" -> false; else -> null }
                 if (plays == null || !playChange(plays)) controls.receive(frame)
             }
@@ -4215,13 +4226,25 @@ open class ViewingActivity : Activity() {
     }
 
     /** A film whose file stopped or broke with no other allowed, and why it last did (#6036). */
-    private class OnlyFile(var source: Source) {
+    private class OnlyFile(var source: Source, val length: Int) {
         val place = SamePlace()
         var reason: Pair<String, Int?> = "media_error" to null
+        /** What the phones control while it has no picture, by the generation it says. */
+        var held: Pair<Int, LivePlayer>? = null
         /** Its file is being opened again, from the start: the search let go of it. */
         var opening = false
         /** The search that found nothing had a question for her: it is asked if the film does not come back. */
         var asks: JSONObject? = null
+    }
+    private fun onlyFile(source: Source) = OnlyFile(source, controls.prepared?.duration ?: 0)
+    /** The film while its file opens again: the phones pause it and jump in it, as she does here (#6050). */
+    private val heldFilm: LivePlayer? get() {
+        val film = only?.takeIf { controls.prepared == null } ?: return null
+        film.held?.takeIf { it.first == generation }?.let { return it.second }
+        return LivePlayer(titleId, generation, film.source.next, LiveTracks { emptyList() }, SystemClock::elapsedRealtime,
+            { titleView?.player?.wantsPlay(media) ?: (media?.playWhenReady != false) },
+            { (titleView?.player?.currentPosition ?: media?.positionMs ?: 0).toInt() },
+            { film.length }, { playChange(true) }, { playChange(false) }, ::seekTo).also { film.held = generation to it }
     }
     /** Why the film ended, for the screen that comes after its last offers. */
     private var lostBy: String? = null
@@ -4245,7 +4268,7 @@ open class ViewingActivity : Activity() {
 
     /** No other file: [source] is tried again where it is. [stood]: for how long the film had stopped by now. */
     private fun keepPlace(source: Source, broke: Boolean, stood: Long = 0) {
-        val film = only ?: OnlyFile(source).also { only = it }
+        val film = only ?: onlyFile(source).also { only = it }
         film.reason = lastMedia
         film.opening = false
         film.place.stopped(SystemClock.elapsedRealtime(), broke, stood)
@@ -4260,7 +4283,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] gives its place to a search, which goes back to it if it finds nothing. */
     private fun leaveBehind(source: Source) {
-        behind = only ?: OnlyFile(source)
+        behind = only ?: onlyFile(source)
         // While it is tried, only what its file did counts.
         behind?.run { if (!place.trying) reason = lastMedia }
         only = null
@@ -7465,7 +7488,7 @@ open class ViewingActivity : Activity() {
             val plain = source.plain()?.takeIf { readsDirectly(broke) }
             val stays = restore == null && !source.local && mayReturn && (controls.prepared != null || only != null)
             // The film is still this file's: the link by itself has not failed yet.
-            if (stays && plain != null && replay == null && only == null) only = OnlyFile(source)
+            if (stays && plain != null && replay == null && only == null) only = onlyFile(source)
             if (stays && plain == null) {
                 if (replay == null && picking == null && (source.manual && source.url != inPicksPlace || !mayGoOn(source)))
                     return keepPlace(source, broke = broke != null)

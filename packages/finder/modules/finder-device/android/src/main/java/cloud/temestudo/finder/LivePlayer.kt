@@ -23,7 +23,7 @@ internal fun seekPosition(target: Int, duration: Int) =
     if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0)
 
 /** Bound to one prepared title. A command answers one of the last samples, and spends them all. */
-class LivePlayer private constructor(
+class LivePlayer internal constructor(
     private val film: String,
     private val generation: Int,
     private val source: Int,

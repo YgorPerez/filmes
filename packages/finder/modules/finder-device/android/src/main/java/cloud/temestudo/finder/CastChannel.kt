@@ -16,7 +16,9 @@ internal class CastChannel(private val send: (JSONObject) -> Unit) {
         latest = null
     }
 
-    fun report(frame: JSONObject) {
+    fun report(said: JSONObject) {
+        // A sender has the player's own controls and none of the loading screen's buttons.
+        val frame = said.optJSONObject("loading")?.optJSONObject("held") ?: said
         frame.remove("controller")
         if (frame.optString("type") == "state") {
             frame.remove("audio")
