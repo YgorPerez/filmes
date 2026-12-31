@@ -89,6 +89,26 @@ func FFprobeTracks(bin string) func(context.Context, string) ([]TextTrack, error
 // drops the connection. What was read of it is never the answer.
 var errInputCut = errors.New("the input ended early")
 
+// cutTries is how many cut readings of a file are allowed before it fails like
+// any other. The page that asks for it goes on asking, and each ask reads the
+// file again.
+const cutTries = 3
+
+// cuts counts the cut readings of each file since the last whole one.
+type cuts map[string]int
+
+// again reports whether err leaves key to be read again.
+func (c *cuts) again(key string, err error) bool {
+	if !errors.Is(err, errInputCut) {
+		return false
+	}
+	if *c == nil {
+		*c = cuts{}
+	}
+	(*c)[key]++
+	return (*c)[key] < cutTries
+}
+
 // inputWatch is ffmpeg's stderr, for the lines that say its input stopped
 // short: it exits 0 after them. Read cut once the command ended.
 type inputWatch struct {
