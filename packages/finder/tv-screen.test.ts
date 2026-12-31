@@ -111,6 +111,17 @@ void test('a trailer over the tabs does not move them; the ring and the section 
   assert.ok(regionDistance(still, page([72, 150, 60, 4]), 'section') > 3)
 })
 
+void test('the scroll bar, which fades on its own, is not the page changing', () => {
+  // Three pixels at the right edge, as on the Fire Stick (#4878).
+  const bar = page([477, 29, 3, 94])
+  for (const region of ['screen', 'page', 'home', 'results', 'section'])
+    assert.equal(regionDistance(page(), bar, region), 0, region)
+  // A card cut by the edge is still seen.
+  const card = page([440, 29, 40, 94])
+  for (const region of ['screen', 'page', 'home', 'results'])
+    assert.ok(regionDistance(page(), card, region) > 3, region)
+})
+
 void test('controls that hide are answered when their button leaves, whatever the film shows under it', () => {
   // The focused play button is a solid disc; the film moves under it.
   const shown = page([48, 232, 24, 24])

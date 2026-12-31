@@ -164,25 +164,29 @@ export type KeyName = keyof typeof KEYS
 /** Where a trial looks, in the 480 × 270 gray frame the analysis reads; the
  * recorder's clock overlay, in the top 12 rows, is left out of each. */
 export const FRAME = { width: 480, height: 270 }
+/** The page without its last columns, where Android draws the scroll bar. It
+ * comes with the page and fades by itself some 1.4 s later (#4877), which is
+ * no answer to a key. */
+const EDGE = 475
 export const BOXES: Record<string, Box[]> = {
-  screen: [{ x: 0, y: 14, w: 480, h: 256 }],
+  screen: [{ x: 0, y: 14, w: EDGE, h: 256 }],
   /** The side menu, open or closed. */
   rail: [{ x: 16, y: 55, w: 128, h: 190 }],
   /** Everything right of the closed menu. */
-  page: [{ x: 48, y: 14, w: 432, h: 256 }],
+  page: [{ x: 48, y: 14, w: EDGE - 48, h: 256 }],
   /** Início without the focused card, where a trailer may play. */
   home: [
     { x: 0, y: 14, w: 50, h: 256 },
-    { x: 276, y: 14, w: 204, h: 150 },
-    { x: 50, y: 160, w: 430, h: 110 },
+    { x: 276, y: 14, w: EDGE - 276, h: 150 },
+    { x: 50, y: 160, w: EDGE - 50, h: 110 },
   ],
   /** Buscar: the query, the letters and the results. */
   query: [{ x: 56, y: 14, w: 156, h: 26 }],
   letters: [{ x: 56, y: 44, w: 156, h: 200 }],
-  results: [{ x: 218, y: 14, w: 262, h: 256 }],
+  results: [{ x: 218, y: 14, w: EDGE - 218, h: 256 }],
   /** A film's page, scrolled to its tabs: under where a trailer may play. */
   tabs: [{ x: 56, y: 96, w: 150, h: 28 }],
-  section: [{ x: 56, y: 96, w: 424, h: 174 }],
+  section: [{ x: 56, y: 96, w: EDGE - 56, h: 174 }],
   /** The player: inside the play button, a solid disc while it has the focus,
    * and the time played. From the sizes in PlayerControls.kt, not yet checked
    * on the device. */
