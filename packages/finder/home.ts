@@ -174,7 +174,13 @@ export function withProgress<F extends { id: string }>(
   film: F,
   points: readonly (CardProgress & { id: string })[],
 ) {
-  const point = points.find((p) => p.id === film.id)
+  return progressOf(
+    film,
+    points.find((p) => p.id === film.id),
+  )
+}
+
+function progressOf<F extends { id: string }>(film: F, point?: CardProgress) {
   return point
     ? {
         ...film,
@@ -206,6 +212,14 @@ export function upcomingFilms<F extends { id: string } & CardProgress>(
       .map((film) => film.id),
   )
   return films.filter((film) => !film.state && !excluded.has(film.id))
+}
+
+/** The first of each id. Looked for one by one, among all she has started, the
+ * titles took the Fire Stick some 0.03 s each time the rows were made (#4874). */
+function firstById<F extends { id: string }>(films: readonly F[]) {
+  const first = new Map<string, F>()
+  for (const film of films) if (!first.has(film.id)) first.set(film.id, film)
+  return first
 }
 
 /**
@@ -251,6 +265,7 @@ export function homeRows<F extends { id: string } & CardProgress>({
           : shelf.films,
     })),
   ]
+  const points = firstById(unfinished)
   return rows
     .filter((row) => row.films.length > 0)
     .map((row) => ({
@@ -258,7 +273,7 @@ export function homeRows<F extends { id: string } & CardProgress>({
       films:
         row.key === UPCOMING || row.key === 'continuar'
           ? row.films
-          : row.films.map((f) => withProgress(f, unfinished)),
+          : row.films.map((f) => progressOf(f, points.get(f.id))),
     }))
 }
 
@@ -266,13 +281,13 @@ export function homeRows<F extends { id: string } & CardProgress>({
  * você (the group's in a group), the moods, Da sua lista, Lançamentos and
  * Aposta. */
 export function shelfRows(shelf: ShelfData, chooser: string): HomeRow<Film>[] {
-  const films = [
+  const films = firstById([
     ...shelf.films,
     ...(shelf.rows ?? []).flatMap((row) => row.films),
     ...(shelf.series ?? []),
-  ]
+  ])
   const unfinished = (shelf.unfinished ?? []).map((f) => ({
-    ...films.find((item) => item.id === f.id),
+    ...films.get(f.id),
     ...f,
     // The other rows may be older than this one (#3422): she may have gone
     // back to it since.
