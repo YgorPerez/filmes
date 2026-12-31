@@ -911,6 +911,33 @@ class ExactQualityTest {
         assertEquals(same.url, viewing.playsAfterAStall(film, mapOf(japanese to "ja", same to "en")))
     }
 
+    /** A commentary she turned to by hand is not a wish for a film in its language. */
+    @Test fun aCommentaryShePickedDoesNotBringADubAfterAStall() {
+        val wrong = mutableListOf<String>()
+        for ((episode, byHand) in listOf(0 to false, 0 to true, 2 to true)) {
+            title = "tt90619${10 + cases++}"
+            val film = File(1, 1080, "ja", also = "en")
+            val japanese = File(2, 1080, "ja")
+            val dub = File(3, 1080, "en")
+            val viewing = playsRemembered(film, listOf(film, dub, japanese), "original", episode, quality = null)
+            if (byHand) viewing.pick("1080p")
+            val tracks = Tracks(twoVoices(film).groups.mapIndexed { n, group ->
+                val format = group.getTrackFormat(0).buildUpon().setRoleFlags(if (n == 1) C.ROLE_FLAG_COMMENTARY else 0).build()
+                Tracks.Group(TrackGroup("$n", format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
+            })
+            PlayerEvents.tracks = mapOf(film.url to tracks)
+            PlayerEvents.listener.onTracksChanged(tracks)
+            idle()
+            viewing.pickVoice("Inglês")
+            assertEquals(tracks.groups[1].mediaTrackGroup, viewing.player().trackSelectionParameters.overrides.keys.single())
+            viewing.store.setAside.forget()
+            val shown = viewing.playsAfterAStall(film, mapOf(dub to "en", japanese to "ja"))
+            if (shown != japanese.url) wrong += "episode $episode, quality by hand $byHand: $shown"
+            screens.close(viewing)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
     /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */
     @Test fun aFilmThatStallsBeforeAVoiceThatNoFileHasGoesOnInTheOriginal() {
         val film = File(1, 1080, "ja")

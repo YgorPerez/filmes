@@ -150,6 +150,151 @@ class PlaybackTest {
         assertEquals(0, starts(both, "pt", null, roles = C.ROLE_FLAG_COMMENTARY))
     }
 
+    private class Voice(val language: String?, val main: Boolean = false, val roles: Int = 0, val name: String? = null)
+
+    /** The voice of a file that starts, by its place; null leaves it to Media3. */
+    private fun starts(media: Player, voices: List<Voice>, original: List<String> = emptyList(), guessed: List<String>? = null,
+                       hers: List<String> = listOf("original", "pt-BR"), only: Boolean = false, asked: String? = null,
+                       promised: List<String>? = null, picked: Pair<List<Voice>, Int>? = null): Int? {
+        val audio = tracksOf(voices)
+        val plan = JSONObject().put("audioLanguages", org.json.JSONArray(hers)).put("preferredAudioLanguage", hers.first())
+            .put("fallbackAudioLanguage", hers.last()).put("onlyAudioLanguages", only)
+            .put("subtitleLanguage", "pt-BR").put("subtitlesOnlyWhenAudioDiffers", true)
+        TitlePlayback(FinderPlaybackPlan.of(plan)).apply {
+            originalAudio = original
+            guessedOriginal = guessed
+            speak(asked)
+            // By hand, in the file before.
+            picked?.let { (before, at) ->
+                val file = tracksOf(before)
+                selectTracks(media, Tracks(listOf(file)))
+                media.trackSelectionParameters = media.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(file.mediaTrackGroup, at)).build()
+                remember(LivePlayer(media, "tt9050701", 1))
+            }
+        }.selectTracks(media, Tracks(listOf(audio)), promised?.let { SaidAudio(null, it) })
+        return media.trackSelectionParameters.overrides[audio.mediaTrackGroup]?.trackIndices?.single()
+    }
+
+    private fun tracksOf(voices: List<Voice>): Tracks.Group {
+        val group = TrackGroup(*voices.map {
+            Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(it.language).setLabel(it.name).setRoleFlags(it.roles)
+                .setSelectionFlags(if (it.main) C.SELECTION_FLAG_DEFAULT else 0).build()
+        }.toTypedArray())
+        return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
+    }
+
+    /** #6141: nobody knows the original, and the file's own default may be a dub. */
+    @Test fun withAnUnknownOriginalTheVoiceOfItsCountryStarts() = withEpisode { _, media ->
+        val file = listOf(Voice("ru", main = true), Voice("por"), Voice("eng"))
+        assertEquals(2, starts(media, file, guessed = listOf("en")))
+        // A country speaks several: the file's main voice goes first when it is in one of them.
+        assertEquals(1, starts(media, listOf(Voice("eng"), Voice("hin", main = true)), guessed = listOf("en", "hi")))
+        assertEquals(1, starts(media, listOf(Voice("ru", main = true), Voice("hin"), Voice("eng")), guessed = listOf("hi", "en")))
+        // The file has none of them, or nobody knows the country: its main voice, before her next language.
+        assertEquals(0, starts(media, file, guessed = listOf("ja")))
+        assertEquals(0, starts(media, file, guessed = emptyList()))
+        assertEquals(1, starts(media, listOf(Voice("eng", roles = C.ROLE_FLAG_COMMENTARY, main = true), Voice("ru")), guessed = emptyList()))
+    }
+
+    /** No voice is flagged as main: her next language, as on the web, and a file with none of hers is left to Media3. */
+    @Test fun withNoMainVoiceTheGuessGoesOnToHerNextLanguage() = withEpisode { _, media ->
+        assertEquals(1, starts(media, listOf(Voice("ru"), Voice("por")), guessed = listOf("ja")))
+        assertNull(starts(media, listOf(Voice("ru"), Voice("fra")), guessed = listOf("ja")))
+    }
+
+    private val commentary = Voice("eng", name = "Director's Commentary")
+
+    @Test fun aCommentaryIsNotTheLanguageAFileWasToHave() {
+        fun lacks(vararg voices: Voice) = Tracks(listOf(tracksOf(voices.toList()))).lackAudio(listOf("en"))
+        assertTrue(lacks(commentary, Voice("por")))
+        assertFalse(lacks(commentary, Voice("eng")))
+        assertFalse(lacks(commentary, Voice(null)))
+        // It is all that the file has.
+        assertFalse(lacks(commentary))
+    }
+
+    @Test fun aCommentaryDoesNotNameTheVoiceThatSaysNoLanguage() = withEpisode { _, media ->
+        val unnamed = Voice("und")
+        for (file in listOf(listOf(commentary, unnamed, Voice("por")), listOf(commentary, unnamed), listOf(unnamed, commentary)))
+            assertEquals(file.indexOf(unnamed), starts(media, file, original = listOf("en"), promised = listOf("en")))
+    }
+
+    @Test fun aVoiceShePickedIsMatchedAmongTheVoicesAndACommentaryAmongAll() = withEpisode { _, media ->
+        val next = listOf(commentary, Voice("eng", name = "Surround"))
+        val before = listOf(Voice("eng", name = "Stereo"), commentary)
+        assertEquals(1, starts(media, next, picked = before to 0))
+        assertEquals(0, starts(media, next, picked = before to 1))
+    }
+
+    /** What she turned to by hand is a commentary, and not its language: a dub in it is not hers. */
+    @Test fun aCommentaryShePickedDoesNotAskForADubInItsLanguage() = withEpisode { _, media ->
+        val japanese = Voice("jpn")
+        val dub = Voice("eng", name = "Surround")
+        for (aside in listOf(commentary, Voice("eng", roles = C.ROLE_FLAG_COMMENTARY))) {
+            fun next(vararg voices: Voice) = starts(media, voices.toList(), original = listOf("ja"), picked = listOf(japanese, aside) to 1)
+            assertEquals(1, next(dub, japanese))
+            assertEquals(1, next(dub, japanese, Voice("eng", name = "Writer's Commentary")))
+            assertEquals(1, next(Voice("eng", name = "English AD"), japanese))
+            // The same one goes on.
+            assertEquals(2, next(dub, japanese, aside))
+        }
+    }
+
+    @Test fun withNoneOfHersACommentaryDoesNotStart() = withEpisode { _, media ->
+        val french = Voice("fra", main = true, roles = C.ROLE_FLAG_COMMENTARY)
+        assertEquals(1, starts(media, listOf(french, Voice("jpn"))))
+        assertEquals(2, starts(media, listOf(french, Voice("jpn"), Voice("kor", main = true))))
+        assertNull(starts(media, listOf(Voice("fra", main = true), Voice("jpn"))))
+    }
+
+    @Test fun theVersionOfHerCountryGoesBeforeTheMainVoice() = withEpisode { _, media ->
+        val file = listOf(Voice("pt-BR"), Voice("pt-PT", main = true))
+        assertEquals(0, starts(media, file, asked = "pt-BR"))
+        assertEquals(1, starts(media, file, asked = "pt"))
+    }
+
+    @Test fun theGuessGivesWayToWhatIsKnown() = withEpisode { _, media ->
+        val file = listOf(Voice("ru", main = true), Voice("por"), Voice("eng"))
+        assertEquals(0, starts(media, file, original = listOf("ru"), guessed = listOf("en")))
+        assertEquals(1, starts(media, file, guessed = listOf("en"), hers = listOf("pt-BR", "original")))
+        assertEquals(1, starts(media, file, guessed = listOf("en"), asked = "pt-BR"))
+        // "Só estes" lets no guess in.
+        assertEquals(1, starts(media, file, guessed = listOf("en"), only = true))
+        // An older server says nothing: as before.
+        assertEquals(1, starts(media, file))
+    }
+
+    @Test fun ofTwoVoicesOfALanguageTheDialogueStartsAndThenTheMainOne() = withEpisode { _, media ->
+        val original = listOf("en")
+        for (aside in listOf(Voice("eng", roles = C.ROLE_FLAG_COMMENTARY), Voice("eng", roles = C.ROLE_FLAG_DESCRIBES_VIDEO),
+            Voice("eng", name = "Director's Commentary"), Voice("eng", main = true, name = "English AD"))) {
+            assertEquals(1, starts(media, listOf(aside, Voice("eng")), original))
+            assertEquals(1, starts(media, listOf(aside, Voice("eng")), guessed = original))
+            assertEquals(1, starts(media, listOf(aside, Voice("eng")), asked = "en"))
+            // With no other voice it plays.
+            assertEquals(0, starts(media, listOf(aside), original))
+        }
+        assertEquals(1, starts(media, listOf(Voice("eng"), Voice("eng", main = true)), original))
+    }
+
+    /** The source promised one language and the file has one voice: a commentary beside it takes nothing from that. */
+    @Test fun aCommentaryBesideTheOnlyVoiceDoesNotHideWhatItSpeaks() = withEpisode { _, media ->
+        fun captions(vararg voices: Voice): Int? {
+            val text = TrackGroup(*listOf(0, C.SELECTION_FLAG_FORCED).map {
+                Format.Builder().setSampleMimeType("text/vtt").setLanguage("por").setSelectionFlags(it).build()
+            }.toTypedArray())
+            val group = Tracks.Group(text, false, IntArray(2) { C.FORMAT_HANDLED }, BooleanArray(2))
+            TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{"audioLanguages":["original"],"preferredAudioLanguage":"original",
+                "fallbackAudioLanguage":"original","subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true}"""))).apply {
+                originalAudio = listOf("pt")
+            }.selectTracks(media, Tracks(listOf(tracksOf(voices.toList()), group)), SaidAudio("pt", listOf("pt")))
+            return media.trackSelectionParameters.overrides[text]?.trackIndices?.single()
+        }
+        assertEquals(1, captions(Voice("und")))
+        assertEquals(1, captions(Voice("und"), commentary))
+    }
+
     @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->
         val playback = TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{
             "preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
