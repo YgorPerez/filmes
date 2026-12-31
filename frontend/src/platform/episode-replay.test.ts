@@ -9,7 +9,7 @@ import {
   inlineToken,
   streamOffers,
 } from '../../server/subtitles/inline'
-import { Route } from '../routes/api/legendas/$file'
+import { Route } from '../routes/api/legendas/i-{$id}[.]vtt'
 import * as engines from './engine'
 import { chooseSubtitle } from '@filmes/finder/subtitles'
 import { forgetSubtitles } from '../../server/subtitles/index'
@@ -316,7 +316,7 @@ test('paired GETs return full PT-BR and signs files for the mapped episode', asy
   const handlers = Route.options.server?.handlers as {
     GET: (ctx: {
       request: Request
-      params: { file: string }
+      params: { id: string }
     }) => Promise<Response>
   }
   for (const { url, release } of subtitles) {
@@ -324,7 +324,7 @@ test('paired GETs return full PT-BR and signs files for the mapped episode', asy
       request: new Request('https://finder.example' + url, {
         headers: { authorization: 'Bearer ' + deviceToken },
       }),
-      params: { file: url.split('/').at(-1)! },
+      params: { id: /i-(.+)\.vtt$/.exec(url)![1]! },
     })
     expect(await file.text()).toContain(
       '00:00:02.000 --> 00:00:04.000\n' +
