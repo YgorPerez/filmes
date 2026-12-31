@@ -6123,7 +6123,9 @@ open class ViewingActivity : Activity() {
         val request = ++resolution
         val phone = phone
         // Searched for once already, it only comes back if she asked for this one: else a file that fails each time it opens
-        // would be searched for without end.
+        // would be searched for without end. What gets here so is a film back from a search whose decoder breaks while a file
+        // in the place of a slow one is open beside it: [ofTheDevice] keeps it, as that says nothing of its file. A pick of
+        // hers clears [searched], and only the player's own change with two real decoders does it, so no test runs it.
         if (controls.prepared == null) only?.let {
             if (manual || it.source.data.optString("fileId") !in searched) leaveBehind(it.source) else only = null
         }
@@ -7504,6 +7506,8 @@ open class ViewingActivity : Activity() {
                 if (plain != null) {
                     // The engine could not relay the link: the player reads it directly.
                     stopSource(plain)
+                    // It is still the file that won: the others of its race go on beside it.
+                    if (race?.playing == true) raceRequest = resolution
                     load(id, plain, restore)
                     if (only?.place?.trying == true) sayPlace()
                 } else if (restore == null && handed.isEmpty() &&

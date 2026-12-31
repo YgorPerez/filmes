@@ -555,8 +555,7 @@ class OnlyFileTest {
                 }
                 if (viewing.url in listOf(other.url, relayOf(other))) {
                     failed = true
-                    // The other searches have answered by then: one that has not is #6144.
-                    if (decoder && viewing.beside.isEmpty()) viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
+                    if (decoder) viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
                 } else if (failed && viewing.waits) break
                 pass(500)
             }
@@ -747,5 +746,42 @@ class OnlyFileTest {
         arrives(4.0)
         pass(20_000)
         assertFalse(viewing.waits)
+    }
+
+    /** Each address of the first of a race breaks while the others are on their way (#6144). */
+    @Test fun theRaceGoesOnAfterBothAddressesOfItsFirstFileBreak() {
+        for ((n, opens) in listOf(true, false).withIndex()) {
+            val third = file(3)
+            listed = listOf(film, other, third)
+            val viewing = watching("tt906240${n + 1}", remaining = 2, type = Relaying::class.java)
+            arrives(4.0, third)
+            viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
+            fun fails(address: String) {
+                repeat(20) { if (viewing.url != address) pass(250) }
+                assertEquals(address, viewing.url)
+                viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
+            }
+            fails(film.url)
+            pass(500)
+            fun answers(file: JSONObject, answer: JSONObject) =
+                viewing.beside.removeAt(viewing.beside.indexOfFirst { it.first.optString("expectedFile") == file.getString("fileId") }).second(answer)
+            answers(other, source(other, 1))
+            fails(relayOf(other))
+            repeat(20) { if (viewing.url != other.url) pass(250) }
+            assertEquals(other.url, viewing.url)
+            answers(third, if (opens) source(third, 0) else failed("no_source"))
+            pass(250)
+            viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
+            pass(5_000)
+            if (opens) assertEquals(relayOf(third), viewing.url)
+            else {
+                if (viewing.asked.size > 1) viewing.answers(failed("no_source"))
+                pass(5_000)
+                assertNull(viewing.url)
+                assertFalse(viewing.says("Procurando"))
+                assertTrue(viewing.says("nenhuma abriu"))
+            }
+            screens.close(viewing)
+        }
     }
 }
