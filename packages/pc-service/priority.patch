@@ -1,0 +1,1666 @@
+--- a/internal/api/api.go
++++ b/internal/api/api.go
+@@ -43,4 +43,5 @@ import (
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/streamproxy"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
+@@ -1753,5 +1754,10 @@ func (s *server) handleHLS(w http.ResponseWriter, r *http.Request, seg []string)
+ 		return
+ 	}
+-	path, ct, err := s.prober.HLSFile(r.Context(), id, file)
++	ctx := r.Context()
++	// The player holds enough film to share the network (#5977).
++	if r.URL.Query().Get("spare") == "1" {
++		ctx = priority.WithSpare(ctx)
++	}
++	path, ct, err := s.prober.HLSFile(ctx, id, file)
+ 	if err != nil {
+ 		// A source failure is distinguishable from a missing segment, so a
+--- /dev/null
++++ b/internal/api/priority_test.go
+@@ -0,0 +1,31 @@
++package api
++
++import (
++	"context"
++	"net/http"
++	"testing"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++type spareProber struct {
++	fakeProber
++	spares bool
++}
++
++func (p *spareProber) HLSFile(ctx context.Context, _, _ string) (string, string, error) {
++	p.spares = priority.Spares(ctx)
++	return "", "", context.Canceled
++}
++
++// Only ?spare=1 gives up the segments' place before the other readers.
++func TestPrioritySpareQuery(t *testing.T) {
++	for query, want := range map[string]bool{"": false, "?spare=1": true, "?spare=0": false, "?spare": false} {
++		p := &spareProber{}
++		serve(t, New(newFakeEM(), &fakeSS{}, p, types.Config{HTTPPort: 11470}), http.MethodGet, "/hlsv2/s1/seg3.ts"+query, nil)
++		if p.spares != want {
++			t.Error(query, p.spares)
++		}
++	}
++}
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -17,4 +17,5 @@ import (
+ 
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
+ )
+@@ -98,4 +99,5 @@ type production struct {
+ 	series  *demandSeries
+ 	opening *sessionRead
++	url     string // of the source, whose other readers wait while it fills
+ 	input   inputWatch
+ 	expired atomic.Bool
+@@ -313,5 +315,5 @@ func (s *sessionRead) crowded() bool {
+ 	waiting, full := false, false
+ 	for r := range s.readers {
+-		waiting = waiting || r.block == s.next
++		waiting = waiting || r.block == s.next && !r.held
+ 		full = full || s.next-r.block >= openingBlocks
+ 	}
+@@ -344,5 +346,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 	}
+ 	run, cancel := context.WithCancel(context.Background())
+-	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), index: filepath.Join(dir, "index.m3u8"), next: n, cut: job.start, manager: m, series: s, opening: &session.opening}
++	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), index: filepath.Join(dir, "index.m3u8"), next: n, cut: job.start, manager: m, series: s, opening: &session.opening, url: session.mediaURL}
+ 	job.dur = duration - job.start
+ 	job.continuous = true
+@@ -453,5 +455,11 @@ func (p *production) wait(ctx context.Context, limit time.Duration) error {
+ 		p.filled = filled
+ 		p.working.Store(true)
++		// It goes on filling after a request that leaves, for its retry.
++		end := func() {}
++		if !priority.Spares(ctx) {
++			end = priority.Begin(p.url)
++		}
+ 		go func() {
++			defer end()
+ 			late := time.AfterFunc(limit, func() { p.expired.Store(true); p.cancel() })
+ 			p.err = p.fill()
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -23,4 +23,5 @@ import (
+ 
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
+ )
+@@ -79,6 +80,10 @@ type subtitleStream struct {
+ // playlist computed from the media duration lists every segment up front.
+ type hlsSession struct {
+-	series  demandSeries
+-	opening sessionRead
++	series       demandSeries
++	subtitleJobs subtitleJobs
++	// detached counts the extractions in inFlight that a request left. They do
++	// not keep an unused session.
++	detached atomic.Int32
++	opening  sessionRead
+ 	// Protected by the manager mutex. A deadline is local to this opening.
+ 	probeTimeouts   int
+@@ -1205,4 +1210,7 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 		}
+ 		m.aheadSeek(s, n, kind, 0)
++		if !priority.Spares(ctx) {
++			defer priority.Begin(s.mediaURL)()
++		}
+ 		p, err := m.transcodeSegment(ctx, s, n, kind, 0, segLive)
+ 		if err != nil {
+@@ -1236,4 +1244,7 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 		}
+ 		m.aheadSeek(s, n, segAudioOnly, k)
++		if !priority.Spares(ctx) {
++			defer priority.Begin(s.mediaURL)()
++		}
+ 		p, err := m.transcodeSegment(ctx, s, n, segAudioOnly, k, segLive)
+ 		if err != nil {
+@@ -1374,11 +1385,12 @@ func writeFileAtomic(path string, data []byte) error {
+ }
+ 
+-// extractSubtitle extracts subtitle track k from the session media file to a
++// runSubtitle extracts subtitle track k from the session media file to a
+ // WebVTT file cached in the session directory.  Thread-safe: concurrent calls
+ // for the same sub<k>.vtt block on the per-filename mutex; the file is written
+ // atomically (tmp → final rename) so partial writes are never served.
+-func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int) (string, error) {
++func (m *hlsManager) runSubtitle(ctx context.Context, s *hlsSession, k int, job *subtitleJob) (string, error) {
+ 	s.mu.RLock()
+ 	sub := s.subtitleStreams[k]
++	film := time.Duration(s.duration * float64(time.Second))
+ 	s.mu.RUnlock()
+ 	filename := fmt.Sprintf("sub%d.vtt", k)
+@@ -1397,5 +1409,5 @@ func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int)
+ 	// not fork them all. Waiting honours the request context and happens
+ 	// before the extraction timeout starts, so queueing does not eat it.
+-	if err := m.subs.acquire(ctx, subtitleLimit); err != nil {
++	if err := m.subtitlePlace(ctx, s, job); err != nil {
+ 		return "", err
+ 	}
+@@ -1403,6 +1415,4 @@ func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int)
+ 
+ 	tmp := vttFile + ".tmp"
+-	ctx, cancel := context.WithTimeout(ctx, m.cfg.SubtitleTimeout)
+-	defer cancel()
+ 	// SEC-4: route through the loopback relay instead of handing ffmpeg the
+ 	// real remote URL directly.
+@@ -1411,4 +1421,9 @@ func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int)
+ 		return "", fmt.Errorf("hls: subtitle extract %s: %w", filename, rerr)
+ 	}
++	inputURL, got, forget := subtitleInput(inputURL)
++	defer forget()
++	// At its slowest, 0.5x, the player has shown the whole film by then.
++	ctx, cancel := subtitleDeadline(ctx, s.mediaURL, m.cfg.SubtitleTimeout, m.cfg.SubtitleTimeout+2*film, got)
++	defer cancel()
+ 	// -map 0:s:<SubIdx> selects the k-th subtitle stream by its subtitle-stream
+ 	// index (not global index), matching how ffprobe numbers subtitle streams.
+@@ -1425,4 +1440,7 @@ func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int)
+ 	if err := cmd.Run(); err != nil {
+ 		_ = os.Remove(tmp)
++		if ctx.Err() != nil {
++			err = context.Cause(ctx)
++		}
+ 		return "", fmt.Errorf("hls: subtitle extract %s: %w", filename, err)
+ 	}
+@@ -1433,5 +1451,5 @@ func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int)
+ 	if stderr.containsFold("ends prematurely") || stderr.containsFold("ended prematurely") {
+ 		_ = os.Remove(tmp)
+-		return "", fmt.Errorf("hls: subtitle extract %s: input truncated: %s", filename, strings.TrimSpace(stderr.String()))
++		return "", fmt.Errorf("hls: subtitle extract %s: %w: %s", filename, errSubtitleCut, strings.TrimSpace(stderr.String()))
+ 	}
+ 	if fi, err := os.Stat(tmp); err != nil || fi.Size() == 0 {
+@@ -2237,4 +2255,5 @@ func (m *hlsManager) CloseHLS() {
+ 	for _, session := range m.sessions {
+ 		session.series.close()
++		session.subtitleJobs.close()
+ 		session.opening.close()
+ 	}
+@@ -2309,4 +2328,5 @@ func (m *hlsManager) DeleteHLS(id string) error {
+ 	}
+ 	s.series.close()
++	s.subtitleJobs.close()
+ 	s.opening.close()
+ 	delete(m.sessions, id)
+@@ -2415,5 +2435,5 @@ func (m *hlsManager) evictIdle() {
+ 	m.mu.Lock()
+ 	for id, s := range m.sessions {
+-		if s.inFlight.Load() > 0 {
++		if s.inFlight.Load() > s.detached.Load() {
+ 			// Work is actively running for this session; skip regardless of
+ 			// how old lastAccess is. HLSFile refreshes lastAccess again on
+@@ -2442,4 +2462,5 @@ func (m *hlsManager) evictIdle() {
+ 			// instead of having its fresh directory wiped.
+ 			s.series.close()
++			s.subtitleJobs.close()
+ 			s.opening.close()
+ 			delete(m.sessions, id)
+@@ -2457,5 +2478,7 @@ func (m *hlsManager) evictIdle() {
+ 	// directory is gone.
+ 	for _, v := range victims {
+-		m.removeDeletedSession(v.id, v.s)
++		if v.s.inFlight.Load() == 0 { // else its extraction, now stopped, removes it
++			m.removeDeletedSession(v.id, v.s)
++		}
+ 	}
+ }
+--- /dev/null
++++ b/internal/media/priority_test.go
+@@ -0,0 +1,624 @@
++package media
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// blockCount yields blocks without end and counts them.
++type blockCount struct{ n atomic.Int64 }
++
++func (b *blockCount) Read(p []byte) (int, error) {
++	b.n.Add(int64(len(p)))
++	return len(p), nil
++}
++
++// A held reader of the shared opening neither asks the origin for a byte nor
++// holds back the player's: it gets what the player's reader brings.
++func TestPrioritySharedOpening(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		const url = "https://origin.example/shared.mkv"
++		s := &sessionRead{}
++		player, _ := s.join(t.Context())
++		s.mu.Lock()
++		s.header = http.Header{}
++		s.signal()
++		s.mu.Unlock()
++		ctx, cancel := context.WithCancel(t.Context())
++		sub, _ := s.joinAs(ctx, priority.NewAside(url))
++		if player == nil || sub == nil {
++			t.Fatal("not joined")
++		}
++		end := priority.Begin(url)
++		var got atomic.Int64
++		go func() {
++			buf := make([]byte, openingBlock)
++			for {
++				n, err := sub.Read(buf)
++				got.Add(int64(n))
++				if err != nil {
++					return
++				}
++			}
++		}()
++		synctest.Wait()
++		var origin blockCount
++		go s.produce(&origin, 1<<40)
++		time.Sleep(10 * time.Second)
++		if n := origin.n.Load(); n > openingBlock {
++			t.Fatal("the held reader read the origin:", n)
++		}
++		// Three times the window: a reader left behind would stop it.
++		buf := make([]byte, openingBlock)
++		for range 3 * openingBlocks {
++			if _, err := io.ReadFull(player, buf); err != nil {
++				t.Fatal(err)
++			}
++		}
++		synctest.Wait()
++		if got.Load() < 3*openingBlocks*openingBlock {
++			t.Fatal("the held reader missed what the player read", got.Load())
++		}
++		if s.crowded() {
++			t.Fatal("a held reader would stop the producer")
++		}
++		before := origin.n.Load()
++		end()
++		time.Sleep(2 * time.Second)
++		if origin.n.Load() <= before {
++			t.Fatal("not resumed")
++		}
++		cancel()
++		s.stop()
++	})
++}
++
++// Held time is not the extraction's.
++func TestPrioritySubtitleDeadline(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		start := time.Now()
++		ctx, cancel := subtitleDeadline(t.Context(), "film", 120*time.Second, time.Hour, &atomic.Int64{})
++		defer cancel()
++		time.Sleep(50 * time.Second)
++		end := priority.Begin("film")
++		time.Sleep(200 * time.Second)
++		end()
++		<-ctx.Done()
++		if d := time.Since(start) - 320*time.Second; d < 0 || d > 3*time.Second {
++			t.Fatal("ended at", time.Since(start))
++		}
++		if context.Cause(ctx) != context.DeadlineExceeded {
++			t.Fatal(context.Cause(ctx))
++		}
++	})
++}
++
++// Progress is what the limit waits for; the film's length bounds the whole.
++func TestPrioritySubtitleProgress(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		var got atomic.Int64
++		start := time.Now()
++		ctx, cancel := subtitleDeadline(t.Context(), "progress", 120*time.Second, time.Hour, &got)
++		defer cancel()
++		for range 10 {
++			time.Sleep(100 * time.Second)
++			got.Add(1)
++		}
++		if ctx.Err() != nil {
++			t.Fatal("ended while it progressed")
++		}
++		<-ctx.Done()
++		if d := time.Since(start) - 1120*time.Second; d < 0 || d > 3*time.Second || context.Cause(ctx) != context.DeadlineExceeded {
++			t.Fatal("ended at", time.Since(start), context.Cause(ctx))
++		}
++		start = time.Now()
++		ctx, cancel = subtitleDeadline(t.Context(), "progress", 120*time.Second, time.Hour, &got)
++		defer cancel()
++		for ctx.Err() == nil {
++			got.Add(1)
++			time.Sleep(time.Second)
++		}
++		if d := time.Since(start) - time.Hour; d < 0 || d > 3*time.Second || context.Cause(ctx) != errSubtitleLong {
++			t.Fatal("ended at", time.Since(start), context.Cause(ctx))
++		}
++	})
++}
++
++// slowFilm is a session on a film with a subtitle, whose origin hands out the
++// second half of it only once opened.
++func slowFilm(t *testing.T, id string) (f demandFixture, open func(), reads *atomic.Int64) {
++	t.Helper()
++	dir := t.TempDir()
++	text := filepath.Join(dir, "s.srt")
++	if err := os.WriteFile(text, []byte("1\n00:00:01,000 --> 00:00:02,000\nfirst\n\n2\n00:00:14,000 --> 00:00:15,000\nlast\n"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	gate := make(chan struct{})
++	reads = &atomic.Int64{}
++	film := filepath.Join(dir, "film.mkv")
++	f = newDemandFixture(t.Context(), t, "24", 15.5, 48000, func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			if r.Header.Get("Range") == "bytes=0-" {
++				reads.Add(1)
++			}
++			info, err := os.Stat(film)
++			if err != nil {
++				t.Error(err)
++				return
++			}
++			http.ServeFile(&gatedWriter{ResponseWriter: w, after: info.Size() / 2, gate: gate, ctx: r.Context()}, r, film)
++		})
++	})
++	if err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", filepath.Join(f.s.dir, "source.mkv"), "-i", text, "-map", "0", "-map", "1", "-c", "copy", "-c:s", "srt", film).Run(); err != nil {
++		t.Fatal(err)
++	}
++	f.s.subtitleStreams = []subtitleStream{{SubIdx: 0}}
++	f.s.dir = filepath.Join(f.m.base, id)
++	if err := os.MkdirAll(f.s.dir, 0700); err != nil {
++		t.Fatal(err)
++	}
++	f.s.lastAccess.Store(time.Now().UnixNano())
++	f.m.sessions[id] = f.s
++	open = sync.OnceFunc(func() { close(gate) })
++	t.Cleanup(func() { f.s.subtitleJobs.close(); open() })
++	return f, open, reads
++}
++
++type gatedWriter struct {
++	http.ResponseWriter
++	sent, after int64
++	gate        chan struct{}
++	ctx         context.Context
++}
++
++func (w *gatedWriter) Write(b []byte) (int, error) {
++	if w.sent >= w.after {
++		select {
++		case <-w.gate:
++		case <-w.ctx.Done():
++			return 0, w.ctx.Err()
++		}
++	}
++	n, err := w.ResponseWriter.Write(b)
++	w.sent += int64(n)
++	return n, err
++}
++
++func TestPrioritySubtitleRetryJoins(t *testing.T) {
++	f, open, reads := slowFilm(t, "one")
++	for range 2 {
++		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
++		_, _, err := f.m.HLSFile(ctx, "one", "sub0.vtt")
++		cancel()
++		if !errors.Is(err, context.DeadlineExceeded) {
++			t.Fatal(err)
++		}
++	}
++	open()
++	path, _, err := f.m.HLSFile(t.Context(), "one", "sub0.vtt")
++	if err != nil {
++		t.Fatal(err)
++	}
++	text, err := os.ReadFile(path)
++	if err != nil || !strings.Contains(string(text), "00:01.000 --> 00:02.000") || !strings.Contains(string(text), "00:14.000 --> 00:15.000") {
++		t.Fatal(string(text), err)
++	}
++	if n := reads.Load(); n != 1 {
++		t.Fatal("the film was read from the start", n, "times")
++	}
++	if f.s.inFlight.Load() != 0 || f.s.detached.Load() != 0 {
++		t.Fatal("the extraction still counts as running")
++	}
++}
++
++// The extraction a request left ends with its session, whichever way the
++// session ends, and does not keep an unused one.
++func TestPrioritySubtitleEndsWithSession(t *testing.T) {
++	for _, how := range []string{"delete", "idle", "shutdown"} {
++		t.Run(how, func(t *testing.T) {
++			f, _, _ := slowFilm(t, "one")
++			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
++			defer cancel()
++			if _, _, err := f.m.HLSFile(ctx, "one", "sub0.vtt"); !errors.Is(err, context.DeadlineExceeded) {
++				t.Fatal(err)
++			}
++			j := &f.s.subtitleJobs
++			j.mu.Lock()
++			job := j.running[0]
++			j.mu.Unlock()
++			if job == nil {
++				t.Fatal("the extraction ended with its request")
++			}
++			switch how {
++			case "delete":
++				if err := f.m.DeleteHLS("one"); err != nil {
++					t.Fatal(err)
++				}
++			case "idle":
++				f.m.evictIdle()
++				if f.m.sessions["one"] == nil {
++					t.Fatal("evicted while in use")
++				}
++				f.s.lastAccess.Store(time.Now().Add(-f.m.cfg.SessionTTL - time.Second).UnixNano())
++				f.m.evictIdle()
++			case "shutdown":
++				f.m.CloseHLS()
++			}
++			select {
++			case <-job.done:
++			case <-time.After(5 * time.Second):
++				t.Fatal("still extracting")
++			}
++			if _, _, err := f.m.HLSFile(t.Context(), "one", "sub0.vtt"); !errors.Is(err, types.ErrHLSSessionNotFound) {
++				t.Fatal(err)
++			}
++			for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
++				if _, err := os.Stat(f.s.dir); os.IsNotExist(err) {
++					break
++				}
++				if time.Now().After(end) {
++					t.Fatal("directory left behind")
++				}
++			}
++		})
++	}
++}
++
++// A segment left by its request goes on filling for the retry, and the other
++// readers go on waiting.
++func TestPriorityLeftSegment(t *testing.T) {
++	m := newTestHLSManager(t)
++	s, p, w := blockedSession(t, m)
++	p.url = "https://origin.example/left.mkv"
++	leave(t, m, s)
++	if !priority.Held(p.url) {
++		t.Fatal("other readers got in before the retry")
++	}
++	if _, err := w.Write(testPacket(7)); err != nil {
++		t.Fatal(err)
++	}
++	<-p.filled
++	for end := time.Now().Add(5 * time.Second); priority.Held(p.url); time.Sleep(10 * time.Millisecond) {
++		if time.Now().After(end) {
++			t.Fatal("held after the segment")
++		}
++	}
++}
++
++// Only a player that says it has film to spare lets the others read.
++func TestPrioritySpareSegment(t *testing.T) {
++	for _, spare := range []bool{false, true} {
++		t.Run(fmt.Sprint(spare), func(t *testing.T) {
++			m := newTestHLSManager(t)
++			s, p, _ := blockedSession(t, m)
++			p.url = fmt.Sprint("https://origin.example/", spare)
++			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
++			defer cancel()
++			if spare {
++				ctx = priority.WithSpare(ctx)
++			}
++			if ok, _ := m.produceSegment(ctx, s, 0, segmentJob{}, 120, passSegment, filepath.Join(t.TempDir(), "out")); ok {
++				t.Fatal("segment without bytes")
++			}
++			if priority.Held(p.url) == spare {
++				t.Fatal("held", !spare)
++			}
++		})
++	}
++}
++
++// FFmpeg reconnecting mid-stream could join two files (#5973).
++func TestDemandNeverReconnects(t *testing.T) {
++	m := newTestHLSManager(t)
++	for _, continuous := range []bool{false, true} {
++		job := segmentJob{inputURL: "http://127.0.0.1:1/r/x", protoWL: "http,tcp", start: 184, dur: 60, aligned: true, continuous: continuous, tc: m.effectiveSessionConfig(sessionOverrides{})}
++		for _, arg := range m.buildSegmentArgs(job, hwEncoder{codec: "libx264"}, 0, "index.m3u8") {
++			if strings.HasPrefix(arg, "-reconnect") {
++				t.Fatal("continuous", continuous, arg)
++			}
++		}
++	}
++}
++
++// tracksFilm is slowFilm with three subtitle tracks and a second session on
++// another film, for the origin serve is.
++func tracksFilm(t *testing.T, serve func(w http.ResponseWriter, r *http.Request, film string)) (m *hlsManager, one, two *hlsSession) {
++	t.Helper()
++	dir := t.TempDir()
++	text := filepath.Join(dir, "s.srt")
++	if err := os.WriteFile(text, []byte("1\n00:00:01,000 --> 00:00:02,000\nfirst\n\n2\n00:00:14,000 --> 00:00:15,000\nlast\n"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	film := filepath.Join(dir, "film.mkv")
++	f := newDemandFixture(t.Context(), t, "24", 15.5, 48000, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { serve(w, r, film) })
++	})
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", filepath.Join(f.s.dir, "source.mkv"), "-i", text, "-map", "0", "-map", "1", "-map", "1", "-map", "1", "-c", "copy", "-c:s", "srt", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	add := func(id string) *hlsSession {
++		s := &hlsSession{mediaURL: f.s.mediaURL + "?" + id, dir: filepath.Join(f.m.base, id), tc: f.s.tc, duration: f.s.duration, frameRate: f.s.frameRate, hasVideo: true, audioStreams: f.s.audioStreams, subtitleStreams: []subtitleStream{{SubIdx: 0}, {SubIdx: 1}, {SubIdx: 2}}}
++		s.opening.stopped = true // each reader has its own connection
++		if err := os.MkdirAll(s.dir, 0700); err != nil {
++			t.Fatal(err)
++		}
++		s.lastAccess.Store(time.Now().UnixNano())
++		f.m.sessions[id] = s
++		return s
++	}
++	one, two = add("one"), add("two")
++	t.Cleanup(func() { one.subtitleJobs.close(); two.subtitleJobs.close() })
++	return f.m, one, two
++}
++
++func askFile(t *testing.T, m *hlsManager, id, name string, limit time.Duration) (string, error) {
++	t.Helper()
++	ctx, cancel := context.WithTimeout(t.Context(), limit)
++	defer cancel()
++	path, _, err := m.HLSFile(ctx, id, name)
++	return path, err
++}
++
++// stalls the first n connections part-way.
++func stalling(n int64) func(http.ResponseWriter, *http.Request, string) {
++	var opened atomic.Int64
++	return func(w http.ResponseWriter, r *http.Request, film string) {
++		if opened.Add(1) <= n {
++			w = &gatedWriter{ResponseWriter: w, after: 200 << 10, gate: make(chan struct{}), ctx: r.Context()}
++		}
++		http.ServeFile(w, r, film)
++	}
++}
++
++// Two languages tried and left keep nobody from a third one.
++func TestPrioritySubtitleThirdTrack(t *testing.T) {
++	m, _, _ := tracksFilm(t, stalling(2))
++	for _, name := range []string{"sub0.vtt", "sub1.vtt"} {
++		if _, err := askFile(t, m, "one", name, 500*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
++			t.Fatal(err)
++		}
++	}
++	if _, err := askFile(t, m, "one", "sub2.vtt", 10*time.Second); err != nil {
++		t.Fatal(err)
++	}
++}
++
++// An extraction that goes on receiving its film is not cut off, however long
++// it takes. Its player spares the network, so nothing holds it.
++func TestPrioritySubtitleSlowFilm(t *testing.T) {
++	m, _, _ := tracksFilm(t, func(w http.ResponseWriter, r *http.Request, film string) {
++		http.ServeFile(&dripWriter{ResponseWriter: w, ctx: r.Context()}, r, film)
++	})
++	m.cfg.SubtitleTimeout = time.Second
++	start := time.Now()
++	path, err := askFile(t, m, "one", "sub0.vtt", 60*time.Second)
++	if err != nil {
++		t.Fatal("after", time.Since(start), err)
++	}
++	if text, err := os.ReadFile(path); err != nil || !strings.Contains(string(text), "00:14.000 --> 00:15.000") {
++		t.Fatal(string(text), err)
++	}
++	if d := time.Since(start); d < 2*m.cfg.SubtitleTimeout {
++		t.Fatal("too fast to prove it:", d)
++	}
++}
++
++type dripWriter struct {
++	http.ResponseWriter
++	ctx context.Context
++}
++
++func (w *dripWriter) Write(b []byte) (int, error) {
++	for sent := 0; sent < len(b); {
++		n, err := w.ResponseWriter.Write(b[sent:min(len(b), sent+16<<10)])
++		if sent += n; err != nil {
++			return sent, err
++		}
++		w.ResponseWriter.(http.Flusher).Flush()
++		select {
++		case <-time.After(60 * time.Millisecond):
++		case <-w.ctx.Done():
++			return sent, w.ctx.Err()
++		}
++	}
++	return len(b), nil
++}
++
++// Another session takes the place of an abandoned extraction, never of one
++// whose player may only be between two tries.
++func TestPrioritySubtitleOtherSession(t *testing.T) {
++	m, one, _ := tracksFilm(t, stalling(2))
++	for _, name := range []string{"sub0.vtt", "sub1.vtt"} {
++		if _, err := askFile(t, m, "one", name, 300*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
++			t.Fatal(err)
++		}
++	}
++	if _, err := askFile(t, m, "two", "sub0.vtt", time.Second); !errors.Is(err, context.DeadlineExceeded) {
++		t.Fatal("took the place of an extraction still in use:", err)
++	}
++	j := &one.subtitleJobs
++	j.mu.Lock()
++	kept, old := j.running[0], j.running[1]
++	if kept == nil || old == nil {
++		t.Fatal("one ended")
++	}
++	old.since = old.since.Add(-subtitleGap)
++	j.mu.Unlock()
++	if _, err := askFile(t, m, "two", "sub0.vtt", 10*time.Second); err != nil {
++		t.Fatal(err)
++	}
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	if j.running[0] != kept || j.running[1] != nil {
++		t.Fatal("the wrong one gave its place")
++	}
++}
++
++// A track the player left long ago stops when it asks for another, even with
++// a place free, and one it may be about to ask for again does not.
++func TestPrioritySubtitleMovedOn(t *testing.T) {
++	for _, long := range []bool{false, true} {
++		m, one, _ := tracksFilm(t, stalling(1))
++		if _, err := askFile(t, m, "one", "sub0.vtt", 300*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
++			t.Fatal(err)
++		}
++		j := &one.subtitleJobs
++		j.mu.Lock()
++		if long {
++			j.running[0].since = time.Now().Add(-subtitleGap)
++		}
++		j.mu.Unlock()
++		if _, err := askFile(t, m, "one", "sub1.vtt", 10*time.Second); err != nil {
++			t.Fatal(err)
++		}
++		j.mu.Lock()
++		if (j.running[0] == nil) != long {
++			t.Fatal("left long ago", long, "stopped", !long)
++		}
++		j.mu.Unlock()
++	}
++}
++
++// An extraction that fails with nobody waiting says why, and nothing else.
++func TestPrioritySubtitleFailureLogged(t *testing.T) {
++	var out lockedBuffer
++	logging.Setup(&out)
++	defer logging.Setup(os.Stderr)
++	m, _, _ := tracksFilm(t, stalling(1))
++	m.cfg.SubtitleTimeout = time.Second
++	if _, err := askFile(t, m, "one", "sub0.vtt", 300*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
++		t.Fatal(err)
++	}
++	for end := time.Now().Add(8 * time.Second); !strings.Contains(out.String(), "no progress"); time.Sleep(20 * time.Millisecond) {
++		if time.Now().After(end) {
++			t.Fatal("not logged:", out.String())
++		}
++	}
++	if strings.Contains(out.String(), "127.0.0.1") {
++		t.Fatal(out.String())
++	}
++}
++
++type lockedBuffer struct {
++	mu sync.Mutex
++	b  strings.Builder
++}
++
++func (l *lockedBuffer) Write(p []byte) (int, error) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	return l.b.Write(p)
++}
++
++func (l *lockedBuffer) String() string {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	return l.b.String()
++}
++
++// Every segment request holds the film's other readers while it is answered,
++// a separate audio track's too, unless its player spares the network.
++func TestPrioritySegmentRequestHolds(t *testing.T) {
++	for _, name := range []string{"seg0.ts", "a0seg0.ts"} {
++		for _, spare := range []bool{false, true} {
++			m, one, _ := tracksFilm(t, stalling(100))
++			one.multiAudio = true // these have no producer of their own to hold for them
++			one.mediaURL += fmt.Sprint(name, spare)
++			ctx, cancel := context.WithCancel(t.Context())
++			if spare {
++				ctx = priority.WithSpare(ctx)
++			}
++			done := make(chan struct{})
++			go func() { defer close(done); _, _, _ = m.HLSFile(ctx, "one", name) }()
++			time.Sleep(200 * time.Millisecond)
++			if priority.Held(one.mediaURL) == spare {
++				t.Error(name, "spare", spare, "held", !spare)
++			}
++			cancel()
++			<-done
++		}
++	}
++}
++
++// A held reader, even with the oldest block of the window, does not stop the
++// producer for being in its way.
++func TestPriorityHeldReaderIsNoCrowd(t *testing.T) {
++	s := &sessionRead{next: openingBlocks}
++	aside := &openingReader{source: s, block: s.next}
++	s.readers = map[*openingReader]struct{}{aside: {}, {source: s}: {}}
++	if !s.crowded() {
++		t.Fatal("a reader kept waiting by the slowest is not seen")
++	}
++	aside.held = true
++	if s.crowded() {
++		t.Fatal("a held reader would stop the producer")
++	}
++}
++
++// Through the relay, a reader beside the player stops in mid-response while a
++// segment is awaited, and goes on after it.
++func TestPriorityRelayHolds(t *testing.T) {
++	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		b := make([]byte, 64<<10)
++		for r.Context().Err() == nil {
++			if _, err := w.Write(b); err != nil {
++				return
++			}
++		}
++	}))
++	defer origin.Close()
++	old := globalRelay.client
++	globalRelay.client = origin.Client()
++	defer func() { globalRelay.client = old }()
++	src := origin.URL + "/x.bin"
++	in, _, err := relayInput(src, "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	in, count, forget := subtitleInput(in)
++	defer forget()
++	req, err := http.NewRequestWithContext(t.Context(), "GET", in, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res, err := http.DefaultClient.Do(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer res.Body.Close()
++	go io.Copy(io.Discard, res.Body)
++	moved := func(during time.Duration) bool {
++		before := count.Load()
++		time.Sleep(during)
++		return count.Load() != before
++	}
++	if !moved(300 * time.Millisecond) {
++		t.Fatal("not read")
++	}
++	end := priority.Begin(src)
++	time.Sleep(100 * time.Millisecond)
++	if moved(500 * time.Millisecond) {
++		t.Error("read on while a segment was awaited")
++	}
++	end()
++	if !moved(3 * time.Second) {
++		t.Error("not resumed")
++	}
++}
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -496,4 +496,5 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		record = seen || hit != nil
+ 	}
++	aside := asideOf(req.URL.RawQuery, upstream)
+ 	fetch := req
+ 	var reader *openingReader
+@@ -508,5 +509,5 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		if opening != nil {
+ 			var leader bool
+-			reader, leader = opening.join(req.Context())
++			reader, leader = opening.joinAs(req.Context(), aside)
+ 			if reader != nil {
+ 				defer reader.leave()
+@@ -526,4 +527,8 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		}
+ 	}
++	// The opening's first reader answers for those that wait for it.
++	if aside != nil && reader == nil && aside.Start(req.Context()) != nil {
++		return
++	}
+ 	outReq, resp, err := r.fetchUpstream(fetch, req.Method, token, upstream, self, req.Header.Get("Range"), cacheable, cacheStart, cacheEnd)
+ 	if errors.Is(err, errRelayBadUpstream) {
+@@ -658,5 +663,5 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 	w.WriteHeader(resp.StatusCode)
+ 	if req.Method != http.MethodHead {
+-		r.copyUpstreamBody(w, req, token, resp.Body, rec)
++		r.copyUpstreamBody(w, req, token, aside.Body(req.Context(), resp.Body), rec)
+ 	}
+ }
+--- a/internal/media/session_read.go
++++ b/internal/media/session_read.go
+@@ -9,4 +9,6 @@ import (
+ 	"sync"
+ 	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
+ )
+ 
+@@ -39,4 +41,6 @@ type openingReader struct {
+ 	block  int64
+ 	offset int
++	aside  *priority.Aside // nil for the player's segments
++	held   bool            // aside, and waiting for its turn
+ }
+ 
+@@ -115,4 +119,9 @@ func (s *sessionRead) stopLocked() {
+ // and content checks. Other readers wait for that decision or disconnect.
+ func (s *sessionRead) join(ctx context.Context) (*openingReader, bool) {
++	return s.joinAs(ctx, nil)
++}
++
++// joinAs is join for a reader that waits for the player's segments.
++func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openingReader, bool) {
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+@@ -151,5 +160,5 @@ func (s *sessionRead) join(ctx context.Context) (*openingReader, bool) {
+ 		s.idle = nil
+ 	}
+-	reader := &openingReader{source: s, ctx: ctx}
++	reader := &openingReader{source: s, ctx: ctx, aside: aside}
+ 	s.readers[reader] = struct{}{}
+ 	s.signal()
+@@ -188,5 +197,6 @@ func (s *sessionRead) canRead() bool {
+ 			return false
+ 		}
+-		if r.block == s.next {
++		// A held reader gets the blocks others ask for, at no cost to them.
++		if r.block == s.next && !r.held {
+ 			demand = true
+ 		}
+@@ -242,4 +252,7 @@ func (r *openingReader) Read(p []byte) (int, error) {
+ 			block := s.blocks[r.block%openingBlocks]
+ 			n := copy(p, block[r.offset:])
++			if r.aside != nil {
++				r.aside.Took(n)
++			}
+ 			r.offset += n
+ 			if r.offset == len(block) {
+@@ -253,8 +266,22 @@ func (r *openingReader) Read(p []byte) (int, error) {
+ 			return 0, s.end
+ 		}
++		var freed <-chan struct{}
++		var turn <-chan time.Time
++		if r.aside != nil {
++			blocked, f, after := r.aside.Blocked()
++			if blocked {
++				freed, turn = f, time.After(after)
++			}
++			if blocked != r.held {
++				r.held = blocked
++				s.signal()
++			}
++		}
+ 		wake := s.changed
+ 		s.mu.Unlock()
+ 		select {
+ 		case <-wake:
++		case <-freed:
++		case <-turn:
+ 		case <-r.ctx.Done():
+ 		}
+--- /dev/null
++++ b/internal/media/subtitle_job.go
+@@ -0,0 +1,293 @@
++package media
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
++)
++
++// asideQuery marks a relay request as one of the readers the player's segments
++// come before. Its value, if any, names the count in asideBytes of what the
++// reader got.
++const asideQuery = "aside"
++
++var asideBytes sync.Map // name → *atomic.Int64
++
++// asideOf is the reader of upstream that a relay request's query declares; nil
++// for the player's.
++func asideOf(query, upstream string) *priority.Aside {
++	name, ok := strings.CutPrefix(query, asideQuery)
++	if !ok {
++		return nil
++	}
++	aside := priority.NewAside(upstream)
++	if got, ok := asideBytes.Load(strings.TrimPrefix(name, "=")); ok {
++		aside.Got = got.(*atomic.Int64)
++	}
++	return aside
++}
++
++// A player that shows a track asks for it again within 8 s of a request that
++// failed (see demandIdle). A job nobody has asked for in this long is abandoned.
++const subtitleGap = 10 * time.Second
++
++var (
++	errSubtitleYielded = errors.New("place taken by a live request")
++	errSubtitleCut     = errors.New("input truncated")
++	errSubtitleLong    = errors.New("still running after twice the film")
++)
++
++// subtitleJobs are a session's running extractions. One reads the whole file,
++// longer than a player waits for an answer, so it is not tied to the request
++// that started it: a retry joins it, and it ends with the session, or when a
++// live request needs what an abandoned one holds.
++type subtitleJobs struct {
++	mu      sync.Mutex
++	closed  bool
++	running map[int]*subtitleJob
++}
++
++type subtitleJob struct {
++	cancel  context.CancelCauseFunc
++	done    chan struct{}
++	waiting int       // requests waiting for it
++	since   time.Time // when the last of them left
++	reading bool      // it has one of the places
++	left    bool      // by a request, so it holds the session's directory itself
++	path    string
++	err     error
++}
++
++func (j *subtitleJobs) close() {
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	j.closed = true
++	for _, job := range j.running {
++		job.cancel(nil)
++	}
++}
++
++func (j *subtitleJobs) stopLocked(k int) {
++	j.running[k].cancel(errSubtitleYielded)
++	delete(j.running, k)
++}
++
++// extractSubtitle gives the file of subtitle track k, once the extraction of
++// it, running or begun here, ends. It returns earlier when ctx ends.
++func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int) (string, error) {
++	vtt := filepath.Join(s.dir, fmt.Sprintf("sub%d.vtt", k))
++	if fi, err := os.Stat(vtt); err == nil && fi.Size() > 0 {
++		return vtt, nil // already extracted
++	}
++	j := &s.subtitleJobs
++	j.mu.Lock()
++	if j.closed {
++		j.mu.Unlock()
++		return "", context.Canceled
++	}
++	job := j.running[k]
++	if job == nil {
++		for other, o := range j.running {
++			if o.waiting == 0 && time.Since(o.since) >= subtitleGap {
++				j.stopLocked(other)
++			}
++		}
++		run, cancel := context.WithCancelCause(context.Background())
++		job = &subtitleJob{cancel: cancel, done: make(chan struct{})}
++		if j.running == nil {
++			j.running = map[int]*subtitleJob{}
++		}
++		j.running[k] = job
++		go func() {
++			defer cancel(nil)
++			job.path, job.err = m.runSubtitle(run, s, k, job)
++			j.mu.Lock()
++			if j.running[k] == job {
++				delete(j.running, k)
++			}
++			left, alone := job.left, job.waiting == 0
++			j.mu.Unlock()
++			if alone && job.err != nil {
++				logging.For("media").Warn("subtitle extraction left by its request failed", "kind", subtitleFailure(run, job.err))
++			}
++			close(job.done)
++			if !left {
++				return
++			}
++			s.detached.Add(-1)
++			if s.inFlight.Add(-1) == 0 && s.deleted.Load() {
++				m.removeDeletedSession(filepath.Base(s.dir), s)
++			}
++		}()
++	}
++	job.waiting++
++	j.mu.Unlock()
++	select {
++	case <-job.done:
++		return job.path, job.err
++	case <-ctx.Done():
++	}
++	// The directory must outlive the writing. Until now this request, whose
++	// caller HLSFile counts it in inFlight, kept it.
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	job.waiting--
++	job.since = time.Now()
++	if j.running[k] == job && !job.left {
++		job.left = true
++		s.detached.Add(1)
++		s.inFlight.Add(1)
++	}
++	return "", ctx.Err()
++}
++
++// subtitleFailure names what ended an extraction, with nothing of the source.
++func subtitleFailure(run context.Context, err error) string {
++	switch cause := context.Cause(run); {
++	case cause == errSubtitleYielded:
++		return "place taken"
++	case cause != nil:
++		return "session ended"
++	case errors.Is(err, context.DeadlineExceeded):
++		return "no progress"
++	case errors.Is(err, errSubtitleLong):
++		return "too long"
++	case errors.Is(err, errSubtitleCut):
++		return "input cut"
++	}
++	return "ffmpeg failed"
++}
++
++// subtitlePlace takes one of the places to extract in, from an extraction that
++// nobody waits for if need be: one abandoned, or another of the same session,
++// whose player has moved on to this track.
++func (m *hlsManager) subtitlePlace(ctx context.Context, s *hlsSession, job *subtitleJob) error {
++	got := make(chan struct{})
++	defer close(got)
++	go func() {
++		tick := time.NewTicker(slotRecheckInterval)
++		defer tick.Stop()
++		var ending <-chan struct{} // of the one asked to leave
++		for {
++			select {
++			case <-tick.C:
++			case <-got:
++				return
++			}
++			if ending != nil {
++				select {
++				case <-ending:
++					ending = nil
++				default:
++					continue
++				}
++			}
++			s.subtitleJobs.mu.Lock()
++			live := job.waiting > 0
++			s.subtitleJobs.mu.Unlock()
++			if live && m.subs.queued() {
++				ending = m.yieldSubtitle(s)
++			}
++		}
++	}()
++	if err := m.subs.acquire(ctx, subtitleLimit); err != nil {
++		return err
++	}
++	s.subtitleJobs.mu.Lock()
++	job.reading = true
++	s.subtitleJobs.mu.Unlock()
++	return nil
++}
++
++// yieldSubtitle stops the extraction left for the longest of those that may
++// give their place to a request of s. It returns what closes once it ended, or
++// nil when there is none.
++func (m *hlsManager) yieldSubtitle(s *hlsSession) <-chan struct{} {
++	m.mu.Lock()
++	sessions := make([]*hlsSession, 0, len(m.sessions))
++	for _, other := range m.sessions {
++		sessions = append(sessions, other)
++	}
++	m.mu.Unlock()
++	free := func(of *hlsSession, job *subtitleJob) bool {
++		return job.reading && job.waiting == 0 && (of == s || time.Since(job.since) >= subtitleGap)
++	}
++	for {
++		var from *hlsSession
++		var track int
++		var pick *subtitleJob
++		var since time.Time
++		for _, of := range sessions {
++			j := &of.subtitleJobs
++			j.mu.Lock()
++			for k, job := range j.running {
++				if free(of, job) && (pick == nil || job.since.Before(since)) {
++					from, track, pick, since = of, k, job, job.since
++				}
++			}
++			j.mu.Unlock()
++		}
++		if pick == nil {
++			return nil
++		}
++		j := &from.subtitleJobs
++		j.mu.Lock()
++		// A request may have returned to it meanwhile.
++		still := j.running[track] == pick && free(from, pick)
++		if still {
++			j.stopLocked(track)
++		}
++		j.mu.Unlock()
++		if still {
++			return pick.done
++		}
++	}
++}
++
++// subtitleInput is input for an extraction, and the count of what it got.
++func subtitleInput(input string) (string, *atomic.Int64, func()) {
++	name, got := randomRelayToken(), &atomic.Int64{}
++	asideBytes.Store(name, got)
++	return input + "?" + asideQuery + "=" + name, got, func() { asideBytes.Delete(name) }
++}
++
++// subtitleDeadline ends ctx once limit passes without a byte in got, not
++// counting the time the player's segments held this reader: that is this
++// process's wait, not the source's. However it goes, it ends ctx after most.
++func subtitleDeadline(ctx context.Context, url string, limit, most time.Duration, got *atomic.Int64) (context.Context, context.CancelFunc) {
++	ctx, cancel := context.WithCancelCause(ctx)
++	go func() {
++		const step = time.Second
++		start := time.Now()
++		tick := time.NewTicker(min(step, limit))
++		defer tick.Stop()
++		var had int64
++		for left := limit; left > 0; {
++			select {
++			case <-tick.C:
++			case <-ctx.Done():
++				return
++			}
++			if time.Since(start) >= most {
++				cancel(errSubtitleLong)
++				return
++			}
++			if n := got.Load(); n != had {
++				had, left = n, limit
++			} else if !priority.Held(url) {
++				left -= step
++			}
++		}
++		cancel(context.DeadlineExceeded)
++	}()
++	return ctx, func() { cancel(nil) }
++}
+--- /dev/null
++++ b/internal/priority/priority.go
+@@ -0,0 +1,190 @@
++// Package priority lets the segments a player waits for read a file before
++// that file's other readers (#5977): a subtitle extraction, the speech and text
++// readings, the audio fingerprint and the seek-bar thumbnails.
++//
++// While a request of a player that did not say it can spare the network is
++// being answered, those readers stop taking bytes. They keep their connection
++// and their place, and go on once it can.
++package priority
++
++import (
++	"context"
++	"io"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++// A player filling its buffer asks for the next segment as soon as it has one.
++// Between the two its film still comes first: a reader let in would refill the
++// socket buffers of its connection, megabytes, in the next segment's time.
++const grace = time.Second
++
++// A held reader still takes this much this often from the connection it has:
++// 9 KB/s. An origin ends a connection nobody reads (nginx after 60 s), which
++// would send the reader back to the start.
++const (
++	turnBytes = 1 << 20
++	turnEvery = 30 * time.Second
++)
++
++type file struct {
++	waiting int
++	until   time.Time     // while nobody waits: the end of the grace
++	freed   chan struct{} // closed when the last one waiting has its segment
++}
++
++var files = struct {
++	sync.Mutex
++	byURL map[string]*file
++}{byURL: map[string]*file{}}
++
++type spareKey struct{}
++
++// WithSpare marks a request whose player holds enough film to share the
++// network. The player says so in each request; nothing remembers it.
++func WithSpare(ctx context.Context) context.Context {
++	return context.WithValue(ctx, spareKey{}, true)
++}
++
++// Spares reports whether ctx is marked by WithSpare.
++func Spares(ctx context.Context) bool { return ctx.Value(spareKey{}) != nil }
++
++// Begin holds the other readers of url until the returned function is called,
++// and for the grace after it.
++func Begin(url string) (end func()) {
++	files.Lock()
++	defer files.Unlock()
++	now := time.Now()
++	for u, f := range files.byURL {
++		if f.waiting == 0 && !now.Before(f.until) {
++			delete(files.byURL, u)
++		}
++	}
++	f := files.byURL[url]
++	if f == nil {
++		f = &file{}
++		files.byURL[url] = f
++	}
++	if f.waiting == 0 {
++		f.freed = make(chan struct{})
++	}
++	f.waiting++
++	return sync.OnceFunc(func() {
++		files.Lock()
++		defer files.Unlock()
++		if f.waiting--; f.waiting == 0 {
++			f.until = time.Now().Add(grace)
++			close(f.freed)
++		}
++	})
++}
++
++// Held reports whether the other readers of url wait now.
++func Held(url string) bool {
++	held, _, _ := look(url)
++	return held
++}
++
++// look also gives what to wait for: freed while a segment is awaited, else the
++// rest of the grace.
++func look(url string) (held bool, freed <-chan struct{}, left time.Duration) {
++	files.Lock()
++	defer files.Unlock()
++	f := files.byURL[url]
++	if f == nil {
++		return false, nil, 0
++	}
++	if f.waiting > 0 {
++		return true, f.freed, turnEvery
++	}
++	left = time.Until(f.until)
++	return left > 0, nil, left
++}
++
++// Aside is one of the other readers of a file. It is not for concurrent use.
++type Aside struct {
++	Got *atomic.Int64 // counts the bytes it was given, if set
++
++	url  string
++	left int64     // bytes of the turn being taken
++	turn time.Time // of the next one; zero while not held
++}
++
++// NewAside is a reader of url that is not its player's.
++func NewAside(url string) *Aside { return &Aside{url: url} }
++
++// Blocked reports whether the reader must wait before it takes more, and, if
++// so, until freed closes or after passes. Then it asks again.
++func (a *Aside) Blocked() (blocked bool, freed <-chan struct{}, after time.Duration) {
++	held, freed, left := look(a.url)
++	if !held {
++		a.left, a.turn = 0, time.Time{}
++		return false, nil, 0
++	}
++	now := time.Now()
++	if a.turn.IsZero() {
++		a.turn = now.Add(turnEvery)
++	}
++	if !now.Before(a.turn) {
++		a.left, a.turn = turnBytes, now.Add(turnEvery)
++	}
++	if a.left > 0 {
++		return false, nil, 0
++	}
++	return true, freed, min(left, a.turn.Sub(now))
++}
++
++// Took counts n bytes against the turn being taken.
++func (a *Aside) Took(n int) {
++	a.left = max(0, a.left-int64(n))
++	if a.Got != nil {
++		a.Got.Add(int64(n))
++	}
++}
++
++// Start returns once the reader may open a connection, or when ctx ends. It
++// takes no turn: a new connection fills megabytes of socket buffers.
++func (a *Aside) Start(ctx context.Context) error {
++	return wait(ctx, func() (bool, <-chan struct{}, time.Duration) { return look(a.url) })
++}
++
++func wait(ctx context.Context, ask func() (bool, <-chan struct{}, time.Duration)) error {
++	for ctx.Err() == nil {
++		blocked, freed, after := ask()
++		if !blocked {
++			return nil
++		}
++		timer := time.NewTimer(after)
++		select {
++		case <-freed:
++		case <-timer.C:
++		case <-ctx.Done():
++		}
++		timer.Stop()
++	}
++	return ctx.Err()
++}
++
++type body struct {
++	a   *Aside
++	ctx context.Context
++	r   io.Reader
++}
++
++// Body is r read aside. A nil Aside reads it as it is.
++func (a *Aside) Body(ctx context.Context, r io.Reader) io.Reader {
++	if a == nil {
++		return r
++	}
++	return body{a, ctx, r}
++}
++
++func (b body) Read(p []byte) (int, error) {
++	if err := wait(b.ctx, b.a.Blocked); err != nil {
++		return 0, err
++	}
++	n, err := b.r.Read(p)
++	b.a.Took(n)
++	return n, err
++}
+--- /dev/null
++++ b/internal/priority/priority_test.go
+@@ -0,0 +1,105 @@
++package priority
++
++import (
++	"context"
++	"io"
++	"testing"
++	"testing/synctest"
++	"time"
++)
++
++type endless struct{}
++
++func (endless) Read(p []byte) (int, error) { return len(p), nil }
++
++// drain reads aside until ctx ends and counts what it got.
++func drain(ctx context.Context, url string) (int64, error) {
++	return io.Copy(io.Discard, paced{NewAside(url).Body(ctx, endless{})})
++}
++
++// paced takes a millisecond of the fake clock for each read.
++type paced struct{ io.Reader }
++
++func (p paced) Read(b []byte) (int, error) {
++	time.Sleep(time.Millisecond)
++	return p.Reader.Read(b)
++}
++
++func TestPriorityHolds(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		end := Begin("holds")
++		second := Begin("holds")
++		if !Held("holds") || Held("other") {
++			t.Fatal("wrong file held")
++		}
++		got := make(chan time.Duration)
++		start := time.Now()
++		go func() {
++			if err := NewAside("holds").Start(t.Context()); err != nil {
++				t.Error(err)
++			}
++			got <- time.Since(start)
++		}()
++		time.Sleep(90 * time.Second)
++		end()
++		end()
++		time.Sleep(10 * time.Second)
++		if !Held("holds") {
++			t.Fatal("another player's segment did not count")
++		}
++		second()
++		if at := <-got; at != 100*time.Second+grace {
++			t.Fatal("started at", at)
++		}
++		if Held("holds") {
++			t.Fatal("held after the grace")
++		}
++	})
++}
++
++// The next segment is asked for within the grace: no reader slips in between.
++func TestPriorityBetweenSegments(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
++		defer cancel()
++		go func() {
++			// It outlasts the reader, so the hold never lapses before it stops.
++			for range 30 {
++				end := Begin("between")
++				time.Sleep(700 * time.Millisecond)
++				end()
++				time.Sleep(50 * time.Millisecond)
++			}
++		}()
++		time.Sleep(time.Millisecond)
++		n, _ := drain(ctx, "between")
++		if n != 0 {
++			t.Error("took", n)
++		}
++		time.Sleep(5 * time.Second)
++	})
++}
++
++// A connection held for ten minutes is still read, at 9 KB/s.
++func TestPriorityTurns(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		defer Begin("turns")()
++		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute+time.Second)
++		defer cancel()
++		n, err := drain(ctx, "turns")
++		// A read past the end of a turn ends it.
++		if err != context.DeadlineExceeded || n < 20*turnBytes || n > 20*(turnBytes+32<<10) {
++			t.Fatal(n, err)
++		}
++	})
++}
++
++func TestPrioritySpare(t *testing.T) {
++	if Spares(t.Context()) || !Spares(WithSpare(t.Context())) {
++		t.Fatal("wrong mark")
++	}
++	var none *Aside
++	if r := none.Body(t.Context(), endless{}); r != (endless{}) {
++		t.Fatal("the player's own reader is wrapped")
++	}
++}
+--- /dev/null
++++ b/internal/streamproxy/priority_test.go
+@@ -0,0 +1,88 @@
++package streamproxy
++
++import (
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
++)
++
++// The reader the PC service marks stops in mid-response while a segment of the
++// same file is awaited, whatever its address looks like, and goes on after it.
++// Any other request of the proxy is never held.
++func TestPriorityProxyHolds(t *testing.T) {
++	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		b := make([]byte, 64<<10)
++		for r.Context().Err() == nil {
++			if _, err := w.Write(b); err != nil {
++				return
++			}
++		}
++	}))
++	defer up.Close()
++	defer up.CloseClientConnections()
++	allow, err := netguard.ParseAllow("127.0.0.1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	h := New(Config{BlockPrivate: true, Secret: testSecret, PrivateAllow: allow})
++	defer h.Close()
++	proxy := httptest.NewServer(http.HandlerFunc(h.serveStream))
++	defer proxy.Close()
++	defer proxy.CloseClientConnections()
++	src := up.URL + "/d/um filme é.mkv"
++	open := func(query string) *atomic.Int64 {
++		req, err := http.NewRequestWithContext(t.Context(), "GET", proxy.URL+"/proxy/stream?"+url.Values{"d": {src}}.Encode()+query, nil)
++		if err != nil {
++			t.Fatal(err)
++		}
++		res, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if res.StatusCode != http.StatusOK {
++			t.Fatal(res.Status)
++		}
++		count := &atomic.Int64{}
++		go func() {
++			defer res.Body.Close()
++			b := make([]byte, 32<<10)
++			for {
++				n, err := io.ReadFull(res.Body, b)
++				count.Add(int64(n))
++				if err != nil {
++					return
++				}
++			}
++		}()
++		return count
++	}
++	aside, other := open("&aside=1"), open("")
++	moved := func(c *atomic.Int64, during time.Duration) bool {
++		before := c.Load()
++		time.Sleep(during)
++		return c.Load() != before
++	}
++	if !moved(aside, 300*time.Millisecond) || !moved(other, 300*time.Millisecond) {
++		t.Fatal("not read")
++	}
++	end := priority.Begin(src)
++	// What the sockets already hold still arrives.
++	time.Sleep(500 * time.Millisecond)
++	if moved(aside, 500*time.Millisecond) {
++		t.Error("read on while a segment was awaited")
++	}
++	if !moved(other, 300*time.Millisecond) {
++		t.Error("a request without the mark was held")
++	}
++	end()
++	if !moved(aside, 3*time.Second) {
++		t.Error("not resumed")
++	}
++}
+--- a/internal/streamproxy/streamproxy.go
++++ b/internal/streamproxy/streamproxy.go
+@@ -31,4 +31,5 @@ import (
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
++	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
+ )
+ 
+@@ -1052,4 +1053,13 @@ func (h *Handler) serveStream(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 
++	// A reader beside the player's segments of the same file, which come first.
++	var aside *priority.Aside
++	if r.URL.Query().Has("aside") {
++		aside = priority.NewAside(opts.Dest)
++		if aside.Start(ctx) != nil {
++			return
++		}
++	}
++
+ 	resp, fetchErr := h.fetch(ctx, r.Method, opts.Dest, upHdr, nil, effProxy)
+ 	if fetchErr != nil {
+@@ -1096,5 +1106,5 @@ func (h *Handler) serveStream(w http.ResponseWriter, r *http.Request) {
+ 	if r.Method != http.MethodHead {
+ 		bufp := copyBufPool.Get().(*[]byte)
+-		_, _ = io.CopyBuffer(w, resp.Body, *bufp)
++		_, _ = io.CopyBuffer(w, aside.Body(ctx, resp.Body), *bufp)
+ 		copyBufPool.Put(bufp)
+ 	}

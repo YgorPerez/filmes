@@ -154,7 +154,7 @@ func TestARealDebridLinkIsListenedToThroughTheEngine(t *testing.T) {
 	if code != http.StatusOK || !listened.Done || !listened.NoTrack {
 		t.Fatalf("got %d %+v", code, listened)
 	}
-	if want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link); l.inputs[0] != want {
+	if want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link) + "&aside=1"; l.inputs[0] != want {
 		t.Fatalf("read %q, want %q", l.inputs[0], want)
 	}
 }
@@ -295,5 +295,68 @@ func TestSpeechKeepsMediaTimeLateInAScene(t *testing.T) {
 	d.Feed(quiet)
 	if spans := d.Finish(); len(spans) != 1 || spans[0][0] != 267000 {
 		t.Fatalf("speech at 04:27 measured as %v", spans)
+	}
+}
+
+// A connection the origin drops part-way gives nothing: no text, speech or
+// points read so far pass for the file's, and none are kept.
+func TestACutInputIsNeverKept(t *testing.T) {
+	bin, err := exec.LookPath("ffmpeg")
+	probe, perr := exec.LookPath("ffprobe")
+	if err != nil || perr != nil {
+		t.Skip("no ffmpeg and ffprobe on this machine")
+	}
+	dir := t.TempDir()
+	var cues strings.Builder
+	for i := range 8 {
+		fmt.Fprintf(&cues, "%d\n00:00:%02d,000 --> 00:00:%02d,500\nline %d\n\n", i+1, i, i, i)
+	}
+	srt, dub, film := filepath.Join(dir, "en.srt"), filepath.Join(dir, "dub.pcm"), filepath.Join(dir, "film.mkv")
+	_ = os.WriteFile(srt, []byte(cues.String()), 0o600)
+	_ = os.WriteFile(dub, pcm(speechSignal()), 0o600)
+	encode := exec.Command(bin, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=320x180:rate=24",
+		"-f", "s16le", "-ar", fmt.Sprint(SpeechRate), "-ac", "1", "-i", dub, "-i", srt,
+		"-map", "0", "-map", "1", "-map", "2", "-t", "8", "-c:a", "pcm_s16le", "-metadata:s:s:0", "language=eng", film)
+	if out, err := encode.CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg cannot encode a test film: %v %s", err, out)
+	}
+	data, err := os.ReadFile(film)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+		_, _ = w.Write(data[:len(data)*4/10])
+		panic(http.ErrAbortHandler)
+	}))
+	defer server.Close()
+	if text, err := FFmpegExtract(bin)(t.Context(), server.URL, 2); !errors.Is(err, errInputCut) {
+		t.Errorf("text: %d cues, %v", strings.Count(text, "-->"), err)
+	}
+	for name, decode := range map[string]Decode{"speech": FFmpegSpeech(bin), "fingerprint": FFmpegDecode(bin)} {
+		audio, err := decode(t.Context(), server.URL)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		n, _ := io.Copy(io.Discard, audio)
+		if err := audio.Close(); n == 0 || !errors.Is(err, errInputCut) {
+			t.Errorf("%s: %d bytes, %v", name, n, err)
+		}
+	}
+	l := &Listening{Dir: filepath.Join(dir, "kept"), Speech: FFmpegSpeech(bin), Tracks: FFprobeTracks(probe), Extract: FFmpegExtract(bin)}
+	for _, textOnly := range []bool{true, false} {
+		if err := l.read(t.Context(), "key", server.URL, textOnly); !errors.Is(err, errInputCut) {
+			t.Errorf("text only %v: %v", textOnly, err)
+		}
+	}
+	// Good speech beside a text cut short is no answer either.
+	l.Speech = func(context.Context, string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(pcm(speechSignal()))), nil
+	}
+	if err := l.read(t.Context(), "key", server.URL, false); !errors.Is(err, errInputCut) {
+		t.Error(err)
+	}
+	if _, kept := l.kept("key"); kept {
+		t.Error("a partial reading was kept")
 	}
 }

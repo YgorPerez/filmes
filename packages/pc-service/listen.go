@@ -97,7 +97,7 @@ func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotImplemented, "no ffmpeg")
 		return
 	}
-	input, identity, err := playedFile(l.Engine(), r.URL.Query().Get("src"))
+	input, identity, err := asideFile(l.Engine(), r.URL.Query().Get("src"))
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
@@ -175,11 +175,19 @@ func (l *Listening) read(ctx context.Context, key, input string, textOnly bool) 
 		if err != nil {
 			logf("listen: speech: %v", err)
 		}
+		if errors.Is(err, errInputCut) {
+			return err
+		}
 		listened.Speech = speech
 	}
-	listened.Track, listened.NoTrack = l.track(ctx, input)
+	var err error
+	listened.Track, listened.NoTrack, err = l.track(ctx, input)
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	// The answer is kept for good, and the next one may have it whole.
+	if errors.Is(err, errInputCut) {
+		return err
 	}
 	if listened.Speech == nil && listened.Track == nil && !listened.NoTrack {
 		return errors.New("no reading available")
@@ -214,25 +222,26 @@ func (l *Listening) speech(ctx context.Context, input string) ([][2]int, error) 
 }
 
 // track reads the chosen text track; nil and true when the file has none.
-func (l *Listening) track(ctx context.Context, input string) (*EmbeddedTrack, bool) {
+// The error is the reading's of the track.
+func (l *Listening) track(ctx context.Context, input string) (*EmbeddedTrack, bool, error) {
 	if l.Tracks == nil || l.Extract == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	tracks, err := l.Tracks(ctx, input)
 	if err != nil {
 		logf("listen: tracks: %v", err)
-		return nil, false
+		return nil, false, nil
 	}
 	chosen, ok := chooseTrack(tracks)
 	if !ok {
-		return nil, true
+		return nil, true, nil
 	}
 	vtt, err := l.Extract(ctx, input, chosen.Index)
 	if err != nil || !strings.Contains(vtt, "-->") {
 		logf("listen: track %d: %v", chosen.Index, err)
-		return nil, false
+		return nil, false, err
 	}
-	return &EmbeddedTrack{Language: chosen.Language, VTT: vtt}, false
+	return &EmbeddedTrack{Language: chosen.Language, VTT: vtt}, false, nil
 }
 
 // chooseTrack takes the full English track, else the first full one with a
@@ -306,8 +315,5 @@ func decodeScene(ctx context.Context, bin, input, stream string, start, duration
 	if err != nil {
 		return nil, err
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	return &decoding{ReadCloser: out, cmd: cmd}, nil
+	return decode(cmd, out)
 }
