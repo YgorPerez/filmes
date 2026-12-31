@@ -548,7 +548,7 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     ])
   })
 
-  test('a script or a style sheet goes as its Brotli copy to who takes it', () => {
+  test('only a script or a style sheet, asked for by who takes Brotli, goes as its copy', () => {
     const takes = (encodings: string, path: string) =>
       mapped(
         '$filmes_brotli',
@@ -564,7 +564,9 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     }
     expect(takes('br, gzip', '/assets/archivo-abc123.woff2')).toBe('')
     expect(takes('br, gzip', '/avatares/fox.svg')).toBe('')
+  })
 
+  test('the Brotli copy is the file with .br after its name', () => {
     const [taken] = named(at('/assets/index-abc123.js')?.children, 'if')
     expect(taken?.args).toEqual(['($filmes_brotli)'])
     expect(named(taken?.children, 'rewrite')[0]?.args).toEqual([
@@ -572,10 +574,14 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       '$uri.br',
       'last',
     ])
-    for (const [path, type] of [
-      ['/assets/index-abc123.js.br', 'application/javascript'],
-      ['/assets/app-abc123.css.br', 'text/css'],
-    ] as const) {
+  })
+
+  test.each([
+    ['/assets/index-abc123.js.br', 'application/javascript'],
+    ['/assets/app-abc123.css.br', 'text/css'],
+  ])(
+    'the copy %s goes as it is, says it is Brotli, and has no address',
+    (path, type) => {
       const copy = at(path)?.children
       expect(named(copy, 'internal')).toHaveLength(1)
       // Compressed twice, no browser reads it.
@@ -588,8 +594,8 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
         '$uri',
         '@filmes_without_brotli',
       ])
-    }
-  })
+    },
+  )
 
   test('Nginx caches font faces as immutable', () => {
     const [cache] = named(top, 'proxy_cache_path')
