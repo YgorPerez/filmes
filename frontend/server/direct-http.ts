@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { unescape as decoded } from 'node:querystring'
 import { object } from '#/platform/is-object'
-import { addressOf, publicAddress } from './public-address'
+import { safeAddress } from './public-address'
 
 /** Only the server can bind a listing to a login. JSON never carries it. */
 export const playbackAccount = Symbol('playbackAccount')
@@ -34,25 +34,6 @@ export type DirectHttp = {
 /** Whether the stream is a link, and not a file somebody has to open. */
 export const isDirect = ({ direct }: { direct?: DirectHttp }) =>
   direct !== undefined
-
-const LONGEST = 4096
-
-/** `value`, when it is an address to follow: `https://`, without a user or a
- * password, and not one of this machine or a private network by itself. What
- * its name resolves to is checked when it is asked for. */
-export function safeAddress(value: unknown, base?: URL) {
-  const url = typeof value === 'string' ? URL.parse(value, base?.href) : null
-  if (!url || url.href.length > LONGEST || url.protocol !== 'https:') return
-  if (url.username || url.password) return
-  const address = addressOf(url)
-  const reached = address
-    ? publicAddress(address)
-    : /\.[a-z][a-z0-9-]*$/i.test(url.hostname) &&
-      !/\.(?:localhost|local|internal)$/i.test(url.hostname)
-  if (!reached) return
-  url.hash = ''
-  return url
-}
 
 /** The only headers that go on with a link. */
 const SENT = ['Referer', 'Origin', 'User-Agent']
