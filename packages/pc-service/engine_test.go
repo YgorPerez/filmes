@@ -79,6 +79,7 @@ func TestTheEngineRunsOnTheLoopbackAndComesBack(t *testing.T) {
 		"RIVULET_MEMORY_CACHE_SIZE":    "67108864",
 		"RIVULET_ALLOWED_ORIGINS":      site,
 		"RIVULET_TORRENT_IDLE_TIMEOUT": "60",
+		"RIVULET_USER_AGENT":           "filmes-motor/" + Version,
 		"APP_PATH":                     e.Data,
 	}
 	for k, v := range want {
