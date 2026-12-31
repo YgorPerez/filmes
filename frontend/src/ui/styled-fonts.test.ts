@@ -3,6 +3,10 @@
 // (#6057).
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { readFileSync } from 'node:fs'
+import { readBy } from '@filmes/finder/media-reading'
+import { externalSubtitles } from '@filmes/finder/web-player'
+import { film as filmProps } from './film-props.fixture'
 import { useFonts } from './styled-fonts'
 
 const FONT = new Uint8Array([1])
@@ -33,19 +37,25 @@ function open({
   attached = true,
   src = 'blob:film',
   lead = 0,
+  here = false,
+  at = 0,
 } = {}) {
   const video = document.createElement('video')
-  const film = { ahead, readyState: 4, networkState: 2 }
+  const film = { ahead, readyState: 4, networkState: 2, rests: false }
   Object.defineProperties(video, {
     readyState: { get: () => film.readyState },
     duration: { get: () => 1500 },
     currentSrc: { get: () => src },
+    currentTime: { get: () => at },
     networkState: { get: () => film.networkState },
     buffered: {
       get: () => ({ length: 1, start: () => 0, end: () => film.ahead }),
     },
   })
-  const fonts = { held: 0, lead, read: vi.fn<typeof read>() }
+  // What the page feeds says by itself whether it rests.
+  if (src.startsWith('blob:'))
+    readBy(video, { rests: () => film.rests, hold: () => {} })
+  const fonts = { held: 0, here, lead, read: vi.fn<typeof read>() }
   type Ends = PromiseWithResolvers<Uint8Array[]> & { signal: AbortSignal }
   const readings: Ends[] = []
   function read(signal: AbortSignal) {
@@ -212,4 +222,118 @@ it('fonts before the first picture do not count as film a plain file holds', asy
   film.networkState = 1
   await pass(500)
   expect(readings).toHaveLength(2)
+})
+
+it('a film whose buffer is full at 12 s lends its link', async () => {
+  const { film, readings, pass } = open({ ahead: 12 })
+  await pass(30_000)
+  expect(readings).toHaveLength(0)
+  film.rests = true
+  await pass(500)
+  expect(readings).toHaveLength(1)
+  // It plays on and fills again: no reason to stop.
+  film.ahead = 7
+  await pass(500)
+  expect(readings[0]!.signal.aborted).toBe(false)
+  // Under what it can hold, it needs the link.
+  film.rests = false
+  await pass(500)
+  expect(readings[0]!.signal.aborted).toBe(true)
+})
+
+it('a film that never holds 10 s lends its link once it went on for 10 s', async () => {
+  const { film, readings, pass } = open({ ahead: 5 })
+  film.rests = true
+  await pass(9500)
+  expect(readings).toHaveLength(0)
+  // It stood: what it holds may be all there is.
+  film.readyState = 2
+  await pass(500)
+  film.readyState = 4
+  await pass(9500)
+  expect(readings).toHaveLength(0)
+  await pass(500)
+  expect(readings).toHaveLength(1)
+  film.ahead = 3
+  await pass(500)
+  expect(readings[0]!.signal.aborted).toBe(false)
+  film.ahead = 2.9
+  await pass(500)
+  expect(readings[0]!.signal.aborted).toBe(true)
+  await pass(20_000)
+  expect(readings).toHaveLength(1)
+})
+
+it('a film that only just fell under 10 s keeps its link', async () => {
+  const { film, readings, pass } = open({ ahead: 11 })
+  await pass(20_000)
+  film.rests = true
+  film.ahead = 5
+  await pass(9000)
+  expect(readings).toHaveLength(0)
+})
+
+it('the end of the film is enough film ahead', async () => {
+  const { film, readings, pass } = open({ ahead: 1498, at: 1495 })
+  await pass(1000)
+  expect(readings).toHaveLength(0)
+  film.ahead = 1499
+  await pass(500)
+  expect(readings).toHaveLength(1)
+})
+
+it('a film the page feeds is not idle, nor counts its fonts as film', async () => {
+  const { film, readings, pass } = open({ ahead: 5, lead: 0.1 })
+  film.networkState = 1
+  await pass(20_000)
+  expect(readings).toHaveLength(0)
+  film.ahead = 20
+  await pass(500)
+  expect(readings).toHaveLength(1)
+})
+
+it('fonts that are already here wait for no film', async () => {
+  const { readings, result, pass } = open({ ahead: 0, here: true })
+  await pass(0)
+  readings[0]!.resolve([FONT])
+  await pass(0)
+  expect(result.current).toEqual({ ready: [FONT] })
+})
+
+it('another link to the same file finds its fonts here', async () => {
+  const clip = new Uint8Array(readFileSync('e2e/styled.mkv'))
+  const fontsOf = async (hash: string, cut: number) => {
+    const ends = {
+      url: 'https://example.test/film.mkv',
+      head: clip.subarray(0, cut),
+      tail: clip.subarray(clip.length - 1024),
+      size: clip.length,
+      fetcher: async (_: unknown, init?: RequestInit) => {
+        const range = new Headers(init?.headers).get('range')!
+        const [from, to] = range.slice(6).split('-').map(Number)
+        return new Response(clip.slice(from, to! + 1), {
+          status: 206,
+          headers: { 'content-range': `bytes ${from}-${to}/${clip.length}` },
+        })
+      },
+    }
+    const inspected = Promise.resolve({
+      file: { hash, size: clip.length },
+      ends,
+    })
+    const found = await externalSubtitles(
+      filmProps,
+      { url: ends.url, inspected },
+      () => {},
+    )
+    return found.styledSubtitles![0]!.embedded!.fonts!
+  }
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('no server')))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  // The head stops inside the attachments.
+  const first = await fontsOf('one', 1500)
+  expect(first.here).toBe(false)
+  await first.read(new AbortController().signal)
+  expect((await fontsOf('one', 1500)).here).toBe(true)
+  expect((await fontsOf('two', 1500)).here).toBe(false)
 })

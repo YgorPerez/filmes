@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { readGap, type StyledSubtitle } from '@filmes/finder/web-player'
 import { heldUntil } from '@filmes/finder/playback-recovery'
+import { readingRests } from '@filmes/finder/media-reading'
 import { pause } from '@filmes/finder/local-reading'
 
 type FilmFonts = NonNullable<NonNullable<StyledSubtitle['embedded']>['fonts']>
@@ -15,19 +16,50 @@ const LOOK_MS = 500
  * the film may use some of them while the fonts come. */
 const SPARE_SECONDS = 20
 const SHORT_SECONDS = 10
+/** Under this a film is about to run dry, even one that can hold no more. It
+ * is less than any browser's buffer takes of a film it can play: hls.js, cut
+ * down to 9 s, says it rests from 3 s on. */
+const LEAST_SECONDS = 3
+/** Seconds a film with less than `SHORT_SECONDS` goes on before it counts as
+ * fed by its link: with nothing coming it would have run out by then. */
+const FED_SECONDS = 10
 
-/** Whether the film holds `seconds` ahead, or all it will hold for now. Chrome
- * works `buffered` out of a plain file from its bytes, as if each second took the
- * same: 10 MiB of fonts before the first picture count as 23 s of a small film.
- * `lead` is their share of the file. */
-function holds(video: HTMLVideoElement, lead: number, seconds: number) {
-  const { buffered, currentTime, currentSrc, duration, networkState } = video
-  if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return false
+/** Seconds of film ahead: none when it stands, no limit when all is here.
+ * Chrome works `buffered` out of a plain file from its bytes, as if each second
+ * took the same: 10 MiB of fonts before the first picture count as 23 s of a
+ * small film. `lead` is their share of the file. */
+function ahead(video: HTMLVideoElement, lead: number) {
+  const { buffered, currentTime, currentSrc, duration } = video
+  if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return 0
   const plain = !currentSrc.startsWith('blob:')
-  if (plain && networkState === HTMLMediaElement.NETWORK_IDLE) return true
+  // The browser asks for nothing now, and what it tells is only a guess.
+  if (plain && readingRests(video)) return Infinity
   const told = heldUntil(buffered, currentTime)
   const until = plain ? (told - lead * duration) / (1 - lead) : told
-  return until - currentTime >= seconds || until >= duration - 1
+  return until >= duration - 1 ? Infinity : until - currentTime
+}
+
+/** Whether the film can lend its link to the fonts. A film the page feeds may
+ * never hold 20 s, nor 10 s: the browser's buffer has a size in bytes. */
+function lender(video: HTMLVideoElement, lead: number) {
+  let since = performance.now()
+  function look() {
+    const held = ahead(video, lead)
+    const now = performance.now()
+    if (!held || held >= SHORT_SECONDS) since = now
+    const full = held >= LEAST_SECONDS && readingRests(video)
+    return { held, full, fed: now - since >= FED_SECONDS * 1000 }
+  }
+  return {
+    spares() {
+      const { held, full, fed } = look()
+      return held >= SPARE_SECONDS || (full && (held >= SHORT_SECONDS || fed))
+    },
+    runsShort() {
+      const { held, full } = look()
+      return held < SHORT_SECONDS && !full
+    },
+  }
 }
 
 /** Why the fonts did not come, by its kind only. */
@@ -43,13 +75,13 @@ const mayCome = (reason: string) => /_(?:timeout|range|read)$/.test(reason)
 
 /** One reading, which ends without the fonts when the film needs the network. */
 async function readWhileSpared(
-  video: HTMLVideoElement,
+  runsShort: () => boolean,
   fonts: FilmFonts,
   signal: AbortSignal,
 ) {
   const film = new AbortController()
   const look = setInterval(() => {
-    if (!holds(video, fonts.lead, SHORT_SECONDS)) film.abort()
+    if (runsShort()) film.abort()
   }, LOOK_MS)
   try {
     return await fonts.read(AbortSignal.any([signal, film.signal]))
@@ -69,14 +101,15 @@ async function readFonts(
   signal: AbortSignal,
   missed: (reason: string) => void,
 ) {
+  const film = lender(video, fonts.lead)
   let turn = 0
   while (!signal.aborted) {
-    while (!signal.aborted && !holds(video, fonts.lead, SPARE_SECONDS))
+    while (!signal.aborted && !fonts.here && !film.spares())
       await pause(LOOK_MS, signal)
     if (signal.aborted) return
     const { held } = fonts
     try {
-      const all = await readWhileSpared(video, fonts, signal)
+      const all = await readWhileSpared(film.runsShort, fonts, signal)
       if (all) return all
     } catch (error) {
       if (signal.aborted) return

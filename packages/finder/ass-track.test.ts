@@ -27,6 +27,7 @@ void test('the subtitle hash also finds the ASS track without a second read of t
   assert.equal(track!.language, 'pt')
   const { signal } = new AbortController()
   const { script } = await track!.embedded.read(3, signal)
+  assert.equal(track!.embedded.fonts!.here, true)
   assert.equal((await track!.embedded.fonts!.read(signal)).length, 1)
   // The tiny font and what stands before it, of a file of 10,658 bytes.
   assert.ok(Math.abs(track!.embedded.fonts!.lead - 2068 / clip.length) < 0.01)
@@ -278,11 +279,13 @@ void test('a reading of the fonts that stopped goes on from its last byte, by an
   ])
 
   const third = slowFile(BLOCK + 60_000, 'one')
+  assert.equal(third.fonts.here, true)
   assert.equal(await third.fonts.read(signal), fonts)
   assert.deepEqual(third.asked, [])
 
   const other = slowFile(BLOCK + 60_000, 'two')
   assert.equal(other.fonts.held, 0)
+  assert.equal(other.fonts.here, false)
 })
 
 void test('more than 16 MiB of fonts are not asked for', async () => {
@@ -292,4 +295,154 @@ void test('more than 16 MiB of fonts are not asked for', async () => {
     /ass_size/,
   )
   assert.equal(film.asked.length, 1)
+})
+
+void test('a server that never answers ends the reading after 15 s (#6057)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const film = slowFile(BLOCK + 60_000)
+    const failed = assert.rejects(
+      film.fonts.read(new AbortController().signal),
+      {
+        name: 'TimeoutError',
+      },
+    )
+    await film.turns()
+    mock.timers.tick(15_000)
+    await failed
+    assert.equal(film.fonts.held, BLOCK)
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+const attachment = (name: string) =>
+  element(
+    [0x61, 0xa7],
+    ...element([0x46, 0x6e], ...ascii(name)),
+    ...element([0x46, 0x5c], 1),
+  )
+/** The fonts of a file whose attachments, `body`, are at its start or its end,
+ * said to take `said` bytes. The rest of the file is zeros, which only
+ * `answer` can bring. */
+function fontsOf(
+  body: number[],
+  {
+    said = body.length,
+    size = 200_000,
+    atEnd = false,
+    answer = () => assert.fail('asked for more'),
+  }: {
+    said?: number
+    size?: number
+    atEnd?: boolean
+    answer?: (
+      from: number,
+      to: number,
+      file: Uint8Array<ArrayBuffer>,
+    ) => Response
+  } = {},
+) {
+  const fonts = [0x19, 0x41, 0xa4, 0x69, 0x10, said >> 16, said >> 8, said]
+  const attachments = new Uint8Array([...fonts, ...body])
+  const tracks = element(
+    [0x16, 0x54, 0xae, 0x6b],
+    ...element(
+      [0xae],
+      ...element([0xd7], 3),
+      ...element([0x86], ...ascii('S_TEXT/ASS')),
+      ...HEADER,
+    ),
+  )
+  const start = [0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67, 0x01]
+  const rest = atEnd ? size - attachments.length - start.length - 7 : 0
+  const seek = element(
+    [0x11, 0x4d, 0x9b, 0x74],
+    ...element(
+      [0x4d, 0xbb],
+      ...element([0x53, 0xab], 0x19, 0x41, 0xa4, 0x69),
+      ...element([0x53, 0xac], rest >> 16, (rest >> 8) & 0xff, rest & 0xff),
+    ),
+  )
+  const segment = [...start, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]
+  const file = new Uint8Array(size)
+  file.set([...segment, ...(atEnd ? seek : []), ...tracks])
+  const at = atEnd ? size - attachments.length : segment.length + tracks.length
+  file.set(attachments, at)
+  const [track] = assTracks({
+    head: file.subarray(0, atEnd ? 1024 : at + attachments.length),
+    tail: file.subarray(-(atEnd ? attachments.length + 100 : 1024)),
+    size,
+    url: 'https://example.test/film.mkv',
+    fetcher: async (_, init) => {
+      const range = new Headers(init?.headers).get('range')!
+      const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(range)!
+      return answer(Number(a), Number(b), file)
+    },
+  })
+  return track!.embedded.fonts!
+}
+const { signal: going } = new AbortController()
+
+void test('fonts inside the two ends already read ask for nothing (#6057)', async () => {
+  for (const atEnd of [false, true]) {
+    const fonts = fontsOf(attachment('a.ttf'), { atEnd })
+    assert.equal(fonts.here, true)
+    assert.equal((await fonts.read(going)).length, 1)
+  }
+})
+
+void test('128 fonts are read, and one more is too many', async () => {
+  const many = (count: number) =>
+    fontsOf(Array.from({ length: count }, () => attachment('a.ttf')).flat())
+  assert.equal((await many(128).read(going)).length, 128)
+  await assert.rejects(many(129).read(going), /ass_count/)
+})
+
+const answerOf =
+  (status: number, more: number, range = (told: string) => told) =>
+  (from: number, to: number) =>
+    new Response(new Uint8Array(to - from + 1 + more), {
+      status,
+      headers: { 'content-range': range(`bytes ${from}-${to}/200000`) },
+    })
+for (const [name, answer] of [
+  ['a whole answer', answerOf(200, 0)],
+  ['another place', answerOf(206, 0, (told) => told.replace(/ \d+/, ' 7'))],
+  ['another size', answerOf(206, 0, (told) => told.replace('/200000', '/9'))],
+  ['an answer too long', answerOf(206, 1)],
+  ['an answer too short', answerOf(206, -1)],
+] as const)
+  void test(`${name} is not the fonts (#6057)`, async () => {
+    const fonts = fontsOf(attachment('a.ttf'), { said: 50_000, answer })
+    assert.equal(fonts.here, false)
+    await assert.rejects(fonts.read(going), /ass_range/)
+  })
+
+void test('fonts said to end after the file are not asked for (#6057)', async () => {
+  const asked: number[] = []
+  const fonts = fontsOf(attachment('a.ttf'), {
+    said: 200_000,
+    answer(from, to, file) {
+      asked.push(to - from + 1)
+      return new Response(file.slice(from, to + 1), {
+        status: 206,
+        headers: { 'content-range': `bytes ${from}-${to}/200000` },
+      })
+    },
+  })
+  await assert.rejects(fonts.read(going), /ass_index/)
+  assert.deepEqual(asked, [4096])
+})
+
+void test('a last byte alone is never asked for: a source answers it wrong (#6057)', async () => {
+  const film = slowFile(BLOCK + 60_000)
+  const stop = new AbortController()
+  const stopped = assert.rejects(film.fonts.read(stop.signal))
+  await film.give(59_999)
+  stop.abort()
+  await stopped
+  assert.equal((await film.fonts.read(going)).length, 1)
+  const [from, to] = film.asked.at(-1)!
+  assert.equal(to - from + 1, 4096)
 })

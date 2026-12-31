@@ -334,6 +334,8 @@ export type EmbeddedFonts = {
   /** Every font, or a failure: `ass_size`, `ass_index`, `ass_count` and
    * `ass_range` say what is wrong with the answer. */
   read(signal: AbortSignal): Promise<Uint8Array[]>
+  /** Nothing is left to ask the network for. */
+  readonly here: boolean
   /** How many bytes of them came so far. */
   readonly held: number
   /** The share of the file that comes before its first picture because of
@@ -363,6 +365,10 @@ function fontsAt(file: FileEnds, offset: number, hash?: string): EmbeddedFonts {
   // Those before the first picture are listed in the head of the file.
   const [first] = elements(file.head.subarray(offset))
   const lead = first?.id === ATTACHMENTS ? (offset + first.size) / file.size : 0
+  // The two ends already read may have them whole.
+  const back = offset - (file.size - file.tail.length)
+  const [near] = back < 0 ? [first] : elements(file.tail.subarray(back))
+  const inside = near?.id === ATTACHMENTS && near.whole ? near.body : undefined
   /** Where the attachments start, how long they are and their first bytes. */
   let place: Awaited<ReturnType<typeof locate>> | undefined
   async function locate(signal: AbortSignal) {
@@ -377,6 +383,9 @@ function fontsAt(file: FileEnds, offset: number, hash?: string): EmbeddedFonts {
   }
   return {
     lead: lead < 1 ? lead : 0,
+    get here() {
+      return Boolean(inside ?? known().fonts)
+    },
     get held() {
       return known().held
     },
@@ -384,11 +393,15 @@ function fontsAt(file: FileEnds, offset: number, hash?: string): EmbeddedFonts {
       const now = known()
       if (now.fonts) return now.fonts
       if (hash !== undefined) last = { hash, attached: now }
+      if (inside) return (now.fonts = attached(inside))
       const { from, size, body } = (place ??= await locate(signal))
       const whole = (now.bytes ??= new Uint8Array(size))
       if (!now.held) whole.set(body)
-      let at = (now.held ||= body.length)
-      if (at < size)
+      now.held ||= body.length
+      // Never a byte or two alone: a source answers `bytes=0-0` with the length
+      // of all the rest of the file.
+      let at = Math.min(now.held, Math.max(0, size - MAX_BLOCK))
+      if (now.held < size)
         await download(file, from + at, from + size, signal, (piece) => {
           whole.set(piece, at)
           at += piece.length
