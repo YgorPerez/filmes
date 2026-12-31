@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  buildSuiteRequest,
+  createDevqSession,
+  DEVQ_EXIT,
+  LAB_ACTIVITY,
+  type CommandRunner,
+} from './devq.ts'
+import { LAB_PACKAGE } from '../lab-apk-check.ts'
+
+describe('devq fixed-suite request mark and session adapter', () => {
+  it('marks fixed-suite devq requests with suite: true so they are distinguished from free-form requests (#5900)', () => {
+    const req = buildSuiteRequest({
+      device: 'firestick2',
+      requester: 'filmes, fixed device suite',
+      purpose: 'paired Fire Stick device suite comparison',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'finder-1.4.1',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+      ticket: 'filmes#5894',
+      minLinkMBps: 5,
+      minutes: 10,
+    })
+
+    expect(req.suite).toBe(true)
+    expect('fixed_suite' in req).toBe(false)
+    expect(req.emulation).toBe(false)
+    expect(req.only_this_device).toBe(true)
+    expect(req.quiet).toBe(true)
+    expect(req.urgency).toBe('normal')
+    expect(req.apps).toEqual([LAB_PACKAGE])
+    expect(req.min_mb_per_s).toBe(5)
+    expect(req.ticket).toBe('filmes#5894')
+    expect(req.script).toContain('scripts/device-suite/run.ts')
+    expect(req.script).toContain('--device firestick2')
+    expect(req.script).not.toContain('--max-minutes')
+  })
+
+  it('passes the time limit and idle urgency on for daily suite runs (#5898)', () => {
+    const req = buildSuiteRequest({
+      device: 'redmi',
+      requester: 'filmes, daily device suite',
+      purpose: 'daily run',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'master-9a8b7c6d5',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+      minutes: 15,
+      maxMinutes: 15,
+      urgency: 'idle',
+    })
+    expect(req.minutes).toBe(15)
+    expect(req.urgency).toBe('idle')
+    expect(req.script).toContain('--max-minutes 15')
+
+    const tvPoolReq = buildSuiteRequest({
+      device: 'tv',
+      requester: 'filmes, daily device suite',
+      purpose: 'daily run',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'master-9a8b7c6d5',
+      clipUrl: 'http://192.168.1.10:5181/clip.mp4',
+      minutes: 15,
+      maxMinutes: 15,
+      urgency: 'idle',
+    })
+    expect(tvPoolReq.device).toBe('tv')
+    expect(tvPoolReq.only_this_device).toBe(false)
+    expect(tvPoolReq.suite).toBe(true)
+    expect(tvPoolReq.emulation).toBe(false)
+    expect(tvPoolReq.urgency).toBe('idle')
+    expect(tvPoolReq.script).toContain('--device $DEVQ_DEVICE')
+  })
+
+  it('translates devq in-use, begin, end, exec, install, relay, clear, and close commands cleanly', async () => {
+    const calls: string[][] = []
+    const run: CommandRunner = async (file, args) => {
+      calls.push([file, ...args])
+      if (args[0] === 'in-use')
+        return {
+          exitCode: DEVQ_EXIT.HUMAN_IN_USE,
+          stdout: '{"reason":"remote"}',
+          stderr: '',
+        }
+      if (args[0] === 'session' && args[1] === 'begin') {
+        return {
+          exitCode: DEVQ_EXIT.SPOILED,
+          stdout: 'spoiled by foreground app',
+          stderr: '',
+        }
+      }
+      if (
+        args[0] === 'session' &&
+        args[1] === 'sample' &&
+        args[3] === '--stop'
+      ) {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            frames: 120,
+            late_frames: 2,
+            relay_bytes: 4096,
+          }),
+          stderr: '',
+        }
+      }
+      return { exitCode: 0, stdout: 'ok\n', stderr: '' }
+    }
+
+    const session = createDevqSession({
+      device: 'firestick2',
+      requestId: 42,
+      runCommand: run,
+    })
+
+    expect(await session.checkInUse()).toEqual({
+      state: 'human',
+      reason: 'remote',
+    })
+    expect(await session.begin()).toEqual({
+      ok: false,
+      cause: 'spoiled',
+      reason: 'spoiled by foreground app',
+    })
+    await session.shell(`am start -W -n ${LAB_ACTIVITY}`)
+    await session.installApk('/tmp/lab.apk')
+    await session.relay?.(5182, 5182)
+    await session.clearAppData(LAB_PACKAGE)
+    const sample = await session.stopSample?.()
+    expect(sample).toEqual({ frames: 120, lateFrames: 2, relayBytes: 4096 })
+    await session.close?.()
+
+    expect(calls).toEqual([
+      ['devq', 'in-use', 'firestick2'],
+      ['devq', 'session', 'begin', '42'],
+      [
+        'devq',
+        'session',
+        'exec',
+        'firestick2',
+        '--',
+        'adb',
+        'shell',
+        `am start -W -n ${LAB_ACTIVITY}`,
+      ],
+      [
+        'devq',
+        'session',
+        'exec',
+        'firestick2',
+        '--',
+        'adb',
+        'install',
+        '-r',
+        '/tmp/lab.apk',
+      ],
+      ['devq', 'session', 'relay', 'firestick2', '5182', '5182'],
+      ['devq', 'session', 'clear', 'firestick2', LAB_PACKAGE],
+      ['devq', 'session', 'sample', 'firestick2', '--stop'],
+      ['devq', 'session', 'close', 'firestick2'],
+    ])
+  })
+
+  it('tailors devq suite requests for redmi (touch_response), tcl (player-only) and firestick (separate model)', () => {
+    const common = {
+      requester: 'filmes, fixed device suite',
+      purpose: 'paired multi-device suite run',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'finder-1.4.1',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+    }
+
+    const redmiReq = buildSuiteRequest({ ...common, device: 'redmi' })
+    expect(redmiReq.suite).toBe(true)
+    expect(redmiReq.device).toBe('redmi')
+    expect(redmiReq.measure).toContain('touch_response')
+    expect(redmiReq.measure).not.toContain('key_response')
+    expect(redmiReq.script).toContain('--device redmi')
+
+    const tclReq = buildSuiteRequest({ ...common, device: 'tcl' })
+    expect(tclReq.suite).toBe(true)
+    expect(tclReq.device).toBe('tcl')
+    expect(tclReq.setup).toContain('player-only')
+    expect(tclReq.measure).toEqual([
+      'play_to_picture',
+      'stalls',
+      'stall_time',
+      'dropped_frames',
+      'memory',
+      'seek_time',
+      'switch_time',
+    ])
+    expect(tclReq.script).toContain('--device tcl')
+    expect(tclReq.script).toContain(
+      '--flows play_to_picture,seek,source_switch',
+    )
+
+    const firstStickReq = buildSuiteRequest({ ...common, device: 'firestick' })
+    expect(firstStickReq.device).toBe('firestick')
+    expect(firstStickReq.measure).toContain('key_response')
+    expect(firstStickReq.measure).not.toContain('touch_response')
+    expect(firstStickReq.script).toContain('--device firestick')
+
+    expect(() => buildSuiteRequest({ ...common, device: 'pixel-9' })).toThrow(
+      /unknown device/i,
+    )
+  })
+})
