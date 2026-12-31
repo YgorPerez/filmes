@@ -9,7 +9,33 @@
  
 --- a/internal/media/hls.go
 +++ b/internal/media/hls.go
-@@ -1963,5 +1963,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -537,9 +537,20 @@ func probeMedia(ctx context.Context, mediaURL, selfBase string, timeout time.Dur
+ 		return probeMediaResult{}
+ 	}
+-	out, err := runCapped(exec.CommandContext(ctx, "ffprobe",
+-		"-v", "quiet", "-print_format", "json",
+-		"-protocol_whitelist", protoWL,
+-		"-show_format", "-show_streams",
+-		inputURL), ffprobeOutputLimit) // MED-1: bound ffprobe stdout
++	run := func() ([]byte, error) {
++		return runCapped(exec.CommandContext(ctx, "ffprobe",
++			"-v", "quiet", "-print_format", "json",
++			"-protocol_whitelist", protoWL,
++			"-show_format", "-show_streams",
++			inputURL), ffprobeOutputLimit) // MED-1: bound ffprobe stdout
++	}
++	mixed := opening.replaced()
++	out, err := run()
++	if !mixed && opening.replaced() && ctx.Err() == nil {
++		// It may have joined the opening and another version's index. The
++		// opening takes no reader now, so this one reads one version.
++		if inputURL, protoWL, err = opening.input(mediaURL, selfBase); err == nil {
++			out, err = run()
++		}
++	}
+ 	if err != nil {
+ 		return probeMediaResult{timedOut: ctx.Err() == context.DeadlineExceeded}
+@@ -1963,5 +1974,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  func (m *hlsManager) continuous(s *hlsSession) bool {
  	s.mu.RLock()
 -	fits, voices := s.hasVideo && len(s.audioStreams) > 0, s.multiAudio
@@ -27,10 +53,12 @@
  			return
 --- /dev/null
 +++ b/internal/media/opening_mp4.go
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,66 @@
 +package media
 +
 +import (
++	"net/http"
++
 +	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 +)
 +
@@ -43,6 +71,27 @@
 +
 +func isMP4(head []byte) bool { return len(head) >= 8 && string(head[4:8]) == "ftyp" }
 +
++// shrunk reports whether the source refuses a place the MP4 had: it has a smaller
++// file now.
++func (s *sessionRead) shrunk(resp *http.Response, from int64) bool {
++	if s == nil || resp.StatusCode != http.StatusRequestedRangeNotSatisfiable {
++		return false
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return from < s.size
++}
++
++// replaced reports whether the source has sent another version of the MP4.
++func (s *sessionRead) replaced() bool {
++	if s == nil {
++		return false
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.mixed
++}
++
 +// saw takes note of the version an FFmpeg reads, by the address it was given. It
 +// reports whether that one has read another before, and is not to be believed.
 +func (s *sessionRead) saw(address string, meta relayCacheMeta) bool {
@@ -54,11 +103,14 @@
 +	if !s.mp4 {
 +		return false
 +	}
++	before, ok := s.versions[address]
++	if s.mixed && !ok {
++		return false // it reads nothing but the source's answers, as before openings
++	}
 +	if !s.mixed && !s.meta.sameSource(meta) {
 +		s.mixed = true
 +		logging.For("media").Warn("the source is another file now", "differs", s.meta.diff(meta))
 +	}
-+	before, ok := s.versions[address]
 +	if !ok {
 +		if s.versions == nil {
 +			s.versions = map[string]relayCacheMeta{}
@@ -70,7 +122,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/opening_mp4_test.go
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,343 @@
 +package media
 +
 +import (
@@ -227,20 +279,46 @@
 +// The source sends another version of an MP4 from some read on. No segment joins
 +// one's index and the other's bytes, and the film goes on.
 +func TestDemandMP4Replaced(t *testing.T) {
-+	first := markedFilm(t, "film.mp4", 21.5, "-bf", "3")
-+	second := filepath.Join(t.TempDir(), "white.mp4")
-+	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=white:size=64x36:rate=24", "-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", "21.5", "-c:v", "libx264", "-threads", "2", "-qp", "20", "-bf", "0", "-c:a", "aac", second).CombinedOutput(); err != nil {
++	first := markedFilm(t, "film.mp4", 21.5, "-bf", "3", "-c:a", "ac3", "-b:a", "640k")
++	smaller := filepath.Join(t.TempDir(), "white.mp4")
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=white:size=64x36:rate=24", "-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", "21.5", "-c:v", "libx264", "-threads", "2", "-qp", "20", "-bf", "0", "-c:a", "aac", smaller).CombinedOutput(); err != nil {
 +		t.Fatal(string(out), err)
 +	}
-+	for name, after := range map[string]int32{"before the index of the probe": 1, "before the index of the encoder": 2} {
-+		t.Run(name, func(t *testing.T) {
++	white, err := os.ReadFile(smaller)
++	if err != nil {
++		t.Fatal(err)
++	}
++	larger := filepath.Join(t.TempDir(), "larger.mp4")
++	if err := os.WriteFile(larger, append(white, "\x00\x40\x00\x00free"+string(make([]byte, 4<<20-8))...), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	for _, c := range []struct {
++		name, second string
++		after        int32
++	}{
++		{"before the index of the probe", larger, 1},
++		{"before the index of the encoder", larger, 2},
++		{"smaller, before the index of the probe", smaller, 1},
++		{"smaller, before the index of the encoder", smaller, 2},
++	} {
++		after, second := c.after, c.second
++		t.Run(c.name, func(t *testing.T) {
 +			var asked atomic.Int32
++			changed := make(chan struct{})
 +			f := newOpenedFixture(t, first, func(next http.Handler) http.Handler {
 +				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-+					if asked.Add(1) <= after {
++					now := asked.Add(1)
++					if now <= after {
++						if now == 1 {
++							// Not up to the index, or nobody would ask for that.
++							w = &gatedWriter{ResponseWriter: w, after: 64 << 10, gate: changed, ctx: r.Context()}
++						}
 +						w.Header().Set("ETag", `"first"`)
 +						next.ServeHTTP(w, r)
 +						return
++					}
++					if now == after+1 {
++						defer close(changed)
 +					}
 +					w.Header().Set("ETag", `"second"`)
 +					http.ServeFile(w, r, second)
@@ -271,6 +349,25 @@
 +				t.Error("still verified")
 +			}
 +		})
++	}
++}
++
++// A source that tells another version in every answer has its film made and kept
++// segment by segment, as before.
++func TestDemandMP4EveryAnswerDiffers(t *testing.T) {
++	film, asked := markedFilm(t, "film.mp4", 41.5, "-bf", "3", "-c:a", "ac3", "-b:a", "640k"), atomic.Int32{}
++	f := newOpenedFixture(t, film, func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			w.Header().Set("ETag", fmt.Sprintf(`"%d"`, asked.Add(1)))
++			next.ServeHTTP(w, r)
++		})
++	})
++	for _, n := range []int{5, 6} {
++		path, err := f.m.transcodeSegment(t.Context(), f.s, n, segMuxed, 0, segLive)
++		if err != nil || filepath.Base(path) != fmt.Sprintf("seg%d.ts", n) {
++			t.Fatal("not kept", path, err)
++		}
++		isMarked(t, path, n, false, true, 0.015)
 +	}
 +}
 +
@@ -383,7 +480,7 @@
 @@ -597,4 +597,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
  	}
  	r.recordStatusFailure(req, token, resp)
-+	if meta, ok := relayCacheMetaOf(resp, from, -1); ok && reader == nil && opening.saw(req.URL.Path, meta) {
++	if meta, ok := relayCacheMetaOf(resp, from, -1); (ok || opening.shrunk(resp, from)) && reader == nil && opening.saw(req.URL.Path, meta) {
 +		r.tellCut(req)
 +	}
  
