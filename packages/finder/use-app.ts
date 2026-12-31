@@ -36,6 +36,7 @@ import {
   accountOf,
   liveAccount,
   lastLaunch,
+  launchTv,
   home,
   openWeb,
 } from './app-device'
@@ -646,10 +647,7 @@ export function useApp() {
   useEffect(() => {
     if (device.television) {
       if (!returned)
-        void open(
-          async () => lastHome.passed(await client.startPhone()),
-          LAUNCH,
-        )
+        void open(async () => lastHome.passed(await launchTv()), LAUNCH)
       return
     }
     return listenHandoff(
