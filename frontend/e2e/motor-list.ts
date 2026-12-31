@@ -1,6 +1,7 @@
 // A film through the Motor, with its list of voices, as the tests answer it. The
 // film in `fixture-list` is a picture and a tone, the same in every segment.
 import { readFileSync } from 'node:fs'
+import { speaks } from '@filmes/finder/playback-lifecycle'
 import { isolateEpisodePosition } from './playback-steps'
 import { browseSeason, serveWholeEpisode } from './playback-support'
 import { expect, loginAsBruno, reactHydrated } from './support'
@@ -123,7 +124,8 @@ export async function opensByMotor(
       ({ next, fileId, audio }) =>
         next > asked.from &&
         !asked.failedFiles?.includes(fileId) &&
-        (!asked.requestedAudio || audio.includes(asked.requestedAudio)),
+        // The page may say `por` where the list says `pt`, as the server allows.
+        (!asked.requestedAudio || speaks(audio, asked.requestedAudio)),
     )
     if (!found)
       return route.fulfill({ status: 404, json: { error: 'no_source' } })
@@ -145,9 +147,11 @@ export async function opensByMotor(
     video,
     parts,
     numbers,
-    goesOn: async () => {
+    /** The film runs, past `place` if one is given: the clock stands there, with
+     * no picture yet, while the first segment comes. */
+    goesOn: async (place = 0) => {
       const at = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
-      const now = await at()
+      const now = Math.max(place, await at())
       await expect.poll(at, { timeout: 20_000 }).toBeGreaterThan(now + 1)
     },
   }
