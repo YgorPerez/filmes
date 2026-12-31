@@ -159,7 +159,7 @@ it('plays none unread while one in her language is left, and one all the same wh
   expect(unread).toEqual([])
 })
 
-it('checks unstated 4K audio first and opens the lower original only after consent', async () => {
+it('checks unstated 4K audio first, and the lower one plays once no 4K is left', async () => {
   files = [unstated(1, 2160), unstated(2, 2160, 'de'), german(3, 1080)]
   const { player, source, fails } = await playing(() =>
     localStorage.setItem(
@@ -170,20 +170,16 @@ it('checks unstated 4K audio first and opens the lower original only after conse
   expect(asked[0]).toMatchObject({ exactQuality: 2160 })
   expect(source()).toMatchObject({ next: 2, audio: ['de'] })
   broken.add(1)
-  await fails()
-  expect(source().next).toBe(2)
-  expect(source().otherQuality).toBeUndefined()
-  expect(player().pickedQuality).toBe(2160)
-  expect(player().qualityOffer?.height).toBe(2160)
-  expect(asked).not.toContainEqual(
-    expect.objectContaining({ expectedFile: files[2].fileId }),
-  )
-  // The failed 4K file is still unavailable when automatic starts a new search.
   broken.add(2)
-  await act(async () => player().qualityOffer!.accept())
-  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
-  expect(player().pickedQuality).toBeUndefined()
-  expect(source()).toMatchObject({ next: 3, audio: ['de'] })
-  expect(source().otherQuality).toBeUndefined()
+  await fails()
+  // A remembered quality gives way by itself, with one notice (#5985).
+  expect(source()).toMatchObject({
+    next: 3,
+    audio: ['de'],
+    otherQuality: 'Nenhuma fonte em 4K abriu. Tocando em 1080p.',
+  })
+  expect(player().qualityOffer).toBeUndefined()
+  expect(player().pickedQuality).toBe(1080)
+  expect(asked.at(-1)).toMatchObject({ exactQuality: 2160 })
   expect(unread).toEqual([])
 })

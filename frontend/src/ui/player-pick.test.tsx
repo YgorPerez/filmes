@@ -948,6 +948,8 @@ it.each([480, 1080])(
 
 it('a saved quality survives a failed start and recovers on retry', async () => {
   files = [file(1, 'a', 2160), file(2, 'b', 1080)]
+  // Another height would play (#5985), but nothing opens.
+  refused = new Set([id('a'), id('b')])
   const owner = JSON.stringify([props.household, props.person, props.film])
   localStorage.setItem('finder:quality:' + owner, '720')
   const { result } = renderHook(() => usePlayer(props, () => {}))
@@ -956,6 +958,7 @@ it('a saved quality survives a failed start and recovers on retry', async () => 
   expect(result.current.source).toBeUndefined()
   const offer = result.current.qualityOffer!
   act(() => offer.dismiss())
+  refused = new Set()
   files.push(file(3, 'c', 720))
   await act(() => result.current.play(0))
   act(() => offer.accept())
@@ -1361,9 +1364,8 @@ it.each([false, true])(
     asked = []
     const next = watch({}, more)
     await next.open()
-    expect(
-      byHand ? next.plays()?.split('-')[0] : next.player().qualityOffer?.height,
-    ).toBe(byHand ? 'en' : 720)
+    // Without 720p in hers, the nearest one in it plays (#5985).
+    expect(next.plays()).toMatch(byHand ? /^en/ : /^pt-BR-480$/)
     expect(asked[0]?.pickedFile).toBe(byHand || undefined)
     expect(asked[0]).not.toHaveProperty('marksAudio')
   },

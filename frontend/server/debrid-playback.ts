@@ -269,13 +269,15 @@ function compatibleAudio(source: Stream, options: SourceOptions) {
 
 /** The only height that may open. `exactQuality` alone was kept from another
  * play and just ranks (#3652). The site and the app say `resolution` with a
- * quality picked in this one, but apps up to 1.2.0-beta.69 and the page of the
- * Chromecast do not: a mapped episode holds theirs too. A file she pressed for
- * herself plays at its own height. */
+ * quality picked in this one, but apps up to 1.2.0-beta.69 do not: a mapped
+ * episode holds theirs too. The page of the Chromecast sends the same fields and
+ * says `nearestQuality`, for there the nearest height plays (#5985). A file she
+ * pressed for herself plays at its own height. */
 function onlyHeight(media: Media, options: SourceOptions) {
   if (options.resolution) return options.resolution
   const byHand = options.manual && options.pressed !== undefined
-  return picksQuality(options) && !byHand && episodeMapping(media)
+  const strict = picksQuality(options) && !options.nearestQuality
+  return strict && !byHand && episodeMapping(media)
     ? options.exactQuality
     : undefined
 }

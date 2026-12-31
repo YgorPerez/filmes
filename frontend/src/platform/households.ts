@@ -3607,6 +3607,7 @@ function sourceOptions(
     exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
     anyAudio: body.anyAudio === true,
     marksAudio: body.marksAudio === true,
+    nearestQuality: body.nearestQuality === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,
@@ -5178,11 +5179,11 @@ function curatedAuthorization(
 }
 
 /** The choices of the quality she picked first, then the next ones down
- * (`groupOf`), and above one picked for this very play the nearest first; as
- * they came when she picked none. */
+ * (`groupOf`), and above it the nearest first; as they came when she picked
+ * none. */
 function byQuality<T extends { resolution?: unknown }>(
   choices: readonly T[],
-  { exactQuality, anyAudio }: { exactQuality?: number; anyAudio: boolean },
+  { exactQuality }: { exactQuality?: number },
 ): T[] {
   if (exactQuality === undefined) return [...choices]
   const height = ({ resolution }: T) =>
@@ -5191,7 +5192,7 @@ function byQuality<T extends { resolution?: unknown }>(
     groupOf({ resolution: height(choice) }, exactQuality)
   // Two above it are Infinity both, whose difference is no number.
   return choices.toSorted(
-    (a, b) => place(a) - place(b) || (anyAudio ? height(a) - height(b) : 0),
+    (a, b) => place(a) - place(b) || height(a) - height(b),
   )
 }
 

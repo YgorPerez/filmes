@@ -152,8 +152,7 @@ test.each([
     { exactQuality: 720, anyAudio: true, marksAudio: true },
     'ed21cbfa',
   ],
-  // The heights above one kept from another play go down from the highest.
-  ['720p kept from another play', { exactQuality: 720 }, 'ed2c1bfa'],
+  ['720p kept from another play', { exactQuality: 720 }, 'ed21cbfa'],
 ])(
   'with %s, each language has what is ready and then what has to be downloaded',
   async (_, asked, order) => {

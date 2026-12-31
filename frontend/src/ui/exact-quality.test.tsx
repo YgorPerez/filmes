@@ -297,16 +297,10 @@ it('offers automatic immediately when the last eligible copy stops', async () =>
 })
 
 it('keeps the fixed height on dismissal and enters automatic only once on consent', async () => {
-  // A film: an episode without a remembered quality plays the nearest (#3652).
-  const movie = { ...at(1), episode: undefined }
-  const player = open(movie)
-  await act(() => player.current.play(0))
-  first = id('e')
-  await choose(player, 2160, 'en')
+  // Picked in this playback: a remembered one plays the nearest (#5985).
+  const next = open({ ...at(1), episode: undefined })
   files = files.slice(0, 4)
-  first = id('a')
-  const next = open(movie)
-  await act(() => next.current.play(0))
+  await act(() => next.current.chooseQuality(2160))
   expect(next.current.source).toBeUndefined()
   expect(next.current.qualityOffer?.height).toBe(2160)
   act(() => next.current.qualityOffer?.dismiss())
@@ -323,6 +317,31 @@ it('keeps the fixed height on dismissal and enters automatic only once on consen
   expect(asked[0]).not.toHaveProperty('exactQuality')
   expect(next.current.source?.fileId).toBe(id('a'))
   expect(next.current.pickedQuality).toBeUndefined()
+})
+
+it('a film without the remembered quality plays the nearest, says so once and keeps it', async () => {
+  const movie = { ...at(1), episode: undefined }
+  const player = open(movie)
+  await act(() => player.current.play(0))
+  first = id('e')
+  await choose(player, 2160)
+  files = files.slice(0, 4)
+  first = id('a')
+  asked = []
+  const next = open(movie)
+  await act(() => next.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 2160, pickedQuality: false })
+  expect(asked[0]).not.toHaveProperty('resolution')
+  expect(next.current.source).toMatchObject({
+    fileId: id('a'),
+    otherQuality: 'Sem fonte em 4K aqui. Tocando em 1080p.',
+  })
+  expect(next.current.qualityOffer).toBeUndefined()
+  expect(next.current.pickedQuality).toBe(1080)
+  asked = []
+  const later = open(movie)
+  await act(() => later.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 2160 })
 })
 
 it('dismissing the offer keeps the height picked in this episode', async () => {
@@ -590,8 +609,8 @@ it('refuses a dubbed fallback to a remembered episode quality for a profile that
 
 /** The next episode of a profile that asks for `asks`, with 1080p remembered from
  * another play, over `answers` in 720p. The server gives the first that is not
- * left out, says which of them were `slow` to open, and cannot tell how the
- * download of a `lost` one goes. */
+ * left out, says which of them were `slow` to open, cannot tell how the
+ * download of a `lost` one goes, and opens no `dead` one. */
 async function fallsBack(
   asks: string,
   original: string[] | undefined,
@@ -599,9 +618,12 @@ async function fallsBack(
     audio?: string[]
     slow?: boolean
     lost?: boolean
+    dead?: boolean
   })[],
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
+  film = false,
+  profile = at(2).profile,
 ) {
   localStorage.setItem(
     'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
@@ -633,10 +655,17 @@ async function fallsBack(
     if (!left[0])
       return Response.json({ error: 'no_source', failures }, { status: 404 })
     const { fileId, next } = left[0]
-    if (answers[next - 1]?.lost) {
-      const advance = { fileId, next, reason: 'preparing', remaining: 0 }
+    const { lost, dead } = answers[next - 1]!
+    if (lost || dead) {
+      const advance = {
+        fileId,
+        next,
+        ...(lost
+          ? { reason: 'preparing', remaining: 0, unknown: true }
+          : { reason: 'no_source', remaining: left.length - 1 }),
+      }
       return Response.json(
-        { advance: { ...advance, unknown: true }, sourceDetails: files },
+        { advance, sourceDetails: files, originalAudio: original },
         { status: 202 },
       )
     }
@@ -653,7 +682,8 @@ async function fallsBack(
   const props = at(2)
   const next = open({
     ...props,
-    profile: { ...props.profile, preferredAudioLanguage: asks },
+    ...(film && { episode: undefined }),
+    profile: { ...profile, preferredAudioLanguage: asks },
   })
   await opens(next)
   return next
@@ -707,13 +737,16 @@ it.each([
 ])(
   'a remembered quality falls back to $name',
   async ({ asks, originals, answers, plays, missed }) => {
-    const next = await fallsBack(asks, originals, answers)
-    expect(next.current.source).toMatchObject({
-      fileId: id(plays),
-      otherQuality: 'Sem fonte em 1080p aqui. Tocando em 720p.',
-    })
-    expect(next.current.source?.missed).toBe(missed)
-    expect(next.current.failure).toBeUndefined()
+    for (const film of [false, true]) {
+      const next = await fallsBack(asks, originals, answers, undefined, film)
+      expect(next.current.source).toMatchObject({
+        fileId: id(plays),
+        otherQuality: 'Sem fonte em 1080p aqui. Tocando em 720p.',
+      })
+      expect(next.current.source?.missed).toBe(missed)
+      expect(next.current.failure).toBeUndefined()
+      cleanup()
+    }
   },
 )
 
@@ -855,6 +888,205 @@ it('leaves the language she gave up with a ready file before one to fetch', asyn
   expect(next.current.source?.fileId).toBe(id('a'))
   const out = asked.flatMap((body) => (body.failedFiles ?? []) as string[])
   expect(out).toEqual([])
+})
+
+it('a film keeps the turn of a file in the remembered height, in any language', async () => {
+  const next = await fallsBack(
+    'original',
+    ['ja'],
+    [{ audio: ['fr'] }, { audio: ['en'], resolution: 1080 }],
+    undefined,
+    true,
+  )
+  expect(asked[1]?.failedFiles).toEqual([id('a')])
+  expect(next.current.source?.fileId).toBe(id('b'))
+})
+
+it.each([true, false])(
+  'a listed dub that would be refused is never asked for (film: %s)',
+  async (movie) => {
+    const dub = { audio: ['en'], toFetch: true, lost: true }
+    const next = await fallsBack(
+      'original',
+      ['ja'],
+      [{ audio: ['ja'], resolution: 1080, dead: true }, dub],
+      undefined,
+      movie,
+    )
+    const out = asked.map((body) => body.failedFiles as string[])
+    expect(out.map((ids) => ids.toSorted())).toEqual([[], [id('a'), id('b')]])
+    expect(next.current.qualityOffer?.height).toBe(1080)
+    cleanup()
+    // Alone in the first answer, it is not waited for.
+    const only = await fallsBack('original', ['ja'], [dub], undefined, movie)
+    expect(only.current.preparation).toBeUndefined()
+    expect(only.current.qualityOffer?.height).toBe(1080)
+  },
+)
+
+it.each([
+  { name: 'keeps her German dub', hears: 'de', plays: 'b' },
+  { name: 'keeps the Japanese original', hears: 'ja', plays: 'c' },
+])(
+  'a film with a remembered quality that stalls $name',
+  async ({ hears, plays }) => {
+    const next = await fallsBack(
+      'de',
+      ['ja'],
+      [
+        { audio: [hears], resolution: 1080 },
+        { audio: ['de'] },
+        { audio: ['ja'] },
+      ],
+      undefined,
+      true,
+    )
+    expect(next.current.source?.fileId).toBe(id('a'))
+    await act(async () => next.current.recovered())
+    await act(() => next.current.play(1, true, 'stalled'))
+    expect(next.current.source?.fileId).toBe(id(plays))
+    expect(next.current.failure).toBeUndefined()
+  },
+)
+
+const [german, japanese, english] = [['de'], ['ja'], ['en']]
+const lost = 'Nenhuma fonte abriu em alemão. Tocando em japonês.'
+it.each([
+  {
+    name: 'plays the Japanese original with none left in German',
+    asks: 'de',
+    answers: [{ audio: german, resolution: 1080 }, { audio: japanese }],
+    plays: 'b',
+    missed: lost,
+  },
+  {
+    name: 'plays German in 720p before Japanese in 1080p',
+    asks: 'de',
+    answers: [
+      { audio: german, resolution: 1080 },
+      { audio: japanese, resolution: 1080 },
+      { audio: german },
+    ],
+    plays: 'c',
+  },
+  {
+    name: 'plays the original with no German that opens',
+    asks: 'de',
+    answers: [
+      { audio: german, resolution: 1080 },
+      { audio: german, dead: true },
+      { audio: japanese },
+    ],
+    plays: 'c',
+    missed: lost,
+  },
+  {
+    name: 'goes from an English dub to the original of a profile that asks for it',
+    asks: 'original',
+    answers: [{ audio: english, resolution: 1080 }, { audio: japanese }],
+    waits: 'b',
+    plays: 'b',
+  },
+  {
+    name: 'goes to the original listed after another English dub',
+    asks: 'original',
+    answers: [
+      { audio: english, resolution: 1080 },
+      { audio: english, resolution: 1080 },
+      { audio: japanese, resolution: 1080 },
+    ],
+    waits: 'c',
+    plays: 'c',
+  },
+  {
+    name: 'stays in English with no original left',
+    asks: 'original',
+    answers: [
+      { audio: english, resolution: 1080 },
+      { audio: english, resolution: 1080 },
+    ],
+    plays: 'b',
+  },
+])(
+  'a remembered quality whose file stops $name',
+  async ({ asks, answers, waits, plays, missed }) => {
+    for (const film of [true, false])
+      for (const trigger of ['stalled', 'error'] as const) {
+        // The original joins the list only after the dub plays.
+        if (waits) broken.add(id(waits))
+        const next = await fallsBack(asks, ['ja'], answers, undefined, film)
+        expect(next.current.source?.fileId).toBe(id('a'))
+        broken.clear()
+        await act(async () => next.current.recovered())
+        await act(() => next.current.play(1, true, trigger))
+        const { source, failure } = next.current
+        expect({
+          film,
+          trigger,
+          plays: source?.fileId,
+          missed: source?.missed,
+          failure,
+        }).toEqual({
+          film,
+          trigger,
+          plays: id(plays),
+          missed,
+          failure: undefined,
+        })
+        cleanup()
+      }
+  },
+)
+
+it.each([true, false])(
+  'a file that stops does not bring back the language she left (film: %s)',
+  async (movie) => {
+    const next = await fallsBack(
+      'de',
+      ['ja'],
+      [
+        { audio: english, resolution: 1080 },
+        { audio: german, resolution: 1080 },
+        { audio: japanese },
+      ],
+      inAnotherLanguage,
+      movie,
+    )
+    expect(next.current.source?.fileId).toBe(id('a'))
+    await act(async () => next.current.recovered())
+    await act(() => next.current.play(1, true, 'stalled'))
+    expect(next.current.source?.fileId).toBe(id('c'))
+  },
+)
+
+it('Final Declaration goes from one Japanese file to another, and never to a dub', async () => {
+  for (const audio of [japanese, english]) {
+    const props = at(2)
+    const next = await fallsBack(
+      'original',
+      ['ja'],
+      [
+        { audio: japanese, resolution: 1080 },
+        { audio: english, resolution: 1080 },
+        { audio },
+      ],
+      undefined,
+      false,
+      {
+        ...props.profile,
+        audioLanguages: ['original'],
+        onlyAudioLanguages: true,
+      },
+    )
+    expect(next.current.source?.fileId).toBe(id('a'))
+    await act(async () => next.current.recovered())
+    await act(() => next.current.play(1, true, 'stalled'))
+    expect(next.current.source?.fileId).toBe(
+      audio === japanese ? id('c') : id('a'),
+    )
+    expect(Boolean(next.current.failure)).toBe(audio !== japanese)
+    cleanup()
+  }
 })
 
 it('no dub plays while an original may still open', async () => {

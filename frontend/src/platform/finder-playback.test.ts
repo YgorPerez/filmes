@@ -320,6 +320,15 @@ test('Finder playback: an exact quality leads the curated sources too (#3652)', 
     url: low,
     next: 3,
   })
+  // None below it either: the nearest one above, however she came to ask.
+  sources(
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 480, url: low },
+  )
+  for (const anyAudio of [true, undefined])
+    expect(
+      await (await resolve({ exactQuality: 360, anyAudio })).json(),
+    ).toMatchObject({ url: low, next: 2 })
 })
 
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {

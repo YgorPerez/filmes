@@ -105,7 +105,24 @@ export const acceptsAudio = (
     audio?.some((tag) => namesLanguage(tag) && sameLanguage(tag, code)),
   )
 
-/** The same for a subtitle, a forced one too. */
+/** Which file of another height plays for want of the quality she has: one in
+ * the language `asked`, of the profile or of a voice she picked, or in one of
+ * the `known` originals. A profile that asks for the original takes no dub. The
+ * Android player's `mayFallBack` is the same (#5978, #5985). */
+export const mayFallBack = (
+  audio: readonly string[] | undefined,
+  asked: string | undefined,
+  known: readonly string[] = [],
+) =>
+  known
+    .concat(asked && asked !== 'original' ? [asked] : [])
+    .some(
+      (code) =>
+        namesLanguage(code) &&
+        audio?.some((tag) => namesLanguage(tag) && sameLanguage(tag, code)),
+    )
+
+/** `acceptsAudio` for a subtitle, a forced one too. */
 export const acceptsSubtitle = (profile: SubtitleLists, language: string) =>
   !profile.onlySubtitleLanguages ||
   subtitleList(profile).some((code) => sameLanguage(language, code))
