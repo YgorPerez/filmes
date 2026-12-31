@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type JASSUB from 'jassub'
+import fallbackFont from 'jassub/dist/default.woff2?url'
 import {
   assUnread,
   plainAlternative,
@@ -131,6 +132,9 @@ function draw({
       fonts,
       subContent: script,
       queryFonts: false,
+      // Without a name here, JASSUB reads this font by itself, as a draw lacks
+      // one, and draws nothing again when it comes (#6114).
+      defaultFont: 'liberation sans',
     })
     drawing.current = { renderer: r, fonts }
     r._worker.addEventListener('error', error, { signal })
@@ -140,7 +144,9 @@ function draw({
     window.clearTimeout(timer)
     if (signal.aborted) return
     r.timeOffset = -current().delay / 1000
-    followDrawn(r, video, canvas, signal, error)
+    const drawAgain = followDrawn(r, video, canvas, signal, error)
+    await r.renderer.addFonts([fallbackFont])
+    drawAgain()
   }
   void attach().catch(error)
   return () => {

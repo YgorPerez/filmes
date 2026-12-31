@@ -269,11 +269,10 @@ async function inkOf(page: Page, colour: number[]) {
   }, colour)
 }
 
-test('the dialogue of an ASS subtitle takes the look, Padrão too, and a placed sign keeps its place and its own colour (#3944)', async ({
-  page,
-}, info) => {
-  test.skip(info.project.name !== 'desktop', 'the player is the same there')
-  const { person, email } = await ownOwner('Placas')
+/** A paused film with an ASS subtitle that has a line and a placed sign, and
+ * Aparência open. */
+async function playWithSign(page: Page, name: string) {
+  const { person, email } = await ownOwner(name)
   await engineRun((engine) =>
     engine.run(addHouseholdMember({ household: 'casa-do-bruno', person }), {
       owner: 'bruno',
@@ -326,6 +325,37 @@ test('the dialogue of an ASS subtitle takes the look, Padrão too, and a placed 
   const panel = page.getByRole('dialog', { name: 'Aparência' })
   const speech = page.getByText('Uma fala da cena', { exact: true })
   const sign = () => inkOf(page, [255, 0, 255])
+  return { video, panel, speech, sign }
+}
+
+test('a paused film shows its sign when the font of the sign comes late (#6114)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the player is the same there')
+  const held = Promise.withResolvers<void>()
+  let asked = 0
+  // The site's service worker asks for it, and not the page.
+  await page.context().route(/\/assets\/default-.*\.woff2$/, async (route) => {
+    asked++
+    await held.promise
+    await route.continue()
+  })
+  const { video, speech, sign } = await playWithSign(page, 'Fonte')
+  await expect(speech).toBeVisible()
+  await expect.poll(() => asked).toBeGreaterThan(0)
+  // By now the page has drawn the moment as often as it does.
+  await page.waitForTimeout(1000)
+  expect((await sign()).count).toBe(0)
+  held.resolve()
+  await expect.poll(async () => (await sign()).count).toBeGreaterThan(100)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+})
+
+test('the dialogue of an ASS subtitle takes the look, Padrão too, and a placed sign keeps its place and its own colour (#3944)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the player is the same there')
+  const { video, panel, speech, sign } = await playWithSign(page, 'Placas')
   await expect(speech).toHaveCSS('color', 'rgb(255, 181, 46)')
   await expect.poll(async () => (await sign()).count).toBeGreaterThan(100)
   // Nor is it in the canvas a second time, in the file's own style.
