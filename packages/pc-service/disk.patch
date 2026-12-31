@@ -1,0 +1,385 @@
+--- a/internal/api/api.go
++++ b/internal/api/api.go
+@@ -1770,4 +1770,6 @@ func (s *server) handleHLS(w http.ResponseWriter, r *http.Request, seg []string)
+ 		case errors.Is(err, types.ErrHLSSourceFailed):
+ 			code = http.StatusBadGateway
++		case errors.Is(err, types.ErrHLSNotWritten):
++			code = http.StatusInternalServerError
+ 		}
+ 		http.Error(w, err.Error(), code)
+--- a/internal/api/hls_overrides_test.go
++++ b/internal/api/hls_overrides_test.go
+@@ -108,4 +108,5 @@ func TestHandlerHLS_SegmentErrorStatus(t *testing.T) {
+ 	}{
+ 		{"source failed → 502", fmt.Errorf("hls: transcode seg3.ts: %w: upstream returned 429 Too Many Requests: exit status 1", types.ErrHLSSourceFailed), http.StatusBadGateway},
++		{"segment not written → 500", fmt.Errorf("hls: segment 3: %w", types.ErrHLSNotWritten), http.StatusInternalServerError},
+ 		{"segment timed out → 504", fmt.Errorf("hls: transcode seg3.ts: %w: upstream timed out: exit status 1", types.ErrHLSSegmentTimeout), http.StatusGatewayTimeout},
+ 		{"unknown session stays 404", fmt.Errorf("hls: %w %q", types.ErrHLSSessionNotFound, "s1"), http.StatusNotFound},
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -915,4 +915,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 		kept := p != nil
+ 		if p == nil {
++			if err := session.diskRefuses(n); err != nil {
++				return false, err
++			}
+ 			began = time.Now()
+ 			var err error
+@@ -934,4 +937,10 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 		}
+ 		err := p.take(out)
++		if at := (*os.PathError)(nil); p.err == nil && errors.As(err, &at) {
++			// It is still here, whole, for the next request.
++			os.Remove(out)
++			s.pause(p)
++			return false, session.notWritten(n, err)
++		}
+ 		v := segVerdict{}
+ 		if err == nil {
+@@ -957,4 +966,12 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 			return false, cmp.Or(ctx.Err(), err)
+ 		}
++		if p.ended() && p.broken && !lost {
++			// FFmpeg also ends when it cannot write the sound or the text. That
++			// says nothing of the tracks if the disk is full.
++			session.diskDoubted.Store(true)
++			if err := session.diskRefuses(n); err != nil {
++				return false, err
++			}
++		}
+ 		_, unread := globalRelay.failureSince(job.inputURL, began)
+ 		if p.text != nil && p.offset == 0 && p.ended() && p.broken && !p.input.failed() && !unread {
+--- /dev/null
++++ b/internal/media/disk.go
+@@ -0,0 +1,67 @@
++package media
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"os"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// diskNeeds is about what a segment takes.
++const diskNeeds = 8 << 20
++
++// writtenSegment is transcodeSegment for a player. It tells a segment that could
++// not be written from one that is not there. An FFmpeg that writes the file by
++// itself does not say which it was in a way to rely on, so the disk is tried.
++func (m *hlsManager) writtenSegment(ctx context.Context, s *hlsSession, n int, kind segKind, k int) (string, error) {
++	path, err := m.transcodeSegment(ctx, s, n, kind, k, segLive)
++	if err == nil || ctx.Err() != nil || errors.Is(err, types.ErrHLSNotWritten) || errors.Is(err, types.ErrHLSSourceFailed) || errors.Is(err, types.ErrHLSSegmentTimeout) {
++		return path, err
++	}
++	s.diskDoubted.Store(true)
++	if refused := s.diskRefuses(n); refused != nil {
++		return "", refused
++	}
++	return "", err
++}
++
++// diskRefuses tries the disk if something was not written since it last worked. It
++// comes before a reading of the film, which would be for nothing.
++func (s *hlsSession) diskRefuses(n int) error {
++	if !s.diskDoubted.Load() {
++		return nil
++	}
++	if err := tryDisk(s.dir); err != nil {
++		return s.notWritten(n, err)
++	}
++	s.diskDoubted.Store(false)
++	return nil
++}
++
++// notWritten logs why segment n is not on the disk. The error has no path.
++func (s *hlsSession) notWritten(n int, err error) error {
++	s.diskDoubted.Store(true)
++	step, errno := stepOf(err)
++	logging.For("media").Warn("hls segment not written", "segment", n, "step", step, "errno", errno)
++	return fmt.Errorf("hls: segment %d: %w", n, types.ErrHLSNotWritten)
++}
++
++// tryDisk writes as much as a segment takes in dir, and removes it.
++func tryDisk(dir string) error {
++	f, err := os.CreateTemp(dir, "try-*.tmp")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(f.Name())
++	defer f.Close()
++	block := make([]byte, 1<<20)
++	for range diskNeeds / len(block) {
++		if _, err := f.Write(block); err != nil {
++			return err
++		}
++	}
++	return nil
++}
+--- /dev/null
++++ b/internal/media/disk_full_test.go
+@@ -0,0 +1,91 @@
++//go:build linux
++
++package media
++
++import (
++	"errors"
++	"fmt"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// fullDisk has room for no segment, and for files bytes of each file FFmpeg writes.
++// With -1 FFmpeg gives nothing at all.
++// The function it gives makes room.
++func fullDisk(t *testing.T, f voiceFixture, files int) (room func()) {
++	t.Helper()
++	real, err := exec.LookPath("ffmpeg")
++	if err != nil {
++		t.Fatal(err)
++	}
++	bin, path := t.TempDir(), os.Getenv("PATH")
++	// FFmpeg is told that the file is too large, and ends as for a full disk.
++	script := "exit 1"
++	if files >= 0 {
++		script = fmt.Sprintf("trap '' XFSZ\nulimit -f %d\nexec '%s' \"$@\"", files>>10, real)
++	}
++	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/bash\n"+script+"\n"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", bin+":"+path)
++	aside := f.s.dir + "-aside"
++	if err := os.Rename(f.s.dir, aside); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(f.s.dir, nil, 0600); err != nil {
++		t.Fatal(err)
++	}
++	return func() {
++		t.Setenv("PATH", path)
++		if err := errors.Join(os.Remove(f.s.dir), os.Rename(aside, f.s.dir)); err != nil {
++			t.Fatal(err)
++		}
++	}
++}
++
++// A disk that stays full costs one reading of the film, not one for each request,
++// and nothing of the session. files is where FFmpeg ends: before it lists a
++// segment, or after.
++func TestDemandDiskFull(t *testing.T) {
++	for _, files := range []int{-1, 0, 40 << 10} {
++		t.Run(fmt.Sprint(files), func(t *testing.T) {
++			f := newVoiceFixture(t, "24", 31.5, 31.5, nil)
++			f.s.dir = filepath.Join(f.m.base, "one")
++			if err := os.MkdirAll(f.s.dir, 0700); err != nil {
++				t.Fatal(err)
++			}
++			f.s.lastAccess.Store(time.Now().UnixNano())
++			f.m.sessions["one"] = f.s
++			room := fullDisk(t, f, files)
++			before := f.reads.Load()
++			for i := range 5 {
++				for _, name := range []string{"seg0.ts", voiceName(1, 0)} {
++					if path, err := askFile(t, f.m, "one", name, 20*time.Second); !errors.Is(err, types.ErrHLSNotWritten) {
++						t.Error(i, name, "answered", path, err)
++					}
++				}
++			}
++			if n := f.reads.Load() - before; n > 1 {
++				t.Error("the film was read", n, "times")
++			}
++			if f.s.voices.failures > 0 {
++				t.Error("held against the voices", f.s.voices.failures, "times")
++			}
++			room()
++			for n := range 3 {
++				f.picture(t, n)
++				if got := toneOf(t, f.sound(t, 1, n)); got != voiceTones[1] {
++					t.Error("segment", n, "has", got, "Hz")
++				}
++			}
++			if f.producer() == nil {
++				t.Error("no producer")
++			}
++		})
++	}
++}
+--- /dev/null
++++ b/internal/media/disk_test.go
+@@ -0,0 +1,110 @@
++package media
++
++import (
++	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// A segment that cannot be written is no missing one. Once it can, the producer
++// still has it, and no other reading of the film is needed.
++func TestDemandNotWritten(t *testing.T) {
++	f := newVoiceFixture(t, "24", 15.5, 15.5, nil)
++	f.s.dir = filepath.Join(f.m.base, "one")
++	if err := os.MkdirAll(f.s.dir, 0700); err != nil {
++		t.Fatal(err)
++	}
++	f.s.lastAccess.Store(time.Now().UnixNano())
++	f.m.sessions["one"] = f.s
++	f.picture(t, 0)
++	before, was := f.reads.Load(), f.producer()
++	aside := f.s.dir + "-aside"
++	// The sound is written as it comes, and Windows renames no folder with an open
++	// file.
++	for until := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
++		err := os.Rename(f.s.dir, aside)
++		if err == nil {
++			break
++		}
++		if time.Now().After(until) {
++			t.Fatal(err)
++		}
++	}
++	if err := os.WriteFile(f.s.dir, nil, 0600); err != nil {
++		t.Fatal(err)
++	}
++	for _, name := range []string{"seg1.ts", "seg1.ts", voiceName(1, 1)} {
++		if path, err := askFile(t, f.m, "one", name, 20*time.Second); !errors.Is(err, types.ErrHLSNotWritten) || strings.Contains(fmt.Sprint(err), f.m.base) {
++			t.Error(name, "answered", path, err)
++		}
++	}
++	if f.producer() != was || f.reads.Load() != before {
++		t.Error("another producer", f.reads.Load()-before)
++	}
++	f.s.series.mu.Lock()
++	if was.idle == nil {
++		t.Error("kept for good, if nobody asks again")
++	}
++	f.s.series.mu.Unlock()
++	if err := os.Remove(f.s.dir); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Rename(aside, f.s.dir); err != nil {
++		t.Fatal(err)
++	}
++	if f.picture(t, 1); f.producer() != was || f.reads.Load() != before {
++		t.Error("read again")
++	}
++	// The sound FFmpeg wrote meanwhile is gone, and is made apart.
++	for n := range 3 {
++		if _, err := askFile(t, f.m, "one", fmt.Sprintf("seg%d.ts", n), 20*time.Second); err != nil {
++			t.Error(n, err)
++		}
++		if got := toneOf(t, f.sound(t, 1, n)); got != voiceTones[1] {
++			t.Error("segment", n, "has", got, "Hz")
++		}
++	}
++}
++
++// A segment made alone is told the same way, and one that is not there stays so.
++func TestDemandNotWrittenAlone(t *testing.T) {
++	f := newDemandFixture(t.Context(), t, "24", 15.5, 48000, nil)
++	f.s.opening.header = nil
++	if f.m.continuous(f.s) {
++		t.Fatal("has a producer")
++	}
++	dir := f.s.dir
++	f.s.dir = filepath.Join(dir, "source.mkv") // no folder
++	if path, err := f.m.writtenSegment(t.Context(), f.s, 1, segMuxed, 0); !errors.Is(err, types.ErrHLSNotWritten) {
++		t.Error("answered", path, err)
++	}
++	f.s.dir = dir
++	if path, err := f.m.writtenSegment(t.Context(), f.s, 1, segAudioOnly, 7); err == nil || errors.Is(err, types.ErrHLSNotWritten) {
++		t.Error("answered", path, err)
++	}
++	if left, _ := filepath.Glob(filepath.Join(dir, "try-*")); len(left) > 0 {
++		t.Error("left", left)
++	}
++}
++
++// A pipe that cannot be read says nothing of the disk. Another producer goes on.
++func TestDemandNotWrittenPipe(t *testing.T) {
++	f := newVoiceFixture(t, "24", 15.5, 15.5, nil)
++	f.picture(t, 0)
++	was := f.producer()
++	if err := was.pipe.Close(); err != nil {
++		t.Fatal(err)
++	}
++	for n := 1; n <= f.s.lastSegment(); n++ {
++		f.picture(t, n)
++	}
++	if f.producer() == was {
++		t.Error("the same producer")
++	}
++}
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -83,4 +83,5 @@ type subtitleStream struct {
+ type hlsSession struct {
+ 	series       demandSeries
++	diskDoubted  atomic.Bool // something was not written since it last worked
+ 	subtitleJobs subtitleJobs
+ 	text         sessionText
+@@ -1252,5 +1253,5 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 			defer priority.Begin(s.mediaURL)()
+ 		}
+-		p, err := m.transcodeSegment(ctx, s, n, kind, 0, segLive)
++		p, err := m.writtenSegment(ctx, s, n, kind, 0)
+ 		if err != nil {
+ 			return "", "", err
+@@ -1287,5 +1288,5 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 			defer priority.Begin(s.mediaURL)()
+ 		}
+-		p, err := m.transcodeSegment(ctx, s, n, segAudioOnly, k, segLive)
++		p, err := m.writtenSegment(ctx, s, n, segAudioOnly, k)
+ 		if err != nil {
+ 			return "", "", err
+@@ -1861,8 +1862,14 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 				return p, err
+ 			}
++			if !s.series.without(n) {
++				s.diskDoubted.Store(true) // why there is none is not known
++			}
+ 		} else {
+ 			s.series.cached(n)
+ 		}
+ 	}
++	if err := s.diskRefuses(n); err != nil {
++		return "", err
++	}
+ 	// Bound concurrent ffmpeg spawns: a client prefetch burst must not fork
+ 	// unbounded processes.  Respect the caller context so a disconnected client
+--- a/internal/media/voices.go
++++ b/internal/media/voices.go
+@@ -393,5 +393,5 @@ func (m *hlsManager) voice(ctx context.Context, s *hlsSession, k, n int) (string
+ 		}
+ 		_, err := m.transcodeSegment(ctx, s, picture, segVideoOnly, 0, segLive)
+-		if ctx.Err() != nil || errors.Is(err, types.ErrHLSSourceFailed) || errors.Is(err, types.ErrHLSSegmentTimeout) {
++		if ctx.Err() != nil || errors.Is(err, types.ErrHLSSourceFailed) || errors.Is(err, types.ErrHLSSegmentTimeout) || errors.Is(err, types.ErrHLSNotWritten) {
+ 			return "", err
+ 		}
+--- a/internal/types/types.go
++++ b/internal/types/types.go
+@@ -424,4 +424,8 @@ var (
+ 	// deadline (slow encodes count too). The HTTP layer answers 504.
+ 	ErrHLSSegmentTimeout = errors.New("segment timed out")
++	// ErrHLSNotWritten reports that a segment could not be written to disk,
++	// which may be full. The HTTP layer answers 500, for a player gives up on a
++	// segment that is not found and asks again for one that failed.
++	ErrHLSNotWritten = errors.New("segment not written to disk")
+ 	// ErrHLSDurationUnknown reports that a session cannot be prepared
+ 	// because its media duration is unknown (the probe failed). The HTTP
