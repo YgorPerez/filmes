@@ -1,4 +1,4 @@
-import { safeAddress } from './direct-http'
+import { safeAddress } from './public-address'
 
 type Kind = 'playlist' | 'segment' | 'key' | 'map'
 type Issue = (url: URL, kind: Kind) => string
