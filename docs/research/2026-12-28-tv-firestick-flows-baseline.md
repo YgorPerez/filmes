@@ -10,6 +10,8 @@ Aparelho: Fire Stick AFTSS, 922 MB de RAM, Fire OS 7.7.1.8 (Android 9), 1920 × 
 
 **Amostras.** A abertura tem 10 repetições por entrada. Nos outros fluxos, cada execução parte do app fechado e repete os comandos de uma rota fixa, de 1 a 8 execuções. Alguns comandos ficaram com menos de 10 amostras, e a tabela diz quantas. Neles o p95 é o pior caso. Dentro das execuções usadas, nenhuma amostra saiu da conta.
 
+**Correção de 30/12:** nas tabelas dos fluxos, a resposta de uma página que abre inclui o tempo que a barra de rolagem leva para sumir. Veja [a releitura](#a-barra-de-rolagem-contava-como-página-abrindo-4877-3012).
+
 **Início do tempo:** a tecla descer. Ao abrir o app, é o `am start`. Numa rajada de setas, é a última tecla.
 
 **Resposta certa:** a região da tela que o comando muda já está como fica no fim, e a tela do fim é a pretendida. Numa página que abre, isso é a página pronta, e não o primeiro sinal dela. Por isso a tabela traz também a **primeira mudança**, que é qualquer mudança na região e serve de referência para o sinal de que a tecla chegou.
@@ -222,7 +224,26 @@ A TV montava de novo a página a cada Voltar. Agora guarda a última, escondida,
 
 O JavaScript do Voltar ao Explorar cai de 732 para 374 ms (n=4, numa gravação com o profiler). Nas 36 voltas ao Explorar, 18 de cada versão, o foco parou no pôster certo. Abrir um filme leva o mesmo tempo.
 
-Nas duas versões passa 1,3 s sem quadro novo antes da última mudança da tela, e nesse intervalo não roda JavaScript. A causa dessa última mudança não foi procurada.
+Nas duas versões passa 1,3 s sem quadro novo antes da última mudança da tela, e nesse intervalo não roda JavaScript. Essa última mudança é a barra de rolagem, como mostra a seção seguinte.
+
+### A barra de rolagem contava como página abrindo (#4877, 30/12)
+
+**Um filme abre em 0,54 s, e não em 2,0 s.** O julgamento esperava a barra de rolagem da borda direita sumir. O Android 9 mostra essa barra quando a página aparece, espera 1,2 s e a apaga em uns 0,25 s ([View.java](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r61/core/java/android/view/View.java), `initialAwakenScrollBars`). O app é o mesmo. Só a leitura mudou.
+
+O pedido 525 do `devq` releu as dez gravações de 29/12, todas com dados inventados, com e sem as quatro colunas da direita (de 480). Em 138 das 148 transições a página fica pronta antes sem essas colunas, e no meio do intervalo só as colunas 478 e 479 ainda diferem do fim. Em ms desde a tecla, p50 / pior, com a versão que guarda a última página:
+
+| Comando                | Amostras | Com a barra   | Sem a barra   |
+| ---------------------- | -------: | ------------- | ------------- |
+| abrir um filme         |       20 | 2.009 / 2.036 | 537 / 601     |
+| abrir o mesmo, de novo |       12 | 1.999 / 2.023 | 489 / 552     |
+| voltar ao Explorar     |       20 | 2.137 / 2.175 | 609 / 684     |
+| abrir, do Início       |        5 | 2.108 / 2.132 | 647 / 698     |
+| voltar ao Início       |        5 | 2.083 / 2.098 | 2.100 / 2.115 |
+
+- **Voltar ao Início é a exceção.** Algo mais, fora dessas colunas, muda até 2,1 s. A causa não foi achada.
+- **O juiz agora deixa a barra fora** das regiões que vão até a borda: `screen`, `page`, `home`, `results` e `section`.
+- **As tabelas dos nove fluxos ainda têm a barra na conta.** Os tempos de abrir, voltar e chegar ao Início são altos demais, em até 1,5 s onde a barra foi a última a mudar. As gravações delas têm dados reais e não foram relidas. "Primeira mudança" não muda.
+- A meta de 100 ms continua aberta em todos esses comandos.
 
 Os dados inventados não têm pôsteres. A memória no fim da rota ficou entre 163 e 176 MB depois e entre 165 e 168 MB antes, mas o custo de guardar uma página com pôsteres de verdade não foi medido.
 
