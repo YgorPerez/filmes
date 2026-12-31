@@ -913,6 +913,33 @@ class ExactQualityTest {
         assertEquals(same.url, viewing.playsAfterAStall(film, mapOf(japanese to "ja", same to "en")))
     }
 
+    /** A commentary she turned to by hand is not a wish for a film in its language. */
+    @Test fun aCommentaryShePickedDoesNotBringADubAfterAStall() {
+        val wrong = mutableListOf<String>()
+        for ((episode, byHand) in listOf(0 to false, 0 to true, 2 to true)) {
+            title = "tt90619${10 + cases++}"
+            val film = File(1, 1080, "ja", also = "en")
+            val japanese = File(2, 1080, "ja")
+            val dub = File(3, 1080, "en")
+            val viewing = playsRemembered(film, listOf(film, dub, japanese), "original", episode, quality = null)
+            if (byHand) viewing.pick("1080p")
+            val tracks = Tracks(twoVoices(film).groups.mapIndexed { n, group ->
+                val format = group.getTrackFormat(0).buildUpon().setRoleFlags(if (n == 1) C.ROLE_FLAG_COMMENTARY else 0).build()
+                Tracks.Group(TrackGroup("$n", format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
+            })
+            PlayerEvents.tracks = mapOf(film.url to tracks)
+            PlayerEvents.listener.onTracksChanged(tracks)
+            idle()
+            viewing.pickVoice("Inglês")
+            assertEquals(tracks.groups[1].mediaTrackGroup, viewing.player().trackSelectionParameters.overrides.keys.single())
+            viewing.store.setAside.forget()
+            val shown = viewing.playsAfterAStall(film, mapOf(dub to "en", japanese to "ja"))
+            if (shown != japanese.url) wrong += "episode $episode, quality by hand $byHand: $shown"
+            screens.close(viewing)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
     /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */
     @Test fun aFilmThatStallsBeforeAVoiceThatNoFileHasGoesOnInTheOriginal() {
         val film = File(1, 1080, "ja")
@@ -947,23 +974,53 @@ class ExactQualityTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
-    /** The film broke, and what opened in its place stalls with no picture: the film can still come back, before a dub. */
+    /** The film broke, and what opened in its place, a dub too, stalls with no picture: the film can still come back, before a dub. */
     @Test fun aFileThatStallsInThePlaceOfAFilmDoesNotLeaveItToADub() {
-        val film = File(1, 1080, "ja")
-        val next = File(2, 1080, "ja")
-        served = listOf(film, next, File(3, 1080, "fr"))
-        val viewing = playsRemembered(film, served, "original", 0, quality = null)
-        viewing.stops(film, Entry.ERROR)
-        viewing.serves(film)
-        assertEquals(next.url, viewing.shown())
-        var answered = viewing.asked.size
-        viewing.stops(next, Entry.STALL)
-        while (viewing.shown() == null && viewing.asked.size > answered) {
-            answered = viewing.asked.size
-            viewing.answer(answers(viewing.asked.last(), film))
-            idle()
+        val wrong = mutableListOf<String>()
+        for ((spoken, asks) in listOf("ja" to "original", "de" to "de")) for (voice in listOf(spoken, "fr")) {
+            title = "tt90619${10 + cases++}"
+            original = spoken
+            val film = File(1, 1080, spoken)
+            val next = File(2, 1080, voice)
+            served = listOf(film, next, File(3, 1080, "fr"))
+            val viewing = playsRemembered(film, served, asks, 0, quality = null)
+            viewing.store.setAside.forget()
+            viewing.stops(film, Entry.ERROR)
+            viewing.serves(film)
+            assertEquals("$spoken, then $voice", next.url, viewing.shown())
+            var answered = viewing.asked.size
+            viewing.stops(next, Entry.STALL)
+            while (viewing.shown() == null && viewing.asked.size > answered) {
+                answered = viewing.asked.size
+                viewing.answer(answers(viewing.asked.last(), film))
+                idle()
+            }
+            if (viewing.shown() != film.url) wrong += "$spoken, then $voice: ${viewing.shown()}"
+            screens.close(viewing)
         }
-        assertEquals(film.url, viewing.shown())
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** A dub that played as the last resort is no voice she asked for: it comes back itself, and no other dub does. */
+    @Test fun aDubOfTheLastResortThatStallsComesBackBeforeAnother() {
+        original = "ja"
+        val film = File(1, 1080, "fr")
+        val viewing = playsRemembered(film, listOf(film, File(2, 1080, "ja"), File(3, 1080, "fr")), "original", 0, quality = null)
+        assertEquals(film.url, viewing.playsAfterAStall(film, mapOf(File(2, 1080, "ja") to null, File(3, 1080, "fr") to "fr")))
+    }
+
+    /** The original took the place of her German film and stalls too: German is still a voice to look for. */
+    @Test fun theLanguageOfTheProfileOutlivesASecondStall() {
+        original = "ja"
+        val film = File(1, 1080, "de")
+        val japanese = File(2, 1080, "ja")
+        val german = File(3, 1080, "de")
+        val listed = listOf(film, japanese, german)
+        val viewing = playsRemembered(film, listed, "de", 0, quality = null)
+        assertEquals(japanese.url, viewing.playsAfterAStall(film, mapOf(japanese to "ja", german to "de")))
+        PlayerEvents.listener.onRenderedFirstFrame()
+        ready()
+        assertEquals(german.url, viewing.playsAfterAStall(japanese, mapOf(german to "de")))
     }
 
     /** Her voice of the last episode is the one looked for in this one, and a silent file refused does not lose it. */
