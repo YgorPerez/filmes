@@ -42,6 +42,7 @@ import {
   cardsKept,
   cardsNear,
   oneTowards,
+  opensWithCards,
   SEEN,
   shelfNear,
   WHOLE,
@@ -1185,8 +1186,7 @@ function ShelfTrack({
             ...size,
             offset: along,
             held: focusIndex,
-            restoring:
-              tv && !aim && focusIndex >= 0 && place.last()?.row === row.key,
+            opening: tv && !aim && focusIndex >= 0,
           },
           undefined,
           tv && open() < 0 ? SEEN : undefined,
@@ -1730,7 +1730,7 @@ export function Catalog({
                 {...tracks}
                 row={row}
                 number={number}
-                near={Math.abs(number - from) < 2}
+                near={opensWithCards(number, from, tv)}
                 films={
                   !tv && row.key !== 'continuar' && row.key === lead?.key
                     ? behindHero(row.films)

@@ -4,6 +4,7 @@ import {
   cardsKept,
   cardsNear,
   oneTowards,
+  opensWithCards,
   SEEN,
   shelfNear,
 } from './shelf-window.ts'
@@ -113,13 +114,13 @@ void test('a shelf has its cards from one screen away until two', () => {
 
 void test('Back draws only the visible cards and the arrow buffer through layout (#4828)', () => {
   const first = { ...tv, offset: 0, held: 0 }
-  const back = cardsNear({ ...first, restoring: true })
+  const back = cardsNear({ ...first, opening: true })
   assert.deepEqual(back, { from: 0, to: 9 })
   assert.equal(cardsNear(first, back), back)
   assert.deepEqual(cardsNear(first), { from: 0, to: 12 })
 
   const middle = { ...tv, offset: 138 * 20, held: 20 }
-  const cards = cardsNear({ ...middle, restoring: true })
+  const cards = cardsNear({ ...middle, opening: true })
   assert.deepEqual(cards, { from: 18, to: 29 })
   assert.equal(cardsKept(cards, tv, SEEN), cards)
   assert.equal(cardsNear(middle, cards), cards)
@@ -127,4 +128,14 @@ void test('Back draws only the visible cards and the arrow buffer through layout
     const moved = cardsNear({ ...tv, offset: 138 * index }, cards)
     assert.ok(moved.from <= index - 1 && moved.to > index + 1)
   }
+})
+
+void test('the TV opens with the cards of one shelf, the phone with its neighbours too (#4874)', () => {
+  const shelves = [0, 1, 2, 3, 4]
+  const opens = (from: number, tv: boolean) =>
+    shelves.filter((number) => opensWithCards(number, from, tv))
+  assert.deepEqual(opens(0, true), [0])
+  assert.deepEqual(opens(2, true), [2])
+  assert.deepEqual(opens(0, false), [0, 1])
+  assert.deepEqual(opens(2, false), [1, 2, 3])
 })
