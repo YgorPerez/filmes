@@ -1,9 +1,10 @@
 --- /dev/null
 +++ b/internal/media/opening_fonts.go
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,293 @@
 +package media
 +
 +import (
++	"bufio"
 +	"encoding/binary"
 +	"fmt"
 +	"io"
@@ -20,6 +21,9 @@
 +// through the fonts, the source is asked for what follows them, and the opening
 +// goes on from whichever is there first.
 +const fontsMin = 1 << 20
++
++// fontsProof is how much of what follows the fonts is looked at.
++const fontsProof = 4 << 10
 +
 +// fontsHole is the part of the file that is not kept. The zero one is none.
 +type fontsHole struct{ from, to int64 }
@@ -92,9 +96,11 @@
 +
 +// fontsScan looks for the fonts in the blocks of the file, in their order.
 +type fontsScan struct {
-+	at, seen     int64  // the next element, and the end of the blocks
-+	part         []byte // of that element's head, in the blocks before
-+	inside, done bool   // the Segment
++	at, seen     int64            // the next element, and the end of the blocks
++	part         []byte           // of that element's head, in the blocks before
++	inside, done bool             // the Segment
++	segment      int64            // where its elements begin
++	listed       map[int64]uint32 // by the SeekHead: the ids, by their place
 +}
 +
 +func (f *fontsScan) next(block []byte, total int64) fontsHole {
@@ -113,7 +119,9 @@
 +		f.at = body + length
 +		switch {
 +		case size > 0 && id == 0x18538067: // Segment
-+			f.at, f.inside = body, true
++			f.at, f.inside, f.segment = body, true, body
++		case f.inside && id == 0x114D9B74 && length >= 0 && len(f.part) == 0 && len(rest) >= size && length <= int64(len(rest)-size): // SeekHead
++			f.list(rest[size : int64(size)+length])
 +		case size < 0 || length < 0 || id == 0x1F43B675: // Cluster
 +			f.done = true
 +		case f.inside && id == 0x1941A469 && length >= fontsMin && total-f.at >= fontsMin:
@@ -124,18 +132,84 @@
 +	return fontsHole{}
 +}
 +
++// list takes the places a SeekHead tells.
++func (f *fontsScan) list(b []byte) {
++	if f.listed == nil {
++		f.listed = map[int64]uint32{}
++	}
++	children(b, func(id uint32, seek []byte) {
++		if id != 0x4DBB {
++			return
++		}
++		var of uint32
++		at := int64(-1)
++		children(seek, func(id uint32, value []byte) {
++			var n uint64
++			for _, c := range value {
++				n = n<<8 | uint64(c)
++			}
++			switch {
++			case id == 0x53AB && len(value) == 4:
++				of = uint32(n)
++			case id == 0x53AC && len(value) < 8:
++				at = int64(n)
++			}
++		})
++		if of != 0 && at >= 0 {
++			f.listed[f.segment+at] = of
++		}
++	})
++}
++
++// children gives each whole element of b.
++func children(b []byte, each func(id uint32, body []byte)) {
++	for {
++		id, length, size := elementHead(b)
++		if size <= 0 || length < 0 || length > int64(len(b)-size) {
++			return
++		}
++		each(id, b[size:int64(size)+length])
++		b = b[int64(size)+length:]
++	}
++}
++
++// follows reports whether b, from byte at of a file of total bytes, is what the
++// film has there: an element of the Segment that ends inside the file, and the one
++// the SeekHead lists if it lists any. Bytes of another place, or of another film
++// of the same length, begin with one only by chance.
++func (f *fontsScan) follows(b []byte, at, total int64) bool {
++	for {
++		id, length, size := elementHead(b)
++		if size <= 0 || length > total-at-int64(size) {
++			return false
++		}
++		if listed, ok := f.listed[at]; ok && listed != id {
++			return false
++		}
++		switch id {
++		case 0x1F43B675: // Cluster, which begins with its time
++			first, long, n := elementHead(b[size:])
++			return n > 0 && (first == 0xE7 && long > 0 && long <= 8 || first == 0xBF && long == 4)
++		case 0x114D9B74, 0x1549A966, 0x1654AE6B, 0x1C53BB6B, 0x1941A469, 0x1043A770, 0x1254C367:
++			return length >= 0
++		case 0xEC, 0xBF: // a Void or a CRC-32 has an id of one byte, which proves little
++			if length < 0 || length >= int64(len(b)-size) {
++				return false
++			}
++			b, at = b[int64(size)+length:], at+int64(size)+length
++		default:
++			return false
++		}
++	}
++}
++
 +// pass goes over the next bytes of body, to byte to of the file, or gives a
 +// response that begins there. The log says why it reads the fonts, if it does.
-+func (s *sessionRead) pass(body io.ReadCloser, bytes, to int64) (io.ReadCloser, error) {
++func (s *sessionRead) pass(body io.ReadCloser, bytes, to int64, scan *fontsScan) (io.ReadCloser, error) {
 +	read := func(why string) {
 +		if why != "" {
 +			logging.For("media").Warn("fonts read through", "why", why)
 +		}
-+	}
-+	if s.meta.etag == "" && s.meta.lastMod == "" {
-+		read("no ETag or Last-Modified")
-+		_, err := io.CopyN(io.Discard, body, bytes)
-+		return body, err
 +	}
 +	type answer struct {
 +		body io.ReadCloser
@@ -144,6 +218,19 @@
 +	after := make(chan answer, 1)
 +	go func() {
 +		next, why := s.after(to, s.meta)
++		if next != nil && !s.meta.told() {
++			// Only the size says that it is the same file. Its bytes have to too.
++			begins := bufio.NewReaderSize(next, fontsProof)
++			if b, _ := begins.Peek(fontsProof); !scan.follows(b, to, s.meta.total) {
++				_ = next.Close()
++				next, why = nil, "not what follows the fonts"
++			} else {
++				next = struct {
++					io.Reader
++					io.Closer
++				}{begins, next}
++			}
++		}
 +		after <- answer{next, why}
 +	}()
 +	through := make(chan error, 1)
@@ -181,7 +268,8 @@
 +}
 +
 +// openAfter asks the source for the file from byte at on. It gives nil, and why,
-+// unless the answer is of the same file, by a validator.
++// unless the answer is of the same file: of the same size, and with the same
++// validators or none in both.
 +func (r *mediaRelay) openAfter(req *http.Request, token, upstream, self string, at int64, source relayCacheMeta) (io.ReadCloser, string) {
 +	_, resp, err := r.fetchUpstream(req, http.MethodGet, token, upstream, self, fmt.Sprintf("bytes=%d-", at), false, 0, 0)
 +	switch {
@@ -208,13 +296,14 @@
 +}
 --- /dev/null
 +++ b/internal/media/opening_fonts_test.go
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,425 @@
 +package media
 +
 +import (
 +	"bytes"
 +	"fmt"
 +	"io"
++	"maps"
 +	"net/http"
 +	"net/http/httptest"
 +	"os"
@@ -270,6 +359,50 @@
 +				t.Error(tt.name, "in blocks of", size, got, "not", tt.want)
 +			}
 +		}
++	}
++}
++
++// What follows the fonts has to be an element of a film, and the one its SeekHead
++// tells.
++func TestSessionReadFontsFollowed(t *testing.T) {
++	const total = 1 << 30
++	begin := append(element(0x1A45DFA3, make([]byte, 20)), "\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff"...)
++	segment := int64(len(begin))
++	entry := []byte("\x4D\xBB\x8B\x53\xAB\x84\x12\x54\xC3\x67\x53\xAC\x81\x7B") // the Tags, 123 bytes into the Segment
++	var scan, plain fontsScan
++	scan.next(append(bytes.Clone(begin), element(0x114D9B74, entry)...), total)
++	plain.next(begin, total)
++	if want := map[int64]uint32{segment + 123: 0x1254C367}; !maps.Equal(scan.listed, want) {
++		t.Fatal(scan.listed, "not", want)
++	}
++	tags, cluster := element(0x1254C367, make([]byte, 50)), "\x1F\x43\xB6\x75\x01\xff\xff\xff\xff\xff\xff\xff"
++	void := element(0xEC, make([]byte, 30))[3:]
++	for _, tt := range []struct {
++		name string
++		b    []byte
++		at   int64
++		want bool
++	}{
++		{"the Tags told", tags, segment + 123, true},
++		{"a Cluster in their place", []byte(cluster + "\xE7\x81\x00"), segment + 123, false},
++		{"a Cluster after them", []byte(cluster + "\xE7\x81\x00"), segment + 200, true},
++		{"with a CRC-32", []byte(cluster + "\xBF\x84abcd"), 500, true},
++		{"a Cluster with no time", []byte(cluster + "\xA3\x81\x00"), 500, false},
++		{"a Void, then a Cluster", append(bytes.Clone(void), cluster+"\xE7\x81\x00"...), 500, true},
++		{"a Void, then the Tags told", append(bytes.Clone(void), tags...), segment + 123 - int64(len(void)), true},
++		{"a Void, then others", append(bytes.Clone(void), cluster+"\xE7\x81\x00"...), segment + 123 - int64(len(void)), false},
++		{"a Void, and no more", void, 500, false},
++		{"longer than the file", tags, total - int64(len(tags)) + 1, false},
++		{"to its end", tags, total - int64(len(tags)), true},
++		{"of the header", element(0x1A45DFA3, nil), 500, false},
++		{"nothing", nil, 500, false},
++	} {
++		if got := scan.follows(tt.b, tt.at, total); got != tt.want {
++			t.Error(tt.name, got)
++		}
++	}
++	if !plain.follows(tags, segment+100, total) {
++		t.Error("needs a SeekHead")
 +	}
 +}
 +
@@ -349,8 +482,19 @@
 +	}
 +}
 +
++// rest answers as the sources the Finder plays from: it tells no version, and a
++// range of one byte has the length of all that follows it.
 +func rest(film []byte) http.HandlerFunc {
 +	return func(w http.ResponseWriter, r *http.Request) {
++		var from, to int
++		if n, _ := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &from, &to); n == 2 && from == to {
++			w.Header().Set("Accept-Ranges", "bytes")
++			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, len(film)))
++			w.Header().Set("Content-Length", fmt.Sprint(len(film)-from))
++			w.WriteHeader(206)
++			_, _ = w.Write(film[from : from+1])
++			return
++		}
 +		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(film))
 +	}
 +}
@@ -360,11 +504,11 @@
 +
 +// The first answer never gets through the fonts, and is given up.
 +func TestSessionReadFontsPassedOver(t *testing.T) {
-+	for _, fonts := range []int{fontsMin, 10 << 20, 40 << 20} {
++	for fonts, tag := range map[int]string{fontsMin: `"a"`, fontsMin + 1: "", 10 << 20: "", 40 << 20: `"a"`} {
 +		film, cluster := fontsFilm(fonts+3<<20+12345, fonts) // the last block is a short one
 +		var log bytes.Buffer
 +		logging.Setup(&log)
-+		f := newFontsFixture(t, film, `"a"`, cluster-fonts+openingBlock, never, rest(film))
++		f := newFontsFixture(t, film, tag, cluster-fonts+openingBlock, never, rest(film))
 +		f.is(t, fmt.Sprint(fonts), "bytes=0-", fmt.Sprintf("bytes=%d-", cluster))
 +		logging.Setup(os.Stderr)
 +		if strings.Contains(log.String(), "fonts") {
@@ -400,16 +544,27 @@
 +		{"another place", `"a"`, sent, asked, func(w http.ResponseWriter, r *http.Request) { r.Header.Set("Range", "bytes=0-"); rest(other)(w, r) }, "status 206 for a range"},
 +		{"cut", `"a"`, sent, asked, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "no connection"},
 +		{"nothing", `"a"`, sent, asked, nothing, "sooner than another answer"},
-+		{"no validator", "", len(film), never, nil, "no ETag or Last-Modified"},
++		{"a tag now", "", sent, asked, func(w http.ResponseWriter, r *http.Request) { w.Header().Set("ETag", `"b"`); rest(film)(w, r) }, "another version"},
++		{"a date now", "", sent, asked, func(w http.ResponseWriter, r *http.Request) {
++			w.Header().Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
++			rest(film)(w, r)
++		}, "another version"},
++		{"no tag now", `"a"`, sent, asked, func(w http.ResponseWriter, r *http.Request) { w.Header().Del("ETag"); rest(film)(w, r) }, "another version"},
++		{"another size, no tag", "", sent, asked, rest(longer), "another version"},
++		{"another film of that size", "", sent, asked, rest(other), "not what follows the fonts"},
++		{"the film moved", "", sent, asked, rest(append(bytes.Clone(film[1:]), 0)), "not what follows the fonts"},
++		{"ends there", "", sent, asked, func(w http.ResponseWriter, _ *http.Request) {
++			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", cluster, len(film)-1, len(film)))
++			w.Header().Set("Content-Length", fmt.Sprint(len(film)-cluster))
++			w.WriteHeader(206)
++			w.(http.Flusher).Flush()
++			panic(http.ErrAbortHandler)
++		}, "not what follows the fonts"},
 +	} {
 +		var log bytes.Buffer
 +		logging.Setup(&log)
 +		f := newFontsFixture(t, film, tt.tag, tt.sent, tt.next, tt.more)
-+		if tt.tag == "" {
-+			f.is(t, tt.name, "bytes=0-")
-+		} else {
-+			f.is(t, tt.name, "bytes=0-", more)
-+		}
++		f.is(t, tt.name, "bytes=0-", more)
 +		f.s.close()
 +		logging.Setup(os.Stderr)
 +		if got := log.String(); strings.Count(got, "fonts read through") != 1 || !strings.Contains(got, tt.why) || strings.Contains(got, "127.0.0.1") {
@@ -515,7 +670,7 @@
 +	cut := func(f *fontsFixture) bool { panic(http.ErrAbortHandler) }
 +	f := newFontsFixture(t, film, `"a"`, cluster-fonts+1<<20, cut, rest(film))
 +	f.is(t, "cut", "bytes=0-", fmt.Sprintf("bytes=%d-", cluster))
-+	f = newFontsFixture(t, film, "", cluster-fonts+1<<20, cut, nil)
++	f = newFontsFixture(t, film, "", cluster-fonts+1<<20, cut, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
 +	if got, err := io.ReadAll(f.ask(t, 0)); err == nil || len(got) >= cluster {
 +		t.Error("cut unsaid", len(got), err)
 +	}
@@ -674,13 +829,16 @@
  	}
 --- a/internal/media/opening_head_test.go
 +++ b/internal/media/opening_head_test.go
-@@ -31,5 +31,5 @@ func fontsFilm(size, fonts int) (film []byte, at int) {
+@@ -31,7 +31,7 @@ func fontsFilm(size, fonts int) (film []byte, at int) {
  	film = append(film, element(0x1549A966, bytes.Repeat([]byte("i"), 300))...)
  	film = append(film, element(0x1654AE6B, bytes.Repeat([]byte("t"), 900))...)
 -	film = append(film, element(0x1941A469, make([]byte, fonts))...)
 +	film = append(film, element(0x1941A469, bytes.Repeat([]byte("f"), fonts))...)
  	at = len(film)
- 	film = append(film, "\x1F\x43\xB6\x75"...)
+-	film = append(film, "\x1F\x43\xB6\x75"...)
++	film = append(film, "\x1F\x43\xB6\x75\x01\xff\xff\xff\xff\xff\xff\xff\xE7\x81\x00"...)
+ 	for i := len(film); i < size; i++ {
+ 		film = append(film, byte(i>>15)+byte(i*7))
 @@ -40,4 +40,15 @@ func fontsFilm(size, fonts int) (film []byte, at int) {
  }
  
@@ -762,6 +920,16 @@
 +		}
  		if reader != nil && reader.source.publish(resp, head, detach) {
  			detach = nil
+--- a/internal/media/relaycache.go
++++ b/internal/media/relaycache.go
+@@ -118,4 +118,7 @@ func (m relayCacheMeta) sameSource(o relayCacheMeta) bool {
+ }
+ 
++// told reports whether the source says which version of the file it sends.
++func (m relayCacheMeta) told() bool { return m.etag != "" || m.lastMod != "" }
++
+ // diff names what differs between two responses' metas, for the log.
+ func (m relayCacheMeta) diff(o relayCacheMeta) string {
 --- a/internal/media/session_read.go
 +++ b/internal/media/session_read.go
 @@ -15,6 +15,7 @@ import (
@@ -834,7 +1002,7 @@
  		_, err := io.ReadFull(body, block)
 +		hole := scan.next(block, total)
 +		if err == nil && hole.to > 0 {
-+			if body, err = s.pass(body, hole.to-scan.seen, hole.to); err == nil {
++			if body, err = s.pass(body, hole.to-scan.seen, hole.to, &scan); err == nil {
 +				_, err = io.ReadFull(body, block[int64(len(block))-(scan.seen-hole.from):])
 +			}
 +		}
