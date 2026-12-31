@@ -6,6 +6,7 @@ import {
   type Playlist,
 } from '@filmes/finder/media-reading'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
+import { spares } from '@filmes/finder/web-player'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import type { Source } from '@filmes/finder/web-player'
 
@@ -75,6 +76,31 @@ export function raceEpisode(
     if (engine.config.loader === Master) engine.config.loader = Loader
     attached.abort()
   }
+}
+
+/** A segment of the film the Motor makes, or of one of its audio tracks. */
+const MOTOR_SEGMENT = /\/hlsv2\/[^/]+\/(a\d+)?seg\d+\.ts$/
+
+/** Tells the Motor, in each segment `media` asks it for, when the film can
+ * spare the network (#5977). Without that word the Motor holds what else reads
+ * the file, such as its subtitles, while a segment is awaited. */
+export function tellSpareNetwork(media: HlsJsAdapter) {
+  const tell = () => {
+    const { engine } = media
+    if (!engine) return
+    engine.config.xhrSetup = (xhr, url) => {
+      const video = engine.media
+      if (
+        MOTOR_SEGMENT.test(url) &&
+        video instanceof HTMLVideoElement &&
+        spares(video)
+      )
+        xhr.open('GET', url + '?spare=1', true)
+    }
+  }
+  tell()
+  media.addEventListener('loadstart', tell)
+  return () => media.removeEventListener('loadstart', tell)
 }
 
 type FragmentLoader = NonNullable<Engine['config']['fLoader']>

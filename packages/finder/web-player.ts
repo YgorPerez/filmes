@@ -298,6 +298,7 @@ export { delayLabel, NUDGE_STEP, steppedDelay } from './subtitle-delay'
 export {
   useKeptThumbnails,
   useSeekThumbnails,
+  spares,
   type KeptThumbnails,
 } from './seek-thumbnails'
 export {
