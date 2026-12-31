@@ -106,15 +106,6 @@ jobs:
       - run: dotnet tool install --global wix --version 5.0.2
       - name: Build the MSI
         run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist windows/amd64
-      - name: Hear of each segment from ffmpeg.exe, and seek without the opening again (#6004, #6008)
-        run: |
-          . packages/finder/modules/finder-device/android/engine/source.sh
-          engine_source "$(mktemp -d)"
-          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing disk sweep; do
-            patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
-          done
-          export PATH="$PWD/dist/windows-amd64:$PATH"
-          cd "$dir" && GOWORK=off go test -count=3 -run "^TestDemand(Text|Voice|Cut|Whole|PictureEnd|ToTheEnd|Last|DroppedSource|List|Short|Serves|Reject|RefusalNamed|Head|MP4|NotWritten|Sweep)|^TestSessionRead(Head|Fonts|ComesBack)|^TestPriority(SharedOpening|SubtitleEndsWithSession)" ./internal/media
       - name: Install, start, answer, uninstall
         shell: pwsh
         run: |
@@ -146,9 +137,44 @@ jobs:
           name: motor-windows
           path: dist/*.msi
           if-no-files-found: error
+  # The engine's tests that Windows may answer in another way (#6004, #6008), in
+  # parts, for all of them come near the limit of one go test (#6090).
+  windows-engine:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: picture
+            tests: '^TestDemand(PictureEnd|ToTheEnd|Last|Whole|Cut|Reject)'
+          - part: voices
+            tests: '^TestDemand(Voice|MP4|NotWritten|Sweep)'
+          - part: text
+            tests: '^TestDemand(Text|DroppedSource|List|Short|Serves|RefusalNamed|Head)|^TestSessionRead(Head|Fonts|ComesBack)|^TestPriority(SharedOpening|SubtitleEndsWithSession)'
+    name: windows-engine (${{ matrix.part }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build, for its ffmpeg.exe
+        run: packages/pc-service/build.sh dist windows/amd64
+      - name: Test
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          . packages/finder/modules/finder-device/android/engine/source.sh
+          engine_source "$(mktemp -d)"
+          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing disk sweep; do
+            patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
+          done
+          export PATH="$PWD/dist/windows-amd64:$PATH"
+          cd "$dir" && GOWORK=off go test -count=3 -run "$TESTS" ./internal/media
   release:
     if: startsWith(github.ref, 'refs/tags/motor-v')
-    needs: [linux, windows]
+    needs: [linux, windows, windows-engine]
     runs-on: ubuntu-latest
     permissions:
       contents: write

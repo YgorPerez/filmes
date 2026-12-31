@@ -144,7 +144,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/opening_mp4_test.go
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,498 @@
 +package media
 +
 +import (
@@ -546,7 +546,9 @@
 +	})
 +	f.muxed(t, 0)
 +	f.muxed(t, 8)
-+	if asked.Load() < 3 || !f.m.continuous(f.s) || f.producer() == nil {
++	// The seek may be answered by the connection of the opening, which reads on.
++	// That one and the one for the index already say two versions.
++	if asked.Load() < 2 || !f.m.continuous(f.s) || f.producer() == nil {
 +		t.Error("no producer after", asked.Load(), "answers")
 +	}
 +}
