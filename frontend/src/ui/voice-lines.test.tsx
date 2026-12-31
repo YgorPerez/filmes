@@ -112,3 +112,27 @@ it('the line she tapped is on while its file opens, and says which', () => {
   } as object)
   expect(lines()).toContainEqual(['Alemão (original)Abrindo Fonte 4', true])
 })
+
+it('the line that is on, pressed again, is a voice she picked', () => {
+  const audioChosen = vi.fn<typeof storyPlayer.audioChosen>()
+  const source = { sourceDetails: [{ ...files[2]!, next: 1 }] }
+  open('voice', { audioChosen }, {}, source)
+  const [on] = screen.getAllByRole('radio', { checked: true })
+  expect(audioChosen).not.toHaveBeenCalled()
+  fireEvent.click(on!)
+  expect(audioChosen).toHaveBeenCalledExactlyOnceWith('fr')
+})
+
+it.each([' ', 'Enter'])(
+  'the voice that is on already is hers by the key %j too, once',
+  (key) => {
+    const audioChosen = vi.fn<typeof storyPlayer.audioChosen>()
+    open('voice', { audioChosen }, {}, { next: 3 })
+    const on = screen.getByRole('radio', { checked: true })
+    fireEvent.keyDown(on, { key })
+    fireEvent.keyDown(on, { key, repeat: true })
+    const off = screen.getAllByRole('radio', { checked: false })[0]!
+    fireEvent.keyDown(off, { key })
+    expect(audioChosen.mock.calls).toEqual([['fr']])
+  },
+)

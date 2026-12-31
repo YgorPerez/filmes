@@ -1929,6 +1929,14 @@ const ENTRIES = [
   ['pick'],
 ] as [Entry][]
 type Known = 'its only voice' | 'its reader' | 'her pick'
+async function comesReady(
+  waits: typeof files,
+  ready: () => boolean | undefined,
+  { runs }: Playing,
+) {
+  for (const each of waits) each.toFetch = undefined
+  for (let half = 0; half < 60 && !ready(); half++) await runs(0.5)
+}
 /** A file in 1080p that plays, and what stops it, by `entry`. */
 async function stops(
   entry: Entry,
@@ -1953,8 +1961,7 @@ async function stops(
   const ready = () =>
     player().source?.sourceDetails?.every((each) => !each.toFetch)
   // Slow, with none ready: it looks at the list again, and now they are.
-  for (const each of waits) each.toFetch = undefined
-  for (let half = 0; half < 60 && !ready(); half++) await page.runs(0.5)
+  if (entry === 'preparation') await comesReady(waits, ready, page)
   expect(ready()).toBe(true)
   asked = []
   // The page shows the pick on its way before the film stops.

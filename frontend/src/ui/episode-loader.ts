@@ -9,12 +9,7 @@ import {
   type Playlist,
 } from '@filmes/finder/media-reading'
 import { spares, type LostReason } from '@filmes/finder/web-player'
-import {
-  listedVoices,
-  setUnheard,
-  unheardOn,
-  type ListedVoice,
-} from '@filmes/finder/unheard-voices'
+import { setUnheard, unheardOn } from '@filmes/finder/unheard-voices'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import type { Source } from '@filmes/finder/web-player'
 
@@ -182,12 +177,8 @@ export type SegmentOwner = {
   /** Nothing more comes, and why. The film breaks once it plays what it has.
    * `goOn` asks for the same place again, when the source may come back. */
   lost: (reason: LostReason, status?: number, goOn?: () => void) => void
-  /** The number of the voice to start in, of those the list at `url` has. None
-   * when it does not play here: the file is left before it is asked for. */
-  startsIn: (
-    url: string | null,
-    voices: readonly ListedVoice[],
-  ) => number | undefined
+  /** Where the film goes on from, in seconds. */
+  startsAt: () => number
 }
 
 /** Waits for each segment the Motor makes until the Motor itself gives up, so a
@@ -515,46 +506,19 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     Parameters<typeof engine.on>[0],
     'hlsManifestParsed'
   >
-  /** Before anything of the film is asked for (#6109). */
-  const onVoices = (
-    _: typeof parsed,
-    {
-      audioTracks = [],
-      sessionData,
-    }: {
-      audioTracks?: { lang?: string; default: boolean; autoselect: boolean }[]
-      sessionData?: Record<string, unknown> | null
-    },
-  ) => {
-    const video = film()
-    if (!video) return
-    const voices = listedVoices(audioTracks, sessionData)
-    const unheard = voices.filter((voice) => voice.unheard)
-    setUnheard(
-      video,
-      unheard.map(({ id }) => id),
-    )
-    if (voices.length < 2 && !unheard.length) return
-    const first = owner.startsIn(engine.url, voices)
-    if (first !== undefined) {
-      // hls.js starts in the one the file marks, a dub or not. Chrome lists no
-      // `audioTracks` in the video, where the player would change it.
-      for (const [index, track] of audioTracks.entries())
-        track.default = track.autoselect = index === first
-      return
-    }
-    if (!unheard.length) return
-    engine.detachMedia()
-    // It begins to load once every listener was told.
-    queueMicrotask(() => engine.stopLoad())
-    video.dispatchEvent(new Event('error'))
+  /** hls.js reads the setting right after this event, for this list alone. */
+  const onPlace = () => {
+    config.startPosition = owner.startsAt() || -1
+    queueMicrotask(() => {
+      config.startPosition = -1
+    })
   }
-  engine.on(parsed, onVoices)
+  engine.on(parsed, onPlace)
   engine.on(failed, onFatal)
   return () => {
     over = true
     release?.()
-    engine.off(parsed, onVoices)
+    engine.off(parsed, onPlace)
     engine.off(failed, onFatal)
     if (config.loader === Guarded) config.loader = Usual
     config.fragLoadPolicy = usualPolicy

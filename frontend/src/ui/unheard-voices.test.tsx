@@ -10,11 +10,11 @@ import {
 } from '@filmes/finder/unheard-voices'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { Hls } from '@videojs/hlsjs-video'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { guardPlaylist, type SegmentOwner } from './episode-loader'
 import { film } from './film-props.fixture'
 import { filmingVideo } from './filming-video.fixture'
+import { listOf, readsList } from './motor-list.fixture'
 
 beforeEach(() => {
   localStorage.clear()
@@ -28,20 +28,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** The Motor's list of voices, `*` for the default and `!` for one it marks. */
-const listOf = (...voices: string[]) =>
-  [
-    '#EXTM3U',
-    '#EXT-X-VERSION:4',
-    ...voices.map((voice, k) => {
-      const lang = voice.replace(/[*!]/g, '')
-      const main = voice.includes('*') ? 'YES' : 'NO'
-      const mark = voice.includes('!') ? `,CHARACTERISTICS="${NO_DECODER}"` : ''
-      return `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="${lang}",NAME="${lang}",DEFAULT=${main},AUTOSELECT=${main}${mark},URI="audio${k}.m3u8"`
-    }),
-    '#EXT-X-STREAM-INF:BANDWIDTH=4000000,CODECS="avc1.640029,mp4a.40.2",AUDIO="aud"',
-    'video.m3u8',
-  ].join('\n')
 const ALONE = [
   '#EXTM3U',
   '#EXT-X-VERSION:4',
@@ -49,95 +35,15 @@ const ALONE = [
   '#EXT-X-STREAM-INF:BANDWIDTH=4000000,CODECS="avc1.640029,mp4a.40.2"',
   'playlist.m3u8',
 ].join('\n')
-const SEGMENTS = (prefix: string) =>
-  [
-    '#EXTM3U',
-    '#EXT-X-TARGETDURATION:6',
-    '#EXT-X-PLAYLIST-TYPE:VOD',
-    ...Array.from({ length: 20 }, (_, n) => `#EXTINF:6,\n${prefix}seg${n}.ts`),
-    '#EXT-X-ENDLIST',
-  ].join('\n')
 
-/** The master playlist `master` read by hls.js; what it asked for since. */
-async function opens(
-  master: string,
-  startsIn: SegmentOwner['startsIn'] = () => undefined,
-) {
-  vi.useFakeTimers()
-  const asked: string[] = []
-  class Request extends EventTarget {
-    readyState = 0
-    status = 0
-    statusText = ''
-    response = ''
-    responseText = ''
-    responseURL = ''
-    responseType = ''
-    onreadystatechange: (() => void) | null = null
-    open(_: string, url: string) {
-      this.responseURL = url
-      this.readyState = 1
-    }
-    setRequestHeader() {}
-    getResponseHeader = () => null
-    abort() {}
-    send() {
-      const name = this.responseURL.split('/').at(-1)!
-      asked.push(name)
-      if (!name.endsWith('.m3u8')) return
-      const voice = /^audio(\d)/.exec(name)?.[1]
-      this.responseText = this.response =
-        name === 'master.m3u8' ? master : SEGMENTS(voice ? `a${voice}` : '')
-      setTimeout(() => {
-        Object.assign(this, { status: 200, readyState: 4 })
-        this.onreadystatechange?.()
-      }, 1)
-    }
-  }
-  class Buffers extends EventTarget {
-    static isTypeSupported = () => true
-    readyState = 'open'
-    duration = Number.NaN
-    sourceBuffers = []
-    constructor() {
-      super()
-      setTimeout(() => this.dispatchEvent(new Event('sourceopen')), 1)
-    }
-    endOfStream() {}
-  }
-  vi.stubGlobal('XMLHttpRequest', Request)
-  vi.stubGlobal('MediaSource', Buffers)
-  vi.stubGlobal('status', '')
-  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:film')
-  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
-  const video = document.createElement('video')
-  const broke = vi.fn<() => void>()
-  video.addEventListener('error', broke)
-  const hls = new Hls({ enableWorker: false })
-  readBy(
-    video,
-    playlistReading(video, () => ({ engine: hls }) as never),
-  )
-  const starts = vi.fn<SegmentOwner['startsIn']>(startsIn)
-  const media = Object.assign(new EventTarget(), { engine: hls })
-  const release = guardPlaylist(media as never, {
-    only: () => true,
-    hadItsTime: () => false,
-    again: () => {},
-    lost: () => {},
-    startsIn: starts,
-  })
-  hls.attachMedia(video)
-  hls.loadSource('http://127.0.0.1:11471/hlsv2/a1/master.m3u8')
-  await vi.advanceTimersByTimeAsync(3000)
-  const voice = hls.audioTrack
-  release()
-  hls.destroy()
-  return { asked, voice, broke, starts, video }
-}
+type Choose = NonNullable<
+  NonNullable<Parameters<typeof readsList>[1]>['choose']
+>
+const opens = (master: string, choose?: Choose) => readsList(master, { choose })
+const second: Choose = (voices) => ({ voice: voices[1] })
 
 it('a list with no mark starts in the voice the player says too, and is never left', async () => {
-  const chosen = await opens(listOf('pt*', 'ja'), () => 1)
+  const chosen = await opens(listOf('pt*', 'ja'), second)
   expect(chosen.voice).toBe(1)
   expect(chosen.asked.filter((name) => /^(audio0|a0seg)/.test(name))).toEqual(
     [],
@@ -151,7 +57,7 @@ it('a list with no mark starts in the voice the player says too, and is never le
 it('starts in the voice the player says, and never asks for the marked default', async () => {
   const { asked, voice, broke, video } = await opens(
     listOf('ja*!', 'pt'),
-    () => 1,
+    second,
   )
   expect(voice).toBe(1)
   expect(asked).toContain('audio1.m3u8')
@@ -164,11 +70,15 @@ it.each([
   ['the voice to start in', listOf('pt', 'ja*!')],
   ['the only voice', ALONE],
 ])('leaves before it asks for anything (%s)', async (_, master) => {
-  const { asked, broke, starts } = await opens(master)
+  const { asked, broke, chooses } = await opens(master, () => ({
+    leaves: true,
+    fails: true,
+  }))
   // hls.js may ask for the lists of its segments first, which cost nothing.
   expect(asked.filter((name) => name.endsWith('.ts'))).toEqual([])
   expect(broke).toHaveBeenCalledOnce()
-  expect(starts).toHaveBeenCalledOnce()
+  expect(chooses).toHaveBeenCalledOnce()
+  expect(chooses.mock.calls[0]![0].at(-1)).toMatchObject({ unheard: true })
 })
 
 type Heard = { fragment?: string; code?: number }
@@ -210,7 +120,7 @@ function turnsTo(now: number, before?: number) {
     hadItsTime: () => false,
     again: () => {},
     lost,
-    startsIn: () => 0,
+    startsAt: () => 0,
   })
   if (before !== undefined) {
     new engine.config.loader().load(
@@ -258,18 +168,24 @@ it('the first voice, refused with no mark, leaves the file', () => {
   expect(lost.mock.calls[0]?.[0]).toBe('no_decoder')
 })
 
-const voice = (language: string, unheard = false, main = false) => ({
+const voice = (
+  language: string,
+  unheard = false,
+  main = false,
+  label = '',
+): ListedVoice => ({
   language,
-  unheard,
-  kind: main ? ('main' as const) : ('alternative' as const),
+  label,
+  kind: main ? 'main' : 'alternative',
+  ...(unheard && { unheard }),
 })
-const inOrder = (...voices: Omit<ListedVoice, 'id'>[]) =>
-  voices.map((each, id) => ({ ...each, id: String(id) }))
 type Asked = {
   from?: number
   failedFiles?: string[]
   requestedAudio?: string
 }
+/** What a page knows of a title's files goes on to its next test. */
+let titles = 0
 const url = (n: number) => `http://127.0.0.1:11471/hlsv2/${n}/master.m3u8`
 
 /** A title made in Japanese, of these files, the first through the Motor. */
@@ -280,6 +196,7 @@ async function title(
     manual = false,
   }: { profile?: Partial<FilmPlayerProps['profile']>; manual?: boolean } = {},
 ) {
+  const id = `tt90061${++titles}`
   const asked: Asked[] = []
   const sourceDetails = files.map((audio, n) => ({
     next: n + 1,
@@ -313,6 +230,7 @@ async function title(
     usePlayer(
       {
         ...film,
+        film: id,
         profile: {
           ...film.profile,
           preferredAudioLanguage: 'original',
@@ -331,15 +249,18 @@ async function title(
     player: result,
     asked,
     /** The list of the file on the screen, and the film leaves it if told so. */
-    lists: async (...voices: Omit<ListedVoice, 'id'>[]) => {
+    lists: async (...voices: ListedVoice[]) => {
       let first: number | undefined
+      let answer: ReturnType<typeof result.current.playlistVoice> = {}
       await act(async () => {
-        first = result.current.segments.startsIn(
-          result.current.source!.url,
-          inOrder(...voices),
+        answer = result.current.playlistVoice(
+          result.current.source!.fileId,
+          voices,
         )
+        first = voices.findIndex((each) => each === answer.voice)
       })
-      if (first === undefined)
+      if (answer.leaves) first = undefined
+      if (answer.fails)
         await act(async () => void result.current.mediaFailed(video, 1))
       return first
     },
@@ -420,5 +341,66 @@ it.each([
     first,
   )
   expect(player.current.source?.next).toBe(1)
+  expect(player.current.failure).toBeUndefined()
+})
+
+const DUBS = [voice('por', false, true), voice('eng')]
+const MARKED = [voice('por'), voice('jpn', true, true)]
+
+it('a file that says it has the original, and has only dubs, gives way too', async () => {
+  const { player, lists } = await title([['ja'], ['ja'], ['ja']])
+  await lists(...MARKED)
+  await waitFor(() => expect(player.current.source?.next).toBe(2))
+  expect(await lists(...DUBS)).toBeUndefined()
+  await waitFor(() => expect(player.current.source?.next).toBe(3))
+  expect(await lists(voice('por', false, true), voice('jpn'))).toBe(1)
+})
+
+it('and with none left it says so, and goes back to no dub', async () => {
+  const { player, lists } = await title([['ja'], ['ja'], ['ja']])
+  // The first is left for its dubs, and one of them is her next language.
+  await lists(...DUBS)
+  await waitFor(() => expect(player.current.source?.next).toBe(2))
+  await lists(...MARKED)
+  await waitFor(() => expect(player.current.source?.next).toBe(3))
+  await lists(...DUBS)
+  await waitFor(() =>
+    expect(player.current.failure?.message).toContain('voz original'),
+  )
+})
+
+it('goes past three files with only dubs for the original that did not play', async () => {
+  const { player, lists } = await title(Array.from({ length: 6 }, () => ['ja']))
+  await lists(...MARKED)
+  for (const next of [2, 3, 4, 5]) {
+    await waitFor(() => expect(player.current.source?.next).toBe(next))
+    await lists(...DUBS)
+  }
+  await waitFor(() => expect(player.current.source?.next).toBe(6))
+  expect(await lists(voice('por', false, true), voice('jpn'))).toBe(1)
+})
+
+it('another voice in the original plays in its place, in the same file', async () => {
+  const { player, lists } = await title([['ja'], ['ja']])
+  expect(await lists(voice('jpn', true, true), voice('por'), voice('ja'))).toBe(
+    2,
+  )
+  expect(player.current.source?.next).toBe(1)
+})
+
+it('a commentary in the original does not', async () => {
+  const { player, lists } = await title([['ja'], ['ja']])
+  expect(
+    await lists(voice('jpn', true, true), voice('ja', false, false, 'Comment')),
+  ).toBeUndefined()
+  await waitFor(() => expect(player.current.source?.next).toBe(2))
+})
+
+it('none of hers, and the default does not play: the next file, then the one that sounds', async () => {
+  const { player, lists } = await title([['ja'], ['ja']])
+  const others = [voice('fre', true, true), voice('ger')]
+  expect(await lists(...others)).toBeUndefined()
+  await waitFor(() => expect(player.current.source?.next).toBe(2))
+  expect(await lists(...others)).toBe(1)
   expect(player.current.failure).toBeUndefined()
 })

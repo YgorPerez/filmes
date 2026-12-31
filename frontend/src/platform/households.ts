@@ -371,7 +371,7 @@ import {
   popularTags,
   readRequest,
   childMayPlay,
-  originalLanguages,
+  playedLanguages,
   titleLength,
   forChildren,
   householdArrivals,
@@ -4741,10 +4741,11 @@ async function sourceAnswer(
  * original is ordered by them, and the card of a Fonte says "Dublado" by them
  * (#3645). Includes cached series metadata when the catalog has no language. */
 async function originals(engine: Engine, body: Record<string, unknown>) {
-  if (typeof body.film !== 'string') return
-  const read = await engine.run(originalLanguages(body.film))
-  const languages = valueOrCode('originalLanguages', read)
-  return languages?.length ? languages : undefined
+  if (typeof body.film !== 'string') return {}
+  const read = await engine.run(playedLanguages(body.film))
+  const { languages = [], guessed } = valueOrCode('playedLanguages', read) ?? {}
+  if (guessed) return { guessed: languages }
+  return { known: languages.length ? languages : undefined }
 }
 /** How long the title lasts, in ms, for a device that says how much its network
  * brings (#5448) or what a particular file delivered (#5602). */
@@ -4776,11 +4777,16 @@ async function withOriginals(
   request: PlaybackRequest,
   asked: Record<string, unknown>,
 ) {
-  const [known, length] = await Promise.all([
+  const [{ known, guessed }, length] = await Promise.all([
     originals(engine, asked),
     lengthFor(engine, request, asked),
   ])
-  const body = { ...asked, originalAudio: known, titleLength: length }
+  const body = {
+    ...asked,
+    originalAudio: known,
+    guessedOriginal: guessed,
+    titleLength: length,
+  }
   const looksForEach =
     dynamicSources() &&
     typeof asked.requestedAudio !== 'string' &&
@@ -5423,6 +5429,13 @@ const checked = (
     ? { infoHash: hash, fileIdx: index, trackers: trackers ?? [] }
     : undefined
 
+/** Nobody knows the original: what its country speaks, to choose a file's voice
+ * by. It orders no list and is no label (#6130). */
+const guessedOf = (
+  listed: boolean,
+  { guessedOriginal: guessed }: Record<string, unknown>,
+) => (listed && strings(guessed) ? guessed : undefined)
+
 function playbackOptions(
   choices: Choice[],
   household: string,
@@ -5451,12 +5464,15 @@ function playbackOptions(
     (listed || body.audio === 'original') && strings(body.originalAudio)
       ? originalOrder(body.originalAudio, choices, playedTitle(body))
       : undefined
-  if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
+  const guessedOriginal = guessedOf(listed, body)
+  if (body.qualities !== true)
+    return { sources, sourceDetails, originalAudio, guessedOriginal }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
     sources,
     sourceDetails,
     originalAudio,
+    guessedOriginal,
     qualities: [...new Set(heights)],
     resolution: validResolution(resolution) ? resolution : undefined,
   }

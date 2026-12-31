@@ -384,6 +384,63 @@ export const LoadingSideways = {
   play: () => reads('Carregando na TV da sala…'),
 }
 
+/** The film waits for its only file (#6050): she pauses it and jumps in it,
+ * and still chooses another file or leaves. */
+const WAITS = {
+  type: 'idle' as const,
+  loading: {
+    film: playing.film,
+    choices: ['Escolher fonte', 'Cancelar'],
+    held: {
+      type: 'state' as const,
+      film: playing.film,
+      generation: 1,
+      nonce: 'a',
+      playing: true,
+      buffering: true,
+      position: playing.position,
+      duration: playing.duration,
+      source: 1,
+    },
+  },
+}
+
+export const WaitsForItsFile = {
+  ...phone,
+  render: () => (
+    <Page
+      screen={player}
+      frame={WAITS}
+      title={film}
+      choose={(words) => sent.push({ words })}
+    />
+  ),
+  play: async ({ userEvent }: Play) => {
+    await find('[role=button]', 'Pausar')
+    said()
+    await presses(userEvent)('Escolher fonte')
+    await presses(userEvent)('Cancelar')
+    same(
+      said(),
+      WAITS.loading.choices.map((words) => ({ words })),
+    )
+    await presses(userEvent)('Controle completo')
+    await find('[role=button]', 'Escolher fonte')
+    await presses(userEvent)('Voltar ao player')
+    await reads('Carregando na TV da sala…')
+  },
+}
+
+/** Every control fits on a phone lying down. */
+export const WaitsForItsFileSideways = {
+  render: () => <Sideways screen={player} frame={WAITS} title={film} />,
+  play: async () => {
+    await find('[role=button]', 'Pausar')
+    await find('[role=button]', 'Escolher fonte')
+    await find('[role=button]', 'Cancelar')
+  },
+}
+
 /** An older TV says only which title it loads. */
 export const LoadingOlder = {
   ...phone,

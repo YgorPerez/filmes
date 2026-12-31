@@ -143,10 +143,29 @@ class PacedPlayer {
         listeners += value
     }
     val opened get() = real.url
+    /** It stopped or broke, and asks for nothing until it is prepared again. */
+    private var halted = false
+    /** When it was prepared again. */
+    val again = mutableListOf<Long>()
+    @Implementation fun stop() {
+        halted = true
+        held = 0.0
+        state = Player.STATE_IDLE
+        itself<Unit>("stop")
+    }
+    @Implementation fun prepare() {
+        if (halted) {
+            again += SystemClock.elapsedRealtime()
+            state = Player.STATE_BUFFERING
+            last = SystemClock.elapsedRealtime()
+        }
+        halted = false
+        itself<Unit>("prepare")
+    }
     /** The film goes on until now. */
     fun pass() {
         val now = SystemClock.elapsedRealtime()
-        val url = opened?.takeUnless { gone } ?: return
+        val url = opened?.takeUnless { gone || halted } ?: return
         if (url != file) {
             file = url
             lasts[url]?.let { ends = it }
@@ -186,9 +205,16 @@ class PacedPlayer {
         held = 0.0
         if (state == Player.STATE_READY) state = Player.STATE_BUFFERING
     }
+    /** The film comes to its end. */
+    fun finishes() = listeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_ENDED) }
     fun tracks(tracks: Tracks) = listeners.toList().forEach { it.onTracksChanged(tracks) }
     fun breaks() = fails(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
-    fun fails(code: Int, cause: Throwable? = null) = listeners.toList().forEach { it.onPlayerError(PlaybackException("broke", cause, code)) }
+    fun fails(code: Int, cause: Throwable? = null) {
+        halted = true
+        held = 0.0
+        state = Player.STATE_IDLE
+        listeners.toList().forEach { it.onPlayerError(PlaybackException("broke", cause, code)) }
+    }
     /** The host of the file answers with [status]. */
     fun answers(status: Int) = fails(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
         androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(status, null, null, emptyMap(), spec, ByteArray(0)))
@@ -1642,7 +1668,8 @@ class SlowFileOverTheFilmTest {
         val viewing = watching()
         viewing.goesOn(20_000)
         assertEquals(second.url, viewing.player().url)
-        viewing.film().breaks()
+        // One this device does not play: a link that broke has its own place again (#6036).
+        viewing.film().fails(PlaybackException.ERROR_CODE_DECODING_FAILED)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(viewing.asked.last().leavesOut(playing))
         viewing.answer(JSONObject().put("error", "network_error"))

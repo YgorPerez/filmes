@@ -164,6 +164,7 @@ const PLAY = [
   'picture_stutter',
   'missed_quality',
   'missed_audio',
+  'original_unknown',
   'slow_start',
   'converter_failed',
   'seek_elsewhere',

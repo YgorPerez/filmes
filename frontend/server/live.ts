@@ -271,7 +271,12 @@ function report(c: Controller) {
   for (const [old, told] of c.nonces) if (!recent(told.at)) c.nonces.delete(old)
   const nonce = randomUUID()
   c.nonces.set(nonce, { state, at })
-  send(c.peer, { ...state, ...watches(c), nonce })
+  const told = { ...state, ...watches(c), nonce }
+  const { loading } = c.tv
+  send(
+    c.peer,
+    loading ? { type: 'idle', loading: { ...loading, held: told } } : told,
+  )
 }
 
 async function decide(tv: LiveTv, m: Frame) {
@@ -339,6 +344,14 @@ function loadingTitle({ loading }: Frame) {
       choices: loadingChoices(m),
       pick: words(m.pick),
     }
+}
+/** The film that waits for its only file (#6050): the phones control it with
+ * the loading screen's buttons beside. */
+function heldFilm(m: Frame) {
+  const { held } = (loadingTitle(m) ? m.loading : {}) as Frame
+  if (typeof held !== 'object' || held === null) return
+  const state = held as Frame
+  return state.type === 'state' ? playback(state) : undefined
 }
 /** Where a title goes on from (#3768), in ms. */
 const place = ({ position }: Frame) => (integer(position) ? { position } : {})
@@ -413,12 +426,9 @@ async function receiveTv(tv: LiveTv, m: Frame) {
 }
 async function publish(tv: LiveTv, m: Frame) {
   tv.loading = m.type === 'idle' ? loadingTitle(m) : undefined
-  if (m.type === 'idle') tv.state = undefined
-  else {
-    tv.state = playback(m)
-    if (!tv.state) return reject(tv.peer)
-    tv.reported = Date.now()
-  }
+  tv.state = m.type === 'idle' ? heldFilm(m) : playback(m)
+  if (tv.state) tv.reported = Date.now()
+  else if (m.type !== 'idle') return reject(tv.peer)
   await tellControllers(tv, show)
 }
 /** Says something to each controller of the TV that still may hear it. */

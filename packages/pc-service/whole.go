@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -24,8 +25,10 @@ type WholeReader struct {
 	// to the file at text. It writes no text if track is -1.
 	Open func(ctx context.Context, input string, track int, text string) (io.ReadCloser, error)
 	// Rate is how many seconds of the file are read in one, wholeRate and
-	// hurryRate if nil. The text is waited for if hurry is true.
+	// hurryRate if nil. hurry is true once the text was asked for.
 	Rate func(hurry bool) float64
+	// Dir has the text while it is read, the system's own if empty.
+	Dir string
 
 	mu     sync.Mutex
 	now    *wholeRead
@@ -37,7 +40,7 @@ type wholeRead struct {
 	input  string
 	cancel context.CancelFunc
 	users  int         // guarded by the reader's mu
-	hurry  atomic.Bool // the text is waited for
+	hurry  atomic.Bool // the text was asked for
 	done   chan struct{}
 	// Set before done closes.
 	points []uint32
@@ -46,8 +49,9 @@ type wholeRead struct {
 	err    error
 }
 
-// Ahead of the player, without fetching the whole file at once. A sync or a
-// translation waits for the text.
+// Ahead of the player, without fetching the whole file at once. For a sync or a
+// translation, which wait for the text, it goes faster. Still the film of any
+// player comes first: the engine holds this read for it (lastFile).
 const (
 	wholeRate = 2
 	hurryRate = 8
@@ -160,10 +164,28 @@ func (w *WholeReader) read(ctx context.Context, r *wholeRead) error {
 	return err
 }
 
+const textPart = "filmes-text-"
+
+// keepIn has the texts being read in dir, without those a Motor that stopped
+// in the middle left there.
+func (w *WholeReader) keepIn(dir string) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		logf("whole read: no directory for the text")
+		return
+	}
+	w.Dir = dir
+	left, _ := filepath.Glob(filepath.Join(dir, textPart+"*")) // only a bad pattern fails
+	for _, file := range left {
+		if os.Remove(file) != nil {
+			logf("whole read: a text left behind stays")
+		}
+	}
+}
+
 func (w *WholeReader) pass(ctx context.Context, r *wholeRead, track int) error {
 	text := ""
 	if track >= 0 {
-		file, err := os.CreateTemp("", "filmes-text-")
+		file, err := os.CreateTemp(w.Dir, textPart)
 		if err != nil {
 			return errors.New("no place for the text")
 		}

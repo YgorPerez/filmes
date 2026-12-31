@@ -127,6 +127,10 @@ import { lateFiles, type LateFiles } from './late-files'
 import { isStalled, stalledWith, unlessStalled } from './stalled-file'
 import { converterKnownDown } from './converter-state'
 import { unstatedSearch, type UnstatedSearch } from './unstated-search'
+
+/** Why a file gives way to the one that the search beside the play has open. */
+const FOUND_BESIDE = 'found beside'
+
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
@@ -299,26 +303,42 @@ export function compatibleTorrent(
   return incompatibility(source, media, options) === undefined
 }
 
+/** Why the play is at another file of the list than `source`. */
+function whyNotChosen(
+  source: Stream & { next: number },
+  media: Media,
+  { expectedFile, failedFiles, manual }: SourceOptions,
+): Loss {
+  if (expectedFile && playbackFile(source) !== expectedFile) return 'expected'
+  if (!expectedFile && manual && source.next !== media.from + 1) return 'manual'
+  return failedFiles?.size ? 'failedFile' : 'position'
+}
+
+/** What was asked for in this play that `source` does not have. */
+function lacksAsked(
+  source: Stream,
+  media: Media,
+  options: SourceOptions,
+): Loss | undefined {
+  if (!compatibleAudio(source, options)) return 'audio'
+  if (!compatibleHeight(source, media, options)) return 'resolution'
+  if (options.passed?.has(playbackFile(source))) return 'passed'
+  if (media.quality && media.quality !== source.resolution) return 'quality'
+  return undefined
+}
+
 function incompatibility(
   source: Stream & { next: number },
   media: Media,
   options: SourceOptions,
 ): Loss | undefined {
-  const { manual, capabilities, passed, expectedFile, failedFiles } = options
-  if (!chosenTorrent(source, media, options)) {
-    if (expectedFile && playbackFile(source) !== expectedFile) return 'expected'
-    if (!expectedFile && manual && source.next !== media.from + 1)
-      return 'manual'
-    return failedFiles?.size ? 'failedFile' : 'position'
-  }
+  const { manual, capabilities } = options
+  if (!chosenTorrent(source, media, options))
+    return whyNotChosen(source, media, options)
   if (!mayOpen(source, options)) return 'recording'
   if (!manual && capabilities?.skipUnplayable && source.unplayable)
     return 'unplayable'
-  if (!compatibleAudio(source, options)) return 'audio'
-  if (!compatibleHeight(source, media, options)) return 'resolution'
-  if (passed?.has(playbackFile(source))) return 'passed'
-  if (media.quality && media.quality !== source.resolution) return 'quality'
-  return undefined
+  return lacksAsked(source, media, options)
 }
 
 /** Whether the request begins a play, whose files have no numbers yet. */
@@ -892,7 +912,7 @@ async function searched(selected: Candidate, opening: Opening) {
   const found = takeFound(selected, beside, opening)
   if (found || isLate) return found
   if (languages.yields(selected))
-    throw new ReconsiderFile<Candidate>('found beside')
+    throw new ReconsiderFile<Candidate>(FOUND_BESIDE)
   const why = whyPassed(selected, beside, opening)
   if (why !== undefined) throw why
   return undefined
@@ -1387,7 +1407,7 @@ async function readied(
     request: opening.signal,
   })
   if (languages.gives(selected))
-    throw new ReconsiderFile<Candidate>('found beside')
+    throw new ReconsiderFile<Candidate>(FOUND_BESIDE)
   if (options.capabilities?.skipUnplayable)
     selected.converts = client.converted !== undefined
   return opened
@@ -1782,7 +1802,8 @@ const MORE_CHECKS = 4
 /** A file in her language that plays now, in the place of the one the service began
  * to download (#4669): one the account has ready, or, of a service that tells no
  * cache, one of the next few that turns out to be. Only the first look asks for
- * these; while the download is waited for, no other is. */
+ * these; while the download is waited for, no other is. Throws `ReconsiderFile`
+ * once the search beside the play has one that goes first (#6135). */
 async function readyInstead(
   selected: Candidate,
   rest: readonly Candidate[],
@@ -1799,12 +1820,21 @@ async function readyInstead(
     try {
       return await openReadyNow(file, opening, attempted, readyOnly)
     } catch (error) {
-      // What the check met of the account ends the checks, and not the play.
-      if (error instanceof KeyFailed) checks = 0
-      console.warn('Finder resolver not ready instead', whyUnopened(error))
+      if (endsChecks(error)) checks = 0
     }
   }
   return undefined
+}
+
+/** Whether no other file is asked about once one did not open in the place of the
+ * first: what the check met of the account ends the checks, and not the play.
+ * Throws it when the file gave way to the found one: the list is arranged again
+ * for that one, and no other opens for nothing. */
+function endsChecks(error: unknown) {
+  if (error instanceof ReconsiderFile && error.message === FOUND_BESIDE)
+    throw error
+  console.warn('Finder resolver not ready instead', whyUnopened(error))
+  return error instanceof KeyFailed
 }
 
 /** The entry an account has of `file`, or `none` when it may not play in the place
@@ -2168,7 +2198,10 @@ async function firstOpening(
         rest,
         opening,
         { attempted, waited },
-      )
+      ).catch((given: unknown) => {
+        leftForLanguage(given, candidates.slice(0, skipped), rejected)
+        throw given
+      })
       if (other) return { ...other, skipped, rejected }
       if (retryEpisode(skipped, failure, selected, ways, error)) {
         const id = playbackFile(selected)
@@ -3157,33 +3190,44 @@ async function inPlace(
   return playedNow(opened, stalled)
 }
 
+/** The file that plays, whoever brings it. */
+function fileOf(opened: OpenedRanked) {
+  if ('direct' in opened) return opened.direct
+  return 'independent' in opened ? opened.independent : opened.selected
+}
+
 /** Whether a `slow` file still has its time once `it` is the answer: always when no
  * film is, and before one in a language further from hers, however soon that opened. A
  * stepped play that has another of hers to ask for goes on to it. */
 function goesBefore(
   slow: Candidate,
   it: OpenedRanked | Advanced | undefined,
-  { languages, stalled, options, compatible, episodeStart }: Opening,
+  opening: Opening,
 ) {
   if (!it) return true
-  if (!('advance' in it)) {
-    const file =
-      'direct' in it
-        ? it.direct
-        : 'independent' in it
-          ? it.independent
-          : it.selected
-    // Nobody knows that a file which names no language is in hers.
-    if (!isUnstated(slow) && !languages.mayReplace(slow, file)) return true
-    if (
-      episodeStart !== undefined &&
-      slow.resolution === 2160 &&
-      file.resolution !== 2160
-    )
-      return episodeStart + SLOW_START_MS
-    return false
-  }
-  const { fileId, remaining } = it.advance
+  return 'advance' in it
+    ? goesBeforeNext(slow, it.advance, opening)
+    : goesBeforeOpened(slow, fileOf(it), opening)
+}
+
+function goesBeforeOpened(
+  slow: Candidate,
+  file: Candidate,
+  { languages, episodeStart }: Opening,
+) {
+  // Nobody knows that a file which names no language is in hers.
+  if (!isUnstated(slow) && !languages.mayReplace(slow, file)) return true
+  const isSharper = slow.resolution === 2160 && file.resolution !== 2160
+  return episodeStart !== undefined && isSharper
+    ? episodeStart + SLOW_START_MS
+    : false
+}
+
+function goesBeforeNext(
+  slow: Candidate,
+  { fileId, remaining }: Advanced['advance'],
+  { languages, stalled, options, compatible }: Opening,
+) {
   const left = compatible.filter(
     (file) =>
       playbackFile(file) !== fileId &&
@@ -3263,6 +3307,25 @@ function episodeOptions(
   }
 }
 
+/** What a play already asked of its addons. */
+type Listed = Pick<SourceOptions, 'everyAddon'> & Pick<Discovery, 'remaining'>
+
+/** What to ask for next, once `candidates` ended with `error`; undefined when
+ * the play ends with it too. */
+function nextList(
+  error: unknown,
+  listed: Listed,
+  { waiting, remaining }: RankedCandidates,
+  { manual, expectedFile }: SourceOptions,
+  isMapped: boolean,
+): Listed | undefined {
+  if (manual || expectedFile || listed.remaining) return undefined
+  if (reason(error) !== 'no_source') return undefined
+  // The addons still to answer may have it under the catalog numbering.
+  if (isMapped && waiting > 0 && !listed.everyAddon) return { everyAddon: true }
+  return remaining && { ...listed, remaining }
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -3281,12 +3344,11 @@ async function resolveThrough(
   const search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
   )
-  let { everyAddon } = options
-  let remaining: Discovery['remaining']
+  let listed: Listed = { everyAddon: options.everyAddon }
   // A listing may look eligible until the file's actual tracks are read.
   // Every list spends the same search budget and none outlives this play.
   while (true) {
-    const asked = { ...options, everyAddon }
+    const asked = { ...options, everyAddon: listed.everyAddon }
     const candidates = await rankedCandidates(
       media,
       clients,
@@ -3295,7 +3357,7 @@ async function resolveThrough(
       false,
       time,
       search,
-      remaining,
+      listed.remaining,
     )
     try {
       return await resolveCandidates(
@@ -3306,58 +3368,47 @@ async function resolveThrough(
         candidates,
       )
     } catch (error) {
-      // The addons still to answer may have it under the catalog numbering.
-      const waits = mapped && candidates.waiting > 0 && !everyAddon
-      if (
-        options.manual ||
-        options.expectedFile ||
-        remaining ||
-        (!waits && !candidates.remaining) ||
-        reason(error) !== 'no_source'
-      )
-        throw error
+      const next = nextList(error, listed, candidates, options, Boolean(mapped))
+      if (!next) throw error
       time.signal.throwIfAborted()
-      if (waits) everyAddon = true
-      else remaining = candidates.remaining
+      listed = next
     }
   }
 }
 
-async function resolveCandidates(
-  media: Media,
-  clients: readonly DebridClient[],
-  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
-  authorize: Authorize,
-  candidates: RankedCandidates,
+/** Whether the time an episode has to start counts for this request: she asked for
+ * it to play, and for no file or quality of it. */
+const countsStart = ({ episode }: Media, options: SourceOptions) =>
+  episode !== undefined &&
+  !options.manual &&
+  !options.pickedFile &&
+  !picksQuality(options) &&
+  !options.ahead &&
+  !options.readyDebrid &&
+  !options.preparingOnly
+
+/** When the play of the episode began, over all its requests. */
+function episodeStartOf(
+  { play, startupMs = 0 }: SourceOptions,
+  { ends }: Opening,
 ) {
-  const { allowed, compatible, signal, waiting, playsNow } = candidates
-  observeCandidates(candidates)
-  observeFiles('eligible', compatible)
-  const [first] = compatible
-  const asked = first && isAskedFor(first, options, playsNow)
-  candidates.evaluate(asked)
-  if (!first || !asked) return fail('no_source')
-  const denied = await authorize()
-  if (denied) return denied
-  signal.throwIfAborted()
-  options.resume?.weigh(new Set(compatible.map(playbackFile)))
-  const opening = openingOf(candidates, { clients, options, turn, lists })
-  if (
-    media.episode !== undefined &&
-    !options.manual &&
-    !options.pickedFile &&
-    !picksQuality(options) &&
-    !options.ahead &&
-    !options.readyDebrid &&
-    !options.preparingOnly
-  ) {
-    const start: { at?: number } = episodeStarts.of(options.play) ?? {}
-    const elapsed = Math.min(options.startupMs ?? 0, SLOW_START_MS)
-    start.at ??= opening.ends - SEARCH_MS - elapsed
-    opening.episodeStart = start.at
-  }
+  const start: { at?: number } = episodeStarts.of(play) ?? {}
+  start.at ??= ends - SEARCH_MS - Math.min(startupMs, SLOW_START_MS)
+  return start.at
+}
+
+/** What the play opens, from the `first` of its candidates on; the search beside it
+ * and the player hear how that ended. */
+function openCandidates(
+  media: Media,
+  first: Candidate,
+  opening: Opening,
+  candidates: RankedCandidates,
+  options: SourceOptions,
+) {
+  const { compatible } = candidates
   const { beside } = opening
-  const opened = await openedFirst(
+  return openedFirst(
     opening,
     options.readyDebrid
       ? openBeside(opening, first)
@@ -3375,6 +3426,50 @@ async function resolveCandidates(
       candidates.keepNumbers()
       tellFailed(opening, compatible)
     })
+}
+
+async function resolveCandidates(
+  media: Media,
+  clients: readonly DebridClient[],
+  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  authorize: Authorize,
+  candidates: RankedCandidates,
+) {
+  const { compatible, signal, playsNow } = candidates
+  observeCandidates(candidates)
+  observeFiles('eligible', compatible)
+  const [first] = compatible
+  const asked = first && isAskedFor(first, options, playsNow)
+  candidates.evaluate(asked)
+  if (!first || !asked) return fail('no_source')
+  const denied = await authorize()
+  if (denied) return denied
+  signal.throwIfAborted()
+  options.resume?.weigh(new Set(compatible.map(playbackFile)))
+  const opening = openingOf(candidates, { clients, options, turn, lists })
+  if (countsStart(media, options))
+    opening.episodeStart = episodeStartOf(options, opening)
+  const opened = await openCandidates(
+    media,
+    first,
+    opening,
+    candidates,
+    options,
+  )
+  return answerWith(media, opened, opening, candidates, options)
+}
+
+/** The answer of a play that ended with `opened`: the file, or which one the player
+ * asks for next. */
+function answerWith(
+  media: Media,
+  opened: OpenedRanked | Advanced,
+  opening: Opening,
+  candidates: RankedCandidates,
+  options: SourceOptions,
+) {
+  const { allowed, waiting } = candidates
+  const { beside } = opening
   const advanced = 'advance' in opened ? opened.advance.fileId : undefined
   tellStalled(opening, options, advanced)
   if ('advance' in opened) {
@@ -3438,13 +3533,7 @@ function resolvedFile(
 ) {
   const { beside } = opening
   if ('url' in opened) observed('opened')
-  observeFiles('selected', [
-    'url' in opened
-      ? opened.selected
-      : 'direct' in opened
-        ? opened.direct
-        : opened.independent,
-  ])
+  observeFiles('selected', [fileOf(opened)])
   playerGot(options.playing, search.play)
   const left = whatIsLeft(
     opened.rejected,

@@ -100,7 +100,7 @@ func TestTheFingerprintAndTheTextOfAFileComeFromOneRead(t *testing.T) {
 		}
 		var both sync.WaitGroup
 		both.Go(asks[0])
-		for w.reading() == 0 {
+		for reads.Load() == 0 { // it may be over by the time the other asks
 			time.Sleep(time.Millisecond)
 		}
 		both.Go(asks[1])
@@ -116,16 +116,6 @@ func TestTheFingerprintAndTheTextOfAFileComeFromOneRead(t *testing.T) {
 			t.Errorf("text first %v: the file was read %d times", textFirst, n)
 		}
 	}
-}
-
-// reading is how many wait for the read in course.
-func (w *WholeReader) reading() int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.now == nil {
-		return 0
-	}
-	return w.now.users
 }
 
 func TestATextTheSharedReadDoesNotGiveIsReadAlone(t *testing.T) {
@@ -190,36 +180,113 @@ func TestTheReadGoesOnWhileSomeoneWaitsForIt(t *testing.T) {
 	})
 }
 
-// The text is waited for: from then on the file is read four times as fast.
+// Once the text is asked for, the file is read four times as fast.
 func TestTheReadHurriesOnlyForTheText(t *testing.T) {
-	const film = 24 * 60
+	const film = 8 * 60
 	for _, tt := range []struct {
 		name  string
-		after time.Duration // the text is asked for; none if zero
+		after time.Duration // the text is asked for; never if negative
 		want  time.Duration
 	}{
-		{"the voice alone", 0, film / wholeRate * time.Second},
+		{"the voice alone", -1, film / wholeRate * time.Second},
 		{"the text 60 s later", time.Minute, time.Minute + (film-60*wholeRate)/hurryRate*time.Second},
+		{"the text first", 0, film / hurryRate * time.Second},
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			r := &wholeRead{}
-			voice := &paced{
-				Reader: io.LimitReader(zeros{}, film*2*FingerprintRate),
-				ctx:    t.Context(), rate: (&WholeReader{}).rateOf(r), last: time.Now(),
-			}
-			if tt.after > 0 {
-				time.AfterFunc(tt.after, func() { r.hurry.Store(true) })
+			w := &WholeReader{
+				Tracks: func(context.Context, string) ([]TextTrack, error) {
+					return []TextTrack{{Index: 2, Language: "en"}}, nil
+				},
+				Alone: func(context.Context, string, int) (string, error) { t.Error("read alone"); return "", nil },
+				Open: func(_ context.Context, _ string, _ int, text string) (io.ReadCloser, error) {
+					return ending{io.LimitReader(zeros{}, film*2*FingerprintRate), nil}, os.WriteFile(text, []byte("WEBVTT"), 0o600)
+				},
+				Dir: t.TempDir(),
 			}
 			start := time.Now()
-			if _, err := io.Copy(io.Discard, voice); err != nil {
-				t.Fatal(err)
+			var both sync.WaitGroup
+			if tt.after >= 0 {
+				both.Go(func() {
+					time.Sleep(tt.after)
+					if text, err := w.Extract(t.Context(), "film", 2); err != nil || text != "WEBVTT" {
+						t.Errorf("%s: %q %v", tt.name, text, err)
+					}
+				})
 			}
+			if tt.after != 0 {
+				both.Go(func() {
+					if _, err := w.Points(t.Context(), "film"); err != nil {
+						t.Error(tt.name, err)
+					}
+				})
+			}
+			both.Wait()
 			if took := time.Since(start); took < tt.want-5*time.Second || took > tt.want+5*time.Second {
 				t.Errorf("%s: %v, want about %v", tt.name, took, tt.want)
 			}
 		})
 	}
 }
+
+// A Motor that stops in the middle of a read leaves its text, which the next one
+// removes, and nothing else.
+func TestATextLeftBehindIsRemoved(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "reading")
+	w := &WholeReader{}
+	w.keepIn(dir)
+	for _, name := range []string{textPart + "1", "other"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.keepIn(dir)
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 || files[0].Name() != "other" {
+		t.Fatal(files, err)
+	}
+	w.Tracks = func(context.Context, string) ([]TextTrack, error) {
+		return []TextTrack{{Index: 2, Language: "en"}}, nil
+	}
+	at := ""
+	w.Open = func(_ context.Context, _ string, _ int, text string) (io.ReadCloser, error) {
+		at = text
+		return nil, errInputCut
+	}
+	if _, err := w.Points(t.Context(), "film"); !errors.Is(err, errInputCut) || filepath.Dir(at) != dir {
+		t.Fatalf("the text goes to %q, %v", at, err)
+	}
+}
+
+// The text of a paused film, asked for while another tab plays short of film. The
+// engine holds the read for that player. It then goes on at its rate, and does
+// not fetch at once what it could have read meanwhile.
+func TestATextAskedForWaitsForAnotherPlayer(t *testing.T) {
+	const film, before, held = 8 * 60, 80, 10 * time.Minute
+	synctest.Test(t, func(t *testing.T) {
+		w := &WholeReader{
+			Tracks: func(context.Context, string) ([]TextTrack, error) {
+				return []TextTrack{{Index: 2, Language: "en"}}, nil
+			},
+			Open: func(_ context.Context, _ string, _ int, text string) (io.ReadCloser, error) {
+				voice := io.MultiReader(
+					io.LimitReader(zeros{}, before*2*FingerprintRate), pause(held),
+					io.LimitReader(zeros{}, (film-before)*2*FingerprintRate))
+				return ending{voice, nil}, os.WriteFile(text, []byte("WEBVTT"), 0o600)
+			},
+			Dir: t.TempDir(),
+		}
+		start := time.Now()
+		text, err := w.Extract(t.Context(), "film", 2)
+		want := held + film/hurryRate*time.Second
+		if took := time.Since(start); err != nil || text != "WEBVTT" || took < want-5*time.Second || took > want+5*time.Second {
+			t.Errorf("%q %v after %v, want about %v", text, err, took, want)
+		}
+	})
+}
+
+// pause is a reader that has nothing for as long, and then ends.
+type pause time.Duration
+
+func (p pause) Read([]byte) (int, error) { time.Sleep(time.Duration(p)); return 0, io.EOF }
 
 type zeros struct{}
 
