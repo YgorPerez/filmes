@@ -396,6 +396,7 @@ class LanguageOrderTest {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
             if (viewing.button("Coreano (original)") == null) viewing.reply(question)
             assertNotNull(case, viewing.button("Coreano (original)"))
+            assertTrue(case, viewing.says("A conexão com a fonte caiu e não voltou. Quer assistir em outro idioma, só neste título?"))
             assertTrue(case, viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
             goesOn()
             viewing.button("Coreano (original)")!!.performClick()

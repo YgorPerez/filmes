@@ -203,10 +203,8 @@ open class ViewingActivity : Activity() {
     private var watch: PlayWatch? = null
     /** Media3 reports an error before the next file is looked for. */
     private var broke: PlaybackException? = null
-    /** The device refused its picture. */
-    private var notShown = false
     /** The film stopped, or its link broke. A file that this device does not play would be no better the second time. */
-    private val mayReturn get() = !notShown && broke?.let(::brokeOnTheWay) != false
+    private val mayReturn get() = broke?.let(::brokeOnTheWay) != false
 
     /** The failure on the screen: its code, the answer that named its file and the server's status. */
     private var shownFailure: Triple<String, JSONObject?, Int?>? = null
@@ -3420,8 +3418,8 @@ open class ViewingActivity : Activity() {
         resolve(titleId, 0)
     }
 
-    /** The question the server wrote for a title with none of her languages (#3940), with a button for each one it has. */
-    private fun askLanguage(asks: JSONObject): Boolean {
+    /** The question the server wrote for a title with none of her languages (#3940), with a button for each one it has. [lost]: why the film that played ended. */
+    private fun askLanguage(asks: JSONObject, lost: String?): Boolean {
         if (casting != null) return false
         val listed = asks.optJSONArray("languages") ?: return false
         val languages = List(listed.length()) { listed.getJSONObject(it) }
@@ -3429,7 +3427,7 @@ open class ViewingActivity : Activity() {
         if (message.isEmpty() || languages.isEmpty()) return false
         val settings = playbackSettings()
         loadingChoice = settings?.let { Pair({}, it) }
-        loading.ask(message, languages.map { said ->
+        loading.ask(lost?.let { PlaybackRecovery.askLanguage(it, episode != null) } ?: message, languages.map { said ->
             said.getString("label") to { acceptLanguage(said.optString("code").ifEmpty { null }) }
         }, settings?.let { PlaybackRecovery.LABELS.getValue("settings") })
         focusAction()
@@ -4148,7 +4146,8 @@ open class ViewingActivity : Activity() {
         stutterWatch?.stalled()
         testLink(source)
         tellFailure("media_stalled")
-        if (hadPicture) leaveBehind(source)
+        // Read directly after its relay broke, the film has no picture yet.
+        if (hadPicture || only != null) leaveBehind(source)
         if (replay != null) return leaveReplay(titleId, dead = true)
         backup?.let { next ->
             backup = null
@@ -4185,6 +4184,7 @@ open class ViewingActivity : Activity() {
         if (last && !back && handed.isEmpty()) {
             savePosition()
             rememberFailure(source.data)
+            if (returnsToFilm(null)) return
             fileStart.because(lastMedia.first)
             stopSource()
             fileActions("A reprodução parou de avançar.", "As tentativas automáticas terminaram.")
@@ -5517,7 +5517,7 @@ open class ViewingActivity : Activity() {
         else stages.drop()
         stages.failed()
         slowStart.failed()
-        if (asks != null && askLanguage(asks)) return starts.asked()
+        if (asks != null && askLanguage(asks, lost)) return starts.asked()
         if (recordings.isNotEmpty()) {
             starts.failed(StartFailure.NO_SOURCE)
             return offerRecordings(recordings, tried, why = lost, retry = { retrySource(from, choice) })
@@ -7505,6 +7505,7 @@ open class ViewingActivity : Activity() {
                 ) {
                     if (!source.manual && asksServer(id)) return@post
                     tellFailure(lastMedia.first, source.data, lastMedia.second)
+                    if (returnsToFilm(null)) return@post
                     stopSource()
                     val recovery = PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
@@ -8112,7 +8113,6 @@ open class ViewingActivity : Activity() {
         arrivedAt = 0
         playingSource = source
         broke = null
-        notShown = false
         if (!source.local) fileStart.begin(source.route, playback.arrivals.total)
         trace.note("source", when {
             source.manual -> "manual"
@@ -8175,7 +8175,6 @@ open class ViewingActivity : Activity() {
         }
         fun leaveDark(error: PlaybackException) {
             dark = true
-            notShown = true
             media.stop()
             broken(error)
         }

@@ -205,6 +205,8 @@ class PacedPlayer {
         held = 0.0
         if (state == Player.STATE_READY) state = Player.STATE_BUFFERING
     }
+    /** The film comes to its end. */
+    fun finishes() = listeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_ENDED) }
     fun tracks(tracks: Tracks) = listeners.toList().forEach { it.onTracksChanged(tracks) }
     fun breaks() = fails(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
     fun fails(code: Int, cause: Throwable? = null) {

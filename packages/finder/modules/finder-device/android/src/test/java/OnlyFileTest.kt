@@ -31,6 +31,7 @@ class OnlyFileTest {
     private val film = file(1)
     private val other = file(2)
     private var listed = listOf(film)
+    private var next: JSONObject? = null
 
     @Before fun reset() = PacedPlayer.reset()
 
@@ -38,7 +39,7 @@ class OnlyFileTest {
         .put("linkId", "RD$n").put("audio", JSONArray().put("de")).put("resolution", 1080)
     private val JSONObject.url get() = getString("url")
     private fun source(file: JSONObject, remaining: Int? = null) = JSONObject(file.toString()).put("remaining", remaining)
-        .put("sources", JSONArray(listed.map { it.getInt("next") }))
+        .put("nextEpisode", next).put("sources", JSONArray(listed.map { it.getInt("next") }))
         .put("sourceDetails", JSONArray(listed.map { JSONObject(it.toString()).apply { remove("url") } }))
     private fun failed(error: String) = JSONObject().put("error", error)
 
@@ -49,7 +50,7 @@ class OnlyFileTest {
     }
     private fun arrives(rate: Double, file: JSONObject = film) {
         PacedPlayer.rates[file.url] = rate
-        if (file === film) PacedPlayer.rates[relay] = rate
+        PacedPlayer.rates[relayOf(file)] = rate
     }
 
     /** The app's engine relays each link. */
@@ -57,7 +58,9 @@ class OnlyFileTest {
         override val torrentEngine by lazy { TorrentEngine(fake, okhttp3.OkHttpClient()) }
         companion object { val fake by lazy { FakeEngine() } }
     }
-    private val relay by lazy { Relaying.fake.url("/").newBuilder().addPathSegments("proxy/stream").addQueryParameter("d", film.url).build().toString() }
+    private fun relayOf(file: JSONObject) =
+        Relaying.fake.url("/").newBuilder().addPathSegments("proxy/stream").addQueryParameter("d", file.url).build().toString()
+    private val relay by lazy { relayOf(film) }
 
     /** For [ms] every file breaks as soon as it asks for something. */
     private fun ViewingActivity.dead(ms: Long, step: Long = 500, status: Int? = null) {
@@ -292,7 +295,9 @@ class OnlyFileTest {
             } else viewing.paced.breaks()
             assertTrue(case, viewing.waits)
             val before = viewing.asked.size
+            val held = viewing.player
             viewing.taps { it is TextView && it.text.toString() == "Escolher fonte" }
+            if (!searched) assertSame("$case: the film stays under the list", held!!, viewing.player)
             viewing.screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[1].performClick()
             pass(1_000)
             assertTrue(case, viewing.asked.size > before)
@@ -517,5 +522,182 @@ class OnlyFileTest {
         viewing.dead(20_000)
         assertNull(viewing.url)
         assertTrue(viewing.says(broke))
+    }
+
+    /** The next file does not play either, and the search finds nothing: the film that played comes back, relayed or not. */
+    @Test fun theFilmComesBackWhenTheNextFileDoesNotPlay() {
+        listed = listOf(film, other, file(3))
+        var n = 0
+        for (relayed in listOf(false, true)) for (decoder in listOf(false, true)) {
+            val case = "relayed $relayed, decoder $decoder"
+            val viewing = watching("tt90621${++n + 10}", remaining = 2,
+                type = if (relayed) Relaying::class.java else PickOverTheFilmTest.Searching::class.java)
+            arrives(.0, other)
+            if (relayed) viewing.paced.breaks()
+            pass(500)
+            assertEquals(case, film.url, viewing.url)
+            // The link by itself sends nothing.
+            viewing.stops()
+            var answered = 1
+            var opened = false
+            var failed = false
+            fun reply(asked: JSONObject): JSONObject {
+                val file = asked.optString("expectedFile")
+                if (opened || file.isNotEmpty() && file != other.getString("fileId")) return failed("no_source")
+                opened = true
+                return source(other, 1)
+            }
+            for (step in 0 until 400) {
+                if (viewing.beside.isNotEmpty()) viewing.beside.removeAt(0).let { (asked, done) -> done(reply(asked)) }
+                else if (viewing.asked.size > answered) {
+                    answered = viewing.asked.size
+                    viewing.answer(reply(viewing.asked.last()))
+                }
+                if (viewing.url in listOf(other.url, relayOf(other))) {
+                    failed = true
+                    // The other searches have answered by then: one that has not is #6144.
+                    if (decoder && viewing.beside.isEmpty()) viewing.paced.fails(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED)
+                } else if (failed && viewing.waits) break
+                pass(500)
+            }
+            assertTrue("$case: the other opened", failed)
+            assertTrue(case, viewing.waits)
+            assertTrue("$case ${viewing.url}", viewing.url in listOf(film.url, relay))
+            arrives(4.0)
+            pass(20_000)
+            assertFalse(case, viewing.waits)
+            screens.close(viewing)
+        }
+    }
+
+    /** The film kept from a wait is of its own title. */
+    @Test fun theNextEpisodeNeverBringsBackTheOneBefore() {
+        next = JSONObject("""{"episode":"tt9060714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")
+        val viewing = watching("tt9062201", episode = true)
+        viewing.stops()
+        pass(50_000)
+        assertTrue(viewing.waits)
+        arrives(4.0)
+        pass(20_000)
+        assertFalse(viewing.waits)
+        viewing.paced.finishes()
+        pass(12_000)
+        assertEquals("tt9060714", viewing.asked.last().getString("episodeId"))
+        viewing.answers(failed("no_source"))
+        pass(5_000)
+        assertNull(viewing.url)
+        assertFalse(viewing.waits)
+    }
+
+    /** Her pick has all its time, past the end of the wait. */
+    @Test fun aPickLateInTheWaitIsStillWaitedFor() {
+        listed = listOf(film, other)
+        val viewing = watching("tt9062202", remaining = null)
+        arrives(4.0, other)
+        viewing.stops()
+        repeat(120) { if (viewing.asked.size == 1) pass(500) }
+        viewing.answers(failed("no_source"))
+        arrives(4.0)
+        pass(10_000)
+        assertFalse(viewing.waits)
+        // The film has its picture this time, and nothing is searched for.
+        viewing.stops()
+        pass(105_000)
+        assertTrue(viewing.waits)
+        viewing.taps { it is TextView && it.text.toString() == "Escolher fonte" }
+        viewing.screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[1].performClick()
+        pass(20_000)
+        assertFalse(viewing.says("A reprodução parou de avançar."))
+        viewing.answer(source(other))
+        pass(6_000)
+        assertEquals(other.url, viewing.url)
+    }
+
+    @Test fun aPauseWhileTheFileOpensAgainStays() {
+        val viewing = watching("tt9062203", remaining = null)
+        arrives(.0)
+        viewing.paced.breaks()
+        pass(1_000)
+        viewing.answers(failed("no_source"))
+        assertTrue(viewing.waits)
+        viewing.toggles()
+        arrives(4.0)
+        pass(10_000)
+        assertFalse(viewing.waits)
+        assertEquals(film.url, viewing.url)
+        assertFalse(viewing.player!!.playWhenReady)
+        viewing.toggles()
+        assertTrue(viewing.player!!.playWhenReady)
+    }
+
+    /** The same file would be refused again. */
+    @Test fun aPictureTheDeviceRefusesIsNotTriedAgain() {
+        for ((n, remaining) in listOf(0, null).withIndex()) {
+            val viewing = watching("tt906230$n", remaining = remaining)
+            val video = androidx.media3.common.Format.Builder().setSampleMimeType("video/dolby-vision").build()
+            viewing.paced.tracks(androidx.media3.common.Tracks(listOf(androidx.media3.common.Tracks.Group(
+                androidx.media3.common.TrackGroup("v", video), false, intArrayOf(androidx.media3.common.C.FORMAT_UNSUPPORTED_SUBTYPE), booleanArrayOf(false)))))
+            pass(1_000)
+            assertFalse(viewing.waits)
+            viewing.answers(failed("no_source"))
+            pass(5_000)
+            assertFalse(viewing.waits)
+            assertNull(viewing.url)
+            screens.close(viewing)
+        }
+    }
+
+    /** What she tried meanwhile failed for its own reason, which is not the film's. */
+    @Test fun theEndSaysWhatTheFilmDidAndNotWhatShePicked() {
+        listed = listOf(film, other)
+        val viewing = watching("tt9062204", remaining = null)
+        arrives(.0)
+        viewing.paced.answers(503)
+        pass(1_000)
+        viewing.answers(failed("no_source"))
+        pass(1_000)
+        repeat(2) {
+            assertTrue(viewing.waits)
+            viewing.taps { it is TextView && it.text.toString() == "Escolher fonte" }
+            viewing.screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[1].performClick()
+            pass(1_000)
+            arrives(.0, other)
+            viewing.answer(source(other))
+            pass(1_000)
+            assertEquals(other.url, viewing.url)
+            val before = viewing.asked.size
+            viewing.paced.breaks()
+            pass(1_000)
+            if (viewing.asked.size > before) viewing.answers(failed("no_source"))
+            pass(1_000)
+            assertEquals(film.url, viewing.url)
+        }
+        pass(125_000)
+        assertNull(viewing.url)
+        assertTrue(viewing.says("A fonte respondeu com erro (503) e não voltou."))
+    }
+
+    /** What she picked may stop as well as break. */
+    @Test fun aPickThatSendsNothingGivesTheFilmBack() {
+        listed = listOf(film, other)
+        val viewing = watching("tt9062205", remaining = null)
+        arrives(.0)
+        viewing.paced.breaks()
+        pass(1_000)
+        viewing.answers(failed("no_source"))
+        pass(1_000)
+        viewing.taps { it is TextView && it.text.toString() == "Escolher fonte" }
+        viewing.screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.toList()[1].performClick()
+        pass(1_000)
+        arrives(.0, other)
+        viewing.answer(source(other))
+        pass(1_000)
+        assertEquals(other.url, viewing.url)
+        repeat(240) { if (viewing.url == other.url) pass(500) }
+        assertEquals(film.url, viewing.url)
+        assertTrue(viewing.waits)
+        arrives(4.0)
+        pass(20_000)
+        assertFalse(viewing.waits)
     }
 }

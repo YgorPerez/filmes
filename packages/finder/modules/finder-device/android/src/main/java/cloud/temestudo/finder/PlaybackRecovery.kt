@@ -56,6 +56,9 @@ internal object PlaybackRecovery {
     /** The film ended, [why], and what is left plays only by hand (#4331). */
     fun onlyRecordings(why: String) = "$why Só resta gravação de cinema, com imagem e som piores. Ela só toca se você escolher."
 
+    /** The film ended, [why], and only files in other languages are left (#3940). The server's own words say that none opened. */
+    fun askLanguage(why: String, episode: Boolean) = "$why Quer assistir em outro idioma, só neste ${noun(episode)}?"
+
     const val OTHER_LANGUAGE = "Assistir em outro idioma"
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
