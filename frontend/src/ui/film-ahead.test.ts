@@ -539,7 +539,7 @@ test.each([
   'says the tracks of a file and its length %s (#4891)',
   async (_, open) => {
     const read =
-      vi.fn<(file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void>()
+      vi.fn<(file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => boolean>()
     open(element, FILE, () => ({ time: 0, languages: ['pt-BR'], read }))
     await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
     const file = read.mock.calls[0]![0]

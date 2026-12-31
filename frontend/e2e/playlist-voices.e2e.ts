@@ -1,5 +1,6 @@
 // The voice of a file with several, through the Motor (#6130): the original
-// from the first segment, whatever the file's own default is.
+// from the first segment, whatever the file's own default is, and another file
+// when none of its voices is the original.
 import { readFileSync } from 'node:fs'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 import type { Locator, Page } from '@playwright/test'
@@ -92,6 +93,8 @@ async function plays(
   /** Null when nobody knows it. */
   original: string | null = 'en',
   known = original,
+  /** What the title's country speaks. */
+  guessed: string[] = [],
 ) {
   await loginAsBruno(page)
   await page.route('https://example.invalid/**', (route) =>
@@ -117,6 +120,7 @@ async function plays(
       sources: sourceDetails.map(({ next }) => next),
       sourceDetails,
       originalAudio: said ? [said] : undefined,
+      guessedOriginal: said ? undefined : guessed,
     }
     if (list) return route.fulfill({ json: listing })
     const at = sourceDetails.findIndex((d) => !failedFiles.includes(d.fileId))
@@ -173,6 +177,16 @@ test('a file whose default is a dub starts in the original', async ({
   expect(await onNow(video)).toEqual(['en'])
 })
 
+test('a file whose voices are all dubs gives its place before it sounds', async ({
+  page,
+}) => {
+  const { heard } = await plays(page, [
+    ['ru', 'fr'],
+    ['ru', 'en'],
+  ])
+  expect(heard).toEqual(['1 en'])
+})
+
 test('of two voices in the original language, the commentary is not the one that starts', async ({
   page,
 }) => {
@@ -205,17 +219,20 @@ test('the voice that played while nobody knew the original is not kept', async (
   expect(heard).toEqual(['0 ja'])
 })
 
-test('a dub that was on already is kept once she picks it', async ({
-  page,
-}) => {
-  const files = [['ru', 'ja']]
-  const { heard, again } = await plays(page, files, null, 'ja')
-  const voices = await openVoices(page)
-  await voices.getByRole('radio', { checked: true }).click()
-  await page.keyboard.press('Escape')
-  await again()
-  expect(heard).toEqual(['0 ru'])
-})
+for (const way of ['a click', 'Space', 'Enter'])
+  test(`a dub that was on already is kept once she picks it by ${way}`, async ({
+    page,
+  }) => {
+    const files = [['ru', 'ja']]
+    const { heard, again } = await plays(page, files, null, 'ja')
+    const voices = await openVoices(page)
+    const on = voices.getByRole('radio', { checked: true })
+    if (way === 'a click') await on.click()
+    else await on.press(way)
+    await page.keyboard.press('Escape')
+    await again()
+    expect(heard).toEqual(['0 ru'])
+  })
 
 test('of two voices of a language, the one she picked stays when the film loads again', async ({
   page,
@@ -231,4 +248,12 @@ test('of two voices of a language, the one she picked stays when the film loads 
   // A turn back would ask for the first one again.
   await page.waitForTimeout(500)
   expect(await onNow(video)).toEqual(['ja Surround'])
+})
+
+test('of the languages of a country, the voice that is the main one starts', async ({
+  page,
+}) => {
+  const files = [['hi', 'en']]
+  const { heard } = await plays(page, files, null, 'hi', ['en', 'hi'])
+  expect(heard).toEqual(['0 hi'])
 })

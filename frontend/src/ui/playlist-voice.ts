@@ -16,7 +16,10 @@ type Attach = (video: HTMLVideoElement | null) => (() => void) | undefined
 
 /** The voice of a playlist, as the player chooses among those of a file. */
 type PlaylistVoice = { kind: string; language: string; label: string }
-type Choose = (tracks: readonly PlaylistVoice[]) => { voice?: PlaylistVoice }
+type Choose = (tracks: readonly PlaylistVoice[]) => {
+  voice?: PlaylistVoice
+  leaves?: boolean
+}
 
 /** Marks the voice at `first` as the playlist's only default, which hls.js starts
  * in. By its place, for two voices may say the same of themselves. A playlist
@@ -36,7 +39,7 @@ function startsWith(voices: PlaylistTrack[], first: number) {
 }
 
 /** Starts the playlist of `media` in the voice `choose` gives, from its first
- * segment. */
+ * segment. `leaves`: no segment is asked for, another file comes. */
 export function startInVoice(
   media: HlsJsAdapter,
   voices: PlaylistVoices,
@@ -61,8 +64,12 @@ export function startInVoice(
         language: track.lang ?? '',
         label: track.name,
       }))
-      const { voice } = choose(listed)
-      if (voice) startsWith(audioTracks, listed.indexOf(voice))
+      const { voice, leaves } = choose(listed)
+      if (leaves) {
+        engine.detachMedia()
+        // hls.js starts to load once every listener heard the playlist.
+        queueMicrotask(() => engine.stopLoad())
+      } else if (voice) startsWith(audioTracks, listed.indexOf(voice))
     }
     engine.on(parsed, read)
     cancel = () => engine.off(parsed, read)
