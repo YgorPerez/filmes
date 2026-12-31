@@ -20,6 +20,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +49,7 @@ class SourceTest {
     }
 
     @get:Rule val screens = Screens()
+    @After fun itsOwnClock() { PlayerEvents.at = null }
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
         finishEpisode()
@@ -1671,6 +1673,8 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun thePauseScreenAndTheSidePanelKeepTheMovie() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","synopsis":"Uma noite no mar."}}""")
+        // Its sound's clock, read late by a busy machine, is at the end of the film: that is over, and not paused.
+        PlayerEvents.at = 13_000
         start()
         fun shown() = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         player.playWhenReady = false
