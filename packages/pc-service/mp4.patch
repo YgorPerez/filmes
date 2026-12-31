@@ -1,0 +1,447 @@
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -71,5 +71,5 @@ func (s *sessionRead) verified() bool {
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+-	return s.header != nil
++	return s.header != nil && !s.mixed
+ }
+ 
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -1963,5 +1963,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ func (m *hlsManager) continuous(s *hlsSession) bool {
+ 	s.mu.RLock()
+-	fits, voices := s.hasVideo && len(s.audioStreams) > 0, s.multiAudio
++	fits, voices := s.hasVideo, s.multiAudio
+ 	s.mu.RUnlock()
+ 	return fits && !(voices && s.voices.isRefused()) && m.cfg.TranscodeAhead == 0 && s.opening.verified()
+--- a/internal/media/opening_fonts.go
++++ b/internal/media/opening_fonts.go
+@@ -128,5 +128,5 @@ func (s *sessionRead) pass(body io.ReadCloser, bytes, to int64) (io.ReadCloser,
+ 	after := make(chan io.ReadCloser, 1)
+ 	go func() {
+-		if s.after == nil || s.meta.etag == "" && s.meta.lastMod == "" {
++		if s.after == nil || !s.meta.told() {
+ 			after <- nil
+ 			return
+--- /dev/null
++++ b/internal/media/opening_mp4.go
+@@ -0,0 +1,40 @@
++package media
++
++import (
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++)
++
++// An MP4 is read by an index of the whole film, which is often its last part.
++// The session's response may be one version of the file and the index another,
++// if the file is replaced in between, and FFmpeg would take one's bytes by the
++// other's index. So an FFmpeg that is sent two versions is stopped. From the first
++// answer of another version, the session is no longer verified, and its segments
++// are made one by one, each from what the source has then.
++
++func isMP4(head []byte) bool { return len(head) >= 8 && string(head[4:8]) == "ftyp" }
++
++// saw takes note of the version an FFmpeg reads, by the address it was given. It
++// reports whether that one has read another before, and is not to be believed.
++func (s *sessionRead) saw(address string, meta relayCacheMeta) bool {
++	if s == nil {
++		return false
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if !s.mp4 {
++		return false
++	}
++	if !s.mixed && !s.meta.sameSource(meta) {
++		s.mixed = true
++		logging.For("media").Warn("the source is another file now", "differs", s.meta.diff(meta))
++	}
++	before, ok := s.versions[address]
++	if !ok {
++		if s.versions == nil {
++			s.versions = map[string]relayCacheMeta{}
++		}
++		meta.header = nil
++		s.versions[address] = meta
++	}
++	return ok && !before.sameSource(meta)
++}
+--- /dev/null
++++ b/internal/media/opening_mp4_test.go
+@@ -0,0 +1,298 @@
++package media
++
++import (
++	"context"
++	"encoding/binary"
++	"errors"
++	"fmt"
++	"math"
++	"net/http"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"sync/atomic"
++	"testing"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++const (
++	markedPicture = "color=black:size=64x36:rate=24,format=gray,geq=lum='16+mod(N*37\\,200)',format=yuv420p"
++	markedSound   = "aevalsrc=0.5*sin(2*PI*1000*t)*lt(mod(t\\,1)\\,0.1):sample_rate=48000"
++)
++
++// markedFilm is a film whose picture n has a grey of its own and whose sound
++// beeps at every second.
++func markedFilm(t *testing.T, name string, length float64, args ...string) string {
++	t.Helper()
++	film := filepath.Join(t.TempDir(), name)
++	all := append([]string{"-v", "error", "-f", "lavfi", "-i", markedPicture, "-f", "lavfi", "-i", markedSound, "-t", ftoa(length), "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-qp", "10", "-g", "48", "-c:a", "aac"}, append(args, film)...)
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", all...).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	return film
++}
++
++// newOpenedFixture is a session of film, as its probe leaves it.
++func newOpenedFixture(t *testing.T, film string, wrap func(http.Handler) http.Handler) voiceFixture {
++	t.Helper()
++	f := newVoiceFixture(t, "24", 1, 1, func(http.Handler) http.Handler {
++		var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, film) })
++		if wrap != nil {
++			h = wrap(h)
++		}
++		return h
++	})
++	f.s.opening.header, f.s.opening.stopped = nil, false
++	f.probe = probeMedia(context.WithValue(t.Context(), openingKey{}, &f.s.opening), f.s.mediaURL, f.m.selfBase, f.m.cfg.ProbeTimeout)
++	f.s.duration, f.s.videoEnd, f.s.audioStreams, f.s.multiAudio, f.s.frameRate, f.s.hasVideo = f.probe.duration, f.probe.videoEnd, f.probe.audioStreams, false, f.probe.frameRate, f.probe.hasVideo
++	if f.s.duration == 0 {
++		t.Fatal("no film")
++	}
++	return f
++}
++
++// isMarked checks that a segment's pictures and beeps are those of its time. A
++// film without an edit list has them late: the pictures, by the two its encoder
++// reorders, and the sound, by the frame its encoder begins with.
++func isMarked(t *testing.T, path string, n int, late, sound bool, off float64) {
++	t.Helper()
++	first, delay, shift := pictures(t, path, 24), 0, 0.0
++	if late {
++		delay, shift = 2, 1024./48000
++	}
++	raw, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", path, "-an", "-vf", "scale=1:1:flags=area,format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", "-").Output()
++	if err != nil || len(raw) == 0 || len(raw) != len(first) {
++		t.Fatal("segment", n, "has", len(raw), "pictures of", len(first), err)
++	}
++	for i, grey := range raw {
++		at := max(first[0]+i-delay, 0)
++		if want := 16 + at*37%200; math.Abs(float64(grey)-float64(want)) > 4 {
++			t.Fatalf("segment %d: picture %d has grey %d, not %d", n, at, grey, want)
++		}
++	}
++	if !sound {
++		return
++	}
++	raw, err = exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-").Output()
++	heard := sounds(t, path)
++	if err != nil || len(heard) == 0 {
++		t.Fatal("segment", n, "is silent", err)
++	}
++	begin, quiet, beeps := float64(heard[0])*1024/48000, 48000, 0
++	for i := 0; i+2 <= len(raw); i += 2 {
++		if v := int16(binary.LittleEndian.Uint16(raw[i:])); v > -3000 && v < 3000 {
++			quiet++
++			continue
++		}
++		if at := begin + float64(i/2)/48000 - shift; quiet > 10000 && i > 9600 {
++			beeps++
++			if math.Abs(at-math.Round(at)) > off {
++				t.Errorf("segment %d: a beep at %.3f", n, at)
++			}
++		}
++		quiet = 0
++	}
++	if want := float64(len(raw)) / 96000; float64(beeps) < want-1.2 {
++		t.Error("segment", n, "has", beeps, "beeps in", want, "s")
++	}
++}
++
++// Every picture and sound of an MP4 comes once, in its place, from one reading of
++// the film.
++func TestDemandMP4(t *testing.T) {
++	for name, args := range map[string][]string{
++		"index last":      {"-bf", "3"},
++		"index first":     {"-bf", "3", "-movflags", "+faststart"},
++		"no edit list":    {"-bf", "3", "-use_editlist", "0"},
++		"fragments":       {"-bf", "3", "-movflags", "+frag_keyframe+empty_moov"},
++		"far apart":       {"-bf", "0", "-max_interleave_delta", "0", "-chunk_duration", "2000000"},
++		"no sound":        {"-an"},
++		"no sound in MKV": {"-an", "-f", "matroska"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f := newOpenedFixture(t, markedFilm(t, "film.mp4", 21.5, args...), nil)
++			if !f.m.continuous(f.s) {
++				t.Fatal("made one by one")
++			}
++			f.reads.Store(0)
++			loud, late := len(f.s.audioStreams) > 0, name == "no edit list" || name == "fragments"
++			delay := 0
++			if late {
++				delay = 2
++			}
++			picture, sound := 0, 0
++			last := f.s.lastSegment()
++			for n := 0; n <= last; n++ {
++				path := f.muxed(t, n)
++				follow(t, "picture", n, pictures(t, path, 24), &picture)
++				follow(t, "sound", n, sounds(t, path), &sound)
++				isMarked(t, path, n, late, loud, 0.015)
++			}
++			if picture != 516+delay || loud && math.Abs(float64(sound)*1024/48000-21.5) > 0.09 {
++				t.Error("has", picture, "pictures and", sound, "sounds")
++			}
++			if f.reads.Load() > 1 {
++				t.Error("the film was read", f.reads.Load(), "times")
++			}
++			// From the middle too.
++			f.s.series.close()
++			f.m.awaitProductions()
++			f.s.series.closed = false
++			for _, n := range []int{3, 4} {
++				_ = os.Remove(filepath.Join(f.s.dir, "seg"+string(rune('0'+n))+".ts"))
++				off := 0.015
++				if late {
++					off = 0.08 // FFmpeg has the sound late after any seek in such a file
++				}
++				isMarked(t, f.muxed(t, n), n, late, loud, off)
++			}
++		})
++	}
++}
++
++// The source sends another version of an MP4 from some read on. No segment joins
++// one's index and the other's bytes, and the film goes on.
++func TestDemandMP4Replaced(t *testing.T) {
++	first := markedFilm(t, "film.mp4", 21.5, "-bf", "3")
++	second := filepath.Join(t.TempDir(), "white.mp4")
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=white:size=64x36:rate=24", "-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", "21.5", "-c:v", "libx264", "-threads", "2", "-qp", "20", "-bf", "0", "-c:a", "aac", second).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	for name, after := range map[string]int32{"before the index of the probe": 1, "before the index of the encoder": 2} {
++		t.Run(name, func(t *testing.T) {
++			var asked atomic.Int32
++			f := newOpenedFixture(t, first, func(next http.Handler) http.Handler {
++				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++					if asked.Add(1) <= after {
++						w.Header().Set("ETag", `"first"`)
++						next.ServeHTTP(w, r)
++						return
++					}
++					w.Header().Set("ETag", `"second"`)
++					http.ServeFile(w, r, second)
++				})
++			})
++			for n := range 3 {
++				var path string
++				var err error
++				for range 2 { // the player asks again
++					if path, err = f.m.transcodeSegment(t.Context(), f.s, n, segMuxed, 0, segLive); err == nil {
++						break
++					}
++				}
++				if err != nil || filepath.Base(path) != fmt.Sprintf("seg%d.ts", n) {
++					t.Fatal("segment", n, path, err)
++				}
++				raw, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", path, "-an", "-vf", "scale=1:1:flags=area,format=gray", "-f", "rawvideo", "-").CombinedOutput()
++				if err != nil || len(raw) != 96 {
++					t.Fatal("segment", n, "has", len(raw), "pictures", err)
++				}
++				for i, grey := range raw {
++					if grey < 225 {
++						t.Fatalf("segment %d: picture %d of the first file", n, i)
++					}
++				}
++			}
++			if f.m.continuous(f.s) {
++				t.Error("still verified")
++			}
++		})
++	}
++}
++
++// An FFmpeg that began with the opening is not believed once it is sent another
++// version, even if nothing in it fails.
++func TestDemandMP4OneVersion(t *testing.T) {
++	// Long enough for the index not to come with the opening.
++	film, asked := markedFilm(t, "film.mp4", 41.5, "-bf", "3", "-c:a", "ac3", "-b:a", "640k"), atomic.Int32{}
++	f := newOpenedFixture(t, film, func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			tag := `"first"`
++			if asked.Add(1) > 2 { // the opening and the probe's index
++				tag = `"second"`
++			}
++			w.Header().Set("ETag", tag)
++			next.ServeHTTP(w, r)
++		})
++	})
++	for n := range 2 {
++		f.muxed(t, n)
++		if p := f.producer(); p != nil && !p.input.failed() {
++			t.Error("made of two versions")
++		}
++	}
++	if asked.Load() < 3 {
++		t.Error("one version only")
++	}
++	if f.m.continuous(f.s) {
++		t.Error("still verified")
++	}
++}
++
++// An MP4 whose source does not tell its version is made as before.
++func TestDemandMP4Untold(t *testing.T) {
++	film := markedFilm(t, "film.mp4", 9.5, "-bf", "3")
++	b, err := os.ReadFile(film)
++	if err != nil {
++		t.Fatal(err)
++	}
++	f := newOpenedFixture(t, film, func(http.Handler) http.Handler {
++		return rest(b)
++	})
++	if f.m.continuous(f.s) {
++		t.Fatal("verified")
++	}
++	for n := range 2 {
++		// Its first segment begins two pictures late, as one of an MKV made alone does.
++		if path := f.muxed(t, n); n > 0 {
++			isMarked(t, path, n, false, true, 0.015)
++		}
++	}
++}
++
++// A cut source gives no part of a segment, and the film goes on once it is back.
++func TestDemandMP4RejectsLostInput(t *testing.T) {
++	film := markedFilm(t, "film.mp4", 41.5, "-bf", "3", "-c:a", "ac3", "-b:a", "640k")
++	info, err := os.Stat(film)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var failing atomic.Bool
++	f := newOpenedFixture(t, film, func(next http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			var from int64
++			fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from)
++			if size := info.Size(); failing.Load() && from > size/10 && from < size*9/10 {
++				w = &cutAfter{w, 20 << 10}
++			}
++			next.ServeHTTP(w, r)
++		})
++	})
++	f.s.opening.stop() // what it holds would hide the cut
++	failing.Store(true)
++	for range 2 {
++		if path, err := f.m.transcodeSegment(t.Context(), f.s, 6, segMuxed, 0, segLive); !errors.Is(err, types.ErrHLSSourceFailed) {
++			t.Error("answered", path, err)
++		}
++	}
++	failing.Store(false)
++	for _, n := range []int{6, 7, 8} {
++		isMarked(t, f.muxed(t, n), n, false, true, 0.015)
++	}
++}
++
++type cutAfter struct {
++	http.ResponseWriter
++	left int
++}
++
++func (w *cutAfter) Write(b []byte) (int, error) {
++	if len(b) >= w.left {
++		_, _ = w.ResponseWriter.Write(b[:w.left])
++		_ = http.NewResponseController(w.ResponseWriter).Flush()
++		panic(http.ErrAbortHandler)
++	}
++	w.left -= len(b)
++	return w.ResponseWriter.Write(b)
++}
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -534,7 +534,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 	var detach func() bool
+ 	from, to, ranged := parseByteRange(req.Header.Get("Range"))
++	var opening *sessionRead
+ 	if req.Method == http.MethodGet && len(req.Header.Values("Range")) == 1 && ranged && to < 0 && !r.cache.enabled() {
+ 		r.mu.Lock()
+-		var opening *sessionRead
+ 		if el := r.tokens[token]; el != nil {
+ 			opening = el.Value.(*relayEntry).opening
+@@ -597,4 +597,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 	}
+ 	r.recordStatusFailure(req, token, resp)
++	if meta, ok := relayCacheMetaOf(resp, from, -1); ok && reader == nil && opening.saw(req.URL.Path, meta) {
++		r.tellCut(req)
++	}
+ 
+ 	if req.Method == http.MethodGet {
+--- a/internal/media/relaycache.go
++++ b/internal/media/relaycache.go
+@@ -118,4 +118,7 @@ func (m relayCacheMeta) sameSource(o relayCacheMeta) bool {
+ }
+ 
++// told reports whether the source says which version of the file it sends.
++func (m relayCacheMeta) told() bool { return m.etag != "" || m.lastMod != "" }
++
+ // diff names what differs between two responses' metas, for the log.
+ func (m relayCacheMeta) diff(o relayCacheMeta) string {
+--- a/internal/media/session_read.go
++++ b/internal/media/session_read.go
+@@ -36,4 +36,6 @@ type sessionRead struct {
+ 	size                     int64 // of the file; set with header
+ 	meta                     relayCacheMeta
++	mp4, mixed               bool
++	versions                 map[string]relayCacheMeta                           // by the address of each FFmpeg
+ 	after                    func(at int64, source relayCacheMeta) io.ReadCloser // nil for none
+ 	hole                     fontsHole
+@@ -177,5 +179,5 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
+ 		}
+ 	}
+-	if s.stopped || s.bypass || s.next >= openingBlocks || (s.end != nil && s.end != io.EOF) {
++	if s.stopped || s.bypass || s.mixed || s.next >= openingBlocks || (s.end != nil && s.end != io.EOF) {
+ 		return nil, false
+ 	}
+@@ -198,5 +200,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+ 	kept := s.hole.kept(from)
+ 	block := kept / openingBlock
+-	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block >= openingBlocks {
++	if s.stopped || s.mixed || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block >= openingBlocks {
+ 		return nil
+ 	}
+@@ -213,5 +215,9 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bool) bool {
+ 	meta, ok := relayCacheMetaOf(resp, 0, -1)
+-	if !ok || resp.Uncompressed || resp.ContentLength != meta.total || len(resp.Header.Values("Content-Range")) != 1 || len(head) < 4 || string(head[:4]) != "\x1a\x45\xdf\xa3" {
++	if !ok || resp.Uncompressed || resp.ContentLength != meta.total || len(resp.Header.Values("Content-Range")) != 1 || len(head) < 4 {
++		return false
++	}
++	mp4 := isMP4(head)
++	if !mp4 && string(head[:4]) != "\x1a\x45\xdf\xa3" || mp4 && !meta.told() {
+ 		return false
+ 	}
+@@ -227,5 +233,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
+ 		return false
+ 	}
+-	s.header, s.size, s.meta = meta.header, meta.total, meta
++	s.header, s.size, s.meta, s.mp4 = meta.header, meta.total, meta, mp4
+ 	resp.Body = http.NoBody // transfer the original body to the producer
+ 	s.signal()
+@@ -408,4 +414,5 @@ type openingKey struct{}
+ 
+ func (r *mediaRelay) sendOpening(w http.ResponseWriter, req *http.Request, token string, reader *openingReader, from int64) {
++	reader.source.saw(req.URL.Path, reader.source.meta)
+ 	copyProxyHeaders(w.Header(), reader.source.header)
+ 	if size := reader.source.size; from > 0 {
