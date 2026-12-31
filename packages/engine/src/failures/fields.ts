@@ -205,6 +205,8 @@ export const discoveryOf = shape({
   inspected: count,
   listed: count,
   listMs: upTo(DAY_MS),
+  /** The wait for the addons' lists, in both numberings (#6003). */
+  listWaitMs: upTo(DAY_MS),
   resolveMs: upTo(DAY_MS),
   inventoryMs: upTo(DAY_MS),
   openMs: upTo(DAY_MS),

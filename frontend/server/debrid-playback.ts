@@ -399,17 +399,21 @@ async function numberedList(
           (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
-  const found: Discovery = await (remaining?.() ??
-    discoverUntil(
-      media,
-      signal,
-      from,
-      options.refresh,
-      mayStartEarly(options, whole) ? enough : undefined,
-      options.signal,
-      usableListing(media, options, numbers),
-      !whole && !manual && !expectedFile,
-    ))
+  const found = await timed(
+    'lists',
+    (): Promise<Discovery> =>
+      remaining?.() ??
+      discoverUntil(
+        media,
+        signal,
+        from,
+        options.refresh,
+        mayStartEarly(options, whole) ? enough : undefined,
+        options.signal,
+        usableListing(media, options, numbers),
+        !whole && !manual && !expectedFile,
+      ),
+  )
   found.useListing?.()
   return {
     remaining: found.remaining,

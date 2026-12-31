@@ -385,6 +385,26 @@ function listing(
  * (#4616): they took over ten seconds of some plays. */
 export const PATIENCE_MS = 3000
 
+/** What an addon silent in the catalog's numbering of an episode still gets
+ * for the provider's one, from when it is asked (#6003). */
+const MOMENT_MS = 1000
+
+/** How much of that time the addon has left. It counts from the search still
+ * without its answer, whoever asked: one that is silent does not hold a play
+ * back again at each file it goes on to (#6003). `catalog`: the numbering
+ * asked before this one. */
+function patienceLeft(addon: Addon, media: Media, catalog?: Media) {
+  const now = Date.now()
+  const sinceAsked = (one: Media) =>
+    now - (pending.get(listingKey(addon, one))?.began ?? now)
+  const left = PATIENCE_MS - sinceAsked(media)
+  if (!catalog || !pending.has(listingKey(addon, catalog)))
+    return Math.max(0, left)
+  const moment = MOMENT_MS - sinceAsked(media)
+  const rest = PATIENCE_MS - sinceAsked(catalog)
+  return Math.max(0, Math.min(left, Math.max(moment, rest)))
+}
+
 /** The addons' streams once they are `enough`, else once every addon
  * answered (#3239), with how many are still `waiting`. Those go on by
  * themselves, and a later request finds their answers. Only every addon
@@ -409,6 +429,7 @@ export async function discoverUntil(
           !addon.ownerAccount || addon.ownerAccount === media[playbackAccount],
       )
     : from
+  const slow = Promise.withResolvers<null>()
   const primary = discoverListing(
     media,
     signal,
@@ -416,6 +437,8 @@ export async function discoverUntil(
     refresh,
     cancelled,
     enough,
+    undefined,
+    () => slow.resolve(null),
   )
   const mapping = episodeMapping(media)
   if (!mapping) return primary
@@ -441,7 +464,8 @@ export async function discoverUntil(
     eligible.some(
       (addon) => answers.get(listingKey(addon, mapped))?.streams.length,
     )
-  return firstUsable(primary, alternate, usable, warm)
+  if (warm) slow.resolve(null)
+  return firstUsable(primary, alternate, usable, slow.promise)
 }
 
 type Answer = Awaited<ReturnType<typeof discoverListing>>
@@ -464,15 +488,11 @@ async function firstUsable(
   primary: Promise<Answer>,
   alternate: () => Promise<Answer>,
   usable: (streams: Stream[]) => boolean,
-  warm: boolean,
+  /** The end of that start. */
+  slow: Promise<null>,
 ): Promise<Listing> {
-  const slow = Promise.withResolvers<null>()
-  const timer = setTimeout(() => slow.resolve(null), PATIENCE_MS)
-  if (warm) slow.resolve(null)
   const catalog = available(primary)
-  const first = await Promise.race([catalog, slow.promise]).finally(() =>
-    clearTimeout(timer),
-  )
+  const first = await Promise.race([catalog, slow])
   if (first !== null) {
     if (first && usable(first.streams))
       return { ...first, remaining: alternate }
@@ -512,6 +532,8 @@ async function discoverListing(
   cancelled: AbortSignal | undefined,
   enough?: (streams: Stream[], late: boolean) => boolean,
   mapping?: ReturnType<typeof episodeMapping>,
+  /** Called once each addon answered or had its time, with no list yet. */
+  spent?: () => void,
 ) {
   const began = performance.now()
   if (mapping) observed('mapped')
@@ -533,14 +555,39 @@ async function discoverListing(
   const stop = () => early.reject(cancelled?.reason)
   cancelled?.addEventListener('abort', stop, { once: true })
   let over = false
-  let late = false
+  const canonical = mapping && {
+    ...media,
+    season: mapping.season,
+    episode: mapping.episode,
+  }
+  // The addons that had their time (`PATIENCE_MS`).
+  const waited = new Set<Addon>()
+  const late = () => from.every((addon, i) => replies[i] || waited.has(addon))
   const look = () => {
     if (!enough || over || cancelled?.aborted || !waiting()) return
     const streams = listing(replies, counts, files)
-    if (!enough(streams, late)) return
+    if (!enough(streams, late())) return
     over = true
     early.resolve({ streams, waiting: waiting() })
   }
+  const move = () => {
+    look()
+    if (!over && waiting() && late()) spent?.()
+  }
+  const patience = from.map((addon) =>
+    setTimeout(
+      () => {
+        waited.add(addon)
+        try {
+          if (late()) move()
+        } catch {
+          // An addon failed as none should: `every` fails with it.
+        }
+      },
+      // A list that waits for everyone gives each its whole time.
+      enough ? patienceLeft(addon, media, canonical) : PATIENCE_MS,
+    ),
+  )
   const others = from.some((addon) => isKept(addon, media))
   const answered = Promise.all(
     from.map(async (addon, i) => {
@@ -579,10 +626,10 @@ async function discoverListing(
         failed++
       }
       replies[i] = reply
-      if (!enough || reply.status === 'rejected') return
+      if (!enough) return
       // Answers already here come in together.
       await turn()
-      look()
+      move()
     }),
   ).then(() => {
     const streams = listing(replies, counts, files)
@@ -592,19 +639,11 @@ async function discoverListing(
   })
   // No title is warmed until the last addon answers (#3605).
   const every = asSearch(() => answered)
-  const patience = setTimeout(() => {
-    late = true
-    try {
-      look()
-    } catch {
-      // An addon failed as none should: `every` fails with it.
-    }
-  }, PATIENCE_MS)
   let useListing: ReturnType<typeof observeListing>
   const found = await Promise.race([early.promise, every]).finally(() => {
     over = true
     cancelled?.removeEventListener('abort', stop)
-    clearTimeout(patience)
+    for (const timer of patience) clearTimeout(timer)
     finishProviders(
       counts,
       cancelled?.aborted,
