@@ -6,6 +6,7 @@ import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
 import { timedReads } from './app-openings'
 import { joined, limited } from './app-reads'
+import { askedAhead } from './asked-ahead'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
@@ -160,6 +161,11 @@ export const drafts = inviteDrafts({
 })
 export const request = limited(drafts.leaving(pages.request))
 export const client = finderClient(request)
+/** Where the TV's launch starts: asked as the app loads, while the first
+ * drawing goes on, and not after it (#4874). */
+export const launchTv = device.television
+  ? askedAhead(() => client.startPhone())
+  : client.startPhone
 
 export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(
