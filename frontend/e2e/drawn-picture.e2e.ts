@@ -26,7 +26,7 @@ import {
   startTheCut,
   watchForGaps,
   openPlayerPanel,
-  serveWholeEpisode,
+  serveLoopedEpisode,
 } from './playback-support'
 import { barPointer, pickVersion } from './playback-steps'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
@@ -607,7 +607,7 @@ for (const [way, first, second] of [
     page,
   }) => {
     await withoutHevc(page)
-    await serveWholeEpisode(page)
+    await serveLoopedEpisode(page)
     await serveEpisodes(page, { tt9050732: first, tt9050733: second })
     await loginAsBruno(page)
     await page.goto('/serie/tt9050703')

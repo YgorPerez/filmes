@@ -6,7 +6,7 @@ import {
   keepPositionsInPage,
   stubAudioTracks,
   openPlayerPanel,
-  serveWholeEpisode,
+  serveLoopedEpisode,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -407,7 +407,7 @@ test('a paused rewatch takes priority over a caught-up show', async ({
   page,
   context,
 }, info) => {
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await saveEpisodePosition(page, context, 0)
   await engineRun((engine) =>
@@ -978,7 +978,7 @@ test('a manual episode switch only replaces the saved audio once it plays @layou
   page,
 }) => {
   await stubAudioTracks(page)
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await isolateEpisodePosition(page)
   const open = async (episode: string) => {

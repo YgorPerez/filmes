@@ -23,7 +23,7 @@ import { filmPage, openOptions, START, startFilm } from './playback-steps'
 import {
   holdResolver,
   keepPositionsInPage,
-  serveWholeEpisode,
+  serveLoopedEpisode,
 } from './playback-support'
 import {
   engineRoot,
@@ -937,8 +937,7 @@ test('an episode comes from the TV into its place in the series page (#3767)', a
   baseURL,
 }, info) => {
   const tv = await connect(baseURL!, true)
-  // The TV hears of it at the second picture, which long.webm has at 10 s.
-  await serveWholeEpisode(page, '720-episode.mkv')
+  await serveLoopedEpisode(page)
   await keepPositionsInPage(page)
   const episode = { episodeId: 'tt9050733', season: 2, episode: 1 }
   const { options } = await watchesOnTv(
@@ -1025,8 +1024,7 @@ test('an episode goes to the TV from its menu, over what plays there, and comes 
   baseURL,
 }, info) => {
   const tv = await connect(baseURL!, true)
-  // The TV hears of it at the second picture, which long.webm has at 10 s.
-  await serveWholeEpisode(page, '720-episode.mkv')
+  await serveLoopedEpisode(page)
   await keepPositionsInPage(page)
   const { options, report } = await watchesOnTv(
     page,

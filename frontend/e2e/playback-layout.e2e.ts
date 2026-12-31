@@ -11,7 +11,7 @@ import {
   holdResolver,
   keepPositionsInPage,
   openPlayerPanel,
-  serveWholeEpisode,
+  serveLoopedEpisode,
   shownSubtitle,
   stubAudioTracks,
   wholePlayer,
@@ -33,7 +33,7 @@ test(
   'episode opening identifies the episode and keeps skip clear of playback controls',
   { tag: '@layout' },
   async ({ page }, info) => {
-    await serveWholeEpisode(page)
+    await serveLoopedEpisode(page)
     await loginAsBruno(page)
     await page.goto('/serie/tt9050703')
     const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
@@ -122,7 +122,7 @@ test('on an upright phone the player takes the place of the picture and scrolls 
   isMobile,
 }, info) => {
   test.skip(!isMobile, 'The phone’s layout')
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await keepPositionsInPage(page)
   // Low enough to scroll the picture away with an earlier episode folded too.
@@ -216,7 +216,7 @@ test('on an upright phone the player takes the place of the picture and scrolls 
 test('an episode plays in its picture and moves nothing around it', async ({
   page,
 }, info) => {
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await keepPositionsInPage(page)
   await page.goto('/serie/tt9050703')
@@ -267,7 +267,7 @@ test(
   'an episode waits while she reads another tab, and goes on when she is back',
   { tag: '@layout' },
   async ({ page }) => {
-    await serveWholeEpisode(page)
+    await serveLoopedEpisode(page)
     await loginAsBruno(page)
     await keepPositionsInPage(page)
     await page.goto('/serie/tt9050703')
@@ -302,7 +302,7 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
   isMobile,
 }, info) => {
   await stubAudioTracks(page)
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await page.goto('/explorar?tipo=serie&q=norte')
   const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
@@ -368,7 +368,7 @@ test('a playing sheet keeps its video through the title URL and Back @layout', a
 test('an episode keeps playing until a replacement offers the chosen audio @layout', async ({
   page,
 }, info) => {
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   // Give Web Audio a same-origin clip with the English track's 440 Hz tone.
   await page.goto('/serie/tt9050703')
@@ -584,7 +584,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
 test('an episode of a giant Temporada plays on while she looks at another range', async ({
   page,
 }) => {
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await keepPositionsInPage(page)
   await page.goto('/serie/tt9347401')
@@ -636,7 +636,7 @@ async function openEpisodes(page: Page) {
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
   page,
 }, info) => {
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
@@ -688,7 +688,7 @@ test('turning the phone keeps the place in an open episode menu', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 844, height: 390 })
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
@@ -711,7 +711,7 @@ for (const episode of [true, false])
     test(`MKV audio without the Motor in a ${episode ? 'series' : 'film'}: ${success ? '720p success' : 'exhaustion'} @layout`, async ({
       page,
     }, info) => {
-      if (episode) await serveWholeEpisode(page)
+      if (episode) await serveLoopedEpisode(page)
       await loginAsBruno(page)
       await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
         route.abort('connectionrefused'),
@@ -1004,7 +1004,7 @@ test('a restricted episode can discover a new file without opening the blocked o
   page,
   isMobile,
 }, info) => {
-  await serveWholeEpisode(page)
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
   const { requests, start } = await blockedThenNew(page)
