@@ -1,0 +1,558 @@
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -112,4 +112,9 @@ type production struct {
+ 	offset  int64
+ 	pending []byte
++	buf     []byte
++	reading chan pipeRead // of a read of the pipe still under way
++	list    os.FileInfo   // of the playlist when entries was read, at looked
++	looked  time.Time
++	entries string
+ }
+ 
+@@ -400,50 +405,110 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ }
+ 
++// How often to look for a segment's entry in the playlist while the pipe is
++// silent. FFmpeg writes the entry just after the segment's last byte, and the
++// next byte only comes with the next segment, seconds later on a slow source.
++const listedEvery = 20 * time.Millisecond
++
++type pipeRead struct {
++	b   []byte
++	err error
++}
++
+ // fill reads the pipe until the next segment is whole. It runs apart from the
+ // request that asked for it, which may leave before the first byte.
+ func (p *production) fill() error {
+-	buf := make([]byte, 32<<10)
++	look := time.NewTicker(listedEvery)
++	defer look.Stop()
+ 	for {
+ 		if p.ctx.Err() != nil {
+ 			return context.Canceled
+ 		}
+-		b, err := os.ReadFile(p.index)
+-		if err != nil && !os.IsNotExist(err) {
++		if whole, err := p.listed(); whole || err != nil {
+ 			return err
+ 		}
+-		var duration float64
+-		for _, line := range strings.Split(string(b), "\n") {
+-			if strings.HasPrefix(line, "#EXTINF:") {
+-				if _, err := fmt.Sscanf(line, "#EXTINF:%f,", &duration); err != nil {
+-					return err
+-				}
+-			}
+-			var size, offset int64
+-			if !strings.HasPrefix(line, "#EXT-X-BYTERANGE:") {
+-				continue
++		if p.reading == nil {
++			room := maxDemandBytes - len(p.pending)
++			if room <= 0 {
++				return io.ErrShortBuffer
+ 			}
+-			if _, err := fmt.Sscanf(line, "#EXT-X-BYTERANGE:%d@%d", &size, &offset); err != nil {
+-				return err
++			if p.buf == nil {
++				p.buf = make([]byte, 32<<10)
+ 			}
+-			if offset != p.offset {
+-				continue
++			// It may outlive this segment, and then brings the next one's
++			// first bytes. Closing the pipe ends it.
++			reading, buf := make(chan pipeRead, 1), p.buf[:min(len(p.buf), room)]
++			p.reading = reading
++			go func() {
++				n, err := p.pipe.Read(buf)
++				reading <- pipeRead{buf[:n], err}
++			}()
++		}
++		var silent <-chan time.Time
++		if len(p.pending) > 0 {
++			silent = look.C
++		}
++		select {
++		case r := <-p.reading:
++			p.reading = nil
++			p.pending = append(p.pending, r.b...)
++			if r.err != nil {
++				if whole, err := p.listed(); whole || err != nil {
++					return err
++				}
++				return r.err
+ 			}
+-			if !(duration >= segDur-0.15 && duration <= segDur+0.15) || size <= 0 || size > maxDemandBytes || size%188 != 0 {
+-				return io.ErrUnexpectedEOF
++		case <-silent:
++		case <-p.ctx.Done():
++		}
++	}
++}
++
++// listed reports whether the playlist has the next segment and all of it came
++// through the pipe. It opens the playlist only when that changed: on Windows,
++// FFmpeg cannot replace a file that is open.
++func (p *production) listed() (bool, error) {
++	fi, err := os.Stat(p.index)
++	if err != nil {
++		if os.IsNotExist(err) {
++			return false, nil
++		}
++		return false, err
++	}
++	if p.list == nil || fi.Size() != p.list.Size() || !fi.ModTime().Equal(p.list.ModTime()) || time.Since(p.looked) > time.Second {
++		b, err := os.ReadFile(p.index)
++		if err != nil {
++			if os.IsNotExist(err) {
++				return false, nil
+ 			}
+-			if int64(len(p.pending)) >= size {
+-				p.size, p.length = size, duration
+-				return nil
++			return false, err
++		}
++		p.list, p.looked, p.entries = fi, time.Now(), string(b)
++	}
++	var duration float64
++	for _, line := range strings.Split(p.entries, "\n") {
++		if strings.HasPrefix(line, "#EXTINF:") {
++			if _, err := fmt.Sscanf(line, "#EXTINF:%f,", &duration); err != nil {
++				return false, err
+ 			}
+ 		}
+-		if len(p.pending) >= maxDemandBytes {
+-			return io.ErrShortBuffer
++		var size, offset int64
++		if !strings.HasPrefix(line, "#EXT-X-BYTERANGE:") {
++			continue
+ 		}
+-		n, err := p.pipe.Read(buf[:min(len(buf), maxDemandBytes-len(p.pending))])
+-		if err != nil {
+-			return err
++		if _, err := fmt.Sscanf(line, "#EXT-X-BYTERANGE:%d@%d", &size, &offset); err != nil {
++			return false, err
++		}
++		if offset != p.offset {
++			continue
++		}
++		if !(duration >= segDur-0.15 && duration <= segDur+0.15) || size <= 0 || size > maxDemandBytes || size%188 != 0 {
++			return false, io.ErrUnexpectedEOF
++		}
++		if int64(len(p.pending)) >= size {
++			p.size, p.length = size, duration
++			return true, nil
+ 		}
+-		p.pending = append(p.pending, buf[:n]...)
+ 	}
++	return false, nil
+ }
+ 
+--- a/internal/media/demand_test.go
++++ b/internal/media/demand_test.go
+@@ -69,4 +69,45 @@ func TestDemandBoundaries(t *testing.T) {
+ }
+ 
++// The playlist lists a segment after its last byte went into the pipe, and the
++// next byte comes only with the next segment. The segment is whole by then.
++func TestDemandServesWholeSegment(t *testing.T) {
++	a, b := testPacket(1), testPacket(2)
++	p := fakeProduction(t, "", nil)
++	r, w := io.Pipe()
++	defer w.Close()
++	p.pipe = r
++	out := filepath.Join(t.TempDir(), "part")
++	list := strings.Replace(completeRange, "@0", "@188", 1)
++	for n, want := range [][]byte{a, b} {
++		done := make(chan error, 1)
++		go func() { done <- p.read(out) }()
++		if _, err := w.Write(want); err != nil {
++			t.Fatal(err)
++		}
++		select {
++		case err := <-done:
++			t.Fatal("served before it was listed", err)
++		case <-time.After(100 * time.Millisecond):
++		}
++		if err := os.WriteFile(p.index+".tmp", []byte([]string{completeRange, completeRange + list}[n]), 0600); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.Rename(p.index+".tmp", p.index); err != nil {
++			t.Fatal(err)
++		}
++		select {
++		case err := <-done:
++			if err != nil {
++				t.Fatal(err)
++			}
++		case <-time.After(3 * time.Second):
++			t.Fatal("waited for the next segment")
++		}
++		if got, err := os.ReadFile(out); err != nil || !bytes.Equal(got, want) {
++			t.Fatal("not the segment", err)
++		}
++	}
++}
++
+ func TestDemandRejectPartial(t *testing.T) {
+ 	for _, index := range []string{"", completeRange, strings.Replace(completeRange, "188", "188000000", 1), strings.Replace(completeRange, "4.000", "1.000", 1), strings.Replace(completeRange, "188", "172", 1)} {
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -744,4 +744,6 @@ func (m *hlsManager) StartHLSContext(ctx context.Context, id, mediaURL string, o
+ 		return "", fmt.Errorf("hls: %w %q", types.ErrHLSInvalidSessionID, id)
+ 	}
++	// The probe reads the same opening as the first segment, which follows.
++	defer priority.BeginOpening(mediaURL)()
+ 	var ov sessionOverrides
+ 	if m.cfg.SessionOverrides {
+--- a/internal/media/priority_test.go
++++ b/internal/media/priority_test.go
+@@ -623,2 +623,46 @@ func TestPriorityRelayHolds(t *testing.T) {
+ 	}
+ }
++
++// From the player's first request for a file to its first segment, no other
++// reader takes a byte: not during the probe, nor between master and segment.
++func TestPriorityOpeningHolds(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		const raw = "https://192.0.2.1/opening.mkv"
++		m := newTestHLSManager(t)
++		m.probe = func(context.Context, string, string, time.Duration) probeMediaResult {
++			time.Sleep(15 * time.Second)
++			return probeMediaResult{duration: 60, hasVideo: true}
++		}
++		// The fingerprint is asked for when the source is chosen, just before.
++		var began atomic.Int64
++		start := time.Now()
++		go func() {
++			if priority.NewAside(raw).StartUnasked(t.Context()) == nil {
++				began.Store(int64(time.Since(start)) + 1)
++			}
++		}()
++		time.Sleep(500 * time.Millisecond)
++		if _, err := m.StartHLS("one", raw, types.HLSSessionOptions{}); err != nil {
++			t.Fatal(err)
++		}
++		time.Sleep(2 * time.Second)
++		end := priority.Begin(raw) // the first segment is asked for
++		time.Sleep(5 * time.Second)
++		if at := began.Load(); at != 0 {
++			t.Fatal("another reader began at", time.Duration(at))
++		}
++		end()
++		time.Sleep(2 * time.Second)
++		if began.Load() == 0 {
++			t.Fatal("held after the segment")
++		}
++		// A player that leaves after the master holds nobody for long.
++		if _, err := m.StartHLS("two", raw, types.HLSSessionOptions{}); err != nil {
++			t.Fatal(err)
++		}
++		time.Sleep(4 * time.Second)
++		if priority.Held(raw) {
++			t.Fatal("held by a player that left")
++		}
++	})
++}
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -500,5 +500,6 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 	var reader *openingReader
+ 	var detach func() bool
+-	if req.Method == http.MethodGet && len(req.Header.Values("Range")) == 1 && req.Header.Get("Range") == "bytes=0-" && !r.cache.enabled() {
++	from, to, ranged := parseByteRange(req.Header.Get("Range"))
++	if req.Method == http.MethodGet && len(req.Header.Values("Range")) == 1 && ranged && to < 0 && !r.cache.enabled() {
+ 		r.mu.Lock()
+ 		var opening *sessionRead
+@@ -509,9 +510,13 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		if opening != nil {
+ 			var leader bool
+-			reader, leader = opening.joinAs(req.Context(), aside)
++			if from == 0 {
++				reader, leader = opening.joinAs(req.Context(), aside)
++			} else {
++				reader = opening.joinAt(req.Context(), aside, from)
++			}
+ 			if reader != nil {
+ 				defer reader.leave()
+ 				if !leader {
+-					r.sendOpening(w, req, token, reader)
++					r.sendOpening(w, req, token, reader, from)
+ 					return
+ 				}
+@@ -642,5 +647,5 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		if reader != nil && reader.source.publish(resp, head, detach) {
+ 			detach = nil
+-			r.sendOpening(w, req, token, reader)
++			r.sendOpening(w, req, token, reader, 0)
+ 			return
+ 		}
+--- a/internal/media/session_read.go
++++ b/internal/media/session_read.go
+@@ -6,4 +6,5 @@ import (
+ 	"io"
+ 	"net/http"
++	"strconv"
+ 	"strings"
+ 	"sync"
+@@ -14,6 +15,8 @@ import (
+ 
+ // One guarded HTTP response per opening. A byte never comes from a second
+-// representation, even if the origin has no validator. The usual relay handles
+-// every seek, non-Matroska input and reader arriving after the prefix rolls out.
++// representation, even if the origin has no validator. A reader that jumps away
++// and comes back to where the response still is goes on from it. The usual relay
++// handles every other seek, non-Matroska input and reader arriving after the
++// prefix rolls out.
+ const openingBlock = 32 << 10
+ const openingBlocks = 512
+@@ -29,4 +32,5 @@ type sessionRead struct {
+ 	changed                  chan struct{}
+ 	header                   http.Header
++	size                     int64 // of the file; set with header
+ 	blocks                   [openingBlocks][]byte
+ 	next                     int64
+@@ -166,4 +170,24 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
+ }
+ 
++// joinAt is joinAs for a reader that comes back to byte from of a response
++// still being read: FFmpeg looks up the tags at the end of the file, then
++// returns. It gives nil when the bytes from there on are not all to be had.
++func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from int64) *openingReader {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	block := from / openingBlock
++	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block > openingBlocks {
++		return nil
++	}
++	if s.idle != nil {
++		s.idle.Stop()
++		s.idle = nil
++	}
++	reader := &openingReader{source: s, ctx: ctx, aside: aside, block: block, offset: int(from % openingBlock)}
++	s.readers[reader] = struct{}{}
++	s.signal()
++	return reader
++}
++
+ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bool) bool {
+ 	meta, ok := relayCacheMetaOf(resp, 0, -1)
+@@ -182,5 +206,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
+ 		return false
+ 	}
+-	s.header = meta.header
++	s.header, s.size = meta.header, meta.total
+ 	resp.Body = http.NoBody // transfer the original body to the producer
+ 	s.signal()
+@@ -316,6 +340,10 @@ func (r *openingReader) leave() {
+ type openingKey struct{}
+ 
+-func (r *mediaRelay) sendOpening(w http.ResponseWriter, req *http.Request, token string, reader *openingReader) {
++func (r *mediaRelay) sendOpening(w http.ResponseWriter, req *http.Request, token string, reader *openingReader, from int64) {
+ 	copyProxyHeaders(w.Header(), reader.source.header)
++	if size := reader.source.size; from > 0 {
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, size-1, size))
++		w.Header().Set("Content-Length", strconv.FormatInt(size-from, 10))
++	}
+ 	w.WriteHeader(http.StatusPartialContent)
+ 	r.copyUpstreamBody(w, req, token, reader, nil)
+--- a/internal/media/session_read_test.go
++++ b/internal/media/session_read_test.go
+@@ -445,2 +445,64 @@ func TestSessionReadStalledProbe(t *testing.T) {
+ 	}
+ }
++
++// FFmpeg jumps to the tags at the end of a file and comes back to where it
++// was. It goes on from the same response, not from one more connection.
++func TestSessionReadComesBack(t *testing.T) {
++	const size, back = 4 << 20, 3*openingBlock + 7
++	data := make([]byte, size)
++	for i := range data {
++		data[i] = byte(i * 7 >> 3)
++	}
++	copy(data, "\x1a\x45\xdf\xa3")
++	var calls atomic.Int32
++	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		calls.Add(1)
++		http.ServeContent(w, r, "fixture.mkv", time.Time{}, bytes.NewReader(data))
++	}))
++	defer origin.Close()
++	relay := newMediaRelay(true)
++	relay.client = origin.Client()
++	var s sessionRead
++	defer s.stop()
++	relay.tokens["x"] = relay.order.PushBack(&relayEntry{token: "x", url: origin.URL, expiresAt: time.Now().Add(time.Minute), opening: &s})
++	local := httptest.NewServer(http.HandlerFunc(relay.handle))
++	defer local.Close()
++	read := func(from, want int) *http.Response {
++		t.Helper()
++		req, err := http.NewRequestWithContext(t.Context(), "GET", local.URL+"/r/x", nil)
++		if err != nil {
++			t.Fatal(err)
++		}
++		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
++		res, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if got := res.Header.Get("Content-Range"); res.StatusCode != 206 || got != fmt.Sprintf("bytes %d-%d/%d", from, size-1, size) || res.ContentLength != int64(size-from) {
++			t.Fatal(res.Status, got, res.ContentLength)
++		}
++		b := make([]byte, want)
++		if _, err := io.ReadFull(res.Body, b); err != nil || !bytes.Equal(b, data[from:from+want]) {
++			t.Fatal("other bytes", err)
++		}
++		return res
++	}
++	first := read(0, back)
++	first.Body.Close()
++	read(size-100, 100).Body.Close()
++	if calls.Load() != 2 {
++		t.Fatal("the end of the file is not in the opening", calls.Load())
++	}
++	again := read(back, 1<<20)
++	defer again.Body.Close()
++	other := read(back, 1<<20)
++	defer other.Body.Close()
++	if calls.Load() != 2 {
++		t.Fatal("came back over a new connection", calls.Load())
++	}
++	// Past what the response has reached, it is a seek like any other.
++	read(size-openingBlock, 10).Body.Close()
++	if calls.Load() != 3 {
++		t.Fatal(calls.Load())
++	}
++}
+--- a/internal/priority/priority.go
++++ b/internal/priority/priority.go
+@@ -21,4 +21,14 @@ import (
+ const grace = time.Second
+ 
++// From a player's first request for a file to its first segment: the gap
++// between the master playlist and that segment, in which it reads the media
++// playlist and sets up its buffers. An opening read ahead is kept as long.
++const openingGrace = 3 * time.Second
++
++// Some readers begin when the player's page picks a file, a moment before the
++// player asks for it. The first reader of a file not seen before waits this
++// long for that player, so that it does not begin beside it.
++const settle = 2 * time.Second
++
+ // A held reader still takes this much this often from the connection it has:
+ // 9 KB/s. An origin ends a connection nobody reads (nginx after 60 s), which
+@@ -33,6 +43,27 @@ type file struct {
+ 	until   time.Time     // while nobody waits: the end of the grace
+ 	freed   chan struct{} // closed when the last one waiting has its segment
++	known   time.Time     // since when a player or a reader has asked for it
++	played  bool          // by a player that makes segments
++}
++
++// ofLocked is url's file, new if need be. The old ones nobody holds go.
++func ofLocked(url string) *file {
++	now := time.Now()
++	for u, f := range files.byURL {
++		if f.waiting == 0 && now.After(f.until) && now.Sub(f.known) > remember {
++			delete(files.byURL, u)
++		}
++	}
++	f := files.byURL[url]
++	if f == nil {
++		f = &file{known: now}
++		files.byURL[url] = f
++	}
++	return f
+ }
+ 
++// How long a file is remembered for settle.
++const remember = 6 * time.Hour
++
+ var files = struct {
+ 	sync.Mutex
+@@ -53,18 +84,15 @@ func Spares(ctx context.Context) bool { return ctx.Value(spareKey{}) != nil }
+ // Begin holds the other readers of url until the returned function is called,
+ // and for the grace after it.
+-func Begin(url string) (end func()) {
++func Begin(url string) (end func()) { return begin(url, grace) }
++
++// BeginOpening is Begin for a player's request for the master playlist, which
++// the first segment follows.
++func BeginOpening(url string) (end func()) { return begin(url, openingGrace) }
++
++func begin(url string, grace time.Duration) (end func()) {
+ 	files.Lock()
+ 	defer files.Unlock()
+-	now := time.Now()
+-	for u, f := range files.byURL {
+-		if f.waiting == 0 && !now.Before(f.until) {
+-			delete(files.byURL, u)
+-		}
+-	}
+-	f := files.byURL[url]
+-	if f == nil {
+-		f = &file{}
+-		files.byURL[url] = f
+-	}
++	f := ofLocked(url)
++	f.played = true
+ 	if f.waiting == 0 {
+ 		f.freed = make(chan struct{})
+@@ -150,4 +178,22 @@ func (a *Aside) Start(ctx context.Context) error {
+ }
+ 
++// StartUnasked is Start for a reader no player's session began: its player may
++// be about to ask for the file.
++func (a *Aside) StartUnasked(ctx context.Context) error {
++	return wait(ctx, func() (bool, <-chan struct{}, time.Duration) {
++		files.Lock()
++		f := ofLocked(a.url)
++		left := settle - time.Since(f.known)
++		if f.played {
++			left = 0
++		}
++		files.Unlock()
++		if left > 0 {
++			return true, nil, left
++		}
++		return look(a.url)
++	})
++}
++
+ func wait(ctx context.Context, ask func() (bool, <-chan struct{}, time.Duration)) error {
+ 	for ctx.Err() == nil {
+--- a/internal/priority/priority_test.go
++++ b/internal/priority/priority_test.go
+@@ -104,2 +104,24 @@ func TestPrioritySpare(t *testing.T) {
+ 	}
+ }
++
++// A reader of a file nobody plays yet waits a moment for its player, once.
++func TestPriorityFirstReader(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		took := func() time.Duration {
++			start := time.Now()
++			if err := NewAside("first").StartUnasked(t.Context()); err != nil {
++				t.Fatal(err)
++			}
++			return time.Since(start)
++		}
++		if a, b := took(), took(); a != settle || b != 0 {
++			t.Fatal(a, b)
++		}
++		Begin("played")()
++		time.Sleep(2 * grace)
++		start := time.Now()
++		if err := NewAside("played").StartUnasked(t.Context()); err != nil || time.Since(start) != 0 {
++			t.Fatal("waited for a player already seen", time.Since(start), err)
++		}
++	})
++}
+--- a/internal/streamproxy/streamproxy.go
++++ b/internal/streamproxy/streamproxy.go
+@@ -1057,5 +1057,5 @@ func (h *Handler) serveStream(w http.ResponseWriter, r *http.Request) {
+ 	if r.URL.Query().Has("aside") {
+ 		aside = priority.NewAside(opts.Dest)
+-		if aside.Start(ctx) != nil {
++		if aside.StartUnasked(ctx) != nil {
+ 			return
+ 		}
