@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import {
+  fragmentLoading,
   heldTo,
   askSegment,
   forgetSegments,
@@ -275,7 +276,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   class Guarded extends Usual {
     private leave?: () => void
     override load(...[context, options, callbacks]: Load) {
-      const { frag } = context as Load[0] & { frag?: { type: string } }
+      const { frag } = context as Load[0] & {
+        frag?: { type: string; sn: number | 'initSegment' }
+      }
       const video = film()
       if (!frag || frag.type === 'subtitle' || !video) {
         const [heard, late] = [callbacks.onError, callbacks.onTimeout]
@@ -292,6 +295,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         })
       }
       filmFailed = false
+      fragmentLoading(video, frag)
       const done = askSegment(video, frag.type)
       this.leave = done
       super.load(
@@ -368,9 +372,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     },
   ) => {
     const video = film()
-    // The opening and its playlists have a limit of their own.
-    if (!data.fatal || !data.frag || !video?.readyState) return
-    release?.()
+    if (!data.fatal || !data.frag || !video) return
     const status = data.response?.code
     const reason =
       status === undefined
@@ -378,6 +380,13 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ? 'motor_silent'
           : 'unreadable'
         : (LOST[status] ?? 'refused')
+    // hls.js had its tries, and nothing else tells the player.
+    if (!video.readyState) {
+      owner.lost(reason, status || undefined)
+      video.dispatchEvent(new Event('error'))
+      return
+    }
+    release?.()
     count()
     failing ??= fails(data.frag.type)
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()

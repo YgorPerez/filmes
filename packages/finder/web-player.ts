@@ -841,7 +841,7 @@ async function ownOf(
   const withChapter = chapter ? { markers: { ...source.markers, chapter } } : {}
   if (!new TextDecoder('latin1').decode(ends.head).includes('S_TEXT/ASS'))
     return withChapter
-  const embedded = assTracks(ends).map((track) => ({
+  const embedded = assTracks(ends, file.hash).map((track) => ({
     ...track,
     url: track.url + ':' + file.hash,
   }))
@@ -2661,6 +2661,8 @@ const SLOW_LINK =
 /** How long the only file has at the place where it stopped, and when it is
  * opened again there: each time throws away what was on its way (#6022). */
 const SAME_FILE_MS = 120_000
+/** How long a film may take to open, once the Motor gave its playlist. */
+const FIRST_SEGMENT_MS = 120_000
 const OPENS_AGAIN_MS = [QUIET_MS, 45_000, 105_000]
 /** The first time after an error, which leaves nothing on its way. */
 const BROKE_AGAIN_MS = 2000
@@ -2744,6 +2746,15 @@ function guessedAudio({
     detail?.ambiguousAudio && audio.every((tag) => language(tag) === 'en'),
   )
 }
+
+/** Whether nothing says which voice a file has (#6053): what the server only
+ * assumed or guessed says nothing. */
+const statesNone = (file: Omit<SourceDetail, 'next'>) =>
+  namesNone(file) ||
+  Boolean(file.assumedAudio) ||
+  Boolean(
+    file.ambiguousAudio && file.audio?.every((tag) => language(tag) === 'en'),
+  )
 
 /** The files in `wanted`, each once, and how many of them were `tried`. */
 function languageProgress(
@@ -2843,6 +2854,8 @@ function useSource(
     reason: LostReason
     /** Asks the Motor for the same place again. */
     goOn?: () => void
+    /** It is only slow to open, and may still do it (#6055). */
+    opening?: boolean
   }>(undefined)
   const lostWhy = () =>
     lostFilm.current && lostFilm.current.url === source?.url
@@ -3614,6 +3627,7 @@ function useSource(
   /** Whether what broke is the way of a file that had played, and not the
    * file: its link, or the source of the Motor. */
   function brokeOnItsWay(shown: Source, trigger: MediaTrigger) {
+    if (lostWhy() && lostFilm.current?.opening) return true
     if (pictured.current !== shown.url || changing) return false
     if (shown.container === 'remux')
       return Boolean(lostWhy() && lostFilm.current?.goOn)
@@ -3641,6 +3655,8 @@ function useSource(
       awaitsFile(shown, stoppedOn.current, Boolean(elementError()))
   }
   const retriedOpening = useRef(false)
+  /** The film that another file was looked for beside, as it opened. */
+  const slowOpening = useRef<string>(undefined)
   const [recovering, setRecovering] = useState('')
   /** What the loading screen says of the file that the debrid downloads. */
   const opensNote = () => preparingNote('opens', Boolean(props.episode))
@@ -4257,21 +4273,39 @@ function useSource(
     if (!turns.size) return undefined
     return { left: [...turns.values()], lost: asksOriginal ? undefined : heard }
   }
+  /** The listed files that may still take the place of `playing`. */
+  const othersLeft = (playing: Source) =>
+    (playing.sourceDetails ?? []).filter(
+      (file) =>
+        file.fileId &&
+        file.fileId !== playing.fileId &&
+        !leftOut().includes(file.fileId) &&
+        !blocked.current.has(file.fileId) &&
+        !file.camera &&
+        !file.unplayable,
+    )
   /** The first of those voices that a listed file still has. */
   const voiceLeft = (playing: Source, { left }: KeptVoices) =>
     left.find((code) =>
-      playing.sourceDetails?.some(
-        (file) =>
-          file.fileId &&
-          file.fileId !== playing.fileId &&
-          !leftOut().includes(file.fileId) &&
-          !blocked.current.has(file.fileId) &&
-          !file.camera &&
-          !file.unplayable &&
-          !file.assumedAudio &&
-          speaks(file.audio, code),
+      othersLeft(playing).some(
+        (file) => !file.assumedAudio && speaks(file.audio, code),
       ),
     )
+  /** Whether a listed file that says no voice may still take over: a search can
+   * leave one aside for a file in the voice it looks for (#6053). Not one that
+   * this browser read, and that has none of them (#4891). */
+  function silentLeft(playing: Source) {
+    if (props.profile.onlyAudioLanguages) return false
+    const height = exact.current?.height
+    const needed = voicesAfter(playing)?.left ?? neededLanguages(props, playing)
+    const lacking = setAsideForAll(browserStorage(), needed)
+    return othersLeft(playing).some(
+      (file) =>
+        statesNone(file) &&
+        (!height || file.resolution === height) &&
+        !lacking.has(file.fileId!),
+    )
+  }
   /** What is said when `found` speaks another voice than the one that was lost. */
   const lostNote = (kept: KeptVoices | undefined, found: Source) =>
     kept?.lost && found.audio?.length && !speaks(found.audio, kept.lost)
@@ -4282,14 +4316,13 @@ function useSource(
    * that only came with a voice she picked leaves its turn to the others. */
   const isHers = (file: Source) =>
     Boolean(file.manual && (file.byHand || !voicesAfter(file)))
-  /** Whether nothing may take the place of `shown`, not even a file in another
-   * voice that may take its turn (#5985). */
+  /** Whether nothing may take the place of `shown`, not even a file that states
+   * no voice (#6053) or one in another that may take its turn (#5985). */
   function noOther(shown: Source) {
     if (searched(shown)) return true
-    const kept = shown.remaining === 0 && voicesAfter(shown)
-    return (
-      shown.remaining === 0 && !(kept && voiceLeft(shown, kept) !== undefined)
-    )
+    if (shown.remaining !== 0 || silentLeft(shown)) return false
+    const kept = voicesAfter(shown)
+    return !(kept && voiceLeft(shown, kept) !== undefined)
   }
   /** Whether the film waits for `shown`, and no other file is looked for. */
   const waitsFor = (shown: Source) => isHers(shown) || noOther(shown)
@@ -5756,6 +5789,9 @@ function useSource(
       newQuality,
     } = request
     if (mediaFailed && !ownsPlayback()) return
+    // What was only slow to open broke: the search that finds nothing ends it.
+    if (mediaFailed && trigger === 'error' && lostFilm.current?.opening)
+      lostFilm.current = undefined
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger, request.firstFrame)
       stopped.current = trigger
@@ -5784,6 +5820,8 @@ function useSource(
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    // What she asks for now is not the search of a slow opening.
+    if (!mediaFailed) lostFilm.current = undefined
     offerAutomatic()
     asking.leave()
     const resume = () => resolvePlay(request)
@@ -6091,6 +6129,8 @@ function useSource(
      * nothing else left. */
     const otherVoices = new Set<string>()
     const forLast = new Set<string>()
+    /** Those of `forLast` that say no voice: they are no dub (#6053). */
+    const silent = new Set<string>()
     const voices = { lastTurn: false }
     const recovery: Omit<RecoveryOptions, 'trace'> = {
       press,
@@ -6150,7 +6190,9 @@ function useSource(
       ? leaving(change.current, pictured.current === source?.url)
       : NO_CHANGE
     const over = mediaFailed && source && isOnly(source)
-    const goesOn = over && turns && voiceLeft(source, turns) !== undefined
+    const goesOn =
+      over &&
+      ((turns && voiceLeft(source, turns) !== undefined) || silentLeft(source))
     if (goesOn) recovery.remaining = undefined
     // Only the files left out for her language may still play.
     if (over && automatic && !source.manual) {
@@ -6939,6 +6981,35 @@ function useSource(
           isFallback(found))
       )
     }
+    const saysNoVoice = (found: Voiced) => statesNone(detailOf(found) ?? found)
+    /** After a file that stopped, when `found` plays if it says no voice: after
+     * every one that says it has the `wanted` one, and before any in another
+     * voice (#3778, #6053). Undefined when it says one, or when it may not play
+     * without: with "Só estes" (#3937), or at another height than the one
+     * remembered (#5978). */
+    function silentTurn(found: Voiced, wanted: string | undefined) {
+      if (
+        !mediaFailed ||
+        props.profile.onlyAudioLanguages ||
+        isFallback(found) ||
+        !saysNoVoice(found) ||
+        // This browser read it, and it has another voice (#4891).
+        (wanted &&
+          setAsideFor(browserStorage(), wanted).has(found.fileId ?? ''))
+      )
+        return undefined
+      const waits =
+        wanted &&
+        found.sourceDetails?.some(
+          (file) =>
+            file.fileId &&
+            file.fileId !== found.fileId &&
+            !file.camera &&
+            !leftOut().includes(file.fileId) &&
+            speaks(file.audio, wanted),
+        )
+      return voices.lastTurn || !waits ? 'now' : 'last'
+    }
     /** When `found` plays for a remembered quality, by the voice it says it has.
      * In another height only for `mayFallBack`. In that height any language she
      * lets start plays too, but for a profile that asks for the original a dub
@@ -6965,7 +7036,7 @@ function useSource(
         takesOver.voice &&
         !speaks(audio, takesOver.voice)
       )
-        return 'never'
+        return silentTurn(found, takesOver.voice) ?? 'never'
       const left = voices.lastTurn ? undefined : avoided.current
       if (left) {
         const other = audio?.some(
@@ -7026,6 +7097,7 @@ function useSource(
       work.signal.throwIfAborted()
       if (!fileId || otherVoices.has(fileId)) return false
       leaveVoice(fileId, turn)
+      if (turn === 'last' && saysNoVoice(found)) silent.add(fileId)
       recovery.remaining = remaining
       leaveListed(found)
       const { failedFiles } = recovery
@@ -7081,17 +7153,18 @@ function useSource(
     /** With nothing else left, those left for last have their turn, once. */
     function takeLast(error: unknown) {
       work.signal.throwIfAborted()
+      // One that says no voice is no dub: it waits for no original (#6053).
+      const files = originalWaits() ? silent : forLast
       if (
         voices.lastTurn ||
-        !forLast.size ||
-        originalWaits() ||
+        !files.size ||
         error instanceof PreparationUnknown ||
         notOfAFile(error) ||
         refuses(error)
       )
         throw error
       voices.lastTurn = true
-      bringBackVoices(forLast)
+      bringBackVoices(files)
       return find()
     }
     async function find(): Promise<Source> {
@@ -7121,12 +7194,25 @@ function useSource(
       const pinned = filmInPlay || manual ? undefined : pinnedHeight()
       if (
         (fixed && heightOf(searched) !== fixed) ||
-        (pinned && heightOf(searched) !== pinned) ||
-        (checkTrack &&
-          (!searched.fileId ||
-            detail?.fileId !== searched.fileId ||
-            detail.audioEvidence !== 'confirmed' ||
-            detail.ambiguousAudio))
+        (pinned && heightOf(searched) !== pinned)
+      ) {
+        searched.converted?.leave()
+        throw new NoSource()
+      }
+      const lookedFor = takesOver.voice ?? automaticLanguage(props, searched)
+      const its =
+        (takesOver.voice || switching) && silentTurn(searched, lookedFor)
+      if (its === 'now') return searched
+      if (its) {
+        if (passOver(searched, its)) return find()
+        throw new NoSource()
+      }
+      if (
+        checkTrack &&
+        (!searched.fileId ||
+          detail?.fileId !== searched.fileId ||
+          detail.audioEvidence !== 'confirmed' ||
+          detail.ambiguousAudio)
       ) {
         searched.converted?.leave()
         throw new NoSource()
@@ -7626,6 +7712,53 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
+  /** Files left for last are still to be tried (#4891). */
+  const leftForLast = (shown: Source) =>
+    asideFiles().some((id) => id !== shown.fileId) ||
+    shown.sourceDetails?.some((d) => slow.current.isHigher(d))
+  /** The Motor gave the playlist, and the first segment is on its way: on a slow
+   * link a big one takes this long. Another file is looked for once, and with
+   * none this one is waited for (#6055). */
+  function opensSlowly(video: HTMLVideoElement) {
+    if (!source || pending || failure) return
+    segments.slow(video)
+    if (
+      retriedOpening.current ||
+      isHers(source) ||
+      (noOther(source) && !leftForLast(source))
+    )
+      return
+    retriedOpening.current = true
+    slowOpening.current = source.url
+    lostFilm.current = {
+      url: source.url,
+      reason: 'segment_timeout',
+      goOn: () => segments.slow(video),
+      opening: true,
+    }
+    void requestPlay({
+      from: source.next,
+      mediaFailed: true,
+      trigger: 'stalled',
+      firstFrame: true,
+    })
+  }
+  /** It opened after all: the search for another file ends, and one that stops
+   * later may be looked beyond again. */
+  function opensAtLast() {
+    if (!source || slowOpening.current !== source.url) return
+    slowOpening.current = undefined
+    retriedOpening.current = false
+    if (lostWhy() && lostFilm.current?.opening) {
+      dropBeside()
+      controller.current?.abort()
+      revision.current++
+      setPending(false)
+      goesOnWith(source)
+      setRecovering('')
+    }
+    onlyOne.current = undefined
+  }
   function stalledVideo(
     video: HTMLVideoElement,
     stage?: 'metadata' | 'picture' | 'fragment',
@@ -7647,13 +7780,17 @@ function useSource(
     // ready for a slow one is not waited for.
     dropSlow()
     if (goesToMotor('stalled')) return
+    if (stage === 'metadata' && source.container === 'remux')
+      lostFilm.current = {
+        url: source.url,
+        reason:
+          firstFragmentAt(video) === undefined
+            ? 'motor_silent'
+            : 'segment_timeout',
+      }
     remember()
     const over = !source.manual && noOther(source)
-    // The files left for last are still to be tried (#4891).
-    const comeBack =
-      over &&
-      (asideFiles().some((id) => id !== source.fileId) ||
-        source.sourceDetails?.some((d) => slow.current.isHigher(d)))
+    const comeBack = over && leftForLast(source)
     // Reloading the same unopened file or regenerating a stalled Motor
     // fragment repeats the same work. Allow one resolver recovery per play.
     const skipReload =
@@ -7991,6 +8128,8 @@ function useSource(
     /** What this play knows of its files (#4672). */
     copies,
     stalledVideo,
+    opensSlowly,
+    opensAtLast,
     rescueVideo,
     cancelRescue,
     followSlow,
@@ -10072,16 +10211,19 @@ export function usePlayer(
   useEffect(() => {
     if (!idle) startEpisode(props.restart)
   }, [idle, props.restart])
-  const openingEpisode =
-    props.episode &&
+  /** The play whose opening has a limit of its own: any through the Motor,
+   * which can hang (#6055), and an Episode she chose the file of. */
+  const openingPlay =
     shown &&
     (shown.container === 'remux' ||
-      (!shown.supplied && (shown.manual || controls.pickedQuality)))
+      (props.episode &&
+        !shown.supplied &&
+        (shown.manual || controls.pickedQuality)))
       ? currentPlay
       : undefined
   // The resolver can issue the same link again, even without a delivery ID.
   const expiredOpening = useRef(0)
-  const attachedOpening = useRef(openingEpisode)
+  const attachedOpening = useRef(openingPlay)
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
@@ -10103,8 +10245,7 @@ export function usePlayer(
     if (!isOpen(video)) {
       // Before metadata only a pause event carries intent. The initially
       // paused state alone is normal before metadata arrives.
-      if ((openingEpisode || controls.awaiting) && video.paused)
-        life.intend(false)
+      if ((openingPlay || controls.awaiting) && video.paused) life.intend(false)
       return
     }
     if (video.paused) controls.cancelRescue()
@@ -10167,7 +10308,7 @@ export function usePlayer(
   // A download ID offers a converter even when the browser reads the file
   // directly. Only an active conversion owns its own startup recovery.
   const activeOpening =
-    !controls.pending && !askedFirst && !waitingForConversion && openingEpisode
+    !controls.pending && !askedFirst && !waitingForConversion && openingPlay
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
   const openingExpired = useEffectEvent(
@@ -10195,26 +10336,49 @@ export function usePlayer(
       }
     },
   )
+  const opensLate = useEffectEvent((element: HTMLVideoElement) => {
+    if (!ownsVideo(element) || element.error || !life.playing) return false
+    controls.opensSlowly(element)
+    return true
+  })
+  /** Since when this play opens: a search for another file does not renew it. */
+  const opensSince = useRef<{
+    play: number
+    video: HTMLVideoElement
+    at: number
+  }>(undefined)
   useEffect(() => {
     if (!video || !activeOpening || video.readyState) return
-    // A late playlist can leave the Motor too little time to generate
-    // even one fragment. Credit that progress once, capped at 45 s total.
-    const limit = performance.now() + EPISODE_METADATA_MS + QUIET_MS
-    const timers: number[] = []
-    const check = () => {
-      const first = firstFragmentAt(video)
-      const left =
-        first === undefined
-          ? 0
-          : Math.min(limit, first + EPISODE_METADATA_MS) - performance.now()
-      if (left > 0)
-        timers.push(
-          window.setTimeout(() => openingExpired(video, 'metadata'), left),
-        )
-      else openingExpired(video, 'metadata')
+    const known = opensSince.current
+    const since =
+      known?.play === activeOpening && known.video === video
+        ? known
+        : { play: activeOpening, video, at: performance.now() }
+    opensSince.current = since
+    let told = false
+    let timer: number | undefined
+    const after = (ms: number) => {
+      timer = window.setTimeout(check, Math.max(0, ms))
     }
-    timers.push(window.setTimeout(check, EPISODE_METADATA_MS))
-    const cancel = () => timers.forEach((timer) => window.clearTimeout(timer))
+    const check = () => {
+      const now = performance.now()
+      const opens = now - since.at
+      const listed = firstFragmentAt(video) !== undefined
+      // A late playlist can leave the Motor too little time to generate
+      // even one fragment.
+      const left = EPISODE_METADATA_MS + (listed ? QUIET_MS : 0) - opens
+      if (left > 0) return after(left)
+      if (listed && opens < FIRST_SEGMENT_MS) {
+        // One she paused is looked at again.
+        told = told || opensLate(video)
+        return after(told ? FIRST_SEGMENT_MS - opens : 1000)
+      }
+      // A paused film does not end: it is looked at again.
+      after(1000)
+      openingExpired(video, 'metadata')
+    }
+    after(EPISODE_METADATA_MS - (performance.now() - since.at))
+    const cancel = () => window.clearTimeout(timer)
     video.addEventListener('loadedmetadata', cancel)
     window.addEventListener('pagehide', cancel)
     return () => {
@@ -10358,11 +10522,11 @@ export function usePlayer(
   }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
-      if (openingEpisode && openingEpisode <= expiredOpening.current) return
+      if (openingPlay && openingPlay <= expiredOpening.current) return
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
-      attachedOpening.current = openingEpisode
+      attachedOpening.current = openingPlay
       refusedLength.current = undefined
       setVideo(video)
       if (!video) return
@@ -10443,7 +10607,7 @@ export function usePlayer(
       key,
       fileId,
       deliveryAttempt,
-      openingEpisode,
+      openingPlay,
       selfSufficient,
       marked,
       initialTracks,
@@ -10787,6 +10951,7 @@ export function usePlayer(
     loaded(video: HTMLVideoElement, sought = 0) {
       if (!ownsVideo(video) || rejectPicture(video)) return
       note({ step: 'link', reason: 'opened' })
+      controls.opensAtLast()
       jumped.current = playedSeconds(video)
       setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
@@ -10840,7 +11005,9 @@ export function usePlayer(
      * before another source took its place. */
     resumes: () => life.playing,
     started: (video: HTMLVideoElement) => {
-      if (!ownsVideo(video) || !isOpen(video) || video.paused) return
+      if (!ownsVideo(video) || video.paused) return
+      // The way back from a pause before it opened (see `pause`).
+      if (!isOpen(video) && !openingPlay) return
       setEnded(false)
       life.intend(true)
     },

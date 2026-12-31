@@ -35,6 +35,8 @@ export const storyPlayer = {
   audioResults: {},
   copies: { spent: [], preparing: [], shown: [] },
   rescueVideo: () => false,
+  opensSlowly: idle,
+  opensAtLast: idle,
   mediaBroke: async () => {},
   segments: {
     only: () => false,
