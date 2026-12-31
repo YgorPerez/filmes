@@ -77,6 +77,22 @@ export type OpenLink = {
   tracks?: LinkTracks
 }
 
+/** A whole video file below this, in bytes, is no title: an addon lists a clip
+ * of some 150 KB that says why it has no file (#6083). Over the shortest title
+ * (`SHORTEST_TITLE`) it leaves less than 100 kbit/s for picture and sound. */
+const SMALLEST_TITLE = 1_000_000
+
+/** Whether what answered is a whole video too small for any title. One that
+ * states no size, or zero, may be anything; a playlist goes by its seconds. */
+function isNoticeSize(reply: Response, type: string) {
+  if (!type.startsWith('video/')) return false
+  const range = reply.headers.get('content-range')
+  const size = Number(
+    range ? range.split('/').at(-1) : reply.headers.get('content-length'),
+  )
+  return size > 0 && size < SMALLEST_TITLE
+}
+
 async function probe(direct: DirectHttp, signal: AbortSignal) {
   const { url, headers = {}, showsAddon, allowRequest, isNotice } = direct
   let found = await fetchPublic(url, {
@@ -103,7 +119,9 @@ async function probe(direct: DirectHttp, signal: AbortSignal) {
     throw new LinkFailure('page')
   if (unsupportedLink(found.url) || type.startsWith('application/dash+xml'))
     throw new LinkFailure('unplayable')
-  if (isNotice?.(found.url)) throw new LinkFailure('notice')
+  const isClip =
+    !isPlaylist({ url: found.url, type }) && isNoticeSize(reply, type)
+  if (isClip || isNotice?.(found.url)) throw new LinkFailure('notice')
   // A shared addon can list a signed CDN playlist without its configuration
   // in the URL. Decide before inspecting tracks so its children are validated.
   const serverOnly =
