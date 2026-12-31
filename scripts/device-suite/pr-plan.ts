@@ -305,10 +305,8 @@ function pickTarget(
   return reached.has('redmi') ? 'redmi' : 'tv'
 }
 
-const covers = (target: ShortRunTarget, reach: Reach) =>
-  reach === 'any' ||
-  reach === target ||
-  (reach === 'tv' && target !== 'tv' && isTv(target))
+const covers = (target: ShortRunTarget, reach: ShortRunTarget) =>
+  reach === target || (reach === 'tv' && target !== 'tv' && isTv(target))
 
 function readBudget(budget: ShortRunOptions['budget']): ShortRunBudget {
   const read = {
@@ -368,7 +366,7 @@ export function planShortRun(
   const affected = new Set<DeviceFlow>()
   const omitted: OmittedFlow[] = []
   for (const [reach, flows] of reached) {
-    if (covers(target, reach)) {
+    if (reach === 'any' || covers(target, reach)) {
       for (const flow of flows) affected.add(flow)
     } else {
       for (const flow of inOrder(flows)) {
