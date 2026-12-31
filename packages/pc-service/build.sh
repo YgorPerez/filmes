@@ -40,6 +40,7 @@ patch -s -d "$dir" -p1 < "$here/asking.patch"
 patch -s -d "$dir" -p1 < "$here/closing.patch"
 patch -s -d "$dir" -p1 < "$here/naming.patch"
 patch -s -d "$dir" -p1 < "$here/disk.patch"
+patch -s -d "$dir" -p1 < "$here/sweep.patch"
 
 . "$here/ffmpeg.env"
 
