@@ -1412,7 +1412,9 @@ it('a film that stopped asks for no file known to be only in another language th
   expect(asked.map((b) => [b.manual, b.requestedAudio])).toEqual([
     [undefined, 'ja'],
   ])
-  expect(player().failure).toBeDefined()
+  // Nor does a dub take its place: it goes on waiting (#6022).
+  expect(player().source?.fileId).toBe(id('a'))
+  expect(player().failure).toBeUndefined()
 })
 
 it('a film that stopped goes on with another file in the original, past those in other languages', async () => {

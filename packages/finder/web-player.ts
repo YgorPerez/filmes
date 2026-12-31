@@ -3524,13 +3524,18 @@ function useSource(
    * 45 s and 105 s, for `SAME_FILE_STALLS` (#6022). A link that is only slow
    * has the time between them to bring the film. Whether there is time left. */
   function keepsOnlyFile(shown: Source, video: HTMLVideoElement) {
-    const at = video.currentTime
+    // Not the element's own time, which a new load takes to the start.
+    const at = checkpoint.position.current
     const last = stoodAt.current
     const times =
-      last?.url === shown.url && Math.abs(last.at - at) < 1 ? last.times + 1 : 1
+      last?.url === shown.url && Math.abs(last.at - at) < 1000
+        ? last.times + 1
+        : 1
     stoodAt.current = { url: shown.url, at, times }
     if (times >= SAME_FILE_STALLS) return false
     if (times === 1) {
+      // Out of time, it is not loaded once more as if this were its first.
+      if (!stalled.current) stalled.current = 1
       trace.media('stalled')
       testFile(shown)
       tell('media_stalled')
@@ -4132,6 +4137,17 @@ function useSource(
       !slow.current.mayLeave(source) ||
       rescue.current ||
       rescueCount.current >= CHANGES
+    )
+      return false
+    // A picture that stands still with the film there is the browser's doing:
+    // the Motor plays this same file first (#6033). A link that is slow would
+    // be as slow through it, so there another file gets ready.
+    const video = live()
+    if (
+      source.throughMotor &&
+      leftAlone.current !== source.throughMotor &&
+      video &&
+      !starves(video)
     )
       return false
     const wanted = props.episode
