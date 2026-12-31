@@ -2422,9 +2422,9 @@ open class ViewingActivity : Activity() {
         return if (waits) VoiceTurn.SILENT else VoiceTurn.NOW
     }
 
-    /** The same for the voice that takes the place of a file that stopped; null in any other search. */
+    /** The same for the voice that takes the place of a file that stopped, or the one the search asks for; null in any other search. */
     private fun silentTurn(file: JSONObject) =
-        if (recovering || fellBack || voicesKept != null) originalVoice?.let { silentTurn(file, it) } else null
+        if (recovering || fellBack || voicesKept != null) (originalVoice ?: readFor)?.let { silentTurn(file, it) } else null
 
     /** Whether [source] may play for the voice that the search asks for. */
     private fun answersVoice(source: Source) = when (silentTurn(source.data)) {
@@ -3953,6 +3953,13 @@ open class ViewingActivity : Activity() {
     private var playingSource: Source? = null
 
     private var recovering = false
+        set(value) {
+            field = value
+            if (!value) afterStall = false
+        }
+    /** A film stopped for lack of data, and the search looks for its voice until a picture comes: a file refused or broken
+     * on the way does not lose it. */
+    private var afterStall = false
     /** The voices a play may still go on in, in their turn, and the one that was heard when its loss is told. */
     private class KeptVoices(val language: PlaybackLanguage, val left: List<String>, val lost: String?)
     /** Where the search after a file that stopped is, until a picture comes. */
@@ -4006,7 +4013,8 @@ open class ViewingActivity : Activity() {
      * the rest, and only a stall asks for one here. */
     private val originalVoice: String? get() {
         voicesKept?.let { return it.left.first() }
-        val stalled = recovering && only == null && lastMedia.first == "media_stalled"
+        // A voice she picks takes its place.
+        val stalled = afterStall && only == null && picking?.pick?.kind != PickKind.VOICE
         if (episode != null) return if (stalled) episodeVoice() else null
         return if (pinnedHeight != null || automaticRetry || picking?.pick?.kind == PickKind.QUALITY || stalled) originals().firstOrNull() else null
     }
@@ -4172,6 +4180,7 @@ open class ViewingActivity : Activity() {
             return openingFailed()
         }
         recovering = true
+        afterStall = true
         keepVoices(source)
         active = source.next
         lastMedia = "media_stalled" to null
