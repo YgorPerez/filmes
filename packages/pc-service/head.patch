@@ -1,0 +1,725 @@
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -1731,4 +1731,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	defer dcancel()
+ 
++	if sessionDur > 0 {
++		inputURL = s.opening.jumping(inputURL, start/sessionDur)
++	}
+ 	job := segmentJob{
+ 		kind:         kind,
+--- /dev/null
++++ b/internal/media/opening_head.go
+@@ -0,0 +1,295 @@
++package media
++
++import (
++	"bytes"
++	"context"
++	"encoding/binary"
++	"errors"
++	"fmt"
++	"io"
++	"math/bits"
++	"net/http"
++	"strconv"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++)
++
++// Every FFmpeg reads the file from its first byte before it goes to its seek
++// target, and a Matroska file may have megabytes of fonts there. The session
++// keeps that part of its first response, and an FFmpeg that seeks reads it from
++// memory once the source shows the same tracks, size and validators again. That
++// joins no more than a seek always did: an opening read then, and a response
++// for the target. Nobody who reads straight through the file gets these bytes.
++const (
++	jumpQuery   = "jump"
++	headProof   = 2 * openingBlock // read again; has to hold the file's Info and Tracks
++	headProbe   = 3 << 20          // after the first Cluster; FFmpeg's probesize is 2 MB
++	headMax     = openingBlocks * openingBlock
++	headProven  = 10 * time.Second // one FFmpeg makes its reads of the head in a row
++	headPatient = 2 * time.Second
++	headLimit   = 3 * time.Second  // for the proof; the source is read as usual after it
++	headRest    = 30 * time.Second // after a proof that could not be had
++)
++
++// At most 64 MiB of heads in the Motor.
++var headSlots = make(chan struct{}, 4)
++
++var errHeadChanged = errors.New("the source is another file now")
++
++// openingHead is guarded by its sessionRead's mu, except that blocks[:] never
++// change once it is whole.
++type openingHead struct {
++	blocks       [][]byte
++	have         int64
++	source       relayCacheMeta
++	at           int64 // the next element to look at
++	inside       bool  // the Segment
++	info, tracks bool
++	cluster      int64
++	held         bool // a slot
++	whole, off   bool
++	proven       time.Time
++	resting      time.Time // no use before then
++}
++
++func (h *openingHead) drop() {
++	h.blocks, h.whole, h.off = nil, false, true
++	if h.held {
++		h.held = false
++		<-headSlots
++	}
++}
++
++// keep takes the next block of the response.
++func (h *openingHead) keep(block []byte, source relayCacheMeta) {
++	if h.off || h.whole {
++		return
++	}
++	if !h.held {
++		select {
++		case headSlots <- struct{}{}:
++			h.held = true
++		default:
++			h.drop()
++			return
++		}
++	}
++	h.source = source
++	h.blocks, h.have = append(h.blocks, block), h.have+int64(len(block))
++	for h.cluster == 0 && h.at+12 <= h.have {
++		if !h.step() {
++			h.drop()
++			return
++		}
++	}
++	switch {
++	case h.cluster > 0 && h.have >= h.cluster+headProbe:
++		h.whole = true
++	case h.have >= source.total || h.cluster == 0 && h.at+headProbe > headMax || h.cluster+headProbe > headMax:
++		h.drop()
++	}
++}
++
++// step goes over one element of the top level or of the Segment. It reports
++// false for a file whose head cannot be told or proven.
++func (h *openingHead) step() bool {
++	var b [12]byte
++	h.copyAt(b[:], h.at)
++	n := bits.LeadingZeros8(b[0]) + 1
++	m := bits.LeadingZeros8(b[min(n, 4)]) + 1
++	if n > 4 || m > 8 {
++		return false
++	}
++	id := binary.BigEndian.Uint32(b[:4]) >> (32 - 8*n)
++	length := binary.BigEndian.Uint64(b[n:n+8]) >> (64 - 8*m) &^ (1 << (7 * m))
++	unknown := length == 1<<(7*m)-1
++	begin := h.at + int64(n+m)
++	switch id {
++	case 0x18538067: // Segment
++		h.at, h.inside = begin, true
++		return true
++	case 0x1F43B675: // Cluster
++		h.cluster = h.at
++		return h.inside && h.info && h.tracks
++	}
++	if unknown || length > headMax {
++		return false
++	}
++	h.at = begin + int64(length)
++	switch id {
++	case 0x1549A966:
++		h.info = h.at <= headProof
++	case 0x1654AE6B:
++		h.tracks = h.at <= headProof
++	case 0x1C53BB6B: // Cues, by which FFmpeg finds its target
++		return h.at <= headProof
++	}
++	return true
++}
++
++func (h *openingHead) copyAt(p []byte, at int64) int {
++	n := 0
++	for n < len(p) && at < h.have {
++		c := copy(p[n:], h.blocks[at/openingBlock][at%openingBlock:])
++		n, at = n+c, at+int64(c)
++	}
++	return n
++}
++
++// jumping is input for an FFmpeg that seeks to this part of the file. It takes
++// the head from memory only if its target is well past it.
++func (s *sessionRead) jumping(input string, part float64) string {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if !s.head.whole || part*float64(s.head.source.total) < float64(s.head.have+headMax/2) {
++		return input
++	}
++	return input + "?" + jumpQuery
++}
++
++func (s *sessionRead) dropHead() {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	s.head.drop()
++}
++
++// headAt is the head for a reader from byte from on, and whether the source
++// still has to prove itself; nil if there is none.
++func (s *sessionRead) headAt(from int64) (*openingHead, bool) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if !s.head.whole || from >= s.head.have || time.Now().Before(s.head.resting) {
++		return nil, false
++	}
++	h := s.head
++	return &h, from == 0 || time.Since(h.proven) > headProven
++}
++
++// sendHead answers a jumping FFmpeg from memory. It reports false, with nothing
++// sent, when the source has to be read as usual.
++func (r *mediaRelay) sendHead(w http.ResponseWriter, req *http.Request, token, upstream, self string, s *sessionRead, from int64) bool {
++	h, prove := s.headAt(from)
++	if h == nil {
++		return false
++	}
++	refuse := func(err error, drop bool) {
++		cancelled := req.Context().Err() != nil
++		logging.For("media").Warn("opening not reused", "changed", errors.Is(err, errHeadChanged), "timeout", isTimeout(err), "cancelled", cancelled, "behind", drop)
++		if cancelled {
++			return
++		}
++		if drop || errors.Is(err, errHeadChanged) {
++			s.dropHead()
++			return
++		}
++		s.mu.Lock()
++		s.head.resting = time.Now().Add(headRest)
++		s.mu.Unlock()
++	}
++	body := &headReader{h: h, at: from, open: func(at int64) (io.ReadCloser, error) {
++		rest, err := r.openProven(req, token, upstream, self, h, at)
++		if err != nil {
++			// The next FFmpeg would pass the proof and end here too.
++			refuse(err, true)
++		}
++		return rest, err
++	}, ctx: req.Context()}
++	if prove {
++		ctx, cancel := context.WithTimeout(req.Context(), headLimit)
++		rest, err := r.openProven(req.WithContext(ctx), token, upstream, self, h, 0)
++		if err == nil {
++			_ = rest.Close()
++		}
++		cancel()
++		if err != nil {
++			refuse(err, false)
++			return false
++		}
++		s.mu.Lock()
++		s.head.proven = time.Now()
++		s.mu.Unlock()
++	}
++	defer body.close()
++	copyProxyHeaders(w.Header(), h.source.header)
++	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, h.source.total-1, h.source.total))
++	w.Header().Set("Content-Length", strconv.FormatInt(h.source.total-from, 10))
++	w.WriteHeader(http.StatusPartialContent)
++	r.copyUpstreamBody(w, req, token, body, nil)
++	return true
++}
++
++// openProven asks the source for the file from at on, and checks its first
++// headProof bytes against the head. What follows them is in the answer. From
++// the start of the file it asks for no more than those.
++func (r *mediaRelay) openProven(req *http.Request, token, upstream, self string, h *openingHead, at int64) (io.ReadCloser, error) {
++	end := int64(-1)
++	rng := fmt.Sprintf("bytes=%d-", at)
++	if at == 0 {
++		end = headProof - 1
++		rng += strconv.FormatInt(end, 10)
++	}
++	_, resp, err := r.fetchUpstream(req, http.MethodGet, token, upstream, self, rng, false, 0, 0)
++	if err != nil {
++		return nil, err
++	}
++	meta, ok := relayCacheMetaOf(resp, at, end)
++	if !ok && end >= 0 {
++		meta, ok = relayCacheMetaOf(resp, at, -1) // a source that ignores the end
++	}
++	if !ok || resp.Uncompressed {
++		_ = resp.Body.Close()
++		return nil, fmt.Errorf("status %d for a range", resp.StatusCode)
++	}
++	var want, got [headProof]byte
++	h.copyAt(want[:], at)
++	if !h.source.sameSource(meta) {
++		_ = resp.Body.Close()
++		return nil, errHeadChanged
++	}
++	if _, err = io.ReadFull(resp.Body, got[:]); err == nil && !bytes.Equal(got[:], want[:]) {
++		err = errHeadChanged
++	}
++	if err != nil {
++		_ = resp.Body.Close()
++		return nil, err
++	}
++	return resp.Body, nil
++}
++
++// headReader is the head, and then the rest of the file for an FFmpeg that
++// stays: one without an index to seek by. The one that has it goes away first.
++type headReader struct {
++	h    *openingHead
++	at   int64
++	ctx  context.Context
++	open func(at int64) (io.ReadCloser, error)
++	rest io.ReadCloser
++}
++
++func (b *headReader) Read(p []byte) (int, error) {
++	if b.rest != nil {
++		return b.rest.Read(p)
++	}
++	if n := b.h.copyAt(p, b.at); n > 0 || len(p) == 0 {
++		b.at += int64(n)
++		return n, nil
++	}
++	select {
++	case <-time.After(headPatient):
++	case <-b.ctx.Done():
++		return 0, context.Canceled
++	}
++	rest, err := b.open(b.at - headProof)
++	if err != nil {
++		return 0, err
++	}
++	b.rest = rest
++	return b.rest.Read(p)
++}
++
++func (b *headReader) close() {
++	if b.rest != nil {
++		_ = b.rest.Close()
++	}
++}
+--- /dev/null
++++ b/internal/media/opening_head_test.go
+@@ -0,0 +1,364 @@
++package media
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/binary"
++	"fmt"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++)
++
++// element is one Matroska element whose length takes 8 bytes.
++func element(id uint32, body []byte) []byte {
++	b := binary.BigEndian.AppendUint32(nil, id)
++	return append(binary.BigEndian.AppendUint64(b, uint64(len(body))|1<<56), body...)
++}
++
++// fontsFilm is a file of size bytes with that many of fonts before its first
++// Cluster, which begins at at.
++func fontsFilm(size, fonts int) (film []byte, at int) {
++	film = append(element(0x1A45DFA3, make([]byte, 20)), "\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff"...)
++	film = append(film, element(0x1549A966, bytes.Repeat([]byte("i"), 300))...)
++	film = append(film, element(0x1654AE6B, bytes.Repeat([]byte("t"), 900))...)
++	film = append(film, element(0x1941A469, make([]byte, fonts))...)
++	at = len(film)
++	film = append(film, "\x1F\x43\xB6\x75"...)
++	for i := len(film); i < size; i++ {
++		film = append(film, byte(i>>15)+byte(i*7))
++	}
++	return film, at
++}
++
++// stallWriter sends the first bytes of an answer, and no more.
++type stallWriter struct {
++	http.ResponseWriter
++	ctx context.Context
++}
++
++func (w *stallWriter) Write(b []byte) (int, error) {
++	n, _ := w.ResponseWriter.Write(b[:min(len(b), 100)])
++	w.ResponseWriter.(http.Flusher).Flush()
++	<-w.ctx.Done()
++	return n, w.ctx.Err()
++}
++
++type headFixture struct {
++	t      *testing.T
++	film   atomic.Pointer[[]byte]
++	mu     sync.Mutex
++	ranges []string // the origin was asked for
++	modify time.Time
++	stall  atomic.Bool // the proof, after its first bytes
++	s      sessionRead
++	url    string
++}
++
++func newHeadFixture(t *testing.T, film []byte) *headFixture {
++	f := &headFixture{t: t}
++	f.film.Store(&film)
++	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		f.mu.Lock()
++		f.ranges = append(f.ranges, r.Header.Get("Range"))
++		at := f.modify
++		f.mu.Unlock()
++		if f.stall.Load() && r.Header.Get("Range") == "bytes=0-65535" {
++			w = &stallWriter{ResponseWriter: w, ctx: r.Context()}
++		}
++		http.ServeContent(w, r, "film.mkv", at, bytes.NewReader(*f.film.Load()))
++	}))
++	t.Cleanup(origin.Close)
++	relay := newMediaRelay(true)
++	relay.client = origin.Client()
++	relay.tokens["x"] = relay.order.PushBack(&relayEntry{token: "x", url: origin.URL, expiresAt: time.Now().Add(time.Minute), opening: &f.s})
++	local := httptest.NewServer(http.HandlerFunc(relay.handle))
++	t.Cleanup(local.Close)
++	t.Cleanup(f.s.close)
++	f.url = local.URL + "/r/x"
++	// The film's first FFmpeg reads past the window, and ends.
++	if got, err := f.read("", 0, openingBlocks*openingBlock+openingBlock); err != nil || !bytes.Equal(got, film[:len(got)]) {
++		t.Fatal("not the film", err)
++	}
++	for f.s.resumable() || !f.gone() {
++		time.Sleep(time.Millisecond)
++	}
++	f.asked()
++	return f
++}
++
++func (f *headFixture) gone() bool {
++	f.s.mu.Lock()
++	defer f.s.mu.Unlock()
++	return f.s.stopped
++}
++
++// read is one request for the film from a byte on, dropped after n bytes.
++func (f *headFixture) read(query string, from, n int) ([]byte, error) {
++	f.t.Helper()
++	req, _ := http.NewRequestWithContext(f.t.Context(), "GET", f.url+query, nil)
++	req.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
++	res, err := http.DefaultClient.Do(req)
++	if err != nil {
++		f.t.Fatal(err)
++	}
++	defer res.Body.Close()
++	size := len(*f.film.Load())
++	if want := fmt.Sprintf("bytes %d-%d/%d", from, size-1, size); res.StatusCode != 206 || res.Header.Get("Content-Range") != want || res.ContentLength != int64(size-from) {
++		f.t.Fatal(res.Status, res.Header.Get("Content-Range"), "not", want, res.ContentLength)
++	}
++	b := make([]byte, n)
++	n, err = io.ReadFull(res.Body, b)
++	return b[:n], err
++}
++
++// asked is what the origin was asked for since the last time.
++func (f *headFixture) asked() string {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	s := fmt.Sprint(f.ranges)
++	f.ranges = nil
++	return s
++}
++
++func (f *headFixture) held() int64 {
++	f.s.mu.Lock()
++	defer f.s.mu.Unlock()
++	if !f.s.head.whole {
++		return 0
++	}
++	return f.s.head.have
++}
++
++// An FFmpeg that seeks reads the start of the file from memory, once the source
++// showed that it is the same file.
++func TestSessionReadHead(t *testing.T) {
++	film, cluster := fontsFilm(24<<20, 6<<20)
++	f := newHeadFixture(t, film)
++	have := int(f.held())
++	if have < cluster+headProbe || have >= cluster+headProbe+openingBlock {
++		t.Fatal("keeps", have, "for a Cluster at", cluster)
++	}
++	check := func(name, query string, from, n int, want string) {
++		t.Helper()
++		if got, err := f.read(query, from, n); err != nil || !bytes.Equal(got, film[from:from+n]) {
++			t.Fatal(name, "other bytes", err)
++		}
++		if got := f.asked(); got != want {
++			t.Error(name, "asked for", got, "not", want)
++		}
++	}
++	check("the start", "?jump", 0, have, "[bytes=0-65535]")
++	check("the first Cluster", "?jump", cluster, 1<<20, "[]")
++	check("the target", "?jump", 20<<20, 1000, "[bytes=20971520-]")
++	check("a reader that did not seek", "", 0, 1000, "[bytes=0-]")
++	check("a file without an index", "?jump", 0, have+1<<20, fmt.Sprintf("[bytes=0-65535 bytes=%d-]", have-headProof))
++	if got := f.s.jumping("u", 0.99); got != "u?jump" {
++		t.Error(got)
++	}
++	if got := f.s.jumping("u", 0.5); got != "u" {
++		t.Error("a target near the head", got)
++	}
++	f.s.close()
++	if f.held() != 0 || len(headSlots) != 0 {
++		t.Error("kept after the session", len(headSlots))
++	}
++}
++
++// Another file at the same address is read whole, as before, and what the
++// session kept is not used again.
++func TestSessionReadHeadOfAnotherFile(t *testing.T) {
++	film, _ := fontsFilm(20<<20, 2<<20)
++	other := bytes.Clone(film)
++	other[200]++ // in Info
++	for name, change := range map[string]func(f *headFixture){
++		"tracks": func(f *headFixture) { f.film.Store(&other) },
++		"length": func(f *headFixture) { longer := append(bytes.Clone(film), 0); f.film.Store(&longer) },
++		"date":   func(f *headFixture) { f.mu.Lock(); f.modify = time.Unix(1e9, 0); f.mu.Unlock() },
++	} {
++		f := newHeadFixture(t, film)
++		change(f)
++		now := *f.film.Load()
++		if got, err := f.read("?jump", 0, 1<<20); err != nil || !bytes.Equal(got, now[:1<<20]) {
++			t.Error(name, "bytes of the file before", err)
++		}
++		if f.held() != 0 || f.asked() != "[bytes=0-65535 bytes=0-]" {
++			t.Error(name, "still kept")
++		}
++		f.s.close()
++	}
++}
++
++// A file that changes behind the head is never joined to it.
++func TestSessionReadHeadNotJoined(t *testing.T) {
++	film, _ := fontsFilm(20<<20, 2<<20)
++	f := newHeadFixture(t, film)
++	have := int(f.held())
++	other := bytes.Clone(film)
++	for i := have - 100; i < len(other); i++ {
++		other[i]++
++	}
++	f.film.Store(&other)
++	got, err := f.read("?jump", 0, have+1)
++	if err == nil || len(got) != have || !bytes.Equal(got, film[:have]) {
++		t.Fatal(len(got), have, err)
++	}
++	// The next FFmpeg would pass the proof and end at the same place.
++	if f.held() != 0 {
++		t.Error("still kept")
++	}
++	if got, err := f.read("?jump", 0, have+1); err != nil || !bytes.Equal(got, other[:have+1]) {
++		t.Error("not the file that is there now", err)
++	}
++}
++
++// A proof that stalls costs one FFmpeg a little, and the source is then read as
++// if nothing were kept.
++func TestSessionReadHeadProofStalls(t *testing.T) {
++	film, cluster := fontsFilm(20<<20, 2<<20)
++	f := newHeadFixture(t, film)
++	f.stall.Store(true)
++	began := time.Now()
++	if got, err := f.read("?jump", 0, 1000); err != nil || !bytes.Equal(got, film[:1000]) {
++		t.Fatal("not the film", err)
++	}
++	if took := time.Since(began); took < headLimit || took > headLimit+2*time.Second {
++		t.Error("took", took)
++	}
++	f.asked()
++	if got, err := f.read("?jump", cluster, 1000); err != nil || !bytes.Equal(got, film[cluster:cluster+1000]) {
++		t.Fatal("not the film", err)
++	}
++	if got := f.asked(); got != fmt.Sprintf("[bytes=%d-]", cluster) {
++		t.Error("asked for", got)
++	}
++	if f.held() == 0 {
++		t.Error("a slow answer is no other file")
++	}
++}
++
++func TestSessionReadHeadKept(t *testing.T) {
++	film, _ := fontsFilm(20<<20, 2<<20)
++	far, _ := fontsFilm(20<<20, 14<<20)
++	cut := func(from, to int, by ...byte) []byte {
++		return append(append(bytes.Clone(film[:from]), by...), film[to:]...)
++	}
++	// Info begins at 44 and Tracks at 356.
++	for _, tt := range []struct {
++		name string
++		film []byte
++		want bool
++	}{
++		{"fonts", film, true},
++		{"a Cluster too far", far, false},
++		{"no Tracks", cut(356, 356+12+900), false},
++		{"no Info", cut(44, 356), false},
++		{"Tracks past the proof", cut(356, 356, element(0x1254C367, make([]byte, headProof))...), false},
++		{"an index past the proof", cut(356+12+900, 356+12+900, element(0x1C53BB6B, make([]byte, headProof))...), false},
++		{"an index in the proof", cut(356+12+900, 356+12+900, element(0x1C53BB6B, make([]byte, 1000))...), true},
++		{"not Matroska", bytes.Repeat([]byte{0}, 20<<20), false},
++		{"shorter than the head", film[:4<<20], false},
++	} {
++		var h openingHead
++		source := relayCacheMeta{total: int64(len(tt.film))}
++		for at := 0; at < len(tt.film); at += openingBlock {
++			h.keep(tt.film[at:min(at+openingBlock, len(tt.film))], source)
++		}
++		if h.whole != tt.want || h.off == tt.want {
++			t.Error(tt.name, h.whole, h.off, h.cluster)
++		}
++		if h.whole {
++			h.drop()
++		}
++		if len(headSlots) != 0 {
++			t.Fatal(tt.name, "holds a place")
++		}
++	}
++}
++
++// Segments made after a seek are the same with the head from memory.
++func TestDemandHeadSameSegments(t *testing.T) {
++	const length = 60
++	font := filepath.Join(t.TempDir(), "font.ttf")
++	if err := os.WriteFile(font, make([]byte, 4<<20), 0600); err != nil {
++		t.Fatal(err)
++	}
++	film := filepath.Join(t.TempDir(), "film.mkv")
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24,noise=alls=60:allf=t", "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000", "-t", fmt.Sprint(length), "-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-g", "48", "-c:a", "aac", "-attach", font, "-metadata:s:t", "mimetype=font/ttf", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	info, err := os.Stat(film)
++	if err != nil || info.Size() < 24<<20 {
++		t.Fatal("too small a film", info.Size(), err)
++	}
++	raw, err := exec.CommandContext(t.Context(), "ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", film).Output()
++	if err != nil {
++		t.Fatal(err)
++	}
++	probe := parseProbeOutput(raw)
++	var opened, proved atomic.Int32
++	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		switch r.Header.Get("Range") {
++		case "bytes=0-":
++			opened.Add(1)
++		case "bytes=0-65535":
++			proved.Add(1)
++		}
++		http.ServeFile(w, r, film)
++	}))
++	defer origin.Close()
++	old := globalRelay.client
++	globalRelay.client = origin.Client()
++	defer func() { globalRelay.client = old }()
++	segments := func(head bool) (sums [2][32]byte) {
++		m := newTestHLSManager(t)
++		s := &hlsSession{mediaURL: origin.URL + "/film.mkv", dir: t.TempDir(), segLocks: map[string]*sync.Mutex{}, tc: m.effectiveSessionConfig(sessionOverrides{}), duration: probe.duration, frameRate: probe.frameRate, hasVideo: true, audioStreams: probe.audioStreams, seekIndexed: true}
++		defer func() { s.series.close(); m.awaitProductions(); s.opening.close() }()
++		// The session's own response, read past its window.
++		s.opening.head.off = !head
++		input, _, err := s.opening.input(s.mediaURL, m.selfBase)
++		if err != nil {
++			t.Fatal(err)
++		}
++		ctx, stop := context.WithCancel(t.Context())
++		req, _ := http.NewRequestWithContext(ctx, "GET", input, nil)
++		req.Header.Set("Range", "bytes=0-")
++		res, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if _, err := io.CopyN(io.Discard, res.Body, openingBlocks*openingBlock+openingBlock); err != nil {
++			t.Fatal(err)
++		}
++		stop()
++		res.Body.Close()
++		opened.Store(0)
++		proved.Store(0)
++		for i := range sums {
++			path, err := m.transcodeSegment(t.Context(), s, 12+i, segMuxed, 0, segLive)
++			if err != nil {
++				t.Fatal(err)
++			}
++			b, err := os.ReadFile(path)
++			if err != nil {
++				t.Fatal(err)
++			}
++			sums[i] = sha256.Sum256(b)
++		}
++		if a, b := opened.Load(), proved.Load(); head && (a != 0 || b != 1) || !head && (a == 0 || b != 0) {
++			t.Errorf("head %v: opened %d, proved %d", head, a, b)
++		}
++		return sums
++	}
++	if with, without := segments(true), segments(false); with != without {
++		t.Error("other segments")
++	}
++}
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -529,4 +529,6 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 				}()
+ 				fetch = req.WithContext(opening.ctx)
++			} else if req.URL.RawQuery == jumpQuery && r.sendHead(w, req, token, upstream, self, opening, from) {
++				return
+ 			}
+ 		}
+--- a/internal/media/session_read.go
++++ b/internal/media/session_read.go
+@@ -34,4 +34,5 @@ type sessionRead struct {
+ 	header                   http.Header
+ 	size                     int64 // of the file; set with header
++	meta                     relayCacheMeta
+ 	blocks                   [openingBlocks][]byte
+ 	next                     int64
+@@ -40,4 +41,5 @@ type sessionRead struct {
+ 	drops                    int // readers left behind by the player's
+ 	idle                     *time.Timer
++	head                     openingHead
+ }
+ 
+@@ -97,4 +99,5 @@ func (s *sessionRead) close() {
+ 	r.mu.Unlock()
+ 	s.stop()
++	s.dropHead()
+ }
+ 
+@@ -121,4 +124,7 @@ func (s *sessionRead) stopLocked() {
+ 		s.cancel()
+ 		s.blocks = [openingBlocks][]byte{}
++		if !s.head.whole {
++			s.head.drop()
++		}
+ 		s.signal()
+ 		<-openingSlots
+@@ -216,5 +222,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
+ 		return false
+ 	}
+-	s.header, s.size = meta.header, meta.total
++	s.header, s.size, s.meta = meta.header, meta.total, meta
+ 	resp.Body = http.NoBody // transfer the original body to the producer
+ 	s.signal()
+@@ -288,4 +294,5 @@ func (s *sessionRead) produce(body io.Reader, left int64) {
+ 		}
+ 		s.blocks[s.next%openingBlocks] = block
++		s.head.keep(block, s.meta)
+ 		s.next++
+ 		left -= int64(len(block))
