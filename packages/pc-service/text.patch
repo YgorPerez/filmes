@@ -172,9 +172,21 @@
  // segmentInspector returns the inspect function transcodeChecked runs on
  // each attempt at segment n (filename) of s: inspectSegment against want,
  // then, for a segment it passes, the size check (HLSConfig.
+--- a/internal/media/subtitle_job.go
++++ b/internal/media/subtitle_job.go
+@@ -110,6 +110,9 @@ func (m *hlsManager) extractSubtitle(ctx context.Context, s *hlsSession, k int)
+ 		go func() {
+ 			defer cancel(nil)
+ 			job.path, job.err = m.runSubtitle(run, s, k, job)
++			if job.err != nil && context.Cause(run) == nil { // not one told to stop
++				s.text.wholeFailed(k, job.err)
++			}
+ 			j.mu.Lock()
+ 			if j.running[k] == job {
+ 				delete(j.running, k)
 --- /dev/null
 +++ b/internal/media/subtitle_text.go
-@@ -0,0 +1,593 @@
+@@ -0,0 +1,634 @@
 +package media
 +
 +import (
@@ -216,6 +228,13 @@
 +// nothing closes yet, to be whole.
 +const textSettle = 20 * time.Millisecond
 +
++// textAgain is how long after its first failure the whole file is read again for
++// a track. Each failure doubles it, up to textAgainMost: a file FFmpeg cannot
++// read to its end fails every time, and each reading is a download.
++var textAgain = 15 * time.Second
++
++const textAgainMost = 2 * time.Minute
++
 +// Each start of FFmpeg rounds the times anew.
 +const textSlack = 2 // ms
 +
@@ -247,6 +266,7 @@
 +	// missed counts the segments made without a producer since the last with one.
 +	missed int
 +	whole  map[int]bool // the tracks taken from the whole file
++	failed map[int]textFailure
 +	// waited are the pieces asked for in vain, and short those then given without
 +	// the text of their segment. The next ones bring it.
 +	waited, short map[textPiece]bool
@@ -254,6 +274,14 @@
 +}
 +
 +type textPiece struct{ track, segment int }
++
++// textFailure is the last failure of a track's reading of the whole file, and
++// how many there were.
++type textFailure struct {
++	err   error
++	at    time.Time
++	times int
++}
 +
 +func (t *sessionText) changeLocked() {
 +	if t.changed != nil {
@@ -323,6 +351,28 @@
 +		}
 +	}
 +	return false
++}
++
++// wholeFailed says that the reading of the whole file for track k failed. Who
++// asked for it may have left before.
++func (t *sessionText) wholeFailed(k int, err error) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	if t.failed == nil {
++		t.failed = map[int]textFailure{}
++	}
++	t.failed[k] = textFailure{err, time.Now(), t.failed[k].times + 1}
++}
++
++// resting gives the failure of track k while it is too soon to read again.
++func (t *sessionText) resting(k int) error {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	f := t.failed[k]
++	if f.times == 0 || time.Since(f.at) >= min(textAgain<<min(f.times-1, 10), textAgainMost) {
++		return nil
++	}
++	return f.err
 +}
 +
 +func (t *sessionText) isWhole(k int) bool {
@@ -755,6 +805,9 @@
 +	if s.text.isWhole(k) {
 +		return nil
 +	}
++	if err := s.text.resting(k); err != nil {
++		return err
++	}
 +	path, err := m.extractSubtitle(ctx, s, k)
 +	if err != nil {
 +		return err
@@ -770,7 +823,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/subtitle_text_test.go
-@@ -0,0 +1,695 @@
+@@ -0,0 +1,780 @@
 +package media
 +
 +import (
@@ -1104,6 +1157,91 @@
 +		}
 +	}
 +	sameCues(t, "from the whole file", got, wholeText(t, f.m, 0))
++}
++
++// A track whose reading of the whole file fails is not read again for each piece
++// that could use it, asked for or only looked at, and is after a while.
++func TestDemandTextWholeFails(t *testing.T) {
++	old := textAgain
++	defer func() { textAgain = old }()
++	for _, look := range []bool{false, true} {
++		t.Run(fmt.Sprint("only looked at ", look), func(t *testing.T) {
++			textAgain = time.Hour
++			f, _ := textFilm(t, "24")
++			k := len(f.s.subtitleStreams)
++			f.s.subtitleStreams = append(f.s.subtitleStreams, subtitleStream{SubIdx: 7}) // FFmpeg fails on it
++			read := f.m.wholeText
++			if look {
++				read = f.m.glanceText
++			}
++			times := func() int {
++				f.s.text.mu.Lock()
++				defer f.s.text.mu.Unlock()
++				return f.s.text.failed[k].times
++			}
++			until := func(want int) {
++				t.Helper()
++				for end := time.Now().Add(10 * time.Second); times() < want; time.Sleep(20 * time.Millisecond) {
++					if time.Now().After(end) {
++						t.Fatal("read", times(), "times, not", want)
++					}
++					if err := read(t.Context(), f.s, k); err == nil {
++						t.Fatal("no failure")
++					}
++				}
++			}
++			until(1)
++			for range 5 {
++				if err := read(t.Context(), f.s, k); err == nil || errors.Is(err, context.DeadlineExceeded) {
++					t.Fatal("not the failure of the reading:", err)
++				}
++			}
++			// The other tracks do not pay for it.
++			if err := f.m.wholeText(t.Context(), f.s, 0); err != nil || times() != 1 {
++				t.Fatal(times(), err)
++			}
++			textAgain = time.Millisecond
++			until(2)
++		})
++	}
++}
++
++// Each failure waits twice as long as the one before, up to two minutes.
++func TestDemandTextWholeRests(t *testing.T) {
++	for _, tt := range []struct {
++		times int
++		ago   time.Duration
++		rests bool
++	}{{1, 14 * time.Second, true}, {1, 15 * time.Second, false}, {2, 29 * time.Second, true}, {2, 30 * time.Second, false},
++		{90, 119 * time.Second, true}, {90, 120 * time.Second, false}} {
++		text := sessionText{failed: map[int]textFailure{0: {errSubtitleCut, time.Now().Add(-tt.ago), tt.times}}}
++		if got := text.resting(0) != nil; got != tt.rests {
++			t.Error("after failure", tt.times, tt.ago, "ago it rests:", got)
++		}
++	}
++}
++
++// An extraction told to give its place did not fail.
++func TestDemandTextWholeYields(t *testing.T) {
++	f, _ := textFilm(t, "24")
++	for range subtitleLimit() {
++		if err := f.m.subs.acquire(t.Context(), subtitleLimit); err != nil {
++			t.Fatal(err)
++		}
++		defer f.m.subs.release(subtitleLimit)
++	}
++	if err := f.m.glanceText(t.Context(), f.s, 0); !errors.Is(err, context.DeadlineExceeded) {
++		t.Fatal(err)
++	}
++	j := &f.s.subtitleJobs
++	j.mu.Lock()
++	job := j.running[0]
++	j.stopLocked(0)
++	j.mu.Unlock()
++	<-job.done
++	if err := f.s.text.resting(0); err != nil {
++		t.Error("taken for a failure:", err)
++	}
 +}
 +
 +// Two sessions share nothing, and nothing is left of one that ended. What a
