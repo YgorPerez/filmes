@@ -15,27 +15,30 @@
 +
  func (s *demandSeries) close() {
  	s.mu.Lock()
-@@ -587,9 +597,10 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -587,9 +597,13 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  		enc = m.enc
  	}
 -	args := m.buildSegmentArgs(job, enc, 0, "pipe:0")
-+	inputSeek, outputSeek := hybridSeek(job.start, job.back)
++	from, outputSeek := job.start, 0.0
++	if job.back > 0 {
++		from, outputSeek = hybridSeek(job.start, job.back)
++	}
 +	args := m.buildSegmentArgs(job, enc, job.back, "pipe:0")
  	text = m.newTextOutput(session, n, &p.input)
  	p.text = text
  	session.mu.RLock()
 -	args = append(args, text.args(session.subtitleStreams, job.start)...)
-+	args = append(args, text.args(session.subtitleStreams, inputSeek)...)
++	args = append(args, text.args(session.subtitleStreams, from)...)
  	session.mu.RUnlock()
  	voices, err := newVoiceOutput(session, m.segmentCacheBytes(session), job, n, p.last, &p.input)
-@@ -602,5 +613,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -602,5 +616,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  		args = append([]string{"-max_error_rate", "1"}, args...) // a damaged track does not fail the others
  	}
 -	args = append(args, voices.args(m.cfg, job.start, job.dur)...)
 +	args = append(args, voices.args(m.cfg, job.start, job.dur, outputSeek)...)
  	cmd := exec.CommandContext(run, "ffmpeg", args...)
  	if voices != nil {
-@@ -768,4 +779,11 @@ func (p *production) listed() (bool, error) {
+@@ -768,4 +782,11 @@ func (p *production) listed() (bool, error) {
  	}
  	size, duration := entry.size, entry.duration
 +	if state == listFinished && duration == 0 && p.next == p.last {
@@ -47,7 +50,7 @@
 +	}
  	short := duration > 0 && duration < segDur-0.15 && p.next == p.last
  	if short && state == listNewest {
-@@ -988,6 +1006,6 @@ func frameCut(n int, rate float64) float64 {
+@@ -988,6 +1009,6 @@ func frameCut(n int, rate float64) float64 {
  
  // lastSegment is the index of the last segment a playlist lists. A film may end
 -// a moment after a boundary with no video frame there: FFmpeg puts the audio
@@ -56,7 +59,7 @@
 +// audio left over in the segment before, and one more would have nothing in it.
  func (s *hlsSession) lastSegment() int {
  	s.mu.RLock()
-@@ -997,10 +1015,5 @@ func (s *hlsSession) lastSegment() int {
+@@ -997,10 +1018,5 @@ func (s *hlsSession) lastSegment() int {
  		return last
  	}
 -	end := s.duration
@@ -68,8 +71,34 @@
 +	if frameCut(last, s.frameRate) > s.duration-0.5/s.frameRate {
  		last--
  	}
+@@ -1008,4 +1024,18 @@ func (s *hlsSession) lastSegment() int {
+ }
+ 
++// outlasted reports whether a segment may have sound and no picture of its own.
++// Without one the player stops there: it waits for a picture before it goes on.
++// The file may not say where its picture ends (0), or give a longer time than its
++// own, which is left over from another file: then one may.
++func (s *hlsSession) outlasted() bool {
++	last := s.lastSegment()
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	if s.frameRate < 1 || s.frameRate > 240 {
++		return false
++	}
++	return s.videoEnd > s.duration+1 || frameCut(last, s.frameRate) > s.videoEnd-1.5/s.frameRate
++}
++
+ func (s *demandSeries) boundary(n int, rate float64) float64 {
+ 	s.mu.Lock()
 --- a/internal/media/demand_test.go
 +++ b/internal/media/demand_test.go
+@@ -619,5 +619,5 @@ func newDemandFixture(ctx context.Context, t *testing.T, rate string, length flo
+ 	old := globalRelay.client
+ 	globalRelay.client = origin.Client()
+-	s := &hlsSession{mediaURL: origin.URL + "/test.mkv", dir: dir, segLocks: map[string]*sync.Mutex{}, tc: m.effectiveSessionConfig(sessionOverrides{}), duration: probe.duration, frameRate: probe.frameRate, hasVideo: true, audioStreams: probe.audioStreams, seekIndexed: true}
++	s := &hlsSession{mediaURL: origin.URL + "/test.mkv", dir: dir, segLocks: map[string]*sync.Mutex{}, tc: m.effectiveSessionConfig(sessionOverrides{}), duration: probe.duration, videoEnd: probe.videoEnd, frameRate: probe.frameRate, hasVideo: true, audioStreams: probe.audioStreams, seekIndexed: true}
+ 	t.Cleanup(func() {
+ 		s.series.close()
 @@ -1134,5 +1134,5 @@ func TestDemandLastIndex(t *testing.T) {
  	}{
  		{24, 0, 24, 5}, {24.024, 0, 24000. / 1001, 5}, {24.024, 24.024, 24000. / 1001, 5},
@@ -97,7 +126,7 @@
  }
 --- /dev/null
 +++ b/internal/media/ends_test.go
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,354 @@
 +package media
 +
 +import (
@@ -425,6 +454,33 @@
 +		})
 +	}
 +}
++
++// Only a film whose sound may outlast its picture by a segment is held. The others
++// have the command they had.
++func TestDemandPictureEndOnly(t *testing.T) {
++	for _, tt := range []struct {
++		duration, video, rate float64
++		want                  bool
++	}{
++		{1420, 1420, 24, false}, {1421.05, 1420.96, 24000. / 1001, false}, {1420.05, 1419.96, 24000. / 1001, true}, {1421.5, 1420.2, 24, false},
++		{24.02, 24, 24, false}, {24.5, 24, 24, true}, {25.5, 22.5, 24, true}, {1421.5, 1419, 24, true},
++		{25.5, 24.01, 24, true},                   // not one whole picture there
++		{1420, 0, 24, true},                       // it does not say
++		{1420, 3000, 24, true},                    // the length of another file
++		{3, 1, 24, false}, {25.5, 22.5, 0, false}, // one segment; no rate to go by
++	} {
++		s := &hlsSession{duration: tt.duration, videoEnd: tt.video, frameRate: tt.rate, hasVideo: true}
++		if got := s.outlasted(); got != tt.want {
++			t.Errorf("%+v: %v", tt, got)
++		}
++	}
++	m := newTestHLSManager(t)
++	job := segmentJob{continuous: true, kind: segMuxed, dur: 20, rate: 24, tc: m.effectiveSessionConfig(sessionOverrides{})}
++	plain := strings.Join(m.buildSegmentArgs(job, hwEncoder{codec: "libx264"}, 0, "out"), " ")
++	if strings.Contains(plain, "tpad") || strings.Contains(plain, "settb") || strings.Contains(plain, "interleave") {
++		t.Error("held:", plain)
++	}
++}
 --- a/internal/media/hls.go
 +++ b/internal/media/hls.go
 @@ -16,4 +16,5 @@ import (
@@ -437,12 +493,12 @@
  		tc:           tc,
  		tm:           tm,
 +		rate:         rate,
-+		silent:       !hasVideo || !hasAudio,
++		hold:         hasVideo && hasAudio && kind != segAudioOnly && s.outlasted(),
 +	}
-+	if job.holds() {
++	if job.hold {
 +		// The picture goes on for as long as the sound does. Past its end, start
 +		// before that: there must be one to hold.
-+		if videoEnd > 0 {
++		if videoEnd > 0 && videoEnd <= sessionDur+1 {
 +			job.back = math.Max(0, start-videoEnd+holdPreRoll)
 +			job.tail = sessionDur - videoEnd
 +		}
@@ -466,11 +522,11 @@
 +		return watch.why(), err
  	}
  
-@@ -2050,4 +2067,28 @@ type segmentJob struct {
+@@ -2050,4 +2067,23 @@ type segmentJob struct {
  	tc                sessionConfig
  	tm                tonemapPlan // trimStart is set per attempt from preRoll
 +	rate              float64     // frames per second
-+	silent            bool        // the film has no sound, or no picture
++	hold              bool        // the last picture stays until the sound ends
 +	back              float64     // how long before start a producer reads, in seconds
 +	tail              float64     // how long the sound goes on after the picture; 0 if unknown
 +}
@@ -479,28 +535,23 @@
 +// seconds. The file says where that is only about.
 +const holdPreRoll = 2.0
 +
-+// holds reports whether the last picture stays for as long as the sound goes on.
-+// Without one the player stops there: it waits for a picture before it goes on.
-+func (j segmentJob) holds() bool {
-+	return j.kind != segAudioOnly && !j.silent && j.rate >= 1 && j.rate <= 240
-+}
-+
 +// holdFilter goes on with the last picture until -t. seek is where the input
 +// begins. The file's times and lengths are rounded, to 1 ms as a rule. A held
 +// picture that is so little early would miss its cut: one that near its place at
-+// this rate goes there. The time base divides by the usual rates.
++// this rate goes there, if it follows the one before as a held one does. The time
++// base divides by the usual rates.
 +func holdFilter(rate, seek float64) string {
 +	r, s := strconv.FormatFloat(rate, 'f', -1, 64), strconv.FormatFloat(seek, 'f', -1, 64)
 +	place := "(round((T+" + s + ")*" + r + ")/" + r + "-" + s + ")"
-+	return "settb=1/720000,tpad=stop=-1:stop_mode=clone,setpts='if(lt(abs(" + place + "-T),0.0016),round(" + place + "/TB),PTS)'"
++	return "settb=1/720000,tpad=stop=-1:stop_mode=clone,setpts='if(lt(abs(" + place + "-T),0.0016)*lt(abs(T-PREV_INT-1/" + r + "),0.0016),round(" + place + "/TB),PTS)'"
  }
  
-@@ -2123,5 +2164,14 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+@@ -2123,5 +2159,14 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
  	// ── Video encoding (segMuxed and segVideoOnly) ────────────────────────
  	if kind != segAudioOnly {
 -		a = append(a, videoEncodeArgs(enc.codec, j.highBitDepth, j.outW, j.outH, j.scaled, j.tc, m.cfg, rtm)...)
 +		video := videoEncodeArgs(enc.codec, j.highBitDepth, j.outW, j.outH, j.scaled, j.tc, m.cfg, rtm)
-+		if j.holds() {
++		if j.hold {
 +			hold := holdFilter(j.rate, inputSeek)
 +			if i := slices.Index(video, "-vf"); i >= 0 {
 +				video[i+1] = hold + "," + video[i+1]
@@ -511,7 +562,7 @@
 +		a = append(a, video...)
  	}
  
-@@ -2185,4 +2235,9 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+@@ -2185,4 +2230,9 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
  		threshold := strconv.FormatFloat(segDur-phase-0.00001, 'f', 6, 64)
  		expr := "expr:gte(t+" + strconv.FormatFloat(phase+0.000001, 'f', 9, 64) + ",n_forced*" + ftoa(segDur) + ")"
 +		if kind == segMuxed && j.tail+holdPreRoll > 10 {
@@ -540,3 +591,12 @@
 +		a = append(a, voiceEncodeArgs(cfg, voiceGrid(start, outputSeek))...)
  		a = append(a,
  			"-muxdelay", "0",
+--- a/internal/media/voices_test.go
++++ b/internal/media/voices_test.go
+@@ -66,5 +66,5 @@ func newVoiceFixture(t *testing.T, rate string, picture, sound float64, wrap fun
+ 	}
+ 	f.probe, f.size = parseProbeOutput(raw), info.Size()
+-	f.s.duration, f.s.audioStreams, f.s.multiAudio, f.s.frameRate = f.probe.duration, f.probe.audioStreams, true, f.probe.frameRate
++	f.s.duration, f.s.videoEnd, f.s.audioStreams, f.s.multiAudio, f.s.frameRate = f.probe.duration, f.probe.videoEnd, f.probe.audioStreams, true, f.probe.frameRate
+ 	return voiceFixture{f, &reads}
+ }
