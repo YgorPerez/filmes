@@ -2128,6 +2128,8 @@ describe('attempt-limit', () => {
         now: clock(0, 20, 0, 700),
         // Read as each call starts and, for the slow one, as it ends.
         cpu: clock(0, 5, 90),
+        // The machine's own disk reads and preemptions would join the line.
+        stops: () => ({ diskMb: 0, preempted: 0 }),
         write: (line) => lines.push(line),
       })
       try {
