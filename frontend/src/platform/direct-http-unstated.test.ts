@@ -763,22 +763,23 @@ test('a direct fallback counts its wrong language once on both fresh and cached 
   }
 })
 
-const unstatedLinks = () => [
-  ...[1, 2, 3, 4, 5].map((n) =>
+const unstatedLinks = (count = 5) => [
+  ...Array.from({ length: count }, (_, i) => i + 1).map((n) =>
     link(`unstated${n}.mp4`, { name: '2160p', title: 'Filme' }),
   ),
   link('pt.mp4', { name: '720p' }),
 ]
 
 test('the inspection limit counts skipped links without counting extra attempts (#5809)', async () => {
-  const { deviceResponse } = await casa(useFixture(), unstatedLinks(), {
+  const { deviceResponse } = await casa(useFixture(), unstatedLinks(9), {
     files: [],
   })
   const reply = await deviceResponse({ play: 'limited-links' })
   expect(await reply.json()).toMatchObject({ url: at('pt.mp4') })
+  // Three, the four that have their turn before a lower one (#6078), and that one.
   expect(firstEvaluation(reply)).toMatchObject({
-    attempted: 4,
-    missedInspection: 5,
+    attempted: 8,
+    missedInspection: 9,
     wrongLanguage: 0,
   })
 })
@@ -805,4 +806,20 @@ test('a link that names her language goes ahead of an unstated file of the same 
     expect(await device()).toMatchObject({ url: plays })
     closeFileTracks()
   }
+})
+
+test('the last unstated file of a debrid is not exempt from the limit: a 480p does not play past the better ones left (#6078)', async () => {
+  const letters = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+  // Six are read and say nothing, two are left unasked, and the 480p is last.
+  const held = letters.map((letter, i): [string, Listed] => [
+    letter,
+    unstated(i < 6 ? undefined : 'por', i < 8 ? '1080p' : '480p'),
+  ])
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-unstated-limit',
+    held,
+  })
+  const played = await device({ play: 'p'.repeat(16) })
+  expect(played).toMatchObject({ status: 200, url: cdn('1') })
+  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
 })

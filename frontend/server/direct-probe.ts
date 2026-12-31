@@ -24,7 +24,13 @@ import {
   unproven,
   type LinkTracks,
 } from './direct-tracks'
-import { knownAlternative, mayHaveOneOf, yieldsUnread } from './heard-audio'
+import {
+  audioOf,
+  isUnclear,
+  knownAlternative,
+  mayHaveOneOf,
+  yieldsUnread,
+} from './heard-audio'
 import type { Ahead } from './debrid-files'
 import { observeCandidate } from './playback-stages'
 import { playCounter } from './play-counter'
@@ -44,16 +50,23 @@ const MOST_PROBES = 5
 /** Of them, how many may name no language, while something after them may have
  * the one asked for (#3778). */
 const MOST_UNSTATED = 3
+/** The ones set aside at that limit that get their turn all the same, before a
+ * worse file plays (#6078): over all the requests of a play, and apart from its
+ * five. */
+const MOST_ASIDE = 4
 
 /** When each link that failed is asked for again, by its hash. */
 const dead = new Map<string, number>()
 /** How many links each play asked for. */
 const plays = playCounter()
+/** The same for the ones that were set aside first. */
+const asides = playCounter()
 
 /** Forgets every link and play: for tests. */
 export function forgetDirectLinks() {
   dead.clear()
   plays.clear()
+  asides.clear()
   forgetLinkTracks()
 }
 
@@ -75,6 +88,8 @@ export type OpenLink = {
   headers?: Record<string, string>
   /** What its header or its playlist says it has, for a play that asks for a language. */
   tracks?: LinkTracks
+  /** It opened, and the time was over before its tracks were read. */
+  late?: boolean
 }
 
 async function probe(direct: DirectHttp, signal: AbortSignal) {
@@ -171,16 +186,11 @@ type Asked = Omit<Ranking, 'debrid'> & {
 }
 
 /** How many links the play asked for, with those of this request. */
-const askedSoFar = ({ play, manual, ahead }: Asked, inThis: number) =>
-  play === undefined || manual || ahead ? inThis : plays.of(play)
-
-/** Counts one more link of the play; false once it had all of them. */
-function mayAsk(asked: Asked, inThis: number) {
-  const { play, manual, ahead } = asked
-  if (askedSoFar(asked, inThis) >= MOST_PROBES) return false
-  if (!manual && !ahead) plays.add(play)
-  return true
-}
+const askedSoFar = (
+  { play, manual, ahead }: Asked,
+  inThis: number,
+  counted = plays,
+) => (play === undefined || manual || ahead ? inThis : counted.of(play))
 
 const isDead = ({ hash }: Stream) => (dead.get(hash) ?? 0) > Date.now()
 
@@ -227,6 +237,7 @@ async function openLink(file: Stream, asked: Asked) {
       headers: direct.headers,
       allowRequest: direct.allowRequest,
       tracks,
+      late: !tracks && deadline.aborted,
     }
   } catch (error) {
     // Whoever asked is gone: it says nothing of the link.
@@ -255,6 +266,14 @@ type Behind<F> = { file: F; link?: OpenLink; unstated?: boolean }
 /** A link asked for before its turn. */
 type Early = { link: Promise<OpenLink | undefined>; stop: AbortController }
 
+/** Whether `file` is a lower picture than `better`. A quality that was asked for
+ * is the best one there is. */
+function isLower(file: Stream, better: Stream, { exactQuality }: Asked) {
+  const place = ({ resolution = 0 }: Stream) =>
+    resolution === exactQuality ? Infinity : resolution
+  return place(file) < place(better)
+}
+
 /** The links of one request: which it asks for, and which do not answer. */
 class Links<F extends Stream> {
   readonly failed: F[] = []
@@ -264,6 +283,11 @@ class Links<F extends Stream> {
   private readonly dark: { file: F; link: OpenLink }[] = []
   private readonly early = new Map<F, Early>()
   private count = 0
+  /** The ones that were not asked for: `MOST_UNSTATED` others were. */
+  private aside: F[] = []
+  /** Those of them whose turn came after all. */
+  private readonly second = new Set<F>()
+  private secondCount = 0
 
   constructor(private readonly asked: Asked) {}
 
@@ -282,8 +306,7 @@ class Links<F extends Stream> {
         ),
     )
     if (!next) return
-    const most = yieldsUnread(next, this.asked) ? MOST_UNSTATED : MOST_PROBES
-    if (askedSoFar(this.asked, this.count) + this.early.size >= most) return
+    if (!this.hasRoom(next)) return
     const stop = new AbortController()
     const signal = this.asked.signal
       ? AbortSignal.any([this.asked.signal, stop.signal])
@@ -292,6 +315,38 @@ class Links<F extends Stream> {
     // Its turn may never come, and then nobody hears that it was stopped.
     link.catch(() => {})
     this.early.set(next, { link, stop })
+  }
+
+  /** Whether the play may ask for `file` beside the ones it waits for. */
+  private hasRoom(file: F) {
+    const second = this.second.has(file)
+    const beside = [...this.early.keys()].filter(
+      (one) => this.second.has(one) === second,
+    ).length
+    if (second) return this.secondSoFar() + beside < MOST_ASIDE
+    const most = yieldsUnread(file, this.asked) ? MOST_UNSTATED : MOST_PROBES
+    return askedSoFar(this.asked, this.count) + beside < most
+  }
+
+  private secondSoFar() {
+    return askedSoFar(this.asked, this.secondCount, asides)
+  }
+
+  /** Counts `file` for the play; false once the play had all it may ask for. */
+  private takes(file: F) {
+    const second = this.second.has(file)
+    const full = second
+      ? this.secondSoFar() >= MOST_ASIDE
+      : askedSoFar(this.asked, this.count) >= MOST_PROBES
+    if (full) {
+      console.info('Finder resolver direct set aside unasked', 'play limit')
+      return false
+    }
+    if (second) this.secondCount++
+    else this.count++
+    const { play, manual, ahead } = this.asked
+    if (!manual && !ahead) (second ? asides : plays).add(play)
+    return true
   }
 
   /** The link of `file`, asking for the ones `after` it while it is silent. */
@@ -312,13 +367,13 @@ class Links<F extends Stream> {
   [Symbol.dispose]() {
     for (const { stop } of this.early.values()) stop.abort()
     this.early.clear()
+    for (const file of this.aside) observeCandidate(file, 'missedInspection')
   }
 
   async open(file: F, after: readonly F[] = []) {
     // One that failed before its turn is dead by now, and counts all the same.
     if (isDead(file) && !this.early.has(file)) this.failed.push(file)
-    else if (mayAsk(this.asked, this.count)) {
-      this.count++
+    else if (this.takes(file)) {
       const link = await this.answerOf(file, after)
       if (!link) this.failed.push(file)
       if (link?.tracks && checksCodecs(this.asked)) {
@@ -359,12 +414,57 @@ class Links<F extends Stream> {
     return true
   }
 
-  /** Whether the unstated ones had their share of what the play asks for. */
-  unstatedOver() {
-    const { enough } = this.asked
-    return (
-      enough?.aborted || askedSoFar(this.asked, this.count) >= MOST_UNSTATED
+  /** Why the unstated `file` is not asked for now; undefined when it is. */
+  waits(file: F) {
+    if (this.second.has(file)) return undefined
+    if (this.asked.enough?.aborted) return 'time over'
+    return askedSoFar(this.asked, this.count) >= MOST_UNSTATED
+      ? 'enough tried'
+      : undefined
+  }
+
+  /** Leaves a link unasked until something worse is about to play. */
+  setAside(file: F, why: string) {
+    console.info('Finder resolver direct set aside unasked', why)
+    this.asked.ahead?.giveUp('unread')
+    this.aside.push(file)
+  }
+
+  /** The ones set aside that have their turn now, best first: all of them, or
+   * those ahead of `file` in quality. Past what a play may ask for they go
+   * behind, unasked. */
+  secondTurn(file?: F) {
+    const due = this.aside.filter(
+      (one) => !file || isLower(file, one, this.asked),
     )
+    this.aside = this.aside.filter((one) => !due.includes(one))
+    const left = Math.max(0, MOST_ASIDE - this.secondSoFar())
+    for (const one of due.slice(left)) {
+      observeCandidate(one, 'missedInspection')
+      this.putBehind({ file: one, unstated: true })
+    }
+    const turn = due.slice(0, left)
+    for (const one of turn) this.second.add(one)
+    return turn
+  }
+
+  /** The best open link that nobody could tell the language of and that plays
+   * before `file`, a lower picture. One whose tracks were late goes before any;
+   * one that cannot be read, only before those that name none of the
+   * `languages` (#3778). Where only proof will do, none does. */
+  unreadBefore(file: F, languages: readonly string[]) {
+    const { onlyAudio, verifyOriginal } = this.asked
+    if (onlyAudio || verifyOriginal) return undefined
+    const named = !isUnclear(file) && speaksAny(audioOf(file), languages)
+    for (const { file: better, link, unstated } of this.behind)
+      if (
+        link &&
+        unstated &&
+        (link.late || !named) &&
+        this.shows(better) &&
+        isLower(file, better, this.asked)
+      )
+        return { file: better, link }
   }
 
   /** Not known to have a picture that the device cannot decode. */
@@ -395,9 +495,14 @@ class Links<F extends Stream> {
 
   left() {
     const failed = new Set(this.failed)
-    return [...this.behind, ...this.dark]
-      .map(({ file }) => file)
-      .filter((file) => !failed.has(file))
+    const end = this.behind.findIndex(({ unstated }) => !unstated)
+    const at = end < 0 ? this.behind.length : end
+    const kept = this.asked.requestedAudio === undefined ? this.aside : []
+    return [
+      ...this.behind.slice(0, at).map(({ file }) => file),
+      ...kept,
+      ...[...this.behind.slice(at), ...this.dark].map(({ file }) => file),
+    ].filter((file) => !failed.has(file))
   }
 }
 
@@ -450,7 +555,9 @@ const triesNext = (
  * passed over too. A link whose own tracks lack the language asked for goes
  * after every link and every file that may have it (#3661): `behind` has the
  * ones passed over that way. So does one whose listing and tracks say nothing, while
- * something after it may have the language (#3778). One that only says "Multi",
+ * something after it may have the language (#3778); but it plays before a lower
+ * picture, and the ones never asked for have their turn before that (#6078). One
+ * that only says "Multi",
  * or nothing, has to prove the language she picked in the player. What she
  * picked by hand plays as it is. */
 export async function firstAnswering<F extends Stream>(
@@ -463,45 +570,63 @@ export async function firstAnswering<F extends Stream>(
   let alternative: F | undefined
   const languages = asked.manual ? undefined : askedLanguages(asked)
   const picked = asked.manual ? undefined : asked.requestedAudio
-  for (const [i, file] of files.entries()) {
+  const mayHave = (file: F) =>
+    languages !== undefined && mayHaveOneOf(file, languages)
+  const queue = [...files]
+  for (;;) {
+    const file = queue.shift()
+    if (!file) {
+      queue.push(...links.secondTurn())
+      if (queue.length) continue
+      break
+    }
     if (fallback && file !== alternative)
       return { ...fallback, failed, behind: [] }
-    if (!isDirect(file)) {
-      const sooner =
-        languages && !(links.shows(file) && mayHaveOneOf(file, languages))
-          ? await links.another()
-          : undefined
-      return { ...(sooner ?? { file }), failed, behind: links.left() }
-    }
-    const cached = linkTracks(file.hash)
+    const cached = isDirect(file) ? linkTracks(file.hash) : undefined
     if (lacksAudio(cached, languages, file.saysMulti)) {
       observeLanguageLoss(file, cached)
       links.putBehind({ file })
       continue
     }
-    const yields =
-      languages !== undefined &&
-      yieldsUnread(file, asked) &&
-      files.slice(i + 1).some((other) => mayHaveOneOf(other, languages))
-    if (yields && links.unstatedOver()) {
-      observeCandidate(file, 'missedInspection')
-      console.info(
-        'Finder resolver direct tracks',
-        asked.enough?.aborted ? 'time over' : 'enough tried',
-      )
-      links.putBehind({ file, unstated: true })
+    const unstated = languages !== undefined && yieldsUnread(file, asked)
+    if (languages && file !== alternative) {
+      // The last that may have the language does not play before the better ones
+      // that nobody asked for (#6078).
+      const isLast = !mayHave(file) || (unstated && !queue.some(mayHave))
+      const sooner = links.secondTurn(isLast ? undefined : file)
+      if (sooner.length) {
+        queue.unshift(...sooner, file)
+        continue
+      }
+      const unread = links.unreadBefore(file, languages)
+      if (unread) {
+        console.info('Finder resolver direct tracks', 'unread before a lower')
+        return { ...unread, failed, behind: [] }
+      }
+    }
+    if (!isDirect(file)) {
+      const sooner =
+        languages && !(links.shows(file) && mayHave(file))
+          ? await links.another()
+          : undefined
+      return { ...(sooner ?? { file }), failed, behind: links.left() }
+    }
+    const yields = unstated && queue.some(mayHave)
+    const waits = yields && links.waits(file)
+    if (waits) {
+      links.setAside(file, waits)
       continue
     }
-    const link = await links.open(file, files.slice(i + 1))
+    const link = await links.open(file, queue)
     if (!link) continue
     const against = verdictOf(file, link, {
       languages,
       picked,
       yields: yields || asked.verifyOriginal === true,
     })
-    if (!against && links.leavesDark(file, link, files.slice(i + 1))) continue
+    if (!against && links.leavesDark(file, link, queue)) continue
     if (!against) {
-      const next = files[i + 1]
+      const next = queue[0]
       if (next && triesNext(file, link, next, asked, languages)) {
         fallback = { file, link }
         alternative = next
