@@ -68,6 +68,8 @@ export type DeviceSession = {
   installApk(apkPath: string): Promise<ShellResult>
   open?(): Promise<ShellResult>
   relay?(devicePort: number, hostPort: number): Promise<ShellResult>
+  /** Undo what `relay` opened with `adb reverse`; `devq` undoes its own. */
+  removeRelays?(): Promise<ShellResult>
   recordDid?(
     what: string,
     options?: { readonly undo?: string; readonly persist?: boolean },
@@ -79,6 +81,18 @@ export type DeviceSession = {
   clearAppData(pkg: string): Promise<ShellResult>
   close?(): Promise<ShellResult>
 }
+
+export type RelayPortPair = {
+  readonly devicePort: number
+  readonly hostPort: number
+}
+
+/** Default lab relays for Fire TV sticks, which refuse `adb reverse` over
+ * Wi-Fi: 5182 (lab stub server) and 5181 (local clip server). */
+export const FIRE_TV_DEFAULT_RELAYS: readonly RelayPortPair[] = [
+  { devicePort: 5182, hostPort: 5182 },
+  { devicePort: 5181, hostPort: 5181 },
+]
 
 export type SuiteRequestOptions = {
   readonly device: string
@@ -95,6 +109,7 @@ export type SuiteRequestOptions = {
   readonly minutes?: number
   /** Where the script stops by itself; `minutes` is only an estimate. */
   readonly maxMinutes?: number
+  readonly relayPorts?: readonly RelayPortPair[]
   readonly onlyThisDevice?: boolean
   readonly urgency?: DevqUrgency
 }
@@ -147,8 +162,19 @@ export function buildSuiteRequest(
   }
   const minLink = options.minLinkMBps ?? 5
   const scriptDevice = isTvPool ? '$DEVQ_DEVICE' : profile.id
+  const defaultRelays =
+    isTvPool || profile.id === 'firestick' || profile.id === 'firestick2'
+      ? FIRE_TV_DEFAULT_RELAYS
+      : []
+  const relayPorts = options.relayPorts ?? defaultRelays
+  const relayArg =
+    relayPorts.length > 0
+      ? [
+          `--relay ${relayPorts.map((r) => `${r.devicePort}:${r.hostPort}`).join(',')}`,
+        ]
+      : []
   const scriptParts = [
-    'node scripts/device-suite/run.ts',
+    'scripts/device-suite/run.ts',
     `--device ${scriptDevice}`,
     `--base-apk ${options.baseApkPath}`,
     `--candidate-apk ${options.candidateApkPath}`,
@@ -157,6 +183,7 @@ export function buildSuiteRequest(
     `--clip-url ${options.clipUrl}`,
     `--min-link-mbps ${minLink}`,
     `--flows ${activeFlows.join(',')}`,
+    ...relayArg,
     ...(options.maxMinutes === undefined
       ? []
       : [`--max-minutes ${options.maxMinutes}`]),
@@ -271,6 +298,26 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
   const bin = options.devqBin ?? 'devq'
   const run = options.runCommand ?? runCommand
   const { device, requestId } = options
+  const reversedPorts = new Set<number>()
+
+  const removeRelays = async (): Promise<ShellResult> => {
+    let last: ShellResult = { exitCode: 0, stdout: '', stderr: '' }
+    for (const devicePort of reversedPorts) {
+      const res = await run(bin, [
+        'session',
+        'exec',
+        device,
+        '--',
+        'adb',
+        'reverse',
+        '--remove',
+        `tcp:${devicePort}`,
+      ])
+      if (res.exitCode === DEVQ_EXIT.OK) reversedPorts.delete(devicePort)
+      else last = res
+    }
+    return last
+  }
 
   const beginOrEnd = async (
     action: 'begin' | 'end',
@@ -322,6 +369,8 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
         '--',
         'adb',
         'install',
+        '--user',
+        '0',
         '-r',
         apkPath,
       ])
@@ -339,13 +388,41 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
       ])
     },
     async relay(devicePort: number, hostPort: number): Promise<ShellResult> {
-      return run(bin, [
+      const relayRes = await run(bin, [
         'session',
         'relay',
         device,
         String(devicePort),
         String(hostPort),
       ])
+      if (relayRes.exitCode === DEVQ_EXIT.OK) return relayRes
+
+      const reverseRes = await run(bin, [
+        'session',
+        'exec',
+        device,
+        '--',
+        'adb',
+        'reverse',
+        `tcp:${devicePort}`,
+        `tcp:${hostPort}`,
+      ])
+      if (reverseRes.exitCode === DEVQ_EXIT.OK) {
+        reversedPorts.add(devicePort)
+        return reverseRes
+      }
+
+      const relayReason = parseReason(
+        relayRes.stderr || relayRes.stdout,
+        `exit ${relayRes.exitCode}`,
+      )
+      const reverseReason = parseReason(
+        reverseRes.stderr || reverseRes.stdout,
+        `exit ${reverseRes.exitCode}`,
+      )
+      throw new Error(
+        `Failed to relay port ${devicePort} to host ${hostPort} on ${device}: devq session relay failed (${relayReason}); adb reverse fallback failed (${reverseReason})`,
+      )
     },
     async recordDid(
       what: string,
@@ -369,7 +446,9 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
     async clearAppData(pkg: string): Promise<ShellResult> {
       return run(bin, ['session', 'clear', device, pkg])
     },
+    removeRelays,
     async close(): Promise<ShellResult> {
+      await removeRelays()
       return run(bin, ['session', 'close', device])
     },
   }

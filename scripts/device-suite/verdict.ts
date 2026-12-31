@@ -70,6 +70,7 @@ function summarizeRun(
   run: BuildRun | null,
   slot: { scope: 'control' | 'pair'; pair: PairNumber; build: BuildRole },
   missing: MissingDatum[],
+  requireTemperature: boolean,
 ): number | null {
   if (run === null) {
     missing.push({
@@ -96,7 +97,7 @@ function summarizeRun(
   } else {
     value = median(run.samples as readonly number[])
   }
-  if (run.temperatureC === null) {
+  if (requireTemperature && run.temperatureC === null) {
     missing.push({
       ...slot,
       field: 'temperature',
@@ -109,6 +110,7 @@ function summarizeRun(
 function collectControls(
   controls: readonly (BuildRun | null)[] | undefined,
   missing: MissingDatum[],
+  requireTemperature: boolean,
 ): number[] | undefined {
   if (controls === undefined) return undefined
   const values: number[] = []
@@ -117,6 +119,7 @@ function collectControls(
       controls[pair - 1] ?? null,
       { scope: 'control', pair, build: 'base' },
       missing,
+      requireTemperature,
     )
     if (value !== null) values.push(value)
   }
@@ -126,6 +129,7 @@ function collectControls(
 function collectComparisons(
   input: DeviceMeasurementInput,
   missing: MissingDatum[],
+  requireTemperature: boolean,
 ): PairComparison[] {
   const seenPairs = new Set<PairNumber>()
   const comparisons: PairComparison[] = input.pairs.map((pair) => {
@@ -134,11 +138,13 @@ function collectComparisons(
       pair.base,
       { scope: 'pair', pair: pair.pair, build: 'base' },
       missing,
+      requireTemperature,
     )
     const candidateValue = summarizeRun(
       pair.candidate,
       { scope: 'pair', pair: pair.pair, build: 'candidate' },
       missing,
+      requireTemperature,
     )
     return {
       pair: pair.pair,
@@ -188,6 +194,9 @@ export type JudgeDeviceRunOptions = {
    * When provided and uncalibrated (or missing this metric's floor), the run
    * stays informative (`gating: false`, never `regressed`). */
   readonly calibration?: DeviceNoiseCalibration
+  /** Whether a run without a temperature is incomplete. Defaults to `true`;
+   * `false` is for devices whose sensors cannot be read (#5895). */
+  readonly requireTemperature?: boolean
 }
 
 function buildResult(
@@ -322,8 +331,13 @@ export function judgeDeviceRun(
       reason: input.statusReason?.trim() || 'interrupted',
     })
   }
-  const controlValues = collectControls(input.controls, missing)
-  const comparisons = collectComparisons(input, missing)
+  const requireTemperature = options.requireTemperature ?? true
+  const controlValues = collectControls(
+    input.controls,
+    missing,
+    requireTemperature,
+  )
+  const comparisons = collectComparisons(input, missing, requireTemperature)
 
   if (missing.length > 0) {
     return buildResult(input, {

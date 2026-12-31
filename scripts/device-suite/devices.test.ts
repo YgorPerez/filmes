@@ -113,9 +113,25 @@ describe('multi-device profiles, separate histories and parity matrix (#5896)', 
       'play_to_picture',
       'stalls',
       'stall_time',
-      'dropped_frames',
       'memory',
     ])
+  })
+
+  it('requires a temperature on every device except tcl, which gives no reading (#5895)', () => {
+    expect(
+      DEVICE_IDS.filter((id) => !DEVICE_PROFILES[id].temperatureSupported),
+    ).toEqual(['tcl'])
+  })
+
+  it('marks dropped_frames as unsupported on tcl only, saying where it was looked for (#5895)', () => {
+    const row = DEVICE_PARITY_MATRIX.find((r) => r.metric === 'dropped_frames')!
+    expect(DEVICE_IDS.filter((id) => !row.devices[id].supported)).toEqual([
+      'tcl',
+    ])
+    const cell = row.devices.tcl
+    expect(cell.supported ? '' : cell.reason).toBe(
+      'Neither logcat nor dumpsys media.metrics emits dropped-frame counts for the lab build during TCL suite runs (requests 548, 551 and 556).',
+    )
   })
 
   it('evaluates per-metric noise calibration status and floors explicitly', () => {
@@ -156,7 +172,7 @@ describe('multi-device profiles, separate histories and parity matrix (#5896)', 
       expect(cell.reason.trim().length).toBeGreaterThan(10)
     }
 
-    // TCL supports only the 7 player metrics and explains the 5 unsupported screen/UI metrics.
+    // TCL supports only 6 player metrics and explains the other 6.
     const tclSupported = DEVICE_PARITY_MATRIX.filter(
       (row) => row.devices.tcl.supported,
     ).map((row) => row.metric)
@@ -164,7 +180,6 @@ describe('multi-device profiles, separate histories and parity matrix (#5896)', 
       'play_to_picture',
       'stalls',
       'stall_time',
-      'dropped_frames',
       'switch_time',
       'seek_time',
       'memory',

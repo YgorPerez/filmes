@@ -7,6 +7,7 @@ import {
   DEVICE_IDS,
   FLOWS,
   METRIC_UNITS,
+  deviceReportsTemperature,
   type DeviceFlow,
   type DeviceId,
   type DeviceInfo,
@@ -41,6 +42,9 @@ export type DeviceProfile = {
   readonly playerOnly: boolean
   readonly allowScreenCapture: boolean
   readonly requiresHdmiCecIsolation: boolean
+  /** Whether a sensor can be read over adb; without one, runs are judged with
+   * no temperature instead of staying inconclusive (#5895). */
+  readonly temperatureSupported: boolean
   readonly minApiLevel: number
   readonly refreshRateHz: number
   readonly supportedFlows: readonly DeviceFlow[]
@@ -115,13 +119,7 @@ const TCL_FLOW_METRICS: Readonly<Record<DeviceFlow, readonly DeviceMetric[]>> =
   {
     app_start: [],
     navigation: [],
-    play_to_picture: [
-      'play_to_picture',
-      'stalls',
-      'stall_time',
-      'dropped_frames',
-      'memory',
-    ],
+    play_to_picture: ['play_to_picture', 'stalls', 'stall_time', 'memory'],
     seek: ['seek_time'],
     source_switch: ['switch_time'],
     back: [],
@@ -148,6 +146,8 @@ const TCL_UNSUPPORTED: Readonly<Partial<Record<DeviceMetric, string>>> = {
     'TCL runs in player-only mode without screen capture or gfxinfo UI frame capture.',
   late_frame_rate:
     'TCL runs in player-only mode without screen capture or gfxinfo UI frame capture.',
+  dropped_frames:
+    'Neither logcat nor dumpsys media.metrics emits dropped-frame counts for the lab build during TCL suite runs (requests 548, 551 and 556).',
 }
 
 export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
@@ -162,6 +162,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     playerOnly: false,
     allowScreenCapture: true,
     requiresHdmiCecIsolation: true,
+    temperatureSupported: deviceReportsTemperature('firestick2'),
     minApiLevel: 25,
     refreshRateHz: 60,
     supportedFlows: FLOWS,
@@ -180,6 +181,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     playerOnly: false,
     allowScreenCapture: true,
     requiresHdmiCecIsolation: true,
+    temperatureSupported: deviceReportsTemperature('firestick'),
     minApiLevel: 25,
     refreshRateHz: 60,
     supportedFlows: FLOWS,
@@ -198,6 +200,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     playerOnly: false,
     allowScreenCapture: true,
     requiresHdmiCecIsolation: false,
+    temperatureSupported: deviceReportsTemperature('redmi'),
     minApiLevel: 28,
     refreshRateHz: 120,
     supportedFlows: FLOWS,
@@ -216,6 +219,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     playerOnly: true,
     allowScreenCapture: false,
     requiresHdmiCecIsolation: false,
+    temperatureSupported: deviceReportsTemperature('tcl'),
     minApiLevel: 28,
     refreshRateHz: 60,
     supportedFlows: ['play_to_picture', 'seek', 'source_switch'],

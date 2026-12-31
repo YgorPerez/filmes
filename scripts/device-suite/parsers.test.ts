@@ -4,6 +4,7 @@ import {
   parseGfxInfo,
   parseHdmiCecState,
   parseLaunchTimeMs,
+  parseMediaMetrics,
   parseMemInfoMiB,
   parsePlaybackLogs,
   parseScreenState,
@@ -207,5 +208,110 @@ describe('API 25+ Android device output parsers', () => {
     ].join('\n')
     const parsedLogs = parsePlaybackLogs(touchLog)
     expect(parsedLogs.touchResponsesMs).toEqual([28])
+  })
+
+  it('parses real Kotlin FinderOpening step source -> step link, opened and SUITE_MARK monotonic timestamps', () => {
+    const monotonicLog = [
+      '   12345.678  4321  4321 I SUITE_MARK: play_start',
+      '   12346.100  4321  4321 I FinderOpening: step source, automatic, format direct',
+      '   12346.928  4321  4321 I FinderOpening: step link, opened',
+    ].join('\n')
+    const withMark = parsePlaybackLogs(monotonicLog)
+    expect(withMark.triggerMonotonicMs).toBe(12345678)
+    expect(withMark.playToPictureMs).toBe(1250)
+
+    const sourceOnlyLog = [
+      '01-01 12:00:01.100  4321  4321 I FinderOpening: step source, manual, format direct',
+      '01-01 12:00:02.050  4321  4321 I FinderOpening: step link, opened',
+    ].join('\n')
+    const withoutMark = parsePlaybackLogs(sourceOnlyLog)
+    expect(withoutMark.triggerMonotonicMs).toBeNull()
+    expect(withoutMark.playToPictureMs).toBe(950)
+  })
+
+  it('anchors play_to_picture at step source when the player opened before the play_start mark (#5895)', () => {
+    const source =
+      '362675.303  2849  2849 I FinderOpening: step source, kept, format direct'
+    const mark = '362676.484  4282  4282 I SUITE_MARK: play_start'
+    const opened = '362676.509  2849  2849 I FinderOpening: step link, opened'
+
+    // Counting from the mark would give the bogus 25 ms of request 556.
+    const early = parsePlaybackLogs([source, mark, opened].join('\n'))
+    expect(early.playToPictureMs).toBe(1206)
+    expect(early.triggerMonotonicMs).toBe(362675303)
+
+    // The picture may even come before the mark; a later opening is another one.
+    const beforeMark = parsePlaybackLogs(
+      [
+        source,
+        opened,
+        '362677.000  4282  4282 I SUITE_MARK: play_start',
+        '362679.000  2849  2849 I FinderOpening: step link, opened',
+      ].join('\n'),
+    )
+    expect(beforeMark.playToPictureMs).toBe(1206)
+    expect(beforeMark.triggerMonotonicMs).toBe(362675303)
+  })
+
+  it('times a source switch from the switch_start mark, never from the cumulative file_change duration (#5895)', () => {
+    const mark = '362753.104  5012  5012 I SUITE_MARK: switch_start'
+    const changed =
+      '362757.373  3852  3852 I FinderOpening: step file_change, picked, route link, duration 14209'
+    expect(parsePlaybackLogs([mark, changed].join('\n')).switchTimesMs).toEqual(
+      [4269],
+    )
+
+    // A change before the mark is not this switch, nor is one after it was timed.
+    const automatic =
+      '362750.000  3852  3852 I FinderOpening: step file_change, better_picture, route link, duration 7000'
+    const later =
+      '362760.000  3852  3852 I FinderOpening: step file_change, better_picture, route link, duration 2600'
+    expect(
+      parsePlaybackLogs([automatic, mark, changed, later].join('\n'))
+        .switchTimesMs,
+    ).toEqual([4269])
+    expect(
+      parsePlaybackLogs([automatic, mark].join('\n')).switchTimesMs,
+    ).toEqual([])
+  })
+
+  it('parses dumpsys media.metrics for first-render-time-us, frames, and freezes while ignoring stale records', () => {
+    const dumpsys = [
+      // Stale earlier run (before triggerMonotonicMs 12345678 ms)
+      '{media.codec, 1735650000000000000, (10192, 4321, cloud.temestudo.finder.lab), [android.media.mediacodec.mode:video] [android.media.mediacodec.first-render-time-us:12300000000] [android.media.mediacodec.frames-released:90] [android.media.mediacodec.frames-dropped:5] [android.media.mediacodec.freeze-count:2] [android.media.mediacodec.freeze-max-duration-ms:500]}',
+      // Other package (should be ignored when pkg matches)
+      '{media.codec, 1735650000100000000, (10050, 999, com.other.app), [android.media.mediacodec.mode:video] [android.media.mediacodec.first-render-time-us:12349000000] [android.media.mediacodec.frames-released:10] [android.media.mediacodec.frames-dropped:9] [android.media.mediacodec.freeze-count:3] [android.media.mediacodec.freeze-max-duration-ms:900]}',
+      // Audio codec for target package (should be ignored)
+      '{media.codec, 1735650000200000000, (10192, 4321, cloud.temestudo.finder.lab), [android.media.mediacodec.mode:audio] [android.media.mediacodec.mime:audio/mp4a-latm]}',
+      // Current video codec record for target package
+      '{media.codec, 1735650000300000000, (10192, 4321, cloud.temestudo.finder.lab), [android.media.mediacodec.mode:video] [android.media.mediacodec.first-render-time-us:12346890000] [android.media.mediacodec.frames-released:148] [android.media.mediacodec.frames-dropped:2] [android.media.mediacodec.freeze-count:1] [android.media.mediacodec.freeze-max-duration-ms:320]}',
+    ].join('\n')
+
+    const parsed = parseMediaMetrics(dumpsys, {
+      pkg: 'cloud.temestudo.finder.lab',
+      triggerMonotonicMs: 12345678,
+    })
+    expect(parsed).toEqual({
+      playToPictureMs: 1212,
+      renderedFrames: 148,
+      droppedFrames: 2,
+      freezeCount: 1,
+      freezeDurationMs: 320,
+    })
+
+    const eqFormat =
+      'media.codec: [android.media.mediacodec.first-render-time-us=12346500000][android.media.mediacodec.video-render-frame-count=120][android.media.mediacodec.video-drop-frame-count=0][android.media.mediacodec.video-freeze-count=0][android.media.mediacodec.video-freeze-max-duration-ms=0]'
+    expect(
+      parseMediaMetrics(eqFormat, {
+        pkg: 'cloud.temestudo.finder.lab',
+        triggerMonotonicMs: 12345678,
+      }),
+    ).toEqual({
+      playToPictureMs: 822,
+      renderedFrames: 120,
+      droppedFrames: 0,
+      freezeCount: 0,
+      freezeDurationMs: 0,
+    })
   })
 })

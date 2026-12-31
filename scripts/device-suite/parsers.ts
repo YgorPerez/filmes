@@ -32,13 +32,31 @@ export type ParseGfxInfoOptions = {
 
 export type ParsedPlaybackLogs = {
   readonly playToPictureMs: number | null
+  /** When the opening began: the `play_start` mark, or `step source` if the
+   * player had already opened by then. */
+  readonly triggerMonotonicMs: number | null
   readonly stalls: number
   readonly stallTimeMs: number
   readonly droppedFrames: number | null
   readonly seekTimesMs: readonly number[]
+  /** From the `switch_start` mark to `step file_change`. Without the mark, the
+   * logged duration, which counts from the picture of the file left behind. */
   readonly switchTimesMs: readonly number[]
   readonly keyResponsesMs: readonly number[]
   readonly touchResponsesMs: readonly number[]
+}
+
+export type ParsedMediaMetrics = {
+  readonly playToPictureMs: number | null
+  readonly renderedFrames: number | null
+  readonly droppedFrames: number | null
+  readonly freezeCount: number | null
+  readonly freezeDurationMs: number | null
+}
+
+export type ParseMediaMetricsOptions = {
+  readonly pkg?: string
+  readonly triggerMonotonicMs?: number | null
 }
 
 const FRAME_BUDGET_MS = 1000 / 60
@@ -286,13 +304,129 @@ function parseThreadtimeMs(line: string): number | null {
   return ((hours * 60 + minutes) * 60 + seconds) * 1000 + millis
 }
 
-/** Parse Finder logcat lines (`FinderOpening`, `RingTiming`, Media3/ExoPlayer
- * dropped frames) into flow metrics. */
+function parseMonotonicMs(line: string): number | null {
+  const match = /^\s*(\d+)\.(\d{3,6})\s+\d+\s+\d+\s+[VDIWEFS]\b/.exec(line)
+  if (!match) return null
+  const seconds = Number.parseInt(match[1]!, 10)
+  const fracMs = Number.parseFloat(`0.${match[2]!}`) * 1000
+  return round2(seconds * 1000 + fracMs)
+}
+
+function readMetricInt(line: string, pattern: RegExp): number | null {
+  const match = pattern.exec(line)
+  if (!match?.[1]) return null
+  const value = Number.parseInt(match[1], 10)
+  return Number.isFinite(value) && value >= 0 ? value : null
+}
+
+/** Parse `dumpsys media.metrics` video codec records for first-frame render
+ * time (aligned to `logcat -v monotonic` via `triggerMonotonicMs`), frame
+ * counts, and freeze/stall stats. */
+export function parseMediaMetrics(
+  output: string,
+  options: ParseMediaMetricsOptions = {},
+): ParsedMediaMetrics {
+  const rawLines = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const pkg = options.pkg?.trim()
+  const lines =
+    pkg && rawLines.some((line) => line.includes(pkg))
+      ? rawLines.filter((line) => line.includes(pkg))
+      : rawLines
+
+  let best: ParsedMediaMetrics = {
+    playToPictureMs: null,
+    renderedFrames: null,
+    droppedFrames: null,
+    freezeCount: null,
+    freezeDurationMs: null,
+  }
+
+  for (const line of lines) {
+    const firstRenderUs = readMetricInt(
+      line,
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)first-render-time-us\s*[:=]\s*(\d+)/i,
+    )
+    if (
+      firstRenderUs === null &&
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)(?:mode\s*[:=]\s*audio|mime\s*[:=]\s*audio\/)/i.test(
+        line,
+      )
+    ) {
+      continue
+    }
+
+    const renderedFrames = readMetricInt(
+      line,
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)(?:frames?-(?:rendered|released)|video-render-frame-count|(?:rendered|released)-frames?)\s*[:=]\s*(\d+)/i,
+    )
+    const droppedFrames = readMetricInt(
+      line,
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)(?:frames?-dropped|video-drop-frame-count|dropped?-frame-count|dropped-frames?)\s*[:=]\s*(\d+)/i,
+    )
+    const freezeCount = readMetricInt(
+      line,
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)(?:video-)?freeze[.-]?count\s*[:=]\s*(\d+)/i,
+    )
+    const freezeTotalMs = readMetricInt(
+      line,
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)(?:video-)?freeze[.-]?total[.-]?duration[.-]?ms\s*[:=]\s*(\d+)/i,
+    )
+    const freezeMaxMs = readMetricInt(
+      line,
+      /(?:^|[\s[,;])(?:[a-z0-9_.-]*?)(?:video-)?freeze[.-]?(?:max[.-]?)?duration[.-]?ms\s*[:=]\s*(\d+)/i,
+    )
+    const freezeDurationMs = freezeTotalMs ?? freezeMaxMs
+
+    if (
+      firstRenderUs === null &&
+      renderedFrames === null &&
+      droppedFrames === null &&
+      freezeCount === null &&
+      freezeDurationMs === null
+    ) {
+      continue
+    }
+
+    let playToPictureMs: number | null = null
+    if (
+      firstRenderUs !== null &&
+      firstRenderUs > 0 &&
+      typeof options.triggerMonotonicMs === 'number'
+    ) {
+      const deltaMs = round2(firstRenderUs / 1000 - options.triggerMonotonicMs)
+      if (deltaMs < 0) continue
+      playToPictureMs = deltaMs
+    }
+
+    best = {
+      playToPictureMs,
+      renderedFrames,
+      droppedFrames,
+      freezeCount,
+      freezeDurationMs,
+    }
+  }
+
+  return best
+}
+
+/** Parse Finder logcat lines (`FinderOpening`, `SUITE_MARK`, `RingTiming`,
+ * `TouchTiming`, Media3/ExoPlayer dropped frames) in either `threadtime` or
+ * `monotonic` format into flow metrics. */
 export function parsePlaybackLogs(
   logcatOutput: string,
   extraDumpsys = '',
 ): ParsedPlaybackLogs {
   let playStartAt: number | null = null
+  let sourceStartAt: number | null = null
+  let sourceMonotonicMs: number | null = null
+  let openedBeforeMark = false
+  let switchMarked = false
+  let switchStartAt: number | null = null
+  let triggerMonotonicMs: number | null = null
   let playToPictureMs: number | null = null
   let stalls = 0
   let stallStartAt: number | null = null
@@ -312,7 +446,8 @@ export function parsePlaybackLogs(
   for (const raw of combined.split(/\r?\n/)) {
     const line = raw.trim()
     if (!line) continue
-    const ts = parseThreadtimeMs(line)
+    const monotonicTs = parseMonotonicMs(line)
+    const ts = monotonicTs ?? parseThreadtimeMs(line)
 
     const ringKey = /RingTiming:\s*key\s+(\d+)\s+(\d+)\s+\d+/.exec(line)
     if (ringKey) {
@@ -346,17 +481,51 @@ export function parsePlaybackLogs(
       continue
     }
 
-    if (/FinderOpening:.*step\s+play,\s*started/i.test(line)) {
+    if (/SUITE_MARK:\s*play_start\b/i.test(line)) {
+      if (sourceStartAt !== null) {
+        // The player opened on the key before the mark, as it does for a film
+        // with watch progress: the opening began at `step source`.
+        playStartAt = sourceStartAt
+        triggerMonotonicMs = sourceMonotonicMs
+        openedBeforeMark = playToPictureMs !== null
+        continue
+      }
+      if (monotonicTs !== null) triggerMonotonicMs = monotonicTs
       if (ts !== null) playStartAt = ts
       continue
     }
+
+    if (/SUITE_MARK:\s*switch_start\b/i.test(line)) {
+      switchMarked = true
+      switchStartAt = ts
+      switchTimesMs.length = 0
+      continue
+    }
+
+    if (/FinderOpening:.*step\s+play,\s*started/i.test(line)) {
+      if (ts !== null && playStartAt === null) playStartAt = ts
+      continue
+    }
+
+    if (/FinderOpening:.*step\s+source\b/i.test(line)) {
+      if (ts !== null && sourceStartAt === null) {
+        sourceStartAt = ts
+        sourceMonotonicMs = monotonicTs
+      }
+      continue
+    }
+
     const openedWithDuration =
       /FinderOpening:.*step\s+link,\s*opened(?:.*duration\s+(\d+))?/i.exec(line)
     if (openedWithDuration) {
+      if (openedBeforeMark) continue
       if (openedWithDuration[1]) {
         playToPictureMs = Number.parseInt(openedWithDuration[1], 10)
-      } else if (ts !== null && playStartAt !== null && ts >= playStartAt) {
-        playToPictureMs = ts - playStartAt
+      } else if (ts !== null) {
+        const startAt = playStartAt ?? sourceStartAt
+        if (startAt !== null && ts >= startAt) {
+          playToPictureMs = round2(ts - startAt)
+        }
       }
       continue
     }
@@ -385,9 +554,17 @@ export function parsePlaybackLogs(
     }
 
     const fileChange =
-      /FinderOpening:.*step\s+file_change,.*duration\s+(\d+)/i.exec(line)
-    if (fileChange?.[1]) {
-      switchTimesMs.push(Number.parseInt(fileChange[1], 10))
+      /FinderOpening:.*step\s+file_change,(?:.*duration\s+(\d+))?/i.exec(line)
+    if (fileChange) {
+      if (switchMarked) {
+        // Only the first change after the mark is the switch that was asked for.
+        if (switchStartAt !== null && ts !== null && ts >= switchStartAt) {
+          switchTimesMs.push(round2(ts - switchStartAt))
+          switchStartAt = null
+        }
+      } else if (fileChange[1]) {
+        switchTimesMs.push(Number.parseInt(fileChange[1], 10))
+      }
       continue
     }
 
@@ -403,6 +580,7 @@ export function parsePlaybackLogs(
 
   return {
     playToPictureMs,
+    triggerMonotonicMs,
     stalls,
     stallTimeMs,
     droppedFrames,

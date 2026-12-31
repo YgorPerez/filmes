@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // CLI entrypoint for running the fixed multi-device suite inside a `devq`
 // keeper session (#5894, #5896):
 //
@@ -376,6 +377,7 @@ if (import.meta.main) {
         flows: args.flows,
         minLinkMBps: args.minLinkMBps,
         minutes: args.minutes,
+        ...(args.relayPorts.length > 0 ? { relayPorts: args.relayPorts } : {}),
         ...(args.maxMinutes !== undefined
           ? { maxMinutes: args.maxMinutes }
           : {}),
@@ -415,6 +417,9 @@ if (import.meta.main) {
           ? { maxMinutes: args.maxMinutes }
           : {}),
         signal: abort.signal,
+        onMissed: (flow, lines) => {
+          console.error([`device-suite: ${flow} missed`, ...lines].join('\n'))
+        },
       })
 
       const json = JSON.stringify(report, null, 2)
