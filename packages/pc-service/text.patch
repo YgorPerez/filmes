@@ -39,7 +39,19 @@
  		if !p.broken {
  			// The end of the file is still in the pipe, and its list told.
  			<-run.Done()
-@@ -843,6 +852,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+@@ -811,9 +820,11 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 	if m.enc.isHW && job.tc.hwEnabled {
+ 		limit *= 2
+ 	}
++	var began time.Time
+ 	for {
+ 		kept := p != nil
+ 		if p == nil {
++			began = time.Now()
+ 			var err error
+ 			p, err = m.startProduction(ctx, session, n, job, duration)
+ 			if err != nil {
+@@ -843,6 +854,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
  		s.reset()
  		os.Remove(out)
  		if bare {
@@ -47,12 +59,13 @@
  			s.mu.Lock()
  			s.bare = n
  			s.mu.Unlock()
-@@ -854,7 +864,11 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+@@ -854,7 +866,12 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
  		if ctx.Err() != nil || errors.Is(err, types.ErrHLSSegmentTimeout) {
  			return false, cmp.Or(ctx.Err(), err)
  		}
 -		if !kept {
-+		if p.text != nil && p.offset == 0 && p.ended() && p.broken && !p.input.failed() {
++		_, unread := globalRelay.failureSince(job.inputURL, began)
++		if p.text != nil && p.offset == 0 && p.ended() && p.broken && !p.input.failed() && !unread {
 +			// It may be the text it cannot write. The film goes on without.
 +			logging.For("media").Warn("subtitles not written along with the film", "tracks", len(p.text.files))
 +			session.text.refuse()
@@ -60,7 +73,7 @@
  			return false, nil
  		}
  		// The source may have dropped the connection of an encoder kept from an
-@@ -866,6 +880,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+@@ -866,6 +883,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
  	s.boundaryIndex = p.next
  	s.boundaryTime = p.cut
  	s.mu.Unlock()
@@ -143,7 +156,7 @@
  		job.aligned = true
  		job.start = s.series.boundary(n, rate)
  		job.dur = math.Min(sessionDur, frameCut(n+1, rate)) - job.start
-@@ -1882,6 +1905,15 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1893,6 +1916,15 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  	return p, err
  }
  
@@ -605,14 +618,16 @@
 +}
 --- /dev/null
 +++ b/internal/media/subtitle_text_test.go
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,479 @@
 +package media
 +
 +import (
 +	"context"
 +	"errors"
 +	"fmt"
++	"maps"
 +	"net/http"
++	"net/http/httptest"
 +	"os"
 +	"os/exec"
 +	"path/filepath"
@@ -630,8 +645,8 @@
 +var textLines = [][2]float64{{0.5, 2}, {3.5, 4.5}, {8, 9}, {11.9, 16.2}, {17, 17.4}, {27.1, 28.6}, {30, 31}}
 +
 +// textFilm is a session on a film with a SubRip and an ASS track. reads counts
-+// the origin's answers.
-+func textFilm(t *testing.T, rate string) (f demandFixture, reads *atomic.Int64) {
++// the origin's answers. around may answer in the origin's place.
++func textFilm(t *testing.T, rate string, around ...func(http.Handler) http.Handler) (f demandFixture, reads *atomic.Int64) {
 +	t.Helper()
 +	dir := t.TempDir()
 +	stamp := func(at float64) string {
@@ -648,10 +663,14 @@
 +	film := filepath.Join(dir, "film.mkv")
 +	reads = &atomic.Int64{}
 +	f = newDemandFixture(t.Context(), t, rate, 31.5, 48000, func(http.Handler) http.Handler {
-+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		var origin http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 +			reads.Add(1)
 +			http.ServeFile(w, r, film)
 +		})
++		for _, wrap := range around {
++			origin = wrap(origin)
++		}
++		return origin
 +	})
 +	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", filepath.Join(f.s.dir, "source.mkv"), "-i", text, "-map", "0", "-map", "1", "-map", "1", "-c", "copy", "-c:s:0", "srt", "-c:s:1", "ass", film).CombinedOutput(); err != nil {
 +		t.Fatal(string(out), err)
@@ -1016,5 +1035,66 @@
 +	}
 +	if _, err := os.Stat(filepath.Join(f.s.dir, "sub0-2.vtt")); err != nil {
 +		t.Error("not kept as the segment's text:", err)
++	}
++}
++
++// A source that fails at the first segment of a producer is not a track FFmpeg
++// cannot write. The segment is the source's failure, and once the source is back
++// the text still comes in pieces.
++func TestDemandTextOfFailedSource(t *testing.T) {
++	for name, tt := range map[string]struct {
++		status int
++		from   float64 // the part of the film before it still comes
++		want   error
++	}{
++		"refused whole": {http.StatusServiceUnavailable, 0, types.ErrHLSSourceFailed},
++		"refused":       {http.StatusServiceUnavailable, 0.1, types.ErrHLSSourceFailed},
++		"too slow":      {http.StatusGatewayTimeout, 0.1, types.ErrHLSSegmentTimeout},
++		"dropped":       {http.StatusPartialContent, 0.1, types.ErrHLSSourceFailed},
++	} {
++		t.Run(name, func(t *testing.T) {
++			var failing atomic.Bool
++			f, _ := textFilm(t, "24", func(next http.Handler) http.Handler {
++				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++					var from int64
++					if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from); err != nil || !failing.Load() {
++						next.ServeHTTP(w, r)
++						return
++					}
++					got := httptest.NewRecorder()
++					next.ServeHTTP(got, r)
++					if all := from + int64(got.Body.Len()); float64(from) < tt.from*float64(all) || tt.from > 0 && from > all*9/10 {
++						maps.Copy(w.Header(), got.Header())
++						w.WriteHeader(got.Code)
++						w.Write(got.Body.Bytes())
++						return
++					}
++					if tt.status != http.StatusPartialContent {
++						http.Error(w, "no", tt.status)
++						return
++					}
++					maps.Copy(w.Header(), got.Header())
++					w.WriteHeader(got.Code)
++					w.Write(got.Body.Bytes()[:4096])
++					w.(http.Flusher).Flush()
++					panic(http.ErrAbortHandler)
++				})
++			})
++			failing.Store(true)
++			for range 2 {
++				if path, err := f.m.transcodeSegment(t.Context(), f.s, 4, segMuxed, 0, segLive); !errors.Is(err, tt.want) {
++					t.Error("answered", path, err)
++				}
++			}
++			if f.s.text.isRefused() {
++				t.Error("took the source's failure for the text's")
++			}
++			failing.Store(false)
++			playText(t, f.m, 4)
++			got := map[string]bool{}
++			if err := shown(t, f.m, "sub0-4.vtt", 2*time.Second, got); err != nil || !strings.Contains(fmt.Sprint(got), "line 4<") {
++				t.Error("no text once it is back:", got, err)
++			}
++		})
 +	}
 +}
