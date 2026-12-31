@@ -422,3 +422,49 @@ it('the Motor reads the whole file for a subtitle only once the film can spare t
   await act(() => vi.advanceTimersByTimeAsync(2000))
   expect(reads()).not.toHaveLength(0)
 })
+
+it('a search with the subtitle inside the file, left halfway, keeps the ones already listed (#6039)', async () => {
+  const listed = {
+    language: 'pt-BR',
+    match: 'hash',
+    url: '/api/legendas/a.vtt',
+  }
+  subtitles = { subtitles: [listed], delay: 0, local: ['embedded'] }
+  const fetched = globalThis.fetch as (
+    url: string,
+    init?: RequestInit,
+  ) => Promise<Response>
+  let halfway = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith(MOTOR) && url.includes('embedded'))
+      return Response.json({ done: true, noTrack: true })
+    if (
+      !url.endsWith('legendas') ||
+      !((init?.body as string | undefined) ?? '').includes('"embedded"')
+    )
+      return fetched(url, init)
+    halfway++
+    const signal = init!.signal!
+    return new Promise((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason as Error)),
+    )
+  })
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  const player = await open()
+  const show = async () => {
+    const { video } = filmingVideo()
+    Object.defineProperties(video, {
+      readyState: { value: 4 },
+      networkState: { value: 1 },
+    })
+    await act(async () => {
+      player.current.attach(video)
+      player.current.loaded(video)
+    })
+  }
+  await show()
+  await waitFor(() => expect(halfway).toBe(1))
+  await show()
+  await act(async () => {})
+  expect(player.current.source?.subtitles).toMatchObject([listed])
+})

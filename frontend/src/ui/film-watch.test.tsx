@@ -2544,6 +2544,74 @@ it.each(['download', 'empty', 'renderer', 'missing'])(
   },
 )
 
+/** A film whose subtitle search answers as `search` says, and the video of
+ * each time it is put on screen. */
+async function searchedFilm(
+  search: (signal: AbortSignal, turn: number) => Promise<Response>,
+) {
+  let searches = 0
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path.endsWith('resolver'))
+      return Response.json({
+        url: 'https://fixture.test/movie.mp4',
+        next: 1,
+        sources: [1],
+        remaining: 0,
+      })
+    if (path.endsWith('legendas')) return search(init!.signal!, ++searches)
+    return Response.json({ position: 0, revisions: [0] })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  return {
+    searches: () => searches,
+    async show() {
+      const video = document.createElement('video')
+      Object.defineProperties(video, {
+        textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+        readyState: { value: 4 },
+        currentTime: { value: 0, writable: true },
+      })
+      await act(async () => {
+        result.current.attach(video)
+        result.current.loaded(video)
+      })
+      return video
+    },
+  }
+}
+
+it('asks for the subtitles again when another element takes the film before they came (#6039)', async () => {
+  const film = await searchedFilm((signal, turn) =>
+    turn > 1
+      ? Promise.resolve(
+          Response.json({
+            subtitles: [
+              { language: 'pt-BR', match: 'hash', url: '/api/legendas/a.vtt' },
+            ],
+          }),
+        )
+      : new Promise((_, reject) =>
+          signal.addEventListener('abort', () =>
+            reject(signal.reason as Error),
+          ),
+        ),
+  )
+  await film.show()
+  expect(film.searches()).toBe(1)
+  const video = await film.show()
+  expect(video.querySelectorAll('track')).toHaveLength(1)
+  expect(film.searches()).toBe(2)
+})
+
+it('keeps a search that found no subtitles, whatever element plays the film (#6039)', async () => {
+  const film = await searchedFilm(async () => Response.json({ subtitles: [] }))
+  await film.show()
+  const video = await film.show()
+  expect(film.searches()).toBe(1)
+  expect(video.querySelectorAll('track')).toHaveLength(0)
+})
+
 it('appends later subtitle files without replacing a selected track or duplicating its raw file', async () => {
   const later = Promise.withResolvers<Response>()
   const first = { language: 'pt-BR', match: 'imdb', url: '/api/legendas/a.vtt' }
