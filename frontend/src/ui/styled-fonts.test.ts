@@ -323,7 +323,7 @@ it('another link to the same file finds its fonts here', async () => {
     })
     const found = await externalSubtitles(
       filmProps,
-      { url: ends.url, inspected },
+      { url: ends.url, next: 0, sources: [], inspected },
       () => {},
     )
     return found.styledSubtitles![0]!.embedded!.fonts!
