@@ -125,7 +125,9 @@ export function Dissolve({
   }, [leaving, opacity])
   return (
     <Animated.View
-      testID={leaving ? 'leaving' : undefined}
+      // The TV's window finds the page by these names, and has the remote back on
+      // it from its first frame (`RailFocus` in FinderHost.kt).
+      testID={leaving ? 'leaving' : 'shell-page'}
       collapsable={false}
       onLayout={landAsItShows}
       style={[StyleSheet.absoluteFill, leaving && styles.leaving, { opacity }]}
