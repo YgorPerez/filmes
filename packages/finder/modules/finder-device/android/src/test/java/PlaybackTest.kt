@@ -227,6 +227,20 @@ class PlaybackTest {
         assertEquals(0, starts(media, next, picked = before to 1))
     }
 
+    /** What she turned to by hand is a commentary, and not its language: a dub in it is not hers. */
+    @Test fun aCommentaryShePickedDoesNotAskForADubInItsLanguage() = withEpisode { _, media ->
+        val japanese = Voice("jpn")
+        val dub = Voice("eng", name = "Surround")
+        for (aside in listOf(commentary, Voice("eng", roles = C.ROLE_FLAG_COMMENTARY))) {
+            fun next(vararg voices: Voice) = starts(media, voices.toList(), original = listOf("ja"), picked = listOf(japanese, aside) to 1)
+            assertEquals(1, next(dub, japanese))
+            assertEquals(1, next(dub, japanese, Voice("eng", name = "Writer's Commentary")))
+            assertEquals(1, next(Voice("eng", name = "English AD"), japanese))
+            // The same one goes on.
+            assertEquals(2, next(dub, japanese, aside))
+        }
+    }
+
     @Test fun withNoneOfHersACommentaryDoesNotStart() = withEpisode { _, media ->
         val french = Voice("fra", main = true, roles = C.ROLE_FLAG_COMMENTARY)
         assertEquals(1, starts(media, listOf(french, Voice("jpn"))))
@@ -262,6 +276,23 @@ class PlaybackTest {
             assertEquals(0, starts(media, listOf(aside), original))
         }
         assertEquals(1, starts(media, listOf(Voice("eng"), Voice("eng", main = true)), original))
+    }
+
+    /** The source promised one language and the file has one voice: a commentary beside it takes nothing from that. */
+    @Test fun aCommentaryBesideTheOnlyVoiceDoesNotHideWhatItSpeaks() = withEpisode { _, media ->
+        fun captions(vararg voices: Voice): Int? {
+            val text = TrackGroup(*listOf(0, C.SELECTION_FLAG_FORCED).map {
+                Format.Builder().setSampleMimeType("text/vtt").setLanguage("por").setSelectionFlags(it).build()
+            }.toTypedArray())
+            val group = Tracks.Group(text, false, IntArray(2) { C.FORMAT_HANDLED }, BooleanArray(2))
+            TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{"audioLanguages":["original"],"preferredAudioLanguage":"original",
+                "fallbackAudioLanguage":"original","subtitleLanguage":"pt-BR","subtitlesOnlyWhenAudioDiffers":true}"""))).apply {
+                originalAudio = listOf("pt")
+            }.selectTracks(media, Tracks(listOf(tracksOf(voices.toList()), group)), SaidAudio("pt", listOf("pt")))
+            return media.trackSelectionParameters.overrides[text]?.trackIndices?.single()
+        }
+        assertEquals(1, captions(Voice("und")))
+        assertEquals(1, captions(Voice("und"), commentary))
     }
 
     @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->

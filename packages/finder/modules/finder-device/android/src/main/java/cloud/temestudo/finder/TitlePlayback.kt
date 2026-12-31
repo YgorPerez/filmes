@@ -204,8 +204,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal val subtitleChoice get() = if (captionsOff) "off" else caption?.language
     /** She turned to an audio track by hand. */
     internal val audioPicked get() = spoken != null
-    /** The language of that track, when it names one. */
-    internal val trackVoice get() = spoken?.language?.takeIf(::namesLanguage)
+    /** The language of that track, when it names one. A commentary is no voice of the film. */
+    internal val trackVoice get() = spoken?.takeIf { it.audioRole == null }?.language?.takeIf(::namesLanguage)
 
     /** Legendas desligadas, as she left them in the browser (#2571), until she picks one. */
     fun turnCaptionsOff() {
@@ -349,7 +349,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         fun unnamed(code: String) = tracks.unnamedAudio(code, said?.all.orEmpty())
         fun speaking(code: String) = voices.firstOrNull { it.language.equals(code, ignoreCase = true) }
             ?: voices.firstOrNull { language(it.language) == language(code) } ?: unnamed(code)
-        return (if (spoken?.audioRole == null) voices else audio).match(spoken)
+        // A commentary she turned to is that one, and no wish for its language.
+        val hers = spoken?.audioRole?.let { role -> audio.filter { it.format.audioRole == role && it.format.label == spoken?.label } } ?: voices
+        return hers.match(spoken)
             ?: wanted?.let(::speaking)
             ?: guessedVoice(voices, ::speaking)
             ?: plan?.audioIndex(voices.map { it.language }, originalAudio) { code -> voices.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { voices[it] }
@@ -383,7 +385,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val preferred = voiceBeside(tracks, said)
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
         val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
-            if (audio.size <= 1) said?.only.orEmpty() else ""
+            if (audio.dialogue().let { it.size <= 1 && (actual == null || actual in it) }) said?.only.orEmpty() else ""
         }
         val listed = captions.map {
             Caption(it.language, ExternalSubtitle.origin(it.format.id),
