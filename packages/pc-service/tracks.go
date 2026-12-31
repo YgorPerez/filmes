@@ -85,6 +85,26 @@ func FFprobeTracks(bin string) func(context.Context, string) ([]TextTrack, error
 	}
 }
 
+// errInputCut is an input that stopped short of its end, as when the origin
+// drops the connection. What was read of it is never the answer.
+var errInputCut = errors.New("the input ended early")
+
+// inputWatch is ffmpeg's stderr, for the lines that say its input stopped
+// short: it exits 0 after them. Read cut once the command ended.
+type inputWatch struct {
+	tail []byte
+	cut  bool
+}
+
+func (w *inputWatch) Write(p []byte) (int, error) {
+	seen := append(w.tail, p...)
+	for _, line := range []string{"Stream ends prematurely", "File ended prematurely", "Error during demuxing"} {
+		w.cut = w.cut || bytes.Contains(seen, []byte(line))
+	}
+	w.tail = bytes.Clone(seen[max(0, len(seen)-32):])
+	return len(p), nil
+}
+
 // FFmpegExtract reads one subtitle stream as WebVTT with the ffmpeg at bin:
 // the whole file, faster than it plays.
 func FFmpegExtract(bin string) func(context.Context, string, int) (string, error) {
@@ -97,6 +117,8 @@ func FFmpegExtract(bin string) func(context.Context, string, int) (string, error
 		if err != nil {
 			return "", err
 		}
+		var watch inputWatch
+		cmd.Stderr = &watch
 		if err := cmd.Start(); err != nil {
 			return "", err
 		}
@@ -109,6 +131,9 @@ func FFmpegExtract(bin string) func(context.Context, string, int) (string, error
 		}
 		if err := cmd.Wait(); err != nil {
 			return "", err
+		}
+		if watch.cut {
+			return "", errInputCut
 		}
 		return vtt.String(), copyErr
 	}

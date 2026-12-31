@@ -298,6 +298,7 @@ export { delayLabel, NUDGE_STEP, steppedDelay } from './subtitle-delay'
 export {
   useKeptThumbnails,
   useSeekThumbnails,
+  spares,
   type KeptThumbnails,
 } from './seek-thumbnails'
 export {
@@ -3057,6 +3058,9 @@ function useSource(
   /** Those, and the slow ones, before "Tentar de novo": with no other file left
    * they have their turn, once, until another one shows a picture. */
   const comeBack = useRef<ReadonlySet<string>>(new Set())
+  const playedTitle = props.episode?.episodeId ?? props.film
+  /** The title or episode whose picture came in one of its originals. */
+  const originalPlayed = useRef<string>(undefined)
   /** Every file this play does not go back to by itself. */
   const leftOut = () => [
     ...failedFiles.current,
@@ -6516,10 +6520,12 @@ function useSource(
         (!sourceDetails.length || sourceDetails.some(left))
       )
     }
-    /** Whether an original may still open: then a dub has no turn by itself. */
+    /** Whether an original played, or may still open: then a dub has no turn by
+     * itself. "Próxima fonte" gives up on one being prepared. */
     function originalWaits() {
       if (avoided.current) return false
-      const later = [setAside.current, slow.current.files, preparing.current]
+      if (originalPlayed.current === playedTitle) return true
+      const later = [setAside.current, slow.current.files]
       return known().some(
         ({ fileId, audio }) =>
           fileId &&
@@ -7366,6 +7372,11 @@ function useSource(
      * leaves it on the TV it was to come from (#3767). */
     recovered: (picture = true) => {
       if (picture) comeBack.current = new Set()
+      if (
+        picture &&
+        source?.originalAudio?.some((code) => speaks(source.audio, code))
+      )
+        originalPlayed.current = playedTitle
       if (!picture && checkpoint.onItsWay()) {
         checkpoint.stay()
         trace.note({ step: 'from_tv', reason: 'no_picture' })

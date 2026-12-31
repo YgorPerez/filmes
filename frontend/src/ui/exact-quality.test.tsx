@@ -609,11 +609,16 @@ it('refuses a dubbed fallback to a remembered episode quality for a profile that
 
 /** The next episode of a profile that asks for `asks`, with 1080p remembered from
  * another play, over `answers` in 720p. The server gives the first that is not
- * left out, and says which of them were `slow` to open. */
+ * left out, says which of them were `slow` to open, and cannot tell how the
+ * download of a `lost` one goes. */
 async function fallsBack(
   asks: string,
   original: string[] | undefined,
-  answers: (Partial<File> & { audio?: string[]; slow?: boolean })[],
+  answers: (Partial<File> & {
+    audio?: string[]
+    slow?: boolean
+    lost?: boolean
+  })[],
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
   film = false,
@@ -647,6 +652,14 @@ async function fallsBack(
     const failures = Object.fromEntries(slow.map((f) => [f, 'file_stalled']))
     if (!left[0])
       return Response.json({ error: 'no_source', failures }, { status: 404 })
+    const { fileId, next } = left[0]
+    if (answers[next - 1]?.lost) {
+      const advance = { fileId, next, reason: 'preparing', remaining: 0 }
+      return Response.json(
+        { advance: { ...advance, unknown: true }, sourceDetails: files },
+        { status: 202 },
+      )
+    }
     return Response.json({
       ...left[0],
       failures,
@@ -890,6 +903,39 @@ it('no dub plays while an original may still open', async () => {
     ],
   )
   expect(next.current.source).toBeUndefined()
+  expect(next.current.failure?.offerAutomatic).toBe(true)
+})
+
+it('"Próxima fonte" on an original being prepared plays the ready dub', async () => {
+  const next = await fallsBack(
+    'original',
+    ['ja'],
+    [
+      { audio: ['ja'], resolution: 1080, toFetch: true, lost: true },
+      { audio: ['en'], resolution: 1080 },
+    ],
+    // It waits for the download, and then for her.
+    (opened) => act(async () => void opened.current.play(0)),
+  )
+  expect(next.current.source).toBeUndefined()
+  await act(async () => next.current.preparation?.choose('next'))
+  expect(next.current.source?.fileId).toBe(id('b'))
+  expect(next.current.failure).toBeUndefined()
+})
+
+it('no dub takes the place of a file in two originals that played', async () => {
+  const next = await fallsBack(
+    'original',
+    ['ja', 'ko'],
+    [
+      { audio: ['ja', 'ko'], resolution: 1080 },
+      { audio: ['en'], resolution: 1080 },
+    ],
+  )
+  expect(next.current.source?.fileId).toBe(id('a'))
+  await act(async () => next.current.recovered())
+  await act(() => next.current.play(1, true))
+  expect(next.current.source?.fileId).not.toBe(id('b'))
   expect(next.current.failure?.offerAutomatic).toBe(true)
 })
 
