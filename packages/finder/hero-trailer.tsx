@@ -163,6 +163,7 @@ export function TrailerPicture({
         style={{ flex: 1 }}
         page={page}
         sound={loud}
+        endsAway
         onSaid={(event) => hear(event.nativeEvent.message)}
       />
       {children}

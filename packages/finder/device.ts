@@ -21,6 +21,8 @@ export const TrailerView: ComponentType<
     sound: boolean
     /** The TV's screen saver waits. */
     awake?: boolean
+    /** It ends as she leaves the app: React takes no view away behind another. */
+    endsAway?: boolean
     ref?: Ref<TrailerPlayer>
     onSaid: (event: { nativeEvent: { message: string } }) => void
   }

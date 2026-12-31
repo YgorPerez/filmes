@@ -56,6 +56,7 @@ class FinderDeviceModule : Module() {
             Events("onSaid")
             Prop("page") { view: TrailerView, page: String -> view.player.show(page) }
             Prop("sound") { view: TrailerView, on: Boolean -> view.player.sound(on) }
+            Prop("endsAway") { view: TrailerView, on: Boolean -> view.player.endsAway = on }
             // The TV's screen saver waits for the end of a video, not of a trailer, which has none.
             Prop("awake") { view: TrailerView, on: Boolean -> view.keepScreenOn = on }
             AsyncFunction("tell") { view: TrailerView, order: String -> view.player.tell(order) }

@@ -37,12 +37,27 @@ internal class YouTubePlayer(context: Context, private val said: (String) -> Uni
     private var web: WebView? = null
     private var sound = false
 
+    /** A trailer plays only on the screen; a video she opened waits for her behind another app. */
+    var endsAway = false
+
     init {
         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
     override fun dispatchKeyEvent(event: KeyEvent) = false
+
+    /**
+     * She left the app. The screen takes the trailer away too, but React Native changes no view behind another app: the
+     * web view would play on there and end only as she comes back, in the way of the page (#4874). A view that only
+     * leaves the page hears this as well, with its window still in sight.
+     */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (!endsAway || web == null || visibility == View.VISIBLE || windowVisibility == View.VISIBLE) return
+        close()
+        failed("left")
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun show(page: String) {

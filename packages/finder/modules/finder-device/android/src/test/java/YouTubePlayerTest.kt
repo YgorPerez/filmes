@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.core.view.allViews
 import org.junit.Assert.*
@@ -14,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -25,8 +28,17 @@ class YouTubePlayerTest {
     @get:Rule val screens = Screens()
     private val heard = mutableListOf<String>()
 
-    private fun player() = screens.open(Activity::class.java, Intent()).get().let { screen ->
-        YouTubePlayer(screen) { heard += it }.also { screen.setContentView(it) }
+    private lateinit var screen: ActivityController<Activity>
+    private fun player(): YouTubePlayer {
+        screen = screens.open(Activity::class.java, Intent())
+        return YouTubePlayer(screen.get()) { heard += it }.also { screen.get().setContentView(it) }
+    }
+    /** Robolectric's window never says it went out of sight, so this does as `ViewRootImpl` does: the state, then the word. */
+    private fun behindAnotherApp(player: YouTubePlayer) {
+        val window = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(player)!!
+        window.javaClass.getDeclaredField("mWindowVisibility").apply { isAccessible = true }.setInt(window, View.GONE)
+        player.rootView.dispatchWindowVisibilityChanged(View.GONE)
+        shadowOf(Looper.getMainLooper()).idle()
     }
     private val YouTubePlayer.web get() = allViews.filterIsInstance<WebView>().singleOrNull()
 
@@ -65,6 +77,35 @@ class YouTubePlayerTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(player.web)
         assertEquals(listOf("""{"event":"onError","info":"web_view_gone"}"""), heard)
+    }
+
+    @Test fun aTrailerEndsAsSheLeavesTheAppAndNotAsSheComesBack() {
+        val player = player().apply { endsAway = true }
+        player.show("<p>the page</p>")
+        screen.pause()
+        assertNotNull(player.web)
+        behindAnotherApp(player)
+        assertNull(player.web)
+        assertEquals(listOf("""{"event":"onError","info":"left"}"""), heard)
+    }
+
+    @Test fun aVideoSheOpenedWaitsBehindAnotherApp() {
+        val player = player()
+        player.show("<p>the page</p>")
+        screen.pause()
+        behindAnotherApp(player)
+        assertNotNull(player.web)
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    @Test fun aTrailerTakenOffThePageForAMomentPlaysOn() {
+        val player = player().apply { endsAway = true }
+        player.show("<p>the page</p>")
+        val page = player.parent as ViewGroup
+        page.removeView(player)
+        page.addView(player)
+        assertNotNull(player.web)
+        assertEquals(emptyList<String>(), heard)
     }
 
     /** As Android's, when the web view is missing or being updated. */
