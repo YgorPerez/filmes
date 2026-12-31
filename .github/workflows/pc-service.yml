@@ -60,6 +60,7 @@ jobs:
           patch -s -d "$dir" -p1 < packages/pc-service/text.patch
           patch -s -d "$dir" -p1 < packages/pc-service/voices.patch
           patch -s -d "$dir" -p1 < packages/pc-service/hold.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/fonts.patch
           export PATH="$PWD/dist/linux-amd64:$PATH"
           cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority" ./internal/media ./internal/priority ./internal/api ./internal/streamproxy
       - name: Install, answer the site's origin only, uninstall
@@ -145,7 +146,7 @@ jobs:
           - part: voices
             tests: '^TestDemand(Voice)'
           - part: text
-            tests: '^TestDemand(Text|DroppedSource|List|Short|Serves|RefusalNamed|Head)|^TestSessionRead(Head)'
+            tests: '^TestDemand(Text|DroppedSource|List|Short|Serves|RefusalNamed|Head)|^TestSessionRead(Head|Fonts)'
     name: windows-engine (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4
@@ -161,7 +162,7 @@ jobs:
         run: |
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
-          for p in session-read demand priority opening ending listing head text voices hold; do
+          for p in session-read demand priority opening ending listing head text voices hold fonts; do
             patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
           done
           export PATH="$PWD/dist/windows-amd64:$PATH"
