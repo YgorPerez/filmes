@@ -39,3 +39,22 @@ export function audioRole(track: {
   if (NO_LANGUAGE.has(languageBase(track.language ?? ''))) return 'unknown'
   return 'main'
 }
+
+type Named = {
+  language?: string | null
+  label?: string | null
+  role?: AudioRole
+}
+
+/** Of `tracks`, the ones that speak the film: a commentary or an audio
+ * description is in some language too, and is no voice of it. All of them when
+ * no other is there. */
+export function dialogueOf<T extends Named>(tracks: readonly T[]) {
+  const spoken = tracks.filter(
+    ({ role, language, label }) =>
+      !['commentary', 'description'].includes(
+        role ?? audioRole({ language, name: label }),
+      ),
+  )
+  return spoken.length ? spoken : tracks
+}
