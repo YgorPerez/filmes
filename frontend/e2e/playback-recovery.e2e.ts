@@ -7,6 +7,7 @@ import {
   stubAudioTracks,
   openPlayerPanel,
   serveLoopedEpisode,
+  playsOn,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -457,7 +458,11 @@ async function stall(video: Locator) {
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
-  await video.evaluate((element: HTMLVideoElement) => {
+  await video.evaluate(async (element: HTMLVideoElement) => {
+    // It is a film that plays only from its second picture on. Held before
+    // that, it has the shorter limit of an opening (#6074).
+    for (let picture = 0; picture < 3; picture++)
+      await new Promise((shown) => element.requestVideoFrameCallback(shown))
     element.pause()
     Object.defineProperties(element, {
       paused: { value: false },
@@ -509,7 +514,9 @@ for (const replacement of [false, true]) {
       await expect(video).toHaveAttribute('src', /file=b/)
     }
     await stall(video)
-    await page.clock.runFor(replacement ? 16000 : 32000)
+    // With no other file, the same place is asked for again for 2 minutes
+    // (#6022).
+    await page.clock.runFor(140_000)
     await page.getByRole('button', { name: 'Tentar novamente' }).click()
     await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)
     expect(requests.at(-1)).toEqual(replacement ? ['a', 'b'] : ['a'])
@@ -758,6 +765,7 @@ test('reopening a film prefers the file that played after recovery @layout', asy
   )
   const first = await open()
   await expect(first).toHaveAttribute('src', /fixture-96.webm/)
+  await playsOn(first)
   const { addSubtitles, switchAudio } = playbackTracks(page)
   expect(await addSubtitles(true)).toBe('showing')
   await first.evaluate(async (v: HTMLVideoElement) => {
@@ -839,7 +847,9 @@ test('a film reopened after a reload plays from its link while the resolver is s
     await reactHydrated(button)
     return startFilm(page, button)
   }
-  const src = await (await open()).getAttribute('src')
+  const first = await open()
+  await playsOn(first)
+  const src = await first.getAttribute('src')
   let answer!: () => void
   const held = new Promise<void>((resolve) => (answer = resolve))
   await page.route('**/api/tv/resolver', async (route) => {
@@ -1000,6 +1010,7 @@ test('a manual episode switch only replaces the saved audio once it plays @layou
       video.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 3),
     )
     .toBe(true)
+  await playsOn(video)
   const { switchAudio } = playbackTracks(page, video)
   await switchAudio('pt')
   await video.evaluate((v: HTMLVideoElement) => v.pause())
