@@ -102,6 +102,25 @@ describe('API 25+ Android device output parsers', () => {
     expect(parseTemperatureC('2500\n', '  temperature: 25\n')).toBeNull()
   })
 
+  it('counts a frame as late by its own deadline when the device gives one (#5895)', () => {
+    const at = 1_000_000_000
+    const row = (deadlineMs: number, completedMs: number) =>
+      `0,${at},7,${at + deadlineMs * 1e6},${at},${at + completedMs * 1e6},`
+    const { lateFrames, totalFrames } = parseGfxInfo(
+      [
+        'Flags,IntendedVsync,InputEventId,FrameDeadline,SyncStart,FrameCompleted,',
+        row(20, 12),
+        row(20, 19),
+        row(20, 24),
+      ].join('\n'),
+      { refreshRateHz: 120 },
+    )
+    expect({ lateFrames, totalFrames }).toEqual({
+      lateFrames: 1,
+      totalFrames: 3,
+    })
+  })
+
   it('parses TotalTime or WaitTime from am start -W', () => {
     const output = [
       'Starting: Intent { cmp=cloud.temestudo.finder.lab/cloud.temestudo.finder.MainActivity }',

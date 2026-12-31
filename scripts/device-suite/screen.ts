@@ -9,7 +9,7 @@ import type { DeviceSession } from './devq.ts'
 export type ScreenTarget = {
   /** Names the target in the output when it is missing. */
   readonly name: string
-  /** Its text or its description. */
+  /** What a screen reader says of it: its description, or its text. */
   readonly words: RegExp
   /** Only one that ends above this y, such as over the tab bar. */
   readonly above?: number
@@ -42,10 +42,7 @@ export function findTarget(
   for (const [node] of dump.matchAll(/<node [^>]*>/g)) {
     const field = (name: string) =>
       plain(new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? '')
-    if (
-      ![field('text'), field('content-desc')].some((w) => target.words.test(w))
-    )
-      continue
+    if (!target.words.test(field('content-desc') || field('text'))) continue
     if (
       target.pickable &&
       (field('clickable') !== 'true' || field('selected') === 'true')

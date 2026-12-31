@@ -253,6 +253,9 @@ export function parseGfxInfo(
     const intended = readNs('IntendedVsync')
     const completed = readNs('FrameCompleted')
     const syncStart = readNs('SyncStart')
+    // Since Android 12 a frame has its own deadline, more than one refresh
+    // after it began: over one refresh, 98% of the phone's were late (#5895).
+    const deadline = readNs('FrameDeadline')
     if (
       !Number.isFinite(flags) ||
       !Number.isFinite(intended) ||
@@ -265,7 +268,10 @@ export function parseGfxInfo(
     if (flags !== 0) continue
     frames.push({
       intendedNs: intended,
-      late: (completed - intended) / 1e6 > frameBudgetMs,
+      late:
+        deadline > intended
+          ? completed > deadline
+          : (completed - intended) / 1e6 > frameBudgetMs,
       responseMs: tookInput(readNs)
         ? round2((completed - intended) / 1e6)
         : null,

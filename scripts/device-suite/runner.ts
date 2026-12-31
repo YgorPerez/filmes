@@ -254,7 +254,6 @@ const REDMI_TOUCH = {
     explore: { x: 324, y: 2250 },
     sessions: { x: 540, y: 2250 },
   },
-  playerPicture: { x: 1200, y: 230 },
   playerSeekAhead: { x: 1497, y: 540 },
 } as const
 
@@ -275,7 +274,7 @@ const ON_SCREEN = {
   /** A source card starts with its resolution, or its number without one. */
   otherSource: {
     name: 'another source',
-    words: /^(\d{3,4}p\b|[48]K\b|Qualidade não informada|Fonte \d)/,
+    words: /^(\d{2,4}p\b|[48]K\b|Qualidade não informada|Fonte \d)/,
     pickable: true,
   },
 } as const satisfies Record<string, ScreenTarget>
@@ -292,6 +291,8 @@ type InputDriver = {
   readonly playToPictureSteps: readonly Step[]
   readonly seekSteps: readonly string[]
   readonly sourceSwitchSteps: readonly Step[]
+  /** Resumes what `sourceSwitchSteps` paused, once the pick is found. */
+  readonly playBeforePick?: string
   readonly backStep: string
   readonly logResponses: (
     logs: ReturnType<typeof parsePlaybackLogs>,
@@ -347,18 +348,20 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
       ON_SCREEN.play,
     ],
     seekSteps: [
-      `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
+      // Play, over a film that plays, only shows the controls. A tap on the
+      // picture hides them when they are there.
+      'input keyevent 126',
       `input tap ${REDMI_TOUCH.playerSeekAhead.x} ${REDMI_TOUCH.playerSeekAhead.y}`,
     ],
-    // Pausing shows the controls and holds the clock still, which the read of
-    // the screen needs. The film plays again before the pick, as on a TV.
+    // Pausing shows the controls and holds the clock still: `uiautomator` reads
+    // nothing while the film plays.
     sourceSwitchSteps: [
       'input keyevent 127',
       ON_SCREEN.quality,
       ON_SCREEN.allSources,
-      'input keyevent 126',
       ON_SCREEN.otherSource,
     ],
+    playBeforePick: 'input keyevent 126',
     // The player lies down: 1080 px tall.
     backStep: 'input swipe 20 540 320 540 120',
     logResponses: (logs) => logs.touchResponsesMs,
@@ -669,6 +672,10 @@ async function runFlowOnDevice(
       clock,
       timings.settleMs,
     )
+    if (driver.playBeforePick) {
+      await session.shell(driver.playBeforePick)
+      await clock.sleep(timings.settleMs)
+    }
     await session.shell('log -t SUITE_MARK switch_start')
     await session.shell(pick)
     // `step link, opened` is no substitute for `step file_change`: the new file
@@ -1268,9 +1275,10 @@ export async function runDeviceSuite(
               ...(hasSamples
                 ? {}
                 : {
-                    missingReason: screenLost
-                      ? 'screen_not_found'
-                      : 'metric_not_observed',
+                    missingReason:
+                      screenLost && rawSamples === undefined
+                        ? 'screen_not_found'
+                        : 'metric_not_observed',
                   }),
             })
           }

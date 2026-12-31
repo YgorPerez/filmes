@@ -58,13 +58,14 @@ const PHONE_SCREEN = [
   node('Bruno', '[354,443][728,900]', 'clickable="true"'),
   node('Continuar assistindo', '[44,1748][576,1798]'),
   node('Continuar de 18:17', '[91,1287][989,1429]', 'clickable="true"'),
-  node('Qualidade: 1080p', '[1700,960][1900,1050]', 'clickable="true"'),
+  // As request 588 read them, but the row of all the sources.
+  `<node text="1080p" content-desc="Qualidade: 1080p" clickable="true" bounds="[937,920][1069,1052]" />`,
   node('Ver todas as fontes (2), abre outra página', '[1500,800][2300,900]'),
-  node('1080p', '[1500,100][2300,150]'),
-  node('1080p, 1 GB', '[1500,400][2300,500]', 'clickable="true"'),
+  node('96p', '[1575,198][2345,306]'),
+  node('96p', '[1575,312][2345,444]', 'clickable="true"'),
   node(
-    '1080p, 1 GB, em reprodução',
-    '[1500,200][2300,300]',
+    '48p, recomendada, em reprodução',
+    '[1575,558][2345,690]',
     'clickable="true" selected="true"',
   ),
 ].join('')
@@ -866,19 +867,23 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     for (const tap of [
       '541 672',
       '540 1358',
-      '1800 1005',
+      '1003 986',
       '1900 850',
-      '1900 450',
+      '1960 378',
     ])
       expect(shellCmds).toContain(`shell:input tap ${tap}`)
     // The time to read the screen stays out of what is measured.
     for (const [mark, tap] of [
       ['play_start', '540 1358'],
-      ['switch_start', '1900 450'],
+      ['switch_start', '1960 378'],
     ]) {
       const at = shellCmds.indexOf(`shell:log -t SUITE_MARK ${mark}`)
       expect(shellCmds[at + 1]).toBe(`shell:input tap ${tap}`)
     }
+    // The film plays again before the pick, and only after the last read.
+    const pick = shellCmds.indexOf('shell:log -t SUITE_MARK switch_start')
+    expect(shellCmds[pick - 1]).toBe('shell:input keyevent 126')
+    expect(shellCmds[pick - 2]).toContain('uiautomator dump')
 
     for (const result of report.results) {
       expect(parseDeviceResult(JSON.stringify(result))).toEqual(result)
