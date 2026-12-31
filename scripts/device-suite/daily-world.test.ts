@@ -387,3 +387,64 @@ it('lists the commits since the release without the merges', async () => {
   expect(calls[0]).toContain(`--no-merges`)
   expect(calls[0]).toContain(`${RELEASE}..${MASTER}`)
 })
+
+const START = { slotIndex: 0, firstFrameMs: 2_100, evidence: null }
+
+it('asks for the starts with real sources in the Finder already signed in, on that device alone', async () => {
+  const result = { attempts: [START] }
+  const { run, calls, files } = shell({
+    'devq submit': '801\n',
+    'devq wait 801': JSON.stringify({ state: 'done', result }),
+  })
+  expect(await devicesOver(run, OPTIONS).realSources!('firestick2', 4)).toEqual(
+    { result },
+  )
+  // No build goes along: nothing is installed over the signed-in app.
+  expect(calls[0]).not.toContain('--file')
+  const request = JSON.parse(files[0]!)
+  expect(request).toMatchObject({
+    device: 'firestick2',
+    only_this_device: true,
+    suite: true,
+    emulation: false,
+    urgency: 'idle',
+    minutes: 4,
+    build: { installed: true },
+    // What makes the next day withdraw it when it is still open.
+    requester: DAILY_REQUESTER,
+    purpose: expect.stringContaining('daily run (2026-12-31)'),
+  })
+  const steps = request.steps.join('\n')
+  expect(steps).toContain('"Teste"')
+  expect(steps).toContain('first 2 titles')
+  expect(steps).toContain('5 seconds')
+  expect(steps).toContain('4 minutes')
+  // The clips and the APKs are of the fixed suite.
+  expect(files[0]).not.toContain('192.168')
+})
+
+it('names how the starts with real sources ended without a result', async () => {
+  for (const [exit, status, reason] of [
+    [10, 'interrupted', 'request_failed'],
+    [11, 'not_run', 'request_returned'],
+    [12, 'not_run', 'request_cancelled'],
+  ] as const) {
+    const { run } = shell({ 'devq submit': '801', 'devq wait': [exit, '{}'] })
+    expect(await devicesOver(run, OPTIONS).realSources!('redmi', 4)).toEqual({
+      status,
+      reason,
+    })
+  }
+  const idle = shell({
+    'devq submit': '801',
+    'devq wait': 13,
+    'devq cancel 801': 0,
+  })
+  expect(await devicesOver(idle.run, OPTIONS).realSources!('redmi', 4)).toEqual(
+    { status: 'not_run', reason: 'no_idle_time' },
+  )
+  const broken = shell({ 'devq submit': '801', 'devq wait': 1 })
+  await expect(
+    devicesOver(broken.run, OPTIONS).realSources!('redmi', 4),
+  ).rejects.toMatchObject({ code: 1 })
+})

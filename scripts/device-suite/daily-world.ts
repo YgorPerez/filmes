@@ -29,6 +29,8 @@ import {
   type CommandRunner,
 } from './devq.ts'
 import type { ApkInspector } from './preflight.ts'
+import { buildRealSourcesRequest } from './real-sources-request.ts'
+import type { NoStarts } from './real-sources.ts'
 import { validateDeviceResult } from './schema.ts'
 
 const ROOT = resolve(import.meta.dirname, '..', '..')
@@ -46,6 +48,8 @@ const WAIT = { DONE: 0, FAILED: 10, RETURNED: 11, CANCELLED: 12, LIMIT: 13 }
  * may still take. */
 const TURN = '3h'
 const LAST_RUN = '1h'
+/** The starts with real sources follow the fixed suite, so they wait less. */
+const REAL_SOURCES_TURN = '1h'
 
 export type Apks = { readonly base: string; readonly candidate: string }
 export type Version = { readonly code: number; readonly name: string }
@@ -128,12 +132,15 @@ function resultIn(output: string): unknown {
   }
 }
 
-const WITHOUT_REPORT = new Map<number, Measured>([
-  [WAIT.DONE, { status: 'not_run', reason: 'result_not_in_the_suite_format' }],
+const WITHOUT_RESULT = new Map<number, NoStarts>([
   [WAIT.FAILED, { status: 'interrupted', reason: 'request_failed' }],
   [WAIT.RETURNED, { status: 'not_run', reason: 'request_returned' }],
   [WAIT.CANCELLED, { status: 'not_run', reason: 'request_cancelled' }],
   [WAIT.LIMIT, { status: 'interrupted', reason: 'no_result_in_time' }],
+])
+const WITHOUT_REPORT = new Map<number, Measured>([
+  ...WITHOUT_RESULT,
+  [WAIT.DONE, { status: 'not_run', reason: 'result_not_in_the_suite_format' }],
 ])
 
 type QueuedRequest = {
@@ -204,7 +211,10 @@ export function devicesOver(
     apkInspector = async (filePath) => inspectLabApk(filePath),
     now = () => new Date(),
   }: DevicesOverOptions,
-): Pick<DailyWorld, 'unavailable' | 'cancelPrevious' | 'measure'> {
+): Pick<
+  DailyWorld,
+  'unavailable' | 'cancelPrevious' | 'measure' | 'realSources'
+> {
   const names = [basename(apks.base), basename(apks.candidate)] as const
   if (names[0] === names[1])
     throw new Error('the two APKs need different file names')
@@ -244,18 +254,51 @@ export function devicesOver(
     return verifiedApks
   }
 
+  const today = () => now().toISOString().slice(0, 10)
+
+  /** Sends a request with its files, and gives its id. */
+  const send = async (request: object, files: readonly string[] = []) => {
+    const said = await withFile(
+      'request.json',
+      JSON.stringify(request),
+      (path) =>
+        answer('devq', [
+          'submit',
+          path,
+          ...files.flatMap((file) => ['--file', file]),
+        ]),
+    )
+    const id = /^\d+$/m.exec(said)?.[0]
+    if (id === undefined) throw new Error('devq submit printed no id')
+    return id
+  }
+
+  /** How a request ended, or `null` when it was withdrawn: it had no turn. */
+  const endOf = async (id: string, turn: string) => {
+    const ended = await run('devq', ['wait', id, '--limit', turn])
+    if (ended.exitCode !== WAIT.LIMIT) return ended
+    // Only a request that no keeper took can be withdrawn.
+    const { exitCode } = await run('devq', [
+      'cancel',
+      id,
+      '--reason',
+      'the day had no idle time for it',
+    ])
+    if (exitCode === DEVQ_EXIT.OK) return null
+    return run('devq', ['wait', id, '--limit', LAST_RUN])
+  }
+
   const submit = async (
     target: DailyTarget,
     builds: DailyBuilds,
     minutes: number,
   ) => {
     await ensureLabApks()
-    const today = now().toISOString().slice(0, 10)
     const request = buildSuiteRequest({
       device: target,
       onlyThisDevice: target !== 'tv',
       requester: DAILY_REQUESTER,
-      purpose: `daily run (${today}): ${builds.base.id} against ${builds.candidate.id}`,
+      purpose: `daily run (${today()}): ${builds.base.id} against ${builds.candidate.id}`,
       baseApkPath: names[0],
       candidateApkPath: names[1],
       baseId: builds.base.id,
@@ -265,26 +308,16 @@ export function devicesOver(
       maxMinutes: minutes,
       urgency: 'idle',
     })
-    const text = JSON.stringify({
-      ...request,
-      measure: [
-        ...request.measure,
-        'the JSON the script prints, whole and unchanged, as the result; the request is done also when it says regressed',
-      ],
-    })
-    const said = await withFile('request.json', text, (path) =>
-      answer('devq', [
-        'submit',
-        path,
-        '--file',
-        apks.base,
-        '--file',
-        apks.candidate,
-      ]),
+    return send(
+      {
+        ...request,
+        measure: [
+          ...request.measure,
+          'the JSON the script prints, whole and unchanged, as the result; the request is done also when it says regressed',
+        ],
+      },
+      [apks.base, apks.candidate],
     )
-    const id = /^\d+$/m.exec(said)?.[0]
-    if (id === undefined) throw new Error('devq submit printed no id')
-    return id
   }
 
   return {
@@ -342,19 +375,8 @@ export function devicesOver(
     },
     async measure(target, builds, minutes) {
       const id = await submit(target, builds, minutes)
-      let ended = await run('devq', ['wait', id, '--limit', TURN])
-      if (ended.exitCode === WAIT.LIMIT) {
-        // Only a request that no keeper took can be withdrawn.
-        const { exitCode } = await run('devq', [
-          'cancel',
-          id,
-          '--reason',
-          'the day had no idle time for it',
-        ])
-        if (exitCode === DEVQ_EXIT.OK)
-          return { status: 'not_run', reason: 'no_idle_time' }
-        ended = await run('devq', ['wait', id, '--limit', LAST_RUN])
-      }
+      const ended = await endOf(id, TURN)
+      if (ended === null) return { status: 'not_run', reason: 'no_idle_time' }
       const report = readReport(resultIn(ended.stdout), target, builds)
       if (report !== null) return { report }
       return (
@@ -363,6 +385,23 @@ export function devicesOver(
           reason: `devq_wait_exit_${ended.exitCode}`,
         }
       )
+    },
+    async realSources(device, minutes) {
+      const id = await send(
+        buildRealSourcesRequest({
+          device,
+          minutes,
+          requester: DAILY_REQUESTER,
+          date: today(),
+        }),
+      )
+      const ended = await endOf(id, REAL_SOURCES_TURN)
+      if (ended === null) return { status: 'not_run', reason: 'no_idle_time' }
+      const { exitCode, stdout } = ended
+      if (exitCode === WAIT.DONE) return { result: resultIn(stdout) }
+      const without = WITHOUT_RESULT.get(exitCode)
+      if (without === undefined) throw new CommandError('devq wait', exitCode)
+      return without
     },
   }
 }
