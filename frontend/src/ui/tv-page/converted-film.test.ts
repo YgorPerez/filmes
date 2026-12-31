@@ -2,7 +2,14 @@
 // The converted version of a file on the page of a TV (#4026), through the
 // `<video>` and the converter's answers: what it asks for, and how much it
 // holds.
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { ConversionFailures } from '@filmes/finder/converted-file'
 import { readingRests } from '@filmes/finder/media-reading'
 import { CAST_CAPABILITIES, castPlays } from './cast-files'
@@ -863,4 +870,210 @@ test('the receiver skips a lower resolution and selects the held second original
   )
   const file = await sources.next()
   expect('film' in file && file.film?.voices.language()).toBe('de')
+})
+
+// The file's own voices, as the converter reads them (#6140).
+const DEVICES = [
+  ['the TV page', { nativeContainers: ['mkv'] }],
+  ['Chromecast', CAST_CAPABILITIES],
+] satisfies [string, object][]
+type Listed = {
+  /** What its name says. */
+  says: string[]
+  /** What it has. */
+  has: string[]
+}
+/** A title with these files, all of which only play converted. */
+function titleWith(
+  files: Listed[],
+  said: object,
+  asked: { capabilities: object } & Record<string, unknown>,
+) {
+  const calls: { action: string; body: Record<string, unknown> }[] = []
+  const sourceDetails = files.map(({ says }, index) => ({
+    next: index + 1,
+    fileId: String(index),
+    resolution: 1080,
+    codec: 'HEVC',
+    audio: says,
+  }))
+  const sources = titleSources(
+    async (action, sent) => {
+      const body = sent as Record<string, unknown>
+      calls.push({ action, body })
+      if (action === 'conversao') {
+        const audio = files[Number(body.download)]!.has.map((language) => ({
+          track: language + '1',
+          language,
+        }))
+        return { status: 200, body: { ...about, audio } }
+      }
+      if (action !== 'resolver') return { status: 204, body: null }
+      const failed = (body.failedFiles ?? []) as string[]
+      const row = sourceDetails.find(
+        ({ next, fileId }) =>
+          next > (body.acceptedAudio ? 0 : Number(body.from)) &&
+          !failed.includes(fileId),
+      )
+      if (!row) return { status: 404, body: { error: 'no_source' } }
+      return {
+        status: 200,
+        body: {
+          url: 'file' + row.fileId,
+          fileId: row.fileId,
+          next: row.next,
+          download: row.fileId,
+          audio: row.audio,
+          sourceDetails,
+          ...said,
+        },
+      }
+    },
+    { audio: 'original', fallback: 'pt-BR', ...asked },
+    async () => convertedFilm,
+    () => 'convert',
+  )
+  const opened = async () => {
+    const file = await sources.next()
+    return 'error' in file
+      ? file.error
+      : [file.url, file.film?.voices.language()]
+  }
+  const told = () =>
+    calls
+      .filter(({ action, body }) => action === 'desfecho' && body.trouble)
+      .map(({ body }) => [body.trouble, body.reason])
+  const converted = () =>
+    calls
+      .filter(({ action }) => action === 'conversao')
+      .map(({ body }) => body.download)
+  return { opened, told, converted }
+}
+const RUSSIAN = { says: ['en'], has: ['rus', 'por'] }
+
+describe.each(DEVICES)('on %s', (_, capabilities) => {
+  const on = { capabilities }
+  const inEnglish = { originalAudio: ['en'] }
+
+  test('a file with only dubs gives way to one with the original', async () => {
+    const files = [RUSSIAN, { says: ['en'], has: ['rus', 'eng'] }]
+    const { opened, told } = titleWith(files, inEnglish, on)
+    expect(await opened()).toEqual(['file1', 'en'])
+    expect(told()).toEqual([['source', 'voice_unavailable']])
+    // It is still there for when the other one does not open.
+    expect(await opened()).toEqual(['file0', 'pt'])
+    expect(await opened()).not.toEqual(['file0', 'pt'])
+  })
+
+  test('with no original left, the dub in her next language plays', async () => {
+    const files = [
+      { says: [], has: ['rus'] },
+      RUSSIAN,
+      { says: ['en'], has: ['fre'] },
+      { says: ['fr'], has: ['fre'] },
+    ]
+    const { opened, converted } = titleWith(files, inEnglish, on)
+    expect(await opened()).toEqual(['file1', 'pt'])
+    // The last one says that it is a dub: nobody waits for it.
+    expect(converted()).toEqual(['0', '1', '2'])
+  })
+
+  test('files with only dubs do not count as a converter that is out', async () => {
+    const files = [
+      ...Array.from({ length: 4 }, () => RUSSIAN),
+      { says: ['en'], has: ['eng'] },
+    ]
+    const { opened } = titleWith(files, inEnglish, on)
+    expect(await opened()).toEqual(['file4', 'en'])
+  })
+
+  test('a voice with no language may be the original, and the file stays', async () => {
+    const files = [
+      { says: ['en'], has: ['rus', 'und'] },
+      { says: ['en'], has: ['eng'] },
+    ]
+    const { opened } = titleWith(files, inEnglish, on)
+    expect((await opened())[0]).toBe('file0')
+  })
+
+  test.each([
+    ['the recording she picked', { handPicked: true, preferredFile: '0' }],
+    ['any language, when she took it', { avoidAudio: 'original' }],
+  ])('%s plays as it is', async (_name, asked) => {
+    const files = [RUSSIAN, { says: ['en'], has: ['eng'] }]
+    const { opened } = titleWith(files, inEnglish, { ...on, ...asked })
+    expect(await opened()).toEqual(['file0', 'pt'])
+  })
+
+  test('with "Só estes", a file with none of hers does not play', async () => {
+    const only = { ...on, acceptedAudio: ['original', 'de'] }
+    const { opened } = titleWith([RUSSIAN], inEnglish, only)
+    expect(await opened()).toBe('conversion')
+  })
+
+  test.each([
+    [['en'], 'en', 'country'],
+    [[], 'pt', 'nothing'],
+  ])(
+    'with no known original and %j spoken in its country, %s starts',
+    async (guessedOriginal, language, reason) => {
+      const said = { originalAudio: [], guessedOriginal }
+      const files = [{ says: [], has: ['rus', 'por', 'eng'] }]
+      const { opened, told } = titleWith(files, said, on)
+      expect(await opened()).toEqual(['file0', language])
+      expect(told()).toEqual([['original_unknown', reason]])
+    },
+  )
+
+  test('a guess leaves no file aside, and a known original reports nothing', async () => {
+    const said = { originalAudio: [], guessedOriginal: ['en'] }
+    const files = [RUSSIAN, { says: ['en'], has: ['eng'] }]
+    expect(await titleWith(files, said, on).opened()).toEqual(['file0', 'pt'])
+    const known = titleWith([files[1]!], inEnglish, on)
+    await known.opened()
+    expect(known.told()).toEqual([])
+  })
+})
+
+test('a file the Motor reads with only dubs gives way too, and comes back in its turn', async () => {
+  const voices: Record<string, string[]> = { a: ['ru', 'pt'], b: ['ru', 'en'] }
+  const sourceDetails = Object.keys(voices).map((fileId, index) => ({
+    next: index + 1,
+    fileId,
+    resolution: 1080,
+    audio: ['en'],
+  }))
+  const sources = titleSources(
+    async (action, sent) => {
+      if (action !== 'resolver') return { status: 204, body: null }
+      const row = sourceDetails[(sent as { from: number }).from]
+      if (!row) return { status: 404, body: { error: 'no_source' } }
+      const { next, fileId } = row
+      const said = { url: fileId, castMedia: fileId, originalAudio: ['en'] }
+      return { status: 200, body: { ...said, next, fileId, sourceDetails } }
+    },
+    { audio: 'original', fallback: 'pt-BR', capabilities: CAST_CAPABILITIES },
+    async () => convertedFilm,
+    () => 'convert',
+    async (media) => ({
+      info: {
+        duration: LENGTH,
+        audio: voices[media]!.map((language, index) => ({
+          track: String(index),
+          language,
+        })),
+      },
+      read: vi.fn<() => never>(),
+    }),
+  )
+  const opened: unknown[] = []
+  for (let each = 0; each < 2; each++) {
+    const file = await sources.next()
+    if ('error' in file) throw new Error(file.error)
+    opened.push([file.url, file.film?.voices.language()])
+  }
+  expect(opened).toEqual([
+    ['b', 'en'],
+    ['a', 'pt'],
+  ])
 })
