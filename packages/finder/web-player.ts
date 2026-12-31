@@ -5673,9 +5673,9 @@ function useSource(
     const alone = source
     if (!alone?.throughMotor || pending || failure) return false
     if (leftAlone.current === alone.throughMotor) {
-      // It fails while the Motor opens it for a subtitle: the Motor still comes.
-      if (takingOver.current !== 'subtitle') return false
-      takingOver.current = why
+      // It fails again while the Motor is asked: the Motor still comes.
+      if (!takingOver.current) return false
+      if (takingOver.current === 'subtitle') takingOver.current = why
       return true
     }
     const voices = voicesAfter(alone)
@@ -5699,10 +5699,13 @@ function useSource(
     recover('same_file')
     const version = revision.current
     const play = controller.current?.signal
-    void alone
-      .throughMotor(
-        play?.aborted === false ? play : new AbortController().signal,
-      )
+    const signal = play?.aborted === false ? play : new AbortController().signal
+    void Promise.race([
+      alone.throughMotor(signal),
+      pause(MOTOR_ASKED_MS, signal).then(() => {
+        throw new TorrentUnavailable('silent')
+      }),
+    ])
       .then(
         (found) => (found.container === 'remux' ? found : undefined),
         (error: unknown) => {
@@ -5718,9 +5721,11 @@ function useSource(
         const last = takingOver.current
         takingOver.current = undefined
         if (version !== revision.current) return
-        // A subtitle that is missing is no reason to leave the film.
+        // A subtitle that is missing is no reason to leave the film, and the
+        // Motor may be back by the time the file fails.
         if (!found) {
-          if (last && last !== 'subtitle')
+          if (last === 'subtitle') leftAlone.current = undefined
+          else if (last)
             void requestPlay({
               from: alone.next,
               mediaFailed: true,
@@ -8385,6 +8390,10 @@ type Offered = { next: number; fileId?: string; torrent: BrowserTorrent }
 /** A torrent no peer answered for. */
 const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
 
+/** How long the Motor, on this same computer, has to say that it is there. One
+ * that hangs would keep a film that failed waiting for 30 s (#6033). */
+const MOTOR_ASKED_MS = 5000
+
 /** Why a file the browser was playing alone goes on through the Motor. */
 type GoesWhy = Exclude<MediaTrigger, 'wrong_length'> | 'subtitle'
 
@@ -10858,7 +10867,11 @@ export function usePlayer(
     /** `never`: the page read nothing of this track since it was put on. */
     styledFailed: (
       reason: string,
-      { language, url }: Pick<StyledSubtitle, 'language' | 'url'>,
+      {
+        language,
+        url,
+        embedded,
+      }: Pick<StyledSubtitle, 'language' | 'url' | 'embedded'>,
       never: boolean,
     ) => {
       note({ step: 'track', reason, language })
@@ -10866,6 +10879,8 @@ export function usePlayer(
       // The Motor gives the same subtitle as plain text. A read the network
       // failed is tried again on the page (`styled-subtitles.tsx`): the film
       // moves for it only when she puts the track on again and it still fails.
+      // The Motor gives only what is inside the file.
+      if (!embedded) return
       const { unread } = styledReads.current
       const insists = never && styledReads.current.again === url
       if (assUnread(reason) && !insists) unread.add(url)

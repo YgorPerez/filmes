@@ -16,7 +16,7 @@ const TEXT = [
   '#EXT-X-ENDLIST',
 ].join('\n')
 
-type Answer = { status: number; after: number } | 'never'
+type Answer = { status: number; after: number; type?: string } | 'never'
 /** What the Motor does with the `turn`th request for the film. */
 let motor: (turn: number) => Answer
 let asked: number[]
@@ -38,13 +38,14 @@ class Request extends EventTarget {
   onreadystatechange: (() => void) | null = null
   onprogress: (() => void) | null = null
   private timer?: ReturnType<typeof setTimeout>
+  private contentType: string | null = null
   open(_: string, url: string) {
     this.responseURL = url
     this.readyState = 1
   }
   setRequestHeader() {}
-  getResponseHeader() {
-    return null
+  getResponseHeader(name: string) {
+    return name.toLowerCase() === 'content-type' ? this.contentType : null
   }
   send() {
     if (this.responseURL.endsWith('.m3u8')) {
@@ -54,7 +55,9 @@ class Request extends EventTarget {
     }
     asked.push(performance.now())
     const answer = motor(asked.length)
-    if (answer !== 'never') this.comes(answer.status, answer.after)
+    if (answer === 'never') return
+    this.contentType = answer.type ?? null
+    this.comes(answer.status, answer.after)
   }
   private comes(status: number, after: number) {
     this.timer = setTimeout(() => {
@@ -184,6 +187,14 @@ it.each([
   const { ended, requests } = await plays(true)
   expect(ended).toMatchObject({ reason, goOn: false })
   expect(ended!.at).toBeLessThan(3)
+  expect(requests).toBe(1)
+})
+
+it('a Motor whose engine is down says so, and not that the source failed', async () => {
+  // What `gate.go` answers for an engine that does not.
+  motor = () => ({ status: 502, after: 1, type: 'application/json' })
+  const { ended, requests } = await plays(true)
+  expect(ended).toMatchObject({ reason: 'motor_gone', goOn: false })
   expect(requests).toBe(1)
 })
 

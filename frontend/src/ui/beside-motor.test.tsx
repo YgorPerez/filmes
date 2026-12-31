@@ -42,6 +42,7 @@ const mkv = (...codecs: string[]) =>
 /** What the Motor reads of the file; none when it cannot. */
 let head: Uint8Array<ArrayBuffer> | undefined
 /** The Motor still runs. */
+let held: Promise<unknown> | undefined
 let running: boolean
 /** What the server says of the file besides its link. */
 let answer: object
@@ -58,6 +59,7 @@ beforeEach(() => {
   head = mkv('S_TEXT/ASS')
   running = true
   asked = []
+  held = undefined
   answer = { selfSufficient: true }
   subtitles = { position: 90_000, revisions: [1] }
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -66,6 +68,7 @@ beforeEach(() => {
       const path = url.slice(MOTOR.length)
       asked.push({ url: path, body: {} })
       if (!running) throw new TypeError('refused')
+      if (path === 'filmes' && held) await held
       if (path === 'filmes')
         return Response.json({
           service: 'filmes-motor',
@@ -320,10 +323,19 @@ it('a slow download stays on the file', async () => {
 })
 
 // Chrome 159 told of 11.9 s that it did not hold, after a download that broke.
-it.each([0, 11.9])(
-  'a download that stopped with %d s told ahead is asked for again as before, and not of the Motor',
-  async (ahead) => {
-    const { result, load } = await standsStill(ahead)
+it.each([
+  [0, 'loads'],
+  [11.9, 'loads'],
+  // It says that it rests, with nothing left to play.
+  [0, 'rests'],
+] as const)(
+  'a download that stopped with %d s told ahead, in a browser that %s, is asked for again as before, and not of the Motor',
+  async (ahead, browser) => {
+    const { result, load } = await standsStill(
+      ahead,
+      0,
+      browser === 'rests' ? 1 : 2,
+    )
     expect(result.current.source).toMatchObject({ url: LINK, fileId: A })
     expect(load).toHaveBeenCalledTimes(1)
     expect(asked.some(({ url }) => url.startsWith('hlsv2/'))).toBe(false)
@@ -346,7 +358,11 @@ it.each([
   expect(player.current.source?.container).toBe('remux')
 })
 
-const ASS = { url: 'ass:3:hash', language: 'pt-BR' }
+const ASS = {
+  url: 'ass:3:hash',
+  language: 'pt-BR',
+  embedded: {} as never,
+}
 const onTheFile = { url: LINK, fileId: A }
 
 it.each(['ass_index', 'ass_size', 'ass_cluster'])(
@@ -379,6 +395,19 @@ it.each(['ass_read', 'ass_range'])(
   },
 )
 
+it('a subtitle from outside the file never moves it to the Motor', async () => {
+  const player = await open()
+  const outside = { url: 'https://subs.example/1.ass', language: 'pt-BR' }
+  for (let turn = 0; turn < 2; turn++) {
+    act(() => player.current.styledChosen(undefined))
+    act(() => player.current.styledChosen(outside.url))
+    await act(async () =>
+      player.current.styledFailed('ass_read', outside, true),
+    )
+  }
+  expect(player.current.source).toMatchObject(onTheFile)
+})
+
 /** The film opens while the Motor cannot read the file for its subtitles. */
 async function opensUnread() {
   vi.useFakeTimers()
@@ -403,6 +432,28 @@ it('a file the network did not let anyone read stays, and is read again after lo
   expect(at.length).toBeGreaterThan(3)
   expect(at.length).toBeLessThan(8)
   expect(result.current.source).toMatchObject(onTheFile)
+})
+
+it('a file is read again only once the film can spare the network', async () => {
+  const { result, pass, reads } = await opensUnread()
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  const { video } = filmingVideo()
+  let readyState = 2
+  Object.defineProperty(video, 'readyState', { get: () => readyState })
+  Object.defineProperty(video, 'networkState', { value: 1 })
+  await act(async () => {
+    result.current.attach(video)
+    result.current.loaded(video)
+  })
+  const before = reads()
+  await pass(20_000)
+  expect(reads()).toBeLessThanOrEqual(before + 1)
+  const dry = reads()
+  await pass(60_000)
+  expect(reads()).toBe(dry)
+  readyState = 4
+  await pass(5000)
+  expect(reads()).toBeGreaterThan(dry)
 })
 
 it.each([
@@ -463,6 +514,50 @@ it('with the Motor gone, a subtitle it would give does not take the film away', 
   running = false
   await act(async () => player.current.styledFailed('ass_index', ASS, true))
   expect(player.current.source).toMatchObject(onTheFile)
+  expect(resolved()).toHaveLength(1)
+})
+
+it.each(['silent', 'error'] as const)(
+  'a second failure (%s) while the Motor is asked leaves the file on',
+  async (second) => {
+    const player = await open()
+    const answers = Promise.withResolvers<void>()
+    held = answers.promise
+    await act(async () => {
+      void player.current.play(1, true, 'error')
+      void player.current.play(1, true, second)
+    })
+    expect(resolved()).toHaveLength(1)
+    await act(async () => answers.resolve())
+    await waitFor(() =>
+      expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A }),
+    )
+    expect(resolved()).toHaveLength(1)
+  },
+)
+
+it('a Motor that does not answer in 5 seconds gives way to the next file', async () => {
+  vi.useFakeTimers()
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  held = new Promise(() => {})
+  await act(async () => void result.current.play(1, true, 'error'))
+  await act(() => vi.advanceTimersByTimeAsync(4000))
+  expect(resolved()).toHaveLength(1)
+  await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(resolved().at(-1)).toMatchObject({ failedFiles: [A] })
+})
+
+it('a Motor that was stopped for a subtitle, and came back, takes the file that fails', async () => {
+  const player = await open()
+  running = false
+  await act(async () => player.current.styledFailed('ass_index', ASS, true))
+  expect(player.current.source).toMatchObject(onTheFile)
+  running = true
+  await act(() => player.current.play(1, true, 'error'))
+  await waitFor(() =>
+    expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A }),
+  )
   expect(resolved()).toHaveLength(1)
 })
 

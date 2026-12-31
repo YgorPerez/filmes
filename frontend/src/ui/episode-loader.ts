@@ -127,6 +127,12 @@ const LOST: Record<number, LostReason> = {
   502: 'source_failed',
   504: 'segment_timeout',
 }
+/** The Motor's own gate answers 502 in JSON when the engine behind it is down
+ * (`gate.go`). The engine says in plain text that its source failed. */
+const engineDown = (status: number, request: unknown) =>
+  status === 502 &&
+  request instanceof XMLHttpRequest &&
+  /json/.test(request.getResponseHeader('content-type') ?? '')
 /** With these the Motor still works, and its source may come back. */
 const MAY_COME_BACK = new Set<LostReason>(['source_failed', 'segment_timeout'])
 
@@ -353,6 +359,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       details: string
       frag?: { type: string }
       response?: { code?: number }
+      networkDetails?: unknown
     },
   ) => {
     const video = film()
@@ -365,7 +372,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         ? data.details === 'fragLoadTimeOut'
           ? 'motor_silent'
           : 'unreadable'
-        : (LOST[status] ?? 'refused')
+        : engineDown(status, data.networkDetails)
+          ? 'motor_gone'
+          : (LOST[status] ?? 'refused')
     count()
     failing ??= fails(data.frag.type)
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
