@@ -75,7 +75,7 @@ const HOME = 'homeTitles'
 
 /** How long rows made without the answer of a source serve before they are
  * made again (#2686). */
-const INCOMPLETE_MS = 5 * 60_000
+export const INCOMPLETE_MS = 5 * 60_000
 
 /** What her rows are computed from. Of the Sessions, only those she is or was
  * in count: a Voto in one of strangers leaves her rows alone. Nor does a

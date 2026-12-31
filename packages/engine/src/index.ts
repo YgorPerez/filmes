@@ -817,6 +817,10 @@ export {
   type KeptStart,
   type ToldStart,
 } from './speed/starts.ts'
+export {
+  groupRecommendation,
+  type GroupRecommendationRequest,
+} from './households/group-recommendation.ts'
 export * from './households/history.ts'
 export { refreshFollowedShows } from './households/new-episodes.ts'
 export {
