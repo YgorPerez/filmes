@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import type { Outcome } from '../runtime/Engine.ts'
+import type { Outcome } from '../runtime/outcome.ts'
 import type { Vars } from '../runtime/EngineError.ts'
 import type { ComputedPredictions } from '../catalog/predicted.ts'
 import type { Evaluation, EvaluationProgress } from './evaluate.ts'

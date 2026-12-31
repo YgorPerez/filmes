@@ -7,8 +7,6 @@ import {
   type RecommendRequest,
 } from '../recommendation/recommend.ts'
 import { BackgroundReads } from '../runtime/BackgroundReads.ts'
-import type { Outcome } from '../runtime/Engine.ts'
-import { engineError } from '../runtime/EngineError.ts'
 import {
   readyRead,
   ResultCache,
@@ -17,6 +15,7 @@ import {
   sharedRead,
 } from '../runtime/Run.ts'
 import { Timing } from '../runtime/timing.ts'
+import { askWorker, type WorkerJob } from '../runtime/worker-job.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import {
   digestWithoutPlayback,
@@ -43,8 +42,7 @@ export interface GroupJobResult {
 /** Who makes the lists nobody waits for: the app's worker thread. `null` (a
  * script, the tests, the worker itself) makes them in the call. */
 export const GroupJobs = Context.Reference<
-  | ((request: GroupRecommendationRequest) => Promise<Outcome<GroupJobResult>>)
-  | null
+  WorkerJob<GroupRecommendationRequest, GroupJobResult>
 >('@filmes/engine/households/GroupJobs', { defaultValue: () => null })
 
 /** What the worker runs for `GroupJobs`. */
@@ -62,14 +60,7 @@ const fromJob = Effect.fnUntraced(function* (
 ) {
   const jobs = yield* GroupJobs
   if (jobs === null) return yield* recommend(request)
-  const outcome = yield* Effect.promise(() => jobs(request))
-  if (outcome.exitCode !== 0) {
-    const { code, message, reason } = outcome.output.error
-    return yield* engineError(code, message, reason)
-  }
-  if (outcome.output.sourceFailed)
-    yield* (yield* Run).disableSource('group job', 'failed')
-  return outcome.output.recommendation
+  return (yield* askWorker('group job', jobs, request)).recommendation
 })
 
 const NAME = 'groupRecommendation'

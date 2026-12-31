@@ -947,13 +947,12 @@ export type { HighlightWatch, YearHighlights } from './stats/highlights.ts'
 export {
   type EngineServices,
   engineLayer,
-  type ErrorOutput,
-  type Outcome,
   errorOutcome,
   type RunOptions,
   type Engine,
   makeEngine,
 } from './runtime/Engine.ts'
+export type { ErrorOutput, Outcome } from './runtime/outcome.ts'
 export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
   ACCESS_REVOKED,
