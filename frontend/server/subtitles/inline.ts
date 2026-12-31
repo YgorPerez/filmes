@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
-import { addonPolicy, safeAddress } from '../direct-http'
+import { addonPolicy } from '../direct-http'
+import { safeAddress } from '../public-address'
 import { subtitleLanguage, subtitleNames } from './offer-metadata'
 import type { Offer } from './opensubtitles-v3'
 
