@@ -2179,10 +2179,12 @@ describe('attempt-limit', () => {
     function watched() {
       let at = 0
       let cpu = 0
+      let stops = { diskMb: 0, preempted: 0 }
       const lines: string[] = []
       const { look, stop } = watchThread({
         now: () => at,
         cpu: () => cpu,
+        stops: () => stops,
         write: (line) => lines.push(line),
       })
       onTestFinished(stop)
@@ -2190,7 +2192,21 @@ describe('attempt-limit', () => {
         at += ms
         cpu += worked
       }
-      return { look, pass, lines, now: () => at, cpu: () => cpu }
+      const stopped = (diskMb: number, preempted: number) => {
+        stops = {
+          diskMb: stops.diskMb + diskMb,
+          preempted: stops.preempted + preempted,
+        }
+      }
+      return {
+        look,
+        pass,
+        stopped,
+        lines,
+        now: () => at,
+        cpu: () => cpu,
+        stops: () => stops,
+      }
     }
 
     it('says how long the thread was held and which engine calls ran, by the one that ran longest in it', async () => {
@@ -2228,7 +2244,7 @@ describe('attempt-limit', () => {
     })
 
     it('a slow call says the processor time, the time the thread was held and its longest parts (#5582)', async () => {
-      const { look, pass, now, cpu } = watched()
+      const { look, pass, now, cpu, stops } = watched()
       const lines: string[] = []
       const base = {
         run: async (_: unknown, options: RunOptions) => {
@@ -2247,6 +2263,7 @@ describe('attempt-limit', () => {
       const engine = timedEngine(base, {
         now,
         cpu,
+        stops,
         write: (line) => lines.push(line),
       })
       const unfinished = async () => engine.run(readPeople)
@@ -2256,6 +2273,44 @@ describe('attempt-limit', () => {
       await withRequestScope(unfinished, 'GET /')
       expect(lines).toEqual([
         'engine: slow unfinished 1310ms (GET /): cpu 1110ms, held 1000ms; tiles 600ms, started 190ms',
+      ])
+    })
+
+    it('tells a thread that waited for the disk from one whose processor others took (Falha 134)', async () => {
+      const { look, pass, stopped, lines, now, cpu, stops } = watched()
+      // Before the hold: not of it.
+      stopped(300, 40)
+      pass(100)
+      look()
+      pass(3100, 900)
+      stopped(61.4, 3)
+      look()
+      pass(3100, 900)
+      stopped(0, 812)
+      look()
+      expect(lines).toEqual([
+        'server: thread held 3000ms, cpu 900ms, disk 61MB, preempted 3, engine calls: none',
+        'server: thread held 3000ms, cpu 900ms, preempted 812, engine calls: none',
+      ])
+
+      const slow: string[] = []
+      const base = {
+        run: async () => {
+          pass(700, 100)
+          stopped(12, 0)
+        },
+        dispose: async () => {},
+      } as unknown as Engine
+      const engine = timedEngine(base, {
+        now,
+        cpu,
+        stops,
+        write: (line) => slow.push(line),
+      })
+      const explore = async () => engine.run(readPeople)
+      await withRequestScope(explore, 'GET /explorar')
+      expect(slow).toEqual([
+        'engine: slow explore 700ms (GET /explorar): cpu 100ms, held 600ms, disk 12MB',
       ])
     })
 
@@ -2326,6 +2381,18 @@ describe('attempt-limit', () => {
         '    at async appRequestOptions (/app/server/x.mjs:1:1)',
       ].join('\n')
       expect(callerOf(stack)).toBe('options')
+    })
+
+    it('goes past an engine that only passes the call on', () => {
+      const stack = [
+        'Error: engine call',
+        '    at timedEngineRun (/app/server/chunks/engine-Ab12.mjs:10:5)',
+        '    at Object.run (/app/server/chunks/engine-Ab12.mjs:90:10)',
+        '    at run (/app/server/chunks/engine-Ab12.mjs:70:10)',
+        '    at namePageFor (/app/server/chunks/name-page-Cd34.mjs:8:9)',
+      ].join('\n')
+      expect(callerOf(stack)).toBe('namePageFor')
+      expect(callerOf(stack.split('\n').slice(0, 3).join('\n'))).toBe('run')
     })
 
     it('names an anonymous caller by its file', () => {
