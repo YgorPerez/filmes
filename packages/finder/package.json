@@ -51,6 +51,7 @@
     "./local-reading": "./local-reading.ts",
     "./forget-links": "./forget-links.ts",
     "./playback-outcome": "./playback-outcome.ts",
+    "./playlist-voices": "./playlist-voices.ts",
     "./failure-report": "./failure-report.ts",
     "./low-fps-watch": "./low-fps-watch.ts",
     "./openings": "./openings.ts",

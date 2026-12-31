@@ -20,6 +20,7 @@ import {
   subtitleTrack,
   unnamedTrack,
 } from './playback-lifecycle'
+import { audioRole } from './audio-role'
 import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
 import { measure } from './playback-start-guard'
 import {
@@ -603,6 +604,46 @@ const wantedTrack = (
     ? undefined
     : audio
 
+/** Whether nothing says which voice is the original she asks for. With "Só
+ * estes" on, only a language of hers may start. */
+const originalUnknown = (
+  profile: PlaybackProfile,
+  original?: readonly string[],
+) =>
+  audioList(profile)[0] === 'original' &&
+  !original?.length &&
+  !profile.onlyAudioLanguages
+
+type Voice = { kind?: string; language: string; label?: string }
+
+/** Of two voices of a language, the file's main one goes first, and a commentary
+ * or an audio description last. */
+function voiceTurn({ kind, language, label }: Voice) {
+  const role = audioRole({ language, name: label })
+  if (role === 'commentary' || role === 'description') return 2
+  return kind === 'main' ? 0 : 1
+}
+
+/** The voice a file starts in, of those it lists; undefined when none is hers.
+ * Nobody knows the original of some titles: the main voice passes for it. */
+function startingVoice<T extends Voice>(
+  listed: readonly T[],
+  selection: Selection,
+  profile: PlaybackProfile,
+) {
+  const tracks = [...listed].sort((a, b) => voiceTurn(a) - voiceTurn(b))
+  const { original, promised } = selection
+  const speaking = (code: string) =>
+    preferred(tracks, code) ?? unnamedTrack(tracks, code, promised)
+  const wanted = wantedTrack(selection, profile)
+  const guess = () => tracks.find((track) => track.kind === 'main')
+  return (
+    (wanted && speaking(wanted)) ||
+    (originalUnknown(profile, original) && guess()) ||
+    audioOrder(audioList(profile), original).map(speaking).find(Boolean)
+  )
+}
+
 function playbackTracks(
   video: HTMLVideoElement,
   profile: PlaybackProfile,
@@ -662,23 +703,7 @@ function playbackTracks(
   function select() {
     if (audio) {
       const tracks = Array.from(audio)
-      const list = audioList(profile)
-      // Nobody knows the title's own language: the main track passes for it,
-      // unless only hers may start.
-      const guess =
-        list[0] === 'original' &&
-        !selection.original?.length &&
-        !profile.onlyAudioLanguages
-          ? tracks.find((track) => track.kind === 'main')
-          : undefined
-      const wanted = wantedTrack(selection, profile)
-      const speaking = (code: string) =>
-        preferred(tracks, code) ??
-        unnamedTrack(tracks, code, selection.promised)
-      const choice =
-        (wanted && speaking(wanted)) ||
-        guess ||
-        audioOrder(list, selection.original).map(speaking).find(Boolean)
+      const choice = startingVoice(tracks, selection, profile)
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -10786,6 +10811,28 @@ export function usePlayer(
     },
     [position, profile, original, fileId, note, fileRead],
   )
+  /** Which of a playlist's voices `file` starts in, before its first segment
+   * is asked for: none leaves the playlist's own (#6130). */
+  function playlistVoice<T extends Voice>(
+    file: string | undefined,
+    tracks: readonly T[],
+  ): { voice?: T } {
+    const { selectedLanguage: asked } = controls
+    return {
+      voice: startingVoice(
+        tracks,
+        {
+          ...selection.current,
+          // What she asked for in Voz opens beside the film, which goes on.
+          ...(file !== fileId &&
+            asked && { audio: asked, recalled: undefined }),
+          promised: promised(file),
+          original: shown?.originalAudio,
+        },
+        profile,
+      ),
+    }
+  }
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
   function audioChosen(language?: string, failed?: string, reader?: string) {
@@ -11105,6 +11152,7 @@ export function usePlayer(
     fileStart,
     /** Hears the tracks Voz read in a file. */
     tracksRead: fileRead,
+    playlistVoice,
     audioChosen,
     /** `never`: the page read nothing of this track since it was put on. */
     styledFailed: (

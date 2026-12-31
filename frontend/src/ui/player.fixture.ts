@@ -123,6 +123,7 @@ export const storyPlayer = {
   }),
   note: idle,
   tracksRead: idle,
+  playlistVoice: () => ({}),
   audioChosen: idle,
   voice: undefined,
   changes: idle,

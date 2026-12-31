@@ -185,6 +185,7 @@ import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH, TV_GUIDE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
+import { usePlaylistVoices, useStartInVoice } from './playlist-voice'
 import { KeyList } from './finder-player-keys'
 import {
   keyName,
@@ -2025,7 +2026,7 @@ function Media({
   details,
   picture,
   styledLanguage,
-  attach,
+  attach: attachPlayer,
 }: Pick<Props, 'source' | 'player' | 'episode' | 'details'> & {
   picture: string
   styledLanguage?: string
@@ -2035,6 +2036,7 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
+  const { attach, tellVoice } = usePlaylistVoices(attachPlayer, hls)
   // hls.js loads the playlist itself, after the element is in the page, and
   // holds less when the browser's buffer is full. Another `engine` here would
   // open the film again: `holdsWithNetwork` changes the one that plays.
@@ -2098,6 +2100,9 @@ function Media({
   )
   const playlistRef = usePlaylistRef(reader, attach)
   const { converted, proxy } = source
+  useStartInVoice(tellVoice, reader, (tracks) =>
+    player.playlistVoice(source.fileId, tracks),
+  )
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
   const committed = useCommittedSource(
