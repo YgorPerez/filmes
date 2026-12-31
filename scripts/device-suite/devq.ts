@@ -6,12 +6,13 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
-import { FLOWS, type DeviceFlow } from './schema.ts'
+import { getDeviceProfile } from './devices.ts'
+import type { DeviceFlow, DeviceMetric } from './schema.ts'
 
 const execFileAsync = promisify(execFile)
 
 /** Canonical suite identifier used in device-suite reports (#5900). */
-export const FIXED_SUITE_ID = 'firestick-device-suite-v1'
+export const FIXED_SUITE_ID = 'device-suite-v1'
 
 export const LAB_ACTIVITY = `${LAB_PACKAGE}/cloud.temestudo.finder.MainActivity`
 
@@ -118,44 +119,47 @@ export type DevqSuiteRequest = {
 export function buildSuiteRequest(
   options: SuiteRequestOptions,
 ): DevqSuiteRequest {
-  const flows = options.flows?.length ? options.flows : FLOWS
+  const profile = getDeviceProfile(options.device)
+  const requestedFlows = options.flows?.length
+    ? options.flows
+    : profile.supportedFlows
+  const flows = requestedFlows.filter(
+    (flow) => profile.flowMetrics[flow].length > 0,
+  )
+  const activeFlows = flows.length > 0 ? flows : profile.supportedFlows
+  const measureSet = new Set<DeviceMetric>()
+  for (const flow of activeFlows) {
+    for (const metric of profile.flowMetrics[flow]) {
+      measureSet.add(metric)
+    }
+  }
   const minLink = options.minLinkMBps ?? 5
   const scriptParts = [
     'node scripts/device-suite/run.ts',
-    `--device ${options.device}`,
+    `--device ${profile.id}`,
     `--base-apk ${options.baseApkPath}`,
     `--candidate-apk ${options.candidateApkPath}`,
     `--base-id ${options.baseId}`,
     `--candidate-id ${options.candidateId}`,
     `--clip-url ${options.clipUrl}`,
     `--min-link-mbps ${minLink}`,
-    `--flows ${flows.join(',')}`,
+    `--flows ${activeFlows.join(',')}`,
   ]
   return {
     format: 1,
     emulation: false,
     suite: true,
-    device: options.device,
+    device: profile.id,
     only_this_device: options.onlyThisDevice ?? true,
     ...(options.ticket ? { ticket: options.ticket } : {}),
     requester: options.requester,
     purpose: options.purpose,
-    setup: 'finder lab, fixed suite, local clips',
+    setup: profile.playerOnly
+      ? 'finder lab, fixed suite, local clips, player-only (no screen capture)'
+      : 'finder lab, fixed suite, local clips',
     apps: [LAB_PACKAGE],
     script: scriptParts.join(' '),
-    measure: [
-      'app_start_usable',
-      'key_response',
-      'late_frames',
-      'late_frame_rate',
-      'play_to_picture',
-      'stalls',
-      'stall_time',
-      'dropped_frames',
-      'seek_time',
-      'switch_time',
-      'memory',
-    ],
+    measure: [...measureSet],
     minutes: options.minutes ?? 15,
     min_mb_per_s: minLink,
     quiet: true,

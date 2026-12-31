@@ -6,6 +6,9 @@ import { findForbiddenContent, type TextContext } from './privacy.ts'
 
 export const RESULT_SCHEMA_VERSION = 1 as const
 
+export const DEVICE_IDS = ['firestick2', 'firestick', 'redmi', 'tcl'] as const
+export type DeviceId = (typeof DEVICE_IDS)[number]
+
 export const FLOWS = [
   'app_start',
   'navigation',
@@ -68,8 +71,10 @@ export type BuildRef = {
 }
 
 export type DeviceInfo = {
+  readonly id?: DeviceId
   readonly model: string
   readonly os: string
+  readonly historyKey?: string
 }
 
 /** Raw measurement for one build run. Missing samples or temperature are
@@ -136,6 +141,7 @@ export type DeviceRunResult = {
   readonly pairs: readonly MeasurementPair[]
   readonly verdict: Verdict
   readonly reason: string
+  readonly gating?: boolean
   readonly noise: number | null
   readonly comparisons: readonly PairComparison[]
   readonly exceedingPairs: number
@@ -158,6 +164,7 @@ export class DeviceResultValidationError extends Error {
 
 const SAFE_BUILD_ID_RE = /^[A-Za-z0-9._+-]{1,64}$/
 const GIT_COMMIT_RE = /^[0-9a-f]{7,40}$/i
+const DEVICE_ID_SET = new Set<string>(DEVICE_IDS)
 const FLOW_SET = new Set<string>(FLOWS)
 const VERDICT_SET = new Set<string>(VERDICTS)
 const STATUS_SET = new Set<string>(RUN_STATUSES)
@@ -177,12 +184,13 @@ const RESULT_KEYS = new Set([
   ...INPUT_KEYS,
   'verdict',
   'reason',
+  'gating',
   'noise',
   'comparisons',
   'exceedingPairs',
   'missing',
 ])
-const DEVICE_KEYS = new Set(['model', 'os'])
+const DEVICE_KEYS = new Set(['id', 'model', 'os', 'historyKey'])
 const BUILDS_KEYS = new Set(['base', 'candidate'])
 const BUILD_REF_KEYS = new Set(['id', 'version', 'commit'])
 const BUILD_RUN_KEYS = new Set(['samples', 'temperatureC', 'missingReason'])
@@ -344,8 +352,31 @@ function checkCommonFields(record: Record<string, unknown>, issues: string[]) {
   }
   const device = asRecord(record['device'], 'device', DEVICE_KEYS, issues)
   if (device) {
+    let validDeviceId: string | null = null
+    if (device['id'] !== undefined) {
+      if (
+        typeof device['id'] !== 'string' ||
+        !DEVICE_ID_SET.has(device['id'])
+      ) {
+        issues.push(`device.id must be one of: ${DEVICE_IDS.join(', ')}`)
+      } else {
+        validDeviceId = device['id']
+      }
+    }
     checkSafeString(device['model'], 'device.model', issues)
     checkSafeString(device['os'], 'device.os', issues, 'os')
+    if (device['historyKey'] !== undefined) {
+      if (
+        checkSafeString(device['historyKey'], 'device.historyKey', issues) &&
+        validDeviceId !== null &&
+        device['historyKey'] !== validDeviceId &&
+        !device['historyKey'].startsWith(`${validDeviceId}/`)
+      ) {
+        issues.push(
+          `device.historyKey must stay scoped under device.id "${validDeviceId}"`,
+        )
+      }
+    }
   }
   const builds = asRecord(record['builds'], 'builds', BUILDS_KEYS, issues)
   if (builds) {
@@ -507,6 +538,12 @@ export function validateDeviceResult(
       issues.push('verdict must be passed, regressed, inconclusive or not_run')
     }
     checkSafeString(record['reason'], 'reason', issues)
+    if (
+      record['gating'] !== undefined &&
+      typeof record['gating'] !== 'boolean'
+    ) {
+      issues.push('gating must be a boolean')
+    }
     const noise = record['noise']
     if (
       noise !== null &&
@@ -525,6 +562,13 @@ export function validateDeviceResult(
     }
     checkComparisons(record['comparisons'], issues)
     const missingCount = checkMissingList(record['missing'], issues)
+    if (
+      issues.length === 0 &&
+      record['gating'] === false &&
+      record['verdict'] === 'regressed'
+    ) {
+      issues.push('non-gating result cannot have verdict regressed')
+    }
     if (
       issues.length === 0 &&
       (record['verdict'] === 'passed' || record['verdict'] === 'regressed') &&

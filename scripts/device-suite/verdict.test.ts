@@ -681,3 +681,90 @@ describe('judgeDeviceRun — missing data, interrupted runs and not_run', () => 
     ])
   })
 })
+
+describe('judgeDeviceRun — noise calibration gate (#5896)', () => {
+  const slowdownInput = () =>
+    makeInput({
+      pairs: [
+        {
+          pair: 1,
+          order: ['base', 'candidate'],
+          base: run([1200]),
+          candidate: run([1260]),
+        },
+        {
+          pair: 2,
+          order: ['candidate', 'base'],
+          base: run([1210]),
+          candidate: run([1270]),
+        },
+        {
+          pair: 3,
+          order: ['base', 'candidate'],
+          base: run([1205]),
+          candidate: run([1265]),
+        },
+      ],
+    })
+
+  it('refuses to fail/gate on an uncalibrated device while still returning informative measurements', () => {
+    const result = judgeDeviceRun(slowdownInput(), {
+      calibration: {
+        status: 'uncalibrated',
+        floors: {},
+        note: 'Pending calibration',
+      },
+    })
+
+    expect(result.verdict).toBe('inconclusive')
+    expect(result.reason).toBe('uncalibrated_device_noise')
+    expect(result.gating).toBe(false)
+    expect(result.noise).toBe(10)
+    expect(result.exceedingPairs).toBe(3)
+    expect(result.comparisons.map((item) => item.delta)).toEqual([60, 60, 60])
+    expect(result.missing).toEqual([])
+  })
+
+  it('refuses to gate a metric whose calibrated floor is missing even if other metrics are calibrated', () => {
+    const result = judgeDeviceRun(slowdownInput(), {
+      calibration: {
+        status: 'calibrated',
+        floors: { play_to_picture: 50 },
+        calibratedAt: '2026-12-31',
+        note: 'Partial calibration',
+      },
+    })
+
+    expect(result.verdict).toBe('inconclusive')
+    expect(result.reason).toBe('uncalibrated_device_noise')
+    expect(result.gating).toBe(false)
+  })
+
+  it('uses max(runNoise, calibratedFloor) when calibrated so regressions above floor fail and noise below floor passes', () => {
+    const withinFloor = judgeDeviceRun(slowdownInput(), {
+      calibration: {
+        status: 'calibrated',
+        floors: { app_start_usable: 80 },
+        calibratedAt: '2026-12-31',
+        note: 'Measured floor 80 ms',
+      },
+    })
+    expect(withinFloor.verdict).toBe('passed')
+    expect(withinFloor.gating).toBe(true)
+    expect(withinFloor.noise).toBe(80)
+    expect(withinFloor.exceedingPairs).toBe(0)
+
+    const aboveFloor = judgeDeviceRun(slowdownInput(), {
+      calibration: {
+        status: 'calibrated',
+        floors: { app_start_usable: 40 },
+        calibratedAt: '2026-12-31',
+        note: 'Measured floor 40 ms',
+      },
+    })
+    expect(aboveFloor.verdict).toBe('regressed')
+    expect(aboveFloor.gating).toBe(true)
+    expect(aboveFloor.noise).toBe(40)
+    expect(aboveFloor.exceedingPairs).toBe(3)
+  })
+})
