@@ -1,5 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { parsedOnce } from '../data/read-once.ts'
 import { dayThere, engineError } from '../runtime/EngineError.ts'
 import type {
   LiveService,
@@ -147,13 +148,23 @@ export const agreements = Effect.fnUntraced(function* (slug: string) {
   if (body === null) return ledger
   const invalid = () =>
     engineError('invalid_data', 'registro de sincronização inválido')
-  const rows = yield* Effect.mapError(parse(body), invalid)
-  for (let at = 0; at < rows.length; at += ROWS_PER_TURN) {
-    yield* Effect.yieldNow
-    const part = rows.slice(at, at + ROWS_PER_TURN)
-    for (const row of yield* Effect.mapError(decode(part), invalid))
-      ledger.set(key(row), row)
-  }
+  const rows = yield* parsedOnce(
+    path(slug),
+    body,
+    Effect.gen(function* () {
+      const raw = yield* Effect.mapError(parse(body), invalid)
+      const decoded: Agreement[] = []
+      for (let at = 0; at < raw.length; at += ROWS_PER_TURN) {
+        yield* Effect.yieldNow
+        const part = raw.slice(at, at + ROWS_PER_TURN)
+        for (const row of yield* Effect.mapError(decode(part), invalid))
+          decoded.push(row)
+      }
+      return decoded
+    }),
+  )
+  // The steps of a sync set rows of their own in it.
+  for (const row of rows) ledger.set(key(row), row)
   return ledger
 })
 export const keep = Effect.fnUntraced(function* (slug: string, ledger: Ledger) {

@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { isIsoDate, factId } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
+import { parsedOnce } from '../data/read-once.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
@@ -210,7 +211,11 @@ export const readHistory = (
     const path = episodesFile(slug)
     const text = yield* store.read(path)
     if (text === null) return []
-    return yield* parseHistory(yield* store.locate(path), text)
+    return yield* parsedOnce(
+      path,
+      text,
+      parseHistory(yield* store.locate(path), text),
+    )
   })
 
 /** The watched episodes of a history file's text; `file` names it in an
