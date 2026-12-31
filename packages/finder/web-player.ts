@@ -3552,13 +3552,34 @@ function useSource(
     trying.current !== undefined &&
     trying.current.url === url &&
     trying.current.ms >= TRYING_MS
+  /** The wait for the only file, once it stopped at a place. */
+  const [awaited, setAwaited] = useState<AwaitedFile>()
+  /** She paused the film that is waited for. The element does not say: each new
+   * load leaves it paused. */
+  const rests = useRef(false)
+  /** The only file stopped, or broke on its way: it is waited for at the same
+   * place (#6022). */
+  function awaitsFile(shown: Source, video: HTMLVideoElement, broke: boolean) {
+    // Not the element's own time, which a new load takes to the start.
+    const at = checkpoint.position.current
+    if (awaited?.url === shown.url && Math.abs(awaited.at - at) < 1) return
+    if (hadItsTime(shown.url)) return ranOutOfTime(shown)
+    failsAgain(shown.url)
+    if (!awaited) rests.current = video.paused
+    // It is told as stopped only after `QUIET_MS`.
+    const since = startClock() - (broke ? 0 : QUIET_MS)
+    setAwaited({ url: shown.url, at, video, since, broke })
+    setRecovering(SAME_PLACE)
+    recover('same_file')
+    starts.retry()
+  }
   /** Counts the time from `last`, and gives whether the file is well again. */
   const tryGoesOn = useEffectEvent((url: string, ms: number, from?: number) => {
     const now = trying.current
     if (now?.url !== url || source?.url !== url) return true
     const video = live()
     // A film she paused is not being tried.
-    if (video?.paused) return false
+    if (awaited ? rests.current : video?.paused) return false
     now.ms += ms
     const gained = (video?.currentTime ?? 0) - (from ?? Infinity)
     // More than that is a jump.
@@ -3583,23 +3604,6 @@ function useSource(
     }, 1000)
     return () => window.clearInterval(timer)
   }, [troubled])
-  /** The wait for the only file, once it stopped at a place. */
-  const [awaited, setAwaited] = useState<AwaitedFile>()
-  /** The only file stopped, or broke on its way: it is waited for at the same
-   * place (#6022). */
-  function awaitsFile(shown: Source, video: HTMLVideoElement, broke: boolean) {
-    // Not the element's own time, which a new load takes to the start.
-    const at = checkpoint.position.current
-    if (awaited?.url === shown.url && Math.abs(awaited.at - at) < 1) return
-    if (hadItsTime(shown.url)) return ranOutOfTime(shown)
-    failsAgain(shown.url)
-    // It is told as stopped only after `QUIET_MS`.
-    const since = startClock() - (broke ? 0 : QUIET_MS)
-    setAwaited({ url: shown.url, at, video, since, broke })
-    setRecovering(SAME_PLACE)
-    recover('same_file')
-    starts.retry()
-  }
   /** The way of `shown` did not come back: the play ends, and says so. */
   function ranOutOfTime(shown: Source) {
     lostFilm.current = { url: shown.url, reason: 'source_failed' }
@@ -7728,13 +7732,13 @@ function useSource(
   /** Whether the wait is over: another play took its place, the film went on,
    * or its time ran out, which ends the play. */
   const waitIsOver = useEffectEvent(
-    ({ url, at, video, since }: AwaitedFile) => {
+    ({ url, at, video }: AwaitedFile, waited: number) => {
       if (pending || failure || !source || source.url !== url) return true
       const opened = !video.error && video.readyState > 2 && !video.seeking
       // One she paused, or took back, stands where it is with the film there.
       if (opened && (video.paused || Math.abs(video.currentTime - at) > 0.5))
         return true
-      if (startClock() - since < SAME_FILE_MS) return false
+      if (waited < SAME_FILE_MS) return false
       ranOutOfTime(source)
       return true
     },
@@ -7761,16 +7765,36 @@ function useSource(
     const opens = awaited.broke
       ? [BROKE_AGAIN_MS, ...OPENS_AGAIN_MS]
       : [...OPENS_AGAIN_MS]
+    const { video } = awaited
+    const wait = { ms: startClock() - awaited.since, until: startClock() }
     const look = () => {
-      if (waitIsOver(awaited)) return setAwaited(undefined)
+      const now = startClock()
+      // A pause is not a wait.
+      if (!rests.current) wait.ms += now - wait.until
+      wait.until = now
+      if (waitIsOver(awaited, wait.ms)) return setAwaited(undefined)
       const moved = waitMoves(awaited)
       if (moved) return setAwaited(moved)
-      if (startClock() - awaited.since < (opens[0] ?? Infinity)) return
+      if (wait.ms < (opens[0] ?? Infinity)) return
       opens.shift()
-      opensAgain(awaited.video)
+      opensAgain(video)
     }
+    const pauses = () => {
+      look()
+      rests.current = true
+    }
+    const plays = () => {
+      if (!rests.current) return
+      look()
+      rests.current = false
+      if (video.error || !video.readyState) opensAgain(video)
+    }
+    video.addEventListener('pause', pauses)
+    video.addEventListener('play', plays)
     const timer = window.setInterval(look, 1000)
     return () => {
+      video.removeEventListener('pause', pauses)
+      video.removeEventListener('play', plays)
       window.clearInterval(timer)
       waitLeaves()
     }

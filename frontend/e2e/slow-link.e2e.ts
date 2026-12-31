@@ -182,6 +182,24 @@ test('a source that fails is asked for the same place again, and comes back', as
   expect(seen.asked).toEqual([0])
 })
 
+test('with 6 files listed, one failure while the film plays changes nothing on the screen', async ({
+  page,
+}) => {
+  let failed = false
+  const { at, seen } = await playsTheOnlyFile(
+    page,
+    (route, headers) => {
+      if (failed) return route.fulfill({ headers, body: hls('segment0.m4s') })
+      failed = true
+      return route.fulfill({ headers, status: 502 })
+    },
+    { files: 6 },
+  )
+  await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(8)
+  await expect(page.getByText('Tentando')).toBeHidden()
+  expect(seen).toEqual({ asked: [0], segments: 2, dropped: 0 })
+})
+
 for (const [gone, answer, reason] of [
   [
     'source',

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import {
+  heldTo,
   askSegment,
   forgetSegments,
   playlistReading,
@@ -150,24 +151,105 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   const { config } = engine
   const { loader: Usual, fragLoadPolicy: usualPolicy } = config
   let release: (() => void) | undefined
-  /** Since when segments of this `kind` fail at this place, and how many times
-   * they did. */
+  /** The segments of this `kind` fail: since when, how many times, and how long
+   * the film has stood still for them. */
   let failing:
-    | { since: number; at: number; kind: string; turn: number }
+    | {
+        kind: string
+        began: number
+        turn: number
+        waited: number
+        /** Counted until here, and whether it stands still since. */
+        counted: number
+        stands: boolean
+      }
     | undefined
   let over = false
   /** The last request to fail was for the film, once it had opened. */
   let filmFailed = false
   const film = () =>
     engine.media instanceof HTMLVideoElement ? engine.media : undefined
+  const holdsPlace = (video: HTMLVideoElement) =>
+    heldTo(video) / 1000 - video.currentTime > 1
+  /** Whether the film still has something to play. A seek inside what it holds
+   * makes it wait too, for a moment. */
+  const inHand = (video: HTMLVideoElement) =>
+    video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA ||
+    (video.seeking && holdsPlace(video))
   /** Does it once the film has nothing left to play. */
   const whenDry = (video: HTMLVideoElement, act: () => void) => {
-    if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+    if (!inHand(video)) {
       act()
       return () => {}
     }
-    video.addEventListener('waiting', act, { once: true })
-    return () => video.removeEventListener('waiting', act)
+    const look = () => {
+      if (inHand(video)) return
+      video.removeEventListener('waiting', look)
+      act()
+    }
+    video.addEventListener('waiting', look)
+    return () => video.removeEventListener('waiting', look)
+  }
+  const fails = (kind: string) => {
+    const now = performance.now()
+    return {
+      kind,
+      began: now,
+      turn: 0,
+      waited: 0,
+      counted: now,
+      stands: false,
+    }
+  }
+  /** Counts the time the film stood still. A pause is not a wait. */
+  const count = () => {
+    const video = film()
+    if (!failing || !video) return
+    const now = performance.now()
+    if (failing.stands) failing.waited += now - failing.counted
+    failing.counted = now
+    failing.stands = !video.paused && !inHand(video)
+  }
+  const counts = (video: HTMLVideoElement) => {
+    const moments = ['play', 'pause', 'playing', 'waiting', 'seeking']
+    count()
+    for (const moment of moments) video.addEventListener(moment, count)
+    return () => {
+      for (const moment of moments) video.removeEventListener(moment, count)
+    }
+  }
+  /** Asks for the same place again after a while, or, once a paused film was
+   * asked for long enough, when she plays it. */
+  const askAgain = (
+    video: HTMLVideoElement,
+    now: NonNullable<typeof failing>,
+  ) => {
+    const ask = () => {
+      stop()
+      engine.startLoad(video.currentTime)
+    }
+    const rests = video.paused && performance.now() - now.began >= AGAIN_MS
+    const timer = rests
+      ? undefined
+      : window.setTimeout(ask, againGap(now.turn++))
+    if (rests) video.addEventListener('play', ask)
+    const stop = () => {
+      window.clearTimeout(timer)
+      video.removeEventListener('play', ask)
+    }
+    return stop
+  }
+  /** Another place she goes to is asked for at once, with a time of its own. */
+  const elsewhere = (video: HTMLVideoElement) => {
+    const goes = () => {
+      if (holdsPlace(video)) return
+      release?.()
+      release = undefined
+      failing = undefined
+      engine.startLoad(video.currentTime)
+    }
+    video.addEventListener('seeking', goes)
+    return () => video.removeEventListener('seeking', goes)
   }
   const came = (kind: string) => {
     if (failing?.kind === kind) {
@@ -284,59 +366,56 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ? 'motor_silent'
           : 'unreadable'
         : (LOST[status] ?? 'refused')
-    const now = performance.now()
-    const at = video.currentTime
-    // Another place she went to has its own time.
-    if (failing && Math.abs(failing.at - at) > 1) failing = undefined
+    count()
+    failing ??= fails(data.frag.type)
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
-    if (
-      mayComeBack &&
-      owner.only() &&
-      now - (failing?.since ?? now) < AGAIN_MS
-    ) {
-      failing ??= { since: now, at, kind: data.frag.type, turn: 0 }
-      const unsaid = whenDry(video, () => owner.again(true))
-      const timer = window.setTimeout(
-        () => engine.startLoad(video.currentTime),
-        againGap(failing.turn++),
-      )
+    const only = owner.only()
+    // What it holds plays on meanwhile, and nothing of this is seen (#6022).
+    if (mayComeBack && (inHand(video) || (only && failing.waited < AGAIN_MS))) {
+      const stop = askAgain(video, failing)
+      const counted = counts(video)
+      const stay = elsewhere(video)
+      const unsaid = whenDry(video, () => {
+        count()
+        if (owner.only()) return owner.again(true)
+        // Another file may play from here.
+        engine.stopLoad()
+        givesUp(video, reason, status, true)
+      })
       release = () => {
-        window.clearTimeout(timer)
+        stop()
+        counted()
+        stay()
         unsaid()
       }
       return
     }
+    givesUp(video, reason, status, mayComeBack && !only)
+  }
+  const givesUp = (
+    video: HTMLVideoElement,
+    reason: LostReason,
+    status: number | undefined,
+    mayGoOn: boolean,
+  ) => {
+    release?.()
     forgetSegments(video)
     const goOn = () => {
       if (over) return
       release?.()
       askSegment(video, 'main')
-      const { currentTime } = video
-      failing = {
-        since: performance.now(),
-        at: currentTime,
-        kind: 'main',
-        turn: 0,
-      }
+      failing = fails('main')
+      release = counts(video)
       owner.again(true)
       engine.startLoad(video.currentTime)
     }
-    owner.lost(
-      reason,
-      status || undefined,
-      mayComeBack && failing === undefined ? goOn : undefined,
-    )
+    owner.lost(reason, status || undefined, mayGoOn ? goOn : undefined)
     const breaks = whenDry(video, () => video.dispatchEvent(new Event('error')))
     // She goes elsewhere before the film gets here: that place is asked for.
-    const goes = () => {
-      release?.()
-      failing = undefined
-      engine.startLoad(video.currentTime)
-    }
-    video.addEventListener('seeking', goes, { once: true })
+    const stay = elsewhere(video)
     release = () => {
       breaks()
-      video.removeEventListener('seeking', goes)
+      stay()
     }
   }
   engine.on(failed, onFatal)

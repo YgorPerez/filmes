@@ -21,6 +21,8 @@ type Answer = { status: number; after: number } | 'never'
 let motor: (turn: number) => Answer
 let asked: number[]
 let opened: Hls[]
+/** What the element says of the film it holds. */
+let readyState: number
 /** The file broke for 10 minutes already. */
 let tried: boolean
 
@@ -81,6 +83,7 @@ beforeEach(() => {
   asked = []
   opened = []
   tried = false
+  readyState = 2
   vi.useFakeTimers()
   vi.stubGlobal('XMLHttpRequest', Request)
   vi.stubGlobal('MediaSource', Buffers)
@@ -105,7 +108,8 @@ async function plays(
 ) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
-    readyState: { value: 2 },
+    readyState: { get: () => readyState },
+    paused: { value: false },
     currentTime: { value: 12, writable: true },
   })
   const hls = new Hls({ enableWorker: false })
@@ -184,6 +188,23 @@ it.each([502, 504])(
   },
 )
 
+it('with film in hand, hls.js asks again after 2, 4 and 8 seconds until the film runs dry', async () => {
+  readyState = 4
+  motor = () => ({ status: 502, after: 1 })
+  const { ended } = await plays(false, (at, video) => {
+    video.currentTime++
+    if (at !== 25) return
+    readyState = 2
+    video.dispatchEvent(new Event('waiting'))
+  })
+  const gaps = asked
+    .slice(1)
+    .map((at, n) => Math.round((at - asked[n]!) / 1000))
+  expect(gaps).toEqual([2, 4, 8, 8])
+  expect(ended).toMatchObject({ reason: 'source_failed', goOn: true })
+  expect(ended!.at).toBeGreaterThanOrEqual(25)
+})
+
 it('the only file has 2 minutes of a source that fails at once', async () => {
   motor = () => ({ status: 502, after: 1 })
   const { ended, said } = await plays(true)
@@ -196,7 +217,9 @@ it('the only file has 2 minutes of a source that fails at once', async () => {
 it('another place she goes to has its own 2 minutes', async () => {
   motor = () => ({ status: 502, after: 1 })
   const { ended } = await plays(true, (at, video) => {
-    if (at === 100) video.currentTime = 600
+    if (at !== 100) return
+    video.currentTime = 600
+    video.dispatchEvent(new Event('seeking'))
   })
   expect(ended!.at).toBeGreaterThan(215)
   expect(ended!.at).toBeLessThan(240)

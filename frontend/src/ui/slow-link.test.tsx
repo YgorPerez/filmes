@@ -32,10 +32,11 @@ afterEach(() => {
 /** hls.js on a film at 12 s, holding nothing more unless `readyState` says so. */
 function reader({ only = true, readyState = 2 } = {}) {
   const video = document.createElement('video')
-  const state = { readyState }
+  const state = { readyState, only, paused: false, at: 12 }
   Object.defineProperties(video, {
     readyState: { get: () => state.readyState },
-    currentTime: { value: 12 },
+    paused: { get: () => state.paused },
+    currentTime: { get: () => state.at },
   })
   let heard: ((name: string, data: object) => void) | undefined
   let answer:
@@ -49,6 +50,7 @@ function reader({ only = true, readyState = 2 } = {}) {
     destroy() {}
   }
   const startLoad = vi.fn<(at: number) => void>()
+  const stopLoad = vi.fn<() => void>()
   const engine = {
     config: {
       loader: Loader,
@@ -60,13 +62,14 @@ function reader({ only = true, readyState = 2 } = {}) {
     on: (_: string, listener: typeof heard) => (heard = listener),
     off: () => (heard = undefined),
     startLoad,
+    stopLoad,
   }
   readBy(
     video,
     playlistReading(video, () => ({ engine }) as never),
   )
   const owner = {
-    only: () => only,
+    only: () => state.only,
     hadItsTime: () => false,
     again: vi.fn<SegmentOwner['again']>(),
     lost: vi.fn<SegmentOwner['lost']>(),
@@ -79,8 +82,18 @@ function reader({ only = true, readyState = 2 } = {}) {
     state,
     owner,
     startLoad,
+    stopLoad,
     broke,
     release,
+    /** The film played all it held. */
+    dries: () => {
+      state.readyState = 2
+      video.dispatchEvent(new Event('waiting'))
+    },
+    pauses: (on: boolean) => {
+      state.paused = on
+      video.dispatchEvent(new Event(on ? 'pause' : 'play'))
+    },
     /** hls.js gave up on a segment, with the last answer it had. */
     givesUp: (code?: number, details = 'fragLoadError') =>
       heard?.('hlsError', {
@@ -183,6 +196,139 @@ it('the film plays what it holds before it breaks', () => {
   expect(broke).toHaveBeenCalledOnce()
 })
 
+it.each([
+  ['another file may play', false],
+  ['no listed file may play', true],
+])(
+  'with film in hand, the source is asked again after 2, 4 and 8 seconds (%s)',
+  (_, only) => {
+    const { state, owner, startLoad, broke, givesUp, segmentComes } = reader({
+      readyState: 4,
+      only,
+    })
+    for (const gap of [2000, 4000, 8000, 8000]) {
+      startLoad.mockClear()
+      givesUp(502)
+      // What it holds plays on, and that is not the source.
+      state.at += gap / 1000
+      vi.advanceTimersByTime(gap - 1)
+      expect(startLoad).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(startLoad).toHaveBeenCalledExactlyOnceWith(state.at)
+    }
+    segmentComes()
+    expect(owner.lost).not.toHaveBeenCalled()
+    expect(owner.again).not.toHaveBeenCalledWith(true)
+    expect(broke).not.toHaveBeenCalled()
+    // The next failure begins again.
+    startLoad.mockClear()
+    givesUp(502)
+    vi.advanceTimersByTime(2000)
+    expect(startLoad).toHaveBeenCalledOnce()
+  },
+)
+
+it('the moment the film runs dry, another file is looked for', () => {
+  const { owner, startLoad, stopLoad, broke, givesUp, dries, state } = reader({
+    readyState: 4,
+    only: false,
+  })
+  givesUp(504)
+  vi.advanceTimersByTime(1000)
+  dries()
+  expect(owner.lost.mock.calls).toEqual([
+    ['segment_timeout', 504, expect.any(Function)],
+  ])
+  expect(broke).toHaveBeenCalledOnce()
+  // What was asked again meanwhile is let go.
+  expect(stopLoad).toHaveBeenCalledOnce()
+  vi.advanceTimersByTime(60_000)
+  expect(startLoad).not.toHaveBeenCalled()
+  // None was found: the 2 minutes begin.
+  state.only = true
+  owner.lost.mock.calls[0]![2]!()
+  expect(startLoad).toHaveBeenCalledOnce()
+  givesUp(502)
+  vi.advanceTimersByTime(100_000)
+  givesUp(502)
+  expect(owner.lost).toHaveBeenCalledOnce()
+  vi.advanceTimersByTime(31_000)
+  givesUp(502)
+  expect(owner.lost).toHaveBeenLastCalledWith('source_failed', 502, undefined)
+})
+
+it('a seek inside what the film holds is not the end of it', () => {
+  const { video, state, owner, startLoad, givesUp } = reader({
+    readyState: 4,
+    only: false,
+  })
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 60 },
+  })
+  let seeking = true
+  Object.defineProperty(video, 'seeking', { get: () => seeking })
+  givesUp(502)
+  state.at = 20
+  state.readyState = 1
+  video.dispatchEvent(new Event('seeking'))
+  video.dispatchEvent(new Event('waiting'))
+  expect(startLoad).not.toHaveBeenCalled()
+  expect(owner.lost).not.toHaveBeenCalled()
+  seeking = false
+  state.at = 60
+  video.dispatchEvent(new Event('waiting'))
+  expect(owner.lost).toHaveBeenCalledOnce()
+})
+
+it('the 2 minutes of the only file begin when the film runs dry', () => {
+  const { owner, givesUp, dries } = reader({ readyState: 4 })
+  givesUp(502)
+  vi.advanceTimersByTime(110_000)
+  dries()
+  expect(owner.again).toHaveBeenLastCalledWith(true)
+  givesUp(502)
+  vi.advanceTimersByTime(110_000)
+  givesUp(502)
+  expect(owner.lost).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(11_000)
+  givesUp(502)
+  expect(owner.lost).toHaveBeenCalledOnce()
+})
+
+it('a pause holds the 2 minutes, and the source is asked when she plays', () => {
+  const { owner, startLoad, givesUp, pauses } = reader()
+  givesUp(502)
+  vi.advanceTimersByTime(60_000)
+  pauses(true)
+  givesUp(502)
+  vi.advanceTimersByTime(600_000)
+  givesUp(502)
+  expect(owner.lost).not.toHaveBeenCalled()
+  // A film paused for long is not asked for until then.
+  startLoad.mockClear()
+  vi.advanceTimersByTime(600_000)
+  expect(startLoad).not.toHaveBeenCalled()
+  pauses(false)
+  expect(startLoad).toHaveBeenCalledOnce()
+  givesUp(502)
+  vi.advanceTimersByTime(50_000)
+  givesUp(502)
+  expect(owner.lost).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(20_000)
+  givesUp(502)
+  expect(owner.lost).toHaveBeenCalledOnce()
+})
+
+it('a search that ends once the player closed asks for nothing', () => {
+  const { owner, startLoad, givesUp, release } = reader({ only: false })
+  givesUp(502)
+  release()
+  owner.again.mockClear()
+  owner.lost.mock.calls[0]![2]!()
+  expect(startLoad).not.toHaveBeenCalled()
+  expect(owner.again).not.toHaveBeenCalled()
+})
+
 it('she goes elsewhere before the film gets to what was lost', () => {
   const { video, state, startLoad, broke, givesUp } = reader({ readyState: 4 })
   givesUp(0)
@@ -222,8 +368,10 @@ async function plays(
   more: { manual?: boolean; still?: boolean } = {},
 ) {
   const asked: Asked[] = []
+  const told: string[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('resolver')) {
+      if (url.endsWith('desfecho')) told.push(init?.body as string)
       return Response.json({ position: 0, revisions: [1] })
     }
     const body = JSON.parse(init?.body as string) as Asked
@@ -231,7 +379,7 @@ async function plays(
     if (body.from && !more.manual)
       return Response.json(
         { error },
-        { status: error === 'no_source' ? 404 : 503 },
+        { status: { no_source: 404, forbidden: 403 }[error] ?? 503 },
       )
     return Response.json({
       next: 1,
@@ -242,6 +390,7 @@ async function plays(
       sourceDetails: [{ next: 1, fileId: '1'.repeat(64), audio: ['pt-BR'] }],
       remaining,
       ...(remux && { container: 'remux' }),
+      deliveryAttempt: '1'.repeat(32),
     })
   })
   const { result } = renderHook(() => usePlayer(film, () => {}))
@@ -275,6 +424,7 @@ async function plays(
     player: result,
     load,
     asked,
+    told,
     /** The film goes on for this long, as the browser tells it. */
     goesOn: async (ms: number) => {
       for (let left = ms; left > 0; left -= 1000) {
@@ -402,6 +552,34 @@ it('through the Motor, a search that finds nothing goes on from the same place',
   )
 })
 
+it('a server that refuses the play ends it, and the file is not tried again', async () => {
+  const { player, video, dry } = await plays(3, 'forbidden', true)
+  dry()
+  const goOn = vi.fn<() => void>()
+  await act(async () => {
+    player.current.segments.lost('source_failed', 502, goOn)
+    void player.current.mediaFailed(video, 1)
+  })
+  expect(goOn).not.toHaveBeenCalled()
+  expect(player.current.failure).toBeDefined()
+})
+
+it.each([
+  ['motor_gone', 0],
+  ['source_failed', 1],
+] as const)(
+  'only a source that failed counts against how the file arrives (%s)',
+  async (reason, times) => {
+    const { player, video, told, dry } = await plays(0, 'no_source', true)
+    dry()
+    await act(async () => {
+      player.current.segments.lost(reason)
+      void player.current.mediaFailed(video, 1)
+    })
+    expect(told.filter((body) => body.includes('"failed"'))).toHaveLength(times)
+  },
+)
+
 /** Its link broke: the browser says so, until `mended`. */
 function breaksLink(video: HTMLVideoElement) {
   let broken: object | null = { code: 2 }
@@ -442,6 +620,24 @@ it('a pause during the wait holds when the link returns', async () => {
   await act(async () => player.current.loaded(video))
   expect(screen.paused).toBe(true)
   expect(player.current.resumes()).toBe(false)
+})
+
+it('a pause holds the 2 minutes, and a play opens the file again', async () => {
+  const { player, video, load, film: screen, dry, run } = await plays(0)
+  dry()
+  await run(60_000)
+  await act(async () => video.pause())
+  const loads = load.mock.calls.length
+  await run(600_000)
+  expect(player.current.failure).toBeUndefined()
+  expect(load).toHaveBeenCalledTimes(loads)
+  await act(async () => void video.play())
+  expect(load).toHaveBeenCalledTimes(loads + 1)
+  screen.goes = false
+  await run(50_000)
+  expect(player.current.failure).toBeUndefined()
+  await run(30_000)
+  expect(player.current.failure?.mediaFailed).toBe(true)
 })
 
 it('another place she goes to during the wait has its own 2 minutes', async () => {
@@ -498,6 +694,43 @@ it('a source that breaks after a few seconds of film every time ends in 10 minut
   expect(player.current.failure?.message).toContain(
     'A fonte parou de mandar o vídeo.',
   )
+})
+
+it.each(['film', 'wait'])(
+  'the time she pauses is not time of trying (in the %s)',
+  async (pausedIn) => {
+    const { player, video, dry, flows, run } = await plays(0)
+    for (let stop = 0; stop < 5; stop++) {
+      dry()
+      await run(58_000)
+      await flows()
+    }
+    if (pausedIn === 'wait') {
+      dry()
+      await run(20_000)
+    }
+    await act(async () => video.pause())
+    await run(900_000)
+    await act(async () => void video.play())
+    if (pausedIn === 'wait') await flows()
+    dry()
+    await run(30_000)
+    expect(player.current.failure).toBeUndefined()
+  },
+)
+
+it('a jump ahead is not film that the source gave', async () => {
+  const { player, video, dry, flows, run } = await plays(0)
+  let minutes = 0
+  while (!player.current.failure && minutes < 30) {
+    dry()
+    await run(58_000)
+    if (!player.current.failure) await flows()
+    if (!player.current.failure) video.currentTime += 300
+    await run(2000)
+    minutes++
+  }
+  expect(minutes).toBeLessThan(14)
 })
 
 it('a new play does not end with what the last one lost', async () => {
