@@ -56,6 +56,7 @@ import {
   type RunStatus,
   type Verdict,
 } from './schema.ts'
+import { TargetMissing, waitForTarget, type ScreenTarget } from './screen.ts'
 import { judgeDeviceRun, type JudgeDeviceRunOptions } from './verdict.ts'
 
 export type Clock = {
@@ -245,32 +246,52 @@ async function readTemperatureC(
   return parseTemperatureC('', battery.stdout)
 }
 
-/** Redmi Note 11 Pro (1080 x 2400 upright, 2400 x 1080 landscape player)
- * touch targets from `packages/finder/phone-latency.ts` and `phone-routes.ts`. */
+/** Redmi Note 11 Pro (1080 x 2400 upright, 2400 x 1080 landscape player).
+ * These stay in one place; what moves with the content is in `ON_SCREEN`. */
 const REDMI_TOUCH = {
-  defaultProfile: { x: 540, y: 1100 },
   tabs: {
     today: { x: 108, y: 2250 },
     explore: { x: 324, y: 2250 },
     sessions: { x: 540, y: 2250 },
   },
-  firstCard: { x: 270, y: 1100 },
-  playStart: { x: 540, y: 1606 },
   playerPicture: { x: 1200, y: 230 },
   playerSeekAhead: { x: 1497, y: 540 },
-  playerSources: { x: 1860, y: 940 },
-  playerAltSource: { x: 1200, y: 540 },
 } as const
+
+/** Where the phone's tab bar starts. */
+const TABS_TOP = 2161
+
+const ON_SCREEN = {
+  /** The one profile of the lab Casa. The tab Você says the same name. */
+  profile: { name: 'profile', words: /^Bruno\b/, above: TABS_TOP },
+  /** "Continuar assistindo" is a shelf, not the button. */
+  play: {
+    name: 'play button',
+    words: /^(Assistir( neste celular)?|Continuar de \d.*)$/,
+    above: TABS_TOP,
+  },
+  quality: { name: 'quality button', words: /^Qualidade: / },
+  allSources: { name: 'all sources row', words: /^Ver todas as fontes/ },
+  /** A source card starts with its resolution, or its number without one. */
+  otherSource: {
+    name: 'another source',
+    words: /^(\d{3,4}p\b|[48]K\b|Qualidade não informada|Fonte \d)/,
+    pickable: true,
+  },
+} as const satisfies Record<string, ScreenTarget>
+
+/** A command, or a tap on what the screen says. */
+type Step = string | ScreenTarget
 
 type InputDriver = {
   readonly responseMetric: 'key_response' | 'touch_response'
   readonly timingLogTag: string
   /** Dismiss the lab app's "Quem está assistindo?" profile picker on launch. */
-  readonly confirmProfileStep: string
+  readonly confirmProfileStep: Step
   readonly navigationSteps: readonly string[]
-  readonly playToPictureSteps: readonly string[]
+  readonly playToPictureSteps: readonly Step[]
   readonly seekSteps: readonly string[]
-  readonly sourceSwitchSteps: readonly string[]
+  readonly sourceSwitchSteps: readonly Step[]
   readonly backStep: string
   readonly logResponses: (
     logs: ReturnType<typeof parsePlaybackLogs>,
@@ -309,7 +330,7 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
   touch: {
     responseMetric: 'touch_response',
     timingLogTag: 'TouchTiming:I',
-    confirmProfileStep: `input tap ${REDMI_TOUCH.defaultProfile.x} ${REDMI_TOUCH.defaultProfile.y}`,
+    confirmProfileStep: ON_SCREEN.profile,
     navigationSteps: [
       `input tap ${REDMI_TOUCH.tabs.explore.x} ${REDMI_TOUCH.tabs.explore.y}`,
       `input tap ${REDMI_TOUCH.tabs.sessions.x} ${REDMI_TOUCH.tabs.sessions.y}`,
@@ -318,19 +339,25 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
       'input swipe 540 800 540 1700 100',
     ],
     playToPictureSteps: [
-      `input tap ${REDMI_TOUCH.firstCard.x} ${REDMI_TOUCH.firstCard.y}`,
-      `input tap ${REDMI_TOUCH.playStart.x} ${REDMI_TOUCH.playStart.y}`,
+      // The lit tab takes the page back to its top.
+      `input tap ${REDMI_TOUCH.tabs.today.x} ${REDMI_TOUCH.tabs.today.y}`,
+      ON_SCREEN.play,
     ],
     seekSteps: [
       `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
       `input tap ${REDMI_TOUCH.playerSeekAhead.x} ${REDMI_TOUCH.playerSeekAhead.y}`,
     ],
+    // Pausing shows the controls and holds the clock still, which the read of
+    // the screen needs. The film plays again before the pick, as on a TV.
     sourceSwitchSteps: [
-      `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
-      `input tap ${REDMI_TOUCH.playerSources.x} ${REDMI_TOUCH.playerSources.y}`,
-      `input tap ${REDMI_TOUCH.playerAltSource.x} ${REDMI_TOUCH.playerAltSource.y}`,
+      'input keyevent 127',
+      ON_SCREEN.quality,
+      ON_SCREEN.allSources,
+      'input keyevent 126',
+      ON_SCREEN.otherSource,
     ],
-    backStep: 'input swipe 20 1200 320 1200 120',
+    // The player lies down: 1080 px tall.
+    backStep: 'input swipe 20 540 320 540 120',
     logResponses: (logs) => logs.touchResponsesMs,
   },
 }
@@ -339,15 +366,32 @@ function asSampleList(value: number | null): readonly number[] {
   return value !== null ? [value] : []
 }
 
+/** The command of a step, once its target is on the screen. */
+async function commandOf(
+  session: DeviceSession,
+  step: Step,
+  clock: Clock,
+  settleMs: number,
+): Promise<string> {
+  if (typeof step === 'string') return step
+  const at = await waitForTarget(
+    session,
+    step,
+    (ms) => clock.sleep(ms),
+    settleMs,
+  )
+  return `input tap ${at.x} ${at.y}`
+}
+
 async function runSteps(
   session: DeviceSession,
-  steps: readonly string[],
+  steps: readonly Step[],
   clock: Clock,
   betweenMs: number,
   finalWaitMs: number,
 ): Promise<void> {
   for (let i = 0; i < steps.length; i++) {
-    await session.shell(steps[i]!)
+    await session.shell(await commandOf(session, steps[i]!, clock, betweenMs))
     await clock.sleep(i === steps.length - 1 ? finalWaitMs : betweenMs)
   }
 }
@@ -467,8 +511,13 @@ async function runFlowOnDevice(
 
   if (flow === 'navigation') {
     if (!slotState.profileConfirmed) {
-      await session.shell(driver.confirmProfileStep)
-      await clock.sleep(timings.profileSettleMs)
+      await runSteps(
+        session,
+        [driver.confirmProfileStep],
+        clock,
+        timings.settleMs,
+        timings.profileSettleMs,
+      )
       slotState.profileConfirmed = true
     }
     await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
@@ -495,8 +544,13 @@ async function runFlowOnDevice(
 
   if (flow === 'play_to_picture') {
     if (!slotState.profileConfirmed) {
-      await session.shell(driver.confirmProfileStep)
-      await clock.sleep(timings.profileSettleMs)
+      await runSteps(
+        session,
+        [driver.confirmProfileStep],
+        clock,
+        timings.settleMs,
+        timings.profileSettleMs,
+      )
       slotState.profileConfirmed = true
     }
     await session.shell('logcat -c')
@@ -510,17 +564,16 @@ async function runFlowOnDevice(
         timings.settleMs,
       )
     }
+    // Reading the screen takes seconds, so the mark goes after it.
+    const play = await commandOf(
+      session,
+      triggerSteps.at(-1)!,
+      clock,
+      timings.settleMs,
+    )
     await session.shell('log -t SUITE_MARK play_start')
-    const finalStep = triggerSteps[triggerSteps.length - 1]
-    if (finalStep) {
-      await runSteps(
-        session,
-        [finalStep],
-        clock,
-        timings.settleMs,
-        timings.playbackWindowMs,
-      )
-    }
+    await session.shell(play)
+    await clock.sleep(timings.playbackWindowMs)
     // A picture later than the window is the loss to catch, not a missing one.
     for (let attempt = 0; attempt < timings.picturePollAttempts; attempt++) {
       const res = await session.shell('logcat -d -v monotonic')
@@ -607,8 +660,14 @@ async function runFlowOnDevice(
       timings.settleMs,
       timings.settleMs,
     )
+    const pick = await commandOf(
+      session,
+      steps.at(-1)!,
+      clock,
+      timings.settleMs,
+    )
     await session.shell('log -t SUITE_MARK switch_start')
-    await runSteps(session, steps.slice(-1), clock, timings.settleMs, 0)
+    await session.shell(pick)
     // `step link, opened` is no substitute for `step file_change`: the new file
     // got ready beside the old one, so its opening takes a few milliseconds.
     const attempts = Math.max(1, timings.switchPollAttempts)
@@ -1056,6 +1115,7 @@ export async function runDeviceSuite(
             playerClosed: false,
           }
           let flowInterrupted = false
+          let screenLost = false
 
           try {
             for (const flow of executedFlows) {
@@ -1065,15 +1125,24 @@ export async function runDeviceSuite(
                 statusReason = 'human_activity_detected'
                 break
               }
-              const metrics = await runFlowOnDevice(
-                options.session,
-                profile,
-                flow,
-                clock,
-                flowTimings,
-                slotState,
-                options.onMissed,
-              )
+              let metrics: Awaited<ReturnType<typeof runFlowOnDevice>>
+              try {
+                metrics = await runFlowOnDevice(
+                  options.session,
+                  profile,
+                  flow,
+                  clock,
+                  flowTimings,
+                  slotState,
+                  options.onMissed,
+                )
+              } catch (error) {
+                if (!(error instanceof TargetMissing)) throw error
+                options.onMissed?.(flow, [error.message])
+                screenLost = true
+                // What follows would touch, and measure, another page.
+                break
+              }
               for (const metric of profile.flowMetrics[flow]) {
                 collected.set(metricKey(flow, metric), metrics[metric] ?? [])
               }
@@ -1084,6 +1153,7 @@ export async function runDeviceSuite(
             // cleanly and backfill playback stats before `force-stop`.
             if (
               !flowInterrupted &&
+              !screenLost &&
               executedFlows.includes('play_to_picture') &&
               !slotState.playHadMediaMetrics
             ) {
@@ -1192,7 +1262,13 @@ export async function runDeviceSuite(
             slotRuns.set(key, {
               samples: hasSamples ? [...rawSamples] : [null],
               temperatureC: tempC,
-              ...(hasSamples ? {} : { missingReason: 'metric_not_observed' }),
+              ...(hasSamples
+                ? {}
+                : {
+                    missingReason: screenLost
+                      ? 'screen_not_found'
+                      : 'metric_not_observed',
+                  }),
             })
           }
           recordSlotRuns(slot, slotRuns)

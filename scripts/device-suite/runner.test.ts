@@ -49,6 +49,26 @@ type FakeDeviceBehavior = {
   readonly hdmiCecOn?: boolean
 }
 
+const node = (words: string, bounds: string, more = '') =>
+  `<node text="${words}" content-desc="" ${more} bounds="${bounds}" />`
+
+/** What the phone shows on each screen, all at once. */
+const PHONE_SCREEN = [
+  node('Bruno', '[939,2190][1005,2256]'),
+  node('Bruno', '[354,443][728,900]', 'clickable="true"'),
+  node('Continuar assistindo', '[44,1748][576,1798]'),
+  node('Continuar de 18:17', '[91,1287][989,1429]', 'clickable="true"'),
+  node('Qualidade: 1080p', '[1700,960][1900,1050]', 'clickable="true"'),
+  node('Ver todas as fontes (2), abre outra página', '[1500,800][2300,900]'),
+  node('1080p', '[1500,100][2300,150]'),
+  node('1080p, 1 GB', '[1500,400][2300,500]', 'clickable="true"'),
+  node(
+    '1080p, 1 GB, em reprodução',
+    '[1500,200][2300,300]',
+    'clickable="true" selected="true"',
+  ),
+].join('')
+
 function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
   const { clock, advance } = createFakeClock()
   const commands: string[] = []
@@ -154,6 +174,7 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
       if (command.includes('ro.product.model')) {
         return okShell('model=AFTMM\nrelease=7.1.2\nsdk=25\nfireos=6.7.0.2\n')
       }
+      if (command.includes('uiautomator dump')) return okShell(PHONE_SCREEN)
       if (command.includes('dumpsys power')) {
         return okShell(
           behavior.screenOffInitially
@@ -839,9 +860,62 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     ).toBe(false)
     expect(shellCmds.some((c) => c.includes('hdmi_control'))).toBe(false)
 
+    // The profile and not the tab, the button and not the shelf, the other
+    // source and not the heading nor the one in play.
+    for (const tap of [
+      '541 672',
+      '540 1358',
+      '1800 1005',
+      '1900 850',
+      '1900 450',
+    ])
+      expect(shellCmds).toContain(`shell:input tap ${tap}`)
+    // The time to read the screen stays out of what is measured.
+    for (const [mark, tap] of [
+      ['play_start', '540 1358'],
+      ['switch_start', '1900 450'],
+    ]) {
+      const at = shellCmds.indexOf(`shell:log -t SUITE_MARK ${mark}`)
+      expect(shellCmds[at + 1]).toBe(`shell:input tap ${tap}`)
+    }
+
     for (const result of report.results) {
       expect(parseDeviceResult(JSON.stringify(result))).toEqual(result)
     }
+  })
+
+  it('stops a build when a screen is not the expected one, and keeps what came before (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const missed: string[] = []
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: {
+        ...baseOptions.session,
+        device: 'redmi',
+        async shell(command: string) {
+          if (command.includes('ro.product.model')) {
+            return okShell('model=2201116TG\nrelease=16\nsdk=36\nfireos=\n')
+          }
+          return command.includes('uiautomator dump')
+            ? okShell(node('Tenho um código de Sessão', '[44,1002][1036,1174]'))
+            : baseOptions.session.shell(command)
+        },
+      },
+      noiseCalibration: calibratedFloors,
+      onMissed: (flow, lines) => missed.push(`${flow}: ${lines.join()}`),
+    })
+
+    expect(missed[0]).toBe('navigation: not on the screen: profile')
+    expect(commands.some((c) => c.includes('input tap'))).toBe(false)
+    const reasons = (flow: string) =>
+      report.results
+        .filter((r) => r.flow === flow)
+        .flatMap((r) => r.pairs.map((pair) => pair.base?.missingReason))
+    expect(new Set(reasons('app_start'))).toEqual(new Set([undefined]))
+    expect(new Set(reasons('play_to_picture'))).toEqual(
+      new Set(['screen_not_found']),
+    )
+    expect(report.overallVerdict).toBe('inconclusive')
   })
 
   it('sees one slow frame per tap among the frames of an animation, and late frames of every step (#5895)', async () => {
