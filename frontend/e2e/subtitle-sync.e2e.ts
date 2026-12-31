@@ -714,3 +714,20 @@ test('G and H move the subtitle half a second, and its buttons are only in Legen
   await page.keyboard.press('g')
   await expect.poll(start).toBeCloseTo(before, 3)
 })
+
+test('says that the subtitle that is on is still loading, over a film that goes on', async ({
+  page,
+}, info) => {
+  const video = await motorDialogue(page, 1)
+  const player = page.locator('[data-switch-notice]').locator('..')
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
+  await snap(page, info, 'subtitle-late-before', player)
+  await video.evaluate((v: HTMLVideoElement) =>
+    v.dispatchEvent(new CustomEvent('subtitle-late', { detail: 'http_504' })),
+  )
+  await expect(page.locator('[data-switch-notice]')).toHaveText(
+    'A legenda ainda está carregando',
+  )
+  await snap(page, info, 'subtitle-late-after', player)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
+})

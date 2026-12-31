@@ -132,6 +132,11 @@ export function watchPlay(
     const track = (event as CustomEvent<TextTrack>).detail
     if (track?.mode === 'showing') failed('subtitle_missing', track)
   })
+  // It is asked for until it comes: a step of the play, no failure.
+  on(video, 'subtitle-late', (event) => {
+    const { detail } = event as CustomEvent<string>
+    note({ step: 'track', reason: 'subtitle_late_' + detail })
+  })
   on(video, 'subtitle-render-error', (event) => {
     const track = (event as CustomEvent<TextTrack>).detail
     if (track?.mode === 'showing') failed('subtitle_render', track)
