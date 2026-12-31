@@ -2426,14 +2426,6 @@ open class ViewingActivity : Activity() {
     private fun silentTurn(file: JSONObject) =
         if (recovering || fellBack || voicesKept != null) originalVoice?.let { silentTurn(file, it) } else null
 
-    /** Whether a listed file that states no voice may still take the place of [source]: a search can leave it aside. */
-    private fun silentLeft(source: Source): Boolean {
-        val voices = voicesKept?.left ?: listOfNotNull(originalVoice)
-        return othersThan(source, null).any { file ->
-            file.optString("fileId") !in passedBy && voices.any { silentTurn(file, it) != null }
-        }
-    }
-
     /** Whether [source] may play for the voice that the search asks for. */
     private fun answersVoice(source: Source) = when (silentTurn(source.data)) {
         VoiceTurn.NOW -> true
@@ -4184,7 +4176,7 @@ open class ViewingActivity : Activity() {
         active = source.next
         lastMedia = "media_stalled" to null
         // One she chose gives way as well, to any other file of the list (#3607).
-        val goesOn = !source.manual && (voicesKept?.listed(source) != null || silentLeft(source))
+        val goesOn = !source.manual && voicesKept?.listed(source) != null
         val last = if (source.manual) othersThan(source, null).isEmpty()
             else !goesOn && remaining <= 0 && deviceTried > 0 && requestedAudio == null && race?.playing != true
         trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
@@ -4311,7 +4303,7 @@ open class ViewingActivity : Activity() {
         if (race?.playing == true || handed.isNotEmpty()) return true
         val hers = source.manual && source.url != inPicksPlace
         val voices = if (hers) listOf(null) else listOf(originalVoice ?: requestedAudio) + voicesKept?.left.orEmpty()
-        if (voices.any { voice -> othersThan(source, voice).any { it.optString("fileId") !in passedBy } } || !hers && silentLeft(source)) return true
+        if (voices.any { voice -> othersThan(source, voice).any { it.optString("fileId") !in passedBy } }) return true
         return !hers && (remaining > 0 || requestedAudio != null || untried.isNotEmpty()) &&
             source.data.optString("fileId") !in searched
     }
@@ -7522,7 +7514,7 @@ open class ViewingActivity : Activity() {
             // The film broke, and not the file on its way to its place: that one is still waited for.
             val gone = picking?.taking == false && picking?.back == null && controls.prepared != null
             prepared?.takeIf { controls.prepared != null && it.url == source.url }?.let(::keepVoices)
-            val goesOn = !source.manual && (voicesKept?.listed(source) != null || silentLeft(source))
+            val goesOn = !source.manual && voicesKept?.listed(source) != null
             // A slow change is over with its film: what comes now is what comes after any other (#4998).
             val slowly = gone && losesSlow()
             val lost = gone && !slowly

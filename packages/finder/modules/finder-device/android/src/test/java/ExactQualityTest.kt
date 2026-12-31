@@ -692,6 +692,28 @@ class ExactQualityTest {
         afterItStops(listOf(silent)) { silent.url }
         for (assumed in listOf(silent, File(3, 1080, "en", assumed = true)))
             afterItStops(listOf(File(2, 1080, "fr"), assumed), asks = "original") { assumed.url }
+        // Nor is there a language left to look for.
+        afterItStops(listOf(silent), asks = "original") { silent.url }
+    }
+
+    /** The film came with the title and no voice was asked for, and the server counts none left. */
+    @Test fun aFileThatStatesNoVoicePlaysWithNoneLeftToCount() {
+        remains = 0
+        val film = File(1, 1080, "ja")
+        val silent = File(2, 1080, null)
+        for (entry in listOf(Entry.STALL, Entry.ERROR)) for (episode in listOf(0, 2)) {
+            title = "tt90613${10 + cases++}"
+            val viewing = open(asks = "original", episode = episode)
+            served = listOf(film, silent)
+            viewing.answer(source(film, served).known())
+            idle()
+            assertEquals(film.url, viewing.shown())
+            ready()
+            viewing.stops(film, entry)
+            viewing.serves(film)
+            assertEquals("$entry, $episode", silent.url, viewing.shown())
+            screens.close(viewing)
+        }
     }
 
     /** It got ready beside the one that stopped, and no other search is made. */
@@ -740,16 +762,21 @@ class ExactQualityTest {
         // The one that states it does not open.
         served = emptyList()
         val film = File(1, 1080, "de")
-        for (episode in listOf(0, 2)) {
-            title = "tt90611${10 + episode}"
-            val viewing = playsRemembered(film, listOf(film, silent, german, File(4, 1080, "ja")), "de", episode)
+        for (kept in listOf(true, false)) for (episode in listOf(0, 2)) {
+            title = "tt90611${10 + cases++}"
+            // With no quality remembered, a stop looks for a film's original and for an episode's own voice, and a
+            // failure after it for any file.
+            val stated = if (kept || episode != 0) german else File(4, 1080, "ja")
+            val viewing = playsRemembered(film, listOf(film, silent, german, File(4, 1080, "ja")), "de", episode, quality = 1080.takeIf { kept })
             served = listOf(film, silent, german, File(4, 1080, "ja"))
-            viewing.stops(film, Entry.ERROR)
+            viewing.stops(film, if (kept) Entry.ERROR else Entry.STALL)
             viewing.serves(film)
-            assertEquals("$episode", german.url, viewing.shown())
-            fails()
-            viewing.serves(german)
-            assertEquals("$episode", silent.url, viewing.shown())
+            assertEquals("remembered $kept, $episode", stated.url, viewing.shown())
+            if (kept) {
+                fails()
+                viewing.serves(stated)
+                assertEquals("remembered $kept, $episode", silent.url, viewing.shown())
+            }
             screens.close(viewing)
         }
     }
