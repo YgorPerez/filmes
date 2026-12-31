@@ -516,6 +516,8 @@ describe('Fire Stick device suite runner (#5894)', () => {
     expect(restoredActions).toContain('close')
     for (const result of report.results) {
       expect(result.verdict).toBe('inconclusive')
+      expect(result.reason).toBe('unexpected_device_error_error')
+      expect(result.reason).not.toContain('adb transport')
       expect(validateDeviceResult(result).ok).toBe(true)
     }
   })
@@ -580,6 +582,67 @@ describe('Fire Stick device suite runner (#5894)', () => {
     expect(report.schedule).toHaveLength(9)
     expect(installs).toHaveLength(4)
     expect(report.results[0]?.controls).toHaveLength(3)
+  })
+
+  it('preserves every raw multi-event sample intact so verdict computes the true sorted median (#5893, #5894)', async () => {
+    const { baseOptions } = createFakeHarness()
+    const multiSampleSession: DeviceSession = {
+      ...baseOptions.session,
+      async shell(command: string) {
+        if (command.includes('logcat -d') && command.includes('RingTiming')) {
+          // Deliberately unsorted key responses: [90, 20, 40, 100, 30]
+          // Unsorted middle index [2] is 40, true sorted median is 40 ->
+          // use [90, 20, 100, 30, 40] where unsorted index [2] is 100, true sorted median is 40!
+          return okShell(
+            [
+              '01-01 12:00:00.100  1000  1000 I RingTiming: key 1 1000000000 22',
+              '01-01 12:00:00.190  1000  1000 I RingTiming: draw 1 1090000000 0',
+              '01-01 12:00:00.200  1000  1000 I RingTiming: key 2 2000000000 22',
+              '01-01 12:00:00.220  1000  1000 I RingTiming: draw 2 2020000000 0',
+              '01-01 12:00:00.300  1000  1000 I RingTiming: key 3 3000000000 21',
+              '01-01 12:00:00.400  1000  1000 I RingTiming: draw 3 3100000000 0',
+              '01-01 12:00:00.500  1000  1000 I RingTiming: key 4 4000000000 20',
+              '01-01 12:00:00.530  1000  1000 I RingTiming: draw 4 4030000000 0',
+              '01-01 12:00:00.600  1000  1000 I RingTiming: key 5 5000000000 19',
+              '01-01 12:00:00.640  1000  1000 I RingTiming: draw 5 5040000000 0',
+            ].join('\n'),
+          )
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: multiSampleSession,
+      flows: ['navigation'],
+    })
+
+    const keyResult = report.results.find((r) => r.metric === 'key_response')!
+    expect(keyResult.pairs[0]?.base?.samples).toEqual([90, 20, 100, 30, 40])
+    expect(keyResult.comparisons[0]?.baseValue).toBe(40)
+    expect(validateDeviceResult(keyResult).ok).toBe(true)
+  })
+
+  it('records stopSample failures in restoration errors instead of swallowing them', async () => {
+    const { baseOptions } = createFakeHarness()
+    const failingSamplerSession: DeviceSession = {
+      ...baseOptions.session,
+      async stopSample() {
+        throw new Error('sampler socket reset')
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: failingSamplerSession,
+      flows: ['app_start'],
+    })
+
+    expect(report.restoration.verified).toBe(false)
+    expect(report.restoration.errors).toContain(
+      'stopSample: sampler socket reset',
+    )
   })
 })
 

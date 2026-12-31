@@ -55,6 +55,26 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(req.minutes).toBe(15)
     expect(req.urgency).toBe('idle')
     expect(req.script).toContain('--max-minutes 15')
+
+    const tvPoolReq = buildSuiteRequest({
+      device: 'tv',
+      requester: 'filmes, daily device suite',
+      purpose: 'daily run',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'master-9a8b7c6d5',
+      clipUrl: 'http://192.168.1.10:5181/clip.mp4',
+      minutes: 15,
+      maxMinutes: 15,
+      urgency: 'idle',
+    })
+    expect(tvPoolReq.device).toBe('tv')
+    expect(tvPoolReq.only_this_device).toBe(false)
+    expect(tvPoolReq.suite).toBe(true)
+    expect(tvPoolReq.emulation).toBe(false)
+    expect(tvPoolReq.urgency).toBe('idle')
+    expect(tvPoolReq.script).toContain('--device $DEVQ_DEVICE')
   })
 
   it('translates devq in-use, begin, end, exec, install, relay, clear, and close commands cleanly', async () => {

@@ -2,7 +2,9 @@ import { expect, it } from 'vite-plus/test'
 import {
   dailyExitCode,
   runDaily,
+  type CancelledPreviousRun,
   type DailyBuilds,
+  type DailyTarget,
   type DailyWorld,
   type Measured,
 } from './daily.ts'
@@ -63,30 +65,44 @@ function ran(
 type Setup = {
   /** Why a device cannot be taken; the others are free. */
   taken?: Partial<Record<DeviceId, string>>
-  /** What each run of a device gives, in order; then the last one again. */
-  runs?: Partial<Record<DeviceId, (Measured | Error)[]>>
+  /** What each run of a device or target gives, in order; then the last one again. */
+  runs?: Partial<Record<DailyTarget, (Measured | Error)[]>>
+  /** Previous-day open requests cancelled per target before queuing today. */
+  previousOpen?: Partial<Record<DailyTarget, CancelledPreviousRun[]>>
   issues?: RegressionIssue[]
   day?: string
 }
 
 /** The devices and GitHub of one or more days, with what was asked of them. */
-function lab({ taken = {}, runs = {}, issues = [], day }: Setup = {}) {
-  const measured: { device: DeviceId; base: string; candidate: string }[] = []
+function lab({
+  taken = {},
+  runs = {},
+  previousOpen = {},
+  issues = [],
+  day,
+}: Setup = {}) {
+  const measured: { device: DailyTarget; base: string; candidate: string }[] =
+    []
   const minutes: number[] = []
+  const cancelledTargets: { target: DailyTarget; today: string }[] = []
   const world: DailyWorld = {
     now: () => new Date(`${day ?? '2026-12-31'}T03:00:00Z`),
     unavailable: async (device) => taken[device] ?? null,
-    measure: async (device, builds, limit) => {
+    cancelPrevious: async (target, today) => {
+      cancelledTargets.push({ target, today })
+      return previousOpen[target] ?? []
+    },
+    measure: async (target, builds, limit) => {
       measured.push({
-        device,
+        device: target,
         base: builds.base.commit,
         candidate: builds.candidate.commit,
       })
       minutes.push(limit)
-      const planned = runs[device] ?? []
+      const planned = runs[target] ?? []
       const next =
         (planned.length > 1 ? planned.shift() : planned[0]) ??
-        ran(device, {}, undefined, builds)
+        ran(target === 'tv' ? 'firestick2' : target, {}, undefined, builds)
       if (next instanceof Error) throw next
       return next
     },
@@ -115,7 +131,7 @@ function lab({ taken = {}, runs = {}, issues = [], day }: Setup = {}) {
       },
     },
   }
-  return { world, measured, minutes, issues }
+  return { world, measured, minutes, issues, cancelledTargets }
 }
 
 it('measures one free TV and the Redmi, the last release against master, within 30 minutes each', async () => {
@@ -148,13 +164,13 @@ it('takes another TV on another day when all are free', async () => {
   expect(new Set(tvs)).toEqual(new Set(['firestick', 'firestick2', 'tcl']))
 })
 
-it('says that a run did not happen, and why, for each kind of device', async () => {
+it('says that a run did not happen, and why, when devices are unreachable', async () => {
   const { world, measured } = lab({
     taken: {
-      tcl: 'person',
+      tcl: 'unreachable',
       firestick: 'unreachable',
-      firestick2: 'queue',
-      redmi: 'person',
+      firestick2: 'unreachable',
+      redmi: 'unreachable',
     },
   })
   const report = await runDaily(world, BUILDS)
@@ -165,17 +181,75 @@ it('says that a run did not happen, and why, for each kind of device', async () 
     outcome: 'not_run',
   })
   for (const why of [
-    'tcl: person',
+    'tcl: unreachable',
     'firestick: unreachable',
-    'firestick2: queue',
+    'firestick2: unreachable',
   ])
     expect(report.runs[0]!.reason).toContain(why)
   expect(report.runs[1]).toMatchObject({
     kind: 'phone',
     device: 'redmi',
     outcome: 'not_run',
-    reason: 'person',
+    reason: 'unreachable',
   })
+})
+
+it('queues on the idle tv pool and redmi when devices are currently busy instead of bailing out (#5898)', async () => {
+  const { world, measured } = lab({
+    taken: {
+      tcl: 'person',
+      firestick: 'queue',
+      firestick2: 'person',
+      redmi: 'person',
+    },
+    runs: {
+      tv: [ran('firestick', { seek_time: 300 })],
+      firestick: [ran('firestick', { seek_time: 300 })],
+      redmi: [ran('redmi')],
+    },
+  })
+  const report = await runDaily(world, BUILDS)
+  // First TV attempt queues on the "tv" pool; repeat targets the concrete TV
+  // (`firestick`) that ran it. Redmi queues directly for idle hours.
+  expect(measured.map((entry) => entry.device)).toEqual([
+    'tv',
+    'firestick',
+    'redmi',
+  ])
+  expect(report.runs[0]).toMatchObject({
+    kind: 'tv',
+    device: 'firestick',
+    outcome: 'regressed',
+  })
+  expect(report.runs[1]).toMatchObject({
+    kind: 'phone',
+    device: 'redmi',
+    outcome: 'passed',
+  })
+})
+
+it('cancels previous-day open daily requests before measuring and records them in the report (#5898)', async () => {
+  const prevTv: CancelledPreviousRun = {
+    id: '410',
+    device: 'tv',
+    status: 'not_run',
+    reason: 'cancelled_by_next_day',
+  }
+  const prevPhone: CancelledPreviousRun = {
+    id: '411',
+    device: 'redmi',
+    status: 'interrupted',
+    reason: 'superseded_while_running',
+  }
+  const { world, cancelledTargets } = lab({
+    previousOpen: { tv: [prevTv], redmi: [prevPhone] },
+  })
+  const report = await runDaily(world, BUILDS)
+  expect(cancelledTargets).toEqual([
+    { target: 'tv', today: '2026-12-31' },
+    { target: 'redmi', today: '2026-12-31' },
+  ])
+  expect(report.cancelledPrevious).toEqual([prevTv, prevPhone])
 })
 
 it('says that a run stopped or never came back, and goes on to the other device', async () => {
@@ -220,7 +294,11 @@ it('leaves the devices alone when master is the release', async () => {
   ])
 })
 
-const TVS_TAKEN = { tcl: 'person', firestick: 'person', firestick2: 'person' }
+const TVS_TAKEN = {
+  tcl: 'unreachable',
+  firestick: 'unreachable',
+  firestick2: 'unreachable',
+}
 
 it('repeats a regression, and one that does not come back opens nothing', async () => {
   const { world, measured, issues } = lab({

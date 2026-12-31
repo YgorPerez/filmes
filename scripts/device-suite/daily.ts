@@ -6,7 +6,7 @@
 //   node scripts/device-suite/daily.ts \
 //     --base-apk release.apk --base-commit <the commit of the release> \
 //     --candidate-apk master.apk --candidate-commit <a commit of master> \
-//     --clip-url http://127.0.0.1:5181/clip.mp4 [--out daily.json]
+//     --clip-url http://192.168.1.10:5181/clip.mp4 [--out daily.json]
 //
 // The APKs are the lab app of those two commits (`pnpm run apk:lab`). It exits
 // with 0 when both devices were measured, 1 on a confirmed regression and 2
@@ -45,12 +45,27 @@ export type Measured =
   | { readonly report: SuiteReport }
   | { readonly status: 'not_run' | 'interrupted'; readonly reason: string }
 
+export type DailyTarget = DeviceId | 'tv'
+
+export type CancelledPreviousRun = {
+  readonly id: string
+  readonly device: DailyTarget
+  readonly status: 'not_run' | 'interrupted'
+  readonly reason: string
+}
+
 export type DailyWorld = {
   now: () => Date
   /** Why a device cannot be taken now: a person or the queue comes first. */
   unavailable: (device: DeviceId) => Promise<string | null>
+  /** Cancel any still-open previous-day daily suite request for `target`
+   * before queuing today's run (#5898). */
+  cancelPrevious?: (
+    target: DailyTarget,
+    today: string,
+  ) => Promise<readonly CancelledPreviousRun[]>
   measure: (
-    device: DeviceId,
+    target: DailyTarget,
     builds: DailyBuilds,
     minutes: number,
   ) => Promise<Measured>
@@ -80,6 +95,7 @@ export type DailyReport = {
   readonly date: string
   readonly builds: DailyBuilds
   readonly runs: readonly DailyRun[]
+  readonly cancelledPrevious?: readonly CancelledPreviousRun[]
   readonly issue: IssueOutcome
 }
 
@@ -157,25 +173,37 @@ function confirmedBy(
   })
 }
 
+function reportedDeviceId(
+  target: DailyTarget,
+  measured: Measured,
+): DeviceId | null {
+  if ('report' in measured) {
+    const id = measured.report.results[0]?.device.id
+    if (id !== undefined) return id
+  }
+  return target === 'tv' ? null : target
+}
+
 async function measureDevice(
   world: DailyWorld,
   builds: DailyBuilds,
   kind: DailyRun['kind'],
-  device: DeviceId,
+  target: DailyTarget,
 ): Promise<DailyRun> {
-  const measure = async (): Promise<Measured> => {
+  const measure = async (which: DailyTarget): Promise<Measured> => {
     try {
-      return await world.measure(device, builds, RUN_MINUTES)
+      return await world.measure(which, builds, RUN_MINUTES)
     } catch (error) {
       return { status: 'not_run', reason: failureKind(error) }
     }
   }
-  const first = await measure()
+  const first = await measure(target)
+  const device = reportedDeviceId(target, first)
   const run = readRun(first)
-  if (run.outcome !== 'regressed')
+  if (run.outcome !== 'regressed' || device === null)
     return { kind, device, ...run, regressions: [], attempts: [first] }
 
-  const repeat = await measure()
+  const repeat = await measure(device)
   const attempts = [first, repeat]
   const regressions = confirmedBy(device, first, repeat)
   if (regressions.length > 0)
@@ -219,16 +247,27 @@ async function whyNot(world: DailyWorld, device: DeviceId) {
   }
 }
 
+function isBusyReason(why: string): boolean {
+  return why === 'person' || why === 'queue'
+}
+
 async function measureTv(
   world: DailyWorld,
   builds: DailyBuilds,
   order: readonly DeviceId[],
 ): Promise<DailyRun> {
   const reasons: string[] = []
+  let anyBusy = false
   for (const tv of order) {
     const why = await whyNot(world, tv)
     if (why === null) return measureDevice(world, builds, 'tv', tv)
+    if (isBusyReason(why)) anyBusy = true
     reasons.push(`${tv}: ${why}`)
+  }
+  if (anyBusy) {
+    // At least one TV is reachable but busy right now: queue on the `"tv"`
+    // pool for idle hours instead of bailing out immediately (#5898).
+    return measureDevice(world, builds, 'tv', 'tv')
   }
   return notRun('tv', null, `no_tv_available (${reasons.join(', ')})`)
 }
@@ -238,9 +277,10 @@ async function measurePhone(
   builds: DailyBuilds,
 ): Promise<DailyRun> {
   const why = await whyNot(world, DAILY_PHONE)
-  return why === null
-    ? measureDevice(world, builds, 'phone', DAILY_PHONE)
-    : notRun('phone', DAILY_PHONE, why)
+  if (why === null || isBusyReason(why)) {
+    return measureDevice(world, builds, 'phone', DAILY_PHONE)
+  }
+  return notRun('phone', DAILY_PHONE, why)
 }
 
 /** What passed in a run of the day and got worse in none. */
@@ -268,8 +308,24 @@ async function waitingNow({ issues }: DailyWorld): Promise<Measurement[]> {
   }
 }
 
-/** One day: the devices one after the other, since they share the network the
- * clips come from, and then the issue. */
+async function cancelStaleRequests(
+  world: DailyWorld,
+  target: DailyTarget,
+  today: string,
+): Promise<readonly CancelledPreviousRun[]> {
+  if (!world.cancelPrevious) return []
+  try {
+    return await world.cancelPrevious(target, today)
+  } catch (error) {
+    console.error(
+      `device-suite daily: cancel previous ${target}: ${failureKind(error)}`,
+    )
+    return []
+  }
+}
+
+/** One day: cancel stale previous-day requests, run the devices one after the
+ * other since they share the network the clips come from, and then the issue. */
 export async function runDaily(
   world: DailyWorld,
   builds: DailyBuilds,
@@ -286,8 +342,11 @@ export async function runDaily(
     }
   }
   const order = tvOrder(now, await waitingNow(world))
+  const cancelledTv = await cancelStaleRequests(world, 'tv', date)
   const tv = await measureTv(world, builds, order)
+  const cancelledPhone = await cancelStaleRequests(world, DAILY_PHONE, date)
   const phone = await measurePhone(world, builds)
+  const cancelledPrevious = [...cancelledTv, ...cancelledPhone]
   const runs = [tv, phone]
   const issue = await settle(world.issues, {
     date,
@@ -299,7 +358,13 @@ export async function runDaily(
     action: 'failed',
     reason: failureKind(error),
   }))
-  return { date, builds, runs, issue }
+  return {
+    date,
+    builds,
+    runs,
+    ...(cancelledPrevious.length > 0 ? { cancelledPrevious } : {}),
+    issue,
+  }
 }
 
 export function dailyExitCode({

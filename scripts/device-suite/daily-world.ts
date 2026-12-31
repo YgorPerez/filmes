@@ -5,6 +5,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import { inspectLabApk } from '../lab-apk-check.ts'
 import {
   REGRESSION_LABEL,
   REGRESSION_TITLE,
@@ -12,7 +13,14 @@ import {
   type RegressionIssue,
   type RegressionIssues,
 } from './daily-issue.ts'
-import type { DailyWorld, Measured, SuiteReport } from './daily.ts'
+import type {
+  CancelledPreviousRun,
+  DailyTarget,
+  DailyWorld,
+  Measured,
+  SuiteReport,
+} from './daily.ts'
+import { getDeviceProfile, isDeviceId } from './devices.ts'
 import {
   buildSuiteRequest,
   createDevqSession,
@@ -20,12 +28,15 @@ import {
   runCommand,
   type CommandRunner,
 } from './devq.ts'
-import { validateDeviceResult, type DeviceId } from './schema.ts'
+import type { ApkInspector } from './preflight.ts'
+import { validateDeviceResult } from './schema.ts'
 
 const ROOT = resolve(import.meta.dirname, '..', '..')
 const OWNER = 'YgorPerez'
 const REPO = `${OWNER}/filmes`
 const RELEASED = 'https://finder.temestudo.cloud/android/estavel/versions.json'
+/** Requester string identifying daily fixed-suite requests in `devq`. */
+export const DAILY_REQUESTER = 'filmes, daily device suite'
 /** The keeper reads the name in a command line. */
 const APK_NAME = /^[A-Za-z0-9._-]+\.apk$/
 
@@ -77,20 +88,30 @@ async function withFile<A>(
   }
 }
 
-/** The report a keeper sent back, when it is of this device and these builds. */
+/** The report a keeper sent back, when it is of this target (a concrete device
+ * or any TV in the `"tv"` pool) and these builds. */
 export function readReport(
   value: unknown,
-  device: DeviceId,
+  target: DailyTarget,
   { base, candidate }: DailyBuilds,
 ): SuiteReport | null {
   if (typeof value !== 'object' || value === null) return null
   const { results } = value as { results?: unknown }
   if (!Array.isArray(results) || results.length === 0) return null
+  const first = validateDeviceResult(results[0])
+  if (!first.ok) return null
+  const reportedDevice = first.value.device.id
+  if (reportedDevice === undefined) return null
+  const targetMatches =
+    target === 'tv'
+      ? getDeviceProfile(reportedDevice).formFactor === 'tv'
+      : reportedDevice === target
+  if (!targetMatches) return null
   const ours = results.every((item: unknown) => {
     const read = validateDeviceResult(item)
     return (
       read.ok &&
-      read.value.device.id === device &&
+      read.value.device.id === reportedDevice &&
       read.value.builds.base.id === base.id &&
       read.value.builds.candidate.id === candidate.id
     )
@@ -115,11 +136,75 @@ const WITHOUT_REPORT = new Map<number, Measured>([
   [WAIT.LIMIT, { status: 'interrupted', reason: 'no_result_in_time' }],
 ])
 
+type QueuedRequest = {
+  readonly id?: unknown
+  readonly device?: unknown
+  readonly requester?: unknown
+  readonly suite?: unknown
+  readonly purpose?: unknown
+  readonly created_at?: unknown
+  readonly createdAt?: unknown
+}
+
+function requestDate(entry: QueuedRequest): string | null {
+  for (const field of [entry.created_at, entry.createdAt]) {
+    if (typeof field === 'string') {
+      const match = /^(\d{4}-\d{2}-\d{2})(?:$|[^0-9])/.exec(field.trim())
+      if (match) return match[1]!
+    }
+  }
+  if (typeof entry.purpose === 'string') {
+    const match = /\((\d{4}-\d{2}-\d{2})\)/.exec(entry.purpose)
+    if (match) return match[1]!
+  }
+  return null
+}
+
+function isTargetDevice(device: unknown, target: DailyTarget): boolean {
+  if (typeof device !== 'string') return false
+  if (target === 'tv') {
+    return (
+      device === 'tv' ||
+      (isDeviceId(device) && getDeviceProfile(device).formFactor === 'tv')
+    )
+  }
+  return device === target
+}
+
+function isDailySuiteRequest(entry: QueuedRequest): boolean {
+  if (entry.requester === DAILY_REQUESTER) return true
+  return (
+    entry.suite === true &&
+    typeof entry.purpose === 'string' &&
+    entry.purpose.startsWith('daily run')
+  )
+}
+
+function labApkError(
+  label: 'base' | 'candidate',
+  code: 'LAB_APK_INVALID' | 'LAB_APK_UNVERIFIED',
+  detail: string,
+): Error {
+  return Object.assign(new Error(`${label} APK ${detail}`), { code })
+}
+
+export type DevicesOverOptions = {
+  readonly apks: Apks
+  readonly clipUrl: string
+  readonly apkInspector?: ApkInspector
+  readonly now?: () => Date
+}
+
 /** The devices, through the queue alone. */
 export function devicesOver(
   run: CommandRunner,
-  { apks, clipUrl }: { readonly apks: Apks; readonly clipUrl: string },
-): Pick<DailyWorld, 'unavailable' | 'measure'> {
+  {
+    apks,
+    clipUrl,
+    apkInspector = async (filePath) => inspectLabApk(filePath),
+    now = () => new Date(),
+  }: DevicesOverOptions,
+): Pick<DailyWorld, 'unavailable' | 'cancelPrevious' | 'measure'> {
   const names = [basename(apks.base), basename(apks.candidate)] as const
   if (names[0] === names[1])
     throw new Error('the two APKs need different file names')
@@ -127,15 +212,50 @@ export function devicesOver(
     throw new Error('an APK name may have only letters, digits, ".", "_", "-"')
   const answer = answering(run)
 
+  let verifiedApks: Promise<void> | undefined
+  const ensureLabApks = (): Promise<void> => {
+    if (!verifiedApks) {
+      verifiedApks = (async () => {
+        const [baseRes, candidateRes] = await Promise.all([
+          apkInspector(apks.base),
+          apkInspector(apks.candidate),
+        ])
+        for (const [label, res] of [
+          ['base', baseRes],
+          ['candidate', candidateRes],
+        ] as const) {
+          if (res.status === 'fail') {
+            throw labApkError(
+              label,
+              'LAB_APK_INVALID',
+              `failed lab checks: ${res.reasons.join(', ')}`,
+            )
+          }
+          if (res.status === 'unverified') {
+            throw labApkError(
+              label,
+              'LAB_APK_UNVERIFIED',
+              `could not be verified: ${res.reason}`,
+            )
+          }
+        }
+      })()
+    }
+    return verifiedApks
+  }
+
   const submit = async (
-    device: DeviceId,
+    target: DailyTarget,
     builds: DailyBuilds,
     minutes: number,
   ) => {
+    await ensureLabApks()
+    const today = now().toISOString().slice(0, 10)
     const request = buildSuiteRequest({
-      device,
-      requester: 'filmes, daily device suite',
-      purpose: `daily run: ${builds.base.id} against ${builds.candidate.id}`,
+      device: target,
+      onlyThisDevice: target !== 'tv',
+      requester: DAILY_REQUESTER,
+      purpose: `daily run (${today}): ${builds.base.id} against ${builds.candidate.id}`,
       baseApkPath: names[0],
       candidateApkPath: names[1],
       baseId: builds.base.id,
@@ -179,8 +299,49 @@ export function devicesOver(
       ) as unknown[]
       return open.length > 0 ? 'queue' : null
     },
-    async measure(device, builds, minutes) {
-      const id = await submit(device, builds, minutes)
+    async cancelPrevious(target, today) {
+      const listArgs =
+        target === 'tv'
+          ? ['list', '--json']
+          : ['list', '--device', target, '--json']
+      const open = JSON.parse(await answer('devq', listArgs)) as QueuedRequest[]
+      const cancelled: CancelledPreviousRun[] = []
+      for (const entry of open) {
+        if (!isDailySuiteRequest(entry)) continue
+        if (!isTargetDevice(entry.device, target)) continue
+        const entryDate = requestDate(entry)
+        if (entryDate !== null && entryDate >= today) continue
+        const id =
+          typeof entry.id === 'number' || typeof entry.id === 'string'
+            ? String(entry.id)
+            : null
+        if (!id) continue
+        const { exitCode } = await run('devq', [
+          'cancel',
+          id,
+          '--reason',
+          'superseded by the next daily run',
+        ])
+        cancelled.push(
+          exitCode === DEVQ_EXIT.OK
+            ? {
+                id,
+                device: target,
+                status: 'not_run',
+                reason: 'cancelled_by_next_day',
+              }
+            : {
+                id,
+                device: target,
+                status: 'interrupted',
+                reason: 'superseded_while_running',
+              },
+        )
+      }
+      return cancelled
+    },
+    async measure(target, builds, minutes) {
+      const id = await submit(target, builds, minutes)
       let ended = await run('devq', ['wait', id, '--limit', TURN])
       if (ended.exitCode === WAIT.LIMIT) {
         // Only a request that no keeper took can be withdrawn.
@@ -194,7 +355,7 @@ export function devicesOver(
           return { status: 'not_run', reason: 'no_idle_time' }
         ended = await run('devq', ['wait', id, '--limit', LAST_RUN])
       }
-      const report = readReport(resultIn(ended.stdout), device, builds)
+      const report = readReport(resultIn(ended.stdout), target, builds)
       if (report !== null) return { report }
       return (
         WITHOUT_REPORT.get(ended.exitCode) ?? {

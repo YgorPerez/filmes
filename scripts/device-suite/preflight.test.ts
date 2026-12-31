@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vite-plus/test'
 import type { LabApkInspection } from '../lab-apk-check.ts'
 import type { DeviceSession, ShellResult } from './devq.ts'
 import {
+  createDeviceMediaProbe,
+  parseWifiLinkSpeedMBps,
   runPreflight,
   type ApkInspector,
   type MediaProbe,
@@ -275,5 +277,71 @@ describe('preflight checks before device mutation', () => {
     expect(shellCalls.some((c) => c.includes('hdmi_control'))).toBe(false)
     expect(shellCalls.some((c) => /screenrecord|screencap/.test(c))).toBe(false)
     expect(mutatingCalls).toEqual([])
+  })
+
+  it('probes clip link speed from the device side via curl and falls back to dumpsys wifi when curl is absent (#5894)', async () => {
+    expect(parseWifiLinkSpeedMBps('Link speed: 150Mbps\n')).toBe(18.75)
+    expect(parseWifiLinkSpeedMBps('mLinkSpeed=72\n')).toBe(9)
+    expect(parseWifiLinkSpeedMBps('no link info')).toBeNull()
+
+    const curlSession = makeFakeSession({
+      shell(command) {
+        if (command.startsWith('curl ')) {
+          return okShell('206 4194304 0.200\n')
+        }
+        return okShell('')
+      },
+    })
+    const curlProbe = createDeviceMediaProbe(curlSession.session)
+    const curlOutcome = await curlProbe('http://192.168.1.10:5181/clip.mp4')
+    expect(curlOutcome).toEqual({
+      reachable: true,
+      speedMBps: 20,
+      bytesRead: 4 * 1024 * 1024,
+      durationMs: 200,
+    })
+
+    const unreachableSession = makeFakeSession({
+      shell(command) {
+        if (command.startsWith('curl ')) {
+          return { exitCode: 7, stdout: '', stderr: 'Failed to connect' }
+        }
+        return okShell('')
+      },
+    })
+    const unreachableOutcome = await createDeviceMediaProbe(
+      unreachableSession.session,
+    )('http://192.168.1.10:5181/clip.mp4')
+    expect(unreachableOutcome).toEqual({
+      reachable: false,
+      speedMBps: null,
+      error: 'device_curl_exit_7',
+    })
+
+    const wifiFallbackSession = makeFakeSession({
+      shell(command) {
+        if (command.startsWith('curl ')) {
+          return { exitCode: 127, stdout: '', stderr: 'curl: not found' }
+        }
+        if (command === 'dumpsys wifi') {
+          return okShell('mWifiInfo SSID: lab, Link speed: 120Mbps\n')
+        }
+        return okShell('')
+      },
+    })
+    const wifiOutcome = await createDeviceMediaProbe(
+      wifiFallbackSession.session,
+      { fallback: fastMediaProbe },
+    )('http://192.168.1.10:5181/clip.mp4')
+    expect(wifiOutcome.reachable).toBe(true)
+    // 120 Mbps = 15 MB/s, bounded conservatively against host fallback (18.4 MB/s).
+    expect(wifiOutcome.speedMBps).toBe(15)
+
+    const badUrlOutcome = await curlProbe('ftp://192.168.1.10/clip.mp4')
+    expect(badUrlOutcome).toEqual({
+      reachable: false,
+      speedMBps: null,
+      error: 'unsupported_clip_url_protocol',
+    })
   })
 })

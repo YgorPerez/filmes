@@ -64,24 +64,6 @@ export const defaultClock: Clock = {
   sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
 }
 
-/** Canonical metrics collected by each Fire Stick flow (#5891). */
-export const FLOW_METRICS: Readonly<
-  Record<DeviceFlow, readonly DeviceMetric[]>
-> = {
-  app_start: ['app_start_usable'],
-  navigation: ['key_response', 'late_frames', 'late_frame_rate'],
-  play_to_picture: [
-    'play_to_picture',
-    'stalls',
-    'stall_time',
-    'dropped_frames',
-    'memory',
-  ],
-  seek: ['seek_time'],
-  source_switch: ['switch_time'],
-  back: ['key_response', 'memory'],
-}
-
 export type ScheduledSlot = {
   readonly index: number
   readonly scope: 'control' | 'pair'
@@ -120,7 +102,7 @@ export type SuiteRunOptions = {
   readonly profile?: DeviceProfile
   readonly noiseCalibration?: DeviceNoiseCalibration
   readonly apkInspector: ApkInspector
-  readonly mediaProbe: MediaProbe
+  readonly mediaProbe?: MediaProbe
   readonly clock?: Clock
   readonly baseApkPath: string
   readonly candidateApkPath: string
@@ -263,148 +245,100 @@ const REDMI_TOUCH = {
   playerAltSource: { x: 1200, y: 540 },
 } as const
 
-async function runTouchFlowOnDevice(
-  session: DeviceSession,
-  profile: DeviceProfile,
-  flow: DeviceFlow,
-  clock: Clock,
-  settleMs: number,
-  playbackWindowMs: number,
-): Promise<Partial<Record<DeviceMetric, number | null>>> {
-  if (flow === 'app_start') {
-    await session.shell(`am force-stop ${LAB_PACKAGE}`)
-    await clock.sleep(settleMs)
-    const startRes = await session.shell(`am start -W -n ${LAB_ACTIVITY}`)
-    await clock.sleep(settleMs)
-    const launchMs =
-      startRes.exitCode === 0 ? parseLaunchTimeMs(startRes.stdout) : null
-    return { app_start_usable: launchMs }
-  }
+type InputDriver = {
+  readonly responseMetric: 'key_response' | 'touch_response'
+  readonly timingLogTag: string
+  readonly navigationSteps: readonly string[]
+  readonly playToPictureSteps: readonly string[]
+  readonly seekSteps: readonly string[]
+  readonly sourceSwitchSteps: readonly string[]
+  readonly backStep: string
+  readonly logResponses: (
+    logs: ReturnType<typeof parsePlaybackLogs>,
+  ) => readonly number[]
+  readonly gfxResponse: (gfx: ReturnType<typeof parseGfxInfo>) => number | null
+}
 
-  if (flow === 'navigation') {
-    await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
-    await session.shell('logcat -c')
-    for (const tab of [
-      REDMI_TOUCH.tabs.explore,
-      REDMI_TOUCH.tabs.sessions,
-      REDMI_TOUCH.tabs.today,
-    ]) {
-      await session.shell(`input tap ${tab.x} ${tab.y}`)
-      await clock.sleep(settleMs)
-    }
-    await session.shell('input swipe 540 1700 540 800 100')
-    await clock.sleep(settleMs)
-    await session.shell('input swipe 540 800 540 1700 100')
-    await clock.sleep(settleMs)
-    const [gfxRes, logRes] = await Promise.all([
-      session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
-      session.shell('logcat -d -v threadtime -s TouchTiming:I'),
-    ])
-    const gfx = parseGfxInfo(gfxRes.exitCode === 0 ? gfxRes.stdout : '', {
-      refreshRateHz: profile.refreshRateHz,
-    })
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const touchResponse =
-      logs.touchResponsesMs.length > 0
-        ? logs.touchResponsesMs[Math.floor(logs.touchResponsesMs.length / 2)]!
-        : gfx.touchResponseMs
-    return {
-      touch_response: touchResponse,
-      late_frames: gfx.lateFrames,
-      late_frame_rate: gfx.lateFrameRate,
-    }
-  }
-
-  if (flow === 'play_to_picture') {
-    await session.shell('logcat -c')
-    await session.shell(
+const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
+  key: {
+    responseMetric: 'key_response',
+    timingLogTag: 'RingTiming:I',
+    navigationSteps: [22, 22, 21, 20, 19].map(
+      (code) => `input keyevent ${code}`,
+    ),
+    // Open first card and press Play (DPAD_CENTER = 23).
+    playToPictureSteps: ['input keyevent 23', 'input keyevent 23'],
+    seekSteps: ['input keyevent 22', 'input keyevent 23'],
+    // Open player controls, navigate to sources, and pick alternate source.
+    sourceSwitchSteps: [
+      'input keyevent 20',
+      'input keyevent 23',
+      'input keyevent 20',
+      'input keyevent 23',
+    ],
+    // Press BACK (4).
+    backStep: 'input keyevent 4',
+    logResponses: (logs) => logs.keyResponsesMs,
+    gfxResponse: (gfx) => gfx.keyResponseMs,
+  },
+  touch: {
+    responseMetric: 'touch_response',
+    timingLogTag: 'TouchTiming:I',
+    navigationSteps: [
+      `input tap ${REDMI_TOUCH.tabs.explore.x} ${REDMI_TOUCH.tabs.explore.y}`,
+      `input tap ${REDMI_TOUCH.tabs.sessions.x} ${REDMI_TOUCH.tabs.sessions.y}`,
+      `input tap ${REDMI_TOUCH.tabs.today.x} ${REDMI_TOUCH.tabs.today.y}`,
+      'input swipe 540 1700 540 800 100',
+      'input swipe 540 800 540 1700 100',
+    ],
+    playToPictureSteps: [
       `input tap ${REDMI_TOUCH.firstCard.x} ${REDMI_TOUCH.firstCard.y}`,
-    )
-    await clock.sleep(settleMs)
-    await session.shell(
       `input tap ${REDMI_TOUCH.playStart.x} ${REDMI_TOUCH.playStart.y}`,
-    )
-    await clock.sleep(playbackWindowMs)
-    const [logRes, memRes] = await Promise.all([
-      session.shell('logcat -d -v threadtime'),
-      session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
-    ])
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-    return {
-      play_to_picture: logs.playToPictureMs,
-      stalls: logs.playToPictureMs !== null ? logs.stalls : null,
-      stall_time: logs.playToPictureMs !== null ? logs.stallTimeMs : null,
-      dropped_frames: logs.droppedFrames,
-      memory,
-    }
-  }
-
-  if (flow === 'seek') {
-    await session.shell('logcat -c')
-    await session.shell(
+    ],
+    seekSteps: [
       `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
-    )
-    await clock.sleep(settleMs)
-    await session.shell(
       `input tap ${REDMI_TOUCH.playerSeekAhead.x} ${REDMI_TOUCH.playerSeekAhead.y}`,
-    )
-    await clock.sleep(settleMs)
-    const logRes = await session.shell('logcat -d -v threadtime')
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const seekMs =
-      logs.seekTimesMs.length > 0
-        ? logs.seekTimesMs[logs.seekTimesMs.length - 1]!
-        : null
-    return { seek_time: seekMs }
-  }
-
-  if (flow === 'source_switch') {
-    await session.shell('logcat -c')
-    await session.shell(
+    ],
+    sourceSwitchSteps: [
       `input tap ${REDMI_TOUCH.playerPicture.x} ${REDMI_TOUCH.playerPicture.y}`,
-    )
-    await clock.sleep(settleMs)
-    await session.shell(
       `input tap ${REDMI_TOUCH.playerSources.x} ${REDMI_TOUCH.playerSources.y}`,
-    )
-    await clock.sleep(settleMs)
-    await session.shell(
       `input tap ${REDMI_TOUCH.playerAltSource.x} ${REDMI_TOUCH.playerAltSource.y}`,
-    )
-    await clock.sleep(playbackWindowMs)
-    const logRes = await session.shell('logcat -d -v threadtime')
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const switchMs =
-      logs.switchTimesMs.length > 0
-        ? logs.switchTimesMs[logs.switchTimesMs.length - 1]!
-        : null
-    return { switch_time: switchMs }
-  }
+    ],
+    backStep: 'input swipe 20 1200 320 1200 120',
+    logResponses: (logs) => logs.touchResponsesMs,
+    gfxResponse: (gfx) => gfx.touchResponseMs,
+  },
+}
 
-  // `back` flow by touch edge gesture, measuring touch response and memory.
-  await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
-  await session.shell('logcat -c')
-  await session.shell('input swipe 20 1200 320 1200 120')
-  await clock.sleep(settleMs)
-  const [gfxRes, logRes, memRes] = await Promise.all([
-    session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
-    session.shell('logcat -d -v threadtime -s TouchTiming:I'),
-    session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
-  ])
-  const gfx = parseGfxInfo(gfxRes.exitCode === 0 ? gfxRes.stdout : '', {
-    refreshRateHz: profile.refreshRateHz,
-  })
-  const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-  const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-  const touchResponse =
-    logs.touchResponsesMs.length > 0
-      ? logs.touchResponsesMs[0]!
-      : gfx.touchResponseMs
-  return {
-    touch_response: touchResponse,
-    memory,
+function asSampleList(value: number | null): readonly number[] {
+  return value !== null ? [value] : []
+}
+
+async function runSteps(
+  session: DeviceSession,
+  steps: readonly string[],
+  clock: Clock,
+  betweenMs: number,
+  finalWaitMs: number,
+): Promise<void> {
+  for (let i = 0; i < steps.length; i++) {
+    await session.shell(steps[i]!)
+    await clock.sleep(i === steps.length - 1 ? finalWaitMs : betweenMs)
   }
+}
+
+function sanitizeErrorReason(error: unknown): string {
+  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown }
+  if (typeof code === 'number' && Number.isInteger(code)) {
+    return `unexpected_device_error_exit_${code}`
+  }
+  if (typeof code === 'string' && /^[A-Za-z0-9_]+$/.test(code)) {
+    return `unexpected_device_error_${code}`
+  }
+  if (typeof name === 'string' && /^[A-Za-z0-9_]+$/.test(name)) {
+    return `unexpected_device_error_${name.toLowerCase()}`
+  }
+  return 'unexpected_device_error_unknown'
 }
 
 async function runFlowOnDevice(
@@ -414,17 +348,8 @@ async function runFlowOnDevice(
   clock: Clock,
   settleMs: number,
   playbackWindowMs: number,
-): Promise<Partial<Record<DeviceMetric, number | null>>> {
-  if (profile.inputMode === 'touch') {
-    return runTouchFlowOnDevice(
-      session,
-      profile,
-      flow,
-      clock,
-      settleMs,
-      playbackWindowMs,
-    )
-  }
+): Promise<Partial<Record<DeviceMetric, readonly number[]>>> {
+  const driver = INPUT_DRIVERS[profile.inputMode]
 
   if (flow === 'app_start') {
     await session.shell(`am force-stop ${LAB_PACKAGE}`)
@@ -433,42 +358,42 @@ async function runFlowOnDevice(
     await clock.sleep(settleMs)
     const launchMs =
       startRes.exitCode === 0 ? parseLaunchTimeMs(startRes.stdout) : null
-    return { app_start_usable: launchMs }
+    return { app_start_usable: asSampleList(launchMs) }
   }
 
   if (flow === 'navigation') {
     await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
     await session.shell('logcat -c')
-    for (const keyCode of [22, 22, 21, 20, 19]) {
-      await session.shell(`input keyevent ${keyCode}`)
-      await clock.sleep(settleMs)
-    }
+    await runSteps(session, driver.navigationSteps, clock, settleMs, settleMs)
     const [gfxRes, logRes] = await Promise.all([
       session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
-      session.shell('logcat -d -v threadtime -s RingTiming:I'),
+      session.shell(`logcat -d -v threadtime -s ${driver.timingLogTag}`),
     ])
     const gfx = parseGfxInfo(gfxRes.exitCode === 0 ? gfxRes.stdout : '', {
       refreshRateHz: profile.refreshRateHz,
     })
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const keyResponse =
-      logs.keyResponsesMs.length > 0
-        ? logs.keyResponsesMs[Math.floor(logs.keyResponsesMs.length / 2)]!
-        : gfx.keyResponseMs
+    const rawResponses = driver.logResponses(logs)
+    const responseSamples =
+      rawResponses.length > 0
+        ? rawResponses
+        : asSampleList(driver.gfxResponse(gfx))
     return {
-      key_response: keyResponse,
-      late_frames: gfx.lateFrames,
-      late_frame_rate: gfx.lateFrameRate,
+      [driver.responseMetric]: responseSamples,
+      late_frames: asSampleList(gfx.lateFrames),
+      late_frame_rate: asSampleList(gfx.lateFrameRate),
     }
   }
 
   if (flow === 'play_to_picture') {
     await session.shell('logcat -c')
-    // Open first card and press Play (DPAD_CENTER = 23).
-    await session.shell('input keyevent 23')
-    await clock.sleep(settleMs)
-    await session.shell('input keyevent 23')
-    await clock.sleep(playbackWindowMs)
+    await runSteps(
+      session,
+      driver.playToPictureSteps,
+      clock,
+      settleMs,
+      playbackWindowMs,
+    )
     const [logRes, memRes] = await Promise.all([
       session.shell('logcat -d -v threadtime'),
       session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
@@ -476,57 +401,46 @@ async function runFlowOnDevice(
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
     return {
-      play_to_picture: logs.playToPictureMs,
-      stalls: logs.playToPictureMs !== null ? logs.stalls : null,
-      stall_time: logs.playToPictureMs !== null ? logs.stallTimeMs : null,
-      dropped_frames: logs.droppedFrames,
-      memory,
+      play_to_picture: asSampleList(logs.playToPictureMs),
+      stalls: asSampleList(logs.playToPictureMs !== null ? logs.stalls : null),
+      stall_time: asSampleList(
+        logs.playToPictureMs !== null ? logs.stallTimeMs : null,
+      ),
+      dropped_frames: asSampleList(logs.droppedFrames),
+      memory: asSampleList(memory),
     }
   }
 
   if (flow === 'seek') {
     await session.shell('logcat -c')
-    await session.shell('input keyevent 22')
-    await clock.sleep(settleMs)
-    await session.shell('input keyevent 23')
-    await clock.sleep(settleMs)
+    await runSteps(session, driver.seekSteps, clock, settleMs, settleMs)
     const logRes = await session.shell('logcat -d -v threadtime')
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const seekMs =
-      logs.seekTimesMs.length > 0
-        ? logs.seekTimesMs[logs.seekTimesMs.length - 1]!
-        : null
-    return { seek_time: seekMs }
+    return { seek_time: logs.seekTimesMs }
   }
 
   if (flow === 'source_switch') {
     await session.shell('logcat -c')
-    // Open player controls, navigate to sources, and pick alternate source.
-    await session.shell('input keyevent 20')
-    await clock.sleep(settleMs)
-    await session.shell('input keyevent 23')
-    await clock.sleep(settleMs)
-    await session.shell('input keyevent 20')
-    await clock.sleep(settleMs)
-    await session.shell('input keyevent 23')
-    await clock.sleep(playbackWindowMs)
+    await runSteps(
+      session,
+      driver.sourceSwitchSteps,
+      clock,
+      settleMs,
+      playbackWindowMs,
+    )
     const logRes = await session.shell('logcat -d -v threadtime')
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const switchMs =
-      logs.switchTimesMs.length > 0
-        ? logs.switchTimesMs[logs.switchTimesMs.length - 1]!
-        : null
-    return { switch_time: switchMs }
+    return { switch_time: logs.switchTimesMs }
   }
 
-  // `back` flow: press BACK (4), measure response and post-return memory.
+  // `back` flow: return from player/detail and measure response and memory.
   await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
   await session.shell('logcat -c')
-  await session.shell('input keyevent 4')
+  await session.shell(driver.backStep)
   await clock.sleep(settleMs)
   const [gfxRes, logRes, memRes] = await Promise.all([
     session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
-    session.shell('logcat -d -v threadtime -s RingTiming:I'),
+    session.shell(`logcat -d -v threadtime -s ${driver.timingLogTag}`),
     session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
   ])
   const gfx = parseGfxInfo(gfxRes.exitCode === 0 ? gfxRes.stdout : '', {
@@ -534,11 +448,14 @@ async function runFlowOnDevice(
   })
   const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
   const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-  const keyResponse =
-    logs.keyResponsesMs.length > 0 ? logs.keyResponsesMs[0]! : gfx.keyResponseMs
+  const rawResponses = driver.logResponses(logs)
+  const responseSamples =
+    rawResponses.length > 0
+      ? rawResponses
+      : asSampleList(driver.gfxResponse(gfx))
   return {
-    key_response: keyResponse,
-    memory,
+    [driver.responseMetric]: responseSamples,
+    memory: asSampleList(memory),
   }
 }
 
@@ -578,39 +495,22 @@ export async function runDeviceSuite(
   const limitMs = (options.maxMinutes ?? Infinity) * 60_000
   let longestSlotMs = 0
 
-  let prepareMs = 0
-  let measureMs = 0
-  let restoreMs = 0
+  const timings = { prepareMs: 0, measureMs: 0, restoreMs: 0 }
 
-  const timePrepare = async <T>(fn: () => Promise<T>): Promise<T> => {
+  const timePhase = async <T>(
+    phase: keyof typeof timings,
+    fn: () => Promise<T>,
+  ): Promise<T> => {
     const start = clock.nowMs()
     try {
       return await fn()
     } finally {
-      prepareMs += Math.max(0, clock.nowMs() - start)
-    }
-  }
-
-  const timeMeasure = async <T>(fn: () => Promise<T>): Promise<T> => {
-    const start = clock.nowMs()
-    try {
-      return await fn()
-    } finally {
-      measureMs += Math.max(0, clock.nowMs() - start)
-    }
-  }
-
-  const timeRestore = async <T>(fn: () => Promise<T>): Promise<T> => {
-    const start = clock.nowMs()
-    try {
-      return await fn()
-    } finally {
-      restoreMs += Math.max(0, clock.nowMs() - start)
+      timings[phase] += Math.max(0, clock.nowMs() - start)
     }
   }
 
   // Phase 1: Read-only preflight before any device mutation.
-  const preflight = await timePrepare(() =>
+  const preflight = await timePhase('prepareMs', () =>
     runPreflight({
       session: options.session,
       profile,
@@ -671,10 +571,10 @@ export async function runDeviceSuite(
       preflight,
       schedule: [],
       timings: {
-        prepareMs,
+        prepareMs: timings.prepareMs,
         measureMs: 0,
         restoreMs: 0,
-        totalMs: prepareMs,
+        totalMs: timings.prepareMs,
       },
       restoration: { executed: false, verified: true, errors: [] },
       overallVerdict: 'not_run',
@@ -745,7 +645,7 @@ export async function runDeviceSuite(
 
   try {
     // Phase 2: Session open, relays, and isolated Stick wake (in prepareMs).
-    await timePrepare(async () => {
+    await timePhase('prepareMs', async () => {
       if (options.manageSession && options.session.open) {
         const openRes = await options.session.open()
         if (openRes.exitCode === DEVQ_EXIT.HUMAN_IN_USE) {
@@ -815,7 +715,7 @@ export async function runDeviceSuite(
         const needsInstall = installedSha256 !== targetApk.sha256
         let installOk = true
 
-        await timePrepare(async () => {
+        await timePhase('prepareMs', async () => {
           if (needsInstall) {
             const installRes = await options.session.installApk(targetApk.path)
             if (installRes.exitCode !== 0) {
@@ -850,7 +750,7 @@ export async function runDeviceSuite(
         let slotOutcome: ExecutedSlot['status'] = 'measured'
         let stopSuite = false
 
-        await timeMeasure(async () => {
+        await timePhase('measureMs', async () => {
           const begin = await options.session.begin()
           if (!begin.ok) {
             if (begin.cause === 'human') {
@@ -879,7 +779,7 @@ export async function runDeviceSuite(
             if (sampleStart.exitCode === 0) samplingActive = true
           }
 
-          const collected = new Map<MetricKey, number | null>()
+          const collected = new Map<MetricKey, readonly number[]>()
           let flowInterrupted = false
 
           try {
@@ -899,13 +799,20 @@ export async function runDeviceSuite(
                 playbackWindowMs,
               )
               for (const metric of profile.flowMetrics[flow]) {
-                collected.set(metricKey(flow, metric), metrics[metric] ?? null)
+                collected.set(metricKey(flow, metric), metrics[metric] ?? [])
               }
             }
           } finally {
             if (samplingActive && options.session.stopSample) {
-              await options.session.stopSample().catch(() => null)
-              samplingActive = false
+              try {
+                await options.session.stopSample()
+              } catch (error) {
+                restoreErrors.push(
+                  `stopSample: ${error instanceof Error ? error.message : 'failed'}`,
+                )
+              } finally {
+                samplingActive = false
+              }
             }
           }
 
@@ -939,13 +846,12 @@ export async function runDeviceSuite(
           const slotRuns = new Map<MetricKey, BuildRun | null>()
           for (const { flow, metric } of selectedMetrics) {
             const key = metricKey(flow, metric)
-            const sample = collected.get(key) ?? null
+            const rawSamples = collected.get(key)
+            const hasSamples = rawSamples !== undefined && rawSamples.length > 0
             slotRuns.set(key, {
-              samples: [sample],
+              samples: hasSamples ? [...rawSamples] : [null],
               temperatureC: tempC,
-              ...(sample === null
-                ? { missingReason: 'metric_not_observed' }
-                : {}),
+              ...(hasSamples ? {} : { missingReason: 'metric_not_observed' }),
             })
           }
           recordSlotRuns(slot, slotRuns)
@@ -962,13 +868,13 @@ export async function runDeviceSuite(
         if (stopSuite) break
       }
     }
-  } catch {
+  } catch (error) {
     runStatus = 'interrupted'
-    statusReason = statusReason ?? 'unexpected_device_error'
+    statusReason = statusReason ?? sanitizeErrorReason(error)
   } finally {
     // Phase 4: Guaranteed device restoration in `finally`.
     restorationExecuted = true
-    await timeRestore(async () => {
+    await timePhase('restoreMs', async () => {
       if (samplingActive && options.session.stopSample) {
         try {
           await options.session.stopSample()
@@ -1069,10 +975,10 @@ export async function runDeviceSuite(
     preflight,
     schedule: executedSlots,
     timings: {
-      prepareMs,
-      measureMs,
-      restoreMs,
-      totalMs: prepareMs + measureMs + restoreMs,
+      prepareMs: timings.prepareMs,
+      measureMs: timings.measureMs,
+      restoreMs: timings.restoreMs,
+      totalMs: timings.prepareMs + timings.measureMs + timings.restoreMs,
     },
     restoration: {
       executed: restorationExecuted,

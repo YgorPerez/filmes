@@ -31,7 +31,7 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       '--candidate-commit',
       '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b',
       '--clip-url',
-      'http://127.0.0.1:5181/clip.mp4',
+      'http://192.168.1.10:5181/clip.mp4',
       '--min-link-mbps',
       '8',
       '--flows',
@@ -100,7 +100,7 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       '--candidate-id',
       'finder-1.4.1',
       '--clip-url',
-      'http://127.0.0.1:5181/clip.mp4',
+      'http://192.168.1.10:5181/clip.mp4',
     ]
 
     for (const device of DEVICE_IDS) {
@@ -178,7 +178,7 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       '--candidate-id',
       'finder-1.4.1',
       '--clip-url',
-      'http://127.0.0.1:5181/clip.mp4',
+      'http://192.168.1.10:5181/clip.mp4',
     ])
     expect(parsedArgs.noiseProfilePath).toBe(file)
 

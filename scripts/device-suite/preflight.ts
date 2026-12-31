@@ -52,7 +52,7 @@ export type PreflightOptions = {
   readonly minStorageMiB?: number
   readonly minApiLevel?: number
   readonly apkInspector: ApkInspector
-  readonly mediaProbe: MediaProbe
+  readonly mediaProbe?: MediaProbe
 }
 
 export type PreflightFacts = {
@@ -75,6 +75,135 @@ export type PreflightOutcome = {
 const DEFAULT_MIN_LINK_MBPS = 5
 const DEFAULT_MIN_STORAGE_MIB = 256
 const DEFAULT_MIN_API_LEVEL = 25
+const DEFAULT_PROBE_BYTES = 4 * 1024 * 1024
+const DEFAULT_PROBE_TIMEOUT_SECONDS = 10
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+/** Parse the device Wi-Fi link speed in MB/s from Android `dumpsys wifi`. */
+export function parseWifiLinkSpeedMBps(dumpsysWifi: string): number | null {
+  const match =
+    /Link speed:\s*(\d+)\s*Mbps/i.exec(dumpsysWifi) ??
+    /\bmLinkSpeed[=:]\s*(\d+)\b/.exec(dumpsysWifi)
+  if (!match) return null
+  const mbps = Number.parseInt(match[1]!, 10)
+  if (!Number.isFinite(mbps) || mbps <= 0) return null
+  return round2(mbps / 8)
+}
+
+export type DeviceMediaProbeOptions = {
+  readonly maxProbeBytes?: number
+  readonly timeoutSeconds?: number
+  readonly fallback?: MediaProbe
+}
+
+/** Probe clip reachability and link throughput from the device side via
+ * `session.shell` (`curl` download probe, falling back to `dumpsys wifi` link
+ * speed + optional host reachability probe when `curl` is absent on device). */
+export function createDeviceMediaProbe(
+  session: DeviceSession,
+  options: DeviceMediaProbeOptions = {},
+): MediaProbe {
+  const maxProbeBytes = options.maxProbeBytes ?? DEFAULT_PROBE_BYTES
+  const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_PROBE_TIMEOUT_SECONDS
+
+  return async (clipUrl: string): Promise<MediaProbeOutcome> => {
+    let parsed: URL
+    try {
+      parsed = new URL(clipUrl)
+    } catch {
+      return { reachable: false, speedMBps: null, error: 'invalid_clip_url' }
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return {
+        reachable: false,
+        speedMBps: null,
+        error: 'unsupported_clip_url_protocol',
+      }
+    }
+    const safeUrl = parsed.toString()
+    if (/['\r\n\0]/.test(safeUrl)) {
+      return { reachable: false, speedMBps: null, error: 'unsafe_clip_url' }
+    }
+
+    const curlCmd = [
+      'curl -sS -o /dev/null',
+      `--max-time ${timeoutSeconds}`,
+      `--range 0-${maxProbeBytes - 1}`,
+      "-w '%{http_code} %{size_download} %{time_total}'",
+      `'${safeUrl}'`,
+    ].join(' ')
+
+    const curlRes = await session.shell(curlCmd)
+    const curlMissing =
+      curlRes.exitCode === 127 ||
+      /\bnot found\b/i.test(`${curlRes.stdout}\n${curlRes.stderr}`)
+
+    if (!curlMissing) {
+      if (curlRes.exitCode !== 0) {
+        return {
+          reachable: false,
+          speedMBps: null,
+          error: `device_curl_exit_${curlRes.exitCode}`,
+        }
+      }
+      const match = /^(\d{3})\s+(\d+)\s+(\d+(?:\.\d+)?)$/.exec(
+        curlRes.stdout.trim(),
+      )
+      if (!match) {
+        return {
+          reachable: false,
+          speedMBps: null,
+          error: 'device_curl_unparseable',
+        }
+      }
+      const httpCode = Number.parseInt(match[1]!, 10)
+      const bytesRead = Number.parseInt(match[2]!, 10)
+      const timeSec = Number.parseFloat(match[3]!)
+      if (httpCode < 200 || httpCode >= 300) {
+        return {
+          reachable: false,
+          speedMBps: null,
+          error: `HTTP ${httpCode}`,
+        }
+      }
+      const effectiveSec = Math.max(0.001, timeSec)
+      return {
+        reachable: true,
+        speedMBps: round2(bytesRead / (1024 * 1024) / effectiveSec),
+        bytesRead,
+        durationMs: Math.round(effectiveSec * 1000),
+      }
+    }
+
+    // Device lacks `curl`: read Wi-Fi link speed from `dumpsys wifi` and, when
+    // an injectable host probe is configured, verify clip reachability too.
+    const wifiRes = await session.shell('dumpsys wifi')
+    const wifiMBps =
+      wifiRes.exitCode === 0 ? parseWifiLinkSpeedMBps(wifiRes.stdout) : null
+
+    if (options.fallback) {
+      const fallbackOutcome = await options.fallback(clipUrl)
+      if (!fallbackOutcome.reachable) return fallbackOutcome
+      const speedMBps =
+        wifiMBps !== null && fallbackOutcome.speedMBps !== null
+          ? Math.min(wifiMBps, fallbackOutcome.speedMBps)
+          : (wifiMBps ?? fallbackOutcome.speedMBps)
+      return { ...fallbackOutcome, speedMBps }
+    }
+
+    if (wifiMBps !== null) {
+      return { reachable: true, speedMBps: wifiMBps }
+    }
+    return {
+      reachable: false,
+      speedMBps: null,
+      error: 'device_link_probe_unavailable',
+    }
+  }
+}
 
 /** API 25-safe shell command reading model, Android release, SDK, and Fire OS version. */
 export const DEVICE_PROPS_CMD =
@@ -118,11 +247,14 @@ export async function runPreflight(
   const issues: PreflightIssue[] = []
   const skippedChecks: PreflightCheckName[] = []
 
+  const mediaProbe =
+    options.mediaProbe ?? createDeviceMediaProbe(options.session)
+
   const [baseInspection, candidateInspection, mediaOutcome, inUse] =
     await Promise.all([
       options.apkInspector(options.baseApkPath),
       options.apkInspector(options.candidateApkPath),
-      options.mediaProbe(options.clipUrl),
+      mediaProbe(options.clipUrl),
       options.session.checkInUse(),
     ])
 

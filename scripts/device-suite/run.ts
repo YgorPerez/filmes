@@ -6,7 +6,7 @@
 //     --request-id 7 \
 //     --base-apk base.apk --base-id finder-1.4.0 \
 //     --candidate-apk candidate.apk --candidate-id finder-1.4.1 \
-//     --clip-url http://127.0.0.1:5181/clip.mp4 \
+//     --clip-url http://192.168.1.10:5181/clip.mp4 \
 //     [--min-link-mbps 5] [--flows app_start,navigation,...] \
 //     [--controls] [--manage-session] [--relay 5182:5182,5181:5181] \
 //     [--noise-profile calibration.json] [--max-minutes 15] [--out report.json]
@@ -16,7 +16,7 @@
 //   node scripts/device-suite/run.ts --print-request \
 //     --device redmi --base-apk base.apk --candidate-apk candidate.apk \
 //     --base-id finder-1.4.0 --candidate-id finder-1.4.1 \
-//     --clip-url http://127.0.0.1:5181/clip.mp4 [--ticket filmes#5896]
+//     --clip-url http://192.168.1.10:5181/clip.mp4 [--ticket filmes#5896]
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -27,7 +27,11 @@ import {
   type DeviceNoiseCalibration,
 } from './devices.ts'
 import { buildSuiteRequest, createDevqSession } from './devq.ts'
-import type { MediaProbe, MediaProbeOutcome } from './preflight.ts'
+import {
+  createDeviceMediaProbe,
+  type MediaProbe,
+  type MediaProbeOutcome,
+} from './preflight.ts'
 import { runDeviceSuite, type SuiteRunReport } from './runner.ts'
 import {
   FLOWS,
@@ -330,6 +334,8 @@ export function createHttpMediaProbe(
           bytesRead += value.byteLength
         }
       } finally {
+        // Ignore stream-cancel errors once the probe byte budget has been read
+        // (e.g. if the server already closed the connection).
         await reader.cancel().catch(() => undefined)
       }
       const elapsedMs = Math.max(1, performance.now() - startedAt)
@@ -392,7 +398,9 @@ if (import.meta.main) {
         session,
         ...(noiseCalibration ? { noiseCalibration } : {}),
         apkInspector: async (filePath) => inspectLabApk(filePath),
-        mediaProbe: createHttpMediaProbe(),
+        mediaProbe: createDeviceMediaProbe(session, {
+          fallback: createHttpMediaProbe(),
+        }),
         baseApkPath: resolve(args.baseApkPath),
         candidateApkPath: resolve(args.candidateApkPath),
         builds: { base: args.base, candidate: args.candidate },

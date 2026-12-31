@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
 import { getDeviceProfile } from './devices.ts'
-import type { DeviceFlow, DeviceMetric } from './schema.ts'
+import { FLOWS, type DeviceFlow, type DeviceMetric } from './schema.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -121,14 +121,20 @@ export type DevqSuiteRequest = {
 }
 
 /** Build a `devq submit` request JSON marked as the fixed device suite so it
- * does not count against the per-ticket free-form request limit (#5900). */
+ * does not count against the per-ticket free-form request limit (#5900).
+ * Accepts either a concrete device id or the `"tv"` pool (#5898). */
 export function buildSuiteRequest(
   options: SuiteRequestOptions,
 ): DevqSuiteRequest {
-  const profile = getDeviceProfile(options.device)
+  const isTvPool = options.device === 'tv'
+  const profile = isTvPool
+    ? getDeviceProfile('firestick2')
+    : getDeviceProfile(options.device)
   const requestedFlows = options.flows?.length
     ? options.flows
-    : profile.supportedFlows
+    : isTvPool
+      ? FLOWS
+      : profile.supportedFlows
   const flows = requestedFlows.filter(
     (flow) => profile.flowMetrics[flow].length > 0,
   )
@@ -140,9 +146,10 @@ export function buildSuiteRequest(
     }
   }
   const minLink = options.minLinkMBps ?? 5
+  const scriptDevice = isTvPool ? '$DEVQ_DEVICE' : profile.id
   const scriptParts = [
     'node scripts/device-suite/run.ts',
-    `--device ${profile.id}`,
+    `--device ${scriptDevice}`,
     `--base-apk ${options.baseApkPath}`,
     `--candidate-apk ${options.candidateApkPath}`,
     `--base-id ${options.baseId}`,
@@ -158,14 +165,16 @@ export function buildSuiteRequest(
     format: 1,
     emulation: false,
     suite: true,
-    device: profile.id,
-    only_this_device: options.onlyThisDevice ?? true,
+    device: isTvPool ? 'tv' : profile.id,
+    only_this_device: options.onlyThisDevice ?? !isTvPool,
     ...(options.ticket ? { ticket: options.ticket } : {}),
     requester: options.requester,
     purpose: options.purpose,
-    setup: profile.playerOnly
-      ? 'finder lab, fixed suite, local clips, player-only (no screen capture)'
-      : 'finder lab, fixed suite, local clips',
+    setup: isTvPool
+      ? 'finder lab, fixed suite, local clips (any available TV)'
+      : profile.playerOnly
+        ? 'finder lab, fixed suite, local clips, player-only (no screen capture)'
+        : 'finder lab, fixed suite, local clips',
     apps: [LAB_PACKAGE],
     script: scriptParts.join(' '),
     measure: [...measureSet],
@@ -244,6 +253,8 @@ function parseSamplerOutput(output: string): SamplerReport | null {
         : {}),
     }
   } catch {
+    // Non-JSON sampler output lines (for example plain status text) carry no
+    // structured frame report, so ignore them and report null.
     return null
   }
 }

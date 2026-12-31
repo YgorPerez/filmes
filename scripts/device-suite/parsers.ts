@@ -2,6 +2,8 @@
 // used by the Fire Stick device suite runner (#5894). Plain `node` runs files
 // that import this, so only erasable TypeScript syntax is used.
 
+import { median } from './verdict.ts'
+
 export type ParsedDeviceProps = {
   readonly model: string
   readonly os: string
@@ -232,14 +234,8 @@ export function parseGfxInfo(
   }
 
   if (csvTotal > 0) {
-    const sorted = [...inputToComplete].sort((a, b) => a - b)
-    const mid = Math.floor(sorted.length / 2)
     const inputResponseMs =
-      sorted.length === 0
-        ? null
-        : sorted.length % 2 === 1
-          ? round2(sorted[mid]!)
-          : round2((sorted[mid - 1]! + sorted[mid]!) / 2)
+      inputToComplete.length === 0 ? null : round2(median(inputToComplete))
     return {
       totalFrames: csvTotal,
       lateFrames: csvLate,

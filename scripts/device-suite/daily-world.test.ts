@@ -6,10 +6,12 @@ import type { DailyBuilds } from './daily-issue.ts'
 import {
   buildsFor,
   commitsOver,
+  DAILY_REQUESTER,
   devicesOver,
   issuesOver,
 } from './daily-world.ts'
 import type { CommandRunner } from './devq.ts'
+import type { ApkInspector } from './preflight.ts'
 import { judgeDeviceRun } from './verdict.ts'
 
 const RELEASE = '62f1cd6fe7072475bebcc2a48eb5ebea27947f18'
@@ -18,9 +20,16 @@ const BUILDS: DailyBuilds = {
   base: { id: 'finder-1.2.0-beta.66', commit: RELEASE },
   candidate: { id: 'master-9a8b7c6d5', commit: MASTER },
 }
+const passingApkInspector: ApkInspector = async (filePath) => ({
+  status: 'pass',
+  sha256: filePath.includes('master') ? 'b'.repeat(64) : 'a'.repeat(64),
+  reasons: [],
+})
 const OPTIONS = {
   apks: { base: '/lab/release.apk', candidate: '/lab/master.apk' },
-  clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+  clipUrl: 'http://192.168.1.10:5181/clip.mp4',
+  apkInspector: passingApkInspector,
+  now: () => new Date('2026-12-31T03:00:00Z'),
 }
 
 type Answer = string | number | [exitCode: number, stdout: string]
@@ -161,6 +170,130 @@ it('refuses APK names the keeper could not tell apart or would run', () => {
     devicesOver(run, { ...OPTIONS, apks: { base, candidate } })
   expect(over('/a/lab.apk', '/b/lab.apk')).toThrow('different file names')
   expect(over('/a/lab.apk', '/b/x; reboot.apk')).toThrow('only letters')
+})
+
+it('runs lab APK validation before devq submit and refuses invalid or unverified APKs (#5892)', async () => {
+  const { run, calls } = shell({})
+  const failBase = devicesOver(run, {
+    ...OPTIONS,
+    apkInspector: async (filePath) =>
+      filePath.includes('release')
+        ? { status: 'fail', sha256: 'a'.repeat(64), reasons: ['debuggable'] }
+        : { status: 'pass', sha256: 'b'.repeat(64), reasons: [] },
+  })
+  await expect(failBase.measure('redmi', BUILDS, 15)).rejects.toThrow(
+    /base APK failed lab checks: debuggable/,
+  )
+  expect(calls).toEqual([])
+
+  const unverifiedCandidate = devicesOver(run, {
+    ...OPTIONS,
+    apkInspector: async (filePath) =>
+      filePath.includes('master')
+        ? { status: 'unverified', reason: 'missing ANDROID_HOME' }
+        : { status: 'pass', sha256: 'a'.repeat(64), reasons: [] },
+  })
+  await expect(
+    unverifiedCandidate.measure('redmi', BUILDS, 15),
+  ).rejects.toThrow(/candidate APK could not be verified: missing ANDROID_HOME/)
+  expect(calls).toEqual([])
+})
+
+it('submits TV pool idle requests with only_this_device: false and accepts a concrete TV report (#5898)', async () => {
+  const sent = report('tcl')
+  const { run, files } = shell({
+    'devq submit': '701\n',
+    'devq wait 701': JSON.stringify({ state: 'done', result: sent }),
+  })
+  const measured = await devicesOver(run, OPTIONS).measure('tv', BUILDS, 15)
+  expect(measured).toEqual({ report: sent })
+  const request = JSON.parse(files[0]!)
+  expect(request).toMatchObject({
+    device: 'tv',
+    only_this_device: false,
+    suite: true,
+    emulation: false,
+    urgency: 'idle',
+    minutes: 15,
+  })
+  // A phone report is still rejected for a TV pool request.
+  const wrongKind = shell({
+    'devq submit': '702\n',
+    'devq wait 702': JSON.stringify({ state: 'done', result: report('redmi') }),
+  })
+  expect(
+    await devicesOver(wrongKind.run, OPTIONS).measure('tv', BUILDS, 15),
+  ).toEqual({ status: 'not_run', reason: 'result_not_in_the_suite_format' })
+})
+
+it('cancels still-open previous-day daily requests before submitting today and records not_run/interrupted (#5898)', async () => {
+  const { run, calls } = shell({
+    'devq list --json': JSON.stringify([
+      // Previous-day TV pool request: cancelled cleanly -> not_run
+      {
+        id: 501,
+        device: 'tv',
+        requester: DAILY_REQUESTER,
+        suite: true,
+        created_at: '2026-12-30T03:00:00Z',
+      },
+      // Previous-day concrete TV request already running: cancel fails -> interrupted
+      {
+        id: 502,
+        device: 'firestick2',
+        requester: DAILY_REQUESTER,
+        suite: true,
+        purpose: 'daily run (2026-12-30): old',
+      },
+      // Today's request: untouched
+      {
+        id: 503,
+        device: 'tv',
+        requester: DAILY_REQUESTER,
+        suite: true,
+        created_at: '2026-12-31T02:00:00Z',
+      },
+      // Non-daily request: untouched
+      {
+        id: 504,
+        device: 'tcl',
+        requester: 'someone else',
+        created_at: '2026-12-29T10:00:00Z',
+      },
+      // Phone request: ignored when cancelling tv target
+      {
+        id: 505,
+        device: 'redmi',
+        requester: DAILY_REQUESTER,
+        suite: true,
+        created_at: '2026-12-30T03:00:00Z',
+      },
+    ]),
+    'devq cancel 501': 0,
+    'devq cancel 502': 1,
+  })
+  const cancelled = await devicesOver(run, OPTIONS).cancelPrevious!(
+    'tv',
+    '2026-12-31',
+  )
+  expect(cancelled).toEqual([
+    {
+      id: '501',
+      device: 'tv',
+      status: 'not_run',
+      reason: 'cancelled_by_next_day',
+    },
+    {
+      id: '502',
+      device: 'tv',
+      status: 'interrupted',
+      reason: 'superseded_while_running',
+    },
+  ])
+  expect(calls.filter((line) => line.startsWith('devq cancel'))).toEqual([
+    'devq cancel 501 --reason superseded by the next daily run',
+    'devq cancel 502 --reason superseded by the next daily run',
+  ])
 })
 
 it('reads who holds the release from the state, the reason and the label', async () => {
