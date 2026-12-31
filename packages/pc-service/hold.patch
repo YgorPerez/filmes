@@ -15,42 +15,7 @@
 +
  func (s *demandSeries) close() {
  	s.mu.Lock()
-@@ -587,9 +597,13 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
- 		enc = m.enc
- 	}
--	args := m.buildSegmentArgs(job, enc, 0, "pipe:0")
-+	from, outputSeek := job.start, 0.0
-+	if job.back > 0 {
-+		from, outputSeek = hybridSeek(job.start, job.back)
-+	}
-+	args := m.buildSegmentArgs(job, enc, job.back, "pipe:0")
- 	text = m.newTextOutput(session, n, &p.input)
- 	p.text = text
- 	session.mu.RLock()
--	args = append(args, text.args(session.subtitleStreams, job.start)...)
-+	args = append(args, text.args(session.subtitleStreams, from)...)
- 	session.mu.RUnlock()
- 	voices, err := newVoiceOutput(session, m.segmentCacheBytes(session), job, n, p.last, &p.input)
-@@ -602,5 +616,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
- 		args = append([]string{"-max_error_rate", "1"}, args...) // a damaged track does not fail the others
- 	}
--	args = append(args, voices.args(m.cfg, job.start, job.dur)...)
-+	args = append(args, voices.args(m.cfg, job.start, job.dur, outputSeek)...)
- 	cmd := exec.CommandContext(run, "ffmpeg", args...)
- 	if voices != nil {
-@@ -768,4 +782,11 @@ func (p *production) listed() (bool, error) {
- 	}
- 	size, duration := entry.size, entry.duration
-+	if state == listFinished && duration == 0 && p.next == p.last {
-+		// It began after the last picture.
-+		if err := p.outcome(); err != nil {
-+			return false, err
-+		}
-+		return false, io.EOF
-+	}
- 	short := duration > 0 && duration < segDur-0.15 && p.next == p.last
- 	if short && state == listNewest {
-@@ -988,6 +1009,6 @@ func frameCut(n int, rate float64) float64 {
+@@ -988,6 +998,6 @@ func frameCut(n int, rate float64) float64 {
  
  // lastSegment is the index of the last segment a playlist lists. A film may end
 -// a moment after a boundary with no video frame there: FFmpeg puts the audio
@@ -59,7 +24,7 @@
 +// audio left over in the segment before, and one more would have nothing in it.
  func (s *hlsSession) lastSegment() int {
  	s.mu.RLock()
-@@ -997,10 +1018,5 @@ func (s *hlsSession) lastSegment() int {
+@@ -997,10 +1007,5 @@ func (s *hlsSession) lastSegment() int {
  		return last
  	}
 -	end := s.duration
@@ -71,7 +36,7 @@
 +	if frameCut(last, s.frameRate) > s.duration-0.5/s.frameRate {
  		last--
  	}
-@@ -1008,4 +1024,18 @@ func (s *hlsSession) lastSegment() int {
+@@ -1008,4 +1013,18 @@ func (s *hlsSession) lastSegment() int {
  }
  
 +// outlasted reports whether a segment may have sound and no picture of its own.
@@ -111,22 +76,26 @@
  // The last segment has sound and no video frame, and the file does not say how
 -// long its video is. The producer read the file to its end and has nothing
 -// there: no other one reads it again before the encode apart.
-+// long its video is. The producer holds the last frame there. One that begins
-+// there has nothing to hold: no other one reads the file again before the encode
-+// apart.
++// long its video is. The producer holds the last frame there, also one that begins
++// there. Without a frame rate none is held: a producer that read the file to its
++// end has nothing there, and no other one reads it again before the encode apart.
  func TestDemandLastSegmentWithoutVideo(t *testing.T) {
  	film := filepath.Join(t.TempDir(), "film.mkv")
-@@ -1223,5 +1224,6 @@ func TestDemandLastSegmentWithoutVideo(t *testing.T) {
+@@ -1223,4 +1224,11 @@ func TestDemandLastSegmentWithoutVideo(t *testing.T) {
  	ask(0, 1)
  	ask(1, 0)
--	ask(2, 1)
 +	ask(2, 0)
-+	ask(2, 2)
++	ask(2, 1)
++	f.s.series.reset()
++	f.s.evictAll(t)
++	f.s.frameRate = 0
++	ask(0, 1)
++	ask(1, 0)
+ 	ask(2, 1)
  	ask(2, 1) // and it is remembered
- }
 --- /dev/null
 +++ b/internal/media/ends_test.go
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,351 @@
 +package media
 +
 +import (
@@ -217,6 +186,7 @@
 +		{"24", 22.5, 25.5, false},
 +		{"24000/1001", 20.3, 38.5, true},
 +		{"24000/1001", 20.3, 29.5, false},
++		{"24000/1001", 20.3, 38.5, false},
 +		{"24", 24, 37, true}, // at a cut
 +		{"25", 24.04, 29, true},
 +		{"24", 24, 24.5, true},
@@ -286,13 +256,9 @@
 +		if f.reads.Load() != 1 {
 +			t.Error("the film was read", f.reads.Load(), "times")
 +		}
-+		// Where the file does not say when the picture ends, a seek finds one to hold
-+		// for some seconds after that only.
-+		sought, until := newVoiceFixture(t, "24", 14.5, 35.5, nil), 6
-+		if sought.s.videoEnd = f.s.videoEnd; told {
-+			until = sought.s.lastSegment()
-+		}
-+		for n := 5; n <= until; n++ {
++		sought := newVoiceFixture(t, "24", 14.5, 35.5, nil)
++		sought.s.videoEnd = f.s.videoEnd
++		for n := 5; n <= sought.s.lastSegment(); n++ {
 +			got := pictures(t, sought.picture(t, n), 24)
 +			if len(got) == 0 || got[0] < 96*n || got[0] > 96*n+1 { // the file's times are in ms
 +				t.Error("told", told, "segment", n, "has pictures", got)
@@ -489,24 +455,30 @@
 +	"slices"
  	"strconv"
  	"strings"
-@@ -1784,4 +1785,16 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1677,5 +1678,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	highBitDepth := s.highBitDepth
+ 	srcWidth, srcHeight := s.srcWidth, s.srcHeight
+-	hasVideo, videoEnd := s.hasVideo, s.videoEnd
++	hasVideo, videoEnd, isTS := s.hasVideo, s.videoEnd, s.isTS
+ 	preRolls := m.segPreRollPlan(s.isTS, s.seekIndexed)
+ 	hasAudio := len(s.audioStreams) > 0
+@@ -1784,4 +1785,15 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  		tc:           tc,
  		tm:           tm,
 +		rate:         rate,
 +		hold:         hasVideo && hasAudio && kind != segAudioOnly && s.outlasted(),
 +	}
 +	if job.hold {
-+		// The picture goes on for as long as the sound does. Past its end, start
-+		// before that: there must be one to hold.
-+		if videoEnd > 0 && videoEnd <= sessionDur+1 {
-+			job.back = math.Max(0, start-videoEnd+holdPreRoll)
-+			job.tail = sessionDur - videoEnd
++		// The picture goes on for as long as the sound does. Only MPEG-TS has no
++		// index to find the last one by, after its end. There that end was measured,
++		// not read in a header that may be wrong by far.
++		if isTS && videoEnd > 0 {
++			preRolls.first = math.Max(preRolls.first, start-videoEnd+2)
 +		}
-+		preRolls.first = math.Max(preRolls.first, job.back)
 +		videoEnd = 0
  	}
  	attemptStart := time.Now()
-@@ -1850,9 +1863,13 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1850,9 +1862,13 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  		ctx, cancel := context.WithTimeout(dctx, m.cfg.SegmentTimeout)
  		defer cancel()
 +		var watch inputWatch
@@ -522,31 +494,34 @@
 +		return watch.why(), err
  	}
  
-@@ -2050,4 +2067,23 @@ type segmentJob struct {
+@@ -2050,4 +2066,18 @@ type segmentJob struct {
  	tc                sessionConfig
  	tm                tonemapPlan // trimStart is set per attempt from preRoll
 +	rate              float64     // frames per second
 +	hold              bool        // the last picture stays until the sound ends
-+	back              float64     // how long before start a producer reads, in seconds
-+	tail              float64     // how long the sound goes on after the picture; 0 if unknown
 +}
 +
-+// holdPreRoll is how long before its end the picture is read to be held, in
-+// seconds. The file says where that is only about.
-+const holdPreRoll = 2.0
-+
 +// holdFilter goes on with the last picture until -t. seek is where the input
-+// begins. The file's times and lengths are rounded, to 1 ms as a rule. A held
-+// picture that is so little early would miss its cut: one that near its place at
-+// this rate goes there, if it follows the one before as a held one does. The time
-+// base divides by the usual rates.
++// begins: the pictures before it come too (-noaccurate_seek), for there may be
++// none after it, and go once the last is held. The file's times and lengths are
++// rounded, to 1 ms as a rule. A held picture that is so little early would miss its
++// cut: one that near its place at this rate goes there, if it follows the one
++// before as a held one does. The time base divides by the usual rates.
 +func holdFilter(rate, seek float64) string {
 +	r, s := strconv.FormatFloat(rate, 'f', -1, 64), strconv.FormatFloat(seek, 'f', -1, 64)
 +	place := "(round((T+" + s + ")*" + r + ")/" + r + "-" + s + ")"
-+	return "settb=1/720000,tpad=stop=-1:stop_mode=clone,setpts='if(lt(abs(" + place + "-T),0.0016)*lt(abs(T-PREV_INT-1/" + r + "),0.0016),round(" + place + "/TB),PTS)'"
++	return "settb=1/720000,tpad=stop=-1:stop_mode=clone,setpts='if(lt(abs(" + place + "-T),0.0016)*lt(abs(T-PREV_INT-1/" + r + "),0.0016),round(" + place + "/TB),PTS)',trim=start=-0.0006"
  }
  
-@@ -2123,5 +2159,14 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+@@ -2098,4 +2128,7 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+ 	// fine output seek for the residual after -i.
+ 	if inputSeek > 0 {
++		if j.hold {
++			a = append(a, "-noaccurate_seek")
++		}
+ 		a = append(a, "-ss", ftoa(inputSeek))
+ 	}
+@@ -2123,5 +2156,14 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
  	// ── Video encoding (segMuxed and segVideoOnly) ────────────────────────
  	if kind != segAudioOnly {
 -		a = append(a, videoEncodeArgs(enc.codec, j.highBitDepth, j.outW, j.outH, j.scaled, j.tc, m.cfg, rtm)...)
@@ -562,35 +537,389 @@
 +		a = append(a, video...)
  	}
  
-@@ -2185,4 +2230,9 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
+@@ -2185,4 +2227,9 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
  		threshold := strconv.FormatFloat(segDur-phase-0.00001, 'f', 6, 64)
  		expr := "expr:gte(t+" + strconv.FormatFloat(phase+0.000001, 'f', 9, 64) + ",n_forced*" + ftoa(segDur) + ")"
-+		if kind == segMuxed && j.tail+holdPreRoll > 10 {
++		if kind == segMuxed && j.hold && dur > 8 {
 +			// By default sound waits 10 s for its picture, and then goes into an
 +			// earlier segment. FFmpeg knows of the picture's end at the file's.
-+			a = append(a, "-max_interleave_delta", strconv.Itoa(int((j.tail+holdPreRoll)*1e6)))
++			a = append(a, "-max_interleave_delta", strconv.Itoa(int((dur+2)*1e6)))
 +		}
  		return append(a,
  			"-g", "1000", "-force_key_frames", expr,
---- a/internal/media/voices.go
-+++ b/internal/media/voices.go
-@@ -134,5 +134,5 @@ func (o *voiceOutput) path(k, part int) string {
- 
- // args are the outputs for FFmpeg, which runs in dir: a path may have a % too.
--func (o *voiceOutput) args(cfg HLSConfig, start, dur float64) []string {
-+func (o *voiceOutput) args(cfg HLSConfig, start, dur, outputSeek float64) []string {
- 	if o == nil {
- 		return nil
-@@ -141,5 +141,8 @@ func (o *voiceOutput) args(cfg HLSConfig, start, dur float64) []string {
- 	for k := range o.tracks {
- 		a = append(a, "-map", fmt.Sprintf("0:a:%d", k))
--		a = append(a, voiceEncodeArgs(cfg, voiceGrid(start, 0))...)
-+		if outputSeek > 0 {
-+			a = append(a, "-ss", ftoa(outputSeek))
+--- /dev/null
++++ b/internal/media/sought_test.go
+@@ -0,0 +1,370 @@
++package media
++
++import (
++	"fmt"
++	"math"
++	"net/http"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"runtime"
++	"slices"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++)
++
++// slowSource gives the film in a second and counts what was read of it. A faster
++// one would fill the buffers on its way with what nobody reads.
++type slowSource struct {
++	http.ResponseWriter
++	size, sent *atomic.Int64
++}
++
++func (w slowSource) Write(p []byte) (n int, err error) {
++	for len(p) > 0 && err == nil {
++		part := p[:min(len(p), int(w.size.Load()/100)+1)]
++		var k int
++		k, err = w.ResponseWriter.Write(part)
++		w.sent.Add(int64(k))
++		n, p = n+k, p[k:]
++		time.Sleep(10 * time.Millisecond)
++	}
++	return n, err
++}
++
++// The file may say that its picture ends long before it does. A seek past that
++// does not read all in between.
++func TestDemandPictureEndTooEarly(t *testing.T) {
++	for _, apart := range []bool{false, true} {
++		for _, voices := range []bool{false, true} {
++			t.Run(fmt.Sprint(apart, voices), func(t *testing.T) {
++				var size, sent atomic.Int64
++				f := newVoiceFixture(t, "24", 60, 60, func(next http.Handler) http.Handler {
++					return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++						next.ServeHTTP(slowSource{w, &size, &sent}, r)
++					})
++				})
++				f.s.videoEnd = 4
++				size.Store(f.size)
++				kind := segVideoOnly
++				if !voices {
++					f, kind = f.one(4), segMuxed
++				}
++				if apart {
++					noProducer(t)
++				}
++				for _, n := range []int{12, 13, 10} {
++					sent.Store(0)
++					path, err := f.m.transcodeSegment(t.Context(), f.s, n, kind, 0, segLive)
++					if err != nil {
++						t.Fatal(err)
++					}
++					if got := pictures(t, path, 24); len(got) != 96 || got[0] != 96*n {
++						t.Error("segment", n, "has", len(got), "pictures")
++					}
++					if part := float64(sent.Load()) / float64(f.size); part > 0.5 {
++						t.Errorf("segment %d: read %.2f of the film", n, part)
++					}
++				}
++			})
 +		}
-+		a = append(a, voiceEncodeArgs(cfg, voiceGrid(start, outputSeek))...)
- 		a = append(a,
- 			"-muxdelay", "0",
++	}
++}
++
++// noProducer leaves each segment to an encoder of its own.
++func noProducer(t *testing.T) {
++	for range cap(demandSlots) {
++		demandSlots <- struct{}{}
++	}
++	t.Cleanup(func() {
++		for range cap(demandSlots) {
++			<-demandSlots
++		}
++	})
++}
++
++// However long the picture was over, a seek finds the last one, whatever the file
++// says of its end, if anything.
++func TestDemandPictureEndLongAgo(t *testing.T) {
++	for _, tt := range []struct {
++		film   string
++		stated float64
++		apart  bool
++		voices bool
++	}{
++		{"film.mkv", 14.5, false, false},
++		{"film.mkv", 0, false, false},
++		{"film.mkv", 0, false, true},
++		{"film.mkv", 50, false, false}, // too late
++		{"film.mkv", 14.5, true, false},
++		{"film.mkv", 0, true, false},
++		{"film.mp4", 14.5, true, false},
++		{"film.ts", 14.5, true, false},
++	} {
++		t.Run(fmt.Sprint(tt), func(t *testing.T) {
++			other := filepath.Join(t.TempDir(), tt.film)
++			f := newVoiceFixture(t, "24", 14.5, 75, func(next http.Handler) http.Handler {
++				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++					if _, err := os.Stat(other); err == nil {
++						http.ServeFile(w, r, other)
++						return
++					}
++					next.ServeHTTP(w, r)
++				})
++			})
++			f.s.videoEnd = tt.stated
++			kind := segVideoOnly
++			if !tt.voices {
++				f, kind = f.one(tt.stated), segMuxed
++			}
++			if tt.apart {
++				remux(t, f.s.mediaURL, other)
++				f.s.isTS, f.s.seekIndexed = tt.film == "film.ts", tt.film != "film.ts"
++				f.m.cfg.SeekPreroll = fullPreRoll * time.Second
++				noProducer(t)
++			}
++			for _, n := range []int{7, 16} {
++				path, err := f.m.transcodeSegment(t.Context(), f.s, n, kind, 0, segLive)
++				if err != nil {
++					t.Fatal(err)
++				}
++				if got := pictures(t, path, 24); len(got) < 95 || got[0] < 96*n || got[0] > 96*n+1 || got[len(got)-1] != 96*n+95 {
++					t.Error("segment", n, "has pictures", got)
++				}
++				if !tt.voices {
++					if at := sounds(t, path); at[0] != int(math.Ceil(float64(n)*4*48000/1024)) {
++						t.Error("segment", n, "has sound from", at[0])
++					}
++				}
++			}
++		})
++	}
++}
++
++// remux puts the film at url in the file to, whose name says how.
++func remux(t *testing.T, url, to string) {
++	t.Helper()
++	r, err := globalRelay.client.Get(url)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer r.Body.Close()
++	made := filepath.Join(t.TempDir(), filepath.Base(to))
++	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", "-", "-map", "0:v", "-map", "0:a:0", "-c", "copy", "-muxdelay", "0", "-output_ts_offset", "0", made)
++	cmd.Stdin = r.Body
++	if out, err := cmd.CombinedOutput(); err != nil {
++		t.Fatal(err, string(out))
++	}
++	if err := os.Rename(made, to); err != nil {
++		t.Fatal(err)
++	}
++}
++
++// After a seek past the picture's end each line has its time in the film, though
++// FFmpeg begins at the keyframe before that end.
++func TestDemandTextPictureEndSeek(t *testing.T) {
++	dir := t.TempDir()
++	film, text := filepath.Join(dir, "film.mkv"), filepath.Join(dir, "s.srt")
++	if err := os.WriteFile(text, []byte("1\n00:00:13,500 --> 00:00:13,900\nbefore\n\n2\n00:00:20,500 --> 00:00:21,200\nfirst\n\n3\n00:00:33,100 --> 00:00:33,900\nsecond\n"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-t", "14.5", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-t", "35.5", "-i", "sine=frequency=660:sample_rate=48000", "-i", text, "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", "-c:s", "srt", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	f := newDemandFixture(t.Context(), t, "24", 1, 48000, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, film) })
++	})
++	f.s.duration, f.s.videoEnd = 35.5, 14.5
++	f.s.subtitleStreams = []subtitleStream{{SubIdx: 0}}
++	f.s.lastAccess.Store(time.Now().UnixNano())
++	f.m.sessions["one"] = f.s
++	for _, tt := range []struct {
++		n    int
++		want string
++	}{{5, "00:20.500 --> 00:21.200\nfirst"}, {8, "00:33.100 --> 00:33.900\nsecond"}} {
++		playText(t, f.m, tt.n)
++		got := map[string]bool{}
++		if err := shown(t, f.m, fmt.Sprintf("sub0-%d.vtt", tt.n), 2*time.Second, got); err != nil || !strings.Contains(fmt.Sprint(got), tt.want) {
++			t.Errorf("segment %d: %v %v", tt.n, got, err)
++		}
++	}
++}
++
++// commands gives the arguments of each FFmpeg started since the last call.
++func commands(t *testing.T) func() []string {
++	t.Helper()
++	real, err := exec.LookPath("ffmpeg")
++	if err != nil {
++		t.Fatal(err)
++	}
++	dir := t.TempDir()
++	log := filepath.Join(dir, "log")
++	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\necho \"$*\" >>'"+log+"'\nexec '"+real+"' \"$@\"\n"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	return func() []string {
++		b, err := os.ReadFile(log)
++		if err != nil {
++			t.Fatal(err)
++		}
++		os.Remove(log)
++		return strings.Split(strings.TrimSpace(string(b)), "\n")
++	}
++}
++
++// A film whose picture lasts to its end has the command it had, at its start,
++// after a seek and at its last segment, from a producer and apart.
++func TestDemandPictureEndOrdinaryCommand(t *testing.T) {
++	if runtime.GOOS == "windows" {
++		t.Skip("needs a shell")
++	}
++	for _, voices := range []bool{false, true} {
++		f := newVoiceFixture(t, "24", 27.5, 27.5, nil)
++		kind := segVideoOnly
++		if !voices {
++			f, kind = f.one(f.s.videoEnd), segMuxed
++		}
++		started := commands(t)
++		ask := func() string {
++			for _, n := range []int{0, 4, 6} {
++				if _, err := f.m.transcodeSegment(t.Context(), f.s, n, kind, 0, segLive); err != nil {
++					t.Fatal(err)
++				}
++				f.s.evictAll(t)
++			}
++			f.s.series.reset()
++			f.m.awaitProductions()
++			return strings.Join(started(), "\n")
++		}
++		check := func(how string) {
++			t.Helper()
++			f.s.videoEnd = 27.5
++			got := ask()
++			for _, extra := range []string{"tpad", "settb", "interleave", "framecrc"} {
++				if strings.Contains(got, extra) {
++					t.Errorf("voices %v, %s: %s in %s", voices, how, extra, got)
++				}
++			}
++			f.s.videoEnd = 0
++			if got := ask(); !strings.Contains(got, "tpad") {
++				t.Errorf("voices %v, %s: not held: %s", voices, how, got)
++			}
++		}
++		check("producer")
++		t.Run("apart", func(t *testing.T) {
++			noProducer(t)
++			check("apart")
++		})
++	}
++}
++
++// evictAll removes the segments made so far.
++func (s *hlsSession) evictAll(t *testing.T) {
++	t.Helper()
++	for _, path := range segments(t, s) {
++		if err := os.Remove(path); err != nil {
++			t.Fatal(err)
++		}
++	}
++}
++
++// Only a picture that follows the one before as a held one does goes to its place.
++func TestDemandPictureEndFilter(t *testing.T) {
++	// At 24 a second, two after a gap are 1 ms late: the first keeps its time.
++	out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
++		"testsrc2=size=32x32:rate=24:duration=0.5,settb=1/720000,select='not(eq(n,5))',setpts='PTS+if(gte(N,5),720)',"+holdFilter(24, 0),
++		"-frames:v", "8", "-fps_mode", "passthrough", "-enc_time_base", "1/720000", "-f", "framecrc", "-").Output()
++	if err != nil {
++		t.Fatal(err)
++	}
++	var got []int
++	for line := range strings.Lines(string(out)) {
++		var dts int
++		if _, err := fmt.Sscanf(line, "0, %d,", &dts); err == nil {
++			got = append(got, dts)
++		}
++	}
++	if want := []int{0, 30000, 60000, 90000, 120000, 180720, 210000, 240000}; !slices.Equal(got, want) {
++		t.Error(got, "not", want)
++	}
++}
++
++// The pictures and the sound from the keyframe to the time of a seek go, to the
++// sample: what were left of the sound would make all that follows late.
++func TestDemandPictureEndSeekExact(t *testing.T) {
++	out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
++		"testsrc2=size=32x32:rate=24:duration=1,setpts=PTS-0.25/TB,"+holdFilter(24, 4),
++		"-frames:v", "1", "-fps_mode", "passthrough", "-enc_time_base", "1/720000", "-f", "framecrc", "-").Output()
++	if err != nil || !strings.Contains(string(out), "\n0,          0,          0,") {
++		t.Error("begins with", string(out), err)
++	}
++
++	// A keyframe is 42 ms before the second segment, and a tone begins at 5 s.
++	film := filepath.Join(t.TempDir(), "film.mkv")
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-t", "9", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-t", "15", "-i", "sine=frequency=660:sample_rate=48000,volume=0:enable='lt(t,5)'", "-map", "0", "-map", "1", "-map", "1", "-c:v", "libx264", "-preset", "ultrafast", "-g", "95", "-sc_threshold", "0", "-c:a", "ac3", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	for _, voices := range []bool{false, true} {
++		f := newVoiceFixture(t, "24", 1, 1, func(http.Handler) http.Handler {
++			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, film) })
++		})
++		f.s.duration, f.s.videoEnd = 15, 9
++		f.s.audioStreams = f.s.audioStreams[:2]
++		if !voices {
++			f = f.one(9)
++		}
++		var began [2]float64
++		for i := range began {
++			f.s.series.reset()
++			f.m.awaitProductions()
++			f.s.evictAll(t)
++			path := ""
++			for n := i; n <= 1; n++ { // from the start, and by a seek
++				if voices {
++					f.picture(t, n)
++					path = f.sound(t, 1, n)
++				} else {
++					path = f.muxed(t, n)
++				}
++			}
++			raw, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", path, "-map", "0:a", "-ac", "1", "-ar", "48000", "-f", "s16le", "-").Output()
++			if err != nil {
++				t.Fatal(err)
++			}
++			for at := 0; at+2 <= len(raw); at += 2 {
++				if v := int16(uint16(raw[at]) | uint16(raw[at+1])<<8); v > 1000 {
++					began[i] = float64(at) / 2 / 48000
++					break
++				}
++			}
++		}
++		// The first packet goes to the next place of the AAC grid, half a frame on.
++		if began[0] == 0 || math.Abs(began[1]-began[0]-512./48000) > 0.002 {
++			t.Errorf("voices %v: the tone begins at %.4f, and at %.4f after a seek", voices, began[0], began[1])
++		}
++	}
++}
++
++func segments(t *testing.T, s *hlsSession) []string {
++	t.Helper()
++	made, err := filepath.Glob(filepath.Join(s.dir, "*seg*.ts"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	return made
++}
++
++// A cut that only the relay knows of is a reason too.
++func TestDemandPictureEndCutIsTold(t *testing.T) {
++	var w inputWatch
++	if got := w.why(); got != "" {
++		t.Error("before:", got)
++	}
++	w.cut()
++	if got := w.why(); got != "connection cut" {
++		t.Error("after:", got)
++	}
++}
 --- a/internal/media/voices_test.go
 +++ b/internal/media/voices_test.go
 @@ -67,5 +67,5 @@ func newVoiceFixture(t *testing.T, rate string, picture, sound float64, wrap fun

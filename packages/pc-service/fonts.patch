@@ -208,7 +208,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/opening_fonts_test.go
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,358 @@
 +package media
 +
 +import (
@@ -361,7 +361,7 @@
 +// The first answer never gets through the fonts, and is given up.
 +func TestSessionReadFontsPassedOver(t *testing.T) {
 +	for _, fonts := range []int{fontsMin, 10 << 20, 40 << 20} {
-+		film, cluster := fontsFilm(fonts+3<<20, fonts)
++		film, cluster := fontsFilm(fonts+3<<20+12345, fonts) // the last block is a short one
 +		var log bytes.Buffer
 +		logging.Setup(&log)
 +		f := newFontsFixture(t, film, `"a"`, cluster-fonts+openingBlock, never, rest(film))
@@ -372,7 +372,7 @@
 +		}
 +		select {
 +		case <-f.first:
-+		case <-time.After(5 * time.Second):
++		case <-time.After(2 * time.Second): // an opening nobody reads ends after 3 s
 +			t.Error(fonts, "the first answer goes on")
 +		}
 +	}
@@ -441,6 +441,70 @@
 +	case <-closed:
 +	case <-time.After(2 * time.Second):
 +		t.Error("left open")
++	}
++}
++
++// A second answer of another version is not kept open.
++func TestSessionReadFontsRefusedAnswer(t *testing.T) {
++	const fonts = 6 << 20
++	film, cluster := fontsFilm(10<<20, fonts)
++	closed := make(chan struct{})
++	f := newFontsFixture(t, film, `"a"`, cluster-fonts+openingBlock, never, func(w http.ResponseWriter, r *http.Request) {
++		w.Header().Set("ETag", `"b"`)
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", cluster, len(film)-1, len(film)))
++		w.Header().Set("Content-Length", fmt.Sprint(len(film)-cluster))
++		w.WriteHeader(206)
++		w.(http.Flusher).Flush()
++		<-r.Context().Done()
++		close(closed)
++	})
++	body := f.ask(t, 0)
++	go func() { _, _ = io.Copy(io.Discard, body) }()
++	select {
++	case <-closed:
++	case <-time.After(2 * time.Second):
++		t.Error("left open")
++	}
++}
++
++// A reader that comes for a place past fonts not found yet would get other bytes
++// than the ones it asked for.
++func TestSessionReadFontsJoinedEarly(t *testing.T) {
++	const fonts = 6 << 20
++	film, cluster := fontsFilm(10<<20, fonts)
++	at := cluster - fonts - 12
++	film = append(append(bytes.Clone(film[:at]), element(0x1654AE6B, make([]byte, 50<<10))...), film[at:]...)
++	hole := int64(len(film)-10<<20) + int64(at) + 12
++	f := newFontsFixture(t, film, `"a"`, len(film), never, rest(film))
++	first := f.ask(t, 0)
++	if _, err := io.CopyN(io.Discard, first, 100); err != nil {
++		t.Fatal(err)
++	}
++	from := int64(2*openingBlock - 100) // in the second block, and in the fonts
++	if from < hole {
++		t.Fatal("before the fonts at", hole)
++	}
++	f.s.mu.Lock()
++	next, scanned := f.s.next, f.s.scanned
++	f.s.mu.Unlock()
++	if next != 1 || scanned {
++		t.Fatal("read", next, scanned)
++	}
++	if early := f.s.joinAt(t.Context(), nil, from); early != nil {
++		early.leave()
++		t.Error("joined before the fonts were found")
++	}
++	if _, err := io.CopyN(io.Discard, first, hole); err != nil {
++		t.Fatal(err)
++	}
++	late := f.s.joinAt(t.Context(), nil, from)
++	if late == nil {
++		t.Fatal("not joined after that")
++	}
++	defer late.leave()
++	got := make([]byte, 3*openingBlock)
++	if _, err := io.ReadFull(late, got); err != nil || !bytes.Equal(got, withoutFonts(film)[from:from+int64(len(got))]) {
++		t.Error("other bytes", err)
 +	}
 +}
 +
@@ -710,44 +774,53 @@
 +// if the origin has no validator. A reader that jumps away
  // and comes back to where the response still is goes on from it. The usual relay
  // handles every other seek, non-Matroska input and reader arriving after the
-@@ -35,5 +36,7 @@ type sessionRead struct {
+@@ -35,5 +36,8 @@ type sessionRead struct {
  	size                     int64 // of the file; set with header
  	meta                     relayCacheMeta
 -	blocks                   [openingBlocks][]byte
 +	after                    func(at int64, source relayCacheMeta) (io.ReadCloser, string) // see openAfter
 +	hole                     fontsHole
++	scanned                  bool                  // there will be no other hole
 +	blocks                   [openingBlocks][]byte // without the hole
  	next                     int64
  	readers                  map[*openingReader]struct{}
-@@ -49,4 +52,5 @@ type openingReader struct {
+@@ -49,4 +53,5 @@ type openingReader struct {
  	block  int64
  	offset int
 +	at     int64           // in the file
  	aside  *priority.Aside // nil for the player's segments
  	held   bool            // aside, and waiting for its turn
-@@ -192,5 +196,6 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+@@ -188,10 +193,12 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
+ // joinAt is joinAs for a reader that comes back to byte from of a response
+ // still being read: FFmpeg looks up the tags at the end of the file, then
+-// returns. It gives nil when the bytes from there on are not all to be had.
++// returns. It gives nil when the bytes from there on are not all to be had, or when
++// a hole may still come before them.
+ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from int64) *openingReader {
  	s.mu.Lock()
  	defer s.mu.Unlock()
 -	block := from / openingBlock
+-	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block >= openingBlocks {
 +	kept := s.hole.kept(from)
 +	block := kept / openingBlock
- 	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block >= openingBlocks {
++	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || block == s.next && kept%openingBlock > 0 && !s.scanned || s.next-block >= openingBlocks {
  		return nil
-@@ -200,5 +205,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+ 	}
+@@ -200,5 +207,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
  		s.idle = nil
  	}
 -	reader := &openingReader{source: s, ctx: ctx, aside: aside, block: block, offset: int(from % openingBlock)}
 +	reader := &openingReader{source: s, ctx: ctx, aside: aside, block: block, offset: int(kept % openingBlock), at: from}
  	s.readers[reader] = struct{}{}
  	s.signal()
-@@ -225,5 +230,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
+@@ -225,5 +232,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
  	resp.Body = http.NoBody // transfer the original body to the producer
  	s.signal()
 -	go func() { defer body.Close(); s.produce(body, meta.total) }()
 +	go s.produce(body, meta.total)
  	return true
  }
-@@ -269,5 +274,7 @@ func (s *sessionRead) dropped() int {
+@@ -269,5 +276,7 @@ func (s *sessionRead) dropped() int {
  }
  
 -func (s *sessionRead) produce(body io.Reader, left int64) {
@@ -756,7 +829,7 @@
 +	left, scan := total, fontsScan{}
  	s.mu.Lock()
  	defer s.mu.Unlock()
-@@ -284,4 +291,10 @@ func (s *sessionRead) produce(body io.Reader, left int64) {
+@@ -284,4 +293,10 @@ func (s *sessionRead) produce(body io.Reader, left int64) {
  		block := make([]byte, min(int64(openingBlock), left))
  		_, err := io.ReadFull(body, block)
 +		hole := scan.next(block, total)
@@ -767,16 +840,17 @@
 +		}
  		s.mu.Lock()
  		if s.stopped {
-@@ -293,4 +306,8 @@ func (s *sessionRead) produce(body io.Reader, left int64) {
+@@ -293,4 +308,9 @@ func (s *sessionRead) produce(body io.Reader, left int64) {
  			return
  		}
++		s.scanned = scan.done
 +		if hole.to > 0 {
 +			s.hole, s.head.hole = hole, hole
 +			left -= hole.size()
 +		}
  		s.blocks[s.next%openingBlocks] = block
  		s.head.keep(block, s.meta)
-@@ -318,7 +335,12 @@ func (r *openingReader) Read(p []byte) (int, error) {
+@@ -318,7 +338,12 @@ func (r *openingReader) Read(p []byte) (int, error) {
  			return 0, errOpeningLate
  		}
 +		if n := s.hole.fill(p, r.at); n > 0 {
