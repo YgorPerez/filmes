@@ -112,6 +112,7 @@ export const storyPlayer = {
     time: 0,
     languages: [],
     otherwise: [],
+    guessed: [],
     promised: undefined,
     unheard: idle,
     read: () => false,
