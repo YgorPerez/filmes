@@ -22,6 +22,7 @@ import { makeEngine, refreshReleases } from '../../packages/engine/src/index.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import endWithRunner from '../../scripts/end-with-runner.ts'
 import { machineTurn } from '../../scripts/machine-turn.ts'
+import { imageHost } from './image-host.ts'
 import { serverRequest } from './server-request.ts'
 import {
   E2E_FILES,
@@ -274,6 +275,7 @@ export default async function run(config: FullConfig) {
     `http://localhost:${GOOGLE_PORT}/`,
   )
   await google.ready
+  const images = await imageHost(process.env.E2E_SERVERS!)
   const servers = fileServers(config.workers)
   const desk = createServer((request, response) => {
     serverRequest(
@@ -292,6 +294,7 @@ export default async function run(config: FullConfig) {
   return async () => {
     desk.close()
     desk.closeAllConnections()
+    images[Symbol.dispose]()
     await Promise.all([servers.stop(), stop(google, 'SIGKILL')])
     release()
   }
