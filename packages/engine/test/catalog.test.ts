@@ -2260,6 +2260,70 @@ test("a film's trailer and Ficha are asked of TMDB together", async () => {
   })
 })
 
+describe('two reads that need to know which title it is on TMDB', () => {
+  const FILM = 'tt9000101'
+
+  /** The page and where to watch it, read at once; each /find is answered by
+   * `find`, once both reads had the time to ask. */
+  const readTogether = async (
+    fixture: Fixture,
+    find: (nth: number) => Response,
+  ) => {
+    let finds = 0
+    const held = Promise.withResolvers<void>()
+    const tmdb = (async (input: string | URL | Request) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : input)
+      if (!pathname.includes('/find/'))
+        return Response.json(
+          pathname.endsWith('/watch/providers')
+            ? { results: { BR: { flatrate: [{ provider_name: 'Serviço' }] } } }
+            : { id: 64001 },
+        )
+      finds += 1
+      const nth = finds
+      await held.promise
+      return find(nth)
+    }) as typeof fetch
+    const engine = makeEngine({ ...fixture.vars, FILMES_TMDB_CHAVE: 'x' })
+    onTestFinished(() => engine.dispose())
+    const read = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.provideService(effect, Fetch, tmdb)
+    const both = Promise.all([
+      engine.run(read(filmPage({ id: FILM }))),
+      engine.run(read(watchProviders({ film: FILM }))),
+    ])
+    await expect.poll(() => finds).toBeGreaterThan(0)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    held.resolve()
+    const [page, watch] = await both
+    if (page.exitCode !== 0 || watch.exitCode !== 0)
+      throw new Error('a read failed')
+    return { finds, page: page.output, watch: watch.output }
+  }
+
+  const known = () =>
+    Response.json({
+      movie_results: [{ id: 64001, title: 'Filme', overview: 'Sinopse.' }],
+    })
+
+  test('ask it once', async () => {
+    const { finds, page, watch } = await readTogether(useFixture(), known)
+    expect(finds).toBe(1)
+    expect(page.synopsis).toBe('Sinopse.')
+    expect(watch.watchProviders).not.toBeNull()
+  })
+
+  test('the one that waited asks for itself when the first had no answer', async () => {
+    const { finds, page, watch } = await readTogether(useFixture(), (nth) =>
+      nth === 1 ? new Response(null, { status: 401 }) : known(),
+    )
+    expect(finds).toBe(2)
+    expect([page.synopsis === null, watch.watchProviders === null]).toEqual(
+      expect.arrayContaining([true, false]),
+    )
+  })
+})
+
 describe('the critics on the page of a title (#5580)', () => {
   const FILM = 'tt9000103'
   const SCORES = [
