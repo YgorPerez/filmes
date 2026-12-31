@@ -101,10 +101,12 @@ afterEach(() => {
 })
 
 /** Plays with nothing held, until the player hears it is over. `each` runs once a
- * second. */
+ * second. With `searches`, a search of 1 second finds no other file, and the
+ * player goes on with this one. */
 async function plays(
   only: boolean,
   each: (at: number, video: HTMLVideoElement) => void = () => {},
+  searches = false,
 ) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
@@ -122,11 +124,19 @@ async function plays(
   const at = () => Math.round((performance.now() - began) / 1000)
   const said: number[] = []
   let ended: { reason: string; at: number; goOn: boolean } | undefined
+  let found: 'nothing' | undefined
   const owner: SegmentOwner = {
-    only: () => only,
+    only: () => only || found === 'nothing',
     hadItsTime: () => tried,
     again: (on) => on && said.push(at()),
     lost: (reason, _, goOn) => {
+      if (searches && goOn) {
+        setTimeout(() => {
+          found = 'nothing'
+          goOn()
+        }, 1000)
+        return
+      }
       ended ??= { reason, at: at(), goOn: Boolean(goOn) }
     },
   }
@@ -224,6 +234,30 @@ it('another place she goes to has its own 2 minutes', async () => {
   expect(ended!.at).toBeGreaterThan(215)
   expect(ended!.at).toBeLessThan(240)
 })
+
+it.each([
+  ['she stays', undefined, [0, 1], 121],
+  ['she goes elsewhere', 60, [0, 1, 60, 182], 302],
+] as const)(
+  'the 2 minutes run from the first request after an empty search (%s)',
+  async (_, seeks, requests, end) => {
+    motor = (turn) =>
+      turn === 1 ? { status: 502, after: 1 } : { status: 504, after: 120_000 }
+    const { ended } = await plays(
+      false,
+      (at, video) => {
+        if (at !== seeks) return
+        video.currentTime = 600
+        video.dispatchEvent(new Event('seeking'))
+      },
+      true,
+    )
+    const times = asked.map((at) => Math.round((at - asked[0]!) / 1000))
+    expect(times).toEqual(requests)
+    expect(ended).toMatchObject({ reason: 'segment_timeout', goOn: false })
+    expect(Math.abs(ended!.at - end)).toBeLessThanOrEqual(2)
+  },
+)
 
 it.each([true, false])(
   'a file that had its time is not asked for again (only: %s)',

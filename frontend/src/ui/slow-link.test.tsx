@@ -319,6 +319,22 @@ it('a pause holds the 2 minutes, and the source is asked when she plays', () => 
   expect(owner.lost).toHaveBeenCalledOnce()
 })
 
+it('a play asks at once, and only once', () => {
+  const { startLoad, givesUp, pauses } = reader()
+  givesUp(502)
+  givesUp(502)
+  givesUp(502)
+  pauses(true)
+  vi.advanceTimersByTime(1000)
+  pauses(false)
+  expect(startLoad).toHaveBeenCalledOnce()
+  // That request has no answer yet: neither the timer nor she asks again.
+  pauses(true)
+  pauses(false)
+  vi.advanceTimersByTime(30_000)
+  expect(startLoad).toHaveBeenCalledOnce()
+})
+
 it('a search that ends once the player closed asks for nothing', () => {
   const { owner, startLoad, givesUp, release } = reader({ only: false })
   givesUp(502)

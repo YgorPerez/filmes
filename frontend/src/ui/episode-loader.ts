@@ -218,8 +218,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       for (const moment of moments) video.removeEventListener(moment, count)
     }
   }
-  /** Asks for the same place again after a while, or, once a paused film was
-   * asked for long enough, when she plays it. */
+  /** Asks for the same place again after a while, or as she plays the film: a
+   * paused one is asked for only then, once it was for long enough. */
   const askAgain = (
     video: HTMLVideoElement,
     now: NonNullable<typeof failing>,
@@ -232,7 +232,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     const timer = rests
       ? undefined
       : window.setTimeout(ask, againGap(now.turn++))
-    if (rests) video.addEventListener('play', ask)
+    video.addEventListener('play', ask)
     const stop = () => {
       window.clearTimeout(timer)
       video.removeEventListener('play', ask)
@@ -405,7 +405,12 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       release?.()
       askSegment(video, 'main')
       failing = fails('main')
-      release = counts(video)
+      const counted = counts(video)
+      const stay = elsewhere(video)
+      release = () => {
+        counted()
+        stay()
+      }
       owner.again(true)
       engine.startLoad(video.currentTime)
     }
