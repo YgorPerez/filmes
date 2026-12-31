@@ -276,6 +276,66 @@ it('a film that holds its first segment, and has yet to show it, is not out of f
   expect(owner.lost).toHaveBeenCalledOnce()
 })
 
+/** Holds 3 seconds that the browser never plays. */
+function holdsTooLittle(only: boolean) {
+  const read = reader({ readyState: 2, only })
+  Object.defineProperty(read.video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 15 },
+  })
+  /** The source fails each time it is asked, for this long. */
+  const fails = (ms: number) => {
+    for (let left = ms; left > 0; left -= 1000) {
+      if (read.startLoad.mock.calls.length) {
+        read.startLoad.mockClear()
+        read.givesUp(502)
+      }
+      vi.advanceTimersByTime(1000)
+    }
+  }
+  return { ...read, fails }
+}
+
+it('what it holds is too short to play: another file is looked for after 10 seconds', () => {
+  const { owner, broke, givesUp, fails } = holdsTooLittle(false)
+  givesUp(502)
+  fails(9000)
+  expect(owner.lost).not.toHaveBeenCalled()
+  fails(2000)
+  expect(owner.lost).toHaveBeenCalledExactlyOnceWith(
+    'source_failed',
+    502,
+    expect.any(Function),
+  )
+  expect(broke).toHaveBeenCalledOnce()
+})
+
+it('what the only file holds is too short to play: it is told, and has its 2 minutes', () => {
+  const { owner, givesUp, fails } = holdsTooLittle(true)
+  givesUp(502)
+  fails(11_000)
+  expect(owner.again).toHaveBeenLastCalledWith(true)
+  fails(100_000)
+  expect(owner.lost).not.toHaveBeenCalled()
+  fails(20_000)
+  expect(owner.lost).toHaveBeenCalledExactlyOnceWith(
+    'source_failed',
+    502,
+    undefined,
+  )
+})
+
+it('a stopped Motor ends a film that holds too little to play, but not while it is paused', () => {
+  const { broke, givesUp, pauses } = holdsTooLittle(true)
+  givesUp(0)
+  expect(broke).not.toHaveBeenCalled()
+  pauses(true)
+  vi.advanceTimersByTime(60_000)
+  expect(broke).not.toHaveBeenCalled()
+  pauses(false)
+  vi.advanceTimersByTime(11_000)
+  expect(broke).toHaveBeenCalledOnce()
+})
+
 it('a seek inside what the film holds is not the end of it', () => {
   const { video, state, owner, startLoad, givesUp } = reader({
     readyState: 4,
