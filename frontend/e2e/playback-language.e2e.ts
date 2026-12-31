@@ -6,6 +6,7 @@ import {
   stubAudioTracks,
   openPlayerPanel,
   serveLoopedEpisode,
+  playsOn,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, Route, TestInfo } from '@playwright/test'
@@ -386,9 +387,7 @@ for (const outcome of [
     await reactHydrated(start)
     await start.click()
     const video = page.getByLabel('Reprodução de T1E2')
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThan(0)
+    await playsOn(video)
     await pauseWithSubtitles(video, 10)
     const audio = await audioGroup(page)
     await audio.getByRole('radio', { name: /Alemão/ }).click()
