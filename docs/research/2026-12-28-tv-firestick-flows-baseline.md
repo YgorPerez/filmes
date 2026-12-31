@@ -162,6 +162,30 @@ Custo de quadro (proxy): 132 quadros, média de 29,9 ms contra 6,06; os 2 mais l
 - **A espera de rede não foi separada.** A tela só mostra quando os resultados chegam.
 - Em 3 das vezes que ela apagou, a primeira mudança não foi achada, porque a tecla só mudou o campo e a lista já era a do fim.
 
+### Trabalho das teclas a cada edição (#4876, 29/12)
+
+No [Stremio #1658](https://github.com/Stremio/stremio-web/pull/1658), mudar a seleção redesenhava todos os cartões. Em Buscar, cada consulta recriava os comandos das 41 teclas fixas. Separar as fileiras do campo e ler o campo da última atualização concluída ao apertar a tecla permite ao compilador do React reaproveitar as fileiras. As sugestões e os pôsteres continuam acompanhando a busca. O atalho do #5201 para pular a espera pelos títulos locais não deu ganho repetível no aparelho e ficou de fora.
+
+Em duas rodadas alternadas de base e candidata, cada uma com dez sequências de primeira letra, segunda letra, Apagar e Limpar por versão, cada edição passou de 41 renderizações das teclas fixas para zero. A montagem continuou com 41. A prova usou o componente da TV compilado pelo Expo em produção, com catálogo sintético e as primitivas nativas simuladas no DOM. Contou chamadas de renderização de `Pressable` ao atualizar juntos a consulta e os resultados, sem rede. Uma mudança no compilador pode exigir repetir a contagem.
+
+**Duas teclas antes da atualização do React.** Na base e na primeira candidata, dois OK em A deixavam só A, e dois Apagar a partir de AA também deixavam A. Os dois comandos partiam do mesmo texto. A versão corrigida guarda o texto entre comandos e o substitui quando chega uma nova consulta. No mesmo lote, os dois OK produziram A e AA, e os dois Apagar produziram A e o campo vazio. Buscar usou o texto final. A história da TV conferiu ainda Limpar entre letras e a troca pelo controle do celular. Repetimos as duas rodadas alternadas com a correção e a contagem continuou em 41 contra zero. A prova reproduz o lote no React, sem medir a frequência dele no controle físico.
+
+**Buscar logo após escolher uma sugestão.** Com a tela e as operações de Explorar e um cliente sintético, escolher um nome e confirmar no mesmo lote disparava duas leituras. A segunda, só pelo texto, substituía a busca por pessoa. Agora sai uma única leitura com o filtro. Apagar uma letra no mesmo lote ou depois da atualização volta a buscar pelo texto. Mesmo entregando as respostas em ordem inversa, prevaleceu o resultado da edição. As duas rodadas alternadas mantiveram a contagem de 41 contra zero.
+
+**Voltar ao pôster (#3969).** Na TCL física, o pedido 262 com 82f3d4380 manteve a consulta, o filtro por pessoa e o único resultado. O foco ficou em A, inclusive na segunda observação. O teste parou ali, antes de Apagar e Limpar. O APK sintético chamava duas vezes o comando de letra em um OK. Sem essa adaptação, a prova local com React Activity, Button e useLanding também pediu foco para A nas duas voltas ao segundo pôster, tanto em f045ec9c0 quanto em 82f3d4380.
+
+A página que a TV guarda conserva a tecla inicial e só escolhia o pôster ao montar. Ao reaparecer, os efeitos de foco rodam de novo. Agora a busca retira a preferência da tecla ao voltar ao resultado e pede o pôster selecionado quando esses efeitos recomeçam. A história que perdia o foco passou nas duas voltas ao mesmo pôster. Falta conferir no aparelho com comandos individuais. A comparação física 253 continua com 82f3d4380, anterior a essa correção.
+
+**Quando a primeira solicitação de foco se perde.** No teste com TvShell, descartamos a primeira solicitação ao pôster em cada retorno. Com o registro de foco separado da busca em 4e48a6793, a recuperação do shell não reencontrou o pôster. A busca agora usa o registro do shell e o atualiza ao mover o foco entre os resultados e as teclas. A história começa em A, usa Tab para navegar e Enter para confirmar, conta uma abertura por confirmação e recupera o segundo pôster nas duas voltas. Uma nova tentativa depois de navegar para o primeiro ou limpar a consulta respeitou o foco atual. A prova no navegador não mede a entrega do OK físico.
+
+**Resultados que chegam durante a volta.** Em 43810f953, o teste com TvShell perdeu o foco ao trocar a ordem da grade após descartar o primeiro pedido. Quando o primeiro título da linha muda, o React recria a linha e o registro antigo aponta para um pôster desmontado. Agora a preferência acompanha o identificador até chegar o foco. Se o título sai, a busca usa o primeiro resultado restante. Se a grade esvazia, volta à tecla A. A história entrega a resposta em uma microtarefa, confere o título aberto e conta uma abertura por Enter em quatro voltas. Uma tentativa tardia respeitou a navegação seguinte e o foco em Limpar. O teste simula as respostas e usa Tab e Enter no navegador. O pedido 285 usa a revisão anterior.
+
+O Fire Stick estava indisponível. Faltam medir o tempo até o texto e os pôsteres, separar a rede do desenho e conferir foco, OK e rajadas no aparelho. As metas da tabela continuam abertas onde já estavam.
+
+**Adendo de 30/12 (#4876).** A tabela acima continua sendo a medição do AFTSS. Os pedidos 286, 306, 353 e 366 usaram outro aparelho, o AFTMM físico, e dados sintéticos locais. Em 129b31e09, os efeitos de layout do campo e dos resultados em JavaScript chegaram antes do que em f045ec9c0 nos dois pares de digitação, Apagar e Limpar. Das 12 rajadas do pedido 366, oito respeitaram a faixa de 135 a 165 ms em todos os intervalos. Só três das seis comparações tinham cadência válida nas duas versões. Nenhuma dessas provas mede o tempo da tecla até a exibição ou a espera de rede. Ao voltar do título, a candidata recuperou o primeiro pôster cinco vezes. A base parou no primeiro retorno com foco em A, sem par válido para comparar tempos.
+
+Na revisão seguinte, editar e confirmar no mesmo lote em 129b31e09 iniciou duas leituras da mesma consulta. Uma falha na segunda substituiu o sucesso da primeira. A busca ao vivo agora reconhece a leitura já iniciada até a atualização do campo. Abrir o título pelo menu do cartão passou a guardar o mesmo destino de retorno que abrir pelo pôster. São correções posteriores aos ensaios acima. Na simulação, forçar outra reordenação depois de estabilizar o foco ainda pode desmontar a linha e perder o foco. Não encontramos uma segunda resposta automática para a mesma busca ao vivo concluída.
+
 ## Páginas de título e abas ([#4435](https://github.com/YgorPerez/filmes/issues/4435))
 
 **Ir de uma aba a outra leva 565 ms, e abrir a aba, 1,3 s (1.523 ms até a seção inteira ficar parada).** Abrir um filme leva 2,2 s, e voltar dele chega a 4,6 s. O que falta está em [#4877](https://github.com/YgorPerez/filmes/issues/4877).
@@ -227,6 +251,28 @@ Custo de quadro (proxy): 1.785 quadros, média de 34,2 ms contra 6,06; os 18 mai
 - **Segurar para cima passa do primeiro cartão** e para nos filtros.
 - **Memória (PSS), do começo ao fim de cada execução:** 250 e 242 MB, 263 e 265, 259 e 247. Não cresceu.
 - **Subir a partir de "Mais resultados"** cai em coluna diferente da que ela deixou.
+
+### A grade e a barra de rolagem (#4878, 29/12)
+
+Reanalisei as mesmas três gravações sem espelho. Mantive o relógio, os limiares e os comandos. Na segunda leitura, a região vai de x = 0 a 475 na imagem de 480 × 270, sem as quatro colunas da direita. A tabela acima continua valendo para a tela inteira. **A diferença entre as leituras é da medição. O app é o mesmo.**
+
+| Comando                             |   n | Tela inteira, p50 (ms) | Grade, p50 / p95 (ms) | Maior intervalo sem quadro até a grade parar, p50 (ms) |
+| ----------------------------------- | --: | ---------------------: | --------------------: | -----------------------------------------------------: |
+| Descer                              |  15 |                    889 |             283 / 305 |                                                     58 |
+| Subir                               |  15 |                    885 |             279 / 323 |                                                     54 |
+| Três setas a cada 150 ms, da última |   6 |                    630 |               78 / 99 |                                                    100 |
+| Segurar para baixo, da primeira     |   6 |                  1.293 |             728 / 768 |                                                    217 |
+| Segurar para cima, da primeira      |   3 |                  1.431 |             830 / 837 |                                                    450 |
+
+No primeiro percurso, comparei o quadro em que a grade para ao final. Nas primeiras três descidas, só x = 478 e 479 na faixa excluída diferem em mais de 12 níveis de cinza. São 94 pixels consecutivos por coluna, começando em y = 29, 75 e 121. É a barra de rolagem. A pausa de 367 ms precede o desaparecimento dela, com os cartões já parados. As seis rajadas deixaram a grade pronta em até 100 ms da última tecla. As imagens sozinhas não provam quando OK já funciona.
+
+A [Apple](https://developer.apple.com/library/archive/documentation/General/Conceptual/AppleTV_PG/WorkingwiththeAppleTVRemote.html) ajusta o tempo da animação à velocidade do foco. No Finder, o caso lento é o toque isolado. Explorar usa o caminho comum de [ScrollView.arrowScroll](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r61/core/java/android/widget/ScrollView.java), sem o alinhamento por item do Início. Nesse caminho, o React Native TV repassa a seta ao Android sem usar a duração configurável do alinhamento.
+
+O [Stremio](https://github.com/Stremio/stremio-web/pull/1658) reduziu os cartões redesenhados por seleção. Aqui o foco anda pelo Android e o contorno acompanha a própria vista. “Mais resultados” pede outra página e troca os cartões. Tirar a barra da análise manteve os 1.532 ms, com 968 ms sem quadro. A [Netflix](https://netflixtechblog.com/crafting-a-high-performance-tv-user-interface-using-react-3350e5a6ad3b) antecipa a montagem de telas. Antecipar outra página aqui exigiria uma leitura a mais antes de OK. Montar só parte da grade poderia deixar uma seta segurada sem destino. Não testei essas mudanças. Abrir e voltar também mantiveram os tempos originais nesta releitura, anterior à mudança de Voltar do #5328.
+
+**Protótipo de 120 ms, só em Explorar na TV.** No Robolectric (Android 35), alternei A/B/A/B no mesmo teste de uma coluna com 12 cartões de 200 px numa janela de 300 px. A usa a rolagem normal e B usa o mesmo destino do Android com um OverScroller de 120 ms. Foram dez descidas isoladas por rodada. Avancei o relógio de 10 em 10 ms e li a posição após o pré-desenho e o cálculo da rolagem. Nos dois pares, a mediana até o pixel final foi de 200 ms em A e 100 ms em B. Cada seta mudou o foco uma vez, sem inversão da posição nos quadros amostrados. O observador de rolagem recebeu primeiro o destino nas duas versões, antes do primeiro quadro. A mediana de chamadas por passo foi de 37 para 11. O botão da próxima página só lê quando acionado.
+
+Essa comparação usa ScrollView e relógio simulado. Faltam os quadros apresentados pelo Fire Stick, a confirmação do destino de OK no app, os tempos de página e os custos de quadro. O devq 246 tem os dois APKs isolados com dados sintéticos. A meta de 100 ms continua aberta.
 
 ## Ajustes ([#4441](https://github.com/YgorPerez/filmes/issues/4441))
 

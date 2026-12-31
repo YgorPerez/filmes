@@ -1,6 +1,6 @@
 // Explorar's grid of posters, in the size this device keeps (#2942).
 import { use, useRef, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import type { ViewNode } from './native-refs'
 import { theme } from './theme'
@@ -34,6 +34,9 @@ export function HeldGrid({
   return (
     <View
       ref={box}
+      // Fabric can mount posters beside a testID-only view. On TV they must
+      // stay inside it for FinderHost to find the grid from the focused card.
+      collapsable={!Platform.isTV}
       testID="grid"
       onLayout={({ nativeEvent: { layout } }) => {
         const lines = Math.ceil(count / columns)

@@ -4,6 +4,7 @@ import {
   createElement,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -175,19 +176,50 @@ type CarouselProps = {
   children: ReactNode
 }
 
-/** Replay navigation that happened before the drag engine finished loading. */
-function usePendingScroll(api: Api | undefined, on: boolean) {
-  const pending = useRef(false)
-  useEffect(() => {
-    if (!api || !on) return
+/** Shows the row's second page with the browser's own scroll. Like Embla's
+ * auto grouping, the first page includes the leading padding and allows two
+ * pixels of rounding. */
+function turnFirstPage(viewport: HTMLElement) {
+  const list = viewport.firstElementChild
+  if (!(list instanceof HTMLElement)) return
+  const cards = [...list.children].filter((card) => card instanceof HTMLElement)
+  const edge = list.offsetLeft + list.offsetWidth + 2
+  const next = cards.find((card) => card.offsetLeft + card.offsetWidth > edge)
+  // With no such card, only the trailing gutter overflows.
+  viewport.scrollLeft = next
+    ? next.offsetLeft - cards[0]!.offsetLeft
+    : viewport.scrollWidth
+}
+
+/** Turns the row while the drag engine downloads, and hands the page over
+ * before the next paint: to Embla, or to the list's own scroll when the
+ * engine cannot load (#4956). */
+function usePendingTurn(
+  api: Api | undefined,
+  on: boolean,
+  viewport: HTMLElement | null,
+) {
+  /** How far the row went by itself; null with no turn waiting. */
+  const pending = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const turned = pending.current
+    if (!on) {
+      if (turned) viewport?.firstElementChild?.scrollTo({ left: turned })
+      pending.current = null
+      return
+    }
+    if (!api) return
     const target = document.activeElement
-    if (pending.current) api.scrollNext()
-    else if (target && api.rootNode().contains(target))
+    if (turned !== null) {
+      api.rootNode().scrollLeft = 0
+      api.scrollNext(turned > 0)
+    } else if (target && api.rootNode().contains(target))
       showFocused(api, on, target)
-    pending.current = false
-  }, [api, on])
-  return () => {
-    pending.current = true
+    pending.current = null
+  }, [api, on, viewport])
+  return (turns: boolean) => {
+    if (turns && viewport) turnFirstPage(viewport)
+    pending.current = turns && viewport ? viewport.scrollLeft : 0
   }
 }
 
@@ -217,7 +249,7 @@ export function Carousel({
       .catch(() => {})
     return () => gone.abort()
   }, [viewport, api, place, drags, on])
-  const queueNext = usePendingScroll(api, on)
+  const turnEarly = usePendingTurn(api, on, viewport)
   const measured = useEnds(api, on, viewport)
   const ends = on || drags === null ? measured : NO_ENDS
   const activate = () => {
@@ -227,7 +259,8 @@ export function Carousel({
   const next = () => {
     if (api) api.scrollNext()
     else {
-      queueNext()
+      // A row that Back opens further on waits for Embla's own pages.
+      turnEarly(deferDrag && !place?.start)
       activate()
     }
   }

@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 // A title's sheet ahead of the tap (#4698): what it says while the title is
 // read, and what reaching for a card reads.
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +18,10 @@ import {
   waitFor,
 } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { FilmSheetHost, GalleryPoster } from './gallery'
 import { TitleSheetAhead, titleIntent } from './title-ahead'
 
 const read = vi.hoisted(() =>
@@ -65,4 +76,71 @@ it('reads the title once, as a press reaches for its card', async () => {
   await waitFor(() => expect(read).toHaveBeenCalled())
   expect(read).toHaveBeenCalledOnce()
   expect(read.mock.calls[0]![0].data.id).toBe('tt9000602')
+})
+
+it('hydrates the season link and opens the sheet only on a plain click', async () => {
+  const open = vi.fn<(id: string) => void>()
+  const wrong = vi.fn<(error: unknown) => void>()
+  // Inside a router, as on Explorar: outside one the card is a bare anchor.
+  const app = async () => {
+    const root = createRootRoute()
+    const gallery = createRoute({
+      getParentRoute: () => root,
+      path: '/',
+      component: () => (
+        <FilmSheetHost sheet={{ onOpen: open, onClose: vi.fn<() => void>() }}>
+          <GalleryPoster
+            film={{ id: 'tt9000602', title: 'Casa Vazia', kind: 'show' }}
+            season={3}
+            n={1}
+          />
+        </FilmSheetHost>
+      ),
+    })
+    const show = createRoute({
+      getParentRoute: () => root,
+      path: '/serie/$id',
+      component: () => null,
+    })
+    const router = createRouter({
+      routeTree: root.addChildren([gallery, show]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+    await router.load()
+    return { router, ui: page(<RouterProvider router={router} />) }
+  }
+  const root = document.createElement('div')
+  root.innerHTML = renderToString((await app()).ui)
+  document.body.append(root)
+  const link = screen.getByRole('link')
+  expect(link.getAttribute('href')).toBe('/serie/tt9000602?temporada=3')
+  const { router, ui } = await app()
+  const shown = await act(async () =>
+    hydrateRoot(root, ui, { onRecoverableError: wrong }),
+  )
+  try {
+    expect(screen.getByRole('link')).toBe(link)
+    expect(wrong).not.toHaveBeenCalled()
+    // Check the browser default after React, then stop the test navigating.
+    const allowed: boolean[] = []
+    for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+      window.addEventListener(
+        'click',
+        (event) => {
+          allowed.push(!event.defaultPrevented)
+          event.preventDefault()
+        },
+        { once: true },
+      )
+      fireEvent.click(link, { [modifier]: true })
+    }
+    expect(allowed).toEqual([true, true, true, true])
+    expect(open).not.toHaveBeenCalled()
+    expect(fireEvent.click(link)).toBe(false)
+    expect(open).toHaveBeenCalledExactlyOnceWith('tt9000602')
+    expect(router.state.location.pathname).toBe('/')
+  } finally {
+    await act(async () => shown.unmount())
+    root.remove()
+  }
 })

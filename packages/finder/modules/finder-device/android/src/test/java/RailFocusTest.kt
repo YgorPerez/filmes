@@ -3,15 +3,19 @@ package cloud.temestudo.finder
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsForTests
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
 import com.facebook.react.uimanager.LengthPercentageType
 import com.facebook.react.uimanager.style.BorderRadiusProp
+import com.facebook.react.views.scroll.ReactScrollView
 import com.facebook.react.views.scroll.ReactScrollViewHelper
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,6 +24,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -311,6 +317,174 @@ class RailFocusTest {
         val posters = List(6) { piece(grid, null, it % 3 * 200, it / 3 * 200) }
         val more = piece(page, "grid/more", 200, 600)
         fun up(repeat: Int = 0) = rail.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, repeat))
+    }
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun heldDownFromFiltersCannotPullTheSecondRowBack() =
+        downFromFilters(1)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun tappingDownAgainDuringTheFiltersScrollKeepsTheSecondRow() =
+        downFromFilters(0)
+
+    private fun downFromFilters(repeat: Int) {
+        ReactNativeFeatureFlagsForTests.setUp()
+        val page = object : ReactScrollView(activity) {
+            // This test has no JS bridge to receive scroll events.
+            override fun onScrollChanged(x: Int, y: Int, oldX: Int, oldY: Int) = Unit
+        }.apply {
+            tag = "explore"
+            isVerticalFadingEdgeEnabled = false
+            root.addView(this, 400, 200)
+        }
+        val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; page.addView(this) }
+        val filters = Button(activity).apply { isFocusableInTouchMode = true; content.addView(this, 400, 120) }
+        val grid = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "grid"
+            content.addView(this, 400, 360)
+        }
+        val cards = List(3) { Button(activity).apply { isFocusableInTouchMode = true; grid.addView(this, 400, 120) } }
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        page.measure(exact(400), exact(200))
+        page.layout(0, 0, 400, 200)
+        content.measure(exact(400), exact(480))
+        content.layout(0, 0, 400, 480)
+        fun down(repeat: Int) {
+            val now = android.os.SystemClock.uptimeMillis()
+            rail.dispatch(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, repeat), page::dispatchKeyEvent)
+        }
+        fun draw(ms: Long) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+            root.viewTreeObserver.dispatchOnPreDraw()
+            page.computeScroll()
+        }
+        assertTrue(filters.requestFocus())
+        draw(1000)
+        down(0)
+        assertSame(cards[0], root.findFocus())
+        draw(60)
+        assertTrue("platform scroll is in flight: ${page.scrollY}", page.scrollY in 1..39)
+        down(repeat)
+        assertSame(cards[1], root.findFocus())
+        assertEquals(160, page.scrollY)
+        for (ms in listOf(16L, 80L, 200L)) {
+            draw(ms)
+            assertSame(cards[1], root.findFocus())
+            assertEquals("the old platform scroll must not return", 160, page.scrollY)
+        }
+    }
+
+    @Test @Config(sdk = [25]) @LooperMode(LooperMode.Mode.PAUSED)
+    fun exploreStaysAtTheDestinationWithAnimationsDisabledOnApi25() {
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        exploreArrow(animated = false)
+    }
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun exploreReachesTheNextRowBeforeAnotherTapAndOkAlreadyOpensIt() =
+        exploreArrow(animated = true)
+
+    @Test @Config(sdk = [25]) @LooperMode(LooperMode.Mode.PAUSED)
+    fun exploreUsesTimeSpentMovingFocusBeforeTheFirstDraw() =
+        exploreArrow(animated = true, focusMillis = 12)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun aRepeatInsideTheFocusChangeKeepsTheLastRow() =
+        exploreArrow(animated = true, nestedRepeat = 1)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun aTapInsideTheFocusChangeKeepsTheLastRow() =
+        exploreArrow(animated = true, nestedRepeat = 0)
+
+    @Test @LooperMode(LooperMode.Mode.PAUSED) fun nestedRepeatsStayAtTheLastRowWithoutSliding() =
+        exploreArrow(animated = true, nestedRepeat = 2, firstRepeat = 1)
+
+    private fun exploreArrow(animated: Boolean, focusMillis: Long = 0, nestedRepeat: Int? = null, firstRepeat: Int = 0) {
+        val page = ScrollView(activity).apply {
+            tag = "explore"
+            isVerticalFadingEdgeEnabled = false
+            root.addView(this, 400, 300)
+        }
+        val grid = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "grid"
+            page.addView(this)
+        }
+        var opened = -1
+        val posters = List(4) { index ->
+            Button(activity).apply {
+                isFocusableInTouchMode = true
+                setOnClickListener { opened = index }
+                grid.addView(this, 400, 200)
+            }
+        }
+        page.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, 400, 300)
+        fun frame(ms: Long) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+            root.viewTreeObserver.dispatchOnPreDraw()
+            page.computeScroll()
+        }
+        fun arrow(code: Int, repeat: Int = 0) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val event = KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, repeat)
+            rail.dispatch(event, page::dispatchKeyEvent)
+        }
+        assertTrue(posters.first().requestFocus())
+        frame(1000)
+        if (nestedRepeat != null) {
+            posters[1].setOnFocusChangeListener { _, focused ->
+                if (focused) arrow(KeyEvent.KEYCODE_DPAD_DOWN, nestedRepeat)
+            }
+            arrow(KeyEvent.KEYCODE_DPAD_DOWN, firstRepeat)
+            assertSame(posters[2], root.findFocus())
+            assertTrue(page.isSmoothScrollingEnabled)
+            frame(40)
+            if (firstRepeat == 0) assertTrue(page.scrollY in 1..299) else assertEquals(300, page.scrollY)
+            frame(150)
+            assertEquals(300, page.scrollY)
+            assertSame(posters[2], root.findFocus())
+            return
+        }
+        if (focusMillis > 0) posters[1].setOnFocusChangeListener { _, focused ->
+            if (focused) ShadowSystemClock.advanceBy(Duration.ofMillis(focusMillis))
+        }
+        arrow(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSame(posters[1], root.findFocus())
+        frame(0)
+        when {
+            !animated -> assertEquals(100, page.scrollY)
+            focusMillis == 0L -> assertEquals("no destination flash", 0, page.scrollY)
+            else -> assertTrue("first draw should be in motion, got ${page.scrollY}", page.scrollY in 1..99)
+        }
+        frame(40)
+        if (!animated) {
+            assertEquals("no intermediate frame", 100, page.scrollY)
+            frame(200)
+            assertEquals(100, page.scrollY)
+            return
+        }
+        assertTrue("the page slides", page.scrollY in 1..99)
+        ok(KeyEvent.ACTION_DOWN)
+        ok(KeyEvent.ACTION_UP)
+        assertEquals(1, opened)
+        frame(110)
+        assertEquals("in place by the next tap", 100, page.scrollY)
+        assertTrue(page.isSmoothScrollingEnabled)
+
+        frame(500)
+        told.clear()
+        arrow(KeyEvent.KEYCODE_DPAD_DOWN)
+        frame(40)
+        assertTrue(page.scrollY in 101..299)
+        arrow(KeyEvent.KEYCODE_DPAD_UP)
+        assertSame(posters[1], root.findFocus())
+        frame(200)
+        assertEquals("the old slide cannot come back", 200, page.scrollY)
+        assertEquals("one focus change per step", 2, told.size)
+        arrow(KeyEvent.KEYCODE_DPAD_UP, repeat = 1)
+        assertSame(posters.first(), root.findFocus())
+        assertEquals(0, page.scrollY)
+        arrow(KeyEvent.KEYCODE_DPAD_UP, repeat = 2)
+        assertSame(posters.first(), root.findFocus())
+        assertEquals(0, page.scrollY)
     }
 
     @Test fun upFromMoreResultsGoesBackToTheColumnSheLeft() = Grid().run {

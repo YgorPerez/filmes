@@ -106,6 +106,48 @@ test(
   },
 )
 
+// The service worker would answer for the drag engine before the route.
+const networkTest = test.extend({ serviceWorkers: 'block' })
+
+networkTest.describe('a turn before the drag engine arrives (#4956)', () => {
+  // Two pages fit in the row's first 12 cards, so the ones it brings near its
+  // end do not move the second.
+  networkTest.use({ viewport: { width: 900, height: 900 } })
+
+  for (const arrives of [true, false])
+    networkTest(
+      arrives
+        ? 'the first mouse turn holds its page when the engine comes'
+        : 'the first mouse turn holds its page when the engine fails',
+      async ({ page, isMobile }) => {
+        networkTest.skip(isMobile, 'Only a mouse gets the drag engine')
+        const asked = Promise.withResolvers<void>()
+        const answer = Promise.withResolvers<void>()
+        await page.route('**/assets/embla-*.js', async (route) => {
+          asked.resolve()
+          await answer.promise
+          await (arrives ? route.continue() : route.abort())
+        })
+        await homeWithShelves(page)
+        const row = rowOf(page)
+        await reactHydrated(row.locator('li a').first())
+        const start = await placeOfRow(row)
+        await turnPage(row, false)
+        await asked.promise
+        const turned = await placeOfRow(row)
+        expect(turned).toBeLessThan(start)
+        answer.resolve()
+        const back = row.getByRole('button', { name: 'Anteriores' })
+        if (arrives) await expect(back).toBeEnabled()
+        else await expect(row.locator('[data-carousel=on]')).toHaveCount(0)
+        expect(await placeOfRow(row)).toBe(turned)
+        if (!arrives) return
+        await back.click()
+        await expect.poll(() => placeOfRow(row)).toBe(start)
+      },
+    )
+})
+
 // The timings: E2E_SHELF_LAUNCHES launches of each input, one JSON line per
 // command in E2E_SHELF_OUT. `docs/research/2026-12-27-web-shelf-navigation.md`
 // has the procedure.
