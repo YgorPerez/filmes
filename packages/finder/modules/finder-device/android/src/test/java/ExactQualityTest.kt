@@ -258,6 +258,8 @@ class ExactQualityTest {
         assertTrue("only=$only: ${viewing.asked.size} requests after $requests", viewing.asked.size <= requests + 1)
         // Every request after she picked the voice, whatever it asks for.
         assertEquals("only=$only", emptyList<String>(), viewing.asked.drop(before.size).filter { it.optString("requestedAudio") != "fr" }.map { it.toString() })
+        // The title would start the other case in the voice she picked in this one (#6156).
+        viewing.store.forgetLastFile("bruno", title)
         screens.close(viewing)
     }
 
@@ -936,6 +938,22 @@ class ExactQualityTest {
             screens.close(viewing)
         }
         assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** The title started in the voice she picked in it before, and she turned back: that one is no longer hers (#6156). */
+    @Test fun aRecalledVoiceSheLeftHasNoTurnAfterAStall() {
+        original = "ja"
+        val film = File(1, 1080, "de", also = "it")
+        val italian = File(2, 1080, "it")
+        val german = File(3, 1080, "de")
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.apply {
+            if (deviceToken() == null) pair("fixture")
+            saveLastFile("bruno", title, film.id, true, voice = "it")
+        }
+        val viewing = playsRemembered(film, listOf(film, italian, german), "de", 0, quality = null)
+        assertEquals("it", viewing.asked.first().getString("audio"))
+        viewing.pickVoice("Alemão")
+        assertEquals(german.url, viewing.playsAfterAStall(film, mapOf(italian to "it", german to "de")))
     }
 
     /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */

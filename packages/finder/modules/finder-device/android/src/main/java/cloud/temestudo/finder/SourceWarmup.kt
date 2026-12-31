@@ -65,7 +65,10 @@ internal class SourceWarmup(
         fun connects() = wanted() && onWifi()
         if (wanted() && !onWifi()) engine.dropWaiting(keepPlayed = false)
         val chooser = viewing.optString("chooser", viewing.getJSONArray("attendees").getString(0))
-        val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"))
+        // As the play does: anime with a voice of its own and a play from the browser recall none.
+        val own = viewing.has("resume") || AnimeAudio.owns(viewing.optJSONObject("details"), viewing.optJSONObject("playbackProfile"))
+        val voice = if (own) null else store.lastFile(chooser, viewing.optJSONObject("episode")?.getString("episode") ?: viewing.getString("film"))?.voice
+        val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"), voice, earlier = true)
         cancel.onCancel(stop)
         val list = ask(body(viewing, chooser, language)) ?: return
         language.learn(list.optJSONArray("originalAudio"), list.optJSONArray("sourceDetails"))
@@ -115,7 +118,9 @@ internal class SourceWarmup(
                 .put("attendees", viewing.getJSONArray("attendees")).put("from", 0)
         kept(viewing, chooser)?.let { body.put("exactQuality", it) }
         last?.let { body.put("preferredFile", it.file).put("pickedFile", it.picked).put("handPicked", it.byHand) }
-        return language.write(body, asking = last == null).put("chooser", chooser)
+        language.write(body, asking = last == null)
+        if (last != null) language.picked?.let { body.put("audio", it) }
+        return body.put("chooser", chooser)
             .put("torrents", true).put("check", true).put("failedFiles", JSONArray())
             .put("maxResolution", store.quality().maxResolution).put("pickedQuality", false).put("capabilities", mediaCapabilities())
             .put("context", context()).put("networkSpeed", store.speeds.usual(network()))

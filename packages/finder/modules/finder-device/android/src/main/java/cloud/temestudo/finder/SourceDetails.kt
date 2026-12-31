@@ -162,7 +162,8 @@ internal fun sourceAudioSection(
         val code = other?.let { AUDIO_LANGUAGES.firstOrNull { code -> language(code) == language(it.language) } }
         when {
             track != null -> take(track, version.name)
-            other == null -> stay()
+            // A file of one voice lists what it says, not its track.
+            other == null -> tracks().singleOrNull()?.let { take(it, version.name) } ?: stay()
             ask != null && code != null -> ask(code)
             else -> other.source?.let(switch)
         }
