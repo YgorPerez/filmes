@@ -112,6 +112,8 @@ O pedido 537 do `devq` alternou A D D A A D no Redmi, com login. A é o `375837e
 - **A barra não volta à aba anterior, e o destaque não reaparece,** na gravação conferida. Tocar em Explorar e apertar Voltar em seguida terminou no Início nas cinco vezes.
 - **O `devq` marcou a sessão da comparação como interrompida,** porque o agente que cuidava dela parou por limite de uso. A comparação terminou sozinha, com as 24 etapas completas e nenhuma refeita.
 
+**Compare só A com D.** As duas versões são o APK do ramo, que é depurável, e o Android roda um app assim bem mais devagar: a abertura fria leva 1,2 s até o primeiro quadro, contra 0,24 s na linha de base deste documento, que não era depurável. Os tempos no app publicado devem ser menores, mas não foram medidos.
+
 **As tentativas que não passaram (pedido 526, A B C, C B A, B A C).** B só acendia a barra antes, com o destaque de 130 ms: 290 ms contra 273 ms em A, sem ganho. C também encurtava o destaque e chegou a 122 ms, mas a página ficava pronta 26 ms mais tarde, acima do limite de 16,7 ms, porque o pedido dela esperava um temporizador. D pede a página assim que a barra é desenhada.
 
 ## Busca (#4433)
