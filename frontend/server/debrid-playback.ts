@@ -835,8 +835,11 @@ function notReadyBeside(beside: SideSearch | undefined, file: Candidate) {
 function takeFound(
   selected: Candidate,
   beside: SideSearch,
-  { clients, options, search }: Opening,
+  { clients, languages, options, search }: Opening,
 ): OpenedThrough | undefined {
+  // One whose tracks were late is open too, and has its place in the list first.
+  const isFound = beside.foundFor(search)?.id === playbackFile(selected)
+  if (!isFound && !languages.settled(selected)) return undefined
   const accounts = clients.map(({ account }) => account)
   const look = beside.take(playbackFile(selected), accounts, search)
   if (!look) return undefined
@@ -886,13 +889,8 @@ async function searched(selected: Candidate, opening: Opening) {
   // All that may be better had its turn: nothing lower is looked at for it (#6081).
   const isLate = languages.playsLate(selected)
   if (!isLate) await lists.waits(beside.over(search, signal))
-  // One whose tracks were late is open too, and has its place in the list first.
-  const isFound = beside.foundFor(search)?.id === playbackFile(selected)
-  if (isFound || languages.settled(selected)) {
-    const found = takeFound(selected, beside, opening)
-    if (found) return found
-  }
-  if (isLate) return undefined
+  const found = takeFound(selected, beside, opening)
+  if (found || isLate) return found
   if (languages.yields(selected))
     throw new ReconsiderFile<Candidate>('found beside')
   const why = whyPassed(selected, beside, opening)

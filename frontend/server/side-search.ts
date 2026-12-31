@@ -399,9 +399,8 @@ export class SideSearch {
 
   /** Whether the search has a say in the file, or will: not in one that has her
    * language and is open no more. */
-  covers(id: string, asker?: object) {
-    if (asker && this.foundFor(asker)?.id === id) return true
-    if (this.#found?.id === id || this.#running.has(id)) return true
+  covers(id: string, asker: object = this) {
+    if (this.foundFor(asker)?.id === id || this.#running.has(id)) return true
     const outcome = this.#outcomes.get(id)
     if (outcome?.kind === 'read')
       return this.#looking.verdictOf(id, outcome.read) !== 'proven'
