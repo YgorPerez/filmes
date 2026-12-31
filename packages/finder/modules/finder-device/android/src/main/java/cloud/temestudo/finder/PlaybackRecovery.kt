@@ -1,5 +1,7 @@
 package cloud.temestudo.finder
 
+import kotlin.math.abs
+
 /**
  * What a failed play says and offers (#2092, map #2090), as packages/finder/playback-recovery.ts says it on the web:
  * PlaybackRecoveryTest.kt holds both to packages/finder/playback-recovery-golden.json. A file that does not open gives
@@ -302,19 +304,16 @@ internal class SamePlace {
     private var place: Long? = null
     private var now = false
 
+    /** The film went on for long enough to count as well again. */
+    val enough get() = gained + moved >= ENOUGH_MS
     val over get() = trying && (round >= ROUND_MS || all >= ALL_MS)
 
     /** The film stopped [stood] ago, or [broke]: then nothing is on its way, and the first try comes sooner. */
     fun stopped(at: Long, broke: Boolean, stood: Long) {
         if (trying) return
-        gained += moved
-        if (gained >= ENOUGH_MS) {
-            gained = 0
-            all = 0
-        }
         // Ready is not going on: a file that shows no more film stays in the same round.
         if (moved >= MOVED_MS || tries.isEmpty() && round == 0L) begin(if (broke) listOf(BROKE_MS) + TRIES else TRIES)
-        moved = 0
+        count()
         round += stood
         all += stood
         trying = true
@@ -324,10 +323,18 @@ internal class SamePlace {
     /** A search found nothing, and its file is opened at once: the time counts from here. */
     fun back(at: Long) {
         begin(TRIES)
-        gained += moved
-        moved = 0
+        count()
         trying = true
         looked = at
+    }
+
+    /** What the film just played goes to the sum, which begins again once it is enough. */
+    private fun count() {
+        if (enough) {
+            gained = 0
+            all = 0
+        } else gained += moved
+        moved = 0
     }
 
     private fun begin(at: List<Long>) {
@@ -349,7 +356,10 @@ internal class SamePlace {
                 all += passed
             }
             // She goes on with the film, or to another place of it: it is asked for there at once.
-            now = now || held && !paused || place != null && position != null && position != place
+            val jump = place?.let { from -> position?.minus(from) } ?: 0
+            now = now || held && !paused || jump != 0L
+            // The other place has its own time. That of all the tries goes on.
+            if (abs(jump) >= MOVED_MS) begin(TRIES)
         } else if (place != null && position != null && position - place!! in 0 until JUMP_MS) moved += position - place!!
         held = paused
         place = position

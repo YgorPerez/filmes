@@ -29,6 +29,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class LanguageOrderTest {
     @get:Rule val screens = Screens()
+    @org.junit.After fun lets() = goesOn()
+    /** A link that broke: its player asks for nothing, and the film stays where it was. */
+    private fun stands() {
+        PlayerEvents.held = PlayerEvents.Held(0, loading = false, state = Player.STATE_IDLE)
+        PlayerEvents.at = 5_000
+    }
+    private fun goesOn() {
+        PlayerEvents.held = null
+        PlayerEvents.at = null
+    }
     open class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?) =
@@ -364,20 +374,32 @@ class LanguageOrderTest {
 
     /** Its link broke: the film has its 2 minutes first, and then the question comes by itself (#6036, #3940). */
     @Test fun afterTheLinkOfHerLastFileBreaksTheQuestionComesOnceTheTimeIsOver() {
-        for (searchAsks in listOf(true, false)) for (tv in listOf(false, true)) {
-            val case = "the search asks $searchAsks, tv $tv"
+        for (listed in 1..2) for (searchAsks in listOf(true, false)) for (tv in listOf(false, true)) {
+            val case = "$listed listed, the search asks $searchAsks, tv $tv"
             val viewing = openOnly("de", "it", tv = tv)
             viewing.reply(nothing)
-            viewing.reply(source(1, german, "it").put("sources", JSONArray("[1,2]")).put("remaining", if (searchAsks) 1 else 0))
+            val files = listOf(german, secondGerman).take(listed).mapIndexed { n, id ->
+                JSONObject().put("next", n + 1).put("fileId", id).put("resolution", 1080).put("audio", JSONArray("[\"it\"]"))
+            }
+            viewing.reply(source(1, german, "it").put("sources", JSONArray((1..listed).toList())).put("sourceDetails", JSONArray(files))
+                .put("remaining", if (searchAsks) 1 else 0))
             ready()
+            stands()
             error()
-            for (step in 0 until 4) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
-                viewing.reply(if (searchAsks) question else nothing)
+            for (step in 0 until 8) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null }) {
+                if (viewing.beside.isNotEmpty()) viewing.beside.removeAt(0).second(nothing)
+                else viewing.reply(if (searchAsks) question else nothing)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
             assertEquals(case, "https://fixture.test/1", viewing.player().url)
             assertNull(case, viewing.button("Coreano (original)"))
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
             if (viewing.button("Coreano (original)") == null) viewing.reply(question)
             assertNotNull(case, viewing.button("Coreano (original)"))
+            assertTrue(case, viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
+            goesOn()
+            viewing.button("Coreano (original)")!!.performClick()
+            assertEquals(case, "ko", viewing.asked.last().getString("requestedAudio"))
             screens.close(viewing)
         }
     }
@@ -388,6 +410,7 @@ class LanguageOrderTest {
         viewing.reply(nothing)
         viewing.reply(source(1, german, "it").put("sources", JSONArray("[1]")).put("remaining", 0))
         ready()
+        stands()
         error()
         for (step in 0 until 4) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null }) viewing.reply(nothing)
         assertEquals("https://fixture.test/1", viewing.player().url)

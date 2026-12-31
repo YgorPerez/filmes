@@ -4215,7 +4215,7 @@ open class ViewingActivity : Activity() {
     }
 
     /** A film whose file stopped or broke with no other allowed, and why it last did (#6036). */
-    private class OnlyFile(val source: Source) {
+    private class OnlyFile(var source: Source) {
         val place = SamePlace()
         var reason: Pair<String, Int?> = "media_error" to null
         /** Its file is being opened again, from the start: the search let go of it. */
@@ -4229,7 +4229,7 @@ open class ViewingActivity : Activity() {
     private var only: OnlyFile? = null
     /** The film a search took down: it comes back if the search finds nothing. */
     private var behind: OnlyFile? = null
-    /** The files that a search was made for already, and the ones it had for an answer and did not take. */
+    /** The files that a search was made for already, and the ones listed then, which it did not take: until the film goes on for a while. */
     private val searched = mutableSetOf<String>()
     private val passedBy = mutableSetOf<String>()
 
@@ -4270,8 +4270,13 @@ open class ViewingActivity : Activity() {
     /** Every look at the film. True while its file is tried again: nothing else is to be done for it. */
     private fun followPlace(film: OnlyFile, now: Long): Boolean {
         val player = titleView?.player
-        val held = paused || !(player?.wantsPlay(media) ?: (media?.playWhenReady != false))
+        // Not [paused]: in the floating window the film goes on after it.
+        val held = !(player?.wantsPlay(media) ?: (media?.playWhenReady != false))
         film.place.look(now, held, player?.currentPosition)
+        if (film.place.enough) {
+            searched.clear()
+            passedBy.clear()
+        }
         if (!film.place.trying) return false
         if (picking != null) {
             // What she asks for goes first, and the film comes back if it does not open.
@@ -4311,8 +4316,8 @@ open class ViewingActivity : Activity() {
         fun current() = !ended && request == resolution && only === film
         fun open(answer: JSONObject) = prepare(answer, body, ::current, { opened, video ->
             film.opening = false
-            load(titleId, parseSource(opened).copy(video = video, manual = source.manual), null)
-            only = film
+            film.source = parseSource(opened).copy(video = video, manual = source.manual)
+            load(titleId, film.source, null)
             sayPlace()
         })
         val torrent = data.optJSONObject("torrent") ?: return open(data)
@@ -4331,16 +4336,14 @@ open class ViewingActivity : Activity() {
     private fun returnsToFilm(response: JSONObject?): Boolean {
         val film = behind ?: return false
         val error = response?.optString("error").orEmpty()
-        val answered = error in FILE_FAILURES
-        if (!answered && (error == "forbidden" || (response?.optInt("status") ?: 0) in ENDED_LOGIN || PlaybackRecovery.kind(error) in REFUSALS)) return false
-        // One that failed by itself says nothing of the files.
-        if (answered) for (list in listOf(film.source.data.optJSONArray("sourceDetails"), listing))
+        if (error !in FILE_FAILURES && (error == "forbidden" || (response?.optInt("status") ?: 0) in ENDED_LOGIN || PlaybackRecovery.kind(error) in REFUSALS)) return false
+        // With no answer there is no other file either, or each break would ask again.
+        for (list in listOf(film.source.data.optJSONArray("sourceDetails"), listing))
             passedBy += SourceDetail.list(list).mapNotNull { it.fileId }
         film.asks = response?.takeIf { it.has("asks") }
         behind = null
         only = film
         keptVoices = null
-        missedLanguage = null
         fellBack = false
         changed(PlaybackRecovery.SourceChange())
         stopSource()
@@ -7452,7 +7455,10 @@ open class ViewingActivity : Activity() {
             val restore = rollback.takeUnless { goesOn() }
             // A relay that failed is the same file again, read directly.
             val plain = source.plain()?.takeIf { readsDirectly(broke) }
-            if (plain == null && restore == null && !source.local && mayReturn && (controls.prepared != null || only != null)) {
+            val stays = restore == null && !source.local && mayReturn && (controls.prepared != null || only != null)
+            // The film is still this file's: the link by itself has not failed yet.
+            if (stays && plain != null && replay == null && only == null) only = OnlyFile(source)
+            if (stays && plain == null) {
                 if (replay == null && picking == null && (source.manual && source.url != inPicksPlace || !mayGoOn(source)))
                     return keepPlace(source, broke = broke != null)
                 leaveBehind(source)
@@ -7493,6 +7499,7 @@ open class ViewingActivity : Activity() {
                     // The engine could not relay the link: the player reads it directly.
                     stopSource(plain)
                     load(id, plain, restore)
+                    if (only?.place?.trying == true) sayPlace()
                 } else if (restore == null && handed.isEmpty() &&
                     ((remaining <= 0 && requestedAudio == null) || source.manual && source.url != inPicksPlace)
                 ) {

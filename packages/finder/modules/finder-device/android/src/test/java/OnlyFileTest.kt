@@ -47,22 +47,42 @@ class OnlyFileTest {
         PacedPlayer.players.toList().forEach { it.pass() }
         shadowOf(Looper.getMainLooper()).idle()
     }
-    private fun arrives(rate: Double, file: JSONObject = film) { PacedPlayer.rates[file.url] = rate }
+    private fun arrives(rate: Double, file: JSONObject = film) {
+        PacedPlayer.rates[file.url] = rate
+        if (file === film) PacedPlayer.rates[relay] = rate
+    }
+
+    /** The app's engine relays each link. */
+    class Relaying : PickOverTheFilmTest.Searching() {
+        override val torrentEngine by lazy { TorrentEngine(fake, okhttp3.OkHttpClient()) }
+        companion object { val fake by lazy { FakeEngine() } }
+    }
+    private val relay by lazy { Relaying.fake.url("/").newBuilder().addPathSegments("proxy/stream").addQueryParameter("d", film.url).build().toString() }
+
+    /** For [ms] every file breaks as soon as it asks for something. */
+    private fun ViewingActivity.dead(ms: Long, step: Long = 500, status: Int? = null) {
+        val until = SystemClock.elapsedRealtime() + ms
+        while (SystemClock.elapsedRealtime() < until) {
+            if (url != null && player!!.playbackState != Player.STATE_IDLE) paced.run { if (status == null) breaks() else answers(status) }
+            pass(step)
+        }
+    }
 
     /** [remaining] null: the server may know of more files, and she asks for a language it can look for. */
-    private fun watching(title: String, tv: Boolean = false, episode: Boolean = false, remaining: Int? = 0): PickOverTheFilmTest.Searching {
+    private fun watching(title: String, tv: Boolean = false, episode: Boolean = false, remaining: Int? = 0,
+                         type: Class<out PickOverTheFilmTest.Searching> = PickOverTheFilmTest.Searching::class.java): PickOverTheFilmTest.Searching {
         PacedPlayer.reset()
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!tv)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode) """"episode":{"episode":"tt9060713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
-        val viewing = screens.open(PickOverTheFilmTest.Searching::class.java, Intent().putExtra("viewing", """{"film":"$title",$item
+        val viewing = screens.open(type, Intent().putExtra("viewing", """{"film":"$title",$item
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"${if (remaining == 0) "original" else "de"}","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":1080,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         arrives(4.0)
         viewing.answer(source(film, remaining))
         pass(6_000)
-        assertEquals(film.url, viewing.url)
+        assertEquals(if (viewing is Relaying) relay else film.url, viewing.url)
         return viewing
     }
 
@@ -80,10 +100,14 @@ class OnlyFileTest {
     /** Every request of the search has [answer]: her language, the list again and then any language. */
     private fun PickOverTheFilmTest.Searching.answers(answer: JSONObject?) {
         var answered = 1
-        while (answered < asked.size) {
-            assertTrue("The search ends", answered < 9)
-            answered = asked.size
-            this.answer(answer?.let { JSONObject(it.toString()) })
+        var steps = 0
+        while (answered < asked.size || beside.isNotEmpty()) {
+            assertTrue("The search ends", ++steps < 20)
+            if (beside.isNotEmpty()) beside.removeAt(0).second(JSONObject((answer ?: failed("network_error")).toString()))
+            else {
+                answered = asked.size
+                this.answer(answer?.let { JSONObject(it.toString()) })
+            }
             shadowOf(Looper.getMainLooper()).idle()
         }
     }
@@ -329,5 +353,169 @@ class OnlyFileTest {
         pass(1_200_000)
         assertEquals(film.url, viewing.url)
         assertEquals(0, viewing.sent.count { it.getString("code") == "media_stalled" })
+    }
+
+    private val broke = "A conexão com a fonte caiu e não voltou."
+
+    /** The relay fails first, and then the link by itself: neither ends the film. */
+    @Test fun aRelayedLinkHasTheSameTwoMinutes() {
+        var n = 0
+        for (status in listOf(null, 503)) for (comes in listOf(true, false)) {
+            val case = "$status, comes back $comes"
+            val viewing = watching("tt90615${++n + 10}", type = Relaying::class.java)
+            val at = viewing.player!!.currentPosition
+            viewing.dead(60_000, status = status)
+            assertEquals(case, film.url, viewing.url)
+            assertTrue(case, viewing.waits)
+            if (comes) {
+                pass(60_000)
+                assertFalse(case, viewing.waits)
+                assertTrue(case, viewing.player!!.currentPosition > at + 5_000)
+            } else {
+                viewing.dead(50_000, status = status)
+                assertEquals(case, film.url, viewing.url)
+                viewing.dead(15_000, status = status)
+                assertNull(case, viewing.url)
+                assertTrue(case, viewing.says(if (status == null) broke else "A fonte respondeu com erro (503) e não voltou."))
+            }
+            screens.close(viewing)
+        }
+    }
+
+    /** After the search the link is relayed again, and may again go on by itself. */
+    @Test fun aRelayedLinkComesBackAfterTheSearch() {
+        val viewing = watching("tt9061601", remaining = null, type = Relaying::class.java)
+        viewing.paced.breaks()
+        pass(500)
+        assertEquals(film.url, viewing.url)
+        viewing.paced.breaks()
+        pass(500)
+        assertEquals(2, viewing.asked.size)
+        viewing.answers(failed("no_source"))
+        pass(1_000)
+        assertEquals("The same file, by the engine", relay, viewing.url)
+        val searches = viewing.asked.size
+        viewing.dead(100_000)
+        assertEquals(film.url, viewing.url)
+        assertTrue(viewing.waits)
+        assertEquals(searches, viewing.asked.size)
+        viewing.dead(30_000)
+        assertNull(viewing.url)
+        assertTrue(viewing.says(broke))
+    }
+
+    /** The floating window pauses the activity, and not the film. */
+    @Test fun theFloatingWindowWaitsAndTriesToo() {
+        var n = 0
+        for (breaks in listOf(true, false)) for (comes in listOf(true, false)) {
+            val case = "breaks $breaks, comes back $comes"
+            val viewing = watching("tt90617${++n + 10}")
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnPause(viewing)
+            assertTrue(viewing.player!!.playWhenReady)
+            arrives(.0)
+            if (breaks) viewing.paced.breaks() else viewing.stops()
+            pass(20_000)
+            arrives(if (comes) 4.0 else .0)
+            pass(80_000)
+            assertEquals(case, !comes, viewing.waits)
+            assertEquals(case, film.url, viewing.url)
+            assertTrue(case, viewing.paced.again.isNotEmpty())
+            pass(25_000)
+            assertEquals(case, if (comes) film.url else null, viewing.url)
+            screens.close(viewing)
+        }
+    }
+
+    /** No answer is no other file: neither the search nor the time begins again. */
+    @Test fun aSearchThatFailsIsMadeOnceHoweverManyFilesAreListed() {
+        listed = listOf(film, other, file(3))
+        for ((n, answer) in listOf(failed("network_error"), failed("gateway_error").put("status", 502), null).withIndex()) {
+            val viewing = watching("tt906180$n", remaining = 2)
+            viewing.paced.breaks()
+            pass(1_000)
+            viewing.answers(answer)
+            val searches = viewing.asked.size
+            viewing.dead(110_000)
+            assertEquals("$answer", film.url, viewing.url)
+            viewing.dead(20_000)
+            assertEquals("$answer", searches to 0, viewing.asked.size to viewing.beside.size)
+            assertNull("$answer", viewing.url)
+            assertTrue("$answer", viewing.says(broke))
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aMinuteMoreOfFilmAllowsAnotherSearch() {
+        val viewing = watching("tt9061901", remaining = null)
+        fun breaks(searches: Boolean) {
+            val before = viewing.asked.size
+            viewing.paced.breaks()
+            pass(1_000)
+            assertEquals(searches, viewing.asked.size > before)
+            if (searches) viewing.answers(failed("no_source"))
+            pass(5_000)
+            assertFalse(viewing.waits)
+            assertEquals(film.url, viewing.url)
+        }
+        breaks(searches = true)
+        pass(30_000)
+        breaks(searches = false)
+        pass(70_000)
+        breaks(searches = true)
+        breaks(searches = false)
+    }
+
+    @Test fun aJumpDuringTheWaitHasItsOwnTwoMinutes() {
+        val viewing = watching("tt9061902")
+        viewing.stops()
+        pass(100_000)
+        viewing.paced.jump(600_000)
+        pass(110_000)
+        assertEquals(film.url, viewing.url)
+        assertTrue(viewing.waits)
+        pass(15_000)
+        assertNull(viewing.url)
+        assertTrue(viewing.says("A reprodução parou de avançar."))
+    }
+
+    /** Several files, a dead network and a viewer who tries other places: it ends, by what the film did. */
+    @Test fun aDeadNetworkEndsHoweverSheJumps() {
+        listed = listOf(film, other, file(3))
+        for (jumps in listOf(3, 50)) {
+            val viewing = watching("tt90620${jumps + 10}", remaining = 2)
+            val began = SystemClock.elapsedRealtime()
+            viewing.paced.breaks()
+            pass(1_000)
+            viewing.answers(failed("network_error"))
+            val searches = viewing.asked.size
+            repeat(jumps) {
+                viewing.dead(100_000)
+                if (viewing.url != null) viewing.paced.jump(600_000L + it * 60_000)
+            }
+            viewing.dead(130_000)
+            assertNull("$jumps", viewing.url)
+            assertEquals("$jumps", searches to 0, viewing.asked.size to viewing.beside.size)
+            assertTrue("$jumps", viewing.says(broke))
+            val ended = viewing.sent.last { it.getString("code").startsWith("media_io") }
+            assertNotNull(ended)
+            if (jumps == 3) assertTrue(SystemClock.elapsedRealtime() - began in 400_000..600_000)
+            screens.close(viewing)
+        }
+    }
+
+    /** However many jumps, all the tries together have 10 minutes. */
+    @Test fun jumpsDoNotGoBeyondTheTenMinutes() {
+        val viewing = watching("tt9061903")
+        viewing.dead(100_000)
+        repeat(4) {
+            viewing.paced.jump(600_000L + it * 60_000)
+            viewing.dead(100_000)
+        }
+        viewing.paced.jump(1_200_000)
+        viewing.dead(90_000)
+        assertEquals(film.url, viewing.url)
+        viewing.dead(20_000)
+        assertNull(viewing.url)
+        assertTrue(viewing.says(broke))
     }
 }

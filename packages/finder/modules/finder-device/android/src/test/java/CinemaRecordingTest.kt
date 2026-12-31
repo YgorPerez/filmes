@@ -26,6 +26,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class CinemaRecordingTest {
     @get:Rule val screens = Screens()
+    @org.junit.After fun lets() = goesOn()
+    /** A link that broke: its player asks for nothing, and the film stays where it was. */
+    private fun stands() {
+        PlayerEvents.held = PlayerEvents.Held(0, loading = false, state = Player.STATE_IDLE)
+        PlayerEvents.at = 5_000
+    }
+    private fun goesOn() {
+        PlayerEvents.held = null
+        PlayerEvents.at = null
+    }
 
     private val copy = "a".repeat(64)
     private val camera = "c".repeat(64)
@@ -106,6 +116,7 @@ class CinemaRecordingTest {
             fun prepares() = viewing.beside.any { it.first.optString("expectedFile") == camera } || viewing.asked.any { it.has("manual") }
             viewing.reply(source(2, copy, mixed))
             PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            if (code != PlaybackException.ERROR_CODE_DECODING_FAILED) stands()
             PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, code))
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(case, prepares())
@@ -122,6 +133,12 @@ class CinemaRecordingTest {
             assertNotNull(case, viewing.button("Fonte 1 · 1080p · gravação de cinema"))
             assertNull(case, viewing.button("Fonte 2 · 720p"))
             if (tv) assertTrue(case, viewing.button("Fonte 1 · 1080p · gravação de cinema")!!.hasFocus())
+            goesOn()
+            // The button searches, and does not open the list.
+            val asked = viewing.asked.size
+            viewing.button("Tentar novamente")!!.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(case, asked + 1, viewing.asked.size)
             screens.close(viewing)
         }
     }
