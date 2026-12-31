@@ -72,7 +72,7 @@ export function keepPositionsInPage(page: Page) {
  * for episode tests. The normal 60s film clips are too short for an
  * episode, even before the player sends progress to the server. */
 export function serveWholeEpisode(page: Page) {
-  return page.route(/\/fixture(?:-96)?\.webm$/, (route) =>
+  return page.route(/\/fixture(?:-96)?\.webm(?:\?.*)?$/, (route) =>
     route.continue({ url: new URL('/long.webm', route.request().url()).href }),
   )
 }

@@ -362,8 +362,9 @@ function serveClip(
 }
 
 /** The clips the fake serves by range. 720.mkv muxes fixture.webm with a
- * 440 Hz Opus track for the audio preview. The audio-tracks files are H.264
- * with three AAC tracks (embedded-audio.e2e.ts): English at 440 Hz, German at
+ * 440 Hz Opus track for the audio preview; 720-episode.mkv is the same for
+ * 4 minutes, which an episode's file needs (#5929).
+ * The audio-tracks files are H.264 with three AAC tracks (embedded-audio.e2e.ts): English at 440 Hz, German at
  * 880 Hz and a German commentary at 1320 Hz; the reversed file has German at
  * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
@@ -417,6 +418,7 @@ const CLIPS = new Set([
   '/fixture-wide-720.webm',
   '/long.webm',
   '/720.mkv',
+  '/720-episode.mkv',
   '/styled.mkv',
   '/styled-episode.mkv',
   '/audio-tracks.mkv',
@@ -428,6 +430,7 @@ const CLIPS = new Set([
   '/hdr-intra.mkv',
   '/hdr-disc.mkv',
   '/hdr-long.mkv',
+  '/hdr-episode.mkv',
   '/hlg-tracks.mkv',
   '/mpeg2-tracks.mkv',
   '/dv5-tracks.mkv',

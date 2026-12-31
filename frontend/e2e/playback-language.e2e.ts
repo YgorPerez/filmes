@@ -5,6 +5,7 @@ import {
   shownSubtitle,
   stubAudioTracks,
   openPlayerPanel,
+  serveWholeEpisode,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, Route, TestInfo } from '@playwright/test'
@@ -268,6 +269,7 @@ for (const outcome of [
   }, info) => {
     const success = outcome === 'success' || outcome === 'late'
     if (success) await stubAudioTracks(page, true)
+    await serveWholeEpisode(page)
     await loginAsBruno(page)
     await isolateEpisodePosition(page)
     const details = [
@@ -799,6 +801,7 @@ test('a file of this device or an authorized link replaces the video only once i
 test('an episode takes her own file from its sheet, before anything plays', async ({
   page,
 }) => {
+  await serveWholeEpisode(page)
   await loginAsBruno(page)
   await isolateEpisodePosition(page)
   const resolved: string[] = []
@@ -814,7 +817,7 @@ test('an episode takes her own file from its sheet, before anything plays', asyn
   await sheet.getByText('Usar arquivo ou link próprio').click()
   await sheet
     .getByLabel('Arquivo deste aparelho')
-    .setInputFiles(new URL('./fixture.webm', import.meta.url).pathname)
+    .setInputFiles(new URL('./long.webm', import.meta.url).pathname)
   await expect(sheet).toBeHidden()
   const video = page.getByLabel('Reprodução de T1E2')
   await expect(video).toHaveAttribute('src', /^blob:/)
