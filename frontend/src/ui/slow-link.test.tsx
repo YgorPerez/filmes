@@ -257,6 +257,25 @@ it('the moment the film runs dry, another file is looked for', () => {
   expect(owner.lost).toHaveBeenLastCalledWith('source_failed', 502, undefined)
 })
 
+it('a film that holds its first segment, and has yet to show it, is not out of film', () => {
+  const { video, state, owner, startLoad, broke, givesUp, dries } = reader({
+    readyState: 1,
+    only: false,
+  })
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 18 },
+  })
+  givesUp(502)
+  expect(owner.lost).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(2000)
+  expect(startLoad).toHaveBeenCalledOnce()
+  expect(broke).not.toHaveBeenCalled()
+  // It played, and ran dry.
+  state.at = 18
+  dries()
+  expect(owner.lost).toHaveBeenCalledOnce()
+})
+
 it('a seek inside what the film holds is not the end of it', () => {
   const { video, state, owner, startLoad, givesUp } = reader({
     readyState: 4,

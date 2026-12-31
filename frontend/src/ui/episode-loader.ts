@@ -171,11 +171,10 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     engine.media instanceof HTMLVideoElement ? engine.media : undefined
   const holdsPlace = (video: HTMLVideoElement) =>
     heldTo(video) / 1000 - video.currentTime > 1
-  /** Whether the film still has something to play. A seek inside what it holds
-   * makes it wait too, for a moment. */
+  /** Whether the film still has something to play. As it opens, and after a
+   * seek, it may hold what it has yet to decode. */
   const inHand = (video: HTMLVideoElement) =>
-    video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA ||
-    (video.seeking && holdsPlace(video))
+    video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA || holdsPlace(video)
   /** Does it once the film has nothing left to play. */
   const whenDry = (video: HTMLVideoElement, act: () => void) => {
     if (!inHand(video)) {
