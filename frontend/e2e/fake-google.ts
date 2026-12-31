@@ -418,6 +418,7 @@ const CLIPS = new Set([
   '/long.webm',
   '/720.mkv',
   '/styled.mkv',
+  '/styled-episode.mkv',
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
