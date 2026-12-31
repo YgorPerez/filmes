@@ -369,6 +369,10 @@ type Selection = {
   recalled?: string
   /** The title's original languages, when the server knows them (#2702). */
   original?: string[]
+  /** The voice that plays though none of hers is in the file: undefined with
+   * one of hers, and empty until it is heard. The next play does not start
+   * from it (#6130). */
+  unasked?: string
   /** She chose this file, or its language, by hand (#2705). */
   picked?: boolean
   /** She chose this very file (#4323). */
@@ -514,9 +518,9 @@ function keepPlay(
     const { subtitles, hint, picked, byHand } = selection
     const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
       .audioTracks
-    const audio = alone
-      ? undefined
-      : (spokenLanguage(tracks, hint) ?? undefined)
+    const spoken = spokenLanguage(tracks, hint) ?? undefined
+    const audio =
+      alone || (spoken && spoken === selection.unasked) ? undefined : spoken
     browserStorage()?.setItem(
       key,
       JSON.stringify({
@@ -578,7 +582,10 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
-  if (spoken && language(spoken)) {
+  const heard = spoken && language(spoken)
+  if (heard && selection.unasked === '') selection.unasked = heard
+  if (heard && selection.unasked !== heard) {
+    selection.unasked = undefined
     selection.audio = spoken
     selection.recalled = undefined
   }
@@ -704,6 +711,7 @@ function playbackTracks(
     if (audio) {
       const tracks = Array.from(audio)
       const choice = startingVoice(tracks, selection, profile)
+      selection.unasked = choice || !tracks.length ? undefined : ''
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -1490,7 +1498,16 @@ class GoingLinks {
 }
 /** What a failure of a play may be called. */
 type PlayCode = FailureCode<'playback'>
-type MediaTrigger = 'silent' | 'stalled' | 'error' | 'wrong_length'
+type MediaTrigger =
+  | 'silent'
+  | 'stalled'
+  | 'error'
+  | 'wrong_length'
+  | 'wrong_language'
+/** The file is not what she asked for, by what it says of itself. */
+type WrongFile = 'wrong_length' | 'wrong_language'
+const isWrongFile = (trigger: MediaTrigger): trigger is WrongFile =>
+  trigger === 'wrong_length' || trigger === 'wrong_language'
 const LEFT_BY = { silent: 'unplayable', stalled: 'late' } as const
 /** The numbers a `MediaError` has. */
 const MEDIA_ERRORS: Partial<Record<number, PlayCode>> = {
@@ -3339,6 +3356,24 @@ function useSource(
         : [],
     )
   }
+  const othersListed = (but?: string) =>
+    filesOf(titleOf(props)).some(({ fileId }) => fileId !== but)
+  /** Whether a file of the title, `but` this one, may have a voice of `needed`:
+   * one that says so or says nothing, or one that an addon has still to list. */
+  function mayComeInHers(needed: readonly string[], but?: string) {
+    if (mayHaveMore(titleOf(props))) return true
+    const aside = setAsideForAll(browserStorage(), needed)
+    const cap = capOf(maxResolution)
+    return filesOf(titleOf(props)).some(
+      (file) =>
+        file.fileId !== but &&
+        !aside.has(file.fileId) &&
+        !isOut(file.fileId) &&
+        !blocked.current.has(file.fileId) &&
+        eligibleChallenger(file, cap) &&
+        (needed.some((code) => speaks(file.audio, code)) || namesNone(file)),
+    )
+  }
   /** Whether a play that looks for her language leaves the kept link's file for
    * another that may have it: any, while nobody listed the title's files. */
   function leavesKept(kept: KeptSource) {
@@ -3349,20 +3384,7 @@ function useSource(
     if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
     // What is kept with the link names no other file: only what this page
     // listed, all of it, shows that none has hers.
-    const others = filesOf(titleOf(props)).filter(
-      ({ fileId }) => fileId !== kept.fileId,
-    )
-    const cap = capOf(maxResolution)
-    if (
-      others.length &&
-      !mayHaveMore(titleOf(props)) &&
-      !others.some(
-        (file) =>
-          !aside.has(file.fileId) &&
-          eligibleChallenger(file, cap) &&
-          (needed.some((code) => speaks(file.audio, code)) || namesNone(file)),
-      )
-    )
+    if (othersListed(kept.fileId) && !mayComeInHers(needed, kept.fileId))
       return false
     listFiles(titleOf(props), [{ fileId: kept.fileId, audio: kept.audio }])
     return true
@@ -3389,7 +3411,47 @@ function useSource(
     if (lacked.length && hers.every(lacks)) lacked.push(...hers)
     keepLacking(browserStorage(), fileId, lacked)
   }
-  /** Somebody read the tracks of `file`, on the screen or prepared beside it. */
+  /** Whether `shown`, whose voices are all of other languages, gives its place
+   * to another file before its picture (#6130). One she picked is hers, and one
+   * that came back with no other left plays, and says its language (#2703). */
+  function givesWay(shown: Source, { tracks }: FileTracks) {
+    const { fileId } = shown
+    if (
+      shown !== source ||
+      !fileId ||
+      shown.supplied ||
+      shown.manual ||
+      selectedLanguage ||
+      avoided.current ||
+      exact.current?.anyAudio ||
+      pictured.current === shown.url ||
+      isPicked(fileId)
+    )
+      return false
+    const { profile } = props
+    const original = shown.originalAudio ?? listed.current.originalAudio
+    const lacks = (codes: readonly string[]) =>
+      codes.length > 0 && codes.every((code) => lacksAudio(tracks, code))
+    if (!lacks(audioOrder(onlyAudio(profile) ?? [], original))) {
+      const first = audioOrder([profile.preferredAudioLanguage], original)
+      const needed = neededLanguages(props, {
+        ...listed.current,
+        originalAudio: original,
+      })
+      if (
+        takenBack.current ||
+        !lacks(first) ||
+        // A dub that says so was already the best there was.
+        !setAsideForAll(browserStorage(), needed).has(fileId) ||
+        !mayComeInHers(needed, fileId)
+      )
+        return false
+    }
+    void play(0, true, 'wrong_language')
+    return true
+  }
+  /** Somebody read the tracks of `file`, on the screen or prepared beside it.
+   * Whether another file takes its place. */
   function tracksRead(file: string | undefined, read: FileTracks) {
     // The first is the one a browser plays by itself.
     const codec = read.tracks[0]?.codec
@@ -3397,13 +3459,14 @@ function useSource(
     const shown = [replacement?.source, source].find(
       (each) => each && each.fileId === file,
     )
-    if (!shown) return
+    if (!shown) return false
     keepAside(
       shown,
       read,
       selectedLanguage ?? automaticLanguage(props, listed.current),
       audioOrder(onlyAudio(props.profile) ?? [], listed.current.originalAudio),
     )
+    return givesWay(shown, read)
   }
   /** Looks for the wanted language while another plays (#2704). */
   const seeking = useRef<LanguageSearch<string>>(undefined)
@@ -5654,7 +5717,7 @@ function useSource(
     )
   }
   function leftByFailure(trigger: MediaTrigger) {
-    if (trigger === 'wrong_length') return leftFile('unplayable', trigger)
+    if (isWrongFile(trigger)) return leftFile('unplayable', trigger)
     if (trigger !== 'error') return leftFile(LEFT_BY[trigger])
     const error = mediaError()
     if (error) return leftFile(leftByError(error), `media_error_${error}`)
@@ -5673,7 +5736,16 @@ function useSource(
     })
     return 'media_error'
   }
+  /** The file names its voices and lacks hers. It opened, so only this title's
+   * search leaves it for last; with "Só estes" on it does not come back. */
+  function leftForVoice() {
+    leftByFailure('wrong_language')
+    lastMedia.current = 'media_wrong_language'
+    tell('media_wrong_language')
+    if (source?.fileId && onlyAudio(props.profile)) failFile(source.fileId)
+  }
   function mediaFailure(trigger: MediaTrigger, firstFrame = false) {
+    if (trigger === 'wrong_language') return leftForVoice()
     const error = mediaError()
     if (trigger === 'error' && error === 2 && !OF_THIS_COMPUTER.has(lostWhy()))
       tellDelivery(source, 'failed')
@@ -5889,8 +5961,7 @@ function useSource(
       brokeOnItsWay(source, trigger)
     )
       return awaitsFile(source, stoppedOn.current, true)
-    if (mediaFailed && trigger !== 'wrong_length' && goesToMotor(trigger))
-      return
+    if (mediaFailed && !isWrongFile(trigger) && goesToMotor(trigger)) return
     if (
       (pending &&
         !avoid &&
@@ -8626,7 +8697,7 @@ const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
 const MOTOR_ASKED_MS = 5000
 
 /** Why a file the browser was playing alone goes on through the Motor. */
-type GoesWhy = Exclude<MediaTrigger, 'wrong_length'> | 'subtitle'
+type GoesWhy = Exclude<MediaTrigger, WrongFile> | 'subtitle'
 
 /** Whether the film that stands still may be waiting for bytes. Chrome works
  * `buffered` out from the bytes of a plain file, and after a download that
@@ -10777,9 +10848,14 @@ export function usePlayer(
           : [wanted],
         original?.split(','),
       )
+      /** With none of `languages` in the file: hers that come after. */
+      const otherwise = original
+        ? audioOrder(audioList(profile), original.split(','))
+        : []
       return {
         time: position.current,
         languages,
+        otherwise,
         promised: waits.current.promised(file),
         unheard: (language: string, track?: number) => {
           if (!waits.current.refuseBeside(file))
@@ -10812,11 +10888,13 @@ export function usePlayer(
     [position, profile, original, fileId, note, fileRead],
   )
   /** Which of a playlist's voices `file` starts in, before its first segment
-   * is asked for: none leaves the playlist's own (#6130). */
+   * is asked for: none leaves the playlist's own. `leaves`: none is hers, and
+   * another file comes instead (#6130). */
   function playlistVoice<T extends Voice>(
     file: string | undefined,
     tracks: readonly T[],
-  ): { voice?: T } {
+  ): { voice?: T; leaves?: boolean } {
+    if (tracks.length && fileRead(file, { tracks })) return { leaves: true }
     const { selectedLanguage: asked } = controls
     return {
       voice: startingVoice(

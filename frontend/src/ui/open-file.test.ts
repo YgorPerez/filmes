@@ -730,6 +730,40 @@ test('a track that says no language starts when the listing promised hers (#5556
   expect(await started(['pt-BR'])).toMatchObject({ heard: 'por' })
 })
 
+test('a file without her first language starts in the next of hers, and not in its default (#6130)', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  const heard: (string | undefined)[] = []
+  startFile(document.createElement('video'), LINK, () => ({
+    time: 1,
+    languages: ['ko'],
+    otherwise: ['ko', 'de'],
+    plays: (language) => void heard.push(language),
+  }))
+  await soon(() => expect(heard).not.toEqual([]))
+  expect(heard[0]).toBe('ger')
+})
+
+test('nothing of a file that gives its place plays (#6130)', async () => {
+  mediaSource()
+  linkHosts(ranged, originalClip())
+  const video = document.createElement('video')
+  const plays = vi.fn<() => void>()
+  const read = vi.fn<() => boolean>(() => true)
+  const converting = vi.fn<(on: boolean) => void>()
+  startFile(video, LINK, () => ({
+    time: 1,
+    languages: ['ko'],
+    read,
+    plays,
+    converting,
+  }))
+  await soon(() => expect(converting).toHaveBeenCalledWith(false))
+  expect(read).toHaveBeenCalledOnce()
+  expect(video.hasAttribute('src')).toBe(false)
+  expect(plays).not.toHaveBeenCalled()
+})
+
 test('a readable original supplies the selected sound before any converted piece', async () => {
   mediaSource()
   linkHosts(ranged, originalClip())

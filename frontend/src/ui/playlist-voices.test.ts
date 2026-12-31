@@ -33,6 +33,8 @@ class List extends EventTarget {
 function adapter() {
   const listeners = new Set<(name: string, data: object) => void>()
   const engine = {
+    detachMedia: vi.fn<() => void>(),
+    stopLoad: vi.fn<() => void>(),
     on: (_: string, hear: (name: string, data: object) => void) =>
       listeners.add(hear),
     off: (_: string, hear: (name: string, data: object) => void) =>
@@ -142,11 +144,18 @@ test.each([
   expect(tracks.map((track) => track.default)).toEqual(defaults)
 })
 
-test('with none of hers the playlist keeps its default', () => {
-  const { media, opens, parsed } = adapter()
-  startInVoice(media, new PlaylistVoices(), () => ({}))
+test('with none of hers the playlist keeps its default, or asks for nothing when another file comes', async () => {
+  const { media, engine, opens, parsed } = adapter()
+  const choose = vi.fn<Choose>(() => ({}))
+  startInVoice(media, new PlaylistVoices(), choose)
   opens(new List())
   const kept = { name: '1', default: true }
   parsed(kept)
   expect(kept.default).toBe(true)
+  expect(engine.detachMedia).not.toHaveBeenCalled()
+  choose.mockReturnValue({ leaves: true })
+  parsed({ name: '1', lang: 'ru' })
+  await Promise.resolve()
+  expect(engine.detachMedia).toHaveBeenCalledOnce()
+  expect(engine.stopLoad).toHaveBeenCalledOnce()
 })

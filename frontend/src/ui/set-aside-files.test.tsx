@@ -498,7 +498,7 @@ const voices = (page: Awaited<ReturnType<typeof open>>, ...tags: string[]) =>
     return page.player().playlistVoice(page.file(), tracks)
   })
 
-describe('a file that names its voices (#6130)', () => {
+describe('a file that names its voices and lacks the original (#6130)', () => {
   const props = (film: string, more: Partial<Profile> = {}) => {
     const base = german({ film }, 'original')
     return {
@@ -510,8 +510,9 @@ describe('a file that names its voices (#6130)', () => {
 
   it('starts in the original, whatever its default is', async () => {
     const page = await open(props('tt9000801'))
-    const { voice } = await voices(page, 'ru', 'en', 'de')
+    const { voice, leaves } = await voices(page, 'ru', 'en', 'de')
     expect(voice?.language).toBe('de')
+    expect(leaves).toBeUndefined()
     expect(page.file()).toBe(MISLABELED)
   })
 
@@ -525,5 +526,39 @@ describe('a file that names its voices (#6130)', () => {
       ]),
     )
     expect(voice?.label).toBe('Stereo')
+  })
+
+  it('gives its place to another before its picture', async () => {
+    const page = await open(props('tt9000802'))
+    expect(await voices(page, 'ru', 'en')).toEqual({ leaves: true })
+    expect(page.file()).toBe(GERMAN)
+    expect(page.player().failure).toBeUndefined()
+  })
+
+  it('stays when a voice of it says no language', async () => {
+    const page = await open(props('tt9000803'))
+    expect((await voices(page, 'ru', '')).leaves).toBeUndefined()
+    expect(page.file()).toBe(MISLABELED)
+  })
+
+  it('plays in her next language once no other file may have the original', async () => {
+    files = [files[0]!]
+    const page = await open(props('tt9000804'))
+    const { voice, leaves } = await voices(page, 'ru', 'en')
+    expect(leaves).toBeUndefined()
+    expect(voice?.language).toBe('en')
+    expect(page.file()).toBe(MISLABELED)
+  })
+
+  it('with "Só estes", does not play in another language at all', async () => {
+    files = [files[0]!]
+    const page = await open(
+      props('tt9000805', {
+        audioLanguages: ['original'],
+        onlyAudioLanguages: true,
+      }),
+    )
+    expect(await voices(page, 'ru', 'en')).toEqual({ leaves: true })
+    expect(page.player().failure).toBeDefined()
   })
 })

@@ -1,5 +1,6 @@
 // The voice of a file with several, through the Motor (#6130): the original
-// from the first segment, whatever the file's own default is.
+// from the first segment, whatever the file's own default is, and another file
+// when none of its voices is the original.
 import { readFileSync } from 'node:fs'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 import type { Page } from '@playwright/test'
@@ -139,6 +140,16 @@ test('a file whose default is a dub starts in the original', async ({
         .map(({ language }) => language),
     ),
   ).toEqual(['en'])
+})
+
+test('a file whose voices are all dubs gives its place before it sounds', async ({
+  page,
+}) => {
+  const { heard } = await plays(page, [
+    ['ru', 'fr'],
+    ['ru', 'en'],
+  ])
+  expect(heard).toEqual(['1 en'])
 })
 
 test('of two voices in the original language, the commentary is not the one that starts', async ({
