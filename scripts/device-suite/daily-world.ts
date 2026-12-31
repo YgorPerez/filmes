@@ -143,6 +143,7 @@ export function devicesOver(
       clipUrl,
       minutes,
       maxMinutes: minutes,
+      urgency: 'idle',
     })
     const text = JSON.stringify({
       ...request,

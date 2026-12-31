@@ -96,7 +96,10 @@ export type SuiteRequestOptions = {
   /** Where the script stops by itself; `minutes` is only an estimate. */
   readonly maxMinutes?: number
   readonly onlyThisDevice?: boolean
+  readonly urgency?: DevqUrgency
 }
+
+export type DevqUrgency = 'normal' | 'idle'
 
 export type DevqSuiteRequest = {
   readonly format: 1
@@ -114,7 +117,7 @@ export type DevqSuiteRequest = {
   readonly minutes: number
   readonly min_mb_per_s: number
   readonly quiet: true
-  readonly urgency: 'normal'
+  readonly urgency: DevqUrgency
 }
 
 /** Build a `devq submit` request JSON marked as the fixed device suite so it
@@ -169,7 +172,7 @@ export function buildSuiteRequest(
     minutes: options.minutes ?? 15,
     min_mb_per_s: minLink,
     quiet: true,
-    urgency: 'normal',
+    urgency: options.urgency ?? 'normal',
   }
 }
 

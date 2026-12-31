@@ -98,6 +98,7 @@ it('sends one marked request with both APKs and reads the report of its result',
     emulation: false,
     only_this_device: true,
     minutes: 15,
+    urgency: 'idle',
   })
   expect(request).not.toHaveProperty('ticket')
   expect(request.script).toContain('--base-apk release.apk')

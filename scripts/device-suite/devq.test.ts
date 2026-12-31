@@ -29,6 +29,7 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(req.emulation).toBe(false)
     expect(req.only_this_device).toBe(true)
     expect(req.quiet).toBe(true)
+    expect(req.urgency).toBe('normal')
     expect(req.apps).toEqual([LAB_PACKAGE])
     expect(req.min_mb_per_s).toBe(5)
     expect(req.ticket).toBe('filmes#5894')
@@ -37,7 +38,7 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(req.script).not.toContain('--max-minutes')
   })
 
-  it('passes the time limit on to the script that has to respect it (#5898)', () => {
+  it('passes the time limit and idle urgency on for daily suite runs (#5898)', () => {
     const req = buildSuiteRequest({
       device: 'redmi',
       requester: 'filmes, daily device suite',
@@ -49,8 +50,10 @@ describe('devq fixed-suite request mark and session adapter', () => {
       clipUrl: 'http://127.0.0.1:5181/clip.mp4',
       minutes: 15,
       maxMinutes: 15,
+      urgency: 'idle',
     })
     expect(req.minutes).toBe(15)
+    expect(req.urgency).toBe('idle')
     expect(req.script).toContain('--max-minutes 15')
   })
 
