@@ -52,4 +52,5 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
 - **O Motor aceita um arquivo sem versão declarada.** As fontes de filme que o Finder usa não mandam ETag nem Last-Modified (medido em 2026-12-31, #6054). Decisão do agente, da mesma data (#6054, #6052):
   - **Sem nenhum dos dois.** O arquivo conta como o mesmo quando o link é o mesmo e toda resposta declara o mesmo tamanho total. Com um deles, os dois e o tamanho precisam ser iguais. Um que aparece, some ou muda conta como outra versão.
   - **Fontes embutidas de um MKV.** Sem versão declarada, o que vem depois delas também precisa começar com um elemento válido do filme naquele ponto exato, e com o que o índice do arquivo promete ali, se promete. Sem isso, o Motor lê as fontes até o fim.
-  - **O que fica sem defesa.** Um arquivo trocado, no mesmo link, por outro do mesmo tamanho exato, numa fonte que não declara versão.
+  - **MP4.** Duas respostas que partem do mesmo ponto também precisam começar iguais: a conferência e cada FFmpeg pedem o índice, e um índice diferente conta como outra versão.
+  - **O que fica sem defesa.** Um arquivo trocado, no mesmo link, por outro do mesmo tamanho exato, numa fonte que não declara versão, se nenhum desses inícios mudar.

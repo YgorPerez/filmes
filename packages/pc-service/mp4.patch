@@ -52,10 +52,11 @@
  	return fits && !(voices && s.voices.isRefused()) && m.cfg.TranscodeAhead == 0 && s.opening.verified()
 --- /dev/null
 +++ b/internal/media/opening_mp4.go
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,117 @@
 +package media
 +
 +import (
++	"bytes"
 +	"net/http"
 +
 +	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
@@ -69,8 +70,9 @@
 +// are made one by one, each from what the source has then.
 +//
 +// Two answers are of one version if they tell the same size, and the same ETag and
-+// Last-Modified or none. Of a source that tells neither, as those the Finder plays
-+// from, a file replaced by another of the very same size is not noticed.
++// Last-Modified or none, and if those from one place begin alike: the probe and each
++// FFmpeg ask for the index. Of a source that tells neither, as those the Finder plays
++// from, a file replaced by another of the very same size is noticed only by that.
 +
 +func isMP4(head []byte) bool { return len(head) >= 8 && string(head[4:8]) == "ftyp" }
 +
@@ -137,9 +139,40 @@
 +	}
 +	return ok && !before.sameSource(meta)
 +}
++
++// begunMax is how many places are remembered. The index is among the first.
++const begunMax = 16
++
++// begins takes note of the first bytes the source sends from byte from on. It
++// reports whether they are others than it sent from there before: an FFmpeg that
++// has the opening of one file may have the index of another.
++func (s *sessionRead) begins(from int64, head []byte) bool {
++	if s == nil {
++		return false
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if !s.mp4 || s.mixed {
++		return false
++	}
++	before, ok := s.begun[from]
++	if !ok && len(s.begun) < begunMax {
++		if s.begun == nil {
++			s.begun = map[int64][]byte{}
++		}
++		s.begun[from] = bytes.Clone(head)
++	}
++	n := min(len(before), len(head))
++	if bytes.Equal(before[:n], head[:n]) {
++		return false
++	}
++	s.mixed = true
++	logging.For("media").Warn("the source is another file now", "differs", "content")
++	return true
++}
 --- /dev/null
 +++ b/internal/media/opening_mp4_test.go
-@@ -0,0 +1,533 @@
+@@ -0,0 +1,552 @@
 +package media
 +
 +import (
@@ -319,6 +352,18 @@
 +	if err := os.WriteFile(larger, append(white, "\x00\x40\x00\x00free"+string(make([]byte, 4<<20-8))...), 0o600); err != nil {
 +		t.Fatal(err)
 +	}
++	// Another film, with its index at the same place, and as long as the first.
++	b, mdat := read(t, first), bytes.Index(white, []byte("mdat"))-4
++	at := func(b []byte) int { return bytes.Index(b, []byte("moov")) - 4 }
++	same := bytes.Clone(white[:at(white)])
++	binary.BigEndian.PutUint32(same[mdat:], uint32(at(b)-mdat))
++	same = append(append(same, make([]byte, at(b)-at(white))...), white[at(white):]...)
++	same = binary.BigEndian.AppendUint32(same, uint32(len(b)-len(same)))
++	same = append(append(same, "free"...), make([]byte, len(b)-len(same)-4)...)
++	alike := filepath.Join(t.TempDir(), "alike.mp4")
++	if err := os.WriteFile(alike, same, 0o600); err != nil || len(same) != len(b) {
++		t.Fatal(len(same), len(b), err)
++	}
 +	for _, c := range []struct {
 +		name, second string
 +		after        int32
@@ -327,6 +372,7 @@
 +		{"no version told, before the index of the probe", larger, 1, true},
 +		{"no version told, before the index of the encoder", larger, 2, true},
 +		{"no version told, smaller, before the index of the encoder", smaller, 2, true},
++		{"no version told, of the same size, before the index of the encoder", alike, 2, true},
 +		{"before the index of the probe", larger, 1, false},
 +		{"before the index of the encoder", larger, 2, false},
 +		{"smaller, before the index of the probe", smaller, 1, false},
@@ -458,10 +504,13 @@
 +	if err != nil {
 +		t.Fatal(err)
 +	}
++	// Of another date, which changes no picture. Only the bytes of its index tell.
++	dated := bytes.Clone(whole)
++	dated[bytes.Index(dated, []byte("mvhd"))+8]++
 +	for _, tt := range []struct {
 +		first, tag string
 +		short      bool
-+	}{{`"first"`, `"second"`, false}, {`"first"`, `"second"`, true}, {`"first"`, `"first"`, true}, {"", "", false}, {"", `"second"`, false}, {`"first"`, "", false}} {
++	}{{"", "dated", false}, {`"first"`, `"second"`, false}, {`"first"`, `"second"`, true}, {`"first"`, `"first"`, true}, {"", "", false}, {"", `"second"`, false}, {`"first"`, "", false}} {
 +		t.Run(fmt.Sprint(tt), func(t *testing.T) {
 +			var asked atomic.Int32
 +			f := newOpenedFixture(t, film, func(next http.Handler) http.Handler {
@@ -471,11 +520,14 @@
 +					if late {
 +						tag = tt.tag
 +					}
-+					if tag != "" {
++					if tag != "" && tag != "dated" {
 +						w.Header().Set("ETag", tag)
 +					}
 +					if tt.first == "" || tt.tag == "" {
 +						next = rest(whole) // which tells no date either
++					}
++					if tag == "dated" {
++						next = rest(dated)
 +					}
 +					if late && tt.short {
 +						shortAnswer(t, w, r, film)
@@ -694,6 +746,15 @@
 +	}
  
  	if req.Method == http.MethodGet {
+@@ -668,4 +673,8 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+ 		br := bufio.NewReaderSize(resp.Body, relaySniffBytes)
+ 		head, _ := br.Peek(relaySniffBytes)
++		if resp.StatusCode == http.StatusPartialContent && reader == nil && versionOf(resp, from).total > 0 && opening.begins(from, head) {
++			r.storeFailure(token, "the source is another file now", false)
++			r.tellCut(req)
++		}
+ 		var body io.Reader = br
+ 		dash := false
 --- a/internal/media/session_read.go
 +++ b/internal/media/session_read.go
 @@ -12,4 +12,5 @@ import (
@@ -702,28 +763,29 @@
 +	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
  	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
  )
-@@ -36,4 +37,6 @@ type sessionRead struct {
+@@ -36,4 +37,7 @@ type sessionRead struct {
  	size                     int64 // of the file; set with header
  	meta                     relayCacheMeta
 +	mp4, mixed               bool
 +	versions                 map[string]relayCacheMeta                                     // by the address of each FFmpeg
++	begun                    map[int64][]byte                                              // how the answers from each place began
  	after                    func(at int64, source relayCacheMeta) (io.ReadCloser, string) // see openAfter
  	hole                     fontsHole
-@@ -178,5 +181,5 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
+@@ -178,5 +182,5 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
  		}
  	}
 -	if s.stopped || s.bypass || s.next >= openingBlocks || (s.end != nil && s.end != io.EOF) {
 +	if s.stopped || s.bypass || s.mixed || s.next >= openingBlocks || (s.end != nil && s.end != io.EOF) {
  		return nil, false
  	}
-@@ -200,5 +203,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+@@ -200,5 +204,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
  	kept := s.hole.kept(from)
  	block := kept / openingBlock
 -	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || block == s.next && kept%openingBlock > 0 && !s.scanned || s.next-block >= openingBlocks {
 +	if s.stopped || s.mixed || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || block == s.next && kept%openingBlock > 0 && !s.scanned || s.next-block >= openingBlocks {
  		return nil
  	}
-@@ -215,5 +218,16 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+@@ -215,5 +219,16 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
  func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bool) bool {
  	meta, ok := relayCacheMetaOf(resp, 0, -1)
 -	if !ok || resp.Uncompressed || resp.ContentLength != meta.total || len(resp.Header.Values("Content-Range")) != 1 || len(head) < 4 || string(head[:4]) != "\x1a\x45\xdf\xa3" {
@@ -741,14 +803,14 @@
 +	if !mp4 && string(head[:4]) != "\x1a\x45\xdf\xa3" {
  		return false
  	}
-@@ -229,5 +243,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
+@@ -229,5 +244,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
  		return false
  	}
 -	s.header, s.size, s.meta = meta.header, meta.total, meta
 +	s.header, s.size, s.meta, s.mp4 = meta.header, meta.total, meta, mp4
  	resp.Body = http.NoBody // transfer the original body to the producer
  	s.signal()
-@@ -411,4 +425,5 @@ type openingKey struct{}
+@@ -411,4 +426,5 @@ type openingKey struct{}
  
  func (r *mediaRelay) sendOpening(w http.ResponseWriter, req *http.Request, token string, reader *openingReader, from int64) {
 +	reader.source.saw(req.URL.Path, reader.source.meta)
