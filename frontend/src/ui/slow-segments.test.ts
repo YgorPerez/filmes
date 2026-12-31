@@ -293,13 +293,15 @@ it.each([true, false])(
 )
 
 it.each([
-  [502, 'source_failed'],
-  [404, 'session_gone'],
+  [502, undefined, 'source_failed'],
+  [404, undefined, 'session_gone'],
+  // The engine inside the Motor is down.
+  [502, 'application/json', 'motor_gone'],
 ])(
-  'an opening whose first segment always fails with %i tells the player, once hls.js had its tries',
-  async (status, reason) => {
+  'an opening whose first segment always fails with %i (%s) tells the player, once hls.js had its tries',
+  async (status, type, reason) => {
     readyState = 0
-    motor = () => ({ status, after: 1 })
+    motor = () => ({ status, after: 1, type })
     let told = false
     const { ended, requests } = await plays(false, (_, video) => {
       video.onerror = () => (told = true)
