@@ -221,7 +221,7 @@ func TestFfmpegListensToALink(t *testing.T) {
 	}))
 	defer server.Close()
 	g := gate(nil)
-	l := listening(dir, dir, func() *url.URL { return nil })
+	l := listening(dir, dir, wholeReader(dir), func() *url.URL { return nil })
 	l.Start = func(job func()) { job() }
 	g.Listening = l
 	for _, tc := range []struct {
@@ -333,7 +333,10 @@ func TestACutInputIsNeverKept(t *testing.T) {
 	if text, err := FFmpegExtract(bin)(t.Context(), server.URL, 2); !errors.Is(err, errInputCut) {
 		t.Errorf("text: %d cues, %v", strings.Count(text, "-->"), err)
 	}
-	for name, decode := range map[string]Decode{"speech": FFmpegSpeech(bin), "fingerprint": FFmpegDecode(bin)} {
+	voice := func(ctx context.Context, input string) (io.ReadCloser, error) {
+		return FFmpegWhole(bin).Open(ctx, input, -1, "")
+	}
+	for name, decode := range map[string]Decode{"speech": FFmpegSpeech(bin), "fingerprint": voice} {
 		audio, err := decode(t.Context(), server.URL)
 		if err != nil {
 			t.Fatal(name, err)
