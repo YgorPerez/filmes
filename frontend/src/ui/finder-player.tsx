@@ -286,12 +286,15 @@ function useStyledChoice(
   video: HTMLVideoElement | null,
   source: Source,
   profile: FinderPlayerProps['profile'],
+  byHand: PlayerControls['styledChosen'],
 ) {
   const tracks = source.styledSubtitles
   const hint = audioHint(source)
   const [chosen, setChosen] = useState<number | null>(null)
   function choose(index: number | null) {
-    select(index === null ? null : (tracks?.[index] ?? null))
+    const track = index === null ? undefined : tracks?.[index]
+    byHand(track?.url)
+    select(track ?? null)
   }
   useEffect(() => {
     if (manual !== undefined || !video || !tracks?.length) return
@@ -2723,7 +2726,13 @@ function Skin(
   const preview = player.replacement?.source === source
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
-  const styled = useStyledChoice(props, video, source, props.profile)
+  const styled = useStyledChoice(
+    props,
+    video,
+    source,
+    props.profile,
+    player.styledChosen,
+  )
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const asking = askingOver(player.askedFirst, {
