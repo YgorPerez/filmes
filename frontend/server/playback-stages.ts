@@ -534,6 +534,7 @@ export async function timed<A>(
     ends({ stage, ms, ended })
     if (stage === 'resolver' || stage === 'resolver-next')
       observed('resolveMs', ms)
+    if (stage === 'lists') observed('listWaitMs', ms)
     if (stage === 'debrid-open') observed('openMs', ms)
     if (stage === 'debrid-list') observed('inventoryMs', ms)
     if (stage === 'converter-check') observed('converterMs', ms)

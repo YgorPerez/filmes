@@ -266,7 +266,7 @@ class SourceTest {
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"converterMs":1900,"directMs":4800,"opened":"private","dialogue":"private","providers":[{"slot":1,"variant":"mapped","state":"answered","raw":513,"omittedRows":1,"name":"private","matched":-1,"evaluation":{"missedInspection":1,"wrongLanguage":"private"}},${List(11) { """{"slot":${it + 2},"state":"answered","listed":194,"matched":193,"admitted":193}""" }.joinToString()}]}""")
+                    .header("Finder-Discovery", """{"failed":2,"conflicts":1,"listWaitMs":3300,"converterMs":1900,"directMs":4800,"opened":"private","dialogue":"private","providers":[{"slot":1,"variant":"mapped","state":"answered","raw":513,"omittedRows":1,"name":"private","matched":-1,"evaluation":{"missedInspection":1,"wrongLanguage":"private"}},${List(11) { """{"slot":${it + 2},"state":"answered","listed":194,"matched":193,"admitted":193}""" }.joinToString()}]}""")
                     .header("Finder-Resolver", intent.getStringExtra("diagnostic") ?: "private")
                     .code(status).message("OK").body(output.toResponseBody())
                     .apply { intent.getStringExtra("reason")?.let { header("X-Finder-Error", it) } }.build()
@@ -1425,9 +1425,10 @@ class SourceTest {
         assertEquals(513, provider.getInt("raw"))
         assertEquals(1, provider.getInt("omittedRows"))
         assertFalse(provider.has("matched"))
+        assertEquals(3300, discovery.getInt("listWaitMs"))
         assertEquals(1900, discovery.getInt("converterMs"))
         assertEquals(4800, discovery.getInt("directMs"))
-        assertEquals(5, discovery.length())
+        assertEquals(6, discovery.length())
         assertFalse(entry.toString().contains("private"))
         phone.finish()
     }

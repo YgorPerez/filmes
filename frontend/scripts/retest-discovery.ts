@@ -7,6 +7,7 @@ const fields = [
   'inspected',
   'listed',
   'listMs',
+  'listWaitMs',
   'resolveMs',
   'inventoryMs',
   'openMs',
