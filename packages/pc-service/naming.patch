@@ -1,0 +1,220 @@
+--- /dev/null
++++ b/internal/agent/agent.go
+@@ -0,0 +1,19 @@
++// Package agent names this program to the sources it asks for media.
++package agent
++
++import (
++	"cmp"
++	"net/http"
++	"os"
++)
++
++// Name is what every request to a source says it comes from. Some hosts refuse
++// net/http's own name, Go-http-client.
++var Name = cmp.Or(os.Getenv("RIVULET_USER_AGENT"), "rivulet-engine")
++
++// Set names req, unless the link came with a name of its own.
++func Set(req *http.Request) {
++	if req.Header.Get("User-Agent") == "" {
++		req.Header.Set("User-Agent", Name)
++	}
++}
+--- /dev/null
++++ b/internal/api/agent_test.go
+@@ -0,0 +1,34 @@
++package api
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"testing"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
++)
++
++// A link goes on under the Motor's name, whoever asks for it, or under the one
++// that came with the link.
++func TestProxyNamed(t *testing.T) {
++	var name string
++	source := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { name = r.UserAgent() }))
++	defer source.Close()
++	d := url.QueryEscape(source.URL)
++	for path, want := range map[string]string{
++		"/proxy/d=" + d + "/film":                             agent.Name,
++		"/proxy/d=" + d + "&h=User-Agent%3Agiven/film":        "given",
++		"/proxy/stream?d=" + d + "%2Ffilm":                    agent.Name,
++		"/proxy/stream?d=" + d + "%2Ffilm&h_User-Agent=given": "given",
++	} {
++		name = "none"
++		rec := httptest.NewRecorder()
++		req := httptest.NewRequest(http.MethodGet, path, nil)
++		req.Header.Set("User-Agent", "a player")
++		newHandler(t).ServeHTTP(rec, req)
++		if name != want {
++			t.Errorf("%s asked as %q, not %q (%d)", path, name, want, rec.Code)
++		}
++	}
++}
+--- a/internal/api/api.go
++++ b/internal/api/api.go
+@@ -40,4 +40,5 @@ import (
+ 	"github.com/anacrolix/torrent/metainfo"
+ 
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/dvr"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+@@ -2282,4 +2283,5 @@ func (s *server) handleProxy(w http.ResponseWriter, r *http.Request, seg []strin
+ 		}
+ 	}
++	agent.Set(req)
+ 	if rng := r.Header.Get("Range"); rng != "" {
+ 		req.Header.Set("Range", rng)
+--- /dev/null
++++ b/internal/media/agent_test.go
+@@ -0,0 +1,82 @@
++package media
++
++import (
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
++)
++
++// picky is a host that refuses net/http's name, and any but the Motor's is an
++// error. It sends every request on to another address first.
++func picky(t *testing.T, asked *atomic.Int32, next http.Handler) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		asked.Add(1)
++		if name := r.UserAgent(); name != agent.Name {
++			t.Errorf("%s %s asked as %q", r.Method, r.Header.Get("Range"), name)
++			if strings.HasPrefix(name, "Go-http-client") {
++				http.Error(w, "", http.StatusForbidden)
++				return
++			}
++		}
++		if r.URL.Query().Get("moved") == "" {
++			http.Redirect(w, r, r.URL.Path+"?moved=1", http.StatusFound)
++			return
++		}
++		next.ServeHTTP(w, r)
++	})
++}
++
++// The probe, the opening, the segments that follow it and those of another place
++// ask by one name.
++func TestDemandNamed(t *testing.T) {
++	var asked atomic.Int32
++	for name, args := range map[string][]string{"MP4": nil, "Matroska": {"-f", "matroska"}} {
++		film := markedFilm(t, "film.mp4", 60, args...)
++		asked.Store(0)
++		f := newOpenedFixture(t, film, func(http.Handler) http.Handler { return picky(t, &asked, rest(read(t, film))) })
++		for _, n := range []int{0, 1, 12} {
++			f.muxed(t, n)
++		}
++		if asked.Load() < 4 { // two addresses for the opening, and for the other place
++			t.Error(name, "asked", asked.Load(), "times")
++		}
++	}
++}
++
++// So does the request that passes over the fonts.
++func TestSessionReadFontsNamed(t *testing.T) {
++	film, cluster := fontsFilm(13<<20, 10<<20)
++	f := newFontsFixture(t, film, "", cluster-10<<20+openingBlock, never, rest(film))
++	var asked atomic.Int32
++	source := f.origin.Config.Handler
++	f.origin.Config.Handler = picky(t, &asked, source)
++	f.is(t, "named", "bytes=0-", fmt.Sprintf("bytes=%d-", cluster))
++	if asked.Load() != 4 {
++		t.Error("asked", asked.Load(), "times")
++	}
++}
++
++// And those for a film's hash and a subtitle.
++func TestSubtitleRequestsNamed(t *testing.T) {
++	var asked atomic.Int32
++	ts := httptest.NewServer(picky(t, &asked, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(strings.Repeat("x", 200<<10)))
++	})))
++	t.Cleanup(ts.Close)
++	base := stubOpenSubClientTransport(t, ts)
++	if _, _, _, err := fetchHTTPChunks(t.Context(), base+"/film", ""); err != nil {
++		t.Error(err)
++	}
++	if _, err := fetchSubBytes(base+"/subtitle", ""); err != nil {
++		t.Error(err)
++	}
++	if asked.Load() != 8 {
++		t.Error("asked", asked.Load(), "times")
++	}
++}
+--- a/internal/media/media.go
++++ b/internal/media/media.go
+@@ -22,4 +22,5 @@ import (
+ 	"time"
+ 
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
+@@ -684,4 +685,5 @@ func fetchHTTPChunks(ctx context.Context, url, selfBase string) (size int64, hea
+ 		return 0, nil, nil, fmt.Errorf("HEAD %s: %w", url, err)
+ 	}
++	agent.Set(req)
+ 	resp, err := client.Do(req)
+ 	if err != nil {
+@@ -725,4 +727,5 @@ func httpRangeGetCtx(parent context.Context, client *http.Client, url string, fr
+ 		return nil, err
+ 	}
++	agent.Set(req)
+ 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to))
+ 
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -30,4 +30,5 @@ import (
+ 	"time"
+ 
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
+ )
+@@ -757,4 +758,5 @@ func (r *mediaRelay) upstreamRequest(ctx context.Context, method, upstream, self
+ 		return nil, nil, err
+ 	}
++	agent.Set(outReq)
+ 	if rng != "" {
+ 		outReq.Header.Set("Range", rng)
+--- a/internal/media/subtitles.go
++++ b/internal/media/subtitles.go
+@@ -14,4 +14,5 @@ import (
+ 	"time"
+ 
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
+ )
+@@ -128,4 +129,5 @@ func fetchSubBytesCtx(parent context.Context, url, selfBase string) ([]byte, err
+ 		return nil, err
+ 	}
++	agent.Set(req)
+ 	// Shared transport reuses the TCP connection for subtitle CDN requests;
+ 	// this server's own origin goes through the loopback-permitting client.
+--- a/internal/streamproxy/streamproxy.go
++++ b/internal/streamproxy/streamproxy.go
+@@ -29,4 +29,5 @@ import (
+ 	"golang.org/x/net/proxy"
+ 
++	"github.com/rivulet-kodi/rivulet-engine/internal/agent"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
+@@ -516,4 +517,5 @@ func (h *Handler) fetch(ctx context.Context, method, rawurl string, hdr http.Hea
+ 		}
+ 	}
++	agent.Set(req)
+ 	return h.clientFor(proxyURL).Do(req)
+ }
