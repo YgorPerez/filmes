@@ -1044,6 +1044,7 @@ test('a restricted episode can discover a new file without opening the blocked o
 test('a search that fails in full screen is told there, and the next one stays there (#3777) @layout', async ({
   page,
 }, info) => {
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   const held = Promise.withResolvers<void>()
   const { start } = await blockedThenNew(page, held.promise)
