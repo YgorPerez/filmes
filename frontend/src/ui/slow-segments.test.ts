@@ -21,6 +21,8 @@ type Answer = { status: number; after: number } | 'never'
 let motor: (turn: number) => Answer
 let asked: number[]
 let opened: Hls[]
+/** The file broke for 10 minutes already. */
+let tried: boolean
 
 class Request extends EventTarget {
   readyState = 0
@@ -78,6 +80,7 @@ class Buffers extends EventTarget {
 beforeEach(() => {
   asked = []
   opened = []
+  tried = false
   vi.useFakeTimers()
   vi.stubGlobal('XMLHttpRequest', Request)
   vi.stubGlobal('MediaSource', Buffers)
@@ -94,8 +97,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Plays with nothing held, until the player hears it is over, or `limit`. */
-async function plays(only: boolean, limit = 2000) {
+/** Plays with nothing held, until the player hears it is over. `each` runs once a
+ * second. */
+async function plays(
+  only: boolean,
+  each: (at: number, video: HTMLVideoElement) => void = () => {},
+) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
     readyState: { value: 2 },
@@ -113,7 +120,7 @@ async function plays(only: boolean, limit = 2000) {
   let ended: { reason: string; at: number; goOn: boolean } | undefined
   const owner: SegmentOwner = {
     only: () => only,
-    hadItsTime: () => false,
+    hadItsTime: () => tried,
     again: (on) => on && said.push(at()),
     lost: (reason, _, goOn) => {
       ended ??= { reason, at: at(), goOn: Boolean(goOn) }
@@ -126,7 +133,10 @@ async function plays(only: boolean, limit = 2000) {
   )
   hls.attachMedia(video)
   hls.loadSource(PLAYLIST)
-  while (!ended && at() < limit) await vi.advanceTimersByTimeAsync(1000)
+  while (!ended && at() < 2000) {
+    each(at(), video)
+    await vi.advanceTimersByTimeAsync(1000)
+  }
   release()
   return { ended, requests: asked.length, said: said[0] }
 }
@@ -182,3 +192,23 @@ it('the only file has 2 minutes of a source that fails at once', async () => {
   expect(ended!.at).toBeGreaterThan(110)
   expect(ended!.at).toBeLessThan(190)
 })
+
+it('another place she goes to has its own 2 minutes', async () => {
+  motor = () => ({ status: 502, after: 1 })
+  const { ended } = await plays(true, (at, video) => {
+    if (at === 100) video.currentTime = 600
+  })
+  expect(ended!.at).toBeGreaterThan(215)
+  expect(ended!.at).toBeLessThan(240)
+})
+
+it.each([true, false])(
+  'a file that had its time is not asked for again (only: %s)',
+  async (only) => {
+    tried = true
+    motor = () => ({ status: 502, after: 1 })
+    const { ended, requests } = await plays(only)
+    expect(ended).toMatchObject({ reason: 'source_failed', goOn: false })
+    expect(requests).toBe(1)
+  },
+)

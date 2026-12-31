@@ -673,7 +673,7 @@ async function fallsBack(
       ...left[0],
       failures,
       originalAudio: original,
-      remaining: left.length - 1,
+      remaining: remaining ?? left.length - 1,
       url: 'https://link.example/' + left[0].fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
@@ -1037,6 +1037,85 @@ it.each([
       }
   },
 )
+
+/** The German file of a remembered quality on the screen, standing still with
+ * nothing more of it. */
+async function germanStops(others: { audio: string[] }[], broken = false) {
+  // The link of the play before would open with no search.
+  localStorage.clear()
+  vi.useFakeTimers()
+  Object.assign(HTMLMediaElement, { HAVE_METADATA: 1, HAVE_FUTURE_DATA: 3 })
+  const next = await fallsBack(
+    'de',
+    ['ja'],
+    [{ audio: german, resolution: 1080 }, ...others],
+    undefined,
+    true,
+  )
+  expect(next.current.source?.fileId).toBe(id('a'))
+  const screen = filmingVideo()
+  const { video } = screen
+  let readyState = 4
+  Object.defineProperty(video, 'readyState', { get: () => readyState })
+  await act(async () => {
+    next.current.attach(video)
+    next.current.loaded(video)
+    await video.play()
+    next.current.playingVideo(video)
+  })
+  await act(() => screen.run(5000))
+  screen.film.goes = screen.film.picture = false
+  readyState = 2
+  if (broken) {
+    Object.defineProperty(video, 'error', { value: { code: 2 } })
+    await act(async () => void next.current.mediaFailed(video, 1))
+  }
+  const run = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 1000)
+      await act(() => screen.run(1000))
+  }
+  return { next, run }
+}
+const SAME_PLACE =
+  'A fonte parou de responder. Tentando de novo do mesmo ponto.'
+
+it.each([
+  ['stands still', false, 60_000, undefined],
+  ['stands still', false, 60_000, 0],
+  ['breaks', true, 3000, undefined],
+  ['breaks', true, 3000, 0],
+] as const)(
+  'a file whose link %s leaves its turn to another voice that may play, and waits with none (%#)',
+  async (_, broken, within, counted) => {
+    remaining = counted
+    const left = await germanStops([{ audio: japanese }], broken)
+    await left.run(within)
+    expect(left.next.current.source).toMatchObject({
+      fileId: id('b'),
+      missed: lost,
+    })
+    cleanup()
+    // An English dub is no voice of this profile, nor the original.
+    for (const others of [[], [{ audio: english }]]) {
+      const alone = await germanStops(others, broken)
+      await alone.run(within)
+      expect(alone.next.current.source?.fileId).toBe(id('a'))
+      expect(alone.next.current.recovering).toBe(SAME_PLACE)
+      expect(alone.next.current.failure).toBeUndefined()
+      cleanup()
+    }
+  },
+)
+
+it('through the Motor, only a file with no voice left is asked for the same place', async () => {
+  // The server counts the ones in the same voice.
+  remaining = 0
+  const left = await germanStops([{ audio: japanese }])
+  expect(left.next.current.segments.only()).toBe(false)
+  cleanup()
+  const alone = await germanStops([])
+  expect(alone.next.current.segments.only()).toBe(true)
+})
 
 it.each([true, false])(
   'a file that stops does not bring back the language she left (film: %s)',

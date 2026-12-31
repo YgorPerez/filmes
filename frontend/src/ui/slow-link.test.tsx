@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 // A link slower than the film, a source that dies and a Motor that stops
 // (#6022).
-import { playlistReading, readBy } from '@filmes/finder/media-reading'
+import {
+  askSegment,
+  playlistReading,
+  readBy,
+} from '@filmes/finder/media-reading'
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -179,6 +183,16 @@ it('the film plays what it holds before it breaks', () => {
   expect(broke).toHaveBeenCalledOnce()
 })
 
+it('she goes elsewhere before the film gets to what was lost', () => {
+  const { video, state, startLoad, broke, givesUp } = reader({ readyState: 4 })
+  givesUp(0)
+  video.dispatchEvent(new Event('seeking'))
+  expect(startLoad).toHaveBeenCalledExactlyOnceWith(12)
+  state.readyState = 2
+  video.dispatchEvent(new Event('waiting'))
+  expect(broke).not.toHaveBeenCalled()
+})
+
 it('says nothing, and breaks nothing, once the player let it go', () => {
   const { video, startLoad, broke, givesUp, release } = reader({
     readyState: 4,
@@ -199,15 +213,22 @@ it('hls.js has no try of its own for the film, and its usual ones for a subtitle
   expect(triesAfter('main')).toBe(6)
 })
 
+type Asked = { from?: number; failedFiles?: string[] }
 /** A film the browser plays as it is, `remaining` files after it. */
-async function plays(remaining: number, error = 'no_source', remux = false) {
-  const asked: { from?: number }[] = []
+async function plays(
+  remaining: number,
+  error = 'no_source',
+  remux = false,
+  more: { manual?: boolean; still?: boolean } = {},
+) {
+  const asked: Asked[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (!url.endsWith('resolver'))
+    if (!url.endsWith('resolver')) {
       return Response.json({ position: 0, revisions: [1] })
-    const body = JSON.parse(init?.body as string) as { from?: number }
+    }
+    const body = JSON.parse(init?.body as string) as Asked
     asked.push(body)
-    if (body.from)
+    if (body.from && !more.manual)
       return Response.json(
         { error },
         { status: error === 'no_source' ? 404 : 503 },
@@ -218,15 +239,21 @@ async function plays(remaining: number, error = 'no_source', remux = false) {
       fileId: '1'.repeat(64),
       sources: [1],
       audio: ['pt-BR'],
+      sourceDetails: [{ next: 1, fileId: '1'.repeat(64), audio: ['pt-BR'] }],
       remaining,
       ...(remux && { container: 'remux' }),
     })
   })
   const { result } = renderHook(() => usePlayer(film, () => {}))
-  await act(() => result.current.play(0))
+  await act(() => result.current.play(0, false, 'error', more.manual))
   const screen = filmingVideo()
   const { video } = screen
-  const state = { readyState: 4 }
+  const state = { readyState: more.still ? 3 : 4 }
+  // Its first picture never comes: the Motor owes the segment.
+  if (more.still) {
+    screen.film.goes = screen.film.picture = false
+    owes(video, 0.5)
+  }
   Object.defineProperty(video, 'readyState', { get: () => state.readyState })
   const load = vi.spyOn(video, 'load')
   // A new load holds nothing of the film until it is read again.
@@ -248,9 +275,22 @@ async function plays(remaining: number, error = 'no_source', remux = false) {
     player: result,
     load,
     asked,
+    /** The film goes on for this long, as the browser tells it. */
+    goesOn: async (ms: number) => {
+      for (let left = ms; left > 0; left -= 1000) {
+        await act(() => screen.run(1000))
+        await act(async () => result.current.track(video))
+      }
+    },
     dry: () => {
       screen.film.goes = screen.film.picture = false
       state.readyState = 2
+    },
+    /** The browser loaded the file again, and the film has yet to move. */
+    opens: async () => {
+      screen.film.goes = screen.film.picture = true
+      state.readyState = 4
+      await act(async () => result.current.loaded(video))
     },
     /** The browser loaded the file again, and the film goes on. */
     flows: async () => {
@@ -356,4 +396,193 @@ it('through the Motor, a search that finds nothing goes on from the same place',
   expect(player.current.failure?.message).toContain(
     'A fonte parou de mandar o vídeo.',
   )
+})
+
+/** Its link broke: the browser says so, until `mended`. */
+function breaksLink(video: HTMLVideoElement) {
+  let broken: object | null = { code: 2 }
+  Object.defineProperty(video, 'error', {
+    get: () => broken,
+    configurable: true,
+  })
+  return () => (broken = null)
+}
+
+it.each(['paused', 'taken back'])(
+  'a film that opened again and is %s is not closed',
+  async (how) => {
+    const { player, video, load, goesOn, dry, opens, run } = await plays(0)
+    await goesOn(90_000)
+    dry()
+    await run(20_000)
+    const loads = load.mock.calls.length
+    // Before the film gets past where it stopped.
+    await opens()
+    if (how === 'paused') video.pause()
+    else video.currentTime = 5
+    await run(150_000)
+    expect(player.current.failure).toBeUndefined()
+    expect(player.current.recovering).toBe('')
+    expect(load).toHaveBeenCalledTimes(loads)
+  },
+)
+
+it('a pause during the wait holds when the link returns', async () => {
+  const { player, video, film: screen, dry, run } = await plays(0)
+  dry()
+  await run(20_000)
+  await act(async () => {
+    video.pause()
+    player.current.save(video)
+  })
+  await act(async () => player.current.loaded(video))
+  expect(screen.paused).toBe(true)
+  expect(player.current.resumes()).toBe(false)
+})
+
+it('another place she goes to during the wait has its own 2 minutes', async () => {
+  const { player, video, dry, run } = await plays(0)
+  dry()
+  await run(100_000)
+  let seeking = true
+  Object.defineProperty(video, 'seeking', { get: () => seeking })
+  // A new load ends the seek, and takes the element to the start.
+  video.addEventListener('emptied', () => (seeking = false))
+  video.currentTime = 900
+  await run(100_000)
+  expect(player.current.failure).toBeUndefined()
+  expect(player.current.fileStart().time).toBe(900)
+  await run(30_000)
+  expect(player.current.failure?.mediaFailed).toBe(true)
+})
+
+it('a file that played on for a minute is looked beyond again', async () => {
+  const { player, video, asked, flows, goesOn, run } = await plays(
+    3,
+    'unavailable',
+  )
+  const searches = () => asked.filter(({ from }) => from).length
+  const breaks = async () => {
+    const mended = breaksLink(video)
+    await act(async () => void player.current.mediaFailed(video, 1))
+    await run(3000)
+    mended()
+    await flows()
+  }
+  await breaks()
+  const first = searches()
+  expect(first).toBeGreaterThan(0)
+  await breaks()
+  expect(searches()).toBe(first)
+  await goesOn(70_000)
+  await breaks()
+  expect(searches()).toBeGreaterThan(first)
+  expect(player.current.failure).toBeUndefined()
+})
+
+it('a source that breaks after a few seconds of film every time ends in 10 minutes', async () => {
+  const { player, dry, flows, run } = await plays(0)
+  let minutes = 0
+  while (!player.current.failure && minutes < 30) {
+    dry()
+    await run(58_000)
+    if (!player.current.failure) await flows()
+    minutes++
+  }
+  expect(minutes).toBeGreaterThan(8)
+  expect(minutes).toBeLessThan(14)
+  expect(player.current.failure?.message).toContain(
+    'A fonte parou de mandar o vídeo.',
+  )
+})
+
+it('a new play does not end with what the last one lost', async () => {
+  const { player, video, dry } = await plays(0)
+  dry()
+  await act(async () => {
+    player.current.segments.lost('motor_gone')
+    void player.current.mediaFailed(video, 1)
+  })
+  expect(player.current.failure?.message).toContain('O Motor do filmes parou')
+  await act(() => player.current.play(0))
+  await act(async () => void player.current.mediaFailed(video, 1))
+  expect(player.current.failure).toBeDefined()
+  expect(player.current.failure?.message).not.toContain('O Motor do filmes')
+})
+
+it('a file she picked by hand is waited for, though others are listed', async () => {
+  const { player, asked, dry, run } = await plays(3, 'no_source', false, {
+    manual: true,
+  })
+  const before = asked.length
+  dry()
+  await run(60_000)
+  expect(player.current.segments.only()).toBe(true)
+  expect(player.current.recovering).toBe(SAME_PLACE)
+  expect(asked).toHaveLength(before)
+})
+
+it('a file that went on again is not one that this browser does not play', async () => {
+  const { player, video, asked, dry, run } = await plays(3, 'no_source', true)
+  const file = '1'.repeat(64)
+  dry()
+  await act(async () => {
+    player.current.segments.lost('source_failed', 502, () => {})
+    void player.current.mediaFailed(video, 1)
+  })
+  expect(asked.at(-1)?.failedFiles).toContain(file)
+  // She asks for another file in its language, and there is none.
+  await act(async () => void player.current.chooseSource(1, 'pt-BR'))
+  await run(3000)
+  expect(player.current.source?.fileId).toBe(file)
+  expect(player.current.languageElsewhere).toBeUndefined()
+})
+
+/** The Motor owes the segment after the `ahead` seconds that `video` holds. */
+function owes(video: HTMLVideoElement, ahead: number) {
+  readBy(
+    video,
+    playlistReading(video, () => ({ engine: null }) as never),
+  )
+  const end = video.currentTime + ahead
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => end },
+  })
+  return askSegment(video, 'main')
+}
+
+it('says that the link is slow while the Motor works on what comes next', async () => {
+  const { player, video, load, dry, run } = await plays(0, 'no_source', true)
+  dry()
+  owes(video, 0)
+  await run(12_000)
+  expect(player.current.recovering).toBe('')
+  await run(8000)
+  expect(player.current.recovering).toBe(
+    'A fonte está lenta. O filme continua quando o próximo trecho chegar.',
+  )
+  await run(100_000)
+  expect(player.current.failure).toBeUndefined()
+  expect(load).not.toHaveBeenCalled()
+  act(() => player.current.segments.again(false))
+  expect(player.current.recovering).toBe('')
+})
+
+it('a film that stands still with more of it at hand is stuck, whatever the Motor owes', async () => {
+  const { player, video, load, dry, run } = await plays(3, 'no_source', true)
+  dry()
+  owes(video, 30)
+  await run(60_000)
+  expect(player.current.recovering).not.toContain('A fonte está lenta')
+  expect(load).toHaveBeenCalled()
+})
+
+it('a film whose first picture the Motor still owes is not opened again', async () => {
+  const { player, load, run } = await plays(3, 'no_source', true, {
+    still: true,
+  })
+  await run(60_000)
+  expect(load).not.toHaveBeenCalled()
+  expect(player.current.failure).toBeUndefined()
+  expect(player.current.pending).toBe(false)
 })
