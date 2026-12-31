@@ -122,10 +122,11 @@
 +}
 --- /dev/null
 +++ b/internal/media/opening_mp4_test.go
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,352 @@
 +package media
 +
 +import (
++	"bytes"
 +	"context"
 +	"encoding/binary"
 +	"errors"
@@ -135,9 +136,11 @@
 +	"os"
 +	"os/exec"
 +	"path/filepath"
++	"strings"
 +	"sync/atomic"
 +	"testing"
 +
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 +	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 +)
 +
@@ -407,6 +410,9 @@
 +	if err != nil {
 +		t.Fatal(err)
 +	}
++	var log bytes.Buffer
++	logging.Setup(&log)
++	defer logging.Setup(os.Stderr)
 +	f := newOpenedFixture(t, film, func(http.Handler) http.Handler {
 +		return rest(b)
 +	})
@@ -418,6 +424,9 @@
 +		if path := f.muxed(t, n); n > 0 {
 +			isMarked(t, path, n, false, true, 0.015)
 +		}
++	}
++	if got := log.String(); strings.Count(got, `one segment at a time why="no ETag or Last-Modified"`) != 1 {
++		t.Error("logged", got)
 +	}
 +}
 +
@@ -497,28 +506,34 @@
  func (m relayCacheMeta) diff(o relayCacheMeta) string {
 --- a/internal/media/session_read.go
 +++ b/internal/media/session_read.go
-@@ -36,4 +36,6 @@ type sessionRead struct {
+@@ -12,4 +12,5 @@ import (
+ 	"time"
+ 
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+ 	"github.com/rivulet-kodi/rivulet-engine/internal/priority"
+ )
+@@ -36,4 +37,6 @@ type sessionRead struct {
  	size                     int64 // of the file; set with header
  	meta                     relayCacheMeta
 +	mp4, mixed               bool
 +	versions                 map[string]relayCacheMeta                                     // by the address of each FFmpeg
  	after                    func(at int64, source relayCacheMeta) (io.ReadCloser, string) // see openAfter
  	hole                     fontsHole
-@@ -177,5 +179,5 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
+@@ -177,5 +180,5 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
  		}
  	}
 -	if s.stopped || s.bypass || s.next >= openingBlocks || (s.end != nil && s.end != io.EOF) {
 +	if s.stopped || s.bypass || s.mixed || s.next >= openingBlocks || (s.end != nil && s.end != io.EOF) {
  		return nil, false
  	}
-@@ -198,5 +200,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+@@ -198,5 +201,5 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
  	kept := s.hole.kept(from)
  	block := kept / openingBlock
 -	if s.stopped || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block >= openingBlocks {
 +	if s.stopped || s.mixed || s.header == nil || s.end != nil || ctx.Err() != nil || from >= s.size || block > s.next || s.next-block >= openingBlocks {
  		return nil
  	}
-@@ -213,5 +215,9 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
+@@ -213,5 +216,13 @@ func (s *sessionRead) joinAt(ctx context.Context, aside *priority.Aside, from in
  func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bool) bool {
  	meta, ok := relayCacheMetaOf(resp, 0, -1)
 -	if !ok || resp.Uncompressed || resp.ContentLength != meta.total || len(resp.Header.Values("Content-Range")) != 1 || len(head) < 4 || string(head[:4]) != "\x1a\x45\xdf\xa3" {
@@ -526,17 +541,21 @@
 +		return false
 +	}
 +	mp4 := isMP4(head)
-+	if !mp4 && string(head[:4]) != "\x1a\x45\xdf\xa3" || mp4 && !meta.told() {
++	if !mp4 && string(head[:4]) != "\x1a\x45\xdf\xa3" {
++		return false
++	}
++	if mp4 && !meta.told() {
++		logging.For("media").Warn("MP4 made one segment at a time", "why", "no ETag or Last-Modified")
  		return false
  	}
-@@ -227,5 +233,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
+@@ -227,5 +238,5 @@ func (s *sessionRead) publish(resp *http.Response, head []byte, detach func() bo
  		return false
  	}
 -	s.header, s.size, s.meta = meta.header, meta.total, meta
 +	s.header, s.size, s.meta, s.mp4 = meta.header, meta.total, meta, mp4
  	resp.Body = http.NoBody // transfer the original body to the producer
  	s.signal()
-@@ -408,4 +414,5 @@ type openingKey struct{}
+@@ -408,4 +419,5 @@ type openingKey struct{}
  
  func (r *mediaRelay) sendOpening(w http.ResponseWriter, req *http.Request, token string, reader *openingReader, from int64) {
 +	reader.source.saw(req.URL.Path, reader.source.meta)
