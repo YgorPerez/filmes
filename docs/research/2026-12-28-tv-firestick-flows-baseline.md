@@ -414,6 +414,84 @@ O devq 65 alternou A/B/A/B no AFTSS sem espelhamento, cinco ciclos por rodada, s
 
 Em cada rodada, só a primeira seta da reprodução passou de 100 ms entre as setas. Em B o desenho começou em 37 e 42 ms, mas os quadros terminaram em 120 e 128 ms. Nenhum relatório rodou nessas teclas. Desde o primeiro comando, o custo médio de quadro e a média do 1% mais lento ficaram em 13,8 e 124,4 ms em A e 11,3 e 89,3 ms em B. As duas metas de quadro continuam abertas. A seta segurada não foi repetida.
 
+## Os fluxos de novo, no segundo Fire Stick (#4877, 31/12)
+
+**Na regravação, nenhum fluxo cumpre a meta inteira. O sinal de que a tecla chegou vem em até 100 ms quando o foco só anda, e abrir ou voltar de uma página continua entre 0,5 e 2,5 s na mediana.**
+
+Aparelho: Fire Stick AFTMM, Fire OS 6 (Android 7.1.2), 1920 × 1080 a 59,94 Hz. App: `cloud.temestudo.finder.debug`, versionCode 1149, compilação otimizada de `2106e257ab`, SHA-256 `ede97c7be1cad7321eaf1d3fd2dca3cb1bae492e6e75a16e365dfe6d149fbce2`. Pedido 592 do `devq`, 41 minutos de gravação. O juiz é o mesmo das tabelas acima, já sem a barra de rolagem.
+
+**Não compare com as tabelas de 28/12 para dizer se melhorou.** O aparelho, o Fire OS e o tipo de compilação são outros. O ganho de cada mudança é o medido em pares, na issue dela.
+
+| Fluxo                | Comando                                  | Amostras | Até 100 ms | Primeira mudança, p50 / p95 | Resposta, p50 / p95 | Meta    |
+| -------------------- | ---------------------------------------- | -------: | ---------: | --------------------------- | ------------------- | ------- |
+| Menu                 | abrir o menu                             |       12 |          0 | 63 / 91                     | 141 / 181           | aberta  |
+| Menu                 | andar no menu                            |       30 |          1 | 58 / 74                     | 116 / 129           | parcial |
+| Menu                 | abrir uma página                         |       10 |          0 | 370 / 663                   | 1.664 / 3.092       | aberta  |
+| Menu                 | mudar de sentido no menu                 |        6 |          1 | 78 / 86                     | 104 / 113           | parcial |
+| Menu                 | trocar de destino enquanto a página abre |        2 |          0 | 335 / 367                   | 1.934 / 1.984       | aberta  |
+| Menu                 | voltar                                   |        2 |          0 | 628 / 650                   | 1.062 / 1.083       | aberta  |
+| Troca de destino     | trocar de destino enquanto a página abre |        3 |          0 | 365 / 365                   | 1.966 / 2.534       | aberta  |
+| Troca de destino     | voltar                                   |        3 |          0 | 506 / 625                   | 973 / 1.126         | aberta  |
+| Listas               | andar na fileira                         |       12 |          0 | 76 / 99                     | 128 / 141           | aberta  |
+| Listas               | descer uma fileira                       |       10 |          0 | 63 / 79                     | 568 / 714           | aberta  |
+| Listas               | subir uma fileira                        |       10 |          0 | 61 / 86                     | 728 / 828           | aberta  |
+| Listas               | três setas rápidas                       |        4 |          0 | 71 / 85                     | 622 / 667           | aberta  |
+| Listas               | abrir um título                          |        2 |          0 | 539 / 550                   | 1.901 / 2.792       | aberta  |
+| Listas               | voltar à lista                           |        2 |          0 | 506 / 989                   | 2.191 / 2.257       | aberta  |
+| Listas               | segurar para baixo                       |        4 |          0 | 73 / 84                     | 1.257 / 1.310       | aberta  |
+| Listas               | carregar mais resultados                 |        2 |          0 | 68 / 81                     | 1.436 / 2.433       | aberta  |
+| Listas               | segurar para cima                        |        2 |          0 | 70 / 78                     | 1.338 / 1.380       | aberta  |
+| Busca                | andar no teclado                         |       54 |          1 | 63 / 74                     | 116 / 132           | parcial |
+| Busca                | digitar uma letra                        |       12 |          0 | 232 / 350                   | 493 / 2.405         | aberta  |
+| Busca                | apagar uma letra                         |        4 |          0 | 224 / 290                   | 224 / 290           | aberta  |
+| Busca                | limpar a busca                           |        2 |          0 | 492 / 506                   | 539 / 542           | aberta  |
+| Busca                | ir aos resultados                        |        2 |          0 | 66 / 76                     | 209 / 216           | aberta  |
+| Busca                | abrir um título                          |        2 |          0 | 445 / 628                   | 1.296 / 1.530       | aberta  |
+| Busca                | voltar                                   |        2 |          0 | 444 / 804                   | 2.322 / 2.346       | aberta  |
+| Busca rápida         | digitar rápido                           |        4 |          0 | 222 / 566                   | 351 / 1.935         | aberta  |
+| Busca sem resultado  | andar no teclado                         |       17 |          2 | 58 / 73                     | 111 / 139           | parcial |
+| Busca sem resultado  | digitar uma letra                        |        3 |          0 | 221 / 228                   | 357 / 371           | aberta  |
+| Busca sem resultado  | limpar a busca                           |        1 |          0 | 493 / 493                   | 493 / 493           | aberta  |
+| Busca e volta        | apagar uma letra                         |        4 |          0 | 324 / —                     | 472 / 1.626         | aberta  |
+| Busca e volta        | limpar a busca                           |        1 |          0 | 438 / 438                   | 438 / 438           | aberta  |
+| Busca e volta        | ir aos resultados                        |        3 |          0 | 45 / 64                     | 246 / 278           | aberta  |
+| Busca e volta        | abrir um título                          |        3 |          0 | 415 / 445                   | 682 / 1.446         | aberta  |
+| Busca e volta        | voltar                                   |        3 |          0 | 404 / 670                   | 2.272 / 2.272       | aberta  |
+| Ajustes              | andar nos ajustes                        |       15 |         14 | 66 / 69                     | 66 / 209            | parcial |
+| Ajustes              | abrir a página do aparelho               |        2 |          0 | 83 / 114                    | 481 / 483           | aberta  |
+| Ajustes              | escolher a qualidade                     |       12 |          0 | 92 / 102                    | 159 / 178           | aberta  |
+| Ajustes              | voltar                                   |        1 |          0 | 284 / 284                   | 501 / 501           | aberta  |
+| Série (relógio ruim) | abrir uma série                          |        3 |          0 | 351 / 570                   | 718 / 1.938         | aberta  |
+| Série (relógio ruim) | voltar                                   |        3 |          0 | 398 / 417                   | 2.083 / 2.086       | aberta  |
+| Série (relógio ruim) | andar nos botões                         |        4 |          0 | 64 / 71                     | 110 / 114           | aberta  |
+
+Com menos de 20 amostras, o p95 é o pior caso ou quase.
+
+- **Série:** o relógio de um quadro ficou a 99,6 ms da mediana, contra no máximo 9,5 nos outros fluxos. Esses tempos servem só de indicação.
+- **Busca e volta:** uma das quatro letras apagadas não teve primeira mudança reconhecida.
+- **Perturbação:** os primeiros 27 minutos (o primeiro menu, a série, os dois toques, a primeira lista e parte da primeira busca) não puderam ser conferidos no log do Stick.
+- **Ajustes:** a qualidade terminou em 4K, como estava antes.
+
+### O que ficou sem medir
+
+- **Abertura e perfil:** a rota anda para a direita e volta para a esquerda no seletor. Neste Stick o perfil de teste é o último, e ela terminaria no perfil de outra pessoa. A conferência da tela parou a rota da abertura antes do OK, e a do perfil não foi tentada.
+- **Filme e abas:** depois das setas da rota, o foco estava em "Já vi", sem abas ao lado. Os OKs trocariam a marca do perfil, e a rota não foi gravada.
+- **Sessões:** o perfil de teste não tem nenhuma.
+- **Player:** esta compilação não tem o motor de torrent.
+
+### Dois toques cedo
+
+O toque conta como perdido quando o foco termina num lugar diferente do controle, em que os mesmos toques vêm tarde. No para cima, só contam os dados pelo menos 300 ms depois de o foco voltar ao Início.
+
+| Toque                                 | Quando                                  | Rodadas | Resultado                          |
+| ------------------------------------- | --------------------------------------- | ------: | ---------------------------------- |
+| Para baixo, ao entrar no perfil       | 950 a 1.200 ms depois do OK             |      10 | nenhum perdido                     |
+| Para cima, ao voltar por Explorar     | 600 a 2.600 ms depois do Voltar         |       6 | nenhum perdido                     |
+| Para cima, ao voltar direto do título | 1.300 ms depois do Voltar               |       1 | funcionou                          |
+| Para cima, ao voltar direto do título | 200, 400, 600 e 900 ms depois do Voltar |       4 | o Início ficou na mesma prateleira |
+
+Os quatro da última linha não contam como perdidos por essa regra. Na única rodada que acompanhou o foco nesse caminho, ele ainda estava na página do título 843 ms depois do Voltar, e já no Início numa leitura terminada em 1.738 ms. Ler o foco também atrasa o app, e por isso o de 900 ms fica em dúvida. A pessoa sente uma espera de cerca de 1 s ao voltar, em que a seta não anda no Início. Entre 900 e 1.300 ms não houve toque.
+
 ## O que os fluxos têm em comum
 
 - **Abrir e voltar.** Em quase todos, a tela nova leva de 2 a 3 s, com 0,8 a 1,5 s sem quadro. Sessões é a exceção, com 0,3 s. Uma causa só pode estar por trás de vários tickets, e vale investigá-la antes de tratar cada tela.
