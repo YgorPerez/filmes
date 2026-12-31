@@ -1,5 +1,6 @@
 import { trailerStart, type TrailerDevice } from '@filmes/finder/home'
 import { useSyncExternalStore } from 'react'
+import { savesData } from './saves-data'
 
 // Whether a trailer plays by itself on this screen (#2971, map #2937, D6), for Início's hero and a title's page.
 
@@ -7,11 +8,10 @@ import { useSyncExternalStore } from 'react'
 function readDevice(): TrailerDevice {
   const nav = navigator as Navigator & {
     deviceMemory?: number
-    connection?: { saveData?: boolean }
   }
   return {
     memory: nav.deviceMemory,
-    saveData: nav.connection?.saveData === true,
+    saveData: savesData(),
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   }
 }

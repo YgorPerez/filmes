@@ -1,11 +1,14 @@
+import { reportFailure } from '@filmes/finder/failure-report'
 import type { QueryClient } from '@tanstack/react-query'
 import { useState, type ComponentProps } from 'react'
 import { onDemand } from './ds/on-demand'
+import { savesData } from './ds/saves-data'
 import { preloadSheet } from './ds/sheet'
 import type { GalleryFilmSheet } from './film-sheet'
+import { whenStill } from './when-rests'
 
 // A title's sheet, ahead of the tap that opens it (#4698): the sheet's own files come as she reaches for the
-// search box, and the title page's, far heavier, once what a search found has stood a moment, so neither the page's
+// search box or a list stands still, and the title page's, far heavier, once what a search found has stood a moment, so neither the page's
 // launch nor the search waits behind them. The title is read as she reaches for its card. The card does not
 // read the title's page ahead: the tap opens the sheet, whose "Abrir página" does.
 
@@ -21,9 +24,22 @@ const titleSheet = onDemand<TitleSheetProps>(
 // why it failed.
 const ahead = (come: Promise<unknown>) => void come.catch(() => undefined)
 
+const sheetAlone = () => Promise.all([titleSheet.preload(), preloadSheet()])
+
 /** The sheet alone: it opens with the title's name. */
-export const preloadTitleSheet = () =>
-  ahead(Promise.all([titleSheet.preload(), preloadSheet()]))
+export const preloadTitleSheet = () => ahead(sheetAlone())
+
+/** The sheet alone, once a list stands still (#4914): never in a scroll, where its files would compete with the
+ * list's, nor for whoever saves data. She may open no title to say why it did not come, so it is told here. */
+export const sheetAtRest = () =>
+  savesData()
+    ? undefined
+    : whenStill(
+        () =>
+          void sheetAlone().catch((error: unknown) =>
+            reportFailure({ operation: 'page', error }),
+          ),
+      )
 
 /** The title's page that goes in it, the heavier part. */
 export const preloadTitlePage = () =>

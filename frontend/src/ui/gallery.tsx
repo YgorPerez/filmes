@@ -71,11 +71,11 @@ import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import {
   preloadTitlePage,
   preloadTitleSheet,
+  sheetAtRest,
   TitleSheetAhead,
   titleIntent,
 } from './title-ahead'
 import { usePosterGrid, usePosterImage } from './poster-grid'
-import { whenRests } from './when-rests'
 import type { MorePages } from './feed'
 
 /** Ordenar, beside Filtros (#2942). A visitor has no Nota prevista
@@ -1025,8 +1025,7 @@ export function FilmSheetHost({
   const [local, setFilm] = useState<string | null>(null)
   const controlled = sheet !== undefined
   const film = controlled ? (sheet.film ?? null) : local
-  // Not at the first scroll, where its files would compete with the list's.
-  useEffect(() => whenRests(preloadTitleSheet), [])
+  useEffect(sheetAtRest, [])
   // Back from a name in the sheet (#1534) opens it again on the film.
   // Search already restores the sheet from history. Consume the saved
   // copy without reopening it when Back clears the search entry.
