@@ -350,7 +350,13 @@ export function appEnv(file: string): Record<string, string> {
  * answering from the test (`torrent-addons.ts`, #2574). */
 export function preload(file: string): string[] {
   // Any Cartaz can request schedules in the background.
-  return ['--import', './e2e/cinema-listings.ts', ...additionalSources(file)]
+  return [
+    '--import',
+    './e2e/server-images.ts',
+    '--import',
+    './e2e/cinema-listings.ts',
+    ...additionalSources(file),
+  ]
 }
 
 function additionalSources(file: string) {

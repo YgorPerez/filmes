@@ -68,6 +68,50 @@ test('the sign keeps its font, colours and position across seeks and full screen
   await shows([0, 0, 0])
 })
 
+// styled-fonts.mkv is styled.mkv with 100 KB of something else before its font,
+// so that the page has to ask for it (#6057).
+test('the lines do not wait for the fonts, and take them when they come', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const come = Promise.withResolvers<void>()
+  let asked = 0
+  await page.route('**/styled-fonts.mkv', async (route) => {
+    const range = route.request().headers()['range'] ?? ''
+    const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(range) ?? []
+    // The one request that starts in the attachments and reads them whole.
+    if (Number(from) > 0 && Number(to) - Number(from) > 90_000) {
+      asked++
+      await come.promise
+    }
+    await route.continue()
+  })
+  const video = await playFile(page, 'styled-fonts.mkv', {
+    language: 'ja',
+    remux: true,
+  })
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 3
+  })
+  await openPlayerPanel(page, 'Legenda')
+  await page.getByRole('radio', { name: /Português.*com estilo/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByText('Chegamos, enfim!', { exact: true }),
+  ).toBeVisible()
+  await expect(page.locator('[aria-hidden=true] > canvas')).toBeVisible()
+  await expect.poll(() => asked).toBe(1)
+  // The corner of the square its own font has instead of an X.
+  const corner = [230 / 640, 153 / 360] as const
+  await expect(expectColor(video, corner, [255, 0, 0])).rejects.toThrow()
+  come.resolve()
+  await expect(async () => {
+    await expectColor(video, corner, [255, 0, 0])
+  }).toPass()
+  expect(asked).toBe(1)
+})
+
 for (const failure of ['ass_no_fonts', 'ass_font_invalid', 'ass_renderer']) {
   test(
     failure + ' keeps plain dialogue and leaves its reason in the report',
