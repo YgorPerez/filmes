@@ -6,6 +6,7 @@ import {
   keepPositionsInPage,
   openPlayerPanel,
   playerChoices,
+  serveLoopedEpisode,
 } from './playback-support'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import {
@@ -286,6 +287,7 @@ test('a quality answers at once, and the film goes on until its file is ready (#
 test('a quality picked in an episode is there in the next one, from the same place (#3652)', async ({
   page,
 }) => {
+  await serveLoopedEpisode(page)
   await loginAsBruno(page)
   await keepPositionsInPage(page)
   // The curated episode files list only their heights. Model the original
@@ -1584,6 +1586,7 @@ async function casaEpisodeControls(page: Page) {
 test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
   page,
 }, info) => {
+  await serveLoopedEpisode(page)
   const { origin, household } = await enterCasa(page)
   await selectGroup(page, ['Bruno', 'Teo'], false)
   await expect(
