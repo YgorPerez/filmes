@@ -149,6 +149,67 @@ it.each(['error', 'silent', 'stalled'] as const)(
   },
 )
 
+it.each(['en', undefined])(
+  'a file that the Motor does not show either goes on in the voice heard (reader: %s)',
+  async (reader) => {
+    localStorage.setItem(
+      'finder:quality:' +
+        JSON.stringify([film.household, film.person, film.film]),
+      '1080',
+    )
+    // Another file in the voice heard, and before it the original.
+    const heard = reader ?? 'de'
+    const voices = [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
+    const ids = [A, B, 'c'.repeat(64)]
+    const sourceDetails = voices.map((audio, at) => ({
+      next: at + 1,
+      fileId: ids[at]!,
+      resolution: 1080,
+      audio,
+    }))
+    const before = fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('resolver')) return before(url, init)
+      const body = JSON.parse(init!.body as string) as {
+        failedFiles: string[]
+        requestedAudio?: string
+        expectedFile?: string
+      }
+      const found = sourceDetails.find(
+        ({ fileId, audio }) =>
+          (body.expectedFile ?? fileId) === fileId &&
+          !body.failedFiles.includes(fileId) &&
+          (!body.requestedAudio || audio.includes(body.requestedAudio)),
+      )
+      if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+      return Response.json({
+        ...found,
+        url: `https://link.example/${found.next}.mkv`,
+        sources: [1, 2, 3],
+        sourceDetails,
+        originalAudio: ['ja'],
+        ...(found.next === 1 ? answer : { remux: true }),
+      })
+    })
+    const props = {
+      ...film,
+      profile: { ...film.profile, preferredAudioLanguage: 'de' },
+    }
+    const { result: player } = renderHook(() => usePlayer(props, () => {}))
+    await act(() => player.current.play(0))
+    await waitFor(() => expect(player.current.source?.fileId).toBe(A))
+    if (reader)
+      await act(async () => player.current.fileStart().plays?.(reader))
+    await act(async () => player.current.recovered())
+    await act(() => player.current.play(1, true, 'error'))
+    expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A })
+    // No picture came of it.
+    await act(() => player.current.play(1, true, 'error'))
+    await waitFor(() => expect(player.current.source?.fileId).toBe(ids[2]))
+    expect(player.current.source?.missed).toBeUndefined()
+  },
+)
+
 it.each([
   ['a text the page does not draw', mkv('S_TEXT/ASS', 'S_TEXT/UTF8')],
   ['a list of tracks that is cut short', mkv('S_TEXT/ASS').slice(0, 60)],
@@ -421,4 +482,50 @@ it('the Motor reads the whole file for a subtitle only once the film can spare t
   readyState = 4
   await act(() => vi.advanceTimersByTimeAsync(2000))
   expect(reads()).not.toHaveLength(0)
+})
+
+it('a search with the subtitle inside the file, left halfway, keeps the ones already listed (#6039)', async () => {
+  const listed = {
+    language: 'pt-BR',
+    match: 'hash',
+    url: '/api/legendas/a.vtt',
+  }
+  subtitles = { subtitles: [listed], delay: 0, local: ['embedded'] }
+  const fetched = globalThis.fetch as (
+    url: string,
+    init?: RequestInit,
+  ) => Promise<Response>
+  let halfway = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith(MOTOR) && url.includes('embedded'))
+      return Response.json({ done: true, noTrack: true })
+    if (
+      !url.endsWith('legendas') ||
+      !((init?.body as string | undefined) ?? '').includes('"embedded"')
+    )
+      return fetched(url, init)
+    halfway++
+    const signal = init!.signal!
+    return new Promise((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason as Error)),
+    )
+  })
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  const player = await open()
+  const show = async () => {
+    const { video } = filmingVideo()
+    Object.defineProperties(video, {
+      readyState: { value: 4 },
+      networkState: { value: 1 },
+    })
+    await act(async () => {
+      player.current.attach(video)
+      player.current.loaded(video)
+    })
+  }
+  await show()
+  await waitFor(() => expect(halfway).toBe(1))
+  await show()
+  await act(async () => {})
+  expect(player.current.source?.subtitles).toMatchObject([listed])
 })
