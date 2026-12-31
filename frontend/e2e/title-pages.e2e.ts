@@ -191,6 +191,45 @@ test(
   },
 )
 
+test.describe('the files of a title', () => {
+  // The service worker would answer some of the scripts itself.
+  test.use({ serviceWorkers: 'block' })
+
+  // The page of each screen, and words that only its files hold.
+  const OTHERS = {
+    '/sessoes': 'é só tocar no seu nome',
+    '/estatisticas': 'Os títulos trocados em mais Sessões',
+    '/meu-gosto/importar': 'Esse arquivo não é um CSV.',
+  }
+
+  for (const kind of ['film', 'show'] as const)
+    test(`a ${kind} opens without those of the Sessões, the statistics and the imports (#4914)`, async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      // A tab of its own for each: a script of the page she left has no text to read.
+      const scripts = async (path: string) => {
+        const tab = await page.context().newPage()
+        const read: Promise<string>[] = []
+        tab.on('response', (response) => {
+          if (/\/assets\/.*\.js$/u.test(new URL(response.url()).pathname))
+            read.push(response.text())
+        })
+        await tab.goto(path, { waitUntil: 'networkidle' })
+        const texts = await Promise.all(read)
+        await tab.close()
+        return texts.join('\n')
+      }
+
+      const title = await scripts(TITLES[kind].path)
+      for (const [path, words] of Object.entries(OTHERS)) {
+        expect(title.includes(words), `the title loads ${path}`).toBe(false)
+        // The words are still the ones that tell its files apart.
+        expect((await scripts(path)).includes(words), path).toBe(true)
+      }
+    })
+})
+
 test.describe('late TV control', () => {
   // The service worker could serve the remote past the gate.
   test.use({ serviceWorkers: 'block' })

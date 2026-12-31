@@ -4,7 +4,7 @@ import { episodeCommentTarget } from '@filmes/finder/social-views'
 import { CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
-import { ShowDoneStatus, UndoMarked } from './stale-sessions'
+import { ShowDoneStatus, UndoMarked } from './show-done'
 import { personTarget } from './show-form'
 import {
   SHOW_MARK_PATH,
