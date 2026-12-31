@@ -390,20 +390,45 @@ class ExactQualityTest {
         }
     }
 
-    /** A stall is no reason to change the voice of a film: what plays next speaks the one she hears. */
-    @Test fun aFilmWithARememberedQualityThatStallsKeepsTheDubSheHears() = keepsTheVoice("de", File(2, 720))
-    @Test fun aFilmWithARememberedQualityThatStallsKeepsTheOriginalSheHears() = keepsTheVoice("ja", File(3, 720, "ja"))
+    private val german = File(1, 1080)
+    private val english = File(1, 1080, "en")
+    private val japanese = File(3, 720, "ja")
+    private val lost = "Nenhuma fonte abriu em alemão. Tocando em japonês."
 
-    private fun keepsTheVoice(hears: String, plays: File) {
+    /** The voice of a file that stops, with a quality remembered from another play (#5985). */
+    @Test fun aFilmThatStallsKeepsTheDubSheHears() = goesOn(german, listOf(File(2, 720), japanese), listOf("de" to 2))
+    @Test fun aFilmThatStallsKeepsTheOriginalSheHears() = goesOn(File(1, 1080, "ja"), listOf(File(2, 720), japanese), listOf("ja" to 3))
+    @Test fun aFilmThatStallsPlaysTheOriginalWithNoGermanLeft() = goesOn(german, listOf(japanese), listOf("de" to 0, "ja" to 3), tells = true)
+    @Test fun anEpisodeThatStallsPlaysTheOriginalWithNoGermanLeft() = goesOn(german, listOf(japanese), listOf("de" to 0, "ja" to 3), episode = 2, tells = true)
+    @Test fun aFilmThatBreaksPlaysTheOriginalWithNoGermanLeft() = goesOn(german, listOf(japanese), listOf("de" to 0, "ja" to 3), breaks = true, tells = true)
+    @Test fun anEpisodeThatBreaksPlaysTheOriginalWithNoGermanLeft() = goesOn(german, listOf(japanese), listOf("de" to 0, "ja" to 3), episode = 2, breaks = true, tells = true)
+    @Test fun aFilmThatStallsGoesFromADubToTheOriginalOfAProfileThatAsksForIt() = goesOn(english, listOf(japanese), listOf("ja" to 3), asks = "original")
+    @Test fun anEpisodeThatStallsGoesFromADubToTheOriginalOfAProfileThatAsksForIt() = goesOn(english, listOf(japanese), listOf("ja" to 3), asks = "original", episode = 2)
+    @Test fun aFilmThatBreaksGoesFromADubToTheOriginalOfAProfileThatAsksForIt() = goesOn(english, listOf(japanese), listOf("ja" to 3), asks = "original", breaks = true)
+    @Test fun anEpisodeThatBreaksGoesFromADubToTheOriginalOfAProfileThatAsksForIt() = goesOn(english, listOf(japanese), listOf("ja" to 3), asks = "original", episode = 2, breaks = true)
+    @Test fun aFilmThatStallsPrefersTheOriginalToAnotherDub() = goesOn(english, dubAndOriginal, listOf("ja" to 3), asks = "original")
+    @Test fun anEpisodeThatStallsPrefersTheOriginalToAnotherDub() = goesOn(english, dubAndOriginal, listOf("ja" to 3), asks = "original", episode = 2)
+    @Test fun aFilmThatStallsKeepsTheDubWithNoOriginalLeft() = goesOn(english, listOf(File(2, 1080, "en")), listOf("ja" to 0, "en" to 2), asks = "original")
+    @Test fun aFilmThatStallsDoesNotBringBackTheLanguageSheLeft() = leftGerman(0)
+    @Test fun anEpisodeThatStallsDoesNotBringBackTheLanguageSheLeft() = leftGerman(2)
+    private fun leftGerman(episode: Int) =
+        goesOn(english, listOf(File(2, 1080), japanese), listOf("en" to 0, "ja" to 3), episode = episode, leaves = true)
+    private val dubAndOriginal = listOf(File(2, 1080, "en"), File(3, 1080, "ja"))
+
+    /** [film] plays and stops with [left] in the list: each search asks for a voice, and the server gives that file, or none. */
+    private fun goesOn(film: File, left: List<File>, searches: List<Pair<String, Int>>, asks: String = "de", episode: Int = 0,
+                       breaks: Boolean = false, tells: Boolean = false, leaves: Boolean = false) {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
-        val film = File(1, 1080, hears)
-        val listed = listOf(film, File(2, 720), File(3, 720, "ja"))
-        val viewing = open()
-        // The Japanese one plays once nothing opened in German.
-        for (step in 0 until 4) {
+        val viewing = open(asks = asks, episode = episode)
+        val listed = listOf(film) + left
+        if (leaves) viewing.tap { it is Button && it.text == PlaybackRecovery.OTHER_LANGUAGE }
+        // Only [film] opens for now, once its voice has its turn.
+        for (step in 0 until 6) {
             if (viewing.shown() != null) break
-            val asks = viewing.asked.last().optString("requestedAudio")
-            viewing.answer(if (asks.isEmpty() || asks == hears) source(film, listed).known() else JSONObject().put("error", "no_source"))
+            val asked = viewing.asked.last()
+            val voice = asked.optString("requestedAudio")
+            val out = asked.optJSONArray("failedFiles")?.toString().orEmpty().contains(film.id)
+            viewing.answer(if (!out && (voice.isEmpty() || voice == film.audio)) source(film, listed).known() else JSONObject().put("error", "no_source"))
             idle()
         }
         assertEquals(film.url, viewing.shown())
@@ -416,22 +441,31 @@ class ExactQualityTest {
             listener.onRenderedFirstFrame()
             viewing.player().playWhenReady = true
             idle()
-            PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
-            for (half in 0 until 90) {
-                if (viewing.shown() != film.url) break
-                openedPlayback!!.sounded = true
-                PlayerEvents.drawn = PlayerEvents.drawn!! + 12
-                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+            if (breaks) fails()
+            else {
+                PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+                for (half in 0 until 90) {
+                    if (viewing.shown() != film.url) break
+                    openedPlayback!!.sounded = true
+                    PlayerEvents.drawn = PlayerEvents.drawn!! + 12
+                    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+                }
             }
         } finally {
             PlayerEvents.held = null
             PlayerEvents.at = null
             PlayerEvents.drawn = null
         }
-        assertEquals(hears, viewing.asked.last().getString("requestedAudio"))
-        viewing.answer(source(plays, listed).known())
-        idle()
-        assertEquals(hears, plays.url, viewing.shown())
+        for ((voice, gives) in searches) {
+            assertEquals(voice, viewing.asked.last().optString("requestedAudio"))
+            viewing.answer(listed.find { it.n == gives && gives > 0 }?.let { source(it, listed).known() } ?: JSONObject().put("error", "no_source"))
+            idle()
+        }
+        assertEquals("https://fixture.test/${searches.last().second}", viewing.shown())
+        ShadowToast.reset()
+        ready()
+        assertEquals(tells, ShadowToast.showedToast(lost))
+        if (leaves) assertTrue(ShadowToast.showedToast("Nenhuma fonte abriu em inglês. Tocando em japonês."))
         screens.close(viewing)
     }
 

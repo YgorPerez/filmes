@@ -150,12 +150,14 @@ class EarlyUpgradeTest {
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
-    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null, episode: Boolean = false): Viewing {
+    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null, episode: Boolean = false,
+                        asks: String = "de", remembers: Int? = null): Viewing {
         files = listed.toList()
+        remembers?.let { KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9000101", it) }
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
         val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101",$item"household":"home",
-            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
         val first = answer(listed[0])
         if (original != null) first.put("originalAudio", JSONArray().put(original))
@@ -802,6 +804,37 @@ class EarlyUpgradeTest {
         idle()
         assertEquals(1, viewing.probes.size)
         assertEquals(a.url, viewing.player().url)
+    }
+
+    /** The rescue of a file that keeps stopping, with 1080p remembered from another play (#5985). */
+    @Test fun aRescuedFilmKeepsTheDubSheHears() = rescues(listOf("de", "ja", "de"), gives = 3)
+    @Test fun aRescuedEpisodeKeepsTheDubSheHears() = rescues(listOf("de", "ja", "de"), gives = 3, episode = true)
+    @Test fun aRescuedFilmPlaysTheOriginalWithNoGermanLeft() = rescues(listOf("de", "ja"), gives = 2, tells = true)
+    @Test fun aRescuedEpisodePlaysTheOriginalWithNoGermanLeft() = rescues(listOf("de", "ja"), gives = 2, episode = true, tells = true)
+    @Test fun aRescuedFilmGoesFromADubToTheOriginalOfAProfileThatAsksForIt() = rescues(listOf("en", "en", "ja"), gives = 3, asks = "original")
+
+    private fun rescues(voices: List<String>, gives: Int, episode: Boolean = false, asks: String = "de", tells: Boolean = false) {
+        val listed = voices.mapIndexed { at, voice -> File(at + 1, 1080, voice) }
+        val viewing = playing(*listed.toTypedArray(), original = "ja", episode = episode, asks = asks, remembers = 1080)
+        assertEquals(listed[0].url, viewing.player().url)
+        viewing.watch(2)
+        viewing.stops(3500)
+        val next = listed[gives - 1]
+        assertEquals(next.id, viewing.probes.single().getString("expectedFile"))
+        assertEquals(next.audio, viewing.probes.single().getString("requestedAudio"))
+        viewing.gotReady(next)
+        viewing.stops(5000)
+        assertEquals(next.url, viewing.player().url)
+        org.robolectric.shadows.ShadowToast.reset()
+        plays()
+        assertEquals(tells, org.robolectric.shadows.ShadowToast.showedToast("Nenhuma fonte abriu em alemão. Tocando em japonês."))
+    }
+
+    @Test fun aRescueLeavesTheGermanOf720pToTheSearchBeforeTheOriginal() {
+        val viewing = playing(File(1, 1080), File(2, 1080, "ja"), File(3, 720), original = "ja", remembers = 1080)
+        viewing.watch(2)
+        viewing.stops(3500)
+        assertTrue(viewing.probes.isEmpty())
     }
 
     @Test fun directLinkReaches720WithinThreeProbesDespiteThreeBroken1080Alternatives() {

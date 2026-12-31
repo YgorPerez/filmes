@@ -1008,11 +1008,17 @@ class SlowFileOverTheFilmTest {
     @Test fun aPreparingAlternativeCannotTakeOverAfterAJump() = recheck(jump = true)
     @Test fun aPreparingAlternativeThatStillNeedsADownloadStaysOut() = recheck(waiting = true)
 
-    private fun recheck(jump: Boolean = false, waiting: Boolean = false) {
+    /** With a quality remembered from another play, the check looks for the dub she hears (#5985). */
+    @Test fun aPreparingDubCanTakeOverFromTheSameDubInARememberedQuality() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        recheck(original = "ja")
+    }
+
+    private fun recheck(jump: Boolean = false, waiting: Boolean = false, original: String = playing.audio) {
         files = listOf(playing, second)
         slow(playing, .8)
         good(second)
-        val viewing = watching(held = 12_000) { answer(source(playing).put("originalAudio", playing.spoken())) }
+        val viewing = watching(held = 12_000) { answer(source(playing).put("originalAudio", JSONArray().put(original))) }
         val before = viewing.player().currentPosition
         val requests = mutableListOf<String>()
         repeat(40) {

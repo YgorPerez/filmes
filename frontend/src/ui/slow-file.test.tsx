@@ -144,9 +144,13 @@ async function playing(
   episode?: FilmPlayerProps['episode'],
   prepare?: (reel: Reel, letter: string) => void,
   withTracks = false,
+  prefers = originalAudio?.includes('en') ? 'en' : undefined,
 ) {
-  const options = originalAudio?.includes('en')
-    ? { ...props, profile: { ...props.profile, preferredAudioLanguage: 'en' } }
+  const options = prefers
+    ? {
+        ...props,
+        profile: { ...props.profile, preferredAudioLanguage: prefers },
+      }
     : props
   const progress = vi.fn<(video: HTMLVideoElement) => void>()
   const { result, unmount, rerender } = renderHook(
@@ -1765,6 +1769,106 @@ it('an episode at a fallback height that stops is rescued by another of that hei
   await runs(2)
   expect(current()).toBe('b')
   expect(asked.map((body) => body.expectedFile)).toEqual([id('b')])
+})
+
+/** With 1080p remembered from another play, over files that open with a picture. */
+function playingRemembered(
+  prefers: string,
+  episode?: FilmPlayerProps['episode'],
+) {
+  const { household, person, film: title } = props
+  localStorage.setItem(
+    'finder:quality:' + JSON.stringify([household, person, title]),
+    '1080',
+  )
+  originalAudio = ['ja']
+  const picture = ({ video }: Reel, letter: string) => {
+    const height = files.find((f) => f.fileId === id(letter))!.resolution
+    Object.defineProperties(video, {
+      videoWidth: { value: (height / 9) * 16 },
+      videoHeight: { value: height },
+    })
+  }
+  return playing(0.5, 20, false, episode, picture, false, prefers)
+}
+const lost = 'Nenhuma fonte abriu em alemão. Tocando em japonês.'
+
+it.each([
+  {
+    name: 'in German before the original',
+    prefers: 'de',
+    list: ['de', 'de', 'ja'],
+    plays: 'b',
+  },
+  {
+    name: 'in the original with no other German',
+    prefers: 'de',
+    list: ['de', 'ja'],
+    plays: 'b',
+    missed: lost,
+  },
+  {
+    name: 'in the original of a profile that asks for it',
+    prefers: 'original',
+    list: ['en', 'en', 'ja'],
+    plays: 'c',
+  },
+])(
+  'a remembered quality that stops is rescued $name',
+  async ({ prefers, list, plays, missed }) => {
+    // An episode plays no dub while the list has an original.
+    for (const episode of plays === 'c'
+      ? [undefined]
+      : [undefined, nextEpisode]) {
+      files = list.map((code, n) => file(n + 1, 'abc'[n]!, 1080, [code]))
+      const playing = await playingRemembered(prefers, episode)
+      const { player, runs, breaks, file: current } = playing
+      expect(current()).toBe('a')
+      breaks()
+      let began: boolean | undefined
+      await act(async () => void (began = player().rescueVideo(id('a'))))
+      expect(began).toBe(true)
+      await runs(2)
+      expect(current()).toBe(plays)
+      expect(asked.map((body) => body.expectedFile)).toEqual([id(plays)])
+      expect(player().source?.missed).toBe(missed)
+      cleanup()
+    }
+  },
+)
+
+it('a rescue in 1080p leaves the German of 720p to the search, before the original', async () => {
+  files = [
+    file(1, 'a', 1080, ['de']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 720, ['de']),
+  ]
+  const { player, breaks, file: current } = await playingRemembered('de')
+  breaks()
+  let began: boolean | undefined
+  await act(async () => void (began = player().rescueVideo(id('a'))))
+  expect(began).toBe(false)
+  await act(() => player().play(1, true, 'stalled'))
+  expect(current()).toBe('c')
+})
+
+it('a slow dub that stops goes to the original, not to the dub on its way', async () => {
+  files = ['en', 'en', 'ja'].map((code, n) =>
+    file(n + 1, 'abc'[n]!, 1080, [code]),
+  )
+  const {
+    player,
+    runs,
+    rates,
+    file: current,
+  } = await playingRemembered('original')
+  rates.b = 0.6
+  for (let half = 0; half < 40 && !player().replacement; half++) await runs(0.5)
+  expect(current()).toBe('a')
+  expect(player().replacement?.source.fileId).toBe(id('b'))
+  await act(() => player().play(1, true, 'stalled'))
+  await runs(1)
+  expect(current()).toBe('c')
 })
 
 it('a jump in the episode before does not hide a slow file of the next one (#5757)', async () => {

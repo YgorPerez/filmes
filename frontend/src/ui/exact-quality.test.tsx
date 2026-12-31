@@ -623,6 +623,7 @@ async function fallsBack(
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
   film = false,
+  profile = at(2).profile,
 ) {
   localStorage.setItem(
     'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
@@ -682,7 +683,7 @@ async function fallsBack(
   const next = open({
     ...props,
     ...(film && { episode: undefined }),
-    profile: { ...props.profile, preferredAudioLanguage: asks },
+    profile: { ...profile, preferredAudioLanguage: asks },
   })
   await opens(next)
   return next
@@ -947,6 +948,146 @@ it.each([
     expect(next.current.failure).toBeUndefined()
   },
 )
+
+const [german, japanese, english] = [['de'], ['ja'], ['en']]
+const lost = 'Nenhuma fonte abriu em alemão. Tocando em japonês.'
+it.each([
+  {
+    name: 'plays the Japanese original with none left in German',
+    asks: 'de',
+    answers: [{ audio: german, resolution: 1080 }, { audio: japanese }],
+    plays: 'b',
+    missed: lost,
+  },
+  {
+    name: 'plays German in 720p before Japanese in 1080p',
+    asks: 'de',
+    answers: [
+      { audio: german, resolution: 1080 },
+      { audio: japanese, resolution: 1080 },
+      { audio: german },
+    ],
+    plays: 'c',
+  },
+  {
+    name: 'plays the original with no German that opens',
+    asks: 'de',
+    answers: [
+      { audio: german, resolution: 1080 },
+      { audio: german, dead: true },
+      { audio: japanese },
+    ],
+    plays: 'c',
+    missed: lost,
+  },
+  {
+    name: 'goes from an English dub to the original of a profile that asks for it',
+    asks: 'original',
+    answers: [{ audio: english, resolution: 1080 }, { audio: japanese }],
+    waits: 'b',
+    plays: 'b',
+  },
+  {
+    name: 'goes to the original listed after another English dub',
+    asks: 'original',
+    answers: [
+      { audio: english, resolution: 1080 },
+      { audio: english, resolution: 1080 },
+      { audio: japanese, resolution: 1080 },
+    ],
+    waits: 'c',
+    plays: 'c',
+  },
+  {
+    name: 'stays in English with no original left',
+    asks: 'original',
+    answers: [
+      { audio: english, resolution: 1080 },
+      { audio: english, resolution: 1080 },
+    ],
+    plays: 'b',
+  },
+])(
+  'a remembered quality whose file stops $name',
+  async ({ asks, answers, waits, plays, missed }) => {
+    for (const film of [true, false])
+      for (const trigger of ['stalled', 'error'] as const) {
+        // The original joins the list only after the dub plays.
+        if (waits) broken.add(id(waits))
+        const next = await fallsBack(asks, ['ja'], answers, undefined, film)
+        expect(next.current.source?.fileId).toBe(id('a'))
+        broken.clear()
+        await act(async () => next.current.recovered())
+        await act(() => next.current.play(1, true, trigger))
+        const { source, failure } = next.current
+        expect({
+          film,
+          trigger,
+          plays: source?.fileId,
+          missed: source?.missed,
+          failure,
+        }).toEqual({
+          film,
+          trigger,
+          plays: id(plays),
+          missed,
+          failure: undefined,
+        })
+        cleanup()
+      }
+  },
+)
+
+it.each([true, false])(
+  'a file that stops does not bring back the language she left (film: %s)',
+  async (movie) => {
+    const next = await fallsBack(
+      'de',
+      ['ja'],
+      [
+        { audio: english, resolution: 1080 },
+        { audio: german, resolution: 1080 },
+        { audio: japanese },
+      ],
+      inAnotherLanguage,
+      movie,
+    )
+    expect(next.current.source?.fileId).toBe(id('a'))
+    await act(async () => next.current.recovered())
+    await act(() => next.current.play(1, true, 'stalled'))
+    expect(next.current.source?.fileId).toBe(id('c'))
+  },
+)
+
+it('Final Declaration goes from one Japanese file to another, and never to a dub', async () => {
+  for (const audio of [japanese, english]) {
+    const props = at(2)
+    const next = await fallsBack(
+      'original',
+      ['ja'],
+      [
+        { audio: japanese, resolution: 1080 },
+        { audio: english, resolution: 1080 },
+        { audio },
+      ],
+      undefined,
+      false,
+      {
+        ...props.profile,
+        audioLanguages: ['original'],
+        onlyAudioLanguages: true,
+      },
+    )
+    expect(next.current.source?.fileId).toBe(id('a'))
+    await act(async () => next.current.recovered())
+    await act(() => next.current.play(1, true, 'stalled'))
+    expect(next.current.source?.fileId).toBe(
+      audio === japanese ? id('c') : id('a'),
+    )
+    expect(Boolean(next.current.failure)).toBe(audio !== japanese)
+    cleanup()
+  }
+})
 
 it('no dub plays while an original may still open', async () => {
   const next = await fallsBack(
