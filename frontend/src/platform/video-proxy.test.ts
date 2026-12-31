@@ -68,6 +68,8 @@ type Asked = {
 type Host = (asked: Asked) => Response | Promise<Response>
 
 const BYTES = 'the bytes of the film'
+/** What the host says of the whole file: one of a few bytes is no film (#6083). */
+const FILM_SIZE = 3_000_000_000
 const movie = '\0\0\0\x10ftypisom0000film'
 function media(data: string, etag = '"v1"'): Host {
   return ({ headers }) => {
@@ -97,7 +99,9 @@ const host: Host = ({ method, headers }) => {
     status: from ? 206 : 200,
     headers: {
       'content-type': 'video/x-matroska',
-      'content-length': String(part.length),
+      'content-length': String(
+        method === 'HEAD' && !from ? FILM_SIZE : part.length,
+      ),
       'accept-ranges': 'bytes',
       'set-cookie': 'host=1',
       ...(from && { 'content-range': `bytes ${start}-${end}/${BYTES.length}` }),
