@@ -425,6 +425,13 @@ async function plays(
     load,
     asked,
     told,
+    /** She pauses the film, or plays it, and the page tells the player. */
+    rests: (on: boolean) =>
+      act(async () => {
+        if (on) video.pause()
+        else await video.play()
+        result.current[on ? 'save' : 'started'](video)
+      }),
     /** The film goes on for this long, as the browser tells it. */
     goesOn: async (ms: number) => {
       for (let left = ms; left > 0; left -= 1000) {
@@ -623,15 +630,17 @@ it('a pause during the wait holds when the link returns', async () => {
 })
 
 it('a pause holds the 2 minutes, and a play opens the file again', async () => {
-  const { player, video, load, film: screen, dry, run } = await plays(0)
+  const { player, video, load, film: screen, rests, dry, run } = await plays(0)
+  // The player itself leaves the element paused as it reads it again.
+  video.addEventListener('emptied', () => (screen.paused = true))
   dry()
   await run(60_000)
-  await act(async () => video.pause())
+  await rests(true)
   const loads = load.mock.calls.length
   await run(600_000)
   expect(player.current.failure).toBeUndefined()
   expect(load).toHaveBeenCalledTimes(loads)
-  await act(async () => void video.play())
+  await rests(false)
   expect(load).toHaveBeenCalledTimes(loads + 1)
   screen.goes = false
   await run(50_000)
@@ -699,7 +708,7 @@ it('a source that breaks after a few seconds of film every time ends in 10 minut
 it.each(['film', 'wait'])(
   'the time she pauses is not time of trying (in the %s)',
   async (pausedIn) => {
-    const { player, video, dry, flows, run } = await plays(0)
+    const { player, rests, dry, flows, run } = await plays(0)
     for (let stop = 0; stop < 5; stop++) {
       dry()
       await run(58_000)
@@ -709,9 +718,9 @@ it.each(['film', 'wait'])(
       dry()
       await run(20_000)
     }
-    await act(async () => video.pause())
+    await rests(true)
     await run(900_000)
-    await act(async () => void video.play())
+    await rests(false)
     if (pausedIn === 'wait') await flows()
     dry()
     await run(30_000)

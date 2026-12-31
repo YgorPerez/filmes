@@ -2826,6 +2826,9 @@ function useSource(
     keep: () => void
     /** The film stays here: until then a TV may take it (#3768). */
     stays: () => Promise<void> | undefined
+    /** She paused it. The element does not say: a new load, and a search for
+     * another file, leave it paused too. */
+    rests: () => boolean
   },
 ) {
   const { restore, startOver, startHere } = checkpoint
@@ -3554,9 +3557,6 @@ function useSource(
     trying.current.ms >= TRYING_MS
   /** The wait for the only file, once it stopped at a place. */
   const [awaited, setAwaited] = useState<AwaitedFile>()
-  /** She paused the film that is waited for. The element does not say: each new
-   * load leaves it paused. */
-  const rests = useRef(false)
   /** The only file stopped, or broke on its way: it is waited for at the same
    * place (#6022). */
   function awaitsFile(shown: Source, video: HTMLVideoElement, broke: boolean) {
@@ -3565,7 +3565,6 @@ function useSource(
     if (awaited?.url === shown.url && Math.abs(awaited.at - at) < 1) return
     if (hadItsTime(shown.url)) return ranOutOfTime(shown)
     failsAgain(shown.url)
-    if (!awaited) rests.current = video.paused
     // It is told as stopped only after `QUIET_MS`.
     const since = startClock() - (broke ? 0 : QUIET_MS)
     setAwaited({ url: shown.url, at, video, since, broke })
@@ -3579,7 +3578,7 @@ function useSource(
     if (now?.url !== url || source?.url !== url) return true
     const video = live()
     // A film she paused is not being tried.
-    if (awaited ? rests.current : video?.paused) return false
+    if (film.rests()) return false
     now.ms += ms
     const gained = (video?.currentTime ?? 0) - (from ?? Infinity)
     // More than that is a jump.
@@ -7750,6 +7749,7 @@ function useSource(
     checkpoint.retrySeek(currentTime)
     return { ...now, at: currentTime, since: startClock() }
   })
+  const rests = useEffectEvent(() => film.rests())
   const waitLeaves = useEffectEvent(() =>
     setRecovering((now) => (now === SAME_PLACE ? '' : now)),
   )
@@ -7766,11 +7766,16 @@ function useSource(
       ? [BROKE_AGAIN_MS, ...OPENS_AGAIN_MS]
       : [...OPENS_AGAIN_MS]
     const { video } = awaited
-    const wait = { ms: startClock() - awaited.since, until: startClock() }
+    const wait = {
+      ms: startClock() - awaited.since,
+      until: startClock(),
+      rested: false,
+    }
     const look = () => {
       const now = startClock()
       // A pause is not a wait.
-      if (!rests.current) wait.ms += now - wait.until
+      if (rests()) wait.rested = true
+      else wait.ms += now - wait.until
       wait.until = now
       if (waitIsOver(awaited, wait.ms)) return setAwaited(undefined)
       const moved = waitMoves(awaited)
@@ -7779,21 +7784,14 @@ function useSource(
       opens.shift()
       opensAgain(video)
     }
-    const pauses = () => {
-      look()
-      rests.current = true
-    }
     const plays = () => {
-      if (!rests.current) return
-      look()
-      rests.current = false
+      if (!wait.rested) return
+      wait.rested = false
       if (video.error || !video.readyState) opensAgain(video)
     }
-    video.addEventListener('pause', pauses)
     video.addEventListener('play', plays)
     const timer = window.setInterval(look, 1000)
     return () => {
-      video.removeEventListener('pause', pauses)
       video.removeEventListener('play', plays)
       window.clearInterval(timer)
       waitLeaves()
@@ -9696,6 +9694,7 @@ export function usePlayer(
           undefined),
       keep: keepFilm,
       stays: () => handing.current?.over,
+      rests: () => !life.playing,
     },
   )
   /** The next time starts from what plays now. */
@@ -10841,7 +10840,9 @@ export function usePlayer(
      * before another source took its place. */
     resumes: () => life.playing,
     started: (video: HTMLVideoElement) => {
-      if (!ownsVideo(video) || !isOpen(video) || video.paused) return
+      if (!ownsVideo(video) || video.paused) return
+      // As in `pause`: what she does during the wait counts.
+      if (!isOpen(video)) return controls.awaiting && life.intend(true)
       setEnded(false)
       life.intend(true)
     },
