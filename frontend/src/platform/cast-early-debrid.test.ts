@@ -23,13 +23,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const logs = (line: string) =>
-  vi.waitFor(() =>
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(line)),
-  )
+type Cast = Awaited<ReturnType<typeof chromecasts>>
 /** The early search is over: with a file, or left to the receiver. */
-const searchEnds = () => logs('resolver: site tv debrid')
-const givesUp = () => logs('Cast ahead: left to the receiver')
+const searchEnds = (it: Cast) => it.logs('resolver: site tv debrid')
+const givesUp = (it: Cast) => it.logs('Cast ahead: left to the receiver')
 
 test.each(['503', 'timeout'])(
   'Cast still checks TorBox when Real-Debrid returns %s and waits for the receiver',
@@ -52,13 +49,13 @@ test.each(['503', 'timeout'])(
         : torbox(input, init),
     )
     const code = await it.chooses(PLACE)
-    await givesUp()
+    await givesUp(it)
     expect(rd.log).toContain('torrents')
     expect(box.log).toContain('torrents/checkcached')
     expect(box.fetched).toEqual([])
     const tv = it.receiver()
     tv.takes(code)
-    await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 409]))
+    await tv.hears(409)
     expect(box.fetched).toEqual(['b'])
     tv.ends()
   },
@@ -70,12 +67,12 @@ test('what the debrid would have to fetch waits for the receiver to ask', async 
     ['b', { cached: false, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
   ])
   const code = await it.chooses(PLACE)
-  await givesUp()
+  await givesUp(it)
   expect(box.log).toContain('torrents/checkcached')
   expect(box.fetched).toEqual([])
   const tv = it.receiver()
   tv.takes(code)
-  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 409]))
+  await tv.hears(409)
   expect(box.fetched).toEqual(['b'])
   tv.ends()
 })
@@ -86,7 +83,7 @@ test('nor is what TorBox has cached added to the account', async () => {
     ['a', { cached: true, filename: 'Film.2021.1080p.H264.AAC.mp4' }],
   ])
   await it.chooses(PLACE)
-  await givesUp()
+  await givesUp(it)
   expect(box.torrents.size).toBe(0)
   expect(box.log).not.toContain('torrents/createtorrent')
 })
@@ -101,11 +98,11 @@ test('nothing is added to Real-Debrid before the receiver asks, and then once', 
   await it.debrid()
   const rd = realDebrid([['a', MP4]])
   const code = await it.chooses(PLACE)
-  await givesUp()
+  await givesUp(it)
   expect(rd.torrents.size).toBe(0)
   const tv = it.receiver()
   tv.takes(code)
-  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
+  await tv.hears(200)
   expect(adds(rd)).toHaveLength(1)
   tv.ends()
 })
@@ -124,7 +121,7 @@ test('a file it holds that does not open gives no turn to one it would add', asy
   })
   rd.hooks.set('unrestrict/link', () => rejected(503, 24))
   await it.chooses(PLACE)
-  await givesUp()
+  await givesUp(it)
   expect(rd.log).toContain('unrestrict/link')
   expect(adds(rd)).toEqual([])
 })
@@ -143,7 +140,7 @@ test('a torrent that a check added is left to it', async () => {
     await import('../../server/check-entries')
   recordEntry(it.account(), entry, moment())
   await it.chooses(PLACE)
-  await givesUp()
+  await givesUp(it)
   // The check still deletes it.
   expect(isCheckEntry(entry)).toBe(true)
   expect(rd.log).not.toContain('unrestrict/link')
@@ -179,7 +176,7 @@ test('the key counts as playing only once the receiver took the file', async () 
     await import('../../server/real-debrid-proxy')
   forgetRealDebridProxy()
   const { resolves } = await it.waits()
-  await searchEnds()
+  await searchEnds(it)
   // Another home may still play through this server.
   expect(proxyRefusal(it.account(), 'another')).toBeUndefined()
   expect((await resolves(body)).status).toBe(200)
@@ -226,7 +223,7 @@ test.each<{ name: string; hers: Hers; refusedOnce?: true; hears: string }>([
         return rejected(451, 35)
       })
     const { resolves } = await it.starts()
-    await searchEnds()
+    await searchEnds(it)
     const answer = await resolves(body)
     const { url, error } = (await answer.json()) as Record<string, string>
     const said = error ?? new URL(url!).pathname[1]
@@ -265,7 +262,7 @@ test('a file is tied to its download for the converter only once the receiver to
   const { it, files, client, finds, opened } = await held(useFixture())
   await finds('up')
   const code = await it.chooses(PLACE)
-  await searchEnds()
+  await searchEnds(it)
   expect(opened()).toHaveLength(1)
   const checkConverted = vi.fn<() => Promise<'unknown'>>(async () => 'unknown')
   // A page says that the converter gave none of it.
@@ -275,7 +272,7 @@ test('a file is tied to its download for the converter only once the receiver to
   expect(checkConverted).not.toHaveBeenCalled()
   const tv = it.receiver()
   tv.takes(code)
-  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
+  await tv.hears(200)
   expect(opened()).toHaveLength(1)
   await says()
   expect(checkConverted).toHaveBeenCalledWith('DOWNLOAD1')
@@ -286,12 +283,12 @@ test('a converter found down after the early search has the files ranked again',
   const { it, finds, opened } = await held(useFixture())
   await finds('up')
   const code = await it.chooses(PLACE)
-  await searchEnds()
+  await searchEnds(it)
   expect(opened()).toHaveLength(1)
   await finds('down')
   const tv = it.receiver()
   tv.takes(code)
-  await vi.waitFor(() => expect(tv.answers).toContainEqual(['resolver', 200]))
+  await tv.hears(200)
   expect(opened()).toHaveLength(2)
   tv.ends()
 })
@@ -313,7 +310,7 @@ test('the early search looks at no file that names no language, and takes part i
   )
   look.uses(entry)
   await it.chooses(PLACE)
-  await givesUp()
+  await givesUp(it)
   expect(adds(rd)).toEqual([])
   expect(rd.torrents.size + rd.downloads.size).toBe(0)
   // It was the only one, and is still the last.

@@ -847,3 +847,25 @@ it('distinguishes private player keys even if the rest of the path is hidden', (
   })
   expect(pair('unobserved')).toMatchObject({ sameRoute: null })
 })
+
+it('tells the error of one listing only once no other replaces the fetch of the process', async () => {
+  const own = globalThis.fetch
+  const rows = Array.from({ length: 20 }, (_, n) => file(n))
+  await expect(
+    pairedInventory({
+      ...pair,
+      finder: [
+        capture(rows),
+        // No mapping is known for the episode: it is refused at once.
+        { ...capture([], 903), variant: 'mapped' },
+      ],
+      desktop: [],
+    }),
+  ).rejects.toThrow('unmapped_episode')
+  const seen = new Set<unknown>()
+  for (let turn = 0; turn < 50; turn++) {
+    seen.add(globalThis.fetch)
+    await new Promise((next) => setImmediate(next))
+  }
+  expect([...seen]).toEqual([own])
+})
