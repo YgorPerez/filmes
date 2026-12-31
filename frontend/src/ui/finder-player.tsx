@@ -160,6 +160,7 @@ import {
   usePlaylistRef,
 } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
+import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1977,12 +1978,21 @@ function holdEpisode(
       if (engine.media instanceof HTMLVideoElement && media.engine === engine)
         fragmentLoading(engine.media, frag)
     }
+    const policy = engine.config.fragLoadPolicy
     const restore = () => {
       engine.off(fragment, requested)
+      engine.config.fragLoadPolicy = policy
       media.removeEventListener('loadedmetadata', restore)
     }
     if (opening.remux) {
       engine.on(fragment, requested)
+      // Its subtitles come after the first segment, however long that takes.
+      engine.config.fragLoadPolicy = {
+        default: {
+          ...policy.default,
+          maxTimeToFirstByteMs: EPISODE_METADATA_MS,
+        },
+      }
       media.addEventListener('loadedmetadata', restore)
     }
     engine.once(parsed, pin)

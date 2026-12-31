@@ -104,6 +104,10 @@ export function tellSpareNetwork(media: HlsJsAdapter) {
 }
 
 type Load = Parameters<InstanceType<Engine['config']['loader']>['load']>
+type Retry = NonNullable<
+  Engine['config']['fragLoadPolicy']['default']['errorRetry']
+>
+type ShouldRetry = Parameters<NonNullable<Retry['shouldRetry']>>
 
 /** The Motor sends a segment only once it is whole, and works on one for 120 s
  * at most, or 240 s with the encoder of the graphics card. Then it says that it
@@ -143,6 +147,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   const { loader: Usual, fragLoadPolicy: usualPolicy } = config
   let release: (() => void) | undefined
   let failing: number | undefined
+  /** The Motor had all the time it has for the segment that just failed. */
+  let spent = false
   const film = () =>
     engine.media instanceof HTMLVideoElement ? engine.media : undefined
   /** Does it once the film has nothing left to play. */
@@ -190,11 +196,15 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           // It stays asked: hls.js asks again, or gives up (`onFatal`).
           onError: (...data) => {
             this.leave = undefined
+            spent = data[0].code === 504
             callbacks.onError(...data)
+            spent = false
           },
           onTimeout: (...data) => {
             this.leave = undefined
+            spent = true
             callbacks.onTimeout(...data)
+            spent = false
           },
         },
       )
@@ -209,17 +219,18 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     }
   }
   config.loader = Guarded
-  const { errorRetry } = usualPolicy.default
+  const unlessSpent = (retry: Retry | null) =>
+    retry && {
+      ...retry,
+      shouldRetry: (...[, , , , usual]: ShouldRetry) => !spent && usual,
+    }
+  const { errorRetry, timeoutRetry } = usualPolicy.default
+  // A subtitle goes by the same policy, and keeps its usual tries.
   config.fragLoadPolicy = {
     default: {
       ...usualPolicy.default,
-      timeoutRetry: null,
-      errorRetry: errorRetry && {
-        ...errorRetry,
-        // The Motor worked on it for all the time it has.
-        shouldRetry: (_retry, _count, _timeout, response, usual) =>
-          response?.code !== 504 && usual,
-      },
+      timeoutRetry: unlessSpent(timeoutRetry),
+      errorRetry: unlessSpent(errorRetry),
     },
   }
   const failed = 'hlsError' as Extract<

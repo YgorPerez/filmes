@@ -34,7 +34,9 @@ function reader({ only = true, readyState = 2 } = {}) {
     currentTime: { value: 12 },
   })
   let heard: ((name: string, data: object) => void) | undefined
-  let answer: { onSuccess: () => void } | undefined
+  let answer:
+    | { onSuccess: () => void; onError?: (error: { code: number }) => void }
+    | undefined
   class Loader {
     load(_context: object, _options: object, callbacks: typeof answer) {
       answer = callbacks
@@ -44,7 +46,12 @@ function reader({ only = true, readyState = 2 } = {}) {
   }
   const startLoad = vi.fn<(at: number) => void>()
   const engine = {
-    config: { loader: Loader, fragLoadPolicy: { default: {} } },
+    config: {
+      loader: Loader,
+      fragLoadPolicy: {
+        default: { errorRetry: {} as { shouldRetry?: () => boolean } },
+      },
+    },
     media: video,
     on: (_: string, listener: typeof heard) => (heard = listener),
     off: () => (heard = undefined),
@@ -77,6 +84,18 @@ function reader({ only = true, readyState = 2 } = {}) {
         frag: {},
         response: code === undefined ? undefined : { code },
       }),
+    engine,
+    /** What hls.js decides as a request for this `type` answers `code`. */
+    fails: (type: string, code: number, decides: () => boolean) => {
+      let decided: boolean | undefined
+      new engine.config.loader().load(
+        { frag: { type } } as never,
+        { loadPolicy: {} } as never,
+        { onError: () => (decided = decides()) } as never,
+      )
+      answer!.onError!({ code })
+      return decided
+    },
     segmentComes: () => {
       new engine.config.loader().load(
         { frag: { type: 'main' } } as never,
@@ -165,6 +184,20 @@ it('says nothing, and breaks nothing, once the player let it go', () => {
   video.dispatchEvent(new Event('waiting'))
   expect(startLoad).not.toHaveBeenCalled()
   expect(broke).not.toHaveBeenCalled()
+})
+
+it('a segment the Motor gave up on is not asked for at once, and a subtitle keeps its tries', () => {
+  const shouldRetry = vi.fn<() => boolean>()
+  const { engine, fails } = reader()
+  const asksAgain = () =>
+    engine.config.fragLoadPolicy.default.errorRetry!.shouldRetry!(
+      ...([{}, 0, false, undefined, true] as never as Parameters<
+        typeof shouldRetry
+      >),
+    )
+  expect(fails('main', 502, asksAgain)).toBe(true)
+  expect(fails('main', 504, asksAgain)).toBe(false)
+  expect(fails('subtitle', 504, asksAgain)).toBe(true)
 })
 
 /** A film the browser plays as it is, `remaining` files after it. */
