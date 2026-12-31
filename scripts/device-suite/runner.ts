@@ -612,6 +612,21 @@ function judgeStrict(
   return result
 }
 
+/** Close the ports the run opened, also when the keeper owns the session. */
+async function removeRelays(
+  session: DeviceSession,
+): Promise<readonly string[]> {
+  if (!session.removeRelays) return []
+  try {
+    const res = await session.removeRelays()
+    return res.exitCode === 0 ? [] : [`removeRelays exited ${res.exitCode}`]
+  } catch (error) {
+    return [
+      `removeRelays: ${error instanceof Error ? error.message : 'failed'}`,
+    ]
+  }
+}
+
 /** Run the complete multi-device suite end-to-end. */
 export async function runDeviceSuite(
   options: SuiteRunOptions,
@@ -739,6 +754,7 @@ export async function runDeviceSuite(
         judgeOptions,
       ),
     )
+    const relayErrors = await removeRelays(options.session)
     return {
       schemaVersion: RESULT_SCHEMA_VERSION,
       suiteId: FIXED_SUITE_ID,
@@ -757,7 +773,11 @@ export async function runDeviceSuite(
         restoreMs: 0,
         totalMs: timings.prepareMs,
       },
-      restoration: { executed: false, verified: true, errors: [] },
+      restoration: {
+        executed: false,
+        verified: relayErrors.length === 0,
+        errors: relayErrors,
+      },
       overallVerdict: 'not_run',
       results,
       excludedMetrics,
@@ -1179,6 +1199,8 @@ export async function runDeviceSuite(
           `clearAppData: ${error instanceof Error ? error.message : 'failed'}`,
         )
       }
+
+      restoreErrors.push(...(await removeRelays(options.session)))
 
       if (options.manageSession && sessionOpened && options.session.close) {
         try {

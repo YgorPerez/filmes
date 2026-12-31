@@ -68,6 +68,8 @@ export type DeviceSession = {
   installApk(apkPath: string): Promise<ShellResult>
   open?(): Promise<ShellResult>
   relay?(devicePort: number, hostPort: number): Promise<ShellResult>
+  /** Undo what `relay` opened with `adb reverse`; `devq` undoes its own. */
+  removeRelays?(): Promise<ShellResult>
   recordDid?(
     what: string,
     options?: { readonly undo?: string; readonly persist?: boolean },
@@ -298,6 +300,25 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
   const { device, requestId } = options
   const reversedPorts = new Set<number>()
 
+  const removeRelays = async (): Promise<ShellResult> => {
+    let last: ShellResult = { exitCode: 0, stdout: '', stderr: '' }
+    for (const devicePort of reversedPorts) {
+      const res = await run(bin, [
+        'session',
+        'exec',
+        device,
+        '--',
+        'adb',
+        'reverse',
+        '--remove',
+        `tcp:${devicePort}`,
+      ])
+      if (res.exitCode === DEVQ_EXIT.OK) reversedPorts.delete(devicePort)
+      else last = res
+    }
+    return last
+  }
+
   const beginOrEnd = async (
     action: 'begin' | 'end',
   ): Promise<BeginEndResult> => {
@@ -425,21 +446,9 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
     async clearAppData(pkg: string): Promise<ShellResult> {
       return run(bin, ['session', 'clear', device, pkg])
     },
+    removeRelays,
     async close(): Promise<ShellResult> {
-      const portsToRemove = [...reversedPorts]
-      reversedPorts.clear()
-      for (const devicePort of portsToRemove) {
-        await run(bin, [
-          'session',
-          'exec',
-          device,
-          '--',
-          'adb',
-          'reverse',
-          '--remove',
-          `tcp:${devicePort}`,
-        ])
-      }
+      await removeRelays()
       return run(bin, ['session', 'close', device])
     },
   }

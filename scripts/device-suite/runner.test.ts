@@ -1179,6 +1179,27 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     }
   })
 
+  it('closes the ports it opened when the keeper owns the session, also after a failed preflight (#5895)', async () => {
+    for (const minLinkMBps of [5, 1_000]) {
+      const { baseOptions, commands } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        manageSession: false,
+        minLinkMBps,
+        session: {
+          ...baseOptions.session,
+          async removeRelays() {
+            commands.push('removeRelays')
+            return okShell('')
+          },
+        },
+      })
+      expect(report.preflight.ok).toBe(minLinkMBps === 5)
+      expect(commands.at(-1)).toBe('removeRelays')
+      expect(commands).not.toContain('devq:close')
+    }
+  })
+
   it('stops without measuring when the app data cannot be cleared (#5895)', async () => {
     const { baseOptions, commands } = createFakeHarness()
     const report = await runDeviceSuite({
