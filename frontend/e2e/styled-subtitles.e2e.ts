@@ -6,6 +6,8 @@ import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 // styled.mkv is 12 seconds of black and silence, an OP chapter and an ASS
 // track. Its own tiny font has just one glyph, X, a solid square. The
 // second X changes from red to blue at 5 s through karaoke.
+// styled-episode.mkv has the same track, font and chapter in the 31 minutes of
+// the episode: a file far shorter than its episode is refused (#5929).
 test('the sign keeps its font, colours and position across seeks and full screen', async ({
   page,
 }, info) => {
@@ -126,7 +128,7 @@ for (const failure of ['ass_no_fonts', 'ass_font_invalid', 'ass_renderer']) {
 test('the embedded OP chapter beats the episode recap for this file', async ({
   page,
 }, info) => {
-  await serveEpisodes(page, { tt9050732: 'styled.mkv' })
+  await serveEpisodes(page, { tt9050732: 'styled-episode.mkv' }, 1860)
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   await browseSeason(page, 1)
@@ -144,6 +146,9 @@ test('the embedded OP chapter beats the episode recap for this file', async ({
   const skip = page.getByRole('button', { name: 'Pular abertura' })
   await expect(skip).toBeVisible()
   await expect(skip).toHaveAttribute('data-source', 'chapter')
+  await expect(page.getByRole('button', { name: 'Pular resumo' })).toHaveCount(
+    0,
+  )
   await snap(page, info, 'skip-chapter', video.locator('..'))
   await skip.click()
   await expect

@@ -9576,9 +9576,13 @@ export function usePlayer(
   )
   const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
+    // A search left halfway comes back empty, and says nothing of the file:
+    // stored, it would never be asked again (#6039).
+    const keep = (listed: FoundSubtitles) => {
+      if (!signal.aborted) found(source, listed)
+    }
     if (!source.subtitles)
-      return found(
-        source,
+      return keep(
         await externalSubtitles(
           reading,
           source,
@@ -9612,8 +9616,7 @@ export function usePlayer(
     if (source.throughMotor && video) await untilSpared(video, signal)
     const embedded = await readLocally(motor, source.file ?? source.url, signal)
     if (embedded !== undefined)
-      found(
-        source,
+      keep(
         await listedSubtitles(
           reading,
           source.subtitleFile,
