@@ -221,3 +221,21 @@ func TestFfmpegTakesFramesFromALink(t *testing.T) {
 		t.Fatalf("frame %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
 }
+
+// The engine holds the readers of the very address the player gave it (#5977).
+func TestTheAddressReachesTheEngineAsThePlayerGaveIt(t *testing.T) {
+	engine, _ := url.Parse("http://127.0.0.1:1234")
+	for _, src := range []string{"https://host.example/d/um filme é.mkv", "https://host.example/d/um%20filme.mkv?t=a+b", "HTTPS://Host.example/d/x.mkv"} {
+		input, _, err := asideFile(engine, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("d"); got != src || !u.Query().Has("aside") {
+			t.Errorf("%q reached the engine as %q", src, input)
+		}
+	}
+}

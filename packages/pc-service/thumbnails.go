@@ -133,7 +133,9 @@ func playedFile(engine *url.URL, src string) (input, identity string, err error)
 			return u.String(), identity, nil
 		}
 		relay := engine.JoinPath("proxy", "stream")
-		relay.RawQuery = url.Values{"d": {u.String()}}.Encode()
+		// As the player gives it to the engine, which tells by it that both
+		// read the same file.
+		relay.RawQuery = url.Values{"d": {src}}.Encode()
 		return relay.String(), identity, nil
 	case u.Scheme == "http" && isLoopback(u.Hostname()) && u.Port() == strconv.Itoa(DefaultPort) &&
 		torrentFile.MatchString(u.Path):

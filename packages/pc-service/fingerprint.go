@@ -350,21 +350,34 @@ func FFmpegDecode(bin string) Decode {
 		if err != nil {
 			return nil, err
 		}
-		if err := cmd.Start(); err != nil {
-			return nil, err
-		}
-		return &decoding{ReadCloser: out, cmd: cmd}, nil
+		return decode(cmd, out)
 	}
 }
 
 type decoding struct {
 	io.ReadCloser
-	cmd *exec.Cmd
+	cmd   *exec.Cmd
+	input inputWatch
 }
 
-// Close waits for ffmpeg: a file it could not read is an error, not a short
-// fingerprint.
+func decode(cmd *exec.Cmd, out io.ReadCloser) (io.ReadCloser, error) {
+	d := &decoding{ReadCloser: out, cmd: cmd}
+	cmd.Stderr = &d.input
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// Close waits for ffmpeg: a file it could not read, or not to its end, is an
+// error, not a short fingerprint.
 func (d *decoding) Close() error {
 	_ = d.ReadCloser.Close()
-	return d.cmd.Wait()
+	if err := d.cmd.Wait(); err != nil {
+		return err
+	}
+	if d.input.cut {
+		return errInputCut
+	}
+	return nil
 }
