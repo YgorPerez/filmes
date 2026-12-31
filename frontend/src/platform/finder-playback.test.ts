@@ -363,6 +363,8 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     next: 1,
     sources: [1],
     sourceDetails: [{ next: 1 }],
+    // Nobody knows the original of this title, nor its country (#6130).
+    guessedOriginal: [],
   })
   const first = await resolve()
   expect(first.status).toBe(200)
@@ -373,6 +375,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     next: 3,
     sources: [2, 3],
     sourceDetails: [{ next: 2 }, { next: 3 }],
+    guessedOriginal: [],
   })
   expect(await (await resolve({ from: 2 })).json()).toEqual({
     url: 'https://media.example/backup.mp4',

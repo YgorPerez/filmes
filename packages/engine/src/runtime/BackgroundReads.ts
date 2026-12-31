@@ -91,7 +91,7 @@ const sharedReads = Effect.gen(function* () {
       const failed = failedAt.get(key)
       return failed !== undefined && now - failed < RETRY_MS
     })
-  return { share, failedLately }
+  return { share, failedLately, isRunning: (key: string) => running.has(key) }
 })
 
 type Share = <A, R>(
@@ -127,6 +127,32 @@ const limitedWait = (share: Share) => {
     })
 }
 
+/** The wait that is worth it once: nobody after the first waits for a read that
+ * was late, until it ends, nor for one that failed lately. */
+const waitOnce = ({
+  share,
+  failedLately,
+  isRunning,
+}: Effect.Success<typeof sharedReads>) => {
+  const late = new Set<string>()
+  return <A, R>(
+    key: string,
+    longest: Duration.Input,
+    read: Effect.Effect<BackgroundRead<A>, never, R>,
+  ) =>
+    Effect.gen(function* () {
+      if (late.has(key) && isRunning(key)) return 'late' as const
+      late.delete(key)
+      if (yield* failedLately(key)) return undefined
+      const done = yield* share(key, read, false)
+      const came = yield* Effect.timeoutOption(Deferred.await(done), longest)
+      if (Option.isSome(came))
+        return came.value as BackgroundRead<A> | undefined
+      late.add(key)
+      return 'late' as const
+    })
+}
+
 export class BackgroundReads extends Context.Service<
   BackgroundReads,
   {
@@ -140,6 +166,14 @@ export class BackgroundReads extends Context.Service<
      * goes on. One whose last read was late is not waited for at all, until a
      * read of it is quick again. */
     readonly waitUpTo: <A, R>(
+      key: string,
+      longest: Duration.Input,
+      read: Effect.Effect<BackgroundRead<A>, never, R>,
+    ) => Effect.Effect<BackgroundRead<A> | 'late' | undefined, never, R>
+    /** As `waitUpTo`, for a read whose answer is kept: once a late one ends,
+     * the next who asks waits again. One that did not get everything is not
+     * asked again for `RETRY_MS`, and is `undefined` meanwhile. */
+    readonly waitOnce: <A, R>(
       key: string,
       longest: Duration.Input,
       read: Effect.Effect<BackgroundRead<A>, never, R>,
@@ -160,7 +194,8 @@ export class BackgroundReads extends Context.Service<
 >()('@filmes/engine/runtime/BackgroundReads') {
   static readonly layer: Layer.Layer<BackgroundReads> = Layer.effect(
     BackgroundReads,
-    Effect.map(sharedReads, ({ share, failedLately }) => {
+    Effect.map(sharedReads, (reads) => {
+      const { share, failedLately } = reads
       const starting =
         (inTurn: boolean) =>
         <A, R>(key: string, read: Effect.Effect<BackgroundRead<A>, never, R>) =>
@@ -177,6 +212,7 @@ export class BackgroundReads extends Context.Service<
             Deferred.await,
           ) as Effect.Effect<BackgroundRead<A> | undefined, never, R>,
         waitUpTo: limitedWait(share),
+        waitOnce: waitOnce(reads),
         start: starting(true),
         startAside: starting(false),
       }

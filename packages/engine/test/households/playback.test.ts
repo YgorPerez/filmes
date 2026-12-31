@@ -1,8 +1,9 @@
-import { Effect } from 'effect'
+import { Duration, Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
+  Fetch,
   deleteHousehold,
   recommendSession,
   markEpisodes,
@@ -37,15 +38,22 @@ import {
   childBirthYearSet,
   childMayPlay,
   originalLanguages,
+  playedLanguages,
   titleLength,
   tvSearch,
   dismissPlayback,
   episodeHistory,
   titleNamesSet,
 } from '../../src/index.ts'
-import { ROOT, useFixture, FIXTURE_TODAY } from '../fixture.ts'
+import { BackgroundReads } from '../../src/runtime/BackgroundReads.ts'
+import { ROOT, useFixture, FIXTURE_TODAY, type Fixture } from '../fixture.ts'
 import { loveHelena } from '../recommendation/support.ts'
-import { cachedSeries, cacheRows, RECORDINGS } from '../sources/support.ts'
+import {
+  cachedSeries,
+  cacheRows,
+  OFFLINE,
+  RECORDINGS,
+} from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import {
   AS_BRUNO,
@@ -249,6 +257,130 @@ test("a title's original languages come as codes, none when the Catálogo does n
   const f = useFixture()
   expect(await f.ok(originalLanguages('tt9000102'))).toEqual(['pt'])
   expect(await f.ok(originalLanguages('tt9999999'))).toEqual([])
+})
+
+/** What TMDB's /find is known to say of a title without catalog languages. */
+function found(fixture: Fixture, film: string, answer: object) {
+  const f = cachedSeries(fixture, film, [])
+  using cache = new DatabaseSync(join(f.root, 'filmes-cache.sqlite'))
+  cache
+    .prepare('UPDATE respostas SET corpo = ? WHERE chave = ?')
+    .run(JSON.stringify(answer), `find-${film}-pt-BR`)
+  using db = new DatabaseSync(f.database)
+  db.prepare('DELETE FROM main_countries WHERE film_id = ?').run(film)
+  return f
+}
+
+test.each([
+  ['ko', 'ko'],
+  // TMDB's own code for Cantonese.
+  ['cn', 'zh'],
+])(
+  'a play asks TMDB for an original language the Catálogo lacks: %s (#6130)',
+  async (original_language, language) => {
+    const film = 'tt9000102'
+    const fixture = useFixture()
+    expect(await fixture.ok(playedLanguages(film))).toEqual({
+      languages: ['pt'],
+    })
+    const f = found(fixture, film, {
+      movie_results: [{ id: 5, original_language }],
+    })
+    expect(await f.ok(playedLanguages(film))).toEqual({
+      languages: [language],
+    })
+  },
+)
+
+test.each([
+  ['no title', {}],
+  ['a title without words', { movie_results: [{ original_language: 'xx' }] }],
+  [
+    'two titles',
+    {
+      movie_results: [{ original_language: 'en' }],
+      tv_results: [{ original_language: 'ko' }],
+    },
+  ],
+])(
+  'when TMDB answers %s, the country speaks for it, as a guess (#6130)',
+  async (_, answer) => {
+    const film = 'tt9000102'
+    const f = found(useFixture(), film, answer)
+    expect(await f.ok(playedLanguages(film))).toEqual({
+      languages: [],
+      guessed: 'nothing',
+    })
+    using db = new DatabaseSync(f.database)
+    db.prepare("INSERT INTO main_countries VALUES (?, 'Q9055401')").run(film)
+    expect(await f.ok(playedLanguages(film))).toEqual({
+      languages: ['pt'],
+      guessed: 'country',
+    })
+  },
+)
+
+test('a play goes on without TMDB (#6130)', async () => {
+  const film = 'tt9000102'
+  const f = cachedSeries(useFixture(), film, [])
+  using cache = new DatabaseSync(join(f.root, 'filmes-cache.sqlite'))
+  cache.exec('DELETE FROM respostas')
+  expect(await f.ok(playedLanguages(film), OFFLINE)).toMatchObject({
+    guessed: expect.any(String) as string,
+  })
+})
+
+test('one play waits for a slow TMDB, and the answer that comes late is there for the next (#6130)', async () => {
+  const film = 'tt9000102'
+  const f = cachedSeries(useFixture(), film, [])
+  using cache = new DatabaseSync(join(f.root, 'filmes-cache.sqlite'))
+  cache.exec('DELETE FROM respostas')
+  const answer = Promise.withResolvers<Response>()
+  let asked = 0
+  const slow: typeof fetch = () => {
+    asked++
+    return answer.promise
+  }
+  const took = Effect.map(
+    Effect.timed(playedLanguages(film)),
+    ([time, { languages, guessed }]) => ({
+      waited: Duration.toMillis(time) > 1000,
+      languages: guessed ? undefined : languages,
+    }),
+  )
+  const plays = Effect.gen(function* () {
+    const first = yield* took
+    const second = yield* took
+    answer.resolve(
+      Response.json({ movie_results: [{ id: 5, original_language: 'ko' }] }),
+    )
+    yield* Effect.sleep(200)
+    return [first, second, yield* took]
+  }).pipe(Effect.provideService(Fetch, slow))
+  expect(await f.ok(plays, { FILMES_TMDB_CHAVE: 'key' })).toEqual([
+    { waited: true, languages: undefined },
+    { waited: false, languages: undefined },
+    { waited: false, languages: ['ko'] },
+  ])
+  expect(asked).toBe(1)
+})
+
+test('a read that failed is not asked for again for some minutes (#6130)', async () => {
+  let asked = 0
+  const read = Effect.sync(() => ({ value: ++asked, complete: asked > 1 }))
+  const wait = Effect.flatMap(BackgroundReads, (reads) =>
+    reads.waitOnce('one', '1 second', read),
+  )
+  const answers = Effect.gen(function* () {
+    const early = [yield* wait, yield* wait]
+    yield* TestClock.adjust('6 minutes')
+    return [...early, yield* wait]
+  }).pipe(Effect.provide([BackgroundReads.layer, TestClock.layer()]))
+  expect(await Effect.runPromise(answers)).toEqual([
+    { value: 1, complete: false },
+    undefined,
+    { value: 2, complete: true },
+  ])
 })
 
 test("a title's length is the film's or the episode's own, never the show's (#5448)", async () => {
