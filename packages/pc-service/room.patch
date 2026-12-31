@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/internal/media/room_test.go
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,98 @@
 +package media
 +
 +import (
@@ -63,6 +63,25 @@
 +		if n := segNumber(name); strings.HasPrefix(name, "seg") && kept[voiceName(0, n)] == 0 && kept[fmt.Sprintf("seg%d.ts", n-1)] != 0 {
 +			t.Error("no sound for", name)
 +		}
++	}
++}
++
++// After a seek back it is the sound ahead of it that is far.
++func TestDemandRoomBack(t *testing.T) {
++	const segments, limit, at = 700, 600_000_000, 100
++	s := watched(t, 8, segments, limit)
++	now := time.Now().Add(2 * time.Hour)
++	had := picturesKept(s)
++	for n := at; n < at+5; n++ {
++		for k := range 8 {
++			s.noteSpare(voiceName(k, n), 110_000, now)
++		}
++		name := fmt.Sprintf("seg%d.ts", n)
++		s.noteSegment(name, 1_500_000, now)
++		s.evictSegments(limit, name, now)
++	}
++	if has := picturesKept(s); has < had {
++		t.Error("segments of picture kept:", has, "after the seek,", had, "before")
 +	}
 +}
 +
@@ -142,7 +161,7 @@
 +	at := segNumber(keep)
 +	first := func(name string) bool {
 +		n := segNumber(name)
-+		return ix.files[name].spare && at >= 0 && (n < at-spareNear || n > at+spareNear)
++		return ix.files[name].spare && (n < at-spareNear || n > at+spareNear)
 +	}
 +	sort.Slice(cands, func(i, j int) bool {
 +		if a, b := first(cands[i]), first(cands[j]); a != b {
