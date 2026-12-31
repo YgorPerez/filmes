@@ -757,6 +757,8 @@ const besideMotor: SourceOptions = {
     audio: [],
   },
 }
+const discoveryOf = (reply: Response): unknown =>
+  JSON.parse(reply.headers.get('Finder-Discovery') ?? 'null')
 const track = (
   language: string | null,
   codec = 'aac',
@@ -1280,15 +1282,7 @@ test('Play respects a fixed height across numberings and never returns a dub', a
   recordTracks(playbackFile({ hash: 'b'.repeat(40), index: 0 }), {
     source: 'header',
     video: null,
-    audio: [
-      {
-        language: 'ja',
-        role: 'main',
-        channels: 2,
-        codec: 'aac',
-        default: true,
-      },
-    ],
+    audio: [{ ...track('ja'), default: true }],
   })
   const found = await resolveAddon(
     declaration,
@@ -1429,9 +1423,7 @@ test.each(['empty', 'failure', 'conflict', 'cancellation'])(
       await new Promise(setImmediate)
       return new Response(null, { status: cancelled ? 499 : 200 })
     })
-    const evidence = JSON.parse(
-      reply.headers.get('Finder-Discovery') ?? 'null',
-    ) as unknown
+    const evidence = discoveryOf(reply)
     expect(evidence).toMatchObject(
       cancelled
         ? { providers: [{ state: 'cancelled' }, { state: 'cancelled' }] }
@@ -2055,9 +2047,7 @@ test.each([0, PATIENCE_MS])(
       await expect(list).rejects.toMatchObject({ name: 'AbortError' })
       return new Response(null, { status: 499 })
     })
-    const evidence = JSON.parse(
-      reply.headers.get('Finder-Discovery') ?? 'null',
-    ) as unknown
+    const evidence = discoveryOf(reply)
     expect(evidence).toMatchObject({
       providers: calls.map(() => ({ state: 'cancelled' })),
     })
@@ -2101,6 +2091,40 @@ function readyEpisodes(files: Stream[]) {
   return { addon, calls }
 }
 
+/** What the server says of an uncertain primary found to speak `language`. */
+function inspection(language: string | undefined) {
+  const first = language === 'ja'
+  return {
+    listed: first ? 1 : 2,
+    opened: 1,
+    providers: [
+      {
+        variant: 'canonical',
+        eligible: 1,
+        selected: first ? 1 : 0,
+        evaluation: {
+          round: 1,
+          asked: 1,
+          attempted: 1,
+          unknownUhd: 1,
+          wrongLanguage: language === 'en' ? 1 : 0,
+          missedInspection: language === undefined ? 1 : 0,
+        },
+      },
+      ...(first
+        ? []
+        : [
+            {
+              variant: 'mapped',
+              eligible: 1,
+              selected: 1,
+              evaluation: { round: 2, attempted: 1, wrongLanguage: 0 },
+            },
+          ]),
+    ],
+  }
+}
+
 test.each([
   ['ja', []],
   ['ja', ['en']],
@@ -2138,15 +2162,7 @@ test.each([
       return {
         source: 'provider',
         video: null,
-        audio: [
-          {
-            language: spoken,
-            role: 'main',
-            channels: 2,
-            codec: 'aac',
-            default: true,
-          },
-        ],
+        audio: [{ ...track(spoken), default: true }],
       }
     }
     const options = {
@@ -2161,38 +2177,8 @@ test.each([
     )
     const found = await reply.json()
     const first = language === 'ja'
-    const evidence = JSON.parse(
-      reply.headers.get('Finder-Discovery') ?? 'null',
-    ) as unknown
-    expect(evidence).toMatchObject({
-      listed: first ? 1 : 2,
-      opened: 1,
-      providers: [
-        {
-          variant: 'canonical',
-          eligible: 1,
-          selected: first ? 1 : 0,
-          evaluation: {
-            round: 1,
-            asked: 1,
-            attempted: 1,
-            unknownUhd: 1,
-            wrongLanguage: language === 'en' ? 1 : 0,
-            missedInspection: language === undefined ? 1 : 0,
-          },
-        },
-        ...(first
-          ? []
-          : [
-              {
-                variant: 'mapped',
-                eligible: 1,
-                selected: 1,
-                evaluation: { round: 2, attempted: 1, wrongLanguage: 0 },
-              },
-            ]),
-      ],
-    })
+    const evidence = discoveryOf(reply)
+    expect(evidence).toMatchObject(inspection(language))
     expect(inspected).toEqual(first ? ['a'] : ['a', 'b'])
     expect(calls).toEqual(first ? ['5:13'] : ['5:13', '2:13'])
     expect(found).toMatchObject({
@@ -2283,15 +2269,7 @@ test.each([true, false])(
       recordTracks(playbackFile({ hash: letter.repeat(40), index: 0 }), {
         source: 'header',
         video: null,
-        audio: [
-          {
-            language: 'ja',
-            role: 'main',
-            channels: 2,
-            codec: 'aac',
-            default: true,
-          },
-        ],
+        audio: [{ ...track('ja'), default: true }],
       })
     client.open = async () => {
       if (canonical) alternate.answer()
@@ -2318,9 +2296,7 @@ test.each([true, false])(
     expect(await response.json()).toMatchObject({
       file: { infoHash: file.hash },
     })
-    const evidence = JSON.parse(
-      response.headers.get('Finder-Discovery') ?? 'null',
-    ) as unknown
+    const evidence = discoveryOf(response)
     expect(evidence).toMatchObject({
       listed: 1,
       empty: 1,
@@ -2341,26 +2317,29 @@ test.each([true, false])(
   },
 )
 
+/** Four files that every one of these addons has, under its own name. */
+function privateAddon(index: number): Addon {
+  const name = 'private-' + index
+  const addons = [name]
+  return {
+    name,
+    streams: async () => [
+      stream('a', {
+        addons,
+        direct: {
+          url: 'https://private.example/a.mp4',
+          showsAddon: () => false,
+        },
+      }),
+      stream('b', { addons, audio: ['en'], resolution: 720 }),
+      stream('c', { addons, camera: true, audio: ['en'] }),
+      stream('d', { addons, resolution: 2160 }),
+    ],
+  }
+}
+
 test('a debrid step counts the first loss per merged file and a declined lead without opening it', async () => {
-  const from = Array.from({ length: 32 }, (_, index) => {
-    const name = 'private-' + index
-    const addons = [name]
-    return {
-      name,
-      streams: async () => [
-        stream('a', {
-          addons,
-          direct: {
-            url: 'https://private.example/a.mp4',
-            showsAddon: () => false,
-          },
-        }),
-        stream('b', { addons, audio: ['en'], resolution: 720 }),
-        stream('c', { addons, camera: true, audio: ['en'] }),
-        stream('d', { addons, resolution: 2160 }),
-      ],
-    }
-  })
+  const from = Array.from({ length: 32 }, (_, index) => privateAddon(index))
   const authorize = vi.fn<typeof allow>(allow)
   const response = await timeResolver({}, 'debrid', undefined, async () =>
     Response.json(
