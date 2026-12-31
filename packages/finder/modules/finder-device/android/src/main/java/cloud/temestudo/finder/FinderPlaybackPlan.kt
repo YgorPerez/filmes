@@ -20,6 +20,12 @@ internal class AnimeAudio(context: Context, person: String, private val show: St
             .put("audioLanguages", org.json.JSONArray(order.distinct())).put("animePlayback", true)
     }
 
+    companion object {
+        /** Whether the title of this [card] has a voice of its own for this [profile]: Dublado or Legendado, for anime. */
+        fun owns(card: JSONObject?, profile: JSONObject?) =
+            card?.optBoolean("anime") == true && profile?.optString("animeAudio") in listOf("dubbed", "subtitled")
+    }
+
     fun synced(language: String) {
         if (show != null && preferences.getString(key, null) == language)
             preferences.edit().remove(key).remove("$key/shared").apply()

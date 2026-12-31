@@ -633,6 +633,15 @@ class TorrentPlaybackTest {
         startsAtOnce()
     }
 
+    /** The voice she picked in it is why she comes back to it, and no reason to ask the server first (#6156). */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun oneWithTheVoiceShePickedStartsAtOnce() {
+        profile("pt-BR")
+        playedLinkTo(17_000, debrid().among(hers))
+        phone.store.saveLastFile("bruno", "tt9000101", "a".repeat(64), picked = true, voice = "en")
+        startsAtOnce()
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun oneInHerLanguageStartsAtOnce() {
         profile("pt-BR")

@@ -1948,6 +1948,10 @@ test('what goes wrong on the page of a TV reaches the log by its kind alone (spe
       { trouble: 'file_stopped', reason: 'media_stalled' },
       'TV page: file_stopped media_stalled',
     ],
+    [
+      { trouble: 'original_unknown', reason: 'country' },
+      'TV page: original_unknown country',
+    ],
     [{ trouble: 'conversion', reason: secret }, 'TV page: conversion other'],
     [{ trouble: 'conversion', status: 7 }, 'TV page: conversion other'],
   ] as const) {
