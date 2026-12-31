@@ -81,6 +81,12 @@ refuses
 rm "$finder/updates.pem"
 openssl genpkey -algorithm RSA -out "$finder/certs/updates.pem" 2>/dev/null
 refuses
+cp ../certs/updates.pem "$finder/certs"
+# The lab app's key is public, and still goes in no release (#5892).
+mkdir "$finder/lab"
+cp ../lab/lab.keystore "$finder/lab"
+refuses
+rm -r "$finder/lab"
 fixture 1088 other
 fixture 1089 other
 if node channels.ts test "$root" "$work/1088.apk" "$work/1089.apk" "$work/source.tar.gz" 2>/dev/null; then exit 1; fi

@@ -15,6 +15,9 @@
 // A PR merged before its device measurement has the label `device-pending` (#5903). No release takes the lock while one
 // is on `master`, and none publishes a commit that has one.
 //
+// A regression the daily device run confirmed is an open issue with the label `device-regression` (#5898). It holds
+// both too, until the daily run measures a fix or the owner closes it or takes the label off.
+//
 // After `teste` only, the lock stays, as `owner`: no other release begins, the Falhas routine's included, which would
 // take what waits to `estavel` too. `publish <sha> owner` finishes it there; `unlock owner` leaves it in `teste`.
 //
@@ -85,6 +88,8 @@ export type ReleaseWorld = {
   workspace: Pick<Repository, 'checkout' | 'git' | 'fetch' | 'isAncestor'>
   /** The merged PRs that still wait for a device; it throws when GitHub does not say. */
   pending: () => Promise<Pending[]>
+  /** The open issues of a regression the daily device run confirmed; it throws when GitHub does not say. */
+  regressions: () => Promise<number[]>
   /** The version `teste` has, and the code of `estavel`, from the site. */
   published: () => Promise<{ teste: Version; estavel: number }>
   vps: () => Vps
@@ -120,6 +125,17 @@ async function unmeasured(
   return all.filter((_, i) => inside[i]).map(({ number }) => `#${number}`)
 }
 
+/** What holds a release of `commit`; null when nothing does. */
+async function heldBack(world: ReleaseWorld, commit: string) {
+  const waiting = await unmeasured(world, commit)
+  if (waiting.length > 0)
+    return `PRs that wait for a device (device-pending): ${waiting.join(', ')}`
+  const regressions = await world.regressions()
+  return regressions.length > 0
+    ? `a regression on a device (device-regression): ${regressions.map((issue) => `#${issue}`).join(', ')}`
+    : null
+}
+
 async function take(world: ReleaseWorld, who: string) {
   const held = holder(world)
   if (held !== null) return held.who === who ? held.version : null
@@ -132,11 +148,9 @@ async function take(world: ReleaseWorld, who: string) {
   ) as Version
   const { teste } = await world.published()
   if (master.code !== teste.code) return null
-  const waiting = await unmeasured(world, 'origin/master')
-  if (waiting.length > 0) {
-    console.error(
-      `finder-release: no release while these wait for a device (device-pending): ${waiting.join(', ')}`,
-    )
+  const reason = await heldBack(world, 'origin/master')
+  if (reason !== null) {
+    console.error(`finder-release: no release: master has ${reason}`)
     return null
   }
   const version = bumped(teste)
@@ -431,11 +445,8 @@ async function publish(
 ) {
   const held = holder(world)
   if (held?.who !== who) throw new Error('the release lock is not held')
-  const waiting = await unmeasured(world, commit)
-  if (waiting.length > 0)
-    throw new Error(
-      `${commit} has PRs that wait for a device (device-pending): ${waiting.join(', ')}`,
-    )
+  const reason = await heldBack(world, commit)
+  if (reason !== null) throw new Error(`${commit} has ${reason}`)
   const { code, name } = held.version
   const { teste, estavel } = await world.published()
   const last = lastBefore(world, code, teste.code)
@@ -513,33 +524,56 @@ async function publishedNow() {
   return { teste: teste!, estavel: estavel!.code }
 }
 
-async function pendingNow(): Promise<Pending[]> {
+/** The PRs or issues of this repository with a label. */
+async function labelled<A>(
+  what: 'pr' | 'issue',
+  state: string,
+  label: string,
+  fields: string,
+): Promise<A[]> {
   const { stdout } = await run(
     'gh',
     [
-      'pr',
+      what,
       'list',
       '-R',
       `${ACCOUNT}/filmes`,
       '--state',
-      'merged',
+      state,
       '--label',
-      'device-pending',
+      label,
       '--limit',
       '1000',
       '--json',
-      'number,mergeCommit',
+      fields,
     ],
     { env: { ...process.env, GH_TOKEN: await tokenOf(run), NO_COLOR: '1' } },
   )
-  const prs = JSON.parse(stdout) as {
-    number: number
-    mergeCommit: { oid: string }
-  }[]
+  return JSON.parse(stdout) as A[]
+}
+
+async function pendingNow(): Promise<Pending[]> {
+  const prs = await labelled<{ number: number; mergeCommit: { oid: string } }>(
+    'pr',
+    'merged',
+    'device-pending',
+    'number,mergeCommit',
+  )
   return prs.map(({ number, mergeCommit }) => ({
     number,
     commit: mergeCommit.oid,
   }))
+}
+
+async function regressionsNow() {
+  // `scripts/device-suite/daily-issue.ts` opens them with this label.
+  const issues = await labelled<{ number: number }>(
+    'issue',
+    'open',
+    'device-regression',
+    'number',
+  )
+  return issues.map(({ number }) => number)
 }
 
 const worldHere = (
@@ -552,6 +586,7 @@ const worldHere = (
   workspace,
   published: publishedNow,
   pending: pendingNow,
+  regressions: regressionsNow,
   vps: serverHere,
   execute: run,
   build: buildApk,

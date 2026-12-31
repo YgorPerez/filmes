@@ -2,6 +2,7 @@ import { Effect, Schema } from 'effect'
 import { ANIME_SITES } from '../catalog/anime-map.ts'
 import { factId, pyFloat } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
+import { parsedOnce } from '../data/read-once.ts'
 import type { ShowState } from '../episodes/show-states.ts'
 import type { Person } from '../people/Person.ts'
 import {
@@ -131,8 +132,12 @@ const documentOf = <A>(schema: Schema.Codec<A, unknown>) => {
       const store = yield* DataStore
       const text = yield* store.read(path)
       if (text === null) return []
-      return yield* Effect.mapError(decode(text), () =>
-        engineError('invalid_data', `${path}: não é uma lista de um serviço`),
+      return yield* parsedOnce(
+        path,
+        text,
+        Effect.mapError(decode(text), () =>
+          engineError('invalid_data', `${path}: não é uma lista de um serviço`),
+        ),
       )
     }),
     /** One title per line: a list may have thousands. */

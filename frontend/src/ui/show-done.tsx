@@ -4,7 +4,8 @@ import { householdShowsSubmit } from '#/content/lists'
 import { showActionSubmit } from '#/content/show-action'
 import { Alert, Notice } from './ds/notice'
 import { ValidatedForm } from './post-form'
-import { SessionButton } from './session-button'
+import { sessionLook } from './session-actions'
+import { ShadcnButton } from './shadcn/button'
 import type { ShowFormTarget } from './show-form'
 import { SHOW_PROGRESS } from './show-progress'
 
@@ -61,15 +62,14 @@ export function ShowDoneStatus({
         {done.kind === 'marked' && done.episodes.length > 0 && (
           <UndoMarked done={done} target={target}>
             {(busy) => (
-              <SessionButton
+              <ShadcnButton
                 type="submit"
                 disabled={busy}
                 aria-label={SHOW_PROGRESS.undoLabel(title)}
-                variant="link"
-                className="-ml-2"
+                {...sessionLook('link', '-ml-2')}
               >
                 {SHOW_PROGRESS.undo}
-              </SessionButton>
+              </ShadcnButton>
             )}
           </UndoMarked>
         )}

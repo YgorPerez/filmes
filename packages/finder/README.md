@@ -16,6 +16,22 @@ Guarde o JSON junto da medição. Ele identifica o pacote, a versão e o SHA-256
 
 A família é declarada por quem roda o comando. Confira a instalação e a reprodução no aparelho separadamente. O teste pressupõe nomes preservados e APKs completos. Código renomeado, incorporado estaticamente ou carregado depois exige revisão das dependências do build.
 
+## O app de laboratório (#5892)
+
+`pnpm --filter @filmes/finder run apk:lab` gera em `android/app/build/outputs/apk/release/Finder-release.apk` o app que a bateria dos aparelhos mede. É a compilação de lançamento, otimizada e sem depuração, com outro pacote (`cloud.temestudo.finder.lab`), que fica ao lado do Finder oficial. O que muda está em `lab/lab.gradle`, que o Gradle recebe por `--init-script`, fora do que a versão de runtime conta. O APK sai com o motor de torrent, que pede Go e o NDK. Para compilar sem ele, chame o Gradle à mão com `EXPO_PUBLIC_FINDER_LAB=1`, `--init-script ../lab/lab.gradle` e `-PfinderNoEngine`.
+
+- **Assinatura.** A chave é `lab/lab.keystore`, igual em toda máquina. Ela é pública, com a senha no `lab.gradle`, e só assina este app. O `release.sh` a deixa fora do código-fonte e da compilação oficial, e o `channels.ts` recusa um arquivo de fontes que a traga.
+- **Troca de versão.** Todo APK de laboratório tem o código de versão 1. `adb install -r` troca um pelo outro nas duas ordens, sem desinstalar. Para saber qual está instalado, use o SHA-256.
+- **Dados.** O app só fala com o servidor local e entra sozinho na Casa do Bruno da fixture, também quando o servidor reinicia. Ele abre em “Quem está assistindo?”. Não recebe atualização de JavaScript.
+
+```sh
+pnpm --filter frontend build
+cd frontend && node --import ./e2e/finder-lab.ts .output/server/index.mjs
+adb -s <aparelho> reverse tcp:5182 tcp:5182 && adb -s <aparelho> reverse tcp:5181 tcp:5181
+```
+
+O `apk:lab` termina com a conferência que todo APK de laboratório passa antes da fila: `node scripts/lab-apk-check.ts <apk>`, na raiz, com `ANDROID_HOME`, Build Tools 36.0.0 e Java. Ela recusa outro pacote, outra assinatura, outro código de versão, um APK que se depura ou que recebe atualizações e a falta de `INTERNET` ou `ACCESS_NETWORK_STATE`. A saída 0 aprova, a 1 traz os motivos em `reasons` e a 2 quer dizer que não deu para ler o APK.
+
 ## Entrar e assistir
 
 No celular ou na TV, digite o identificador e a senha da Casa. Escolha um perfil ou selecione “Assistir em grupo” e pelo menos dois perfis. Em “De quem é a escolha?”, indique de quem usar a Posição de reprodução e o Perfil de reprodução. A TV mantém essa escolha ao receber um filme. Depois da exibição, use “Registrar que assisti” ou “Registrar que assistimos” na página do filme para dar Notas, se quiser. Para revogar o acesso, compare os quatro últimos caracteres da tela de perfis com os do aparelho na página da Casa.
