@@ -1,4 +1,4 @@
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { resolveAddon } from '../../server/debrid-playback'
 import { recordTracks } from '../../server/file-tracks'
@@ -7,6 +7,7 @@ import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
 import { torBox as torBoxClient } from '../../server/torbox-client'
 import { debridPlaysBetter, saveDebrid } from '../../test/finder'
+import { audioTrack, matroska } from '../../test/matroska'
 import { hashOf } from '../../test/real-debrid'
 import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
 import { later, MINUTE, stepped, torBoxCasas } from '../../test/torbox-casa'
@@ -145,13 +146,28 @@ test('the file with the name listed opens, whatever its place; without one, the 
 const box = (letter: string, file: number) =>
   `https://cdn.example/${letter}/film/${file}`
 
-async function openStalePack(lent: boolean, alternative: string) {
+async function openStalePack(
+  lent: boolean,
+  alternative: string,
+  language = 'jpn',
+  asked: {
+    exactQuality?: number
+    anyAudio?: boolean
+    resolution?: number
+  } = {},
+) {
   const filename = 'Black Clover S02E13 Final Declaration 183.mkv'
   const wrong = 'Black Clover 182.mkv'
   const service = fakeTorBox([
     ['a', { cached: true, files: { 0: wrong } }],
     ['b', { cached: true, files: { 0: wrong, 1: filename } }],
   ])
+  const previous = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    if (input !== box('b', 1) || (init?.method ?? 'GET') !== 'GET')
+      return previous(input, init)
+    return new Response(matroska([audioTrack({ codec: 'A_AAC', language })]))
+  })
   const own = torBoxClient(state.key)
   const client = lent
     ? { ...own, cachedOnly: true as const, fetch: undefined }
@@ -162,6 +178,7 @@ async function openStalePack(lent: boolean, alternative: string) {
     {
       language: 'ja',
       requestedAudio: 'ja',
+      ...asked,
       step: true,
       failedFiles: new Set<string>(),
     },
@@ -175,6 +192,7 @@ async function openStalePack(lent: boolean, alternative: string) {
                 hash: hashOf(letter),
                 index: 0,
                 filename,
+                resolution: 720,
                 audio: [letter === 'a' ? 'ja' : alternative],
                 addons: ['offline'],
               }))
@@ -192,6 +210,7 @@ test.each([false, true])(
     const { result, service } = await openStalePack(lent, 'ja')
     expect(result).toMatchObject({
       url: box('b', 1),
+      checkedTracks: true,
       audio: ['ja'],
       rejectedFiles: [idOf('a')],
     })
@@ -201,6 +220,77 @@ test.each([false, true])(
     ).toHaveLength(1)
   },
 )
+
+test('a denied primary Final Declaration request never tries the other numbering', async () => {
+  const service = fakeTorBox([['a', { cached: true }]])
+  const denied = new Response(null, { status: 403 })
+  const seasons: unknown[] = []
+  const result = await resolveAddon(
+    { film: 'tt7441658', season: 5, episode: 13, from: 0 },
+    torBoxClient(state.key),
+    { language: 'pt-BR', requestedAudio: 'pt-BR', exactQuality: 720 },
+    async () => denied,
+    [
+      {
+        name: 'offline',
+        async streams({ season }) {
+          seasons.push(season)
+          return [
+            {
+              hash: hashOf('a'),
+              index: 0,
+              filename: 'Black Clover S05E13 Final Declaration.mkv',
+              resolution: 720,
+              audio: ['ja'],
+              addons: ['offline'],
+            },
+          ]
+        },
+      },
+    ],
+  )
+  expect(result).toBe(denied)
+  expect(seasons).toEqual([5])
+  expect(service.log).not.toContain('torrents/createtorrent')
+})
+
+test.each([
+  ['the site and the app', { resolution: 1080 }],
+  // Apps up to 1.2.0-beta.69 and the page of the Chromecast.
+  ['a client that sends no resolution', {}],
+])(
+  'Final Declaration cannot drop to a cached 720p alternate when 1080p was selected (%s)',
+  async (_, pin) => {
+    const { result, service } = await openStalePack(true, 'ja', 'jpn', {
+      exactQuality: 1080,
+      anyAudio: true,
+      ...pin,
+    })
+    expect(result).toMatchObject({ error: 'no_source' })
+    expect(service.log).not.toContain('torrents/createtorrent')
+  },
+)
+
+test('Final Declaration plays a cached Japanese 720p when 1080p is only remembered', async () => {
+  const { result, service } = await openStalePack(true, 'ja', 'jpn', {
+    exactQuality: 1080,
+  })
+  expect(result).toMatchObject({
+    url: box('b', 1),
+    audio: ['ja'],
+    resolution: 720,
+    rejectedFiles: [idOf('a')],
+  })
+  expect(service.fetched).toEqual([])
+})
+
+test('a pack advertised as Japanese cannot play with only an English track', async () => {
+  const { result, service } = await openStalePack(true, 'ja', 'eng')
+  expect(result).toMatchObject({ error: 'no_source' })
+  expect(
+    service.log.filter((path) => path === 'torrents/requestdl'),
+  ).toHaveLength(1)
+})
 
 test('a stale episode pack never switches the requested Japanese audio to a dub', async () => {
   const { result, service } = await openStalePack(true, 'pt')

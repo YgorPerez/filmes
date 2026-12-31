@@ -105,6 +105,13 @@ export async function openTracks(
     }
     leaveLink(url)
   }
+  if (converted.last && proxy) {
+    const file = await beforeConverter(direct, byFinder, others)
+    if (file) {
+      byFinder.push(convert)
+      return new LinkFile(file, byFinder, moved)
+    }
+  }
   const file = await convert()
   if (!file) return withoutConverter(direct, byFinder, others)
   // Prefer only an eligible reader. A converter-only link must not get a
@@ -123,13 +130,51 @@ async function withoutConverter(
   next: NextReader[],
   { signal = new AbortController().signal, moved }: OtherReaders,
 ) {
+  const file = await firstOf(direct, next, signal)
+  return file && new LinkFile(file, next, moved)
+}
+
+/** What the first of the readers to give the file gives. */
+async function firstOf(
+  direct: NextReader,
+  next: NextReader[],
+  signal: AbortSignal,
+) {
   let read: NextReader | undefined = direct
   while (read && !signal.aborted) {
     const file = await read(signal)
-    if (file) return new LinkFile(file, next, moved)
+    if (file) return file
     read = next.shift()
   }
   return undefined
+}
+
+/** The file without a converter that the server knows gives none now (#5111),
+ * while the converter waits its turn: the two never read at once. */
+async function beforeConverter(
+  direct: NextReader,
+  next: NextReader[],
+  { signal: left = new AbortController().signal }: OtherReaders,
+) {
+  const signal = AbortSignal.any([left, AbortSignal.timeout(FINDER_MS)])
+  const late = new Promise<undefined>((resolve) =>
+    signal.addEventListener('abort', () => resolve(undefined), { once: true }),
+  )
+  const reading = firstOf(direct, next, signal).then(
+    (file) => {
+      if (!signal.aborted) return file
+      file?.dispose()
+      return undefined
+    },
+    (error: unknown) => {
+      if (error instanceof RestrictedFile) throw error
+      // It gives nothing, and the reader said why (`unread`).
+      return undefined
+    },
+  )
+  const file = await Promise.race([reading, late])
+  if (!file) next.length = 0
+  return file
 }
 
 /** Only a readable host may precede the converter. The Finder still

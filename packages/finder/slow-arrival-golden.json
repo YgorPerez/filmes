@@ -6,6 +6,9 @@
   "changes": 2,
   "files": 3,
   "limitMs": 60000,
+  "behindMs": 2000,
+  "belowReady": 2,
+  "belowAsked": 5,
   "first": { "littleMs": 5000, "windowMs": 3000, "share": 0.75 },
   "slow": [
     {
@@ -154,37 +157,305 @@
       "slowAtMs": 8000
     }
   ],
-  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first; one that is full holds all it may.",
+  "aboutCandidates": "Whether the file got ready beside the film may take its place: it keeps up, it is slow, or null while neither is known. In a step that waits, the film's own reading comes first and nothing more arrives, so what came before decides (#5886); one that is full holds all it may. behindAtMs is the first look that finds it behind after behindMs of reading, which has the link of the next one asked for (#5304).",
   "candidates": [
+    {
+      "name": "a pause of the reader right after the opening is no verdict (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 1 },
+        { "forMs": 500, "rate": 0 },
+        { "forMs": 500, "rate": 0.4, "full": true },
+        { "forMs": 1500, "rate": 6 }
+      ],
+      "verdict": "keeps",
+      "atMs": 3000
+    },
+    {
+      "name": "a reader that rests with too little is slow once its time is over (#5886)",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 1 },
+        { "forMs": 9000, "rate": 0.2, "full": true }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "the short last read of a fast file into a full buffer is not slowness (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2.6 },
+        { "forMs": 500, "rate": 13 },
+        { "forMs": 500, "rate": 0.5, "full": true },
+        { "forMs": 500, "rate": 0, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 2000
+    },
+    {
+      "name": "the short last read into a full buffer does not hide slow delivery before it (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 12 },
+        { "forMs": 1500, "rate": 0.71 },
+        { "forMs": 500, "rate": 0.5, "full": true },
+        { "forMs": 500, "rate": 0, "full": true }
+      ],
+      "verdict": "slow",
+      "atMs": 3000
+    },
+    {
+      "name": "a pause of the reader just after four seconds does not hide 0.71x (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8.2 },
+        { "forMs": 500, "rate": 0.71, "full": true },
+        { "forMs": 8000, "rate": 0.71 }
+      ],
+      "behindAtMs": 3000,
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "with no more reading before the film stops, a file that arrived well may take over (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 1000, "rate": 6 },
+        { "forMs": 5000, "rate": 0, "waits": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 2000
+    },
+    {
+      "name": "while the film reads first, an opening burst alone proves nothing (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 5000, "rate": 0, "waits": true }
+      ],
+      "verdict": null
+    },
+    {
+      "name": "while the film reads first, 0.71x after the burst proves nothing (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 1000, "rate": 0.71 },
+        { "forMs": 5000, "rate": 0, "waits": true }
+      ],
+      "verdict": null
+    },
+    {
+      "name": "a buffer that filled before the film read first is enough (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 500, "rate": 14 },
+        { "forMs": 5000, "rate": 0, "waits": true, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "when the film already stands the opening still needs a fresh read",
+      "foregroundMs": 0,
+      "steps": [{ "forMs": 2500, "rate": 2 }],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
+      "name": "the final read fills the buffer after a stall",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 500, "rate": 0 },
+        { "forMs": 500, "rate": 8, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "remaining foreground time already excludes the last interval",
+      "steps": [
+        { "forMs": 500, "rate": 8, "foregroundMs": 1000 },
+        { "forMs": 500, "rate": 0, "foregroundMs": 500 },
+        { "forMs": 500, "rate": 2.5, "foregroundMs": 0 }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "a multi-part opening needs fresh delivery",
+      "steps": [
+        { "forMs": 500, "rate": 2.296 },
+        { "forMs": 500, "rate": 1.704 },
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 1000, "rate": 1 },
+        { "forMs": 2000, "rate": 1.25 }
+      ],
+      "verdict": "keeps",
+      "atMs": 3000
+    },
+    {
+      "name": "a split opening cannot hide 0.71x across the four second mark",
+      "steps": [
+        { "forMs": 500, "rate": 2.296 },
+        { "forMs": 500, "rate": 3.704 },
+        { "forMs": 7500, "rate": 0.71 }
+      ],
+      "behindAtMs": 3000,
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "waiting for the second piece does not prove progress",
+      "foregroundMs": 500,
+      "steps": [
+        { "forMs": 500, "rate": 3 },
+        { "forMs": 500, "rate": 0 },
+        { "forMs": 500, "rate": 5 },
+        { "forMs": 500, "rate": 0 }
+      ],
+      "verdict": "slow",
+      "atMs": 2000
+    },
+    {
+      "name": "a short deadline cannot promote the second piece of the opening",
+      "foregroundMs": 500,
+      "steps": [
+        { "forMs": 500, "rate": 3 },
+        { "forMs": 500, "rate": 5 },
+        { "forMs": 500, "rate": 0 }
+      ],
+      "verdict": "slow",
+      "atMs": 1500
+    },
+    {
+      "name": "a partial first reading cannot credit the rest of the opening to 0.71x delivery",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 2.296 },
+        { "forMs": 500, "rate": 5.704 },
+        { "forMs": 8000, "rate": 0.71 }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "a full reader does not erase observed slow delivery",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 3000, "rate": 0.71 },
+        { "forMs": 500, "rate": 0, "full": true }
+      ],
+      "verdict": "slow",
+      "atMs": 4000
+    },
+    {
+      "name": "a four second burst followed by 1.25x",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 2000, "rate": 1.25 }
+      ],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
+      "name": "a four second burst followed by 2x",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 2000, "rate": 2 }
+      ],
+      "verdict": "keeps",
+      "atMs": 2500
+    },
+    {
+      "name": "a burst followed by starvation",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 8000, "rate": 0 }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
+    {
+      "name": "one second left for proof before the foreground runs out",
+      "foregroundMs": 1000,
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 2000, "rate": 1.25 }
+      ],
+      "verdict": "keeps",
+      "atMs": 1500
+    },
+    {
+      "name": "four seconds on opening cannot hide 0.71x delivery",
+      "behindAtMs": 2500,
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 8500, "rate": 0.71 }
+      ],
+      "verdict": "slow",
+      "atMs": 8500
+    },
     {
       "name": "it holds enough and arrives faster than it plays",
       "steps": [{ "forMs": 10000, "rate": 4 }],
       "verdict": "keeps",
-      "atMs": 1000
+      "atMs": 2500
     },
     {
       "name": "it arrives as fast as it plays",
       "steps": [{ "forMs": 10000, "rate": 1 }],
       "verdict": "keeps",
-      "atMs": 4000
+      "atMs": 4500
     },
     {
       "name": "it is slower than the film too",
       "steps": [{ "forMs": 20000, "rate": 0.5 }],
       "verdict": "slow",
-      "atMs": 8500
+      "atMs": 8500,
+      "behindAtMs": 2500
     },
     {
       "name": "at twice the speed, more has to arrive",
       "speed": 2,
       "steps": [{ "forMs": 20000, "rate": 1.5 }],
       "verdict": "slow",
-      "atMs": 8500
+      "atMs": 8500,
+      "behindAtMs": 2500
     },
     {
       "name": "nothing arrived yet",
       "steps": [{ "forMs": 15000, "rate": 0 }],
       "verdict": null
+    },
+    {
+      "name": "held back until now, a reader at rest has yet to begin again (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 500, "rate": 0, "waits": true },
+        { "forMs": 1500, "rate": 0, "full": true },
+        { "forMs": 2000, "rate": 0.3 }
+      ],
+      "verdict": null,
+      "behindAtMs": 4500
+    },
+    {
+      "name": "one that still rests two seconds after it was held back holds all it may (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 2 },
+        { "forMs": 500, "rate": 0, "waits": true },
+        { "forMs": 2500, "rate": 0, "full": true }
+      ],
+      "verdict": "keeps",
+      "atMs": 3000
+    },
+    {
+      "name": "little film left does not cut the time of a file that arrives well (#5886)",
+      "steps": [
+        { "forMs": 500, "rate": 8 },
+        { "forMs": 500, "rate": 4 },
+        { "forMs": 1000, "rate": 0, "foregroundMs": 300 },
+        { "forMs": 500, "rate": 1.5, "foregroundMs": 300 }
+      ],
+      "verdict": "keeps",
+      "atMs": 2500
     },
     {
       "name": "the time the film reads first does not count",
@@ -194,7 +465,7 @@
         { "forMs": 2000, "rate": 1.5 }
       ],
       "verdict": "keeps",
-      "atMs": 11000
+      "atMs": 11500
     },
     {
       "name": "a heavy file holds all it may before it has enough",
@@ -206,8 +477,51 @@
       "atMs": 1500
     }
   ],
+  "aboutProofs": "Whether a file that arrives well still needs to read, so that the film's own reading may hold off (#5886).",
+  "proofs": [
+    { "now": 0, "held": 0, "needs": false },
+    { "now": 0, "held": 1000, "needs": true },
+    { "now": 250, "held": 2500, "needs": true },
+    { "now": 500, "held": 3900, "needs": true },
+    { "now": 750, "held": 5000, "needs": true },
+    { "now": 1000, "held": 5600, "needs": true },
+    { "now": 1250, "held": 6400, "needs": false },
+    { "now": 1500, "held": 1000, "seek": true, "needs": true },
+    { "now": 2000, "held": 1300, "needs": true },
+    { "now": 3000, "held": 1900, "needs": true },
+    { "now": 3500, "held": 2200, "needs": false }
+  ],
+  "freshness": [
+    { "now": 0, "held": 4000, "keeps": null },
+    { "now": 1000, "held": 6000, "keeps": null },
+    { "now": 2000, "held": 8000, "keeps": true },
+    { "now": 2500, "held": 8000, "keeps": null },
+    { "now": 3000, "held": 9000, "keeps": true },
+    { "now": 3500, "held": 11000, "seek": true, "left": 5000, "keeps": null },
+    { "now": 4000, "held": 12000, "keeps": null },
+    { "now": 12000, "held": 12000, "waits": true, "left": 4500, "keeps": true },
+    { "now": 13500, "held": 15000, "keeps": true }
+  ],
   "aboutFirst": "Whether the file that gets ready beside the film waits, looked at twice a second. The film arrived at before while it read alone.",
   "filmFirst": [
+    {
+      "name": "a file with no verdict yet is not held back, whatever the film holds (#5886)",
+      "before": 0.8,
+      "heldMs": 6000,
+      "steps": [{ "forMs": 8000, "rate": 0.4, "needsProof": true }],
+      "waitsFromMs": null
+    },
+    {
+      "name": "held back as it opened, it reads on once it has something to prove (#5886)",
+      "before": 0.8,
+      "heldMs": 6000,
+      "steps": [
+        { "forMs": 3500, "rate": 0.4 },
+        { "forMs": 2000, "rate": 0.4, "needsProof": true }
+      ],
+      "waitsFromMs": 3000,
+      "goesOnFromMs": 4000
+    },
     {
       "name": "with little held, the film lost its part of the network",
       "before": 0.8,
@@ -246,6 +560,84 @@
       ],
       "waitsFromMs": 3500,
       "goesOnFromMs": 12500
+    }
+  ],
+  "aboutTries": "Whether the film lasts for another whole try at its quality once one is over (#5304): readyMs of film beyond afterMs, at the pace of the last windowMs, or at before until that is known. The first try needs none of this. While it lasts, the quality has its files; when it does not, the next quality down has its turn at once. stood: it held nothing already as the change began. fits is after the steps, and so are opens, whether the film lasts for a file whose link is there to open (readyMs less windowMs), and stopped, which ends a try that does not arrive well.",
+  "tries": [
+    {
+      "name": "half of what plays arrives, and ten seconds are held",
+      "before": 0.5,
+      "heldMs": 14500,
+      "steps": [{ "forMs": 10000, "rate": 0.5 }],
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "one a little slower lasts for another",
+      "before": 0.8,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 10000, "rate": 0.8 }],
+      "fits": true,
+      "opens": true
+    },
+    {
+      "name": "and not for a third",
+      "before": 0.8,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 26000, "rate": 0.8 }],
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "the try under way still takes some of it",
+      "before": 0.8,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 20000, "rate": 0.8 }],
+      "afterMs": 6000,
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "the film arrives well again",
+      "before": 0.5,
+      "heldMs": 6000,
+      "steps": [{ "forMs": 10000, "rate": 1 }],
+      "fits": true,
+      "opens": true
+    },
+    {
+      "name": "the pace before counts until there is another",
+      "before": 0.5,
+      "heldMs": 9000,
+      "steps": [{ "forMs": 2000, "rate": 1 }],
+      "fits": false,
+      "opens": true
+    },
+    {
+      "name": "the film stops",
+      "before": 0.5,
+      "heldMs": 2000,
+      "steps": [{ "forMs": 6000, "rate": 0.5 }],
+      "fits": false,
+      "opens": false,
+      "stopped": true
+    },
+    {
+      "name": "it stood already: a first file of its quality has its turn",
+      "before": 0.2,
+      "heldMs": 0,
+      "steps": [{ "forMs": 6000, "rate": 0 }],
+      "fits": false,
+      "opens": false,
+      "stopped": false
+    },
+    {
+      "name": "too little is left for a file whose link is there to open",
+      "before": 0.5,
+      "heldMs": 7500,
+      "steps": [{ "forMs": 4000, "rate": 0.5 }],
+      "fits": false,
+      "opens": false
     }
   ],
   "aboutPlaces": "Which files may take the place of a slow one of the quality playing (#5000), by their numbers. The files are those that play here, in the server's order; one of unknown quality has no resolution. voice is the language she hears or, with nobody knowing it, the one she asked for: with neither the film stays. First, up to files of the same quality, for at most limitMs; then the next quality down that has a file in her language, with as many files and as much time, once. With down null the film stays on its file. The change counts in changes. The play then stays at down: no change of its own goes above it, unless nothing else plays. She may still pick the higher quality: files not found slow come first, then the slow ones, in her pick alone.",
@@ -316,6 +708,34 @@
   ],
   "aboutKept": "A file as slow as the film whose place none could take is not looked at again while the list is the same. file is the one that stayed, before what the list had then, playing the file on now and now what the list has: stays is whether it is still left alone. The files left for being slow stay out either way.",
   "kept": [
+    {
+      "name": "a known alternative no longer needs a download",
+      "file": "a",
+      "before": ["a", "b"],
+      "fetchBefore": ["b"],
+      "playing": "a",
+      "now": ["b", "a"],
+      "stays": false
+    },
+    {
+      "name": "still preparing after a reorder",
+      "file": "a",
+      "before": ["a", "b"],
+      "fetchBefore": ["b"],
+      "playing": "a",
+      "now": ["b", "a"],
+      "fetchNow": ["b"],
+      "stays": true
+    },
+    {
+      "name": "losing availability cannot start a rescue",
+      "file": "a",
+      "before": ["a", "b"],
+      "playing": "a",
+      "now": ["a", "b"],
+      "fetchNow": ["b"],
+      "stays": true
+    },
     {
       "name": "the list is the same",
       "file": "a",

@@ -70,6 +70,8 @@ const REPORT = {
         empty: 3,
         failed: 1,
         exhausted: 1,
+        converterMs: 1900,
+        directMs: 4800,
         providers: [{ slot: 1, state: 'answered', matched: 2, selected: 1 }],
       },
     },

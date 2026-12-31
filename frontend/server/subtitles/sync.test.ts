@@ -390,6 +390,35 @@ test('without the hash, the subtitle of the same group and source ranks above th
   )
 })
 
+test('a DVD rip, timed at another speed, comes after the others for a file that is not one (#5431)', async () => {
+  const names = [
+    'DvDrip[Eng]-ANTIGA',
+    'HDCAM.x264-SALA',
+    'Legendas',
+    '720p.BluRay.x264-CLARAO',
+  ]
+  releases(names.map((name) => other('pob', name)))
+  const order = async (release?: string) => {
+    const found = await findSubtitles({ ...episode, release }, 'pt-BR', CASA)
+    return found.map((s) =>
+      names.findIndex((name) => s.release!.endsWith(name)),
+    )
+  }
+  const name = 'Estacao.Norte.S01E02'
+  // No candidate shares anything with these names.
+  expect(await order(`${name}.2160p.WEB-DL.DDP5.1.H.265-LUA`)).toEqual([
+    3, 2, 0, 1,
+  ])
+  expect(await order(`${name}.2160p.HDR`)).toEqual([3, 2, 0, 1])
+  // With no name, the addon's order, but for the two.
+  expect(await order()).toEqual([2, 3, 0, 1])
+  expect(await order(`${name}.DVDRip.XviD-OUTRA`)).toEqual([0, 2, 3, 1])
+  expect(await order(`${name}.576p.x264-OUTRA`)).toEqual([0, 2, 3, 1])
+  expect((await order(`${name}.HDTS.x264-OUTRA`))[0]).toBe(1)
+  // The same group still says more than the kind of source.
+  expect((await order(`${name}.2160p.WEB-DL-ANTIGA`))[0]).toBe(0)
+})
+
 test('the answer says which title matches are of the release that plays, aligned or not', async () => {
   releases([
     other('pob', '720p.HDTV.x264-NEBLINA'),

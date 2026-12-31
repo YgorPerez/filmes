@@ -51,7 +51,9 @@ class StarScaleTest {
         assertEquals(listOf(7), given)
     }
 
-    @Test fun theDialogOpensWithTheRemoteOnThreeStars() {
+    // Android 7 lacks what the stars asked of their focus: the dialog closed the app there.
+    @Test @Config(sdk = [25, 35])
+    fun theDialogOpensWithTheRemoteOnThreeStars() {
         shadowOf(activity.getSystemService(android.app.UiModeManager::class.java)).currentModeType =
             android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
         val dialog = activity.askNota("Cais 2") { given.add(it) }

@@ -4,6 +4,18 @@ Na raiz, rode `pnpm install --frozen-lockfile`. Com o JDK 21, o Android SDK 36 e
 
 O site mantém os carregadores de dados, a sessão, os links, a grade virtualizada e o sistema de design. O aparelho usa a API da Casa (ADR 0014). Os tokens de acesso e de consulta ficam no Kotlin.
 
+## Conferir o player de um APK
+
+Na raiz, com `ANDROID_HOME` e Build Tools 36.0.0, rode uma vez por APK independente, inclusive cada variante por ABI. Use a família pretendida (`phone`, `android-tv` ou `fire-tv`) e o player esperado (`exoplayer` ou `libmpv`).
+
+```sh
+node scripts/apk-check.ts phone exoplayer packages/finder/android/app/build/outputs/apk/debug/Finder-debug.apk
+```
+
+Guarde o JSON junto da medição. Ele identifica o pacote, a versão e o SHA-256, conta os DEX e lista as bibliotecas por ABI. A saída 0 confirma a presença de uma implementação conhecida (`ExoPlayerImpl` nos DEX ou `libmpv.so` em cada ABI). A saída 1 indica dois players, ausência ou divergência do alvo. A saída 2 (`unverified`) exige investigação. Identifique cada biblioteca nova antes de incluí-la na lista de apoio. FFmpeg, libass e o motor de torrent não contam como players.
+
+A família é declarada por quem roda o comando. Confira a instalação e a reprodução no aparelho separadamente. O teste pressupõe nomes preservados e APKs completos. Código renomeado, incorporado estaticamente ou carregado depois exige revisão das dependências do build.
+
 ## Entrar e assistir
 
 No celular ou na TV, digite o identificador e a senha da Casa. Escolha um perfil ou selecione “Assistir em grupo” e pelo menos dois perfis. Em “De quem é a escolha?”, indique de quem usar a Posição de reprodução e o Perfil de reprodução. A TV mantém essa escolha ao receber um filme. Depois da exibição, use “Registrar que assisti” ou “Registrar que assistimos” na página do filme para dar Notas, se quiser. Para revogar o acesso, compare os quatro últimos caracteres da tela de perfis com os do aparelho na página da Casa.

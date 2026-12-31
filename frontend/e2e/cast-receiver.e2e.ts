@@ -4,6 +4,7 @@
 // take them; nothing reaches Google. What the grant must not open is in
 // `platform/cast.test.ts`.
 import { audioProfile, audioProfileSet } from '@filmes/engine'
+import { askLanguage } from '@filmes/finder/ask-language'
 import { preparingNote } from '@filmes/finder/preparation-words'
 import type { Browser, Page } from '@playwright/test'
 import {
@@ -425,7 +426,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
       .press('Enter')
     await expect(sheet.getByText('+0,1 s')).toBeVisible()
     await page.keyboard.press('Escape')
-    const preview = async () => {
+    const preview = async (start: number) => {
       const cue = tv.locator('.cues span')
       await expect(cue).toHaveText('O farol apagou.')
       expect(await cue.evaluate((line) => line.style.fontSize)).toBe('1.025em')
@@ -435,8 +436,10 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
             (v: HTMLVideoElement) => v.textTracks[0]?.cues?.[0]?.startTime,
           ),
         )
-        .toBeCloseTo(10.1)
+        .toBeCloseTo(start)
     }
+    // Size follows the session, but only the first file has a manual delay (#5607).
+    await preview(10.1)
     const source = page.getByRole('button', { name: 'Fonte', exact: true })
     const second = page.getByRole('button', { name: 'Fonte 2 · 48p' })
     await source.press('Enter')
@@ -480,14 +483,14 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await expect(cancel).toHaveCount(0)
     await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
     await expect(video).toHaveAttribute('src', /#source-2$/)
-    await preview()
+    await preview(10)
     await stillPaused()
     await page.setViewportSize({ width: 390, height: 844 })
     await source.tap()
     await expect(second).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Fonte 1 · 96p' }).tap()
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
-    await preview()
+    await preview(10.1)
     const voice = page.getByRole('button', { name: 'Voz', exact: true })
     const voices = page.getByRole('dialog', { name: 'Voz' })
     const german = voices.getByRole('button', { name: 'Alemão' })
@@ -499,7 +502,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await german.tap()
     await expect(video).toHaveAttribute('src', /#source-2$/)
     await expect(page.getByText('Tocando na Fonte 2.')).toBeVisible()
-    await preview()
+    await preview(10)
     await page.setViewportSize({ width: 1280, height: 800 })
     await voice.press('Enter')
     await expect(german).toHaveAttribute('aria-pressed', 'true')
@@ -507,7 +510,7 @@ test('the title the app opens in Chrome signs in, casts with one tap and stays a
     await voices.getByRole('button', { name: 'Inglês' }).press('Enter')
     await expect(page.getByText('Tocando na Fonte 1.')).toBeVisible()
     await expect(video).toHaveAttribute('src', /#source-1$/)
-    await preview()
+    await preview(10.1)
     await stillPaused()
     await page.setViewportSize({ width: 390, height: 844 })
     const quality = page.getByRole('button', { name: 'Qualidade', exact: true })
@@ -887,18 +890,25 @@ test(
     )
     try {
       await offerCastFile(tv)
+      const blocked = askLanguage([{ audio: ['de'] }], {
+        list: ['en', 'pt'],
+        tried: 2,
+        restricted: true,
+      })!
       let requests = 0
       await tv.route('**/api/tv/resolver', (route) => {
         if (++requests > 2) return route.fallback()
+        if (requests === 1)
+          return route.fulfill({
+            status: 451,
+            json: { error: 'file_restricted', asks: blocked },
+          })
         return route.fulfill({
           status: 404,
           json: {
             error: 'no_source',
             asks: {
-              message:
-                requests === 1
-                  ? 'Quer assistir em outro idioma?'
-                  : 'Ainda não abriu. Quer assistir em outro idioma?',
+              message: 'Ainda não abriu. Quer assistir em outro idioma?',
               languages: [{ code: 'de', label: 'Alemão' }],
             },
           },
@@ -908,6 +918,11 @@ test(
       await page.getByRole('button', { name: 'Transmitir' }).click()
       await expect(page.getByRole('button', { name: 'Alemão' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Cancelar' })).toBeVisible()
+      for (const screen of [page, tv])
+        await expect(
+          screen.getByText(blocked.message, { exact: true }),
+        ).toBeVisible()
+      await snap(tv, info, 'cast-restricted')
       await snap(page, info, 'cast-retry')
       const retry = page.getByRole('button', { name: 'Tentar de novo' })
       await expect(retry).toBeInViewport({ ratio: 1 })
@@ -1041,6 +1056,54 @@ async function refuseConversion(tv: Page) {
   })
   return () => failures
 }
+
+test('Cast retries a silent media request after successful metadata without another tap (#5831)', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const { room, tv, shutdown, sessions } = await besideChromecast(
+    browser,
+    page,
+    baseURL!,
+  )
+  try {
+    const attempt = await unavailable(tv)
+    await offerConversion(tv)
+    const reads: string[] = []
+    await tv.route('**/converted/**', (route) => {
+      reads.push(route.request().url())
+      // Leave the first response pending until the receiver cancels it.
+      if (reads.length > 1) return route.continue()
+    })
+    const dropped = tv.waitForEvent(
+      'requestfailed',
+      (request) => request.url() === reads[0],
+    )
+    await page.goto(episodePath)
+    await page.getByRole('button', { name: 'Transmitir' }).click()
+    await dropped
+    const video = tv.locator('video')
+    const first = await advancingVideo(video, 20)
+    expect(reads[0]).toContain('/converted/eng1/none/aac/full.mp4?t=20')
+    expect(reads[1]).toBe(reads[0])
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBeGreaterThan(0)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+        timeout: 13_000,
+      })
+      .toBeGreaterThan(first + 10)
+    expect(attempt.searches).toHaveLength(1)
+    expect(sessions()).toBe(1)
+    await shutdown()
+  } finally {
+    await room.close()
+  }
+})
 
 test('the title the app opens in Chrome recovers from a Cast outage in the same session (#5540)', async ({
   page,

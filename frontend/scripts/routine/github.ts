@@ -23,7 +23,7 @@ type Rollup = {
 export type Published = PullRequest & { merge: string | null }
 
 /** The owner's token; it is never written to a file or to a log. */
-const tokenOf = async (execute: Execute) =>
+export const tokenOf = async (execute: Execute) =>
   (await execute('gh', ['auth', 'token', '--user', OWNER])).stdout.trim()
 
 type Run = {

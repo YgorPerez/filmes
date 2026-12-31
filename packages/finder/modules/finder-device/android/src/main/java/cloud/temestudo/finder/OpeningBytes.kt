@@ -26,7 +26,11 @@ import okhttp3.Response
  * answer is closed once the part is whole.
  */
 internal class OpeningBytes(private val client: OkHttpClient, internal val link: String, private val bytes: Long? = null,
-                            val reads: RaceCancel = RaceCancel()) {
+                            /** Every read of the file, past these bytes too: once cancelled, none reaches the host (#5852). */
+                            val reads: RaceCancel = RaceCancel(),
+                            /** The film reads first: what is on its way waits at the host (#5304). */
+                            private val waits: () -> Boolean = { false }) {
+    @Volatile private var cancelled = false
     /** What the server says of the file; [tag] only when it is strong and [link] answered by itself. */
     class File(val size: Long, val tag: String?, val keeps: Boolean)
 
@@ -41,6 +45,25 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
     private val edge = Part()
     /** Most of the end: asked for once the size is known, so the hash does not wait for it. */
     private val index = Part()
+
+    private val calls = mutableListOf<Call>()
+
+    /** Nobody opens the file any more: nothing of it is left on its way, nor in memory. */
+    fun cancel() {
+        synchronized(calls) {
+            cancelled = true
+            calls.toList()
+        }.forEach(Call::cancel)
+        synchronized(lock) {
+            for (part in listOf(head, edge, index)) {
+                part.filled = 0
+                part.bytes = ByteArray(0)
+            }
+        }
+    }
+
+    /** How much of the start is here. */
+    val came get() = synchronized(lock) { head.filled }
 
     init {
         reads.onCancel { synchronized(lock) { lock.notifyAll() } }
@@ -70,6 +93,8 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         val cancel = call::cancel
         reads.onCancel(cancel)
         if (reads.cancelled) return
+        // One asked for too late fails at once.
+        synchronized(calls) { if (cancelled) call.cancel() else calls += call }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 reads.forget(cancel)
@@ -112,6 +137,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         val first = synchronized(lock) {
             val known = file
             if (known != null && known.size != size) return
+            if (cancelled) return
             part.bytes = ByteArray(minOf(count, to - from + 1).toInt())
             part.from = from
             if (known == null) file = File(size,
@@ -123,12 +149,15 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         }
         if (first && bytes == null) askEnd(size)
         val body = response.body!!.byteStream()
+        val bytes = part.bytes
         while (true) {
             // Only this thread writes, past what the readers may see. Nothing is read of what follows the part.
-            val left = part.bytes.size - part.filled
-            val read = if (left == 0) 0 else body.read(part.bytes, part.filled, left)
+            while (!cancelled && !reads.cancelled && waits()) Thread.sleep(WAIT_MS)
+            val filled = part.filled
+            val read = if (cancelled || reads.cancelled || filled == bytes.size) 0 else body.read(bytes, filled, bytes.size - filled)
             if (read <= 0) return
             synchronized(lock) {
+                if (cancelled) return
                 part.filled += read
                 lock.notifyAll()
             }
@@ -230,6 +259,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
     private companion object {
         /** About two seconds of a 1080p film, and where most files say where their index is. */
         const val HEAD = 2L * 1024 * 1024
+        const val WAIT_MS = 100L
         /** What the subtitles' hash reads of the end. */
         const val EDGE = 64L * 1024
         /** Where a Matroska file's index, or an MP4's that was not moved to the start, usually is. */

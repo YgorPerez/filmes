@@ -301,6 +301,8 @@ const WAYS = {
     'saveTracking',
     // Routes of their own
     '/api/video/$token',
+    // Also a device's or a Chromecast's, by its own proof (#5884).
+    '/api/legendas/i-{$id}.vtt',
     '/u/$handle/retrospectiva/$ano/imagem.png',
     // The player, and the phone beside it
     '/api/tv/controle',

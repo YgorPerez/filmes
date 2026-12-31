@@ -192,15 +192,27 @@ const nothingLeft = () => Response.json({ error: 'no_source' }, { status: 404 })
 /** No file, or only files that the debrid blocked. */
 const LEFT_WITH_NONE = [404, 451]
 
-function remainingSources(body: Body, sources: SourceDetail[]) {
+function remainingSources(body: Body, sources: readonly SourceDetail[]) {
   const gone = new Set(
     [body.failedFiles, body.blocked].flatMap((ids) =>
       strings(ids) ? ids : [],
     ),
   )
+  // A recording plays only when she picks it (#4331).
   return sources.filter(
     ({ fileId, camera }) => !camera && (!fileId || !gone.has(fileId)),
   )
+}
+
+function sourceFailure(
+  status: number,
+  failedFiles: unknown,
+  triedHere: number,
+  diagnosis: typeof converterDiagnosis,
+) {
+  if (status === 451) return { restricted: true }
+  const tried = (strings(failedFiles) ? failedFiles.length : 0) + triedHere
+  return { tried, converter: tried > 0 ? diagnosis() : undefined }
 }
 
 /** Nothing of hers is left: the answer asks her which other language of the
@@ -229,21 +241,18 @@ async function withQuestion(
     sourceDetails?: SourceDetail[]
   }
   const said = (await answer.json()) as { tried?: number }
-  const tried =
-    (strings(body.failedFiles) ? body.failedFiles.length : 0) +
-    (said.tried ?? 0)
-  const asks = askLanguage(
-    // A recording plays only when she picks it (#4331).
-    remainingSources(body, sourceDetails),
-    {
-      // As she has it: nobody may know which language Original is.
-      list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
-      original: strings(originalAudio) ? originalAudio : [],
-      episode: body.episodeId !== undefined,
-      tried,
-      converter: tried > 0 ? diagnosis() : undefined,
-    },
-  )
+  const asks = askLanguage(remainingSources(body, sourceDetails), {
+    // As she has it: nobody may know which language Original is.
+    list: strings(body.acceptedAudio) ? body.acceptedAudio : codes,
+    original: strings(originalAudio) ? originalAudio : [],
+    episode: body.episodeId !== undefined,
+    ...sourceFailure(
+      answer.status,
+      body.failedFiles,
+      said.tried ?? 0,
+      diagnosis,
+    ),
+  })
   return Response.json(
     { ...said, asks },
     { status: answer.status, headers: answer.headers },

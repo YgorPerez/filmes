@@ -11,7 +11,7 @@ import {
   waitingOf,
   type PageFailure,
 } from './failure-report.ts'
-import { browserOf, siteFailures } from './web-failure-report.ts'
+import { browserOf, siteFailures, siteReport } from './web-failure-report.ts'
 
 const AGENTS: [agent: string, (string | undefined)[]][] = [
   [
@@ -64,6 +64,19 @@ void test('Brave says who it is beside the user agent of Chrome', () => {
     [browser, browserVersion, engine],
     ['brave', '143.0', 'blink'],
   )
+})
+
+void test('a browser that a program drives says that a test does (#5919)', () => {
+  browsesWith(AGENTS[0]![0])
+  const driven = (webdriver: boolean) => {
+    Object.defineProperty(navigator, 'webdriver', {
+      configurable: true,
+      value: webdriver,
+    })
+    return siteReport('V1', {}).device.test
+  }
+  assert.equal(driven(true), true)
+  assert.equal(driven(false), undefined)
 })
 
 const browsesWith = (userAgent: string) =>

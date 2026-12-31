@@ -63,7 +63,7 @@ export function useKeptThumbnails(title: string): KeptThumbnails {
 /** Whether the film can spare the network: it holds enough ahead, or all it
  * will hold for now. The browser never says the second of a stream the page
  * feeds it (`blob:`). */
-function spares(video: HTMLVideoElement) {
+export function spares(video: HTMLVideoElement) {
   if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return false
   const { buffered, currentTime, currentSrc, duration, networkState } = video
   const until = heldUntil(buffered, currentTime)
