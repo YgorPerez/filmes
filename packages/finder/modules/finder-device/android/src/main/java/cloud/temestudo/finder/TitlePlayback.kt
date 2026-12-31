@@ -250,6 +250,10 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The title's original languages, as the server knows them (#2702): what the plan's `original` stands for. */
     internal var originalAudio: List<String> = emptyList()
 
+    /** What the title's country speaks, while nobody knows [originalAudio]: empty when nobody knows the country either, and
+     * null when the server says nothing of it (#6141). It only chooses the voice of a file. */
+    internal var guessedOriginal: List<String>? = null
+
     /** The audio language she picked in the player (#2636): it comes before the plan's, until she picks a track. */
     private var wanted: String? = null
 
@@ -340,10 +344,30 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The voice that a file with these [tracks] would play, and null when nothing asks for one of them. */
     internal fun voiceBeside(tracks: Tracks, said: SaidAudio?): Track? {
         val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+        // A commentary is no voice of the film; of two voices of a language, the file's main one goes first.
+        val voices = audio.dialogue().sortedBy { !it.isMain }
         fun unnamed(code: String) = tracks.unnamedAudio(code, said?.all.orEmpty())
+        fun speaking(code: String) = voices.firstOrNull { language(it.language) == language(code) } ?: unnamed(code)
         return audio.match(spoken)
-            ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } ?: unnamed(code) }
-            ?: plan?.audioIndex(audio.map { it.language }, originalAudio) { code -> audio.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { audio[it] }
+            ?: wanted?.let(::speaking)
+            ?: guessedVoice(voices, ::speaking)
+            ?: plan?.audioIndex(voices.map { it.language }, originalAudio) { code -> voices.indexOf(unnamed(code)).takeIf { it >= 0 } }?.let { voices[it] }
+    }
+
+    /** Whether she asks for the original and the server said that nobody knows it. "Só estes" lets no guess in. */
+    internal val originalUnknown get() = guessedOriginal != null && originalAudio.isEmpty() &&
+        plan?.lists?.let { it.audio.firstOrNull() == ORIGINAL && !it.onlyAudio } == true
+
+    /**
+     * What passes for an original that nobody knows (#6141): the main one of [voices] when the title's country speaks it,
+     * the first the file has of what the country speaks, and then the main one. The web's `startingVoice`.
+     */
+    private fun guessedVoice(voices: List<Track>, speaking: (String) -> Track?): Track? {
+        if (!originalUnknown) return null
+        val guessed = guessedOriginal.orEmpty()
+        val main = voices.firstOrNull()
+        return main?.takeIf { it.isMain && guessed.any { code -> language(it.language) == language(code) } }
+            ?: guessed.firstNotNullOfOrNull(speaking) ?: main
     }
 
     private fun choose(player: Player, tracks: Tracks, said: SaidAudio?, textOnly: Boolean = false): Pair<TrackSelectionParameters, Format?> {
@@ -870,12 +894,16 @@ internal enum class SyncState { SYNCED, RAW, PENDING }
 internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)
     val language get() = format.language.orEmpty()
+    val isMain get() = format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0
     fun override() = TrackSelectionOverride(group.mediaTrackGroup, index)
 }
 
 internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.flatMap { group ->
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
+
+/** Of these audio tracks, those that speak the film; all when it has no other. */
+private fun List<Track>.dialogue() = filter { it.format.audioRole == null }.ifEmpty { this }
 
 /** The language each audio track says, empty for one that says none. */
 internal fun Tracks.spokenAudio(): List<String> = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
@@ -950,9 +978,8 @@ internal fun Tracks.unnamedAudio(code: String, promised: List<String>): Track? {
     val every = groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group -> (0 until group.length).map { Track(group, it) } }
     val (unnamed, named) = every.partition { it.language.lowercase() in setOf("", "und") }
     if (named.any { it.language in NO_LANGUAGE || language(it.language) == language(code) }) return null
-    return unnamed.singleOrNull()?.takeIf { it.group.isTrackSupported(it.index) && it.format.roleFlags and NOT_THE_DIALOGUE == 0 }
+    return unnamed.singleOrNull()?.takeIf { it.group.isTrackSupported(it.index) && it.format.audioRole == null }
 }
-private const val NOT_THE_DIALOGUE = C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO
 
 /** [TitlePlayback.askedCaption] of Desligada. */
 internal const val NO_CAPTIONS = "off"

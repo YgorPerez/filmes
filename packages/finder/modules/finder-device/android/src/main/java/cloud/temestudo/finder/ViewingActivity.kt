@@ -310,6 +310,17 @@ open class ViewingActivity : Activity() {
             .forEach { (code, missed) -> holdFailure(code, source)("missed", missed) }
     }
 
+    /** Whether this title already said that nobody knows its original language. */
+    private var toldUnknown = false
+
+    /** Nobody knows the original she asks for, and the voice is a guess (#6141). */
+    private fun tellUnknown(playback: TitlePlayback) {
+        if (toldUnknown || !playback.originalUnknown) return
+        toldUnknown = true
+        trace.note("track", "original_unknown", "origin" to if (playback.guessedOriginal.isNullOrEmpty()) "nothing" else "country")
+        tellFailure("original_unknown")
+    }
+
     /** "Relatar problema" (#2931): this play as it is now, with why it failed while that is on the screen. The film
      * stops there while she writes. */
     private fun reportProblem() {
@@ -5445,6 +5456,7 @@ open class ViewingActivity : Activity() {
         watched = WatchedVideo()
         whole = WholePlay()
         toldMissed = false
+        toldUnknown = false
         pictureStays = false
         refused.clear()
         tooLarge.clear()
@@ -7476,6 +7488,7 @@ open class ViewingActivity : Activity() {
         source.data.optJSONArray("originalAudio")?.let { codes ->
             media?.originalAudio = List(codes.length()) { codes.optString(it) }
         }
+        source.data.optJSONArray("guessedOriginal")?.let { media?.guessedOriginal = it.strings() }
         loadingTorrent = source.torrent
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         val version = generation
@@ -8350,6 +8363,7 @@ open class ViewingActivity : Activity() {
                         return
                     }
                     playback.selectTracks(media, tracks, source.said)
+                    tellUnknown(playback)
                     if (checking && original.any { it.group.isTrackSelected(it.index) }) {
                         playback.checkingOriginal = null
                         media.playWhenReady = playback.playWhenReady

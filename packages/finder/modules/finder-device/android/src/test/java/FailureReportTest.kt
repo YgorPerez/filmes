@@ -126,8 +126,9 @@ class FailureReportTest {
         become(Player.STATE_READY)
     }
 
-    private fun source(audio: String = "pt-BR", sources: String = "[1]", ambiguous: Boolean = false) {
-        screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("linkId", "link-1")
+    private fun source(audio: String = "pt-BR", sources: String = "[1]", ambiguous: Boolean = false, more: JSONObject = JSONObject()) {
+        val answer = JSONObject(more.toString())
+        screen.answer(answer.put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("linkId", "link-1")
             .put("sources", JSONArray(sources)).put("audio", JSONArray().put(audio))
             .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", file)
                 .put("release", "Farol.2020.1080p.mkv").put("size", 7_000_000_000).put("codec", "HEVC").put("resolution", 1080)
@@ -516,6 +517,37 @@ class FailureReportTest {
         val missed = reports().single().getJSONObject("missed")
         assertEquals("en", missed.getString("heard"))
         assertEquals(0, missed.getInt("inLanguage"))
+    }
+
+    /** The profile asks for the original, and the server's answer says [known]. */
+    private fun playsOriginal(known: JSONObject) {
+        viewing = viewing.replace(""""preferredAudioLanguage":"pt"""", """"preferredAudioLanguage":"original"""")
+        source("en", more = known)
+        turnTo("en")
+        become(Player.STATE_READY)
+        turnTo("en")
+        goOn(1)
+    }
+    private fun unknownOriginal() = reports().single { it.getString("code") == "original_unknown" }.getJSONArray("steps")
+        .let { steps -> (0 until steps.length()).map(steps::getJSONObject) }.single { it.optString("reason") == "original_unknown" }
+
+    /** Nobody knows the title's original language (#6141): once for the title, as the site says it. */
+    @Test fun anUnknownOriginalIsReportedWithTheCountry() {
+        playsOriginal(JSONObject("""{"guessedOriginal":["en"]}"""))
+        assertEquals(listOf("track", "country"), listOf("step", "origin").map(unknownOriginal()::getString))
+        assertEquals(listOf("en"), openedPlayback!!.guessedOriginal)
+        // A guess is no original.
+        assertEquals(emptyList<String>(), openedPlayback!!.originalAudio)
+    }
+
+    @Test fun anUnknownOriginalIsReportedWithNothing() {
+        playsOriginal(JSONObject("""{"guessedOriginal":[]}"""))
+        assertEquals("nothing", unknownOriginal().getString("origin"))
+    }
+
+    @Test fun aKnownOriginalOrAnOlderServerReportsNothing() {
+        playsOriginal(JSONObject("""{"originalAudio":["en"]}"""))
+        assertEquals(emptyList<String>(), codes())
     }
 
     /** The source stops before its first frame and is tried again: the game goes on beside the choices (#3238). */
