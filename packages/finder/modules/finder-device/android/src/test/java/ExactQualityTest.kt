@@ -54,7 +54,7 @@ class ExactQualityTest {
     private val files = listOf(File(1, 1080), File(2, 1080), File(3, 1080, "en"), File(4, 720), File(5, 720))
     private fun source(file: File, listed: List<File> = files): JSONObject = JSONObject().put("url", file.url).put("next", file.n)
         .put("fileId", file.id).put("audio", JSONArray(file.voices)).put("sources", JSONArray(listed.map { it.n }))
-        .put("sourceDetails", JSONArray(listed.map { it.detail() }))
+        .put("sourceDetails", JSONArray(listed.map { it.detail() })).put("remaining", remains)
 
     private var title = "tt9050701"
     private fun open(tv: Boolean = false, episode: Int = 0, cap: Int = 2160, only: Boolean = false,
@@ -616,6 +616,8 @@ class ExactQualityTest {
 
     private var served = emptyList<File>()
     private var silentFirst = false
+    /** How many files the server says are left, in every answer. */
+    private var remains: Int? = null
 
     /** Every way a file stops, by how its voice is known, for both kinds of profile, films and episodes, with another dub
      * left or not (#5985). EarlyUpgradeTest has a rescue, SlowFileOverTheFilmTest a preparation, and slow-file.test.tsx the web's. */
@@ -658,13 +660,16 @@ class ExactQualityTest {
     }
 
     /** What plays after [film] stops in each way, for a film and an episode, with a quality remembered from another play or not. */
-    private fun afterItStops(left: List<File>, remembered: List<Boolean> = listOf(true, false), only: Boolean = false, plays: (Boolean) -> String?) {
-        val film = File(1, 1080, "de")
+    private fun afterItStops(left: List<File>, remembered: List<Boolean> = listOf(true, false), only: Boolean = false,
+                             asks: String = "de", entries: List<Entry> = listOf(Entry.STALL, Entry.ERROR), before: (LanguageOrderTest.Viewing) -> Unit = {},
+                             episodes: List<Int> = listOf(0, 2), plays: (Boolean) -> String?) {
+        val film = File(1, 1080, if (asks == "original") "ja" else asks)
         val wrong = mutableListOf<String>()
-        for (entry in listOf(Entry.STALL, Entry.ERROR)) for (episode in listOf(0, 2)) for (kept in remembered) {
+        for (entry in entries) for (episode in episodes) for (kept in remembered) {
             title = "tt90610${10 + cases++}"
-            val viewing = playsRemembered(film, listOf(film) + left, "de", episode, quality = 1080.takeIf { kept }, only = only)
+            val viewing = playsRemembered(film, listOf(film) + left, asks, episode, quality = 1080.takeIf { kept }, only = only)
             served = listOf(film) + left
+            before(viewing)
             viewing.stops(film, entry)
             viewing.serves(film)
             val shown = viewing.shown().takeIf { it != film.url }
@@ -681,6 +686,52 @@ class ExactQualityTest {
             afterItStops(listOf(File(2, 1080, "ja"), silent), listOf(true)) { silent.url }
         val silent = File(3, 1080, null)
         afterItStops(listOf(silent)) { silent.url }
+        // The server counts none left in the voice it was asked for.
+        remains = 0
+        afterItStops(listOf(File(2, 1080, "ja"), silent), listOf(true)) { silent.url }
+        afterItStops(listOf(silent)) { silent.url }
+        for (assumed in listOf(silent, File(3, 1080, "en", assumed = true)))
+            afterItStops(listOf(File(2, 1080, "fr"), assumed), asks = "original") { assumed.url }
+    }
+
+    /** It got ready beside the one that stopped, and no other search is made. */
+    @Test fun aFileThatStatesNoVoiceReadyBesideTheFilmTakesItsPlace() {
+        val silent = File(3, 1080, null)
+        for (episode in listOf(0, 2)) {
+            val case = "episode $episode"
+            title = "tt90612${10 + cases++}"
+            val listed = listOf(File(1, 1080, "ja"), File(2, 1080, "ja"), silent)
+            val viewing = open(episode = episode)
+            // No German: any language plays.
+            for (step in 0 until 6) {
+                if (viewing.shown() != null) break
+                viewing.answer(if (viewing.asked.last().has("requestedAudio")) JSONObject().put("error", "no_source").put("originalAudio", JSONArray().put("ja"))
+                    else source(listed[0], listed).known())
+                idle()
+            }
+            assertEquals(case, listed[0].url, viewing.shown())
+            fails()
+            assertEquals(case, setOf(listed[1].id, silent.id), viewing.beside.map { it.first.optString("expectedFile") }.toSet())
+            for (file in listed.drop(1)) {
+                viewing.beside.first { it.first.optString("expectedFile") == file.id }.second(source(file, listed).known())
+                idle()
+            }
+            assertEquals(case, listed[1].url, viewing.shown())
+            repeat(2) { ready() }
+            PlayerEvents.listener.onRenderedFirstFrame()
+            idle()
+            val searches = viewing.asked.size
+            viewing.stops(listed[1], Entry.STALL)
+            assertEquals(case, silent.url, viewing.shown())
+            assertEquals(case, searches, viewing.asked.size)
+            screens.close(viewing)
+        }
+    }
+
+    /** Read here before, and the voice looked for was not there. */
+    @Test fun aFileReadWithoutTheVoiceStaysOut() {
+        val silent = File(3, 1080, null)
+        afterItStops(listOf(silent), listOf(false), entries = listOf(Entry.STALL), episodes = listOf(0), before = { it.store.setAside.add(silent.id, listOf("ja")) }) { null }
     }
 
     /** Whichever the server gives first, it waits for those that state the voice. */
@@ -689,6 +740,8 @@ class ExactQualityTest {
         val silent = File(2, 1080, null)
         val german = File(3, 1080, "de")
         afterItStops(listOf(silent, german), listOf(true)) { german.url }
+        // With no quality remembered too.
+        afterItStops(listOf(silent, File(3, 1080, "ja")), listOf(false), asks = "original", entries = listOf(Entry.STALL)) { german.url }
         // The one that states it does not open.
         served = emptyList()
         val film = File(1, 1080, "de")

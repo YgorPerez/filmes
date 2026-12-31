@@ -4308,7 +4308,7 @@ open class ViewingActivity : Activity() {
         if (race?.playing == true || handed.isNotEmpty()) return true
         val hers = source.manual && source.url != inPicksPlace
         val voices = if (hers) listOf(null) else listOf(originalVoice ?: requestedAudio) + voicesKept?.left.orEmpty()
-        if (voices.any { voice -> othersThan(source, voice).any { it.optString("fileId") !in passedBy } }) return true
+        if (voices.any { voice -> othersThan(source, voice).any { it.optString("fileId") !in passedBy } } || !hers && silentLeft(source)) return true
         return !hers && (remaining > 0 || requestedAudio != null || untried.isNotEmpty()) &&
             source.data.optString("fileId") !in searched
     }
