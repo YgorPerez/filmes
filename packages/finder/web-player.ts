@@ -15,6 +15,7 @@ import {
   pastCredits,
   eligibleChallenger,
   keepsLanguage,
+  guessedFirst,
   preferred,
   speaks,
   subtitleTrack,
@@ -687,9 +688,9 @@ function startingVoice<T extends Voice>(
   const speaking = (code: string) =>
     preferred(tracks, code) ?? unnamedTrack(tracks, code, promised)
   const wanted = wantedTrack(selection, profile)
+  const main = tracks.find((track) => track.kind === 'main')
   const guess = () =>
-    guessed.map(speaking).find(Boolean) ??
-    tracks.find((track) => track.kind === 'main')
+    guessedFirst(guessed, main?.language).map(speaking).find(Boolean) ?? main
   return (
     exactVoice(listed, selection) ||
     (wanted && speaking(wanted)) ||
@@ -5549,7 +5550,15 @@ function useSource(
   /** `itself`: the file, and not only its language. */
   const isPicked = (file?: string, itself = false) => {
     const last = previousPlay(props)
-    return Boolean((itself ? last.byHand : last.picked) && last.fileId === file)
+    if (last.fileId !== file) return false
+    if (itself) return Boolean(last.byHand)
+    // A dub she picked by hand is not left for the original (#6130).
+    const { hers } = last
+    return Boolean(
+      last.picked ||
+      (hers &&
+        acceptsAudio(props.profile, [hers], listed.current.originalAudio)),
+    )
   }
   /** The converter gave nothing of `file`, which plays in another language
    * than `own`, or in one nobody could read. */
@@ -10924,15 +10933,15 @@ export function usePlayer(
           : [wanted],
         original?.split(','),
       )
-      /** With none of `languages` in the file: hers that come after, or what
-       * passes for an original nobody knows. */
+      /** With none of `languages` in the file: hers that come after. */
       const otherwise = original
         ? audioOrder(audioList(profile), original.split(','))
-        : (guessed?.split(',').filter(Boolean) ?? [])
+        : []
       return {
         time: position.current,
         languages,
         otherwise,
+        guessed: original ? [] : guessed?.split(',').filter(Boolean),
         promised: waits.current.promised(file),
         unheard: (language: string, track?: number) => {
           if (!waits.current.refuseBeside(file))

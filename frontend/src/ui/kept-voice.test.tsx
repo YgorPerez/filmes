@@ -11,10 +11,13 @@ Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
 const ID = 'a'.repeat(64)
 /** What the server says the title was made in; none when nobody knows. */
 let original: string[] | undefined
+/** What it says each file has. */
+let said: string[] | undefined
 
 beforeEach(() => {
   localStorage.clear()
   original = ['de']
+  said = undefined
   vi.stubGlobal('fetch', async (url: string) =>
     url.endsWith('resolver')
       ? Response.json({
@@ -22,7 +25,10 @@ beforeEach(() => {
           fileId: ID,
           next: 1,
           sources: [1],
-          sourceDetails: [{ next: 1, fileId: ID }],
+          sourceDetails: [
+            { next: 1, fileId: ID, audio: said },
+            { next: 2, fileId: 'b'.repeat(64), audio: said },
+          ],
           originalAudio: original,
         })
       : Response.json({ position: 0, revisions: [1] }),
@@ -174,4 +180,27 @@ it.each([
   [['ru', "de Director's commentary", 'en'], 'en'],
 ])('of %j the dialogue starts: %s', async (voices, starts) => {
   expect((await plays(voices)).on()).toBe(starts)
+})
+
+it.each([
+  ['picked by hand is not left', 'ru', undefined],
+  ['that played by itself is left', undefined, true],
+])('a dub %s for a file with the original', async (_, picked, leaves) => {
+  said = ['de']
+  const first = await plays(['ru', 'en'])
+  if (picked) await first.picks(picked)
+  await first.leave()
+  const { result } = renderHook(() => usePlayer(asksOriginal(), () => {}))
+  await act(() => result.current.play(0))
+  let detach: (() => void) | undefined
+  await act(async () => {
+    detach = result.current.attach(document.createElement('video'))
+  })
+  // What hls.js asks before the first segment.
+  const next = await act(async () =>
+    result.current.playlistVoice(ID, ['ru', 'en'].map(voice)),
+  )
+  expect(next.leaves).toBe(leaves)
+  expect(next.voice?.language).toBe(picked)
+  await act(async () => detach?.())
 })
