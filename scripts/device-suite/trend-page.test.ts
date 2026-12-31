@@ -8,10 +8,12 @@ import {
   loadHistory,
 } from './history.ts'
 import {
+  DEVICE_PROFILES,
   judgeDeviceRun,
   RESULT_SCHEMA_VERSION,
   type BuildRun,
   type DeviceMeasurementInput,
+  type DeviceNoiseCalibration,
   type DeviceRunResult,
 } from './index.ts'
 import {
@@ -21,7 +23,7 @@ import {
   generateHistoryReportPage,
   parseReportCliArgs,
   renderHistoryReportHtml,
-} from './report-page.ts'
+} from './trend-page.ts'
 
 function run(
   samples: readonly (number | null)[],
@@ -169,7 +171,7 @@ describe('device history aggregation and statistics', () => {
     )
 
     const report = buildHistoryReport(loadHistory(dir))
-    expect(report.models.map((m) => m.deviceModel)).toEqual([
+    expect(report.models.map((m) => m.historyKey)).toEqual([
       'firestick',
       'firestick2',
     ])
@@ -178,8 +180,8 @@ describe('device history aggregation and statistics', () => {
     const fs2Series = report.models[1]!.series
     expect(fs1Series).toHaveLength(1)
     expect(fs2Series).toHaveLength(1)
-    expect(fs1Series[0]!.deviceModel).toBe('firestick')
-    expect(fs2Series[0]!.deviceModel).toBe('firestick2')
+    expect(fs1Series[0]!.historyKey).toBe('firestick')
+    expect(fs2Series[0]!.historyKey).toBe('firestick2')
     expect(fs1Series[0]!.points[0]!.spread.median).toBe(3430)
     expect(fs2Series[0]!.points[0]!.spread.median).toBe(1810)
   })
@@ -439,6 +441,117 @@ describe('device history aggregation and statistics', () => {
   })
 })
 
+describe('device identity, calibration and targets in the trend', () => {
+  function measuredOn(
+    device: DeviceMeasurementInput['device'],
+    calibration?: DeviceNoiseCalibration,
+  ): DeviceRunResult {
+    const { schemaVersion, builds, flow, metric, unit, status, pairs } =
+      makeResult()
+    return judgeDeviceRun(
+      { schemaVersion, device, builds, flow, metric, unit, status, pairs },
+      calibration ? { calibration } : {},
+    )
+  }
+
+  it('draws one line per stick when both report the same hardware model', () => {
+    const dir = tempFolder('device-trend-same-hardware')
+    for (const id of ['firestick', 'firestick2'] as const) {
+      for (const [date, version] of [
+        ['2026-12-28', '1.4.0'],
+        ['2026-12-29', '1.4.1'],
+      ] as const) {
+        appendHistoryResult(
+          dir,
+          makeResult({
+            device: {
+              id,
+              model: 'AFTSS',
+              os: 'Fire OS 7.7.1.8',
+              historyKey: `${id}/AFTSS`,
+            },
+            builds: {
+              base: { id: 'finder-1.3.9', version: '1.3.9' },
+              candidate: { id: `finder-${version}`, version },
+            },
+          }),
+          { date, runId: 'daily-01' },
+        )
+      }
+    }
+
+    const report = buildHistoryReport(loadHistory(dir))
+    expect(report.models.map((model) => model.historyKey)).toEqual([
+      'firestick/AFTSS',
+      'firestick2/AFTSS',
+    ])
+    expect(report.models.map((model) => model.series[0]!.totalSamples)).toEqual(
+      [6, 6],
+    )
+    const html = renderHistoryReportHtml(report)
+    expect(
+      [...html.matchAll(/<polyline\b[^>]*data-history-key="([^"]+)"/g)].map(
+        (match) => match[1],
+      ),
+    ).toEqual(['firestick/AFTSS', 'firestick2/AFTSS'])
+  })
+
+  it('counts a fully measured run without noise calibration as measured, not as missing', () => {
+    const dir = tempFolder('device-trend-uncalibrated')
+    appendHistoryResult(
+      dir,
+      measuredOn(
+        {
+          id: 'firestick2',
+          model: 'AFTMM',
+          os: 'Fire OS 6.7.0.2',
+          historyKey: 'firestick2/AFTMM',
+        },
+        DEVICE_PROFILES.firestick2.noiseCalibration,
+      ),
+      { date: '2026-12-30', runId: 'daily-01' },
+    )
+
+    const report = buildHistoryReport(loadHistory(dir))
+    const series = report.models[0]!.series[0]!
+    expect(series.inconclusiveCount).toBe(1)
+    expect(series.missingRunCount).toBe(0)
+    expect(series.points[0]!.missingRunCount).toBe(0)
+    expect(report.models[0]!.missingRunCount).toBe(0)
+
+    const html = renderHistoryReportHtml(report)
+    expect(html).toContain('uncalibrated_device_noise')
+    expect(html).not.toContain('data-missing-run="true"')
+  })
+
+  it('compares only the Fire TV sticks with the Amazon Fire TV targets', () => {
+    const dir = tempFolder('device-trend-target-devices')
+    for (const device of [
+      { id: 'firestick2', model: 'AFTMM', os: 'Fire OS 6.7.0.2' },
+      { id: 'redmi', model: '2201116TG', os: 'Android 16' },
+    ] as const) {
+      appendHistoryResult(dir, measuredOn(device), {
+        date: '2026-12-30',
+        runId: 'daily-01',
+      })
+    }
+
+    const report = buildHistoryReport(loadHistory(dir))
+    expect(
+      report.models.map((model) => [
+        model.historyKey,
+        model.series[0]!.informativeTargets.map((target) => target.id),
+      ]),
+    ).toEqual([
+      [
+        'firestick2/AFTMM',
+        ['amazon-fire-tv-cold-first-frame', 'amazon-fire-tv-cold-ready'],
+      ],
+      ['redmi/2201116TG', []],
+    ])
+  })
+})
+
 describe('private static HTML trend page', () => {
   it('renders separate sections and polylines per device model, never joining firestick and firestick2 in one line', () => {
     const dir = tempFolder('device-html-models')
@@ -520,16 +633,16 @@ describe('private static HTML trend page', () => {
     expect(html).not.toMatch(/<script\b/i)
 
     // Separate sections and separate SVGs per model.
-    expect(html).toContain('data-device-model="firestick"')
-    expect(html).toContain('data-device-model="firestick2"')
+    expect(html).toContain('data-history-key="firestick"')
+    expect(html).toContain('data-history-key="firestick2"')
 
     const svgModels = [
-      ...html.matchAll(/<svg\b[^>]*data-device-model="([^"]+)"/g),
+      ...html.matchAll(/<svg\b[^>]*data-history-key="([^"]+)"/g),
     ].map((m) => m[1])
     expect(svgModels).toEqual(['firestick', 'firestick2'])
 
     const polylineModels = [
-      ...html.matchAll(/<polyline\b[^>]*data-device-model="([^"]+)"/g),
+      ...html.matchAll(/<polyline\b[^>]*data-history-key="([^"]+)"/g),
     ].map((m) => m[1])
     expect(polylineModels).toEqual(['firestick', 'firestick2'])
   })
@@ -628,6 +741,7 @@ describe('private static HTML trend page', () => {
     expect(html).toContain('IQR')
     expect(html).toContain('MAD')
     expect(html).toContain('data-missing-run="true"')
+    expect(html).toContain('incompletas: 1')
     expect(html).toContain('2026-12-30')
     expect(html).toContain('data-verdict="regressed"')
 
@@ -637,8 +751,8 @@ describe('private static HTML trend page', () => {
     // Informative targets panel and chart lines rendered apart from paired verdicts.
     expect(html).toContain('data-section="informative-targets"')
     expect(html).toContain('Amazon Fire TV KPI')
-    expect(html).toContain('Cold first frame')
-    expect(html).toContain('Cold ready to use')
+    expect(html).toContain('Primeiro quadro a frio')
+    expect(html).toContain('Pronto para usar a frio')
     expect(html).toContain('data-role="informative-target"')
     expect(html).toContain('data-column="verdicts"')
     expect(html).toContain('data-column="informative-targets"')
@@ -700,7 +814,7 @@ describe('private static HTML trend page', () => {
       '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;',
     )
     expect(emptyHtml).not.toContain('<script>')
-    expect(emptyHtml).toContain('No device suite results recorded yet.')
+    expect(emptyHtml).toContain('Nenhum resultado da suíte de aparelhos ainda.')
 
     const dir = tempFolder('device-html-segments')
     const versions = [

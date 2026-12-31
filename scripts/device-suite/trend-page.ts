@@ -7,7 +7,7 @@
 //        --history <queue-repo>/history \
 //        --append report.json --date 2026-12-31 --run-id daily-01
 //   2. Generate the offline, self-contained HTML page:
-//      node scripts/device-suite/report-page.ts \
+//      node scripts/device-suite/trend-page.ts \
 //        --history <queue-repo>/history \
 //        --out <queue-repo>/history-report.html
 //   3. Open `<queue-repo>/history-report.html` locally in a browser. No public
@@ -16,7 +16,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { loadHistory, type HistoryEntry } from './history.ts'
-import type { DeviceFlow, DeviceMetric, MetricUnit, Verdict } from './schema.ts'
+import {
+  DEVICE_IDS,
+  type DeviceFlow,
+  type DeviceId,
+  type DeviceMetric,
+  type MetricUnit,
+  type Verdict,
+} from './schema.ts'
 import { median } from './verdict.ts'
 
 export type MetricSpread = {
@@ -36,6 +43,8 @@ export type InformativeTarget = {
   readonly label: string
   readonly metric: DeviceMetric
   readonly flow?: DeviceFlow
+  /** Devices the target was written for; absent means every device. */
+  readonly devices?: readonly DeviceId[]
   readonly threshold: number
   readonly unit: MetricUnit
   readonly comparator: 'lt' | 'lte'
@@ -80,7 +89,7 @@ export type VersionRunSummary = {
 }
 
 export type VersionMetricPoint = {
-  readonly deviceModel: string
+  readonly historyKey: string
   readonly version: string
   readonly buildIds: readonly string[]
   readonly commits: readonly string[]
@@ -94,14 +103,14 @@ export type VersionMetricPoint = {
   readonly verdicts: VerdictCounts
   readonly regressionCount: number
   readonly missingRunCount: number
-  readonly missingReasons: readonly string[]
+  readonly openReasons: readonly string[]
   readonly runs: readonly VersionRunSummary[]
   readonly informativeTargets: readonly InformativeTargetEvaluation[]
 }
 
 export type MetricSeries = {
-  /** Exact device model that owns every point in this series; never mixed. */
-  readonly deviceModel: string
+  /** Lab device and hardware model (`deviceHistoryKey`) that owns every point in this series; never mixed. */
+  readonly historyKey: string
   readonly flow: DeviceFlow
   readonly metric: DeviceMetric
   readonly unit: MetricUnit
@@ -117,7 +126,7 @@ export type MetricSeries = {
 }
 
 export type DeviceModelReport = {
-  readonly deviceModel: string
+  readonly historyKey: string
   readonly osVersions: readonly string[]
   readonly totalRuns: number
   readonly regressionCount: number
@@ -137,6 +146,8 @@ export type BuildHistoryReportOptions = {
   readonly expectedDates?: readonly string[]
 }
 
+const FIRE_TV_DEVICES: readonly DeviceId[] = ['firestick2', 'firestick']
+
 /** Informative reference targets from #5891 (Amazon Fire TV KPIs).
  * These are always labelled apart from paired regression verdicts and never
  * change a run's verdict. */
@@ -144,25 +155,27 @@ export const DEFAULT_INFORMATIVE_TARGETS: readonly InformativeTarget[] = [
   {
     id: 'amazon-fire-tv-cold-first-frame',
     source: 'Amazon Fire TV KPI',
-    label: 'Cold first frame (< 2,000 ms)',
+    label: 'Primeiro quadro a frio (< 2.000 ms)',
     metric: 'app_start_usable',
     flow: 'app_start',
+    devices: FIRE_TV_DEVICES,
     threshold: 2_000,
     unit: 'ms',
     comparator: 'lt',
-    note: 'Amazon Fire TV KPI (50 repetitions). Informative reference only; never alters paired regression verdicts.',
+    note: 'Pede 50 repetições. Só informa: nunca muda o veredicto pareado.',
     affectsVerdict: false,
   },
   {
     id: 'amazon-fire-tv-cold-ready',
     source: 'Amazon Fire TV KPI',
-    label: 'Cold ready to use (< 10,000 ms)',
+    label: 'Pronto para usar a frio (< 10.000 ms)',
     metric: 'app_start_usable',
     flow: 'app_start',
+    devices: FIRE_TV_DEVICES,
     threshold: 10_000,
     unit: 'ms',
     comparator: 'lt',
-    note: 'Amazon Fire TV KPI (10 repetitions). Informative reference only; never alters paired regression verdicts.',
+    note: 'Pede 10 repetições. Só informa: nunca muda o veredicto pareado.',
     affectsVerdict: false,
   },
 ]
@@ -287,8 +300,22 @@ function evaluateInformativeTarget(
   }
 }
 
+/** A run is missing when it left planned data out. A complete run that stays
+ * `inconclusive` only because the device has no noise calibration was measured. */
+function isMissingRun(entry: HistoryEntry): boolean {
+  return entry.result.verdict === 'not_run' || entry.result.missing.length > 0
+}
+
+function targetAppliesTo(target: InformativeTarget, historyKey: string) {
+  if (target.devices === undefined) return true
+  const deviceId = DEVICE_IDS.find(
+    (id) => historyKey === id || historyKey.startsWith(`${id}/`),
+  )
+  return deviceId !== undefined && target.devices.includes(deviceId)
+}
+
 function buildVersionPoint(
-  deviceModel: string,
+  historyKey: string,
   version: string,
   entries: readonly HistoryEntry[],
   targets: readonly InformativeTarget[],
@@ -301,7 +328,7 @@ function buildVersionPoint(
   const buildIds = new Set<string>()
   const commits = new Set<string>()
   const dates = new Set<string>()
-  const missingReasons = new Set<string>()
+  const openReasons = new Set<string>()
   const runs: VersionRunSummary[] = []
 
   let passed = 0
@@ -309,15 +336,17 @@ function buildVersionPoint(
   let inconclusive = 0
   let notRun = 0
   let measuredRunCount = 0
+  let missingRunCount = 0
 
   for (const entry of sortedEntries) {
-    if (entry.result.device.model !== deviceModel) {
+    if (entry.historyKey !== historyKey) {
       throw new Error(
-        `Refusing to mix device models "${deviceModel}" and "${entry.result.device.model}" in one point`,
+        `Refusing to mix device models "${historyKey}" and "${entry.historyKey}" in one point`,
       )
     }
     const samples = extractCandidateSamples(entry)
     if (samples.length > 0) measuredRunCount++
+    if (isMissingRun(entry)) missingRunCount++
     allSamples.push(...samples)
 
     const candidate = entry.result.builds.candidate
@@ -330,10 +359,10 @@ function buildVersionPoint(
     else if (entry.result.verdict === 'regressed') regressed++
     else if (entry.result.verdict === 'inconclusive') {
       inconclusive++
-      missingReasons.add(entry.result.reason)
+      openReasons.add(entry.result.reason)
     } else {
       notRun++
-      missingReasons.add(entry.result.reason)
+      openReasons.add(entry.result.reason)
     }
 
     runs.push({
@@ -357,7 +386,7 @@ function buildVersionPoint(
   const spread = computeSpread(allSamples)
 
   return {
-    deviceModel,
+    historyKey,
     version,
     buildIds: [...buildIds].sort(),
     commits: [...commits].sort(),
@@ -375,8 +404,8 @@ function buildVersionPoint(
       not_run: notRun,
     },
     regressionCount: regressed,
-    missingRunCount: inconclusive + notRun,
-    missingReasons: [...missingReasons].sort(),
+    missingRunCount,
+    openReasons: [...openReasons].sort(),
     runs,
     informativeTargets: targets.map((target) =>
       evaluateInformativeTarget(target, spread.median),
@@ -385,7 +414,7 @@ function buildVersionPoint(
 }
 
 function buildMetricSeries(
-  deviceModel: string,
+  historyKey: string,
   flow: DeviceFlow,
   metric: DeviceMetric,
   entries: readonly HistoryEntry[],
@@ -394,15 +423,16 @@ function buildMetricSeries(
 ): MetricSeries {
   const matchingTargets = allTargets.filter(
     (target) =>
+      targetAppliesTo(target, historyKey) &&
       target.metric === metric &&
       (target.flow === undefined || target.flow === flow),
   )
 
   const byVersion = new Map<string, HistoryEntry[]>()
   for (const entry of entries) {
-    if (entry.result.device.model !== deviceModel) {
+    if (entry.historyKey !== historyKey) {
       throw new Error(
-        `Refusing to mix device models "${deviceModel}" and "${entry.result.device.model}" in one series`,
+        `Refusing to mix device models "${historyKey}" and "${entry.historyKey}" in one series`,
       )
     }
     const version =
@@ -414,7 +444,7 @@ function buildMetricSeries(
 
   const points = [...byVersion.entries()]
     .map(([version, versionEntries]) =>
-      buildVersionPoint(deviceModel, version, versionEntries, matchingTargets),
+      buildVersionPoint(historyKey, version, versionEntries, matchingTargets),
     )
     .sort((a, b) => {
       const aFirst = a.runs[0]!
@@ -433,15 +463,17 @@ function buildMetricSeries(
   let regressionCount = 0
   let notRunCount = 0
   let inconclusiveCount = 0
+  let missingRunCount = 0
   for (const point of points) {
     totalSamples += point.sampleCount
     regressionCount += point.regressionCount
     notRunCount += point.verdicts.not_run
     inconclusiveCount += point.verdicts.inconclusive
+    missingRunCount += point.missingRunCount
   }
 
   return {
-    deviceModel,
+    historyKey,
     flow,
     metric,
     unit: entries[0]!.result.unit,
@@ -451,13 +483,13 @@ function buildMetricSeries(
     regressionCount,
     notRunCount,
     inconclusiveCount,
-    missingRunCount: notRunCount + inconclusiveCount,
+    missingRunCount,
     missingDates,
     informativeTargets: matchingTargets,
   }
 }
 
-/** Aggregate loaded history entries strictly per device model and metric.
+/** Aggregate loaded history entries strictly per history key and metric.
  * Results from different device models are never joined into one series. */
 export function buildHistoryReport(
   entries: readonly HistoryEntry[],
@@ -467,7 +499,7 @@ export function buildHistoryReport(
   const byModel = new Map<string, HistoryEntry[]>()
 
   for (const entry of entries) {
-    const model = entry.result.device.model
+    const model = entry.historyKey
     const bucket = byModel.get(model)
     if (bucket) bucket.push(entry)
     else byModel.set(model, [entry])
@@ -475,7 +507,7 @@ export function buildHistoryReport(
 
   const models: DeviceModelReport[] = [...byModel.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([deviceModel, modelEntries]) => {
+    .map(([historyKey, modelEntries]) => {
       const osVersions = [
         ...new Set(modelEntries.map((entry) => entry.result.device.os)),
       ].sort()
@@ -502,7 +534,7 @@ export function buildHistoryReport(
         )
         .map(({ flow, metric, items }) =>
           buildMetricSeries(
-            deviceModel,
+            historyKey,
             flow,
             metric,
             items,
@@ -513,17 +545,13 @@ export function buildHistoryReport(
 
       const modelDates = modelEntries.map((entry) => entry.date)
       return {
-        deviceModel,
+        historyKey,
         osVersions,
         totalRuns: modelEntries.length,
         regressionCount: modelEntries.filter(
           (entry) => entry.result.verdict === 'regressed',
         ).length,
-        missingRunCount: modelEntries.filter(
-          (entry) =>
-            entry.result.verdict === 'not_run' ||
-            entry.result.verdict === 'inconclusive',
-        ).length,
+        missingRunCount: modelEntries.filter(isMissingRun).length,
         missingDates: computeMissingDates(modelDates, options.expectedDates),
         series,
       }
@@ -642,7 +670,7 @@ function renderSeriesSvg(series: MetricSeries): string {
     targetLines.push(
       `<g data-role="informative-target" data-target-id="${escapeHtml(target.id)}">` +
         `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" class="target-line" />` +
-        `<text x="${width - padRight}" y="${(y - 5).toFixed(1)}" text-anchor="end" class="target-label">Informative: ${escapeHtml(target.label)}</text>` +
+        `<text x="${width - padRight}" y="${(y - 5).toFixed(1)}" text-anchor="end" class="target-label">Só informa: ${escapeHtml(target.label)}</text>` +
         `</g>`,
     )
   }
@@ -665,7 +693,7 @@ function renderSeriesSvg(series: MetricSeries): string {
 
   const polylines = segments.map(
     (coords) =>
-      `<polyline class="trend-line" data-device-model="${escapeHtml(series.deviceModel)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}" points="${coords.join(' ')}" />`,
+      `<polyline class="trend-line" data-history-key="${escapeHtml(series.historyKey)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}" points="${coords.join(' ')}" />`,
   )
 
   const whiskers: string[] = []
@@ -698,19 +726,19 @@ function renderSeriesSvg(series: MetricSeries): string {
             ? 'passed'
             : 'inconclusive'
       markers.push(
-        `<circle class="point-marker point-${pointVerdict}" data-device-model="${escapeHtml(series.deviceModel)}" data-version="${escapeHtml(point.version)}" data-verdict="${pointVerdict}" cx="${x.toFixed(1)}" cy="${yMed.toFixed(1)}" r="5" />`,
+        `<circle class="point-marker point-${pointVerdict}" data-history-key="${escapeHtml(series.historyKey)}" data-version="${escapeHtml(point.version)}" data-verdict="${pointVerdict}" cx="${x.toFixed(1)}" cy="${yMed.toFixed(1)}" r="5" />`,
       )
     } else {
       const yGap = padTop + plotH / 2
       markers.push(
-        `<circle class="point-marker point-missing" data-device-model="${escapeHtml(series.deviceModel)}" data-version="${escapeHtml(point.version)}" data-missing-run="true" cx="${x.toFixed(1)}" cy="${yGap.toFixed(1)}" r="5" />`,
+        `<circle class="point-marker point-missing" data-history-key="${escapeHtml(series.historyKey)}" data-version="${escapeHtml(point.version)}" data-missing-run="true" cx="${x.toFixed(1)}" cy="${yGap.toFixed(1)}" r="5" />`,
       )
     }
   })
 
   return (
-    `<svg class="trend-chart" role="img" aria-label="${escapeHtml(`${series.deviceModel} ${series.flow} ${series.metric} (${series.unit})`)}" ` +
-    `data-device-model="${escapeHtml(series.deviceModel)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}" viewBox="0 0 ${width} ${height}">` +
+    `<svg class="trend-chart" role="img" aria-label="${escapeHtml(`${series.historyKey} ${series.flow} ${series.metric} (${series.unit})`)}" ` +
+    `data-history-key="${escapeHtml(series.historyKey)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}" viewBox="0 0 ${width} ${height}">` +
     gridLines.join('') +
     targetLines.join('') +
     whiskers.join('') +
@@ -725,47 +753,47 @@ function renderVerdictBadges(point: VersionMetricPoint): string {
   const badges: string[] = []
   if (point.verdicts.passed > 0) {
     badges.push(
-      `<span class="badge badge-passed" data-verdict="passed">passed: ${point.verdicts.passed}</span>`,
+      `<span class="badge badge-passed" data-verdict="passed">passou: ${point.verdicts.passed}</span>`,
     )
   }
   if (point.verdicts.regressed > 0) {
     badges.push(
-      `<span class="badge badge-regressed" data-verdict="regressed">regressed: ${point.verdicts.regressed}</span>`,
+      `<span class="badge badge-regressed" data-verdict="regressed">piorou: ${point.verdicts.regressed}</span>`,
     )
   }
   if (point.verdicts.inconclusive > 0) {
     badges.push(
-      `<span class="badge badge-missing" data-verdict="inconclusive" data-missing-run="true">inconclusive: ${point.verdicts.inconclusive}</span>`,
+      `<span class="badge badge-missing" data-verdict="inconclusive">inconclusivo: ${point.verdicts.inconclusive}</span>`,
     )
   }
   if (point.verdicts.not_run > 0) {
     badges.push(
-      `<span class="badge badge-missing" data-verdict="not_run" data-missing-run="true">not_run: ${point.verdicts.not_run}</span>`,
+      `<span class="badge badge-missing" data-verdict="not_run" data-missing-run="true">não rodou: ${point.verdicts.not_run}</span>`,
     )
   }
   const reasons =
-    point.missingReasons.length > 0
-      ? `<div class="muted">Reasons: ${escapeHtml(point.missingReasons.join(', '))}</div>`
+    point.openReasons.length > 0
+      ? `<div class="muted">Motivos: ${escapeHtml(point.openReasons.join(', '))}</div>`
       : ''
   return `${badges.join(' ')}${reasons}`
 }
 
 function renderInformativeTargetCell(point: VersionMetricPoint): string {
   if (point.informativeTargets.length === 0) {
-    return '<span class="muted">None defined</span>'
+    return '<span class="muted">Nenhuma</span>'
   }
   return point.informativeTargets
     .map((item) => {
       const label =
         item.status === 'within_target'
-          ? 'within target'
+          ? 'dentro da meta'
           : item.status === 'above_target'
-            ? 'above target'
-            : 'no data'
+            ? 'acima da meta'
+            : 'sem dados'
       return (
         `<div class="target-eval target-${item.status}" data-role="informative-target" data-target-id="${escapeHtml(item.targetId)}">` +
         `<strong>${escapeHtml(item.source)}</strong>: ${escapeHtml(item.label)} — ` +
-        `<span>${label}</span> <span class="muted">(informative only)</span>` +
+        `<span>${label}</span> <span class="muted">(só informa)</span>` +
         `</div>`
       )
     })
@@ -775,24 +803,28 @@ function renderInformativeTargetCell(point: VersionMetricPoint): string {
 function renderSeriesCard(series: MetricSeries): string {
   const missingDatesHtml =
     series.missingDates.length > 0
-      ? `<div class="missing-dates" data-missing-dates="true">Missing calendar dates: ${escapeHtml(series.missingDates.join(', '))}</div>`
+      ? `<div class="missing-dates" data-missing-dates="true">Dias sem rodada: ${escapeHtml(series.missingDates.join(', '))}</div>`
       : ''
 
   const rows = series.points
     .map((point) => {
       const spreadText =
         point.spread.median === null
-          ? '<span class="muted" data-missing-run="true">No numeric samples</span>'
+          ? '<span class="muted" data-missing-run="true">Sem amostras</span>'
           : `<div><strong>${escapeHtml(formatNumber(point.spread.median, series.unit))}</strong></div>` +
-            `<div class="muted">min–max: ${escapeHtml(formatNumber(point.spread.min))}–${escapeHtml(formatNumber(point.spread.max))} | IQR: ${escapeHtml(formatNumber(point.spread.iqr))} | MAD: ${escapeHtml(formatNumber(point.spread.mad))}</div>`
+            `<div class="muted">mín–máx: ${escapeHtml(formatNumber(point.spread.min))}–${escapeHtml(formatNumber(point.spread.max))} | IQR: ${escapeHtml(formatNumber(point.spread.iqr))} | MAD: ${escapeHtml(formatNumber(point.spread.mad))}</div>`
+      const incompleteText =
+        point.missingRunCount > 0
+          ? `<div class="muted" data-missing-run="true">incompletas: ${point.missingRunCount}</div>`
+          : ''
       const dateSpan =
         point.firstDate === point.lastDate
           ? point.firstDate
           : `${point.firstDate} .. ${point.lastDate}`
       return (
-        `<tr data-device-model="${escapeHtml(series.deviceModel)}" data-version="${escapeHtml(point.version)}">` +
+        `<tr data-history-key="${escapeHtml(series.historyKey)}" data-version="${escapeHtml(point.version)}">` +
         `<td><strong>${escapeHtml(point.version)}</strong><div class="muted">${escapeHtml(dateSpan)}</div></td>` +
-        `<td>${point.sampleCount} samples<div class="muted">${point.measuredRunCount}/${point.runCount} measured runs</div></td>` +
+        `<td>${point.sampleCount} amostras<div class="muted">${point.measuredRunCount}/${point.runCount} rodadas medidas</div>${incompleteText}</td>` +
         `<td>${spreadText}</td>` +
         `<td data-column="verdicts">${renderVerdictBadges(point)}</td>` +
         `<td data-column="informative-targets">${renderInformativeTargetCell(point)}</td>` +
@@ -802,19 +834,19 @@ function renderSeriesCard(series: MetricSeries): string {
     .join('')
 
   return (
-    `<article class="series-card" data-device-model="${escapeHtml(series.deviceModel)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}">` +
+    `<article class="series-card" data-history-key="${escapeHtml(series.historyKey)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}">` +
     `<header class="series-header">` +
     `<div><h3>${escapeHtml(series.flow)} / ${escapeHtml(series.metric)} <span class="unit">(${escapeHtml(series.unit)})</span></h3>` +
-    `<p class="muted">Model: ${escapeHtml(series.deviceModel)} · ${series.totalSamples} samples · ${series.regressionCount} regressions · ${series.missingRunCount} missing runs</p></div>` +
+    `<p class="muted">Aparelho: ${escapeHtml(series.historyKey)} · ${series.totalSamples} amostras · ${series.regressionCount} pioras · ${series.missingRunCount} rodadas incompletas</p></div>` +
     `</header>` +
     renderSeriesSvg(series) +
     missingDatesHtml +
     `<table><thead><tr>` +
-    `<th>Version</th>` +
-    `<th>Samples</th>` +
-    `<th>Median &amp; spread</th>` +
-    `<th data-column="verdicts">Paired verdicts</th>` +
-    `<th data-column="informative-targets">Informative targets (non-verdict)</th>` +
+    `<th>Versão</th>` +
+    `<th>Amostras</th>` +
+    `<th>Mediana e dispersão</th>` +
+    `<th data-column="verdicts">Veredicto pareado</th>` +
+    `<th data-column="informative-targets">Metas informativas (fora do veredicto)</th>` +
     `</tr></thead><tbody>${rows}</tbody></table>` +
     `</article>`
   )
@@ -823,13 +855,13 @@ function renderSeriesCard(series: MetricSeries): string {
 function renderDeviceModelSection(model: DeviceModelReport): string {
   const missingDatesNote =
     model.missingDates.length > 0
-      ? ` · Missing dates: ${escapeHtml(model.missingDates.join(', '))}`
+      ? ` · Dias sem rodada: ${escapeHtml(model.missingDates.join(', '))}`
       : ''
   return (
-    `<section class="device-model-section" data-device-model="${escapeHtml(model.deviceModel)}">` +
+    `<section class="device-model-section" data-history-key="${escapeHtml(model.historyKey)}">` +
     `<header class="model-header">` +
-    `<h2>Device model: ${escapeHtml(model.deviceModel)}</h2>` +
-    `<p class="muted">OS: ${escapeHtml(model.osVersions.join(', ') || 'unknown')} · Runs: ${model.totalRuns} · Regressions: ${model.regressionCount} · Missing runs: ${model.missingRunCount}${missingDatesNote}</p>` +
+    `<h2>Aparelho: ${escapeHtml(model.historyKey)}</h2>` +
+    `<p class="muted">Sistema: ${escapeHtml(model.osVersions.join(', ') || 'desconhecido')} · Resultados: ${model.totalRuns} · Pioras: ${model.regressionCount} · Rodadas incompletas: ${model.missingRunCount}${missingDatesNote}</p>` +
     `</header>` +
     `<div class="series-grid">${model.series.map(renderSeriesCard).join('')}</div>` +
     `</section>`
@@ -843,7 +875,7 @@ export function renderHistoryReportHtml(
   report: DeviceHistoryReport,
   options: RenderReportHtmlOptions = {},
 ): string {
-  const title = options.title ?? 'Private Device Suite History'
+  const title = options.title ?? 'Histórico da suíte de aparelhos'
   const generatedAt = options.generatedAt ?? new Date().toISOString()
 
   const targetsList = report.informativeTargets
@@ -859,11 +891,11 @@ export function renderHistoryReportHtml(
 
   const bodyContent =
     report.models.length === 0
-      ? '<section class="empty-state"><p>No device suite results recorded yet.</p></section>'
+      ? '<section class="empty-state"><p>Nenhum resultado da suíte de aparelhos ainda.</p></section>'
       : report.models.map(renderDeviceModelSection).join('')
 
   return `<!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -973,11 +1005,11 @@ export function renderHistoryReportHtml(
 <body>
   <header class="page-header">
     <h1>${escapeHtml(title)}</h1>
-    <p class="muted">Private queue repository report · Offline static HTML (no external requests, no recordings) · Separate lines per device model · Entries: ${report.totalEntries} · Generated: ${escapeHtml(generatedAt)}</p>
+    <p class="muted">Página privada do repositório da fila · Abre sem rede e sem gravações · Uma linha por modelo de aparelho · Resultados: ${report.totalEntries} · Gerada em: ${escapeHtml(generatedAt)}</p>
   </header>
   <aside class="informative-targets-panel" data-section="informative-targets">
-    <strong>Informative targets (labelled apart from paired verdicts)</strong>
-    <p class="muted">Paired verdicts (<code>passed</code>, <code>regressed</code>, <code>inconclusive</code>, <code>not_run</code>) come solely from alternating same-device base vs candidate runs against measured noise. Informative targets below never change a verdict.</p>
+    <strong>Metas informativas, à parte do veredicto</strong>
+    <p class="muted">O veredicto pareado compara as duas versões no mesmo aparelho, em ordem alternada, contra o ruído medido. As metas abaixo nunca o mudam.</p>
     <ul>${targetsList}</ul>
   </aside>
   <main>${bodyContent}</main>
@@ -1007,7 +1039,7 @@ export function generateHistoryReportPage(
   return report
 }
 
-/** Parse CLI arguments for `scripts/device-suite/report-page.ts`. */
+/** Parse CLI arguments for `scripts/device-suite/trend-page.ts`. */
 export function parseReportCliArgs(argv: readonly string[]): ReportCliArgs {
   const values = new Map<string, string>()
   for (let i = 0; i < argv.length; i++) {
@@ -1055,7 +1087,7 @@ if (import.meta.main) {
       JSON.stringify(
         {
           outPath: resolve(args.outPath),
-          models: report.models.map((m) => m.deviceModel),
+          models: report.models.map((m) => m.historyKey),
           totalEntries: report.totalEntries,
         },
         null,
@@ -1064,7 +1096,7 @@ if (import.meta.main) {
     )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    console.error(`device-suite report-page: ${message}`)
+    console.error(`device-suite trend-page: ${message}`)
     process.exitCode = 2
   }
 }

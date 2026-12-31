@@ -1,6 +1,6 @@
 // History storage for fixed device suite `#5893` results (#5891, #5899).
 // Stores each result in its exact `#5893` JSON format inside the private queue
-// repository, organized by `<modelSlug>/<YYYY-MM-DD>/<runId>/<flow>__<metric>.json`,
+// repository, organized by `<historyKeySlug>/<YYYY-MM-DD>/<runId>/<flow>__<metric>.json`,
 // strictly rejecting recordings, binary attachments, schema errors, and privacy
 // violations on both write and read.
 //
@@ -19,12 +19,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { buildHistoryKey } from './devices.ts'
 import { findForbiddenContent } from './privacy.ts'
 import type { SuiteRunReport } from './runner.ts'
 import {
   DeviceResultValidationError,
   parseDeviceResult,
   validateDeviceResult,
+  type DeviceInfo,
   type DeviceRunResult,
 } from './schema.ts'
 
@@ -36,12 +38,14 @@ export type HistoryMeta = {
 export type HistoryEntry = {
   readonly date: string
   readonly runId: string
+  /** The device identity that owns this result; see `deviceHistoryKey`. */
+  readonly historyKey: string
   readonly relativePath: string
   readonly result: DeviceRunResult
 }
 
 export type LoadHistoryOptions = {
-  readonly deviceModel?: string
+  readonly historyKey?: string
 }
 
 export class DeviceHistoryError extends Error {
@@ -124,25 +128,35 @@ function isValidIsoDate(date: string): boolean {
   )
 }
 
-/** Deterministic filesystem-safe folder slug for a device model. */
-export function slugifyDeviceModel(model: string): string {
-  const trimmed = model.trim()
-  if (!trimmed) {
-    throw new DeviceHistoryError(['device.model must be a non-empty string'])
-  }
-  const forbidden = findForbiddenContent(trimmed)
-  if (forbidden) {
+/** The one identity a history line may hold: the lab device and its hardware
+ * model. `device.model` alone is not enough, because two sticks can report the
+ * same model and an unreachable device reports `unknown`. */
+export function deviceHistoryKey(device: DeviceInfo): string {
+  const model = device.model.trim()
+  if (device.id === undefined && model.toLowerCase() === 'unknown') {
     throw new DeviceHistoryError([
-      `device.model contains forbidden ${forbidden}`,
+      'nothing identifies the device: device.id is missing and device.model is unknown',
     ])
   }
-  const slug = trimmed
+  const key =
+    device.id === undefined ? model : buildHistoryKey(device.id, model)
+  const declared = device.historyKey
+  if (declared === undefined || declared === key) return key
+  if (device.id === undefined && declared.endsWith(`/${model}`)) return declared
+  throw new DeviceHistoryError([
+    `device.historyKey "${declared}" does not match the device "${key}"`,
+  ])
+}
+
+/** Deterministic filesystem-safe folder slug for a history key. */
+function slugifyHistoryKey(historyKey: string): string {
+  const slug = historyKey
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
   if (!slug || slug === '.' || slug === '..') {
     throw new DeviceHistoryError([
-      `device.model "${model}" cannot form a safe folder name`,
+      `history key "${historyKey}" cannot form a safe folder name`,
     ])
   }
   return slug
@@ -219,32 +233,60 @@ function validateResultForWrite(
   return issues.length === before
 }
 
-function checkNoModelSlugCollision(
+function checkNoSlugCollision(
   historyDir: string,
-  modelSlug: string,
-  expectedModel: string,
+  slug: string,
+  expectedKey: string,
 ) {
-  const modelDir = join(historyDir, modelSlug)
-  if (!existsSync(modelDir)) return
-  const existing = readdirSync(modelDir, {
+  const deviceDir = join(historyDir, slug)
+  if (!existsSync(deviceDir)) return
+  const existing = readdirSync(deviceDir, {
     recursive: true,
     withFileTypes: true,
   })
   for (const dirent of existing) {
     if (!dirent.isFile() || !dirent.name.endsWith('.json')) continue
     const raw = readFileSync(join(dirent.parentPath, dirent.name), 'utf8')
-    let parsed: DeviceRunResult
+    let storedKey: string
     try {
-      parsed = parseDeviceResult(raw)
+      storedKey = deviceHistoryKey(parseDeviceResult(raw).device)
     } catch {
+      // An invalid stored file names no device here; loadHistory reports why.
       continue
     }
-    if (parsed.device.model !== expectedModel) {
+    if (storedKey !== expectedKey) {
       throw new DeviceHistoryError([
-        `device model collision in folder "${modelSlug}": existing "${parsed.device.model}" differs from "${expectedModel}"`,
+        `device collision in folder "${slug}": existing "${storedKey}" differs from "${expectedKey}"`,
       ])
     }
     return
+  }
+}
+
+type PlannedWrite = {
+  readonly entry: HistoryEntry
+  readonly fullPath: string
+  readonly content: string
+}
+
+function planWrite(
+  historyDir: string,
+  result: DeviceRunResult,
+  meta: HistoryMeta,
+): PlannedWrite {
+  const historyKey = deviceHistoryKey(result.device)
+  const slug = slugifyHistoryKey(historyKey)
+  const relativePath = `${slug}/${meta.date}/${meta.runId}/${result.flow}__${result.metric}.json`
+  return {
+    entry: {
+      date: meta.date,
+      runId: meta.runId,
+      historyKey,
+      relativePath,
+      result,
+    },
+    fullPath: join(historyDir, relativePath),
+    content: `${JSON.stringify(result, null, 2)}\n`,
   }
 }
 
@@ -254,33 +296,14 @@ export function appendHistoryResult(
   result: DeviceRunResult,
   meta: HistoryMeta,
 ): HistoryEntry {
-  const issues: string[] = []
-  validateMeta(meta, issues)
-  validateResultForWrite(result, 'result', issues)
-  if (issues.length > 0) throw new DeviceHistoryError(issues)
-
-  const modelSlug = slugifyDeviceModel(result.device.model)
-  checkNoModelSlugCollision(historyDir, modelSlug, result.device.model)
-
-  const fileName = `${result.flow}__${result.metric}.json`
-  const relativePath = `${modelSlug}/${meta.date}/${meta.runId}/${fileName}`
-  const fullPath = join(historyDir, modelSlug, meta.date, meta.runId, fileName)
-
-  mkdirSync(dirname(fullPath), { recursive: true })
-  writeFileSync(fullPath, `${JSON.stringify(result, null, 2)}\n`, 'utf8')
-
-  return {
-    date: meta.date,
-    runId: meta.runId,
-    relativePath,
-    result,
-  }
+  return appendHistoryRun(historyDir, [result], meta)[0]!
 }
 
-/** Append all `#5893` results from a batch or `SuiteRunReport` atomically.
+/** Append all `#5893` results from a batch or `SuiteRunReport`. Every check
+ * runs before the first write, so a refused batch leaves nothing on disk.
  * Wrapper fields from a `SuiteRunReport` are not written; each file on disk
- * stays in the exact `#5893` format, and any recording/attachment field causes
- * the entire write to be rejected before touching disk. */
+ * stays in the exact `#5893` format. A stored result is never overwritten:
+ * the same content is a no-op and different content is refused. */
 export function appendHistoryRun(
   historyDir: string,
   resultsOrReport: readonly DeviceRunResult[] | SuiteRunReport,
@@ -310,36 +333,53 @@ export function appendHistoryRun(
   }
 
   const validated: DeviceRunResult[] = []
-  const seenFiles = new Set<string>()
-  for (let i = 0; i < list.length; i++) {
-    const item = list[i]
-    if (validateResultForWrite(item, `results[${i}]`, issues)) {
-      const slug = slugifyDeviceModel(item.device.model)
-      const key = `${slug}/${item.flow}__${item.metric}`
-      if (seenFiles.has(key)) {
-        issues.push(
-          `duplicate result for ${item.device.model} ${item.flow}/${item.metric} in one run`,
-        )
-      } else {
-        seenFiles.add(key)
-        validated.push(item)
-      }
+  list.forEach((item, index) => {
+    if (validateResultForWrite(item, `results[${index}]`, issues)) {
+      validated.push(item)
+    }
+  })
+  if (issues.length > 0) throw new DeviceHistoryError(issues)
+
+  const planned = validated.map((item) => planWrite(historyDir, item, meta))
+  const seenPaths = new Set<string>()
+  for (const { entry, fullPath, content } of planned) {
+    if (seenPaths.has(entry.relativePath)) {
+      issues.push(`duplicate result for "${entry.relativePath}" in one run`)
+    }
+    seenPaths.add(entry.relativePath)
+    if (existsSync(fullPath) && readFileSync(fullPath, 'utf8') !== content) {
+      issues.push(
+        `a different result is already stored at "${entry.relativePath}"; use another run id`,
+      )
+    }
+  }
+  if (issues.length > 0) throw new DeviceHistoryError(issues)
+
+  const keyBySlug = new Map<string, string>()
+  for (const { entry } of planned) {
+    const slug = slugifyHistoryKey(entry.historyKey)
+    const planKey = keyBySlug.get(slug)
+    if (planKey === undefined) {
+      checkNoSlugCollision(historyDir, slug, entry.historyKey)
+      keyBySlug.set(slug, entry.historyKey)
+    } else if (planKey !== entry.historyKey) {
+      throw new DeviceHistoryError([
+        `device collision in folder "${slug}": "${planKey}" and "${entry.historyKey}" in one run`,
+      ])
     }
   }
 
-  if (issues.length > 0) throw new DeviceHistoryError(issues)
-
-  for (const item of validated) {
-    const slug = slugifyDeviceModel(item.device.model)
-    checkNoModelSlugCollision(historyDir, slug, item.device.model)
+  for (const { fullPath, content } of planned) {
+    if (existsSync(fullPath)) continue
+    mkdirSync(dirname(fullPath), { recursive: true })
+    writeFileSync(fullPath, content, { encoding: 'utf8', flag: 'wx' })
   }
-
-  return validated.map((item) => appendHistoryResult(historyDir, item, meta))
+  return planned.map(({ entry }) => entry)
 }
 
 function compareEntries(a: HistoryEntry, b: HistoryEntry): number {
   return (
-    a.result.device.model.localeCompare(b.result.device.model) ||
+    a.historyKey.localeCompare(b.historyKey) ||
     a.date.localeCompare(b.date) ||
     a.runId.localeCompare(b.runId) ||
     a.result.flow.localeCompare(b.result.flow) ||
@@ -356,7 +396,7 @@ export function loadHistory(
 
   const entries: HistoryEntry[] = []
   const issues: string[] = []
-  const modelBySlug = new Map<string, string>()
+  const keyBySlug = new Map<string, string>()
 
   const dirents = readdirSync(historyDir, {
     recursive: true,
@@ -379,11 +419,11 @@ export function loadHistory(
     const segments = rel.split('/')
     if (segments.length !== 4) {
       issues.push(
-        `unexpected history path "${rel}": expected <model>/<YYYY-MM-DD>/<runId>/<flow>__<metric>.json`,
+        `unexpected history path "${rel}": expected <device>/<YYYY-MM-DD>/<runId>/<flow>__<metric>.json`,
       )
       continue
     }
-    const [modelSlug, date, runId, fileName] = segments as [
+    const [slug, date, runId, fileName] = segments as [
       string,
       string,
       string,
@@ -427,22 +467,31 @@ export function loadHistory(
       continue
     }
 
-    const expectedSlug = slugifyDeviceModel(result.device.model)
-    if (modelSlug !== expectedSlug) {
+    let historyKey: string
+    try {
+      historyKey = deviceHistoryKey(result.device)
+    } catch (error) {
+      if (!(error instanceof DeviceHistoryError)) throw error
+      issues.push(`${rel}: ${error.issues.join(', ')}`)
+      continue
+    }
+
+    const expectedSlug = slugifyHistoryKey(historyKey)
+    if (slug !== expectedSlug) {
       issues.push(
-        `${rel}: model mismatch — folder "${modelSlug}" does not match result device.model "${result.device.model}" ("${expectedSlug}")`,
+        `${rel}: model mismatch — folder "${slug}" does not match the result's device "${historyKey}" ("${expectedSlug}")`,
       )
       continue
     }
 
-    const priorModel = modelBySlug.get(modelSlug)
-    if (priorModel !== undefined && priorModel !== result.device.model) {
+    const priorKey = keyBySlug.get(slug)
+    if (priorKey !== undefined && priorKey !== historyKey) {
       issues.push(
-        `${rel}: model mismatch — folder "${modelSlug}" mixes "${priorModel}" and "${result.device.model}"`,
+        `${rel}: model mismatch — folder "${slug}" mixes "${priorKey}" and "${historyKey}"`,
       )
       continue
     }
-    modelBySlug.set(modelSlug, result.device.model)
+    keyBySlug.set(slug, historyKey)
 
     if (fileFlow !== result.flow || fileMetric !== result.metric) {
       issues.push(
@@ -451,16 +500,14 @@ export function loadHistory(
       continue
     }
 
-    if (
-      options.deviceModel !== undefined &&
-      result.device.model !== options.deviceModel
-    ) {
+    if (options.historyKey !== undefined && historyKey !== options.historyKey) {
       continue
     }
 
     entries.push({
       date,
       runId,
+      historyKey,
       relativePath: rel,
       result,
     })

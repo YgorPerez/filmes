@@ -277,12 +277,12 @@ describe('device history storage', () => {
 
     expect(loadHistory(dir)).toHaveLength(3)
     expect(
-      loadHistory(dir, { deviceModel: 'firestick' }).map(
+      loadHistory(dir, { historyKey: 'firestick' }).map(
         (e) => e.result.device.model,
       ),
     ).toEqual(['firestick'])
     expect(
-      loadHistory(dir, { deviceModel: 'firestick2' }).map(
+      loadHistory(dir, { historyKey: 'firestick2' }).map(
         (e) => e.result.device.model,
       ),
     ).toEqual(['firestick2', 'firestick2'])
@@ -330,5 +330,113 @@ describe('device history storage', () => {
       date: '2026-12-31',
       runId: 'daily-01',
     })
+  })
+
+  it('keeps the two Fire Sticks apart when the runner reports the same or an unknown hardware model', () => {
+    const dir = tempFolder('device-history-same-hardware')
+    const meta = { date: '2026-12-30', runId: 'daily-01' }
+    const first = makeResult({
+      device: {
+        id: 'firestick',
+        model: 'AFTSS',
+        os: 'Fire OS 7.7.1.8',
+        historyKey: 'firestick/AFTSS',
+      },
+    })
+    const second = makeResult({
+      device: {
+        id: 'firestick2',
+        model: 'AFTSS',
+        os: 'Fire OS 7.7.1.8',
+        historyKey: 'firestick2/AFTSS',
+      },
+    })
+    const unreachable = (id: 'firestick' | 'firestick2') =>
+      makeResult({
+        device: { id, model: 'unknown', os: 'unknown', historyKey: id },
+        status: 'not_run',
+        statusReason: 'preflight_failed_connection',
+        pairs: [],
+      })
+
+    appendHistoryRun(
+      dir,
+      [first, second, unreachable('firestick'), unreachable('firestick2')],
+      meta,
+    )
+
+    expect(
+      loadHistory(dir).map((entry) => [entry.historyKey, entry.relativePath]),
+    ).toEqual([
+      [
+        'firestick',
+        'firestick/2026-12-30/daily-01/app_start__app_start_usable.json',
+      ],
+      [
+        'firestick/AFTSS',
+        'firestick-aftss/2026-12-30/daily-01/app_start__app_start_usable.json',
+      ],
+      [
+        'firestick2',
+        'firestick2/2026-12-30/daily-01/app_start__app_start_usable.json',
+      ],
+      [
+        'firestick2/AFTSS',
+        'firestick2-aftss/2026-12-30/daily-01/app_start__app_start_usable.json',
+      ],
+    ])
+    expect(
+      loadHistory(dir, { historyKey: 'firestick2/AFTSS' }).map(
+        (entry) => entry.result,
+      ),
+    ).toEqual([second])
+  })
+
+  it('refuses a history key that hides the hardware model and a device nothing identifies', () => {
+    const dir = tempFolder('device-history-identity')
+    const meta = { date: '2026-12-30', runId: 'daily-01' }
+
+    expect(() =>
+      appendHistoryResult(
+        dir,
+        makeResult({
+          device: {
+            id: 'firestick2',
+            model: 'AFTMM',
+            os: 'Fire OS 6.7.0.2',
+            historyKey: 'firestick2/AFTSS',
+          },
+        }),
+        meta,
+      ),
+    ).toThrow(/historyKey/)
+    expect(() =>
+      appendHistoryResult(
+        dir,
+        makeResult({ device: { model: 'unknown', os: 'unknown' } }),
+        meta,
+      ),
+    ).toThrow(/identif/)
+    expect(loadHistory(dir)).toEqual([])
+  })
+
+  it('never overwrites a stored result: the same content is a no-op and different content is refused', () => {
+    const dir = tempFolder('device-history-append-only')
+    const meta = { date: '2026-12-30', runId: 'daily-01' }
+    const stored = makeResult()
+    const saved = appendHistoryResult(dir, stored, meta)
+
+    expect(appendHistoryResult(dir, stored, meta)).toEqual(saved)
+
+    const seek = makeResult({ flow: 'seek', metric: 'seek_time' })
+    const changed = makeResult({
+      status: 'not_run',
+      statusReason: 'device_busy',
+      pairs: [],
+    })
+    expect(() => appendHistoryRun(dir, [seek, changed], meta)).toThrow(
+      /already stored/,
+    )
+    expect(loadHistory(dir)).toEqual([saved])
   })
 })
