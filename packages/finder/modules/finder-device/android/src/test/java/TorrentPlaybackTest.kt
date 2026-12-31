@@ -342,12 +342,25 @@ class TorrentPlaybackTest {
         assertEquals("${removed()} ${fake.paths()}", before + 1, phone.asked.size)
         assertNull("The search closed the player", video.view?.player)
         val opened = fake.paths().count { it.endsWith("/create") }
+        var held: JSONObject? = null
         for (step in 0 until 4) if (fake.paths().count { it.endsWith("/create") } == opened) {
             phone.answer(JSONObject().put("error", "no_source"))
+            // The engine has not opened it, there is no player, and the phone still holds the film (#6050).
+            val heard = phone.state()
+            if (heard.getString("type") == "state") {
+                assertNull(video.view?.player)
+                phone.receive(JSONObject(heard.toString()).put("type", "seek").put("position", 40_000))
+                phone.receive(JSONObject(phone.state().toString()).put("type", "pause"))
+                held = phone.state()
+            }
             idle()
         }
         assertEquals(opened + 1, fake.paths().count { it.endsWith("/create") })
         assertTrue(video.view!!.player!!.url!!.contains("a".repeat(40)))
+        assertEquals(40_000, held!!.getInt("position"))
+        assertFalse(held!!.getBoolean("playing"))
+        assertEquals(40_000L, openedPlayback!!.positionMs)
+        assertFalse(video.view!!.player!!.playWhenReady)
         controller.pause().stop().destroy()
     }
 

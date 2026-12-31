@@ -736,4 +736,51 @@ class OnlyFileTest {
             screens.close(viewing)
         }
     }
+
+    /** What the phone sends, from the last thing it heard. */
+    private fun ViewingActivity.phone(type: String, position: Int? = null) {
+        val heard = state()
+        assertEquals("$heard", "state", heard.getString("type"))
+        receive(JSONObject().put("type", type).put("generation", heard.getInt("generation")).put("sample", heard.getLong("sample")).put("position", position))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The phone pauses the film and jumps in it during the whole wait, after a search or a relay that broke (#6050). */
+    @Test fun thePhoneControlsTheFilmDuringTheWait() {
+        for (relayed in listOf(false, true)) for (episode in listOf(false, true)) {
+            val case = "relayed $relayed, episode $episode"
+            val viewing = watching("tt90625${if (relayed) 1 else 0}${if (episode) 1 else 0}", tv = true, episode = episode,
+                remaining = if (relayed) 0 else null, type = if (relayed) Relaying::class.java else PickOverTheFilmTest.Searching::class.java)
+            val at = viewing.player!!.currentPosition
+            arrives(.0)
+            viewing.paced.breaks()
+            pass(1_000)
+            if (!relayed) viewing.answers(failed("no_source"))
+            else {
+                assertEquals(case, film.url, viewing.url)
+                viewing.paced.breaks()
+                pass(500)
+            }
+            assertTrue(case, viewing.waits)
+            val heard = viewing.state()
+            assertEquals("$case $heard", "state", heard.getString("type"))
+            assertTrue(case, heard.getBoolean("playing") && heard.getBoolean("buffering"))
+            assertEquals(case, at.toDouble(), heard.getInt("position").toDouble(), 2_000.0)
+            assertEquals(case, PacedPlayer.FILM_MS, heard.getLong("duration"))
+            viewing.phone("pause")
+            assertFalse(case, viewing.state().getBoolean("playing"))
+            // Longer than the 2 minutes.
+            pass(150_000)
+            assertTrue(case, viewing.waits)
+            viewing.phone("seek", 600_000)
+            assertEquals(case, 600_000, viewing.state().getInt("position"))
+            viewing.phone("play")
+            arrives(4.0)
+            pass(60_000)
+            assertFalse(case, viewing.waits)
+            assertTrue(case, viewing.player!!.isPlaying)
+            assertTrue("$case ${viewing.player!!.currentPosition}", viewing.player!!.currentPosition in 600_000..665_000)
+            screens.close(viewing)
+        }
+    }
 }
