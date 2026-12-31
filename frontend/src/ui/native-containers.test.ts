@@ -26,8 +26,8 @@ async function said(
   const ask = linkCapabilities(motor)
   await vi.advanceTimersByTimeAsync(1000)
   await linkCapabilities(motor)
-  const { nativeContainers } = await ask
-  return { nativeContainers, opened: opened.mock.calls.length }
+  const { nativeContainers, opensMkv } = await ask
+  return { nativeContainers, opensMkv, opened: opened.mock.calls.length }
 }
 
 beforeEach(() => {
@@ -77,12 +77,19 @@ test('a clip that says nothing holds one request back, and no other', async () =
   expect(await now(linkCapabilities())).toEqual(['mkv', 'mp4', 'webm'])
 })
 
-test('beside the Motor, which reads any track, no clip is opened', async () => {
-  expect(await said(['Chromium'], 'loadeddata', true)).toEqual({
-    nativeContainers: ['mp4', 'webm'],
-    opened: 0,
-  })
-})
+test.each([
+  ['opens the clip', 'loadeddata', true],
+  ['refuses it', 'error', undefined],
+] as const)(
+  'beside the Motor, a Chromium that %s says it apart from the containers (#6014)',
+  async (_, does, opensMkv) => {
+    expect(await said(['Chromium'], does, true)).toEqual({
+      nativeContainers: ['mp4', 'webm'],
+      opensMkv,
+      opened: 1,
+    })
+  },
+)
 
 test('the Extension reads no TorBox link, so what the browser opens still counts (#3453)', async () => {
   document.documentElement.dataset.finderExtension = '1.0'

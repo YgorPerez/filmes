@@ -226,6 +226,59 @@ const isHighDefinition = (
   video: NonNullable<FileTracks['video']>,
 ) => resolution >= 720 || (video.width ?? 0) >= 1280
 
+/** Whether a browser that does what `capabilities` says opens the container and
+ * decodes the first audio track and the picture. What is unknown does not
+ * count. */
+function opensAlone(
+  { source, audio, video }: FileTracks,
+  stated: StatedRelease,
+  capabilities: Capabilities,
+) {
+  // Only a Matroska header is read (`matroska-tracks.ts`).
+  const container =
+    containerOf(stated.filename) ?? (source === 'header' ? 'mkv' : undefined)
+  const codec = VIDEO[video?.codec ?? '']
+  return (
+    container !== undefined &&
+    capabilities.nativeContainers?.includes(container) === true &&
+    decodesAudio(AUDIO[audio[0]?.codec ?? ''], capabilities) &&
+    decodesVideo(codec, capabilities) &&
+    showsColours(stated, codec, capabilities)
+  )
+}
+
+/** Whether a page beside the Motor plays the MKV as it is, with nothing
+ * converted (#6014): its browser opens it, and what it hears first is the only
+ * track or proven to be in one of `languages`. */
+export function playsBesideMotor(
+  tracks: FileTracks,
+  stated: StatedRelease,
+  {
+    motor,
+    remux,
+    capabilities,
+    languages,
+  }: {
+    motor?: boolean
+    remux?: boolean
+    capabilities?: Capabilities
+    languages?: readonly string[]
+  },
+) {
+  if (!motor || !remux || !capabilities?.opensMkv || !languages) return false
+  const { audio, video } = tracks
+  // A title of two originals: the Motor plays the one listed first, when it is
+  // in the file.
+  const best = languages.find((wanted) =>
+    audio.some(({ language }) => language && sameLanguage(language, wanted)),
+  )
+  return (
+    (audio.length === 1 || heardFirst(audio, best ?? [])) &&
+    !(video?.codec === 'h264' && video.deep) &&
+    opensAlone(tracks, stated, { ...capabilities, nativeContainers: ['mkv'] })
+  )
+}
+
 /** Whether the file plays by itself, in `language`, in a browser that does
  * what `capabilities` says: it opens the container, hears `language` in the
  * first audio track, decodes that track and the picture, and the picture is
@@ -244,18 +297,9 @@ export function selfSufficient(
 ) {
   const { audio, video } = tracks
   if (!video || (capabilities.cast && !castTracksPlay(tracks))) return false
-  // Only a Matroska header is read (`matroska-tracks.ts`).
-  const container =
-    containerOf(stated.filename) ??
-    (tracks.source === 'header' ? 'mkv' : undefined)
-  const codec = VIDEO[video.codec ?? '']
   return (
-    container !== undefined &&
-    capabilities.nativeContainers?.includes(container) === true &&
+    opensAlone(tracks, stated, capabilities) &&
     heardFirst(audio, language) &&
-    decodesAudio(AUDIO[audio[0]?.codec ?? ''], capabilities) &&
-    decodesVideo(codec, capabilities) &&
-    showsColours(stated, codec, capabilities) &&
     isHighDefinition(stated, video)
   )
 }

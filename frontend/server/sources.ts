@@ -951,6 +951,10 @@ export type Capabilities = {
    * extension (`mkv`, #3110). Only `self-sufficient.ts` reads this and the
    * next; an older page says neither. */
   nativeContainers?: readonly string[]
+  /** The page is beside the Motor and its browser opens an MKV by itself
+   * (#6014). Apart from `nativeContainers`, which the order of the files goes
+   * by: this one only says how the file that was chosen plays. */
+  opensMkv?: true
   /** Whether the page has the Extensão do Finder, which reads any link. */
   extension?: boolean
   /** The app sends a link's own headers with it, and plays a list of pieces
@@ -992,6 +996,7 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     video: video as string[] | undefined,
     tenBits: tenBits as string[] | undefined,
     nativeContainers: nativeContainers as string[] | undefined,
+    opensMkv: value.opensMkv === true || undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
     linkHeaders: value.linkHeaders === true || undefined,
     cast: value.cast === true || undefined,
