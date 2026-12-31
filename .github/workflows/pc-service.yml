@@ -64,10 +64,11 @@ jobs:
           patch -s -d "$dir" -p1 < packages/pc-service/mp4.patch
           patch -s -d "$dir" -p1 < packages/pc-service/asking.patch
           patch -s -d "$dir" -p1 < packages/pc-service/closing.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/naming.patch
           patch -s -d "$dir" -p1 < packages/pc-service/disk.patch
           patch -s -d "$dir" -p1 < packages/pc-service/sweep.patch
           export PATH="$PWD/dist/linux-amd64:$PATH"
-          cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority" ./internal/media ./internal/priority ./internal/api ./internal/streamproxy
+          cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority|Named$" ./internal/media ./internal/priority ./internal/api ./internal/streamproxy
       - name: Install, answer the site's origin only, uninstall
         run: |
           home=$(mktemp -d)
@@ -167,7 +168,7 @@ jobs:
         run: |
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
-          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing disk sweep; do
+          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing naming disk sweep; do
             patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
           done
           export PATH="$PWD/dist/windows-amd64:$PATH"
