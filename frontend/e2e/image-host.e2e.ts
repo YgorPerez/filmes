@@ -56,6 +56,45 @@ test('a picture of YouTube comes from it too', async ({ page }) => {
   expect((await response?.serverAddr())?.ipAddress).toBe('127.0.0.1')
 })
 
+test("Google's Cast sender comes from it, and says that there is no Cast", async ({
+  page,
+}) => {
+  const sender =
+    'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1'
+  await loginAsBruno(page)
+  const answer = page.waitForResponse(sender)
+  const there = await page.evaluate(
+    (src) =>
+      new Promise((resolve) => {
+        Object.assign(window, { __onGCastApiAvailable: resolve })
+        document.head.append(
+          Object.assign(document.createElement('script'), { src }),
+        )
+      }),
+    sender,
+  )
+  expect(there).toBe(false)
+  expect((await (await answer).serverAddr())?.ipAddress).toBe('127.0.0.1')
+})
+
+test('a page that the test itself answers gets its pictures too', async ({
+  page,
+}) => {
+  // Chrome takes such a page for one of the internet, which may not ask this
+  // machine for anything.
+  await page.route('**/answered-here', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Finder</title>' }),
+  )
+  await page.goto('/answered-here')
+  const size = await page.evaluate(async () => {
+    const image = new Image()
+    image.src = 'https://image.tmdb.org/t/p/w342/any.jpg'
+    await image.decode()
+    return image.naturalWidth
+  })
+  expect(size).toBeGreaterThan(0)
+})
+
 test('a poster that never comes leaves the page ready to use', async ({
   page,
   browser,

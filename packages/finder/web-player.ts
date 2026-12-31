@@ -3005,6 +3005,9 @@ function useSource(
   /** What stopped the film in play while another file opens: the player goes
    * on from it if that one does not. */
   const stopped = useRef<MediaTrigger>(undefined)
+  /** Where the film was when it stopped, if the Motor was to take it over: its
+   * failure is told only once the Motor does not come. */
+  const waitedAt = useRef<number>(undefined)
   const [replacement, setReplacement] = useState<{
     source: Source
     check: (video?: HTMLVideoElement) => void
@@ -5696,28 +5699,42 @@ function useSource(
 
   /** The file the browser was left to play alone, once it was given up. */
   const leftAlone = useRef<Source['throughMotor']>(undefined)
-  /** Why the Motor is taking the file over, until it did. */
-  const takingOver = useRef<GoesWhy>(undefined)
+  /** The file the Motor was asked for because of a subtitle: each read of a
+   * broken one fails again, and asks no more. */
+  const askedForSubtitle = useRef<Source['throughMotor']>(undefined)
+  /** The file the Motor is taking over, why, and where the film was, until it
+   * did. */
+  const takingOver = useRef<{
+    file: Source['throughMotor']
+    why: GoesWhy
+    at: number
+  }>(undefined)
   /** Beside the Motor, a file the browser does not play as it is, or whose
    * subtitle only the Motor gives, goes on through the Motor from the same
-   * place, once (#6014). A slow or broken download is no reason. Gives whether
-   * it does. */
-  function goesToMotor(why: GoesWhy) {
+   * place, once (#6014). A slow or broken download is no reason. A subtitle
+   * asks once too, or once more when she `insists`, and leaves the file its own
+   * chance. Gives whether it does. */
+  function goesToMotor(why: GoesWhy, insists = false) {
     const alone = source
-    if (!alone?.throughMotor || pending || failure) return false
-    if (leftAlone.current === alone.throughMotor) {
-      // It fails while the Motor opens it for a subtitle: the Motor still comes.
-      if (takingOver.current !== 'subtitle') return false
-      takingOver.current = why
+    const file = alone?.throughMotor
+    if (!alone || !file || pending || failure) return false
+    const going = takingOver.current
+    if (going?.file === file) {
+      // It fails again while the Motor is asked: the Motor still comes.
+      if (why !== 'subtitle') going.at = live()?.currentTime ?? 0
+      if (going.why === 'subtitle') going.why = why
       return true
     }
+    const asked = why === 'subtitle' ? askedForSubtitle : leftAlone
+    if (asked.current === file && !insists) return false
     const voices = voicesAfter(alone)
     const video = live()
     // The Motor would read the same bytes over the same link.
     if (why === 'stalled' && video && starves(video)) return false
     if (why === 'error' && mediaError() === 2) return false
-    leftAlone.current = alone.throughMotor
-    takingOver.current = why
+    asked.current = file
+    const mine = { file, why, at: video?.currentTime ?? 0 }
+    takingOver.current = mine
     dropBeside()
     const code = why === 'error' ? mediaError() : undefined
     trace.note({
@@ -5732,10 +5749,13 @@ function useSource(
     recover('same_file')
     const version = revision.current
     const play = controller.current?.signal
-    void alone
-      .throughMotor(
-        play?.aborted === false ? play : new AbortController().signal,
-      )
+    const signal = play?.aborted === false ? play : new AbortController().signal
+    void Promise.race([
+      file(signal),
+      pause(MOTOR_ASKED_MS, signal).then(() => {
+        throw new TorrentUnavailable('silent')
+      }),
+    ])
       .then(
         (found) => (found.container === 'remux' ? found : undefined),
         (error: unknown) => {
@@ -5748,17 +5768,21 @@ function useSource(
         },
       )
       .then((found) => {
-        const last = takingOver.current
-        takingOver.current = undefined
+        // Another file may be on its way to the Motor by now.
+        if (takingOver.current === mine) takingOver.current = undefined
         if (version !== revision.current) return
-        // A subtitle that is missing is no reason to leave the film.
+        // The picture went on by itself meanwhile.
+        if (mine.why === 'stalled' && movedFrom(live(), mine.at)) return
         if (!found) {
-          if (last && last !== 'subtitle')
+          // A subtitle that is missing is no reason to leave the film.
+          if (mine.why !== 'subtitle') {
+            leftAlone.current = file
             void requestPlay({
               from: alone.next,
               mediaFailed: true,
-              trigger: last,
+              trigger: mine.why,
             })
+          }
           return
         }
         setRecovering(THROUGH_MOTOR)
@@ -5880,6 +5904,15 @@ function useSource(
       pickOver(filmInPlay, from + 1, { manual, language: requestedAudio })
     const before = (newQuality ?? changing)?.before ?? choice()
     setPicked(pick && { pick, told: pickTold(pick, 'asked'), before })
+    // It failed, and the Motor was still to come: without her pick, it does.
+    const waiting = takingOver.current
+    takingOver.current = undefined
+    waitedAt.current = undefined
+    if (filmInPlay && waiting && waiting.why !== 'subtitle') {
+      leftAlone.current = undefined
+      stopped.current = waiting.why
+      waitedAt.current = waiting.at
+    }
     /** What the loading screen says of the search: nothing covers a film that
      * goes on. Voz has a line of its own for it. */
     const showStep = (step: () => string) => {
@@ -7655,7 +7688,13 @@ function useSource(
    * come: the next one does. */
   function goOnFromStop() {
     const trigger = stopped.current
-    if (source && trigger) void play(source.next, true, trigger)
+    const at = waitedAt.current
+    waitedAt.current = undefined
+    if (at !== undefined) stopped.current = undefined
+    // The picture may have gone on by itself during the pick.
+    const plays =
+      trigger === 'stalled' && at !== undefined && movedFrom(live(), at)
+    if (source && trigger && !plays) void play(source.next, true, trigger)
     stopped.current = undefined
   }
   const goOn = useEffectEvent(goOnFromStop)
@@ -8524,6 +8563,10 @@ type Offered = { next: number; fileId?: string; torrent: BrowserTorrent }
 /** A torrent no peer answered for. */
 const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
 
+/** How long the Motor, on this same computer, has to say that it is there. One
+ * that hangs would keep a film that failed waiting for 30 s (#6033). */
+const MOTOR_ASKED_MS = 5000
+
 /** Why a file the browser was playing alone goes on through the Motor. */
 type GoesWhy = Exclude<MediaTrigger, 'wrong_length'> | 'subtitle'
 
@@ -8540,6 +8583,14 @@ const starves = (video: HTMLVideoElement) =>
 async function untilSpared(video: HTMLVideoElement, signal: AbortSignal) {
   while (!signal.aborted && !spares(video)) await pause(1000, signal)
 }
+
+/** Whether the film of `video` plays on, past where it stood at `at`. */
+const movedFrom = (video: HTMLVideoElement | undefined, at: number) =>
+  video !== undefined &&
+  !video.error &&
+  !video.seeking &&
+  video.readyState > 2 &&
+  Math.abs(video.currentTime - at) > 0.5
 
 /** What the loading screen says as the Motor takes the file (#6014). */
 const THROUGH_MOTOR = 'Continuando pelo Motor do filmes.'
@@ -10107,8 +10158,8 @@ export function usePlayer(
       remove?.()
     }
   }, [shown, video, initialTracks])
-  /** The styled tracks the network kept the page from reading, and the one of
-   * them she put on again. */
+  /** The styled tracks the page could not read, and the one of them she put on
+   * again. */
   const styledReads = useRef<{ unread: Set<string>; again?: string }>({
     unread: new Set(),
   })
@@ -11025,7 +11076,11 @@ export function usePlayer(
     /** `never`: the page read nothing of this track since it was put on. */
     styledFailed: (
       reason: string,
-      { language, url }: Pick<StyledSubtitle, 'language' | 'url'>,
+      {
+        language,
+        url,
+        embedded,
+      }: Pick<StyledSubtitle, 'language' | 'url' | 'embedded'>,
       never: boolean,
     ) => {
       note({ step: 'track', reason, language })
@@ -11033,11 +11088,16 @@ export function usePlayer(
       // The Motor gives the same subtitle as plain text. A read the network
       // failed is tried again on the page (`styled-subtitles.tsx`): the film
       // moves for it only when she puts the track on again and it still fails.
-      const { unread } = styledReads.current
-      const insists = never && styledReads.current.again === url
-      if (assUnread(reason) && !insists) unread.add(url)
-      else if (insists || ASS_BROKEN.test(reason))
-        controls.goesToMotor('subtitle')
+      // The Motor gives only what is inside the file.
+      if (!embedded) return
+      const { unread, again } = styledReads.current
+      const broken = ASS_BROKEN.test(reason)
+      const insists = again === url && (never || broken)
+      if (!insists && !broken && !assUnread(reason)) return
+      unread.add(url)
+      if (!insists && !broken) return
+      if (insists) styledReads.current.again = undefined
+      controls.goesToMotor('subtitle', insists)
     },
     /** She put a styled track on by hand. */
     styledChosen: (url: string | undefined) => {

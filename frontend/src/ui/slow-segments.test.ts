@@ -20,7 +20,7 @@ const TEXT = [
   '#EXT-X-ENDLIST',
 ].join('\n')
 
-type Answer = { status: number; after: number } | 'never'
+type Answer = { status: number; after: number; type?: string } | 'never'
 /** What the Motor does with the `turn`th request for the film. */
 let motor: (turn: number) => Answer
 let asked: number[]
@@ -42,13 +42,14 @@ class Request extends EventTarget {
   onreadystatechange: (() => void) | null = null
   onprogress: (() => void) | null = null
   private timer?: ReturnType<typeof setTimeout>
+  private contentType: string | null = null
   open(_: string, url: string) {
     this.responseURL = url
     this.readyState = 1
   }
   setRequestHeader() {}
-  getResponseHeader() {
-    return null
+  getResponseHeader(name: string) {
+    return name.toLowerCase() === 'content-type' ? this.contentType : null
   }
   send() {
     if (this.responseURL.endsWith('.m3u8')) {
@@ -58,7 +59,9 @@ class Request extends EventTarget {
     }
     asked.push(performance.now())
     const answer = motor(asked.length)
-    if (answer !== 'never') this.comes(answer.status, answer.after)
+    if (answer === 'never') return
+    this.contentType = answer.type ?? null
+    this.comes(answer.status, answer.after)
   }
   private comes(status: number, after: number) {
     this.timer = setTimeout(() => {
@@ -198,6 +201,22 @@ it.each([
   expect(requests).toBe(1)
 })
 
+it.each([
+  // What `gate.go` answers as the engine ends, and until it starts again.
+  [502, 'application/json', 'motor_gone'],
+  [503, 'application/json', 'motor_gone'],
+  [503, 'text/plain', 'refused'],
+  [500, 'application/json', 'refused'],
+])(
+  'a %i of the Motor in %s ends at once as %s',
+  async (status, type, reason) => {
+    motor = () => ({ status, after: 1, type })
+    const { ended, requests } = await plays(true)
+    expect(ended).toMatchObject({ reason, goOn: false })
+    expect(requests).toBe(1)
+  },
+)
+
 it.each([502, 504])(
   'with other files listed, the search begins at the first %i',
   async (status) => {
@@ -282,13 +301,16 @@ it.each([true, false])(
 )
 
 it.each([
-  [502, 'source_failed'],
-  [404, 'session_gone'],
+  [502, undefined, 'source_failed'],
+  [404, undefined, 'session_gone'],
+  // The engine inside the Motor is down.
+  [502, 'application/json', 'motor_gone'],
+  [503, 'application/json', 'motor_gone'],
 ])(
-  'an opening whose first segment always fails with %i tells the player, once hls.js had its tries',
-  async (status, reason) => {
+  'an opening whose first segment always fails with %i (%s) tells the player, once hls.js had its tries',
+  async (status, type, reason) => {
     readyState = 0
-    motor = () => ({ status, after: 1 })
+    motor = () => ({ status, after: 1, type })
     let told = false
     const { ended, requests } = await plays(false, (_, video) => {
       video.onerror = () => (told = true)
