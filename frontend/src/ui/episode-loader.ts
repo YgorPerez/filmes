@@ -372,9 +372,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     },
   ) => {
     const video = film()
-    // The opening and its playlists have a limit of their own.
-    if (!data.fatal || !data.frag || !video?.readyState) return
-    release?.()
+    if (!data.fatal || !data.frag || !video) return
     const status = data.response?.code
     const reason =
       status === undefined
@@ -382,6 +380,13 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ? 'motor_silent'
           : 'unreadable'
         : (LOST[status] ?? 'refused')
+    // hls.js had its tries, and nothing else tells the player.
+    if (!video.readyState) {
+      owner.lost(reason, status || undefined)
+      video.dispatchEvent(new Event('error'))
+      return
+    }
+    release?.()
     count()
     failing ??= fails(data.frag.type)
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()

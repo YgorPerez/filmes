@@ -3646,6 +3646,8 @@ function useSource(
       awaitsFile(shown, stoppedOn.current, Boolean(elementError()))
   }
   const retriedOpening = useRef(false)
+  /** The film that another file was looked for beside, as it opened. */
+  const slowOpening = useRef<string>(undefined)
   const [recovering, setRecovering] = useState('')
   /** What the loading screen says of the file that the debrid downloads. */
   const opensNote = () => preparingNote('opens', Boolean(props.episode))
@@ -5761,6 +5763,9 @@ function useSource(
       newQuality,
     } = request
     if (mediaFailed && !ownsPlayback()) return
+    // What was only slow to open broke: the search that finds nothing ends it.
+    if (mediaFailed && trigger === 'error' && lostFilm.current?.opening)
+      lostFilm.current = undefined
     if (mediaFailed && changing) {
       if (!stopped.current) mediaFailure(trigger, request.firstFrame)
       stopped.current = trigger
@@ -5789,6 +5794,8 @@ function useSource(
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    // What she asks for now is not the search of a slow opening.
+    if (!mediaFailed) lostFilm.current = undefined
     offerAutomatic()
     asking.leave()
     const resume = () => resolvePlay(request)
@@ -7648,6 +7655,7 @@ function useSource(
     )
       return
     retriedOpening.current = true
+    slowOpening.current = source.url
     lostFilm.current = {
       url: source.url,
       reason: 'segment_timeout',
@@ -7661,16 +7669,21 @@ function useSource(
       firstFrame: true,
     })
   }
-  /** It opened after all: the search for another file ends. */
+  /** It opened after all: the search for another file ends, and one that stops
+   * later may be looked beyond again. */
   function opensAtLast() {
-    if (!source || !lostWhy() || !lostFilm.current?.opening) return
-    dropBeside()
-    controller.current?.abort()
-    revision.current++
-    setPending(false)
-    goesOnWith(source)
+    if (!source || slowOpening.current !== source.url) return
+    slowOpening.current = undefined
+    retriedOpening.current = false
+    if (lostWhy() && lostFilm.current?.opening) {
+      dropBeside()
+      controller.current?.abort()
+      revision.current++
+      setPending(false)
+      goesOnWith(source)
+      setRecovering('')
+    }
     onlyOne.current = undefined
-    setRecovering('')
   }
   function stalledVideo(
     video: HTMLVideoElement,
