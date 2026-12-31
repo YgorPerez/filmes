@@ -3,6 +3,7 @@
 // to the remote, and what a lost session leaves here.
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { liveController } from '@filmes/finder/live'
+import type { PanelFrame } from '@filmes/finder/remote-panels'
 import {
   afterEach,
   beforeEach,
@@ -14,6 +15,7 @@ import {
 import { fakeCast, isStart } from '../../test/fake-cast'
 import type { BrowserLink } from './browser-link'
 import { casting, castLink } from './cast-link'
+import { configureCast } from './cast-sender'
 import type { Shown } from './handing'
 import { storyPlayer } from './player.fixture'
 
@@ -107,6 +109,205 @@ async function playing(cast = fakeCast()) {
   }
   return { ...set, cast, link, remote, now }
 }
+
+it('rejects a late Web Receiver launch after cancellation (#5590)', async () => {
+  const cast = fakeCast()
+  const boot = Promise.withResolvers<void>()
+  cast.device.boots = boot.promise
+  const sender = castLink(viewer, cast.context, () => undefined)
+  const { link } = sender.connection
+  link.follow(viewer)
+  const pending = sender.connect(() => ({ film: report.film, position: 0 }))
+  sender.gaveUp()
+  link.leave()
+  boot.resolve()
+  expect(await pending).toEqual({ is: 'cancelled' })
+  cast.says({ type: 'idle' })
+  await settle()
+  expect(asked).toEqual([])
+  expect(cast.device.messages).toEqual([])
+})
+
+it('never exposes a cancelled picker result to a page that kept watching', async () => {
+  const cast = fakeCast()
+  const boot = Promise.withResolvers<void>()
+  cast.device.boots = boot.promise
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  const pending = sender.connect()
+  sender.gaveUp()
+  boot.resolve()
+  expect(await pending).toEqual({ is: 'cancelled' })
+  expect(sender.connection.link.state().tvs).toEqual([])
+  expect(cast.device.messages).toEqual([])
+})
+
+it('finishes one authorization across a reconnect and sends its return token only to that receiver', async () => {
+  const gives = slowCodes()
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  await sender.connect()
+  const { link } = sender.connection
+  link.control(link.state().tvs![0]!.id)
+  cast.says({ type: 'open', accepts: ['subtitles', 'quality'] })
+  link.send({ type: 'title', film: report.film, position: report.position })
+  cast.reconnect()
+  gives(0, 'one-time')
+  await settle()
+  expect(cast.last('title')).toMatchObject({ code: 'one-time' })
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.reconnect()
+  expect(cast.last('hello')?.resume).toBe(cast.last('title')?.resume)
+  expect(asked).toHaveLength(1)
+  expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(1)
+})
+
+it('recovers a lost opening without playing again here or sending another title', async () => {
+  const cast = fakeCast()
+  const { hand, film, accepted } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'open' })
+  cast.says({ type: 'idle' })
+  await settle()
+  const token = cast.last('title')?.resume
+  expect(token).toMatch(/^[a-f0-9]{32}$/)
+  cast.reconnect()
+  expect(cast.last('hello')).toEqual({ type: 'hello', pendingResume: token })
+  cast.says({ type: 'open' })
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.says(report)
+  await settle()
+  expect(film).toEqual({ stopped: true, gone: true })
+  expect(accepted).toHaveLength(1)
+  cast.reconnect()
+  expect(cast.last('hello')).toEqual({ type: 'hello', resume: token })
+  expect(asked).toHaveLength(1)
+  expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(1)
+})
+
+it('returns with only the last accepted viewing token after replacement', async () => {
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  await sender.connect()
+  const { link } = sender.connection
+  link.control(link.state().tvs![0]!.id)
+  cast.says({ type: 'open' })
+  const replace = async (film: string) => {
+    link.send({ type: 'title', film, replace: true })
+    await settle()
+    return cast.last('title')?.resume
+  }
+  const first = await replace(report.film)
+  cast.says({ type: 'title', answer: 'opening' })
+  const refused = await replace('tt9000102')
+  expect(refused).not.toBe(first)
+  cast.says({ type: 'title', answer: 'declined', launchFailed: true })
+  cast.reconnect()
+  expect(cast.last('hello')?.resume).toBe(first)
+  const next = await replace('tt9000103')
+  expect(next).not.toBe(first)
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.reconnect()
+  expect(cast.last('hello')?.resume).toBe(next)
+})
+
+it.each(['opening', 'declined'] as const)(
+  'reconciles a lost replacement answer (%s) before ending the grant',
+  async (answer) => {
+    const cast = fakeCast()
+    const sender = castLink(viewer, cast.context, () => undefined)
+    onTestFinished(sender.connection.watch())
+    await sender.connect()
+    const { link } = sender.connection
+    link.control(link.state().tvs![0]!.id)
+    cast.says({ type: 'open' })
+    link.send({ type: 'title', film: report.film })
+    await settle()
+    const first = cast.last('title')?.resume
+    cast.says({ type: 'title', answer: 'opening' })
+    link.send({ type: 'title', film: 'tt9000102', replace: true })
+    await settle()
+    const next = cast.last('title')?.resume
+    expect(next).not.toBe(first)
+    const late = cast.delayed()
+    cast.reconnect()
+    expect(cast.last('hello')).toEqual({
+      type: 'hello',
+      resume: first,
+      pendingResume: next,
+    })
+    late({
+      type: 'title',
+      answer: answer === 'opening' ? 'declined' : 'opening',
+    })
+    cast.says({ type: 'open' })
+    cast.says({ type: 'title', answer })
+    cast.reconnect()
+    const opened = answer === 'opening'
+    expect(cast.last('hello')).toEqual({
+      type: 'hello',
+      resume: opened ? next : first,
+    })
+    expect(cast.device.messages.filter((m) => m.type === 'title')).toHaveLength(
+      2,
+    )
+    cast.end()
+    await settle()
+    expect(asked.filter((body) => 'end' in body)).toEqual(
+      opened ? [{ end: 'code-2' }] : [{ end: 'code-2' }, { end: 'code-1' }],
+    )
+  },
+)
+
+it('keeps an unconfirmed token private when the receiver has no stable label', async () => {
+  const cast = fakeCast()
+  cast.device.label = undefined
+  const { hand } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'open' })
+  cast.says({ type: 'idle' })
+  await settle()
+  expect(cast.last('title')?.resume).toBeDefined()
+  cast.device.messages.length = 0
+  cast.reconnect()
+  expect(cast.device.messages).toEqual([])
+})
+
+it('does not give the return token to a different device with the same session ID', async () => {
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  await sender.connect()
+  const { link } = sender.connection
+  link.control(link.state().tvs![0]!.id)
+  cast.says({ type: 'open' })
+  link.send({ type: 'title', film: report.film })
+  await settle()
+  cast.says({ type: 'title', answer: 'opening' })
+  cast.device.messages.length = 0
+  cast.device.label = 'another'
+  cast.reconnect()
+  expect(cast.device.messages).toEqual([])
+})
+
+it('revokes a late code when the sender cancels but keeps watching (#5590)', async () => {
+  const gives = slowCodes()
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  const film = { film: report.film, position: report.position }
+  await sender.connect(() => film)
+  sender.connection.link.send({ type: 'title', ...film })
+  sender.gaveUp()
+  gives(0, 'cancelled')
+  await settle()
+  expect(cast.last('title')).toBeUndefined()
+  expect(asked.at(-1)).toEqual({ end: 'cancelled' })
+})
 
 const EARLY = {
   household: 'casa-do-bruno',
@@ -362,6 +563,51 @@ it('stopping ends the Cast session, and the grant with it', async () => {
   expect(asked.at(-1)).toEqual({ end: 'code-1' })
 })
 
+it('rejects a command from before reconnect even when the TV repeats the same sample', async () => {
+  const { cast, link, now } = await playing()
+  const before = now()
+  cast.reconnect()
+  cast.says(report)
+  link.send({ type: 'pause', nonce: before.nonce })
+  expect(cast.last('pause')).toBeUndefined()
+  link.send({ type: 'pause', nonce: now().nonce })
+  expect(cast.last('pause')).toEqual({
+    type: 'pause',
+    generation: 1,
+    sample: 4,
+  })
+})
+
+it('ignores an old end event and never controls a different session with the same name', async () => {
+  const { cast, link, now, remote } = await playing()
+  const original = cast.context.getCurrentSession()!
+  cast.reconnect()
+  cast.says({ ...report, sample: 5 })
+  cast.lateEnd(original)
+  const frame = now()
+  cast.resume()
+  remote.command(frame, 'pause')
+  link.release()
+  expect(cast.last('pause')).toBeUndefined()
+  expect(cast.device.stopped).toBe(false)
+  expect(asked).toHaveLength(1)
+})
+
+it('ends both grants once if the session ends before a replacement is confirmed', async () => {
+  const { cast, link } = await playing()
+  link.send({ type: 'replace', film: 'tt9000102' })
+  await settle()
+  expect(cast.last('title')).toMatchObject({ code: 'code-2', replace: true })
+  const late = cast.delayed()
+  cast.end()
+  late({ type: 'title', answer: 'opening' })
+  await settle()
+  expect(asked.filter((body) => 'end' in body)).toEqual([
+    { end: 'code-2' },
+    { end: 'code-1' },
+  ])
+})
+
 it('a session that is lost ends the remote and the grant', async () => {
   const { cast, link, accepted } = await playing()
   const ended = vi.fn<() => void>()
@@ -452,6 +698,7 @@ it('the film stays here when no device is chosen, or none answers', async () => 
   ])
 
   const silent = fakeCast()
+  configureCast(silent.context, '0A1B2C3D', true)
   const waits = player(silent)
   void waits.hand.start()
   await settle()
@@ -459,7 +706,58 @@ it('the film stays here when no device is chosen, or none answers', async () => 
   await vi.advanceTimersByTimeAsync(15_000)
   expect(waits.film).toEqual({ stopped: false, gone: false })
   expect(silent.device.stopped).toBe(true)
+  expect(silent.device.options).toMatchObject({
+    androidReceiverCompatible: false,
+  })
 })
+
+it('returns control locally after a native launch failure and ignores its late acceptance', async () => {
+  const cast = fakeCast()
+  configureCast(cast.context, '0A1B2C3D', true)
+  const { hand, film, accepted } = player(cast)
+  void hand.start()
+  await settle()
+  cast.says({ type: 'open', accepts: ['quality'] })
+  cast.says({ type: 'idle' })
+  await settle()
+  const late = cast.delayed()
+  expect(cast.last('title')?.resume).toMatch(/^[a-f0-9]{32}$/)
+  cast.says({ type: 'title', answer: 'declined', launchFailed: true })
+  await settle()
+  late({ type: 'title', answer: 'opening' })
+  expect(accepted).toHaveLength(0)
+  expect(film).toEqual({ stopped: false, gone: false })
+  expect(cast.device.stopped).toBe(true)
+  expect(cast.device.options).toMatchObject({
+    androidReceiverCompatible: false,
+  })
+  expect(asked.filter((body) => 'end' in body)).toEqual([{ end: 'code-1' }])
+})
+
+it.each([
+  ['living-room', 'another'],
+  ['living-room', undefined],
+  [undefined, 'living-room'],
+  [undefined, undefined],
+])(
+  'refuses a Web retry without matching receiver IDs (%s to %s)',
+  async (from, to) => {
+    const cast = fakeCast()
+    configureCast(cast.context, '0A1B2C3D', true)
+    cast.device.label = from
+    const first = player(cast)
+    await first.hand.start()
+    await vi.advanceTimersByTimeAsync(15_000)
+    cast.device.label = to
+    cast.device.messages.length = 0
+    const retry = player(cast)
+    await retry.hand.start()
+    await settle()
+    expect(retry.film.stopped).toBe(false)
+    expect(cast.device.messages).toEqual([])
+    expect(cast.context.getCurrentSession()).toBeNull()
+  },
+)
 
 it('with no code from the site the film goes on here', async () => {
   refuses = true
@@ -584,4 +882,31 @@ it('ends an active Motor stream when the grant check does not affirm access', as
     step: 'cast_grant',
     reason: 'grant_invalid',
   })
+})
+
+it('opens the TV player panels only when Cast Connect offers them', async () => {
+  const { cast, link } = await playing()
+  expect(link.state().accepts).toEqual(['place', 'replace', 'lists'])
+  cast.says({ type: 'open', accepts: ['settings', 'subtitles', 'quality'] })
+  cast.says(report)
+  expect(link.state().accepts).toContain('quality')
+  expect(link.state().accepts).not.toContain('settings')
+  link.send({ type: 'panel', name: 'quality', do: 'open' })
+  expect(cast.last('panel')).toMatchObject({ name: 'quality', do: 'open' })
+  const panel = {
+    type: 'panel',
+    name: 'quality',
+    title: 'Qualidade',
+    sample: 42,
+    sections: [{ title: 'Qualidade', rows: [{ row: 0, label: '720p' }] }],
+  } satisfies PanelFrame
+  cast.says(panel)
+  expect(link.state().panel).toEqual(panel)
+  const closed = {
+    type: 'panel',
+    name: 'quality',
+    closed: true,
+  } satisfies PanelFrame
+  cast.says(closed)
+  expect(link.state().panel).toEqual(closed)
 })

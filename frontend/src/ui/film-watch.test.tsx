@@ -447,6 +447,39 @@ const film = {
   },
 } as const
 
+it.each(['cancel', 'keep'])(
+  'focuses automatic quality and keeps the height on %s',
+  async (choice) => {
+    const key =
+      'finder:quality:' +
+      JSON.stringify([film.household, film.person, film.film])
+    localStorage.setItem(key, '720')
+    const resolve = vi.fn<typeof fetch>(async () =>
+      Response.json({ error: 'no_source' }, { status: 404 }),
+    )
+    vi.stubGlobal('fetch', resolve)
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    const action = await screen.findByRole('button', {
+      name: 'Usar qualidade automática',
+    })
+    expect(document.activeElement).toBe(action)
+    if (choice === 'cancel')
+      fireEvent(action.closest('dialog')!, new Event('cancel'))
+    else
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Manter 720p' }))
+    expect(
+      screen.queryByRole('button', { name: 'Usar qualidade automática' }),
+    ).toBeNull()
+    expect(localStorage.getItem(key)).toBe('720')
+    expect(resolutions(resolve)).toBe(1)
+  },
+)
+
 it('offers restart only for a saved film and keeps its place on failure', async () => {
   const resolve = vi.fn<typeof fetch>(async () =>
     Response.json({ error: 'provider_denied' }, { status: 502 }),

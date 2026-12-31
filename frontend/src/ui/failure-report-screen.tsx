@@ -2,6 +2,7 @@ import type { FailureReport } from '@filmes/engine'
 import type { Failure, KeptReport } from '@filmes/engine'
 import {
   FAILURE_CLIENTS,
+  FAILURE_TEST,
   failureName,
   failureState,
   failureTitle,
@@ -94,6 +95,7 @@ export function FailuresSection({
               <Meta
                 parts={[
                   FAILURE_CLIENTS[failure.client],
+                  failure.test ? FAILURE_TEST : null,
                   failure.engine ?? null,
                   failureTimes(failure.count),
                   failureAccounts(failure.accounts),
@@ -131,6 +133,7 @@ export function FailureScreen({
             ['Código', failure.code],
             ['Página', failure.route],
             ['Cliente', FAILURE_CLIENTS[failure.client]],
+            ['Origem', failure.test && FAILURE_TEST],
             ['Motor', failure.engine],
             ['No código', failure.at],
             ['Vezes', failure.count],

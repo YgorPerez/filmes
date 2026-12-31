@@ -6,7 +6,7 @@ import { reportFailure } from '@filmes/finder/failure-report'
 /** What Finder uses of `cast.framework`, which comes with Google's script. */
 export type CastSession = {
   getSessionId: () => string
-  getCastDevice: () => { friendlyName: string }
+  getCastDevice: () => { friendlyName: string; label?: string }
   getVolume: () => number | null
   setVolume: (level: number) => Promise<unknown>
   isMute: () => boolean | null
@@ -19,7 +19,8 @@ export type CastSession = {
   endSession: (stop: boolean) => void
 }
 type Heard = (channel: string, message: string) => void
-type Changed = (event: { sessionState?: string }) => void
+export type SessionChange = { sessionState?: string; session?: CastSession }
+type Changed = (event: SessionChange) => void
 type ContextEvent = 'caststatechanged' | 'sessionstatechanged'
 export type CastContext = {
   setOptions: (options: object) => void
@@ -62,6 +63,46 @@ const SCRIPT =
  * one. Without it nothing here runs. */
 export const castReceiver = () => document.documentElement.dataset.cast
 
+const trials = new WeakMap<CastContext, string>()
+// Receiver.label identifies the device. A session ID changes on relaunch,
+// and two devices can have the same display name.
+const choosingWeb = new WeakMap<
+  CastContext,
+  { label?: string; blocked: boolean }
+>()
+export const receiverLabel = (session: CastSession) => {
+  const label = session.getCastDevice().label
+  return typeof label === 'string' && label.trim() ? label : undefined
+}
+
+export function configureCast(
+  context: CastContext,
+  receiverApplicationId: string,
+  androidReceiverCompatible: boolean,
+) {
+  if (androidReceiverCompatible) trials.set(context, receiverApplicationId)
+  else trials.delete(context)
+  const resumeSavedSession = !choosingWeb.has(context)
+  context.setOptions({
+    receiverApplicationId,
+    androidReceiverCompatible,
+    autoJoinPolicy: resumeSavedSession ? 'origin_scoped' : 'page_scoped',
+    language: 'pt-BR',
+    resumeSavedSession,
+  })
+}
+
+/** Chrome requires a user gesture for the next picker. Never auto-join a
+ * different session while waiting for that choice. */
+export function preferWeb(context: CastContext, label?: string) {
+  const id = trials.get(context)
+  if (!id) return
+  choosingWeb.set(context, { label, blocked: !label })
+  configureCast(context, id, false)
+}
+
+export const awaitingChoice = (context: CastContext) => choosingWeb.has(context)
+
 let loading: Promise<CastContext | undefined> | undefined
 
 /** Google's script, once; none in a browser that does not cast. */
@@ -73,12 +114,14 @@ export function castContext(receiverApplicationId: string) {
       const context = there
         ? page.cast?.framework?.CastContext.getInstance()
         : undefined
-      context?.setOptions({
-        receiverApplicationId,
-        autoJoinPolicy: 'origin_scoped',
-        language: 'pt-BR',
-        resumeSavedSession: true,
-      })
+      if (context)
+        configureCast(
+          context,
+          receiverApplicationId,
+          import.meta.env.DEV &&
+            document.documentElement.dataset.castConnect ===
+              receiverApplicationId,
+        )
       resolve(context)
     }
     const script = document.createElement('script')
@@ -109,15 +152,59 @@ export type Connected =
 
 /** Asks which device, in Chrome's own window, or goes on with the one there is.
  * Called from the tap itself: Chrome refuses it later. */
-export async function connectCast(context: CastContext): Promise<Connected> {
-  if (context.getCurrentSession()) return { is: 'connected' }
+export async function connectCast(
+  context: CastContext,
+): Promise<
+  | Exclude<Connected, { is: 'connected' }>
+  | { is: 'connected'; session: CastSession; accept: () => boolean }
+> {
+  const retry = choosingWeb.get(context)
+  const connected = (session: CastSession) => ({
+    is: 'connected' as const,
+    session,
+    // A cancellation or another SDK event can win before the caller resumes.
+    accept() {
+      if (
+        context.getCurrentSession() !== session ||
+        choosingWeb.get(context) !== retry
+      ) {
+        castFailed('connect', { reason: 'session_changed' })
+        return false
+      }
+      choosingWeb.delete(context)
+      return true
+    },
+  })
+  const current = context.getCurrentSession()
+  if (current)
+    return retry ? { is: 'failed', words: NO_CHROMECAST } : connected(current)
+  const independent =
+    retry?.blocked &&
+    window.confirm?.(
+      'Não foi possível confirmar a mesma TV. Quer iniciar uma nova transmissão e escolher o aparelho?',
+    )
+  if (retry?.blocked && !independent) return { is: 'cancelled' }
   try {
     await context.requestSession()
-    if (context.getCurrentSession()) return { is: 'connected' }
+    const session = context.getCurrentSession()
+    if (session) {
+      if (
+        retry &&
+        !independent &&
+        (!retry.label || receiverLabel(session) !== retry.label)
+      ) {
+        retry.blocked = true
+        castFailed('connect', { reason: 'receiver_mismatch' })
+        session.endSession(false)
+        return { is: 'failed', words: NO_CHROMECAST }
+      }
+      return connected(session)
+    }
     castFailed('connect', { reason: 'no_session' })
   } catch (reason) {
     if (reason === 'cancel') return { is: 'cancelled' }
     castFailed('connect', { reason: codeOf(reason) })
   }
+  if (!context.getCurrentSession()) preferWeb(context)
   return { is: 'failed', words: NO_CHROMECAST }
 }

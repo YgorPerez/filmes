@@ -33,6 +33,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // The app's version, which a library's BuildConfig does not carry.
+        buildConfigField 'boolean', 'RING_TIMING', (project.findProperty('finderRingTiming') == 'true').toString()
         buildConfigField 'int', 'VERSION_CODE', "${version.code}"
         buildConfigField 'String', 'VERSION_NAME', groovy.json.JsonOutput.toJson(version.name)
         buildConfigField 'String', 'APPLICATION_ID', groovy.json.JsonOutput.toJson(
@@ -129,4 +130,19 @@ if (!project.hasProperty('finderNoEngine')) {
     }
     android.sourceSets.main.jniLibs.srcDir(new File(engineOut, 'jniLibs'))
     tasks.named('preBuild').configure { dependsOn engine }
+}
+
+// Local Cast Connect trials only (#5576). The regular app, including every release, ships without the Google SDK.
+def castId = project.findProperty('finderCastConnect')
+if (castId) {
+    if (!(castId ==~ /[A-F0-9]{8}/)) throw new GradleException('Expected an eight-digit hexadecimal Cast app ID')
+    android.sourceSets.debug.java.srcDir('src/cast/java')
+    android.sourceSets.testDebug.java.srcDir("src/cast/test")
+    android.sourceSets.debug.manifest.srcFile('src/cast/AndroidManifest.xml')
+    android.buildTypes.debug.buildConfigField 'String', 'CAST_ID', groovy.json.JsonOutput.toJson(castId)
+    dependencies {
+        debugImplementation 'com.google.android.gms:play-services-cast-tv:21.1.1'
+        debugImplementation 'com.google.android.gms:play-services-cast:23.0.0'
+        debugImplementation 'androidx.media:media:1.7.0'
+    }
 }

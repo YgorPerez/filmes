@@ -1,6 +1,8 @@
 import { EPISODE_IDLE_MS, SLOW_START_MS } from './playback-outcome.ts'
 import { CONVERSION_MS } from './playback-recovery.ts'
 
+export const PROBE_LIMIT = 3
+
 /** One foreground file and at most one paused challenger. The web can
  * offer a growing list. A receiver borrows one resolution at a time and
  * returns null when it must keep that file for normal recovery. */
@@ -34,7 +36,7 @@ export function playbackAttempt<C, T, F>(adapter: Attempt<C, T, F>) {
   // Episodes exhaust the distinct routes, still one challenger at a time.
   // Conversion and post-start recovery keep their own three-probe budget.
   const { episode } = adapter
-  let remaining = episode ? Infinity : 3
+  let remaining = episode ? Infinity : PROBE_LIMIT
   let held: { file: C; value: T } | undefined
 
   function promote(value: T) {

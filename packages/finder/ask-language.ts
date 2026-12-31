@@ -30,6 +30,8 @@ type Asking = {
   episode?: boolean
   /** How many files in her languages did not open. */
   tried?: number
+  /** At least one file was blocked before the player could open it. */
+  restricted?: boolean
   /** What the check found, only where this device uses the converter. */
   converter?: 'up' | 'down' | 'unknown' | 'late'
 }
@@ -95,9 +97,11 @@ export function askLanguage(
   const { episode, tried = 0, converter } = asking
   const title = noun(episode)
   const audio = wanted(asking)
-  const why = tried
-    ? `Tentamos ${sources(tried)} deste ${title} com áudio ${audio} e nenhuma abriu.${converter ? converterNote[converter] : ''}`
-    : `Não achamos este ${title}${audio ? ` com áudio ${audio}` : ' nos seus idiomas'}.`
+  const why = asking.restricted
+    ? `O serviço de debrid bloqueou pelo menos um arquivo. Nenhuma das fontes disponíveis nos seus idiomas abriu.`
+    : tried
+      ? `Tentamos ${sources(tried)} deste ${title} com áudio ${audio} e nenhuma abriu.${converter ? converterNote[converter] : ''}`
+      : `Não achamos este ${title}${audio ? ` com áudio ${audio}` : ' nos seus idiomas'}.`
   return {
     message: `${why} Quer assistir em outro idioma, só neste ${title}?`,
     languages,
