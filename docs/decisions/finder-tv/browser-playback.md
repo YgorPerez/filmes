@@ -49,3 +49,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - **Dois idiomas originais.** Quando o arquivo tem os dois e o primeiro da lista não é a primeira faixa, o Motor toca, no primeiro da lista.
   - **Voz.** Outra faixa do mesmo arquivo toca pelo Motor. O arquivo preparado fora da tela, numa troca ou ao lado de outro, também.
   - **Retomar.** O link desse arquivo não fica guardado no navegador, como o de tudo o que toca pelo Motor.
+- **O Motor aceita um arquivo sem versão declarada.** As fontes de filme que o Finder usa não mandam ETag nem Last-Modified (medido em 2026-12-31, #6054). Decisão do agente, da mesma data (#6054, #6052):
+  - **Sem nenhum dos dois.** O arquivo conta como o mesmo quando o link é o mesmo e toda resposta declara o mesmo tamanho total. Com um deles, os dois e o tamanho precisam ser iguais. Um que aparece, some ou muda conta como outra versão.
+  - **Fontes embutidas de um MKV.** Sem versão declarada, o que vem depois delas também precisa começar com um elemento válido do filme naquele ponto exato, e com o que o índice do arquivo promete ali, se promete. Sem isso, o Motor lê as fontes até o fim.
+  - **O que fica sem defesa.** Um arquivo trocado, no mesmo link, por outro do mesmo tamanho exato, numa fonte que não declara versão.

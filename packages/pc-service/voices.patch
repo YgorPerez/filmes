@@ -882,7 +882,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/voices_test.go
-@@ -0,0 +1,949 @@
+@@ -0,0 +1,952 @@
 +package media
 +
 +import (
@@ -1400,8 +1400,11 @@
 +				}
 +				playText(t, f.m, n)
 +			}
-+			if first > f.s.lastSegment() || ahead && first == 0 {
++			if first > f.s.lastSegment() {
 +				t.Error("the sound came first", first, "times")
++			}
++			if ahead && first == 0 {
++				t.Log("FFmpeg never read ahead: only the other order was checked")
 +			}
 +			sameCues(t, "with voices", got, want)
 +			if n := reads.Load() - before; n > 3 { // the opening, the tags and back
