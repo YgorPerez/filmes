@@ -22,6 +22,7 @@ packages/finder/           cliente compartilhado do Finder, adaptadores Web e Re
   app.config.ts            o app Expo: o `expo prebuild` gera android/, fora do git e nunca editado à mão; app/ tem as rotas do Expo Router e ui/, as primitivas do React Native Reusables (ADR 0016)
   modules/finder-device/   o código nativo como módulo local do Expo: Kotlin, recursos, testes do Robolectric e o motor de torrent (engine/)
   plugins/                 os config plugins do que um módulo não diz (manifesto do app, Gradle, assinatura em finder-app.gradle)
+  lab/                     o app de laboratório dos aparelhos (#5892): o que muda no Gradle (lab.gradle) e a chave pública dele, fora da versão de runtime e do lançamento
 packages/pc-service/       o Motor do filmes (#1938): o motor de torrent do app no PC, em Go, atrás de um portão que só aceita a origem do site no loopback; instala no login no Windows (MSI) e no Linux, e .github/workflows/pc-service.yml publica os instaladores na tag motor-v*
 packages/extension/        a Extensão do Finder (#3116): deixa a página do site ler os links do Real-Debrid no navegador do computador; `pnpm extension:build` escreve o ZIP da Chrome Web Store, e store/listing.md diz como publicar
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<domínio>.ts, listados em tools/index.ts
