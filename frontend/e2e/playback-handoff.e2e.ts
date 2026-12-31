@@ -1834,9 +1834,10 @@ for (const dry of [false, true]) {
     })
     await episodePlaylist(page)
     await page.route('**/segment1.m4s', () => {})
-    let captions = 0
-    await page.route('**/text.vtt', () => {
-      captions++
+    // Captions that do not come are asked for again, by the same session.
+    const captions = new Set<string>()
+    await page.route('**/text.vtt', (route) => {
+      captions.add(route.request().url())
     })
     let fragments = 0
     const generation = Promise.withResolvers<void>()
@@ -1855,7 +1856,8 @@ for (const dry of [false, true]) {
     await expect.poll(() => fragments).toBe(1)
     await page.clock.fastForward(11_000)
     if (dry) {
-      await page.clock.fastForward(20_000)
+      // Slow for 45 seconds, it is left for the next file.
+      await page.clock.fastForward(35_000)
       await aborted
     }
     generation.resolve()
@@ -1865,12 +1867,12 @@ for (const dry of [false, true]) {
     expect(asked).toEqual(dry ? [0, 1] : [0])
     expect(refused).toBe(dry ? 1 : 0)
     expect(fragments).toBe(1)
-    expect(captions).toBe(1)
+    expect(captions.size).toBe(1)
     expect(relayed).toEqual([original])
   })
 }
 
-test('a surviving remux starts after the foreground expires with subtitles and the next segment pending', async ({
+test('a surviving remux takes over from a slow foreground with subtitles and the next segment pending', async ({
   page,
 }) => {
   await loginAsBruno(page)
@@ -1912,9 +1914,9 @@ test('a surviving remux starts after the foreground expires with subtitles and t
     })
   })
   await episodePlaylist(page)
-  let captions = 0
-  await page.route('**/text.vtt', () => {
-    captions++
+  const captions = new Set<string>()
+  await page.route('**/text.vtt', (route) => {
+    captions.add(new URL(route.request().url()).pathname)
   })
   const generation = Promise.withResolvers<void>()
   const pending = new Set<Request>()
@@ -1948,15 +1950,16 @@ test('a surviving remux starts after the foreground expires with subtitles and t
   await page.clock.fastForward(4_000)
   await expect.poll(() => sessions.length).toBe(2)
   expect(sessions[1]).not.toBe(sessions[0])
-  await expect.poll(() => captions).toBe(2)
+  await expect.poll(() => captions.size).toBe(2)
   const aborted = page.waitForEvent(
     'requestfailed',
     (request) =>
       new URL(request.url()).pathname === sessions[0] + '/segment0.m4s',
   )
-  await page.clock.fastForward(27_000)
-  await aborted
+  // The slow file is looked past at 45 seconds, and left once the other opens.
+  await page.clock.fastForward(42_000)
   generation.resolve()
+  await aborted
   await expect.poll(() => next).toBe(1)
   const video = page.locator('[data-player] video')
   await expect(page.locator('video')).toHaveCount(1)
@@ -1981,14 +1984,15 @@ test('a surviving remux starts after the foreground expires with subtitles and t
       ),
     )
     .toBe(true)
-  const outstanding = [...pending].map(
-    (request) => new URL(request.url()).pathname,
-  )
-  expect(outstanding).toContain(sessions[1] + '/text.vtt')
-  expect(outstanding).toContain(sessions[1] + '/segment1.m4s')
+  // The captions gave up as the clock moved, and are asked for again.
+  await expect
+    .poll(() =>
+      [...pending].map((request) => new URL(request.url()).pathname).sort(),
+    )
+    .toEqual([sessions[1] + '/segment1.m4s', sessions[1] + '/text.vtt'])
   expect(next).toBe(1)
   expect(asked).toEqual([0, 1])
   expect(sessions).toHaveLength(2)
   await expect.poll(() => closed).toEqual([sessions[0]])
-  expect(captions).toBe(2)
+  expect(captions.size).toBe(2)
 })
