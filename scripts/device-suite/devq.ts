@@ -1,0 +1,350 @@
+// `devq` session adapter and fixed-suite request builder (#5894, #5900).
+// Every device command runs through `devq session exec` (never direct `adb`),
+// and submitted suite requests carry `fixed_suite` so `devq` can exempt them
+// from the free-form per-ticket limit (#5900).
+
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { LAB_PACKAGE } from '../lab-apk-check.ts'
+import { FLOWS, type DeviceFlow } from './schema.ts'
+
+const execFileAsync = promisify(execFile)
+
+/** Canonical suite identifier used in reports and `devq` fixed-suite requests
+ * so runs of this suite are marked apart from free-form investigation (#5900). */
+export const FIXED_SUITE_ID = 'firestick-device-suite-v1'
+
+export const LAB_ACTIVITY = `${LAB_PACKAGE}/cloud.temestudo.finder.MainActivity`
+
+/** Exit codes documented by `devq help session` and `devq help keeper`. */
+export const DEVQ_EXIT = {
+  OK: 0,
+  HUMAN_IN_USE: 5,
+  BUSY: 6,
+  UNREACHABLE: 7,
+  SPOILED: 8,
+  LINK_SLOW: 9,
+} as const
+
+export type ShellResult = {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+export type CommandRunner = (
+  file: string,
+  args: readonly string[],
+) => Promise<ShellResult>
+
+export type HumanUseCheck =
+  | { readonly state: 'free' }
+  | { readonly state: 'human'; readonly reason: string }
+  | { readonly state: 'busy'; readonly reason: string }
+  | { readonly state: 'unreachable'; readonly reason: string }
+
+export type BeginEndResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false
+      readonly cause: 'human' | 'spoiled' | 'error'
+      readonly reason: string
+    }
+
+export type SamplerReport = {
+  readonly frames: number
+  readonly lateFrames?: number
+  readonly relayBytes?: number
+}
+
+/** Injectable device session seam for running the suite inside a `devq` keeper
+ * session or in offline tests. */
+export type DeviceSession = {
+  readonly device: string
+  readonly requestId?: number
+  checkInUse(): Promise<HumanUseCheck>
+  shell(command: string): Promise<ShellResult>
+  installApk(apkPath: string): Promise<ShellResult>
+  open?(): Promise<ShellResult>
+  relay?(devicePort: number, hostPort: number): Promise<ShellResult>
+  recordDid?(
+    what: string,
+    options?: { readonly undo?: string; readonly persist?: boolean },
+  ): Promise<ShellResult>
+  begin(): Promise<BeginEndResult>
+  end(): Promise<BeginEndResult>
+  startSample?(pkg: string): Promise<ShellResult>
+  stopSample?(): Promise<SamplerReport | null>
+  clearAppData(pkg: string): Promise<ShellResult>
+  close?(): Promise<ShellResult>
+}
+
+export type SuiteRequestOptions = {
+  readonly device: string
+  readonly requester: string
+  readonly purpose: string
+  readonly baseApkPath: string
+  readonly candidateApkPath: string
+  readonly baseId: string
+  readonly candidateId: string
+  readonly clipUrl: string
+  readonly ticket?: string
+  readonly flows?: readonly DeviceFlow[]
+  readonly minLinkMBps?: number
+  readonly minutes?: number
+  readonly onlyThisDevice?: boolean
+}
+
+export type DevqSuiteRequest = {
+  readonly format: 1
+  readonly emulation: false
+  readonly fixed_suite: string
+  readonly device: string
+  readonly only_this_device: boolean
+  readonly ticket?: string
+  readonly requester: string
+  readonly purpose: string
+  readonly setup: string
+  readonly apps: readonly [string]
+  readonly script: string
+  readonly measure: readonly string[]
+  readonly minutes: number
+  readonly min_mb_per_s: number
+  readonly quiet: true
+  readonly urgency: 'normal'
+}
+
+/** Build a `devq submit` request JSON marked as the fixed device suite so it
+ * does not count against the per-ticket free-form request limit (#5900). */
+export function buildSuiteRequest(
+  options: SuiteRequestOptions,
+): DevqSuiteRequest {
+  const flows = options.flows?.length ? options.flows : FLOWS
+  const minLink = options.minLinkMBps ?? 5
+  const scriptParts = [
+    'node scripts/device-suite/run.ts',
+    `--device ${options.device}`,
+    `--base-apk ${options.baseApkPath}`,
+    `--candidate-apk ${options.candidateApkPath}`,
+    `--base-id ${options.baseId}`,
+    `--candidate-id ${options.candidateId}`,
+    `--clip-url ${options.clipUrl}`,
+    `--min-link-mbps ${minLink}`,
+    `--flows ${flows.join(',')}`,
+  ]
+  return {
+    format: 1,
+    emulation: false,
+    fixed_suite: FIXED_SUITE_ID,
+    device: options.device,
+    only_this_device: options.onlyThisDevice ?? true,
+    ...(options.ticket ? { ticket: options.ticket } : {}),
+    requester: options.requester,
+    purpose: options.purpose,
+    setup: 'finder lab, fixed suite, local clips',
+    apps: [LAB_PACKAGE],
+    script: scriptParts.join(' '),
+    measure: [
+      'app_start_usable',
+      'key_response',
+      'late_frames',
+      'late_frame_rate',
+      'play_to_picture',
+      'stalls',
+      'stall_time',
+      'dropped_frames',
+      'seek_time',
+      'switch_time',
+      'memory',
+    ],
+    minutes: options.minutes ?? 15,
+    min_mb_per_s: minLink,
+    quiet: true,
+    urgency: 'normal',
+  }
+}
+
+async function defaultRunCommand(
+  file: string,
+  args: readonly string[],
+): Promise<ShellResult> {
+  try {
+    const { stdout, stderr } = await execFileAsync(file, [...args], {
+      encoding: 'utf8',
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    return {
+      exitCode: 0,
+      stdout: stdout.replaceAll('\r\n', '\n'),
+      stderr: stderr.replaceAll('\r\n', '\n'),
+    }
+  } catch (error) {
+    const err = error as {
+      code?: number | string
+      stdout?: string
+      stderr?: string
+      message?: string
+    }
+    const exitCode = typeof err.code === 'number' ? err.code : 1
+    return {
+      exitCode,
+      stdout: (err.stdout ?? '').replaceAll('\r\n', '\n'),
+      stderr: (err.stderr ?? err.message ?? '').replaceAll('\r\n', '\n'),
+    }
+  }
+}
+
+function parseReason(output: string, fallback: string): string {
+  const trimmed = output.trim()
+  if (!trimmed) return fallback
+  try {
+    const parsed = JSON.parse(trimmed) as { reason?: unknown }
+    if (typeof parsed.reason === 'string' && parsed.reason.trim()) {
+      return parsed.reason.trim()
+    }
+  } catch {
+    // Plain text output from `devq`.
+  }
+  return trimmed.split('\n')[0] ?? fallback
+}
+
+function parseSamplerOutput(output: string): SamplerReport | null {
+  const trimmed = output.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      frames?: unknown
+      late_frames?: unknown
+      relay_bytes?: unknown
+    }
+    if (typeof parsed.frames !== 'number') return null
+    return {
+      frames: parsed.frames,
+      ...(typeof parsed.late_frames === 'number'
+        ? { lateFrames: parsed.late_frames }
+        : {}),
+      ...(typeof parsed.relay_bytes === 'number'
+        ? { relayBytes: parsed.relay_bytes }
+        : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+export type DevqSessionOptions = {
+  readonly device: string
+  readonly requestId?: number
+  readonly devqBin?: string
+  readonly runCommand?: CommandRunner
+}
+
+/** Create a live `DeviceSession` backed by the `devq` CLI. */
+export function createDevqSession(options: DevqSessionOptions): DeviceSession {
+  const bin = options.devqBin ?? 'devq'
+  const run = options.runCommand ?? defaultRunCommand
+  const { device, requestId } = options
+
+  const beginOrEnd = async (
+    action: 'begin' | 'end',
+  ): Promise<BeginEndResult> => {
+    if (requestId === undefined) return { ok: true }
+    const res = await run(bin, ['session', action, String(requestId)])
+    if (res.exitCode === DEVQ_EXIT.OK) return { ok: true }
+    const reason = parseReason(res.stdout || res.stderr, `${action}_failed`)
+    if (res.exitCode === DEVQ_EXIT.HUMAN_IN_USE) {
+      return { ok: false, cause: 'human', reason }
+    }
+    if (res.exitCode === DEVQ_EXIT.SPOILED) {
+      return { ok: false, cause: 'spoiled', reason }
+    }
+    return { ok: false, cause: 'error', reason }
+  }
+
+  return {
+    device,
+    requestId,
+    async checkInUse(): Promise<HumanUseCheck> {
+      const res = await run(bin, ['in-use', device])
+      if (res.exitCode === DEVQ_EXIT.OK) return { state: 'free' }
+      const reason = parseReason(res.stdout || res.stderr, 'device_unavailable')
+      if (res.exitCode === DEVQ_EXIT.HUMAN_IN_USE) {
+        return { state: 'human', reason }
+      }
+      if (res.exitCode === DEVQ_EXIT.BUSY) {
+        return { state: 'busy', reason }
+      }
+      return { state: 'unreachable', reason }
+    },
+    async shell(command: string): Promise<ShellResult> {
+      return run(bin, [
+        'session',
+        'exec',
+        device,
+        '--',
+        'adb',
+        'shell',
+        command,
+      ])
+    },
+    async installApk(apkPath: string): Promise<ShellResult> {
+      return run(bin, [
+        'session',
+        'exec',
+        device,
+        '--',
+        'adb',
+        'install',
+        '-r',
+        apkPath,
+      ])
+    },
+    async open(): Promise<ShellResult> {
+      if (requestId === undefined) {
+        return { exitCode: 0, stdout: '', stderr: '' }
+      }
+      return run(bin, [
+        'session',
+        'open',
+        String(requestId),
+        '--app',
+        LAB_PACKAGE,
+      ])
+    },
+    async relay(devicePort: number, hostPort: number): Promise<ShellResult> {
+      return run(bin, [
+        'session',
+        'relay',
+        device,
+        String(devicePort),
+        String(hostPort),
+      ])
+    },
+    async recordDid(
+      what: string,
+      didOptions?: { readonly undo?: string; readonly persist?: boolean },
+    ): Promise<ShellResult> {
+      const args = ['session', 'did', device, what]
+      if (didOptions?.persist) args.push('--persist')
+      else if (didOptions?.undo) args.push('--undo', didOptions.undo)
+      return run(bin, args)
+    },
+    begin: () => beginOrEnd('begin'),
+    end: () => beginOrEnd('end'),
+    async startSample(pkg: string): Promise<ShellResult> {
+      return run(bin, ['session', 'sample', device, pkg])
+    },
+    async stopSample(): Promise<SamplerReport | null> {
+      const res = await run(bin, ['session', 'sample', device, '--stop'])
+      if (res.exitCode !== 0) return null
+      return parseSamplerOutput(res.stdout)
+    },
+    async clearAppData(pkg: string): Promise<ShellResult> {
+      return run(bin, ['session', 'clear', device, pkg])
+    },
+    async close(): Promise<ShellResult> {
+      return run(bin, ['session', 'close', device])
+    },
+  }
+}
