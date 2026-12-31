@@ -1,0 +1,199 @@
+--- /dev/null
++++ b/internal/media/heard.go
+@@ -0,0 +1,36 @@
++package media
++
++import (
++	"context"
++	"os/exec"
++	"strings"
++	"sync"
++)
++
++// codecsList is the stdout of `ffmpeg -hide_banner -codecs`, or "" if it fails.
++var codecsList = sync.OnceValue(func() string {
++	ctx, cancel := context.WithTimeout(context.Background(), ffmpegDetectTimeout)
++	defer cancel()
++	out, err := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-codecs").Output()
++	if err != nil {
++		return "" // every codec counts as one FFmpeg decodes
++	}
++	return string(out)
++})
++
++// undecodable tells whether FFmpeg has no decoder for codec, as ffprobe named
++// it. An output with such a track ends FFmpeg before it writes anything. This is
++// known from the codec alone, not from an FFmpeg that failed, which a source
++// that changed does too.
++func undecodable(list, codec string) bool {
++	if codec == "" { // ffprobe has no name for it, so FFmpeg has no decoder
++		return true
++	}
++	for line := range strings.Lines(list) {
++		// " DEAIL. ac3 ...": D is for a decoder.
++		if f := strings.Fields(line); len(f) > 2 && f[1] == codec && len(f[0]) == 6 {
++			return f[0][0] != 'D'
++		}
++	}
++	return false
++}
+--- /dev/null
++++ b/internal/media/heard_test.go
+@@ -0,0 +1,101 @@
++package media
++
++import (
++	"bytes"
++	"net/http"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++	"time"
++)
++
++// filmWith is a film of three voices, the second of codec.
++func filmWith(t *testing.T, codec string) []byte {
++	t.Helper()
++	film := filepath.Join(t.TempDir(), "film.mkv")
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error",
++		"-f", "lavfi", "-t", "15.5", "-i", "testsrc2=size=320x180:rate=24",
++		"-f", "lavfi", "-t", "15.5", "-i", "sine=frequency=400:sample_rate=48000",
++		"-f", "lavfi", "-t", "15.5", "-i", "sine=frequency=800:sample_rate=48000",
++		"-f", "lavfi", "-t", "15.5", "-i", "sine=frequency=1600:sample_rate=48000",
++		"-map", "0", "-map", "1", "-map", "2", "-map", "3",
++		"-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-c:a", "ac3", "-c:a:1", "eac3", film).CombinedOutput(); err != nil {
++		t.Fatal(err, string(out))
++	}
++	b, err := os.ReadFile(film)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if bytes.Count(b, []byte("A_EAC3")) != 1 {
++		t.Fatal("the codec is not named once")
++	}
++	return bytes.Replace(b, []byte("A_EAC3"), []byte(codec), 1)
++}
++
++// A track FFmpeg has no decoder for is left out by itself. The others come with
++// the picture, from one producer.
++func TestDemandUnheard(t *testing.T) {
++	film := filmWith(t, "A_XXX3")
++	f := newVoiceFixture(t, "24", 15.5, 15.5, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			http.ServeContent(w, r, "film.mkv", time.Time{}, bytes.NewReader(film))
++		})
++	})
++	// The fixture asked ffprobe about its own film.
++	path := filepath.Join(t.TempDir(), "film.mkv")
++	if err := os.WriteFile(path, film, 0600); err != nil {
++		t.Fatal(err)
++	}
++	raw, err := exec.CommandContext(t.Context(), "ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path).Output()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if f.s.audioStreams = parseProbeOutput(raw).audioStreams; len(f.s.audioStreams) != 3 || f.s.audioStreams[1].CodecName != "" {
++		t.Fatal(f.s.audioStreams)
++	}
++	f.picture(t, 0)
++	was := f.producer()
++	if was == nil {
++		t.Fatal("no producer")
++	}
++	// It fails, and moves nothing.
++	next, _ := f.s.series.upcoming()
++	if path, err := f.m.transcodeSegment(t.Context(), f.s, next, segAudioOnly, 1, segLive); err == nil {
++		t.Error("answered", path)
++	}
++	if now, _ := f.s.series.upcoming(); now != next || f.producer() != was {
++		t.Error("moved the producer from", next, "to", now)
++	}
++	reads := f.reads.Load()
++	for n := 0; n <= f.s.lastSegment(); n++ {
++		f.picture(t, n)
++		for _, k := range []int{0, 2} {
++			if got := toneOf(t, f.sound(t, k, n)); got != voiceTones[k] {
++				t.Error("voice", k, "segment", n, "has", got, "Hz")
++			}
++		}
++	}
++	if f.reads.Load() != reads || f.s.voices.isRefused() {
++		t.Error("reads:", f.reads.Load()-reads, "refused:", f.s.voices.isRefused())
++	}
++	if now := f.producer(); now != nil && now != was {
++		t.Error("another producer")
++	}
++}
++
++func TestDemandUnheardCodecs(t *testing.T) {
++	list := codecsList()
++	if list == "" {
++		t.Fatal("no list")
++	}
++	for codec, want := range map[string]bool{"ac3": false, "eac3": false, "aac": false, "dts": false, "truehd": false, "flac": false, "opus": false, "mp3": false, "pcm_s16le": false,
++		"": true, "of another version": false} {
++		if undecodable(list, codec) != want {
++			t.Error(codec, "undecodable:", !want)
++		}
++	}
++	if !undecodable(" DEAIL. ac3 ATSC\n ..A.L. ac4 AC-4\n", "ac4") || undecodable("", "ac3") {
++		t.Error("not read from the list")
++	}
++}
+--- a/internal/media/voices.go
++++ b/internal/media/voices.go
+@@ -99,5 +99,6 @@ type voiceOutput struct {
+ 
+ type voiceTrack struct {
+-	part int // the file being read
++	mute bool // FFmpeg has no decoder for it
++	part int  // the file being read
+ 	open *os.File
+ 	left []byte // a packet not whole yet
+@@ -115,8 +116,8 @@ func newVoiceOutput(base string, s *hlsSession, limit int64, job segmentJob, fir
+ 	s.mu.RLock()
+ 	o := &voiceOutput{session: s, limit: limit, input: input, rate: s.frameRate, first: first, last: last, tracks: make([]voiceTrack, len(s.audioStreams))}
+-	s.mu.RUnlock()
+-	for k := range o.tracks {
+-		o.tracks[k].next = first
++	for k, a := range s.audioStreams {
++		o.tracks[k] = voiceTrack{next: first, mute: undecodable(codecsList(), a.CodecName)}
+ 	}
++	s.mu.RUnlock()
+ 	var err error
+ 	if o.dir, err = os.MkdirTemp(base, voicePrefix); err != nil {
+@@ -140,4 +141,7 @@ func (o *voiceOutput) args(cfg HLSConfig, start, dur float64) []string {
+ 	var a []string
+ 	for k := range o.tracks {
++		if o.tracks[k].mute {
++			continue
++		}
+ 		a = append(a, "-map", fmt.Sprintf("0:a:%d", k))
+ 		a = append(a, voiceEncodeArgs(cfg, voiceGrid(start, 0))...)
+@@ -347,8 +351,15 @@ func (o *voiceOutput) finish(whole bool) {
+ // voice gives segment n of track k from the producer of the picture, and has it
+ // make that picture if needed, which the player will ask for too. It gives ""
+-// when the producer does not have the sound, for the encoder apart.
++// when the producer does not have the sound, for the encoder apart, and an error
++// for a track no encoder can read.
+ func (m *hlsManager) voice(ctx context.Context, s *hlsSession, k, n int) (string, error) {
+ 	name := voiceName(k, n)
+ 	path := filepath.Join(s.dir, name)
++	s.mu.RLock()
++	unheard := k < len(s.audioStreams) && undecodable(codecsList(), s.audioStreams[k].CodecName)
++	s.mu.RUnlock()
++	if unheard {
++		return "", fmt.Errorf("hls: no decoder for audio track %d", k) // an encoder apart would find the same
++	}
+ 	for made := 0; ; made++ {
+ 		o := s.voices.latest()
+--- a/internal/media/voices_test.go
++++ b/internal/media/voices_test.go
+@@ -354,5 +354,5 @@ func (w *cutWriter) Write(b []byte) (int, error) {
+ func TestDemandVoiceRefused(t *testing.T) {
+ 	f := newVoiceFixture(t, "24", 15.5, 15.5, nil)
+-	f.s.audioStreams = append(f.s.audioStreams, audioStream{}) // not in the file
++	f.s.audioStreams = append(f.s.audioStreams, audioStream{CodecName: "ac3"}) // not in the file
+ 	for n := range 3 {
+ 		f.picture(t, n)
