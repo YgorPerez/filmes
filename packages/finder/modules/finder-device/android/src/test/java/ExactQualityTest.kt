@@ -489,6 +489,26 @@ class ExactQualityTest {
         assertFalse(ShadowToast.showedToast("Nenhuma fonte abriu em alemão. Tocando em inglês."))
     }
 
+    /** Nor does any other file have her voice: the film that stopped comes back, and says what was not found (#6036). */
+    @Test fun aFilmThatIsTheOnlyOneLeftSaysTheVoiceThatWasNotFound() {
+        for (episode in listOf(0, 2)) for (stalls in listOf(true, false)) {
+            served = listOf(german, File(2, 1080, "en"))
+            val viewing = playsRemembered(german, served, "de", episode)
+            viewing.pickVoice("Inglês")
+            viewing.stops(german, if (stalls) Entry.STALL else Entry.ERROR)
+            ShadowToast.reset()
+            served = listOf(german)
+            for (step in 0 until 8) if (viewing.shown() == null) {
+                viewing.answer(JSONObject().put("error", "no_source"))
+                idle()
+            }
+            assertEquals("$episode $stalls", german.url, viewing.shown())
+            ready()
+            assertTrue("$episode $stalls", ShadowToast.showedToast("Nenhuma fonte abriu em inglês. Tocando em alemão."))
+            screens.close(viewing)
+        }
+    }
+
     /** The voice she picked came from another file, which then stops: one more in it, and then the original with the notice. */
     @Test fun aFilmInAPickedVoiceFromAnotherFileThatBreaksGoesOnInIt() = pickedVoiceGoesOn(0, Entry.ERROR)
     @Test fun anEpisodeInAPickedVoiceFromAnotherFileThatBreaksGoesOnInIt() = pickedVoiceGoesOn(2, Entry.ERROR)
@@ -1101,13 +1121,25 @@ class ExactQualityTest {
             answer(source(dub, listed).known().put("failures", JSONObject().put(original.id, "file_stalled")))
             idle()
         }
-        for (code in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED)) stops {
+        fun LanguageOrderTest.Viewing.breaks(code: Int) {
             answer(source(original, listed).known())
             idle()
             ready()
             PlayerEvents.listener.onPlayerError(PlaybackException("stopped", null, code))
             idle()
         }
+        stops { breaks(PlaybackException.ERROR_CODE_DECODING_FAILED) }
+        // A link that broke has its own place again, and she is asked nothing (#6036).
+        ShadowAlertDialog.reset()
+        val viewing = open(episode = 2, asks = "original", hers = listOf("original"))
+        viewing.breaks(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        for (step in 0 until 4) {
+            if (viewing.shown() == original.url) break
+            viewing.answer(JSONObject().put("error", "no_source"))
+            idle()
+        }
+        assertEquals(original.url, viewing.shown())
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
     }
 
     @Test fun aRefusedDubGivesItsTurnToTheNextFile() {
