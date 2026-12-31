@@ -90,8 +90,8 @@ async function presses(page: Page) {
 async function plays(
   page: Page,
   files: string[][],
-  /** Nobody knows it when it is undefined. */
-  original: string | undefined = 'en',
+  /** Null when nobody knows it. */
+  original: string | null = 'en',
   known = original,
 ) {
   await loginAsBruno(page)
@@ -117,7 +117,7 @@ async function plays(
     const listing = {
       sources: sourceDetails.map(({ next }) => next),
       sourceDetails,
-      originalAudio: said && [said],
+      originalAudio: said ? [said] : undefined,
     }
     if (list) return route.fulfill({ json: listing })
     const at = sourceDetails.findIndex((d) => !failedFiles.includes(d.fileId))
@@ -210,7 +210,7 @@ test('the voice that played while nobody knew the original is not kept', async (
   page,
 }) => {
   const files = [['ru', 'ja']]
-  const { heard, again } = await plays(page, files, undefined, 'ja')
+  const { heard, again } = await plays(page, files, null, 'ja')
   expect(heard).toEqual(['0 ru'])
   await again()
   expect(heard).toEqual(['0 ja'])
@@ -220,7 +220,7 @@ test('a dub that was on already is kept once she picks it', async ({
   page,
 }) => {
   const files = [['ru', 'ja']]
-  const { heard, again } = await plays(page, files, undefined, 'ja')
+  const { heard, again } = await plays(page, files, null, 'ja')
   const voices = await openVoices(page)
   await voices.getByRole('radio', { checked: true }).click()
   await page.keyboard.press('Escape')
