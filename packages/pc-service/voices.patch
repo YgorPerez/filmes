@@ -882,7 +882,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/voices_test.go
-@@ -0,0 +1,930 @@
+@@ -0,0 +1,945 @@
 +package media
 +
 +import (
@@ -1371,24 +1371,39 @@
 +	}
 +}
 +
-+// The text comes with the same reading, for a picture made for its sound too.
++// The text comes with the same reading, for a picture made for its sound too. The
++// sound may also be there before the picture. Then the text comes with that one.
 +func TestDemandVoiceText(t *testing.T) {
-+	f, reads := textFilm(t, "24")
-+	want := wholeText(t, f.m, 0)
-+	f.s.multiAudio = true
-+	before, got := reads.Load(), map[string]bool{}
-+	for n := 0; n <= f.s.lastSegment(); n++ {
-+		if _, err := askFile(t, f.m, "one", voiceName(0, n), 20*time.Second); err != nil {
-+			t.Fatal(n, err)
-+		}
-+		if err := shown(t, f.m, fmt.Sprintf("sub0-%d.vtt", n), 2*time.Second, got); err != nil {
-+			t.Fatal(n, err)
-+		}
-+		playText(t, f.m, n)
-+	}
-+	sameCues(t, "with voices", got, want)
-+	if n := reads.Load() - before; n > 3 { // the opening, the tags and back
-+		t.Error("the film was read", n, "times")
++	for _, ahead := range []bool{false, true} {
++		t.Run(fmt.Sprint("ahead=", ahead), func(t *testing.T) {
++			f, reads := textFilm(t, "24")
++			want := wholeText(t, f.m, 0)
++			f.s.multiAudio = true
++			before, got, first := reads.Load(), map[string]bool{}, 0
++			for n := 0; n <= f.s.lastSegment(); n++ {
++				if ahead {
++					time.Sleep(300 * time.Millisecond) // for FFmpeg, which reads on
++				}
++				if _, err := askFile(t, f.m, "one", voiceName(0, n), 20*time.Second); err != nil {
++					t.Fatal(n, err)
++				}
++				if _, err := os.Stat(filepath.Join(f.s.dir, fmt.Sprintf("seg%d.ts", n))); err != nil {
++					first++
++					playText(t, f.m, n)
++				}
++				if err := shown(t, f.m, fmt.Sprintf("sub0-%d.vtt", n), 2*time.Second, got); err != nil {
++					t.Fatal(n, err)
++				}
++				playText(t, f.m, n)
++			}
++			if first > f.s.lastSegment() || ahead && first == 0 {
++				t.Error("the sound came first", first, "times")
++			}
++			sameCues(t, "with voices", got, want)
++			if n := reads.Load() - before; n > 3 { // the opening, the tags and back
++				t.Error("the film was read", n, "times")
++			}
++		})
 +	}
 +}
 +
