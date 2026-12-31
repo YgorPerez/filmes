@@ -38,27 +38,6 @@ async function serve({
   params: { file: string }
   request: Request
 }) {
-  if (params.file.startsWith('i-')) {
-    const { inlineFile } = await import('../../../../server/subtitles/inline')
-    const id = params.file.replace(/\.vtt$/, '')
-    const file = inlineFile(id)
-    const headers = {
-      'cache-control': 'private, no-store',
-      'content-type': 'text/vtt; charset=utf-8',
-      'cross-origin-resource-policy': 'same-origin',
-    }
-    if (file) {
-      const { mayReadInline } = await import('#/platform/households')
-      const allowed = file.reader
-        ? await file.reader.allows(request)
-        : await mayReadInline(request, file.household)
-      if (allowed) {
-        const current = inlineFile(id)
-        if (current) return new Response(current.vtt, { headers })
-      }
-    }
-    return new Response(null, { status: 404, headers })
-  }
   const id = /^([0-9a-f]{32})\.vtt$/.exec(params.file)?.[1]
   const from = fromOf(request)
   if (from === null) return new Response('Bad request', { status: 400 })
