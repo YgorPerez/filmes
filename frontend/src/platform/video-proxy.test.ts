@@ -91,20 +91,27 @@ function media(data: string, etag = '"v1"'): Host {
 
 /** A host of files that answers ranges and says nothing of CORS. */
 const host: Host = ({ method, headers }) => {
+  const common = {
+    'content-type': 'video/x-matroska',
+    'accept-ranges': 'bytes',
+    'set-cookie': 'host=1',
+  }
+  const isHead = method === 'HEAD'
   const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? []
-  const start = Number(from ?? 0)
+  if (!from) {
+    const size = String(isHead ? FILM_SIZE : BYTES.length)
+    return new Response(isHead ? null : BYTES.slice(), {
+      headers: { ...common, 'content-length': size },
+    })
+  }
   const end = to ? Number(to) : BYTES.length - 1
-  const part = BYTES.slice(start, end + 1)
-  return new Response(method === 'HEAD' ? null : part, {
-    status: from ? 206 : 200,
+  const part = BYTES.slice(Number(from), end + 1)
+  return new Response(isHead ? null : part, {
+    status: 206,
     headers: {
-      'content-type': 'video/x-matroska',
-      'content-length': String(
-        method === 'HEAD' && !from ? FILM_SIZE : part.length,
-      ),
-      'accept-ranges': 'bytes',
-      'set-cookie': 'host=1',
-      ...(from && { 'content-range': `bytes ${start}-${end}/${BYTES.length}` }),
+      ...common,
+      'content-length': String(part.length),
+      'content-range': `bytes ${from}-${end}/${BYTES.length}`,
     },
   })
 }
