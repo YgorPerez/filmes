@@ -291,3 +291,22 @@ it.each([true, false])(
     expect(requests).toBe(1)
   },
 )
+
+it.each([
+  [502, 'source_failed'],
+  [404, 'session_gone'],
+])(
+  'an opening whose first segment always fails with %i tells the player, once hls.js had its tries',
+  async (status, reason) => {
+    readyState = 0
+    motor = () => ({ status, after: 1 })
+    let told = false
+    const { ended, requests } = await plays(false, (_, video) => {
+      video.onerror = () => (told = true)
+    })
+    expect(requests).toBeGreaterThan(1)
+    expect(ended).toMatchObject({ reason, goOn: false })
+    expect(ended!.at).toBeLessThan(60)
+    expect(told).toBe(true)
+  },
+)

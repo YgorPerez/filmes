@@ -32,6 +32,7 @@ patch -s -d "$dir" -p1 < "$here/ending.patch"
 patch -s -d "$dir" -p1 < "$here/listing.patch"
 patch -s -d "$dir" -p1 < "$here/head.patch"
 patch -s -d "$dir" -p1 < "$here/text.patch"
+patch -s -d "$dir" -p1 < "$here/voices.patch"
 
 . "$here/ffmpeg.env"
 

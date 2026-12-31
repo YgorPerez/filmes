@@ -269,12 +269,14 @@ test('with 6 files listed, a source that never comes back ends the film with its
   expect(seen.asked).toEqual([0, 1])
 })
 
-/** A film through a Motor whose playlists and segments `answer` gives. The
- * title has `files`, and only this one is allowed. */
+/** A film through a Motor whose playlists and segments `answer` gives, or the
+ * status it refuses them with. The title has `files`, and only this one is
+ * allowed: another is `searched` for in vain. */
 async function opensAFilm(
   page: Page,
   files: number,
-  answer: (file: string) => Promise<string | Buffer>,
+  answer: (file: string) => Promise<string | Buffer | number>,
+  searched?: Promise<void>,
 ) {
   await loginAsBruno(page)
   await page.clock.install()
@@ -307,16 +309,23 @@ async function opensAFilm(
       : 'video/mp4'
     // The page may have left this request.
     await route
-      .fulfill({ headers: { ...cors, 'content-type': type }, body })
+      .fulfill(
+        typeof body === 'number'
+          ? { headers: cors, status: body }
+          : { headers: { ...cors, 'content-type': type }, body },
+      )
       .catch(() => {})
   })
-  await page.route('**/api/tv/resolver', (route) => {
+  await page.route('**/api/tv/resolver', async (route) => {
     const { from, expectedFile } = route.request().postDataJSON() as {
       from: number
       expectedFile?: string
     }
     if (!expectedFile) seen.asked.push(from)
-    if (from) return route.fulfill(NOTHING)
+    if (from) {
+      await searched
+      return route.fulfill(NOTHING)
+    }
     const found = listOf(files, 'https://example.invalid/a.mkv', 'en')
     return route.fulfill({ json: { ...found, remux: true } })
   })
@@ -392,6 +401,48 @@ for (const files of [1, 6]) {
       }).toPass({ timeout: 10_000 })
     })
 }
+
+const SOURCE_LOST = 'A fonte parou de mandar o vídeo.'
+const NOTHING_MORE = 'As tentativas automáticas terminaram.'
+const MOTOR_LOST = 'O Motor do filmes parou de responder.'
+for (const during of [true, false])
+  for (const [what, gives, says] of [
+    ['502', 502, SOURCE_LOST],
+    ['404', 404, MOTOR_LOST],
+    ['a broken segment', Buffer.alloc(200_000, 7), NOTHING_MORE],
+  ] as const)
+    test(`a slow opening that ends in ${what} ${during ? 'during' : 'after'} the search says why`, async ({
+      page,
+    }) => {
+      const made = Promise.withResolvers<void>()
+      const searched = Promise.withResolvers<void>()
+      const seen = await opensAFilm(
+        page,
+        6,
+        async (file) => {
+          if (file.endsWith('.m3u8')) return PLAYLISTS[file]!
+          if (file === 'init.mp4') return hls(file)
+          await made.promise
+          return gives
+        },
+        during ? searched.promise : undefined,
+      )
+      await expect.poll(() => seen.files).toContain('segment0.m4s')
+      await passes(page, 50)
+      await expect.poll(() => seen.asked).toEqual([0, 1])
+      const slow = page.getByText('A fonte está lenta.')
+      if (!during) await expect(slow).toBeVisible()
+      made.resolve()
+      // hls.js asks for a segment of an opening again a few times.
+      await passes(page, 45)
+      searched.resolve()
+      await expect(async () => {
+        await passes(page, 5)
+        await expect(page.getByText(says)).toBeVisible({ timeout: 300 })
+      }).toPass({ timeout: 8000 })
+      await expect(slow).toBeHidden()
+      expect(seen.asked).toEqual([0, 1])
+    })
 
 const CLIP = readFileSync(new URL('sustained.mkv', import.meta.url))
 

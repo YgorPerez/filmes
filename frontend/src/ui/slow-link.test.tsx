@@ -455,7 +455,13 @@ it('hls.js has no try of its own for the film, and its usual ones for a subtitle
   expect(triesAfter('main')).toBe(6)
 })
 
-type Asked = { from?: number; failedFiles?: string[] }
+type Asked = {
+  from?: number
+  failedFiles?: string[]
+  avoidAudio?: string
+  expectedFile?: string
+  links?: string[]
+}
 /** A film the browser plays as it is, `remaining` files after it. */
 async function plays(
   remaining: number,
@@ -467,10 +473,15 @@ async function plays(
     closed?: boolean
     /** What the search for another file answers, once it does. */
     search?: Promise<Response>
+    /** What a search in another language than hers answers. */
+    another?: Promise<Response>
+    /** One more file in the list, and what asking for it beside answers. */
+    second?: Promise<Response>
     episode?: FilmPlayerProps['episode']
   } = {},
 ) {
   const asked: Asked[] = []
+  const signals: AbortSignal[] = []
   const told: string[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('resolver')) {
@@ -479,6 +490,9 @@ async function plays(
     }
     const body = JSON.parse(init?.body as string) as Asked
     asked.push(body)
+    if (body.from && init?.signal) signals.push(init.signal)
+    if (body.expectedFile && more.second) return (await more.second).clone()
+    if (body.avoidAudio && more.another) return (await more.another).clone()
     if (body.from && more.search) return (await more.search).clone()
     if (body.from && !more.manual)
       return Response.json(
@@ -489,9 +503,15 @@ async function plays(
       next: 1,
       url: 'https://link.example/1',
       fileId: '1'.repeat(64),
-      sources: [1],
+      sources: more.second ? [1, 2] : [1],
       audio: ['pt-BR'],
-      sourceDetails: [{ next: 1, fileId: '1'.repeat(64), audio: ['pt-BR'] }],
+      linkId: 'link-1',
+      sourceDetails: [
+        { next: 1, fileId: '1'.repeat(64), audio: ['pt-BR'] },
+        ...(more.second
+          ? [{ next: 2, fileId: '2'.repeat(64), audio: ['pt-BR'] }]
+          : []),
+      ],
       remaining,
       ...(remux && { container: 'remux' }),
       deliveryAttempt: '1'.repeat(32),
@@ -532,6 +552,7 @@ async function plays(
     player: result,
     load,
     asked,
+    signals,
     told,
     /** She pauses the film, or plays it, and the page tells the player. */
     rests: (on: boolean) =>
@@ -971,11 +992,13 @@ async function opensSlowly(
   remaining: number,
   search?: Promise<Response>,
   episode?: FilmPlayerProps['episode'],
+  more: Parameters<typeof plays>[3] = {},
 ) {
   const screen = await plays(remaining, 'no_source', true, {
     closed: true,
     search,
     episode,
+    ...more,
   })
   const { video, asked, run } = screen
   readBy(
@@ -1104,4 +1127,209 @@ it('another file takes the place of one that opens too slowly', async () => {
   expect(player.current.source?.url).toBe('https://link.example/1')
   await run(4000)
   expect(player.current.source?.url).toBe('https://link.example/2')
+})
+
+/** The first segment comes broken, or not at all: the page hears an error. */
+const breaks = (
+  { player, video }: Awaited<ReturnType<typeof opensSlowly>>,
+  why?: 'source_failed' | 'session_gone',
+) =>
+  act(async () => {
+    if (why) player.current.segments.lost(why)
+    void player.current.mediaFailed(video, 1)
+  })
+
+it.each([
+  ['during', 'source_failed', 'A fonte parou de mandar o vídeo.'],
+  ['during', 'session_gone', 'O Motor do filmes parou de responder.'],
+  ['during', undefined, 'As tentativas automáticas terminaram.'],
+  ['after', 'source_failed', 'A fonte parou de mandar o vídeo.'],
+  ['after', undefined, 'As tentativas automáticas terminaram.'],
+] as const)(
+  'a slow opening that breaks %s the search ends with its reason (%s)',
+  async (when, why, says) => {
+    const answer = Promise.withResolvers<Response>()
+    const nothing = Response.json({ error: 'no_source' }, { status: 404 })
+    if (when === 'after') answer.resolve(nothing)
+    const screen = await opensSlowly(3, answer.promise)
+    await screen.run(28_000)
+    const { player } = screen
+    expect(player.current.pending).toBe(when === 'during')
+    await breaks(screen, why)
+    expect(player.current.pending).toBe(when === 'during')
+    answer.resolve(nothing)
+    await screen.run(2000)
+    expect(player.current.failure?.message).toContain(says)
+  },
+)
+
+it('the language she asks for during the search is not dropped as the film opens', async () => {
+  const another = Promise.withResolvers<Response>()
+  const { player, run, flows } = await opensSlowly(
+    3,
+    new Promise(() => {}),
+    undefined,
+    { another: another.promise },
+  )
+  await run(28_000)
+  await act(async () => player.current.watchAnotherLanguage?.())
+  await flows()
+  expect(player.current.pending).toBe(true)
+  another.resolve(
+    Response.json({
+      next: 2,
+      url: 'https://link.example/2',
+      fileId: '2'.repeat(64),
+      audio: ['en'],
+      container: 'remux',
+      sources: [2],
+      sourceDetails: [{ next: 2, fileId: '2'.repeat(64), audio: ['en'] }],
+      remaining: 0,
+    }),
+  )
+  await run(2000)
+  expect(player.current.source?.url).toBe('https://link.example/2')
+})
+
+it.each([
+  ['after a search that found nothing', false],
+  ['during the search', true],
+])(
+  'a film that opened late, %s, is looked beyond again when its source dies',
+  async (_, during) => {
+    const answer = during ? new Promise<Response>(() => {}) : findsNothing()
+    const screen = await opensSlowly(3, answer)
+    await screen.run(during ? 28_000 : 45_000)
+    await screen.flows()
+    await screen.goesOn(60_000)
+    expect(screen.searches()).toBe(1)
+    expect(screen.player.current.segments.only()).toBe(false)
+    screen.dry()
+    await breaks(screen, 'source_failed')
+    await screen.run(2000)
+    expect(screen.searches()).toBe(2)
+  },
+)
+
+it('an episode that opened during the search is looked beyond again when it stops', async () => {
+  const screen = await opensSlowly(3, new Promise(() => {}), EPISODE)
+  await screen.run(28_000)
+  await screen.flows()
+  await screen.goesOn(20_000)
+  screen.dry()
+  await screen.run(30_000)
+  expect(screen.searches()).toBe(2)
+})
+
+it('a file she picked is waited for, and no other is looked for', async () => {
+  const { player, asked, run } = await opensSlowly(3, undefined, undefined, {
+    manual: true,
+  })
+  await run(60_000)
+  expect(asked).toHaveLength(1)
+  expect(player.current.failure).toBeUndefined()
+  expect(player.current.recovering).toContain('A fonte está lenta')
+})
+
+it('a film paused at 45 seconds is looked beyond once she plays it', async () => {
+  const { player, rests, searches, run } = await opensSlowly(3)
+  await rests(true)
+  await run(30_000)
+  expect(searches()).toBe(0)
+  await rests(false)
+  await run(3000)
+  expect(searches()).toBe(1)
+  expect(player.current.recovering).toContain('A fonte está lenta')
+})
+
+it('a second file that opens slowly is not looked beyond', async () => {
+  const { player, searches, run } = await opensSlowly(
+    3,
+    Promise.resolve(
+      Response.json({
+        next: 2,
+        url: 'https://link.example/2',
+        fileId: '2'.repeat(64),
+        audio: ['pt-BR'],
+        container: 'remux',
+        sources: [2],
+        sourceDetails: [{ next: 2, fileId: '2'.repeat(64), audio: ['pt-BR'] }],
+        remaining: 2,
+      }),
+    ),
+  )
+  await run(28_000)
+  expect(player.current.source?.url).toBe('https://link.example/2')
+  const { video } = filmingVideo()
+  Object.defineProperty(video, 'readyState', { get: () => 0 })
+  await act(async () => void player.current.attach(video))
+  readBy(
+    video,
+    playlistReading(video, () => null as never),
+  )
+  fragmentLoading(video, { type: 'main', sn: 0 })
+  await run(60_000)
+  expect(searches()).toBe(1)
+  expect(player.current.recovering).toContain('A fonte está lenta')
+})
+
+it('a file left for last is still looked for', async () => {
+  localStorage.setItem('finder:set-aside', '2'.repeat(64) + ' pt')
+  const { searches, run } = await opensSlowly(0, undefined, undefined, {
+    second: new Promise(() => {}),
+  })
+  await run(28_000)
+  expect(searches()).toBe(1)
+})
+
+it('nothing of the search is left once the film opened', async () => {
+  const { player, asked, signals, run, flows } = await opensSlowly(
+    3,
+    new Promise(() => {}),
+  )
+  await run(28_000)
+  expect(signals.some((signal) => signal.aborted)).toBe(false)
+  await flows()
+  expect(signals.every((signal) => signal.aborted)).toBe(true)
+  // Nor is the film among those that failed, when she asks again.
+  await act(() => player.current.play(0))
+  expect(asked.at(-1)).toMatchObject({ from: 0, links: [], failedFiles: [] })
+})
+
+it('a file that was getting ready beside the episode is not looked beyond once it opened', async () => {
+  const second = Promise.withResolvers<Response>()
+  const { player, asked, searches, run, flows } = await opensSlowly(
+    3,
+    undefined,
+    EPISODE,
+    { second: second.promise },
+  )
+  await run(28_000)
+  // The search waits for that file.
+  expect(asked.at(-1)?.expectedFile).toBeDefined()
+  const before = searches()
+  await flows()
+  second.resolve(Response.json({ error: 'unavailable' }, { status: 503 }))
+  await run(5000)
+  expect(searches()).toBe(before)
+  expect(player.current.source?.url).toBe('https://link.example/1')
+})
+
+it('a film that opened late is looked beyond once when it breaks, and not at each time it comes back', async () => {
+  const { player, video, searches, run, flows, dry } = await opensSlowly(3)
+  await run(28_000)
+  const breaksAgain = async () => {
+    await flows()
+    await act(async () => player.current.playingVideo(video))
+    dry()
+    await act(async () => {
+      player.current.segments.lost('source_failed', 502, () => {})
+      void player.current.mediaFailed(video, 1)
+    })
+    await run(2000)
+  }
+  await breaksAgain()
+  expect(searches()).toBe(2)
+  await breaksAgain()
+  expect(searches()).toBe(2)
 })
