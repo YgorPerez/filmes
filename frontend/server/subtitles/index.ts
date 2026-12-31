@@ -362,16 +362,22 @@ async function nextOffers(
   // derives the file id from that source, including for translations.
   const offers = next.perCasa ? privateOffers(found, query) : found
   if (!next.perCasa || !anonymousSpent()) return offers
-  try {
-    if (await login?.()) return offers
-  } catch (error) {
-    outsideFailed(next.name, 'subtitle account', error)
-  }
+  if (await hasAccount(next.name, login)) return offers
   const kept = offers.filter(
     ({ source }) => keptSubtitle(foundId(source, household)) !== null,
   )
   if (coverage) coverage.quotaExcluded += offers.length - kept.length
   return kept
+}
+
+/** Whether the Casa has an account of its own at `source`. */
+async function hasAccount(source: string, login: ForHousehold['login']) {
+  try {
+    return Boolean(await login?.())
+  } catch (error) {
+    outsideFailed(source, 'subtitle account', error)
+    return false
+  }
 }
 
 function privateOffers(found: Offer[], query: SubtitleQuery) {
@@ -491,6 +497,16 @@ function expansion(
   }
 }
 
+/** What was asked before any language is expanded. */
+const firstCoverage = (answered: boolean, providers: number) => ({
+  answered: Number(answered),
+  failed: Number(!answered),
+  truncated: 0,
+  skipped: 0,
+  quotaExcluded: 0,
+  unconfigured: NEXT_SOURCES.length - providers,
+})
+
 /** The addon covers all languages in one call. Only expand configured
  * languages, with one search per provider and language and no downloads. */
 export async function moreLanguages(
@@ -507,14 +523,7 @@ export async function moreLanguages(
   const providers = NEXT_SOURCES.filter((next) => next.configured())
   const addon = await addonOffers(query, cancel)
   const groups = Map.groupBy(addon ?? [], group)
-  const coverage = {
-    answered: Number(!!addon),
-    failed: Number(!addon),
-    truncated: 0,
-    skipped: 0,
-    quotaExcluded: 0,
-    unconfigured: NEXT_SOURCES.length - providers.length,
-  }
+  const coverage = firstCoverage(!!addon, providers.length)
   const expand = expansion(
     query,
     asker,

@@ -41,7 +41,7 @@ func TestACutFingerprintIsReadAgain(t *testing.T) {
 	for _, tt := range retries {
 		reads := 0
 		g := fingerprintGate(t, &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, func(_ context.Context, input string) (io.ReadCloser, error) {
-			if !strings.Contains(input, "aside=1") {
+			if !strings.Contains(input, "aside=last") {
 				t.Error(tt.name, "not held for the player:", input)
 			}
 			reads++
@@ -78,7 +78,7 @@ func TestACutTextIsReadAgain(t *testing.T) {
 			return []TextTrack{{Index: 2, Language: "en"}}, nil
 		}
 		l.Extract = func(_ context.Context, input string, _ int) (string, error) {
-			if !strings.Contains(input, "aside=1") {
+			if !strings.Contains(input, "aside=last") {
 				t.Error(tt.name, "not held for the player:", input)
 			}
 			reads++

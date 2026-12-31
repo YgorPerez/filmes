@@ -60,6 +60,8 @@ let told: {
   start?: StartReport
 }[]
 
+const refusalOf = ({ expectedFile }: Body) => refused[expectedFile?.[0] ?? '']
+
 function wanted({ expectedFile, exactQuality, ...body }: Body) {
   const { requestedAudio: voice, avoidAudio, failedFiles } = body
   if (expectedFile) return files.find((f) => f.fileId === expectedFile)
@@ -102,16 +104,19 @@ beforeEach(() => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1], automatic: true })
     const body = JSON.parse(init!.body as string) as Body
-    if (!body.list) asked.push(body)
-    if (!body.list) sent.push(body)
-    const no = refused[body.expectedFile?.[0] ?? '']
+    if (!body.list) {
+      asked.push(body)
+      sent.push(body)
+    }
+    const no = refusalOf(body)
     if (no) return Response.json(no, { status: 404 })
     const found = wanted(body)
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
-    const listed = listsLate && !body.list ? [found] : files
+    const isEarly = listsLate && !body.list
+    const listed = isEarly ? [found] : files
     return Response.json({
       ...found,
-      ...(listsLate && !body.list && { more: true }),
+      ...(isEarly && { more: true }),
       originalAudio,
       deliveryAttempt: found.fileId.slice(0, 32),
       url: 'https://link.example/' + found.fileId[0],
@@ -1879,6 +1884,42 @@ it('a rescue in 1080p leaves the German of 720p to the search, before the origin
   expect(current()).toBe('c')
 })
 
+/** The file that plays first, and the ones left. */
+const voicesOf = (
+  entry: Entry,
+  known: Known,
+  hears: string,
+  dubLeft: boolean,
+) => [
+  file(1, 'a', 1080, known === 'its only voice' ? [hears] : [hears, 'ja']),
+  file(2, 'b', 1080, ['ja']),
+  ...(dubLeft ? [file(3, 'c', 1080, [hears])] : []),
+  // The one she picks a voice for, which does not open.
+  ...(entry === 'pick' ? [file(4, 'd', 1080, ['fr'])] : []),
+]
+type Playing = Awaited<ReturnType<typeof playingRemembered>>
+/** How the page learns which voice plays. */
+async function heardBy(known: Known, player: Playing['player'], hears: string) {
+  if (known === 'its reader')
+    await act(async () => player().fileStart().plays?.(hears))
+  if (known === 'her pick') await act(async () => player().audioChosen(hears))
+}
+/** What the page does as the film stops. */
+async function asksForAnother(entry: Entry, player: Playing['player']) {
+  if (entry === 'rescue' || entry === 'preparation') {
+    let began: boolean | undefined
+    await act(async () => {
+      began = player().rescueVideo(id('a'))
+    })
+    expect(began).toBe(true)
+    return
+  }
+  await act(async () => {
+    if (entry === 'pick') void player().play(1, true)
+    else await player().play(1, true, entry === 'stall' ? 'stalled' : 'error')
+  })
+}
+
 type Entry = 'rescue' | 'stall' | 'error' | 'preparation' | 'pick'
 const ENTRIES = [
   ['rescue'],
@@ -1888,6 +1929,14 @@ const ENTRIES = [
   ['pick'],
 ] as [Entry][]
 type Known = 'its only voice' | 'its reader' | 'her pick'
+async function comesReady(
+  waits: typeof files,
+  ready: () => boolean | undefined,
+  { runs }: Playing,
+) {
+  for (const each of waits) each.toFetch = undefined
+  for (let half = 0; half < 60 && !ready(); half++) await runs(0.5)
+}
 /** A file in 1080p that plays, and what stops it, by `entry`. */
 async function stops(
   entry: Entry,
@@ -1897,13 +1946,7 @@ async function stops(
   dubLeft: boolean,
 ) {
   const hears = asks === 'de' ? 'de' : 'en'
-  files = [
-    file(1, 'a', 1080, known === 'its only voice' ? [hears] : [hears, 'ja']),
-    file(2, 'b', 1080, ['ja']),
-    ...(dubLeft ? [file(3, 'c', 1080, [hears])] : []),
-    // The one she picks a voice for, which does not open.
-    ...(entry === 'pick' ? [file(4, 'd', 1080, ['fr'])] : []),
-  ]
+  files = voicesOf(entry, known, hears, dubLeft)
   const waits = files.slice(1)
   if (entry === 'preparation') for (const each of waits) each.toFetch = true
   refused.d = { error: 'no_source' }
@@ -1914,33 +1957,19 @@ async function stops(
   await page.runs(0.5)
   const { player } = page
   expect(page.file()).toBe('a')
-  if (known === 'its reader')
-    await act(async () => player().fileStart().plays?.(hears))
-  if (known === 'her pick') await act(async () => player().audioChosen(hears))
+  await heardBy(known, player, hears)
   const ready = () =>
     player().source?.sourceDetails?.every((each) => !each.toFetch)
-  if (entry === 'preparation') {
-    // Slow, with none ready: it looks at the list again, and now they are.
-    for (const each of waits) each.toFetch = undefined
-    for (let half = 0; half < 60 && !ready(); half++) await page.runs(0.5)
-  }
+  // Slow, with none ready: it looks at the list again, and now they are.
+  if (entry === 'preparation') await comesReady(waits, ready, page)
   expect(ready()).toBe(true)
   asked = []
   // The page shows the pick on its way before the film stops.
   const letGo = entry === 'pick' ? holdsOnce() : undefined
   if (letGo) await act(async () => void player().chooseSource(4, 'fr'))
   page.breaks()
-  let began: boolean | undefined
-  await act(async () => {
-    if (entry === 'rescue' || entry === 'preparation')
-      began = player().rescueVideo(id('a'))
-    else if (entry === 'pick') {
-      void player().play(1, true)
-    } else await player().play(1, true, entry === 'stall' ? 'stalled' : 'error')
-  })
+  await asksForAnother(entry, player)
   await act(async () => letGo?.())
-  const rescued = entry === 'rescue' || entry === 'preparation'
-  expect(began).toBe(rescued || undefined)
   await page.runs(2)
   return page
 }
@@ -1975,9 +2004,10 @@ it.each(
     )
     // Only a profile on the original that picked nothing leaves the dub for it.
     const keeps = asks === 'de' || known === 'her pick'
+    const [letter, plays] =
+      keeps && dubLeft ? ['c', HEARD[asks]] : ['b', 'japonês']
     expect(player().failure).toBeUndefined()
-    expect(current()).toBe(keeps && dubLeft ? 'c' : 'b')
-    const plays = keeps && dubLeft ? HEARD[asks] : 'japonês'
+    expect(current()).toBe(letter)
     // The voice she lost is told before the one she looked for.
     const missed =
       keeps && !dubLeft ? HEARD[asks] : entry === 'pick' ? 'francês' : undefined

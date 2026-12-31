@@ -23,6 +23,11 @@ export function episodeMapping({ film, season, episode }: Omit<Media, 'from'>) {
 
 type Mapping = (typeof mappings)[number]
 
+// A standalone hexadecimal checksum like E14A09FF is not an episode.
+const isChecksum = (name: string, offset: number, end: number) =>
+  /^e[0-9a-f]{7}\b/.test(name.slice(offset, offset + 9)) &&
+  !name.startsWith('e', end)
+
 // A marker can start a field or continue the preceding marker. Commit
 // each token immediately, even when the rest of the run is malformed.
 function episodeTokens(name: string) {
@@ -30,15 +35,11 @@ function episodeTokens(name: string) {
   return name.replace(
     /(?:s(\d+)[ .-]*e(\d+)|(\d{1,2})x(\d{1,3})(?!\d)|(?:ep?|episode|x(?!26[45]\b))[ .-]*(\d{1,3})(?!\d))(?:[ .]*v\d+)?/g,
     (token, season, episode, series, position, marker, offset: number) => {
-      if (offset !== next && /[a-z0-9]/.test(name.charAt(offset - 1)))
-        return token
       const end = offset + token.length
-      // A standalone hexadecimal checksum like E14A09FF is not an episode.
+      const isInWord = /[a-z0-9]/.test(name.charAt(offset - 1))
       if (
-        marker &&
         offset !== next &&
-        /^e[0-9a-f]{7}\b/.test(name.slice(offset, offset + 9)) &&
-        !name.startsWith('e', end)
+        (isInWord || (marker && isChecksum(name, offset, end)))
       )
         return token
       next = end
@@ -419,20 +420,24 @@ function conflictingMarkers(fields: string, season: number, episode: number) {
     const number = Number(value)
     if (number !== episode && !isAbsolute(number)) return true
   }
-  for (const [, code, first, otherCode, last] of markers.matchAll(
+  const ranges = markers.matchAll(
     /\b(s\d+(?=e))?e?(\d{1,3})\b(?=[\s.()[\]{}]*[-–—+&][\s.()[\]{}]*(s\d+(?=e))?e?(\d{1,3})\b)/g,
-  )) {
-    const from = Number(first)
-    const to = Number(last)
-    if (from === episode && to === episode) continue
-    // The absolute number beside the file's own code is one episode. Beside a
-    // plain 13 it reads as a range.
-    const oneEpisode =
-      (code && from === episode && isAbsolute(to)) ||
-      (otherCode && to === episode && isAbsolute(from))
-    if (!oneEpisode) return true
-  }
-  return false
+  )
+  return [...ranges].some((range) => !isOneEpisode(range, episode, isAbsolute))
+}
+
+// The absolute number beside the file's own code is one episode. Beside a
+// plain 13 it reads as a range.
+function isOneEpisode(
+  [, code, first, otherCode, last]: RegExpExecArray,
+  episode: number,
+  isAbsolute: (number: number) => boolean,
+) {
+  const from = Number(first)
+  const to = Number(last)
+  if (from === episode && to === episode) return true
+  if (from === episode) return Boolean(code) && isAbsolute(to)
+  return Boolean(otherCode) && to === episode && isAbsolute(from)
 }
 
 // Undefined means unnumbered. Null vetoes conflicting codes.

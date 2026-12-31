@@ -10,11 +10,11 @@ import { setHouseholdPlayback } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   type Asked,
-  chromecasts,
   FILM,
   linkOf,
   MARK,
   PLACE,
+  stillChromecasts,
 } from '../../test/chromecasts'
 import { AS_BRUNO, CASA } from '../../test/profile-site'
 
@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 test('the file is found while the receiver starts, and its first request takes it', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const code = await it.chooses(PLACE)
   await it.looked(1)
   // Nobody plays it yet.
@@ -50,16 +50,14 @@ test('the file is found while the receiver starts, and its first request takes i
 })
 
 test('a receiver that starts first waits for the search that goes on', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const gate = Promise.withResolvers<void>()
   it.links.gate = gate.promise
   const code = await it.chooses(PLACE)
   await it.looked(1)
   const tv = it.receiver()
   tv.takes(code)
-  await vi.waitFor(() =>
-    expect(tv.asked.map(([action]) => action)).toContain('resolver'),
-  )
+  await tv.asks('resolver')
   expect(tv.played).toEqual([])
   gate.resolve()
   await tv.plays(1)
@@ -68,7 +66,7 @@ test('a receiver that starts first waits for the search that goes on', async () 
 })
 
 test('with no place from the sender it goes by the saved one, as the receiver does', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const code = await it.chooses({})
   await it.looked(1)
   const tv = it.receiver()
@@ -81,7 +79,7 @@ test('with no place from the sender it goes by the saved one, as the receiver do
 })
 
 test('without the word of a chosen device nothing is looked for before the receiver asks', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const code = await it.chooses()
   const tv = it.receiver()
   expect(it.links.opened).toBe(0)
@@ -112,7 +110,7 @@ const CHANGES: Record<string, (body: Asked) => object> = {
 }
 
 test('a request for anything else is resolved as it always was', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const body = await it.asksFirst()
   for (const [what, change] of Object.entries(CHANGES)) {
     const { resolves, nth } = await it.waits()
@@ -131,21 +129,21 @@ test('a request for anything else is resolved as it always was', async () => {
 })
 
 test('a search that failed is made again, and nobody hears of the first', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   it.links.refuses = true
   const code = await it.chooses(PLACE)
-  await vi.waitFor(() => expect(it.links.opened).toBeGreaterThan(0))
+  await it.looked(1)
   it.links.refuses = false
   const tv = it.receiver()
   tv.takes(code)
-  await vi.waitFor(() => expect(tv.played).toHaveLength(1))
-  expect(tv.answers).toContainEqual(['resolver', 200])
+  await tv.hears(200)
+  await tv.plays(2)
   expect(it.resumes()).toBe(1)
   tv.ends()
 })
 
 test('it ends with the code, with another person, or when the sender gives up or sends another title', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const offered = async (code: string) => {
     const asked = { code, film: FILM }
     const traded = await it.send(it.browser(), 'receber', asked, MARK)
@@ -171,14 +169,13 @@ test('it ends with the code, with another person, or when the sender gives up or
   // Traded in time, and asked with once the code would be over.
   const body = await it.asksFirst()
   const { resolves, nth } = await it.waits()
-  // `vi.waitFor` moves the clock a little too.
   it.pass(3 * 60_000)
   const late = await resolves(body)
   expect(await late.json()).toMatchObject({ url: linkOf(nth + 1) })
 })
 
 test('what a grant may no longer play is not given, though it was found', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const body = await it.asksFirst()
 
   // Another key of the Casa: what the one before opened is not given.

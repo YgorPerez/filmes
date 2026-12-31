@@ -22,7 +22,8 @@ async function draw(renderer: JASSUB, video: HTMLVideoElement, again: boolean) {
 }
 
 /** Has `renderer` draw the cue of each moment of a film whose picture the page
- * draws, until `signal`. */
+ * draws, until `signal`. What it returns has the same moment drawn again, for
+ * a font that came. */
 export function followDrawn(
   renderer: JASSUB,
   video: HTMLVideoElement,
@@ -49,4 +50,7 @@ export function followDrawn(
       .finally(() => (busy = false))
   }
   void renderer.ready.then(follow, failed)
+  return () => {
+    last = ''
+  }
 }

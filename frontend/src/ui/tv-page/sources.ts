@@ -334,6 +334,10 @@ function manualPick(next: number, expectedFile?: string) {
   return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
 }
 
+/** The file whose download the answer waits for, or ''. */
+const waitedFor = (answer: Answer) =>
+  isRead(answer) ? '' : (preparingIn(answer).fileId ?? '')
+
 /** The files of a quality she picked, one after another. It has no limit of its
  * own (#4669): the files are, and one that comes twice says that no new one is
  * left. */
@@ -380,6 +384,11 @@ function heldList(
       leftOut.add(file)
     }
   }
+  /** What the answer says of the files, beside the one it gives. */
+  function learn(answer: Answer) {
+    passOver(answer)
+    leaveListed((answer?.body ?? {}) as Listed)
+  }
   /** The file of the answer, when it had no turn yet. */
   function fresh(answer: Answer) {
     const file = isRead(answer) ? fileIn(answer) : undefined
@@ -406,13 +415,12 @@ function heldList(
     const out = new Set([...leftOut, ...refused])
     const answer = await ask([...out], cancel)
     if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-    passOver(answer)
-    leaveListed((answer?.body ?? {}) as Listed)
+    learn(answer)
     const file = fresh(answer)
     if (file)
       return answers(file.detail, file.converts.original) ? file : next(cancel)
     // Nor is one of them waited for.
-    const waited = isRead(answer) ? '' : (preparingIn(answer).fileId ?? '')
+    const waited = waitedFor(answer)
     if (refused.has(waited) && !out.has(waited)) return next(cancel)
     search.unfinished = !isRead(answer) && !ranOut(answer)
     if (hasMore()) return next(cancel)
@@ -488,6 +496,13 @@ export function fileSources(
     waiting = Boolean(preparing) || (waiting && isPassing(error))
     return answer
   }
+  const goesOn = () => episode || tried < MOST
+  function refusalTo(answer: Answer, speculative?: boolean): NoSource {
+    if (speculative) trouble('source', requestFailure(answer))
+    return { ...refusalOf(answer), tried }
+  }
+  const repeats = ({ next }: Resolved, fileId?: string) =>
+    next <= from && (!fileId || opened.has(fileId))
   /** Her languages may have more files, and the others still have a turn if
    * she says so (#3940). */
   async function end(cancel?: AbortController): Promise<NoSource> {
@@ -576,13 +591,10 @@ export function fileSources(
       if (list) return list.next(cancel)
       // One row per file in the automatic queue. A row keeps its own
       // direct and converted routes, including a borrowed probe's retry.
-      while (episode || tried < MOST) {
+      while (goesOn()) {
         const answer = await listed(undefined, cancel)
         if (cancel?.signal.aborted) return { error: 'cancelled', tried }
-        if (!isRead(answer)) {
-          if (speculative) trouble('source', requestFailure(answer))
-          return { ...refusalOf(answer), tried }
-        }
+        if (!isRead(answer)) return refusalTo(answer, speculative)
         const said = answer.body as Resolved
         const file = fileOf(said, audio)
         const { fileId } = file.detail
@@ -590,8 +602,7 @@ export function fileSources(
         leftOut = leftOut.concat(givenBy(said))
         // A repeated page is not another route. Stop a resolver that does
         // not advance instead of imposing the film budget on episodes.
-        if (episode && said.next <= from && (!fileId || opened.has(fileId)))
-          return end(cancel)
+        if (episode && repeats(said, fileId)) return end(cancel)
         from = said.next
         tried += 1
         if (!fileId) return file

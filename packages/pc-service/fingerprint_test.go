@@ -101,13 +101,23 @@ func (d *decodes) decode(_ context.Context, input string) (io.ReadCloser, error)
 func fingerprintGate(t *testing.T, engine *url.URL, decode Decode) *Gate {
 	t.Helper()
 	g := gate(engine)
-	g.Fingerprints = &Fingerprints{
+	f := &Fingerprints{
 		Dir:    t.TempDir(),
 		Engine: func() *url.URL { return engine },
-		Decode: decode,
 		Start:  func(job func()) { job() },
 	}
+	if decode != nil {
+		f.Points = voiceOnly(decode).Points
+	}
+	g.Fingerprints = f
 	return g
+}
+
+// voiceOnly reads files with no text through decode.
+func voiceOnly(decode Decode) *WholeReader {
+	return &WholeReader{Rate: atOnce, Open: func(ctx context.Context, input string, _ int, _ string) (io.ReadCloser, error) {
+		return decode(ctx, input)
+	}}
 }
 
 func readingOf(t *testing.T, g *Gate, src string) (int, Reading) {
@@ -151,7 +161,7 @@ func TestARealDebridLinksAudioIsReadThroughTheEngine(t *testing.T) {
 	if code, reading := readingOf(t, g, link); code != http.StatusOK || !reading.Done {
 		t.Fatalf("got %d %+v", code, reading)
 	}
-	want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link) + "&aside=1"
+	want := "http://127.0.0.1:40000/proxy/stream?d=" + url.QueryEscape(link) + "&aside=last"
 	if recorded.inputs[0] != want {
 		t.Fatalf("read %q, want %q", recorded.inputs[0], want)
 	}
@@ -198,7 +208,9 @@ func TestFfmpegReadsTheAudioOfALink(t *testing.T) {
 		http.ServeFile(w, r, episode)
 	}))
 	defer server.Close()
-	g := fingerprintGate(t, nil, FFmpegDecode(bin))
+	g := fingerprintGate(t, nil, func(ctx context.Context, input string) (io.ReadCloser, error) {
+		return FFmpegWhole(bin).Open(ctx, input, -1, "")
+	})
 	code, reading := readingOf(t, g, server.URL+"/d/X/episode.mkv")
 	data, _ := base64.StdEncoding.DecodeString(reading.Points)
 	// Five seconds: (5 × 11025 − 4096) / 1365 frames after the first.
