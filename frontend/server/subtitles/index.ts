@@ -362,16 +362,22 @@ async function nextOffers(
   // derives the file id from that source, including for translations.
   const offers = next.perCasa ? privateOffers(found, query) : found
   if (!next.perCasa || !anonymousSpent()) return offers
-  try {
-    if (await login?.()) return offers
-  } catch (error) {
-    outsideFailed(next.name, 'subtitle account', error)
-  }
+  if (await hasAccount(next.name, login)) return offers
   const kept = offers.filter(
     ({ source }) => keptSubtitle(foundId(source, household)) !== null,
   )
   if (coverage) coverage.quotaExcluded += offers.length - kept.length
   return kept
+}
+
+/** Whether the Casa has an account of its own at `source`. */
+async function hasAccount(source: string, login: ForHousehold['login']) {
+  try {
+    return Boolean(await login?.())
+  } catch (error) {
+    outsideFailed(source, 'subtitle account', error)
+    return false
+  }
 }
 
 function privateOffers(found: Offer[], query: SubtitleQuery) {

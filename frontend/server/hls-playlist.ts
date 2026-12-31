@@ -20,28 +20,34 @@ function attributes(list: string) {
   return values
 }
 
+function mediaKind(fields: Map<string, string>): Kind | undefined {
+  const type = fields.get('TYPE')
+  if ((type === 'CLOSED-CAPTIONS') !== fields.has('INSTREAM-ID')) invalid()
+  if (type === 'CLOSED-CAPTIONS') return undefined
+  if (type === 'SUBTITLES') return 'playlist'
+  if (type !== 'AUDIO' && type !== 'VIDEO') invalid()
+  return fields.has('URI') ? 'playlist' : undefined
+}
+
+function keyKind(tag: string, fields: Map<string, string>): Kind | undefined {
+  const method = fields.get('METHOD')
+  if (tag === '#EXT-X-KEY' && method === 'NONE' && fields.size === 1)
+    return undefined
+  if (method !== 'AES-128' && method !== 'SAMPLE-AES') invalid()
+  return 'key'
+}
+
 function reference(tag: string, fields: Map<string, string>): Kind | undefined {
   switch (tag) {
-    case '#EXT-X-MEDIA': {
-      const type = fields.get('TYPE')
-      if ((type === 'CLOSED-CAPTIONS') !== fields.has('INSTREAM-ID')) invalid()
-      if (type === 'CLOSED-CAPTIONS') return undefined
-      if (type === 'SUBTITLES') return 'playlist'
-      if (type !== 'AUDIO' && type !== 'VIDEO') invalid()
-      return fields.has('URI') ? 'playlist' : undefined
-    }
+    case '#EXT-X-MEDIA':
+      return mediaKind(fields)
     case '#EXT-X-I-FRAME-STREAM-INF':
       return 'playlist'
     case '#EXT-X-MAP':
       return 'map'
     case '#EXT-X-KEY':
-    case '#EXT-X-SESSION-KEY': {
-      const method = fields.get('METHOD')
-      if (tag === '#EXT-X-KEY' && method === 'NONE' && fields.size === 1)
-        return undefined
-      if (method !== 'AES-128' && method !== 'SAMPLE-AES') invalid()
-      return 'key'
-    }
+    case '#EXT-X-SESSION-KEY':
+      return keyKind(tag, fields)
     case '#EXT-X-STREAM-INF':
     case '#EXT-X-START':
       return undefined
@@ -148,8 +154,68 @@ function registerRendition(
   group.names.add(originalName)
 }
 
+const isQuoted = (value: string) => value.startsWith('"') && value.length >= 3
+const hasNoCaptions = (name: string, value: string) =>
+  name === 'CLOSED-CAPTIONS' && value === 'NONE'
+
+function checkCodecs(value: string) {
+  for (const codec of value.slice(1, -1).split(','))
+    if (!codecPattern.test(codec.trim())) invalid()
+}
+
 function metadata(groups: Map<string, Group>) {
   const labels = new Map<string, string>()
+  function group(
+    fields: Map<string, string>,
+    name: string,
+    value: string,
+    originalName: string | undefined,
+  ) {
+    const declaration = name === 'GROUP-ID'
+    const type = declaration ? fields.get('TYPE') : name
+    if (!type) invalid()
+    const key = `${type}:${value}`
+    const known = groups.get(key) ?? {
+      id: `"g${groups.size + 1}"`,
+      names: new Set<string>(),
+      hasDefault: false,
+    }
+    if (declaration) registerRendition(known, type, fields, originalName)
+    groups.set(key, known)
+    fields.set(name, known.id)
+  }
+  function label(fields: Map<string, string>, name: string, value: string) {
+    // Variants can switch groups while retaining the selected rendition.
+    const key = `${fields.get('TYPE')}:${value}`
+    const lang = fields.get('LANGUAGE')?.slice(1, -1)
+    const label =
+      labels.get(key) ?? `"${lang ? lang + ' ' : ''}${labels.size + 1}"`
+    labels.set(key, label)
+    fields.set(name, label)
+  }
+  function rewrite(
+    rule: Exclude<Rule, RegExp>,
+    fields: Map<string, string>,
+    name: string,
+    value: string,
+    originalName: string | undefined,
+  ) {
+    if (!isQuoted(value)) invalid()
+    switch (rule) {
+      case 'group':
+        return group(fields, name, value, originalName)
+      case 'label':
+        return label(fields, name, value)
+      case 'characteristics':
+        return filterCharacteristics(fields, value)
+      case 'omit':
+        return void fields.delete(name)
+      case 'codecs':
+        return checkCodecs(value)
+      case 'uri':
+        return undefined
+    }
+  }
   return (tag: string, fields: Map<string, string>) => {
     const originalName = fields.get('NAME')
     if (tag === '#EXT-X-MEDIA' && !fields.has('GROUP-ID')) invalid()
@@ -158,50 +224,8 @@ function metadata(groups: Map<string, Group>) {
       if (!rule) invalid()
       if (rule instanceof RegExp) {
         if (!rule.test(value)) invalid()
-        continue
-      }
-      if (name === 'CLOSED-CAPTIONS' && value === 'NONE') continue
-      if (!value.startsWith('"') || value.length < 3) invalid()
-      switch (rule) {
-        case 'group': {
-          const declaration = name === 'GROUP-ID'
-          const type = declaration ? fields.get('TYPE') : name
-          if (!type) invalid()
-          const key = `${type}:${value}`
-          const group = groups.get(key) ?? {
-            id: `"g${groups.size + 1}"`,
-            names: new Set<string>(),
-            hasDefault: false,
-          }
-          if (declaration) registerRendition(group, type, fields, originalName)
-          groups.set(key, group)
-          fields.set(name, group.id)
-          break
-        }
-        case 'label': {
-          // Variants can switch groups while retaining the selected rendition.
-          const key = `${fields.get('TYPE')}:${value}`
-          const lang = fields.get('LANGUAGE')?.slice(1, -1)
-          const label =
-            labels.get(key) ?? `"${lang ? lang + ' ' : ''}${labels.size + 1}"`
-          labels.set(key, label)
-          fields.set(name, label)
-          break
-        }
-        case 'characteristics':
-          filterCharacteristics(fields, value)
-          break
-        case 'omit':
-          fields.delete(name)
-          break
-        case 'codecs':
-          for (const codec of value.slice(1, -1).split(',')) {
-            if (!codecPattern.test(codec.trim())) invalid()
-          }
-          break
-        case 'uri':
-          break
-      }
+      } else if (!hasNoCaptions(name, value))
+        rewrite(rule, fields, name, value, originalName)
     }
   }
 }
@@ -245,34 +269,32 @@ function transform(lines: string[], newline: string, child: IssueReference) {
   append('#EXTM3U')
   let pending: 'playlist' | 'segment' | undefined
   let mode: 'playlist' | 'segment' | undefined
+  /** The next line without a tag is the address of a `kind`. */
+  function expect(kind: 'playlist' | 'segment') {
+    if (pending || (mode && mode !== kind)) invalid()
+    pending = mode = kind
+  }
+  function address(line: string) {
+    if (!pending) invalid()
+    append(child(line, pending))
+    pending = undefined
+  }
+  function tag(line: string) {
+    const duration = /^#EXTINF:(\d+(?:\.\d+)?),/.exec(line)
+    if (duration) expect('segment')
+    else if (line.startsWith('#EXT-X-STREAM-INF:')) expect('playlist')
+    append(
+      duration ? `#EXTINF:${duration[1]},` : rewriteTag(line, child, sanitize),
+    )
+  }
   for (const line of lines) {
-    if (!line || simpleTag.test(line)) {
-      append(line)
-    } else if (!line.startsWith('#')) {
-      if (!pending) invalid()
-      append(child(line, pending))
-      pending = undefined
-    } else if (line.startsWith('#EXT')) {
-      const duration = /^#EXTINF:(\d+(?:\.\d+)?),/.exec(line)
-      const variant = line.startsWith('#EXT-X-STREAM-INF:')
-      if (duration || variant) {
-        if (pending) invalid()
-        pending = variant ? 'playlist' : 'segment'
-        if (mode && mode !== pending) invalid()
-        mode = pending
-      }
-      append(
-        duration
-          ? `#EXTINF:${duration[1]},`
-          : rewriteTag(line, child, sanitize),
-      )
-    }
+    if (!line || simpleTag.test(line)) append(line)
+    else if (!line.startsWith('#')) address(line)
+    else if (line.startsWith('#EXT')) tag(line)
   }
   if (pending || !mode) invalid()
   // A variant can precede its renditions.
-  for (const group of groups.values()) {
-    if (!group.names.size) invalid()
-  }
+  if ([...groups.values()].some((group) => !group.names.size)) invalid()
   return output.join(newline)
 }
 

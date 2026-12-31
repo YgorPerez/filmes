@@ -248,33 +248,38 @@ function audioClaims({
   return audioClaims ?? [{ addons, audio, ambiguousAudio, assumedEnglish }]
 }
 
+const union = <T>(a: T[] = [], b: T[] = []) => [...new Set([...a, ...b])]
+
+/** What only counts when both addons say it. */
+const saidByBoth = (known: Stream, stream: Stream) => ({
+  ...(known.privateNames &&
+    stream.privateNames && {
+      privateNames: new Set([...known.privateNames, ...stream.privateNames]),
+    }),
+  ...(known.inline &&
+    stream.inline && { inline: union(known.inline, stream.inline) }),
+})
+
+function mergedOrigin({ uhdOrigin: a }: Stream, { uhdOrigin: b }: Stream) {
+  return a === 'upscaled' || b === 'upscaled' ? 'upscaled' : (a ?? b)
+}
+
 /** `known` with what another addon says of the same torrent: its seeds,
  * audio languages, name and what `known` did not say. */
 function merged(known: Stream, stream: Stream): Stream {
-  const union = <T>(a: T[] = [], b: T[] = []) => [...new Set([...a, ...b])]
   return {
     ...stream,
     ...Object.fromEntries(
       Object.entries(known).filter(([, value]) => value !== undefined),
     ),
-    ...(known.privateNames &&
-      stream.privateNames && {
-        privateNames: new Set([...known.privateNames, ...stream.privateNames]),
-      }),
-    uhdOrigin:
-      known.uhdOrigin === 'upscaled' || stream.uhdOrigin === 'upscaled'
-        ? 'upscaled'
-        : (known.uhdOrigin ?? stream.uhdOrigin),
+    ...saidByBoth(known, stream),
+    uhdOrigin: mergedOrigin(known, stream),
     seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
     audio: union(known.audio, stream.audio).sort(),
     ambiguousAudio: known.ambiguousAudio || stream.ambiguousAudio,
     assumedEnglish: known.assumedEnglish || stream.assumedEnglish,
     audioClaims: [...audioClaims(known), ...audioClaims(stream)],
     addons: union(known.addons, stream.addons),
-    ...(known.inline &&
-      stream.inline && {
-        inline: union(known.inline, stream.inline),
-      }),
     hdr: hdrFormats(union(known.hdr, stream.hdr)),
     trackers: mergedTrackers(known.trackers, stream.trackers),
     webTrackers: mergedTrackers(known.webTrackers, stream.webTrackers),
