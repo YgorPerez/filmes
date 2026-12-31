@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 	"math/cmplx"
@@ -45,9 +44,6 @@ const (
 	// Below this mean power a frame is silence.
 	fingerprintSilence = 1e-9
 	fingerprintPath    = "/filmes/fingerprint"
-	// Twice the speed of playback: ahead of the player, without fetching the
-	// whole torrent at once.
-	fingerprintReadRate = "2"
 )
 
 var (
@@ -163,8 +159,9 @@ type Decode func(ctx context.Context, input string) (io.ReadCloser, error)
 type Fingerprints struct {
 	Dir    string
 	Engine func() *url.URL
-	// Decode is nil without ffmpeg: then there is no fingerprint.
-	Decode Decode
+	// Points reads the file to its end. It is nil without ffmpeg: then there is
+	// no fingerprint.
+	Points func(ctx context.Context, input string) ([]uint32, error)
 	Keep   int
 	Start  func(func())
 
@@ -187,7 +184,7 @@ func (f *Fingerprints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if f.Decode == nil {
+	if f.Points == nil {
 		jsonError(w, http.StatusNotImplemented, "no ffmpeg")
 		return
 	}
@@ -257,14 +254,7 @@ func (f *Fingerprints) ensure(key, input string) {
 }
 
 func (f *Fingerprints) read(ctx context.Context, key, input string) error {
-	audio, err := f.Decode(ctx, input)
-	if err != nil {
-		return err
-	}
-	points, err := fingerprintOf(audio)
-	if closed := audio.Close(); err == nil {
-		err = closed
-	}
+	points, err := f.Points(ctx, input)
 	if err != nil {
 		return err
 	}
@@ -342,24 +332,6 @@ func writeJSON(w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(value)
-}
-
-// FFmpegDecode decodes the audio with the ffmpeg at bin: the first audio
-// track, mixed to mono at 11025 Hz, read at twice the speed of playback.
-func FFmpegDecode(bin string) Decode {
-	return func(ctx context.Context, input string) (io.ReadCloser, error) {
-		cmd := exec.CommandContext(ctx, bin, "-nostdin", "-loglevel", "error",
-			"-protocol_whitelist", "http,https,tcp,tls",
-			"-readrate", fingerprintReadRate, "-i", input,
-			"-map", "0:a:0", "-vn", "-ac", "1", "-ar", fmt.Sprint(FingerprintRate),
-			"-f", "s16le", "-")
-		hideChild(cmd)
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			return nil, err
-		}
-		return decode(cmd, out)
-	}
 }
 
 type decoding struct {
