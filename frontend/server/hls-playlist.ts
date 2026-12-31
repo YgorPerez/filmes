@@ -163,8 +163,21 @@ function checkCodecs(value: string) {
     if (!codecPattern.test(codec.trim())) invalid()
 }
 
-function metadata(groups: Map<string, Group>) {
+function renaming() {
   const labels = new Map<string, string>()
+  return (fields: Map<string, string>, name: string, value: string) => {
+    // Variants can switch groups while retaining the selected rendition.
+    const key = `${fields.get('TYPE')}:${value}`
+    const lang = fields.get('LANGUAGE')?.slice(1, -1)
+    const label =
+      labels.get(key) ?? `"${lang ? lang + ' ' : ''}${labels.size + 1}"`
+    labels.set(key, label)
+    fields.set(name, label)
+  }
+}
+
+function metadata(groups: Map<string, Group>) {
+  const label = renaming()
   function group(
     fields: Map<string, string>,
     name: string,
@@ -183,15 +196,6 @@ function metadata(groups: Map<string, Group>) {
     if (declaration) registerRendition(known, type, fields, originalName)
     groups.set(key, known)
     fields.set(name, known.id)
-  }
-  function label(fields: Map<string, string>, name: string, value: string) {
-    // Variants can switch groups while retaining the selected rendition.
-    const key = `${fields.get('TYPE')}:${value}`
-    const lang = fields.get('LANGUAGE')?.slice(1, -1)
-    const label =
-      labels.get(key) ?? `"${lang ? lang + ' ' : ''}${labels.size + 1}"`
-    labels.set(key, label)
-    fields.set(name, label)
   }
   function rewrite(
     rule: Exclude<Rule, RegExp>,

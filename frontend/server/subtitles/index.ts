@@ -497,6 +497,16 @@ function expansion(
   }
 }
 
+/** What was asked before any language is expanded. */
+const firstCoverage = (answered: boolean, providers: number) => ({
+  answered: Number(answered),
+  failed: Number(!answered),
+  truncated: 0,
+  skipped: 0,
+  quotaExcluded: 0,
+  unconfigured: NEXT_SOURCES.length - providers,
+})
+
 /** The addon covers all languages in one call. Only expand configured
  * languages, with one search per provider and language and no downloads. */
 export async function moreLanguages(
@@ -513,14 +523,7 @@ export async function moreLanguages(
   const providers = NEXT_SOURCES.filter((next) => next.configured())
   const addon = await addonOffers(query, cancel)
   const groups = Map.groupBy(addon ?? [], group)
-  const coverage = {
-    answered: Number(!!addon),
-    failed: Number(!addon),
-    truncated: 0,
-    skipped: 0,
-    quotaExcluded: 0,
-    unconfigured: NEXT_SOURCES.length - providers.length,
-  }
+  const coverage = firstCoverage(!!addon, providers.length)
   const expand = expansion(
     query,
     asker,

@@ -170,6 +170,19 @@ type Listen = {
   (event: 'response', listener: (response: Response) => void): void
 }
 
+function attemptOf(req: Request): Attempt {
+  const body = parse(req.postData() ?? '')
+  return {
+    step: body?.step === true,
+    list: body?.list === true,
+    status: null,
+    durationMs: null,
+    state: 'pending',
+    counters: {},
+    gap: 'no-response',
+  }
+}
+
 export function attach(page: { on: Listen; off: Listen }) {
   const seen = new WeakSet<Request>()
   const attempts = new Map<Request, Attempt>()
@@ -178,16 +191,7 @@ export function attach(page: { on: Listen; off: Listen }) {
     const path = new URL(req.url()).pathname
     if (path !== '/api/tv/resolver' && path !== '/api/casa/resolver') return
     seen.add(req)
-    const body = parse(req.postData() ?? '')
-    attempts.set(req, {
-      step: body?.step === true,
-      list: body?.list === true,
-      status: null,
-      durationMs: null,
-      state: 'pending',
-      counters: {},
-      gap: 'no-response',
-    })
+    attempts.set(req, attemptOf(req))
   }
   function receive(response: Response) {
     const attempt = attempts.get(response.request())

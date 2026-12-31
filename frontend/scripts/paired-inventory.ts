@@ -466,11 +466,25 @@ type Pair = {
   desktop: readonly Capture[]
 }
 
-export async function pairedInventory(pair: Pair) {
-  const finder = pair.finder.map(observation)
-  const desktop = pair.desktop.map(observation)
+/** The same rows read again from the control's address, when one has it. */
+async function controlOf({ media, ranking }: Pair, finder: Observation[]) {
+  if (!finder.some(({ capture }) => capture.controlBase)) return undefined
+  forgetAddonAnswers()
+  return discovery(
+    media,
+    { debrid: false, ...ranking },
+    finder.map(({ capture, rows, counts }) => ({
+      capture: { ...capture, base: capture.controlBase ?? capture.base },
+      rows,
+      counts,
+    })),
+  )
+}
+
+/** Gives each pack the same number wherever it shows up. */
+function numbering() {
   const packs = new Map<string, number>()
-  function query({ capture, rows }: Observation, result?: Result): Query {
+  return ({ capture, rows }: Observation, result?: Result): Query => {
     const { provider, variant, scope, complete } = capture
     return {
       provider,
@@ -487,25 +501,26 @@ export async function pairedInventory(pair: Pair) {
       }),
     }
   }
+}
+
+/** The listings of the desktop that ask for what `item` asked. */
+const peersOf = ({ capture, counts }: Observation, desktop: Observation[]) =>
+  desktop.filter(
+    ({ capture: peer }) =>
+      !counts.unscoped &&
+      peer.scope === capture.scope &&
+      peer.provider === capture.provider &&
+      peer.variant === capture.variant,
+  )
+
+export async function pairedInventory(pair: Pair) {
+  const finder = pair.finder.map(observation)
+  const desktop = pair.desktop.map(observation)
+  const query = numbering()
   try {
-    const results = await discovery(
-      pair.media,
-      { debrid: false, ...pair.ranking },
-      finder,
-    )
-    let control: Result[] | undefined
-    if (finder.some(({ capture }) => capture.controlBase)) {
-      forgetAddonAnswers()
-      control = await discovery(
-        pair.media,
-        { debrid: false, ...pair.ranking },
-        finder.map(({ capture, rows, counts }) => ({
-          capture: { ...capture, base: capture.controlBase ?? capture.base },
-          rows,
-          counts,
-        })),
-      )
-    }
+    const ranking: Ranking = { debrid: false, ...pair.ranking }
+    const results = await discovery(pair.media, ranking, finder)
+    const control = await controlOf(pair, finder)
     const left = finder.map((item, i) => ({
       ...query(item, results[i]),
       complete: item.capture.complete && !results[i].failed,
@@ -515,23 +530,18 @@ export async function pairedInventory(pair: Pair) {
       comparison: compareInventories(left, right),
       playback: pair.playback && compareExperiment(pair.playback),
       // Positions follow the input arrays. No provider or scope labels leave.
-      finder: finder.map(({ counts, capture, rows }, i) => {
+      finder: finder.map((item, i) => {
+        const { counts, capture, rows } = item
         const { failed, omitted, discovered, selected } = results[i]
-        const peers = desktop.filter(
-          ({ capture: peer }) =>
-            !counts.unscoped &&
-            peer.scope === capture.scope &&
-            peer.provider === capture.provider &&
-            peer.variant === capture.variant,
-        )
+        const peers = peersOf(item, desktop)
         const other = peers.flatMap((peer) => peer.rows)
         return {
           ...counts,
           options: rows.map((_, j) => ({
-            ...option(finder[i], j, results[i]),
+            ...option(item, j, results[i]),
             control:
               capture.controlBase && control
-                ? outcome(finder[i], j, control[i])
+                ? outcome(item, j, control[i])
                 : undefined,
           })),
           failed,

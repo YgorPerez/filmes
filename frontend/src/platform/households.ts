@@ -3742,6 +3742,61 @@ const filesToTry = (
   left: Stream[],
 ) => (options.step || more ? remainingFiles(left, toCome) : undefined)
 
+type TorrentSources = Extract<
+  Awaited<ReturnType<typeof torrentSources>>,
+  { choices: unknown }
+>
+
+/** What one listing gives a Casa without Real-Debrid: an answer, or the
+ * torrents that a browser can hand to the app, or nothing. */
+async function torrentAttempt(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  options: ReturnType<typeof sourceOptions>,
+  title: string,
+  found: Pick<TorrentSources, 'choices' | 'more' | 'toCome'>,
+  debrid?: string,
+): Promise<{ answer?: Response; handoff?: Response }> {
+  const choices = found.choices
+    .filter((c) => !options.blocked?.has(playbackFile(c)))
+    .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
+  if (listing(body)) {
+    const list = playbackOptions(choices, request.household, body, undefined)
+    return { answer: response(list) }
+  }
+  const own = choices.filter((c) => mayOpen(c, options))
+  if (!own.length) return {}
+  const eligible = atLastHeight(
+    own.filter(
+      (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
+    ),
+    options,
+  )
+  preferLastFile(eligible, options)
+  const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
+    eligible,
+    options,
+  )
+  const step = {
+    remaining: filesToTry(options, found, options.step ? left : own),
+    more: found.more,
+    rejectedFiles,
+  }
+  if (linked) {
+    const link = { ...linked, ...step, choices }
+    return { answer: await linkAnswer(engine, request, body, link, title) }
+  }
+  if (selected) {
+    const torrent = { selected, options, choices, title, step }
+    return { answer: await torrentAnswer(engine, request, body, torrent) }
+  }
+  const torrents = own.filter((c) => !isDirect(c))
+  return options.torrents || !torrents.length
+    ? {}
+    : { handoff: torrentList(torrents, options, debrid) }
+}
+
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says
  * `torrents`) gets the torrent to play, with the trackers that spare it the
  * DHT wait; a browser that plays torrents itself (`webTorrents`, #2573) gets
@@ -3765,69 +3820,21 @@ async function torrentPlayback(
     listing(body),
   )
   if (sources.error !== undefined) return addonFailure(sources.error)
+  const attempt = (found: Parameters<typeof torrentAttempt>[5]) =>
+    torrentAttempt(engine, request, body, options, title, found, debrid)
   // A browser can hand torrents to the app if neither numbering plays here.
-  let handoff: Response | undefined
-  const attempt = async (
-    found: Pick<typeof sources, 'choices' | 'more' | 'toCome'>,
-  ) => {
-    const choices = found.choices
-      .filter((c) => !options.blocked?.has(playbackFile(c)))
-      .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
-    if (listing(body))
-      return response(
-        playbackOptions(choices, request.household, body, undefined),
-      )
-    const own = choices.filter((c) => mayOpen(c, options))
-    if (!own.length) return
-    const eligible = atLastHeight(
-      own.filter(
-        (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
-      ),
-      options,
-    )
-    preferLastFile(eligible, options)
-    const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
-      eligible,
-      options,
-    )
-    const step = {
-      remaining: filesToTry(options, found, options.step ? left : own),
-      more: found.more,
-      rejectedFiles,
-    }
-    if (linked)
-      return linkAnswer(
-        engine,
-        request,
-        body,
-        { ...linked, ...step, choices },
-        title,
-      )
-    if (selected)
-      return torrentAnswer(engine, request, body, {
-        selected,
-        options,
-        choices,
-        title,
-        step,
-      })
-    const torrents = own.filter((c) => !isDirect(c))
-    if (!options.torrents && torrents.length)
-      handoff ??= torrentList(torrents, options, debrid)
-  }
-  const answer = await attempt(sources)
+  const { answer, handoff } = await attempt(sources)
   if (answer) return answer
-  if ('recover' in sources && sources.recover) {
-    const next = await sources.recover()
-    if (next.error !== undefined) {
-      if (!handoff) return addonFailure(next.error)
-      console.warn('Finder resolver alternate discovery', next.error)
-      return handoff
-    }
-    const recovered = await attempt(next)
-    if (recovered) return recovered
+  const none = () => handoff ?? response({ error: 'no_source' }, 404)
+  if (!('recover' in sources) || !sources.recover) return none()
+  const next = await sources.recover()
+  if (next.error !== undefined) {
+    if (!handoff) return addonFailure(next.error)
+    console.warn('Finder resolver alternate discovery', next.error)
+    return handoff
   }
-  return handoff ?? response({ error: 'no_source' }, 404)
+  const recovered = await attempt(next)
+  return recovered.answer ?? handoff ?? recovered.handoff ?? none()
 }
 
 /** Whether the device plays the file with no debrid: a link (#3602), or a
@@ -5261,6 +5268,17 @@ function byQuality<T extends { resolution?: unknown }>(
   )
 }
 
+const underCap = (
+  choices: ReturnType<typeof playbackChoices>,
+  cap: number | undefined,
+) =>
+  choices.filter(
+    ({ resolution }) =>
+      cap === undefined ||
+      resolution === undefined ||
+      (validResolution(resolution) && resolution <= cap),
+  )
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -5274,12 +5292,7 @@ async function curatedPlayback(
   const { from } = request
   const asked = sourceOptions(body)
   const { cap, failedFiles, step, preparingOnly, preferredFile } = asked
-  const choices = playbackChoices(options, credential).filter(
-    ({ resolution }) =>
-      cap === undefined ||
-      resolution === undefined ||
-      (validResolution(resolution) && resolution <= cap),
-  )
+  const choices = underCap(playbackChoices(options, credential), cap)
   if (listing(body))
     return response(
       playbackOptions(choices, request.household, body, undefined),
@@ -5310,13 +5323,6 @@ async function curatedPlayback(
       : undefined
   if (title instanceof Response) return title
   const { url, next } = selected
-  const info = playbackOptions(
-    choices,
-    request.household,
-    body,
-    selected.resolution,
-  )
-  const audio = audioExtras(extras, request, fileKey(url))
   return response({
     url,
     next,
@@ -5325,8 +5331,8 @@ async function curatedPlayback(
     skipped: selected.rejectedFiles?.length,
     fileId: failedFiles && selected.fileId,
     title,
-    ...audio,
-    ...info,
+    ...audioExtras(extras, request, fileKey(url)),
+    ...playbackOptions(choices, request.household, body, selected.resolution),
   })
 }
 
