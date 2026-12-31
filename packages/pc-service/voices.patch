@@ -1,12 +1,6 @@
 --- a/internal/media/demand.go
 +++ b/internal/media/demand.go
-@@ -2,4 +2,5 @@ package media
- 
- import (
-+	"bytes"
- 	"cmp"
- 	"context"
-@@ -105,5 +106,6 @@ type production struct {
+@@ -105,5 +105,6 @@ type production struct {
  	url     string // of the source, whose other readers wait while it fills
  	input   inputWatch
 -	text    *textOutput // nil without any
@@ -14,89 +8,24 @@
 +	voices  *voiceOutput // nil with one audio track or none
  	expired atomic.Bool
  	working atomic.Bool // filling a segment
-@@ -176,4 +178,5 @@ type listing struct {
- 	entries  []listedRange // not yet taken, in order
- 	next     int64         // where the next new entry begins
-+	count    int           // of all the entries told
- 	finished bool          // the file ends after the last entry
- 	garbled  bool
-@@ -244,4 +247,5 @@ func (l *listing) add(lines string, duration *float64) {
- 				e.duration = *duration
- 				l.entries, l.next = append(l.entries, e), e.offset+max(e.size, 1)
-+				l.count++
- 			}
- 		case strings.HasPrefix(line, "#EXT-X-ENDLIST"):
-@@ -271,4 +275,14 @@ func (l *listing) at(offset int64) (listedRange, listState) {
- }
- 
-+// full is how many segments were told of, but for one that the end may have cut.
-+func (l *listing) full() int {
-+	l.mu.Lock()
-+	defer l.mu.Unlock()
-+	if l.finished {
-+		return l.count - 1
-+	}
-+	return l.count
-+}
-+
- // inputWatch records that FFmpeg's input stopped short (see inputErrMarkers).
- // It pads the audio and exits 0 after that, and the source may since have
-@@ -277,4 +291,54 @@ type inputWatch struct {
+@@ -277,4 +278,16 @@ type inputWatch struct {
  	mu    sync.Mutex
  	watch stderrWatch
++	ended bool   // the relay broke its connection off
 +	lost  func() // called when it stops short
-+
-+	asking sync.Mutex
-+	out    *os.File      // FFmpeg's stderr, for settled
-+	told   chan struct{} // the mark of settled came through
-+	ended  chan struct{} // closed when nothing more will be said
 +}
 +
-+// settleMark is what settled sends through FFmpeg's stderr, which is text.
-+const settleMark = 0
-+
-+// follow gives the stderr for FFmpeg. The caller closes it once FFmpeg is gone.
-+func (w *inputWatch) follow() (*os.File, error) {
-+	r, out, err := os.Pipe()
-+	if err != nil {
-+		return nil, err
++// cut is for the relay, which knows before FFmpeg does.
++func (w *inputWatch) cut() {
++	w.mu.Lock()
++	defer w.mu.Unlock()
++	w.ended = true
++	if w.lost != nil {
++		w.lost()
 +	}
-+	w.out, w.told, w.ended = out, make(chan struct{}), make(chan struct{})
-+	go func() {
-+		defer close(w.ended)
-+		defer r.Close()
-+		buf := make([]byte, 4<<10)
-+		for {
-+			n, err := r.Read(buf)
-+			said := bytes.ReplaceAll(buf[:n], []byte{settleMark}, nil)
-+			w.Write(said)
-+			for range n - len(said) {
-+				w.told <- struct{}{}
-+			}
-+			if err != nil {
-+				return
-+			}
-+		}
-+	}()
-+	return out, nil
-+}
-+
-+// settled is failed, once everything FFmpeg said until now was read. It says
-+// that its input is lost before it writes anything made up.
-+func (w *inputWatch) settled() bool {
-+	if w.out != nil {
-+		w.asking.Lock()
-+		defer w.asking.Unlock()
-+		if _, err := w.out.Write([]byte{settleMark}); err == nil {
-+			<-w.told
-+		} else {
-+			<-w.ended // closed
-+		}
-+	}
-+	return w.failed()
  }
  
-@@ -282,5 +346,9 @@ func (w *inputWatch) Write(p []byte) (int, error) {
+@@ -282,5 +295,9 @@ func (w *inputWatch) Write(p []byte) (int, error) {
  	w.mu.Lock()
  	defer w.mu.Unlock()
 -	return w.watch.Write(p)
@@ -107,7 +36,14 @@
 +	return n, err
  }
  
-@@ -367,5 +435,10 @@ func (s *demandSeries) cached(n int) {
+@@ -288,5 +305,5 @@ func (w *inputWatch) failed() bool {
+ 	w.mu.Lock()
+ 	defer w.mu.Unlock()
+-	return w.watch.hit != ""
++	return w.ended || w.watch.hit != ""
+ }
+ 
+@@ -367,5 +384,10 @@ func (s *demandSeries) cached(n int) {
  		return
  	}
 -	if p := s.current; p != nil && n != p.next-1 {
@@ -119,7 +55,7 @@
 +	if p := s.current; p != nil && (n >= p.next || n < p.next-near) {
  		s.stopLocked("a segment elsewhere was asked for")
  	}
-@@ -434,6 +507,5 @@ func yieldProduction(m *hlsManager) *production {
+@@ -434,6 +456,5 @@ func yieldProduction(m *hlsManager) *production {
  		parked.Lock()
  		for p, at := range parked.since {
 -			// One that ended holds no place.
@@ -127,7 +63,7 @@
 +			if m != nil && p.manager != m || !p.spare(at) {
  				continue
  			}
-@@ -461,4 +533,25 @@ func yieldProduction(m *hlsManager) *production {
+@@ -461,4 +482,25 @@ func yieldProduction(m *hlsManager) *production {
  }
  
 +// spare reports whether p, which nobody reads since at, may lose its place. One
@@ -153,25 +89,28 @@
 +
  // acquireProduction takes one of the producer places, from a producer nobody
  // is reading if need be. It reports false when every place is in use.
-@@ -522,7 +615,9 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -522,7 +564,11 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  	success := false
  	var text *textOutput
 +	var voices *voiceOutput
++	forget := func() {}
  	defer func() {
  		if !success {
  			text.finish()
 +			voices.finish(false)
++			forget()
  			m.releaseTranscodeSlot()
  			<-demandSlots
-@@ -531,4 +626,7 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -531,4 +577,8 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  	run, cancel := context.WithCancel(context.Background())
  	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), exited: make(chan struct{}), last: session.lastSegment(), next: n, cut: job.start, manager: m, series: s, opening: &session.opening, url: session.mediaURL}
 +	// It would pad the sound to the end of the film, and list the segment that
 +	// was cut only then.
 +	p.input.lost = cancel
++	job.inputURL, forget = globalRelay.watched(job.inputURL, p.input.cut)
  	job.dur = duration - job.start
  	job.continuous = true
-@@ -543,5 +641,18 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -543,5 +593,18 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  	args = append(args, text.args(session.subtitleStreams, job.start)...)
  	session.mu.RUnlock()
 +	voices, err := newVoiceOutput(session, m.segmentCacheBytes(session), job, n, p.last, &p.input)
@@ -190,53 +129,28 @@
 +	}
  	pipe, w, err := os.Pipe()
  	if err != nil {
-@@ -559,8 +670,22 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
- 	p.pipe = pipe
- 	p.list = listen(list)
-+	if voices != nil {
-+		voices.pictures = p.list
-+	}
- 	p.pending = make([]byte, 0, maxDemandBytes)
- 	cmd.Stdin = told // -nostdin: FFmpeg writes its playlist there
- 	cmd.Stdout = w
--	cmd.Stderr = &p.input
-+	stderr, err := p.input.follow()
-+	if err != nil {
-+		cancel()
-+		pipe.Close()
-+		return nil, err
-+	}
-+	cmd.Stderr = stderr
-+	defer func() {
-+		if !success {
-+			stderr.Close()
-+		}
-+	}()
- 	s.mu.Lock()
- 	defer s.mu.Unlock()
-@@ -585,5 +710,7 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -585,5 +648,6 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  	go func() {
  		err := cmd.Wait()
 -		if (err != nil || p.input.failed()) && run.Err() == nil {
-+		stderr.Close()
-+		<-p.input.ended
++		forget()
 +		if p.input.failed() || err != nil && run.Err() == nil {
  			logging.For("media").Warn("continuous encoder exited before cancellation", "input_lost", p.input.failed(), "exit", cmd.ProcessState.ExitCode())
  		}
-@@ -593,4 +720,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -593,4 +657,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  		<-demandSlots
  		p.text.finish()
 +		p.voices.finish(!p.broken)
  		if !p.broken {
  			// The end of the file is still in the pipe, and its list told.
-@@ -743,5 +871,5 @@ func (p *production) wait(ctx context.Context, limit time.Duration) error {
+@@ -743,5 +808,5 @@ func (p *production) wait(ctx context.Context, limit time.Duration) error {
  				p.err = fmt.Errorf("%w: segment deadline exceeded: %w", types.ErrHLSSegmentTimeout, context.DeadlineExceeded)
  			}
 -			if p.err == nil && p.input.failed() {
-+			if p.err == nil && p.input.settled() || errors.Is(p.err, context.Canceled) && p.input.failed() {
++			if p.input.failed() && (p.err == nil || errors.Is(p.err, context.Canceled)) {
  				p.err = refusal("input cut")
  			}
-@@ -758,4 +886,15 @@ func (p *production) wait(ctx context.Context, limit time.Duration) error {
+@@ -758,4 +823,15 @@ func (p *production) wait(ctx context.Context, limit time.Duration) error {
  }
  
 +// ready reports whether the next segment is whole already. It is served even if
@@ -252,7 +166,7 @@
 +
  // take writes the filled segment to out and moves on to the next one.
  func (p *production) take(out string) error {
-@@ -769,4 +908,8 @@ func (p *production) take(out string) error {
+@@ -769,4 +845,8 @@ func (p *production) take(out string) error {
  	p.offset += p.size
  	p.cut += p.length
 +	if p.series != nil {
@@ -261,14 +175,14 @@
 +	}
  	p.next++
  	p.filled = nil
-@@ -809,5 +952,5 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+@@ -809,5 +889,5 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
  		s.attendLocked(p)
  	}
 -	if p != nil && (p.next != n || p.ctx.Err() != nil) {
 +	if p != nil && (p.next != n || p.ctx.Err() != nil && !p.ready()) {
  		s.stopLocked("another segment was asked for")
  		s.mu.Unlock()
-@@ -872,4 +1015,8 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+@@ -872,4 +952,8 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
  			logging.For("media").Warn("subtitles not written along with the film", "tracks", len(p.text.files))
  			session.text.refuse()
 +		} else if p.voices != nil && p.offset == 0 && p.ended() && p.broken && !p.input.failed() && !unread {
@@ -277,7 +191,7 @@
 +			return false, nil
  		} else if !kept {
  			return false, nil
-@@ -885,4 +1032,8 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+@@ -885,4 +969,8 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
  	s.mu.Unlock()
  	p.text.served(n)
 +	if p.voices != nil {
@@ -286,7 +200,7 @@
 +	}
  	s.pause(p)
  	return true, nil
-@@ -906,5 +1057,5 @@ func (s *hlsSession) lastSegment() int {
+@@ -906,5 +994,5 @@ func (s *hlsSession) lastSegment() int {
  	defer s.mu.RUnlock()
  	last := int(math.Ceil(s.duration/segDur)) - 1
 -	if last < 1 || s.multiAudio || !s.hasVideo || s.frameRate < 1 || s.frameRate > 240 {
@@ -449,9 +363,64 @@
 +			s.voices.close()
  			s.opening.close()
  			delete(m.sessions, id)
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -149,4 +149,5 @@ type mediaRelay struct {
+ 	mu     sync.Mutex
+ 	tokens map[string]*list.Element // token → element of order (*relayEntry)
++	cuts   map[string]func()        // of the readers of watched, by the end of their URL
+ 	byURL  map[string]string        // relayEntryKey → token (dedupe)
+ 	// order holds every live entry, least recently (re-)registered at the
+@@ -471,4 +472,36 @@ func (r *mediaRelay) failureSince(relayURL string, since time.Time) (relayFailur
+ }
+ 
++// watched is input for one reader, and calls cut when an answer to it breaks off
++// midway, before the reader can see that. failureSince cannot tell the readers
++// of a source apart.
++func (r *mediaRelay) watched(input string, cut func()) (string, func()) {
++	path, query, asks := strings.Cut(input, "?")
++	id := randomRelayToken()
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if r.cuts == nil {
++		r.cuts = map[string]func(){}
++	}
++	r.cuts[id] = cut
++	if path += "/" + id; asks {
++		path += "?" + query
++	}
++	return path, func() {
++		r.mu.Lock()
++		defer r.mu.Unlock()
++		delete(r.cuts, id)
++	}
++}
++
++// tellCut tells the reader that made req.
++func (r *mediaRelay) tellCut(req *http.Request) {
++	r.mu.Lock()
++	cut := r.cuts[req.URL.Path[strings.LastIndexByte(req.URL.Path, '/')+1:]]
++	r.mu.Unlock()
++	if cut != nil {
++		cut()
++	}
++}
++
+ // isTimeout reports whether err is a network or context timeout.
+ func isTimeout(err error) bool {
+--- a/internal/media/relaycache.go
++++ b/internal/media/relaycache.go
+@@ -695,4 +695,7 @@ func (r *mediaRelay) copyUpstreamBody(w http.ResponseWriter, req *http.Request,
+ 			r.storeFailure(token, "upstream body ended early", isTimeout(rd.err))
+ 		}
++		if !errors.Is(rd.err, context.Canceled) {
++			r.tellCut(req)
++		}
+ 		panic(http.ErrAbortHandler)
+ 	}
 --- /dev/null
 +++ b/internal/media/voices.go
-@@ -0,0 +1,467 @@
+@@ -0,0 +1,436 @@
 +package media
 +
 +import (
@@ -459,7 +428,6 @@
 +	"errors"
 +	"fmt"
 +	"io"
-+	"math"
 +	"os"
 +	"path/filepath"
 +	"strconv"
@@ -542,19 +510,14 @@
 +	session *hlsSession
 +	limit   int64 // of the session's cache
 +	input   *inputWatch
-+	source  string // as the relay knows it
-+	began   time.Time
 +	dir     string
 +	rate    float64 // frames per second
 +	first   int     // segment
 +	last    int
-+	// pictures are the segments of the same producer.
-+	pictures *listing
-+	mu       sync.Mutex
-+	held     []voicePiece
-+	tracks   []voiceTrack
-+	ended    bool
-+	closed   bool // with its session
++	mu      sync.Mutex
++	tracks  []voiceTrack
++	ended   bool
++	closed  bool // with its session
 +}
 +
 +type voiceTrack struct {
@@ -573,7 +536,7 @@
 +		return nil, nil
 +	}
 +	s.mu.RLock()
-+	o := &voiceOutput{session: s, limit: limit, input: input, source: job.inputURL, began: time.Now(), rate: s.frameRate, first: first, last: last, tracks: make([]voiceTrack, len(s.audioStreams))}
++	o := &voiceOutput{session: s, limit: limit, input: input, rate: s.frameRate, first: first, last: last, tracks: make([]voiceTrack, len(s.audioStreams))}
 +	s.mu.RUnlock()
 +	for k := range o.tracks {
 +		o.tracks[k].next = first
@@ -635,34 +598,6 @@
 +	return filter + ",asetpts=PTS+ceil(" + t + "*SR/1024)*1024-round(" + t + "*SR)"
 +}
 +
-+// releaseLocked gives the pieces that came from the film, of those read until now.
-+// After a lost input FFmpeg pads the sound, and says so first. If only the relay
-+// knows of a failure, it may be another reader's: a piece is held until FFmpeg
-+// has a whole picture later than it, which it never makes up.
-+func (o *voiceOutput) releaseLocked() []voicePiece {
-+	if len(o.held) == 0 {
-+		return nil
-+	}
-+	if o.input.settled() {
-+		o.held = nil
-+		return nil
-+	}
-+	sure := math.MaxInt
-+	if _, failed := globalRelay.failureSince(o.source, o.began); failed {
-+		sure = o.first + o.pictures.full() - 1
-+	}
-+	var pieces, held []voicePiece
-+	for _, p := range o.held {
-+		if p.n < sure {
-+			pieces = append(pieces, p)
-+		} else {
-+			held = append(held, p)
-+		}
-+	}
-+	o.held = held
-+	return pieces
-+}
-+
 +// voicePiece is one whole segment of a track.
 +type voicePiece struct {
 +	k, n int
@@ -680,10 +615,14 @@
 +	if o.ended || o.closed {
 +		return
 +	}
++	var pieces []voicePiece
 +	for k := range o.tracks {
-+		o.held = append(o.held, o.readTrackLocked(k, end)...)
++		pieces = append(pieces, o.readTrackLocked(k, end)...)
 +	}
-+	for _, p := range o.releaseLocked() {
++	if o.input.failed() {
++		return // FFmpeg makes up the sound after that
++	}
++	for _, p := range pieces {
 +		if err := o.keep(p); err != nil {
 +			step, errno := stepOf(err)
 +			logging.For("media").Warn("sound not kept", "segment", p.n, "step", step, "errno", errno)
@@ -822,7 +761,6 @@
 +		}
 +		o.tracks[k].data, o.tracks[k].left = nil, nil
 +	}
-+	o.held = nil
 +	if err := os.RemoveAll(o.dir); err != nil {
 +		step, errno := stepOf(err)
 +		logging.For("media").Warn("sound files not removed", "step", step, "errno", errno)
@@ -921,7 +859,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/voices_test.go
-@@ -0,0 +1,807 @@
+@@ -0,0 +1,844 @@
 +package media
 +
 +import (
@@ -1727,5 +1665,42 @@
 +	<-was.exited
 +	if was.broken || f.producer() != was {
 +		t.Error("another producer")
++	}
++}
++
++// What FFmpeg wrote may be read only after its input was lost.
++func TestDemandVoiceReadAfterCut(t *testing.T) {
++	f := newVoiceFixture(t, "24", 15.5, 15.5, nil)
++	var film []byte
++	for n := range 3 {
++		f.picture(t, n)
++		b, err := os.ReadFile(f.sound(t, 1, n))
++		if err != nil {
++			t.Fatal(err)
++		}
++		film = append(film, b...)
++	}
++	f.s.series.reset()
++	f.m.awaitProductions()
++	for _, cut := range []bool{true, false} {
++		for n := range 3 {
++			os.Remove(filepath.Join(f.s.dir, voiceName(1, n)))
++		}
++		var input inputWatch
++		if cut {
++			input.cut()
++		}
++		o, err := newVoiceOutput(f.s, 1<<30, segmentJob{kind: segVideoOnly}, 0, 3, &input)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(o.path(1, 0), film, 0600); err != nil {
++			t.Fatal(err)
++		}
++		o.read(false)
++		if _, err := os.Stat(filepath.Join(f.s.dir, voiceName(1, 1))); (err == nil) == cut {
++			t.Error("cut", cut, err)
++		}
++		o.finish(false)
 +	}
 +}
