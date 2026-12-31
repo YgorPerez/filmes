@@ -1,4 +1,10 @@
-import { createContext, type MouseEventHandler, type ReactNode } from 'react'
+import {
+  createContext,
+  type MouseEvent,
+  type MouseEventHandler,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 
 // What the popovers' light half (`popover.tsx`) and the half it loads (`popover-parts.tsx`) share.
 
@@ -31,6 +37,34 @@ export function onReach(preload: PopoverBase['preload']) {
   // The panel loads it again as it draws, and shows there why it failed.
   const reach = () => void preload().catch(() => {})
   return { onPointerEnter: reach, onPointerDown: reach, onFocus: reach }
+}
+
+/** A panel's trigger acts as the mouse goes down, not as it comes up (#4841): what Base UI's menus do, and its
+ * popovers do not. The click that ends the press then does nothing more. A finger still waits for its tap, which may
+ * turn into a scroll. */
+export function mousePress() {
+  let pointer = ''
+  let pressed = false
+  return {
+    /** Before `down`, which does not say what pressed it. */
+    pointed: (event: PointerEvent) => {
+      pointer = event.pointerType
+      pressed = false
+    },
+    down: (event: MouseEvent<HTMLButtonElement>) => {
+      if (pointer !== 'mouse' || event.button !== 0 || event.ctrlKey) return
+      // The browser would take the focus back from what opens.
+      event.preventDefault()
+      event.currentTarget.click()
+      pressed = true
+    },
+    /** Whether a click only ends a press that did its work. A key's click and a script's count no presses. */
+    ends: (event: MouseEvent) => {
+      const ends = pressed && event.detail > 0
+      pressed = false
+      return ends
+    },
+  }
 }
 
 export type PopoverProps = PopoverBase & {

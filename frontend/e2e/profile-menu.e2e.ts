@@ -242,3 +242,31 @@ test(
     ).toBeVisible()
   },
 )
+
+test('the menu opens and closes as the mouse goes down, and stays so as it comes up', async ({
+  page,
+}) => {
+  const { bruno } = await ownCasa()
+  await loginAs(page, bruno.email)
+  await page.goto('/voce')
+  const trigger = page.getByRole('button', { name: /trocar perfil$/u })
+  const menu = page.getByRole('dialog')
+  const inUse = menu.getByRole('button', {
+    name: new RegExp(`^${bruno.name}\\b.*em uso`),
+  })
+  await reactHydrated(trigger)
+  await trigger.hover()
+  // The first opening loads the menu; the second finds it here.
+  for (const _ of ['first', 'again']) {
+    await page.mouse.down()
+    await expect(inUse).toBeFocused()
+    await page.mouse.up()
+    await expect(inUse).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await page.mouse.down()
+    await expect(menu).toHaveCount(0)
+    await page.mouse.up()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toBeFocused()
+  }
+})

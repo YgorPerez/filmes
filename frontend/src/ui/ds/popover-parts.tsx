@@ -21,6 +21,7 @@ import {
 import { useBackClose } from './dismiss'
 import {
   MenuRow,
+  mousePress,
   onReach,
   type MenuLinkProps,
   type PopoverProps,
@@ -56,6 +57,8 @@ type PanelProps = Omit<
   open: boolean
   setOpen: (open: boolean) => void
   popup: RefObject<HTMLDivElement | null>
+  /** What opens may be a sheet over the trigger, where the mouse would come up: a panel's trigger waits for the click. */
+  waits: boolean
   /** The sheet the first press was in. */
   host?: HTMLElement
   children: ReactNode
@@ -121,6 +124,7 @@ function PopoverPanel({
   open,
   setOpen,
   popup,
+  waits,
   label,
   trigger,
   triggerClassName,
@@ -132,13 +136,23 @@ function PopoverPanel({
   children,
 }: PanelProps) {
   const { anchor, theme, container } = usePlace(open, host)
+  const [press] = useState(mousePress)
+  const reach = onReach(preload)
   return (
     <ShadcnPopover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         ref={anchor}
         aria-label={label}
         className={triggerClassName}
-        {...onReach(preload)}
+        {...reach}
+        onPointerDown={(event) => {
+          press.pointed(event)
+          reach?.onPointerDown()
+        }}
+        onMouseDown={waits ? undefined : press.down}
+        onClick={(event) => {
+          if (press.ends(event)) event.preventBaseUIHandler()
+        }}
       >
         {trigger}
       </PopoverTrigger>
@@ -171,7 +185,14 @@ export function LoadedPopover({
   const popup = useRef<HTMLDivElement>(null)
   const close = useCallback(() => set(false), [])
   useBackClose(open, close, popup)
-  const panel = { ...props, align, open, setOpen, popup }
+  const panel = {
+    ...props,
+    align,
+    open,
+    setOpen,
+    popup,
+    waits: instead !== undefined,
+  }
   const body = typeof children === 'function' ? children(close) : children
   return kind === 'menu' ? (
     <MenuPanel {...panel}>{body}</MenuPanel>
