@@ -115,6 +115,9 @@ async function casa(fixture: Fixture, mp4 = false) {
     )
     return {
       status: reply.status,
+      discovery: JSON.parse(reply.headers.get('Finder-Discovery') ?? '{}') as {
+        converterMs?: number
+      },
       ...((await reply.json()) as {
         url?: string
         download?: string
@@ -171,7 +174,7 @@ test('up, the best picture leads, and one check of 3 requests is worth 5 minutes
   later(1)
   await starts()
   expect(rd.pieces).toHaveLength(2)
-  expect(logged.filter((line) => line.includes('converter'))).toEqual([])
+  expect(logged.filter((line) => line.includes('converter check'))).toEqual([])
 })
 
 test('down, the file the browser opens leads for 1 minute, the other stays in the list, and the log says why', async () => {
@@ -290,6 +293,26 @@ test('a play waits 2 s at most for a silent converter, plays at once share the c
   expect(recovered?.message).not.toContain('verificando')
   expect(recovered?.message).toContain('Quer assistir em outro idioma')
   expect(rd.pieces).toEqual(['OLDFILM0'])
+})
+
+test('the wait for the check is timed apart, and only where the converter counts (#5921)', async () => {
+  vi.unstubAllGlobals()
+  const clock = setTimeout
+  const { rd, play } = await casa(useFixture())
+  // The account's own makes the 2 s pass at once.
+  vi.stubGlobal('setTimeout', clock)
+  rd.converter = () =>
+    new Promise((resolve) =>
+      setTimeout(() => resolve(new Response('....moof')), 80),
+    )
+  expect((await play()).discovery.converterMs).toBeGreaterThanOrEqual(75)
+  expect(logged.join()).toMatch(/resolver: .*converter-check \d+ms/)
+  // Known by then: nothing is waited for.
+  expect((await play()).discovery.converterMs).toBeLessThan(75)
+  const extension = { ...page.capabilities, extension: true }
+  expect(
+    (await play({ capabilities: extension })).discovery,
+  ).not.toHaveProperty('converterMs')
 })
 
 const cast = {

@@ -433,6 +433,8 @@ export async function timed<A>(
       observed('resolveMs', ms)
     if (stage === 'debrid-open') observed('openMs', ms)
     if (stage === 'debrid-list') observed('inventoryMs', ms)
+    if (stage === 'converter-check') observed('converterMs', ms)
+    if (stage === 'direct-links') observed('directMs', ms)
   }
 }
 

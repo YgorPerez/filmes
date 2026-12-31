@@ -2450,6 +2450,18 @@ async function openRanked(
   }
 }
 
+/** `firstAnswering`, its time kept apart when a link comes first: nothing is
+ * waited for otherwise (#5921). */
+function linkFirst(
+  files: readonly Candidate[],
+  asked: Parameters<typeof firstAnswering>[1],
+) {
+  const search = () => firstAnswering(files, asked)
+  return files[0] && isDirect(files[0])
+    ? timed('direct-links', search, ({ link }) => link !== undefined)
+    : search()
+}
+
 /** The debrid does not have the file ready, and the device's own peers do play
  * it: a link that answers goes ahead of them, unless it is further from what
  * was asked. */
@@ -2461,7 +2473,7 @@ async function linkBeforePeers(
   const links = compatible.filter(
     (c) => isDirect(c) && beatsPeers(c, opened.independent, options),
   )
-  const { file, link, failed } = await firstAnswering(
+  const { file, link, failed } = await linkFirst(
     // A link that turns out not to have her language leaves the peers first.
     [...links, opened.independent],
     options,
@@ -2479,7 +2491,7 @@ async function openAfterLinks(
   opening: Opening,
   compatible: Candidate[],
 ): Promise<OpenedRanked | Advanced> {
-  const { file, link, failed, behind } = await firstAnswering(compatible, {
+  const { file, link, failed, behind } = await linkFirst(compatible, {
     ...opening.options,
     enough: opening.search.enough,
   })
@@ -2860,7 +2872,7 @@ export async function directOrPeerFile(
   options: SourceOptions,
 ) {
   observeFiles('eligible', files)
-  const { file, link, failed } = await firstAnswering(files, options)
+  const { file, link, failed } = await linkFirst(files, options)
   if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
   return {

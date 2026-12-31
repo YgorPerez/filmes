@@ -46,7 +46,8 @@ import {
   tagsNamed,
   type TagMatch,
 } from '../recommendation/preferences.ts'
-import type { EngineServices, Outcome } from '../runtime/Engine.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import type { Outcome } from '../runtime/outcome.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/concurrency.ts'
 import { nameTitles } from './film-page.ts'
 import { similarList } from '../recommendation/similar-titles.ts'
