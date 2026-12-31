@@ -3512,18 +3512,21 @@ function useSource(
       !refused &&
       (takenBack.current ||
         goesBack.current ||
-        !lacks(audioOrder([profile.preferredAudioLanguage], original)) ||
-        // A dub that says so was already the best there was.
-        !setAsideForAll(browserStorage(), needed).has(fileId))
+        !lacks(audioOrder([profile.preferredAudioLanguage], original)))
     )
       return false
     if (
       leftVoices.current.size >= VOICE_LEAVES ||
+      // A dub that says so comes after every file that may have hers.
+      !setAsideForAll(browserStorage(), needed).has(fileId) ||
       !mayComeInHers(needed, fileId)
     ) {
       // Her next language, here or in a file it left (#2703).
       goesBack.current = !hers
-      if (!refused && !backTo()) return false
+      if (!refused && !backTo()) {
+        goesBack.current = false
+        return false
+      }
     }
     leftVoices.current.set(fileId, { refused, hers })
     void play(0, true, 'wrong_language')
@@ -6311,10 +6314,16 @@ function useSource(
           askedAgain.add(fileId)
       return askedAgain.size > 0 && bringBack(askedAgain)
     }
-    /** With no other file left, those have their turn. Whether there were any. */
+    /** With no other file left, those have their turn: alone, the first that
+     * has one of her other languages (#2703), and then all of them. Whether
+     * there were any. */
     function takeBack() {
       if (!lackingOut.size || takenBack.current) return false
-      takenBack.current = true
+      goesBack.current = true
+      const back = backTo()
+      // One that is not left out had its turn already.
+      takenBack.current = !back || !recovery.failedFiles.includes(back)
+      // The next request leaves out again all but that one.
       return bringBack(lackingOut)
     }
     function lookingNote() {
