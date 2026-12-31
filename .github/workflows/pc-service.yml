@@ -53,6 +53,9 @@ jobs:
           patch -s -d "$dir" -p1 < packages/pc-service/session-read.patch
           patch -s -d "$dir" -p1 < packages/pc-service/demand.patch
           patch -s -d "$dir" -p1 < packages/pc-service/priority.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/opening.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/ending.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/listing.patch
           export PATH="$PWD/dist/linux-amd64:$PATH"
           cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority" ./internal/media ./internal/priority ./internal/api ./internal/streamproxy
       - name: Install, answer the site's origin only, uninstall
@@ -93,6 +96,15 @@ jobs:
       - run: dotnet tool install --global wix --version 5.0.2
       - name: Build the MSI
         run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist windows/amd64
+      - name: Hear of each segment from ffmpeg.exe (#6008)
+        run: |
+          . packages/finder/modules/finder-device/android/engine/source.sh
+          engine_source "$(mktemp -d)"
+          for p in session-read demand priority opening ending listing; do
+            patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
+          done
+          export PATH="$PWD/dist/windows-amd64:$PATH"
+          cd "$dir" && GOWORK=off go test -count=3 -run "^TestDemand(ToTheEnd|LastSegmentWithoutVideo|DroppedSource|List|Short|Serves|Reject|RefusalNamed)" ./internal/media
       - name: Install, start, answer, uninstall
         shell: pwsh
         run: |
