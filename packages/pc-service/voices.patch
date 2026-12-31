@@ -368,12 +368,32 @@
 @@ -149,4 +149,5 @@ type mediaRelay struct {
  	mu     sync.Mutex
  	tokens map[string]*list.Element // token → element of order (*relayEntry)
-+	cuts   map[string]func()        // of the readers of watched, by the end of their URL
++	cuts   map[string]*watcher      // of the readers of watched, by watchedID
  	byURL  map[string]string        // relayEntryKey → token (dedupe)
  	// order holds every live entry, least recently (re-)registered at the
-@@ -471,4 +472,36 @@ func (r *mediaRelay) failureSince(relayURL string, since time.Time) (relayFailur
+@@ -409,4 +410,9 @@ func (r *mediaRelay) handle(w http.ResponseWriter, req *http.Request) {
+ 		return
+ 	}
++	r.mu.Lock()
++	if w := r.cuts[watchedID(req)]; w != nil {
++		w.newest = req
++	}
++	r.mu.Unlock()
+ 	r.proxy(w, req, token, upstream, self)
+ }
+@@ -471,4 +477,49 @@ func (r *mediaRelay) failureSince(relayURL string, since time.Time) (relayFailur
  }
  
++type watcher struct {
++	cut    func()
++	newest *http.Request
++}
++
++// watchedID is the end of the URL that watched gives.
++func watchedID(req *http.Request) string {
++	return req.URL.Path[strings.LastIndexByte(req.URL.Path, '/')+1:]
++}
++
 +// watched is input for one reader, and calls cut when an answer to it breaks off
 +// midway, before the reader can see that. failureSince cannot tell the readers
 +// of a source apart.
@@ -383,9 +403,9 @@
 +	r.mu.Lock()
 +	defer r.mu.Unlock()
 +	if r.cuts == nil {
-+		r.cuts = map[string]func(){}
++		r.cuts = map[string]*watcher{}
 +	}
-+	r.cuts[id] = cut
++	r.cuts[id] = &watcher{cut: cut}
 +	if path += "/" + id; asks {
 +		path += "?" + query
 +	}
@@ -396,13 +416,16 @@
 +	}
 +}
 +
-+// tellCut tells the reader that made req.
++// tellCut tells the reader that made req, if it has asked for nothing since. At a
++// seek FFmpeg keeps the connection it leaves until the new one answers, and a
++// cut there costs it nothing. If it goes back to that one, its own message tells.
 +func (r *mediaRelay) tellCut(req *http.Request) {
 +	r.mu.Lock()
-+	cut := r.cuts[req.URL.Path[strings.LastIndexByte(req.URL.Path, '/')+1:]]
++	w := r.cuts[watchedID(req)]
++	reads := w != nil && w.newest == req
 +	r.mu.Unlock()
-+	if cut != nil {
-+		cut()
++	if reads {
++		w.cut()
 +	}
 +}
 +
@@ -859,7 +882,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/voices_test.go
-@@ -0,0 +1,844 @@
+@@ -0,0 +1,930 @@
 +package media
 +
 +import (
@@ -870,6 +893,7 @@
 +	"io"
 +	"math"
 +	"net/http"
++	"net/http/httptest"
 +	"os"
 +	"os/exec"
 +	"path/filepath"
@@ -1702,5 +1726,90 @@
 +			t.Error("cut", cut, err)
 +		}
 +		o.finish(false)
++	}
++}
++
++// At a seek FFmpeg keeps the connection it leaves until the new one answers. It
++// has no use for what that one loses. A cut of the new one is told.
++func TestDemandVoiceOlderConnection(t *testing.T) {
++	breaks, breaksToo := make(chan struct{}), make(chan struct{})
++	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		w.Header().Set("Content-Length", "1000000")
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(make([]byte, 1000))
++		w.(http.Flusher).Flush()
++		if r.Header.Get("Range") == "bytes=0-" {
++			<-breaks
++		} else {
++			<-breaksToo
++		}
++		panic(http.ErrAbortHandler)
++	}))
++	defer origin.Close()
++	relay := newMediaRelay(true)
++	relay.client = origin.Client()
++	relay.tokens["x"] = relay.order.PushBack(&relayEntry{token: "x", url: origin.URL, expiresAt: time.Now().Add(time.Minute)})
++	local := httptest.NewServer(http.HandlerFunc(relay.handle))
++	defer local.Close()
++	var told atomic.Int32
++	input, forget := relay.watched(local.URL+"/r/x", func() { told.Add(1) })
++	defer forget()
++	ask := func(span string) io.ReadCloser {
++		req, _ := http.NewRequestWithContext(t.Context(), "GET", input, nil)
++		req.Header.Set("Range", span)
++		res, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatal(err)
++		}
++		return res.Body
++	}
++	older := ask("bytes=0-")
++	defer older.Close()
++	newest := ask("bytes=500-")
++	defer newest.Close()
++	close(breaks)
++	if _, err := io.Copy(io.Discard, older); err == nil {
++		t.Fatal("not broken off")
++	}
++	if told.Load() != 0 {
++		t.Error("told of a connection FFmpeg has left")
++	}
++	close(breaksToo)
++	if _, err := io.Copy(io.Discard, newest); err == nil {
++		t.Fatal("not broken off")
++	}
++	if told.Load() != 1 {
++		t.Error("the cut of the one it reads was told", told.Load(), "times")
++	}
++}
++
++// A picture that became whole only after its input was cut is not served, even
++// if FFmpeg does not say so.
++func TestDemandVoicePictureAfterCut(t *testing.T) {
++	_, p, w := blockedSession(t, newTestHLSManager(t))
++	p.input.cut()
++	go w.Write(testPacket(7))
++	if err := p.read(filepath.Join(t.TempDir(), "part")); err == nil {
++		t.Error("served")
++	}
++}
++
++// A producer that a seek ends is forgotten, and none is ended for a cut.
++func TestDemandVoiceSeeksLeaveNothing(t *testing.T) {
++	f := newVoiceFixture(t, "24", 47.5, 47.5, nil)
++	for i := range 16 {
++		n := []int{0, 6, 2, 9}[i%4]
++		_ = os.Remove(filepath.Join(f.s.dir, fmt.Sprintf("seg%d.ts", n)))
++		f.picture(t, n)
++		if p := f.producer(); p != nil && p.input.failed() {
++			t.Error("cut at seek", i)
++		}
++	}
++	f.s.series.reset()
++	f.m.awaitProductions()
++	globalRelay.mu.Lock()
++	defer globalRelay.mu.Unlock()
++	if n := len(globalRelay.cuts); n != 0 {
++		t.Error(n, "producers not forgotten")
 +	}
 +}

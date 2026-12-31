@@ -477,7 +477,7 @@
 +}
 --- a/internal/media/relay.go
 +++ b/internal/media/relay.go
-@@ -534,7 +534,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+@@ -552,7 +552,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
  	var detach func() bool
  	from, to, ranged := parseByteRange(req.Header.Get("Range"))
 +	var opening *sessionRead
@@ -486,7 +486,7 @@
 -		var opening *sessionRead
  		if el := r.tokens[token]; el != nil {
  			opening = el.Value.(*relayEntry).opening
-@@ -597,4 +597,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
+@@ -615,4 +615,7 @@ func (r *mediaRelay) proxy(w http.ResponseWriter, req *http.Request, token, upst
  	}
  	r.recordStatusFailure(req, token, resp)
 +	if meta, ok := relayCacheMetaOf(resp, from, -1); (ok || opening.shrunk(resp, from)) && reader == nil && opening.saw(req.URL.Path, meta) {
