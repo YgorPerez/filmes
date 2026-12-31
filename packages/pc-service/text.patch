@@ -1,0 +1,1020 @@
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -104,6 +104,7 @@ type production struct {
+ 	opening *sessionRead
+ 	url     string // of the source, whose other readers wait while it fills
+ 	input   inputWatch
++	text    *textOutput // nil without any
+ 	expired atomic.Bool
+ 	working atomic.Bool // filling a segment
+ 	idle    *time.Timer // guarded by the series' mu; nil while a request reads
+@@ -519,8 +520,10 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 		return nil, err
+ 	}
+ 	success := false
++	var text *textOutput
+ 	defer func() {
+ 		if !success {
++			text.finish()
+ 			m.releaseTranscodeSlot()
+ 			<-demandSlots
+ 		}
+@@ -534,6 +537,11 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 		enc = m.enc
+ 	}
+ 	args := m.buildSegmentArgs(job, enc, 0, "pipe:0")
++	text = newTextOutput(session, &p.input)
++	p.text = text
++	session.mu.RLock()
++	args = append(args, text.args(session.subtitleStreams, job.start)...)
++	session.mu.RUnlock()
+ 	cmd := exec.CommandContext(run, "ffmpeg", args...)
+ 	pipe, w, err := os.Pipe()
+ 	if err != nil {
+@@ -583,6 +591,7 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 		close(p.exited)
+ 		m.releaseTranscodeSlot()
+ 		<-demandSlots
++		p.text.finish()
+ 		if !p.broken {
+ 			// The end of the file is still in the pipe, and its list told.
+ 			<-run.Done()
+@@ -843,6 +852,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 		s.reset()
+ 		os.Remove(out)
+ 		if bare {
++			p.text.served(n)
+ 			s.mu.Lock()
+ 			s.bare = n
+ 			s.mu.Unlock()
+@@ -854,7 +864,11 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 		if ctx.Err() != nil || errors.Is(err, types.ErrHLSSegmentTimeout) {
+ 			return false, cmp.Or(ctx.Err(), err)
+ 		}
+-		if !kept {
++		if p.text != nil && p.offset == 0 && p.ended() && p.broken && !p.input.failed() {
++			// It may be the text it cannot write. The film goes on without.
++			logging.For("media").Warn("subtitles not written along with the film", "tracks", len(p.text.files))
++			session.text.refuse()
++		} else if !kept {
+ 			return false, nil
+ 		}
+ 		// The source may have dropped the connection of an encoder kept from an
+@@ -866,6 +880,7 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 	s.boundaryIndex = p.next
+ 	s.boundaryTime = p.cut
+ 	s.mu.Unlock()
++	p.text.served(n)
+ 	s.pause(p)
+ 	return true, nil
+ }
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -81,6 +81,7 @@ type subtitleStream struct {
+ type hlsSession struct {
+ 	series       demandSeries
+ 	subtitleJobs subtitleJobs
++	text         sessionText
+ 	// detached counts the extractions in inFlight that a request left. They do
+ 	// not keep an unused session.
+ 	detached atomic.Int32
+@@ -1080,6 +1081,7 @@ func defaultAudioIndex(streams []audioStream) int {
+ //	video.m3u8      → video-only VOD playlist (multi-audio; seg<n>.ts, video-only transcode)
+ //	audio<k>.m3u8   → audio-only VOD playlist for stream k (a<k>seg<n>.ts)
+ //	sub<k>.m3u8     → single-segment WebVTT subtitle playlist
++//	sub<k>-<n>.vtt  → the text of segment n, where the playlist lists pieces
+ //	sub<k>.vtt      → full subtitle extracted to WebVTT (cached)
+ //	seg<n>.ts       → muxed seg (single-audio) or video-only seg (multi-audio)
+ //	a<k>seg<n>.ts   → audio-only segment for stream k
+@@ -1174,12 +1176,25 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 			return "", "", fmt.Errorf("hls: bad subtitle playlist %q", name)
+ 		}
+ 		p := filepath.Join(s.dir, name)
++		s.text.inPieces(m.continuous(s))
+ 		if err := s.writeSubPlaylist(p, k); err != nil {
+ 			return "", "", err
+ 		}
+ 		return p, "application/vnd.apple.mpegurl", nil
+ 	}
+ 
++	// sub<k>-<n>.vtt — the text of segment n, read along with it.
++	if k, n, ok := pieceName(name); ok {
++		if k >= len(subtitleStreams) || n > s.lastSegment() {
++			return "", "", fmt.Errorf("hls: bad subtitle piece %q", name)
++		}
++		p, err := m.subtitlePiece(ctx, s, k, n)
++		if err != nil {
++			return "", "", err
++		}
++		return p, "text/vtt; charset=utf-8", nil
++	}
++
+ 	// sub<k>.vtt — full subtitle track extracted to WebVTT on first request.
+ 	if strings.HasPrefix(name, "sub") && strings.HasSuffix(name, ".vtt") {
+ 		kStr := strings.TrimSuffix(strings.TrimPrefix(name, "sub"), ".vtt")
+@@ -1218,6 +1233,7 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 		if err != nil {
+ 			return "", "", err
+ 		}
++		s.text.set(n, textMissing) // unless its producer has it
+ 		m.transcodeAhead(id, s, n, kind, 0, sessionDur)
+ 		return p, "video/mp2t", nil
+ 	}
+@@ -1341,6 +1357,13 @@ func (s *hlsSession) writeSubPlaylist(path string, k int) error {
+ 	if done {
+ 		return nil
+ 	}
++	if dur > 0 && s.text.inPieces(false) {
++		if err := writeFileAtomic(path, []byte(pieceList(k, s.lastSegment(), dur))); err != nil {
++			return err
++		}
++		s.markPlaylistWritten(path)
++		return nil
++	}
+ 	if dur <= 0 {
+ 		dur = 0
+ 	}
+@@ -1745,7 +1768,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 		tm:           tm,
+ 	}
+ 	attemptStart := time.Now()
+-	if !bg && kind == segMuxed && hasVideo && hasAudio && m.cfg.TranscodeAhead == 0 && s.opening.verified() {
++	if !bg && kind == segMuxed && m.continuous(s) {
+ 		job.aligned = true
+ 		job.start = s.series.boundary(n, rate)
+ 		job.dur = math.Min(sessionDur, frameCut(n+1, rate)) - job.start
+@@ -1879,6 +1902,15 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	return p, err
+ }
+ 
++// continuous reports whether a producer makes the segments of s one after the
++// other.
++func (m *hlsManager) continuous(s *hlsSession) bool {
++	s.mu.RLock()
++	fits := s.hasVideo && len(s.audioStreams) > 0 && !s.multiAudio
++	s.mu.RUnlock()
++	return fits && m.cfg.TranscodeAhead == 0 && s.opening.verified()
++}
++
+ // segmentInspector returns the inspect function transcodeChecked runs on
+ // each attempt at segment n (filename) of s: inspectSegment against want,
+ // then, for a segment it passes, the size check (HLSConfig.
+--- /dev/null
++++ b/internal/media/subtitle_text.go
+@@ -0,0 +1,441 @@
++package media
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"math"
++	"os"
++	"path/filepath"
++	"slices"
++	"strconv"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// The producer reads the subtitles along with the film, so it writes every text
++// track as WebVTT while it goes. The player gets that in pieces, one for each
++// segment, and no other reading of the film is needed.
++
++// textWait is how long a piece waits for its segment. The player gives up on an
++// answer after 10 s.
++const textWait = 8 * time.Second
++
++// textSpacer is the length of the empty piece before each one. hls.js loads the
++// piece before the one it needs first. After a seek nobody has produced that.
++const textSpacer = 0.001
++
++// textSettle is how long a file must stay as it is for its last cue, which
++// nothing closes yet, to be whole.
++const textSettle = 20 * time.Millisecond
++
++// Each start of FFmpeg rounds the times anew.
++const textSlack = 2 // ms
++
++// textState is what is known of a segment's text. It only grows.
++type textState int
++
++const (
++	textUnread  textState = iota
++	textMissing           // the segment came from elsewhere, without it
++	textComing            // its producer has it
++	textKnown
++)
++
++type textCue struct {
++	start, end int64  // ms of film
++	rest       string // the settings, and the lines below
++}
++
++// sessionText is the text a session's producers have read.
++type sessionText struct {
++	mu       sync.Mutex
++	pieces   bool // the playlist lists pieces
++	refused  bool // FFmpeg cannot write it
++	segments map[int]textState
++	tracks   map[int][]textCue // by start
++	changed  chan struct{}
++}
++
++func (t *sessionText) changeLocked() {
++	if t.changed != nil {
++		close(t.changed)
++		t.changed = nil
++	}
++}
++
++func (t *sessionText) set(n int, state textState) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	if state <= t.segments[n] {
++		return
++	}
++	if t.segments == nil {
++		t.segments = map[int]textState{}
++	}
++	t.segments[n] = state
++	t.changeLocked()
++}
++
++func (t *sessionText) refuse() {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	t.refused = true
++	t.changeLocked()
++}
++
++func (t *sessionText) isRefused() bool {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	return t.refused
++}
++
++// inPieces says that the playlists list pieces, or whether they do.
++func (t *sessionText) inPieces(now bool) bool {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	t.pieces = t.pieces || now
++	return t.pieces
++}
++
++// add keeps the cues of track k that are not there yet.
++func (t *sessionText) add(k int, cues []textCue) {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	if t.tracks == nil {
++		t.tracks = map[int][]textCue{}
++	}
++	near := func(a, b int64) bool { return max(a-b, b-a) <= textSlack }
++	for _, c := range cues {
++		have := t.tracks[k]
++		at := len(have)
++		for at > 0 && have[at-1].start > c.start {
++			at--
++		}
++		same := func(o textCue) bool { return near(o.start, c.start) && near(o.end, c.end) && o.rest == c.rest }
++		twice := false
++		for i := at - 1; i >= 0 && near(have[i].start, c.start); i-- {
++			twice = twice || same(have[i])
++		}
++		for i := at; i < len(have) && near(have[i].start, c.start); i++ {
++			twice = twice || same(have[i])
++		}
++		if !twice {
++			t.tracks[k] = slices.Insert(have, at, c)
++		}
++	}
++}
++
++// wait returns once segment n is there, with its text or without, or FFmpeg
++// cannot write any.
++func (t *sessionText) wait(ctx context.Context, n int) (state textState, refused bool, err error) {
++	for {
++		t.mu.Lock()
++		state, refused = t.segments[n], t.refused
++		if t.changed == nil {
++			t.changed = make(chan struct{})
++		}
++		changed := t.changed
++		t.mu.Unlock()
++		if refused || state == textMissing || state == textKnown {
++			return state, refused, nil
++		}
++		select {
++		case <-changed:
++		case <-ctx.Done():
++			return state, refused, ctx.Err()
++		}
++	}
++}
++
++// piece is the WebVTT of segment n, and of the one before: a cue across the cut
++// is in both, and one that FFmpeg wrote late still comes. The player adds a cue
++// it has only once.
++func (t *sessionText) piece(k, n int, last bool) []byte {
++	from, to := int64(float64(n-1)*segDur*1000), int64(float64(n+1)*segDur*1000)
++	if last {
++		to = math.MaxInt64
++	}
++	b := []byte("WEBVTT\n\n")
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	for _, c := range t.tracks[k] {
++		if c.start >= to {
++			break
++		}
++		if c.end > from {
++			b = fmt.Appendf(b, "%s --> %s%s\n\n", textTime(c.start), textTime(c.end), c.rest)
++		}
++	}
++	return b
++}
++
++// textTime writes a time as FFmpeg does.
++func textTime(ms int64) string {
++	s := fmt.Sprintf("%02d:%02d.%03d", ms/60000%60, ms/1000%60, ms%1000)
++	if h := ms / 3600000; h > 0 {
++		s = fmt.Sprintf("%02d:", h) + s
++	}
++	return s
++}
++
++func parseTextTime(s string) (int64, bool) {
++	clock, frac, ok := strings.Cut(s, ".")
++	ms, err := strconv.ParseUint(frac, 10, 32)
++	if !ok || err != nil || len(frac) != 3 {
++		return 0, false
++	}
++	var whole uint64
++	for _, part := range strings.Split(clock, ":") {
++		n, err := strconv.ParseUint(part, 10, 32)
++		if err != nil {
++			return 0, false
++		}
++		whole = whole*60 + n
++	}
++	return int64(whole*1000 + ms), true
++}
++
++// parseText reads the cues of the WebVTT in s. What follows the last empty line
++// may still grow: it is given back, unless this is the end.
++func parseText(s string, end bool) (cues []textCue, left string) {
++	if !end {
++		cut := strings.LastIndex(s, "\n\n") + 2
++		if cut < 2 {
++			return nil, s
++		}
++		s, left = s[:cut], s[cut:]
++	}
++	for block := range strings.SplitSeq(s, "\n\n") {
++		// A cue's name may be on a line above its times.
++		head, rest, _ := strings.Cut(strings.Trim(block, "\n"), "\n")
++		if !strings.Contains(head, "-->") {
++			head, rest, _ = strings.Cut(rest, "\n")
++		}
++		from, after, ok := strings.Cut(head, " --> ")
++		to, settings, _ := strings.Cut(after, " ")
++		start, fine := parseTextTime(from)
++		stop, fine2 := parseTextTime(to)
++		if !ok || !fine || !fine2 || rest == "" {
++			continue
++		}
++		if settings != "" {
++			settings = " " + settings
++		}
++		cues = append(cues, textCue{start, stop, settings + "\n" + rest})
++	}
++	return cues, left
++}
++
++// textOutput is the files one producer writes the text to. In a pipe it could
++// hold the film back, and on Windows FFmpeg has no handle left for one.
++type textOutput struct {
++	to    *sessionText
++	input *inputWatch
++	dir   string
++	mu    sync.Mutex
++	files []textFile
++	ended bool
++}
++
++type textFile struct {
++	path string
++	open *os.File
++	left string
++}
++
++// newTextOutput gives nil for a session with no text to write.
++func newTextOutput(s *hlsSession, input *inputWatch) *textOutput {
++	s.mu.RLock()
++	tracks := len(s.subtitleStreams)
++	s.mu.RUnlock()
++	if tracks == 0 || s.text.isRefused() {
++		return nil
++	}
++	dir, err := os.MkdirTemp("", "finder-text-")
++	if err != nil {
++		step, errno := stepOf(err)
++		logging.For("media").Warn("subtitles not written along with the film", "step", step, "errno", errno)
++		s.text.refuse()
++		return nil
++	}
++	o := &textOutput{to: &s.text, input: input, dir: dir, files: make([]textFile, tracks)}
++	for k := range o.files {
++		o.files[k].path = filepath.Join(dir, strconv.Itoa(k)+".vtt")
++	}
++	return o
++}
++
++// args are the outputs for FFmpeg, whose input begins at start.
++func (o *textOutput) args(tracks []subtitleStream, start float64) []string {
++	if o == nil {
++		return nil
++	}
++	var a []string
++	for k, f := range o.files {
++		a = append(a, "-map", fmt.Sprintf("0:s:%d", tracks[k].SubIdx), "-c:s", "webvtt",
++			// The input's own rounding, not the film's cut: the times are the file's.
++			"-output_ts_offset", ftoa(start), "-avoid_negative_ts", "disabled",
++			"-flush_packets", "1", "-f", "webvtt", f.path)
++	}
++	return a
++}
++
++// readLocked takes what the files gained. A last cue counts once nothing was
++// added to it for a while, or at the end.
++func (o *textOutput) readLocked(end bool) {
++	for pass := 0; pass < 5; pass++ {
++		if pass > 0 {
++			time.Sleep(textSettle)
++		}
++		if o.ended || o.input.failed() { // what came after it may be another file's
++			return
++		}
++		still := true
++		for k := range o.files {
++			f := &o.files[k]
++			if f.open == nil {
++				var err error
++				if f.open, err = os.Open(f.path); err != nil {
++					f.open = nil // not begun
++					continue
++				}
++			}
++			b, _ := io.ReadAll(f.open)
++			still = still && len(b) == 0
++			cues, left := parseText(f.left+string(b), end || pass > 0 && len(b) == 0)
++			f.left = left
++			o.to.add(k, cues)
++		}
++		if end || pass > 0 && still {
++			return
++		}
++	}
++}
++
++// served says that segment n was given to the player. It does not wait for the
++// text.
++func (o *textOutput) served(n int) {
++	if o == nil {
++		return
++	}
++	o.to.set(n, textComing)
++	go func() {
++		o.mu.Lock()
++		defer o.mu.Unlock()
++		o.readLocked(false)
++		o.to.set(n, textKnown)
++	}()
++}
++
++// finish reads the rest and removes the files, once FFmpeg is gone.
++func (o *textOutput) finish() {
++	if o == nil {
++		return
++	}
++	o.mu.Lock()
++	defer o.mu.Unlock()
++	o.readLocked(true)
++	o.ended = true
++	for _, f := range o.files {
++		if f.open != nil {
++			f.open.Close()
++		}
++	}
++	if err := os.RemoveAll(o.dir); err != nil {
++		step, errno := stepOf(err)
++		logging.For("media").Warn("subtitle files not removed", "step", step, "errno", errno)
++	}
++}
++
++// pieceName reads sub<k>-<n>.vtt. n is -1 for sub<k>-none.vtt, the empty one.
++func pieceName(name string) (k, n int, ok bool) {
++	body, isText := strings.CutSuffix(name, ".vtt")
++	body, isSub := strings.CutPrefix(body, "sub")
++	track, piece, cut := strings.Cut(body, "-")
++	if !isText || !isSub || !cut {
++		return 0, 0, false
++	}
++	a, err := strconv.ParseUint(track, 10, 16)
++	if piece == "none" {
++		return int(a), -1, err == nil
++	}
++	b, err2 := strconv.ParseUint(piece, 10, 31)
++	return int(a), int(b), err == nil && err2 == nil
++}
++
++// pieceList is the playlist of track k in pieces, along the film's segments.
++func pieceList(k, last int, dur float64) string {
++	var b strings.Builder
++	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n", int(segDur)+1)
++	for n := 0; n <= last; n++ {
++		d := segDur
++		if n == last {
++			d = max(dur-float64(n)*segDur, 2*textSpacer)
++		}
++		fmt.Fprintf(&b, "#EXTINF:%.3f,\nsub%d-none.vtt\n#EXTINF:%.3f,\nsub%d-%d.vtt\n", textSpacer, k, d-textSpacer, k, n)
++	}
++	b.WriteString("#EXT-X-ENDLIST\n")
++	return b.String()
++}
++
++// subtitlePiece gives the file with the text of segment n in track k.
++func (m *hlsManager) subtitlePiece(ctx context.Context, s *hlsSession, k, n int) (string, error) {
++	name := fmt.Sprintf("sub%d-%d.vtt", k, n)
++	if n < 0 {
++		name = fmt.Sprintf("sub%d-none.vtt", k)
++	}
++	path := filepath.Join(s.dir, name)
++	if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
++		return path, nil
++	}
++	data := []byte("WEBVTT\n\n")
++	if n >= 0 {
++		waiting, cancel := context.WithTimeout(ctx, textWait)
++		defer cancel()
++		state, refused, err := s.text.wait(waiting, n)
++		if err == nil && refused && state != textKnown {
++			state = textKnown
++			err = m.wholeText(waiting, s, k)
++		}
++		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
++			return "", fmt.Errorf("hls: subtitle piece %s: %w", name, types.ErrHLSSegmentTimeout)
++		}
++		if err != nil {
++			return "", err
++		}
++		data = s.text.piece(k, n, n >= s.lastSegment())
++		if state != textKnown {
++			// Asked for again, it may have come.
++			path += fmt.Sprintf(".prov-%d.tmp.vtt", provSeq.Add(1))
++		}
++	}
++	// Written once: on Windows a file somebody reads cannot be replaced.
++	l := s.lockFor(name)
++	l.Lock()
++	defer l.Unlock()
++	if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
++		return path, nil
++	}
++	return path, writeFileAtomic(path, data)
++}
++
++// wholeText takes the text of track k from the extraction of the whole file.
++func (m *hlsManager) wholeText(ctx context.Context, s *hlsSession, k int) error {
++	path, err := m.extractSubtitle(ctx, s, k)
++	if err != nil {
++		return err
++	}
++	b, err := os.ReadFile(path)
++	if err != nil {
++		return err
++	}
++	cues, _ := parseText(string(b), true)
++	s.text.add(k, cues)
++	return nil
++}
+--- /dev/null
++++ b/internal/media/subtitle_text_test.go
+@@ -0,0 +1,412 @@
++package media
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"net/http"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"regexp"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// textLines are across a cut, on one, over two, silent for a while, and long.
++var textLines = [][2]float64{{0.5, 2}, {3.5, 4.5}, {8, 9}, {11.9, 16.2}, {17, 17.4}, {27.1, 28.6}, {30, 31}}
++
++// textFilm is a session on a film with a SubRip and an ASS track. reads counts
++// the origin's answers.
++func textFilm(t *testing.T, rate string) (f demandFixture, reads *atomic.Int64) {
++	t.Helper()
++	dir := t.TempDir()
++	stamp := func(at float64) string {
++		return fmt.Sprintf("00:00:%02d,%03d", int(at), int(at*1000+0.5)%1000)
++	}
++	var srt strings.Builder
++	for i, at := range textLines {
++		fmt.Fprintf(&srt, "%d\n%s --> %s\n<i>line %d</i>\nof two\n\n", i+1, stamp(at[0]), stamp(at[1]), i)
++	}
++	text := filepath.Join(dir, "s.srt")
++	if err := os.WriteFile(text, []byte(srt.String()), 0600); err != nil {
++		t.Fatal(err)
++	}
++	film := filepath.Join(dir, "film.mkv")
++	reads = &atomic.Int64{}
++	f = newDemandFixture(t.Context(), t, rate, 31.5, 48000, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			reads.Add(1)
++			http.ServeFile(w, r, film)
++		})
++	})
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", filepath.Join(f.s.dir, "source.mkv"), "-i", text, "-map", "0", "-map", "1", "-map", "1", "-c", "copy", "-c:s:0", "srt", "-c:s:1", "ass", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	f.s.subtitleStreams = []subtitleStream{{SubIdx: 0}, {SubIdx: 1}}
++	f.s.dir = filepath.Join(f.m.base, "one")
++	if err := os.MkdirAll(f.s.dir, 0700); err != nil {
++		t.Fatal(err)
++	}
++	f.s.lastAccess.Store(time.Now().UnixNano())
++	f.m.sessions["one"] = f.s
++	t.Cleanup(f.s.subtitleJobs.close)
++	return f, reads
++}
++
++var cueBlock = regexp.MustCompile(`(?m)^([\d:.]+ --> [\d:.]+.*)\n((?:.+\n?)+)`)
++
++// shown adds the cues of the file name to cues, as hls.js does: one with the
++// times and text of another is that one.
++func shown(t *testing.T, m *hlsManager, name string, limit time.Duration, cues map[string]bool) error {
++	t.Helper()
++	path, err := askFile(t, m, "one", name, limit)
++	if err != nil {
++		return err
++	}
++	b, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !strings.HasPrefix(string(b), "WEBVTT\n") {
++		t.Fatalf("%s is no WebVTT: %q", name, b)
++	}
++	for _, c := range cueBlock.FindAllStringSubmatch(string(b), -1) {
++		cues[c[1]+"\n"+strings.TrimSpace(c[2])] = true
++	}
++	return nil
++}
++
++func sameCues(t *testing.T, what string, got, want map[string]bool) {
++	t.Helper()
++	for c := range want {
++		if !got[c] {
++			t.Errorf("%s: lost %q", what, c)
++		}
++	}
++	for c := range got {
++		if !want[c] {
++			t.Errorf("%s: doubled or wrong %q", what, c)
++		}
++	}
++}
++
++func playText(t *testing.T, m *hlsManager, n int) {
++	t.Helper()
++	if _, err := askFile(t, m, "one", fmt.Sprintf("seg%d.ts", n), 20*time.Second); err != nil {
++		t.Fatal(n, err)
++	}
++}
++
++// wholeText is what the extraction of the whole file gives.
++func wholeText(t *testing.T, m *hlsManager, k int) map[string]bool {
++	t.Helper()
++	want := map[string]bool{}
++	if err := shown(t, m, fmt.Sprintf("sub%d.vtt", k), 20*time.Second, want); err != nil {
++		t.Fatal(err)
++	}
++	if len(want) != len(textLines) {
++		t.Fatal("not the film's lines:", want)
++	}
++	return want
++}
++
++// The text of each segment comes with it, from the same read, and is the text of
++// the whole file: none lost, doubled, moved or with less of its style.
++func TestDemandText(t *testing.T) {
++	for _, rate := range []string{"24", "24000/1001"} {
++		t.Run(rate, func(t *testing.T) {
++			f, reads := textFilm(t, rate)
++			got := [2]map[string]bool{{}, {}}
++			for n := range 8 {
++				playText(t, f.m, n)
++				for k := range got {
++					if err := shown(t, f.m, fmt.Sprintf("sub%d-%d.vtt", k, n), 2*time.Second, got[k]); err != nil {
++						t.Fatal(k, n, err)
++					}
++				}
++				for i, at := range textLines {
++					line := fmt.Sprintf("line %d<", i)
++					has := strings.Contains(fmt.Sprint(got[0]), line)
++					if at[0] < float64(n+1)*segDur && !has {
++						t.Errorf("segment %d is there and line %d is not", n, i)
++					}
++				}
++			}
++			if n := reads.Load(); n > 2 { // FFmpeg may look up the index at the end first
++				t.Error("the film was read", n, "times")
++			}
++			for k := range got {
++				sameCues(t, fmt.Sprint("track ", k), got[k], wholeText(t, f.m, k))
++			}
++		})
++	}
++}
++
++// A track turned on in the middle has the text of all that was produced, with no
++// other read of the film.
++func TestDemandTextTurnedOnLate(t *testing.T) {
++	f, reads := textFilm(t, "24")
++	for n := range 5 {
++		playText(t, f.m, n)
++	}
++	before := reads.Load()
++	got := map[string]bool{}
++	for n := range 5 {
++		if err := shown(t, f.m, fmt.Sprintf("sub1-%d.vtt", n), time.Second, got); err != nil {
++			t.Fatal(n, err)
++		}
++	}
++	if len(got) < 5 || reads.Load() != before {
++		t.Fatal(got, before, reads.Load())
++	}
++}
++
++// After a seek the text comes with the new segment. Going back over the cut
++// where the producer started again brings the rest, and no line twice.
++func TestDemandTextSeek(t *testing.T) {
++	for _, rate := range []string{"24", "24000/1001"} {
++		t.Run(rate, func(t *testing.T) {
++			f, _ := textFilm(t, rate)
++			got := map[string]bool{}
++			ask := func(n int) {
++				t.Helper()
++				playText(t, f.m, n)
++				if err := shown(t, f.m, fmt.Sprintf("sub0-%d.vtt", n), 2*time.Second, got); err != nil {
++					t.Fatal(n, err)
++				}
++			}
++			ask(0)
++			ask(6)
++			if !strings.Contains(fmt.Sprint(got), "line 5<") {
++				t.Error("no text after the seek:", got)
++			}
++			// Nobody produced the one before: it is not said to be empty.
++			if err := shown(t, f.m, "sub0-5.vtt", 300*time.Millisecond, map[string]bool{}); !errors.Is(err, context.DeadlineExceeded) {
++				t.Error("a piece nobody read:", err)
++			}
++			for _, n := range []int{3, 4, 5, 6, 7, 1, 2} {
++				ask(n)
++			}
++			sameCues(t, "after the seeks", got, wholeText(t, f.m, 0))
++		})
++	}
++}
++
++// A piece ahead of the film is answered before the player gives up on it, and
++// not with an empty one.
++func TestDemandTextWaits(t *testing.T) {
++	m := newTestHLSManager(t)
++	synctest.Test(t, func(t *testing.T) {
++		s := &hlsSession{dir: filepath.Join(m.base, "one"), duration: 90, hasVideo: true, audioStreams: []audioStream{{}}, subtitleStreams: []subtitleStream{{}}}
++		s.opening.header = http.Header{}
++		if err := os.MkdirAll(s.dir, 0700); err != nil {
++			t.Fatal(err)
++		}
++		m.sessions["one"] = s
++		start := time.Now()
++		_, err := askFile(t, m, "one", "sub0-3.vtt", 10*time.Second)
++		if !errors.Is(err, types.ErrHLSSegmentTimeout) || time.Since(start) >= 10*time.Second {
++			t.Fatal(time.Since(start), err)
++		}
++	})
++}
++
++// A segment made without the producer has no text. That is not kept as its text.
++func TestDemandTextOfOtherSegment(t *testing.T) {
++	f, _ := textFilm(t, "24")
++	for range cap(demandSlots) {
++		demandSlots <- struct{}{}
++	}
++	playText(t, f.m, 2)
++	for range cap(demandSlots) {
++		<-demandSlots
++	}
++	got := map[string]bool{}
++	if err := shown(t, f.m, "sub0-2.vtt", time.Second, got); err != nil || len(got) != 0 {
++		t.Fatal(got, err)
++	}
++	if err := os.Remove(filepath.Join(f.s.dir, "seg2.ts")); err != nil {
++		t.Fatal(err)
++	}
++	playText(t, f.m, 2)
++	if err := shown(t, f.m, "sub0-2.vtt", 2*time.Second, got); err != nil || len(got) != 2 {
++		t.Fatal(got, err)
++	}
++}
++
++// A track FFmpeg cannot open costs the film nothing, and the others their pieces
++// only: they come from the whole file.
++func TestDemandTextRefused(t *testing.T) {
++	f, _ := textFilm(t, "24")
++	f.s.subtitleStreams = append(f.s.subtitleStreams, subtitleStream{SubIdx: 7})
++	got := map[string]bool{}
++	for n := range 8 {
++		playText(t, f.m, n)
++		f.s.series.mu.Lock()
++		produced := f.s.series.current != nil
++		f.s.series.mu.Unlock()
++		if !produced {
++			t.Fatal("no producer for", n)
++		}
++		if err := shown(t, f.m, fmt.Sprintf("sub0-%d.vtt", n), 10*time.Second, got); err != nil {
++			t.Fatal(n, err)
++		}
++	}
++	sameCues(t, "from the whole file", got, wholeText(t, f.m, 0))
++}
++
++// Two sessions share nothing, and nothing is left of one that ended.
++func TestDemandTextEnds(t *testing.T) {
++	tmp := t.TempDir()
++	t.Setenv("TMPDIR", tmp)
++	t.Setenv("TMP", tmp)
++	f, _ := textFilm(t, "24")
++	other := &hlsSession{mediaURL: f.s.mediaURL, dir: filepath.Join(f.m.base, "two"), duration: f.s.duration, frameRate: f.s.frameRate, hasVideo: true, audioStreams: f.s.audioStreams, subtitleStreams: f.s.subtitleStreams, tc: f.s.tc}
++	other.opening.header, other.opening.stopped = http.Header{}, true
++	if err := os.MkdirAll(other.dir, 0700); err != nil {
++		t.Fatal(err)
++	}
++	f.m.sessions["two"] = other
++	playText(t, f.m, 0)
++	if _, err := askFile(t, f.m, "one", "sub0-0.vtt", 2*time.Second); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := askFile(t, f.m, "two", "sub0-0.vtt", 300*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
++		t.Fatal("another session's text:", err)
++	}
++	for _, id := range []string{"one", "two"} {
++		if err := f.m.DeleteHLS(id); err != nil {
++			t.Fatal(err)
++		}
++	}
++	f.m.awaitProductions()
++	left, err := os.ReadDir(tmp)
++	if err != nil || len(left) != 0 {
++		t.Fatal("left behind:", left, err)
++	}
++}
++
++// The pieces cover the film as its segments do. hls.js loads the one before
++// first, so before each is one with nothing in it.
++func TestDemandTextPlaylist(t *testing.T) {
++	f, _ := textFilm(t, "24")
++	path, err := askFile(t, f.m, "one", "sub1.m3u8", time.Second)
++	if err != nil {
++		t.Fatal(err)
++	}
++	b, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var total, length float64
++	var names []string
++	for line := range strings.Lines(string(b)) {
++		line = strings.TrimSpace(line)
++		if _, err := fmt.Sscanf(line, "#EXTINF:%f,", &length); err == nil {
++			total += length
++			if at := total / segDur; len(names)%2 == 1 && total < 31 && at-float64(int(at+0.5)) > 1e-9 {
++				t.Error("a piece ends at", total)
++			}
++		} else if line != "" && line[0] != '#' {
++			names = append(names, line)
++		}
++	}
++	if len(names) != 16 || names[4] != "sub1-none.vtt" || names[5] != "sub1-2.vtt" || total < f.s.duration-0.002 || total > f.s.duration+0.002 {
++		t.Fatal(total, names)
++	}
++	got := map[string]bool{}
++	if err := shown(t, f.m, names[4], time.Second, got); err != nil || len(got) != 0 {
++		t.Fatal(got, err)
++	}
++	for _, bad := range []string{"sub2-0.vtt", "sub0-8.vtt", "sub0--1.vtt", "sub0-x.vtt"} {
++		if _, err := askFile(t, f.m, "one", bad, time.Second); err == nil || errors.Is(err, context.DeadlineExceeded) {
++			t.Error(bad, err)
++		}
++	}
++}
++
++// Two producers round a line's times differently, by a millisecond. A piece also
++// has the lines of the segment before, which may have been written late, and the
++// last one what is said past the end.
++func TestDemandTextPieces(t *testing.T) {
++	var s sessionText
++	s.add(0, []textCue{{500, 2000, "\none"}, {3900, 4100, "\ncut"}, {12500, 13000, "\npast"}})
++	s.add(0, []textCue{{501, 1999, "\none"}, {500, 2000, "\nother"}, {3899, 4100, "\ncut"}})
++	for _, c := range []struct {
++		n    int
++		last bool
++		want string
++	}{
++		{0, false, "one other cut"},
++		{1, false, "one other cut"},
++		{2, false, "cut"},
++		{2, true, "cut past"},
++	} {
++		var got []string
++		for _, line := range strings.Split(string(s.piece(0, c.n, c.last)), "\n") {
++			if line != "" && line != "WEBVTT" && !strings.Contains(line, "-->") {
++				got = append(got, line)
++			}
++		}
++		if strings.Join(got, " ") != c.want {
++			t.Error(c.n, c.last, got)
++		}
++	}
++}
++
++// What FFmpeg wrote after the source broke may be of another file.
++func TestDemandTextOfLostInput(t *testing.T) {
++	path := filepath.Join(t.TempDir(), "0.vtt")
++	if err := os.WriteFile(path, []byte("WEBVTT\n\n00:01.000 --> 00:02.000\nline\n\n"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	for _, lost := range []bool{true, false} {
++		var s sessionText
++		var input inputWatch
++		if lost {
++			if _, err := input.Write([]byte("[http] Stream ends prematurely at 10, should be 20\n")); err != nil {
++				t.Fatal(err)
++			}
++		}
++		o := &textOutput{to: &s, input: &input, dir: t.TempDir(), files: []textFile{{path: path}}}
++		o.finish()
++		if got := len(s.tracks[0]); (got == 0) != lost {
++			t.Error("lost", lost, "kept", got)
++		}
++	}
++}
++
++// A last segment with no picture is made apart, and its text is the producer's.
++func TestDemandTextOfLastSegmentWithoutVideo(t *testing.T) {
++	dir := t.TempDir()
++	film, text := filepath.Join(dir, "film.mkv"), filepath.Join(dir, "s.srt")
++	if err := os.WriteFile(text, []byte("1\n00:00:08,100 --> 00:00:08,400\nthe end\n\n2\n00:00:12,500 --> 00:00:12,900\npast it\n"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-t", "8", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-t", "8.5", "-i", "sine=frequency=660:sample_rate=48000", "-i", text, "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", "-c:s", "srt", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	f := newDemandFixture(t.Context(), t, "24", 8.5, 48000, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, film) })
++	})
++	f.s.videoEnd = 0
++	f.s.subtitleStreams = []subtitleStream{{SubIdx: 0}}
++	f.s.lastAccess.Store(time.Now().UnixNano())
++	f.m.sessions["one"] = f.s
++	for n := range 3 {
++		playText(t, f.m, n)
++	}
++	got := map[string]bool{}
++	if err := shown(t, f.m, "sub0-2.vtt", 2*time.Second, got); err != nil || len(got) != 2 {
++		t.Fatal(got, err)
++	}
++	if _, err := os.Stat(filepath.Join(f.s.dir, "sub0-2.vtt")); err != nil {
++		t.Error("not kept as the segment's text:", err)
++	}
++}
