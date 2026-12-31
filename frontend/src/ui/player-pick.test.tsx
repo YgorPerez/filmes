@@ -1750,7 +1750,8 @@ it('keeps the manual delay on its edition when the next file has no hash', async
 
 it('moves the lines that come later with the film to the delay, once each (#5982)', async () => {
   files = [file(1, 'a', 720)]
-  const { fakes, turns } = tracks()
+  const text = tracks()
+  const { fakes } = text
   // The Motor gives a subtitle in pieces, each with lines of the one before.
   const line = (n: number) => ({ startTime: n * 4 + 1, endTime: n * 4 + 3 })
   const cues: ReturnType<typeof line>[] = [line(0), line(1)]
@@ -1759,7 +1760,7 @@ it('moves the lines that come later with the film to the delay, once each (#5982
   const { player } = await playing(true, 2160, fakes)
   await act(async () => void player().attach(video))
   await act(async () => player().loaded(video))
-  act(() => turns('en', 'pt-BR'))
+  act(() => text.turns('en', 'pt-BR'))
   const late = (delay: number) => {
     video.dispatchEvent(new Event('timeupdate'))
     cues.forEach((cue, n) => {
