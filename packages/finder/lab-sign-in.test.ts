@@ -15,7 +15,7 @@ function labDevice({ password = 'finder-lab' } = {}) {
     restartServer() {
       served++
     },
-    async call(action: string, body: string | null) {
+    async call(this: void, action: string, body: string | null) {
       calls.push(action)
       await Promise.resolve()
       if (action === 'conta') throw refusal('pair')
