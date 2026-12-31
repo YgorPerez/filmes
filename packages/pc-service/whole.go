@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,8 @@ type WholeReader struct {
 	// Rate is how many seconds of the file are read in one, wholeRate and
 	// hurryRate if nil. The text is waited for if hurry is true.
 	Rate func(hurry bool) float64
+	// Dir has the text while it is read, the system's own if empty.
+	Dir string
 
 	mu     sync.Mutex
 	now    *wholeRead
@@ -160,10 +163,28 @@ func (w *WholeReader) read(ctx context.Context, r *wholeRead) error {
 	return err
 }
 
+const textPart = "filmes-text-"
+
+// keepIn has the texts being read in dir, without those a Motor that stopped
+// in the middle left there.
+func (w *WholeReader) keepIn(dir string) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		logf("whole read: no directory for the text")
+		return
+	}
+	w.Dir = dir
+	left, _ := filepath.Glob(filepath.Join(dir, textPart+"*")) // only a bad pattern fails
+	for _, file := range left {
+		if os.Remove(file) != nil {
+			logf("whole read: a text left behind stays")
+		}
+	}
+}
+
 func (w *WholeReader) pass(ctx context.Context, r *wholeRead, track int) error {
 	text := ""
 	if track >= 0 {
-		file, err := os.CreateTemp("", "filmes-text-")
+		file, err := os.CreateTemp(w.Dir, textPart)
 		if err != nil {
 			return errors.New("no place for the text")
 		}

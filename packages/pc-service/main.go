@@ -127,7 +127,7 @@ func run(args []string) error {
 		Remux: canRemux(filepath.Dir(self)),
 	}
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
-	whole := wholeReader(filepath.Dir(self))
+	whole := wholeReader(layout.Data, filepath.Dir(self))
 	gate.Fingerprints = fingerprints(layout.Data, whole, engine.Base)
 	gate.Listening = listening(layout.Data, filepath.Dir(self), whole, engine.Base)
 	if bin, probe := findFFmpeg(filepath.Dir(self)), findFFprobe(filepath.Dir(self)); bin != "" && probe != "" {
@@ -204,12 +204,13 @@ func fingerprints(data string, whole *WholeReader, engine func() *url.URL) *Fing
 
 // wholeReader reads a file once for the fingerprint and the embedded track; nil
 // without ffmpeg.
-func wholeReader(dir string) *WholeReader {
+func wholeReader(data, dir string) *WholeReader {
 	bin := findFFmpeg(dir)
 	if bin == "" {
 		return nil
 	}
 	whole := FFmpegWhole(bin)
+	whole.keepIn(filepath.Join(data, "reading"))
 	if probe := findFFprobe(dir); probe != "" {
 		whole.Tracks, whole.Alone = FFprobeTracks(probe), FFmpegExtract(bin)
 	}

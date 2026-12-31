@@ -45,6 +45,7 @@ patch -s -d "$dir" -p1 < "$here/room.patch"
 patch -s -d "$dir" -p1 < "$here/unheard.patch"
 patch -s -d "$dir" -p1 < "$here/torrents.patch"
 patch -s -d "$dir" -p1 < "$here/unheard-list.patch"
+patch -s -d "$dir" -p1 < "$here/yielding.patch"
 
 . "$here/ffmpeg.env"
 
