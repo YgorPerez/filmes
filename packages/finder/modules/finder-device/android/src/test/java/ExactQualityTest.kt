@@ -40,6 +40,8 @@ class ExactQualityTest {
     private class File(val n: Int, val height: Int, val audio: String? = "de", val unplayable: Boolean = false, val assumed: Boolean = false,
                        /** Its second voice. */ val also: String? = null) {
         val voices get() = listOfNotNull(audio, also)
+        /** Nothing says its voice. */
+        val silent get() = audio == null || assumed
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
         fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height)
@@ -613,6 +615,7 @@ class ExactQualityTest {
     private enum class Known { ONLY_VOICE, SELECTED_TRACK, HER_PICK }
 
     private var served = emptyList<File>()
+    private var silentFirst = false
 
     /** Every way a file stops, by how its voice is known, for both kinds of profile, films and episodes, with another dub
      * left or not (#5985). EarlyUpgradeTest has a rescue, SlowFileOverTheFilmTest a preparation, and slow-file.test.tsx the web's. */
@@ -654,16 +657,74 @@ class ExactQualityTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
+    /** What plays after [film] stops in each way, for a film and an episode, with a quality remembered from another play or not. */
+    private fun afterItStops(left: List<File>, remembered: List<Boolean> = listOf(true, false), only: Boolean = false, plays: (Boolean) -> String?) {
+        val film = File(1, 1080, "de")
+        val wrong = mutableListOf<String>()
+        for (entry in listOf(Entry.STALL, Entry.ERROR)) for (episode in listOf(0, 2)) for (kept in remembered) {
+            title = "tt90610${10 + cases++}"
+            val viewing = playsRemembered(film, listOf(film) + left, "de", episode, quality = 1080.takeIf { kept }, only = only)
+            served = listOf(film) + left
+            viewing.stops(film, entry)
+            viewing.serves(film)
+            val shown = viewing.shown().takeIf { it != film.url }
+            if (shown != plays(kept)) wrong += "$entry, ${if (episode == 0) "film" else "episode"}, remembered $kept: $shown, not ${plays(kept)}"
+            screens.close(viewing)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+    private var cases = 0
+
+    /** #6061: nothing states the voice looked for, and one that states none plays before one that states another. */
+    @Test fun aFileThatStatesNoVoicePlaysAfterOneThatStopped() {
+        for (silent in listOf(File(3, 1080, null), File(3, 1080, "en", assumed = true)))
+            afterItStops(listOf(File(2, 1080, "ja"), silent), listOf(true)) { silent.url }
+        val silent = File(3, 1080, null)
+        afterItStops(listOf(silent)) { silent.url }
+    }
+
+    /** Whichever the server gives first, it waits for those that state the voice. */
+    @Test fun aFileThatStatesNoVoiceWaitsForOneThatStatesIt() {
+        silentFirst = true
+        val silent = File(2, 1080, null)
+        val german = File(3, 1080, "de")
+        afterItStops(listOf(silent, german), listOf(true)) { german.url }
+        // The one that states it does not open.
+        served = emptyList()
+        val film = File(1, 1080, "de")
+        for (episode in listOf(0, 2)) {
+            title = "tt90611${10 + episode}"
+            val viewing = playsRemembered(film, listOf(film, silent, german, File(4, 1080, "ja")), "de", episode)
+            served = listOf(film, silent, german, File(4, 1080, "ja"))
+            viewing.stops(film, Entry.ERROR)
+            viewing.serves(film)
+            assertEquals("$episode", german.url, viewing.shown())
+            fails()
+            viewing.serves(german)
+            assertEquals("$episode", silent.url, viewing.shown())
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aFileThatStatesNoVoiceStaysOutWithOnlyHersAndInAnotherHeight() {
+        afterItStops(listOf(File(2, 1080, null)), listOf(true), only = true) { null }
+        afterItStops(listOf(File(2, 720, null)), listOf(true)) { null }
+    }
+
+    /** One that states another voice than those looked for is still refused. */
+    @Test fun aFileThatStatesAnotherVoiceIsStillRefused() = afterItStops(listOf(File(2, 1080, "fr")), listOf(true)) { null }
+
     private fun twoVoices(file: File) = Tracks(file.voices.mapIndexed { n, voice ->
         Tracks.Group(TrackGroup("$n", Format.Builder().setId("$n").setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage(voice).build()),
             false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
     })
 
     /** [film] plays with 1080p remembered from another play, in the first of its voices. */
-    private fun playsRemembered(film: File, listed: List<File>, asks: String, episode: Int): LanguageOrderTest.Viewing {
-        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, 1080)
+    private fun playsRemembered(film: File, listed: List<File>, asks: String, episode: Int,
+                                quality: Int? = 1080, only: Boolean = false): LanguageOrderTest.Viewing {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, quality)
         PlayerEvents.tracks = if (film.also == null) emptyMap() else mapOf(film.url to twoVoices(film))
-        val viewing = open(asks = asks, episode = episode)
+        val viewing = open(asks = asks, episode = episode, only = only)
         for (step in 0 until 6) {
             if (viewing.shown() != null) break
             val asked = viewing.asked.last()
@@ -702,7 +763,8 @@ class ExactQualityTest {
     private fun answers(body: JSONObject, film: File): JSONObject {
         val out = body.optJSONArray("failedFiles").strings()
         val voice = body.optString("requestedAudio")
-        val file = served.filter { it.id !in out && it != film && (voice.isEmpty() || voice in it.voices) }
+        val file = served.filter { it.id !in out && it != film && (voice.isEmpty() || voice in it.voices || it.silent) }
+            .sortedBy { voice.isNotEmpty() && it.silent && !silentFirst }
             .firstOrNull { !body.has("expectedFile") || it.id == body.getString("expectedFile") }
         return file?.let { source(it, served).known() } ?: JSONObject().put("error", "no_source")
     }

@@ -1715,15 +1715,21 @@ open class ViewingActivity : Activity() {
     private val forLast = mutableSetOf<String>()
     /** Nothing else is left: they have their turn, once. */
     private var lastTurn = false
+    /** The files left out that state no voice, until none that states the one looked for is left ([silentTurn]), and whether that came. */
+    private val silent = mutableSetOf<String>()
+    private var silentsTurn = false
 
     private fun forgetVoices() {
         otherVoices.clear()
         forLast.clear()
         lastTurn = false
+        silent.clear()
+        silentsTurn = false
     }
 
     private fun leaveVoice(file: String, turn: VoiceTurn): Boolean {
         if (turn == VoiceTurn.LAST) forLast.add(file)
+        if (turn == VoiceTurn.SILENT) silent.add(file)
         return otherVoices.add(file)
     }
 
@@ -2392,7 +2398,48 @@ open class ViewingActivity : Activity() {
     private fun mayFallBack(known: List<String>, speaks: (String) -> Boolean) =
         (known + listOfNotNull(language.preferred, voicesKept?.takeIf { it.lost != null }?.left?.first())).any(speaks)
 
-    private enum class VoiceTurn { NOW, LAST, NEVER }
+    /** SILENT: after the files that state the voice looked for, and before any other voice. */
+    private enum class VoiceTurn { NOW, SILENT, LAST, NEVER }
+
+    /**
+     * When [file] plays after one that stopped, if it states no voice (#3778, #6061): once no file that states [wanted] is
+     * left. Null when it states one, or may not play without: with "Só estes" (#3937), in another height than the one she
+     * asks for (#5978), or when this device read it and [wanted] is not there. The web's `silentTurn`.
+     */
+    private fun silentTurn(file: JSONObject, wanted: String): VoiceTurn? {
+        val id = file.optString("fileId")
+        val title = playedTitle(titleId)
+        if (onlyHers || !statesNone(file) || exact?.height?.let { it != playingResolution(file, file.optInt("next")) } == true ||
+            id in store.setAside.of(title, wanted)) return null
+        if (silentsTurn) return VoiceTurn.NOW
+        val out = leftOut(above = emptySet()) + blockedFiles + store.setAside.of(title, wanted) + id +
+            listOfNotNull(playingSource, behind?.source).map { it.data.optString("fileId") }
+        val list = file.optJSONArray("sourceDetails") ?: listing
+        val waits = (0 until (list?.length() ?: 0)).mapNotNull(list!!::optJSONObject).any {
+            it.optString("fileId") !in out && !it.optBoolean("camera") && !it.optBoolean("unplayable") && acceptsHeight(it) &&
+                !statesNone(it) && speaksLanguage(it.optJSONArray("audio"), wanted)
+        }
+        return if (waits) VoiceTurn.SILENT else VoiceTurn.NOW
+    }
+
+    /** The same for the voice that takes the place of a file that stopped; null in any other search. */
+    private fun silentTurn(file: JSONObject) =
+        if (recovering || fellBack || voicesKept != null) originalVoice?.let { silentTurn(file, it) } else null
+
+    /** Whether a listed file that states no voice may still take the place of [source]: a search can leave it aside. */
+    private fun silentLeft(source: Source): Boolean {
+        val voices = voicesKept?.left ?: listOfNotNull(originalVoice)
+        return othersThan(source, null).any { file ->
+            file.optString("fileId") !in passedBy && voices.any { silentTurn(file, it) != null }
+        }
+    }
+
+    /** Whether [source] may play for the voice that the search asks for. */
+    private fun answersVoice(source: Source) = when (silentTurn(source.data)) {
+        VoiceTurn.NOW -> true
+        null -> originalVoice?.let(source::promises) != false
+        else -> false
+    }
 
     /** The language left by "Assistir em outro idioma": any other goes before it as the title opens, and it has a turn with
      * nothing else left. One that breaks later does not bring it back: Automática is offered. */
@@ -2407,6 +2454,7 @@ open class ViewingActivity : Activity() {
     /** When [source] plays for a remembered quality, by the voice it says it has. In another height only for
      * [mayFallBack]; in that height any that she lets start, a dub after the originals ([isLateDub]). The web's `turnOf`. */
     private fun turnOf(source: Source): VoiceTurn {
+        silentTurn(source.data)?.let { return it }
         val fallsBack = playingResolution(source.data, source.next) != exact?.height
         val known = originals().ifEmpty { source.data.optJSONArray("originalAudio").strings() }
         leftVoice?.let {
@@ -2424,6 +2472,8 @@ open class ViewingActivity : Activity() {
      * turn now, for it would only take the turn of one that has. */
     private fun listedTurn(data: JSONObject, known: List<String> = originals()): VoiceTurn {
         val asked = exact?.takeIf { !it.fixed } ?: return VoiceTurn.NOW
+        // Its turn is told once it opens ([turnOf]).
+        if (silentTurn(data) != null) return VoiceTurn.NOW
         val audio = data.optJSONArray("audio")
         if (audio == null || audio.length() == 0) return VoiceTurn.NOW
         val speaks = { code: String -> speaksLanguage(audio, code) }
@@ -4065,7 +4115,7 @@ open class ViewingActivity : Activity() {
                 val dubs = going.beside().filter { (_, prepared) ->
                     val replacement = runCatching { parseSource(prepared?.first ?: return@filter false) }
                         .onFailure { android.util.Log.w("Finder", "invalid replacement: ${it.kind()}") }.getOrNull()
-                    replacement?.promises(original) != true
+                    replacement?.promises(original) != true && replacement?.data?.let { silentTurn(it, original) } != VoiceTurn.NOW
                 }.map { it.first.optString("fileId") }
                 if (!searching) going.drop { it.optString("fileId") in dubs }
                 ready = going.beside().any { (file, prepared) -> prepared != null && file.optString("fileId") !in dubs }
@@ -4131,7 +4181,7 @@ open class ViewingActivity : Activity() {
         active = source.next
         lastMedia = "media_stalled" to null
         // One she chose gives way as well, to any other file of the list (#3607).
-        val goesOn = !source.manual && voicesKept?.listed(source) != null
+        val goesOn = !source.manual && (voicesKept?.listed(source) != null || silentLeft(source))
         val last = if (source.manual) othersThan(source, null).isEmpty()
             else !goesOn && remaining <= 0 && deviceTried > 0 && requestedAudio == null && race?.playing != true
         trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
@@ -5143,7 +5193,7 @@ open class ViewingActivity : Activity() {
     private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
         originalVoice?.let { original ->
-            going.drop { !speaksLanguage(it.optJSONArray("audio"), original) }
+            going.drop { !speaksLanguage(it.optJSONArray("audio"), original) && silentTurn(it, original) != VoiceTurn.NOW }
         }
         dropSlow()
         leftByItself(hadPicture)
@@ -6167,6 +6217,14 @@ open class ViewingActivity : Activity() {
                 resolve(id, 0, choice)
                 return true
             }
+            if (picking == null && silent.isNotEmpty()) {
+                otherVoices -= silent
+                silent.clear()
+                silentsTurn = true
+                remaining = Int.MAX_VALUE
+                resolve(id, 0, choice)
+                return true
+            }
             if (picking == null && nextVoice()) {
                 resolve(id, 0, choice)
                 return true
@@ -6185,7 +6243,7 @@ open class ViewingActivity : Activity() {
         fun passOver(answer: JSONObject, turn: VoiceTurn): Boolean {
             val file = answer.optString("fileId")
             val next = answer.optInt("next")
-            if (exact?.fixed != false || manual || (if (file.isBlank()) next <= from else !leaveVoice(file, turn))) return false
+            if (exact?.fixed != false && turn != VoiceTurn.SILENT || manual || (if (file.isBlank()) next <= from else !leaveVoice(file, turn))) return false
             if (!leavesVoices(answer)) return ranOut()
             if (remaining <= 0) return ranOut()
             resolve(id, next, choice)
@@ -6193,14 +6251,15 @@ open class ViewingActivity : Activity() {
         }
         fun accept(answer: JSONObject?, video: VideoCache.Phone? = null) {
             val opened = answer?.let { runCatching { parseSource(it).copy(video = video, manual = manual) }.getOrNull() }
-            val answersQuality = opened == null || picking != null && controls.prepared != null || opened.keepsQuality()
+            val waits = !manual && opened != null && silentTurn(opened.data) == VoiceTurn.SILENT
+            val answersQuality = opened == null || picking != null && controls.prepared != null || !waits && opened.keepsQuality()
             if (!answersQuality) {
                 opened?.torrent?.let(::closeTorrent)
                 if (answer != null && opened != null && passOver(answer, turnOf(opened))) return
             }
             // With no other, it is as with no file: Automática is offered.
             val response = if (answersQuality) answer else JSONObject().put("error", "no_source")
-            val source = opened?.takeIf { answersQuality && (manual || originalVoice?.let(it::promises) != false) }
+            val source = opened?.takeIf { answersQuality && (manual || answersVoice(it)) }
                 ?.takeIf {
                     val file = it.data.optString("fileId")
                     if (tapped != null && file.isNotBlank()) file == tapped
@@ -7289,10 +7348,10 @@ open class ViewingActivity : Activity() {
     /** The race's winner plays, as a source the resolver's step gave would. */
     private fun startAlternative(id: String, opened: JSONObject, video: VideoCache.Phone?, step: () -> Unit) {
         val source = runCatching { parseSource(opened).copy(video = video) }.getOrNull() ?: return step()
-        if (!acceptsHeight(opened) || !source.keepsQuality() || originalVoice?.let(source::promises) == false) {
+        if (!acceptsHeight(opened) || !source.keepsQuality() || !answersVoice(source)) {
             race?.cancel()
             source.torrent?.let(::closeTorrent)
-            if (!source.keepsQuality()) opened.optString("fileId").takeIf { it.isNotBlank() }?.let { leaveVoice(it, turnOf(source)) }
+            if (!source.keepsQuality() || silentTurn(source.data) == VoiceTurn.SILENT) opened.optString("fileId").takeIf { it.isNotBlank() }?.let { leaveVoice(it, turnOf(source)) }
             return step()
         }
         remember()
@@ -7454,7 +7513,7 @@ open class ViewingActivity : Activity() {
             // The film broke, and not the file on its way to its place: that one is still waited for.
             val gone = picking?.taking == false && picking?.back == null && controls.prepared != null
             prepared?.takeIf { controls.prepared != null && it.url == source.url }?.let(::keepVoices)
-            val goesOn = !source.manual && voicesKept?.listed(source) != null
+            val goesOn = !source.manual && (voicesKept?.listed(source) != null || silentLeft(source))
             // A slow change is over with its film: what comes now is what comes after any other (#4998).
             val slowly = gone && losesSlow()
             val lost = gone && !slowly
