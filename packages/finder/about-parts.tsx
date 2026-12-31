@@ -1,7 +1,7 @@
 // Sobre o Finder on the phone and the TV (#2945), drawn from what
 // `about-screen.tsx` reads. The site's is `frontend/src/ui/about-page.tsx`.
 import { type ReactNode, useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import {
   ABOUT,
   LEGAL_PAGES,
@@ -109,36 +109,39 @@ export function VersionCard({
   )
 }
 
-/** The news by date, one open at a time, the latest from the start. */
-export function News() {
+/** The news by date, one open at a time, the latest from the start; `latest`:
+ * that one alone. */
+export function News({ latest = false }: { latest?: boolean }) {
   const [open, setOpen] = useState<string | undefined>(RELEASE_NOTES[0].date)
   return (
     <View className="gap-group">
       <SectionTitle>{ABOUT.news}</SectionTitle>
       <RowGroup>
-        {RELEASE_NOTES.map(({ date, title, notes }) => {
-          const shown = open === date
-          return (
-            <View key={date} className="gap-1">
-              <ListRow
-                title={title}
-                detail={shortDate(date)}
-                expanded={shown}
-                onPress={() => setOpen(shown ? undefined : date)}
-              />
-              {shown && (
-                <ReadingRow className="gap-1.5 px-3 pb-2">
-                  {notes.map((note) => (
-                    <View key={note} className="flex-row gap-2">
-                      <Text className="text-fg-2">•</Text>
-                      <Text className="flex-1 text-fg-2">{note}</Text>
-                    </View>
-                  ))}
-                </ReadingRow>
-              )}
-            </View>
-          )
-        })}
+        {(latest ? RELEASE_NOTES.slice(0, 1) : RELEASE_NOTES).map(
+          ({ date, title, notes }) => {
+            const shown = open === date
+            return (
+              <View key={date} className="gap-1">
+                <ListRow
+                  title={title}
+                  detail={shortDate(date)}
+                  expanded={shown}
+                  onPress={() => setOpen(shown ? undefined : date)}
+                />
+                {shown && (
+                  <ReadingRow className="gap-1.5 px-3 pb-2">
+                    {notes.map((note) => (
+                      <View key={note} className="flex-row gap-2">
+                        <Text className="text-fg-2">•</Text>
+                        <Text className="flex-1 text-fg-2">{note}</Text>
+                      </View>
+                    ))}
+                  </ReadingRow>
+                )}
+              </View>
+            )
+          },
+        )}
       </RowGroup>
     </View>
   )
@@ -184,8 +187,9 @@ export function Legal({
   )
 }
 
-/** What is under the version. On the phone it is drawn right after the page's
- * name: all the news in the page's first drawing held the answer to the tap
+/** What is under the version. On the phone it comes right after the page's
+ * name, in two drawings: the latest news, which fill the screen, and the rest
+ * under them. All of it in the page's first drawing held the answer to the tap
  * (#5054). The TV's remote finds the whole page at once. */
 export function AboutRest({
   television,
@@ -199,18 +203,27 @@ export function AboutRest({
   guide: () => void
   open: (path: string) => void
 }) {
-  const [here, come] = useState(television)
+  const { height } = useWindowDimensions()
+  const [drawn, draw] = useState<'name' | 'latest' | 'all'>(
+    television ? 'all' : 'name',
+  )
   useEffect(() => {
-    if (here) return
-    const next = setTimeout(() => come(true))
+    if (drawn === 'all') return
+    const next = setTimeout(() => draw(drawn === 'name' ? 'latest' : 'all'))
     return () => clearTimeout(next)
-  }, [here])
-  if (!here) return null
+  }, [drawn])
   return (
     <>
-      <News />
-      {!television && <TvGuideRow open={guide} />}
-      <Legal origin={origin} open={television ? undefined : open} />
+      {drawn !== 'name' && <News latest={drawn === 'latest'} />}
+      {drawn === 'all' ? (
+        <>
+          {!television && <TvGuideRow open={guide} />}
+          <Legal origin={origin} open={television ? undefined : open} />
+        </>
+      ) : (
+        // What the page has under this never shows in its place.
+        <View style={{ height }} />
+      )}
     </>
   )
 }

@@ -52,6 +52,8 @@ function Sobre({
           open={press}
         />
       </View>
+      {/* Relatar problema, which the app puts under every page. */}
+      <View testID="under" />
     </ScreenFrame>
   )
 }
@@ -96,15 +98,20 @@ export const NameFirst = {
   play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const drawn: string[] = []
     const says = (text: string) => canvasElement.textContent.includes(text)
-    const observer = new MutationObserver(() =>
-      drawn.push([ABOUT.title, ABOUT.news].filter(says).join(' + ')),
-    )
+    const under: number[] = []
+    const observer = new MutationObserver(() => {
+      drawn.push([ABOUT.title, ABOUT.news].filter(says).join(' + '))
+      const row = canvasElement.querySelector('[data-testid="under"]')
+      if (row) under.push(row.getBoundingClientRect().top)
+    })
     observer.observe(canvasElement, { subtree: true, childList: true })
     canvasElement.querySelector<HTMLElement>('[data-testid="open"]')?.click()
-    for (let i = 0; i < 60 && !says(ABOUT.news); i++)
+    for (let i = 0; i < 60 && !says(ABOUT.legal); i++)
       await new Promise(requestAnimationFrame)
     observer.disconnect()
     if (drawn[0] !== ABOUT.title || !says(ABOUT.legal))
       throw Error(`Drawn: ${drawn.join(', ')}`)
+    if (under.some((top) => top < window.innerHeight))
+      throw Error(`What is under the page showed at ${under.join(', ')}`)
   },
 }
