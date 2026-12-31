@@ -7,7 +7,7 @@
 // What the browser plays by itself stays with it, and so does a file this page
 // cannot read.
 
-import { unnamedTrack } from '@filmes/finder/playback-lifecycle'
+import { guessedFirst, unnamedTrack } from '@filmes/finder/playback-lifecycle'
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
@@ -45,11 +45,16 @@ function failureDetails(failure?: SwitchFailure, said?: ConverterAnswer) {
 export type FileStart = () => {
   time: number
   languages: readonly string[]
+  /** Those that may start when the file has none of `languages`. */
+  otherwise?: readonly string[]
+  /** What the title's country speaks, while nobody knows its original. */
+  guessed?: readonly string[]
   /** The languages the listing says the file has. */
   promised?: readonly string[]
   unheard?: (language: string, track?: number) => void
-  /** Hears the file's tracks and its length, once the page read them (#4891). */
-  read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => void
+  /** Hears the file's tracks and its length, once the page read them (#4891).
+   * Whether another file takes its place (#6130). */
+  read?: (file: Pick<EmbeddedFile, 'tracks' | 'duration'>) => boolean
   /** Hears the language of the track that starts, when it is known. */
   plays?: (language?: string) => void
   /** Hears that the film waits for the server's converter, and that it no
@@ -287,17 +292,34 @@ class Start {
       file?.dispose()
       return undefined
     }
-    const { languages, promised } = this.from()
-    const track = file && startTrack(file.tracks, languages, promised)
+    const track = file && this.startsOn(file)
     if (!file || !track) return undefined
     this.file = file
-    this.from().read?.(file)
+    if (this.givesPlace(file)) return undefined
     this.tellReader(file)
     // A browser without the picture's decoder may play the sound alone.
     const needed =
       track !== file.tracks[0] || track.converts || file.pictureConverts
     if (!needed) this.plays(track.id)
     return { track: track.id, needed }
+  }
+
+  private startsOn({ tracks }: EmbeddedFile) {
+    const { languages, otherwise = [], guessed = [], promised } = this.from()
+    const main = tracks.find(({ role }) => role === 'main')
+    const spoken = guessedFirst(guessed, main?.language)
+    return startTrack(tracks, [...languages, ...spoken, ...otherwise], promised)
+  }
+
+  /** Whether another file comes for the tracks of this one: nothing of it
+   * plays meanwhile. */
+  private givesPlace(file: EmbeddedFile) {
+    if (!this.from().read?.(file)) return false
+    this.waits(false)
+    this.native.abort()
+    this.video.removeAttribute('src')
+    this.stop()
+    return true
   }
 
   private tellReader({ reader }: EmbeddedFile) {

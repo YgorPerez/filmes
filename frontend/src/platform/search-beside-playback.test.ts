@@ -1281,15 +1281,28 @@ test('while the first file downloads, one that gives way to the file the search 
   expect(opensOf(it)).toBe(2)
 })
 
-test('what the account already had stays when the search takes the place of a file that opened (#6135)', async () => {
+test('what the account already had stays when it is the file the search found, though it is left later (#6135)', async () => {
   const it = await casa(useFixture(), [
     ['a', labelled({ neverReady: true })],
     ['b', labelled({ adds: 1100 })],
-    ['c', labelled({ held: true, neverReady: true })],
+    ['1', unstated('por', { adds: 500, held: true })],
+  ])
+  const { answer } = await timed(it.watch())
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  await timed(it.ask({ failedFiles: [idOf('1')] }))
+  await pass(70_000)
+  expect(it.has()).toContain('1')
+})
+
+test('a file that failed before the one that gave way to the search is not tried again, and counts as passed over (#6135)', async () => {
+  const it = await casa(useFixture(), [
+    ['d', labelled({ refused: true })],
+    ['a', labelled({ neverReady: true })],
+    ['b', labelled({ adds: 1100 })],
     ['1', unstated('por', { adds: 500 })],
   ])
-  await timed(it.watch())
-  await it.report()
-  await pass(9000)
-  expect(it.has()).toContain('c')
+  const { answer } = await timed(it.ask({ step: undefined, failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('1'), skipped: 1 })
+  expect(it.adding.letters.filter((letter) => letter === 'd')).toEqual(['d'])
+  expect(it.adding.letters).toContain('b')
 })
