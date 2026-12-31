@@ -5460,7 +5460,10 @@ function useSource(
       !manual &&
       (newQuality || mediaFailed || exact.current?.height)
     const selected =
-      requestedAudio ?? exact.current?.marked ?? exact.current?.voice ?? voice
+      requestedAudio ??
+      exact.current?.marked ??
+      exact.current?.voice ??
+      (avoid ? undefined : voice)
     const tracks = (live() as { audioTracks?: Tracks } | null)?.audioTracks
     const playingVoice =
       tracks && Array.from(tracks).find((track) => track.enabled)?.language
@@ -5472,7 +5475,12 @@ function useSource(
     const original = switching
       ? (selected ??
         (filmInPlay || mediaFailed || originals?.length ? heard : undefined) ??
-        (originals?.length === 1 ? originals[0] : undefined))
+        (originals?.length === 1 &&
+        !avoided.current &&
+        (props.profile.preferredAudioLanguage === 'original' ||
+          onlyOriginal(onlyAudio(props.profile)))
+          ? originals[0]
+          : undefined))
       : (mediaFailed && trigger === 'stalled') ||
           (!props.episode && (newQuality || (automatic && exact.current)))
         ? originals?.[0]
@@ -6163,6 +6171,7 @@ function useSource(
           d.next !== listing?.next &&
           listing?.sources.includes(d.next) &&
           !isOut(d.fileId) &&
+          !otherVoices.has(d.fileId) &&
           !blocked.current.has(d.fileId) &&
           !left.has(d.fileId) &&
           !slow.current.passes(d) &&
@@ -6429,48 +6438,91 @@ function useSource(
           !(found.audio ?? detail.audio)?.length)
       )
     }
-    /** Whether `found` has another height than the one an episode inherits. */
-    const isFallback = (found: Source) =>
+    /** Whether the play asks for a quality an episode inherits from another. */
+    const inherits =
       Boolean(props.episode) &&
       !manual &&
       exact.current !== undefined &&
-      !exact.current.anyAudio &&
-      heightOf(found) !== exact.current.height
-    /** Whether `found`, a fallback, says that it speaks what plays for one. */
-    function speaksForFallback(found: Source) {
+      !exact.current.anyAudio
+    const isFallback = (found: Source) =>
+      inherits && heightOf(found) !== exact.current?.height
+    /** The files left out for their voice, and those of them that play with
+     * nothing else left. */
+    const otherVoices = new Set<string>()
+    const forLast = new Set<string>()
+    const voices = { lastTurn: false }
+    /** When `found` plays for an inherited quality, by the voice it says it has.
+     * In another height only for `mayFallBack`. In that height any language she
+     * lets start plays too, but for a profile that asks for the original a dub
+     * comes last. So does the language she left by "Assistir em outro idioma":
+     * any other plays before it. */
+    function turnOf(found: Source): 'now' | 'last' | 'never' {
       const detail = detailOf(found)
-      const audio = found.audio ?? detail?.audio
-      const known = originals ?? found.originalAudio
-      if (guessedAudio(found) || detail?.assumedAudio) return false
-      if (
-        detail?.audioEvidence === 'confirmed' &&
-        (detail.ambiguousAudio || detail.fileId !== found.fileId)
-      )
-        return false
+      const confirmed = detail?.audioEvidence === 'confirmed'
+      const audio = confirmed ? detail.audio : (found.audio ?? detail?.audio)
+      const known = originals ?? found.originalAudio ?? []
+      const fallback = isFallback(found)
+      const said =
+        audio?.some(namesLanguage) &&
+        !guessedAudio(found) &&
+        !detail?.assumedAudio &&
+        !(
+          confirmed &&
+          (detail.ambiguousAudio || detail.fileId !== found.fileId)
+        )
       // What takes over from a film keeps its voice.
       if ((mediaFailed || filmInPlay) && original && !speaks(audio, original))
-        return false
-      const asked = selected ?? props.profile.preferredAudioLanguage
-      return (
-        mayFallBack(audio, asked, known) &&
-        ((selected !== undefined && speaks(audio, selected)) ||
-          acceptsAudio(props.profile, audio, known))
-      )
+        return 'never'
+      const left = voices.lastTurn ? undefined : avoided.current
+      if (left) {
+        const other = audio?.some(
+          (tag) => namesLanguage(tag) && language(tag) !== language(left),
+        )
+        if (said && other) return 'now'
+        return said || !fallback ? 'last' : 'never'
+      }
+      const picked = selected !== undefined && speaks(audio, selected)
+      if (!picked && !acceptsAudio(props.profile, audio, known)) return 'never'
+      const { preferredAudioLanguage } = props.profile
+      const hers = mayFallBack(audio, selected ?? preferredAudioLanguage, known)
+      if (fallback) return said && hers ? 'now' : 'never'
+      if (selected !== undefined && !picked) return 'never'
+      if (said && hers) return 'now'
+      if (onlyOriginal(onlyAudio(props.profile))) return 'never'
+      if (voices.lastTurn || (hers && !guessedAudio(found))) return 'now'
+      const dub = preferredAudioLanguage === 'original' && known.length > 0
+      return said && !dub ? 'now' : 'last'
     }
-    /** The fallbacks refused for their voice. */
-    const otherVoices = new Set<string>()
-    /** Leaves `found` out, and the next file has its turn. False when none is
-     * left. */
-    function passOver({ fileId, remaining, converted }: Source) {
+    /** Leaves `found` out for its voice, and the next file has its turn. False
+     * when none is left. */
+    function passOver(
+      { fileId, remaining, converted }: Source,
+      turn: 'last' | 'never',
+    ) {
       converted?.leave()
       work.signal.throwIfAborted()
-      if (!fileId || otherVoices.has(fileId) || (remaining ?? 1) <= 0)
-        return false
+      if (!fileId || otherVoices.has(fileId)) return false
       otherVoices.add(fileId)
-      gone.add(fileId)
+      if (turn === 'last') forLast.add(fileId)
       recovery.failedFiles.push(fileId)
       recovery.remaining = remaining
-      return true
+      return (remaining ?? 1) > 0
+    }
+    /** With nothing else left, those left for last have their turn, once. */
+    function takeLast(error: unknown) {
+      work.signal.throwIfAborted()
+      if (
+        voices.lastTurn ||
+        !forLast.size ||
+        error instanceof PreparationUnknown ||
+        notOfAFile(error) ||
+        refuses(error)
+      )
+        throw error
+      voices.lastTurn = true
+      for (const id of forLast) otherVoices.delete(id)
+      bringBack(forLast)
+      return find()
     }
     async function find(): Promise<Source> {
       let searched = await (newQuality ? searchAgain() : search())
@@ -6485,9 +6537,10 @@ function useSource(
           trace: trace.begin('retry'),
         })
       }
-      if (isFallback(searched)) {
-        if (speaksForFallback(searched)) return searched
-        if (passOver(searched)) return find()
+      if (inherits) {
+        const turn = turnOf(searched)
+        if (turn === 'now') return searched
+        if (passOver(searched, turn)) return find()
         throw new NoSource()
       }
       const detail = detailOf(searched)
@@ -6656,24 +6709,26 @@ function useSource(
       const opens =
         filmInPlay && !manual
           ? findBeside(filmInPlay)
-          : find().catch((error: unknown) => {
-              const stopped = comeBack.current
-              if (
-                recovery.verifyOriginal ||
-                !stopped.size ||
-                !(error instanceof NoSource)
-              )
-                throw error
-              for (const file of stopped) {
-                setAside.current.delete(file)
-                slow.current.files.delete(file)
-              }
-              comeBack.current = new Set()
-              links.current = recovery.links = []
-              recovery.failedFiles = [...leftOut(), ...otherVoices]
-              recovery.remaining = budget
-              return find()
-            })
+          : find()
+              .catch((error: unknown) => {
+                const stopped = comeBack.current
+                if (
+                  recovery.verifyOriginal ||
+                  !stopped.size ||
+                  !(error instanceof NoSource)
+                )
+                  throw error
+                for (const file of stopped) {
+                  setAside.current.delete(file)
+                  slow.current.files.delete(file)
+                }
+                comeBack.current = new Set()
+                links.current = recovery.links = []
+                recovery.failedFiles = [...leftOut(), ...otherVoices]
+                recovery.remaining = budget
+                return find()
+              })
+              .catch(takeLast)
       // One that no race came to goes with the search.
       void opens.then(
         () => going.drop(),
