@@ -2,13 +2,41 @@
 // real weight (`slow-navigation.e2e.ts`, `first-command.e2e.ts`).
 
 import { once } from 'node:events'
-import { createServer, request as ask } from 'node:http'
+import { createReadStream, existsSync } from 'node:fs'
+import {
+  createServer,
+  request as ask,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http'
+import { join } from 'node:path'
 import { createGzip } from 'node:zlib'
+
+const PUBLIC = join(import.meta.dirname, '../.output/public')
+
+/** Gives the Brotli copy the build made of a script or a style sheet to who
+ * takes it, as `nginx/filmes.conf` does (#4913); false when there is none. */
+function sendCopy(request: IncomingMessage, response: ServerResponse) {
+  const [path = ''] = (request.url ?? '').split('?')
+  const [, kind] = /^\/assets\/[\w.-]+\.(js|css)$/.exec(path) ?? []
+  const takes = /\bbr\b/.test(String(request.headers['accept-encoding']))
+  const copy = join(PUBLIC, `${path}.br`)
+  if (!kind || !takes || !existsSync(copy)) return false
+  response.writeHead(200, {
+    'content-type': kind === 'js' ? 'application/javascript' : 'text/css',
+    'content-encoding': 'br',
+    'cache-control': 'public, max-age=31536000, immutable',
+    vary: 'Accept-Encoding',
+  })
+  createReadStream(copy).pipe(response)
+  return true
+}
 
 // The fixture serves raw assets. Mirror the production Nginx compression
 // for these reads without Playwright routing, which disables HTTP caching.
 export async function compressedSite(origin: string) {
   const server = createServer((request, response) => {
+    if (sendCopy(request, response)) return
     const upstream = ask(
       origin + (request.url ?? '/'),
       {

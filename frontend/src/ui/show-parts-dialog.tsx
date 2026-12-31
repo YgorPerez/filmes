@@ -22,7 +22,7 @@ import { usePageClient } from './page-client'
 import { ValidatedForm } from './post-form'
 import { personTarget } from './show-form'
 import { showPartsQuery } from './show-parts-query'
-import { UndoMarked } from './stale-sessions'
+import { UndoMarked } from './show-done'
 
 import type { PartsProps } from './show-parts'
 

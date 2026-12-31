@@ -10,7 +10,7 @@
     "dev": "vp dev",
     "finder:assets": "node scripts/finder-assets.ts",
     "brand": "node scripts/brand.ts",
-    "build": "vp build && vp build -c vite.ops.config.ts && vp build -c vite.worker.config.ts && vp build -c vite.tv.config.ts && node scripts/bundle-config.ts",
+    "build": "vp build && vp build -c vite.ops.config.ts && vp build -c vite.worker.config.ts && vp build -c vite.tv.config.ts && node scripts/bundle-config.ts && node scripts/brotli-assets.ts",
     "start": "node .output/server/index.mjs",
     "typecheck": "node ../scripts/type-check.ts",
     "test": "vp test run",

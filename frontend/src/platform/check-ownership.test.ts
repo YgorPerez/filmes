@@ -129,7 +129,12 @@ test.each(KEYS)(
     expect(await look()).toMatchObject(
       key === 'own' ? { status: 404 } : { advance: { reason: 'no_source' } },
     )
-    expect(asked()).toEqual([...LOOKED, 'torrents/delete/T1'])
+    // One look right after it is chosen, and one after the pause (#5921).
+    expect(asked()).toEqual([
+      ...LOOKED,
+      'torrents/info/T1',
+      'torrents/delete/T1',
+    ])
     expect(rd.torrents.size).toBe(0)
   },
 )

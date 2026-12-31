@@ -301,11 +301,12 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
   )
   const locations = named(https?.children, 'location')
   const at = (path: string) =>
-    locations.find((l) =>
-      l.args[0] === '~'
-        ? new RegExp(l.args[1]).test(path)
-        : path.startsWith(l.args[0]) && l.args[0] !== '/',
-    ) ?? locations.find((l) => l.args.join(' ') === '/')
+    // As Nginx: an expression goes before a prefix.
+    locations.find(
+      (l) => l.args[0] === '~' && new RegExp(l.args[1]).test(path),
+    ) ??
+    locations.find((l) => path.startsWith(l.args[0]) && l.args[0] !== '/') ??
+    locations.find((l) => l.args.join(' ') === '/')
 
   const mapped = (variable: string, source: string, input: string) => {
     const map = named(top, 'map').find((d) => d.args[1] === variable)
@@ -545,6 +546,49 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     expect(named(fallback?.children, 'include').map((d) => d.args[0])).toEqual([
       '/etc/nginx/filmes/filmes-app.conf',
     ])
+  })
+
+  test('a script or a style sheet goes as its Brotli copy to who takes it', () => {
+    const takes = (encodings: string, path: string) =>
+      mapped(
+        '$filmes_brotli',
+        '$http_accept_encoding $uri',
+        `${encodings} ${path}`,
+      )
+    for (const path of ['/assets/index-abc123.js', '/assets/app-abc123.css']) {
+      expect(takes('br, gzip', path)).toBe('1')
+      expect(takes('gzip, deflate, br, zstd', path)).toBe('1')
+      expect(takes('gzip', path)).toBe('')
+      expect(takes('', path)).toBe('')
+      expect(takes('gzip, br;q=0', path)).toBe('')
+    }
+    expect(takes('br, gzip', '/assets/archivo-abc123.woff2')).toBe('')
+    expect(takes('br, gzip', '/avatares/fox.svg')).toBe('')
+
+    const [taken] = named(at('/assets/index-abc123.js')?.children, 'if')
+    expect(taken?.args).toEqual(['($filmes_brotli)'])
+    expect(named(taken?.children, 'rewrite')[0]?.args).toEqual([
+      '^',
+      '$uri.br',
+      'last',
+    ])
+    for (const [path, type] of [
+      ['/assets/index-abc123.js.br', 'application/javascript'],
+      ['/assets/app-abc123.css.br', 'text/css'],
+    ] as const) {
+      const copy = at(path)?.children
+      expect(named(copy, 'internal')).toHaveLength(1)
+      // Compressed twice, no browser reads it.
+      expect(named(copy, 'gzip')[0]?.args).toEqual(['off'])
+      expect(named(copy, 'default_type')[0]?.args).toEqual([type])
+      const headers = named(copy, 'add_header').map((d) => d.args)
+      expect(headers).toContainEqual(['Content-Encoding', 'br'])
+      expect(headers).toContainEqual(['Vary', 'Accept-Encoding'])
+      expect(named(copy, 'try_files')[0]?.args).toEqual([
+        '$uri',
+        '@filmes_without_brotli',
+      ])
+    }
   })
 
   test('Nginx caches font faces as immutable', () => {

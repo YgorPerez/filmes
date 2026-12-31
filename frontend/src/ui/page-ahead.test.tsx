@@ -10,7 +10,7 @@ import {
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { GalleryFilmSheet } from './film-sheet'
-import { filmViewQuery, type FilmViewData } from './my-taste-queries'
+import { filmViewQuery, type FilmViewData } from './title-queries'
 
 vi.mock('./film-view', () => ({ FilmView: () => null }))
 vi.mock('#/content/film-page', async (original) => ({
@@ -60,7 +60,7 @@ async function open() {
     </QueryClientProvider>,
   )
   // What the sheet draws the title with.
-  await act(async () => void (await vi.dynamicImportSettled()))
+  await act(async () => await vi.dynamicImportSettled())
   const comes = async () => {
     client.setQueryData(filmViewQuery('tt9000602').queryKey, film)
     // Query says it in a timer, and the sheet is drawn after it.

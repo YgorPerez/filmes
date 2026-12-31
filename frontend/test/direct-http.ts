@@ -64,6 +64,8 @@ export const video = () =>
 
 export type Answer = {
   status: number
+  /** What the answer says of the search. */
+  discovery: { directMs?: number }
   url?: string
   headers?: Record<string, string>
   error?: string
@@ -179,7 +181,13 @@ export async function casa(
   )
   const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
   const read = async (reply: Response) =>
-    ({ status: reply.status, ...((await reply.json()) as object) }) as Answer
+    ({
+      status: reply.status,
+      discovery: JSON.parse(
+        reply.headers.get('Finder-Discovery') ?? '{}',
+      ) as object,
+      ...((await reply.json()) as object),
+    }) as Answer
   return {
     rd,
     asked,

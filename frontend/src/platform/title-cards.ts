@@ -13,7 +13,7 @@ import type {
   SeenMark,
   TitleCard,
 } from '@filmes/finder/title-card'
-import { ownSourceText } from '#/ui/account-labels'
+import { ownSourceText } from '#/ui/source-text'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { playbackFractions } from './playback-fractions'
 
