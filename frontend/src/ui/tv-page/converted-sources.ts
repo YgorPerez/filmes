@@ -7,6 +7,8 @@ import {
   keepsLanguage,
   speaks,
   guessedFirst,
+  unnamedTrack,
+  VOICE_LEAVES,
 } from '@filmes/finder/playback-lifecycle'
 import { castDelivery, type SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -232,6 +234,25 @@ function converter(
         : guessedFirst(guessed, audio[0]?.language)
     return languages(wanted, passes, language)
   }
+  /** The file's voices, with the one that names no language taken for the first
+   * of `wanted` that no other has and its release promised, as on the site
+   * (#5556). */
+  function named(
+    { detail, audio: first }: Found,
+    audio: ConvertedFile['audio'],
+    wanted: readonly string[],
+  ) {
+    if (detail.assumedAudio) return audio
+    const promised = (detail.audio ?? []).concat(first ?? [])
+    for (const code of wanted) {
+      const unnamed = unnamedTrack(audio, code, promised)
+      if (unnamed)
+        return audio.map((track) =>
+          track === unnamed ? { ...track, language: code } : track,
+        )
+    }
+    return audio
+  }
   /** `file` with the film of its converted version. `given`: how long it has
    * for its first film, when that is not `FIRST_MS`. */
   async function filmOf(
@@ -249,23 +270,28 @@ function converter(
         () => patience() ?? FIRST_MS,
         () => opens,
       )
-      const play = (await film())(about, {
-        failures: attempt(debridRef),
-        languages: toHear(file, about.audio, language),
-        resolution,
-        trouble: (kind, why) => {
-          if (kind !== 'converted_film')
-            diagnosis.message = conversionMessage(why)
-          counting.trouble(kind, why)
-          trouble(kind, why)
+      const hers = toHear(file, about.audio, language)
+      const audio = named(file, about.audio, hers)
+      const play = (await film())(
+        { ...about, audio },
+        {
+          failures: attempt(debridRef),
+          languages: hers,
+          resolution,
+          trouble: (kind, why) => {
+            if (kind !== 'converted_film')
+              diagnosis.message = conversionMessage(why)
+            counting.trouble(kind, why)
+            trouble(kind, why)
+          },
+          patience,
+          works: () => {
+            diagnosis.message = undefined
+            doubted = false
+            counting.works()
+          },
         },
-        patience,
-        works: () => {
-          diagnosis.message = undefined
-          doubted = false
-          counting.works()
-        },
-      })
+      )
       if (play && !acceptsVoice(play, original, language)) {
         trouble('source', { reason: 'voice_unavailable' })
         diagnosis.message =
@@ -313,7 +339,8 @@ function converter(
     if (!result) return
     const { info, read } = result
     const requested = toHear(file, info.audio, language)
-    const tracks = info.audio.map((audio) => audio.language)
+    const audio = named(file, info.audio, requested)
+    const tracks = audio.map((track) => track.language)
     if (
       language
         ? !speaks(tracks, language)
@@ -324,7 +351,7 @@ function converter(
     }
     try {
       const local = (await film())(
-        { ...info, download: castMedia, url: '' },
+        { ...info, audio, download: castMedia, url: '' },
         { languages: requested, trouble, motor: read },
       )
       if (local) return { ...file, film: local, adapted: true }
@@ -444,6 +471,8 @@ export function titleSources(
   /** Films with only dubs, for when no other file may have the original
    * (#6140). */
   const dubs: Found[] = []
+  /** How many files gave their turn for that. */
+  let left = 0
   /** The files that had their turn. */
   const seen = new Set<string | undefined>()
   let converting = false
@@ -680,6 +709,13 @@ export function titleSources(
 
   const asksOriginal = !held && !body.avoidAudio && body.audio === 'original'
 
+  const saysOriginal = ({ audio, converts }: Found) =>
+    converts.original.some((code) => audio && speaks([audio], code))
+  /** Whether Chromecast would hear another voice in a file that says it has the
+   * original: several of its voices name no language. */
+  const breaksPromise = (file: Found) =>
+    Boolean(file.castMedia) && saysOriginal(file) && !originalVoice(file)
+
   /** `file`, unless it only has dubs: another that may have the original goes
    * first, and with none left the best of the dubs plays (#2703). */
   function originalFirst(file: Found) {
@@ -688,11 +724,12 @@ export function titleSources(
       !asksOriginal ||
       !film ||
       (body.handPicked && detail.fileId === body.preferredFile) ||
-      !speaksOnlyOthers(film.voices, converts.original)
+      !(speaksOnlyOthers(film.voices, converts.original) || breaksPromise(file))
     )
       return file
     dubs.push(file)
-    if (!mayComeInOriginal(file)) return bestDub()
+    if (left >= VOICE_LEAVES || !mayComeInOriginal(file)) return bestDub()
+    left += 1
     trouble('source', { reason: 'voice_unavailable' })
     conversions.spare(file)
     // Its other way would bring the same voices.
@@ -764,11 +801,8 @@ export function titleSources(
 
   /** The voice that `file` must have to open. One that says it has the original
    * opens without it too, and waits as a dub (#6140). */
-  function promised({ audio, converts }: Found) {
-    const isOriginal = converts.original.some(
-      (code) => audio && speaks([audio], code),
-    )
-    return asksOriginal && isOriginal ? undefined : audio
+  function promised(file: Found) {
+    return asksOriginal && saysOriginal(file) ? undefined : file.audio
   }
 
   async function fallback(cancel?: AbortController) {
