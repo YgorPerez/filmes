@@ -14,6 +14,7 @@ import { finderQrUrl } from './finder-qr'
 import { DRAFTS_KEY, inviteDrafts } from './invite-drafts'
 import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
+import { labSignIn } from './lab-sign-in'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { openedProfile, personalClient, type PersonalClient } from './personal'
@@ -77,7 +78,10 @@ export function finishPractice() {
   device.finishPractice()
 }
 
-export const network = timedReads((action, body) => device.call(action, body))
+const call = (action: string, body: string | null) => device.call(action, body)
+export const network = timedReads(
+  process.env.EXPO_PUBLIC_FINDER_LAB ? labSignIn(call) : call,
+)
 
 /** A page of the site the app has none for, in the browser. */
 export function openWeb(path: string) {
