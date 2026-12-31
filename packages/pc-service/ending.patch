@@ -1,6 +1,12 @@
 --- a/internal/media/demand.go
 +++ b/internal/media/demand.go
-@@ -95,4 +95,7 @@ type production struct {
+@@ -78,4 +78,5 @@ type demandSeries struct {
+ 	boundaryIndex int
+ 	boundaryTime  float64
++	bare          int // the last segment, once a whole reading had nothing for it
+ 	mu            sync.Mutex
+ 	closed        bool
+@@ -95,4 +96,7 @@ type production struct {
  	done    chan struct{}
  	pipe    io.ReadCloser
 +	exited  chan struct{} // closed when the process is gone, after broken is set
@@ -8,7 +14,7 @@
 +	last    int           // the file's last segment, the only one that may be short
  	index   string
  	manager *hlsManager
-@@ -172,4 +175,14 @@ func (m *hlsManager) awaitProductions() {
+@@ -172,4 +176,14 @@ func (m *hlsManager) awaitProductions() {
  }
  
 +// ended reports whether the process is gone. What it wrote may still be read.
@@ -23,7 +29,7 @@
 +
  func (s *demandSeries) stopLocked() {
  	if p := s.current; p != nil {
-@@ -205,4 +218,11 @@ func (s *demandSeries) cached(n int) {
+@@ -205,4 +219,11 @@ func (s *demandSeries) cached(n int) {
  }
  
 +// at reports whether the producer's next segment is n.
@@ -35,14 +41,14 @@
 +
  func (s *demandSeries) reset() {
  	s.mu.Lock()
-@@ -231,5 +251,5 @@ func (s *demandSeries) pause(p *production) {
+@@ -231,5 +252,5 @@ func (s *demandSeries) pause(p *production) {
  		}
  		left := demandIdle - time.Since(start)
 -		if left <= 0 || p.opening.crowded() || p.manager != nil && p.manager.slots.queued() {
 +		if left <= 0 || !p.ended() && (p.opening.crowded() || p.manager != nil && p.manager.slots.queued()) {
  			s.stopLocked()
  			return
-@@ -250,5 +270,6 @@ func yieldProduction(m *hlsManager) *production {
+@@ -250,5 +271,6 @@ func yieldProduction(m *hlsManager) *production {
  		parked.Lock()
  		for p, at := range parked.since {
 -			if m != nil && p.manager != m || time.Since(at) < demandCrowded {
@@ -50,14 +56,14 @@
 +			if m != nil && p.manager != m || time.Since(at) < demandCrowded || p.ended() {
  				continue
  			}
-@@ -351,5 +372,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -351,5 +373,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  	}
  	run, cancel := context.WithCancel(context.Background())
 -	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), index: filepath.Join(dir, "index.m3u8"), next: n, cut: job.start, manager: m, series: s, opening: &session.opening, url: session.mediaURL}
 +	p := &production{ctx: run, cancel: cancel, done: make(chan struct{}), exited: make(chan struct{}), last: session.lastSegment(), index: filepath.Join(dir, "index.m3u8"), next: n, cut: job.start, manager: m, series: s, opening: &session.opening, url: session.mediaURL}
  	job.dur = duration - job.start
  	job.continuous = true
-@@ -395,9 +416,15 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+@@ -395,9 +417,15 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
  			logging.For("media").Warn("continuous encoder exited before cancellation", "input_lost", p.input.failed())
  		}
 +		p.broken = err != nil || p.input.failed()
@@ -75,7 +81,7 @@
 -		<-demandSlots
  		p.end()
  	}()
-@@ -453,4 +480,8 @@ func (p *production) fill() error {
+@@ -453,4 +481,8 @@ func (p *production) fill() error {
  			p.pending = append(p.pending, r.b...)
  			if r.err != nil {
 +				// The process ends after it lists the last segments.
@@ -84,7 +90,7 @@
 +				}
  				if whole, err := p.listed(); whole || err != nil {
  					return err
-@@ -464,4 +495,22 @@ func (p *production) fill() error {
+@@ -464,4 +496,22 @@ func (p *production) fill() error {
  }
  
 +// outcome waits for the process, which is ending, and gives an error if what it
@@ -107,13 +113,13 @@
 +
  // listed reports whether the playlist has the next segment and all of it came
  // through the pipe. It opens the playlist only when that changed: on Windows,
-@@ -485,4 +534,5 @@ func (p *production) listed() (bool, error) {
+@@ -485,4 +535,5 @@ func (p *production) listed() (bool, error) {
  		p.list, p.looked, p.entries = fi, time.Now(), string(b)
  	}
 +	finished := strings.Contains(p.entries, "#EXT-X-ENDLIST")
  	var duration float64
  	for _, line := range strings.Split(p.entries, "\n") {
-@@ -502,8 +552,14 @@ func (p *production) listed() (bool, error) {
+@@ -502,8 +553,14 @@ func (p *production) listed() (bool, error) {
  			continue
  		}
 -		if !(duration >= segDur-0.15 && duration <= segDur+0.15) || size <= 0 || size > maxDemandBytes || size%188 != 0 {
@@ -129,7 +135,34 @@
 +			}
  			p.size, p.length = size, duration
  			return true, nil
-@@ -667,4 +723,26 @@ func frameCut(n int, rate float64) float64 {
+@@ -563,4 +620,12 @@ func (p *production) take(out string) error {
+ }
+ 
++// without reports whether a producer read the file to its end and left segment
++// n empty: any other one would too.
++func (s *demandSeries) without(n int) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return n > 0 && s.bare == n
++}
++
+ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n int, job segmentJob, duration float64, inspect func(string) (segVerdict, error), out string) (bool, error) {
+ 	s := &session.series
+@@ -630,6 +695,13 @@ func (m *hlsManager) produceSegment(ctx context.Context, session *hlsSession, n
+ 			break
+ 		}
++		bare := n == p.last && errors.Is(err, io.EOF) && p.ended() && !p.broken
+ 		s.reset()
+ 		os.Remove(out)
++		if bare {
++			s.mu.Lock()
++			s.bare = n
++			s.mu.Unlock()
++			return false, nil
++		}
+ 		logging.For("media").Warn("continuous segment rejected", "cancelled", ctx.Err() != nil, "invalid", v.reason != "", "read_error", err != nil, "input_lost", p.input.failed(), "kept", kept)
+ 		if ctx.Err() != nil || errors.Is(err, types.ErrHLSSegmentTimeout) {
+@@ -667,4 +739,26 @@ func frameCut(n int, rate float64) float64 {
  	return math.Ceil(t*rate-1e-8) / rate
  }
 +
@@ -164,7 +197,7 @@
 +	"runtime"
  	"strings"
  	"sync"
-@@ -1028,2 +1029,156 @@ func TestDemandLateFallback(t *testing.T) {
+@@ -1028,2 +1029,199 @@ func TestDemandLateFallback(t *testing.T) {
  	}
  }
 +
@@ -321,6 +354,49 @@
 +		}
 +	}
 +}
++
++// The last segment has sound and no video frame, and the file does not say how
++// long its video is. The producer read the file to its end and has nothing
++// there: no other one reads it again before the encode apart.
++func TestDemandLastSegmentWithoutVideo(t *testing.T) {
++	film := filepath.Join(t.TempDir(), "film.mkv")
++	if err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-t", "8", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-t", "8.5", "-i", "sine=frequency=660:sample_rate=48000", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", film).Run(); err != nil {
++		t.Fatal(err)
++	}
++	var opened atomic.Int32
++	f := newDemandFixture(t.Context(), t, "24", 8.5, 48000, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			if r.Header.Get("Range") == "bytes=0-" {
++				opened.Add(1)
++			}
++			http.ServeFile(w, r, film)
++		})
++	})
++	f.s.videoEnd = 0
++	if last := f.s.lastSegment(); last != 2 {
++		t.Fatal(last)
++	}
++	ask := func(n int, readers int32) {
++		t.Helper()
++		before := opened.Load()
++		path, err := f.m.transcodeSegment(t.Context(), f.s, n, segMuxed, 0, segLive)
++		if err != nil {
++			t.Fatal(n, err)
++		}
++		if got := opened.Load() - before; got != readers {
++			t.Error("segment", n, "took", got, "more FFmpegs, not", readers)
++		}
++		if n == 2 {
++			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
++				t.Fatal(err)
++			}
++		}
++	}
++	ask(0, 1)
++	ask(1, 0)
++	ask(2, 1)
++	ask(2, 1) // and it is remembered
++}
 --- a/internal/media/hls.go
 +++ b/internal/media/hls.go
 @@ -1288,5 +1288,5 @@ func (s *hlsSession) writePlaylist(path, segPrefix string) error {
@@ -330,14 +406,14 @@
 +		n = s.lastSegment() + 1
  	}
  	if n == 0 {
-@@ -1677,5 +1677,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1692,5 +1692,5 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  	dur := segDur
  	if sessionDur > 0 {
 -		if rem := sessionDur - start; rem > 0 && rem < dur {
 +		if rem := sessionDur - start; rem > 0 && (rem < dur || kind == segMuxed && n == s.lastSegment()) {
  			dur = rem
  		}
-@@ -1735,4 +1735,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1750,4 +1750,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  		job.start = s.series.boundary(n, rate)
  		job.dur = math.Min(sessionDur, frameCut(n+1, rate)) - job.start
 +		if n == s.lastSegment() {
@@ -345,11 +421,12 @@
 +		}
  		if job.dur <= 0 {
  			job.start = start
-@@ -1741,5 +1744,6 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1756,5 +1759,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  		want := segExpectation(kind, hasVideo, videoEnd, hasAudio, start, dur)
  		inspect := m.segmentInspector(s, n, filename, sessionDur, want)
 -		if want.video && start+segDur < sessionDur {
 +		// A producer that got this far has the last segment too, video or not.
-+		if want.video || s.series.at(n) {
++		// One that ended with nothing for it settles that.
++		if (want.video || s.series.at(n)) && !s.series.without(n) {
  			ok, cause := m.produceSegment(dctx, s, n, job, sessionDur, inspect, tmp)
  			if cause != nil {
