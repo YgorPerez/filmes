@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { FilmViewProps } from './film-view'
 import { onDemand } from './ds/on-demand'
-import { filmViewQuery } from './my-taste-queries'
+import { filmViewQuery } from './title-queries'
 
 // The title's page inside its sheet (`film-sheet.tsx`), and what brings it ahead of the tap (`title-ahead.ts`).
 
