@@ -1613,9 +1613,13 @@ open class ViewingActivity : Activity() {
             tell(switchNotice(Switch.Audio(languageName(code))))
             return
         }
-        if (controls.prepared != null) savePosition() else recovering = false
+        // The voices of a search under way wait for this pick to find nothing.
+        val kept = keptVoices.takeIf { controls.prepared == null }
+        if (controls.prepared != null) savePosition() else restRecovery()
         operation = "language"
         resetAttempts()
+        keptVoices = kept
+        beforePick?.inSearch = controls.prepared == null && (kept != null || stallVoices.isNotEmpty())
         if (controls.prepared != null) chose()
         startPick(PickKind.VOICE, PickedFile(language = code), choice(beforePick?.exact))
         outcomes.search()
@@ -2079,7 +2083,8 @@ open class ViewingActivity : Activity() {
 
     /** A pick of a voice under way leaves the language as it was before it. */
     private fun undoVoice() {
-        val before = beforePick?.takeIf { picking?.pick?.kind == PickKind.VOICE } ?: return
+        val before = beforePick?.takeIf { picksVoice } ?: return
+        before.inSearch = false
         pickedAudio = before.audio
         recalledAudio = before.recalled
         pickedEarlier = before.earlier
@@ -2648,7 +2653,7 @@ open class ViewingActivity : Activity() {
         // It goes on if the search ends now: what plays reads it.
         now.slow?.entering = source.data.optString("fileId")
         stalls = 0
-        recovering = false
+        if (picksVoice) restRecovery() else recovering = false
         // The engine keeps it for the player now.
         now.torrent = null
         if (controls.prepared == null) {
@@ -2671,6 +2676,8 @@ open class ViewingActivity : Activity() {
         if (!ofTheDevice && (source.direct == null || !readsDirectly(broke))) rememberFailure(source.data)
         if (mayReturn) leaveBehind(source)
         leftByItself(played = true)
+        // Its [Picking] ends as a file of hers opens with no film to go back to.
+        if (searchWaits) beforePick?.inSearch = true
         fellBack = true
         fileStart.because(lastMedia.first)
         stopSource()
@@ -3463,7 +3470,10 @@ open class ViewingActivity : Activity() {
     private var recalledAudio: String? = null
     /** What the play asked for before her last pick, back in place when no source has the picked language. */
     private var beforePick: BeforePick? = null
-    private class BeforePick(val audio: String?, val recalled: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?, val track: String?)
+    private class BeforePick(val audio: String?, val recalled: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?, val track: String?) {
+        /** The film is gone, and the search after it looks for the voice she picked. */
+        var inSearch = false
+    }
     /** The language she took when the title had none of hers (#3940): for this title or episode, not the next. */
     private var acceptedAudio: String? = null
     /** The server was asked what the title has, once this device's files ran out. */
@@ -3478,6 +3488,7 @@ open class ViewingActivity : Activity() {
         languageTried = 0
         missedLanguage = null
         keptVoices = null
+        beforePick?.inSearch = false
         askedServer = false
         lostBy = null
         searched.clear()
@@ -4014,6 +4025,14 @@ open class ViewingActivity : Activity() {
             field = value
             if (!value) stallVoices = emptyList()
         }
+
+    /** The search is hers now: she picked a voice. Those of the stall wait, and it goes on with them if hers is not found (#6164). */
+    private fun restRecovery() {
+        val voices = stallVoices
+        recovering = false
+        stallVoices = voices
+    }
+
     /** The voices that the search after a stall may end in, in their turn, with no quality remembered. They are set as it
      * starts and count until a picture comes: a file refused or broken on the way does not lose them. After them the film
      * comes back; with none to come back, there are none, and any language may play (#2703). */
@@ -4031,7 +4050,7 @@ open class ViewingActivity : Activity() {
     private fun voicesAfter(playing: Source): KeptVoices? {
         // A pick under way has rules of its own. These wait for it to find nothing.
         if ((picking?.before ?: choice()).exact?.fixed != false) return null
-        val before = beforePick?.takeIf { picking?.pick?.kind == PickKind.VOICE }
+        val before = beforePick?.takeIf { picksVoice }
         val language = before?.language ?: language
         val heard = heard(playing)
         // A track she turned to is the voice she asks for.
@@ -4052,7 +4071,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] stopped. One that showed no picture leaves the turns of the one before it. */
     private fun keepVoices(source: Source) {
-        if (prepared === source || voicesKept == null) keptVoices = voicesAfter(source)
+        if (prepared === source || voicesKept == null && !(picksVoice && keptVoices != null)) keptVoices = voicesAfter(source)
     }
 
     /**
@@ -4060,13 +4079,24 @@ open class ViewingActivity : Activity() {
      * profile's: the one that played may be a dub of the last resort.
      */
     private fun voicesOfStall(): List<String> {
-        if (episode != null) return listOfNotNull(episodeVoice())
+        // One she is picking has its own search. These are for when it finds nothing.
+        val before = beforePick?.takeIf { picksVoice }
+        val language = before?.language ?: language
+        val turned = if (before != null) before.track else turnedVoice()
+        if (episode != null) return listOfNotNull(
+            if (before != null) before.exact?.marked ?: turned ?: prepared?.let(::heard) ?: language.preferred else episodeVoice())
         val original = originals().firstOrNull() ?: return emptyList()
-        return listOfNotNull(language.picked ?: turnedVoice(), original, language.preferred).distinctBy(::language)
+        return listOfNotNull(language.picked ?: turned, original, language.preferred).distinctBy(::language)
     }
 
     /** The voices that the search under way may still end in. */
-    private val voicesLeft get() = voicesKept?.left ?: stallVoices
+    private val voicesLeft get() = voicesKept?.left ?: stallVoices.takeUnless { picksVoice }.orEmpty()
+
+    /** A voice she picked is looked for, in place of those of the search. */
+    private val picksVoice get() = picking?.pick?.kind == PickKind.VOICE || beforePick?.inSearch == true
+
+    /** It took the place of a search after a file that stopped, which goes on if it finds nothing. */
+    private val searchWaits get() = picksVoice && (keptVoices != null || stallVoices.isNotEmpty())
 
     /** The first of these voices that a listed file still has. */
     private fun List<String>.listed(playing: Source) =
@@ -4085,7 +4115,7 @@ open class ViewingActivity : Activity() {
     private val originalVoice: String? get() {
         voicesKept?.let { return it.left.first() }
         // A voice she picks takes its place.
-        if (only == null && picking?.pick?.kind != PickKind.VOICE) stallVoices.firstOrNull()?.let { return it }
+        if (only == null && !picksVoice) stallVoices.firstOrNull()?.let { return it }
         return if (episode == null && (pinnedHeight != null || automaticRetry || picking?.pick?.kind == PickKind.QUALITY)) originals().firstOrNull() else null
     }
 
@@ -4305,7 +4335,7 @@ open class ViewingActivity : Activity() {
         if (losesSlow()) handSlow()
         if (picking != null && stalls > 0) {
             outcomes.failed(lastMedia)
-            recovering = false
+            if (picksVoice) restRecovery() else recovering = false
             return loseFilm(source)
         }
         // The ones left for last are still to be tried (#4865).
@@ -5319,9 +5349,10 @@ open class ViewingActivity : Activity() {
         if (only != null) return false
         val slow = afterSlow?.takeIf { it.first == source.data.optString("fileId") }
         val another = notAsLongAs(filmDuration(source), length) || slow != null && isOther(source, length, slow.second)
-        val held = originalVoice ?: heldVoice
+        // With a search to go on with, a file that has none of the voice she picked is no answer to her.
+        val held = originalVoice ?: heldVoice ?: language.picked.takeIf { searchWaits }
         val wanted = held ?: requestedAudio
-        val hers = source.manual || source.local || replay != null || slow == null && (chosenSource || isPicked(source))
+        val hers = source.manual || source.local || replay != null || slow == null && !searchWaits && (chosenSource || isPicked(source))
         if (!unverified && (hers || controls.prepared != null)) return false
         val refused = unverified || slow != null && another || if (held != null) tracks.lackAudio(listOf(held)) else onlyHers && tracks.lackAudio(language.order)
         val lacks = wanted != null && source.speaks(wanted) && tracks.lackAudio(listOf(wanted))
@@ -6316,7 +6347,7 @@ open class ViewingActivity : Activity() {
                 return true
             }
             // The voice she picked before a quality is the only one.
-            if ((originalVoice != null || heldVoice != null || pinnedHeight != null) && picking?.pick?.kind != PickKind.VOICE) return false
+            if ((originalVoice != null || heldVoice != null || pinnedHeight != null) && !picksVoice) return false
             if (body.has("requestedAudio")) {
                 if (language.ranOut()) refreshLanguage(id, from, choice) else otherLanguage(id, from, choice)
                 return true
@@ -6748,9 +6779,15 @@ open class ViewingActivity : Activity() {
             failPick("no_source", ending = PickEnding.NO_LANGUAGE)
             return
         }
-        // The film stopped meanwhile, in a remembered quality: a voice that found nothing leaves the play as it was before it.
-        if (keptVoices != null && picking?.pick?.kind == PickKind.VOICE) {
-            failPick("no_source", ending = PickEnding.NO_LANGUAGE)
+        // The film stopped before or meanwhile: a voice that found nothing leaves the search as it was without it.
+        if (searchWaits) {
+            forgetVoices()
+            if (picking != null) failPick("no_source", ending = PickEnding.NO_LANGUAGE)
+            else {
+                undoVoice()
+                operation = "replacement"
+                resolve(id, 0)
+            }
             missedLanguage = code
             return
         }
@@ -7715,6 +7752,8 @@ open class ViewingActivity : Activity() {
             behind = null
             lostBy = null
             keptVoices = null
+            stallVoices = emptyList()
+            beforePick?.inSearch = false
             if (originals().any(shown::promises)) originalPlayed = true
             linkPlayed(shown)
             comeBack = emptySet()
