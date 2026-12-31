@@ -1,8 +1,16 @@
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 
 type Engine = NonNullable<HlsJsAdapter['engine']>
-type Loader = NonNullable<Engine['config']['fLoader']>
+type Loader = Engine['config']['loader']
 type Load = Parameters<InstanceType<Loader>['load']>
+type FragLoader = NonNullable<Engine['config']['fLoader']>
+type PlaylistLoader = NonNullable<Engine['config']['pLoader']>
+/** What hls.js asks for: a piece has its `frag`, a playlist its `type`. */
+type Asked = {
+  frag?: { type: string; start: number; end: number }
+  type?: string
+  id?: number | null
+}
 
 /** Said on the video, once for each wait, when a film that plays has had no
  * answer for the text of this moment. `detail` is the last answer. */
@@ -12,9 +20,80 @@ const LOOK_MS = 500
 /** Looks in a row without the text before saying so: two seconds. */
 const LOOKS = 4
 
-/** Has the subtitles inside the film of `media` ask again by themselves.
- * hls.js counts their errors with the film's, and stops loading the film after
- * a few: it never hears of them (#5982). */
+/** `Usual`, with the subtitles asked for until they come. */
+function keeping(engine: Engine, Usual: Loader): Loader {
+  return class extends Usual {
+    private looking?: number
+    override load(...[context, options, callbacks]: Load) {
+      const { frag, type, id } = context as Asked
+      if (frag ? frag.type !== 'subtitle' : type !== 'subtitleTrack')
+        return super.load(context, options, callbacks)
+      let answer = 'none'
+      const again = {
+        maxNumRetry: Infinity,
+        retryDelayMs: 1000,
+        maxRetryDelayMs: 1000,
+        shouldRetry: (
+          _: unknown,
+          _count: number,
+          timeout: boolean,
+          response?: { code?: number },
+        ) => {
+          answer = timeout ? 'timeout' : 'http_' + (response?.code ?? 0)
+          return true
+        },
+      }
+      let looks = 0
+      let said = false
+      this.looking = window.setInterval(() => {
+        // hls.js drops the pieces of a track turned off, and not its playlist.
+        // Destroyed, it does not stand in the way when the track is on again.
+        if (!frag && engine.subtitleTrack !== id) return this.destroy()
+        const video = engine.media
+        if (!video || said) return
+        const { currentTime: at, paused, readyState } = video
+        const missed =
+          !paused &&
+          readyState >= 3 &&
+          (!frag || (at >= frag.start && at < frag.end))
+        looks = missed ? looks + 1 : 0
+        if (looks < LOOKS) return
+        said = true
+        video.dispatchEvent(new CustomEvent(SUBTITLE_LATE, { detail: answer }))
+      }, LOOK_MS)
+      super.load(
+        context,
+        {
+          ...options,
+          loadPolicy: {
+            ...options.loadPolicy,
+            timeoutRetry: again,
+            errorRetry: again,
+          },
+        },
+        {
+          ...callbacks,
+          onSuccess: (...data) => {
+            window.clearInterval(this.looking)
+            callbacks.onSuccess(...data)
+          },
+        },
+      )
+    }
+    override abort() {
+      window.clearInterval(this.looking)
+      super.abort()
+    }
+    override destroy() {
+      window.clearInterval(this.looking)
+      super.destroy()
+    }
+  }
+}
+
+/** Has the subtitles inside the film of `media`, and their playlists, ask again
+ * by themselves. hls.js counts their errors with the film's, and stops loading
+ * the film after a few: it never hears of them (#5982). */
 export function keepSubtitles(media: HlsJsAdapter) {
   const kept = new WeakSet<Engine>()
   const keep = () => {
@@ -22,61 +101,19 @@ export function keepSubtitles(media: HlsJsAdapter) {
     if (!engine || kept.has(engine)) return
     kept.add(engine)
     const { config } = engine
-    const Usual = config.fLoader ?? (config.loader as Loader)
-    config.fLoader = class extends Usual {
-      private looking?: number
-      override load(...[context, options, callbacks]: Load) {
-        const { frag } = context
-        if (frag.type !== 'subtitle')
-          return super.load(context, options, callbacks)
-        let answer = 'none'
-        const again = {
-          maxNumRetry: Infinity,
-          retryDelayMs: 1000,
-          maxRetryDelayMs: 1000,
-          shouldRetry: (
-            _: unknown,
-            _count: number,
-            timeout: boolean,
-            response?: { code?: number },
-          ) => {
-            answer = timeout ? 'timeout' : 'http_' + (response?.code ?? 0)
-            return true
-          },
-        }
-        let looks = 0
-        this.looking = window.setInterval(() => {
-          const video = engine.media
-          if (!video) return
-          const { currentTime: at, paused, readyState } = video
-          const missed =
-            !paused && readyState >= 3 && at >= frag.start && at < frag.end
-          looks = missed ? looks + 1 : 0
-          if (looks < LOOKS) return
-          window.clearInterval(this.looking)
-          video.dispatchEvent(
-            new CustomEvent(SUBTITLE_LATE, { detail: answer }),
-          )
-        }, LOOK_MS)
-        super.load(
-          context,
-          {
-            ...options,
-            loadPolicy: {
-              ...options.loadPolicy,
-              timeoutRetry: again,
-              errorRetry: again,
-            },
-          },
-          callbacks,
-        )
-      }
-      // hls.js calls it after any end of the request.
-      override destroy() {
-        window.clearInterval(this.looking)
-        super.destroy()
-      }
-    }
+    const { fLoader, pLoader } = config
+    const made = new Map<Loader, Loader>()
+    /** Reads `config.loader` at each request, as hls.js does: others change it
+     * before and after this, and `raceEpisode` for one request alone. */
+    const over = (own?: Loader) =>
+      function (now: Engine['config']) {
+        const Usual = own ?? now.loader
+        const Kept = made.get(Usual) ?? keeping(engine, Usual)
+        made.set(Usual, Kept)
+        return new Kept(now)
+      } as unknown as Loader
+    config.fLoader = over(fLoader as Loader | undefined) as FragLoader
+    config.pLoader = over(pLoader as Loader | undefined) as PlaylistLoader
   }
   keep()
   media.addEventListener('loadstart', keep)

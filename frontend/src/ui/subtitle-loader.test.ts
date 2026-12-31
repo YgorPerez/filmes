@@ -3,6 +3,7 @@
 // stop the film (#5982).
 import { Hls } from '@videojs/hlsjs-video'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { raceEpisode } from './episode-loader'
 import { keepSubtitles, SUBTITLE_LATE } from './subtitle-loader'
 
 /** The requests under way or done, answered by hand. */
@@ -12,6 +13,7 @@ class Request {
   readyState = 0
   status = 0
   response: ArrayBuffer | null = null
+  responseText = '#EXTM3U'
   responseURL = ''
   responseType = ''
   aborted = false
@@ -148,4 +150,153 @@ test('stops asking when the piece is no longer wanted', () => {
   expect(asked).toHaveLength(1)
   expect(told.onAbort).toHaveBeenCalledOnce()
   expect(late).toEqual([])
+})
+
+/** A film that plays, with a track on whose playlist is asked for as hls.js
+ * does, which gives no request a second try. */
+function asksPlaylist(type = 'subtitleTrack') {
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { value: 4, writable: true },
+    currentTime: { value: 21, writable: true },
+    paused: { value: false },
+  })
+  const late: unknown[] = []
+  video.addEventListener(SUBTITLE_LATE, (event) =>
+    late.push((event as CustomEvent).detail),
+  )
+  const engine = {
+    config: { ...Hls.DefaultConfig },
+    media: video,
+    subtitleTrack: 1,
+  }
+  const media = Object.assign(new EventTarget(), { engine })
+  keepSubtitles(media as unknown as Parameters<typeof keepSubtitles>[0])
+  const told = {
+    onSuccess: vi.fn<() => void>(),
+    onError: vi.fn<() => void>(),
+    onTimeout: vi.fn<() => void>(),
+  }
+  const ask = () => {
+    const { config } = engine
+    const loader = new (config.pLoader ?? config.loader)(config)
+    loader.load(
+      {
+        url: 'http://127.0.0.1/sub1.m3u8',
+        responseType: 'text',
+        type,
+        id: 1,
+      } as Parameters<typeof loader.load>[0],
+      {
+        loadPolicy: {
+          maxTimeToFirstByteMs: 10_000,
+          maxLoadTimeMs: 20_000,
+          timeoutRetry: null,
+          errorRetry: null,
+        },
+      } as Parameters<typeof loader.load>[1],
+      told,
+    )
+    return loader
+  }
+  return { engine, video, late, told, ask }
+}
+
+test('asks for the list of a subtitle until it comes, and says that it is late', () => {
+  const { ask, told, late, video } = asksPlaylist()
+  ask()
+  for (const status of [504, 502, 404, 504]) {
+    asked.at(-1)!.answer(status)
+    vi.advanceTimersByTime(1000)
+  }
+  // A seek asks for nothing else, and is no second wait.
+  Object.assign(video, { currentTime: 200, readyState: 1 })
+  vi.advanceTimersByTime(1000)
+  Object.assign(video, { readyState: 4 })
+  vi.advanceTimersByTime(10_000)
+  expect(asked).toHaveLength(6)
+  expect(asked[4]!.aborted).toBe(true)
+  expect(told.onError).not.toHaveBeenCalled()
+  expect(told.onTimeout).not.toHaveBeenCalled()
+  expect(late).toEqual(['http_502'])
+  asked.at(-1)!.answer(200)
+  expect(told.onSuccess).toHaveBeenCalledOnce()
+  // hls.js keeps no loader that is done, and does not destroy it.
+  vi.advanceTimersByTime(20_000)
+  expect(late).toHaveLength(1)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('says nothing of a list that came in time', () => {
+  const { ask, late } = asksPlaylist()
+  ask()
+  asked[0]!.answer(200)
+  vi.advanceTimersByTime(20_000)
+  expect(late).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test.each(['manifest', 'level', 'audioTrack'])(
+  'leaves the %s playlist its errors',
+  (type) => {
+    const { ask, told, late } = asksPlaylist(type)
+    ask()
+    asked[0]!.answer(504)
+    vi.advanceTimersByTime(20_000)
+    expect(told.onError).toHaveBeenCalledOnce()
+    ask()
+    vi.advanceTimersByTime(20_000)
+    expect(told.onTimeout).toHaveBeenCalledOnce()
+    expect(asked).toHaveLength(2)
+    expect(late).toEqual([])
+  },
+)
+
+test('lets go of the list when hls.js asks for another track', () => {
+  const { ask, late } = asksPlaylist()
+  const loader = ask()
+  asked[0]!.answer(504)
+  loader.abort()
+  vi.advanceTimersByTime(20_000)
+  expect(asked).toHaveLength(1)
+  expect(late).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('lets go of the list of a subtitle turned off, which hls.js does not', () => {
+  const { ask, engine, late } = asksPlaylist()
+  const loader = ask()
+  asked[0]!.answer(504)
+  engine.subtitleTrack = -1
+  vi.advanceTimersByTime(20_000)
+  expect(asked).toHaveLength(1)
+  expect(late).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+  // hls.js ignores a second request while the first has its context.
+  expect(loader.context).toBeNull()
+})
+
+test('uses the loader that hls.js has at each request, whoever set it and when', () => {
+  const { ask, engine } = asksPlaylist('manifest')
+  const { loader: Usual } = engine.config
+  const seen: string[] = []
+  engine.config.loader = class extends Usual {
+    override load(...args: Parameters<InstanceType<typeof Usual>['load']>) {
+      seen.push('later')
+      super.load(...args)
+    }
+  }
+  const prepare = vi.fn<Parameters<typeof raceEpisode>[1]>(() =>
+    Promise.resolve(undefined),
+  )
+  raceEpisode(
+    engine as unknown as Parameters<typeof raceEpisode>[0],
+    prepare,
+    () => {},
+  )
+  ask()
+  ask()
+  // The race is for the first playlist alone.
+  expect(prepare).toHaveBeenCalledOnce()
+  expect(seen).toEqual(['later', 'later'])
 })
