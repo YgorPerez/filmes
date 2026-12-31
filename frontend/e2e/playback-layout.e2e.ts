@@ -15,6 +15,7 @@ import {
   shownSubtitle,
   stubAudioTracks,
   wholePlayer,
+  playsOn,
 } from './playback-support'
 
 /** Opens Voz or Legenda; a tap on its button while the other is open would
@@ -407,6 +408,7 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
   await reactHydrated(start)
   await start.click()
   const video = page.getByLabel('Reprodução de T1E2')
+  await playsOn(video)
   await video.evaluate(async (v: HTMLVideoElement) => {
     await v.play()
     v.currentTime = 15
