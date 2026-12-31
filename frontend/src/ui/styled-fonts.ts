@@ -109,7 +109,7 @@ async function readFonts(
     if (signal.aborted) return
     const { held } = fonts
     try {
-      const all = await readWhileSpared(film.runsShort, fonts, signal)
+      const all = await readWhileSpared(() => film.runsShort(), fonts, signal)
       if (all) return all
     } catch (error) {
       if (signal.aborted) return
