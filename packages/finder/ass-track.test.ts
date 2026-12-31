@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import { fileHash } from './subtitles.ts'
 import { assTracks, showsSubtitles } from './ass-track.ts'
 
@@ -25,11 +25,9 @@ void test('the subtitle hash also finds the ASS track without a second read of t
   assert.equal(tracks.length, 1)
   const [track] = tracks
   assert.equal(track!.language, 'pt')
-  const { script, fonts } = await track!.embedded.read(
-    3,
-    new AbortController().signal,
-  )
-  assert.equal(fonts.length, 1)
+  const { signal } = new AbortController()
+  const { script } = await track!.embedded.read(3, signal)
+  assert.equal((await track!.embedded.fonts!.read(signal)).length, 1)
   assert.match(
     script,
     /Dialogue: 0,0:00:02.00,0:00:10.00,Default,,0,0,0,,Chegamos, enfim!/,
@@ -61,11 +59,9 @@ void test('an indexed track reads just the nearby subtitle packets when the file
     },
   })
   assert.equal(requests.length, 0)
-  const { script, fonts } = await track!.embedded.read(
-    3,
-    new AbortController().signal,
-  )
-  assert.equal(fonts.length, 1)
+  const { signal } = new AbortController()
+  const { script } = await track!.embedded.read(3, signal)
+  assert.equal((await track!.embedded.fonts!.read(signal)).length, 1)
   assert.match(script, /Chegamos, enfim!/)
   assert.match(script, /\\k300/)
   assert.ok(requests.length > 0)
@@ -154,3 +150,143 @@ for (const [codec, more, listed, shows] of [
     assert.equal(tracks.length, listed)
     assert.equal(showsSubtitles(head), shows)
   })
+
+/** The clip with its fonts padded to `size` bytes by an attachment that is not
+ * a font, from a server the test feeds: `asked` has each range, and the
+ * attachments come only as `give` sends them. */
+function slowFile(size: number, hash?: string) {
+  const at = clip.lastIndexOf(Buffer.from([0x19, 0x41, 0xa4, 0x69]))
+  const oldSize = clip.readUInt16BE(at + 4) & 0x3fff
+  const old = clip.subarray(at + 6)
+  const pad = Buffer.alloc(size - oldSize)
+  pad[0] = 0xec
+  pad[1] = 0x01
+  pad.writeUIntBE(pad.length - 9, 3, 6)
+  const header = Buffer.from([
+    0x19, 0x41, 0xa4, 0x69, 0x01, 0, 0, 0, 0, 0, 0, 0,
+  ])
+  header.writeUIntBE(size, 6, 6)
+  // Only what stands before the attachments is used: the rest moves.
+  const file = Buffer.concat([
+    clip.subarray(0, at),
+    header,
+    old.subarray(0, oldSize),
+    pad,
+    Buffer.alloc(4096),
+  ])
+  const asked: [number, number][] = []
+  let feed: ReadableStreamDefaultController<Uint8Array> | undefined
+  let sent = 0
+  const [track] = assTracks(
+    {
+      head: file.subarray(0, at + 4),
+      tail: file.subarray(-1024),
+      size: file.length,
+      url: 'https://example.test/film.mkv',
+      fetcher: async (_, init) => {
+        const range = new Headers(init?.headers).get('range')!
+        const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(range)!
+        const [from, to] = [Number(a), Number(b)]
+        asked.push([from, to])
+        const headers = {
+          'content-range': `bytes ${from}-${to}/${file.length}`,
+        }
+        if (to - from < 4096)
+          return new Response(Uint8Array.from(file.subarray(from, to + 1)), {
+            status: 206,
+            headers,
+          })
+        sent = from
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            feed = controller
+            init?.signal?.addEventListener('abort', () =>
+              controller.error(init.signal!.reason),
+            )
+          },
+        })
+        return new Response(body, { status: 206, headers })
+      },
+    },
+    hash,
+  )
+  const turns = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+  }
+  return {
+    fonts: track!.embedded.fonts!,
+    asked,
+    from: at + header.length,
+    async give(bytes: number) {
+      await turns()
+      feed!.enqueue(Uint8Array.from(file.subarray(sent, sent + bytes)))
+      sent += bytes
+      await turns()
+    },
+    turns,
+  }
+}
+
+/** What the reading of the header of the attachments already brings of them. */
+const BLOCK = 4096 - 12
+
+void test('fonts that take minutes to come are read whole, and end 15 s after the last byte (#6057)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const slow = slowFile(BLOCK + 60_000)
+    const { signal } = new AbortController()
+    const read = slow.fonts.read(signal)
+    for (let part = 0; part < 6; part++) {
+      await slow.give(10_000)
+      mock.timers.tick(14_000)
+    }
+    assert.equal((await read).length, 1)
+
+    const cut = slowFile(BLOCK + 60_000)
+    const failed = assert.rejects(cut.fonts.read(signal), {
+      name: 'TimeoutError',
+    })
+    await cut.give(10_000)
+    mock.timers.tick(15_000)
+    await failed
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+void test('a reading of the fonts that stopped goes on from its last byte, by another link too, and is not done twice (#6057)', async () => {
+  const film = slowFile(BLOCK + 60_000, 'one')
+  const stop = new AbortController()
+  const stopped = assert.rejects(film.fonts.read(stop.signal))
+  await film.give(25_000)
+  stop.abort()
+  await stopped
+  assert.equal(film.fonts.held, BLOCK + 25_000)
+
+  const again = slowFile(BLOCK + 60_000, 'one')
+  const { signal } = new AbortController()
+  const read = again.fonts.read(signal)
+  await again.give(35_000)
+  const fonts = await read
+  assert.equal(fonts.length, 1)
+  assert.deepEqual(again.asked.at(-1), [
+    again.from + BLOCK + 25_000,
+    again.from + BLOCK + 59_999,
+  ])
+
+  const third = slowFile(BLOCK + 60_000, 'one')
+  assert.equal(await third.fonts.read(signal), fonts)
+  assert.deepEqual(third.asked, [])
+
+  const other = slowFile(BLOCK + 60_000, 'two')
+  assert.equal(other.fonts.held, 0)
+})
+
+void test('more than 16 MiB of fonts are not asked for', async () => {
+  const film = slowFile(16 * 1024 * 1024 + 1)
+  await assert.rejects(
+    film.fonts.read(new AbortController().signal),
+    /ass_size/,
+  )
+  assert.equal(film.asked.length, 1)
+})

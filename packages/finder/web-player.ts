@@ -842,7 +842,7 @@ async function ownOf(
   const withChapter = chapter ? { markers: { ...source.markers, chapter } } : {}
   if (!new TextDecoder('latin1').decode(ends.head).includes('S_TEXT/ASS'))
     return withChapter
-  const embedded = assTracks(ends).map((track) => ({
+  const embedded = assTracks(ends, file.hash).map((track) => ({
     ...track,
     url: track.url + ':' + file.hash,
   }))
