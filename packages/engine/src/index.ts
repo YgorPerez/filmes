@@ -818,7 +818,9 @@ export {
   type ToldStart,
 } from './speed/starts.ts'
 export {
+  groupJob,
   groupRecommendation,
+  prepareGroupRecommendation,
   type GroupRecommendationRequest,
 } from './households/group-recommendation.ts'
 export * from './households/history.ts'

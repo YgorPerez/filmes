@@ -104,6 +104,8 @@ const processEngine = (): Engine =>
     // The home's Prateleiras too (#2795): seconds of CPU, which would hold
     // every other request.
     home: (request) => appAdminJobs().home(request),
+    // And a group's Explorar, before anyone opens it (Falha 134).
+    group: (request) => appAdminJobs().group(request),
     // And what the Galeria reads first (#5546).
     gallery: () => appAdminJobs().gallery(),
   }))

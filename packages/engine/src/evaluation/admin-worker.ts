@@ -3,6 +3,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { galleryJob } from '../catalog/browse.ts'
 import { computePredictions } from '../catalog/predicted.ts'
 import { makeEngine, type Outcome } from '../runtime/Engine.ts'
+import { groupJob } from '../households/group-recommendation.ts'
 import { homeJob } from '../recommendation/shelves.ts'
 import type { AdminJob, WorkerData, WorkerMessage } from './admin-jobs.ts'
 import { evaluate, progressTo } from './evaluate.ts'
@@ -25,7 +26,7 @@ let stalePredictions = false
 const engine = makeEngine(vars, {
   nightly: false,
   // A home does not wait for a new set of Notas previstas: the app asks for it.
-  ...(job.kind === 'home' && {
+  ...((job.kind === 'home' || job.kind === 'group') && {
     predictions: () => {
       stalePredictions = true
     },
@@ -36,6 +37,7 @@ const jobs: {
   [Kind in AdminJob['kind']]: (asked: JobOf<Kind>) => Promise<Outcome<unknown>>
 } = {
   home: (asked) => engine.run(homeJob(asked.request, () => stalePredictions)),
+  group: (asked) => engine.run(groupJob(asked.request)),
   gallery: () => engine.run(galleryJob),
   replay: () => engine.run(replaySessions),
   predictions: (asked) =>

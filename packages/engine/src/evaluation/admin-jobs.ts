@@ -9,6 +9,10 @@ import type {
   HomeJobRequest,
   HomeJobResult,
 } from '../recommendation/shelves.ts'
+import type {
+  GroupJobResult,
+  GroupRecommendationRequest,
+} from '../households/group-recommendation.ts'
 import type { KeptValues } from '../sqlite/Sqlite.ts'
 import type { SessionsReplay } from './replay-sessions.ts'
 
@@ -21,13 +25,14 @@ import type { SessionsReplay } from './replay-sessions.ts'
 //
 // The home's Prateleiras (#2795) run here as well, one at a time but in a line of their own: a home never waits
 // for an `evaluate` of minutes. Two are never joined here, as a setting may change between them; the engine shares
-// the same home's (`sharedRead`). What the Galeria reads first (#5546) waits for nothing: the app's start asks for it
+// the same home's (`sharedRead`). A group's Explorar (Falha 134) takes its turn in that line. What the Galeria reads first (#5546) waits for nothing: the app's start asks for it
 // before anything else. Every worker has less CPU priority than the app's thread, and a home's heap has
 // a bound of its own, for the container's memory.
 
 /** A heavy read. */
 export type AdminJob =
   | { readonly kind: 'home'; readonly request: HomeJobRequest }
+  | { readonly kind: 'group'; readonly request: GroupRecommendationRequest }
   | { readonly kind: 'gallery' }
   | { readonly kind: 'evaluate'; readonly grid: boolean }
   | { readonly kind: 'replay' }
@@ -59,6 +64,10 @@ export interface AdminJobs {
   ) => Promise<Outcome<ComputedPredictions>>
   /** The home's rows in the worker, for `makeEngine`'s `home`. */
   readonly home: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+  /** A group's Explorar in the worker, for `makeEngine`'s `group`. */
+  readonly group: (
+    request: GroupRecommendationRequest,
+  ) => Promise<Outcome<GroupJobResult>>
   /** What the Galeria reads first in the worker, for `makeEngine`'s
    * `gallery`. */
   readonly gallery: () => Promise<Outcome<KeptValues>>
@@ -86,7 +95,9 @@ type Entry = {
 /** The old-space bound of a home's worker, in MB. */
 const HOME_HEAP_MB = 512
 
-const keyOf = (job: Exclude<AdminJob, { kind: 'home' | 'gallery' }>) =>
+const keyOf = (
+  job: Exclude<AdminJob, { kind: 'home' | 'group' | 'gallery' }>,
+) =>
   job.kind === 'replay'
     ? 'replay'
     : job.kind === 'predictions'
@@ -108,7 +119,7 @@ const spawnWorker = (
     const { worker, vars, running } = thread
     const spawned = new Worker(worker, {
       workerData: { vars, job } satisfies WorkerData,
-      ...(job.kind === 'home' && {
+      ...((job.kind === 'home' || job.kind === 'group') && {
         resourceLimits: { maxOldGenerationSizeMb: HOME_HEAP_MB },
       }),
     })
@@ -189,6 +200,10 @@ export function makeAdminJobs(
     home: (request) =>
       withHome({ kind: 'home', request }, new Set()) as Promise<
         Outcome<HomeJobResult>
+      >,
+    group: (request) =>
+      withHome({ kind: 'group', request }, new Set()) as Promise<
+        Outcome<GroupJobResult>
       >,
     gallery: () =>
       spawn({ kind: 'gallery' }, { listeners: new Set() }) as Promise<

@@ -18,6 +18,11 @@ import {
 } from '../catalog/added-episodes.ts'
 import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
 import {
+  type GroupJobResult,
+  GroupJobs,
+  type GroupRecommendationRequest,
+} from '../households/group-recommendation.ts'
+import {
   HomeJobs,
   type HomeJobRequest,
   type HomeJobResult,
@@ -289,6 +294,11 @@ export const makeEngine = (
     /** Who computes the home's Prateleiras (#2795): the app's worker
      * thread. Without it, the call that needs them computes them. */
     readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+    /** Who makes a group's Explorar ahead (Falha 134): the app's worker
+     * thread. Without it, the call makes it. */
+    readonly group?: (
+      request: GroupRecommendationRequest,
+    ) => Promise<Outcome<GroupJobResult>>
     /** Who computes what `warmGallery` keeps (#5546): the app's worker
      * thread. Without it, the call computes it. */
     readonly gallery?: () => Promise<Outcome<KeptValues>>
@@ -323,6 +333,7 @@ export const makeEngine = (
             Effect.provideService(ServiceWake, options.wake ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
+            Effect.provideService(GroupJobs, options.group ?? null),
             Effect.provideService(GalleryJob, options.gallery ?? null),
           ),
         ),

@@ -313,6 +313,7 @@ import {
   requestToday,
   tvSession,
   groupRecommendation,
+  prepareGroupRecommendation,
   searchFilterItems,
   searchCatalog,
   titlesOverLimit,
@@ -2483,6 +2484,7 @@ async function openDeviceGroup(
   const chooser = reader ?? attendees[0]
   if (opened.exitCode === 0 && chooser !== undefined)
     remakeBehind(engine, token, { attendees, chooser })
+  if (opened.exitCode === 0) void prepareGroupExplore(engine, token, attendees)
   return groupShelf(engine, reader, opened)
 }
 
@@ -2497,6 +2499,30 @@ const remakeBehind = (
   void engine
     .run(remakeTvHomes(access, group))
     .then((outcome) => valueOrCode('remakeTvHomes', outcome))
+
+/** The first page of a group's Explorar, made before she opens it (Falha 134).
+ * Only for a group whose PINs were checked. */
+async function prepareGroupExplore(
+  engine: Engine,
+  token: string,
+  [person = '', ...group]: readonly string[],
+  signal?: AbortSignal,
+) {
+  const casa = valueOrCode('tvProfiles', await engine.run(tvProfiles(token)))
+  if (!casa) return
+  const search = await childSearch(
+    engine,
+    [person, ...group],
+    discoverySearch({}),
+  )
+  const made = await engine.run(
+    prepareGroupRecommendation(
+      groupRequest(person, group, casa.household, search, true),
+    ),
+    { signal },
+  )
+  if (!signal?.aborted) valueOrCode('prepareGroupRecommendation', made)
+}
 
 const askedAhead = (asked: unknown) =>
   object(asked) && strings(asked.attendees) && typeof asked.chooser === 'string'
@@ -2538,7 +2564,11 @@ function prepareGroupHome(
       },
     )
     // One given up is no failure.
-    if (!stop.signal.aborted) valueOrCode('prepareTvHome', made)
+    if (stop.signal.aborted) return
+    const ready = valueOrCode('prepareTvHome', made)
+    // The site's Casa lists a group from its Sessão.
+    if (ready !== null && typeof access === 'string')
+      await prepareGroupExplore(engine, access, attendees, stop.signal)
   }
   const mine = { group, stop, ended: make() }
   makingAhead.set(asker, mine)
@@ -8418,11 +8448,13 @@ async function discoveryResults(
       cursor: discoveryCursor(filters.cursor),
       app: true,
     })
-  const kind = GROUP_KINDS[groupKind(search)]
   const unseen = filters.visto !== 'todos'
   const results = stored
     ? groupResults(stored)
-    : await groupFilms(engine, person, group, household, search, kind, unseen)
+    : await groupFilms(
+        engine,
+        groupRequest(person, group, household, search, unseen),
+      )
   if (!results) return null
   const rows = await groupCards(engine, person, results.films)
   const films = groupTitles(rows, search.q)
@@ -8550,24 +8582,26 @@ function discoveryTotal(search: GallerySearch, total: number) {
 
 async function groupFilms(
   engine: Engine,
-  person: string,
-  group: string[],
-  household: string,
-  search: GallerySearch,
-  kind: 'film' | 'show',
-  unseen: boolean,
+  request: ReturnType<typeof groupRequest>,
 ) {
-  const ranked = await engine.run(
-    groupRecommendation({
-      attendees: [person, ...group],
-      household,
-      kind,
-      ...groupOptions(search, person, unseen),
-    }),
-  )
+  const ranked = await engine.run(groupRecommendation(request))
   if (ranked.exitCode !== 0) return null
   return groupResults(ranked.output)
 }
+
+/** What a group's Explorar asks of the engine. */
+const groupRequest = (
+  person: string,
+  group: readonly string[],
+  household: string,
+  search: GallerySearch,
+  unseen: boolean,
+) => ({
+  attendees: [person, ...group],
+  household,
+  kind: GROUP_KINDS[groupKind(search)],
+  ...groupOptions(search, person, unseen),
+})
 
 /** One side of the filters under the group's kind, which the Recomendação
  * takes apart (#3172), as it takes Anime alone (#3190): of the kinds, only
