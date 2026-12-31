@@ -3393,6 +3393,20 @@ function useSource(
   /** This play took back the files left out for lacking her language, with no
    * other left. */
   const takenBack = useRef(false)
+  /** The files this play left for their voices, in order: whether each has none
+   * that may play, and whether it has one of her other languages. */
+  const leftVoices = useRef(
+    new Map<string, { refused: boolean; hers: boolean }>(),
+  )
+  /** The search in her first language ended: it goes back to one of those. */
+  const goesBack = useRef(false)
+  const backTo = () => {
+    if (!goesBack.current) return undefined
+    const out = leftOut()
+    return [...leftVoices.current].find(
+      ([id, { hers }]) => hers && !out.includes(id) && !blocked.current.has(id),
+    )?.[0]
+  }
   /** The files of the title known since an earlier play to lack the languages
    * this one needs (#4891). One she picked is hers, and so is what plays
    * once she asked for any language. */
@@ -3400,10 +3414,11 @@ function useSource(
     // A row marked "só em" is a pick of a quality too.
     if (takenBack.current || avoided.current || exact.current?.anyAudio)
       return []
+    const back = backTo()
     const needed = neededLanguages(props, listed.current)
     const aside = setAsideForAll(browserStorage(), needed)
     return filesOf(titleOf(props)).flatMap(({ fileId }) =>
-      aside.has(fileId) &&
+      (back ? fileId !== back : aside.has(fileId)) &&
       !failedFiles.current.has(fileId) &&
       !blocked.current.has(fileId) &&
       !isPicked(fileId)
@@ -3487,21 +3502,30 @@ function useSource(
     const original = shown.originalAudio ?? listed.current.originalAudio
     const lacks = (codes: readonly string[]) =>
       codes.length > 0 && codes.every((code) => lacksAudio(tracks, code))
-    if (!lacks(audioOrder(onlyAudio(profile) ?? [], original))) {
-      const first = audioOrder([profile.preferredAudioLanguage], original)
-      const needed = neededLanguages(props, {
-        ...listed.current,
-        originalAudio: original,
-      })
-      if (
-        takenBack.current ||
-        !lacks(first) ||
+    const refused = lacks(audioOrder(onlyAudio(profile) ?? [], original))
+    const hers = !lacks(audioOrder(audioList(profile), original))
+    const needed = neededLanguages(props, {
+      ...listed.current,
+      originalAudio: original,
+    })
+    if (
+      !refused &&
+      (takenBack.current ||
+        goesBack.current ||
+        !lacks(audioOrder([profile.preferredAudioLanguage], original)) ||
         // A dub that says so was already the best there was.
-        !setAsideForAll(browserStorage(), needed).has(fileId) ||
-        !mayComeInHers(needed, fileId)
-      )
-        return false
+        !setAsideForAll(browserStorage(), needed).has(fileId))
+    )
+      return false
+    if (
+      leftVoices.current.size >= VOICE_LEAVES ||
+      !mayComeInHers(needed, fileId)
+    ) {
+      // Her next language, here or in a file it left (#2703).
+      goesBack.current = !hers
+      if (!refused && !backTo()) return false
     }
+    leftVoices.current.set(fileId, { refused, hers })
     void play(0, true, 'wrong_language')
     return true
   }
@@ -5800,12 +5824,14 @@ function useSource(
     return 'media_error'
   }
   /** The file names its voices and lacks hers. It opened, so only this title's
-   * search leaves it for last; with "Só estes" on it does not come back. */
+   * search leaves it for last; with "Só estes" on, one that has none of hers
+   * does not come back. */
   function leftForVoice() {
     leftByFailure('wrong_language')
     lastMedia.current = 'media_wrong_language'
     tell('media_wrong_language')
-    if (source?.fileId && onlyAudio(props.profile)) failFile(source.fileId)
+    if (source?.fileId && leftVoices.current.get(source.fileId)?.refused)
+      failFile(source.fileId)
   }
   function mediaFailure(trigger: MediaTrigger, firstFrame = false) {
     if (trigger === 'wrong_language') return leftForVoice()
@@ -6131,6 +6157,8 @@ function useSource(
       preferredUnplayable.current = 0
       preferredRefreshed.current = false
       takenBack.current = false
+      leftVoices.current.clear()
+      goesBack.current = false
       avoided.current = avoid
       pickLost.current = undefined
       unconverted.current.clear()
@@ -6414,12 +6442,14 @@ function useSource(
     const over = mediaFailed && source && isOnly(source)
     const goesOn =
       over &&
-      ((turns && voiceLeft(source, turns) !== undefined) || silentLeft(source))
+      ((automatic && backTo() !== undefined) ||
+        (turns && voiceLeft(source, turns) !== undefined) ||
+        silentLeft(source))
     if (goesOn) recovery.remaining = undefined
     // Only the files left out for her language may still play.
     if (over && automatic && !source.manual) {
       leaveOut()
-      if (!rise()) takeBack()
+      if (!rise() && !backTo()) takeBack()
     }
     const last =
       (source?.manual && (source.byHand || !turns)) ||
@@ -8684,6 +8714,8 @@ const advanceReason = ({ reason, slow }: Advance) =>
 /** The server's next file is known to lack the language (#4891): it is left
  * out before anything opens it. */
 class LacksLanguage extends Error {}
+/** The files a play leaves for their voices before it takes what there is. */
+const VOICE_LEAVES = 3
 
 class AdvanceSource extends Error {
   constructor(readonly step: Advance) {
