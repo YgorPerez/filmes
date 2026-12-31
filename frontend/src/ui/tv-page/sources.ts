@@ -74,6 +74,9 @@ export type Found = {
   unsure?: boolean
   /** Its release name, which tells the subtitles made for it. */
   release?: string
+  /** What the server knows it by, to read in it when its own lines start
+   * (#5449). */
+  fileLines?: string
   /** Who lists it, for the anonymous counts. */
   provider: string
   nextEpisode?: Episode
@@ -155,6 +158,7 @@ type Resolved = {
   audio?: string[]
   selfSufficient?: boolean
   download?: string
+  fileLines?: string
   debridRef?: string
   converts?: false
   converterDown?: boolean
@@ -216,6 +220,7 @@ function fileOf(said: Resolved, wanted: string): Found {
     listed: sourceDetails,
     ...heard(said, detail, wanted),
     release: detail.release,
+    fileLines: said.fileLines,
     provider: detail.addons?.[0] ?? 'unknown',
     nextEpisode,
     stillToAir,

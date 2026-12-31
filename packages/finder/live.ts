@@ -29,7 +29,14 @@ export type Playback = {
   waiting?: boolean
   selectedAudio?: number
   selectedSubtitles?: number
-  subtitleSettings?: { scale: number; delay: number }
+  /** `synced`: its time was corrected, and may be undone (#5449). `replaced`:
+   * it took the place of another one, and the same undoes it (#5462). */
+  subtitleSettings?: {
+    scale: number
+    delay: number
+    synced?: true
+    replaced?: true
+  }
   hasNext?: boolean
   countdown?: boolean
   generation?: number
@@ -236,7 +243,15 @@ export type TvReport =
 /** What a remote asks of the player, on the report it saw. It is spent with
  * the first one. */
 export type TvCommand = { generation: number; sample: number } & (
-  | { type: 'play' | 'pause' | 'next' | 'cancel' | 'subtitleReset' }
+  | {
+      type:
+        | 'play'
+        | 'pause'
+        | 'next'
+        | 'cancel'
+        | 'subtitleReset'
+        | 'subtitleUndo'
+    }
   | { type: 'seek'; position: number }
   | {
       type:
@@ -374,6 +389,7 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         | 'subtitleScale'
         | 'subtitleDelay'
         | 'subtitleReset'
+        | 'subtitleUndo'
         | 'cancel'
         | 'next',
       position?: number,

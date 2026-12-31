@@ -111,26 +111,24 @@ class SpeechTransitionsTest {
             screen.holding = true
             val speech = playback.speech!!
             speech.start(player.currentPosition * 1000, 1000)
-            repeat(28_000) { ms -> speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
+            repeat(126_000) { ms -> speech.feed(if (ms % 1400 in 500..900) (ms % 3 - 1) * 0.3f else 0.0001f) }
             main.idle()
             screen.holding = false
             return screen.held.single().also { screen.held.clear() }
         }
 
-        // Resume and seek while the first analysis is outstanding.
-        val old = collect()
+        // Resume and seek while the first analysis is outstanding: what was heard keeps its place in the film.
+        val first = collect()
         player.pause()
         player.seekTo(20_000)
         fun place(ms: Long) = Player.PositionInfo(null, 0, player.currentMediaItem, null, 0, ms, ms, -1, -1)
         events.onPositionDiscontinuity(place(10_000), place(20_000), Player.DISCONTINUITY_REASON_SEEK)
-        val current = collect()
-        current.run()
+        first.run()
         main.idle()
-        assertEquals(20_500L, screen.sent.last().getJSONArray("speech").getJSONArray(0).getLong(0))
-        screen.offset = -1000
-        old.run()
+        collect().run()
+        main.idle()
         assertEquals(10_500L, screen.sent.last().getJSONArray("speech").getJSONArray(0).getLong(0))
-        main.idle()
+        assertEquals(146_000L, screen.sent.last().getJSONArray("heard").let { it.getJSONArray(it.length() - 1).getLong(1) })
 
         val dialogue = RecordedDialogue(playback, 50_000)
         assertEquals("Oi", dialogue.at(47_010_000))
@@ -156,35 +154,40 @@ class SpeechTransitionsTest {
         // Same-language alternatives share a line, and its arrow lists them. Keep the explicit track through dubbing.
         main.idle()
         views.allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Versões: Português" }.performClick()
+        screen.holding = true
         pick("Português 2")
         tracks(false, true)
+        main.idle()
         fun checkChoice() {
             assertTrue(SimulatedTracks.tracks.groups.last().mediaTrackGroup in player.trackSelectionParameters.overrides)
         }
         checkChoice()
         assertNotEquals("Oi", dialogue.at(47_010_000))
-        val original = collect()
+        // It is asked about at once, by what was heard already.
+        val second = screen.held.single()
+        screen.held.clear()
+        screen.holding = false
         views.allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Fechar" }.performClick()
         openTracks("Voz")
         pick("Português")
         tracks(true, true)
         assertTrue(SimulatedTracks.tracks.groups[1].mediaTrackGroup in player.trackSelectionParameters.overrides)
         checkChoice()
-        val dubbed = collect()
         player.play()
-        dubbed.run()
+        screen.offset = -1000
+        second.run()
         main.idle()
-        screen.offset = -3000
-        original.run()
-        main.idle()
+        // The player had no track for a moment, and the subtitle was asked about anew: the first answer moves nothing.
         assertEquals("b".repeat(32), screen.sent.last().getString("subtitle"))
-        assertEquals("Oi", dialogue.at(49_010_000))
+        assertEquals("Oi", dialogue.at(47_010_000))
         assertTrue(player.playWhenReady)
+        screen.offset = -3000
 
-        // Neither cut has a file hash. Even identical track IDs need fresh timing.
+        // Another voice of the same file changes nothing of when its lines are said.
         pick("Inglês")
         tracks(false, true)
-        assertNotEquals("Oi", dialogue.at(49_010_000))
+        main.idle()
+        assertEquals("Oi", dialogue.at(47_010_000))
         player.pause()
         player.seekTo(30_000)
         events.onPositionDiscontinuity(place(20_000), place(30_000), Player.DISCONTINUITY_REASON_SEEK)
@@ -201,13 +204,18 @@ class SpeechTransitionsTest {
         tracks(false, false)
         val overrides = player.trackSelectionParameters.overrides
         assertEquals(!sameEdition, SimulatedTracks.tracks.groups[2].mediaTrackGroup in overrides)
-        val second = SimulatedTracks.tracks.groups.last().mediaTrackGroup in overrides
-        assertEquals(sameEdition, second)
+        val carried = SimulatedTracks.tracks.groups.last().mediaTrackGroup in overrides
+        assertEquals(sameEdition, carried)
         // SimulatedTracks does not apply overrides. Media3 reports a changed selection in a second callback.
-        if (second) {
+        if (carried) {
             tracks(false, true)
             checkChoice()
         }
+        // It is hers in either case, though the new file may only have her language.
+        assertTrue(playback.captionPicked)
+        // Neither cut has a file hash. Even identical track IDs need fresh timing.
+        assertNotEquals("Oi", dialogue.at(47_010_000))
+        screen.offset = -3000
         collect().run()
         main.idle()
         val expected = if (sameEdition) "b" else "c"

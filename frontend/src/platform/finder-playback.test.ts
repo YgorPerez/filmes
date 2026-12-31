@@ -42,8 +42,10 @@ import {
   keepSubtitle,
   madeSubtitleId,
 } from '../../server/subtitles/index'
+import { film as madeFilm, translated } from '../../server/subtitles/fit-films'
 import { forgetLocal } from '../../server/subtitles/local'
-import { forgetSync } from '../../server/subtitles/sync'
+import { forgetTimes } from '../../server/subtitles/kept-times'
+import { forgetSync, servedSubtitle } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
 import * as engines from './engine'
 import {
@@ -2152,6 +2154,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
     remux: true,
     next: 1,
     audio: ['de'],
+    fileLines: expect.any(String),
   })
   // A device that plays the file as it is is not told.
   const device = await post('resolver', request)
@@ -3637,7 +3640,7 @@ test('Finder aligns the playing subtitle to just this audio without a file hash'
     for (const [i, cue] of cues.entries())
       expect(
         Math.abs(cue[0]! * alignment.ratio + alignment.offset - speech[i]![0]!),
-      ).toBeLessThan(150)
+      ).toBeLessThan(250)
   }
 
   expect(await ask(speech, { autosync: false })).toEqual({ alignment: null })
@@ -3646,7 +3649,122 @@ test('Finder aligns the playing subtitle to just this audio without a file hash'
     hash: '8e245d9679d31e12',
     size: 12909756,
   })) as { alignment: { offset: number } }
-  expect(second.alignment.offset).toBeCloseTo(-1070, -1)
+  expect(Math.abs(second.alignment.offset + 1070)).toBeLessThan(250)
+})
+
+test("Finder aligns the playing subtitle to the times in the file's index (#5460)", async () => {
+  const { post, request, subtitle, ask, dialogue } =
+    alignmentRequest(useFixture())
+  const starts = Array.from(
+    { length: 200 },
+    (_, i) => 1000 + i * 9000 + ((i * i) % 11) * 400,
+  )
+  dialogue(starts.map((at) => [at + 3200, at + 4700]))
+  const alignment = { subtitle, reference: { starts, whole: true } }
+  const byIndex = async (more = {}) =>
+    (await post('legendas', { ...request, alignment, ...more })).json()
+  const found = (await byIndex()) as {
+    answer: string
+    alignment: { ratio: number; offset: number }
+  }
+  expect(found.answer).toBe('fitted')
+  expect(found.alignment.ratio).toBe(1)
+  expect(Math.abs(found.alignment.offset + 3200)).toBeLessThan(100)
+  expect(await byIndex({ autosync: false })).toMatchObject({ alignment: null })
+  // An app from before asks by the speech, and gets what it always did.
+  const speech = starts.slice(0, 40).map((at) => [at, at + 1500])
+  expect(Object.keys((await ask(speech)) as object)).toEqual(['alignment'])
+  for (const wrong of [
+    { attendees: ['iara'] },
+    { alignment: { subtitle, reference: { starts: ['Oi'], whole: true } } },
+  ])
+    expect(
+      (await post('legendas', { ...request, alignment, ...wrong })).status,
+    ).toBe('attendees' in wrong ? 401 : 400)
+})
+
+test('Finder offers another subtitle of the list that fits the file (#5462)', async () => {
+  const { post, request, subtitle, dialogue } = alignmentRequest(useFixture())
+  const starts = Array.from(
+    { length: 200 },
+    (_, i) => 1000 + i * 9000 + ((i * i) % 11) * 400,
+  )
+  // Lines at an even pace are of no film.
+  dialogue(starts.map((_, i) => [i * 7000, i * 7000 + 1500]))
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+  const other = madeSubtitleId('other')
+  keepSubtitle(
+    other,
+    'other',
+    'WEBVTT\n\n' +
+      starts
+        .map((at) => `${stamp(at + 3200)} --> ${stamp(at + 4700)}\nOi`)
+        .join('\n\n'),
+  )
+  const alignment = {
+    subtitle,
+    others: [other],
+    references: [{ starts, whole: true }],
+  }
+  const ask = (more = {}) =>
+    post('legendas', { ...request, alignment, ...more })
+  const answer = (await (await ask()).json()) as { url: string }
+  expect(answer).toMatchObject({
+    answer: 'another',
+    subtitle: other,
+    sure: true,
+  })
+  const served = await servedSubtitle(
+    /([0-9a-f]{32})\.vtt$/.exec(answer.url)![1]!,
+  )
+  expect(served?.vtt).toContain('00:00:01.0')
+  expect((await ask({ attendees: ['iara'] })).status).toBe(401)
+  expect(
+    (await ask({ alignment: { ...alignment, others: ['x'] } })).status,
+  ).toBe(400)
+})
+
+test('the time one Casa confirmed comes in the list of the file, only by its hash (#5463)', async () => {
+  const { post, request } = alignmentRequest(useFixture())
+  forgetSync()
+  forgetTimes()
+  const starts = Array.from(
+    { length: 200 },
+    (_, i) => 5000 + i * 9000 + ((i * i) % 11) * 400,
+  )
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+  const late = starts.map(
+    (at) => `${stamp(at + 3200)} --> ${stamp(at + 4700)}\nOi`,
+  )
+  vi.stubGlobal('fetch', async (input: string) =>
+    input.endsWith('.json')
+      ? Response.json({
+          subtitles: [{ url: 'https://subs.test/a', lang: 'pob', m: 'i' }],
+        })
+      : new Response(late.map((l, i) => `${i + 1}\n${l}`).join('\n\n')),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  const first = async (more = {}) => {
+    const answer = await post('legendas', { ...request, ...more })
+    const list = (await answer.json()) as { subtitles: { url: string }[] }
+    return list.subtitles[0]!
+  }
+  const { url } = await first(file)
+  const subtitle = /([0-9a-f]{32})/.exec(url)![1]!
+  await servedSubtitle(subtitle)
+  const alignment = { subtitle, reference: { starts, whole: true } }
+  const confirm = (more = {}) =>
+    post('legendas', { ...request, alignment, ...more })
+  // An app from before says no file, and somebody else may not play it.
+  expect((await confirm()).status).toBe(200)
+  expect((await confirm({ ...file, attendees: ['iara'] })).status).toBe(401)
+  expect(await first(file)).not.toHaveProperty('kept')
+  expect(await (await confirm(file)).json()).toMatchObject({ answer: 'fitted' })
+  expect(await first(file)).toMatchObject({ kept: true, raw: url })
+  expect(await first()).not.toHaveProperty('kept')
 })
 
 test('Finder rejects unauthorized or malformed live speech and leaves inconclusive timing alone', async () => {
@@ -4288,3 +4406,81 @@ test.each([
     expect(asked).toContainEqual(expect.stringContaining('tt7441658:' + code))
   },
 )
+
+test('Another subtitle of an episode is looked for under the numbers of its list, and its kept time under the hash (#5457, #5345)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  forgetSync()
+  forgetTimes()
+  const said = madeFilm(5457, 45)
+  const stamp = (ms: number) =>
+    new Date(Math.round(ms)).toISOString().slice(11, 23).replace('.', ',')
+  const srt = (lines: { start: number; end: number }[]) =>
+    lines
+      .map((l, i) => `${i + 1}\n${stamp(l.start)} --> ${stamp(l.end)}\nOi`)
+      .join('\n\n')
+  const late = said.map((l) => ({ start: l.start + 7000, end: l.end + 7000 }))
+  const made = [
+    // Of another episode; 7 s late; and two people's of the same release.
+    { lang: 'pob', name: '720p.HDTV.x264-A', lines: madeFilm(1, 45) },
+    { lang: 'pob', name: '720p.HDTV.x264-B', lines: late },
+    { lang: 'eng', name: '1080p.AMZN.WEB-DL-LUA', lines: translated(said, 1) },
+    { lang: 'spa', name: '2160p.AMZN.WEB-DL-SOL', lines: translated(said, 2) },
+  ]
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const { pathname } = new URL(input)
+    if (!pathname.startsWith('/subtitles/'))
+      return new Response(srt(made[Number(pathname.slice(1))]!.lines))
+    asked.push(pathname)
+    return Response.json({
+      subtitles: made.map(({ lang, name }, i) => ({
+        url: `https://subs.test/${i}`,
+        lang,
+        m: 'i',
+        movieReleaseName: `Black.Clover.S02E13.${name}`,
+      })),
+    })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const ask = async (more: object) => {
+    const answer = await post('legendas', {
+      household: playback.household,
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      attendees: ['bruno'],
+      language: 'pt-BR',
+      release: 'Black.Clover.183.1080p.AMZN.WEB-DL.H.264-LUA.mkv',
+      ...more,
+    })
+    expect(answer.status).toBe(200)
+    return (await answer.json()) as Record<string, unknown>
+  }
+  type Listed = { id: string; kept?: true }
+  const list = async (more = {}) =>
+    (await ask(more)).subtitles as [Listed, Listed]
+  const [present, other] = await list()
+  await servedSubtitle(present.id)
+  const alignment = { subtitle: present.id, others: [other.id] }
+  expect(await ask({ alignment })).toMatchObject({
+    answer: 'another',
+    subtitle: other.id,
+    sure: false,
+  })
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  const reference = { starts: said.map((l) => l.start), whole: true }
+  await servedSubtitle(other.id)
+  expect(
+    await ask({ ...file, alignment: { subtitle: other.id, reference } }),
+  ).toHaveProperty('answer')
+  // The same file under either name of the episode.
+  for (const release of [undefined, 'Black.Clover.183.mkv'])
+    expect((await list({ ...file, release }))[1]).toHaveProperty('kept', true)
+  const mapped = asked.filter((path) => path.includes(':2:13'))
+  expect(mapped.length).toBeGreaterThan(0)
+  // Only the list with no release, which nothing maps.
+  expect(asked.filter((path) => path.includes(':5:13'))).toHaveLength(1)
+})

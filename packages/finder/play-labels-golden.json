@@ -127,6 +127,18 @@
   "notices": [
     {
       "change": {
+        "kind": "another-subtitle"
+      },
+      "notice": "A legenda estava fora de tempo e foi trocada por outra. Para voltar, abra Legenda."
+    },
+    {
+      "change": {
+        "kind": "subtitle-off-time"
+      },
+      "notice": "Ainda não deu para acertar o tempo da legenda. Você pode ajustar em Legenda."
+    },
+    {
+      "change": {
         "kind": "source",
         "label": "Fonte 2 · 4K · HEVC"
       },

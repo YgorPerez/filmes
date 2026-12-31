@@ -355,6 +355,16 @@ function SubtitleSettings({
         }}
         step={(by) => playback.command(playing, 'subtitleDelay', by)}
       />
+      {settings.synced && (
+        <Button
+          variant="secondary"
+          onClick={() => playback.command(playing, 'subtitleUndo')}
+        >
+          {settings.replaced
+            ? 'Voltar à legenda anterior'
+            : 'Voltar ao tempo original'}
+        </Button>
+      )}
       <Button
         variant="secondary"
         onClick={() => playback.command(playing, 'subtitleReset')}

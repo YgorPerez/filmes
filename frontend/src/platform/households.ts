@@ -139,6 +139,17 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import {
+  anotherSubtitle,
+  isForAnother,
+} from '../../server/subtitles/another-subtitle'
+import { keepConfirmed } from '../../server/subtitles/confirmed-times'
+import {
+  isByOpenedFile,
+  isByReference,
+  openedAlignment,
+  referenceAlignment,
+} from '../../server/subtitles/file-reference'
 import { subtitleProviders } from '../../server/subtitles/sources'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
@@ -163,16 +174,18 @@ import {
   forgetHouseholdSubtitles,
   moreLanguages,
   type ForHousehold,
+  type SubtitleQuery,
 } from '../../server/subtitles'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
+import { openedEnds, rememberOpened } from '../../server/subtitles/opened-files'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
 import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
   decodePoints,
-  fileKey,
+  audioFileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
@@ -3237,9 +3250,14 @@ async function addonPlayback(
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
+    // What it may ask `legendas` by, to have the file's own times (#5449).
+    fileLines:
+      body.browser === true
+        ? rememberOpened(request.household, { url, ours: true })
+        : undefined,
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
+    ...audioExtras(extras, request, audioFileKey(resolved.file ?? url)),
   })
 }
 
@@ -3292,7 +3310,7 @@ async function torrentAnswer(
     ...audioExtras(
       extras,
       request,
-      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+      audioFileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
     ...playbackOptions(choices, body, selected.resolution),
   })
@@ -3335,8 +3353,12 @@ async function linkAnswer(
     ...step,
     ...addonSource({ ...step, choices, skipped, native }, body),
     selfSufficient: (body.browser === true && native) || undefined,
+    fileLines:
+      body.browser === true
+        ? rememberOpened(request.household, { url, headers })
+        : undefined,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(url)),
+    ...audioExtras(extras, request, audioFileKey(url)),
   })
 }
 
@@ -4882,6 +4904,24 @@ function subtitleListing(
   }
 }
 
+/** How long the subtitles wait for the file's hash. */
+const ENDS_MS = 2500
+
+/** What a page that cannot read its file asks for, with the hash that the
+ * server reads in its place (#5449). */
+async function knownFile<T extends { query: SubtitleQuery }>(
+  wanted: T,
+  household: string,
+  fileLines: unknown,
+): Promise<T> {
+  if (fileLines === undefined || wanted.query.hash) return wanted
+  const ends = await openedEnds(household, fileLines, ENDS_MS)
+  return ends ? { ...wanted, query: { ...wanted.query, ...ends } } : wanted
+}
+
+/** What to look for at the subtitle providers, which may number the episode
+ * that plays in another way (#5345). For a question that looks for subtitles:
+ * one about the time of a subtitle names it, and the file by its hash. */
 async function providerSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
@@ -4902,18 +4942,57 @@ async function providerSubtitles(
  * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
-  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
 ) {
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
-  if (body.alignment !== undefined) {
-    const result = liveAlignment(body.alignment, autosync, keptServed)
-    return result ? response(result) : invalid()
+  if (body.alignment !== undefined)
+    return alignmentAnswer(engine, title, household, body.alignment, autosync)
+  const known = await knownFile(title, household, body.fileLines)
+  const wanted = await providerSubtitles(engine, known)
+  return listedSubtitles(engine, wanted, household, body, autosync)
+}
+
+/** The answer of `translatedSubtitles` when a player asks for the time of a
+ * subtitle, or for another one that has it. */
+async function alignmentAnswer(
+  engine: Engine,
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  alignment: unknown,
+  autosync: boolean,
+) {
+  if (isForAnother(alignment)) {
+    const { fileLines } = alignment as { fileLines?: unknown }
+    const known = await knownFile(title, household, fileLines)
+    // Those of the same release are looked for under the numbers of the list.
+    const { query } = await providerSubtitles(engine, known)
+    const answer = await anotherSubtitle(query, alignment, household, autosync)
+    return answer ? response(answer) : invalid()
   }
-  const wanted = await providerSubtitles(engine, requested)
+  if (isByOpenedFile(alignment)) {
+    const answer = await openedAlignment(alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  const result = isByReference(alignment)
+    ? await referenceAlignment(alignment, autosync, keptServed)
+    : liveAlignment(alignment, autosync, keptServed)
+  if (!result) return invalid()
+  await keepConfirmed(title.query, alignment, result, { household })
+  return response(result)
+}
+
+/** The answer of `translatedSubtitles` when it is asked for the list. */
+async function listedSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  body: Record<string, unknown>,
+  autosync: boolean,
+) {
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()
@@ -5025,7 +5104,7 @@ async function curatedPlayback(
   if (title instanceof Response) return title
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
-  const audio = audioExtras(extras, request, fileKey(url))
+  const audio = audioExtras(extras, request, audioFileKey(url))
   return response({
     url,
     next,

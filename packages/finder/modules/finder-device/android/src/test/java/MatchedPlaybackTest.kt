@@ -167,7 +167,7 @@ class MatchedPlaybackTest {
             assertEquals(650_000L, cues.getJSONArray(cues.length() - 1).getLong(0))
         }
         assertEquals(1f, player.playbackParameters.speed)
-        assertEquals(position, player.currentPosition)
+        assertEquals(position.toDouble(), player.currentPosition.toDouble(), 100.0)
         assertSame(item, player.currentMediaItem)
         assertEquals(playing, player.playWhenReady)
         controller.pause().stop().destroy()

@@ -95,18 +95,25 @@ private class ReadTrack(private val pace: (Long) -> Unit) : TrackOutput {
 private class ReadTracks(private val pace: (Long) -> Unit) : ExtractorOutput {
     val tracks = LinkedHashMap<Int, ReadTrack>()
     override fun track(id: Int, type: Int): TrackOutput = tracks.getOrPut(id) { ReadTrack(pace) }
-    override fun endTracks() {}
+    /** The file said what it holds, and none of it can be [chosen]: there is nothing to read on for. */
+    var useless = false
+        private set
+    override fun endTracks() {
+        useless = tracks.values.none(::serves)
+    }
     override fun seekMap(seekMap: SeekMap) {}
+
+    /** A full text track with a language. */
+    private fun serves(track: ReadTrack): Boolean {
+        val format = track.format ?: return false
+        return format.sampleMimeType in ReadTrack.TEXT && format.selectionFlags and C.SELECTION_FLAG_FORCED == 0 &&
+            !format.language.isNullOrBlank() && format.language != C.LANGUAGE_UNDETERMINED
+    }
 
     /** The full English track, else the first full one with a language: a translation starts from
      * English, a sync from any. */
     fun chosen(): EmbeddedTrack? {
-        val full = tracks.values.filter { track ->
-            val format = track.format ?: return@filter false
-            format.sampleMimeType in ReadTrack.TEXT && track.cues.isNotEmpty() &&
-                format.selectionFlags and C.SELECTION_FLAG_FORCED == 0 &&
-                !format.language.isNullOrBlank() && format.language != C.LANGUAGE_UNDETERMINED
-        }
+        val full = tracks.values.filter { serves(it) && it.cues.isNotEmpty() }
         val track = full.firstOrNull { language(it.format!!.language!!) == "eng" } ?: full.firstOrNull() ?: return null
         return EmbeddedTrack(track.format!!.language!!, vtt(track.cues))
     }
@@ -127,7 +134,7 @@ internal open class ReadingClock {
 }
 
 /** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. */
-private class Pacer(
+internal class Pacer(
     private val speed: Double, private val clock: ReadingClock,
     private val cancelled: () -> Boolean, private val waits: () -> Boolean,
 ) {
@@ -159,8 +166,11 @@ private class Pacer(
  * instant many times a second, so a short wait keeps the connection. A long one closes it, and the next read opens
  * the file at the byte where it stopped.
  */
-private class YieldingReader(private val source: DataSource, private val uri: Uri, private val pacer: Pacer) : DataReader {
+internal class YieldingReader(private val source: DataSource, private val uri: Uri, private val pacer: Pacer) : DataReader {
     private var position = 0L
+    /** How many bytes it read. */
+    var count = 0L
+        private set
     private var end = C.LENGTH_UNSET.toLong()
     private var connected = false
     /** Where the source last failed. */
@@ -186,9 +196,12 @@ private class YieldingReader(private val source: DataSource, private val uri: Ur
         if (position == end) return C.RESULT_END_OF_INPUT
         return retried {
             if (!connected) connect()
-            val count = source.read(buffer, offset, length)
-            if (count > 0) position += count
-            count
+            val read = source.read(buffer, offset, length)
+            if (read > 0) {
+                position += read
+                count += read
+            }
+            read
         }
     }
 
@@ -246,8 +259,9 @@ internal fun embeddedText(
     }
 }
 
-/** Reads the whole file, following the extractor's seeks; false when it is not Matroska. */
-private fun extracted(extractor: Extractor, output: ExtractorOutput, reader: YieldingReader): Boolean {
+/** Reads the whole file, following the extractor's seeks, or only its start when it has no text that serves; false when
+ * it is not Matroska. */
+private fun extracted(extractor: Extractor, output: ReadTracks, reader: YieldingReader): Boolean {
     val holder = PositionHolder()
     var position = 0L
     var first = true
@@ -260,8 +274,8 @@ private fun extracted(extractor: Extractor, output: ExtractorOutput, reader: Yie
             first = false
         }
         var result = Extractor.RESULT_CONTINUE
-        while (result == Extractor.RESULT_CONTINUE) result = extractor.read(input, holder)
-        if (result == Extractor.RESULT_END_OF_INPUT) return true
+        while (result == Extractor.RESULT_CONTINUE && !output.useless) result = extractor.read(input, holder)
+        if (result == Extractor.RESULT_END_OF_INPUT || output.useless) return true
         position = holder.position
     }
 }

@@ -48,7 +48,7 @@ class SpeechSpansTest {
     }
 
     @Test fun speechHeardAfterASeekKeepsItsPlaceInTheFile() {
-        val heard = HeardSpeech(JSONObject())
+        val heard = HeardSpeech()
         val samples = signal(44100)
         // Three minutes of hiss first: under that, there is too little to align by.
         heard.start(0, 44100)

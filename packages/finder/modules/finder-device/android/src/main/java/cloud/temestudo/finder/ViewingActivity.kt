@@ -23,6 +23,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
+import androidx.media3.decoder.ffmpeg.SpeechFfmpeg
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -438,7 +439,7 @@ open class ViewingActivity : Activity() {
         playback.heard = file?.let(::HeardAudio)
     }
 
-    private var reading: Pair<Source, FileReading>? = null
+    @Volatile private var reading: Pair<Source, FileReading>? = null
 
     /** Reads of the source's file what the server asked for its subtitles (#1945), once per source. */
     private fun readFile(source: Source) {
@@ -451,15 +452,30 @@ open class ViewingActivity : Activity() {
         // The play this reading belongs to: another may be on when it fails.
         val trace = trace
         val wifi = WifiCheck(this)
-        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, { mayRead(wifi) },
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker,
+            // The speech puts the subtitle on the screen in its time, and takes minutes; this is for the next time.
+            { mayRead(wifi) && playback.speechSync?.reads != true },
             send = { requests.subtitles(device, it) },
-            failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) })
+            failed = { trace.note("embedded_text", it.kind(), "status" to it.status()) }, clock = readingClock)
         reading = source to read
         read.start(playback)
     }
 
     /** A file she picked gets ready beside the film, and goes before the text of the one in play (#3915). */
     internal open fun mayRead(wifi: WifiCheck) = picking == null && wifi.now()
+
+    /** What the readings beside the film go by, and what decodes the sound of one: a test has its own. */
+    internal open val readingClock get() = ReadingClock()
+    internal open val speechDecoder: (androidx.media3.common.Format) -> SpeechDecoder get() = ::SpeechFfmpeg
+
+    /** Reads parts of the file for their speech (#5438), as [readFile] does its text, which waits for it. */
+    private fun speechAhead(source: Source, playback: TitlePlayback, audio: String, cancelled: () -> Boolean): SpeechAhead {
+        val wifi = WifiCheck(this)
+        // What is read here is not kept: it would take the place of the film on the disk. A link that asks for headers keeps nothing.
+        val files = source.video?.takeIf { it.did == null } ?: androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        return SpeechAhead(files.createDataSource(), android.net.Uri.parse(source.url), audio, speechDecoder, cancelled,
+            { !plenty.yes || !mayRead(wifi) }, readingClock)
+    }
 
     private fun stopReading() {
         val (_, read) = reading ?: return
@@ -4959,6 +4975,8 @@ open class ViewingActivity : Activity() {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
         val captions = media?.askedCaption
+        // [releaseTitle] sees the new title only: what looks for the time of a subtitle of this one ends here (#5457).
+        media?.speechSync = null
         media = TitlePlayback(plan).also { playback ->
             ageRating?.let { card -> playback.captioned = { card.keepOff(it, playback.appearance) } }
             playback.volume = volumeOf(chooser, id)
@@ -5429,7 +5447,17 @@ open class ViewingActivity : Activity() {
         return { lastPlays.moved(key, at, saving?.position ?: before ?: -1, delay) }
     }
 
-    /** The subtitles may be newer than the ones kept: they are looked up again for the next play. */
+    /** The next play begins with the times that this one confirmed (#5463). */
+    private fun keepTimes(playback: TitlePlayback, source: Source) {
+        val playing = playingSource?.takeIf { it.data === source.data || it.data.optString("fileId") == source.data.optString("fileId") } ?: return
+        if (ended || media !== playback || playing.local) return
+        val list = ExternalSubtitle.list(playing.data.optJSONArray("subtitles"))
+        playing.data.put("subtitles", JSONArray(playback.timed(list).map { it.json() }))
+        // Until it plays, it is kept as it starts.
+        if (controls.prepared != null) keepReplay(playing)
+    }
+
+    /** The subtitles may be newer than the ones kept: they are looked up again, for the next play and the times this one lacks. */
     private fun refreshSubtitles(key: String, source: Source, body: JSONObject) {
         val profile = session.optJSONObject("playbackProfile")
         val wanted = profile?.optString("subtitleLanguage").orEmpty()
@@ -5441,10 +5469,21 @@ open class ViewingActivity : Activity() {
                 val found = lookUpSubtitles(device, asking, url, wanted, source.video)
                 if (found.subtitles.isEmpty()) return@execute
                 main.post {
-                    if (ended || replayKey != key) return@post
-                    val data = JSONObject(source.data.toString()).put("subtitles", JSONArray(found.subtitles.map { it.json() }))
-                    found.file?.let { data.put("subtitleFile", it.json()) }
-                    keepReplay(source.copy(data = data))
+                    val playback = media
+                    val playing = playingSource
+                    if (ended || replayKey != key || playback == null || playing == null ||
+                        playing.data.optString("fileId") != source.data.optString("fileId")) return@post
+                    val without = playback.subtitles.none { !it.asked }
+                    playing.data.put("subtitles", JSONArray(playback.timed(found.subtitles).map { it.json() }))
+                    found.file?.let { playing.data.put("subtitleFile", it.json()) }
+                    keepReplay(playing)
+                    val player = titleView?.player
+                    // It was kept before they had come.
+                    if (without && player != null) {
+                        playback.attachSubtitles(player, playing.subtitles + playback.subtitles, main, torrentWorker, requests::webVtt, playing.said)
+                        return@post refreshPanels()
+                    }
+                    playback.takeTimes(found.subtitles) { if (picking == null) overlay.tellPick(switchNotice(Switch.Synced)) }
                 }
             }
         }
@@ -6151,6 +6190,8 @@ open class ViewingActivity : Activity() {
                             playback.attachSubtitles(player, offers + requested, main, torrentWorker, requests::webVtt, source.said)
                             refreshPanels()
                             readFile(source)
+                            // It was kept without them, as it began to play.
+                            if (controls.prepared != null) keepReplay(source)
                         }
                     }
                     if (Looper.myLooper() == Looper.getMainLooper()) deliver.run() else main.post(deliver)
@@ -7351,11 +7392,16 @@ open class ViewingActivity : Activity() {
      * the player's memory is full before that and the disk takes no more (#3723). A jump empties the player: then the film comes first.
      */
     private fun networkToSpare(): Boolean {
-        val player = titleView?.player ?: return false
+        val player = titleView?.player ?: return false.also { plenty.holds(0, false) }
         val disk = media?.ahead
         val full = !player.isLoading && disk?.more != true && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
-        return full || player.totalBufferedDuration + (disk?.heldMs(player.duration) ?: 0) >= THUMBNAILS_AHEAD_MS
+        val held = heldBy(player)
+        plenty.holds(held, full)
+        return full || held >= THUMBNAILS_AHEAD_MS
     }
+
+    /** What lets the speech of the file be read beside the film, looked at twice a second. */
+    private val plenty = Plenty()
 
     /** The player that shows the next file already, on its way to be the title's (#4616). */
     private var besideReady: FileBeside.Shown? = null
@@ -7478,7 +7524,12 @@ open class ViewingActivity : Activity() {
         val device = token
         playback.speechSync = if (query == null || device == null) null else
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
-                { alignSpeech(device, it) }, { refreshPanels() })
+                { alignSpeech(device, source.subtitleFile?.naming(it) ?: it) }, { refreshPanels() }, { playback.file?.styled?.takeIf { it.url == source.url }?.lines },
+                { audio, cancelled -> speechAhead(source, playback, audio, cancelled) }) {
+                if (picking == null) overlay.tellPick(switchNotice(it))
+            }
+        playback.timesChanged = { keepTimes(playback, source) }
+        playback.undos = store.undone.of(source.data.optString("fileId"))
         val journey = trace
         // Bound below, once the player's own way out is.
         var leaveSilent = {}

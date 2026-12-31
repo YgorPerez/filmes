@@ -90,6 +90,12 @@ export type Switch =
   | { kind: 'audio'; label: string }
   /** `label` null: the subtitles went off. */
   | { kind: 'subtitle'; label: string | null }
+  /** Another subtitle took the place of one that could not be put in time
+   * (#5462). */
+  | { kind: 'another-subtitle' }
+  /** The time of the subtitle is not known, and no other is better: the delay
+   * is hers to set. */
+  | { kind: 'subtitle-off-time' }
 
 const PREVIOUS_SOURCE: Record<LeftSource, string> = {
   unopened: 'A fonte anterior não abriu. ',
@@ -115,6 +121,10 @@ export function switchNotice(change: Switch) {
       return change.label === null
         ? 'Legendas desligadas'
         : 'Legenda: ' + change.label
+    case 'another-subtitle':
+      return 'A legenda estava fora de tempo e foi trocada por outra. Para voltar, abra Legenda.'
+    case 'subtitle-off-time':
+      return 'Ainda não deu para acertar o tempo da legenda. Você pode ajustar em Legenda.'
   }
 }
 
