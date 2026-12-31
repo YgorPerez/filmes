@@ -1748,6 +1748,40 @@ it('keeps the manual delay on its edition when the next file has no hash', async
   expect(restored.startTime).toBeCloseTo(41.2)
 })
 
+it('moves the lines that come later with the film to the delay, once each (#5982)', async () => {
+  files = [file(1, 'a', 720)]
+  const text = tracks()
+  const { fakes } = text
+  // The Motor gives a subtitle in pieces, each with lines of the one before.
+  const line = (n: number) => ({ startTime: n * 4 + 1, endTime: n * 4 + 3 })
+  const cues: ReturnType<typeof line>[] = [line(0), line(1)]
+  Object.assign(fakes.textTracks.value[0]!, { cues })
+  const video = element(0, true, fakes)
+  const { player } = await playing(true, 2160, fakes)
+  await act(async () => void player().attach(video))
+  await act(async () => player().loaded(video))
+  act(() => text.turns('en', 'pt-BR'))
+  const late = (delay: number) => {
+    video.dispatchEvent(new Event('timeupdate'))
+    cues.forEach((cue, n) => {
+      expect(cue.startTime).toBeCloseTo(n * 4 + 1 + delay)
+      expect(cue.endTime).toBeCloseTo(n * 4 + 3 + delay)
+    })
+  }
+  act(() => player().subtitleDelay.shift(1, 1200))
+  cues.push(line(2), line(3))
+  late(1.2)
+  act(() => player().subtitleDelay.shift(1, 800))
+  cues.push(line(4))
+  late(2)
+  // After a seek hls.js may add a line again that it had dropped.
+  cues.splice(1, 2, line(1), line(2))
+  late(2)
+  act(() => player().subtitleDelay.shift(-1, 2000))
+  cues.push(line(5))
+  late(0)
+})
+
 it('keeps PT-BR without trusting a track number reused by another edition', async () => {
   files = [file(1, 'a', 720), file(2, 'b', 720)]
   const before = tracks()

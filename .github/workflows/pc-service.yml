@@ -57,6 +57,7 @@ jobs:
           patch -s -d "$dir" -p1 < packages/pc-service/ending.patch
           patch -s -d "$dir" -p1 < packages/pc-service/listing.patch
           patch -s -d "$dir" -p1 < packages/pc-service/head.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/text.patch
           export PATH="$PWD/dist/linux-amd64:$PATH"
           cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority" ./internal/media ./internal/priority ./internal/api ./internal/streamproxy
       - name: Install, answer the site's origin only, uninstall
@@ -101,11 +102,11 @@ jobs:
         run: |
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
-          for p in session-read demand priority opening ending listing head; do
+          for p in session-read demand priority opening ending listing head text; do
             patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
           done
           export PATH="$PWD/dist/windows-amd64:$PATH"
-          cd "$dir" && GOWORK=off go test -count=3 -run "^TestDemand(ToTheEnd|LastSegmentWithoutVideo|DroppedSource|List|Short|Serves|Reject|RefusalNamed|Head)|^TestSessionReadHead" ./internal/media
+          cd "$dir" && GOWORK=off go test -count=3 -run "^TestDemand(Text|ToTheEnd|LastSegmentWithoutVideo|DroppedSource|List|Short|Serves|Reject|RefusalNamed|Head)|^TestSessionReadHead" ./internal/media
       - name: Install, start, answer, uninstall
         shell: pwsh
         run: |

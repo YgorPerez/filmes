@@ -159,6 +159,7 @@ import {
   raceEpisode,
   usePlaylistRef,
 } from './episode-loader'
+import { keepSubtitles, SUBTITLE_LATE } from './subtitle-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
@@ -2078,6 +2079,7 @@ function Media({
       const quiet = tellSpareNetwork(media)
       // First: `holdEpisode` lends its loader to the first playlist.
       const unguard = remux ? guardPlaylist(media, segments) : undefined
+      const kept = keepSubtitles(media)
       const release = opening && holdEpisode(media, opening)
       // Video.js applies the source prop during render and queues a load
       // even if React discards that render. Only the attached adapter
@@ -2086,6 +2088,7 @@ function Media({
       return () => {
         release?.()
         unguard?.()
+        kept()
         quiet()
         stop?.()
         reader.current = null
@@ -2749,6 +2752,7 @@ function Skin(
     loading: Boolean(preview || status),
     pick: preview ? undefined : player.pick,
   })
+  useLateSubtitle(video, notice.tell)
   const { toTv, toCast, dialogs } = useTvs({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(
     preview ? null : video,
@@ -2883,6 +2887,18 @@ function useSwitchNotice(
   }, [said, loading])
   const tell = useCallback((text: string) => say({ text }), [])
   return { text: loading ? null : saidNow(said, source, told), tell }
+}
+
+/** Says that the subtitle that is on has no text yet for what plays (#5982). */
+function useLateSubtitle(
+  video: HTMLVideoElement | null,
+  tell: PanelProps['tell'],
+) {
+  useEffect(() => {
+    const late = () => tell('A legenda ainda está carregando')
+    video?.addEventListener(SUBTITLE_LATE, late)
+    return () => video?.removeEventListener(SUBTITLE_LATE, late)
+  }, [video, tell])
 }
 
 type Announced = { source: true } | { text: string } | null
