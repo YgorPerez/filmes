@@ -193,6 +193,7 @@ import {
   filesOf,
   setAsideFor,
   setAsideForAll,
+  setAsideWith,
   lacksAudio,
   listFiles,
   mayHaveMore,
@@ -3403,9 +3404,26 @@ function useSource(
   const backTo = () => {
     if (!goesBack.current) return undefined
     const out = leftOut()
-    return [...leftVoices.current].find(
-      ([id, { hers }]) => hers && !out.includes(id) && !blocked.current.has(id),
-    )?.[0]
+    const mayPlay = (id: string) =>
+      !out.includes(id) && !blocked.current.has(id)
+    return (
+      [...leftVoices.current].find(
+        ([id, { hers }]) => hers && mayPlay(id),
+      )?.[0] ?? leftBefore().find(mayPlay)
+    )
+  }
+  /** Every language of her list, in order. */
+  const herLanguages = () =>
+    audioOrder(audioList(props.profile), listed.current.originalAudio)
+  /** The files that an earlier play read without the language it looked for, and
+   * with another of hers (#6165). Not for a film that stopped: its
+   * voices have their own turns. */
+  function leftBefore() {
+    if (keptVoices.current) return []
+    const having = setAsideWith(browserStorage(), herLanguages())
+    return filesOf(titleOf(props)).flatMap(({ fileId }) =>
+      having.has(fileId) ? [fileId] : [],
+    )
   }
   /** The files of the title known since an earlier play to lack the languages
    * this one needs (#4891). One she picked is hers, and so is what plays
@@ -3461,8 +3479,9 @@ function useSource(
   }
   /** The languages of `asked` that `shown` was to have, and that its tracks
    * lack, are kept for the next plays, and all of `hers` when it has none of
-   * them, as in the app (#4864). A video of another length says nothing of the
-   * film's. */
+   * them, as in the app (#4864). With one kept, so are
+   * those of her list that it has: a later play knows which file to go back to
+   * (#6165). A video of another length says nothing of the film's. */
   function keepAside(
     { fileId, audio, supplied }: Source,
     { tracks, duration }: FileTracks,
@@ -3479,7 +3498,10 @@ function useSource(
         lacks(code),
     )
     if (lacked.length && hers.every(lacks)) lacked.push(...hers)
-    keepLacking(browserStorage(), fileId, lacked)
+    const has = herLanguages().filter((code) =>
+      dialogueOf(tracks).some(({ language }) => speaks([language ?? ''], code)),
+    )
+    keepLacking(browserStorage(), fileId, lacked, has)
   }
   /** Whether `shown`, whose voices are all of other languages, gives its place
    * to another file before its picture (#6130). One she picked is hers, and one

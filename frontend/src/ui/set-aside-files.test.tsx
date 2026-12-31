@@ -498,7 +498,9 @@ it.each([
 
 it('keeps only ids and languages', async () => {
   await found(['en'])
-  expect(localStorage.getItem('finder:set-aside')).toBe(MISLABELED + ' de')
+  expect(localStorage.getItem('finder:set-aside')).toBe(
+    [MISLABELED + ' de', MISLABELED + ' +en'].join('\n'),
+  )
 })
 
 /** The page's reader and hls.js say a file's voices before its picture. */
@@ -740,6 +742,92 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
       expect(page.file()).toBe(LIARS[1])
       // Nothing else is prepared beside it.
       expect(asked.map((body) => body.expectedFile)).toEqual([LIARS[1]])
+    })
+  })
+
+  describe('in a later play with no kept link', () => {
+    /** A first play that reads the voices of each file, in turn. */
+    const playedOnce = async (page: FilmPlayerProps, ...read: string[][]) => {
+      const first = await open(page)
+      for (const languages of read) await voices(first, ...languages)
+      await first.leave()
+      localStorage.removeItem('finder:links')
+    }
+    const RUSSIAN_AND_FRENCH = ['ru', 'fr']
+    const RUSSIAN_AND_ENGLISH = ['ru', 'en']
+
+    it.each(['a film', 'an episode'])(
+      'starts %s in the file with her next language, and not in the first',
+      async (what) => {
+        lie()
+        files = files.slice(0, 3)
+        const title = props('tt9000841')
+        const page =
+          what === 'a film'
+            ? title
+            : {
+                ...title,
+                episode: {
+                  season: 1,
+                  episode: 2,
+                  episodeId: title.film,
+                  code: 'S1E2',
+                },
+              }
+        await playedOnce(
+          page,
+          RUSSIAN_AND_FRENCH,
+          RUSSIAN_AND_ENGLISH,
+          RUSSIAN_AND_FRENCH,
+        )
+        const again = await open(page)
+        expect(again.file()).toBe(LIARS[1])
+        const { voice, leaves } = await voices(again, 'ru', 'en')
+        expect(leaves).toBeUndefined()
+        expect(voice?.language).toBe('en')
+      },
+    )
+
+    it('goes to the next one that has it when that breaks, and then to any', async () => {
+      lie()
+      files = files.slice(0, 3)
+      const page = props('tt9000843')
+      await playedOnce(
+        page,
+        RUSSIAN_AND_FRENCH,
+        RUSSIAN_AND_ENGLISH,
+        RUSSIAN_AND_ENGLISH,
+      )
+      const again = await open(page)
+      expect(again.file()).toBe(LIARS[1])
+      await act(() => again.player().play(2, true))
+      expect(again.file()).toBe(LIARS[2])
+      await act(() => again.player().play(3, true))
+      expect(again.file()).toBe(LIARS[0])
+      expect(again.player().failure).toBeUndefined()
+    })
+
+    it('starts in what there is when none has it', async () => {
+      lie()
+      files = files.slice(0, 2)
+      const page = props('tt9000844')
+      await playedOnce(page, RUSSIAN_AND_FRENCH, RUSSIAN_AND_FRENCH)
+      const again = await open(page)
+      expect(again.file()).toBe(LIARS[0])
+      expect((await voices(again, 'ru', 'fr')).leaves).toBeUndefined()
+      expect(again.player().failure).toBeUndefined()
+    })
+
+    it('leaves a dub that says so for it', async () => {
+      const dub = { id: ENGLISH, audio: ['ru'] }
+      lie()
+      files = [...files.slice(0, 2), dub]
+      const page = props('tt9000845')
+      await playedOnce(page, RUSSIAN_AND_FRENCH, RUSSIAN_AND_ENGLISH)
+      const again = await open(page)
+      expect(again.file()).toBe(dub.id)
+      expect((await voices(again, 'ru')).leaves).toBe(true)
+      expect(again.file()).toBe(LIARS[1])
     })
   })
 

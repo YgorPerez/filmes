@@ -631,6 +631,8 @@ async function fallsBack(
     lost?: boolean
     dead?: boolean
     lacks?: string[]
+    /** Of a file that lacks some, the others of hers that it has (#6165). */
+    has?: string[]
   })[],
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
@@ -647,8 +649,8 @@ async function fallsBack(
     ...file(at + 1, 'abcdef'[at]!, 720),
     ...answer,
   }))
-  for (const [at, { lacks }] of answers.entries())
-    if (lacks) setAside(localStorage, files[at]!.fileId, lacks)
+  for (const [at, { lacks, has }] of answers.entries())
+    if (lacks) setAside(localStorage, files[at]!.fileId, lacks, has)
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
@@ -1072,6 +1074,8 @@ async function everyStop(
     audio: string[]
     dead?: boolean
     lacks?: string[]
+    /** Of a file that lacks some, the others of hers that it has (#6165). */
+    has?: string[]
   })[],
   check: (player: ReturnType<typeof open>, way: string) => Promise<void> | void,
   profile = at(2).profile,
@@ -1189,7 +1193,7 @@ it.each([
       known,
       [
         { audio: heard },
-        { audio: silent, lacks: [lacks] },
+        { audio: silent, lacks: [lacks], has: ['en'] },
         ...(other ? [{ audio: other }] : []),
       ],
       ({ current: { source, failure } }, way) => {
