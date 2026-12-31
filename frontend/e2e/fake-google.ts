@@ -423,6 +423,7 @@ const CLIPS = new Set([
   '/720.mkv',
   '/720-episode.mkv',
   '/styled.mkv',
+  '/styled-fonts.mkv',
   '/styled-episode.mkv',
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',

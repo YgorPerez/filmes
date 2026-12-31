@@ -759,6 +759,7 @@ test('reopening a film prefers the file that played after recovery @layout', asy
   )
   const first = await open()
   await expect(first).toHaveAttribute('src', /fixture-96.webm/)
+  await playsOn(first)
   const { addSubtitles, switchAudio } = playbackTracks(page)
   expect(await addSubtitles(true)).toBe('showing')
   await first.evaluate(async (v: HTMLVideoElement) => {
@@ -840,7 +841,9 @@ test('a film reopened after a reload plays from its link while the resolver is s
     await reactHydrated(button)
     return startFilm(page, button)
   }
-  const src = await (await open()).getAttribute('src')
+  const first = await open()
+  await playsOn(first)
+  const src = await first.getAttribute('src')
   let answer!: () => void
   const held = new Promise<void>((resolve) => (answer = resolve))
   await page.route('**/api/tv/resolver', async (route) => {
