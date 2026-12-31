@@ -7,7 +7,7 @@ import {
   type FilmPlayerProps,
 } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown> & {
@@ -486,4 +486,44 @@ it.each([
 it('keeps only ids and languages', async () => {
   await found(['en'])
   expect(localStorage.getItem('finder:set-aside')).toBe(MISLABELED + ' de')
+})
+
+/** The page's reader and hls.js say a file's voices before its picture. */
+const voices = (page: Awaited<ReturnType<typeof open>>, ...tags: string[]) =>
+  act(async () => {
+    const tracks = tags.map((language, at) => ({
+      language,
+      kind: at ? 'alternative' : 'main',
+    }))
+    return page.player().playlistVoice(page.file(), tracks)
+  })
+
+describe('a file that names its voices (#6130)', () => {
+  const props = (film: string, more: Partial<Profile> = {}) => {
+    const base = german({ film }, 'original')
+    return {
+      ...base,
+      profile: { ...base.profile, fallbackAudioLanguage: 'en', ...more },
+    }
+  }
+  beforeEach(() => void (original = ['de']))
+
+  it('starts in the original, whatever its default is', async () => {
+    const page = await open(props('tt9000801'))
+    const { voice } = await voices(page, 'ru', 'en', 'de')
+    expect(voice?.language).toBe('de')
+    expect(page.file()).toBe(MISLABELED)
+  })
+
+  it('starts in the dialogue, and not in a commentary that comes first', async () => {
+    const page = await open(props('tt9000806'))
+    const { voice } = await act(async () =>
+      page.player().playlistVoice(page.file(), [
+        { language: 'ru', label: 'Русский', kind: 'main' },
+        { language: 'ger', label: 'Kommentar', kind: 'alternative' },
+        { language: 'de-DE', label: 'Stereo', kind: 'alternative' },
+      ]),
+    )
+    expect(voice?.label).toBe('Stereo')
+  })
 })

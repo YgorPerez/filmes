@@ -112,3 +112,13 @@ it('the line she tapped is on while its file opens, and says which', () => {
   } as object)
   expect(lines()).toContainEqual(['Alemão (original)Abrindo Fonte 4', true])
 })
+
+it('the line that is on, pressed again, is a voice she picked', () => {
+  const audioChosen = vi.fn<typeof storyPlayer.audioChosen>()
+  const source = { sourceDetails: [{ ...files[2]!, next: 1 }] }
+  open('voice', { audioChosen }, {}, source)
+  const [on] = screen.getAllByRole('radio', { checked: true })
+  expect(audioChosen).not.toHaveBeenCalled()
+  fireEvent.click(on!)
+  expect(audioChosen).toHaveBeenCalledExactlyOnceWith('fr')
+})

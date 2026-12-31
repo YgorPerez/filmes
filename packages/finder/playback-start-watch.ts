@@ -28,7 +28,7 @@ type Video = HTMLVideoElement & {
   /** Firefox alone says it. */
   mozHasAudio?: boolean
   /** Safari alone lists them. */
-  audioTracks?: { length: number }
+  audioTracks?: { length: number; unlisted?: boolean }
 }
 
 /** Each with what forgets it. */
@@ -270,7 +270,9 @@ export function watchFilm(
     if (!picture.moving || sound.state) return
     const none =
       video.mozHasAudio === false ||
-      (video.audioTracks?.length === 0 && video.mozHasAudio === undefined)
+      (video.audioTracks?.length === 0 &&
+        !video.audioTracks.unlisted &&
+        video.mozHasAudio === undefined)
     hears(none ? 'none' : 'unknown', now)
   }
   /** A browser that counts sound, and counted none of any film so far: this
