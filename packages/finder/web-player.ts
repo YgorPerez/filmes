@@ -5758,7 +5758,7 @@ function useSource(
       const { url } = sourceNow.current ?? {}
       refusedByDisk.current = on && reason === 'not_written' ? url : undefined
       if (on) {
-        trace.note({ step: 'recovery', reason: 'same_file' })
+        trace.note({ step: 'recovery', reason: 'same_file', origin: reason })
         failsAgain(url)
         return setRecovering((reason && AGAIN_MESSAGES[reason]) ?? SAME_PLACE)
       }

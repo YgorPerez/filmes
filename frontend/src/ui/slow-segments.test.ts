@@ -24,6 +24,8 @@ type Answer = { status: number; after: number; type?: string } | 'never'
 /** What the Motor does with the `turn`th request for the film. */
 let motor: (turn: number) => Answer
 let asked: number[]
+/** The playlist hls.js asks for, unless the engine is down. */
+let lists: (url: string) => string | undefined
 /** What the engine behind the Motor answers when its playlist is asked for
  * again, and when it was. */
 let engine: () => Response | Promise<Response>
@@ -59,9 +61,10 @@ class Request extends EventTarget {
   }
   send() {
     if (this.responseURL.endsWith('.m3u8')) {
-      this.responseText = TEXT
-      this.response = TEXT
-      return this.comes(200, 1)
+      const text = lists(this.responseURL)
+      this.contentType = text ? null : JSON_TYPE
+      this.response = this.responseText = text ?? '{}'
+      return this.comes(text ? 200 : 503, 1)
     }
     asked.push(performance.now())
     const answer = motor(asked.length)
@@ -96,6 +99,7 @@ beforeEach(() => {
   asked = []
   masters = []
   playlist = PLAYLIST
+  lists = () => TEXT
   opened = []
   tried = false
   readyState = 2
@@ -125,7 +129,7 @@ afterEach(() => {
  * player goes on with this one. It ends by itself after `lasts` seconds. */
 async function plays(
   only: boolean,
-  each: (at: number, video: HTMLVideoElement) => void = () => {},
+  each: (at: number, video: HTMLVideoElement, hls: Hls) => void = () => {},
   searches = false,
   lasts = 2000,
 ) {
@@ -176,7 +180,7 @@ async function plays(
   hls.loadSource(playlist)
   const startLoad = vi.spyOn(hls, 'startLoad')
   while (!ended && at() < lasts) {
-    each(at(), video)
+    each(at(), video, hls)
     await vi.advanceTimersByTimeAsync(1000)
   }
   release()
@@ -287,6 +291,56 @@ it('an engine that ends again at the same place has the same 15 seconds', async 
   expect(masters.length).toBeGreaterThan(5)
   expect(ended!.at).toBeGreaterThanOrEqual(14)
   expect(ended!.at).toBeLessThan(20)
+})
+
+it('an engine that is back and refuses the same segment is asked once a second', async () => {
+  engine = () => new Response(TEXT)
+  motor = () => ({ status: 404, after: 1, type: 'text/plain' })
+  const { ended, requests } = await plays(true)
+  expect(ended).toMatchObject({ reason: 'session_gone', goOn: false })
+  expect(ended!.at).toBeLessThan(19)
+  expect(requests).toBeLessThan(20)
+  expect(masters.length).toBeLessThan(20)
+})
+
+it('a voice she picks in the wait is the one that goes on', async () => {
+  playlist = 'http://127.0.0.1:11471/hlsv2/a1/master.m3u8'
+  const voice = (n: number, language: string) =>
+    `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="${language}",LANGUAGE="${language}",DEFAULT=${n ? 'NO' : 'YES'},AUTOSELECT=YES,URI="audio${n}.m3u8"`
+  const master = [
+    '#EXTM3U',
+    voice(0, 'en'),
+    voice(1, 'ja'),
+    '#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.64000c,mp4a.40.2",AUDIO="a"',
+    'video0.m3u8',
+  ].join('\n')
+  let down = false
+  const voices: string[] = []
+  lists = (url) => {
+    const audio = /audio\d/.exec(url)?.[0]
+    if (audio) voices.push(audio)
+    if (down) return undefined
+    return url === playlist ? master : TEXT
+  }
+  engine = () => (down ? DOWN() : new Response(master))
+  motor = () => {
+    if (masters.length && !down) return 'never'
+    down = true
+    return { status: 503, after: 1, type: JSON_TYPE }
+  }
+  const { ended, starts } = await plays(
+    true,
+    (at, _, hls) => {
+      if (at === 3) hls.audioTrack = 1
+      if (at === 6) down = false
+    },
+    false,
+    30,
+  )
+  expect(ended).toBeUndefined()
+  expect(starts.at(-1)).toBe(12)
+  expect(voices).toEqual(['audio0', 'audio1'])
+  expect(opened[0]!.audioTrack).toBe(1)
 })
 
 it('an engine that is back and opens nothing ends at 30 seconds', async () => {

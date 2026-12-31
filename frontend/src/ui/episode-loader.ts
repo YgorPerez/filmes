@@ -305,10 +305,13 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     return stop
   }
   /** Asks the Motor for the playlist again until its engine is back, and then
-   * for the place where the film is by then. `ends` hears that it is not. */
+   * for the place where the film is by then. `ends` hears that it is not. One
+   * that is back and fails `again` is not asked at once: it may do so at each
+   * request. */
   const awaitEngine = (
     video: HTMLVideoElement,
     gone: number,
+    again: boolean,
     ends: (status?: number) => void,
   ) => {
     const left = new AbortController()
@@ -331,7 +334,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       if (performance.now() - gone >= ENGINE_BACK_MS) return ends()
       timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
     }
-    void ask()
+    if (again) timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
+    else void ask()
     return () => {
       left.abort()
       window.clearTimeout(timer)
@@ -477,10 +481,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     release?.()
     count()
     failing ??= fails(kind)
-    failing.gone = engineReturns
-      ? (failing.gone ?? performance.now())
-      : undefined
-    const { gone } = failing
+    const before = failing.gone
+    const gone = engineReturns ? (before ?? performance.now()) : undefined
+    failing.gone = gone
     if (
       gone !== undefined &&
       performance.now() - gone < ENGINE_BACK_MS &&
@@ -488,7 +491,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     ) {
       // Another file would meet the same Motor.
       const stops = [
-        awaitEngine(video, gone, (now) =>
+        awaitEngine(video, gone, before !== undefined, (now) =>
           givesUp(video, LOST[now ?? -1] ?? reason, now ?? status, false),
         ),
         counts(video),

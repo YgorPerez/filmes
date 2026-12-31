@@ -54,11 +54,12 @@ const listOf = (files: number, url: string, audio: string) => {
 }
 
 /** T1E2 through a Motor that gives its first segment at once, and the second
- * as `second` says. The title has `files`, and only this one is allowed. */
+ * as `second` says. The title has `files`, and only this one is allowed. While
+ * `down`, the engine behind the Motor's gate is not there. */
 async function playsTheOnlyFile(
   page: Page,
   second: (route: Route, cors: Record<string, string>) => unknown,
-  { files = 1, search = NOTHING } = {},
+  { files = 1, search = NOTHING, down = () => false } = {},
 ) {
   await serveWholeEpisode(page)
   await loginAsBruno(page)
@@ -79,8 +80,9 @@ async function playsTheOnlyFile(
     if (pathname === '/filmes')
       return route.fulfill({
         headers: cors,
-        json: { service: 'filmes-motor', ready: true, remux: true },
+        json: { service: 'filmes-motor', ready: !down(), remux: true },
       })
+    if (down()) return route.fulfill({ headers: cors, status: 503, json: {} })
     const file = pathname.split('/').at(-1)!
     const body = PLAYLISTS[file]
     if (body)
@@ -216,6 +218,43 @@ for (const room of [true, false])
         ).toBeVisible({ timeout: 100 })
       }).toPass({ timeout: 40_000 })
     expect(seen.asked).toEqual([0])
+  })
+
+for (const back of [true, false])
+  test(`with 6 files listed, a Motor whose engine ends ${back ? 'and starts again goes on' : 'for good ends the film'}`, async ({
+    page,
+  }) => {
+    let engine: 'up' | 'down' | 'new' = 'up'
+    const { at, seen, passes } = await playsTheOnlyFile(
+      page,
+      (route, headers) => {
+        if (engine === 'new')
+          return route.fulfill({ headers, body: hls('segment0.m4s') })
+        engine = 'down'
+        return route.fulfill({ headers, status: 502, json: {} })
+      },
+      { files: 6, down: () => engine === 'down' },
+    )
+    const says = page.getByText(
+      'O Motor do filmes parou de responder. Tentando de novo do mesmo ponto.',
+    )
+    await expect(says).toBeVisible()
+    expect(seen.asked).toEqual([0])
+    if (back) {
+      engine = 'new'
+      await passes(2)
+      await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(8)
+      await expect(says).toBeHidden()
+      expect(seen.asked).toEqual([0])
+      return
+    }
+    await expect(async () => {
+      await passes(5)
+      await expect(says).toBeHidden({ timeout: 100 })
+    }).toPass({ timeout: 20_000 })
+    await expect(
+      page.getByText('O Motor do filmes parou de responder.'),
+    ).toBeVisible()
   })
 
 test('with 6 files listed, one failure while the film plays changes nothing on the screen', async ({
