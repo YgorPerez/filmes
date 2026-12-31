@@ -2324,7 +2324,7 @@ function twoAddons(
   ): Addon => ({
     name,
     streams({ season }) {
-      asked.push(`${name} ${season}`)
+      asked.push(name + ' ' + String(season))
       const { promise, resolve, reject } = Promise.withResolvers<Stream[]>()
       setTimeout(() => {
         if (fails) reject(new AddonFailure('addon_unavailable'))
