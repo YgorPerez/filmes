@@ -8,9 +8,6 @@
 import type { RequiredShortRun, ShortRunPlan } from './pr-plan.ts'
 import type { DeviceId, Verdict } from './schema.ts'
 
-/** The APK release waits for every PR with it (#5903). */
-export const DEVICE_PENDING_LABEL = 'device-pending'
-
 /** One run, and one more on an equivalent device or on the same one. */
 const MAX_ATTEMPTS = 2
 
@@ -28,7 +25,6 @@ export type ShortRunVerdict =
     }
   | {
       readonly decision: 'merge_unverified'
-      readonly label: typeof DEVICE_PENDING_LABEL
       readonly reason: NoResultReason
       readonly blocksMerge: false
     }
@@ -75,7 +71,6 @@ function unverified(
     ? { decision: 'wait', reason, blocksMerge: true }
     : {
         decision: 'merge_unverified',
-        label: DEVICE_PENDING_LABEL,
         reason,
         blocksMerge: false,
       }
