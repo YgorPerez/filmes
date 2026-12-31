@@ -458,7 +458,11 @@ async function stall(video: Locator) {
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
-  await video.evaluate((element: HTMLVideoElement) => {
+  await video.evaluate(async (element: HTMLVideoElement) => {
+    // It is a film that plays only from its second picture on. Held before
+    // that, it has the shorter limit of an opening (#6074).
+    for (let picture = 0; picture < 3; picture++)
+      await new Promise((shown) => element.requestVideoFrameCallback(shown))
     element.pause()
     Object.defineProperties(element, {
       paused: { value: false },
@@ -510,7 +514,9 @@ for (const replacement of [false, true]) {
       await expect(video).toHaveAttribute('src', /file=b/)
     }
     await stall(video)
-    await page.clock.runFor(replacement ? 16000 : 32000)
+    // With no other file, the same place is asked for again for 2 minutes
+    // (#6022).
+    await page.clock.runFor(140_000)
     await page.getByRole('button', { name: 'Tentar novamente' }).click()
     await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)
     expect(requests.at(-1)).toEqual(replacement ? ['a', 'b'] : ['a'])
