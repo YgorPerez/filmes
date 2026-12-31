@@ -1,11 +1,6 @@
-import { View } from 'react-native'
-import {
-  Legal,
-  News,
-  TestVersions,
-  TvGuideRow,
-  VersionCard,
-} from './about-parts'
+import { useState } from 'react'
+import { Pressable, View } from 'react-native'
+import { AboutRest, TestVersions, VersionCard } from './about-parts'
 import { ABOUT, type UpdateState } from './about-words'
 import { Brand } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
@@ -50,10 +45,15 @@ function Sobre({
           />
           <TestVersions on={false} toggle={press} />
         </View>
-        <News />
-        {!television && <TvGuideRow open={press} />}
-        <Legal origin={ORIGIN} open={television ? undefined : press} />
+        <AboutRest
+          television={television}
+          origin={ORIGIN}
+          guide={press}
+          open={press}
+        />
       </View>
+      {/* Relatar problema, which the app puts under every page. */}
+      <View testID="under" />
     </ScreenFrame>
   )
 }
@@ -82,4 +82,36 @@ export const TV = {
 export const TVUpdateReady = {
   ...tv,
   render: () => <Sobre television state="ready" />,
+}
+
+function Opens() {
+  const [open, tap] = useState(false)
+  if (open) return <Sobre television={false} state="checking" />
+  return <Pressable testID="open" onPress={() => tap(true)} />
+}
+
+/** The tap is answered by the page's name, and the news come after it
+ * (#5054). */
+export const NameFirst = {
+  ...phone,
+  render: () => <Opens />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const drawn: string[] = []
+    const says = (text: string) => canvasElement.textContent.includes(text)
+    const under: number[] = []
+    const observer = new MutationObserver(() => {
+      drawn.push([ABOUT.title, ABOUT.news].filter(says).join(' + '))
+      const row = canvasElement.querySelector('[data-testid="under"]')
+      if (row) under.push(row.getBoundingClientRect().top)
+    })
+    observer.observe(canvasElement, { subtree: true, childList: true })
+    canvasElement.querySelector<HTMLElement>('[data-testid="open"]')?.click()
+    for (let i = 0; i < 60 && !says(ABOUT.legal); i++)
+      await new Promise(requestAnimationFrame)
+    observer.disconnect()
+    if (drawn[0] !== ABOUT.title || !says(ABOUT.legal))
+      throw Error(`Drawn: ${drawn.join(', ')}`)
+    if (under.some((top) => top < window.innerHeight))
+      throw Error(`What is under the page showed at ${under.join(', ')}`)
+  },
 }
