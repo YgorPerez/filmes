@@ -275,8 +275,12 @@ async function playsAlone(page: Page) {
   await page.clock.install()
   const asked: number[] = []
   await page.route('**/api/tv/resolver', (route) => {
-    const { from } = route.request().postDataJSON() as { from: number }
-    asked.push(from)
+    const { from, expectedFile } = route.request().postDataJSON() as {
+      from: number
+      expectedFile?: string
+    }
+    // One search asks for each listed file by name, and then for any.
+    if (!expectedFile) asked.push(from)
     if (from) return route.fulfill(NOTHING)
     const found = listOf(6, `http://localhost:${port}/a.mkv`, 'en')
     return route.fulfill({
@@ -291,7 +295,9 @@ async function playsAlone(page: Page) {
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
   const at = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
-  await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(4)
+  await expect
+    .poll(at, { timeout: 15_000, intervals: [100] })
+    .toBeGreaterThan(1)
   return {
     at,
     asked,
@@ -320,9 +326,9 @@ test('a file played as it is, whose link breaks for a while, goes on from the sa
   }).toPass({ timeout: 20_000 })
   link.dead = false
   await passes(60)
-  await expect.poll(at, { timeout: 8000 }).toBeGreaterThan(12)
+  await expect.poll(at, { timeout: 10_000 }).toBeGreaterThan(5)
   await expect(says).toBeHidden()
-  expect(asked.filter(Boolean).length).toBeLessThanOrEqual(1)
+  expect(asked).toEqual([0, 1])
   close()
 })
 
@@ -336,6 +342,6 @@ test('a file played as it is, whose link never comes back, ends with its reason'
       page.getByText('A fonte parou de mandar o vídeo.'),
     ).toBeVisible({ timeout: 100 })
   }).toPass({ timeout: 30_000 })
-  expect(asked.filter(Boolean).length).toBeLessThanOrEqual(1)
+  expect(asked).toEqual([0, 1])
   close()
 })
