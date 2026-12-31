@@ -69,6 +69,8 @@ class PacedPlayer {
         var spoken = "de"
         /** The tag of the audio track, by file, when it is not that. */
         val tags = mutableMapOf<String?, String>()
+        /** The other voices of a file, which it does not play in. */
+        val alsoIn = mutableMapOf<String?, String>()
         const val FILM_MS = 7_200_000L
         const val START_MS = 4_000L
         private val ASKING = PlayerId("asking")
@@ -82,6 +84,7 @@ class PacedPlayer {
             second = 0
             spoken = "de"
             tags.clear()
+            alsoIn.clear()
             dark = 0
             shared = 1.0
             others = { false }
@@ -196,11 +199,11 @@ class PacedPlayer {
         itself<Unit>("release")
     }
     @Implementation fun seekTo(index: Int, place: Long, command: Int, again: Boolean) = go(place)
-    @Implementation fun getCurrentTracks() = audioTracks(tags[opened] ?: spoken)
-    fun audioTracks(tag: String): Tracks {
-        val audio = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(tag).build()
-        return Tracks(listOf(Tracks.Group(TrackGroup(audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
-    }
+    @Implementation fun getCurrentTracks() = audioTracks(tags[opened] ?: spoken, alsoIn[opened])
+    fun audioTracks(tag: String, also: String? = null) = Tracks(listOfNotNull(tag, also).mapIndexed { n, voice ->
+        val audio = Format.Builder().setId("$n").setSampleMimeType("audio/mp4a-latm").setLanguage(voice).build()
+        Tracks.Group(TrackGroup("$n", audio), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
+    })
     @Implementation fun getTotalBufferedDuration() = held.toLong()
     @Implementation fun getBufferedPosition() = (at + held).toLong()
     @Implementation fun getCurrentPosition() = if (file == null) itself("getCurrentPosition") else at.toLong()
@@ -219,11 +222,12 @@ class PacedPlayer {
 class SlowFileOverTheFilmTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false, val camera: Boolean = false) {
+    private class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false, val camera: Boolean = false,
+                       /** Its second voice. */ val also: String? = null) {
         val id = "$n".repeat(64).take(64)
         val url = "https://fixture.test/$n"
         /** Empty: nothing says which language it has. */
-        fun spoken() = JSONArray(listOf(audio).filter { it.isNotEmpty() })
+        fun spoken() = JSONArray(listOfNotNull(audio, also).filter { it.isNotEmpty() })
     }
 
     /** What the server is told of the play, once [told] lets it out. */
@@ -279,11 +283,12 @@ class SlowFileOverTheFilmTest {
 
     /** The film plays from [playing], with [held] ahead. */
     private fun watching(tv: Boolean = true, held: Long = 12_000, player: Class<out PickOverTheFilmTest.Searching> = PickOverTheFilmTest.Searching::class.java,
+                         title: String = "tt9050701", asks: String = PacedPlayer.spoken, item: String = "",
                          open: PickOverTheFilmTest.Searching.() -> Unit = { answer(source(playing)) }): PickOverTheFilmTest.Searching {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
-            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"${PacedPlayer.spoken}","fallbackAudioLanguage":"en",
+        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"$title",$item
+            "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":1080,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
         val rate = PacedPlayer.rates[playing.url]
@@ -533,6 +538,44 @@ class SlowFileOverTheFilmTest {
         viewing.film().tracks(Tracks(listOf(Tracks.Group(TrackGroup(picture), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
         repeat(20) { if (runCatching { viewing.player().url }.getOrNull() != third.url) viewing.goesOn(500) }
         assertEquals(third.url, viewing.player().url)
+    }
+
+    /** The dub that gets ready is for a film that is slow. One that stopped goes to the original (#5985). */
+    @Test fun aSlowDubThatBreaksGoesToTheOriginalAndNotToTheDubThatGotReady() = slowDubGoes { film().breaks() }
+    /** With a second decoder the dub already has its picture beside the film, which this player cannot do: only the last step runs. */
+    @Test fun aSlowDubThatBreaksBesideThePictureOfAnotherGoesToTheOriginal() = slowDubGoes {
+        val lost = ReflectionHelpers.getField<Any>(this, "prepared")
+        val source = ReflectionHelpers.ClassParameter.from(lost.javaClass, lost)
+        ReflectionHelpers.callInstanceMethod<Unit>(this, "keepVoices", source)
+        ReflectionHelpers.callInstanceMethod<Unit>(this, "loseFilm", source, ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false))
+    }
+    private fun slowDubGoes(goes: PickOverTheFilmTest.Searching.() -> Unit) {
+        val film = File(1, 1080, "en")
+        val dub = File(4, 1080, "en")
+        val original = File(5, 1080, "ja")
+        files = listOf(film, dub, original)
+        for (file in files) PacedPlayer.tags[file.url] = file.audio
+        slow(film)
+        good(dub, original)
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        fun answer(file: File) = source(file).put("originalAudio", JSONArray().put("ja"))
+        val viewing = watching(held = 20_000, asks = "original") { answer(answer(film)) }
+        // It has its picture, and waits for the film to get to its place.
+        fun waits() = viewing.trial()?.let { ReflectionHelpers.getField<Boolean>(it, "opened") } == true
+        repeat(240) {
+            if (!waits()) {
+                pass(250)
+                viewing.gives()
+            }
+        }
+        assertTrue(waits())
+        assertEquals(film.url, viewing.player().url)
+        viewing.goes()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("ja", viewing.asked.last().optString("requestedAudio"))
+        viewing.answer(answer(original))
+        viewing.goesOn(4_000)
+        assertEquals(original.url, viewing.player().url)
     }
 
     /** Where the change is when its film goes. */
@@ -1008,11 +1051,91 @@ class SlowFileOverTheFilmTest {
     @Test fun aPreparingAlternativeCannotTakeOverAfterAJump() = recheck(jump = true)
     @Test fun aPreparingAlternativeThatStillNeedsADownloadStaysOut() = recheck(waiting = true)
 
-    private fun recheck(jump: Boolean = false, waiting: Boolean = false) {
+    /** With a quality remembered from another play, the check looks for the dub she hears (#5985). */
+    @Test fun aPreparingDubCanTakeOverFromTheSameDubInARememberedQuality() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        recheck(original = "ja")
+    }
+
+    /** The preparation's part of the table in ExactQualityTest: the others were being prepared, the film stops once they are ready. */
+    @Test fun theVoiceAfterAPreparation() {
+        val wrong = mutableListOf<String>()
+        var case = 0
+        for (known in listOf("only voice", "selected track", "her pick")) for (asks in listOf("de", "original"))
+            for (episode in listOf(false, true)) for (dubLeft in listOf(true, false)) {
+                PacedPlayer.reset()
+                // What one play learns of its files is kept by title.
+                val title = "tt90600${10 + case++}"
+                val hears = if (asks == "de") "de" else "en"
+                val film = File(1, 1080, hears, also = "ja".takeIf { known != "only voice" })
+                val original = File(2, 1080, "ja")
+                val dub = File(3, 1080, hears)
+                files = listOfNotNull(film, original, dub.takeIf { dubLeft })
+                for (file in files) PacedPlayer.tags[file.url] = file.audio
+                film.also?.let { PacedPlayer.alsoIn[film.url] = it }
+                good(original, dub)
+                val keeps = asks == "de" || known == "her pick"
+                val expected = if (keeps && dubLeft) dub else original
+                KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, 1080)
+                fun answers(file: File?) = file?.let(::source)?.put("originalAudio", JSONArray().put("ja")) ?: JSONObject().put("error", "no_source")
+                fun search(body: JSONObject, among: List<File>): JSONObject {
+                    val out = body.optJSONArray("failedFiles").strings()
+                    val voice = body.optString("requestedAudio")
+                    return answers(among.firstOrNull { it.id !in out && (voice.isEmpty() || voice in it.spoken().strings()) })
+                }
+                val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
+                val viewing = watching(title = title, asks = asks, item = item) {
+                    for (step in 0 until 6) if (PacedPlayer.players.none { it.opened == film.url }) {
+                        answer(search(asked.last(), listOf(film)))
+                        shadowOf(Looper.getMainLooper()).idle()
+                    }
+                }
+                if (film.also != null) viewing.film().tracks(viewing.film().audioTracks(hears, film.also))
+                if (known == "her pick") {
+                    viewing.screen().allViews.first { it.contentDescription == "Voz" }.performClick()
+                    shadowOf(Looper.getMainLooper()).idle()
+                    viewing.tap { it is Button && it.text.lines().first().removePrefix("✓  ") == if (hears == "de") "Alemão" else "Inglês" }
+                }
+                slow(film, .8)
+                var checked = false
+                fun stops() {
+                    checked = true
+                    slow(film, .0)
+                    viewing.film().held = 0.0
+                }
+                for (half in 0 until 160) {
+                    pass(500)
+                    if (viewing.url() != null && viewing.url() != film.url) break
+                    for (request in viewing.beside.toList()) {
+                        viewing.beside -= request
+                        val (body, done) = request
+                        if (body.optBoolean("list")) {
+                            done(answers(film))
+                            stops()
+                        } else done(if (checked) answers(files.single { it.id == body.getString("expectedFile") }) else JSONObject().put("error", "preparing"))
+                    }
+                    // With no other in its voice, a slow film looks for none.
+                    if (half == 80 && !checked && !dubLeft) stops()
+                    if (viewing.url() == null) viewing.answer(search(viewing.asked.last(), files))
+                }
+                val name = "$known, profile on $asks, ${if (episode) "episode" else "film"}, ${if (dubLeft) "a dub left" else "no dub left"}"
+                if (!checked) wrong += "$name: no check"
+                if (viewing.url() != expected.url) wrong += "$name: ${viewing.url()}, not ${expected.url}"
+                org.robolectric.shadows.ShadowToast.reset()
+                pass(3_000)
+                val lost = "Nenhuma fonte abriu em ${if (asks == "de") "alemão" else "inglês"}. Tocando em japonês."
+                if (org.robolectric.shadows.ShadowToast.showedToast(lost) != (keeps && !dubLeft)) wrong += "$name: ${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()} / ${viewing.notice()}"
+                screens.close(viewing)
+            }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+    private fun ViewingActivity.url() = screen().allViews.filterIsInstance<PlayerView>().firstOrNull { it.player != null }?.player?.url
+
+    private fun recheck(jump: Boolean = false, waiting: Boolean = false, original: String = playing.audio) {
         files = listOf(playing, second)
         slow(playing, .8)
         good(second)
-        val viewing = watching(held = 12_000) { answer(source(playing).put("originalAudio", playing.spoken())) }
+        val viewing = watching(held = 12_000) { answer(source(playing).put("originalAudio", JSONArray().put(original))) }
         val before = viewing.player().currentPosition
         val requests = mutableListOf<String>()
         repeat(40) {

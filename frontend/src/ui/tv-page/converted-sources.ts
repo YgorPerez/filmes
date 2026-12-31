@@ -795,10 +795,6 @@ export function titleSources(
   ) {
     const { packed } = file.converts
     if (body.episode !== undefined) {
-      if (file.detail.resolution !== quality.quality) {
-        trouble('source', { reason: 'source_changed' })
-        return
-      }
       const wanted = dialogue(file)
       if (!wanted) {
         trouble('source', { reason: 'voice_unavailable' })
