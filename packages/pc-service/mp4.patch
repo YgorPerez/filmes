@@ -44,13 +44,13 @@
  	return fits && !(voices && s.voices.isRefused()) && m.cfg.TranscodeAhead == 0 && s.opening.verified()
 --- a/internal/media/opening_fonts.go
 +++ b/internal/media/opening_fonts.go
-@@ -128,5 +128,5 @@ func (s *sessionRead) pass(body io.ReadCloser, bytes, to int64) (io.ReadCloser,
- 	after := make(chan io.ReadCloser, 1)
- 	go func() {
--		if s.after == nil || s.meta.etag == "" && s.meta.lastMod == "" {
-+		if s.after == nil || !s.meta.told() {
- 			after <- nil
- 			return
+@@ -130,5 +130,5 @@ func (s *sessionRead) pass(body io.ReadCloser, bytes, to int64) (io.ReadCloser,
+ 		}
+ 	}
+-	if s.meta.etag == "" && s.meta.lastMod == "" {
++	if !s.meta.told() {
+ 		read("no ETag or Last-Modified")
+ 		_, err := io.CopyN(io.Discard, body, bytes)
 --- /dev/null
 +++ b/internal/media/opening_mp4.go
 @@ -0,0 +1,66 @@
@@ -501,8 +501,8 @@
  	size                     int64 // of the file; set with header
  	meta                     relayCacheMeta
 +	mp4, mixed               bool
-+	versions                 map[string]relayCacheMeta                           // by the address of each FFmpeg
- 	after                    func(at int64, source relayCacheMeta) io.ReadCloser // nil for none
++	versions                 map[string]relayCacheMeta                                     // by the address of each FFmpeg
+ 	after                    func(at int64, source relayCacheMeta) (io.ReadCloser, string) // see openAfter
  	hole                     fontsHole
 @@ -177,5 +179,5 @@ func (s *sessionRead) joinAs(ctx context.Context, aside *priority.Aside) (*openi
  		}
