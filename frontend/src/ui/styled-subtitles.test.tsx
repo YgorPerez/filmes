@@ -29,7 +29,6 @@ function show(next: () => string | undefined) {
         if (reason) return Promise.reject(new Error(reason))
         return Promise.resolve({
           script: 'Dialogue: 0,0:00:00.00,1:00:00.00,Default,,0,0,0,,Enfim',
-          fonts: [],
         })
       },
     },

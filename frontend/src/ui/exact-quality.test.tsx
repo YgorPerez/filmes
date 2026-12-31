@@ -3,7 +3,7 @@
 // what it goes on to when that quality fails, and what is kept of it.
 import {
   fragmentLoading,
-  waitingForFragment,
+  awaitsSegment,
   playlistReading,
   readBy,
 } from '@filmes/finder/media-reading'
@@ -18,7 +18,8 @@ import {
   fireEvent,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { protectNextFragment, usePlaylistRef } from './episode-loader'
+import { setAside } from '../../../packages/finder/set-aside-files.ts'
+import { guardSegments, usePlaylistRef } from './episode-loader'
 import { filmingVideo } from './filming-video.fixture'
 import { PlayingFailure } from './player-failure'
 import { film } from './film-props.fixture'
@@ -31,6 +32,9 @@ type File = {
   audio: string[]
   assumedAudio?: boolean
   toFetch?: boolean
+  ambiguousAudio?: boolean
+  camera?: boolean
+  unplayable?: boolean
 }
 
 const id = (letter: string) => letter.repeat(64)
@@ -131,6 +135,14 @@ const ready = (player: ReturnType<typeof open>) =>
 const letters = (bodies: Body[]) =>
   bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
 
+/** What a Motor says of an episode that is not the one asked for. */
+const LIES: Record<string, Body> = {
+  stale: { session: 'old' },
+  'wrong episode': { episode: 'other' },
+  'wrong audio': { language: 'pt' },
+  duplicate: { variants: ['low', 'low'] },
+  embedded: { subtitles: 'embedded' },
+}
 it.each([
   'aligned',
   'stale',
@@ -169,14 +181,12 @@ it.each([
         height: 720,
         track: 1,
         duration: 32,
-        variants: kind === 'duplicate' ? ['low', 'low'] : ['low', 'high'],
+        variants: ['low', 'high'],
         audio: 'audio',
-        subtitles: kind === 'embedded' ? 'embedded' : 'external-or-off',
+        subtitles: 'external-or-off',
         timeline: 'input/0/1/1000/0',
         edits: 'identity:0-32/step:8',
-        session: kind === 'stale' ? 'old' : request.session,
-        episode: kind === 'wrong episode' ? 'other' : request.episode,
-        language: kind === 'wrong audio' ? 'pt' : request.language,
+        ...LIES[kind],
       })
     }
     const answer = await resolver(url, init)
@@ -610,7 +620,8 @@ it('refuses a dubbed fallback to a remembered episode quality for a profile that
 /** The next episode of a profile that asks for `asks`, with 1080p remembered from
  * another play, over `answers` in 720p. The server gives the first that is not
  * left out, says which of them were `slow` to open, cannot tell how the
- * download of a `lost` one goes, and opens no `dead` one. */
+ * download of a `lost` one goes, and opens no `dead` one. This browser read
+ * before that a file `lacks` some languages. */
 async function fallsBack(
   asks: string,
   original: string[] | undefined,
@@ -619,20 +630,25 @@ async function fallsBack(
     slow?: boolean
     lost?: boolean
     dead?: boolean
+    lacks?: string[]
   })[],
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
   film = false,
   profile = at(2).profile,
+  remembered = true,
 ) {
-  localStorage.setItem(
-    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
-    '1080',
-  )
+  if (remembered)
+    localStorage.setItem(
+      'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+      '1080',
+    )
   files = answers.map((answer, at) => ({
     ...file(at + 1, 'abcdef'[at]!, 720),
     ...answer,
   }))
+  for (const [at, { lacks }] of answers.entries())
+    if (lacks) setAside(localStorage, files[at]!.fileId, lacks)
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
@@ -649,12 +665,16 @@ async function fallsBack(
         !out.includes(f.fileId) &&
         !slow.includes(f.fileId) &&
         (!body.requestedAudio ||
+          !f.audio.length ||
+          f.assumedAudio ||
+          f.ambiguousAudio ||
           f.audio.includes(body.requestedAudio as string)),
     )
     const failures = Object.fromEntries(slow.map((f) => [f, 'file_stalled']))
-    if (!left[0])
+    const gives = left.find((f) => f.fileId === body.expectedFile) ?? left[0]
+    if (!gives)
       return Response.json({ error: 'no_source', failures }, { status: 404 })
-    const { fileId, next } = left[0]
+    const { fileId, next } = gives
     const { lost, dead } = answers[next - 1]!
     if (lost || dead) {
       const advance = {
@@ -670,11 +690,11 @@ async function fallsBack(
       )
     }
     return Response.json({
-      ...left[0],
+      ...gives,
       failures,
       originalAudio: original,
-      remaining: left.length - 1,
-      url: 'https://link.example/' + left[0].fileId[0],
+      remaining: remaining ?? left.length - 1,
+      url: 'https://link.example/' + fileId[0],
       sources: files.map((f) => f.next),
       sourceDetails: files,
     })
@@ -1038,6 +1058,430 @@ it.each([
   },
 )
 
+const silent: string[] = []
+/** A film that breaks with no remembered quality: the player looks for no voice
+ * of its own, and the order is the server's alone (#3778). */
+const serverOrders = (way: string) =>
+  way.includes('"film":true,"trigger":"error","remembered":false')
+/** Every way that the first file of `answers` stops: of a film and of an episode,
+ * stalled and broken, with a quality remembered from another play and without. */
+async function everyStop(
+  asks: string,
+  original: string[],
+  answers: (Partial<File> & {
+    audio: string[]
+    dead?: boolean
+    lacks?: string[]
+  })[],
+  check: (player: ReturnType<typeof open>, way: string) => Promise<void> | void,
+  profile = at(2).profile,
+) {
+  for (const film of [true, false])
+    for (const trigger of ['stalled', 'error'] as const)
+      for (const remembered of [true, false]) {
+        const player = await fallsBack(
+          asks,
+          original,
+          answers.map((answer) => ({ resolution: 1080, ...answer })),
+          undefined,
+          film,
+          profile,
+          remembered,
+        )
+        const way = JSON.stringify({ film, trigger, remembered })
+        expect({ way, plays: player.current.source?.fileId }).toEqual({
+          way,
+          plays: id('a'),
+        })
+        await act(async () => player.current.recovered())
+        await act(() => player.current.play(1, true, trigger))
+        await check(player, way)
+        cleanup()
+        localStorage.clear()
+      }
+}
+
+it.each([
+  { name: 'the original', asks: 'original', heard: japanese, known: ['ja'] },
+  {
+    name: 'one of two originals',
+    asks: 'original',
+    heard: ['ja', 'ko'],
+    known: ['ja', 'ko'],
+  },
+  { name: 'a dub', asks: 'de', heard: german, known: ['ja'] },
+])(
+  'after a file in $name stops, one that states no voice plays with nothing else left (#6053)',
+  ({ asks, heard, known }) =>
+    everyStop(asks, known, [{ audio: heard }, { audio: silent }], (p, way) => {
+      const { source, failure } = p.current
+      expect({ way, plays: source?.fileId, failure }).toEqual({
+        way,
+        plays: id('b'),
+        failure: undefined,
+      })
+    }),
+)
+
+it('a file that states the voice goes before one that states none, which plays when that one stops too', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese }],
+    async (player, way) => {
+      if (serverOrders(way)) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('c'),
+      })
+      await act(async () => player.current.recovered())
+      await act(() => player.current.play(3, true, 'error'))
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it('a silent file passed over has its turn when the one that states the voice does not open', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese, dead: true }],
+    (player, way) => {
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it.each([
+  {
+    name: 'nothing else is left',
+    asks: 'original',
+    known: ['ja'],
+    heard: japanese,
+    lacks: 'ja',
+  },
+  {
+    name: 'a file in the other original is left',
+    asks: 'original',
+    known: ['ja', 'ko'],
+    heard: japanese,
+    lacks: 'ja',
+    other: ['ko'],
+  },
+  {
+    name: 'only the original is left to a dub',
+    asks: 'de',
+    known: ['ja'],
+    heard: german,
+    lacks: 'de',
+    other: japanese,
+    missed: lost,
+  },
+])(
+  'a silent file that this browser found without the voice takes no place when $name (#4891)',
+  ({ asks, known, heard, lacks, other, missed }) =>
+    everyStop(
+      asks,
+      known,
+      [
+        { audio: heard },
+        { audio: silent, lacks: [lacks] },
+        ...(other ? [{ audio: other }] : []),
+      ],
+      ({ current: { source, failure } }, way) => {
+        // With nothing else, the server gives it as the last there is.
+        if (!other && serverOrders(way)) return
+        expect({ way, silent: source?.fileId === id('b') }).toEqual({
+          way,
+          silent: false,
+        })
+        if (!way.includes('"remembered":true')) return
+        expect({ way, plays: source?.fileId, missed: source?.missed }).toEqual({
+          way,
+          plays: id(other ? 'c' : 'a'),
+          missed,
+        })
+        expect({ way, failed: Boolean(failure) }).toEqual({
+          way,
+          failed: !other,
+        })
+      },
+    ),
+)
+
+it('a silent file has its turn when the server does not give the one that states the voice', () => {
+  broken.add(id('c'))
+  return everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese }],
+    (player, way) => {
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  )
+})
+
+it('after a silent episode breaks, one in the language of the profile goes before another silent one', async () => {
+  const player = await fallsBack(
+    'de',
+    ['ja'],
+    [silent, silent, german].map((audio) => ({ audio, resolution: 1080 })),
+    undefined,
+    false,
+    at(2).profile,
+    false,
+  )
+  expect(player.current.source?.fileId).toBe(id('a'))
+  await act(async () => player.current.recovered())
+  await act(() => player.current.play(1, true, 'error'))
+  expect(player.current.source?.fileId).toBe(id('c'))
+})
+
+it('an episode she opens again in the quality she picked does not go to a silent file: that is only for one that stopped (#6053)', async () => {
+  const player = await fallsBack(
+    'de',
+    ['ja'],
+    [german, silent].map((audio) => ({ audio, resolution: 1080 })),
+    undefined,
+    false,
+    at(2).profile,
+    false,
+  )
+  await act(async () => player.current.recovered())
+  await choose(player, 1080)
+  broken.add(id('a'))
+  await act(() => player.current.play(0))
+  expect(player.current.source?.fileId).not.toBe(id('b'))
+  expect(player.current.failure).toBeDefined()
+})
+
+it('a silent file goes before a camera copy that states the voice', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }, { audio: japanese, camera: true }],
+    (player, way) => {
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('b'),
+      })
+    },
+  ))
+
+it('a silent file in another height than the remembered one takes no place (#5978)', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent, resolution: 720 }],
+    (player, way) => {
+      if (!way.includes('"remembered":true')) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('a'),
+      })
+    },
+  ))
+
+it('a film that breaks with no remembered quality takes the file that the server gives, silent or not (#3778)', async () => {
+  const player = await fallsBack(
+    'original',
+    ['ja'],
+    [
+      { audio: japanese, resolution: 1080 },
+      { audio: silent, resolution: 1080 },
+      { audio: japanese },
+    ],
+    undefined,
+    true,
+    at(2).profile,
+    false,
+  )
+  await act(async () => player.current.recovered())
+  await act(() => player.current.play(1, true, 'error'))
+  expect(player.current.source?.fileId).toBe(id('b'))
+})
+
+it('English that the server only assumed or guessed is no voice, and one that is read is a dub', async () => {
+  for (const guess of [{ assumedAudio: true }, { ambiguousAudio: true }, {}])
+    await everyStop(
+      'original',
+      ['ja'],
+      [{ audio: japanese }, { audio: english, ...guess }],
+      (player, way) => {
+        if (serverOrders(way)) return
+        const plays = player.current.source?.fileId === id('b')
+        expect({ way, plays }).toEqual({
+          way,
+          plays: Object.keys(guess).length > 0,
+        })
+      },
+    )
+})
+
+it('a file that states no voice goes before one in another voice', () =>
+  everyStop(
+    'de',
+    ['ja'],
+    [{ audio: german }, { audio: japanese }, { audio: silent }],
+    (player, way) => {
+      // Without a remembered quality, no film keeps the dub that stopped.
+      if (/"film":true.*"remembered":false/.test(way)) return
+      expect({ way, plays: player.current.source?.fileId }).toEqual({
+        way,
+        plays: id('c'),
+      })
+    },
+  ))
+
+it('with "Só estes" no file that states no voice plays after one that stopped', () =>
+  everyStop(
+    'original',
+    ['ja'],
+    [{ audio: japanese }, { audio: silent }],
+    (player, way) => {
+      if (serverOrders(way)) return
+      const { source, failure } = player.current
+      expect({
+        way,
+        silent: source?.fileId === id('b'),
+        failed: Boolean(failure),
+      }).toEqual({ way, silent: false, failed: true })
+    },
+    {
+      ...at(2).profile,
+      audioLanguages: ['original'],
+      onlyAudioLanguages: true,
+    },
+  ))
+
+/** The German file of a remembered quality on the screen, standing still with
+ * nothing more of it. */
+async function germanStops(
+  others: (Partial<File> & { audio: string[]; lacks?: string[] })[],
+  broken = false,
+  profile = at(2).profile,
+) {
+  // The link of the play before would open with no search.
+  localStorage.clear()
+  vi.useFakeTimers()
+  Object.assign(HTMLMediaElement, { HAVE_METADATA: 1, HAVE_FUTURE_DATA: 3 })
+  const next = await fallsBack(
+    'de',
+    ['ja'],
+    [{ audio: german, resolution: 1080 }, ...others],
+    undefined,
+    true,
+    profile,
+  )
+  expect(next.current.source?.fileId).toBe(id('a'))
+  const screen = filmingVideo()
+  const { video } = screen
+  let readyState = 4
+  Object.defineProperty(video, 'readyState', { get: () => readyState })
+  await act(async () => {
+    next.current.attach(video)
+    next.current.loaded(video)
+    await video.play()
+    next.current.playingVideo(video)
+  })
+  await act(() => screen.run(5000))
+  screen.film.goes = screen.film.picture = false
+  readyState = 2
+  if (broken) {
+    Object.defineProperty(video, 'error', { value: { code: 2 } })
+    await act(async () => void next.current.mediaFailed(video, 1))
+  }
+  const run = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 1000)
+      await act(() => screen.run(1000))
+  }
+  return { next, run }
+}
+const SAME_PLACE =
+  'A fonte parou de responder. Tentando de novo do mesmo ponto.'
+
+it.each([
+  ['stands still', false, 60_000, undefined],
+  ['stands still', false, 60_000, 0],
+  ['breaks', true, 3000, undefined],
+  ['breaks', true, 3000, 0],
+] as const)(
+  'a file whose link %s leaves its turn to another voice that may play, and waits with none (%#)',
+  async (_, broken, within, counted) => {
+    remaining = counted
+    const left = await germanStops([{ audio: japanese }], broken)
+    await left.run(within)
+    expect(left.next.current.source).toMatchObject({
+      fileId: id('b'),
+      missed: lost,
+    })
+    cleanup()
+    // One that states no voice goes before the other voice (#6053).
+    const unsaid = await germanStops(
+      [{ audio: japanese }, { audio: silent, resolution: 1080 }],
+      broken,
+    )
+    await unsaid.run(within)
+    expect(unsaid.next.current.source?.fileId).toBe(id('c'))
+    cleanup()
+    // An English dub is no voice of this profile, nor the original.
+    for (const others of [[], [{ audio: english }]]) {
+      const alone = await germanStops(others, broken)
+      await alone.run(within)
+      expect(alone.next.current.source?.fileId).toBe(id('a'))
+      expect(alone.next.current.recovering).toBe(SAME_PLACE)
+      expect(alone.next.current.failure).toBeUndefined()
+      cleanup()
+    }
+  },
+)
+
+it('through the Motor, only a file with no voice left is asked for the same place', async () => {
+  // The server counts the ones in the same voice.
+  remaining = 0
+  const left = await germanStops([{ audio: japanese }])
+  expect(left.next.current.segments.only()).toBe(false)
+  cleanup()
+  const unsaid = await germanStops([{ audio: silent, resolution: 1080 }])
+  expect(unsaid.next.current.segments.only()).toBe(false)
+  cleanup()
+  const alone = await germanStops([])
+  expect(alone.next.current.segments.only()).toBe(true)
+  cleanup()
+  // Nor do the silent ones that may not take its place.
+  const others = [
+    { resolution: 720 },
+    { camera: true },
+    { unplayable: true },
+    { lacks: ['de', 'ja'] },
+  ]
+  for (const other of others) {
+    const left = await germanStops([
+      { audio: silent, resolution: 1080, ...other },
+    ])
+    const only = left.next.current.segments.only()
+    expect({ other, only }).toEqual({ other, only: true })
+    cleanup()
+  }
+  const strict = await germanStops(
+    [{ audio: silent, resolution: 1080 }],
+    false,
+    {
+      ...at(2).profile,
+      audioLanguages: ['de'],
+      onlyAudioLanguages: true,
+    },
+  )
+  expect(strict.next.current.segments.only()).toBe(true)
+})
+
 it.each([true, false])(
   'a file that stops does not bring back the language she left (film: %s)',
   async (movie) => {
@@ -1310,6 +1754,70 @@ it('forgets the missing picture when stopped during a quality switch', async () 
   expect(load).not.toHaveBeenCalled()
 })
 
+type Opened = ReturnType<typeof open>
+type Acts = Record<string, () => unknown>
+/** What a case does at this point, when it does something. */
+const does = (acts: Acts, action: string) => acts[action]?.()
+const opened = (player: Opened) => player.current.source?.fileId
+const askedFor = (at: number): Partial<Body> => asked.at(at) ?? {}
+/** She starts the film and pauses it at once, before it opens. */
+const startsAndPauses = (player: Opened, video: HTMLVideoElement) =>
+  act(async () => {
+    await video.play()
+    video.pause()
+    player.current.save(video)
+  })
+/** No Motor runs, and the server lends its reader to every file. */
+function throughProxy(more: Body) {
+  const resolver = fetch
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.startsWith('http://127.0.0.1:')) return Response.error()
+    const answer = await resolver(url, init)
+    if (!url.endsWith('resolver')) return answer
+    return Response.json({
+      ...((await answer.json()) as Body),
+      proxy: '/api/video/fixture',
+      ...more,
+    })
+  })
+}
+/** The page goes away, and may come back. */
+const pageHides = () =>
+  act(() => {
+    window.dispatchEvent(
+      Object.assign(new Event('pagehide'), { persisted: true }),
+    )
+  })
+/** `readyState` is what the test says. */
+function openable(video: HTMLVideoElement) {
+  let state = 0
+  Object.defineProperty(video, 'readyState', { get: () => state })
+  return (now: number) => {
+    state = now
+  }
+}
+
+/** The film opens while another file is on its way: that one plays instead. */
+async function takesOver(
+  player: Opened,
+  video: HTMLVideoElement,
+  reach: (state: number) => void,
+  comes: () => void,
+) {
+  await act(async () => void player.current.attach(video))
+  reach(4)
+  await act(async () => player.current.loaded(video))
+  expect(video.paused).toBe(true)
+  await act(async () => comes())
+  await ready(player)
+  const replacement = filmingVideo().video
+  await act(async () => void player.current.attach(replacement))
+  await act(async () => player.current.loaded(replacement))
+  expect(replacement.paused).toBe(false)
+  expect(asked).toHaveLength(2)
+  expect(player.current.source?.fileId).toBe(id('b'))
+}
+
 async function openRemux(action: string) {
   vi.useFakeTimers()
   originalAudio = ['ja']
@@ -1369,8 +1877,7 @@ it.each([
   async (action) => {
     const { player, rerender, props } = await openRemux(action)
     const { video } = filmingVideo()
-    let state = 0
-    Object.defineProperty(video, 'readyState', { get: () => state })
+    const reach = openable(video)
     await act(async () => void player.current.attach(video))
     first = id('b')
     const stopLoad = vi.fn<() => void>()
@@ -1387,37 +1894,35 @@ it.each([
     fragmentLoading(video, { type: 'subtitle', sn: 0 })
     if (action !== 'subtitles only') fragmentLoading(video, main)
     await pass(10_133)
-    const dry = action === 'subtitles only' || action === 'retry'
-    expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
-    expect(asked).toHaveLength(dry ? 2 : 1)
+    const dry = action === 'subtitles only'
+    expect(stopLoad).toHaveBeenCalledTimes(Number(dry))
+    expect(asked).toHaveLength(1 + Number(dry))
+    const during: Acts = {
+      'leave during fragment': () =>
+        act(() => void window.dispatchEvent(new Event('pagehide'))),
+      'viewer change': () => rerender({ ...props, person: 'other' }),
+      'pause during fragment': () => startsAndPauses(player, video),
+    }
     if (!dry) {
       fragmentLoading(video, main)
-      if (action === 'leave during fragment')
-        act(() => void window.dispatchEvent(new Event('pagehide')))
-      if (action === 'viewer change') rerender({ ...props, person: 'other' })
-      if (action === 'pause during fragment') {
-        await act(async () => {
-          await video.play()
-          video.pause()
-          player.current.save(video)
-        })
-      }
+      await does(during, action)
       // The successful sample needed 23.325 s for the first segment.
       await pass(13_192)
       if (action === 'slow master') {
-        state = 1
+        reach(1)
         fireEvent.loadedMetadata(video)
         await act(async () => player.current.loaded(video))
       }
       await pass(1_807)
     }
-    expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
+    expect(stopLoad).toHaveBeenCalledTimes(Number(dry))
     expect(video.paused).toBe(action !== 'slow master')
     await pass(1)
-    const expired = dry || action === 'hung fragment'
-    expect(stopLoad).toHaveBeenCalledTimes(expired ? 1 : 0)
+    const expired = dry || action === 'hung fragment' || action === 'retry'
+    // One whose segment is on its way goes on loading (#6055).
+    expect(stopLoad).toHaveBeenCalledTimes(Number(dry))
     expect(asked).toHaveLength(expired ? 2 : 1)
-    expect(asked[1]?.requestedAudio).toBe(expired ? 'ja' : undefined)
+    expect(askedFor(1).requestedAudio).toBe(expired ? 'ja' : undefined)
     detach()
   },
 )
@@ -1441,70 +1946,46 @@ it.each([
   async (action) => {
     const { player, rerender, props, quality, height } = await openRemux(action)
     const { video } = filmingVideo()
-    let state = 0
-    Object.defineProperty(video, 'readyState', { get: () => state })
+    const reach = openable(video)
     await act(async () => void player.current.attach(video))
     first = id('b')
     const pending = Promise.withResolvers<void>()
-    if (action === 'waiting') held = pending.promise
-    if (action === 'early pause') {
-      await act(async () => {
-        await video.play()
-        video.pause()
-        player.current.save(video)
-      })
+    const before: Acts = {
+      waiting: () => {
+        held = pending.promise
+      },
+      'early pause': () => startsAndPauses(player, video),
+      pagehide: pageHides,
+      leave: cleanup,
+      episode: () => rerender(at(2)),
+      person: () => rerender({ ...props, person: 'other' }),
+      replace: () =>
+        act(async () => void player.current.attach(filmingVideo().video)),
+      pause: async () => {
+        reach(4)
+        await act(async () => player.current.loaded(video))
+        await act(async () => {
+          video.pause()
+          player.current.save(video)
+        })
+      },
     }
-    if (action === 'pagehide')
-      act(() => {
-        window.dispatchEvent(
-          Object.assign(new Event('pagehide'), { persisted: true }),
-        )
-      })
-    if (action === 'leave') cleanup()
-    if (action === 'episode') rerender(at(2))
-    if (action === 'person') rerender({ ...props, person: 'other' })
-    if (action === 'replace')
-      await act(async () => void player.current.attach(filmingVideo().video))
-    if (action === 'pause') {
-      state = 4
-      await act(async () => player.current.loaded(video))
-      await act(async () => {
-        video.pause()
-        player.current.save(video)
-      })
-    }
+    await does(before, action)
     await act(() => vi.advanceTimersByTimeAsync(31_000))
     expect(Boolean(player.current.failure)).toBe(
-      action === 'manual' || action === 'lower',
+      ['manual', 'lower'].includes(action),
     )
-    const waiting = action === 'waiting' || action === 'challenger'
-    const recovery = quality || action === 'timeout' || waiting
+    const waiting = ['waiting', 'challenger'].includes(action)
+    const recovery = quality || waiting || action === 'timeout'
     expect(asked).toHaveLength(recovery ? 2 : 1)
-    expect(asked[1]?.expectedFile).toBe(
+    expect(askedFor(1).expectedFile).toBe(
       action === 'challenger' ? id('b') : undefined,
     )
-    expect(asked[1]?.exactQuality).toBe(quality ? height : undefined)
-    let takeover: boolean[] | undefined
-    if (waiting) {
-      await act(async () => void player.current.attach(video))
-      state = 4
-      await act(async () => player.current.loaded(video))
-      const abandoned = video.paused
-      await act(async () => pending.resolve())
-      await ready(player)
-      const replacement = filmingVideo().video
-      await act(async () => void player.current.attach(replacement))
-      await act(async () => player.current.loaded(replacement))
-      takeover = [abandoned, replacement.paused]
-    }
-    expect(takeover).toEqual(waiting ? [true, false] : undefined)
-    expect(asked).toHaveLength(recovery ? 2 : 1)
-    expect(waiting ? player.current.source?.fileId : undefined).toBe(
-      waiting ? id('b') : undefined,
-    )
-    if (action !== 'timeout' && action !== 'quality') return
+    expect(askedFor(1).exactQuality).toBe(quality ? height : undefined)
+    if (waiting) await takesOver(player, video, reach, pending.resolve)
+    if (!['timeout', 'quality'].includes(action)) return
     expect(asked[1]).toMatchObject({ requestedAudio: 'ja' })
-    expect(player.current.source?.fileId).toBe(id('b'))
+    expect(opened(player)).toBe(id('b'))
     const next = document.createElement('video')
     await act(async () => void player.current.attach(next))
     await act(() => vi.advanceTimersByTimeAsync(60_000))
@@ -1525,19 +2006,7 @@ it.each([
 ])('bounds direct episode startup after a 4K pick (%s)', async (action) => {
   vi.useFakeTimers()
   files = [file(1, 'a', 2160), file(2, 'b', 2160), file(3, 'c', 1080)]
-  if (action === 'proxy') {
-    const resolver = fetch
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      if (url.startsWith('http://127.0.0.1:')) return Response.error()
-      const answer = await resolver(url, init)
-      if (!url.endsWith('resolver')) return answer
-      return Response.json({
-        ...((await answer.json()) as Body),
-        remux: true,
-        proxy: '/api/video/fixture',
-      })
-    })
-  }
+  if (action === 'proxy') throughProxy({ remux: true })
   const player = open()
   if (action === 'file') await act(() => player.current.chooseSource(1))
   else {
@@ -1548,12 +2017,12 @@ it.each([
     await act(async () => player.current.viewing.pickQuality(2160))
     await act(async () => resolve())
   }
-  expect(asked.at(-1)?.exactQuality).toBe(action === 'file' ? undefined : 2160)
-  expect(player.current.source?.fileId).toBe(id('a'))
+  expect(askedFor(-1).exactQuality).toBe(action === 'file' ? undefined : 2160)
+  expect(opened(player)).toBe(id('a'))
   expect(player.current.source?.container).toBe(
     action === 'proxy' ? 'direct' : undefined,
   )
-  const before = asked.length
+  const asksBefore = asked.length
   const { video, run } = filmingVideo()
   let state = 0
   Object.defineProperties(video, {
@@ -1563,22 +2032,14 @@ it.each([
   })
   await act(async () => void player.current.attach(video))
   await act(() => vi.advanceTimersByTimeAsync(10_860))
-  expect(asked).toHaveLength(before)
-  if (action === 'leave') cleanup()
-  if (action === 'pause before metadata') {
-    await act(async () => {
-      await video.play()
-      video.pause()
-      player.current.save(video)
-    })
+  expect(asked).toHaveLength(asksBefore)
+  const before: Acts = {
+    leave: cleanup,
+    'pause before metadata': () => startsAndPauses(player, video),
+    pagehide: pageHides,
   }
-  if (action === 'pagehide')
-    act(() => {
-      window.dispatchEvent(
-        Object.assign(new Event('pagehide'), { persisted: true }),
-      )
-    })
-  if (action === 'slow' || action === 'pause') {
+  await does(before, action)
+  if (['slow', 'pause'].includes(action)) {
     state = 4
     await act(async () => {
       video.dispatchEvent(new Event('loadedmetadata'))
@@ -1593,18 +2054,18 @@ it.each([
   expect(video.currentTime > 20).toBe(action === 'slow')
   expect(video.paused).toBe(action !== 'slow')
   const retry = action === 'timeout' || action === 'proxy'
-  expect(asked).toHaveLength(before + Number(retry))
+  expect(asked).toHaveLength(asksBefore + Number(retry))
   expect(Boolean(player.current.failure)).toBe(action === 'file')
   if (!retry) return
-  expect(asked[before]).toMatchObject({
+  expect(asked[asksBefore]).toMatchObject({
     exactQuality: 2160,
     expectedFile: id('b'),
   })
-  expect(player.current.source?.fileId).toBe(id('b'))
+  expect(opened(player)).toBe(id('b'))
   const next = document.createElement('video')
   await act(async () => void player.current.attach(next))
   await act(() => vi.advanceTimersByTimeAsync(60_000))
-  expect(asked).toHaveLength(before + 1)
+  expect(asked).toHaveLength(asksBefore + 1)
   expect(player.current.failure).toBeDefined()
 })
 
@@ -1709,17 +2170,9 @@ it.each(['standalone', 'download'])(
     vi.useFakeTimers()
     originalAudio = ['ja']
     files = [file(1, 'a', 2160, ['ja']), file(2, 'b', 2160, ['ja'])]
-    const resolver = fetch
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      if (url.startsWith('http://127.0.0.1:')) return Response.error()
-      const answer = await resolver(url, init)
-      if (!url.endsWith('resolver')) return answer
-      return Response.json({
-        ...((await answer.json()) as Body),
-        proxy: '/api/video/fixture',
-        selfSufficient: mode === 'standalone',
-        download: 'ABCDEFGH12345',
-      })
+    throughProxy({
+      selfSufficient: mode === 'standalone',
+      download: 'ABCDEFGH12345',
     })
     const props = at(1)
     const player = open({
@@ -1748,38 +2201,33 @@ it.each(['standalone', 'download'])(
   },
 )
 
-function remuxReader(
-  video: HTMLVideoElement,
-  firstByte = 26_500,
-  bound = false,
-) {
-  const budgets: number[] = []
-  const stopLoad = vi.fn<() => void>()
-  const startLoad = vi.fn<(at?: number) => void>()
+/** hls.js on `video`, whose Motor answers the first segment and none after. */
+function remuxReader(video: HTMLVideoElement, bound = false) {
+  const limits: { maxTimeToFirstByteMs: number; maxLoadTimeMs: number }[] = []
   class Loader {
     load(
-      context: {
-        frag: { sn: number; type: string; start: number; end: number }
-      },
-      options: { loadPolicy: { maxTimeToFirstByteMs: number } },
-      callbacks: { onSuccess: (response: unknown, stats: unknown) => void },
+      context: { frag: { sn: number } },
+      options: { loadPolicy: (typeof limits)[number] },
+      callbacks: { onSuccess: () => void },
     ) {
-      budgets.push(options.loadPolicy.maxTimeToFirstByteMs)
-      if (context.frag.sn === 0)
-        callbacks.onSuccess({}, { loading: { start: 1, first: 1 + firstByte } })
+      limits.push(options.loadPolicy)
+      if (context.frag.sn === 0) callbacks.onSuccess()
     }
+    abort() {}
     destroy() {}
   }
+  const stopLoad = vi.fn<() => void>()
   const engine = {
     config: {
       maxBufferLength: 30,
       loader: Loader,
-      fLoader: undefined as typeof Loader | undefined,
       fragLoadPolicy: { default: { maxTimeToFirstByteMs: 10_000 } },
     },
     media: video,
+    on: () => {},
+    off: () => {},
     stopLoad,
-    startLoad,
+    startLoad: () => {},
   }
   const detach = bound
     ? undefined
@@ -1787,15 +2235,22 @@ function remuxReader(
         video,
         playlistReading(video, () => ({ engine })),
       )
-  const release = protectNextFragment(
-    engine as unknown as Parameters<typeof protectNextFragment>[0],
+  const release = guardSegments(
+    engine as unknown as Parameters<typeof guardSegments>[0],
+    {
+      only: () => true,
+      hadItsTime: () => false,
+      again: () => {},
+      lost: () => {},
+    },
   )
   function load(sn: number, type = 'main') {
-    const Reader = engine.config.fLoader!
-    const loader = new Reader()
+    const loader = new engine.config.loader()
     loader.load(
-      { frag: { sn, type, start: sn * 4, end: sn * 4 + 4 } },
-      { loadPolicy: engine.config.fragLoadPolicy.default },
+      { frag: { sn, type } } as never,
+      {
+        loadPolicy: { maxTimeToFirstByteMs: 10_000, maxLoadTimeMs: 120_000 },
+      },
       { onSuccess: () => {} },
     )
     return loader
@@ -1803,10 +2258,9 @@ function remuxReader(
   load(0).destroy()
   return {
     load,
-    budgets,
+    limits,
     engine,
     stopLoad,
-    startLoad,
     close() {
       release()
       detach?.()
@@ -1814,8 +2268,8 @@ function remuxReader(
   }
 }
 
-it.each(['slow', 'hung', 'seek', 'pause', 'manual', 'viewer'])(
-  'protects the critical Motor request at a segment boundary (%s)',
+it.each(['slow', 'pause', 'manual', 'viewer'])(
+  'waits for a segment the Motor still owes, past any stall limit (%s)',
   async (action) => {
     const { player, props, rerender } = await openRemux(action)
     const { video } = filmingVideo()
@@ -1825,83 +2279,37 @@ it.each(['slow', 'hung', 'seek', 'pause', 'manual', 'viewer'])(
     await act(async () => player.current.loaded(video))
     Object.defineProperty(video, 'readyState', { get: () => 2 })
     first = id('b')
-    const request = reader.load(1)
+    reader.load(1)
     act(() => {
       video.currentTime = 4.023494
     })
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
     await pass(12_000)
     if (action === 'pause') act(() => video.pause())
-    if (action === 'seek')
-      act(() => {
-        video.currentTime = 80
-      })
     if (action === 'viewer') rerender({ ...props, person: 'other' })
-    await pass(14_500)
-    expect(reader.budgets).toEqual([10_000, 30_000])
+    await pass(100_000)
+    // The Motor says when it gives up on one: only a hung Motor meets ours.
+    expect(reader.limits[1]).toMatchObject({
+      maxTimeToFirstByteMs: 0,
+      maxLoadTimeMs: 250_000,
+    })
     expect(asked).toHaveLength(1)
     expect(reload).not.toHaveBeenCalled()
-    if (action === 'slow') {
-      request.destroy()
-      Object.defineProperty(video, 'readyState', { get: () => 4 })
-    }
-    await pass(3_500)
-    expect(reload).not.toHaveBeenCalled()
-    expect(asked).toHaveLength(action === 'hung' ? 2 : 1)
-    expect(asked[1]?.requestedAudio).toBe(action === 'hung' ? 'ja' : undefined)
-    expect(reader.startLoad.mock.calls).toEqual(action === 'seek' ? [[80]] : [])
-    expect(!!player.current.failure).toBe(action === 'manual')
+    expect(reader.stopLoad).not.toHaveBeenCalled()
+    expect(player.current.failure).toBeUndefined()
     reader.close()
   },
 )
 
-it.each([150, 16_452])('does not renew Motor protection after %i ms', (ms) => {
+it('a subtitle that is late is not a segment the film waits for', () => {
   const { video } = filmingVideo()
-  const reader = remuxReader(video, ms)
-  reader.load(1, 'subtitle').destroy()
-  reader.load(1).destroy()
-  reader.load(1).destroy()
-  reader.load(2).destroy()
-  expect(reader.budgets).toEqual([
-    10_000,
-    10_000,
-    ms > 10_000 ? 30_000 : 10_000,
-    10_000,
-    10_000,
-  ])
+  const reader = remuxReader(video)
+  reader.load(1, 'subtitle')
+  expect(awaitsSegment(video)).toBe(false)
+  expect(reader.limits[1]!.maxTimeToFirstByteMs).toBe(10_000)
+  reader.load(1)
+  expect(awaitsSegment(video)).toBe(true)
   reader.close()
-})
-
-it('resumes once at the stalled Motor boundary without reopening either file', async () => {
-  const { player } = await openRemux('hung')
-  first = id('b')
-  const attach = async () => {
-    const { video } = filmingVideo()
-    const reader = remuxReader(video)
-    const reload = vi.spyOn(video, 'load')
-    await act(async () => void player.current.attach(video))
-    await act(async () => player.current.loaded(video))
-    Object.defineProperty(video, 'readyState', { get: () => 2 })
-    reader.load(1)
-    return { video, reader, reload }
-  }
-  const original = await attach()
-  act(() => {
-    original.video.currentTime = 4.023494
-  })
-  await act(() => vi.advanceTimersByTimeAsync(30_000))
-  expect(original.reload).not.toHaveBeenCalled()
-  expect(original.reader.stopLoad).toHaveBeenCalledOnce()
-  expect(player.current.source?.fileId).toBe(id('b'))
-  original.reader.close()
-  const alternative = await attach()
-  expect(alternative.video.currentTime).toBeCloseTo(4.023494, 5)
-  await act(() => vi.advanceTimersByTimeAsync(30_000))
-  expect(alternative.reload).not.toHaveBeenCalled()
-  expect(alternative.reader.stopLoad).toHaveBeenCalledOnce()
-  expect(asked).toHaveLength(2)
-  expect(player.current.failure).toBeDefined()
-  alternative.reader.close()
 })
 
 it('keeps the prepared alternative eligible during a slow Motor segment', async () => {
@@ -1920,24 +2328,8 @@ it('keeps the prepared alternative eligible during a slow Motor segment', async 
   reader.close()
 })
 
-it.each(['pagehide', 'pause'])(
-  'stops Motor generation immediately on %s',
-  (action) => {
-    vi.useFakeTimers()
-    const { video } = filmingVideo()
-    const reader = remuxReader(video)
-    reader.load(1)
-    if (action === 'pagehide') window.dispatchEvent(new Event('pagehide'))
-    else video.dispatchEvent(new Event('pause'))
-    expect(reader.stopLoad).toHaveBeenCalledOnce()
-    video.dispatchEvent(new Event('play'))
-    expect(reader.startLoad).toHaveBeenCalledTimes(action === 'pause' ? 1 : 0)
-    reader.close()
-  },
-)
-
-it.each(['timeout', 'replace', 'pause', 'unmount'])(
-  'keeps the original Motor deadline through Video.js promotion (%s)',
+it.each(['wait', 'replace', 'pause', 'unmount'])(
+  'keeps waiting for the segment through Video.js promotion (%s)',
   async (action) => {
     const { player } = await openRemux('hung')
     const adapter: { current: HlsJsAdapter | null } = { current: null }
@@ -1975,7 +2367,7 @@ it.each(['timeout', 'replace', 'pause', 'unmount'])(
       duration: { get: () => 6000 },
       play: { value: async () => {} },
     })
-    reader = remuxReader(video, 16_452, true)
+    reader = remuxReader(video, true)
     reader.load(1)
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
     await pass(6_000)
@@ -1983,19 +2375,15 @@ it.each(['timeout', 'replace', 'pause', 'unmount'])(
     expect(events).toEqual(['reader', 'preview', 'unpreview', 'active'])
     expect(view.container.querySelector('video')).toBe(video)
     expect(adapter.current).toBe(initial)
-    expect(waitingForFragment(video)).toBe(true)
+    expect(awaitsSegment(video)).toBe(true)
     await act(async () => player.current.loaded(video))
     first = id('b')
     if (action === 'replace') view.rerender(<Film preview file="b" />)
     if (action === 'unmount') view.unmount()
     if (action === 'pause') fireEvent.pause(video)
-    await pass(23_999)
+    await pass(60_000)
+    expect(awaitsSegment(video)).toBe(action === 'wait' || action === 'pause')
     expect(asked).toHaveLength(1)
-    await pass(1)
-    expect(waitingForFragment(video)).toBe(false)
-    expect(asked).toHaveLength(action === 'timeout' ? 2 : 1)
-    await pass(6_000)
-    expect(asked).toHaveLength(action === 'timeout' ? 2 : 1)
     if (action !== 'unmount') view.unmount()
     expect(adapter.current).toBeNull()
     expect(events.filter((e) => e === 'active')).toHaveLength(1)
@@ -2008,7 +2396,7 @@ it.each(['timeout', 'replace', 'pause', 'unmount'])(
 it('starts a fresh reading when a different HLS reader takes the same video', () => {
   vi.useFakeTimers()
   const { video } = filmingVideo()
-  const old = remuxReader(video, 16_452)
+  const old = remuxReader(video)
   const adapter = { current: { engine: old.engine } }
   const preload = () => undefined
   const binding = renderHook(() => usePlaylistRef(adapter, preload))
@@ -2017,21 +2405,31 @@ it('starts a fresh reading when a different HLS reader takes the same video', ()
     detach = binding.result.current(video)
   })
   old.load(1)
-  expect(waitingForFragment(video)).toBe(true)
+  expect(awaitsSegment(video)).toBe(true)
   act(() => detach?.())
   const replacement = remuxReader(video)
   adapter.current = { engine: replacement.engine }
   act(() => {
     detach = binding.result.current(video)
   })
-  expect(waitingForFragment(video)).toBe(false)
+  expect(awaitsSegment(video)).toBe(false)
   old.close()
   replacement.load(1)
-  expect(waitingForFragment(video)).toBe(true)
+  expect(awaitsSegment(video)).toBe(true)
   act(() => detach?.())
   replacement.close()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+async function attachRemux(player: Opened) {
+  const screen = filmingVideo()
+  const { video } = screen
+  const reader = remuxReader(video)
+  const reload = vi.spyOn(video, 'load')
+  await act(async () => void player.current.attach(video))
+  await act(async () => player.current.loaded(video))
+  return { ...screen, reader, reload }
+}
 
 it.each([
   'second',
@@ -2050,22 +2448,14 @@ it.each([
     const { player } = await openRemux(action)
     first = id('b')
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
-    async function attach() {
-      const screen = filmingVideo()
-      const { video } = screen
-      const reader = remuxReader(video, 961)
-      const reload = vi.spyOn(video, 'load')
-      await act(async () => void player.current.attach(video))
-      await act(async () => player.current.loaded(video))
-      return { ...screen, reader, reload }
-    }
-    const { video, reader, reload, film, run } = await attach()
+    const { video, reader, reload, film, run } = await attachRemux(player)
     await act(async () => player.current.playingVideo(video))
     act(() => {
       video.currentTime = 0.04
     })
-    if (action === 'third') reader.load(1).destroy()
     const sn = action === 'third' ? 2 : 1
+    // The ones before it came.
+    for (let n = 1; n < sn; n++) reader.load(n).destroy()
     const segment = reader.load(sn)
     await act(() => run(7900))
     film.goes = false
@@ -2074,26 +2464,29 @@ it.each([
       get: () => 2,
       configurable: true,
     })
-    if (action === 'pause') act(() => video.pause())
-    if (action === 'pagehide')
-      act(() => void window.dispatchEvent(new Event('pagehide')))
-    if (action === 'replace')
-      await act(async () => void player.current.attach(filmingVideo().video))
-    if (action === 'seek')
-      act(() => {
-        video.currentTime = 80
-      })
+    const during: Acts = {
+      pause: () => act(() => video.pause()),
+      pagehide: () =>
+        act(() => void window.dispatchEvent(new Event('pagehide'))),
+      replace: () =>
+        act(async () => void player.current.attach(filmingVideo().video)),
+      seek: () =>
+        act(() => {
+          video.currentTime = 80
+        }),
+    }
+    await does(during, action)
     await pass(2103)
     segment.destroy()
     reader.load(sn)
     await pass(10_002)
-    expect(reader.budgets.slice(-2)).toEqual([10_000, 10_000])
     if (action === 'ready')
       Object.defineProperty(video, 'readyState', { get: () => 4 })
+    const challenged = action === 'challenger'
     expect(player.current.replacement?.source.fileId).toBe(
-      action === 'challenger' ? id('b') : undefined,
+      challenged ? id('b') : undefined,
     )
-    if (action === 'challenger') {
+    if (challenged) {
       const alternative = filmingVideo().video
       Object.defineProperty(alternative, 'audioTracks', {
         value: [{ language: 'ja', enabled: true }],
@@ -2102,17 +2495,14 @@ it.each([
     }
     await pass(4000)
     expect(reload).not.toHaveBeenCalled()
-    const switchFile = action === 'second' || action === 'third'
-    expect(asked).toHaveLength(switchFile || action === 'challenger' ? 2 : 1)
-    expect(Boolean(player.current.failure)).toBe(action === 'manual')
-    expect(player.current.source?.fileId).toBe(
-      switchFile || action === 'challenger' ? id('b') : id('a'),
-    )
+    expect(asked).toHaveLength(1 + Number(challenged))
+    expect(player.current.failure).toBeUndefined()
+    expect(opened(player)).toBe(id(challenged ? 'b' : 'a'))
     reader.close()
-    if (!switchFile && action !== 'challenger') return
-    expect(reader.stopLoad).toHaveBeenCalledTimes(switchFile ? 1 : 0)
-    if (action === 'challenger') first = id('c')
-    const next = await attach()
+    if (!challenged) return
+    expect(reader.stopLoad).not.toHaveBeenCalled()
+    first = id('c')
+    const next = await attachRemux(player)
     expect(next.video.currentTime).toBeCloseTo(7.94, 4)
     // Metadata and seeking back to the old position are not forward motion.
     Object.defineProperty(next.video, 'readyState', { get: () => 2 })
@@ -2120,13 +2510,12 @@ it.each([
     expect(next.reload).not.toHaveBeenCalled()
     expect(next.video.currentTime).toBeCloseTo(7.94, 4)
     expect(asked).toHaveLength(2)
-    expect(asked[1]?.requestedAudio).toBe('ja')
+    expect(askedFor(1).requestedAudio).toBe('ja')
     expect(player.current.failure).toBeDefined()
     next.reader.close()
-    if (action !== 'challenger') return
     await act(() => player.current.chooseSource(3))
     expect(asked).toHaveLength(3)
-    expect(player.current.source?.fileId).toBe(id('c'))
+    expect(opened(player)).toBe(id('c'))
     expect(player.current.source?.manual).toBe(true)
     expect(player.current.failure).toBeUndefined()
   },

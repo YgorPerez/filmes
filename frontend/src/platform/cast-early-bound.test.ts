@@ -10,10 +10,10 @@ vi.hoisted(() => {
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   type Asked,
-  chromecasts,
   FILM,
   MARK,
   PLACE,
+  stillChromecasts,
 } from '../../test/chromecasts'
 import { playId } from '../ui/tv-page/request'
 import { hashOf, realDebrid } from '../../test/real-debrid'
@@ -128,7 +128,7 @@ async function inTime<A>(work: Promise<A>) {
   }
 }
 
-type It = Awaited<ReturnType<typeof chromecasts>>
+type It = Awaited<ReturnType<typeof stillChromecasts>>
 async function start(
   it: It,
   body: Asked,
@@ -271,7 +271,7 @@ const isWorse = (now: Start, today: Start, best?: string) =>
 test.each([1500, 2000, 12_000])(
   'a receiver that takes %i ms to start is at most a second later',
   async (boot) => {
-    const it = await chromecasts(useFixture())
+    const it = await stillChromecasts(useFixture())
     const body = await it.asksFirst()
     // The first start of an app also reads what the others find kept.
     await start(it, body, { held: true }, boot, false)
@@ -301,7 +301,7 @@ test.each([1500, 2000, 12_000])(
 )
 
 test('what the early search spends on files that name no language is not taken from the receiver', async () => {
-  const it = await chromecasts(useFixture())
+  const it = await stillChromecasts(useFixture())
   const body = await it.asksFirst()
   // The account has the first, which is in another language: only who has time to read it goes on to the second. The
   // early search never gets its link, and has spent all the nine seconds of a play before the receiver asks.

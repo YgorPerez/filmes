@@ -132,6 +132,23 @@ export async function matroskaTracks(reply: Response) {
   let limit = Infinity
   let listStart: number | undefined
 
+  /** Goes past the element, or into the Segment. Gives whether it is one that
+   * may be there. */
+  function passes(id: number, start: number, end: number) {
+    const isExpected = expected === undefined || id === expected
+    if (!isExpected || id === CLUSTER || end > limit) return false
+    if (expected === SEGMENT) {
+      expected = undefined
+      limit = end
+      at = start
+      return true
+    }
+    if (id === TRACKS) listStart = start
+    if (expected === EBML) expected = SEGMENT
+    at = end
+    return true
+  }
+
   function complete(prefix: Uint8Array) {
     while (listStart === undefined && at < Math.min(prefix.length, limit)) {
       const [element] = elements(prefix.subarray(at, limit))
@@ -140,27 +157,12 @@ export async function matroskaTracks(reply: Response) {
         if (prefix.length - at >= 12) at = Infinity
         return false
       }
-      const { id, body, size } = element
-      const start = body.byteOffset - prefix.byteOffset
-      const end = start + size
-      if (
-        (expected !== undefined && id !== expected) ||
-        id === CLUSTER ||
-        end > limit
-      ) {
+      const start = element.body.byteOffset - prefix.byteOffset
+      if (!passes(element.id, start, start + element.size)) {
         // Invalid layout or no Tracks before the first Cluster. Keep the
         // ordinary bounded read and its error handling.
         at = Infinity
         return false
-      }
-      if (expected === SEGMENT) {
-        expected = undefined
-        limit = end
-        at = start
-      } else {
-        if (id === TRACKS) listStart = start
-        if (expected === EBML) expected = SEGMENT
-        at = end
       }
     }
     return listStart !== undefined && at <= prefix.length

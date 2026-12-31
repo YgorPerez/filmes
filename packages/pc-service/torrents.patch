@@ -1,0 +1,248 @@
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -29,4 +29,5 @@ import (
+ 	"sync"
+ 	"sync/atomic"
++	"syscall"
+ 	"time"
+ 
+@@ -255,4 +256,9 @@ type manager struct {
+ 	// re-walking the cache on ticks where nothing could have grown (evictTick).
+ 	scan diskScan
++
++	// newClient makes client, which is nil until the first torrent (startClient).
++	newClient func() (*torrent.Client, error)
++	// starting is held while client is made, and by Close. It is taken before mu.
++	starting sync.Mutex
+ }
+ 
+@@ -325,5 +331,36 @@ func (m *manager) refetchPiece(ih metainfo.Hash, piece int) <-chan struct{} {
+ }
+ 
+-// New creates a dual-stack anacrolix torrent Client and returns an EngineManager.
++// startClient makes the torrent client unless there is one. It listens beyond
++// this computer and asks the router for a port, so it waits for a torrent. One
++// that could not be made is tried again at the next.
++func (m *manager) startClient() error {
++	m.starting.Lock()
++	defer m.starting.Unlock()
++	select {
++	case <-m.done:
++		return errors.New("engine: closed")
++	default:
++	}
++	m.mu.RLock()
++	made := m.client != nil
++	m.mu.RUnlock()
++	if made {
++		return nil
++	}
++	client, err := m.newClient()
++	if err != nil {
++		var errno syscall.Errno
++		errors.As(err, &errno)
++		logging.For("engine").Warn("torrent client not started", "errno", int(errno))
++		return fmt.Errorf("engine: create torrent client: %w", err)
++	}
++	m.mu.Lock()
++	m.client = client
++	m.mu.Unlock()
++	return nil
++}
++
++// New returns an EngineManager whose dual-stack anacrolix torrent Client is made
++// at the first torrent.
+ // ListenPort 0 lets the OS assign a port. CacheRoot is where piece data is stored.
+ func New(cfg types.Config) (types.EngineManager, error) {
+@@ -421,10 +458,4 @@ func New(cfg types.Config) (types.EngineManager, error) {
+ 	arrived := &arrivalsOf{}
+ 	cc.Callbacks.ReceivedUsefulData = append(cc.Callbacks.ReceivedUsefulData, arrived.received)
+-	client, err := torrent.NewClient(cc)
+-	if err != nil {
+-		_ = storageCloser.Close()
+-		return nil, fmt.Errorf("engine: create torrent client: %w", err)
+-	}
+-
+ 	// Create the done channel first so initTrackers can stop its 24h goroutine
+ 	// when Close() is called.
+@@ -438,5 +469,8 @@ func New(cfg types.Config) (types.EngineManager, error) {
+ 
+ 	m := &manager{
+-		client:                     client,
++		newClient: func() (*torrent.Client, error) {
++			own := *cc // NewClient writes in it, and may be tried again
++			return torrent.NewClient(&own)
++		},
+ 		arrived:                    arrived,
+ 		cfg:                        cfg,
+@@ -553,4 +587,11 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
+ 			continue
+ 		}
++		if m.client == nil {
++			m.mu.Unlock()
++			if err := m.startClient(); err != nil {
++				return nil, err
++			}
++			continue
++		}
+ 		if m.maxEngines > 0 && len(m.engines) >= m.maxEngines {
+ 			victim := m.oldestIdleLocked()
+@@ -729,5 +770,12 @@ func (m *manager) AllStats() map[string]*types.Stats {
+ func (m *manager) Close() error {
+ 	m.closeOnce.Do(func() { close(m.done) })
+-	m.client.Close()
++	m.starting.Lock() // a client being made is closed too, and no other is made
++	defer m.starting.Unlock()
++	m.mu.RLock()
++	client := m.client
++	m.mu.RUnlock()
++	if client != nil {
++		client.Close()
++	}
+ 	if m.storage != nil {
+ 		if err := m.storage.Close(); err != nil {
+--- /dev/null
++++ b/internal/engine/start_test.go
+@@ -0,0 +1,132 @@
++package engine
++
++import (
++	"fmt"
++	"net"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/anacrolix/torrent"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// startFixture is a manager as the service has it, and how many clients it made.
++func startFixture(t *testing.T, port int) (*manager, *atomic.Int32) {
++	t.Helper()
++	em, err := New(types.Config{ListenPort: port, AppPath: t.TempDir(), CacheRoot: t.TempDir(), MemoryCacheSize: 64 << 20, DisableTrackers: true, DisableWebtorrent: true})
++	if err != nil {
++		t.Fatal(err)
++	}
++	m, made := em.(*manager), &atomic.Int32{}
++	t.Cleanup(func() { _ = m.Close() })
++	real := m.newClient
++	m.newClient = func() (*torrent.Client, error) {
++		made.Add(1)
++		return real()
++	}
++	return m, made
++}
++
++func hashOf(n int) string { return fmt.Sprintf("%040x", n+1) }
++
++// Only a torrent makes the client, and those asked for together make one.
++func TestDemandTorrentFirst(t *testing.T) {
++	m, made := startFixture(t, 0)
++	m.SetLimitFn(func() (int64, int64) { return 5 << 20, 1 })
++	m.SetSoftLimitFn(func() (int64, int) { return 1 << 20, 5 })
++	m.applyLimits()
++	m.evictTick(0)
++	m.evictIdle(time.Nanosecond)
++	m.enforceSeedRatio(1)
++	m.RemoveAll()
++	_, known := m.GetEngine(hashOf(0))
++	if err := m.RemoveEngine(hashOf(0)); err != nil || known || m.NumTorrents()+len(m.ListEngines())+len(m.AllStats()) > 0 {
++		t.Error("a torrent of nothing", err)
++	}
++	if _, err := m.EnsureEngine(hashOf(-1), types.AddOptions{}); err == nil {
++		t.Error("opened no torrent")
++	}
++	if made.Load() != 0 || m.client != nil {
++		t.Fatal("a client without a torrent")
++	}
++	var all sync.WaitGroup
++	for n := range 8 {
++		all.Go(func() {
++			if _, err := m.EnsureEngine(hashOf(n), types.AddOptions{}); err != nil {
++				t.Error(err)
++			}
++		})
++	}
++	all.Wait()
++	if made.Load() != 1 || m.NumTorrents() != 8 {
++		t.Error("clients:", made.Load(), "torrents:", m.NumTorrents())
++	}
++	if got := m.downLimiter.Limit(); got != 5<<20 {
++		t.Error("the limit set before is now", got)
++	}
++}
++
++// A client that cannot start fails the torrent that asked, not the next.
++func TestDemandTorrentAgain(t *testing.T) {
++	taken, err := net.Listen("tcp4", "0.0.0.0:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer taken.Close()
++	m, made := startFixture(t, taken.Addr().(*net.TCPAddr).Port)
++	for range 2 {
++		if _, err := m.EnsureEngine(hashOf(0), types.AddOptions{}); err == nil {
++			t.Fatal("started on a port that is taken")
++		}
++	}
++	if made.Load() != 2 || m.client != nil || m.NumTorrents() != 0 {
++		t.Error("tried", made.Load(), "times, torrents:", m.NumTorrents())
++	}
++	if err := taken.Close(); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := m.EnsureEngine(hashOf(0), types.AddOptions{}); err != nil {
++		t.Error("the port is free now:", err)
++	}
++}
++
++// Closing waits for a client being made and closes it, and none comes after.
++func TestDemandTorrentClosing(t *testing.T) {
++	m, made := startFixture(t, 0)
++	real, begun, goOn := m.newClient, make(chan struct{}), make(chan struct{})
++	var client *torrent.Client
++	m.newClient = func() (*torrent.Client, error) {
++		close(begun)
++		<-goOn
++		var err error
++		client, err = real()
++		return client, err
++	}
++	asked, closed := make(chan struct{}), make(chan struct{})
++	go func() { defer close(asked); _, _ = m.EnsureEngine(hashOf(0), types.AddOptions{}) }()
++	<-begun
++	go func() { defer close(closed); _ = m.Close() }()
++	<-m.done
++	close(goOn)
++	<-closed
++	<-asked
++	select {
++	case <-client.Closed():
++	default:
++		t.Error("the client is still open")
++	}
++	_, _ = m.EnsureEngine(hashOf(1), types.AddOptions{})
++	if made.Load() != 1 {
++		t.Error("clients:", made.Load())
++	}
++	never, made := startFixture(t, 0)
++	if err := never.Close(); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := never.EnsureEngine(hashOf(0), types.AddOptions{}); err == nil || made.Load() != 0 {
++		t.Error("after the end:", err, "clients:", made.Load())
++	}
++}
+--- a/internal/engine/tail_warm_test.go
++++ b/internal/engine/tail_warm_test.go
+@@ -41,4 +41,7 @@ func newTailWarmTestEngine(t *testing.T) *engine {
+ 	}
+ 	t.Cleanup(func() { _ = em.Close() })
++	if err := em.(*manager).startClient(); err != nil {
++		t.Fatal(err)
++	}
+ 	tor, err := em.(*manager).client.AddTorrent(&metainfo.MetaInfo{InfoBytes: infoBytes})
+ 	if err != nil {

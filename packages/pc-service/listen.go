@@ -98,12 +98,17 @@ func (l *Listening) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotImplemented, "no ffmpeg")
 		return
 	}
-	input, identity, err := asideFile(l.Engine(), r.URL.Query().Get("src"))
+	scene := !textOnly && r.URL.Query().Has("scene")
+	file := lastFile
+	if scene {
+		file = asideFile // for the subtitle being put on
+	}
+	input, identity, err := file(l.Engine(), r.URL.Query().Get("src"))
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !textOnly && r.URL.Query().Has("scene") {
+	if scene {
 		l.scene(w, r, input)
 		return
 	}

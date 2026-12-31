@@ -8,7 +8,7 @@ import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
-import { pairedDevice, saveDebrid, tvCasa } from '../../test/finder'
+import { pairedDevice, saveDebrid, tvCasa, tvOrigin } from '../../test/finder'
 import {
   hashOf,
   realDebrid,
@@ -16,13 +16,16 @@ import {
   type Listed,
 } from '../../test/real-debrid'
 import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
+import { tvPairing, tvRequest } from './households'
 
 // The search among the files that name no language, while a play tries the ones
 // that say they have hers (#5012). Time only passes here when all wait for it.
 
 type Service = 'real-debrid' | 'torbox'
-/** `held`: Real-Debrid has it; `adds`: how long the answer to its add takes. */
-type File = Listed & TorBoxFile & { held?: boolean; adds?: number }
+/** `held`: Real-Debrid has it; `adds`: how long the answer to its add takes, and
+ * `reads`, that to the reading of its start. */
+type File = Listed &
+  TorBoxFile & { held?: boolean; adds?: number; reads?: number }
 type Answer = {
   status: number
   url?: string
@@ -44,6 +47,13 @@ const labelled = (more: File = {}): File => ({
 const unstated = (language?: string, more: File = {}): File => ({
   name: 'Filme 1080p',
   language,
+  ...more,
+})
+
+/** It names her language, in a lower picture. */
+const lower = (more: File = {}): File => ({
+  name: 'Filme Dublado 720p',
+  quality: '720p',
   ...more,
 })
 
@@ -96,6 +106,13 @@ async function takes(ms: number) {
   await new Promise((go) => setTimeout(go, ms))
   taking--
 }
+/** The same, until whoever waits for it gives up. */
+async function answers(ms: number, signal: AbortSignal) {
+  const { promise, reject } = Promise.withResolvers<never>()
+  const end = () => reject(signal.reason as Error)
+  signal.addEventListener('abort', end, { once: true })
+  await Promise.race([takes(ms), promise])
+}
 /** What `work` answers, and how long it took. While nothing here takes time, it
  * waits for the disk of this machine, which is not to count. */
 async function timed<A>(work: Promise<A>) {
@@ -113,6 +130,21 @@ async function casa(
   services: Service[] = ['real-debrid'],
 ) {
   const { api, engine, deviceToken } = await pairedDevice(fixture)
+  /** The `api` of a device that may leave before the answer. */
+  const resolve = (body: object, signal?: AbortSignal) =>
+    tvRequest(
+      new Request(`${tvOrigin}/api/tv/resolver`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${deviceToken}` },
+        body: JSON.stringify(body),
+        signal,
+      }),
+      'resolver',
+      engine,
+      tvPairing(),
+      tvOrigin,
+      null,
+    )
   for (const service of services)
     await saveDebrid(engine, service, `fake-${service}-beside-${made}`)
   const box = fakeTorBox(files)
@@ -125,6 +157,8 @@ async function casa(
     const { host, pathname } = new URL(input)
     if (host !== 'api.real-debrid.com' && host !== 'cdn.example')
       return toTorBox(input, init)
+    const reads = host === 'cdn.example' && about[pathname[1]!]?.reads
+    if (reads) await answers(reads, init.signal!)
     if (!pathname.endsWith('addMagnet')) return toRealDebrid(input, init)
     const letter = String(new URLSearchParams(init.body as string)).at(-1)!
     adding.letters.push(letter)
@@ -143,16 +177,19 @@ async function casa(
   const play = `play-beside-${made}`
   let asked = 0
   let revisions = [0]
-  const ask = async (body: object): Promise<Answer> => {
+  const ask = async (body: object, signal?: AbortSignal): Promise<Answer> => {
     asked++
-    const reply = await api('resolver', deviceToken, {
-      ...film,
-      play,
-      step: true,
-      waits: true,
-      requestedAudio: 'pt-BR',
-      ...body,
-    })
+    const reply = await resolve(
+      {
+        ...film,
+        play,
+        step: true,
+        waits: true,
+        requestedAudio: 'pt-BR',
+        ...body,
+      },
+      signal,
+    )
     return { status: reply.status, ...((await reply.json()) as object) }
   }
   /** Goes on from each file that does not open, as the app does, and from each
@@ -806,3 +843,392 @@ test('a file found through a key the Casa took out since does not stay in its ac
   await pass(2000)
   expect(it.has()).toEqual([])
 })
+
+// A wait of 1, 2 or 4 s passes at once here (`realDebrid`): no `adds` below is one.
+
+/** The links that Real-Debrid was asked to open. */
+const opensOf = ({ rd }: Casa) =>
+  rd.log.filter((path) => path === 'unrestrict/link').length
+
+/** It opens, and its start does not come. */
+const late = (more: File = {}): File =>
+  unstated('por', { reads: 60_000, ...more })
+
+test('a file whose tracks come late plays before a lower one that proves the language, from the search that has it open: one add and one link (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', late()],
+    ['2', unstated('por', { name: 'Filme 480p', quality: '480p' })],
+  ])
+  const { answer } = await timed(it.ask({ failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  // As many as before: the search looked at both, and nothing is opened twice.
+  expect(it.adding.letters).toEqual(['1', '2'])
+  expect(opensOf(it)).toBe(2)
+  await it.report()
+  await pass(1000)
+  expect(it.has()).toEqual(['1'])
+  expect(it.rd.downloads.size).toBe(1)
+})
+
+test.each<[string, File, object]>([
+  ['was read and names no language', unstated(), {}],
+  ['nobody can read', unstated('por', { mp4: true }), {}],
+  ['was late, with "Só estes"', late(), { acceptedAudio: ['pt-BR'] }],
+  ['was late, for a voice she picked', late(), { audio: 'de' }],
+])(
+  'a file that %s stays behind a lower one that names the language (#6081)',
+  async (_, better, body) => {
+    const it = await casa(useFixture(), [
+      ['1', better],
+      ['b', lower({ language: 'por' })],
+    ])
+    const only = 'acceptedAudio' in body && { requestedAudio: undefined }
+    const { answer } = await timed(
+      it.ask({ failedFiles: [], ...body, ...only }),
+    )
+    expect(answer).toMatchObject({ url: linkOf('b') })
+    await it.report()
+    await pass(1000)
+    expect(it.has()).toEqual(['b'])
+  },
+)
+
+test('one of the same picture that names the language plays before the late one, which has its turn before a lower one in the next request, and is not added again (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ adds: 3000 })],
+    ['1', late()],
+    ['b', lower()],
+  ])
+  const first = await timed(it.ask({ failedFiles: [] }))
+  expect(first.answer).toMatchObject({ url: linkOf('a') })
+  await pass(3000)
+  const next = await timed(it.ask({ failedFiles: [idOf('a')] }))
+  expect(next.answer).toMatchObject({ url: linkOf('1') })
+  expect(next.took).toBeLessThan(100)
+  expect(it.adding.letters).toEqual(['a', '1'])
+  // Once it fails too, the lower one.
+  const last = await timed(it.ask({ failedFiles: [idOf('a'), idOf('1')] }))
+  expect(last.answer).toMatchObject({ url: linkOf('b') })
+})
+
+test('the late file that the play does not need leaves the account (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['1', late()],
+    ['2', late()],
+    ['b', labelled({ language: 'por', adds: 6000 })],
+  ])
+  const { answer } = await timed(it.watch())
+  expect(answer).toMatchObject({ url: linkOf('b') })
+  await it.report()
+  await pass(1000)
+  expect(it.has()).toEqual(['b'])
+  expect(it.rd.downloads.size).toBe(1)
+})
+
+test('a request that is cancelled does not stop the search that another of its play waits for (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', unstated('por', { adds: 3000 })],
+    ['b', lower()],
+  ])
+  const gone = new AbortController()
+  const first = it.ask({ failedFiles: [] }, gone.signal).catch(() => undefined)
+  await settled()
+  await pass(1000)
+  const second = it.ask({ failedFiles: [] })
+  await settled()
+  await pass(500)
+  gone.abort()
+  const { answer } = await timed(second)
+  await first
+  expect(answer).toMatchObject({ url: linkOf('1'), audio: ['pt'] })
+  expect(it.adding.letters).toEqual(['1'])
+  expect(opensOf(it)).toBe(1)
+  await it.report()
+  await pass(1000)
+  expect(it.has()).toEqual(['1'])
+})
+
+test('the search ends once the last request that waits for it is cancelled (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', unstated('por', { adds: 3000 })],
+    ['b', lower()],
+  ])
+  const gone = [new AbortController(), new AbortController()]
+  const asks = gone.map(({ signal }) =>
+    it.ask({ failedFiles: [] }, signal).catch(() => undefined),
+  )
+  await settled()
+  await pass(1000)
+  for (const one of gone) one.abort()
+  await pass(8000)
+  await Promise.all(asks)
+  expect(it.has()).toEqual([])
+  expect(it.rd.downloads.size).toBe(0)
+})
+
+test.each<[string, File, string, number]>([
+  ['whose tracks never come', late(), '1', 2700],
+  ['whose tracks come in time', unstated('por', { reads: 1500 }), '1', 1700],
+  ['that did not even open', unstated('por', { adds: 6000 }), '2', 900],
+])(
+  'once a lower file proves the language, a better one %s has the time of its tracks if it is open (#6081)',
+  async (_, better, plays, limit) => {
+    const it = await casa(useFixture(), [
+      ['1', better],
+      ['2', unstated('por', { name: 'Filme 480p', quality: '480p' })],
+    ])
+    const { answer, took } = await timed(it.ask({ failedFiles: [] }))
+    expect(answer).toMatchObject({ url: linkOf(plays) })
+    expect(took).toBeLessThan(limit)
+  },
+)
+
+test('of several late files each stays open for its turn, and none is added twice (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', late({ name: 'Filme 2160p', quality: '2160p' })],
+    ['2', late()],
+    ['b', lower()],
+  ])
+  const failedFiles: string[] = []
+  for (const letter of '12b') {
+    const { answer } = await timed(it.ask({ failedFiles }))
+    expect(answer).toMatchObject({ url: linkOf(letter) })
+    failedFiles.push(idOf(letter))
+  }
+  expect(it.adding.letters).toEqual(['1', '2', 'b'])
+})
+
+test.each<[string, File]>([
+  ['found', unstated('por', { adds: 2100 })],
+  ['late', late()],
+])(
+  'two requests of one play get the one file the search has %s, and add nothing twice (#6081)',
+  async (_, file) => {
+    const it = await casa(useFixture(), [
+      ['1', file],
+      ['2', unstated('eng', { adds: 4100 })],
+      ['b', lower()],
+    ])
+    const asks = [it.ask({ failedFiles: [] }), it.ask({ failedFiles: [] })]
+    const { answer } = await timed(Promise.all(asks))
+    for (const one of answer) expect(one).toMatchObject({ url: linkOf('1') })
+    expect(it.adding.letters).toEqual(['1', '2'])
+    await it.report()
+    await pass(5000)
+    expect(it.has()).toEqual(['1'])
+  },
+)
+
+test('a request that got its file does not stop the search that another of its play waits for (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ language: 'por', adds: 1100 })],
+    ['1', unstated('por', { adds: 3000 })],
+    ['b', lower()],
+  ])
+  const asks = [
+    it.ask({ failedFiles: [] }),
+    it.ask({ failedFiles: [idOf('a')] }),
+  ]
+  const { answer } = await timed(Promise.all(asks))
+  expect(answer[0]).toMatchObject({ url: linkOf('a') })
+  expect(answer[1]).toMatchObject({ url: linkOf('1') })
+  expect(it.adding.letters.toSorted()).toEqual(['1', 'a'])
+  expect(logged).toContain('Finder resolver search beside proven')
+})
+
+/** A file with the language that opens while another one is late. */
+const breaks: [string, File][] = [
+  ['a', labelled({ language: 'por', adds: 4500 })],
+  ['1', late()],
+  ['b', lower()],
+]
+
+test('a late file is ready for when the one with the language breaks (#6081)', async () => {
+  const it = await casa(useFixture(), breaks)
+  await timed(it.ask({ failedFiles: [] }))
+  await pass(1000)
+  const { answer } = await timed(it.ask({ failedFiles: [idOf('a')] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  expect(it.adding.letters).toEqual(['a', '1'])
+})
+
+test('a late file that nobody asks for again leaves the account after a minute (#6081)', async () => {
+  const idle = await casa(useFixture(), breaks)
+  await timed(idle.ask({ failedFiles: [] }))
+  await pass(1000)
+  expect(idle.has()).toEqual(['1', 'a'])
+  await pass(60_000)
+  expect(idle.has()).toEqual(['a'])
+})
+
+test('the turn of a late file waits for no lower one, and starts no look at any (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ adds: 3400 })],
+    ...'1234'.split('').map((letter): [string, File] => [letter, late()]),
+    ...'56'
+      .split('')
+      .map((letter): [string, File] => [
+        letter,
+        unstated('eng', { name: 'Filme 480p', quality: '480p', adds: 3000 }),
+      ]),
+  ])
+  await timed(it.ask({ failedFiles: [] }))
+  const added = it.adding.letters.length
+  const { answer, took } = await timed(it.ask({ failedFiles: [idOf('a')] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  expect(took).toBeLessThan(100)
+  expect(it.adding.letters).toHaveLength(added)
+})
+
+test('a late file that the account has not goes before no file that is ready and ranks before it (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', late({ held: true })],
+    ['2', late({ name: 'Filme 2160p', quality: '2160p' })],
+    ['3', unstated('por', { name: 'Filme 480p', quality: '480p', held: true })],
+  ])
+  const { answer } = await timed(it.ask({ failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+})
+
+test('for a voice she picked, a late file keeps none waiting that has it (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', late()],
+    ['2', unstated('por', { name: 'Filme 480p', quality: '480p' })],
+  ])
+  const { answer, took } = await timed(it.ask({ audio: 'de', failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('2') })
+  expect(took).toBeLessThan(900)
+})
+
+const proved480 = unstated('por', { name: 'Filme 480p', quality: '480p' })
+/** The better of two that prove the language is the last to. */
+const better: [string, File][] = [
+  ['4', unstated('eng', { quality: '2160p', name: 'Filme 2160p' })],
+  ['1', unstated('por', { reads: 1500 })],
+  ['2', proved480],
+]
+
+test('of two files proved, the better one plays though the other proved it first, and none is added twice (#6081)', async () => {
+  const it = await casa(useFixture(), better)
+  const { answer } = await timed(it.ask({ failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  expect(it.adding.letters).toEqual(['4', '1', '2'])
+})
+
+test('the file that one request took plays for the other too, with nothing looked at again (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['4', unstated('eng', { quality: '2160p', name: '2160p', adds: 6000 })],
+    ['1', unstated('por', { adds: 2100 })],
+  ])
+  const asks = [it.ask({ failedFiles: [] }), it.ask({ failedFiles: [] })]
+  const { answer } = await timed(Promise.all(asks))
+  for (const one of answer) expect(one).toMatchObject({ url: linkOf('1') })
+  expect(it.adding.letters).toEqual(['4', '1'])
+  expect(opensOf(it)).toBe(1)
+})
+
+test('a late file that is open no more still has its turn before a lower one that the search has open (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ adds: 5000 })],
+    ['1', late()],
+    ['2', { ...proved480, adds: 6000 }],
+  ])
+  await timed(it.ask({ failedFiles: [] }))
+  await pass(59_200)
+  expect(it.has()).toEqual(['2', 'a'])
+  const { answer } = await timed(it.ask({ failedFiles: [idOf('a')] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+})
+
+test('a late file that was opened beside a slow one has its turn once, with the other request of the play cancelled (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    [
+      '1',
+      {
+        ...late({ adds: 6000 }),
+        name: 'Filme Dublado 2160p',
+        quality: '2160p',
+      },
+    ],
+    [
+      '2',
+      late({
+        name: 'Filme 2160p',
+        quality: '2160p',
+        refused: true,
+        held: true,
+      }),
+    ],
+    ['3', labelled({ language: 'por', adds: 3500 })],
+  ])
+  const gone = new AbortController()
+  const first = it.ask({ failedFiles: [] }, gone.signal).catch(() => undefined)
+  await settled()
+  await pass(300)
+  const second = it.watch()
+  await settled()
+  await pass(2600)
+  gone.abort()
+  expect((await timed(second)).answer).toMatchObject({ status: 200 })
+  await first
+  expect(logged.filter((line) => line.includes('goes round'))).toEqual([])
+})
+
+test('a request that is over keeps no search from ending with the next one, which is cancelled (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['a', labelled({ refused: true, adds: 1500 })],
+    ['1', unstated('por', { adds: 5000 })],
+  ])
+  const first = await timed(it.ask({ failedFiles: [] }))
+  expect(first.answer).toMatchObject({ advance: { fileId: idOf('a') } })
+  const gone = new AbortController()
+  const next = it
+    .ask({ failedFiles: [idOf('a')] }, gone.signal)
+    .catch(() => undefined)
+  await settled()
+  await pass(500)
+  gone.abort()
+  await pass(9000)
+  await next
+  expect(it.has()).toEqual([])
+})
+
+test('a client that names no play keeps the late file it opened, and opens nothing lower (#6081)', async () => {
+  const it = await casa(useFixture(), [
+    ['1', late()],
+    ['2', unstated('por', { name: 'Filme 480p', quality: '480p' })],
+    ['b', lower({ held: true })],
+  ])
+  const { answer } = await timed(it.ask({ play: undefined, failedFiles: [] }))
+  expect(answer).toMatchObject({ url: linkOf('1') })
+  expect(it.adding.letters).toEqual(['1'])
+  // The same once another file failed, with one that the account has.
+  made++
+  const again = await casa(useFixture(), [
+    ['1', late()],
+    ['b', lower({ held: true })],
+  ])
+  const failedFiles = ['f'.repeat(64)]
+  const next = await timed(again.ask({ play: undefined, failedFiles }))
+  expect(next.answer).toMatchObject({ url: linkOf('1') })
+  expect(again.adding.letters).toEqual(['1'])
+  expect(opensOf(again)).toBe(1)
+})
+
+test.each([
+  ['the play', {}],
+  ['a client that names no play', { play: undefined }],
+])(
+  'past the nine seconds of %s, a better file that opened is only late: it plays before a lower one (#6081)',
+  async (_, body) => {
+    const it = await casa(useFixture(), [
+      ['1', late({ adds: 7000 })],
+      ['b', lower()],
+    ])
+    const { answer, took } = await timed(it.ask({ ...body, failedFiles: [] }))
+    expect(answer).toMatchObject({ url: linkOf('1') })
+    expect(took).toBeLessThan(9500)
+    expect(it.adding.letters).toEqual(['1'])
+  },
+)

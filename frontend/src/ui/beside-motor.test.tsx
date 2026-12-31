@@ -41,6 +41,8 @@ const mkv = (...codecs: string[]) =>
 
 /** What the Motor reads of the file; none when it cannot. */
 let head: Uint8Array<ArrayBuffer> | undefined
+/** What the Motor's answer waits for. */
+let held: Promise<unknown> | undefined
 /** The Motor still runs. */
 let running: boolean
 /** What the server says of the file besides its link. */
@@ -51,6 +53,21 @@ let asked: { url: string; body: Record<string, unknown> }[]
 const resolved = () =>
   asked.filter(({ url }) => url.endsWith('resolver')).map(({ body }) => body)
 
+async function motorSays(path: string) {
+  asked.push({ url: path, body: {} })
+  if (!running) throw new TypeError('refused')
+  if (path === 'filmes') {
+    if (held) await held
+    return Response.json({ service: 'filmes-motor', ready: true, remux: true })
+  }
+  if (!path.startsWith('proxy/') || !head)
+    return new Response(null, { status: 404 })
+  return new Response(head, {
+    status: 206,
+    headers: { 'content-range': `bytes 0-1/${head.length}` },
+  })
+}
+
 beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('finder-motor-remux', '1')
@@ -58,27 +75,12 @@ beforeEach(() => {
   head = mkv('S_TEXT/ASS')
   running = true
   asked = []
+  held = undefined
   answer = { selfSufficient: true }
   subtitles = { position: 90_000, revisions: [1] }
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.startsWith(MOTOR)) {
-      const path = url.slice(MOTOR.length)
-      asked.push({ url: path, body: {} })
-      if (!running) throw new TypeError('refused')
-      if (path === 'filmes')
-        return Response.json({
-          service: 'filmes-motor',
-          ready: true,
-          remux: true,
-        })
-      if (!path.startsWith('proxy/') || !head)
-        return new Response(null, { status: 404 })
-      return new Response(head, {
-        status: 206,
-        headers: { 'content-range': `bytes 0-1/${head.length}` },
-      })
-    }
+    if (url.startsWith(MOTOR)) return motorSays(url.slice(MOTOR.length))
     const body = JSON.parse(
       (init?.body as string | undefined) ?? '{}',
     ) as Record<string, unknown>
@@ -290,6 +292,29 @@ it('a picture that stands still with the film at hand goes on through the Motor 
   expect(resolved()).toHaveLength(1)
 })
 
+it.each([
+  ['with the film at hand, its Motor goes', 30, 1, [A]],
+  ['with a slow link, the other goes', 0, 2, [A, B]],
+] as const)(
+  'before another file opens beside a picture that stands still: %s',
+  async (_, ahead, networkState, files) => {
+    const detail = { resolution: 1080, audio: ['pt-BR'] }
+    answer = {
+      ...detail,
+      selfSufficient: true,
+      originalAudio: ['pt-BR'],
+      sourceDetails: [
+        { ...detail, next: 1, fileId: A },
+        { ...detail, next: 2, fileId: B },
+      ],
+    }
+    const { result } = await standsStill(ahead, 0, networkState)
+    expect(result.current.source?.fileId).toBe(A)
+    const opened = resolved().map(({ expectedFile }) => expectedFile ?? A)
+    expect([...new Set(opened)]).toEqual(files)
+  },
+)
+
 it('a slow download stays on the file', async () => {
   const { result, load } = await standsStill(0, 0.04)
   expect(result.current.source).toMatchObject({ url: LINK, fileId: A })
@@ -297,10 +322,19 @@ it('a slow download stays on the file', async () => {
 })
 
 // Chrome 159 told of 11.9 s that it did not hold, after a download that broke.
-it.each([0, 11.9])(
-  'a download that stopped with %d s told ahead is asked for again as before, and not of the Motor',
-  async (ahead) => {
-    const { result, load } = await standsStill(ahead)
+it.each([
+  [0, 'loads'],
+  [11.9, 'loads'],
+  // It says that it rests, with nothing left to play.
+  [0, 'rests'],
+] as const)(
+  'a download that stopped with %d s told ahead, in a browser that %s, is asked for again as before, and not of the Motor',
+  async (ahead, browser) => {
+    const { result, load } = await standsStill(
+      ahead,
+      0,
+      browser === 'rests' ? 1 : 2,
+    )
     expect(result.current.source).toMatchObject({ url: LINK, fileId: A })
     expect(load).toHaveBeenCalledTimes(1)
     expect(asked.some(({ url }) => url.startsWith('hlsv2/'))).toBe(false)
@@ -323,7 +357,11 @@ it.each([
   expect(player.current.source?.container).toBe('remux')
 })
 
-const ASS = { url: 'ass:3:hash', language: 'pt-BR' }
+const ASS = {
+  url: 'ass:3:hash',
+  language: 'pt-BR',
+  embedded: {} as never,
+}
 const onTheFile = { url: LINK, fileId: A }
 
 it.each(['ass_index', 'ass_size', 'ass_cluster'])(
@@ -356,6 +394,19 @@ it.each(['ass_read', 'ass_range'])(
   },
 )
 
+it('a subtitle from outside the file never moves it to the Motor', async () => {
+  const player = await open()
+  const outside = { url: 'https://subs.example/1.ass', language: 'pt-BR' }
+  for (let turn = 0; turn < 2; turn++) {
+    act(() => player.current.styledChosen(undefined))
+    act(() => player.current.styledChosen(outside.url))
+    await act(async () =>
+      player.current.styledFailed('ass_read', outside, true),
+    )
+  }
+  expect(player.current.source).toMatchObject(onTheFile)
+})
+
 /** The film opens while the Motor cannot read the file for its subtitles. */
 async function opensUnread() {
   vi.useFakeTimers()
@@ -380,6 +431,28 @@ it('a file the network did not let anyone read stays, and is read again after lo
   expect(at.length).toBeGreaterThan(3)
   expect(at.length).toBeLessThan(8)
   expect(result.current.source).toMatchObject(onTheFile)
+})
+
+it('a file is read again only once the film can spare the network', async () => {
+  const { result, pass, reads } = await opensUnread()
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  const { video } = filmingVideo()
+  let readyState = 2
+  Object.defineProperty(video, 'readyState', { get: () => readyState })
+  Object.defineProperty(video, 'networkState', { value: 1 })
+  await act(async () => {
+    result.current.attach(video)
+    result.current.loaded(video)
+  })
+  const before = reads()
+  await pass(20_000)
+  expect(reads()).toBeLessThanOrEqual(before + 1)
+  const dry = reads()
+  await pass(60_000)
+  expect(reads()).toBe(dry)
+  readyState = 4
+  await pass(5000)
+  expect(reads()).toBeGreaterThan(dry)
 })
 
 it.each([
@@ -441,6 +514,250 @@ it('with the Motor gone, a subtitle it would give does not take the film away', 
   await act(async () => player.current.styledFailed('ass_index', ASS, true))
   expect(player.current.source).toMatchObject(onTheFile)
   expect(resolved()).toHaveLength(1)
+})
+
+it.each(['silent', 'error'] as const)(
+  'a second failure (%s) while the Motor is asked leaves the file on',
+  async (second) => {
+    const player = await open()
+    const answers = Promise.withResolvers<void>()
+    held = answers.promise
+    await act(async () => {
+      void player.current.play(1, true, 'error')
+      void player.current.play(1, true, second)
+    })
+    expect(resolved()).toHaveLength(1)
+    await act(async () => answers.resolve())
+    await waitFor(() =>
+      expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A }),
+    )
+    expect(resolved()).toHaveLength(1)
+  },
+)
+
+it('a Motor that does not answer in 5 seconds gives way to the next file', async () => {
+  vi.useFakeTimers()
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  held = new Promise(() => {})
+  await act(async () => void result.current.play(1, true, 'error'))
+  await act(() => vi.advanceTimersByTimeAsync(4000))
+  expect(resolved()).toHaveLength(1)
+  await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(resolved().at(-1)).toMatchObject({ failedFiles: [A] })
+})
+
+it('a Motor that was stopped for a subtitle, and came back, takes the file that fails', async () => {
+  const player = await open()
+  running = false
+  await act(async () => player.current.styledFailed('ass_index', ASS, true))
+  expect(player.current.source).toMatchObject(onTheFile)
+  running = true
+  await act(() => player.current.play(1, true, 'error'))
+  await waitFor(() =>
+    expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A }),
+  )
+  expect(resolved()).toHaveLength(1)
+})
+
+type Answers = (url: string, init?: RequestInit) => Promise<Response>
+const motorAsks = () => asked.filter(({ url }) => url === 'filmes').length
+
+it('a stopped Motor is asked once for the subtitles of a file, and once more for one she puts on again', async () => {
+  const player = await open()
+  running = false
+  const before = motorAsks()
+  const fails = (reason: string, url = ASS.url) =>
+    act(async () => player.current.styledFailed(reason, { ...ASS, url }, false))
+  await fails('ass_index')
+  expect(motorAsks()).toBe(before + 1)
+  // Each read of the file fails again, and so does another of its tracks.
+  await fails('ass_index')
+  await fails('ass_cluster', 'ass:4:hash')
+  expect(motorAsks()).toBe(before + 1)
+  act(() => player.current.styledChosen(undefined))
+  act(() => player.current.styledChosen(ASS.url))
+  await fails('ass_index')
+  await fails('ass_index')
+  expect(motorAsks()).toBe(before + 2)
+  expect(player.current.source).toMatchObject(onTheFile)
+})
+
+it('a subtitle that fails after the film does not hide that the film failed', async () => {
+  const player = await open()
+  running = false
+  await act(async () => {
+    void player.current.play(1, true, 'error')
+    player.current.styledFailed('ass_index', ASS, true)
+  })
+  await waitFor(() => expect(resolved()).toHaveLength(2))
+  expect(resolved().at(-1)).toMatchObject({ failedFiles: [A] })
+})
+
+/** The Motor hangs. `film` is the one on the screen, and nothing answers a
+ * request for another file while `closed`. */
+async function hangs() {
+  vi.useFakeTimers()
+  Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
+  const plain = globalThis.fetch as Answers
+  const state = { closed: false }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const given = await plain(url, init)
+    if (state.closed && url.endsWith('resolver'))
+      await new Promise((_, reject) =>
+        init!.signal!.addEventListener('abort', () =>
+          reject(new DOMException('', 'AbortError')),
+        ),
+      )
+    return given
+  })
+  const { result: player } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => player.current.play(0))
+  const { video } = filmingVideo()
+  Object.defineProperties(video, {
+    readyState: { value: 4, configurable: true },
+    networkState: { value: 1, configurable: true },
+  })
+  await act(async () => {
+    player.current.attach(video)
+    player.current.loaded(video)
+    await video.play()
+  })
+  held = new Promise(() => {})
+  return {
+    player,
+    video,
+    state,
+    pass: (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms)),
+    fails: (trigger: 'error' | 'stalled' | 'silent') =>
+      act(async () => void player.current.play(1, true, trigger)),
+    /** She picks the other file, and gives it up. */
+    picks: async () => {
+      state.closed = true
+      await act(async () => void player.current.chooseSource(2))
+      expect(player.current.pending).toBe(true)
+    },
+    cancels: async () => {
+      state.closed = false
+      await act(async () => player.current.stopRecovery(false))
+    },
+  }
+}
+
+it.each([
+  ['the Motor plays it', true, { ...motorPlays, fileId: A }],
+  ['the next file goes', false, { fileId: B }],
+])(
+  'a file that failed as she picked another, and gave it up, is not left there: %s',
+  async (_, back, plays) => {
+    const { player, pass, fails, picks, cancels } = await hangs()
+    await fails('error')
+    await picks()
+    await pass(6000)
+    held = undefined
+    running = back
+    await cancels()
+    await pass(1000)
+    expect(player.current.source).toMatchObject(plays)
+  },
+)
+
+it('nor is it left there when she had given up a pick before', async () => {
+  const { player, pass, fails, picks, cancels } = await hangs()
+  for (let turn = 0; turn < 2; turn++) {
+    await picks()
+    await cancels()
+    await fails('error')
+  }
+  await picks()
+  await cancels()
+  await pass(6000)
+  expect(player.current.source).toMatchObject({ fileId: B })
+})
+
+it('one that waits for its download as she gives the pick up goes as any that failed', async () => {
+  const { player, video, pass, fails, picks, cancels } = await hangs()
+  await fails('stalled')
+  await picks()
+  Object.defineProperties(video, {
+    readyState: { value: 2 },
+    networkState: { value: 2 },
+  })
+  await cancels()
+  await pass(1000)
+  expect(player.current.source).toMatchObject({ fileId: B })
+})
+
+it('a file that fails while the one before it still waits for the Motor gives way to the next', async () => {
+  const { player, pass, fails, picks, cancels } = await hangs()
+  await picks()
+  await cancels()
+  const plain = globalThis.fetch as Answers
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const given = await plain(url, init)
+    if (!url.endsWith('resolver')) return given
+    return Response.json({
+      ...((await given.json()) as object),
+      next: 2,
+      fileId: B,
+      url: 'https://link.example/2.mkv',
+      ...answer,
+      remux: undefined,
+    })
+  })
+  await fails('error')
+  await act(() => player.current.play(1))
+  expect(player.current.source).toMatchObject({
+    fileId: B,
+    container: 'direct',
+  })
+  await pass(2000)
+  await act(async () => void player.current.play(2, true, 'error'))
+  const before = resolved().length
+  await pass(3500)
+  // The one before is over by now, and this one still waits.
+  await act(async () => void player.current.play(2, true, 'silent'))
+  expect(resolved()).toHaveLength(before)
+  await pass(2000)
+  expect(resolved()).toHaveLength(before + 1)
+  expect(resolved().at(-1)!.failedFiles).toContain(B)
+})
+
+it.each([
+  ['stalled', 2, 'stays', onTheFile],
+  ['stalled', 0, 'goes', { fileId: B }],
+  // It played all along, with no sound.
+  ['silent', 2, 'goes', { fileId: B }],
+] as const)(
+  'a file that failed (%s) and played %i s more while the Motor hung %s',
+  async (trigger, seconds, _, plays) => {
+    const { player, video, pass, fails } = await hangs()
+    await fails(trigger)
+    video.currentTime += seconds
+    await pass(6000)
+    expect(player.current.source).toMatchObject(plays)
+  },
+)
+
+it('a film that stands still after a subtitle asked for the Motor counts from where it stopped', async () => {
+  const { player, video, pass, fails } = await hangs()
+  await act(async () => player.current.styledFailed('ass_index', ASS, true))
+  video.currentTime += 3
+  await fails('stalled')
+  await pass(6000)
+  expect(resolved().at(-1)).toMatchObject({ failedFiles: [A] })
+})
+
+it('a picture that went on by itself during a pick stays when she gives the pick up', async () => {
+  const { player, video, pass, fails, picks, cancels } = await hangs()
+  await fails('stalled')
+  await picks()
+  video.currentTime += 2
+  await cancels()
+  await pass(6000)
+  expect(player.current.source).toMatchObject(onTheFile)
+  // Only the one she gave up was asked for.
+  expect(resolved()).toHaveLength(2)
 })
 
 it('the Motor starts at the place she had just asked for', async () => {

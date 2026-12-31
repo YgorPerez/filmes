@@ -1,0 +1,480 @@
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -603,5 +603,5 @@ func (m *hlsManager) startProduction(ctx context.Context, session *hlsSession, n
+ 	args = append(args, text.args(session.subtitleStreams, job.start)...)
+ 	session.mu.RUnlock()
+-	voices, err := newVoiceOutput(session, m.segmentCacheBytes(session), job, n, p.last, &p.input)
++	voices, err := newVoiceOutput(m.base, session, m.segmentCacheBytes(session), job, n, p.last, &p.input)
+ 	if err != nil {
+ 		cancel()
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -11,4 +11,5 @@ import (
+ 	"fmt"
+ 	"io"
++	"io/fs"
+ 	"maps"
+ 	"math"
+@@ -249,7 +250,7 @@ type hlsManager struct {
+ 	// per-process, deleted-on-close behaviour exactly.
+ 	persist bool
+-	// persistLock holds the persist dir's exclusive lock (see
+-	// lockPersistDir) for the manager's lifetime; CloseHLS releases it. Nil
+-	// unless persist.
++	// persistLock holds the exclusive lock of base (see lockPersistDir) for
++	// the manager's lifetime; CloseHLS releases it. Nil when base is not the
++	// persist dir and could not be locked.
+ 	persistLock io.Closer
+ 	// probe is the ffprobe seam; nil means probeMedia. Only tests set it, so
+@@ -412,4 +413,8 @@ func newHLS(selfBase string, cfg HLSConfig, settings SettingsSource) *hlsManager
+ 	cfg = cfg.normalize(runtime.NumCPU())
+ 	base, persist, persistLock := newHLSBase(cfg)
++	if !persist {
++		persistLock = holdBase(base)
++	}
++	go sweepBases(cfg.WorkDir, os.TempDir())
+ 	enc := selectEncoder(cfg.VAAPIDevice)
+ 	if enc.isHW {
+@@ -2445,13 +2450,15 @@ func (m *hlsManager) CloseHLS() {
+ 	m.mu.Unlock()
+ 	m.awaitProductions()
++	if !m.persist {
++		awaitWriting(writing)
++	}
++	if lock != nil {
++		_ = lock.Close()
++	}
+ 	if m.persist {
+-		if lock != nil {
+-			_ = lock.Close()
+-		}
+ 		return
+ 	}
+-	awaitWriting(writing)
+ 	// RemoveAll outside the lock: disk I/O must not stall concurrent requests.
+-	if err := os.RemoveAll(m.base); err != nil {
++	if err := removeBase(m.base); err != nil && !errors.Is(err, fs.ErrNotExist) {
+ 		step, errno := stepOf(err)
+ 		logging.For("media").Warn("hls folder left at shutdown", "step", step, "errno", errno)
+--- /dev/null
++++ b/internal/media/sweep.go
+@@ -0,0 +1,125 @@
++package media
++
++import (
++	"io"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
++)
++
++const (
++	basePrefix  = "rivulet-engine-hls-"
++	voicePrefix = "finder-voices-"
++	// baseSettles is more than a Motor takes to lock the folder it made.
++	baseSettles = time.Minute
++	// baseForgotten is for a folder with no lock, as older versions made them:
++	// nothing tells whether its Motor still runs but the files it writes.
++	baseForgotten = 24 * time.Hour
++)
++
++// holdBase marks base as in use for as long as this process lives, however it
++// ends. Without the mark only the age of the files tells.
++func holdBase(base string) io.Closer {
++	path := filepath.Join(base, persistLockName)
++	lock, err := lockPersistDir(path)
++	if err != nil {
++		step, errno := stepOf(err)
++		logging.For("media").Warn("hls folder not locked", "step", step, "errno", errno)
++		os.Remove(path)
++		return nil
++	}
++	return lock
++}
++
++// sweepBases removes what a Motor that was killed left in roots. The folder of
++// one that runs stays, and so does the one kept across restarts.
++func sweepBases(roots ...string) {
++	for _, root := range roots {
++		if root == "" {
++			continue
++		}
++		entries, err := os.ReadDir(root)
++		if err != nil {
++			step, errno := stepOf(err)
++			logging.For("media").Warn("old hls folders not looked for", "step", step, "errno", errno)
++			continue
++		}
++		for _, e := range entries {
++			name := e.Name()
++			// A link is no folder here.
++			if !e.IsDir() || name == persistDirName || !strings.HasPrefix(name, basePrefix) && !strings.HasPrefix(name, voicePrefix) {
++				continue
++			}
++			dir := filepath.Join(root, name)
++			if !leftBehind(dir) {
++				continue
++			}
++			if err := removeBase(dir); err != nil {
++				step, errno := stepOf(err)
++				logging.For("media").Warn("old hls folder not removed", "step", step, "errno", errno)
++				continue
++			}
++			logging.For("media").Info("old hls folder removed")
++		}
++	}
++}
++
++// removeBase removes the lock last. What is left of a folder that could not be
++// removed is then tried at every start, without waiting for baseForgotten.
++func removeBase(dir string) error {
++	entries, err := os.ReadDir(dir)
++	if err != nil {
++		return err
++	}
++	for _, e := range entries {
++		if e.Name() == persistLockName {
++			continue
++		}
++		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
++			return err
++		}
++	}
++	return os.RemoveAll(dir)
++}
++
++// leftBehind tells whether the Motor that made dir is gone.
++func leftBehind(dir string) bool {
++	path := filepath.Join(dir, persistLockName)
++	fi, err := os.Lstat(path)
++	if err != nil || !persistLockSupported {
++		return untouched(dir, baseForgotten)
++	}
++	if !fi.Mode().IsRegular() || time.Since(fi.ModTime()) < baseSettles {
++		return false
++	}
++	lock, err := lockPersistDir(path)
++	if err != nil {
++		return false // it runs, or is of someone else
++	}
++	// Windows removes no file that is open.
++	return lock.Close() == nil
++}
++
++// untouched tells whether nothing in dir changed for that long.
++func untouched(dir string, long time.Duration) bool {
++	recent := false
++	err := filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
++		if err != nil {
++			return err
++		}
++		fi, err := e.Info()
++		if err != nil {
++			return err
++		}
++		if time.Since(fi.ModTime()) < long {
++			recent = true
++			return fs.SkipAll
++		}
++		return nil
++	})
++	return err == nil && !recent
++}
+--- /dev/null
++++ b/internal/media/sweep_links_test.go
+@@ -0,0 +1,74 @@
++//go:build linux
++
++package media
++
++import (
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++)
++
++// oldBase is a folder a killed Motor left, with its lock.
++func oldBase(t *testing.T, root string) string {
++	t.Helper()
++	dir := filepath.Join(root, basePrefix+"1")
++	if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	for _, path := range []string{filepath.Join(dir, "one", "seg0.ts"), filepath.Join(dir, persistLockName)} {
++		if err := os.WriteFile(path, nil, 0o600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	aged(t, dir, 2*baseForgotten)
++	return dir
++}
++
++// A link is neither a folder nor a lock of the Motor.
++func TestDemandLinksStay(t *testing.T) {
++	root := t.TempDir()
++	folder := filepath.Join(root, basePrefix+"2")
++	if err := os.Symlink(oldBase(t, t.TempDir()), folder); err != nil {
++		t.Fatal(err)
++	}
++	dir := oldBase(t, root)
++	lock := filepath.Join(dir, persistLockName)
++	other := filepath.Join(oldBase(t, t.TempDir()), persistLockName)
++	if err := os.Remove(lock); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(other, lock); err != nil {
++		t.Fatal(err)
++	}
++	if out, err := exec.CommandContext(t.Context(), "touch", "-h", "-d", "3 days ago", folder, lock).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	sweepBases(root)
++	if !there(folder) {
++		t.Error("removed a linked folder")
++	}
++	if !there(dir) {
++		t.Error("believed a linked lock")
++	}
++}
++
++// What could not be removed keeps its lock, and goes at the next start.
++func TestDemandHalfRemoved(t *testing.T) {
++	root := t.TempDir()
++	dir := oldBase(t, root)
++	stuck := filepath.Join(dir, "one")
++	if err := os.Chmod(stuck, 0o500); err != nil {
++		t.Fatal(err)
++	}
++	defer os.Chmod(stuck, 0o700)
++	if sweepBases(root); !there(filepath.Join(stuck, "seg0.ts")) {
++		t.Fatal("removed: the test needs a user who is not root")
++	}
++	if err := os.Chmod(stuck, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if sweepBases(root); there(dir) {
++		t.Error("left for a day")
++	}
++}
+--- /dev/null
++++ b/internal/media/sweep_test.go
+@@ -0,0 +1,178 @@
++package media
++
++import (
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++	"time"
++)
++
++// aMotorOfItsOwn is this test run as another process, which holds the folder
++// it names until it is killed.
++const aMotorOfItsOwn = "FINDER_TEST_SWEEP_ROOT"
++
++func aged(t *testing.T, dir string, by time.Duration) {
++	t.Helper()
++	at := time.Now().Add(-by)
++	for _, path := range []string{filepath.Join(dir, persistLockName), filepath.Join(dir, "one", "seg0.ts"), filepath.Join(dir, "one"), dir} {
++		if err := os.Chtimes(path, at, at); err != nil && !os.IsNotExist(err) {
++			t.Fatal(err)
++		}
++	}
++}
++
++func there(dir string) bool {
++	_, err := os.Lstat(dir)
++	return err == nil
++}
++
++// The folder of a Motor that runs stays, however old, and goes once the Motor is
++// killed, which removes nothing by itself.
++func TestDemandSweepKilled(t *testing.T) {
++	if root := os.Getenv(aMotorOfItsOwn); root != "" {
++		base := newHLSBaseDir(root)
++		lock := holdBase(base)
++		if lock == nil {
++			t.Fatal("not locked")
++		}
++		os.Stdout.WriteString(filepath.Base(base) + "\n")
++		io.Copy(io.Discard, os.Stdin)
++		lock.Close()
++		return
++	}
++	if !persistLockSupported {
++		t.Skip("no locks here")
++	}
++	root := t.TempDir()
++	other := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestDemandSweepKilled$")
++	other.Env = append(os.Environ(), aMotorOfItsOwn+"="+root)
++	if _, err := other.StdinPipe(); err != nil {
++		t.Fatal(err)
++	}
++	out, err := other.StdoutPipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := other.Start(); err != nil {
++		t.Fatal(err)
++	}
++	ready := make([]byte, 1)
++	if _, err := io.ReadFull(out, ready); err != nil {
++		t.Fatal(err)
++	}
++	found, _ := filepath.Glob(filepath.Join(root, basePrefix+"*"))
++	if len(found) != 1 {
++		t.Fatal(found)
++	}
++	dir := found[0]
++	if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(dir, "one", "seg0.ts"), []byte("x"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	aged(t, dir, 2*baseForgotten)
++	if sweepBases(root); !there(filepath.Join(dir, "one", "seg0.ts")) {
++		t.Error("removed from a Motor that runs")
++	}
++	if err := other.Process.Kill(); err != nil {
++		t.Fatal(err)
++	}
++	other.Wait()
++	if sweepBases(root); there(dir) {
++		t.Error("left behind")
++	}
++}
++
++func TestDemandSweepOld(t *testing.T) {
++	for _, c := range []struct {
++		what, name string
++		lock       bool
++		age        time.Duration
++		stays      bool
++	}{
++		{"with no lock, old", basePrefix + "1", false, 2 * baseForgotten, false},
++		{"with no lock, of today", basePrefix + "2", false, baseForgotten / 2, true},
++		{"voices of an older version", voicePrefix + "3", false, 2 * baseForgotten, false},
++		{"voices of today", voicePrefix + "4", false, baseForgotten / 2, true},
++		{"just made, not locked yet", basePrefix + "5", true, 0, true},
++		{"kept across restarts", persistDirName, true, 2 * baseForgotten, true},
++		{"not of the Motor", "other-6", false, 2 * baseForgotten, true},
++	} {
++		root := t.TempDir()
++		dir := filepath.Join(root, c.name)
++		if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++			t.Fatal(err)
++		}
++		files := []string{filepath.Join(dir, "one", "seg0.ts")}
++		if c.lock {
++			files = append(files, filepath.Join(dir, persistLockName))
++		}
++		for _, path := range files {
++			if err := os.WriteFile(path, nil, 0o600); err != nil {
++				t.Fatal(err)
++			}
++		}
++		aged(t, dir, c.age)
++		if sweepBases("", root); there(dir) != c.stays {
++			t.Error(c.what, "- stays:", there(dir))
++		}
++	}
++}
++
++// One file written of late is enough to keep the folder.
++func TestDemandSweepRecentFile(t *testing.T) {
++	root := t.TempDir()
++	dir := filepath.Join(root, basePrefix+"1")
++	if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	aged(t, dir, 2*baseForgotten)
++	if err := os.WriteFile(filepath.Join(dir, "one", "seg0.ts"), nil, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	at := time.Now().Add(-2 * baseForgotten)
++	for _, path := range []string{filepath.Join(dir, "one"), dir} {
++		if err := os.Chtimes(path, at, at); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if sweepBases(root); !there(dir) {
++		t.Error("removed")
++	}
++}
++
++// A Motor marks its own folder and looks for old ones when it starts.
++func TestDemandSweepAtStart(t *testing.T) {
++	if !persistLockSupported {
++		t.Skip("no locks here")
++	}
++	work, temp := t.TempDir(), t.TempDir()
++	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // the last two are Windows'
++		t.Setenv(name, temp)
++	}
++	var old []string
++	for _, root := range []string{work, temp} {
++		dir := filepath.Join(root, basePrefix+"1")
++		if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++			t.Fatal(err)
++		}
++		aged(t, dir, 2*baseForgotten)
++		old = append(old, dir)
++	}
++	cfg := DefaultHLSConfig()
++	cfg.WorkDir = work
++	m := newHLS("http://127.0.0.1:1", cfg, nil)
++	t.Cleanup(m.CloseHLS)
++	if lock, err := lockPersistDir(filepath.Join(m.base, persistLockName)); err == nil {
++		lock.Close()
++		t.Error("its folder is not marked")
++	}
++	for until := time.Now().Add(10 * time.Second); there(old[0]) || there(old[1]); time.Sleep(10 * time.Millisecond) {
++		if time.Now().After(until) {
++			t.Fatal("left:", there(old[0]), there(old[1]))
++		}
++	}
++}
+--- a/internal/media/voices.go
++++ b/internal/media/voices.go
+@@ -109,5 +109,5 @@ type voiceTrack struct {
+ // newVoiceOutput gives nil for a session with one audio track, which goes with
+ // the picture.
+-func newVoiceOutput(s *hlsSession, limit int64, job segmentJob, first, last int, input *inputWatch) (*voiceOutput, error) {
++func newVoiceOutput(base string, s *hlsSession, limit int64, job segmentJob, first, last int, input *inputWatch) (*voiceOutput, error) {
+ 	if job.kind != segVideoOnly {
+ 		return nil, nil
+@@ -120,5 +120,5 @@ func newVoiceOutput(s *hlsSession, limit int64, job segmentJob, first, last int,
+ 	}
+ 	var err error
+-	if o.dir, err = os.MkdirTemp("", "finder-voices-"); err != nil {
++	if o.dir, err = os.MkdirTemp(base, voicePrefix); err != nil {
+ 		return nil, err
+ 	}
+--- a/internal/media/voices_test.go
++++ b/internal/media/voices_test.go
+@@ -418,9 +418,6 @@ func TestDemandVoiceSourceRefuses(t *testing.T) {
+ // Nothing stays outside the session once its producer is gone.
+ func TestDemandVoiceFiles(t *testing.T) {
+-	tmp := t.TempDir()
+-	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+-		t.Setenv(name, tmp)
+-	}
+ 	f := newVoiceFixture(t, "24", 80, 80, nil)
++	tmp := f.m.base
+ 	for n := range 17 {
+ 		f.picture(t, n)
+@@ -876,5 +873,5 @@ func TestDemandVoiceReadAfterCut(t *testing.T) {
+ 			input.cut()
+ 		}
+-		o, err := newVoiceOutput(f.s, 1<<30, segmentJob{kind: segVideoOnly}, 0, 3, &input)
++		o, err := newVoiceOutput(f.m.base, f.s, 1<<30, segmentJob{kind: segVideoOnly}, 0, 3, &input)
+ 		if err != nil {
+ 			t.Fatal(err)
