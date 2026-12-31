@@ -60,7 +60,7 @@ async function open() {
     </QueryClientProvider>,
   )
   // What the sheet draws the title with.
-  await act(async () => void (await vi.dynamicImportSettled()))
+  await act(async () => await vi.dynamicImportSettled())
   const comes = async () => {
     client.setQueryData(filmViewQuery('tt9000602').queryKey, film)
     // Query says it in a timer, and the sheet is drawn after it.
