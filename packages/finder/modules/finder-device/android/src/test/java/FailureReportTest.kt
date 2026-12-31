@@ -528,8 +528,9 @@ class FailureReportTest {
         turnTo("en")
         goOn(1)
     }
-    private fun unknownOriginal() = reports().single { it.getString("code") == "original_unknown" }.getJSONArray("steps")
-        .let { steps -> (0 until steps.length()).map(steps::getJSONObject) }.single { it.optString("reason") == "original_unknown" }
+    private fun unknownOriginal(report: JSONObject = reports().single { it.getString("code") == "original_unknown" }) =
+        report.getJSONArray("steps").let { steps -> (0 until steps.length()).map(steps::getJSONObject) }
+            .single { it.optString("reason") == "original_unknown" }
 
     /** Nobody knows the title's original language (#6141): once for the title, as the site says it. */
     @Test fun anUnknownOriginalIsReportedWithTheCountry() {
@@ -538,6 +539,11 @@ class FailureReportTest {
         assertEquals(listOf("en"), openedPlayback!!.guessedOriginal)
         // A guess is no original.
         assertEquals(emptyList<String>(), openedPlayback!!.originalAudio)
+        // The tracks changed twice, and the next report tells it once.
+        fail()
+        goOn(1)
+        assertEquals(2, reports().size)
+        unknownOriginal(reports().last())
     }
 
     @Test fun anUnknownOriginalIsReportedWithNothing() {
