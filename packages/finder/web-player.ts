@@ -10840,9 +10840,7 @@ export function usePlayer(
      * before another source took its place. */
     resumes: () => life.playing,
     started: (video: HTMLVideoElement) => {
-      if (!ownsVideo(video) || video.paused) return
-      // As in `pause`: what she does during the wait counts.
-      if (!isOpen(video)) return controls.awaiting && life.intend(true)
+      if (!ownsVideo(video) || !isOpen(video) || video.paused) return
       setEnded(false)
       life.intend(true)
     },
