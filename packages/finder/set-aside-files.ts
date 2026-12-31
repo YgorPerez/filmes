@@ -3,6 +3,7 @@
 // plays that ask for it leave them for last. The browser keeps only the file's
 // id and the language, and signing out deletes them.
 
+import { dialogueOf, type AudioRole } from './audio-role.ts'
 import { SET_ASIDE_KEY as KEY } from './forget-links.ts'
 import { languageBase, namesLanguage } from './language-lists.ts'
 import type { SourceDetail } from './source-details.ts'
@@ -15,7 +16,12 @@ const TITLES = 8
 /** What was read of a file: every audio track, and how long it is, in
  * seconds. */
 export type FileTracks = {
-  tracks: readonly { language?: string; codec?: string }[]
+  tracks: readonly {
+    language?: string
+    label?: string
+    role?: AudioRole
+    codec?: string
+  }[]
   duration?: number
 }
 
@@ -75,7 +81,7 @@ export const lacksAudio = (
   code: string,
 ): boolean =>
   tracks.length > 0 &&
-  tracks.every(
+  dialogueOf(tracks).every(
     ({ language = '' }) =>
       namesLanguage(language) &&
       languageBase(language) !== 'mis' &&
