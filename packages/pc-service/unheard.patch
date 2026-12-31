@@ -1,3 +1,20 @@
+--- a/internal/api/hls_overrides_test.go
++++ b/internal/api/hls_overrides_test.go
+@@ -109,4 +109,5 @@ func TestHandlerHLS_SegmentErrorStatus(t *testing.T) {
+ 		{"source failed → 502", fmt.Errorf("hls: transcode seg3.ts: %w: upstream returned 429 Too Many Requests: exit status 1", types.ErrHLSSourceFailed), http.StatusBadGateway},
+ 		{"segment not written → 500", fmt.Errorf("hls: segment 3: %w", types.ErrHLSNotWritten), http.StatusInternalServerError},
++		{"no decoder stays 404", fmt.Errorf("hls: audio track 1: %w", types.ErrHLSNoDecoder), http.StatusNotFound},
+ 		{"segment timed out → 504", fmt.Errorf("hls: transcode seg3.ts: %w: upstream timed out: exit status 1", types.ErrHLSSegmentTimeout), http.StatusGatewayTimeout},
+ 		{"unknown session stays 404", fmt.Errorf("hls: %w %q", types.ErrHLSSessionNotFound, "s1"), http.StatusNotFound},
+--- a/internal/media/disk.go
++++ b/internal/media/disk.go
+@@ -19,5 +19,5 @@ const diskNeeds = 8 << 20
+ func (m *hlsManager) writtenSegment(ctx context.Context, s *hlsSession, n int, kind segKind, k int) (string, error) {
+ 	path, err := m.transcodeSegment(ctx, s, n, kind, k, segLive)
+-	if err == nil || ctx.Err() != nil || errors.Is(err, types.ErrHLSNotWritten) || errors.Is(err, types.ErrHLSSourceFailed) || errors.Is(err, types.ErrHLSSegmentTimeout) {
++	if err == nil || ctx.Err() != nil || errors.Is(err, types.ErrHLSNotWritten) || errors.Is(err, types.ErrHLSNoDecoder) || errors.Is(err, types.ErrHLSSourceFailed) || errors.Is(err, types.ErrHLSSegmentTimeout) {
+ 		return path, err
+ 	}
 --- /dev/null
 +++ b/internal/media/heard.go
 @@ -0,0 +1,36 @@
@@ -39,17 +56,20 @@
 +}
 --- /dev/null
 +++ b/internal/media/heard_test.go
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,124 @@
 +package media
 +
 +import (
 +	"bytes"
++	"errors"
 +	"net/http"
 +	"os"
 +	"os/exec"
 +	"path/filepath"
 +	"testing"
 +	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 +)
 +
 +// filmWith is a film of three voices, the second of codec.
@@ -96,6 +116,19 @@
 +	if f.s.audioStreams = parseProbeOutput(raw).audioStreams; len(f.s.audioStreams) != 3 || f.s.audioStreams[1].CodecName != "" {
 +		t.Fatal(f.s.audioStreams)
 +	}
++	// An FFmpeg that is slow to tell its codecs holds no session.
++	codecs := codecsList
++	defer func() { codecsList = codecs }()
++	codecsList = func() string {
++		for until := time.Now().Add(time.Second); !f.s.mu.TryLock(); time.Sleep(time.Millisecond) {
++			if time.Now().After(until) {
++				t.Error("the session is held")
++				return codecs()
++			}
++		}
++		f.s.mu.Unlock()
++		return codecs()
++	}
 +	f.picture(t, 0)
 +	was := f.producer()
 +	if was == nil {
@@ -103,8 +136,8 @@
 +	}
 +	// It fails, and moves nothing.
 +	next, _ := f.s.series.upcoming()
-+	if path, err := f.m.transcodeSegment(t.Context(), f.s, next, segAudioOnly, 1, segLive); err == nil {
-+		t.Error("answered", path)
++	if path, err := f.m.writtenSegment(t.Context(), f.s, next, segAudioOnly, 1); !errors.Is(err, types.ErrHLSNoDecoder) {
++		t.Error("answered", path, err)
 +	}
 +	if now, _ := f.s.series.upcoming(); now != next || f.producer() != was {
 +		t.Error("moved the producer from", next, "to", now)
@@ -123,6 +156,13 @@
 +	}
 +	if now := f.producer(); now != nil && now != was {
 +		t.Error("another producer")
++	}
++	// It says nothing of the disk, which is not tried.
++	f.s.series.close()
++	f.m.awaitProductions()
++	f.s.dir = filepath.Join(f.s.dir, "none")
++	if path, err := f.m.writtenSegment(t.Context(), f.s, 0, segAudioOnly, 1); !errors.Is(err, types.ErrHLSNoDecoder) {
++		t.Error("answered", path, err)
 +	}
 +}
 +
@@ -151,19 +191,22 @@
 +	part int  // the file being read
  	open *os.File
  	left []byte // a packet not whole yet
-@@ -115,8 +116,8 @@ func newVoiceOutput(base string, s *hlsSession, limit int64, job segmentJob, fir
+@@ -113,10 +114,11 @@ func newVoiceOutput(base string, s *hlsSession, limit int64, job segmentJob, fir
+ 		return nil, nil
+ 	}
++	list := codecsList() // may wait for FFmpeg, and the session must not
  	s.mu.RLock()
  	o := &voiceOutput{session: s, limit: limit, input: input, rate: s.frameRate, first: first, last: last, tracks: make([]voiceTrack, len(s.audioStreams))}
 -	s.mu.RUnlock()
 -	for k := range o.tracks {
 -		o.tracks[k].next = first
 +	for k, a := range s.audioStreams {
-+		o.tracks[k] = voiceTrack{next: first, mute: undecodable(codecsList(), a.CodecName)}
++		o.tracks[k] = voiceTrack{next: first, mute: undecodable(list, a.CodecName)}
  	}
 +	s.mu.RUnlock()
  	var err error
  	if o.dir, err = os.MkdirTemp(base, voicePrefix); err != nil {
-@@ -140,4 +141,7 @@ func (o *voiceOutput) args(cfg HLSConfig, start, dur float64) []string {
+@@ -140,4 +142,7 @@ func (o *voiceOutput) args(cfg HLSConfig, start, dur float64) []string {
  	var a []string
  	for k := range o.tracks {
 +		if o.tracks[k].mute {
@@ -171,7 +214,7 @@
 +		}
  		a = append(a, "-map", fmt.Sprintf("0:a:%d", k))
  		a = append(a, voiceEncodeArgs(cfg, voiceGrid(start, 0))...)
-@@ -347,8 +351,15 @@ func (o *voiceOutput) finish(whole bool) {
+@@ -347,8 +352,16 @@ func (o *voiceOutput) finish(whole bool) {
  // voice gives segment n of track k from the producer of the picture, and has it
  // make that picture if needed, which the player will ask for too. It gives ""
 -// when the producer does not have the sound, for the encoder apart.
@@ -180,11 +223,12 @@
  func (m *hlsManager) voice(ctx context.Context, s *hlsSession, k, n int) (string, error) {
  	name := voiceName(k, n)
  	path := filepath.Join(s.dir, name)
++	list := codecsList()
 +	s.mu.RLock()
-+	unheard := k < len(s.audioStreams) && undecodable(codecsList(), s.audioStreams[k].CodecName)
++	unheard := k < len(s.audioStreams) && undecodable(list, s.audioStreams[k].CodecName)
 +	s.mu.RUnlock()
 +	if unheard {
-+		return "", fmt.Errorf("hls: no decoder for audio track %d", k) // an encoder apart would find the same
++		return "", fmt.Errorf("hls: audio track %d: %w", k, types.ErrHLSNoDecoder) // an encoder apart would find the same
 +	}
  	for made := 0; ; made++ {
  		o := s.voices.latest()
@@ -197,3 +241,13 @@
 +	f.s.audioStreams = append(f.s.audioStreams, audioStream{CodecName: "ac3"}) // not in the file
  	for n := range 3 {
  		f.picture(t, n)
+--- a/internal/types/types.go
++++ b/internal/types/types.go
+@@ -428,4 +428,7 @@ var (
+ 	// segment that is not found and asks again for one that failed.
+ 	ErrHLSNotWritten = errors.New("segment not written to disk")
++	// ErrHLSNoDecoder reports sound that FFmpeg cannot decode: no other request
++	// for it will do better, and nothing else is wrong.
++	ErrHLSNoDecoder = errors.New("no decoder for the audio track")
+ 	// ErrHLSDurationUnknown reports that a session cannot be prepared
+ 	// because its media duration is unknown (the probe failed). The HTTP
