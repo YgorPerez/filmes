@@ -2663,6 +2663,17 @@ const SAME_PLACE =
  * opened again there: each time throws away what was on its way (#6022). */
 const SAME_FILE_MS = 120_000
 const OPENS_AGAIN_MS = [QUIET_MS, 45_000, 105_000]
+/** The first time after an error, which leaves nothing on its way. */
+const BROKE_AGAIN_MS = 2000
+type AwaitedFile = {
+  url: string
+  /** Where the film was, in seconds. */
+  at: number
+  video: HTMLVideoElement
+  /** When it stopped, by `startClock`. */
+  since: number
+  broke: boolean
+}
 
 const NOT_PLAYED = 'Não tocou neste navegador'
 
@@ -2825,7 +2836,12 @@ function useSource(
     sourceNow.current = source
   }, [source])
   /** Why the Motor gives no more of the film at `url`. */
-  const lostFilm = useRef<{ url?: string; reason: LostReason }>(undefined)
+  const lostFilm = useRef<{
+    url?: string
+    reason: LostReason
+    /** Asks the Motor for the same place again. */
+    goOn?: () => void
+  }>(undefined)
   const lostWhy = () =>
     lostFilm.current && lostFilm.current.url === source?.url
       ? lostFilm.current.reason
@@ -3520,44 +3536,55 @@ function useSource(
   const stalled = useRef(0)
   /** The file whose search for another found none: it is all there is. */
   const onlyOne = useRef<string>(undefined)
-  /** Where the only file stopped, since when, and how often it was opened
-   * again there. */
-  const stoodAt = useRef<{
-    url: string
-    at: number
-    since: number
-    opened: number
-  }>(undefined)
-  /** The only file stopped: it is opened again at the same place at each of
-   * `OPENS_AGAIN_MS`, until `SAME_FILE_MS` (#6022). A link that is only slow has
-   * the time between them to bring the film. Whether there is time left. */
-  function keepsOnlyFile(shown: Source, video: HTMLVideoElement) {
+  /** Whether nothing may take the place of `shown`. */
+  const isOnly = (shown?: Source) =>
+    shown?.remaining === 0 ||
+    (onlyOne.current !== undefined && onlyOne.current === shown?.url)
+  /** The wait for the only file, once it stopped at a place. */
+  const [awaited, setAwaited] = useState<AwaitedFile>()
+  /** The only file stopped, or broke on its way: it is waited for at the same
+   * place (#6022). */
+  function awaitsFile(shown: Source, video: HTMLVideoElement, broke: boolean) {
     // Not the element's own time, which a new load takes to the start.
     const at = checkpoint.position.current
-    const now = startClock()
-    let stop = stoodAt.current
-    if (stop?.url !== shown.url || Math.abs(stop.at - at) >= 1) {
-      // It was told as stopped after `QUIET_MS`.
-      stop = { url: shown.url, at, since: now - QUIET_MS, opened: 0 }
-      stoodAt.current = stop
-      // Out of time, it is not loaded once more as if this were its first.
-      if (!stalled.current) stalled.current = 1
-      trace.media('stalled')
-      testFile(shown)
-      tell('media_stalled')
-      recover('same_file')
-      starts.retry()
-    }
-    const passed = now - stop.since
-    if (passed >= SAME_FILE_MS) return false
+    if (awaited?.url === shown.url && Math.abs(awaited.at - at) < 1) return
+    // It is told as stopped only after `QUIET_MS`.
+    const since = startClock() - (broke ? 0 : QUIET_MS)
+    setAwaited({ url: shown.url, at, video, since, broke })
     setRecovering(SAME_PLACE)
-    if (passed >= (OPENS_AGAIN_MS[stop.opened] ?? Infinity)) {
-      stop.opened++
-      video.dispatchEvent(new Event(STREAM_CHANGES))
-      video.load()
-      starts.watch(video)
+    recover('same_file')
+    starts.retry()
+  }
+  /** The element whose film stopped or broke. */
+  const stoppedOn = useRef<HTMLVideoElement>(undefined)
+  /** Whether what broke is the way of a file that had played, and not the
+   * file: its link, or the source of the Motor. */
+  function brokeOnItsWay(shown: Source, trigger: MediaTrigger) {
+    if (pictured.current !== shown.url || changing) return false
+    if (shown.container === 'remux')
+      return Boolean(lostWhy() && lostFilm.current?.goOn)
+    if (!stoppedOn.current) return false
+    return (
+      trigger === 'stalled' ||
+      elementError() === 2 ||
+      awaited?.url === shown.url
+    )
+  }
+  /** Goes on with `shown` from the same place: there is no other. */
+  function goesOnWith(shown: Source) {
+    onlyOne.current = shown.url
+    if (shown.fileId) {
+      setAside.current.delete(shown.fileId)
+      unplayableHere.current.delete(shown.fileId)
     }
-    return true
+    links.current = links.current.filter((link) => link !== shown.linkId)
+    if (shown.container === 'remux') {
+      const goOn = lostFilm.current?.goOn
+      lostFilm.current = undefined
+      return goOn?.()
+    }
+    if (stoppedOn.current)
+      awaitsFile(shown, stoppedOn.current, Boolean(elementError()))
   }
   const retriedOpening = useRef(false)
   const [recovering, setRecovering] = useState('')
@@ -5332,8 +5359,8 @@ function useSource(
       if (on) trace.note({ step: 'recovery', reason: 'same_file' })
       setRecovering((now) => (on ? SAME_PLACE : now === SAME_PLACE ? '' : now))
     },
-    lost: (reason: LostReason, status?: number) => {
-      lostFilm.current = { url: sourceNow.current?.url, reason }
+    lost: (reason: LostReason, status?: number, goOn?: () => void) => {
+      lostFilm.current = { url: sourceNow.current?.url, reason, goOn }
       trace.note({ step: 'episode_remux', reason, status })
     },
   }))
@@ -5557,6 +5584,18 @@ function useSource(
       return
     }
     if (mediaFailed && loseSlow(trigger)) return
+    if (
+      trigger === 'error' &&
+      mediaFailed &&
+      source &&
+      source.container !== 'remux' &&
+      !pending &&
+      !failure &&
+      stoppedOn.current &&
+      (source.manual || isOnly(source)) &&
+      brokeOnItsWay(source, trigger)
+    )
+      return awaitsFile(source, stoppedOn.current, true)
     if (mediaFailed && trigger !== 'wrong_length' && goesToMotor(trigger))
       return
     if (
@@ -5906,7 +5945,7 @@ function useSource(
     change.current = mediaFailed
       ? leaving(change.current, pictured.current === source?.url)
       : NO_CHANGE
-    const over = mediaFailed && source?.remaining === 0
+    const over = mediaFailed && source && isOnly(source)
     // Only the files left out for her language may still play.
     if (over && automatic && !source.manual) {
       leaveOut()
@@ -7070,18 +7109,17 @@ function useSource(
         setPending(false)
         return replayKept(opens)
       }
-      // It only stopped, and there is no other: it stays, and is waited for.
+      // Nothing allowed came, for whatever reason: the film stays, and its own
+      // way is given time to come back, once (#6022).
       if (
-        trigger === 'stalled' &&
-        (!request.firstFrame || pictured.current === source?.url) &&
+        mediaFailed &&
         source &&
-        source.container !== 'remux' &&
-        error instanceof NoSource &&
-        onlyOne.current !== source.url
+        !refuses(error) &&
+        !isOnly(source) &&
+        brokeOnItsWay(source, trigger)
       ) {
-        onlyOne.current = source.url
         setPending(false)
-        setRecovering(SAME_PLACE)
+        goesOnWith(source)
         return
       }
       if (
@@ -7334,9 +7372,7 @@ function useSource(
     dropSlow()
     if (goesToMotor('stalled')) return
     remember()
-    const over =
-      !source.manual &&
-      (source.remaining === 0 || onlyOne.current === source.url)
+    const over = !source.manual && isOnly(source)
     // The files left for last are still to be tried (#4891).
     const comeBack =
       over &&
@@ -7348,15 +7384,21 @@ function useSource(
       stage === 'metadata' ||
       Boolean(props.episode && source.container === 'remux')
     if (skipReload && source.container === 'remux') holdReading(video, true)
+    stoppedOn.current = video
     if (
       source.container !== 'remux' &&
       // One that never showed a picture has the limits of an opening.
       (!firstFrame || pictured.current === source.url) &&
       !comeBack &&
-      (source.manual || over) &&
-      keepsOnlyFile(source, video)
-    )
-      return
+      (source.manual || over)
+    ) {
+      if (!awaited) {
+        trace.media('stalled')
+        testFile(source)
+        tell('media_stalled')
+      }
+      return awaitsFile(source, video, false)
+    }
     const stop =
       source.manual ||
       (skipReload && retriedOpening.current) ||
@@ -7407,6 +7449,47 @@ function useSource(
       reportFailed(failed)
     }
   }
+  /** Whether the wait is over: another play took its place, the film went on,
+   * or its time ran out, which ends the play. */
+  const waitIsOver = useEffectEvent(
+    ({ url, at, video, since }: AwaitedFile) => {
+      if (pending || failure || !source || source.url !== url) return true
+      if (!video.error && video.readyState > 2 && video.currentTime > at + 0.5)
+        return true
+      if (startClock() - since < SAME_FILE_MS) return false
+      lostFilm.current = { url, reason: 'source_failed' }
+      mediaFailure('error')
+      void ranOut(source, torrents?.chosen, NOT_PLAYED)
+      return true
+    },
+  )
+  const waitLeaves = useEffectEvent(() =>
+    setRecovering((now) => (now === SAME_PLACE ? '' : now)),
+  )
+  const opensAgain = useEffectEvent((video: HTMLVideoElement) => {
+    video.dispatchEvent(new Event(STREAM_CHANGES))
+    video.load()
+    starts.watch(video)
+  })
+  useEffect(() => {
+    if (!awaited) return
+    // Each time throws away what was on its way: a link that is only slow has
+    // the time between them to bring the film.
+    const opens = awaited.broke
+      ? [BROKE_AGAIN_MS, ...OPENS_AGAIN_MS]
+      : [...OPENS_AGAIN_MS]
+    const look = () => {
+      if (waitIsOver(awaited)) return setAwaited(undefined)
+      if (startClock() - awaited.since < (opens[0] ?? Infinity)) return
+      opens.shift()
+      opensAgain(awaited.video)
+    }
+    const timer = window.setInterval(look, 1000)
+    return () => {
+      window.clearInterval(timer)
+      waitLeaves()
+    }
+  }, [awaited])
   /** Plays a file or link she gave, already opened on this device: a play
    * in flight stops, and its late answer is dropped. */
   function supply(url: string) {
@@ -7623,6 +7706,10 @@ function useSource(
     },
     note: trace.note,
     segments,
+    mediaBroke: (video: HTMLVideoElement, next: number) => {
+      stoppedOn.current = video
+      return play(next, true)
+    },
     reached: timer.mark,
     awaitingTap: () => endPlay('awaitingTap'),
     tell,
@@ -10361,7 +10448,7 @@ export function usePlayer(
       : undefined,
     video: () => current.current,
     mediaFailed(video: HTMLVideoElement, next: number) {
-      if (ownsVideo(video)) return controls.play(next, true)
+      if (ownsVideo(video)) return controls.mediaBroke(video, next)
     },
     finished,
     /** A replacement opened, still hidden: it gets ready at the place the film

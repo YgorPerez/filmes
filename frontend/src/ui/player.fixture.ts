@@ -35,6 +35,7 @@ export const storyPlayer = {
   audioResults: {},
   copies: { spent: [], preparing: [], shown: [] },
   rescueVideo: () => false,
+  mediaBroke: async () => {},
   segments: { only: () => false, again: () => {}, lost: () => {} },
   cancelRescue: idle,
   vlc: undefined,

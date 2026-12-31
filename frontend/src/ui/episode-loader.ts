@@ -135,8 +135,9 @@ export type SegmentOwner = {
   only: () => boolean
   /** The same place is asked for again, or its segment came after that. */
   again: (on: boolean) => void
-  /** Nothing more comes, and why. The film breaks once it plays what it has. */
-  lost: (reason: LostReason, status?: number) => void
+  /** Nothing more comes, and why. The film breaks once it plays what it has.
+   * `goOn` asks for the same place again, when the source may come back. */
+  lost: (reason: LostReason, status?: number, goOn?: () => void) => void
 }
 
 /** Waits for each segment the Motor makes until the Motor itself gives up, so a
@@ -147,6 +148,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   const { loader: Usual, fragLoadPolicy: usualPolicy } = config
   let release: (() => void) | undefined
   let failing: number | undefined
+  let over = false
   /** The Motor had all the time it has for the segment that just failed. */
   let spent = false
   const film = () =>
@@ -174,8 +176,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       const { frag } = context as Load[0] & { frag?: { type: string } }
       const video = frag && frag.type !== 'subtitle' && film()
       if (!video) return super.load(context, options, callbacks)
-      const over = askSegment(video, frag.type)
-      this.leave = over
+      const done = askSegment(video, frag.type)
+      this.leave = done
       super.load(
         context,
         {
@@ -189,7 +191,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         {
           ...callbacks,
           onSuccess: (...data) => {
-            over?.()
+            done?.()
             if (frag.type === 'main') came()
             callbacks.onSuccess(...data)
           },
@@ -276,11 +278,23 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       return
     }
     forgetSegments(video)
-    owner.lost(reason, status || undefined)
+    const goOn = () => {
+      if (over) return
+      askSegment(video, 'main')
+      failing = performance.now()
+      owner.again(true)
+      engine.startLoad(video.currentTime)
+    }
+    owner.lost(
+      reason,
+      status || undefined,
+      MAY_COME_BACK.has(reason) && failing === undefined ? goOn : undefined,
+    )
     release = whenDry(video, () => video.dispatchEvent(new Event('error')))
   }
   engine.on(failed, onFatal)
   return () => {
+    over = true
     release?.()
     engine.off(failed, onFatal)
     if (config.loader === Guarded) config.loader = Usual

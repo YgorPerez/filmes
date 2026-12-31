@@ -123,7 +123,8 @@ it.each([
     expect(rounds).toBe(5)
     expect(startLoad.mock.calls).toEqual([[12], [12], [12], [12]])
     expect(owner.again).toHaveBeenLastCalledWith(true)
-    expect(owner.lost.mock.calls).toEqual([[reason, code]])
+    // Its 2 minutes were given: it does not offer to go on.
+    expect(owner.lost.mock.calls).toEqual([[reason, code, undefined]])
     expect(broke).toHaveBeenCalledOnce()
   },
 )
@@ -146,7 +147,11 @@ it('another file may take the place of a dead source at once', () => {
   givesUp(502)
   vi.advanceTimersByTime(5000)
   expect(startLoad).not.toHaveBeenCalled()
-  expect(owner.lost).toHaveBeenCalledWith('source_failed', 502)
+  expect(owner.lost).toHaveBeenCalledWith(
+    'source_failed',
+    502,
+    expect.any(Function),
+  )
   expect(broke).toHaveBeenCalledOnce()
 })
 
@@ -160,7 +165,7 @@ it.each([
   givesUp(code, details)
   vi.advanceTimersByTime(5000)
   expect(startLoad).not.toHaveBeenCalled()
-  expect(owner.lost).toHaveBeenCalledWith(reason, code || undefined)
+  expect(owner.lost).toHaveBeenCalledWith(reason, code || undefined, undefined)
   expect(broke).toHaveBeenCalledOnce()
 })
 
@@ -201,14 +206,18 @@ it('a segment the Motor gave up on is not asked for at once, and a subtitle keep
 })
 
 /** A film the browser plays as it is, `remaining` files after it. */
-async function plays(remaining: number) {
+async function plays(remaining: number, error = 'no_source', remux = false) {
   const asked: { from?: number }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
     const body = JSON.parse(init?.body as string) as { from?: number }
     asked.push(body)
-    if (body.from) return Response.json({ error: 'no_source' }, { status: 404 })
+    if (body.from)
+      return Response.json(
+        { error },
+        { status: error === 'no_source' ? 404 : 503 },
+      )
     return Response.json({
       next: 1,
       url: 'https://link.example/1',
@@ -216,6 +225,7 @@ async function plays(remaining: number) {
       sources: [1],
       audio: ['pt-BR'],
       remaining,
+      ...(remux && { container: 'remux' }),
     })
   })
   const { result } = renderHook(() => usePlayer(film, () => {}))
@@ -236,6 +246,11 @@ async function plays(remaining: number) {
   await act(() => screen.run(5000))
   return {
     ...screen,
+    /** In steps, for what the player sets on the way to take effect. */
+    run: async (ms: number) => {
+      for (let left = ms; left > 0; left -= 1000)
+        await act(() => screen.run(Math.min(left, 1000)))
+    },
     player: result,
     load,
     asked,
@@ -257,12 +272,12 @@ async function plays(remaining: number) {
 it('the only file, played as it is, is waited for 2 minutes', async () => {
   const { player, load, dry, run } = await plays(0)
   dry()
-  await act(() => run(114_000))
+  await run(114_000)
   expect(player.current.failure).toBeUndefined()
   expect(player.current.recovering).toBe(SAME_PLACE)
   // Each new request throws away what was on its way.
   expect(load).toHaveBeenCalledTimes(3)
-  await act(() => run(16_000))
+  await run(16_000)
   expect(player.current.failure?.mediaFailed).toBe(true)
 })
 
@@ -270,7 +285,7 @@ it('a film that went on has its 2 minutes again', async () => {
   const { player, dry, flows, run } = await plays(0)
   for (let stop = 0; stop < 3; stop++) {
     dry()
-    await act(() => run(100_000))
+    await run(100_000)
     await flows()
   }
   expect(player.current.failure).toBeUndefined()
@@ -279,7 +294,7 @@ it('a film that went on has its 2 minutes again', async () => {
 it('a search that finds no other file keeps the one it has', async () => {
   const { player, asked, dry, flows, run } = await plays(1)
   dry()
-  await act(() => run(60_000))
+  await run(60_000)
   expect(asked.filter(({ from }) => from)).toHaveLength(1)
   expect(player.current.failure).toBeUndefined()
   expect(player.current.pending).toBe(false)
@@ -299,4 +314,52 @@ it.each([
     void player.current.mediaFailed(video, 1)
   })
   expect(player.current.failure?.message).toContain(says)
+})
+
+it.each(['no_source', 'unavailable'])(
+  'a file whose link broke is opened again when the search answers %s, once',
+  async (error) => {
+    const { player, video, load, asked, flows, run } = await plays(3, error)
+    let broken: object | null = { code: 2 }
+    Object.defineProperty(video, 'error', { get: () => broken })
+    const breaks = () =>
+      act(async () => void player.current.mediaFailed(video, 1))
+    await breaks()
+    await run(1000)
+    const searches = asked.filter(({ from }) => from).length
+    expect(player.current.failure).toBeUndefined()
+    expect(player.current.recovering).toBe(SAME_PLACE)
+    await run(3000)
+    expect(load).toHaveBeenCalledTimes(1)
+    // It is refused again: no new search.
+    await breaks()
+    await run(1000)
+    expect(asked.filter(({ from }) => from)).toHaveLength(searches)
+    broken = null
+    await flows()
+    await run(5000)
+    expect(player.current.recovering).toBe('')
+    expect(player.current.failure).toBeUndefined()
+  },
+)
+
+it('through the Motor, a search that finds nothing goes on from the same place', async () => {
+  const { player, video, asked, dry } = await plays(3, 'no_source', true)
+  dry()
+  const goOn = vi.fn<() => void>()
+  const breaks = (again?: () => void) =>
+    act(async () => {
+      player.current.segments.lost('source_failed', 502, again)
+      void player.current.mediaFailed(video, 1)
+    })
+  await breaks(goOn)
+  expect(goOn).toHaveBeenCalledOnce()
+  expect(player.current.failure).toBeUndefined()
+  expect(player.current.segments.only()).toBe(true)
+  // Its 2 minutes are over.
+  await breaks()
+  expect(asked.filter(({ from }) => from)).toHaveLength(1)
+  expect(player.current.failure?.message).toContain(
+    'A fonte parou de mandar o vídeo.',
+  )
 })
