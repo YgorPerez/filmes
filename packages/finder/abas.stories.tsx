@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
 import { useArrived, useFollowPage } from './follow-page'
 import { PhonePage, Routes } from './phone-page'
 import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
 import { framed, phone } from './story-rooms'
 import { ScreenFrame } from './story-screen'
+import { StackedPages } from './stacked-pages'
 import { storySessions } from './story-sessions'
 import { pageOwner } from './tab-pages'
 
@@ -313,5 +314,84 @@ export const OneDrawing = {
     observer.disconnect()
     const mixed = drawn.filter((pair) => new Set(pair.split(' > ')).size > 1)
     if (mixed.length) throw Error(`Drawn together: ${mixed.join(', ')}`)
+  },
+}
+
+/** A list and a title over it, as the stack holds them. */
+function Stacked() {
+  const [open, setOpen] = useState(false)
+  const [sizes, saw] = useState<number[]>([])
+  const list = (
+    <View
+      testID="list"
+      className="flex-1 bg-canvas"
+      onLayout={({ nativeEvent }) =>
+        saw((before) => [...before, nativeEvent.layout.height])
+      }
+    >
+      <Step name="Abrir" go={() => setOpen(true)} />
+      <TextInput aria-label="Buscar" />
+      <Text testID="sizes">{sizes.join(' ')}</Text>
+    </View>
+  )
+  const title = (
+    <View testID="title" className="flex-1">
+      <Step name="Fechar" go={() => setOpen(false)} />
+    </View>
+  )
+  return (
+    <View className="h-dvh">
+      <StackedPages
+        pages={[
+          { key: 'list', page: list },
+          ...(open ? [{ key: 'title', page: title }] : []),
+        ]}
+      />
+    </View>
+  )
+}
+
+/** A page under another keeps its size, so that Back has nothing to lay out
+ * (#4871). It is out of sight, of touch and of the screen reader, and lets go
+ * of the keyboard. */
+export const PageUnderKeepsItsSize = {
+  ...phone,
+  render: () => <Stacked />,
+  play: async ({ canvas, userEvent }: Play) => {
+    const list = () => document.querySelector('[data-testid=list]')!
+    const sizes = () =>
+      document.querySelector('[data-testid=sizes]')!.textContent
+    const abrir = await canvas.findByLabelText('Abrir')
+    const height = list().getBoundingClientRect().height
+    for (let i = 0; i < 50 && !sizes(); i++)
+      await new Promise(requestAnimationFrame)
+    const before = sizes()
+    if (!before) throw Error('The list never had a size')
+    const field = await canvas.findByLabelText('Buscar')
+    field.focus()
+    abrir.click()
+    const close = await canvas.findByLabelText('Fechar')
+    if (document.activeElement === field) throw Error('The keyboard stayed')
+    if (list().getBoundingClientRect().height !== height)
+      throw Error('The page under lost its size')
+    if (list().checkVisibility({ opacityProperty: true }))
+      throw Error('The page under is in sight')
+    if (!list().closest('[aria-hidden=true]'))
+      throw Error('A screen reader reaches the page under')
+    // The title has nothing at the bottom: a touch there does not go through.
+    const { innerHeight, innerWidth } = window
+    if (
+      list().contains(
+        document.elementFromPoint(innerWidth / 2, innerHeight - 50),
+      )
+    )
+      throw Error('A touch reaches the page under')
+    await userEvent.click(close)
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+    if (!list().checkVisibility({ opacityProperty: true }))
+      throw Error('Back did not show the page')
+    if (list().closest('[aria-hidden=true]'))
+      throw Error('The page stayed hidden from a screen reader')
+    if (sizes() !== before) throw Error(`Laid out again: ${sizes()}`)
   },
 }
