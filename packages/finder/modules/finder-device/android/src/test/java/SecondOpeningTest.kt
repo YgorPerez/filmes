@@ -36,7 +36,22 @@ class SecondOpeningTest {
     class Screen : ViewingActivity() {
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val torrentEngine: TorrentEngine? = null
-        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        /** The subtitles are looked up by a job that another one starts: they come with [listComes]. */
+        var slowList = false
+        private var inside = false
+        private val waiting = mutableListOf<Runnable>()
+        override val torrentWorker = java.util.concurrent.Executor {
+            if (slowList && inside) waiting += it else {
+                val within = inside
+                inside = true
+                it.run()
+                inside = within
+            }
+        }
+        fun listComes() {
+            slowList = false
+            waiting.forEach(Runnable::run)
+        }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         var playsFile = "f"
         /** How many subtitle files were read. */
@@ -453,6 +468,16 @@ class SecondOpeningTest {
     }
 
     @Test fun subtitlesThatCameAfterThePictureAreKeptAndShown() {
+        keptWithout()
+        second {
+            assertNull(said(10_500))
+            serverAnswers()
+            assertEquals("a5", said(40_500))
+        }
+    }
+
+    /** The film was kept as it began to play, before its subtitles came (#5870). */
+    private fun keptWithout() {
         opening {
             serverAnswers()
             plays()
@@ -461,10 +486,32 @@ class SecondOpeningTest {
         val old = JSONObject(kept().readText())
         old.remove("subtitles")
         kept().writeText(old.toString())
+    }
+
+    @Test fun subtitlesThatCameAfterTheFirstPictureStartTheNextPlay() {
+        opening {
+            slowList = true
+            serverAnswers()
+            plays()
+            assertEquals(0, files)
+            listComes()
+            main.idle()
+            assertEquals(1, files)
+            leaves()
+        }
+        second { assertEquals("a0", said(10_500)) }
+    }
+
+    @Test fun aFilmKeptWithNoneAsksForThemAlsoWhenTheServerWouldPlayAnotherFile() {
+        keptWithout()
         second {
+            playsFile = "e"
             assertNull(said(10_500))
             serverAnswers()
             assertEquals("a5", said(40_500))
+            leaves()
+            // The next play asks the server first.
+            assertTrue(keptFiles().isEmpty())
         }
     }
 
