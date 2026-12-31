@@ -11,6 +11,8 @@ let sound = true
 beforeEach(() => {
   vi.useFakeTimers()
   sound = true
+  // happy-dom has neither.
+  Object.assign(HTMLMediaElement, { NETWORK_IDLE: 1, HAVE_FUTURE_DATA: 3 })
   vi.stubGlobal(
     'FontFace',
     class {
@@ -25,18 +27,25 @@ afterEach(() => {
 })
 
 /** A film with `ahead` seconds held, and fonts whose readings the test ends. */
-function open({ ahead = 0, wanted = true, attached = true } = {}) {
+function open({
+  ahead = 0,
+  wanted = true,
+  attached = true,
+  src = 'blob:film',
+  lead = 0,
+} = {}) {
   const video = document.createElement('video')
-  const film = { ahead, readyState: 4 }
+  const film = { ahead, readyState: 4, networkState: 2 }
   Object.defineProperties(video, {
     readyState: { get: () => film.readyState },
     duration: { get: () => 1500 },
-    currentSrc: { get: () => 'blob:film' },
+    currentSrc: { get: () => src },
+    networkState: { get: () => film.networkState },
     buffered: {
       get: () => ({ length: 1, start: () => 0, end: () => film.ahead }),
     },
   })
-  const fonts = { held: 0, read: vi.fn<typeof read>() }
+  const fonts = { held: 0, lead, read: vi.fn<typeof read>() }
   type Ends = PromiseWithResolvers<Uint8Array[]> & { signal: AbortSignal }
   const readings: Ends[] = []
   function read(signal: AbortSignal) {
@@ -185,4 +194,22 @@ it('a file without attachments has no fonts to wait for', async () => {
   await pass(0)
   expect(result.current).toEqual({ fault: 'ass_no_fonts' })
   expect(failed.mock.calls).toEqual([['ass_no_fonts']])
+})
+
+it('fonts before the first picture do not count as film a plain file holds', async () => {
+  const src = 'https://example.test/film.mkv'
+  // A tenth of 1500 s: the browser tells of 150 s with none of the film here.
+  const { film, readings, pass } = open({ ahead: 160, src, lead: 0.1 })
+  await pass(5000)
+  expect(readings).toHaveLength(0)
+  film.ahead = 169
+  await pass(500)
+  expect(readings).toHaveLength(1)
+  film.ahead = 158
+  await pass(500)
+  expect(readings[0]!.signal.aborted).toBe(true)
+  // It holds all it wants for now.
+  film.networkState = 1
+  await pass(500)
+  expect(readings).toHaveLength(2)
 })

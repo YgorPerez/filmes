@@ -28,6 +28,8 @@ void test('the subtitle hash also finds the ASS track without a second read of t
   const { signal } = new AbortController()
   const { script } = await track!.embedded.read(3, signal)
   assert.equal((await track!.embedded.fonts!.read(signal)).length, 1)
+  // The tiny font and what stands before it, of a file of 10,658 bytes.
+  assert.ok(Math.abs(track!.embedded.fonts!.lead - 2068 / clip.length) < 0.01)
   assert.match(
     script,
     /Dialogue: 0,0:00:02.00,0:00:10.00,Default,,0,0,0,,Chegamos, enfim!/,
@@ -235,6 +237,7 @@ void test('fonts that take minutes to come are read whole, and end 15 s after th
   try {
     const slow = slowFile(BLOCK + 60_000)
     const { signal } = new AbortController()
+    assert.equal(slow.fonts.lead, 0)
     const read = slow.fonts.read(signal)
     for (let part = 0; part < 6; part++) {
       await slow.give(10_000)

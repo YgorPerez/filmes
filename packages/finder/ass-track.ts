@@ -336,6 +336,9 @@ export type EmbeddedFonts = {
   read(signal: AbortSignal): Promise<Uint8Array[]>
   /** How many bytes of them came so far. */
   readonly held: number
+  /** The share of the file that comes before its first picture because of
+   * them: a browser takes it for film it holds. */
+  readonly lead: number
 }
 
 export type EmbeddedAss = {
@@ -357,6 +360,9 @@ function fontsAt(file: FileEnds, offset: number, hash?: string): EmbeddedFonts {
   const own: Attached = { held: 0 }
   const known = () =>
     hash !== undefined && last?.hash === hash ? last.attached : own
+  // Those before the first picture are listed in the head of the file.
+  const [first] = elements(file.head.subarray(offset))
+  const lead = first?.id === ATTACHMENTS ? (offset + first.size) / file.size : 0
   /** Where the attachments start, how long they are and their first bytes. */
   let place: Awaited<ReturnType<typeof locate>> | undefined
   async function locate(signal: AbortSignal) {
@@ -370,6 +376,7 @@ function fontsAt(file: FileEnds, offset: number, hash?: string): EmbeddedFonts {
     return { from, size, body }
   }
   return {
+    lead: lead < 1 ? lead : 0,
     get held() {
       return known().held
     },

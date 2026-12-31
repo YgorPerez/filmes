@@ -3,7 +3,7 @@
 // ahead, and the lines are drawn without them until they come (#6057).
 
 import { useEffect, useEffectEvent, useState } from 'react'
-import { readGap, spares, type StyledSubtitle } from '@filmes/finder/web-player'
+import { readGap, type StyledSubtitle } from '@filmes/finder/web-player'
 import { heldUntil } from '@filmes/finder/playback-recovery'
 import { pause } from '@filmes/finder/local-reading'
 
@@ -11,16 +11,24 @@ type FilmFonts = NonNullable<NonNullable<StyledSubtitle['embedded']>['fonts']>
 
 /** How often it looks at how much of the film is ahead. */
 const LOOK_MS = 500
-/** Seconds of film ahead under which a reading under way stops. It started
- * with more (`spares`): the film may use some of it while the fonts come. */
+/** Seconds of film ahead from which a reading starts, and under which it stops:
+ * the film may use some of them while the fonts come. */
+const SPARE_SECONDS = 20
 const SHORT_SECONDS = 10
 
-/** Whether the film needs the network for itself. */
-const needsNetwork = (video: HTMLVideoElement) =>
-  !spares(video) &&
-  (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
-    heldUntil(video.buffered, video.currentTime) - video.currentTime <
-      SHORT_SECONDS)
+/** Whether the film holds `seconds` ahead, or all it will hold for now. Chrome
+ * works `buffered` out of a plain file from its bytes, as if each second took the
+ * same: 10 MiB of fonts before the first picture count as 23 s of a small film.
+ * `lead` is their share of the file. */
+function holds(video: HTMLVideoElement, lead: number, seconds: number) {
+  const { buffered, currentTime, currentSrc, duration, networkState } = video
+  if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return false
+  const plain = !currentSrc.startsWith('blob:')
+  if (plain && networkState === HTMLMediaElement.NETWORK_IDLE) return true
+  const told = heldUntil(buffered, currentTime)
+  const until = plain ? (told - lead * duration) / (1 - lead) : told
+  return until - currentTime >= seconds || until >= duration - 1
+}
 
 /** Why the fonts did not come, by its kind only. */
 function failureOf(error: unknown) {
@@ -41,7 +49,7 @@ async function readWhileSpared(
 ) {
   const film = new AbortController()
   const look = setInterval(() => {
-    if (needsNetwork(video)) film.abort()
+    if (!holds(video, fonts.lead, SHORT_SECONDS)) film.abort()
   }, LOOK_MS)
   try {
     return await fonts.read(AbortSignal.any([signal, film.signal]))
@@ -63,7 +71,8 @@ async function readFonts(
 ) {
   let turn = 0
   while (!signal.aborted) {
-    while (!signal.aborted && !spares(video)) await pause(LOOK_MS, signal)
+    while (!signal.aborted && !holds(video, fonts.lead, SPARE_SECONDS))
+      await pause(LOOK_MS, signal)
     if (signal.aborted) return
     const { held } = fonts
     try {
