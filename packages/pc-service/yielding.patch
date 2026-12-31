@@ -35,14 +35,14 @@
 @@ -297,4 +297,77 @@ func TestPrioritySubtitleEndsWithSession(t *testing.T) {
  }
  
-+// lastHeld reports whether a reader nobody waits for is held.
++// lastHeld reports whether a reader that comes last is held.
 +func lastHeld(url string) bool {
 +	held, _, _ := priority.NewLast(url).Blocked()
 +	return held
 +}
 +
 +// A player that was short of film and now has some to spare lets the subtitle
-+// in, and not yet what nobody waits for: its next segment still holds that.
++// in, and not yet what comes last: its next segment still holds that.
 +func TestPrioritySpareHoldsLast(t *testing.T) {
 +	left := func(ask func(ctx context.Context), spare bool, stay func()) {
 +		ctx, cancel := context.WithCancel(t.Context())
@@ -66,7 +66,7 @@
 +		left(ask, true, func() {
 +			time.Sleep(1500 * time.Millisecond) // beyond the grace of the first
 +			if priority.Held(url) || !lastHeld(url) {
-+				t.Error("held", priority.Held(url), "and what nobody waits for", lastHeld(url))
++				t.Error("held", priority.Held(url), "and what comes last", lastHeld(url))
 +			}
 +		})
 +	}
@@ -103,7 +103,7 @@
 +		}
 +		time.Sleep(1500 * time.Millisecond)
 +		if priority.Held(url) || !lastHeld(url) {
-+			t.Error("held", priority.Held(url), "and what nobody waits for", lastHeld(url))
++			t.Error("held", priority.Held(url), "and what comes last", lastHeld(url))
 +		}
 +	})
 +}
@@ -116,7 +116,7 @@
  // being answered, those readers stop taking bytes. They keep their connection
  // and their place, and go on once it can.
 +//
-+// The readers nobody waits for (NewLast) stop earlier and longer (#6123): from
++// The readers that come last (NewLast) stop earlier and longer (#6123): from
 +// the moment the player is short of film until it has enough. Were they let in
 +// at each segment asked with film to spare, they would take what is left of a
 +// slow network, and the player would never have more than that. They wait for
@@ -143,7 +143,7 @@
 +
 +type file struct {
 +	hold               // of every reader
-+	last     hold      // of those nobody waits for
++	last     hold      // of those that come last
 +	short    bool      // of film, and not yet enough again
 +	sparedAt time.Time // while short: since when there is film to spare
 +	known    time.Time // since when a player or a reader has asked for it
@@ -175,7 +175,7 @@
  func Begin(url string) (end func()) { return begin(url, grace) }
  
 +// BeginFor is Begin for the request ctx is of. One that can spare the network
-+// holds only the readers nobody waits for, and only while the player has not
++// holds only the readers that come last, and only while the player has not
 +// had enough film since it was last short of it.
 +func BeginFor(ctx context.Context, url string) (end func()) {
 +	if !Spares(ctx) {
@@ -237,7 +237,7 @@
  // look also gives what to wait for: freed while a segment is awaited, else the
 -// rest of the grace.
 -func look(url string) (held bool, freed <-chan struct{}, left time.Duration) {
-+// rest of the grace. last is for a reader nobody waits for, whatever its url.
++// rest of the grace. last is for a reader that comes last, whatever its url.
 +func look(url string, last bool) (held bool, freed <-chan struct{}, left time.Duration) {
  	files.Lock()
  	defer files.Unlock()
@@ -274,15 +274,16 @@
 @@ -136,4 +207,6 @@ type Aside struct {
  
  	url  string
-+	last bool      // nobody waits for it
++	last bool      // see NewLast
 +	held bool      // since its connection was opened
  	left int64     // bytes of the turn being taken
  	turn time.Time // of the next one; zero while not held
-@@ -143,12 +216,17 @@ type Aside struct {
+@@ -143,12 +216,18 @@ type Aside struct {
  func NewAside(url string) *Aside { return &Aside{url: url} }
  
-+// NewLast is NewAside for one that nobody waits for: the seek-bar thumbnails,
-+// and the one read for the audio fingerprint and the text.
++// NewLast is NewAside for one that the film of any player comes before: the
++// seek-bar thumbnails, and the one read for the audio fingerprint and the text.
++// A sync or a translation may be waiting for that text, and waits longer.
 +func NewLast(url string) *Aside { return &Aside{url: url, last: true} }
 +
  // Blocked reports whether the reader must wait before it takes more, and, if
@@ -297,7 +298,7 @@
 +	a.held = true
  	now := time.Now()
  	if a.turn.IsZero() {
-@@ -172,8 +250,13 @@ func (a *Aside) Took(n int) {
+@@ -172,8 +251,13 @@ func (a *Aside) Took(n int) {
  }
  
 +// WasHeld reports whether the reader had to wait since Start. The origin may
@@ -312,7 +313,7 @@
 +	return wait(ctx, func() (bool, <-chan struct{}, time.Duration) { return look(a.url, a.last) })
  }
  
-@@ -192,5 +275,5 @@ func (a *Aside) StartUnasked(ctx context.Context) error {
+@@ -192,5 +276,5 @@ func (a *Aside) StartUnasked(ctx context.Context) error {
  			return true, nil, left
  		}
 -		return look(a.url)
@@ -365,7 +366,7 @@
 +	bubble(t, func(t *testing.T) {
  		took := func() time.Duration {
  			start := time.Now()
-@@ -126,2 +136,139 @@ func TestPriorityFirstReader(t *testing.T) {
+@@ -126,2 +136,140 @@ func TestPriorityFirstReader(t *testing.T) {
  	})
  }
 +
@@ -390,7 +391,7 @@
 +	}
 +}
 +
-+// What nobody waits for begins once the player has enough, and not at the
++// What comes last begins once the player has enough, and not at the
 +// first film to spare. A subtitle does not wait for that.
 +func TestPriorityLastWaitsForEnough(t *testing.T) {
 +	for _, tt := range []struct {
@@ -421,7 +422,7 @@
 +					all.Go(func() {
 +						err := a.Start(ctx)
 +						if at := time.Since(start); err != nil || at < want-3*time.Second || at > want+3*time.Second {
-+							t.Errorf("one nobody waits for: %v, began after %v, want %v; %v", a.last, at, want, err)
++							t.Errorf("comes last %v: began after %v, want %v; %v", a.last, at, want, err)
 +						}
 +					})
 +				}
@@ -479,7 +480,8 @@
 +}
 +
 +// The player goes on to another file, on the same network: the readers of the
-+// one it left wait for it too. What someone waits for is held only by its own.
++// one it left wait for it too. That goes for the text of a paused film, and the
++// player of another tab. A subtitle is held only by the player of its own film.
 +func TestPriorityLastWaitsForAnyFile(t *testing.T) {
 +	bubble(t, func(t *testing.T) {
 +		start := time.Now()
@@ -498,7 +500,7 @@
 +			all.Go(func() {
 +				err := a.Start(t.Context())
 +				if at := time.Since(start); err != nil || at != want {
-+					t.Errorf("one of %q, nobody waits for it %v: began after %v, want %v; %v", a.url, a.last, at, want, err)
++					t.Errorf("one of %q, comes last %v: began after %v, want %v; %v", a.url, a.last, at, want, err)
 +				}
 +			})
 +		}
@@ -530,15 +532,15 @@
 +	defer end()
 +	time.Sleep(500 * time.Millisecond)
 +	if moved(last, 500*time.Millisecond) {
-+		t.Error("one nobody waits for took from a player short of film")
++		t.Error("one that comes last took from a player short of film")
 +	}
 +	if !moved(aside, 300*time.Millisecond) {
-+		t.Error("one that is waited for was held with film to spare")
++		t.Error("a subtitle was held with film to spare")
 +	}
  }
 --- /dev/null
 +++ b/internal/streamproxy/resume.go
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,140 @@
 +package streamproxy
 +
 +import (
@@ -601,7 +603,7 @@
 +
 +func (u *unbroken) Read(p []byte) (int, error) {
 +	if u.err != nil {
-+		if u.total == 0 || u.at >= u.end || !u.aside.WasHeld() || !u.resume() {
++		if u.at >= u.end || !u.aside.WasHeld() || !u.resume() {
 +			return 0, u.err
 +		}
 +		u.err = nil
@@ -612,7 +614,14 @@
 +		u.sent = u.sent[:copy(u.sent, u.sent[len(u.sent)-seam:])]
 +	}
 +	u.err = err
-+	if n == 0 && err != nil && u.at < u.end {
++	if u.at >= u.end { // or the length is not known
++		if err == nil && u.total > 0 {
++			u.err = io.EOF
++		}
++		// With the last bytes: the next Read may be held before it tells the end.
++		return n, u.err
++	}
++	if n == 0 && err != nil {
 +		return u.Read(p) // it was held, or the error stands
 +	}
 +	return n, nil
@@ -674,11 +683,12 @@
 +}
 --- /dev/null
 +++ b/internal/streamproxy/resume_test.go
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,163 @@
 +package streamproxy
 +
 +import (
 +	"bytes"
++	"errors"
 +	"io"
 +	"math/rand/v2"
 +	"net/http"
@@ -686,6 +696,7 @@
 +	"net/url"
 +	"sync/atomic"
 +	"testing"
++	"testing/iotest"
 +	"time"
 +
 +	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
@@ -809,6 +820,32 @@
 +		panic(http.ErrAbortHandler)
 +	}
 +	return c.ResponseWriter.Write(p)
++}
++
++// The last bytes come with the end. If the reader were held before it learned of
++// the end, the server would keep a small tail in its buffer until then.
++func TestPriorityLastBytesComeWithTheEnd(t *testing.T) {
++	for _, tt := range []struct {
++		name   string
++		length int64
++		end    error
++	}{
++		{"a known length", 1000, io.EOF},
++		{"an unknown length", -1, io.EOF},
++		{"an unknown length, cut", -1, io.ErrUnexpectedEOF},
++	} {
++		body := io.MultiReader(bytes.NewReader(make([]byte, 1000)), iotest.ErrReader(tt.end))
++		if tt.length < 0 {
++			body = iotest.DataErrReader(body)
++		}
++		aside := priority.NewAside("tail")
++		u := newUnbroken(t.Context(), aside, &http.Response{
++			StatusCode: http.StatusOK, ContentLength: tt.length, Body: io.NopCloser(body),
++		}, nil)
++		if n, err := aside.Body(t.Context(), u).Read(make([]byte, 4096)); n != 1000 || !errors.Is(err, tt.end) {
++			t.Errorf("%s: %d bytes, %v", tt.name, n, err)
++		}
++	}
 +}
 --- a/internal/streamproxy/streamproxy.go
 +++ b/internal/streamproxy/streamproxy.go
