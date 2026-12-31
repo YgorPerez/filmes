@@ -690,7 +690,11 @@ function lookThrough(
   }
   const usable = ({ client, fetches }: Way) =>
     !fetches && !failed.has(client.account)
-  return async (id: string, signal: AbortSignal): Promise<LookedAt> => {
+  return async (
+    id: string,
+    signal: AbortSignal,
+    onOpen: () => void,
+  ): Promise<LookedAt> => {
     const file = files.get(id)!
     const { now, later } = waysOf(file)
     const first = now.filter(usable)
@@ -724,6 +728,7 @@ function lookThrough(
         drop()
         throw new CannotLook()
       }
+      onOpen()
       const fileIds = definiteFile(file, opened)
       const time = AbortSignal.any([AbortSignal.timeout(LOOK_READ_MS), signal])
       const tracks = await learnTracks(
@@ -731,10 +736,14 @@ function lookThrough(
         client,
         time,
       )
-      if (signal.aborted || tracks === null) drop()
-      signal.throwIfAborted()
-      if (tracks === null) throw noSource()
-      return { opened, keep, drop, read: { client, tracks } }
+      if (tracks === null) {
+        drop()
+        signal.throwIfAborted()
+        throw noSource()
+      }
+      // The search lets go of what came after it was stopped.
+      const late = !tracks && time.aborted
+      return { opened, keep, drop, read: { client, tracks, late } }
     } catch (error) {
       throw whyNotLooked(error, signal, failed)
     }
@@ -786,6 +795,7 @@ function besidePlay(
   if (readsAlone(beside, compatible)) return undefined
   const all = new Map(compatible.map((file) => [playbackFile(file), file]))
   beside.attend(
+    search,
     [...all.keys()],
     [...files.keys()],
     {
@@ -793,6 +803,10 @@ function besidePlay(
       verdictOf(id, read) {
         const file = all.get(id)
         return file ? languages.verdict(file, read) : 'unread'
+      },
+      goesLate(id, other) {
+        const [file, lower] = [all.get(id), all.get(other)]
+        return Boolean(file && lower && languages.goesLate(file, lower))
       },
     },
     options.failedFiles,
@@ -821,10 +835,13 @@ function notReadyBeside(beside: SideSearch | undefined, file: Candidate) {
 function takeFound(
   selected: Candidate,
   beside: SideSearch,
-  { clients, options }: Opening,
+  { clients, languages, options, search }: Opening,
 ): OpenedThrough | undefined {
+  // One whose tracks were late is open too, and has its place in the list first.
+  const isFound = beside.foundFor(search)?.id === playbackFile(selected)
+  if (!isFound && !languages.settled(selected)) return undefined
   const accounts = clients.map(({ account }) => account)
-  const look = beside.take(playbackFile(selected), accounts)
+  const look = beside.take(playbackFile(selected), accounts, search)
   if (!look) return undefined
   // The clients of the request that opened it are not those of this one.
   const client = clients[accounts.indexOf(look.read.client.account)]!
@@ -867,11 +884,13 @@ function whyPassed(
  * that the play is to open by itself is undefined. Throws `ReconsiderFile` when
  * another one goes first now. */
 async function searched(selected: Candidate, opening: Opening) {
-  const { beside, languages, lists, signal } = opening
-  if (!beside?.covers(playbackFile(selected))) return undefined
-  await lists.waits(beside.over(signal))
+  const { beside, languages, lists, search, signal } = opening
+  if (!beside?.covers(playbackFile(selected), search)) return undefined
+  // All that may be better had its turn: nothing lower is looked at for it (#6081).
+  const isLate = languages.playsLate(selected)
+  if (!isLate) await lists.waits(beside.over(search, signal))
   const found = takeFound(selected, beside, opening)
-  if (found) return found
+  if (found || isLate) return found
   if (languages.yields(selected))
     throw new ReconsiderFile<Candidate>('found beside')
   const why = whyPassed(selected, beside, opening)
@@ -1363,7 +1382,10 @@ async function readied(
   const { languages, options } = opening
   unfollow(client, selected.hash)
   const opened = { ...got, selected, client }
-  await languages.check(selected, opened, work)
+  await languages.check(selected, opened, {
+    signal: work,
+    request: opening.signal,
+  })
   if (languages.gives(selected))
     throw new ReconsiderFile<Candidate>('found beside')
   if (options.capabilities?.skipUnplayable)
@@ -1378,7 +1400,8 @@ async function heldAlready(selected: Candidate, opening: Opening) {
   try {
     return await tried?.get(selected)
   } catch (error) {
-    if (!isPreparing(error)) throw error
+    // Nor is it left again for what sent it behind: it has its place by now.
+    if (!isPreparing(error) && !(error instanceof ReconsiderFile)) throw error
     tried?.delete(selected)
   }
 }
@@ -2507,12 +2530,12 @@ type Advanced = ReturnType<typeof advanceFile>
  * which kind. */
 function stuckAt(
   error: ReconsiderFile<Candidate>,
-  { beside }: Opening,
+  { beside, search }: Opening,
   seen: Set<string>,
 ) {
   if (!error.file) return undefined
   const id = playbackFile(error.file)
-  const why = [error.message, id, beside?.found?.id].join(' ')
+  const why = [error.message, id, beside?.foundFor(search)?.id].join(' ')
   if (!seen.has(why)) {
     seen.add(why)
     return undefined
@@ -3342,12 +3365,13 @@ async function resolveCandidates(
   )
     .catch((error: unknown) => {
       // Who asked is gone, and nobody waits for the search.
-      if (options.signal?.aborted) beside?.stop()
+      if (options.signal?.aborted) beside?.doneBy(opening.search)
       else beside?.unanswered()
       if (fileFailed(error)) tellStalled(opening, options)
       throw error
     })
     .finally(() => {
+      beside?.leftBy(opening.search)
       candidates.keepNumbers()
       tellFailed(opening, compatible)
     })
@@ -3436,7 +3460,7 @@ function resolvedFile(
   return {
     ...file,
     ...about,
-    learned: goesOn(opened, beside, opening.languages),
+    learned: goesOn(opened, beside, opening),
   }
 }
 
@@ -3446,7 +3470,7 @@ function resolvedFile(
 function goesOn(
   opened: OpenedRanked | Awaited<ReturnType<typeof openBeside>>,
   beside: SideSearch | undefined,
-  languages: FileTrackChecks<Candidate, OpenedThrough>,
+  { languages, search }: Opening,
 ) {
   if (!beside) return undefined
   if (!('url' in opened)) {
@@ -3456,10 +3480,10 @@ function goesOn(
   }
   const { selected, client } = opened
   beside.answered(playbackFile(selected))
-  if (languages.serves(selected)) beside.stop()
+  if (languages.serves(selected)) beside.servedTo(search)
   return (tracks: FileTracks) => {
     const verdict = languages.verdict(selected, { tracks, client })
-    if (verdict === 'proven') beside.stop()
+    if (verdict === 'proven') beside.servedTo(search)
     // The player leaves the file for the same: no language, or no picture.
     else if (verdict === 'lacks' || verdict === 'unshown') beside.start()
   }
