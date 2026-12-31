@@ -1,0 +1,253 @@
+--- a/internal/api/api.go
++++ b/internal/api/api.go
+@@ -1772,4 +1772,6 @@ func (s *server) handleHLS(w http.ResponseWriter, r *http.Request, seg []string)
+ 		case errors.Is(err, types.ErrHLSNotWritten):
+ 			code = http.StatusInternalServerError
++		case errors.Is(err, types.ErrHLSNoDecoder):
++			code = http.StatusUnsupportedMediaType // no other segment of the voice will do better
+ 		}
+ 		http.Error(w, err.Error(), code)
+--- a/internal/api/hls_overrides_test.go
++++ b/internal/api/hls_overrides_test.go
+@@ -109,5 +109,5 @@ func TestHandlerHLS_SegmentErrorStatus(t *testing.T) {
+ 		{"source failed → 502", fmt.Errorf("hls: transcode seg3.ts: %w: upstream returned 429 Too Many Requests: exit status 1", types.ErrHLSSourceFailed), http.StatusBadGateway},
+ 		{"segment not written → 500", fmt.Errorf("hls: segment 3: %w", types.ErrHLSNotWritten), http.StatusInternalServerError},
+-		{"no decoder stays 404", fmt.Errorf("hls: audio track 1: %w", types.ErrHLSNoDecoder), http.StatusNotFound},
++		{"no decoder → 415", fmt.Errorf("hls: audio track 1: %w", types.ErrHLSNoDecoder), http.StatusUnsupportedMediaType},
+ 		{"segment timed out → 504", fmt.Errorf("hls: transcode seg3.ts: %w: upstream timed out: exit status 1", types.ErrHLSSegmentTimeout), http.StatusGatewayTimeout},
+ 		{"unknown session stays 404", fmt.Errorf("hls: %w %q", types.ErrHLSSessionNotFound, "s1"), http.StatusNotFound},
+--- /dev/null
++++ b/internal/media/heard_list.go
+@@ -0,0 +1,44 @@
++package media
++
++import "sync/atomic"
++
++// noDecoderMark names, in the master playlist, a voice FFmpeg has no decoder for:
++// in its CHARACTERISTICS or, for the only voice of a film, which has no line of
++// its own, as session data. A player that does not know it ignores it. The page
++// reads this name (#6109).
++const noDecoderMark = "cloud.temestudo.finder.no-decoder"
++
++// codecsKnown is codecsList once FFmpeg has answered.
++var codecsKnown atomic.Pointer[string]
++
++// learnCodecs asks FFmpeg for its codecs at the start of the engine, so that no
++// playlist waits for them.
++func learnCodecs() {
++	ask := codecsList
++	go func() {
++		list := ask()
++		codecsKnown.Store(&list)
++	}()
++}
++
++// knownCodecs is codecsList, or "" while FFmpeg has not answered.
++func knownCodecs() string {
++	if list := codecsKnown.Load(); list != nil {
++		return *list
++	}
++	return ""
++}
++
++// unheard tells whether voice k gets the mark. Without a list no voice does.
++func (in masterPlaylistInputs) unheard(k int) bool {
++	return in.codecs != "" && undecodable(in.codecs, in.audioStreams[k].CodecName)
++}
++
++// unheard tells whether FFmpeg has no decoder for voice k. Any encoder of it
++// would fail, whatever the source.
++func (s *hlsSession) unheard(k int) bool {
++	list := codecsList() // may wait for FFmpeg, and the session must not
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	return k < len(s.audioStreams) && undecodable(list, s.audioStreams[k].CodecName)
++}
+--- /dev/null
++++ b/internal/media/heard_list_test.go
+@@ -0,0 +1,115 @@
++package media
++
++import (
++	"bytes"
++	"errors"
++	"net/http"
++	"path/filepath"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++const someCodecs = " DEAIL. ac3 ATSC A/52A\n ..A.L. ac4 AC-4\n"
++
++// The mark is on the voice that has no decoder, and moves nothing else.
++func TestDemandUnheardMark(t *testing.T) {
++	voices := []audioStream{{CodecName: "ac3", Language: "por"}, {CodecName: "ac4", Language: "jpn", IsDefault: true}}
++	const mark = `,CHARACTERISTICS="cloud.temestudo.finder.no-decoder"`
++	const only = `#EXT-X-SESSION-DATA:DATA-ID="cloud.temestudo.finder.no-decoder",VALUE="YES"` + "\n"
++	playlist := func(codecs string, voices ...audioStream) string {
++		return buildMasterPlaylist(masterPlaylistInputs{bandwidth: 1, codecsVideo: "avc1.640029", codecs: codecs, multiAudio: len(voices) > 1, audioStreams: voices})
++	}
++	plain, marked := playlist("", voices...), playlist(someCodecs, voices...)
++	if strings.Contains(plain, mark) || strings.Count(marked, mark) != 1 || strings.Replace(marked, mark, "", 1) != plain {
++		t.Error(marked)
++	}
++	if !strings.Contains(marked, `LANGUAGE="jpn",NAME="jpn",DEFAULT=YES,AUTOSELECT=YES`+mark) {
++		t.Error("not on the voice", marked)
++	}
++	if alone := playlist(someCodecs, voices[1]); strings.Count(alone, only) != 1 || strings.Replace(alone, only, "", 1) != playlist("", voices[1]) {
++		t.Error(alone)
++	}
++	// Nothing is said without a list, of a voice with a decoder, or of no voice.
++	for _, got := range []string{playlist("", audioStream{}), playlist("", audioStream{}, audioStream{}), playlist(someCodecs, voices[0]), playlist(someCodecs)} {
++		if strings.Contains(got, noDecoderMark) {
++			t.Error(got)
++		}
++	}
++}
++
++// No playlist waits for FFmpeg to tell its codecs.
++func TestDemandUnheardMarkNeverWaits(t *testing.T) {
++	codecs, known := codecsList, codecsKnown.Swap(nil)
++	defer func() { codecsList = codecs; codecsKnown.Store(known) }()
++	answer := make(chan string)
++	codecsList = func() string { return <-answer }
++	learnCodecs()
++	if knownCodecs() != "" {
++		t.Fatal("known before FFmpeg answered")
++	}
++	answer <- someCodecs
++	for until := time.Now().Add(5 * time.Second); knownCodecs() != someCodecs; time.Sleep(time.Millisecond) {
++		if time.Now().After(until) {
++			t.Fatal("never known")
++		}
++	}
++}
++
++// Without the one producer of picture and voices, as from a torrent, a voice
++// with no decoder is told from any other failure too, and no encoder starts.
++func TestDemandUnheardAnySource(t *testing.T) {
++	film := filmWith(t, "A_XXX3")
++	var replaced atomic.Bool
++	f := newVoiceFixture(t, "24", 15.5, 15.5, func(http.Handler) http.Handler {
++		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			served := film
++			if replaced.Load() {
++				served = []byte("another file")
++			}
++			http.ServeContent(w, r, "film.mkv", time.Time{}, bytes.NewReader(served))
++		})
++	})
++	f.m.cfg.TranscodeAhead = 1
++	if f.m.continuous(f.s) {
++		t.Fatal("one producer")
++	}
++	f.s.audioStreams[1].CodecName = "" // as ffprobe names it
++	segment := func(n int, kind segKind, k int) error {
++		_, err := f.m.writtenSegment(t.Context(), f.s, n, kind, k)
++		return err
++	}
++	if err := segment(0, segAudioOnly, 1); !errors.Is(err, types.ErrHLSNoDecoder) || f.reads.Load() != 0 {
++		t.Error("answered", err, "reads:", f.reads.Load())
++	}
++	for _, k := range []int{0, 2} {
++		if err := segment(0, segAudioOnly, k); err != nil {
++			t.Error("voice", k, err)
++		}
++	}
++	if err := segment(0, segVideoOnly, 1); err != nil {
++		t.Error("picture", err)
++	}
++	// A voice that has a decoder and fails, here for a file replaced behind the
++	// link, is another failure. So is a disk that takes nothing.
++	replaced.Store(true)
++	if err := segment(1, segAudioOnly, 0); err == nil || errors.Is(err, types.ErrHLSNoDecoder) || errors.Is(err, types.ErrHLSNotWritten) {
++		t.Error("replaced file answered", err)
++	}
++	replaced.Store(false)
++	dir := f.s.dir
++	f.s.dir = filepath.Join(dir, "none")
++	if err := segment(1, segAudioOnly, 0); !errors.Is(err, types.ErrHLSNotWritten) {
++		t.Error("full disk answered", err)
++	}
++	f.s.dir = dir
++	// The only voice of a film comes with the picture.
++	reads := f.reads.Load()
++	f.s.audioStreams, f.s.multiAudio = f.s.audioStreams[1:2], false
++	if err := segment(1, segMuxed, 0); !errors.Is(err, types.ErrHLSNoDecoder) || f.reads.Load() != reads {
++		t.Error("the only voice answered", err, "reads:", f.reads.Load()-reads)
++	}
++}
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -449,4 +449,5 @@ func newHLS(selfBase string, cfg HLSConfig, settings SettingsSource) *hlsManager
+ 	}
+ 	m.startReaper()
++	learnCodecs()
+ 	return m
+ }
+@@ -983,4 +984,5 @@ func (m *hlsManager) StartHLSContext(ctx context.Context, id, mediaURL string, o
+ 		bandwidth:       bandwidth,
+ 		codecsVideo:     codecsVideo,
++		codecs:          knownCodecs(),
+ 	}), nil
+ }
+@@ -995,4 +997,5 @@ type masterPlaylistInputs struct {
+ 	bandwidth       int64
+ 	codecsVideo     string // H.264 profile-level CODECS token, e.g. "avc1.640029"
++	codecs          string // what FFmpeg decodes, or "" while not known
+ }
+ 
+@@ -1006,4 +1009,7 @@ func buildMasterPlaylist(in masterPlaylistInputs) string {
+ 	var b strings.Builder
+ 	b.WriteString("#EXTM3U\n#EXT-X-VERSION:4\n")
++	if !in.multiAudio && len(in.audioStreams) == 1 && in.unheard(0) {
++		fmt.Fprintf(&b, "#EXT-X-SESSION-DATA:DATA-ID=\"%s\",VALUE=\"YES\"\n", noDecoderMark)
++	}
+ 
+ 	// ── Subtitle rendition group ──────────────────────────────────────────────
+@@ -1071,7 +1077,11 @@ func buildMasterPlaylist(in masterPlaylistInputs) string {
+ 			langAttr = fmt.Sprintf(",LANGUAGE=\"%s\"", sanitizeM3U8Attr(a.Language))
+ 		}
++		mark := ""
++		if in.unheard(k) {
++			mark = fmt.Sprintf(",CHARACTERISTICS=\"%s\"", noDecoderMark)
++		}
+ 		fmt.Fprintf(&b,
+-			"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\"%s,NAME=\"%s\",DEFAULT=%s,AUTOSELECT=%s,URI=\"audio%d.m3u8\"\n",
+-			langAttr, sanitizeM3U8Attr(name), defaultVal, autoVal, k,
++			"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\"%s,NAME=\"%s\",DEFAULT=%s,AUTOSELECT=%s%s,URI=\"audio%d.m3u8\"\n",
++			langAttr, sanitizeM3U8Attr(name), defaultVal, autoVal, mark, k,
+ 		)
+ 	}
+@@ -1717,4 +1727,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	}
+ 	segFile := filepath.Join(s.dir, filename)
++	if kind != segVideoOnly && s.unheard(audioIdx) {
++		return "", fmt.Errorf("hls: audio track %d: %w", audioIdx, types.ErrHLSNoDecoder)
++	}
+ 
+ 	bg := prio != segLive
+--- a/internal/media/voices.go
++++ b/internal/media/voices.go
+@@ -352,16 +352,8 @@ func (o *voiceOutput) finish(whole bool) {
+ // voice gives segment n of track k from the producer of the picture, and has it
+ // make that picture if needed, which the player will ask for too. It gives ""
+-// when the producer does not have the sound, for the encoder apart, and an error
+-// for a track no encoder can read.
++// when the producer does not have the sound, for the encoder apart.
+ func (m *hlsManager) voice(ctx context.Context, s *hlsSession, k, n int) (string, error) {
+ 	name := voiceName(k, n)
+ 	path := filepath.Join(s.dir, name)
+-	list := codecsList()
+-	s.mu.RLock()
+-	unheard := k < len(s.audioStreams) && undecodable(list, s.audioStreams[k].CodecName)
+-	s.mu.RUnlock()
+-	if unheard {
+-		return "", fmt.Errorf("hls: audio track %d: %w", k, types.ErrHLSNoDecoder) // an encoder apart would find the same
+-	}
+ 	for made := 0; ; made++ {
+ 		o := s.voices.latest()
