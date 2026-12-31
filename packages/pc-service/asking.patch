@@ -156,6 +156,32 @@
 +
  // Segments made after a seek are the same with the head from memory.
  func TestDemandHeadSameSegments(t *testing.T) {
+@@ -378,2 +435,25 @@ func TestDemandHeadSameSegments(t *testing.T) {
+ 	}
+ }
++
++// Of two requests an FFmpeg has open at one address, the older one's answer says
++// nothing of the newer.
++func TestSessionReadHeadNewestAsked(t *testing.T) {
++	relay := newMediaRelay(true)
++	req := httptest.NewRequest("GET", "/r/x/1", nil)
++	older := relay.asking(req)
++	newest := relay.asking(req)
++	older()
++	waits := relay.unanswered(req)
++	if waits == nil {
++		t.Fatal("the newest is said to be answered")
++	}
++	newest()
++	select {
++	case <-waits:
++	default:
++		t.Error("its answer is not told")
++	}
++	if relay.unanswered(req) != nil || len(relay.asked) != 0 {
++		t.Error("kept after both")
++	}
++}
 --- a/internal/media/relay.go
 +++ b/internal/media/relay.go
 @@ -150,4 +150,5 @@ type mediaRelay struct {
