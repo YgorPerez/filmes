@@ -593,7 +593,7 @@
  			"-muxdelay", "0",
 --- a/internal/media/voices_test.go
 +++ b/internal/media/voices_test.go
-@@ -66,5 +66,5 @@ func newVoiceFixture(t *testing.T, rate string, picture, sound float64, wrap fun
+@@ -67,5 +67,5 @@ func newVoiceFixture(t *testing.T, rate string, picture, sound float64, wrap fun
  	}
  	f.probe, f.size = parseProbeOutput(raw), info.Size()
 -	f.s.duration, f.s.audioStreams, f.s.multiAudio, f.s.frameRate = f.probe.duration, f.probe.audioStreams, true, f.probe.frameRate
