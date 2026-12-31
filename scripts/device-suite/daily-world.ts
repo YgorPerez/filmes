@@ -195,6 +195,27 @@ function labApkError(
   return Object.assign(new Error(`${label} APK ${detail}`), { code })
 }
 
+function verified(
+  label: 'base' | 'candidate',
+  res: Awaited<ReturnType<ApkInspector>>,
+) {
+  if (res.status === 'fail') {
+    throw labApkError(
+      label,
+      'LAB_APK_INVALID',
+      `failed lab checks: ${res.reasons.join(', ')}`,
+    )
+  }
+  if (res.status === 'unverified') {
+    throw labApkError(
+      label,
+      'LAB_APK_UNVERIFIED',
+      `could not be verified: ${res.reason}`,
+    )
+  }
+  return res
+}
+
 export type DevicesOverOptions = {
   readonly apks: Apks
   readonly clipUrl: string
@@ -222,33 +243,16 @@ export function devicesOver(
     throw new Error('an APK name may have only letters, digits, ".", "_", "-"')
   const answer = answering(run)
 
-  let verifiedApks: Promise<void> | undefined
-  const ensureLabApks = (): Promise<void> => {
+  let verifiedApks: Promise<{ readonly candidateSha256: string }> | undefined
+  const ensureLabApks = () => {
     if (!verifiedApks) {
       verifiedApks = (async () => {
         const [baseRes, candidateRes] = await Promise.all([
           apkInspector(apks.base),
           apkInspector(apks.candidate),
         ])
-        for (const [label, res] of [
-          ['base', baseRes],
-          ['candidate', candidateRes],
-        ] as const) {
-          if (res.status === 'fail') {
-            throw labApkError(
-              label,
-              'LAB_APK_INVALID',
-              `failed lab checks: ${res.reasons.join(', ')}`,
-            )
-          }
-          if (res.status === 'unverified') {
-            throw labApkError(
-              label,
-              'LAB_APK_UNVERIFIED',
-              `could not be verified: ${res.reason}`,
-            )
-          }
-        }
+        verified('base', baseRes)
+        return { candidateSha256: verified('candidate', candidateRes).sha256 }
       })()
     }
     return verifiedApks
@@ -293,7 +297,7 @@ export function devicesOver(
     builds: DailyBuilds,
     minutes: number,
   ) => {
-    await ensureLabApks()
+    const { candidateSha256 } = await ensureLabApks()
     const request = buildSuiteRequest({
       device: target,
       onlyThisDevice: target !== 'tv',
@@ -301,6 +305,7 @@ export function devicesOver(
       purpose: `daily run (${today()}): ${builds.base.id} against ${builds.candidate.id}`,
       baseApkPath: names[0],
       candidateApkPath: names[1],
+      candidateSha256,
       baseId: builds.base.id,
       candidateId: builds.candidate.id,
       clipUrl,

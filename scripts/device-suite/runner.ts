@@ -20,7 +20,9 @@ import {
   type DeviceSession,
 } from './devq.ts'
 import {
+  countFrames,
   parseGfxInfo,
+  type ParsedFrame,
   parseLaunchTimeMs,
   parseMediaMetrics,
   parseMemInfoMiB,
@@ -271,7 +273,6 @@ type InputDriver = {
   readonly logResponses: (
     logs: ReturnType<typeof parsePlaybackLogs>,
   ) => readonly number[]
-  readonly gfxResponse: (gfx: ReturnType<typeof parseGfxInfo>) => number | null
 }
 
 const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
@@ -302,7 +303,6 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
     // Press BACK (4).
     backStep: 'input keyevent 4',
     logResponses: (logs) => logs.keyResponsesMs,
-    gfxResponse: (gfx) => gfx.keyResponseMs,
   },
   touch: {
     responseMetric: 'touch_response',
@@ -330,7 +330,6 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
     ],
     backStep: 'input swipe 20 1200 320 1200 120',
     logResponses: (logs) => logs.touchResponsesMs,
-    gfxResponse: (gfx) => gfx.touchResponseMs,
   },
 }
 
@@ -349,6 +348,36 @@ async function runSteps(
     await session.shell(steps[i]!)
     await clock.sleep(i === steps.length - 1 ? finalWaitMs : betweenMs)
   }
+}
+
+/** Runs `steps` and reads the frames after each one: the device keeps only the
+ * last 120, a second at 120 Hz. The response to a step is its slowest frame
+ * with input, since a median over the frames of an animation hides it. */
+async function runStepsReadingFrames(
+  session: DeviceSession,
+  profile: DeviceProfile,
+  steps: readonly string[],
+  clock: Clock,
+  settleMs: number,
+) {
+  const frames: ParsedFrame[] = []
+  const responses: number[] = []
+  let summary = parseGfxInfo('')
+  let seenNs = 0
+  for (const step of steps) {
+    await session.shell(step)
+    await clock.sleep(settleMs)
+    const res = await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`)
+    summary = parseGfxInfo(res.exitCode === 0 ? res.stdout : '', {
+      refreshRateHz: profile.refreshRateHz,
+    })
+    const fresh = summary.frames.filter((frame) => frame.intendedNs > seenNs)
+    frames.push(...fresh)
+    seenNs = Math.max(seenNs, ...fresh.map((frame) => frame.intendedNs))
+    const withInput = fresh.flatMap((frame) => frame.responseMs ?? [])
+    if (withInput.length > 0) responses.push(Math.max(...withInput))
+  }
+  return { frames, responses, summary }
 }
 
 function sanitizeErrorReason(error: unknown): string {
@@ -421,30 +450,23 @@ async function runFlowOnDevice(
     }
     await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
     await session.shell('logcat -c')
-    await runSteps(
+    const { frames, responses, summary } = await runStepsReadingFrames(
       session,
+      profile,
       driver.navigationSteps,
       clock,
       timings.settleMs,
-      timings.settleMs,
     )
-    const [gfxRes, logRes] = await Promise.all([
-      session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
-      session.shell(`logcat -d -v threadtime -s ${driver.timingLogTag}`),
-    ])
-    const gfx = parseGfxInfo(gfxRes.exitCode === 0 ? gfxRes.stdout : '', {
-      refreshRateHz: profile.refreshRateHz,
-    })
+    const logRes = await session.shell(
+      `logcat -d -v threadtime -s ${driver.timingLogTag}`,
+    )
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    const rawResponses = driver.logResponses(logs)
-    const responseSamples =
-      rawResponses.length > 0
-        ? rawResponses
-        : asSampleList(driver.gfxResponse(gfx))
+    const logged = driver.logResponses(logs)
+    const late = frames.length > 0 ? countFrames(frames) : summary
     return {
-      [driver.responseMetric]: responseSamples,
-      late_frames: asSampleList(gfx.lateFrames),
-      late_frame_rate: asSampleList(gfx.lateFrameRate),
+      [driver.responseMetric]: logged.length > 0 ? logged : responses,
+      late_frames: asSampleList(late.lateFrames),
+      late_frame_rate: asSampleList(late.lateFrameRate),
     }
   }
 
@@ -574,26 +596,23 @@ async function runFlowOnDevice(
   // `back` flow: return from player/detail and measure response and memory.
   await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
   await session.shell('logcat -c')
-  await session.shell(driver.backStep)
+  const { responses } = await runStepsReadingFrames(
+    session,
+    profile,
+    [driver.backStep],
+    clock,
+    timings.settleMs,
+  )
   slotState.playerClosed = true
-  await clock.sleep(timings.settleMs)
-  const [gfxRes, logRes, memRes] = await Promise.all([
-    session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
+  const [logRes, memRes] = await Promise.all([
     session.shell(`logcat -d -v threadtime -s ${driver.timingLogTag}`),
     session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
   ])
-  const gfx = parseGfxInfo(gfxRes.exitCode === 0 ? gfxRes.stdout : '', {
-    refreshRateHz: profile.refreshRateHz,
-  })
   const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
   const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-  const rawResponses = driver.logResponses(logs)
-  const responseSamples =
-    rawResponses.length > 0
-      ? rawResponses
-      : asSampleList(driver.gfxResponse(gfx))
+  const logged = driver.logResponses(logs)
   return {
-    [driver.responseMetric]: responseSamples,
+    [driver.responseMetric]: logged.length > 0 ? logged : responses,
     memory: asSampleList(memory),
   }
 }

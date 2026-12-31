@@ -844,6 +844,66 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     }
   })
 
+  it('sees one slow frame per tap among the frames of an animation, and late frames of every step (#5895)', async () => {
+    const measured = async (tapMs: number) => {
+      const { baseOptions } = createFakeHarness()
+      let atMs = 1_000
+      let rows: string[] = []
+      const frame = (input: number, ms: number) => {
+        atMs += 20
+        const at = atMs * 1e6
+        rows.push(`0,${at},${input},${at},${at},${at + ms * 1e6},`)
+        // The device forgets all but the last 120.
+        rows = rows.slice(-120)
+      }
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          device: 'redmi',
+          async shell(command: string) {
+            if (command.includes('ro.product.model')) {
+              return okShell('model=2201116TG\nrelease=13\nsdk=33\nfireos=\n')
+            }
+            if (command.startsWith('logcat -d')) return okShell('')
+            if (command.startsWith('input')) {
+              frame(-7, tapMs)
+              for (let i = 0; i < 90; i++) frame(0, 4)
+            }
+            if (command.includes('framestats')) {
+              return okShell(
+                [
+                  '---PROFILEDATA---',
+                  'Flags,IntendedVsync,InputEventId,HandleInputStart,SyncStart,FrameCompleted,',
+                  ...rows,
+                  '---PROFILEDATA---',
+                ].join('\n'),
+              )
+            }
+            return baseOptions.session.shell(command)
+          },
+        },
+        flows: ['navigation'],
+        noiseCalibration: calibratedFloors,
+      })
+      const samples = (metric: string) =>
+        report.results.find((r) => r.metric === metric)!.pairs[0]!.base!.samples
+      return {
+        response: samples('touch_response'),
+        late: samples('late_frames'),
+      }
+    }
+
+    expect(await measured(6)).toEqual({
+      response: [6, 6, 6, 6, 6],
+      late: [0],
+    })
+    expect(await measured(56)).toEqual({
+      response: [56, 56, 56, 56, 56],
+      late: [5],
+    })
+  })
+
   it('runs tcl in player-only mode without screen capture and excludes unsupported metrics with clear reasons', async () => {
     const { baseOptions, commands } = createFakeHarness()
     const tclSession: DeviceSession = {

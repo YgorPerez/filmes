@@ -2,8 +2,6 @@
 // used by the Fire Stick device suite runner (#5894). Plain `node` runs files
 // that import this, so only erasable TypeScript syntax is used.
 
-import { median } from './verdict.ts'
-
 export type ParsedDeviceProps = {
   readonly model: string
   readonly os: string
@@ -22,8 +20,15 @@ export type ParsedGfxInfo = {
   readonly totalFrames: number | null
   readonly lateFrames: number | null
   readonly lateFrameRate: number | null
-  readonly keyResponseMs: number | null
-  readonly touchResponseMs: number | null
+  /** The frames of the CSV, oldest first. The device keeps the last 120. */
+  readonly frames: readonly ParsedFrame[]
+}
+
+export type ParsedFrame = {
+  readonly intendedNs: number
+  readonly late: boolean
+  /** From the input to the drawn frame, or null if the frame took no input. */
+  readonly responseMs: number | null
 }
 
 export type ParseGfxInfoOptions = {
@@ -192,6 +197,26 @@ export function parseLaunchTimeMs(amStartOutput: string): number | null {
   return null
 }
 
+/** A frame with no input has 0 in `NewestInputEvent`, or in the `InputEventId`
+ * that replaced it in Android 12. That id is negative for the events of `input`.
+ * `HandleInputStart` tells nothing: every frame has it. */
+function tookInput(readNs: (name: string) => number): boolean {
+  return ['InputEventId', 'NewestInputEvent'].some((name) => {
+    const value = readNs(name)
+    return Number.isFinite(value) && value !== 0
+  })
+}
+
+/** Totals over `frames`, which may come from several reads. */
+export function countFrames(frames: readonly ParsedFrame[]) {
+  const lateFrames = frames.filter((frame) => frame.late).length
+  return {
+    totalFrames: frames.length,
+    lateFrames,
+    lateFrameRate: round2((lateFrames / frames.length) * 100),
+  }
+}
+
 /** Parse `dumpsys gfxinfo <pkg> framestats` (API 23+ / API 25 compatible),
  * falling back to summary totals if CSV frame rows are absent. */
 export function parseGfxInfo(
@@ -203,9 +228,7 @@ export function parseGfxInfo(
       ? 1000 / options.refreshRateHz
       : FRAME_BUDGET_MS
   let columns: string[] | undefined
-  let csvTotal = 0
-  let csvLate = 0
-  const inputToComplete: number[] = []
+  const frames: ParsedFrame[] = []
 
   for (const raw of output.split(/\r?\n/)) {
     const line = raw.trim()
@@ -238,30 +261,16 @@ export function parseGfxInfo(
       continue
     }
     if (flags !== 0) continue
-    csvTotal++
-    const elapsedMs = (completed - intended) / 1e6
-    if (elapsedMs > frameBudgetMs) csvLate++
-    const inputStart = readNs('HandleInputStart')
-    if (
-      Number.isFinite(inputStart) &&
-      inputStart > 0 &&
-      completed >= inputStart
-    ) {
-      inputToComplete.push((completed - inputStart) / 1e6)
-    }
+    frames.push({
+      intendedNs: intended,
+      late: (completed - intended) / 1e6 > frameBudgetMs,
+      responseMs: tookInput(readNs)
+        ? round2((completed - intended) / 1e6)
+        : null,
+    })
   }
 
-  if (csvTotal > 0) {
-    const inputResponseMs =
-      inputToComplete.length === 0 ? null : round2(median(inputToComplete))
-    return {
-      totalFrames: csvTotal,
-      lateFrames: csvLate,
-      lateFrameRate: round2((csvLate / csvTotal) * 100),
-      keyResponseMs: inputResponseMs,
-      touchResponseMs: inputResponseMs,
-    }
-  }
+  if (frames.length > 0) return { ...countFrames(frames), frames }
 
   const totalMatch = /Total frames rendered:\s*(\d+)/i.exec(output)?.[1]
   const jankyMatch = /Janky frames:\s*(\d+)\s*\(([\d.]+)%\)/i.exec(output)
@@ -276,8 +285,7 @@ export function parseGfxInfo(
     totalFrames,
     lateFrames,
     lateFrameRate,
-    keyResponseMs: null,
-    touchResponseMs: null,
+    frames: [],
   }
 }
 

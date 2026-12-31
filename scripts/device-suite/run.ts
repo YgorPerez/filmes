@@ -19,8 +19,9 @@
 //     --base-id finder-1.4.0 --candidate-id finder-1.4.1 \
 //     --clip-url http://192.168.1.10:5181/clip.mp4 [--ticket filmes#5896]
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 import { inspectLabApk } from '../lab-apk-check.ts'
 import {
   getDeviceProfile,
@@ -368,8 +369,15 @@ if (import.meta.main) {
         device: args.device,
         requester: args.requester,
         purpose: args.purpose,
-        baseApkPath: args.baseApkPath,
-        candidateApkPath: args.candidateApkPath,
+        baseApkPath: basename(args.baseApkPath),
+        candidateApkPath: basename(args.candidateApkPath),
+        ...(existsSync(args.candidateApkPath)
+          ? {
+              candidateSha256: createHash('sha256')
+                .update(readFileSync(args.candidateApkPath))
+                .digest('hex'),
+            }
+          : {}),
         baseId: args.base.id,
         candidateId: args.candidate.id,
         clipUrl: args.clipUrl,

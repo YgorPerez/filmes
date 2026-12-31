@@ -187,6 +187,15 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(redmiReq.measure).not.toContain('key_response')
     expect(redmiReq.script).toContain('--device redmi')
 
+    // `devq` refuses two different APKs without the build under test.
+    expect(
+      buildSuiteRequest({
+        ...common,
+        device: 'redmi',
+        candidateSha256: 'a'.repeat(64),
+      }).build,
+    ).toEqual({ apk_sha256: 'a'.repeat(64) })
+
     const tclReq = buildSuiteRequest({ ...common, device: 'tcl' })
     expect(tclReq.suite).toBe(true)
     expect(tclReq.device).toBe('tcl')
