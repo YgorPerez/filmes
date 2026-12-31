@@ -48,6 +48,7 @@ import {
   phoneOverlay,
   phonePlan,
   readFrameStats,
+  readTab,
   readThreads,
   readTouches,
   REGIONS,
@@ -753,6 +754,14 @@ function analyze(folder: string) {
     closeSync(handle)
     rmSync(grayFile)
   }
+  // The bar that comes with the launch looks like an answer (#5054).
+  const ends = readTab(text)
+  if (ends)
+    judged = judged.map((trial) =>
+      trial.kind === 'first' && trial.target !== ends
+        ? { ...trial, verdict: 'ignored', answered: undefined, ends }
+        : trial,
+    )
   const results = {
     setup: setupFile,
     totalTime,

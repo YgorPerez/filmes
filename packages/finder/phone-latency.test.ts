@@ -13,6 +13,7 @@ import {
   phonePlan,
   launchSettled,
   readFrameStats,
+  readTab,
   readThreads,
   readTouches,
   wordsGuard,
@@ -294,6 +295,10 @@ void test('an early run is the launch and one tap, at the time asked for (#5054)
     'mark trial 1 first explore',
     'down 324 2250',
   ])
+  // The bar that comes with the launch hides a lost tap: the tab is read.
+  assert.match(lines.at(-1) ?? '', /^exec uiautomator dump .*selected="true"/)
+  assert.equal(readTab('x 1\nends on explore\n'), 'explore')
+  assert.equal(readTab('ends on \n'), undefined)
 })
 
 void test('the first command is a tap on Explorar, then the tabs in turn', () => {
