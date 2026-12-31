@@ -2066,7 +2066,6 @@ class SlowFileOverTheFilmTest {
         assertEquals(second.url, viewing.player().url)
     }
 
-    /** A host that sends the start of a file for real, and leaves the rest of what it is asked for on its way. */
     /** On the TCL the scenes of the film weigh more as the quality below opens, and it seems to lose the network to it: held back
      * with nothing proved, that file waited until the film stopped (#5886). */
     @Test fun aFileThatArrivesWellIsNotHeldBackBeforeItsVerdict() {
@@ -2092,16 +2091,32 @@ class SlowFileOverTheFilmTest {
         assertEquals("The film never stands", 0, PacedPlayer.stood)
     }
 
-    private fun host(run: (String) -> Unit) = okhttp3.mockwebserver.MockWebServer().use { host ->
+    /** A host that sends the start of a file for real, [pace] bytes a second, and leaves the rest of what it is asked for on its way.
+     * A file of another host is on its way all along, as the film's own may be while its address is looked up (#6017). */
+    private fun host(pace: Long = 256 * 1024L, run: (String) -> Unit) = okhttp3.mockwebserver.MockWebServer().use { host ->
         val size = 5 * 1024 * 1024
         host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
                 val from = request.getHeader("Range")!!.removePrefix("bytes=").substringBefore('-').toInt()
                 return okhttp3.mockwebserver.MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes $from-${size - 1}/$size")
-                    .setBody(okio.Buffer().write(ByteArray(size - from))).throttleBody(256 * 1024L, 1, java.util.concurrent.TimeUnit.SECONDS)
+                    .setBody(okio.Buffer().write(ByteArray(size - from))).throttleBody(pace, 1, java.util.concurrent.TimeUnit.SECONDS)
             }
         }
-        run(host.url("/").toString())
+        asked = host.url("/")
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { silent ->
+            // The same dispatcher, and it outlasts the slowest test.
+            val patient = LinkSource.client.newBuilder().readTimeout(Duration.ZERO).build()
+            val other = patient.newCall(okhttp3.Request.Builder().url("http://127.0.0.1:${silent.localPort}/").build())
+            other.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.close()
+            })
+            try {
+                run(asked.toString())
+            } finally {
+                other.cancel()
+            }
+        }
     }
     /** What the network does has the real clock. */
     private fun until(what: String, done: () -> Boolean) {
@@ -2118,7 +2133,9 @@ class SlowFileOverTheFilmTest {
         val (_, answer) = opening().single { it.first.getString("expectedFile") == file.id }
         answer(source(file).put("url", url + file.n))
     }
-    private val calls get() = LinkSource.client.dispatcher.runningCallsCount()
+    private lateinit var asked: okhttp3.HttpUrl
+    /** What is on its way from [host]. The client is the whole process's: it has the calls of other files and other tests, too. */
+    private val calls get() = LinkSource.client.dispatcher.runningCalls().count { it.request().url.port == asked.port }
     /** The search began, and the links of [low] are asked for. */
     private fun searching(tv: Boolean = true): PickOverTheFilmTest.Searching {
         files = listOf(playing, second, low[0], low[1])
@@ -2216,6 +2233,17 @@ class SlowFileOverTheFilmTest {
         viewing.finish()
         until("Nothing is left on its way") { calls == 0 }
         assertEquals("Nor in memory", 0, opening.came)
+    }
+
+    /** The film's own first bytes are still on their way as she leaves (#6017). */
+    @Test fun leavingTheFilmReadsNoMoreOfIt() = host(pace = 1024) { url ->
+        for (tv in listOf(true, false)) {
+            val viewing = watching(tv, open = { answer(source(playing).put("url", url + playing.n)) })
+            assertEquals(url + playing.n, viewing.player().url)
+            until("It is on its way") { calls > 0 }
+            screens.close(viewing)
+            until("Nothing is left on its way, tv=$tv") { calls == 0 }
+        }
     }
 
     /** The race the film won, which asked for [asked] and has [others] beside it, the first [pending] of them on their way. */
