@@ -282,7 +282,6 @@ import {
   type TvViewer,
   disconnectUnused,
   openDevice,
-  castProfile,
   isTvPage,
   pairTv,
   prepareTvHome,
@@ -430,12 +429,12 @@ import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import {
-  type CastCasas,
   castVideoViewer,
   isCastReceiver,
   serveCastReceiver,
   serveCastSender,
 } from './cast'
+import { castCasas } from './cast-casas'
 import { isWebTv, serveWebTv, tvSubtitleBearer, webTvName } from './web-tv'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
@@ -3289,6 +3288,81 @@ async function torrentAnswer(
   })
 }
 
+type LinkedFile = NonNullable<
+  Awaited<ReturnType<typeof directOrPeerFile>>['linked']
+>
+type VideoLink = Pick<
+  Parameters<typeof issueVideo>[0],
+  'url' | 'headers' | 'serverOnly' | 'allowRequest' | 'hls'
+>
+
+const isOfAnother = (account: string | undefined, request: PlaybackRequest) =>
+  Boolean(account) &&
+  (request[playbackAccount] !== account || requestAccount() !== account)
+
+/** What this server reads of the link, for whoever may read it. */
+function linkTarget(
+  { url, headers, allowRequest }: VideoLink,
+  account: string | undefined,
+) {
+  if (!account) return { url, headers, source: 'direct', allowRequest }
+  return {
+    url,
+    headers,
+    source: 'direct',
+    // The same profile may be borrowed later. Recheck the login for every
+    // CORS fallback request, including redirects and seeks.
+    allowRequest: (at: URL) =>
+      requestAccount() === account && (allowRequest?.(at) ?? true),
+  }
+}
+
+/** Where the player reads the link, or nothing when a private one has nobody
+ * or nowhere to be read by. */
+function linkPlace(
+  link: VideoLink,
+  account: string | undefined,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+) {
+  const target = linkTarget(link, account)
+  if (!link.serverOnly) {
+    const proxy = videoPath(request, body, target)
+    return { url: link.url, headers: proxy ? undefined : link.headers, proxy }
+  }
+  const origin = serverEnv().APP_ORIGIN
+  const viewer = request.deviceViewer ?? request.viewer
+  if (!viewer || !origin) {
+    console.warn('Finder private video missing viewer or origin')
+    return undefined
+  }
+  const own = issueVideo({ ...target, viewer, serverOnly: true, hls: link.hls })
+  return { url: new URL(own, origin).href }
+}
+
+/** Whether the page reads a private file by itself. The local Motor cannot
+ * present a session cookie: keep the original tracks in the page's same-origin
+ * reader even when a Motor is installed. */
+const readsInPage = (
+  native: boolean,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+) =>
+  !native &&
+  !request.deviceViewer &&
+  !capabilitiesOf(body.capabilities)?.cast &&
+  (body.browser === true || body.motor === true)
+
+/** The key of a link's file, which for a private one says nothing of it. */
+const linkKey = ({ url, serverOnly }: VideoLink, account: string | undefined) =>
+  serverOnly || account
+    ? 'link:/' +
+      createHash('sha256')
+        .update(account ?? '')
+        .update(url)
+        .digest('hex')
+    : fileKey(url)
+
 /** A link of an addon that answered the server (#3602), and who watches
  * checked again before the answer, with the headers the app sends with it. A
  * page that cannot play it as it is reads it, through this server when its
@@ -3298,12 +3372,12 @@ async function linkAnswer(
   request: PlaybackRequest,
   body: Record<string, unknown>,
   {
-    link,
+    link: answered,
     choices,
     skipped,
     native,
     ...step
-  }: NonNullable<Awaited<ReturnType<typeof directOrPeerFile>>['linked']> & {
+  }: LinkedFile & {
     choices: Choice[]
     remaining?: number
     more?: boolean
@@ -3317,74 +3391,29 @@ async function linkAnswer(
     check(),
   ])
   if (denied) return denied
-  const {
-    url,
-    headers,
-    serverOnly: hidden,
-    hls,
-    allowRequest,
-  }: Pick<
-    Parameters<typeof issueVideo>[0],
-    'url' | 'headers' | 'serverOnly' | 'allowRequest' | 'hls'
-  > = link
-  const account = link[playbackAccount]
-  if (
-    account &&
-    (request[playbackAccount] !== account || requestAccount() !== account)
-  ) {
+  const link: VideoLink = answered
+  const account = answered[playbackAccount]
+  if (isOfAnother(account, request)) {
     console.warn('Finder personal video account mismatch')
     return response({ error: 'no_source' }, 404)
   }
-  // The same profile may be borrowed later. Recheck the login for every
-  // CORS fallback request, including redirects and seeks.
-  const target = {
-    url,
-    headers,
-    source: 'direct',
-    allowRequest: account
-      ? (at: URL) =>
-          requestAccount() === account && (allowRequest?.(at) ?? true)
-      : allowRequest,
-  }
-  const origin = serverEnv().APP_ORIGIN
-  const viewer = request.deviceViewer ?? request.viewer
-  if (hidden && (!viewer || !origin)) {
-    console.warn('Finder private video missing viewer or origin')
-    return response({ error: 'no_source' }, 404)
-  }
-  const proxy = hidden
-    ? issueVideo({ ...target, viewer: viewer!, serverOnly: true, hls })
-    : videoPath(request, body, target)
-  const playable = hidden ? new URL(proxy!, origin).href : url
-  // The local Motor cannot present a session cookie. Keep the original
-  // tracks in the page's same-origin reader even when a Motor is installed.
-  const inPage =
-    hidden &&
-    !native &&
-    !request.deviceViewer &&
-    !capabilitiesOf(body.capabilities)?.cast &&
-    (body.browser === true || body.motor === true)
+  const place = linkPlace(link, account, request, body)
+  if (!place) return response({ error: 'no_source' }, 404)
+  const inPage = link.serverOnly && readsInPage(native, request, body)
   return response({
-    url: playable,
-    deliveryAttempt: deliveryReceipt(request, body, { ...step, choices }, url),
-    headers: proxy ? undefined : headers,
-    proxy: hidden ? undefined : proxy,
+    ...place,
+    deliveryAttempt: deliveryReceipt(
+      request,
+      body,
+      { ...step, choices },
+      link.url,
+    ),
     ...step,
     ...addonSource({ ...step, choices, skipped, native }, request, body),
-    ...(inPage && { remux: undefined, file: playable, container: 'direct' }),
+    ...(inPage && { remux: undefined, file: place.url, container: 'direct' }),
     selfSufficient: (body.browser === true && native) || undefined,
     title: body.title === true ? title : undefined,
-    ...audioExtras(
-      extras,
-      request,
-      hidden || account
-        ? 'link:/' +
-            createHash('sha256')
-              .update(account ?? '')
-              .update(url)
-              .digest('hex')
-        : fileKey(url),
-    ),
+    ...audioExtras(extras, request, linkKey(link, account)),
   })
 }
 
@@ -3705,6 +3734,14 @@ async function independentPlayback(
   )
 }
 
+/** How many files are left to try, said only to who tries them step by step or
+ * may be answered more. */
+const filesToTry = (
+  options: { step?: unknown },
+  { more, toCome }: { more?: boolean; toCome?: number },
+  left: Stream[],
+) => (options.step || more ? remainingFiles(left, toCome) : undefined)
+
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says
  * `torrents`) gets the torrent to play, with the trackers that spare it the
  * DHT wait; a browser that plays torrents itself (`webTorrents`, #2573) gets
@@ -3754,10 +3791,7 @@ async function torrentPlayback(
       options,
     )
     const step = {
-      remaining:
-        options.step || found.more
-          ? remainingFiles(options.step ? left : own, found.toCome)
-          : undefined,
+      remaining: filesToTry(options, found, options.step ? left : own),
       more: found.more,
       rejectedFiles,
     }
@@ -4807,7 +4841,7 @@ async function castSubtitleReader(
   asking: Request,
 ): Promise<InlineReader | undefined> {
   const origin = serverEnv().APP_ORIGIN
-  if (!origin) return
+  if (!origin || !isCastReceiver(asking)) return
   const key = await castVideoViewer(asking, origin)
   if (!key) return
   return {
@@ -4815,6 +4849,19 @@ async function castSubtitleReader(
     allows: async (request) => (await castVideoViewer(request, origin)) === key,
   }
 }
+
+/** Who alone may read the subtitles inside the file, when they are private. */
+const subtitleReader = async (
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  request: PlaybackRequest,
+  session: string | undefined,
+  asking: Request,
+) =>
+  typeof token === 'string' &&
+  (body.privateSubtitles === true || isWebTv(asking))
+    ? deviceSubtitleReader(devicePlayer(token), request, session)
+    : castSubtitleReader(asking)
 
 /** The external subtitles of what a device or browser plays (#1942), for
  * whoever may play it. */
@@ -4836,13 +4883,7 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  const reader =
-    typeof token === 'string' &&
-    (body.privateSubtitles === true || isWebTv(asking))
-      ? deviceSubtitleReader(devicePlayer(token), request, session)
-      : isCastReceiver(asking)
-        ? await castSubtitleReader(asking)
-        : undefined
+  const reader = await subtitleReader(token, body, request, session, asking)
   return translatedSubtitles(
     engine,
     wanted,
@@ -5082,6 +5123,23 @@ async function providerSubtitles(
   return { ...wanted, query: { ...wanted.query, catalogEpisode } }
 }
 
+type SubtitleListing = ReturnType<typeof subtitleListing>
+type InlineSubtitles = Awaited<ReturnType<typeof inlineSubtitles>>
+
+/** What `list` finds, and beside it the subtitles the streams bring, which the
+ * first listing does not wait for. */
+async function listedBeside(
+  list: SubtitleListing,
+  offers: Parameters<typeof inlineSubtitles>[0],
+  initial: boolean,
+  read: () => Promise<InlineSubtitles>,
+) {
+  if (!offers.length) return { listed: await list(), extra: [] }
+  if (initial) return { listed: { ...(await list()), more: true }, extra: [] }
+  const [listed, extra] = await Promise.all([list(), read()])
+  return { listed, extra }
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -5102,6 +5160,18 @@ async function translatedSubtitles(
     const result = liveAlignment(body.alignment, autosync, keptServed)
     return result ? response(result) : invalid()
   }
+  return foundSubtitles(engine, requested, household, body, signal, reader)
+}
+
+async function foundSubtitles(
+  engine: Engine,
+  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+  reader?: InlineReader,
+) {
+  const autosync = body.autosync !== false
   const wanted = await providerSubtitles(engine, requested)
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
@@ -5118,7 +5188,7 @@ async function translatedSubtitles(
     signal,
     initial,
   )
-  let extra: Awaited<ReturnType<typeof inlineSubtitles>> = []
+  let extra: InlineSubtitles = []
   const answer = await subtitleAnswer(
     wanted.query,
     body.delay,
@@ -5129,14 +5199,11 @@ async function translatedSubtitles(
         wanted.query,
         wanted.language,
       )
-      if (!offers.length) return list()
-      if (initial) return { ...(await list()), more: true }
-      const [listed, inline] = await Promise.all([
-        list(),
+      const found = await listedBeside(list, offers, initial, () =>
         inlineSubtitles(offers, signal, body.inline, reader),
-      ])
-      extra = inline
-      return listed
+      )
+      extra = found.extra
+      return found.listed
     },
     autosync,
   )
@@ -5148,11 +5215,9 @@ async function translatedSubtitles(
     answer,
     autosync && body.liveSpeech !== true,
   )
-  return response(
-    extra.length && 'subtitles' in result
-      ? { ...result, subtitles: [...result.subtitles, ...extra] }
-      : result,
-  )
+  if (!extra.length || !('subtitles' in result)) return response(result)
+  const subtitles = [...result.subtitles, ...extra]
+  return response({ ...result, subtitles })
 }
 
 async function sharedSubtitles(
@@ -6105,6 +6170,33 @@ function validProgress(
   return { position, duration }
 }
 
+/** The report `body` makes of where it plays, or why it is none. */
+function positionReport(
+  access: Parameters<typeof tvPosition>[0],
+  body: Record<string, unknown>,
+  session: string | undefined,
+) {
+  const { film, position, revisions, duration } = body
+  const expected = positionRevisions(revisions)
+  const target = positionSelection(body, session)
+  const viewers = positionViewers(body)
+  if (target === null || typeof film !== 'string') return 'invalid_target'
+  if (!viewers) return 'invalid_viewers'
+  const checkpoint = typeof access === 'string' ? body.checkpoint : undefined
+  if (!validCheckpoint(checkpoint)) return 'invalid_checkpoint'
+  if (position !== undefined && !expected) return 'invalid_revisions'
+  const progress = validProgress(position, expected, duration)
+  if (!progress) return 'invalid_progress'
+  return { ...viewers, film, progress, expected, target, checkpoint }
+}
+
+/** Why the engine refused a position, when the player can tell what to do. */
+function refusedPosition({ reason, code }: { reason?: string; code: string }) {
+  if (reason === 'invalid_progress' || reason === 'stale_revisions')
+    return reason
+  return code === 'invalid_usage' && !reason ? 'invalid_selection' : undefined
+}
+
 async function reportPosition(
   engine: Engine,
   access: Parameters<typeof tvPosition>[0],
@@ -6120,45 +6212,28 @@ async function reportPosition(
       return invalid()
     return response({ error: 'invalid_request', reason }, 400)
   }
-  const { film, position, revisions, duration } = body
-  const expected = positionRevisions(revisions)
-  const target = positionSelection(body, session)
-  const viewers = positionViewers(body)
-  if (target === null || typeof film !== 'string')
-    return positionRefusal('invalid_target')
-  if (!viewers) return positionRefusal('invalid_viewers')
-  const checkpoint = typeof access === 'string' ? body.checkpoint : undefined
-  if (!validCheckpoint(checkpoint)) return positionRefusal('invalid_checkpoint')
-  if (position !== undefined && !expected)
-    return positionRefusal('invalid_revisions')
-  const { attendees, chooser } = viewers
-  const progress = validProgress(position, expected, duration)
-  if (!progress) return positionRefusal('invalid_progress')
+  const report = positionReport(access, body, session)
+  if (typeof report === 'string') return positionRefusal(report)
   const source = positionAccess(access, body, owner)
   if (!source) return invalid()
-  const report = tvPosition(
-    source,
-    attendees,
-    film,
-    progress.position,
-    expected,
-    target,
-    chooser,
-    progress.duration,
-    checkpoint,
-  )
+  const { progress } = report
   const saved = await engine.run(
-    report,
+    tvPosition(
+      source,
+      report.attendees,
+      report.film,
+      progress.position,
+      report.expected,
+      report.target,
+      report.chooser,
+      progress.duration,
+      report.checkpoint,
+    ),
     owner ? { owner: owner.person } : undefined,
   )
-  if (saved.exitCode !== 0) {
-    const { reason, code } = saved.output.error
-    if (reason === 'invalid_progress' || reason === 'stale_revisions')
-      return positionRefusal(reason)
-    if (code === 'invalid_usage' && !reason)
-      return positionRefusal('invalid_selection')
-  }
-  return positionAnswer(saved, body, from)
+  const refused =
+    saved.exitCode === 0 ? undefined : refusedPosition(saved.output.error)
+  return refused ? positionRefusal(refused) : positionAnswer(saved, body, from)
 }
 
 function positionAnswer(
@@ -6819,15 +6894,6 @@ function readBy(engine: Engine, body: unknown): Engine {
     run: (effect, options) =>
       engine.run(effect, { reader: person, ...options }),
   }
-}
-
-/** What a Chromecast plays in (#4029). */
-export const castCasas: CastCasas = async (household, person) => {
-  const found = await appEngine().run(castProfile(household), { owner: person })
-  if (found.exitCode === 0) return found.output
-  if (found.output.error.code === 'unknown_household') return 'out'
-  logEngineError(found)
-  return 'unavailable'
 }
 
 const castPlay =
