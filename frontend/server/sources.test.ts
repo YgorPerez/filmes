@@ -1748,7 +1748,7 @@ test('Two copies of a picked quality: the direct one before the converted one, b
 })
 
 // With nothing left at her pick or below it, the nearest above plays (#4669).
-test('Above a quality she picked for this play the nearest one comes first, and above one she kept the usual order', async () => {
+test('Above her quality the nearest one comes first, picked for this play or kept from another', async () => {
   const above = [
     { name: '4k', title: 'Film 2160p 🇩🇪 👤 900', file: 'de-2160.mkv' },
     { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
@@ -1766,12 +1766,7 @@ test('Above a quality she picked for this play the nearest one comes first, and 
     'de-1080.mkv',
     'en-1080.mkv',
   ])
-  expect(await ranking(above, kept)).toEqual([
-    'de-480.mkv',
-    'de-2160.mkv',
-    'de-1080.mkv',
-    'en-1080.mkv',
-  ])
+  expect(await ranking(above, kept)).toEqual(nearest)
 })
 
 test('A file the device cannot play says so, once it told what it plays', async () => {
@@ -1843,7 +1838,7 @@ test('An app that knows only the ceiling gets the order it always got', async ()
   ).toEqual(['de-2160.mkv', ...underFullHd])
 })
 
-test('A quality kept from another play has only the usual order among higher ones, in her language before another', async () => {
+test('Among higher ones a quality takes the nearest first, in her language before another, however she came to ask', async () => {
   const above = [
     { name: '720p', title: 'Film 🇩🇪 👤 9', file: 'de-720.mkv' },
     { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
@@ -1851,20 +1846,14 @@ test('A quality kept from another play has only the usual order among higher one
     { name: '480p', title: 'Film 🇬🇧 👤 9', file: 'en-480.mkv' },
   ]
   const kept = { ...app, exactQuality: 480 }
-  expect(await ranking(above, kept)).toEqual([
-    'de-2160.mkv',
-    'de-1080.mkv',
-    'de-720.mkv',
-    'en-480.mkv',
-  ])
-  // Picked in this play, the nearest goes first.
   const picked = { ...kept, anyAudio: true, marksAudio: true }
-  expect(await ranking(above, picked)).toEqual([
-    'de-720.mkv',
-    'de-1080.mkv',
-    'de-2160.mkv',
-    'en-480.mkv',
-  ])
+  for (const asked of [kept, picked])
+    expect(await ranking(above, asked)).toEqual([
+      'de-720.mkv',
+      'de-1080.mkv',
+      'de-2160.mkv',
+      'en-480.mkv',
+    ])
 })
 
 test('A quality kept from another play gives way to her language: it goes down before it plays another one', async () => {

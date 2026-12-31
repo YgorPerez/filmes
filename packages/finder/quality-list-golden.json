@@ -899,7 +899,7 @@
       "tiers": [[7], [8], [6], [5], [3], [4], [2], [1]]
     },
     {
-      "name": "kept from another play, above it: in the usual order",
+      "name": "kept from another play, above it: from the nearest up",
       "details": [
         { "next": 1, "resolution": 2160, "audio": ["pt-BR"] },
         { "next": 2, "resolution": 1080, "audio": ["pt-BR"] },
@@ -907,10 +907,10 @@
       ],
       "picked": 720,
       "languages": ["pt-BR"],
-      "tiers": [[3], [1, 2]]
+      "tiers": [[3], [2], [1]]
     },
     {
-      "name": "kept from another play, with only higher ones: the usual order in her language, then in another",
+      "name": "kept from another play, with only higher ones: from the nearest up in her language, then in another",
       "details": [
         { "next": 1, "resolution": 2160, "audio": ["de"] },
         { "next": 2, "resolution": 1440, "audio": ["de"] },
@@ -920,7 +920,7 @@
       ],
       "picked": 720,
       "languages": ["de"],
-      "tiers": [[1, 2, 3], [5], [4]]
+      "tiers": [[3], [2], [1], [5], [4]]
     },
     {
       "name": "kept from another play: down in her language before leaving it",
@@ -1001,10 +1001,7 @@
       ],
       "picked": 720,
       "languages": [],
-      "tiers": [
-        [4, 5],
-        [1, 2, 3]
-      ]
+      "tiers": [[4, 5], [2, 3], [1]]
     },
     {
       "name": "what nothing plays here comes after every other",

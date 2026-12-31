@@ -668,10 +668,10 @@ export type Ranking = {
    * highest leads, whatever would start sooner (#3240). */
   pickedQuality?: boolean
   /** The one height she picked for this title (#3652): its files lead, then
-   * the next heights down, then the ones above it, up to `cap`. */
+   * the next heights down, then the ones above it, the nearest first, up to
+   * `cap`. */
   exactQuality?: number
-  /** She picked `exactQuality` for this very play: the ones above it go up from
-   * it. A height kept from another play has no order among those. */
+  /** She picked `exactQuality` for this very play. */
   anyAudio?: boolean
   /** Without a file of the quality she picked, the nearest one plays and nobody
    * is asked: the page of the Chromecast says so (#5985). */
@@ -2265,23 +2265,23 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
 }
 
 /** The place of a height beside the one she picked: that one, then the next
- * ones down; the ones above it are one group, in the usual order. */
+ * ones down; the ones above it are one group. */
 export const groupOf = (
   { resolution = 0 }: Pick<Stream, 'resolution'>,
   exact: number,
 ) => (resolution > exact ? Infinity : exact - resolution)
 
 /** Which group of `rankExact` the file is in: none without a quality. Her
- * language is spent before any other. Above a quality she picked for this very
- * play the nearest height goes first (#4669). */
+ * language is spent before any other. Above her quality the nearest height goes
+ * first (#4669, #5985). */
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
-  const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
+  const { exactQuality: exact, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
   const other = last(
     !isUnstated(s) && !wanted(s, requestedAudio ?? language, asked),
   )
   const down = groupOf(s, exact)
-  return [other, down, anyAudio && down === Infinity ? s.resolution! : 0]
+  return [other, down, down === Infinity ? s.resolution! : 0]
 }
 
 /** Whether an older client picked a quality that is only in another language:
@@ -2301,7 +2301,7 @@ function onlyInAnother(streams: readonly Stream[], asked: Ranking) {
 }
 
 /** The files at the exact quality she picked, then the next ones down, then
- * the ones above (#3652), in her language and then in the others, each group in
+ * the nearest above (#3652), in her language and then in the others, each group in
  * the usual order. As in any play, what the debrid has to download comes after
  * what is ready in its language (`turnOf`), and what does not play here is
  * last. */
@@ -2320,19 +2320,18 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const { cap = Infinity } = asked
   const ranked = [...groups.values()]
     .map(({ place, streams }) => {
-      const [, down = 0] = place
-      // All that is asked of a group is its own height. The ones above a kept
-      // quality are one group, which has none.
-      const height = down === Infinity ? place.at(2) || undefined : exact - down
+      const [, down = 0, above = 0] = place
+      // All that is asked of a group is its own height.
+      const height = down === Infinity ? above : exact - down
       return { place, streams, height }
     })
-    .filter(({ height = 0, streams }) => {
+    .filter(({ height, streams }) => {
       if (height <= cap) return true
       for (const stream of streams) asked.rankLosses?.set(stream, 'cap')
       return false
     })
     .sort((a, b) => before(a.place, b.place))
-    .flatMap(({ height = asked.cap, place: [, down], streams: group }) =>
+    .flatMap(({ height, place: [, down], streams: group }) =>
       rankEvery(
         group,
         // The quality is hers, whatever the network carries (#5448).
