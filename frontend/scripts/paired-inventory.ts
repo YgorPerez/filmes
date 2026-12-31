@@ -195,6 +195,13 @@ function inTurn<A>(run: () => Promise<A>) {
   return answer
 }
 
+/** `Promise.all`, whose error waits for the others: each stands in for the
+ * process's `fetch`, which has to be back when the caller hears of it. */
+async function allOver<A>(runs: readonly Promise<A>[]) {
+  await Promise.allSettled(runs)
+  return Promise.all(runs)
+}
+
 const parse = (...asked: Parameters<typeof replay>) =>
   inTurn(() => replay(...asked))
 
@@ -230,7 +237,7 @@ async function traceRows(
 ) {
   if (!parsed.length) return []
   const limit = capture.streams.length - listingRows(parsed).omittedRows
-  const singles = await Promise.all(
+  const singles = await allOver(
     capture.streams
       .slice(0, limit)
       .map((value) =>
@@ -322,7 +329,7 @@ async function discovery(
   finder: Observation[],
 ) {
   const signal = new AbortController().signal
-  const providers = await Promise.all(
+  const providers = await allOver(
     finder.map(({ capture }, i) =>
       provided(media, capture, 'slot-' + i, signal),
     ),

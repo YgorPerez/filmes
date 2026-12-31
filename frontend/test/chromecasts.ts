@@ -33,6 +33,21 @@ export async function chromecasts(
   const secret = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
   vi.stubEnv('FILMES_DEBRID_CHAVE', secret.FILMES_DEBRID_CHAVE)
   const it = await site(fixture)
+  const waiting = new Set<() => void>()
+  const happened = () => {
+    for (const look of waiting) look()
+  }
+  /** Waits for what these stand-ins do or hear, however long it takes. */
+  const until = (isSo: () => boolean) =>
+    new Promise<void>((resolve) => {
+      const look = () => {
+        if (!isSo()) return
+        waiting.delete(look)
+        resolve()
+      }
+      waiting.add(look)
+      look()
+    })
   vi.stubEnv('FILMES_CAST_RECEIVER', 'ABCD1234')
   const { serveTv } = await import('../src/platform/households')
   const stages = await import('../server/playback-stages')
@@ -89,6 +104,7 @@ export async function chromecasts(
     if (!pathname.endsWith('/unrestrict/link'))
       return new Response(null, { status: 404 })
     const nth = (links.opened += 1)
+    happened()
     const { refuses } = links
     await links.gate
     return refuses
@@ -140,7 +156,10 @@ export async function chromecasts(
     const player: Player = {
       heard: () => undefined,
       height: () => 0,
-      open: async (url) => void played.push(url),
+      open: async (url) => {
+        played.push(url)
+        happened()
+      },
       play: async () => true,
       pause: () => undefined,
       seek: () => undefined,
@@ -163,6 +182,7 @@ export async function chromecasts(
       request: (async (url: string, { body, headers, signal }: RequestInit) => {
         const action = url.replace('/api/tv/', '')
         asked.push([action, JSON.parse(body as string) as Asked])
+        happened()
         const answer = await send(
           browser,
           action,
@@ -171,6 +191,7 @@ export async function chromecasts(
           signal ?? undefined,
         )
         answers.push([action, answer.status])
+        happened()
         return answer
       }) as typeof fetch,
     })
@@ -189,13 +210,31 @@ export async function chromecasts(
           ...more,
         }),
       /** What it plays is the `nth` link of the debrid. */
-      plays: (nth: number) =>
-        vi.waitFor(() => expect(played).toEqual([linkOf(nth)])),
+      plays: async (nth: number) => {
+        await until(() => played.length > 0)
+        expect(played).toEqual([linkOf(nth)])
+      },
+      asks: (action: string) => until(() => asked.some(([a]) => a === action)),
+      /** The server answered what it asked to play. */
+      hears: (status: number) =>
+        until(() =>
+          answers.some(([a, said]) => a === 'resolver' && said === status),
+        ),
       ends: () => on.event('shutdown'),
     }
   }
-  const looked = (times: number) =>
-    vi.waitFor(() => expect(links.opened).toBe(times))
+  const looked = async (times: number) => {
+    await until(() => links.opened >= times)
+    expect(links.opened).toBe(times)
+  }
+  /** The server wrote `line` in its log. */
+  const logs = (line: string) => {
+    const log = vi.mocked(console.log)
+    log.mockImplementation(happened)
+    return until(() =>
+      log.mock.calls.some(([said]) => String(said).includes(line)),
+    )
+  }
   const resumes = () =>
     stages
       .serverStages()
@@ -241,9 +280,24 @@ export async function chromecasts(
     ends,
     receiver,
     looked,
+    logs,
     resumes,
     asksFirst,
     starts,
     waits,
   }
+}
+
+/** The same, on a clock that only the test moves. The receiver gives the early
+ * search a second before its own begins, and on a busy machine that second
+ * would pass by itself. */
+export async function stillChromecasts(
+  ...asked: Parameters<typeof chromecasts>
+) {
+  const it = await chromecasts(...asked)
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    now: Date.now(),
+  })
+  return it
 }
