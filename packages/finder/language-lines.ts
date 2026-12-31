@@ -18,7 +18,7 @@ import {
   type AudioLists,
   type SubtitleLists,
 } from './language-lists.ts'
-import { audioRole } from './embedded-audio.ts'
+import { dialogueOf } from './audio-role.ts'
 import {
   brazilian,
   signs,
@@ -178,18 +178,11 @@ function dialogue<T extends VoiceTrack>(
   tracks: readonly T[],
   hers: readonly string[],
 ) {
-  const spoken = tracks.filter(
-    ({ role, label }) =>
-      !['commentary', 'description'].includes(
-        role ?? audioRole({ name: label }),
-      ),
-  )
+  const spoken = dialogueOf(tracks)
   return (
     spoken.find(({ language }) =>
       hers.some((code) => code.toLowerCase() === language?.toLowerCase()),
-    ) ??
-    spoken[0] ??
-    tracks[0]!
+    ) ?? spoken[0]!
   )
 }
 

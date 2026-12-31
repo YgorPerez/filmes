@@ -53,6 +53,8 @@ export type PanelGroup = {
   /** What the group says when it has nothing to choose. */
   empty: string
   choose: (value: string) => void
+  /** She pressed the one that is on already, and so says that it is hers. */
+  confirm?: (value: string) => void
   /** Under the choices: who provided them, as a link (map #2650). */
   credit?: { text: string; url: string } | null
 }
@@ -103,6 +105,10 @@ function ChoiceRow({
         checked={choice.value === group.value}
         data-line={versions && choice.label}
         onChange={() => group.choose(choice.value)}
+        // A radio that is on says nothing of another press.
+        onClick={() => {
+          if (choice.value === group.value) group.confirm?.(choice.value)
+        }}
         onKeyDownCapture={(event) => {
           // Space selects the focused radio before the player can toggle pause.
           if (event.key === ' ') event.stopPropagation()
