@@ -580,13 +580,6 @@ const RULES: [
     { places: '0 1 -1', times: '1500 1500 2500', heads: '1131' },
   ],
   [
-    'one at its turn takes the place of the last one asked for',
-    'play',
-    1000,
-    '1080U link late, 1080U after 1500, 1080U link late, 720U link late, 720U link late, 720U link late, 480S after 1500, 480U tracks late, 480U link late',
-    { places: '1 6 7 -1', times: '2500 3500 3500 0', heads: '112221112' },
-  ],
-  [
     'the first five of a play have all their time at the end',
     'play',
     0,
@@ -606,17 +599,6 @@ const RULES: [
     0,
     '1080S link late, 1080U link late, 1080U link late, 1080U link late, 1080U link late, 1080U answers, 720U link late, 720U link late, 480S link late',
     { places: '-1', times: '6000', heads: '111110001' },
-  ],
-  [
-    'the last one that may have the language has all its time',
-    'play',
-    0,
-    '1080S after 1500, 1080U dead, 1080U after 1500, 720U after 1500, 480U after 1500, 480U after 1500',
-    {
-      places: '0 2 3 5 4 -1',
-      times: '1500 1500 1500 1500 0 0',
-      heads: '112232',
-    },
   ],
   [
     'the time of the ones set aside is one for all of them',
@@ -721,20 +703,6 @@ const RULES: [
     { places: '-1', times: '9500', heads: '111110100101' },
   ],
   [
-    'past the five of a play, the ones set aside have no more than their time',
-    'play',
-    0,
-    '1080U answers, 1080U after 1500, 1080E after 2200, 1080U answers, 720U answers, 720U after 2200, 480U after 1500',
-    { places: '0 1 2 3 4 -1', times: '0 1500 2200 0 0 1000', heads: '1121122' },
-  ],
-  [
-    'one that proves it after its time has its turn again before any lower one',
-    'app',
-    0,
-    '1080U dead, 1080U dead, 1080U dead, 1080U dead, 1080U dead, 1080U dead, 1080U after 1500, 720S dead, 720U dead, 480U dead, 480U dead, 480U answers, 480U after 1500',
-    { places: '6', times: '2250', heads: '1111111100001' },
-  ],
-  [
     'at the end an open one plays before one that did not answer',
     'over',
     0,
@@ -768,6 +736,66 @@ const RULES: [
     0,
     '1080U link late, 1080U link late, 720U link late, 720U link late, 480U link late, 480U link late',
     { places: '-1', times: '6000', heads: '111101' },
+  ],
+  [
+    'one at its turn takes the place of the last one asked for',
+    'play',
+    1000,
+    '1080U link late, 1080U after 1500, 1080U link late, 720U link late, 720U link late, 720U link late, 480S after 1500, 480U tracks late, 480U link late',
+    { places: '1 6 7 -1', times: '2500 3500 5000 0', heads: '112221112' },
+  ],
+  [
+    'the last one that may have the language has all its time',
+    'play',
+    0,
+    '1080S after 1500, 1080U dead, 1080U after 1500, 720U after 1500, 480U after 1500, 480U after 1500',
+    {
+      places: '0 2 3 4 5 -1',
+      times: '1500 1500 1500 1500 0 0',
+      heads: '112232',
+    },
+  ],
+  [
+    'the ones set aside have the time that the dead ones left',
+    '',
+    0,
+    '1080U dead, 1080U dead, 1080U dead, 1080U after 1500, 480U answers',
+    { places: '3', times: '1500', heads: '11111' },
+  ],
+  [
+    'and not with one as good open',
+    '',
+    0,
+    '1080U unreadable, 1080U dead, 1080U dead, 1080U after 1500, 480U answers',
+    { places: '0', times: '1000', heads: '11111' },
+  ],
+  [
+    'nor with the time of the search over',
+    'over',
+    0,
+    '1080U after 1500, 480U answers',
+    { places: '1', times: '1000', heads: '11' },
+  ],
+  [
+    'and one as good that proved it goes first',
+    '',
+    0,
+    '1080U dead, 1080U dead, 1080U dead, 1080U after 1500, 1080U answers, 480U answers',
+    { places: '4', times: '750', heads: '111111' },
+  ],
+  [
+    'one that proves it after its time has its turn again before any lower one',
+    'over',
+    0,
+    '1080U after 1500, 720U link late, 480U link late',
+    { places: '0', times: '2250', heads: '111' },
+  ],
+  [
+    'past the five of a play, the ones set aside have no more than their time',
+    'play',
+    1000,
+    '1080U answers, 1080E tracks late, 1080U link late, 1080U link late, 1080U link late, 720S link late, 480E link late',
+    { places: '0 1 -1', times: '0 2500 3500', heads: '1122121' },
   ],
 ]
 
@@ -887,4 +915,95 @@ test('a late link whose picture the device cannot decode does not go before a lo
     },
   }
   expect(await played(files, more)).toMatchObject({ place: 1 })
+})
+
+/** Two requests of one play for the same files, the second `after` a while. */
+async function twoOf(
+  files: readonly Listed[],
+  after: number,
+  signal?: AbortSignal,
+) {
+  const play = 'p'.repeat(16)
+  const first = plays(files, { play, signal }).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(after)
+  const second = plays(files, { play }).catch((error: unknown) => error)
+  return { first, second }
+}
+
+test('a request that is gone stops no link that another of its play waits for (#6078)', async () => {
+  const files = listOf(
+    ['after 1500', 'after 1600', 'answers'],
+    'shared',
+    [1080, 1080, 480],
+  )
+  const leaves = new AbortController()
+  const { first, second } = await twoOf(files, 300, leaves.signal)
+  await vi.advanceTimersByTimeAsync(300)
+  const left = Date.now()
+  leaves.abort(new Error('gone'))
+  // It ends at once, and does not wait for what the other goes on with.
+  expect(await first).toEqual(new Error('gone'))
+  expect(Date.now()).toBe(left)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await second).toEqual({ place: 0, ms: 1200 })
+  expect(asked.filter((name) => name === 'shared-0')).toHaveLength(1)
+})
+
+test('a request that needs a place takes none from a link that another of its play waits for (#5009, #6078)', async () => {
+  const files = silent(4, 'taken').concat(
+    listOf(['answers'], 'taken-last', [1080]),
+  )
+  files.forEach((_, i) => saying(files, i))
+  const { first, second } = await twoOf(files, 100)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await first).toMatchObject({ place: 4 })
+  expect(await second).toMatchObject({ place: 4 })
+  expect(open.most).toBe(4)
+})
+
+test('with the four places taken by another request of its play, one waits for a place (#5009, #6078)', async () => {
+  const theirs = silent(4, 'theirs')
+  theirs.forEach((_, i) => saying(theirs, i))
+  const play = 'p'.repeat(16)
+  const first = plays(theirs, { play })
+  await vi.advanceTimersByTimeAsync(1600)
+  expect(open.now).toBe(4)
+  const [hers] = listOf(['answers'], 'hers')
+  const second = plays([hers!], { play })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await first).toMatchObject({ place: -1 })
+  // The first of theirs is over at 2.5 s.
+  expect(await second).toEqual({ place: 0, ms: 900 })
+  expect(open.most).toBe(4)
+})
+
+test('one that waits for a place is not asked for once its request is gone (#6078)', async () => {
+  const play = 'p'.repeat(16)
+  const theirs = silent(4, 'busy')
+  theirs.forEach((_, i) => saying(theirs, i))
+  void plays(theirs, { play })
+  await vi.advanceTimersByTimeAsync(1600)
+  const leaves = new AbortController()
+  const hers = plays(listOf(['answers'], 'waiting'), {
+    play,
+    signal: leaves.signal,
+  }).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(100)
+  leaves.abort(new Error('gone'))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await hers).toEqual(new Error('gone'))
+  expect(asked).not.toContain('waiting-0')
+})
+
+test('a request of no play stops what it leaves on its way, and one of a play does not (#6078)', async () => {
+  for (const [more, left] of [
+    [{}, 0],
+    [{ play: 'p'.repeat(16) }, 1],
+  ] as const) {
+    const files = listOf(['after 700', 'link late'], `ends-${left}`)
+    const playing = plays(files, more)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(await playing).toEqual({ place: 0, ms: 700 })
+    expect(open.now).toBe(left)
+  }
 })

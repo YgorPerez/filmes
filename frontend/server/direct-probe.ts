@@ -336,8 +336,10 @@ type Early = {
   turned?: boolean
   /** It is open, and its tracks may still be read. */
   opened?: OpenLink
-  /** When its tracks proved the language. */
-  provenAt?: number
+  /** It has one of the four places. Until then it waits for one. */
+  begun?: true
+  /** The requests of the play that wait for it: none stops it for another. */
+  heldBy: Set<object>
 }
 
 /** Whether `file` is a lower picture than `better`. A quality that was asked for
@@ -382,6 +384,12 @@ class Links<F extends Stream> {
   private held = false
   /** Hears that a link no longer takes one of the four places. */
   private onRoom = () => {}
+  /** When the tracks of each link asked for proved the language. */
+  private readonly provenAt = new Map<F, number>()
+  /** The ones whose time was over in this request. */
+  private readonly wasLeft = new Set<F>()
+  /** Ends the wait of this request alone. */
+  private readonly gone = Promise.withResolvers<never>()
 
   constructor(
     private readonly files: readonly F[],
@@ -391,14 +399,25 @@ class Links<F extends Stream> {
     const kept = manual || ahead ? undefined : playLinks.of(play)
     this.known = kept ?? noLinks()
     this.goesOn = kept !== undefined
-    asked.signal?.addEventListener('abort', this.stopAll)
+    this.gone.promise.catch(() => {})
+    asked.signal?.addEventListener('abort', this.leave)
   }
 
   private readonly goesOn: boolean
-  private readonly stopAll = () => {
-    for (const [hash, { stop }] of this.known.running) {
+  /** Whoever asked is gone: what no other request waits for is stopped. */
+  private readonly leave = () => {
+    const reason: unknown = this.asked.signal?.reason
+    this.gone.reject(reason)
+    this.letGo(true, reason)
+  }
+
+  /** Waits for no link any more, and `stops` those that nobody waits for. */
+  private letGo(stops: boolean, reason?: unknown) {
+    for (const [hash, early] of this.known.running) {
+      early.heldBy.delete(this)
+      if (early.heldBy.size || !stops) continue
       this.known.running.delete(hash)
-      stop.abort(this.asked.signal?.reason)
+      early.stop.abort(reason)
     }
   }
 
@@ -431,11 +450,12 @@ class Links<F extends Stream> {
   /** Asks for `file`, and says when its tracks prove the language. */
   private hearOf(file: F) {
     const early = this.ask(file)
+    early.heldBy.add(this)
     // Its turn may never come, and then nobody hears that it was stopped.
     early.link.then(
       (link) => {
         if (!link || !this.proves(file, link)) return
-        early.provenAt = performance.now()
+        this.provenAt.set(file, performance.now())
         this.onProven()
       },
       () => {},
@@ -446,9 +466,9 @@ class Links<F extends Stream> {
   /** The best link that proved the language after its time was over: it has its
    * turn again before any other. */
   readyAgain() {
-    return [...this.early].find(
-      ([, { turned, provenAt }]) => turned && provenAt !== undefined,
-    )?.[0]
+    return [...this.early.keys()].find(
+      (file) => this.wasLeft.has(file) && this.provenAt.has(file),
+    )
   }
 
   /** Asks for `file`, unless the play did and hears of it yet. */
@@ -457,34 +477,51 @@ class Links<F extends Stream> {
     const { hash } = file
     const found = running.get(hash)
     // One left silent by an earlier request has all its time from its turn on.
-    if (found?.turned || found?.opened) return found
+    if (found?.turned || found?.opened || found?.heldBy.size) return found
     if (found) this.drop(hash, found)
     const stop = new AbortController()
     const known = this.answered(file)
-    if (known) return { link: Promise.resolve(known), stop }
+    if (known) return { link: Promise.resolve(known), stop, heldBy: new Set() }
     if (running.size >= MOST_AT_ONCE) this.dropLast()
-    const early: Early = { link: Promise.resolve(undefined), stop }
+    const early: Early = {
+      link: Promise.resolve(undefined),
+      stop,
+      heldBy: new Set(),
+    }
     running.set(hash, early)
     const settle = (link?: OpenLink) => {
       if (running.get(hash) === early) running.delete(hash)
       if (link) open.set(hash, { link, at: performance.now() })
       this.onRoom()
     }
-    early.link = openLink(
+    early.link = this.begin(file, early)
+    early.link.then(settle, () => settle())
+    return early
+  }
+
+  /** Opens `file` once it has one of the four places. */
+  private async begin(file: F, early: Early) {
+    const { signal } = early.stop
+    for (;;) {
+      const others = [...this.known.running.values()].filter((o) => o.begun)
+      if (others.length < MOST_AT_ONCE) break
+      await Promise.race(others.map(({ link }) => link.catch(() => {})))
+      signal.throwIfAborted()
+    }
+    early.begun = true
+    return openLink(
       file,
-      { ...this.asked, signal: stop.signal },
+      { ...this.asked, signal },
       {
         onOpen: (link) => {
           early.opened = link
         },
         onTimeout: () => {
-          if (!early.turned) this.known.silent.add(hash)
+          if (!early.turned) this.known.silent.add(file.hash)
           return !early.turned
         },
       },
     )
-    early.link.then(settle, () => settle())
-    return early
   }
 
   private drop(hash: string, early: Early) {
@@ -493,9 +530,14 @@ class Links<F extends Stream> {
     early.stop.abort()
   }
 
-  /** Stops the last link asked for: the one whose turn it is goes first. */
+  /** Stops the last link that no other request waits for: the one whose turn it
+   * is goes first. */
   private dropLast() {
-    const [hash, early] = [...this.known.running].at(-1)!
+    const last = [...this.known.running].findLast(([, { heldBy }]) =>
+      [...heldBy].every((request) => request === this),
+    )
+    if (!last) return
+    const [hash, early] = last
     for (const [file, one] of this.early)
       if (one === early) this.early.delete(file)
     this.drop(hash, early)
@@ -503,9 +545,8 @@ class Links<F extends Stream> {
 
   /** Stops what an earlier request left silent, when that has the places. */
   private dropStale() {
-    const own = new Set(this.early.values())
     for (const [hash, one] of this.known.running)
-      if (!own.has(one) && !one.turned && !one.opened) this.drop(hash, one)
+      if (!one.heldBy.size && !one.turned && !one.opened) this.drop(hash, one)
   }
 
   /** What `file` answered to this play a while ago. */
@@ -593,11 +634,16 @@ class Links<F extends Stream> {
     return true
   }
 
-  /** How long `file` may still keep the play waiting. */
+  /** How long `file` may still keep the play waiting. With nothing as good open,
+   * one set aside also has what the dead ones left of the time of a first link. */
   private timeFor(file: F) {
     const left = this.until - performance.now()
-    const short = this.second.has(file) && !(this.ending && this.isOfFive(file))
-    return Math.max(0, short ? Math.min(left, this.extra) : left)
+    if (!this.second.has(file) || (this.ending && this.isOfFive(file)))
+      return Math.max(0, left)
+    const isAsGood = (one: { file: F }) => !isLower(one.file, file, this.asked)
+    const waits = !this.asked.enough?.aborted && !this.unread.some(isAsGood)
+    const spare = waits ? left - TOTAL_MS + WAIT_MS : 0
+    return Math.max(0, Math.min(left, Math.max(this.extra, spare)))
   }
 
   /** The link of `file`, asking for the ones `after` it while it is silent.
@@ -628,10 +674,16 @@ class Links<F extends Stream> {
       this.onProven()
     }
     try {
-      const answer = await Promise.race([early.link, cut.promise])
+      const answer = await Promise.race([
+        early.link,
+        cut.promise,
+        this.gone.promise,
+      ])
       if (answer !== 'passed' && answer !== 'left') return answer
-      if (answer === 'left') this.early.set(file, early)
-      else if (!this.goesOn) early.stop.abort()
+      if (answer === 'left') {
+        this.early.set(file, early)
+        this.wasLeft.add(file)
+      } else if (!this.goesOn) early.stop.abort()
       return early.opened ?? answer
     } finally {
       this.onProven = () => {}
@@ -645,16 +697,17 @@ class Links<F extends Stream> {
 
   /** Since when a link as good as `file` is known to have the language. */
   private provenSince(file: F) {
-    const since = [...this.early].flatMap(([one, { provenAt }]) =>
-      provenAt === undefined || isLower(one, file, this.asked) ? [] : provenAt,
+    const since = [...this.early.keys()].flatMap((one) =>
+      isLower(one, file, this.asked) ? [] : (this.provenAt.get(one) ?? []),
     )
     return since.length ? Math.min(...since) : undefined
   }
 
   /** Stops the links whose turn did not come. */
   [Symbol.dispose]() {
-    this.asked.signal?.removeEventListener('abort', this.stopAll)
-    if (!this.goesOn) for (const { stop } of this.early.values()) stop.abort()
+    this.asked.signal?.removeEventListener('abort', this.leave)
+    // The ones of a play go on, for its next request.
+    this.letGo(!this.goesOn)
     this.early.clear()
     for (const file of this.aside) observeCandidate(file, 'missedInspection')
   }
