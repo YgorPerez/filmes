@@ -122,3 +122,17 @@ it('the line that is on, pressed again, is a voice she picked', () => {
   fireEvent.click(on!)
   expect(audioChosen).toHaveBeenCalledExactlyOnceWith('fr')
 })
+
+it.each([' ', 'Enter'])(
+  'the voice that is on already is hers by the key %j too, once',
+  (key) => {
+    const audioChosen = vi.fn<typeof storyPlayer.audioChosen>()
+    open('voice', { audioChosen }, {}, { next: 3 })
+    const on = screen.getByRole('radio', { checked: true })
+    fireEvent.keyDown(on, { key })
+    fireEvent.keyDown(on, { key, repeat: true })
+    const off = screen.getAllByRole('radio', { checked: false })[0]!
+    fireEvent.keyDown(off, { key })
+    expect(audioChosen.mock.calls).toEqual([['fr']])
+  },
+)
