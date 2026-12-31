@@ -4457,9 +4457,10 @@ function useSource(
    * she left. A file that showed no picture keeps the turns of the one before. */
   function voicesAfter(playing: Source): KeptVoices | undefined {
     const { current } = exact
-    if (!current || current.anyAudio) return undefined
+    if (current?.anyAudio) return undefined
     if (keptVoices.current && pictured.current !== playing.url)
       return keptVoices.current
+    if (!current) return undefined
     const { profile } = props
     const known = playing.originalAudio ?? listed.current.originalAudio ?? []
     const picked = current.voice ?? voice
@@ -4481,6 +4482,24 @@ function useSource(
     if (avoided.current) turns.delete(language(avoided.current))
     if (!turns.size) return undefined
     return { left: [...turns.values()], lost: asksOriginal ? undefined : heard }
+  }
+  /** The same for a film that stalls with no quality remembered (#6160), as in
+   * the app: the voice she picked, the original and the profile's, but never one
+   * she left. One that only played may be a dub of the last resort. After them
+   * the film comes back; one that showed no picture has none to come back to, and
+   * any may play (#2703). */
+  function voicesOfStall(playing: Source): KeptVoices | undefined {
+    const [original] =
+      playing.originalAudio ?? listed.current.originalAudio ?? []
+    if (props.episode || !original || pictured.current !== playing.url)
+      return undefined
+    const profiles = automaticLanguage(props, listed.current)
+    const turns = [voice, original, profiles].flatMap((code) =>
+      code ? [[language(code), code] as const] : [],
+    )
+    const left = new Map(turns)
+    if (avoided.current) left.delete(language(avoided.current))
+    return left.size ? { left: [...left.values()] } : undefined
   }
   /** The listed files that may still take the place of `playing`. */
   const othersLeft = (playing: Source) =>
@@ -6248,9 +6267,13 @@ function useSource(
         trigger === 'stalled' ||
         keptVoices.current ||
         pictured.current === source.url)
-        ? voicesAfter(source)
+        ? (voicesAfter(source) ??
+          (trigger === 'stalled' ? voicesOfStall(source) : undefined))
         : undefined
     keptVoices.current = turns
+    // It showed no picture, so it has none to come back to (#6160).
+    const anyMayPlay =
+      pictured.current !== source?.url && !onlyAudio(props.profile)
     const original =
       turns?.left[0] ??
       (switching
@@ -6264,7 +6287,7 @@ function useSource(
             onlyOriginal(onlyAudio(props.profile)))
             ? originals[0]
             : undefined))
-        : (mediaFailed && trigger === 'stalled') ||
+        : (mediaFailed && trigger === 'stalled' && !anyMayPlay) ||
             (!props.episode && (newQuality || (automatic && pinnedHeight())))
           ? originals?.[0]
           : undefined)
