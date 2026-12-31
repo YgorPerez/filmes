@@ -4009,11 +4009,14 @@ open class ViewingActivity : Activity() {
         if (prepared === source || voicesKept == null) keptVoices = voicesAfter(source)
     }
 
-    /** An episode keeps the voice it had. A film looks for the one she picked, for the original and for the one it had. */
-    private fun voicesOfStall(playing: Source): List<String> {
+    /**
+     * An episode keeps the voice it had. A film looks for the one she picked, for the original and for the
+     * profile's: the one that played may be a dub of the last resort.
+     */
+    private fun voicesOfStall(): List<String> {
         if (episode != null) return listOfNotNull(episodeVoice())
         val original = originals().firstOrNull() ?: return emptyList()
-        return listOfNotNull(language.picked ?: turnedVoice(), original, heard(playing)).distinctBy(::language)
+        return listOfNotNull(language.picked ?: turnedVoice(), original, language.preferred).distinctBy(::language)
     }
 
     /** The voices that the search under way may still end in. */
@@ -4202,7 +4205,7 @@ open class ViewingActivity : Activity() {
         }
         recovering = true
         keepVoices(source)
-        if (stallVoices.isEmpty() && (hadPicture || only != null || behind != null)) stallVoices = voicesOfStall(source)
+        if (stallVoices.isEmpty() && (hadPicture || only != null || behind != null)) stallVoices = voicesOfStall()
         active = source.next
         lastMedia = "media_stalled" to null
         // One she chose gives way as well, to any other file of the list (#3607).
