@@ -9,7 +9,7 @@ import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer, ShowState } from '@filmes/engine'
 import { reasonSections } from '@filmes/finder/title-reasons'
 import { onOwnList, seenBy } from './film-marks'
-import { ownSourceText } from './account-labels'
+import { ownSourceText } from './source-text'
 
 /** A film or a Série de TV. */
 export type Kind = 'film' | 'show'

@@ -10,7 +10,7 @@ import {
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { GalleryFilmSheet } from './film-sheet'
-import { filmViewQuery, type FilmViewData } from './my-taste-queries'
+import { filmViewQuery, type FilmViewData } from './title-queries'
 
 vi.mock('./film-view', () => ({ FilmView: () => null }))
 vi.mock('#/content/film-page', async (original) => ({

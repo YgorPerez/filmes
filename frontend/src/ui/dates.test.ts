@@ -3,7 +3,7 @@ import { entryFor, type CameFrom } from './came-from'
 import { shortDate, weekdayDate, dayAndMonth, listed } from './dates'
 import { excerpt } from '@filmes/finder/excerpt'
 import { initialsOf } from './social-queries'
-import { ownSourceText, sessionSourceText, sourceText } from './account-labels'
+import { ownSourceText, sessionSourceText, sourceText } from './source-text'
 import { decadesLine } from '@filmes/finder/ask-lines'
 import { tabOf } from './came-from'
 

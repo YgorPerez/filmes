@@ -18,7 +18,7 @@ import {
   withoutFactLine,
 } from '@filmes/finder/session-view'
 import { evidenceInStars } from '@filmes/engine/star-wording'
-import { sessionSourceText } from '#/ui/account-labels'
+import { sessionSourceText } from '#/ui/source-text'
 import { catalogDetails } from './title-page'
 import { titleCards } from './title-cards'
 import { warmSession } from './warm-titles'

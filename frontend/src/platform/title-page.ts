@@ -43,7 +43,7 @@ import { titlePrizes, titleScores } from '@filmes/finder/prizes'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { brazilLine } from '@filmes/finder/release-dates'
 import { titlesElsewhere } from './other-titles'
-import { ownSourceText } from '#/ui/account-labels'
+import { ownSourceText } from '#/ui/source-text'
 import {
   CREW_ROLES,
   FILM_DETAILS,
