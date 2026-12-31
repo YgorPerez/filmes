@@ -71,15 +71,25 @@ export async function httpsImages(folder: string, answer: RequestListener) {
   }
 }
 
-/** TMDB's posters and stills, and YouTube's of the trailers. */
-const HOSTS = ['image.tmdb.org', 'i.ytimg.com']
+/** TMDB's posters and stills, YouTube's of the trailers, and Google's script. */
+const HOSTS = ['image.tmdb.org', 'i.ytimg.com', 'www.gstatic.com']
 const PICTURES = /^\/(?:t\/p|vi)\//u
 
-/** The image host of a run: one drawing for every picture. The workers inherit
- * where it is. */
+/** The Cast sender every player loads in Chrome (#6076). Google's finds no device
+ * on a machine of the e2e, and this one has no Cast: the player offers none
+ * either way. A test about casting answers with a sender of its own. */
+const CAST_SENDER = /^\/cv\/js\/sender\/v1\/cast_sender\.js/u
+const NO_CAST = 'globalThis.__onGCastApiAvailable?.(false)'
+
+/** The image host of a run: one drawing for every picture, and the Cast sender.
+ * The workers inherit where it is. */
 export async function imageHost(folder: string) {
   const picture = readFileSync(PICTURE)
   const host = await httpsImages(folder, (request, response) => {
+    if (CAST_SENDER.test(request.url ?? ''))
+      return response
+        .writeHead(200, { 'content-type': 'text/javascript' })
+        .end(NO_CAST)
     if (!PICTURES.test(request.url ?? '')) return response.writeHead(404).end()
     response
       .writeHead(200, {
@@ -100,7 +110,12 @@ export function imageRules() {
   return port && key
     ? {
         rules: HOSTS.map((host) => `MAP ${host}:443 127.0.0.1:${port}`),
-        args: [`--ignore-certificate-errors-spki-list=${key}`],
+        args: [
+          `--ignore-certificate-errors-spki-list=${key}`,
+          // Public, as the hosts it stands for: a page that a test answers by
+          // itself may ask nothing of this machine.
+          `--ip-address-space-overrides=127.0.0.1:${port}=public`,
+        ],
       }
     : { rules: [], args: [] }
 }
