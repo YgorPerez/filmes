@@ -6192,7 +6192,11 @@ open class ViewingActivity : Activity() {
         nextEpisode.clear()
         val request = ++resolution
         val phone = phone
-        if (controls.prepared == null) only?.let { leaveBehind(it.source) }
+        // Searched for once already, it only comes back if she asked for this one: else a file that fails each time it opens
+        // would be searched for without end.
+        if (controls.prepared == null) only?.let {
+            if (manual || it.source.data.optString("fileId") !in searched) leaveBehind(it.source) else only = null
+        }
         loading.action.visibility = View.GONE
         if (controls.prepared == null) {
             showTransport()
@@ -7525,6 +7529,8 @@ open class ViewingActivity : Activity() {
                 broke?.let(FileBeside::isOfTheDevice) == true
             if (ofTheDevice) trace.note(if (picking?.slow == null) "pick" else "slow", "no_room", "origin" to lastMedia.first)
             else testLink(source)
+            // The device refuses the file: the film kept from an earlier wait is over.
+            if (!mayReturn && !ofTheDevice) only = null
             if (lost) {
                 outcomes.failed(lastMedia)
                 main.post { if (version == generation && !ended) loseFilm(source, ofTheDevice) }
