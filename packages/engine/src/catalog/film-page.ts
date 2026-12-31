@@ -1273,28 +1273,40 @@ const pageFromSheet = (
   genres: page.genres.length ? page.genres : movie.genres,
 })
 
+/** The page of the Catálogo with its videos, synopsis and Ficha, asked
+ * together: each waits only for the id the header already found. */
+const withSources = Effect.fnUntraced(function* (
+  found: Effect.Success<ReturnType<typeof catalogPage>>,
+) {
+  const [videos, synopsis, [entry]] = yield* Effect.all(
+    [
+      videosPart(found.id),
+      (yield* Tmdb).synopsis(found.id),
+      detailsAndTmdbSheets({ films: [found.id] }),
+    ],
+    { concurrency: 'unbounded' },
+  )
+  const page = {
+    ...found,
+    ...videos,
+    synopsis: synopsis?.text ?? null,
+    synopsisLanguage: synopsis?.language ?? null,
+    attributions:
+      synopsis !== null || videos.trailer !== null
+        ? [TMDB_ATTRIBUTION]
+        : found.attributions,
+  }
+  return { page, details: entry!.details, movie: entry!.sheet }
+})
+
 /** The page of film `id`. Fails `unknown_target` on an id out of the
  * Catálogo. Without a TMDB key, poster, Portuguese title, synopsis and
  * trailer are null and the source warns once. */
 const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
-    const found = yield* catalogPage(request)
-    // Asked together: each waits only for the id the header already found.
-    const [videos, synopsis, [entry]] = yield* Effect.all(
-      [
-        videosPart(found.id),
-        (yield* Tmdb).synopsis(found.id),
-        detailsAndTmdbSheets({ films: [found.id] }),
-      ],
-      { concurrency: 'unbounded' },
+    const { page, details, movie } = yield* withSources(
+      yield* catalogPage(request),
     )
-    const page = {
-      ...found,
-      ...videos,
-      synopsis: synopsis?.text ?? null,
-      synopsisLanguage: synopsis?.language ?? null,
-    }
-    const { details, sheet: movie } = entry!
     const { animeThemes } = yield* Environment
     const themes =
       page.anime && animeThemes
@@ -1315,11 +1327,7 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       // `filmPage` reads them each time: a kept page would keep the lack of one.
       critics: [],
       attributions:
-        page.attributions.length > 0
-          ? page.attributions
-          : synopsis !== null || videos.trailer !== null
-            ? [TMDB_ATTRIBUTION]
-            : details.attributions,
+        page.attributions.length > 0 ? page.attributions : details.attributions,
     }
   })
 
