@@ -334,7 +334,7 @@
 +	tmp := f.m.base
  	for n := range 17 {
  		f.picture(t, n)
-@@ -849,5 +846,5 @@ func TestDemandVoiceReadAfterCut(t *testing.T) {
+@@ -852,5 +849,5 @@ func TestDemandVoiceReadAfterCut(t *testing.T) {
  			input.cut()
  		}
 -		o, err := newVoiceOutput(f.s, 1<<30, segmentJob{kind: segVideoOnly}, 0, 3, &input)
