@@ -27,6 +27,7 @@ import {
   type ListedTrack,
   type SubtitleOrigin,
 } from './subtitles.ts'
+import { UNHEARD_VOICE } from './unheard-voices.ts'
 import { voiceRows, type VoiceRow, type VoiceTrack } from './voice-labels.ts'
 
 /** One track of a language. `spoken` is its label with the language told in
@@ -34,6 +35,8 @@ import { voiceRows, type VoiceRow, type VoiceTrack } from './voice-labels.ts'
 export type LanguageVersion = {
   value: string
   label: string
+  /** It does not play here (#6109). */
+  disabled?: boolean
   note?: string
   spoken?: string
   mark?: LanguageMark
@@ -128,7 +131,11 @@ export type VoiceLine = LanguageLine & {
 
 export type Voices = {
   /** The file's own tracks, once they are known. */
-  tracks: readonly (VoiceTrack & { value: string })[]
+  tracks: readonly (VoiceTrack & {
+    value: string
+    /** Nothing on this computer decodes it (#6109). */
+    unheard?: boolean
+  })[]
   /** The track that plays. */
   on?: string
   /** What the file says it speaks, for one whose tracks are not known. */
@@ -225,7 +232,11 @@ export function voiceLines(voices: Voices) {
     .map((track, index) => ({
       track,
       language: baseOf(track.language),
-      row: { value: track.value, ...rows[index]! },
+      row: {
+        value: track.value,
+        ...rows[index]!,
+        ...(track.unheard && { note: UNHEARD_VOICE, disabled: true }),
+      },
     }))
     .filter(
       ({ track, language }) => track.value === playing || accepted(language),
@@ -246,7 +257,9 @@ export function voiceLines(voices: Voices) {
         audio?.some((tag) => baseOf(tag) === language),
       )?.next,
     }
-    if (!own.length) {
+    const heard = own.filter(({ track }) => !track.unheard)
+    // Another file has it, in a voice that may play here (#6109).
+    if (!heard.length && search.source !== undefined) {
       const [row] = voiceRows([{ position: 1, language }])
       return {
         value: SEARCH + language,
@@ -258,7 +271,7 @@ export function voiceLines(voices: Voices) {
     const { value } =
       own.find(({ track }) => track.value === playing)?.track ??
       dialogue(
-        own.map(({ track }) => track),
+        (heard.length ? heard : own).map(({ track }) => track),
         hers,
       )
     const { row } = own.find(({ track }) => track.value === value)!

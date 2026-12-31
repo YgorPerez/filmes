@@ -318,3 +318,9 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
     - **Com a lista entregue**, o primeiro trecho pode só estar demorando. Aos 45 segundos a página avisa que a fonte está lenta e procura outro arquivo uma vez, sem largar o que está abrindo. Se nada vier, continua esperando o mesmo, e encerra aos 2 minutos de abertura dizendo que a fonte não mandou o vídeo. Se ele abrir durante a busca, a busca acaba. Uma busca que passa dos 2 minutos adia o fim até ela responder.
     - **Se o primeiro trecho falha de vez** (502, 504, 404 ou arquivo ilegível), a página não espera os 2 minutos: procura outro arquivo, se ainda não procurou, e sem nenhum encerra com o motivo da falha. Se a busca já corre, o fim vem quando ela acabar.
     - Do coordenador do #5760 e do agente, 2026-12-31 (#6055).
+- **Uma voz que o FFmpeg do Motor não decodifica aparece como tal, no site.** O Motor a marca na lista de vozes, e a página lê a marca antes de pedir o filme. Do coordenador do #5760 e do agente, 2026-12-31 (#6109):
+  - **Em Voz**, a linha dela fica desativada com "Este computador não consegue tocar esta voz", e o que toca continua. Se outro arquivo tem o idioma, a linha procura por ele.
+  - **Na abertura**, a voz original marcada dá a vez a outro arquivo com o original, nunca a uma dublagem. Sem nenhum, a tela diz isso em uma frase, sem culpar o Motor. "Tentar de novo" segue a regra comum de idiomas.
+  - **Uma voz marcada que não é a original** procura outro arquivo no mesmo idioma. Sem nenhum, toca o idioma seguinte dela no mesmo arquivo.
+  - **O 415 do Motor** quer dizer só "sem decodificador". Se ele vem numa voz sem marca, a página volta à voz que tocava.
+  - **A página escolhe a voz inicial de toda lista do Motor**, com marca ou sem, pela regra do perfil. O Chrome não tem `video.audioTracks`, e sem isso tocava a voz padrão do arquivo, até uma dublagem.

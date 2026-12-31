@@ -82,6 +82,7 @@ import { webStarts, whyFailed } from './web-start'
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useCallback,
   useMemo,
   useRef,
@@ -316,6 +317,7 @@ import {
 } from './speech-sync'
 import { pause, readLocally } from './local-reading'
 import { spares } from './seek-thumbnails'
+import { unheardOn, type ListedVoice } from './unheard-voices'
 
 export type { SpeechReader } from './speech-sync'
 
@@ -324,6 +326,7 @@ type PlaybackProfile = Profile['playbackProfile']
 // HTMLMediaElement.audioTracks is optional in browsers. Leave native
 // selection alone when the file or browser exposes no matching language.
 type Audio = {
+  id?: string
   kind?: string
   language: string
   label?: string
@@ -603,6 +606,33 @@ const wantedTrack = (
     ? undefined
     : audio
 
+/** The one of `tracks` that plays by itself: the one she chose, else the first
+ * of the profile's languages that a track has. */
+function startingTrack<T extends Pick<Audio, 'language' | 'kind'>>(
+  tracks: readonly T[],
+  profile: PlaybackProfile,
+  selection: Selection,
+  asked?: string,
+): T | undefined {
+  const list = audioList(profile)
+  // Nobody knows the title's own language: the main track passes for it,
+  // unless only hers may start.
+  const guess =
+    list[0] === 'original' &&
+    !selection.original?.length &&
+    !profile.onlyAudioLanguages
+      ? tracks.find((track) => track.kind === 'main')
+      : undefined
+  const wanted = asked ?? wantedTrack(selection, profile)
+  const speaking = (code: string) =>
+    preferred(tracks, code) ?? unnamedTrack(tracks, code, selection.promised)
+  return (
+    (wanted && speaking(wanted)) ||
+    guess ||
+    audioOrder(list, selection.original).map(speaking).find(Boolean)
+  )
+}
+
 function playbackTracks(
   video: HTMLVideoElement,
   profile: PlaybackProfile,
@@ -662,23 +692,12 @@ function playbackTracks(
   function select() {
     if (audio) {
       const tracks = Array.from(audio)
-      const list = audioList(profile)
-      // Nobody knows the title's own language: the main track passes for it,
-      // unless only hers may start.
-      const guess =
-        list[0] === 'original' &&
-        !selection.original?.length &&
-        !profile.onlyAudioLanguages
-          ? tracks.find((track) => track.kind === 'main')
-          : undefined
-      const wanted = wantedTrack(selection, profile)
-      const speaking = (code: string) =>
-        preferred(tracks, code) ??
-        unnamedTrack(tracks, code, selection.promised)
-      const choice =
-        (wanted && speaking(wanted)) ||
-        guess ||
-        audioOrder(list, selection.original).map(speaking).find(Boolean)
+      const unheard = unheardOn(video)
+      const choice = startingTrack(
+        tracks.filter(({ id = '' }) => !unheard.has(id)),
+        profile,
+        selection,
+      )
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -2630,14 +2649,15 @@ function nativeOffer(
 
 /** Why no more of the film came from the Motor (#6022): the Motor closed, or
  * forgot the play; its source did not give a segment, or not in the time the
- * Motor has for one; the disk of this computer did not take a segment; the
- * Motor never answered; or it answered something else. */
+ * Motor has for one; the disk of this computer did not take a segment; nothing on
+ * it decodes the voice (#6109); the Motor never answered; or it answered something else. */
 export type LostReason =
   | 'motor_gone'
   | 'session_gone'
   | 'source_failed'
   | 'segment_timeout'
   | 'not_written'
+  | 'no_decoder'
   | 'motor_silent'
   | 'refused'
   | 'unreadable'
@@ -2653,6 +2673,16 @@ const LOST_MESSAGES: Partial<Record<LostReason, string>> = {
   segment_timeout: SOURCE_LOST,
   not_written:
     'O Motor do filmes não conseguiu gravar o filme neste computador. Libere espaço em disco e tente de novo.',
+}
+/** What is said of a file whose voice does not play here (#6109): one she
+ * picked, one left for its original voice, and any other. */
+const NO_VOICE = {
+  picked:
+    'Este computador não consegue tocar a voz deste arquivo. Escolha outra fonte.',
+  original:
+    'Este computador não consegue tocar a voz original deste arquivo, e nenhum outro arquivo com essa voz abriu.',
+  other:
+    'Este computador não consegue tocar a voz deste arquivo, e nenhum outro abriu.',
 }
 /** These are of this computer, and say nothing of how the file arrives. */
 const OF_THIS_COMPUTER = new Set<LostReason | undefined>([
@@ -2852,6 +2882,11 @@ function useSource(
     /** She paused it. The element does not say: a new load, and a search for
      * another file, leave it paused too. */
     rests: () => boolean
+    /** The one of `voices` a file would start in, or in the language `asked`. */
+    startsIn: (
+      voices: readonly ListedVoice[],
+      asked?: string,
+    ) => ListedVoice | undefined
   },
 ) {
   const { restore, startOver, startHere } = checkpoint
@@ -2877,7 +2912,8 @@ function useSource(
    * file. */
   const mediaError = () => {
     const why = lostWhy()
-    return elementError() ?? (why && why !== 'unreadable' ? 2 : undefined)
+    const ofTheFile = why === 'unreadable' || why === 'no_decoder'
+    return elementError() ?? (why && !ofTheFile ? 2 : undefined)
   }
   // Each showing owns its media callbacks, even when a later play reuses
   // the URL. Retire it synchronously, before React detaches the old video.
@@ -3509,6 +3545,12 @@ function useSource(
     if (last || !shown.manual) failed.playEnd = endedBy(last)
     const why = lostWhy()
     failed.message = (why && LOST_MESSAGES[why]) || failed.message
+    if (why === 'no_decoder') {
+      failed.message = shown.manual
+        ? NO_VOICE.picked
+        : NO_VOICE[mustSpeak.current ? 'original' : 'other']
+      return fail(failed, chosen, error)
+    }
     // Nor does a file of another kind or voice go past the disk.
     if (why === 'not_written') return fail(failed, chosen, error)
     if (
@@ -5562,6 +5604,66 @@ function useSource(
   }
   /** The play the disk does not take, until a segment of it comes (#6047). */
   const refusedByDisk = useRef<string>(undefined)
+  /** The original voices one of which the next file has to have: the one of a
+   * file that stopped does not play here (#6109). */
+  const mustSpeak = useRef<string[]>(undefined)
+  function voiceFound() {
+    mustSpeak.current = undefined
+  }
+  /** The film leaves the file of `playing` for the voice it was `heard` in. An
+   * original one is looked for in the others, and never a dub. */
+  function leavesVoice(playing: Source | undefined, heard = '') {
+    const { profile } = props
+    const originals =
+      playing?.originalAudio ?? listed.current.originalAudio ?? []
+    const said = namesLanguage(heard) ? heard : audioHint(playing)
+    // The server and the files are asked by the code the title has.
+    const code = said
+      ? (originals.find((tag) => speaks([tag], said)) ?? language(said))
+      : undefined
+    const original =
+      code && originals.length
+        ? originals.includes(code)
+        : profile.preferredAudioLanguage === 'original' ||
+          onlyOriginal(onlyAudio(profile))
+    const others = originals.filter((tag) =>
+      acceptsAudio(profile, [tag], originals),
+    )
+    const codes = [...new Set([...(code ? [code] : []), ...others])]
+    mustSpeak.current = original && codes.length ? codes : undefined
+    return { code, original }
+  }
+  /** The number, in the list of the file at `url`, of the voice to start in.
+   * None when it does not play here, and the file is left (#6109). */
+  function startsIn(url: string | null, voices: readonly ListedVoice[]) {
+    const beside = replacement?.source.url === url ? replacement : undefined
+    const playing = beside?.source ?? source
+    const first =
+      film.startsIn(voices, beside && selectedLanguage) ??
+      voices.find(({ kind }) => kind === 'main') ??
+      voices[0]
+    if (!first?.unheard) return first && voices.indexOf(first)
+    // The film goes on: only the file beside it is passed by.
+    if (beside) return undefined
+    const { code, original } = leavesVoice(playing, first.language)
+    if (!original && playing) {
+      const next = film.startsIn(voices.filter((voice) => !voice.unheard))
+      const elsewhere =
+        code && othersLeft(playing).some((file) => speaks(file.audio, code))
+      if (next && !elsewhere) {
+        if (code && namesLanguage(next.language))
+          setSource(
+            (now) => now && { ...now, missed: missedNote(code, next.language) },
+          )
+        return voices.indexOf(next)
+      }
+    }
+    lostFilm.current = { url: playing?.url, reason: 'no_decoder' }
+    trace.note({ step: 'episode_remux', reason: 'no_decoder' })
+    return undefined
+  }
+  const startsNow = useRef(startsIn)
+  const leavesNow = useRef(leavesVoice)
   /** What the reader of the Motor's playlist asks and tells (#6022). */
   const [segments] = useState(() => ({
     // The search may have found nothing since the last render.
@@ -5590,7 +5692,11 @@ function useSource(
         { once: true },
       )
     },
+    startsIn: (url: string | null, voices: readonly ListedVoice[]) =>
+      startsNow.current(url, voices),
     lost: (reason: LostReason, status?: number, goOn?: () => void) => {
+      if (reason === 'no_decoder')
+        leavesNow.current(sourceNow.current, heardIn(sourceNow.current))
       lostFilm.current = { url: sourceNow.current?.url, reason, goOn }
       trace.note({ step: 'episode_remux', reason, status })
     },
@@ -5660,7 +5766,8 @@ function useSource(
     if (trigger === 'wrong_length')
       trace.note({ step: 'slow', reason: trigger, route: 'link' })
     else if (!source?.supplied) trace.media(trigger)
-    testFile(source)
+    // Its link is fine.
+    if (lostWhy() !== 'no_decoder') testFile(source)
     // Another file may play: these are failures all the same.
     if (trigger !== 'error') tell(lastMedia.current)
     if (attempt.current && attempt.current.fileId === source?.fileId)
@@ -5879,7 +5986,9 @@ function useSource(
     offerAutomatic()
     asking.leave()
     const resume = () => resolvePlay(request)
-    if (!mediaFailed || !startup.current) return resume()
+    // What opens beside it was not chosen for its voice.
+    if (!mediaFailed || !startup.current || lostWhy() === 'no_decoder')
+      return resume()
     if (beside.current) setRecovering(attemptNote(tried.current + 2))
     return startup.current.failed(trigger, resume)
   }
@@ -5973,6 +6082,7 @@ function useSource(
       preferredRefreshed.current = false
       takenBack.current = false
       avoided.current = avoid
+      voiceFound()
       pickLost.current = undefined
       unconverted.current.clear()
       proxyUnread.current.clear()
@@ -6026,15 +6136,17 @@ function useSource(
     const inherits =
       !manual && exact.current !== undefined && !exact.current.anyAudio
     /** Those that may take over, when the file that stopped was playing. */
-    const turns =
-      mediaFailed &&
-      source &&
-      (props.episode ||
-        trigger === 'stalled' ||
-        keptVoices.current ||
-        pictured.current === source.url)
-        ? voicesAfter(source)
-        : undefined
+    const turns: KeptVoices | undefined =
+      mediaFailed && mustSpeak.current
+        ? { left: [...mustSpeak.current] }
+        : mediaFailed &&
+            source &&
+            (props.episode ||
+              trigger === 'stalled' ||
+              keptVoices.current ||
+              pictured.current === source.url)
+          ? voicesAfter(source)
+          : undefined
     keptVoices.current = turns
     const original =
       turns?.left[0] ??
@@ -7934,6 +8046,10 @@ function useSource(
       reportFailed(failed)
     }
   }
+  useLayoutEffect(() => {
+    startsNow.current = startsIn
+    leavesNow.current = leavesVoice
+  })
   useEffect(() => {
     waitsNow.current = Boolean(source && waitsFor(source))
   })
@@ -8251,6 +8367,7 @@ function useSource(
       if (picture) {
         comeBack.current = new Set()
         keptVoices.current = undefined
+        voiceFound()
         pickLost.current = undefined
       }
       if (
@@ -9918,6 +10035,8 @@ export function usePlayer(
       keep: keepFilm,
       stays: () => handing.current?.over,
       rests: () => !life.playing,
+      startsIn: (voices, asked) =>
+        startingTrack(voices, profile, selection.current, asked),
     },
   )
   /** The next time starts from what plays now. */

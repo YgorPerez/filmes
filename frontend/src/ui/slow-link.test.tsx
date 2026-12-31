@@ -71,6 +71,7 @@ function reader({ only = true, readyState = 2 } = {}) {
   )
   const owner = {
     only: () => state.only,
+    startsIn: () => undefined,
     hadItsTime: () => false,
     again: vi.fn<SegmentOwner['again']>(),
     lost: vi.fn<SegmentOwner['lost']>(),

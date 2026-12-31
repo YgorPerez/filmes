@@ -134,6 +134,7 @@ async function plays(
   let found: 'nothing' | undefined
   const owner: SegmentOwner = {
     only: () => only || found === 'nothing',
+    startsIn: () => undefined,
     hadItsTime: () => tried,
     again: (on) => on && said.push(at()),
     lost: (reason, _, goOn) => {
