@@ -74,8 +74,8 @@ let lastDay: { quarter: number; day: string } | undefined
 
 /** The day it is for the Sessões, as `YYYY-MM-DD`: the engine's, which turns at
  * midnight in São Paulo wherever she is (`Today`). Written out once each quarter
- * of an hour: Início asks for it several times as it opens, 0.15 s in all on the
- * Fire Stick (#4874). */
+ * of an hour: Início asks for it several times as it opens, and writing it is
+ * slow on the Fire Stick (#4874). */
 export function sessionsDay(now: Date) {
   const quarter = Math.floor(now.getTime() / QUARTER_MS)
   if (lastDay?.quarter !== quarter)

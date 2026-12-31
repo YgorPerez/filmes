@@ -214,8 +214,8 @@ export function upcomingFilms<F extends { id: string } & CardProgress>(
   return films.filter((film) => !film.state && !excluded.has(film.id))
 }
 
-/** The first of each id. Looked for one by one, among all she has started, the
- * titles took the Fire Stick some 0.03 s each time the rows were made (#4874). */
+/** The first of each id. Início looks for each of its titles among all she has
+ * started, too slow one by one on the Fire Stick (#4874). */
 function firstById<F extends { id: string }>(films: readonly F[]) {
   const first = new Map<string, F>()
   for (const film of films) if (!first.has(film.id)) first.set(film.id, film)
