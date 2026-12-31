@@ -269,6 +269,58 @@ test('with 6 files listed, a source that never comes back ends the film with its
   expect(seen.asked).toEqual([0, 1])
 })
 
+for (const files of [1, 6])
+  test(`a film that a hung Motor does not open ends with its reason, of ${files} listed`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await page.clock.install()
+    await page.addInitScript(() => {
+      localStorage.setItem('finder-motor', '1')
+      localStorage.setItem('finder-motor-remux', '1')
+    })
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    const cors = { 'access-control-allow-origin': new URL(page.url()).origin }
+    let hung = 0
+    await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) => {
+      const { port, pathname } = new URL(route.request().url())
+      if (port !== '11471') return route.abort('connectionrefused')
+      if (pathname === '/filmes')
+        return route.fulfill({
+          headers: cors,
+          json: { service: 'filmes-motor', ready: true, remux: true },
+        })
+      // No answer, ever.
+      if (pathname.endsWith('.m3u8')) hung++
+      else return route.fulfill({ headers: cors, status: 404 })
+    })
+    const asked: number[] = []
+    await page.route('**/api/tv/resolver', (route) => {
+      const { from, expectedFile } = route.request().postDataJSON() as {
+        from: number
+        expectedFile?: string
+      }
+      if (!expectedFile) asked.push(from)
+      if (from) return route.fulfill(NOTHING)
+      const found = listOf(files, 'https://example.invalid/a.mkv', 'en')
+      return route.fulfill({ json: { ...found, remux: true } })
+    })
+    await start.click()
+    await expect.poll(() => hung).toBeGreaterThan(0)
+    const says = page.getByText('O Motor do filmes parou de responder.')
+    await page.clock.fastForward(20_000)
+    await expect(says).toBeHidden()
+    expect(asked).toEqual([0])
+    await expect(async () => {
+      await page.clock.fastForward(8000)
+      await expect(says).toBeVisible({ timeout: 200 })
+    }).toPass({ timeout: 10_000 })
+  })
+
 const CLIP = readFileSync(new URL('sustained.mkv', import.meta.url))
 
 /** A film Chrome plays as it is. Its link breaks after 8 of its 60 seconds, and

@@ -3,6 +3,7 @@
 // (#6022).
 import {
   askSegment,
+  fragmentLoading,
   playlistReading,
   readBy,
 } from '@filmes/finder/media-reading'
@@ -381,7 +382,7 @@ async function plays(
   remaining: number,
   error = 'no_source',
   remux = false,
-  more: { manual?: boolean; still?: boolean } = {},
+  more: { manual?: boolean; still?: boolean; closed?: boolean } = {},
 ) {
   const asked: Asked[] = []
   const told: string[] = []
@@ -413,7 +414,7 @@ async function plays(
   await act(() => result.current.play(0, false, 'error', more.manual))
   const screen = filmingVideo()
   const { video } = screen
-  const state = { readyState: more.still ? 3 : 4 }
+  const state = { readyState: more.closed ? 0 : more.still ? 3 : 4 }
   // Its first picture never comes: the Motor owes the segment.
   if (more.still) {
     screen.film.goes = screen.film.picture = false
@@ -425,11 +426,13 @@ async function plays(
   video.addEventListener('emptied', () => (state.readyState = 0))
   await act(async () => {
     result.current.attach(video)
+    // The Motor has yet to answer with a playlist.
+    if (more.closed) return
     result.current.loaded(video)
     await video.play()
     result.current.playingVideo(video)
   })
-  await act(() => screen.run(5000))
+  if (!more.closed) await act(() => screen.run(5000))
   return {
     ...screen,
     /** In steps, for what the player sets on the way to take effect. */
@@ -847,4 +850,47 @@ it('a film whose first picture the Motor still owes is not opened again', async 
   expect(load).not.toHaveBeenCalled()
   expect(player.current.failure).toBeUndefined()
   expect(player.current.pending).toBe(false)
+})
+
+it('a film that a hung Motor does not open goes to another file after 30 seconds', async () => {
+  const { player, asked, run } = await plays(3, 'no_source', true, {
+    closed: true,
+  })
+  const searches = () => asked.filter(({ from }) => from).length
+  await run(29_000)
+  expect(searches()).toBe(0)
+  await run(3000)
+  expect(searches()).toBeGreaterThan(0)
+  // None of them plays: it ends, and says why.
+  expect(player.current.failure?.message).toContain(
+    'O Motor do filmes parou de responder.',
+  )
+})
+
+it('a film with no other file ends when a hung Motor does not open it', async () => {
+  const { player, run } = await plays(0, 'no_source', true, { closed: true })
+  await run(32_000)
+  expect(player.current.pending).toBe(false)
+  expect(player.current.failure?.message).toContain(
+    'O Motor do filmes parou de responder.',
+  )
+})
+
+it('a film whose playlist came late has 15 seconds more for its first segment', async () => {
+  const { player, video, asked, run } = await plays(0, 'no_source', true, {
+    closed: true,
+  })
+  readBy(
+    video,
+    playlistReading(video, () => null as never),
+  )
+  await run(25_000)
+  fragmentLoading(video, { type: 'main', sn: 0 })
+  await run(18_000)
+  expect(asked.filter(({ from }) => from)).toHaveLength(0)
+  expect(player.current.failure).toBeUndefined()
+  await run(4000)
+  expect(player.current.failure?.message).toContain(
+    'A fonte parou de mandar o vídeo.',
+  )
 })

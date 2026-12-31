@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import {
+  fragmentLoading,
   heldTo,
   askSegment,
   forgetSegments,
@@ -263,7 +264,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   class Guarded extends Usual {
     private leave?: () => void
     override load(...[context, options, callbacks]: Load) {
-      const { frag } = context as Load[0] & { frag?: { type: string } }
+      const { frag } = context as Load[0] & {
+        frag?: { type: string; sn: number | 'initSegment' }
+      }
       const video = film()
       if (!frag || frag.type === 'subtitle' || !video) {
         const [heard, late] = [callbacks.onError, callbacks.onTimeout]
@@ -280,6 +283,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         })
       }
       filmFailed = false
+      fragmentLoading(video, frag)
       const done = askSegment(video, frag.type)
       this.leave = done
       super.load(

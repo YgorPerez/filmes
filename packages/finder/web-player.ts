@@ -7647,6 +7647,14 @@ function useSource(
     // ready for a slow one is not waited for.
     dropSlow()
     if (goesToMotor('stalled')) return
+    if (stage === 'metadata' && source.container === 'remux')
+      lostFilm.current = {
+        url: source.url,
+        reason:
+          firstFragmentAt(video) === undefined
+            ? 'motor_silent'
+            : 'segment_timeout',
+      }
     remember()
     const over = !source.manual && noOther(source)
     // The files left for last are still to be tried (#4891).
@@ -10072,16 +10080,19 @@ export function usePlayer(
   useEffect(() => {
     if (!idle) startEpisode(props.restart)
   }, [idle, props.restart])
-  const openingEpisode =
-    props.episode &&
+  /** The play whose opening has a limit of its own: any through the Motor,
+   * which can hang (#6055), and an Episode she chose the file of. */
+  const openingPlay =
     shown &&
     (shown.container === 'remux' ||
-      (!shown.supplied && (shown.manual || controls.pickedQuality)))
+      (props.episode &&
+        !shown.supplied &&
+        (shown.manual || controls.pickedQuality)))
       ? currentPlay
       : undefined
   // The resolver can issue the same link again, even without a delivery ID.
   const expiredOpening = useRef(0)
-  const attachedOpening = useRef(openingEpisode)
+  const attachedOpening = useRef(openingPlay)
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
@@ -10103,8 +10114,7 @@ export function usePlayer(
     if (!isOpen(video)) {
       // Before metadata only a pause event carries intent. The initially
       // paused state alone is normal before metadata arrives.
-      if ((openingEpisode || controls.awaiting) && video.paused)
-        life.intend(false)
+      if ((openingPlay || controls.awaiting) && video.paused) life.intend(false)
       return
     }
     if (video.paused) controls.cancelRescue()
@@ -10167,7 +10177,7 @@ export function usePlayer(
   // A download ID offers a converter even when the browser reads the file
   // directly. Only an active conversion owns its own startup recovery.
   const activeOpening =
-    !controls.pending && !askedFirst && !waitingForConversion && openingEpisode
+    !controls.pending && !askedFirst && !waitingForConversion && openingPlay
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
   const openingExpired = useEffectEvent(
@@ -10358,11 +10368,11 @@ export function usePlayer(
   }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
-      if (openingEpisode && openingEpisode <= expiredOpening.current) return
+      if (openingPlay && openingPlay <= expiredOpening.current) return
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
-      attachedOpening.current = openingEpisode
+      attachedOpening.current = openingPlay
       refusedLength.current = undefined
       setVideo(video)
       if (!video) return
@@ -10443,7 +10453,7 @@ export function usePlayer(
       key,
       fileId,
       deliveryAttempt,
-      openingEpisode,
+      openingPlay,
       selfSufficient,
       marked,
       initialTracks,
