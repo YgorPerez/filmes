@@ -362,6 +362,41 @@ class LanguageOrderTest {
         assertEquals(before + 1, viewing.asked.size)
     }
 
+    /** Its link broke: the film has its 2 minutes first, and then the question comes by itself (#6036, #3940). */
+    @Test fun afterTheLinkOfHerLastFileBreaksTheQuestionComesOnceTheTimeIsOver() {
+        for (searchAsks in listOf(true, false)) for (tv in listOf(false, true)) {
+            val case = "the search asks $searchAsks, tv $tv"
+            val viewing = openOnly("de", "it", tv = tv)
+            viewing.reply(nothing)
+            viewing.reply(source(1, german, "it").put("sources", JSONArray("[1,2]")).put("remaining", if (searchAsks) 1 else 0))
+            ready()
+            error()
+            for (step in 0 until 4) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
+                viewing.reply(if (searchAsks) question else nothing)
+            assertEquals(case, "https://fixture.test/1", viewing.player().url)
+            assertNull(case, viewing.button("Coreano (original)"))
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
+            if (viewing.button("Coreano (original)") == null) viewing.reply(question)
+            assertNotNull(case, viewing.button("Coreano (original)"))
+            screens.close(viewing)
+        }
+    }
+
+    /** With no other language to offer, the end says what the film did. */
+    @Test fun withNoQuestionToAskTheEndSaysWhyTheFilmStopped() {
+        val viewing = openOnly("de", "it")
+        viewing.reply(nothing)
+        viewing.reply(source(1, german, "it").put("sources", JSONArray("[1]")).put("remaining", 0))
+        ready()
+        error()
+        for (step in 0 until 4) if (viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null }) viewing.reply(nothing)
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
+        for (step in 0 until 3) if (!viewing.says("caiu e não voltou")) viewing.reply(nothing)
+        assertTrue(viewing.says("A conexão com a fonte caiu e não voltou."))
+    }
+    private fun Viewing.says(text: String) = screen().allViews.any { it is android.widget.TextView && it.isShown && text in it.text }
+
     @Test fun theNextEpisodeAsksAgain() {
         val viewing = openOnly("de", more = JSONObject("""{"film":"tt9050701",
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}"""))

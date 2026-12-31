@@ -3371,6 +3371,7 @@ open class ViewingActivity : Activity() {
         missedLanguage = null
         keptVoices = null
         askedServer = false
+        lostBy = null
         searched.clear()
         passedBy.clear()
         preparingFiles.clear()
@@ -4219,7 +4220,11 @@ open class ViewingActivity : Activity() {
         var reason: Pair<String, Int?> = "media_error" to null
         /** Its file is being opened again, from the start: the search let go of it. */
         var opening = false
+        /** The search that found nothing had a question for her: it is asked if the film does not come back. */
+        var asks: JSONObject? = null
     }
+    /** Why the film ended, for the screen that comes after its last offers. */
+    private var lostBy: String? = null
     /** The one that is tried at the same place, or that went on after it. */
     private var only: OnlyFile? = null
     /** The film a search took down: it comes back if the search finds nothing. */
@@ -4331,6 +4336,7 @@ open class ViewingActivity : Activity() {
         // One that failed by itself says nothing of the files.
         if (answered) for (list in listOf(film.source.data.optJSONArray("sourceDetails"), listing))
             passedBy += SourceDetail.list(list).mapNotNull { it.fileId }
+        film.asks = response?.takeIf { it.has("asks") }
         behind = null
         only = film
         keptVoices = null
@@ -4363,7 +4369,10 @@ open class ViewingActivity : Activity() {
         tellFailure(code, film.source.data, status)
         stopSource()
         (playing ?: film.source).torrent?.let(::closeTorrent)
-        fileActions(PlaybackRecovery.lostFilm(code, status), "As tentativas automáticas terminaram.")
+        lostBy = PlaybackRecovery.lostFilm(code, status)
+        // The offers of any play that ends come now: another language (#3940), a recording (#4331).
+        if (film.asks == null && !film.source.manual && recordingsLeft().isEmpty() && asksServer(titleId)) return
+        sourceFailure(film.asks ?: JSONObject().put("error", "no_source"), 0, null)
         showTransport()
     }
 
@@ -5494,7 +5503,11 @@ open class ViewingActivity : Activity() {
         val asks = response?.optJSONObject("asks")
         val notAired = response?.optJSONObject("notAired")?.takeIf { asks == null && deviceTried == 0 && choices.isEmpty() }
         val recordings = if (asks == null && notAired == null && error in FILE_FAILURES) recordingsLeft() else emptyList()
-        if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
+        val lost = lostBy
+        lostBy = null
+        // What the film did was told as it ended.
+        if (lost != null) stages.drop()
+        else if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
         // Refused on purpose, or a question: nothing broke.
         else if (asks == null && notAired == null && (recordings.isEmpty() || tried > 0) && error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
             tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
@@ -5504,8 +5517,9 @@ open class ViewingActivity : Activity() {
         if (asks != null && askLanguage(asks)) return starts.asked()
         if (recordings.isNotEmpty()) {
             starts.failed(StartFailure.NO_SOURCE)
-            return offerRecordings(recordings, tried, retry = { retrySource(from, choice) })
+            return offerRecordings(recordings, tried, why = lost, retry = { retrySource(from, choice) })
         }
+        if (lost != null) return fileActions(lost, "As tentativas automáticas terminaram.")
         if (notAired != null) starts.asked() else starts.failed(startFailure(error, broke = broken != null))
         if (notAired != null) return offerLastAired(notAired) { retrySource(from, choice) }
         if (error == "no_source") {
@@ -5546,13 +5560,14 @@ open class ViewingActivity : Activity() {
     /** The gravações de cinema she may pick, once no copy is left to try (#4331). */
     private fun recordingsLeft(): List<SourceDetail> {
         val failed = failedFiles + blockedFiles + preparingFiles + laterFiles
-        return recordingsLeft(SourceDetail.list(listing).filter { it.fileId !in failed })
+        // A copy that stopped here is none to go on with either.
+        return recordingsLeft(SourceDetail.list(listing).filter { it.fileId !in failed && (it.camera || it.fileId !in stoppedHere) })
     }
 
     /** Only [recordings] are left: none plays by itself, and each has its button. */
-    private fun offerRecordings(recordings: List<SourceDetail>, tried: Int, retry: () -> Unit) {
+    private fun offerRecordings(recordings: List<SourceDetail>, tried: Int, why: String? = null, retry: () -> Unit) {
         active = 0
-        val message = PlaybackRecovery.resolver("camera_only", episode = episode != null, tried = tried).message
+        val message = why?.let(PlaybackRecovery::onlyRecordings) ?: PlaybackRecovery.resolver("camera_only", episode = episode != null, tried = tried).message
         loadingChoice = Pair({}, retry)
         loading.ask(message, recordings.take(MOST_RECORDINGS).map { sourceSummary(it) to { playRecording(it.next) } },
             PlaybackRecovery.LABELS.getValue("retry"))
@@ -7517,6 +7532,7 @@ open class ViewingActivity : Activity() {
             val hers = isPicked(shown)
             prepared = shown
             behind = null
+            lostBy = null
             keptVoices = null
             if (originals().any(shown::promises)) originalPlayed = true
             linkPlayed(shown)

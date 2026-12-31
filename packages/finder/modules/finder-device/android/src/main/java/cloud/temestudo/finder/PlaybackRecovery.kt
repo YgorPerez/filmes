@@ -51,6 +51,9 @@ internal object PlaybackRecovery {
         else -> "A conexão com a fonte caiu e não voltou."
     }
 
+    /** The film ended, [why], and what is left plays only by hand (#4331). */
+    fun onlyRecordings(why: String) = "$why Só resta gravação de cinema, com imagem e som piores. Ela só toca se você escolher."
+
     const val OTHER_LANGUAGE = "Assistir em outro idioma"
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */

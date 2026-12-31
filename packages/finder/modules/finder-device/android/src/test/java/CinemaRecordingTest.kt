@@ -99,16 +99,31 @@ class CinemaRecordingTest {
     }
 
     @Test fun afterTheCopyFailsTheRecordingIsOfferedAndNeverPreparedByItself() {
-        val viewing = open(false)
-        viewing.reply(source(2, copy, mixed))
-        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
-        PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(viewing.beside.none { it.first.optString("expectedFile") == camera })
-        viewing.reply(onlyRecordings(mixed))
-        assertTrue(viewing.shown("nenhuma abriu. Só resta gravação de cinema"))
-        assertNotNull(viewing.button("Fonte 1 · 1080p · gravação de cinema"))
-        assertNull(viewing.button("Fonte 2 · 720p"))
+        for (tv in listOf(false, true)) for (code in listOf(PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)) {
+            val case = "tv $tv, $code"
+            val viewing = open(tv)
+            fun prepares() = viewing.beside.any { it.first.optString("expectedFile") == camera } || viewing.asked.any { it.has("manual") }
+            viewing.reply(source(2, copy, mixed))
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, code))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(case, prepares())
+            viewing.reply(onlyRecordings(mixed))
+            // A recording is no other allowed file: the copy whose link broke has its 2 minutes first (#6036).
+            if (code != PlaybackException.ERROR_CODE_DECODING_FAILED) {
+                assertEquals(case, "https://fixture.test/2", viewing.player().url)
+                assertNull(case, viewing.button("Fonte 1 · 1080p · gravação de cinema"))
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
+                assertTrue(case, viewing.shown("A conexão com a fonte caiu e não voltou. Só resta gravação de cinema"))
+            } else assertTrue(case, viewing.shown("nenhuma abriu. Só resta gravação de cinema"))
+            assertFalse(case, prepares())
+            assertTrue(case, viewing.screen().allViews.filterIsInstance<PlayerView>().none { it.player != null })
+            assertNotNull(case, viewing.button("Fonte 1 · 1080p · gravação de cinema"))
+            assertNull(case, viewing.button("Fonte 2 · 720p"))
+            if (tv) assertTrue(case, viewing.button("Fonte 1 · 1080p · gravação de cinema")!!.hasFocus())
+            screens.close(viewing)
+        }
     }
 
     @Test fun aRecordingIsNoCandidateButTheOneShePickedBefore() {
