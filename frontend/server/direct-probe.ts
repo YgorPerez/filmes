@@ -37,10 +37,6 @@ const WAIT_MS = 2500
  * after it is asked for each time this passes: a few silent ones in a row took over
  * ten seconds of a play, 2.5 s each. The order in which they play stays. */
 const ALONE_MS = 500
-/** A whole video file below this, in bytes, is no title: an addon lists a clip
- * of some 150 KB that says why it has no file (#6083). Over the shortest title
- * (`SHORTEST_TITLE`) it leaves less than 100 kbit/s for picture and sound. */
-const SMALLEST_TITLE = 1_000_000
 const DEAD_MS = 15 * 60_000
 const MOST_DEAD = 5000
 /** The links one play asks for, over all its requests. */
@@ -80,6 +76,11 @@ export type OpenLink = {
   /** What its header or its playlist says it has, for a play that asks for a language. */
   tracks?: LinkTracks
 }
+
+/** A whole video file below this, in bytes, is no title: an addon lists a clip
+ * of some 150 KB that says why it has no file (#6083). Over the shortest title
+ * (`SHORTEST_TITLE`) it leaves less than 100 kbit/s for picture and sound. */
+const SMALLEST_TITLE = 1_000_000
 
 /** Whether what answered is a whole video too small for any title. One that
  * states no size, or zero, may be anything; a playlist goes by its seconds. */
