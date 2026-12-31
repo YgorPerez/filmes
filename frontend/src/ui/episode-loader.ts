@@ -124,6 +124,13 @@ const againGap = (turn: number) => Math.min(8000, 2000 * 2 ** turn)
 /** How long a browser has to begin to play what it holds. */
 const DECODES_MS = 10_000
 
+/** The Motor starts its engine again a second after it ends, or a few after one
+ * that ends again (`engine.go`). For how long the page asks whether it is back,
+ * and how often. Once back, it has as long to open the file as at the start. */
+const ENGINE_BACK_MS = 15_000
+const ENGINE_ASK_MS = 1000
+const ENGINE_OPENS_MS = 30_000
+
 /** Why hls.js got no more of the film, by the status the Motor answered. */
 const LOST: Record<number, LostReason> = {
   0: 'motor_gone',
@@ -136,15 +143,17 @@ const LOST: Record<number, LostReason> = {
 /** The Motor's own gate answers in JSON when the engine behind it is down
  * (`gate.go`): 502 to the request under way as it ends, and 503 until it starts
  * again. The engine says in plain text that its source failed. */
-const engineDown = (status: number, request: unknown) =>
-  (status === 502 || status === 503) &&
-  request instanceof XMLHttpRequest &&
-  /json/.test(request.getResponseHeader('content-type') ?? '')
+const engineDown = (status: number, type: string | null) =>
+  (status === 502 || status === 503) && /json/.test(type ?? '')
+const typeOf = (request: unknown) =>
+  request instanceof XMLHttpRequest
+    ? request.getResponseHeader('content-type')
+    : null
 /** What hls.js says of a request it gave up. */
 type Failed = {
   fatal: boolean
   details: string
-  frag?: { type: string }
+  frag?: { type: string; url?: string }
   response?: { code?: number }
   networkDetails?: unknown
 }
@@ -152,9 +161,17 @@ function reasonOf({ details, response, networkDetails }: Failed): LostReason {
   const status = response?.code
   if (status === undefined)
     return details === 'fragLoadTimeOut' ? 'motor_silent' : 'unreadable'
-  if (engineDown(status, networkDetails)) return 'motor_gone'
+  if (engineDown(status, typeOf(networkDetails))) return 'motor_gone'
   return LOST[status] ?? 'refused'
 }
+/** Whether the next engine can go on with this play (#6093): asked for the same
+ * playlist, it opens the file again under the same addresses. An episode in
+ * several qualities (`episode.go`) reads the engine that ended, and is over. */
+const engineMayReturn = (reason: LostReason, { frag, response }: Failed) =>
+  (reason === 'session_gone' ||
+    // With no answer at all, the Motor itself closed.
+    (reason === 'motor_gone' && Boolean(response?.code))) &&
+  /\/hlsv2\//.test(frag?.url ?? '')
 /** With these the Motor still works, and what failed may come back. */
 const MAY_COME_BACK = new Set<LostReason>([
   'source_failed',
@@ -197,6 +214,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         /** Counted until here, and whether it stands still since. */
         counted: number
         stands: boolean
+        /** Since when the engine of the Motor is gone. */
+        gone?: number
       }
     | undefined
   let over = false
@@ -284,6 +303,39 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       video.removeEventListener('play', ask)
     }
     return stop
+  }
+  /** Asks the Motor for the playlist again until its engine is back, and then
+   * for the place where the film is by then. `ends` hears that it is not. */
+  const awaitEngine = (
+    video: HTMLVideoElement,
+    gone: number,
+    ends: (status?: number) => void,
+  ) => {
+    const left = new AbortController()
+    let timer: number
+    const ask = async () => {
+      timer = window.setTimeout(() => {
+        left.abort()
+        ends()
+      }, ENGINE_OPENS_MS)
+      // No answer is the Motor closed, or this wait over: `left` tells which.
+      const answer = await fetch(engine.url!, {
+        cache: 'no-store',
+        signal: left.signal,
+      }).catch(() => undefined)
+      if (left.signal.aborted) return
+      window.clearTimeout(timer)
+      if (answer?.ok) return engine.startLoad(video.currentTime)
+      const type = answer?.headers.get('content-type') ?? null
+      if (answer && !engineDown(answer.status, type)) return ends(answer.status)
+      if (performance.now() - gone >= ENGINE_BACK_MS) return ends()
+      timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
+    }
+    void ask()
+    return () => {
+      left.abort()
+      window.clearTimeout(timer)
+    }
   }
   /** Another place she goes to is asked for at once, with a time of its own. */
   const elsewhere = (video: HTMLVideoElement) => {
@@ -412,7 +464,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       video.dispatchEvent(new Event('error'))
       return
     }
-    breaks(video, data.frag.type, reason, status)
+    breaks(video, data.frag.type, reason, status, engineMayReturn(reason, data))
   }
   /** A segment of a film that opened does not come. */
   const breaks = (
@@ -420,10 +472,34 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     kind: string,
     reason: LostReason,
     status: number | undefined,
+    engineReturns: boolean,
   ) => {
     release?.()
     count()
     failing ??= fails(kind)
+    failing.gone = engineReturns
+      ? (failing.gone ?? performance.now())
+      : undefined
+    const { gone } = failing
+    if (
+      gone !== undefined &&
+      performance.now() - gone < ENGINE_BACK_MS &&
+      !owner.hadItsTime()
+    ) {
+      // Another file would meet the same Motor.
+      const stops = [
+        awaitEngine(video, gone, (now) =>
+          givesUp(video, LOST[now ?? -1] ?? reason, now ?? status, false),
+        ),
+        counts(video),
+        elsewhere(video),
+        whenDry(video, () => owner.again(true, reason)),
+      ]
+      release = () => {
+        for (const stop of stops) stop()
+      }
+      return
+    }
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
     // Another file through the same Motor meets the same disk.
     const isOnly = () => reason === 'not_written' || owner.only()

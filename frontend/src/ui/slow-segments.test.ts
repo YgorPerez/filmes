@@ -24,6 +24,12 @@ type Answer = { status: number; after: number; type?: string } | 'never'
 /** What the Motor does with the `turn`th request for the film. */
 let motor: (turn: number) => Answer
 let asked: number[]
+/** What the engine behind the Motor answers when its playlist is asked for
+ * again, and when it was. */
+let engine: () => Response | Promise<Response>
+let masters: number[]
+let playlist: string
+const seconds = (since: number) => (performance.now() - since) / 1000
 let opened: Hls[]
 /** What the element says of the film it holds. */
 let readyState: number
@@ -88,12 +94,19 @@ class Buffers extends EventTarget {
 
 beforeEach(() => {
   asked = []
+  masters = []
+  playlist = PLAYLIST
   opened = []
   tried = false
   readyState = 2
   vi.useFakeTimers()
   vi.stubGlobal('XMLHttpRequest', Request)
   vi.stubGlobal('MediaSource', Buffers)
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url !== playlist) return new Response('', { status: 400 })
+    masters.push(performance.now())
+    return engine()
+  })
   // hls.js logs the browser's own `window.status`, which happy-dom lacks.
   vi.stubGlobal('status', '')
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:film')
@@ -109,11 +122,12 @@ afterEach(() => {
 
 /** Plays with nothing held, until the player hears it is over. `each` runs once a
  * second. With `searches`, a search of 1 second finds no other file, and the
- * player goes on with this one. */
+ * player goes on with this one. It ends by itself after `lasts` seconds. */
 async function plays(
   only: boolean,
   each: (at: number, video: HTMLVideoElement) => void = () => {},
   searches = false,
+  lasts = 2000,
 ) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
@@ -130,13 +144,18 @@ async function plays(
   const began = performance.now()
   const at = () => Math.round((performance.now() - began) / 1000)
   const said: number[] = []
+  let why: string | undefined
   let ended: { reason: string; at: number; goOn: boolean } | undefined
   let found: 'nothing' | undefined
   const owner: SegmentOwner = {
     only: () => only || found === 'nothing',
     startsAt: () => 0,
     hadItsTime: () => tried,
-    again: (on) => on && said.push(at()),
+    again: (on, reason) => {
+      if (!on) return
+      said.push(at())
+      why = reason
+    },
     lost: (reason, _, goOn) => {
       if (searches && goOn) {
         setTimeout(() => {
@@ -154,8 +173,9 @@ async function plays(
     owner,
   )
   hls.attachMedia(video)
-  hls.loadSource(PLAYLIST)
-  while (!ended && at() < 2000) {
+  hls.loadSource(playlist)
+  const startLoad = vi.spyOn(hls, 'startLoad')
+  while (!ended && at() < lasts) {
     each(at(), video)
     await vi.advanceTimersByTimeAsync(1000)
   }
@@ -165,6 +185,9 @@ async function plays(
     requests: asked.length,
     said: said[0],
     times: said.length,
+    why,
+    /** The places asked for again. */
+    starts: startLoad.mock.calls.map(([place]) => place).filter((n) => n! > 0),
     first: firstFragmentAt(video),
   }
 }
@@ -194,29 +217,132 @@ it('a segment the Motor gave up on is asked again 2 seconds later, and ends at 4
 
 it.each([
   [0, 'motor_gone'],
-  [404, 'session_gone'],
+  [503, 'refused'],
 ])('a Motor that is gone ends at once (%i)', async (status, reason) => {
-  motor = () => ({ status, after: 1 })
+  motor = () => ({ status, after: 1, type: 'text/plain' })
   const { ended, requests } = await plays(true)
   expect(ended).toMatchObject({ reason, goOn: false })
   expect(ended!.at).toBeLessThan(3)
   expect(requests).toBe(1)
+  expect(masters).toEqual([])
 })
 
-it.each([
-  // What `gate.go` answers as the engine ends, and until it starts again.
-  [502, 'application/json', 'motor_gone'],
-  [503, 'application/json', 'motor_gone'],
-  [503, 'text/plain', 'refused'],
-])(
-  'a %i of the Motor in %s ends at once as %s',
+const JSON_TYPE = 'application/json'
+const DOWN = () => new Response('{}', { status: 503, headers: JSON_HEADERS })
+const JSON_HEADERS = { 'content-type': JSON_TYPE }
+
+/** What `gate.go` answers as the engine ends, and until it starts again; and
+ * what the next engine says of a play it does not know (#6093). */
+const GONE = [
+  [502, JSON_TYPE, 'motor_gone'],
+  [503, JSON_TYPE, 'motor_gone'],
+  [404, 'text/plain', 'session_gone'],
+] as const
+
+it.each(GONE.flatMap((gone) => [true, false].map((only) => [...gone, only])))(
+  'an engine back in 3 seconds goes on in the same place (%i, %s, %s, only: %s)',
+  async (status, type, reason, only) => {
+    engine = () => (seconds(masters[0]!) < 3 ? DOWN() : new Response(TEXT))
+    motor = (turn) =>
+      turn === 1
+        ? { status: status as number, after: 1, type: type as string }
+        : 'never'
+    const { ended, said, why, starts } = await plays(
+      only as boolean,
+      (at, video) => {
+        // She goes on within what the film holds, and the place is hers.
+        if (at === 2) video.currentTime = 15
+      },
+      false,
+      30,
+    )
+    expect(ended).toBeUndefined()
+    expect(masters).toHaveLength(4)
+    expect(starts).toEqual([15])
+    expect(asked).toHaveLength(2)
+    // The film stands still, and the page says of what.
+    expect(said).toBeLessThan(3)
+    expect(why).toBe(reason)
+  },
+)
+
+it.each(GONE)(
+  'an engine still down after 15 seconds ends the film (%i, %s)',
   async (status, type, reason) => {
+    engine = DOWN
     motor = () => ({ status, after: 1, type })
-    const { ended, requests } = await plays(true)
+    const { ended, requests } = await plays(false)
     expect(ended).toMatchObject({ reason, goOn: false })
+    expect(ended!.at).toBeGreaterThanOrEqual(15)
+    expect(ended!.at).toBeLessThan(19)
     expect(requests).toBe(1)
   },
 )
+
+it('an engine that ends again at the same place has the same 15 seconds', async () => {
+  engine = () => new Response(TEXT)
+  motor = () => ({ status: 502, after: 1000, type: JSON_TYPE })
+  const { ended } = await plays(true)
+  expect(ended).toMatchObject({ reason: 'motor_gone' })
+  expect(masters.length).toBeGreaterThan(5)
+  expect(ended!.at).toBeGreaterThanOrEqual(14)
+  expect(ended!.at).toBeLessThan(20)
+})
+
+it('an engine that is back and opens nothing ends at 30 seconds', async () => {
+  engine = () => new Promise(() => {})
+  motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
+  const { ended } = await plays(true)
+  expect(masters).toHaveLength(1)
+  expect(ended).toMatchObject({ reason: 'motor_gone' })
+  expect(ended!.at).toBeGreaterThanOrEqual(30)
+  expect(ended!.at).toBeLessThan(34)
+})
+
+it('a source that refuses the engine that is back ends with its own reason', async () => {
+  engine = () => new Response('', { status: 502 })
+  motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
+  const { ended } = await plays(true)
+  expect(masters).toHaveLength(1)
+  expect(ended).toMatchObject({ reason: 'source_failed', goOn: false })
+})
+
+it('another place she goes to in the wait is the one asked for', async () => {
+  engine = () => (seconds(masters[0]!) < 6 ? DOWN() : new Response(TEXT))
+  motor = (turn) =>
+    turn < 3 ? { status: 503, after: 1, type: JSON_TYPE } : 'never'
+  const { ended, starts } = await plays(
+    true,
+    (at, video) => {
+      if (at !== 3) return
+      video.currentTime = 600
+      video.dispatchEvent(new Event('seeking'))
+    },
+    false,
+    30,
+  )
+  expect(ended).toBeUndefined()
+  expect(starts).toEqual([600, 600])
+})
+
+it('a film that is left in the wait asks for nothing more', async () => {
+  engine = DOWN
+  motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
+  await plays(true, undefined, false, 5)
+  const before = masters.length
+  expect(before).toBeGreaterThan(2)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(masters).toHaveLength(before)
+})
+
+it('an episode of its own address cannot come back, and ends at once', async () => {
+  playlist = 'http://127.0.0.1:11471/filmes/episodes/e1/video0.m3u8'
+  motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
+  const { ended } = await plays(true)
+  expect(ended).toMatchObject({ reason: 'motor_gone' })
+  expect(ended!.at).toBeLessThan(3)
+  expect(masters).toEqual([])
+})
 
 it('a segment the Motor could not write has 2 minutes and no search, with other files listed', async () => {
   motor = () => ({ status: 500, after: 1, type: 'text/plain' })

@@ -2763,6 +2763,14 @@ const SAME_PLACE =
 /** The same, while the disk does not take the film (#6047). */
 const DISK_REFUSES =
   'O Motor do filmes não conseguiu gravar o filme. Libere espaço em disco. Tentando de novo do mesmo ponto.'
+/** The same, while the engine of the Motor starts again (#6093). */
+const MOTOR_RETURNS =
+  'O Motor do filmes parou de responder. Tentando de novo do mesmo ponto.'
+const AGAIN_MESSAGES: Partial<Record<LostReason, string>> = {
+  not_written: DISK_REFUSES,
+  motor_gone: MOTOR_RETURNS,
+  session_gone: MOTOR_RETURNS,
+}
 
 /** While the film stands still and the Motor still works on what comes next. */
 const SLOW_LINK =
@@ -5752,12 +5760,12 @@ function useSource(
       if (on) {
         trace.note({ step: 'recovery', reason: 'same_file' })
         failsAgain(url)
-        return setRecovering(
-          reason === 'not_written' ? DISK_REFUSES : SAME_PLACE,
-        )
+        return setRecovering((reason && AGAIN_MESSAGES[reason]) ?? SAME_PLACE)
       }
       setRecovering((now) =>
-        [SAME_PLACE, DISK_REFUSES, SLOW_LINK].includes(now) ? '' : now,
+        [SAME_PLACE, DISK_REFUSES, MOTOR_RETURNS, SLOW_LINK].includes(now)
+          ? ''
+          : now,
       )
     },
     /** The film stands still, and the Motor still owes what comes next. */
