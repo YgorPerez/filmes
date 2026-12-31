@@ -159,9 +159,9 @@ func asideFile(engine *url.URL, src string) (input, identity string, err error) 
 	return markedFile(engine, src, "1")
 }
 
-// lastFile is asideFile for what nobody waits for: the thumbnails, the
-// fingerprint and the embedded text. The engine holds it from when the player
-// is short of film until it has enough (yielding.patch, #6123).
+// lastFile is asideFile for what comes after the film of any player:
+// the thumbnails, the fingerprint and the embedded text. The engine holds it from
+// when a player is short of film until it has enough (yielding.patch, #6123).
 func lastFile(engine *url.URL, src string) (input, identity string, err error) {
 	return markedFile(engine, src, "last")
 }

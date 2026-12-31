@@ -2854,7 +2854,7 @@ function useSource(
     rests: () => boolean
   },
 ) {
-  const { restore, startOver, startHere } = checkpoint
+  const { position, restore, startOver, startHere } = checkpoint
   const [source, setSource] = useState<Source>()
   const sourceNow = useRef(source)
   useEffect(() => {
@@ -5590,6 +5590,9 @@ function useSource(
         { once: true },
       )
     },
+    /** The file, on the screen or beside it, begins where the film is, so the
+     * Motor makes nothing before that place (#6132). */
+    startsAt: () => position.current,
     lost: (reason: LostReason, status?: number, goOn?: () => void) => {
       lostFilm.current = { url: sourceNow.current?.url, reason, goOn }
       trace.note({ step: 'episode_remux', reason, status })

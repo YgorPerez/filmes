@@ -174,6 +174,8 @@ export type SegmentOwner = {
   /** Nothing more comes, and why. The film breaks once it plays what it has.
    * `goOn` asks for the same place again, when the source may come back. */
   lost: (reason: LostReason, status?: number, goOn?: () => void) => void
+  /** Where the film goes on from, in seconds. */
+  startsAt: () => number
 }
 
 /** Waits for each segment the Motor makes until the Motor itself gives up, so a
@@ -479,10 +481,23 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       stay()
     }
   }
+  const parsed = 'hlsManifestParsed' as Extract<
+    Parameters<typeof engine.on>[0],
+    'hlsManifestParsed'
+  >
+  /** hls.js reads the setting right after this event, for this list alone. */
+  const onPlace = () => {
+    config.startPosition = owner.startsAt() || -1
+    queueMicrotask(() => {
+      config.startPosition = -1
+    })
+  }
+  engine.on(parsed, onPlace)
   engine.on(failed, onFatal)
   return () => {
     over = true
     release?.()
+    engine.off(parsed, onPlace)
     engine.off(failed, onFatal)
     if (config.loader === Guarded) config.loader = Usual
     config.fragLoadPolicy = usualPolicy

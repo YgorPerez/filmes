@@ -40,6 +40,7 @@ export const storyPlayer = {
   mediaBroke: async () => {},
   segments: {
     only: () => false,
+    startsAt: () => 0,
     hadItsTime: () => false,
     again: () => {},
     slow: () => {},
