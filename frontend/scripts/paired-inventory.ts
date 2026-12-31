@@ -186,9 +186,21 @@ function observation(capture: Capture) {
 
 type Observation = ReturnType<typeof observation>
 
+// `parse` stands in for the process's own `fetch`, so one runs at a time.
+let last: Promise<unknown> = Promise.resolve()
+function inTurn<A>(run: () => Promise<A>) {
+  const answer = last.then(run)
+  // Who asked hears the error. The next in line only waits for the end.
+  last = answer.catch(() => undefined)
+  return answer
+}
+
+const parse = (...asked: Parameters<typeof replay>) =>
+  inTurn(() => replay(...asked))
+
 // Let the production parser see the whole listing (including notices and
 // limits). Mock only its transport, before it can send any request.
-async function parse(
+async function replay(
   capture: Capture,
   name: string,
   media: Media,
@@ -216,19 +228,16 @@ async function traceRows(
   media: Media,
   signal: AbortSignal,
 ) {
-  const rows: (Stream | undefined)[] = []
-  if (!parsed.length) return rows
+  if (!parsed.length) return []
   const limit = capture.streams.length - listingRows(parsed).omittedRows
-  for (const value of capture.streams.slice(0, limit)) {
-    const single = await parse(
-      { ...capture, streams: [value] },
-      name,
-      media,
-      signal,
-    )
-    rows.push(single?.[0])
-  }
-  return rows
+  const singles = await Promise.all(
+    capture.streams
+      .slice(0, limit)
+      .map((value) =>
+        parse({ ...capture, streams: [value] }, name, media, signal),
+      ),
+  )
+  return singles.map((single) => single?.[0])
 }
 
 type Provider = Addon & {
@@ -313,9 +322,11 @@ async function discovery(
   finder: Observation[],
 ) {
   const signal = new AbortController().signal
-  const providers: Provider[] = []
-  for (const [i, { capture }] of finder.entries())
-    providers.push(await provided(media, capture, 'slot-' + i, signal))
+  const providers = await Promise.all(
+    finder.map(({ capture }, i) =>
+      provided(media, capture, 'slot-' + i, signal),
+    ),
+  )
   // Observe both numberings separately, even if the first one has choices.
   const first = await discoverUntil(
     media,
