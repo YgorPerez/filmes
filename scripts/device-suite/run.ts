@@ -417,6 +417,9 @@ if (import.meta.main) {
           ? { maxMinutes: args.maxMinutes }
           : {}),
         signal: abort.signal,
+        onMissed: (flow, lines) => {
+          console.error([`device-suite: ${flow} missed`, ...lines].join('\n'))
+        },
       })
 
       const json = JSON.stringify(report, null, 2)

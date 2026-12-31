@@ -129,7 +129,7 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
       advance(35)
       commands.push(`devq:clear:${pkg}`)
       restoredActions.push(`clear:${pkg}`)
-      if (behavior.failRestore) {
+      if (behavior.failRestore && slotCounter > 0) {
         return { exitCode: 1, stdout: '', stderr: 'device offline' }
       }
       return okShell('Success')
@@ -1088,6 +1088,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     const switchPolls: number[] = []
     let slotIndex = 0
     let marked = false
+    const missed: { flow: string; lines: readonly string[] }[] = []
 
     const session: DeviceSession = {
       ...baseOptions.session,
@@ -1122,6 +1123,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session,
       flows: ['source_switch'],
+      onMissed: (flow, lines) => missed.push({ flow, lines }),
       noiseCalibration: calibratedFloors,
     })
 
@@ -1131,7 +1133,14 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       samples: [null],
       missingReason: 'metric_not_observed',
     })
-    expect(switchPolls).toEqual([6, 10, 6, 6, 6, 6])
+    expect(switchPolls).toEqual([6, 25, 6, 6, 6, 6])
+    // The miss keeps the player's own lines, so its cause can be read.
+    expect(missed).toHaveLength(1)
+    expect(missed[0]!.flow).toBe('source_switch')
+    expect(missed[0]!.lines.length).toBeGreaterThan(0)
+    expect(
+      missed[0]!.lines.every((l) => /FinderOpening|SUITE_MARK/.test(l)),
+    ).toBe(true)
 
     // The playing source is the last row, so the other one is above it.
     const mark = commands.indexOf('shell:log -t SUITE_MARK switch_start')
@@ -1140,6 +1149,50 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       'shell:log -t SUITE_MARK switch_start',
       'shell:input keyevent 23',
     ])
+  })
+
+  it('starts every slot from cleared app data, signed in before the measure (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    await runDeviceSuite({
+      ...baseOptions,
+      flows: ['source_switch'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    const slots = [1, 2, 3, 4, 5, 6].map((slot) => {
+      const begin = commands.indexOf(`devq:begin:${slot}`)
+      const previousEnd =
+        slot === 1 ? 0 : commands.indexOf(`devq:end:${slot - 1}`)
+      return commands
+        .slice(previousEnd, begin)
+        .filter((c) => /clear:|force-stop|am start/.test(c))
+        .map((c) => /clear|force-stop|am start/.exec(c)![0])
+    })
+    for (const slot of slots) {
+      expect(slot).toEqual([
+        'force-stop',
+        'clear',
+        'am start',
+        'force-stop',
+        'am start',
+      ])
+    }
+  })
+
+  it('stops without measuring when the app data cannot be cleared (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: {
+        ...baseOptions.session,
+        async clearAppData() {
+          return { exitCode: 1, stdout: '', stderr: 'device offline' }
+        },
+      },
+    })
+
+    expect(report.results[0]?.reason).toBe('clear_app_data_failed')
+    expect(commands.some((c) => c.startsWith('devq:begin'))).toBe(false)
   })
 
   it('judges tcl without a temperature but still requires one on the other devices (#5895)', async () => {
@@ -1288,7 +1341,10 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       (s) => s.command === 'input keyevent 23',
     )
     expect(afterStart.length).toBeGreaterThan(0)
-    expect(afterStart.every((s) => s.ms === 2_500)).toBe(true)
+    // Each slot: the sign-in opening, which is not measured, then the launch.
+    expect(afterStart.map((s) => s.ms)).toEqual(
+      Array.from({ length: 6 }, () => [6_000, 2_500]).flat(),
+    )
     expect(afterProfile.length).toBeGreaterThan(0)
     expect(afterProfile.every((s) => s.ms === 1_500)).toBe(true)
   })

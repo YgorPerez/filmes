@@ -126,6 +126,10 @@ export type SuiteRunOptions = {
   readonly initialInstalledSha256?: string | null
   readonly settleMs?: number
   readonly launchSettleMs?: number
+  /** How long the first opening of a slot has to sign in, after a clear. */
+  readonly signInSettleMs?: number
+  /** Told the player's log lines when a flow ends without its measure. */
+  readonly onMissed?: (flow: DeviceFlow, lines: readonly string[]) => void
   readonly profileSettleMs?: number
   readonly seekPollAttempts?: number
   readonly seekPollIntervalMs?: number
@@ -380,6 +384,13 @@ type SlotState = {
   playerClosed: boolean
 }
 
+/** The player's own steps and the suite's marks: no title, link or account. */
+function playerLines(log: string): readonly string[] {
+  return log
+    .split('\n')
+    .filter((line) => /\b(?:FinderOpening|SUITE_MARK)\b/.test(line))
+}
+
 async function runFlowOnDevice(
   session: DeviceSession,
   profile: DeviceProfile,
@@ -387,6 +398,7 @@ async function runFlowOnDevice(
   clock: Clock,
   timings: FlowTimings,
   slotState: SlotState,
+  onMissed: SuiteRunOptions['onMissed'],
 ): Promise<Partial<Record<DeviceMetric, readonly number[]>>> {
   const driver = INPUT_DRIVERS[profile.inputMode]
 
@@ -545,14 +557,17 @@ async function runFlowOnDevice(
     // `step link, opened` is no substitute for `step file_change`: the new file
     // got ready beside the old one, so its opening takes a few milliseconds.
     const attempts = Math.max(1, timings.switchPollAttempts)
+    let lastLog = ''
     for (let attempt = 0; attempt < attempts; attempt++) {
       await clock.sleep(timings.switchPollIntervalMs)
       const logRes = await session.shell('logcat -d -v monotonic')
-      const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
+      lastLog = logRes.exitCode === 0 ? logRes.stdout : ''
+      const logs = parsePlaybackLogs(lastLog)
       if (logs.switchTimesMs.length > 0) {
         return { switch_time: logs.switchTimesMs }
       }
     }
+    onMissed?.(flow, playerLines(lastLog))
     return { switch_time: [] }
   }
 
@@ -622,11 +637,12 @@ export async function runDeviceSuite(
     profileSettleMs: options.profileSettleMs ?? 1_500,
     seekPollAttempts: options.seekPollAttempts ?? 5,
     seekPollIntervalMs: options.seekPollIntervalMs ?? 800,
-    switchPollAttempts: options.switchPollAttempts ?? 10,
+    switchPollAttempts: options.switchPollAttempts ?? 25,
     switchPollIntervalMs: options.switchPollIntervalMs ?? 800,
     playbackWindowMs: options.playbackWindowMs ?? 5_000,
   }
   const { settleMs, launchSettleMs } = flowTimings
+  const signInSettleMs = options.signInSettleMs ?? 6_000
 
   const startedAt = clock.nowMs()
   const limitMs = (options.maxMinutes ?? Infinity) * 60_000
@@ -874,6 +890,7 @@ export async function runDeviceSuite(
         const targetApk = apkByRole[slot.role]
         const needsInstall = installedSha256 !== targetApk.sha256
         let installOk = true
+        let cleared = true
 
         await timePhase('prepareMs', async () => {
           if (needsInstall) {
@@ -885,6 +902,17 @@ export async function runDeviceSuite(
             installedSha256 = targetApk.sha256
           }
           await options.session.shell(`am force-stop ${LAB_PACKAGE}`)
+          // The app keeps the source it played last, so a slot that inherits
+          // the switch of the one before starts from another row (#5895).
+          const clearRes = await options.session.clearAppData(LAB_PACKAGE)
+          if (clearRes.exitCode !== 0) {
+            cleared = false
+            return
+          }
+          // The first opening signs in to the lab Casa. No flow measures it.
+          await options.session.shell(`am start -W -n ${LAB_ACTIVITY}`)
+          await clock.sleep(signInSettleMs)
+          await options.session.shell(`am force-stop ${LAB_PACKAGE}`)
           await options.session.shell('logcat -c')
           // When app_start is not the measured first flow (e.g. TCL player-only
           // mode), bring the lab app to foreground in prep without scoring it.
@@ -894,15 +922,15 @@ export async function runDeviceSuite(
           }
         })
 
-        if (!installOk) {
+        if (!installOk || !cleared) {
           executedSlots.push({
             ...slot,
-            installed: false,
+            installed: installOk && needsInstall,
             skippedInstall: !needsInstall,
             status: 'failed',
           })
           runStatus = 'interrupted'
-          statusReason = 'install_failed'
+          statusReason = installOk ? 'clear_app_data_failed' : 'install_failed'
           break
         }
 
@@ -964,6 +992,7 @@ export async function runDeviceSuite(
                 clock,
                 flowTimings,
                 slotState,
+                options.onMissed,
               )
               for (const metric of profile.flowMetrics[flow]) {
                 collected.set(metricKey(flow, metric), metrics[metric] ?? [])
