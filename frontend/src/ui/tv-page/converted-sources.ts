@@ -175,8 +175,9 @@ function converter(
 ) {
   const { attempt, remember, denied, restricted, counted } = memory
   let asked = 0
-  /** Of those, the ones that gave a film nobody started yet (#6140). */
-  let spared = 0
+  /** The files whose voices were read, and that were left for them (#6140).
+   * They are no failure of who read them. */
+  const spared = { motor: 0, converter: 0 }
   // Late callbacks from a replaced film can only update its own diagnosis.
   let latest: { message?: string } = {}
   /** Whether it was given a file and brought no film of it. */
@@ -210,13 +211,14 @@ function converter(
     original: string[],
     language?: string,
   ) {
-    const required = languages(acceptedAudio ?? [], original)
-    if (!body.capabilities.cast)
-      return Boolean(language) || !speaksOnlyOthers(play.voices, required)
-    const heard = [play.voices.language() ?? '']
-    if (language) return speaks(heard, language)
+    const { cast } = body.capabilities
+    const heard = play.voices.language() ?? ''
+    if (language) return !cast || speaks([heard], language)
     if (!acceptedAudio) return true
-    return required.some((code) => speaks(heard, code))
+    const required = languages(acceptedAudio, original)
+    if (required.some((code) => speaks([heard], code))) return true
+    // The TV page also opens what nobody can tell is another language.
+    return !cast && !(required.length && namesLanguage(heard))
   }
   /** What to hear in `file`, in order. With no known original, the voice of the
    * title's country passes for it (#6140); it is a guess, and "Só estes" takes
@@ -296,6 +298,7 @@ function converter(
         trouble('source', { reason: 'voice_unavailable' })
         diagnosis.message =
           'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
+        spare({})
         return
       }
       count = counting
@@ -309,7 +312,12 @@ function converter(
   }
   const tried = new Set<string>()
   function canTry(media: string | undefined): media is string {
-    return !!media && !tried.has(media) && tried.size - spared < limit
+    return !!media && !tried.has(media) && tried.size - spared.motor < limit
+  }
+  /** A file is left for its voices: who read them did answer. */
+  function spare({ adapted }: Pick<Found, 'adapted'>) {
+    spared[adapted ? 'motor' : 'converter'] += 1
+    if (!adapted) doubted = doubtedBefore
   }
   function firstWait(inFull: boolean) {
     const given = doubted && !inFull ? DOUBTED_MS : undefined
@@ -347,6 +355,7 @@ function converter(
         : acceptedAudio && !requested.some((code) => speaks(tracks, code))
     ) {
       trouble('source', { reason: 'voice_unavailable' })
+      spare({ adapted: true })
       return
     }
     try {
@@ -404,12 +413,8 @@ function converter(
     },
     asked: () => asked,
     message: () => latest.message,
-    isOut: () => asked - spared >= limit,
-    /** Its film waits for the end of the list: the converter did answer. */
-    spare({ adapted }: Found) {
-      spared += 1
-      if (!adapted) doubted = doubtedBefore
-    },
+    isOut: () => asked - spared.converter >= limit,
+    spare,
     async of(
       file: Found,
       language?: string,
@@ -711,10 +716,10 @@ export function titleSources(
 
   const saysOriginal = ({ audio, converts }: Found) =>
     converts.original.some((code) => audio && speaks([audio], code))
-  /** Whether Chromecast would hear another voice in a file that says it has the
+  /** Whether another voice would be heard in a file that says it has the
    * original: several of its voices name no language. */
   const breaksPromise = (file: Found) =>
-    Boolean(file.castMedia) && saysOriginal(file) && !originalVoice(file)
+    saysOriginal(file) && !originalVoice(file)
 
   /** `file`, unless it only has dubs: another that may have the original goes
    * first, and with none left the best of the dubs plays (#2703). */
@@ -760,7 +765,7 @@ export function titleSources(
       .concat(conversions.isOut() ? [] : kept)
       .filter((file) => file.url !== url)
     return (
-      waiting.some((file) => !refused(file) && mayHave(file.detail)) ||
+      waiting.some((file) => mayHave(file.detail)) ||
       (!end &&
         rows.some(
           (row) =>
