@@ -2415,7 +2415,7 @@ open class ViewingActivity : Activity() {
         val out = leftOut(above = emptySet()) + blockedFiles + store.setAside.of(title, wanted) + id +
             listOfNotNull(playingSource, behind?.source).map { it.data.optString("fileId") }
         val list = file.optJSONArray("sourceDetails") ?: listing
-        val waits = (0 until (list?.length() ?: 0)).mapNotNull(list!!::optJSONObject).any {
+        val waits = (0 until (list?.length() ?: 0)).mapNotNull { list!!.optJSONObject(it) }.any {
             it.optString("fileId") !in out && !it.optBoolean("camera") && !it.optBoolean("unplayable") && acceptsHeight(it) &&
                 !statesNone(it) && speaksLanguage(it.optJSONArray("audio"), wanted)
         }
