@@ -4,7 +4,7 @@
 // phone-latency.ts. The procedure, and how to read what it prints, is in
 // docs/research/2026-12-27-phone-launch-first-command.md.
 //
-//   node packages/finder/phone-latency-run.ts record <folder> cold|warm [--no-video] [--signed-out]
+//   node packages/finder/phone-latency-run.ts record <folder> cold|warm [--no-video] [--signed-out] [--early <ms>]
 //   node packages/finder/phone-latency-run.ts analyze <folder>
 //   node packages/finder/phone-latency-run.ts report <folder>...
 //   node packages/finder/phone-latency-run.ts plan <script>
@@ -382,11 +382,21 @@ const recordLaunch = (
   launch: 'cold' | 'warm',
   video: boolean,
   profile: Profile,
-) =>
-  record(folder, phonePlan(app, launch, profile, option('--profile')), video, {
-    launch,
-    profile,
-  })
+) => {
+  const early = option('--early')
+  return record(
+    folder,
+    phonePlan(
+      app,
+      launch,
+      profile,
+      option('--profile'),
+      early === undefined ? undefined : Number(early),
+    ),
+    video,
+    { launch, profile, early },
+  )
+}
 
 function routeOf(flow: string) {
   const route = PHONE_ROUTES[flow]
@@ -1197,7 +1207,9 @@ const [command, ...rest] = process.argv.slice(2)
 const args = rest.filter(
   (arg, at) =>
     !arg.startsWith('--') &&
-    !['--serial', '--package', '--profile'].includes(rest[at - 1] ?? ''),
+    !['--serial', '--package', '--profile', '--early'].includes(
+      rest[at - 1] ?? '',
+    ),
 )
 if (command === 'record')
   await recordLaunch(

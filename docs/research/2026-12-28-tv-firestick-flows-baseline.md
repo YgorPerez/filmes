@@ -240,9 +240,10 @@ O pedido 525 do `devq` releu as dez gravações de 29/12, todas com dados invent
 | abrir, do Início       |        5 | 2.108 / 2.132 | 647 / 698     |
 | voltar ao Início       |        5 | 2.083 / 2.098 | 2.100 / 2.115 |
 
-- **Voltar ao Início é a exceção.** Algo mais, fora dessas colunas, muda até 2,1 s. A causa não foi achada.
-- **O juiz agora deixa a barra fora** das regiões que vão até a borda: `screen`, `page`, `home`, `results` e `section`.
-- **As tabelas dos nove fluxos ainda têm a barra na conta.** Os tempos de abrir, voltar e chegar ao Início são altos demais, em até 1,5 s onde a barra foi a última a mudar. As gravações delas têm dados reais e não foram relidas. "Primeira mudança" não muda.
+- **Voltar ao Início leva 0,54 s, e não 2,1 s.** A causa é a mesma barra noutro lugar: a página do Início acaba 28 dp antes da borda, e a barra dela fica nas colunas 464 e 465. A última linha da tabela ainda a tem na conta. O pedido 558 do `devq` (31/12) releu as dez voltas das duas versões sem as colunas 463 a 466: de 2.100 / 2.132 para 539 / 582 ms, com ganho de 1,5 s ou mais nas dez. No meio do intervalo só as colunas 464 e 465 ainda diferem do fim.
+- **O juiz agora deixa as duas barras fora.** A da borda sai de `screen`, `page`, `home`, `results` e `section`; a do Início, de `screen`, `page` e `home`.
+- **As tabelas dos nove fluxos ainda têm a barra na conta.** Os tempos de abrir, voltar e chegar ao Início são altos demais, em até 1,5 s onde a barra foi a última a mudar. As gravações delas têm dados reais, e os nove fluxos precisam ser gravados de novo. "Primeira mudança" não muda.
+- **Na abertura do app a barra explica só uma parte.** O pedido 558 releu as gravações de 28/12 e devolveu só números. Entram nelas também as de validação e com espelho, então estes tempos não substituem a tabela de [#4874](https://github.com/YgorPerez/filmes/issues/4874). Medianas com e sem a barra: OK no perfil, 3.009 e 2.632 ms (n=7); voltar ao app, 4.443 e 3.918 ms (n=21); abrir o app, 5.384 ms nos dois casos (n=23).
 - A meta de 100 ms continua aberta em todos esses comandos.
 
 Os dados inventados não têm pôsteres. A memória no fim da rota ficou entre 163 e 176 MB depois e entre 165 e 168 MB antes, mas o custo de guardar uma página com pôsteres de verdade não foi medido.
