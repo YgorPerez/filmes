@@ -117,6 +117,7 @@ import {
   type TorrentReason,
 } from './source-details'
 import {
+  heldUntil,
   LEFT_HOUSEHOLD,
   POSITION_FAILURE,
   isResolverCode,
@@ -314,6 +315,7 @@ import {
   type SpeechStatus,
 } from './speech-sync'
 import { pause, readLocally } from './local-reading'
+import { spares } from './seek-thumbnails'
 
 export type { SpeechReader } from './speech-sync'
 
@@ -768,6 +770,24 @@ function readAddress({ file, url, converted }: Source) {
   return converted && extensionVersion() ? neutralLink(address) : address
 }
 
+/** The hash of a file, and its two ends when it is a Matroska. */
+type Inspected = { file: SubtitleFile; ends?: FileEnds }
+
+async function inspectFile(
+  source: Source,
+  motor = () => knownLocalService(browserStorage()),
+): Promise<Inspected> {
+  const url = readAddress(source)
+  let ends: FileEnds | undefined
+  const inspect = (value: FileEnds) => {
+    ends = value
+  }
+  const file = await (source.local && !source.file
+    ? fileHash(url, fetch, inspect)
+    : sourceHash(url, motor, fetch, inspect))
+  return { file, ends }
+}
+
 /** The external subtitles of the file the browser plays (the file itself,
  * never the remux playlist): by its hash when the bytes answer a range (the
  * local engine, or a link that allows it), else by the title alone. None
@@ -778,21 +798,10 @@ export async function externalSubtitles(
   chapterFailed: (reason: string) => void,
   signal?: AbortSignal,
 ): Promise<FoundSubtitles> {
-  const url = readAddress(source)
-  let ends: FileEnds | undefined
-  const inspect = (value: FileEnds) => {
-    ends = value
-  }
-  const file = await (
-    source.local && !source.file
-      ? fileHash(url, fetch, inspect)
-      : sourceHash(
-          url,
-          () => knownLocalService(browserStorage()),
-          fetch,
-          inspect,
-        )
-  ).catch(() => undefined)
+  const { file, ends } =
+    (await source.inspected) ??
+    (await inspectFile(source).catch(() => undefined)) ??
+    {}
   const listed = listedSubtitles(
     props,
     file,
@@ -800,6 +809,21 @@ export async function externalSubtitles(
     signal,
   )
   if (!ends || !file) return listed
+  const [own, found] = await Promise.all([
+    ownOf(props, source, file, ends, chapterFailed),
+    listed,
+  ])
+  return { ...found, ...own }
+}
+
+/** The ASS tracks and the chapters of a Matroska, by its two ends. */
+async function ownOf(
+  props: FilmPlayerProps,
+  source: Source,
+  file: SubtitleFile,
+  ends: FileEnds,
+  chapterFailed: (reason: string) => void,
+): Promise<FoundSubtitles> {
   const { assTracks, readChapters } = await import('./ass-track')
   const chapters = props.episode
     ? await readChapters(ends).catch((error: unknown) => {
@@ -816,13 +840,12 @@ export async function externalSubtitles(
     : undefined
   const withChapter = chapter ? { markers: { ...source.markers, chapter } } : {}
   if (!new TextDecoder('latin1').decode(ends.head).includes('S_TEXT/ASS'))
-    return { ...(await listed), ...withChapter }
+    return withChapter
   const embedded = assTracks(ends).map((track) => ({
     ...track,
     url: track.url + ':' + file.hash,
   }))
   return {
-    ...(await listed),
     ...withChapter,
     styledSubtitles: [
       ...embedded,
@@ -1092,6 +1115,16 @@ export type StyledSubtitle = {
   embedded?: import('./ass-track').EmbeddedAss
 }
 
+/** The file is not one whose ASS this page can take out. */
+const ASS_BROKEN = /^ass_(?:index|size|cluster)$/
+/** Whether an ASS inside the file was not read because of the network, which
+ * says nothing of the file (#6014). */
+export const assUnread = (reason: string) => /^ass_(?:range|read)$/.test(reason)
+
+/** How long to wait before the next try to read a file for its subtitles, once
+ * `turn` tries before failed: 2 s, 4 s, and so on to a minute. */
+export const readGap = (turn: number) => Math.min(60_000, 2000 * 2 ** turn)
+
 /** If the script cannot be read, keep the selected language and purpose. */
 export function plainAlternative(
   video: HTMLVideoElement,
@@ -1274,6 +1307,12 @@ export type Source = {
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
+  /** Beside the Motor, the browser plays the file as it is (#6014): this opens
+   * the same file through the Motor, for when it does not. */
+  throughMotor?: (signal: AbortSignal) => Promise<Source>
+  /** What the Motor read of that file as it opened: undefined when it could
+   * not. The subtitles are looked up by it, with no second read. */
+  inspected?: Promise<Inspected | undefined>
   /** Only the native element reads this. All other readers keep the original. */
   nativePlayback?: string
   /** The file as the server gave it, for the hand-off (`url` may be the
@@ -2725,6 +2764,7 @@ function useSource(
     | 'restore'
     | 'startOver'
     | 'startHere'
+    | 'retrySeek'
     | 'come'
     | 'arrived'
     | 'onItsWay'
@@ -5300,6 +5340,77 @@ function useSource(
     if (intent.at !== undefined) starts.stage('player', at)()
   }
 
+  /** The file the browser was left to play alone, once it was given up. */
+  const leftAlone = useRef<Source['throughMotor']>(undefined)
+  /** Why the Motor is taking the file over, until it did. */
+  const takingOver = useRef<GoesWhy>(undefined)
+  /** Beside the Motor, a file the browser does not play as it is, or whose
+   * subtitle only the Motor gives, goes on through the Motor from the same
+   * place, once (#6014). A slow or broken download is no reason. Gives whether
+   * it does. */
+  function goesToMotor(why: GoesWhy) {
+    const alone = source
+    if (!alone?.throughMotor || pending || failure) return false
+    if (leftAlone.current === alone.throughMotor) {
+      // It fails while the Motor opens it for a subtitle: the Motor still comes.
+      if (takingOver.current !== 'subtitle') return false
+      takingOver.current = why
+      return true
+    }
+    const video = live()
+    // The Motor would read the same bytes over the same link.
+    if (why === 'stalled' && video && starves(video)) return false
+    if (why === 'error' && mediaError() === 2) return false
+    leftAlone.current = alone.throughMotor
+    takingOver.current = why
+    dropBeside()
+    const code = why === 'error' ? mediaError() : undefined
+    trace.note({
+      step: 'link',
+      reason: 'alone_' + why,
+      origin: code ? mediaCode(code) : undefined,
+    })
+    if (why !== 'subtitle') {
+      trace.media(why)
+      starts.retry()
+    }
+    recover('same_file')
+    const version = revision.current
+    const play = controller.current?.signal
+    void alone
+      .throughMotor(
+        play?.aborted === false ? play : new AbortController().signal,
+      )
+      .then(
+        (found) => (found.container === 'remux' ? found : undefined),
+        (error: unknown) => {
+          trace.note({
+            step: 'link',
+            reason: 'motor_gone',
+            origin: kindOf(error),
+          })
+          return undefined
+        },
+      )
+      .then((found) => {
+        const last = takingOver.current
+        takingOver.current = undefined
+        if (version !== revision.current) return
+        // A subtitle that is missing is no reason to leave the film.
+        if (!found) {
+          if (last && last !== 'subtitle')
+            void requestPlay({
+              from: alone.next,
+              mediaFailed: true,
+              trigger: last,
+            })
+          return
+        }
+        setRecovering(THROUGH_MOTOR)
+        show({ ...found, inspected: alone.inspected, note: THROUGH_MOTOR })
+      })
+    return true
+  }
   function play(
     from: number,
     mediaFailed = false,
@@ -5327,6 +5438,8 @@ function useSource(
       return
     }
     if (mediaFailed && loseSlow(trigger)) return
+    if (mediaFailed && trigger !== 'wrong_length' && goesToMotor(trigger))
+      return
     if (
       (pending &&
         !avoid &&
@@ -5647,6 +5760,8 @@ function useSource(
       blocked: blocked.current,
       manual: manual || undefined,
       pickedOver: pick !== undefined,
+      // One prepared out of sight has nothing to go on from.
+      opensAlone: pick === undefined,
       remaining: mediaFailed ? source?.remaining : undefined,
       signal: work.signal,
       links: manual ? [] : links.current,
@@ -7084,6 +7199,7 @@ function useSource(
     // One that stands completely still has its own rule: the file that gets
     // ready for a slow one is not waited for.
     dropSlow()
+    if (goesToMotor('stalled')) return
     remember()
     const over = !source.manual && source.remaining === 0
     // The files left for last are still to be tried (#4891).
@@ -7304,6 +7420,7 @@ function useSource(
     ),
     acceptAnyLanguage,
     chooseSource,
+    goesToMotor,
     /** Her pick that opens another file, from the tap until it plays, fails or
      * is cancelled; ended, what was said of it. */
     pick:
@@ -7711,6 +7828,9 @@ type RecoveryOptions = {
   press?: Press
   /** The title's files a play by itself leaves for last. */
   aside?: () => string[]
+  /** Beside the Motor, a file the browser opens by itself may play as it is:
+   * this play goes on through the Motor when that fails (#6014). */
+  opensAlone?: boolean
   trace: ResolverAttempt
 }
 
@@ -7720,6 +7840,53 @@ type Offered = { next: number; fileId?: string; torrent: BrowserTorrent }
 
 /** A torrent no peer answered for. */
 const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
+
+/** Why a file the browser was playing alone goes on through the Motor. */
+type GoesWhy = Exclude<MediaTrigger, 'wrong_length'> | 'subtitle'
+
+/** Whether the film that stands still may be waiting for bytes. Chrome works
+ * `buffered` out from the bytes of a plain file, and after a download that
+ * broke it told of 12 s it did not hold. A browser that still loads has not
+ * got what it wants, so only one that rests on enough film is stuck. */
+const starves = (video: HTMLVideoElement) =>
+  video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA &&
+  (video.networkState !== HTMLMediaElement.NETWORK_IDLE ||
+    heldUntil(video.buffered, video.currentTime) - video.currentTime < 1)
+
+/** Waits until the film can spare the network. */
+async function untilSpared(video: HTMLVideoElement, signal: AbortSignal) {
+  while (!signal.aborted && !spares(video)) await pause(1000, signal)
+}
+
+/** What the loading screen says as the Motor takes the file (#6014). */
+const THROUGH_MOTOR = 'Continuando pelo Motor do filmes.'
+
+/** The two ends of the file of `source`. A read the network failed says nothing
+ * of the file (#6014): it is tried again, each time after a longer wait and
+ * once the film can spare the network. None once `signal` is aborted. */
+async function readUntil(
+  source: Source,
+  video: HTMLVideoElement | null,
+  signal: AbortSignal,
+) {
+  let read = await source.inspected
+  for (let turn = 0; !read && !signal.aborted; turn++) {
+    await pause(readGap(turn), signal)
+    if (video) await untilSpared(video, signal)
+    if (signal.aborted) return
+    // `file_unread` told of the first one, and the next read may work.
+    read = await inspectFile(source).catch(() => undefined)
+  }
+  return signal.aborted ? undefined : read
+}
+
+/** Whether nothing of the file's subtitles is lost with it played as it is. */
+async function subtitlesShow({ ends }: Inspected) {
+  const head = ends?.head
+  if (!head) return false
+  const { showsSubtitles } = await import('./ass-track')
+  return showsSubtitles(head)
+}
 
 /** What the loading screen says while a ready source waits for a better
  * one (#2575). */
@@ -8334,7 +8501,7 @@ function useLocalEngine(
     recovery: RecoveryOptions,
   ): Promise<Source> {
     motor.current = besideMotor(local)
-    const chosen = await request<
+    const { selfSufficient, ...chosen } = await request<
       Source & { remux?: boolean; torrent?: LocalTorrent }
     >(
       {
@@ -8349,8 +8516,39 @@ function useLocalEngine(
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
     // remuxes one the browser does not open.
     if (!chosen.torrent) {
-      const source = await remuxed(chosen, recovery, cap)
+      const convert = (signal: AbortSignal) =>
+        remuxed({ ...chosen, remux: true }, { ...recovery, signal }, cap)
+      const alone =
+        selfSufficient && recovery.opensAlone && local.kind === 'motor'
+      const source: Source = alone
+        ? {
+            ...chosen,
+            file: chosen.url,
+            container: 'direct',
+            selfSufficient,
+            throughMotor: async (signal) => {
+              // The address of a Motor that stopped only fails later, with the
+              // file already left.
+              if (!(await knownLocalService(browserStorage())))
+                throw new TorrentUnavailable('gone')
+              return convert(signal)
+            },
+            inspected: inspectFile(chosen, () => Promise.resolve(local)).catch(
+              (error: unknown) => {
+                note({
+                  step: 'track',
+                  reason: 'file_unread',
+                  origin: kindOf(error),
+                })
+                return undefined
+              },
+            ),
+          }
+        : selfSufficient
+          ? await convert(recovery.signal)
+          : await remuxed(chosen, recovery, cap)
       if (
+        (alone || !selfSufficient) &&
         !chosen.remux &&
         !chosen.container &&
         !chosen.converted &&
@@ -8639,7 +8837,9 @@ function useLocalEngine(
     }
     while (true) {
       try {
-        return await request<Source>(asked, recovery)
+        const answer = await request<Source>(asked, recovery)
+        // Beside the Motor, a resume moves to no other file (#3317).
+        return motor.current ? { ...answer, selfSufficient: undefined } : answer
       } catch (error) {
         const step = error instanceof AdvanceSource ? error.step : undefined
         if (
@@ -9181,6 +9381,8 @@ export function usePlayer(
     if (props.shared || !source.needsEmbedded) return
     const motor = await knownLocalService(browserStorage())
     if (!motor) return
+    // The Motor reads the whole file for it: the film goes first (#6014).
+    if (source.throughMotor && video) await untilSpared(video, signal)
     const embedded = await readLocally(motor, source.file ?? source.url, signal)
     if (embedded !== undefined)
       found(
@@ -9218,6 +9420,44 @@ export function usePlayer(
       remove?.()
     }
   }, [shown, video, initialTracks])
+  /** The styled tracks the network kept the page from reading, and the one of
+   * them she put on again. */
+  const styledReads = useRef<{ unread: Set<string>; again?: string }>({
+    unread: new Set(),
+  })
+  // A subtitle that only the Motor gives sends the file to it (#6014).
+  const inspected = shown?.throughMotor && shown.inspected
+  const settled = !controls.pending
+  const wantsMotor = useEffectEvent(() => controls.goesToMotor('subtitle'))
+  const playing = useEffectEvent(() => shown)
+  /** The file's own tracks, when its ends were only read later. */
+  const readLate = useEffectEvent(
+    async ({ file, ends }: Inspected, signal: AbortSignal) => {
+      if (!shown || !ends) return
+      const own = await ownOf(reading, shown, file, ends, (reason) =>
+        note({ step: 'track', reason: 'chapter_' + reason }),
+      )
+      const now = signal.aborted ? undefined : playing()
+      if (now) found(now, own)
+    },
+  )
+  useEffect(() => {
+    if (!inspected || !settled) return
+    const left = new AbortController()
+    const { signal } = left
+    const check = async () => {
+      const first = await inspected
+      const source = playing()
+      const read = first ?? (source && (await readUntil(source, video, signal)))
+      if (!read) return
+      const show = await subtitlesShow(read)
+      if (signal.aborted) return
+      if (!show) wantsMotor()
+      else if (!first) await readLate(read, signal)
+    }
+    void check()
+    return () => left.abort()
+  }, [inspected, settled, video])
   const { stay } = checkpoint
   // Another page: the TV goes on when the picture did not come here.
   useEffect(() => stay, [stay])
@@ -10071,9 +10311,27 @@ export function usePlayer(
     /** Hears the tracks Voz read in a file. */
     tracksRead: fileRead,
     audioChosen,
-    styledFailed: (reason: string, language: string) => {
+    /** `never`: the page read nothing of this track since it was put on. */
+    styledFailed: (
+      reason: string,
+      { language, url }: Pick<StyledSubtitle, 'language' | 'url'>,
+      never: boolean,
+    ) => {
       note({ step: 'track', reason, language })
       tell('wrong_subtitle', { subtitle: language })
+      // The Motor gives the same subtitle as plain text. A read the network
+      // failed is tried again on the page (`styled-subtitles.tsx`): the film
+      // moves for it only when she puts the track on again and it still fails.
+      const { unread } = styledReads.current
+      const insists = never && styledReads.current.again === url
+      if (assUnread(reason) && !insists) unread.add(url)
+      else if (insists || ASS_BROKEN.test(reason))
+        controls.goesToMotor('subtitle')
+    },
+    /** She put a styled track on by hand. */
+    styledChosen: (url: string | undefined) => {
+      const { unread } = styledReads.current
+      styledReads.current.again = url && unread.has(url) ? url : undefined
     },
     subtitleDelay,
     subtitleSync,

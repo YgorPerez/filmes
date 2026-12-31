@@ -91,7 +91,8 @@ function keptOf(source: Source): KeptSource {
 }
 
 /** Keeps the link of what plays; anything else that plays (a torrent, the
- * Motor's address, a file of hers) forgets the title's. */
+ * Motor's address or a file it stands by for, a file of hers) forgets the
+ * title's. */
 export function keepLink(
   storage: BrowserStorage | undefined,
   key: string,
@@ -99,7 +100,12 @@ export function keepLink(
   now = Date.now(),
 ) {
   const others = read(storage, now).filter((k) => k.key !== key)
-  if (source.local || source.supplied || !/^https?:/.test(source.url))
+  if (
+    source.local ||
+    source.throughMotor ||
+    source.supplied ||
+    !/^https?:/.test(source.url)
+  )
     return write(storage, others)
   const before = read(storage, now).find((k) => k.key === key)
   // The same file going on is no reason to forget the better one.

@@ -344,3 +344,34 @@ test('cancelling during silent inspection cannot return the original', async () 
   expect(answer).not.toHaveProperty('url')
   expect(answer).not.toHaveProperty('asks')
 })
+
+test('beside the Motor, a file is converted until its tracks are known, and then plays as it is (#6014)', async () => {
+  const { page } = await casa(useFixture(), mislabelled.slice(1))
+  const motor = {
+    ...german,
+    browser: undefined,
+    motor: true,
+    remux: true,
+    torrents: true,
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AC-3', 'E-AC-3', 'DTS'],
+      nativeContainers: ['mp4', 'webm'],
+      opensMkv: true,
+      extension: false,
+      skipUnplayable: true,
+    },
+  }
+  const first = await page(motor)
+  expect(first).toMatchObject({ url: linkOf('b'), remux: true })
+  expect(first).not.toHaveProperty('selfSufficient')
+  await vi.waitFor(() => expect(known('b')).toBeDefined())
+  const next = await page(motor)
+  expect(next).toMatchObject({ url: linkOf('b'), selfSufficient: true })
+  expect(next).not.toHaveProperty('remux')
+  // A page from before says nothing of it, and is converted for as before.
+  const { opensMkv: _, ...older } = motor.capabilities
+  expect(await page({ ...motor, capabilities: older })).toMatchObject({
+    remux: true,
+  })
+})

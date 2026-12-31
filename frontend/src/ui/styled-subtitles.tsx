@@ -2,10 +2,14 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type JASSUB from 'jassub'
 import {
+  assUnread,
   plainAlternative,
+  readGap,
+  type usePlayer,
   type StyledSubtitle,
 } from '@filmes/finder/web-player'
 import type { SubtitleAppearance } from '@filmes/finder/subtitle-appearance'
+import { pause } from '@filmes/finder/local-reading'
 import { CueArea, CueLine, SubtitleCues, type CueRoom } from './subtitle-cue'
 import { followDrawn } from './drawn-picture/drawn-cues'
 
@@ -15,13 +19,14 @@ type Props = {
   delay: number
   appearance: SubtitleAppearance
   room: CueRoom
-  failed: (reason: string, language: string) => void
+  failed: PlayerControls['styledFailed']
 }
 
 function seconds(time: string) {
   return time.split(':').reduce((total, n) => total * 60 + Number(n), 0)
 }
 
+type PlayerControls = ReturnType<typeof usePlayer>
 type Line = { start: number; end: number; text: string; dialogue: boolean }
 
 /** Keep the original ASS of signs, songs, drawings and typeset lines. Ordinary
@@ -229,7 +234,7 @@ function Canvas({
 }
 
 /** Reads the script and says each fault as it happens: a read that failed, each
- * time; fonts that do not serve, once while they stay so; and nothing of the
+ * time, but those of the network once until one works; fonts that do not serve, once while they stay so; and nothing of the
  * reads that come after the drawing failed. */
 function useFaults(
   subtitle: StyledSubtitle,
@@ -241,18 +246,38 @@ function useFaults(
   useEffect(() => {
     latest.current = failed
   }, [failed])
-  const told = useRef<{ drawing?: boolean; fonts?: string }>({})
-  const say = (reason: string) => latest.current(reason, subtitle.language)
+  const told = useRef<{ drawing?: boolean; fonts?: string; read?: true }>({})
+  /** The tries the network failed since the last that worked, and when the
+   * next may go. They outlast a read: each 15 s of film starts another. */
+  const missed = useRef({ turns: 0, until: 0 })
+  const [unread, setUnread] = useState<string>()
+  const say = (reason: string) =>
+    latest.current(reason, subtitle, !told.current.read)
   return {
+    /** Why the last read failed, when the network did it: it goes on trying. */
+    unread,
     read: async (at: number, signal: AbortSignal) => {
+      const left = missed.current.until - performance.now()
+      if (left > 0) await pause(left, signal)
+      signal.throwIfAborted()
       let script: Script
       try {
         script = await load(subtitle, at, signal)
       } catch (error) {
-        if (!signal.aborted && !told.current.drawing)
-          say(readFailureOf(error as Error))
+        if (signal.aborted) throw error
+        const reason = readFailureOf(error as Error)
+        const turn = missed.current.turns
+        if (assUnread(reason)) {
+          const until = performance.now() + readGap(turn)
+          missed.current = { turns: turn + 1, until }
+          setUnread(reason)
+        }
+        if (!told.current.drawing && !(assUnread(reason) && turn)) say(reason)
         throw error
       }
+      missed.current = { turns: 0, until: 0 }
+      setUnread(undefined)
+      told.current.read = true
       const fonts = fontFaultOf(script)
       if (fonts && fonts !== told.current.fonts && !told.current.drawing)
         say(fonts)
@@ -279,20 +304,22 @@ export default function StyledSubtitles({
   // A read covers thirty seconds, fifteen more than the next refresh.
   const at = subtitle.embedded ? Math.max(0, Math.floor(now / 15) * 15) : 0
   const [broken, setBroken] = useState<string>()
-  const { read, drawingFailed } = useFaults(subtitle, failed, setBroken)
+  const { read, unread, drawingFailed } = useFaults(subtitle, failed, setBroken)
   const { data, error } = useQuery({
     queryKey: ['subtitle-script', subtitle.url, at],
     queryFn: ({ signal }) => read(at, signal),
     gcTime: 0,
     staleTime: Infinity,
-    retry: false,
+    // `read` waits before it tries again.
+    retry: (_, error) => assUnread(readFailureOf(error)),
+    retryDelay: 0,
     placeholderData: keepPreviousData,
     structuralSharing: false,
   })
   // The controls lift only the dialogue. The canvas stays anchored to the
   // picture even with a panel beside it.
   const { lines, styled } = useMemo(() => split(data?.script ?? ''), [data])
-  const readFailure = error && readFailureOf(error)
+  const readFailure = unread ?? (error && readFailureOf(error))
   const fault = broken ?? readFailure ?? (data && fontFaultOf(data))
   // Read the fallback's cues without selecting it in the browser. A native
   // selection would make the player reconsider its automatic styled choice.

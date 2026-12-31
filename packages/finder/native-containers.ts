@@ -65,15 +65,17 @@ function probedMkv() {
  * containers the browser opens by itself, and whether the Extensão do Finder,
  * which reads a Real-Debrid link and no other (#3453), is here. The Extension
  * leaves its mark before any script of the page runs, and is looked for again
- * at each request. Beside the Motor (`motor`) no container matters: it reads
- * any track. */
+ * at each request. Beside the Motor (`motor`), which reads any track, the MKV is
+ * told apart (`opensMkv`, #6014): it says how the file that was chosen plays,
+ * and the order of the files, which goes by the containers, stays. */
 export async function linkCapabilities(motor = false) {
   const extension = extensionVersion() !== undefined
   const probe = document.createElement('video')
   const nativeContainers = ['mp4', 'webm'].filter(
     (container) => probe.canPlayType(`video/${container}`) !== '',
   )
-  if (!motor && isChromium() && (await probedMkv()))
-    nativeContainers.unshift('mkv')
+  const mkv = isChromium() && (await probedMkv())
+  if (motor) return { nativeContainers, extension, opensMkv: mkv || undefined }
+  if (mkv) nativeContainers.unshift('mkv')
   return { nativeContainers, extension }
 }
