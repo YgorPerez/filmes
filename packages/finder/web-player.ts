@@ -2659,8 +2659,10 @@ const LOST_MESSAGES: Partial<Record<LostReason, string>> = {
 const SAME_PLACE =
   'A fonte parou de responder. Tentando de novo do mesmo ponto.'
 
-/** How many stalls of 15 s at one place the only file has: 2 minutes. */
-const SAME_FILE_STALLS = 8
+/** How long the only file has at the place where it stopped, and when it is
+ * opened again there: each time throws away what was on its way (#6022). */
+const SAME_FILE_MS = 120_000
+const OPENS_AGAIN_MS = [QUIET_MS, 45_000, 105_000]
 
 const NOT_PLAYED = 'Não tocou neste navegador'
 
@@ -3518,22 +3520,26 @@ function useSource(
   const stalled = useRef(0)
   /** The file whose search for another found none: it is all there is. */
   const onlyOne = useRef<string>(undefined)
-  /** The stalls in a row of the only file at one place. */
-  const stoodAt = useRef<{ url: string; at: number; times: number }>(undefined)
-  /** The only file stopped: it is asked for again from the same place, at 15 s,
-   * 45 s and 105 s, for `SAME_FILE_STALLS` (#6022). A link that is only slow
-   * has the time between them to bring the film. Whether there is time left. */
+  /** Where the only file stopped, since when, and how often it was opened
+   * again there. */
+  const stoodAt = useRef<{
+    url: string
+    at: number
+    since: number
+    opened: number
+  }>(undefined)
+  /** The only file stopped: it is opened again at the same place at each of
+   * `OPENS_AGAIN_MS`, until `SAME_FILE_MS` (#6022). A link that is only slow has
+   * the time between them to bring the film. Whether there is time left. */
   function keepsOnlyFile(shown: Source, video: HTMLVideoElement) {
     // Not the element's own time, which a new load takes to the start.
     const at = checkpoint.position.current
-    const last = stoodAt.current
-    const times =
-      last?.url === shown.url && Math.abs(last.at - at) < 1000
-        ? last.times + 1
-        : 1
-    stoodAt.current = { url: shown.url, at, times }
-    if (times >= SAME_FILE_STALLS) return false
-    if (times === 1) {
+    const now = startClock()
+    let stop = stoodAt.current
+    if (stop?.url !== shown.url || Math.abs(stop.at - at) >= 1) {
+      // It was told as stopped after `QUIET_MS`.
+      stop = { url: shown.url, at, since: now - QUIET_MS, opened: 0 }
+      stoodAt.current = stop
       // Out of time, it is not loaded once more as if this were its first.
       if (!stalled.current) stalled.current = 1
       trace.media('stalled')
@@ -3542,8 +3548,11 @@ function useSource(
       recover('same_file')
       starts.retry()
     }
+    const passed = now - stop.since
+    if (passed >= SAME_FILE_MS) return false
     setRecovering(SAME_PLACE)
-    if (times === 1 || times === 3 || times === 7) {
+    if (passed >= (OPENS_AGAIN_MS[stop.opened] ?? Infinity)) {
+      stop.opened++
       video.dispatchEvent(new Event(STREAM_CHANGES))
       video.load()
       starts.watch(video)
@@ -7064,11 +7073,10 @@ function useSource(
       // It only stopped, and there is no other: it stays, and is waited for.
       if (
         trigger === 'stalled' &&
-        !request.firstFrame &&
+        (!request.firstFrame || pictured.current === source?.url) &&
         source &&
         source.container !== 'remux' &&
         error instanceof NoSource &&
-        live() &&
         onlyOne.current !== source.url
       ) {
         onlyOne.current = source.url
@@ -7341,8 +7349,9 @@ function useSource(
       Boolean(props.episode && source.container === 'remux')
     if (skipReload && source.container === 'remux') holdReading(video, true)
     if (
-      !firstFrame &&
-      !skipReload &&
+      source.container !== 'remux' &&
+      // One that never showed a picture has the limits of an opening.
+      (!firstFrame || pictured.current === source.url) &&
       !comeBack &&
       (source.manual || over) &&
       keepsOnlyFile(source, video)

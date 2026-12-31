@@ -77,7 +77,7 @@ function reader({ only = true, readyState = 2 } = {}) {
         frag: {},
         response: code === undefined ? undefined : { code },
       }),
-    segmentComes() {
+    segmentComes: () => {
       new engine.config.loader().load(
         { frag: { type: 'main' } } as never,
         { loadPolicy: {} } as never,
@@ -173,7 +173,7 @@ async function plays(remaining: number) {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
-    const body = JSON.parse(String(init?.body)) as { from?: number }
+    const body = JSON.parse(init?.body as string) as { from?: number }
     asked.push(body)
     if (body.from) return Response.json({ error: 'no_source' }, { status: 404 })
     return Response.json({
@@ -206,12 +206,12 @@ async function plays(remaining: number) {
     player: result,
     load,
     asked,
-    dry() {
+    dry: () => {
       screen.film.goes = screen.film.picture = false
       state.readyState = 2
     },
     /** The browser loaded the file again, and the film goes on. */
-    async flows() {
+    flows: async () => {
       screen.film.goes = screen.film.picture = true
       state.readyState = 4
       await act(async () => result.current.loaded(video))

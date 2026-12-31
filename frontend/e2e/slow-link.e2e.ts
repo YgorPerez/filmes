@@ -110,9 +110,9 @@ async function playsTheOnlyFile(
     video,
     at,
     seen,
-    async passes(seconds: number) {
-      for (let done = 0; done < seconds; done += 5)
-        await page.clock.fastForward(5000)
+    passes: async (seconds: number) => {
+      for (let left = seconds; left > 0; left -= 8)
+        await page.clock.fastForward(Math.min(left, 8) * 1000)
     },
   }
 }
@@ -176,7 +176,7 @@ for (const [gone, answer, reason] of [
   }) => {
     const { passes } = await playsTheOnlyFile(page, answer)
     await expect(async () => {
-      await passes(5)
-      await expect(page.getByText(reason)).toBeVisible({ timeout: 200 })
+      await passes(24)
+      await expect(page.getByText(reason)).toBeVisible({ timeout: 100 })
     }).toPass({ timeout: 40_000 })
   })

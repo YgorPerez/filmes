@@ -346,6 +346,9 @@ it('offers automatic explicitly after the fixed copies stall', async () => {
   await act(() => player.current.play(1, true, 'stalled'))
   expect(player.current.source?.fileId).toBe(id('b'))
   await act(() => player.current.play(2, true, 'stalled'))
+  // The last one is waited for before the play ends (#6022).
+  expect(player.current.failure).toBeUndefined()
+  await act(() => player.current.play(2, true, 'stalled'))
   expect(player.current.failure?.offerAutomatic).toBe(true)
   expect(player.current.pickedQuality).toBe(1080)
   await act(() => player.current.chooseQuality())
