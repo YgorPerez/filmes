@@ -1,11 +1,10 @@
 --- /dev/null
 +++ b/internal/media/opening_fonts.go
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,205 @@
 +package media
 +
 +import (
 +	"encoding/binary"
-+	"errors"
 +	"fmt"
 +	"io"
 +	"math/bits"
@@ -126,15 +125,26 @@
 +}
 +
 +// pass goes over the next bytes of body, to byte to of the file, or gives a
-+// response that begins there.
++// response that begins there. The log says why it reads the fonts, if it does.
 +func (s *sessionRead) pass(body io.ReadCloser, bytes, to int64) (io.ReadCloser, error) {
-+	after := make(chan io.ReadCloser, 1)
-+	go func() {
-+		if s.after == nil || s.meta.etag == "" && s.meta.lastMod == "" {
-+			after <- nil
-+			return
++	read := func(why string) {
++		if why != "" {
++			logging.For("media").Warn("fonts read through", "why", why)
 +		}
-+		after <- s.after(to, s.meta)
++	}
++	if s.meta.etag == "" && s.meta.lastMod == "" {
++		read("no ETag or Last-Modified")
++		_, err := io.CopyN(io.Discard, body, bytes)
++		return body, err
++	}
++	type answer struct {
++		body io.ReadCloser
++		why  string // there is none
++	}
++	after := make(chan answer, 1)
++	go func() {
++		next, why := s.after(to, s.meta)
++		after <- answer{next, why}
 +	}()
 +	through := make(chan error, 1)
 +	go func() {
@@ -143,57 +153,62 @@
 +	}()
 +	select {
 +	case next := <-after:
-+		if next == nil {
++		if next.body == nil {
++			read(next.why)
 +			return body, <-through
 +		}
 +		_ = body.Close()
 +		<-through
-+		return next, nil
++		return next.body, nil
 +	case err := <-through:
 +		if err == nil {
++			read("sooner than another answer")
 +			go func() {
-+				if next := <-after; next != nil {
-+					_ = next.Close()
++				if next := <-after; next.body != nil {
++					_ = next.body.Close()
 +				}
 +			}()
 +			return body, nil
 +		}
-+		if next := <-after; next != nil {
++		next := <-after
++		if next.body != nil {
 +			_ = body.Close()
-+			return next, nil
++			return next.body, nil
 +		}
++		read(next.why)
 +		return body, err
 +	}
 +}
 +
-+// openAfter asks the source for the file from byte at on. It gives nil unless
-+// the answer is of the same file, by a validator.
-+func (r *mediaRelay) openAfter(req *http.Request, token, upstream, self string, at int64, source relayCacheMeta) io.ReadCloser {
++// openAfter asks the source for the file from byte at on. It gives nil, and why,
++// unless the answer is of the same file, by a validator.
++func (r *mediaRelay) openAfter(req *http.Request, token, upstream, self string, at int64, source relayCacheMeta) (io.ReadCloser, string) {
 +	_, resp, err := r.fetchUpstream(req, http.MethodGet, token, upstream, self, fmt.Sprintf("bytes=%d-", at), false, 0, 0)
-+	if err == nil {
-+		meta, ok := relayCacheMetaOf(resp, at, -1)
-+		switch {
-+		case !ok || resp.Uncompressed:
-+			err = fmt.Errorf("status %d for a range", resp.StatusCode)
-+		case !source.sameSource(meta):
-+			err = errHeadChanged
-+		default:
-+			return resp.Body
++	switch {
++	case req.Context().Err() != nil:
++		if err == nil {
++			_ = resp.Body.Close()
 +		}
-+		_ = resp.Body.Close()
++		return nil, "" // the session ended
++	case err != nil && isTimeout(err):
++		return nil, "no answer in time"
++	case err != nil:
++		return nil, "no connection"
 +	}
-+	if req.Context().Err() == nil {
-+		status := 0
-+		if resp != nil {
-+			status = resp.StatusCode
-+		}
-+		logging.For("media").Warn("fonts not passed over", "status", status, "changed", errors.Is(err, errHeadChanged), "timeout", isTimeout(err))
++	meta, ok := relayCacheMetaOf(resp, at, -1)
++	why := "another version"
++	switch {
++	case !ok || resp.Uncompressed:
++		why = fmt.Sprintf("status %d for a range", resp.StatusCode)
++	case source.sameSource(meta):
++		return resp.Body, ""
 +	}
-+	return nil
++	_ = resp.Body.Close()
++	return nil, why
 +}
 --- /dev/null
 +++ b/internal/media/opening_fonts_test.go
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,294 @@
 +package media
 +
 +import (
@@ -202,10 +217,14 @@
 +	"io"
 +	"net/http"
 +	"net/http/httptest"
++	"os"
 +	"slices"
++	"strings"
 +	"sync"
 +	"testing"
 +	"time"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 +)
 +
 +func TestSessionReadFontsFound(t *testing.T) {
@@ -343,8 +362,14 @@
 +func TestSessionReadFontsPassedOver(t *testing.T) {
 +	for _, fonts := range []int{fontsMin, 10 << 20, 40 << 20} {
 +		film, cluster := fontsFilm(fonts+3<<20, fonts)
++		var log bytes.Buffer
++		logging.Setup(&log)
 +		f := newFontsFixture(t, film, `"a"`, cluster-fonts+openingBlock, never, rest(film))
 +		f.is(t, fmt.Sprint(fonts), "bytes=0-", fmt.Sprintf("bytes=%d-", cluster))
++		logging.Setup(os.Stderr)
++		if strings.Contains(log.String(), "fonts") {
++			t.Error(fonts, "logged", log.String())
++		}
 +		select {
 +		case <-f.first:
 +		case <-time.After(5 * time.Second):
@@ -353,26 +378,44 @@
 +	}
 +}
 +
-+// Whatever else the source answers, the film goes on from the first answer.
++// Whatever else the source answers, the film goes on from the first answer, and
++// the log says why once.
 +func TestSessionReadFontsReadThrough(t *testing.T) {
 +	const fonts = 6 << 20
 +	film, cluster := fontsFilm(10<<20, fonts)
 +	longer, other := append(bytes.Clone(film), 0), bytes.Repeat([]byte("x"), len(film))
-+	more := fmt.Sprintf("bytes=%d-", cluster)
-+	for name, answer := range map[string]http.HandlerFunc{
-+		"refused":       func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) },
-+		"no range":      func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(other) },
-+		"another tag":   func(w http.ResponseWriter, r *http.Request) { w.Header().Set("ETag", `"b"`); rest(other)(w, r) },
-+		"another size":  rest(longer),
-+		"another place": func(w http.ResponseWriter, r *http.Request) { r.Header.Set("Range", "bytes=0-"); rest(other)(w, r) },
-+		"nothing":       func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
++	more, sent := fmt.Sprintf("bytes=%d-", cluster), cluster-fonts+openingBlock
++	nothing := func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
++	for _, tt := range []struct {
++		name, tag string
++		sent      int
++		next      func(*fontsFixture) bool
++		more      http.HandlerFunc
++		why       string
++	}{
++		{"refused", `"a"`, sent, asked, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }, "status 503 for a range"},
++		{"no range", `"a"`, sent, asked, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(other) }, "status 200 for a range"},
++		{"another tag", `"a"`, sent, asked, func(w http.ResponseWriter, r *http.Request) { w.Header().Set("ETag", `"b"`); rest(other)(w, r) }, "another version"},
++		{"another size", `"a"`, sent, asked, rest(longer), "another version"},
++		{"another place", `"a"`, sent, asked, func(w http.ResponseWriter, r *http.Request) { r.Header.Set("Range", "bytes=0-"); rest(other)(w, r) }, "status 206 for a range"},
++		{"cut", `"a"`, sent, asked, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "no connection"},
++		{"nothing", `"a"`, sent, asked, nothing, "sooner than another answer"},
++		{"no validator", "", len(film), never, nil, "no ETag or Last-Modified"},
 +	} {
-+		f := newFontsFixture(t, film, `"a"`, cluster-fonts+openingBlock, asked, answer)
-+		f.is(t, name, "bytes=0-", more)
++		var log bytes.Buffer
++		logging.Setup(&log)
++		f := newFontsFixture(t, film, tt.tag, tt.sent, tt.next, tt.more)
++		if tt.tag == "" {
++			f.is(t, tt.name, "bytes=0-")
++		} else {
++			f.is(t, tt.name, "bytes=0-", more)
++		}
 +		f.s.close()
++		logging.Setup(os.Stderr)
++		if got := log.String(); strings.Count(got, "fonts read through") != 1 || !strings.Contains(got, tt.why) || strings.Contains(got, "127.0.0.1") {
++			t.Error(tt.name, "logged", got)
++		}
 +	}
-+	f := newFontsFixture(t, film, "", len(film), never, nil)
-+	f.is(t, "no validator", "bytes=0-")
 +}
 +
 +// An answer that comes after the first one is through the fonts is not kept open.
@@ -649,7 +692,7 @@
  			return
  		}
 +		if reader != nil {
-+			reader.source.after = func(at int64, source relayCacheMeta) io.ReadCloser {
++			reader.source.after = func(at int64, source relayCacheMeta) (io.ReadCloser, string) {
 +				return r.openAfter(fetch, token, upstream, self, at, source)
 +			}
 +		}
@@ -671,7 +714,7 @@
  	size                     int64 // of the file; set with header
  	meta                     relayCacheMeta
 -	blocks                   [openingBlocks][]byte
-+	after                    func(at int64, source relayCacheMeta) io.ReadCloser // nil for none
++	after                    func(at int64, source relayCacheMeta) (io.ReadCloser, string) // see openAfter
 +	hole                     fontsHole
 +	blocks                   [openingBlocks][]byte // without the hole
  	next                     int64
