@@ -6,6 +6,7 @@ import {
   eligibleChallenger,
   keepsLanguage,
   speaks,
+  guessedFirst,
 } from '@filmes/finder/playback-lifecycle'
 import { castDelivery, type SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -73,7 +74,7 @@ export type Judge = (
 
 function languages(
   wanted: readonly string[],
-  original: string[],
+  original: readonly string[],
   language?: string,
 ) {
   return (language ? [language] : []).concat(
@@ -217,11 +218,19 @@ function converter(
   }
   /** What to hear in `file`, in order. With no known original, the voice of the
    * title's country passes for it (#6140); it is a guess, and "Só estes" takes
-   * none. */
-  function toHear({ converts }: Found, language?: string) {
-    const { original, guessed = [] } = converts
-    const isGuess = !original.length && !acceptedAudio
-    return languages(wanted, isGuess ? guessed : original, language)
+   * none. No converter says which track is the main one: the first stands for
+   * it. */
+  function toHear(
+    { converts }: Found,
+    audio: ConvertedFile['audio'],
+    language?: string,
+  ) {
+    const { original, guessed } = converts
+    const passes =
+      original.length || acceptedAudio || !guessed?.length
+        ? original
+        : guessedFirst(guessed, audio[0]?.language)
+    return languages(wanted, passes, language)
   }
   /** `file` with the film of its converted version. `given`: how long it has
    * for its first film, when that is not `FIRST_MS`. */
@@ -242,7 +251,7 @@ function converter(
       )
       const play = (await film())(about, {
         failures: attempt(debridRef),
-        languages: toHear(file, language),
+        languages: toHear(file, about.audio, language),
         resolution,
         trouble: (kind, why) => {
           if (kind !== 'converted_film')
@@ -303,7 +312,7 @@ function converter(
     const result = await probe(castMedia, motor, cancel)
     if (!result) return
     const { info, read } = result
-    const requested = toHear(file, language)
+    const requested = toHear(file, info.audio, language)
     const tracks = info.audio.map((audio) => audio.language)
     if (
       language

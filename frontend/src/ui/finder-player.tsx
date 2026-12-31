@@ -502,6 +502,12 @@ function useAudioGroup(
       versions: line.versions.map(told),
     })),
     empty: '',
+    confirm(value) {
+      if (embedded.switching !== undefined || isSearch(value)) return
+      const on = file.tracks.find((track) => track.value === value)
+      const language = on ? on.language : (file.heard ?? audioHint(source))
+      if (language) player.audioChosen(language)
+    },
     choose(value) {
       const other = lines.find((line) => line.value === value)
       // No other file says it: the search goes on from the one that plays.

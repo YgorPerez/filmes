@@ -580,6 +580,12 @@ describe('an original that nobody knows (#6130)', () => {
     expect(await start('tt9000811', ['de'], 'ru', 'de')).toBe('de')
   })
 
+  it('of the languages of one country, starts in the one of the main voice', async () => {
+    expect(await start('tt9000813', ['en', 'hi'], 'hin', 'eng')).toBe('hin')
+    // A dub is the default: the first that the country speaks.
+    expect(await start('tt9000814', ['en', 'hi'], 'ru', 'hi', 'en')).toBe('en')
+  })
+
   it("starts in the file's main voice when nothing says more, and reports it", async () => {
     const send = vi.fn<(failure: object) => void>()
     const stop = receiveFailures({ leaves: async () => false, send })

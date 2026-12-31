@@ -1025,6 +1025,18 @@ describe.each(DEVICES)('on %s', (_, capabilities) => {
     },
   )
 
+  test.each([
+    [['hin', 'eng'], 'hi'],
+    [['rus', 'hin', 'eng'], 'en'],
+  ])(
+    'of %j, in a country of English and Hindi, %s starts',
+    async (has, language) => {
+      const said = { originalAudio: [], guessedOriginal: ['en', 'hi'] }
+      const { opened } = titleWith([{ says: [], has }], said, on)
+      expect(await opened()).toEqual(['file0', language])
+    },
+  )
+
   test('a guess leaves no file aside, and a known original reports nothing', async () => {
     const said = { originalAudio: [], guessedOriginal: ['en'] }
     const files = [RUSSIAN, { says: ['en'], has: ['eng'] }]

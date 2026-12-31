@@ -744,6 +744,26 @@ test('a file without her first language starts in the next of hers, and not in i
   expect(heard[0]).toBe('ger')
 })
 
+test.each([
+  [['de', 'en'], 'eng'],
+  [['de', 'ko'], 'ger'],
+])(
+  'with a guess of %j, the main voice goes first when the country speaks it: %s (#6130)',
+  async (guessed, starts) => {
+    mediaSource()
+    linkHosts(ranged, originalClip())
+    const heard: (string | undefined)[] = []
+    startFile(document.createElement('video'), LINK, () => ({
+      time: 1,
+      languages: [],
+      guessed,
+      plays: (language) => void heard.push(language),
+    }))
+    await soon(() => expect(heard).not.toEqual([]))
+    expect(heard[0]).toBe(starts)
+  },
+)
+
 test('nothing of a file that gives its place plays (#6130)', async () => {
   mediaSource()
   linkHosts(ranged, originalClip())

@@ -15,12 +15,13 @@ import {
   pastCredits,
   eligibleChallenger,
   keepsLanguage,
+  guessedFirst,
   preferred,
   speaks,
   subtitleTrack,
   unnamedTrack,
 } from './playback-lifecycle'
-import { audioRole } from './audio-role'
+import { dialogueOf } from './audio-role'
 import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
 import { measure } from './playback-start-guard'
 import {
@@ -356,7 +357,17 @@ function hideSubtitles(
 }
 
 type Selection = {
+  /** The voice this play goes by. */
   audio?: string
+  /** The one she picked by hand, in this play or before: the only one that the
+   * next play starts from. Any other voice was the player's choice, and it
+   * chooses again (#6130). */
+  hers?: string
+  /** The very track she picked, for when the same file opens again. */
+  exact?: { file?: string; at: number; language: string; label?: string }
+  /** The track that was on when somebody last looked. */
+  on?: Audio
+  file?: string
   subtitles?: string | null
   /** Undefined until a native choice, null when she turned subtitles off. */
   manual?: TextTrack | null
@@ -371,10 +382,6 @@ type Selection = {
   original?: string[]
   /** What its country speaks, when nobody knows them (#6130). */
   guessed?: string[]
-  /** The voice that plays though none of hers is in the file: undefined with
-   * one of hers, and empty until it is heard. The next play does not start
-   * from it (#6130). */
-  unasked?: string
   /** She chose this file, or its language, by hand (#2705). */
   picked?: boolean
   /** She chose this very file (#4323). */
@@ -482,7 +489,7 @@ function listsKey(profile: PlaybackProfile) {
 
 function previousPlay(props: FilmPlayerProps): Pick<
   Selection,
-  'audio' | 'subtitles' | 'picked' | 'byHand'
+  'audio' | 'hers' | 'subtitles' | 'picked' | 'byHand'
 > & {
   fileId?: string
 } {
@@ -490,6 +497,7 @@ function previousPlay(props: FilmPlayerProps): Pick<
     const data = JSON.parse(
       browserStorage()?.getItem(playbackKey(props)) ?? '{}',
     ) as Record<string, unknown>
+    const voice = typeof data.voice === 'string' ? data.voice : undefined
     return {
       fileId:
         typeof data.fileId === 'string' && /^[a-f0-9]{64}$/.test(data.fileId)
@@ -497,7 +505,10 @@ function previousPlay(props: FilmPlayerProps): Pick<
           : undefined,
       picked: data.picked === true,
       byHand: data.byHand === true,
-      audio: typeof data.audio === 'string' ? data.audio : undefined,
+      // An older page kept as `audio` whatever played, a dub that stood in for
+      // the original too: nobody can tell those from her own.
+      audio: voice,
+      hers: voice,
       subtitles:
         data.subtitles === null || typeof data.subtitles === 'string'
           ? data.subtitles
@@ -517,17 +528,17 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { subtitles, hint, picked, byHand } = selection
+    const { hers, subtitles, hint, picked, byHand } = selection
     const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
       .audioTracks
-    const spoken = spokenLanguage(tracks, hint) ?? undefined
-    const audio =
-      alone || (spoken && spoken === selection.unasked) ? undefined : spoken
+    const spoken = spokenLanguage(tracks, hint)
+    // One that did not come plays in no file.
+    const came = hers && (!spoken || speaks([spoken], hers))
     browserStorage()?.setItem(
       key,
       JSON.stringify({
         fileId,
-        audio,
+        voice: came && !alone ? hers : undefined,
         subtitles,
         picked: picked || undefined,
         byHand: byHand || undefined,
@@ -580,16 +591,41 @@ function nativeTracks(
   return { tracks: Array.from(audioTracks), duration: video.duration }
 }
 
+const audioOf = (video: HTMLVideoElement) =>
+  Array.from((video as { audioTracks?: Tracks }).audioTracks ?? [])
+
+/** She picked the voice that is on, in `spoken`. */
+function rememberVoice(
+  video: HTMLVideoElement,
+  selection: Selection,
+  spoken?: string,
+) {
+  const tracks = audioOf(video)
+  const on = tracks.find((track) => track.enabled)
+  const code = spoken ?? on?.language ?? ''
+  selection.on = on
+  selection.hers = selection.audio = language(code) ? code : undefined
+  selection.recalled = undefined
+  // The page may play the voice itself, which the browser does not list.
+  selection.exact =
+    on && language(on.language) === language(code)
+      ? {
+          file: selection.file,
+          at: tracks.indexOf(on),
+          language: on.language,
+          label: on.label,
+        }
+      : undefined
+}
+
 function rememberTracks(video: HTMLVideoElement, selection: Selection) {
-  const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
-    .audioTracks
-  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
-  const heard = spoken && language(spoken)
-  if (heard && selection.unasked === '') selection.unasked = heard
-  if (heard && selection.unasked !== heard) {
-    selection.unasked = undefined
-    selection.audio = spoken
-    selection.recalled = undefined
+  const audio = audioOf(video)
+  const on = audio.find((track) => track.enabled)
+  const before = selection.on
+  if (on && on !== before) {
+    selection.on = on
+    // The browser has a list of voices of its own, whose picks nobody else tells.
+    if (before && audio.includes(before)) rememberVoice(video, selection)
   }
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
@@ -625,12 +661,16 @@ const originalUnknown = (
 
 type Voice = { kind?: string; language: string; label?: string }
 
-/** Of two voices of a language, the file's main one goes first, and a commentary
- * or an audio description last. */
-function voiceTurn({ kind, language, label }: Voice) {
-  const role = audioRole({ language, name: label })
-  if (role === 'commentary' || role === 'description') return 2
-  return kind === 'main' ? 0 : 1
+/** The very voice she picked in this file. By its place, for two may say the same
+ * of themselves; a list in another order has it by what it says. */
+function exactVoice<T extends Voice>(
+  tracks: readonly T[],
+  { exact, file }: Selection,
+) {
+  if (!exact || exact.file !== file) return undefined
+  const is = (track?: Voice) =>
+    track?.language === exact.language && track.label === exact.label
+  return is(tracks[exact.at]) ? tracks[exact.at] : tracks.find(is)
 }
 
 /** The voice a file starts in, of those it lists; undefined when none is hers.
@@ -641,15 +681,18 @@ function startingVoice<T extends Voice>(
   selection: Selection,
   profile: PlaybackProfile,
 ) {
-  const tracks = [...listed].sort((a, b) => voiceTurn(a) - voiceTurn(b))
+  // Of two voices of a language, the file's main one goes first.
+  const turn = ({ kind }: Voice) => (kind === 'main' ? 0 : 1)
+  const tracks = [...dialogueOf(listed)].sort((a, b) => turn(a) - turn(b))
   const { original, guessed = [], promised } = selection
   const speaking = (code: string) =>
     preferred(tracks, code) ?? unnamedTrack(tracks, code, promised)
   const wanted = wantedTrack(selection, profile)
+  const main = tracks.find((track) => track.kind === 'main')
   const guess = () =>
-    guessed.map(speaking).find(Boolean) ??
-    tracks.find((track) => track.kind === 'main')
+    guessedFirst(guessed, main?.language).map(speaking).find(Boolean) ?? main
   return (
+    exactVoice(listed, selection) ||
     (wanted && speaking(wanted)) ||
     (originalUnknown(profile, original) && guess()) ||
     audioOrder(audioList(profile), original).map(speaking).find(Boolean)
@@ -716,8 +759,8 @@ function playbackTracks(
     if (audio) {
       const tracks = Array.from(audio)
       const choice = startingVoice(tracks, selection, profile)
-      selection.unasked = choice || !tracks.length ? undefined : ''
       if (choice) for (const track of tracks) track.enabled = track === choice
+      selection.on = choice ?? tracks.find((track) => track.enabled)
     }
     subtitles()
   }
@@ -5507,7 +5550,15 @@ function useSource(
   /** `itself`: the file, and not only its language. */
   const isPicked = (file?: string, itself = false) => {
     const last = previousPlay(props)
-    return Boolean((itself ? last.byHand : last.picked) && last.fileId === file)
+    if (last.fileId !== file) return false
+    if (itself) return Boolean(last.byHand)
+    // A dub she picked by hand is not left for the original (#6130).
+    const { hers } = last
+    return Boolean(
+      last.picked ||
+      (hers &&
+        acceptsAudio(props.profile, [hers], listed.current.originalAudio)),
+    )
   }
   /** The converter gave nothing of `file`, which plays in another language
    * than `own`, or in one nobody could read. */
@@ -10724,16 +10775,29 @@ export function usePlayer(
       shows(video)
       const stopDelivery = watchDelivery(video)
       // The preferred file can be refused or fail to decode before playback.
-      const { manual, subtitles: chosen } = selection.current
+      const { manual, subtitles: chosen, hers, exact } = selection.current
       if (!successful.current)
         selection.current =
           fileId && fileId === initialTracks.fileId
             ? { ...initialTracks, recalled: initialTracks.audio }
-            : // A resume that moved keeps her subtitle; its audio is already
-              // the one she asks for (#3317).
+            : // A resume that moved keeps her subtitle, and her voice, which is
+              // already the one it is asked for (#3317).
               selfSufficient
-              ? { subtitles: initialTracks.subtitles }
+              ? {
+                  subtitles: initialTracks.subtitles,
+                  audio: initialTracks.audio,
+                  hers: initialTracks.hers,
+                  recalled: initialTracks.audio,
+                }
               : {}
+      if (!successful.current && hers && hers !== initialTracks.hers)
+        Object.assign(selection.current, {
+          hers,
+          exact,
+          audio: hers,
+          recalled: undefined,
+        })
+      selection.current.file = fileId
       Object.assign(selection.current, pickedTracks.current)
       // A pause or a replacement can precede the first moving frames. A
       // native choice already supersedes both saved and opening preferences.
@@ -10869,15 +10933,15 @@ export function usePlayer(
           : [wanted],
         original?.split(','),
       )
-      /** With none of `languages` in the file: hers that come after, or what
-       * passes for an original nobody knows. */
+      /** With none of `languages` in the file: hers that come after. */
       const otherwise = original
         ? audioOrder(audioList(profile), original.split(','))
-        : (guessed?.split(',').filter(Boolean) ?? [])
+        : []
       return {
         time: position.current,
         languages,
         otherwise,
+        guessed: original ? [] : guessed?.split(',').filter(Boolean),
         promised: waits.current.promised(file),
         unheard: (language: string, track?: number) => {
           if (!waits.current.refuseBeside(file))
@@ -10923,6 +10987,7 @@ export function usePlayer(
         tracks,
         {
           ...selection.current,
+          file,
           // What she asked for in Voz opens beside the film, which goes on.
           ...(file !== fileId &&
             asked && { audio: asked, recalled: undefined }),
@@ -10947,6 +11012,8 @@ export function usePlayer(
     if (failed) tell('wrong_audio', { audio: language })
     else {
       keepVoice(language)
+      if (current.current)
+        rememberVoice(current.current, selection.current, language)
       heard.current.set(fileId, { language, hers: true })
       controls.holdVoice(language)
     }
@@ -11016,6 +11083,8 @@ export function usePlayer(
     },
     chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
       keepVoice(args[1])
+      // The original is the title's to say.
+      if (args[1] && args[1] !== 'original') selection.current.hers = args[1]
       return shared.chooseSource(...args)
     },
     restart: () => restart(),

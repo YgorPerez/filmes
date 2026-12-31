@@ -7,7 +7,7 @@
 // What the browser plays by itself stays with it, and so does a file this page
 // cannot read.
 
-import { unnamedTrack } from '@filmes/finder/playback-lifecycle'
+import { guessedFirst, unnamedTrack } from '@filmes/finder/playback-lifecycle'
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
@@ -47,6 +47,8 @@ export type FileStart = () => {
   languages: readonly string[]
   /** Those that may start when the file has none of `languages`. */
   otherwise?: readonly string[]
+  /** What the title's country speaks, while nobody knows its original. */
+  guessed?: readonly string[]
   /** The languages the listing says the file has. */
   promised?: readonly string[]
   unheard?: (language: string, track?: number) => void
@@ -303,8 +305,10 @@ class Start {
   }
 
   private startsOn({ tracks }: EmbeddedFile) {
-    const { languages, otherwise = [], promised } = this.from()
-    return startTrack(tracks, [...languages, ...otherwise], promised)
+    const { languages, otherwise = [], guessed = [], promised } = this.from()
+    const main = tracks.find(({ role }) => role === 'main')
+    const spoken = guessedFirst(guessed, main?.language)
+    return startTrack(tracks, [...languages, ...spoken, ...otherwise], promised)
   }
 
   /** Whether another file comes for the tracks of this one: nothing of it

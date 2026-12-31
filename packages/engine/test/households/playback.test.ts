@@ -1,8 +1,9 @@
-import { Effect } from 'effect'
+import { Duration, Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
+  Fetch,
   deleteHousehold,
   recommendSession,
   markEpisodes,
@@ -44,6 +45,7 @@ import {
   episodeHistory,
   titleNamesSet,
 } from '../../src/index.ts'
+import { BackgroundReads } from '../../src/runtime/BackgroundReads.ts'
 import { ROOT, useFixture, FIXTURE_TODAY, type Fixture } from '../fixture.ts'
 import { loveHelena } from '../recommendation/support.ts'
 import {
@@ -326,6 +328,59 @@ test('a play goes on without TMDB (#6130)', async () => {
   expect(await f.ok(playedLanguages(film), OFFLINE)).toMatchObject({
     guessed: expect.any(String) as string,
   })
+})
+
+test('one play waits for a slow TMDB, and the answer that comes late is there for the next (#6130)', async () => {
+  const film = 'tt9000102'
+  const f = cachedSeries(useFixture(), film, [])
+  using cache = new DatabaseSync(join(f.root, 'filmes-cache.sqlite'))
+  cache.exec('DELETE FROM respostas')
+  const answer = Promise.withResolvers<Response>()
+  let asked = 0
+  const slow: typeof fetch = () => {
+    asked++
+    return answer.promise
+  }
+  const took = Effect.map(
+    Effect.timed(playedLanguages(film)),
+    ([time, { languages, guessed }]) => ({
+      waited: Duration.toMillis(time) > 1000,
+      languages: guessed ? undefined : languages,
+    }),
+  )
+  const plays = Effect.gen(function* () {
+    const first = yield* took
+    const second = yield* took
+    answer.resolve(
+      Response.json({ movie_results: [{ id: 5, original_language: 'ko' }] }),
+    )
+    yield* Effect.sleep(200)
+    return [first, second, yield* took]
+  }).pipe(Effect.provideService(Fetch, slow))
+  expect(await f.ok(plays, { FILMES_TMDB_CHAVE: 'key' })).toEqual([
+    { waited: true, languages: undefined },
+    { waited: false, languages: undefined },
+    { waited: false, languages: ['ko'] },
+  ])
+  expect(asked).toBe(1)
+})
+
+test('a read that failed is not asked for again for some minutes (#6130)', async () => {
+  let asked = 0
+  const read = Effect.sync(() => ({ value: ++asked, complete: asked > 1 }))
+  const wait = Effect.flatMap(BackgroundReads, (reads) =>
+    reads.waitOnce('one', '1 second', read),
+  )
+  const answers = Effect.gen(function* () {
+    const early = [yield* wait, yield* wait]
+    yield* TestClock.adjust('6 minutes')
+    return [...early, yield* wait]
+  }).pipe(Effect.provide([BackgroundReads.layer, TestClock.layer()]))
+  expect(await Effect.runPromise(answers)).toEqual([
+    { value: 1, complete: false },
+    undefined,
+    { value: 2, complete: true },
+  ])
 })
 
 test("a title's length is the film's or the episode's own, never the show's (#5448)", async () => {

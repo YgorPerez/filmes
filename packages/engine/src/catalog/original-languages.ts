@@ -1,5 +1,7 @@
 import { Duration, Effect } from 'effect'
+import { BackgroundReads } from '../runtime/BackgroundReads.ts'
 import { Environment } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
 import { cachedShowLanguage, Tmdb } from '../sources/Tmdb.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
@@ -28,9 +30,31 @@ export const originalLanguages = Effect.fnUntraced(function* (film: string) {
   return language ? [language] : []
 })
 
-/** How long a play waits for TMDB to say the language: the answer is kept, so
- * only the first play of a title waits. */
+/** How long a play waits for TMDB to say the language. */
 const ASK_FOR = Duration.millis(1500)
+
+/** The original language TMDB gives, whose answer is kept. One play of a title
+ * waits for it: a late answer is there for the plays after it, and one that did
+ * not come is not asked for again for some minutes. */
+const askedLanguage = Effect.fnUntraced(function* (film: string) {
+  const ask = Effect.gen(function* () {
+    const value = yield* (yield* Tmdb).originalLanguage(film)
+    const failure = value ? undefined : yield* (yield* Run).failure
+    if (failure) yield* Effect.logWarning(`original language: ${failure}`)
+    return { value, complete: !failure }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.as(Effect.logWarning(`original language: ${error._tag}`), {
+        value: undefined,
+        complete: false,
+      }),
+    ),
+  )
+  const reads = yield* BackgroundReads
+  const read = yield* reads.waitOnce(`original-language:${film}`, ASK_FOR, ask)
+  if (read !== 'late') return read?.value
+  yield* Effect.logWarning('original language: timeout')
+})
 
 /** The languages of the country a title was made in, by
  * `config/official_languages.toml`; none when the catalog has no country. */
@@ -62,21 +86,7 @@ const countryLanguages = Effect.fnUntraced(function* (film: string) {
 export const playedLanguages = Effect.fnUntraced(function* (film: string) {
   const languages: readonly string[] = yield* originalLanguages(film)
   if (languages.length) return { languages }
-  const found = yield* Effect.flatMap(Tmdb, (tmdb) =>
-    tmdb.originalLanguage(film),
-  ).pipe(
-    Effect.timeoutOrElse({
-      duration: ASK_FOR,
-      orElse: () =>
-        Effect.as(Effect.logWarning('original language: timeout'), undefined),
-    }),
-    Effect.catch((error) =>
-      Effect.as(
-        Effect.logWarning(`original language: ${error._tag}`),
-        undefined,
-      ),
-    ),
-  )
+  const found = yield* askedLanguage(film)
   if (found) return { languages: [found] }
   const spoken = yield* countryLanguages(film)
   return spoken.length
