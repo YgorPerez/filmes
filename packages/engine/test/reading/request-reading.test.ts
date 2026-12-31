@@ -612,6 +612,29 @@ describe('daily', () => {
     expect(service.got.map((p) => p.notification.person)).toEqual(['iara'])
   })
 
+  test("the run of each noon is of that day, not of the app's start", async () => {
+    const fixture = useFixture()
+    const days: (string | undefined)[] = []
+    await fixture.ok(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(SAO_PAULO_NOON - 60 * 60 * 1000)
+        const reported = yield* Queue.unbounded<NotificationRun | null>()
+        const fiber = yield* Effect.forkChild(
+          notificationSchedule(pushService().send, (run) =>
+            Queue.offerUnsafe(reported, run),
+          ),
+        )
+        for (const wait of [1, 24]) {
+          yield* TestClock.adjust(wait * 60 * 60 * 1000)
+          days.push((yield* Queue.take(reported))?.date)
+        }
+        yield* Fiber.interrupt(fiber)
+      }).pipe(Effect.provide(TestClock.layer())),
+      { FILMES_HOJE: undefined },
+    )
+    expect(days).toEqual(['2026-11-20', '2026-11-21'])
+  })
+
   test('a browser that refuses the kind gets nothing', async () => {
     const fixture = useFixture()
     await sessionDueOn20(fixture)

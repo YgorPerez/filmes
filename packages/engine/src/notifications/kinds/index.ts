@@ -1483,7 +1483,8 @@ const runOnce = (
   report: (run: NotificationRun | null) => void,
 ) =>
   sendDueNotifications(send).pipe(
-    Effect.provide(Run.layer),
+    // Shared with the caller otherwise, whose day is the app's start.
+    Effect.provide(Run.layer, { local: true }),
     Effect.flatMap((run) => Effect.sync(() => report(run))),
   )
 
