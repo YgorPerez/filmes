@@ -1260,6 +1260,78 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     }
   })
 
+  it('measures a picture that comes after the playback window (#5895)', async () => {
+    const { baseOptions } = createFakeHarness()
+    const late = [
+      '   100.000  4321  4321 I SUITE_MARK: play_start',
+      '   100.100  4321  4321 I FinderOpening: step source, automatic, format direct',
+      '   108.500  4321  4321 I FinderOpening: step link, opened',
+    ]
+    let reads = 0
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: {
+        ...baseOptions.session,
+        device: 'tcl',
+        async shell(command: string) {
+          if (command.includes('ro.product.model')) {
+            return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+          }
+          if (command.includes('SUITE_MARK play_start')) reads = 0
+          if (command.startsWith('logcat -d')) {
+            return okShell(late.slice(0, ++reads < 5 ? 2 : 3).join('\n'))
+          }
+          return baseOptions.session.shell(command)
+        },
+      },
+      flows: ['play_to_picture'],
+      noiseCalibration: calibratedFloors,
+    })
+    const opened = report.results.find((r) => r.metric === 'play_to_picture')!
+    expect(opened.pairs.map((pair) => pair.candidate?.samples)).toEqual([
+      [8_500],
+      [8_500],
+      [8_500],
+    ])
+  })
+
+  it('waits for a slow device to settle, and leaves out a slot where it does not (#5895)', async () => {
+    const run = async (slowAnswers: number) => {
+      const { baseOptions, commands } = createFakeHarness()
+      let answers = 0
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          async shell(command: string) {
+            if (command === 'true' && ++answers <= slowAnswers) {
+              await baseOptions.clock!.sleep(5_000)
+            }
+            return baseOptions.session.shell(command)
+          },
+        },
+        flows: ['app_start'],
+      })
+      const first = commands.indexOf('devq:begin:1')
+      return { report, before: commands.slice(0, first), commands }
+    }
+
+    const slow = await run(4)
+    expect(slow.report.schedule[0]?.status).toBe('measured')
+    expect(slow.before.filter((c) => c === 'shell:true')).toHaveLength(7)
+
+    // 22 slow answers fill the two minutes.
+    const stuck = await run(22)
+    expect(stuck.report.schedule.map((slot) => slot.status)).toEqual([
+      'spoiled',
+      ...Array.from({ length: 5 }, () => 'measured'),
+    ])
+    expect(stuck.report.results[0]?.pairs[0]?.base).toMatchObject({
+      samples: [null],
+      missingReason: 'device_not_settled',
+    })
+  })
+
   it('stops without measuring when the app data cannot be cleared (#5895)', async () => {
     const { baseOptions, commands } = createFakeHarness()
     const report = await runDeviceSuite({

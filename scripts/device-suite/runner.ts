@@ -138,6 +138,8 @@ export type SuiteRunOptions = {
   readonly switchPollAttempts?: number
   readonly switchPollIntervalMs?: number
   readonly playbackWindowMs?: number
+  /** Reads of the log for a picture that did not come in the window. */
+  readonly picturePollAttempts?: number
   /** Device minutes the run may take. It stops before a build that, by the
    * longest one so far, would go over them (#5898). */
   readonly maxMinutes?: number
@@ -350,6 +352,26 @@ async function runSteps(
   }
 }
 
+const ANSWER_MS = 2_000
+const ANSWERS_IN_A_ROW = 3
+const SETTLE_LIMIT_MS = 120_000
+
+/** Waits until the device answers at its usual pace. A TV that just woke or
+ * installed the app took seconds per command for minutes (`devq` #568), and
+ * that time always fell on the first build. */
+async function settled(session: DeviceSession, clock: Clock): Promise<boolean> {
+  const startedAt = clock.nowMs()
+  let quick = 0
+  while (clock.nowMs() - startedAt < SETTLE_LIMIT_MS) {
+    const askedAt = clock.nowMs()
+    await session.shell('true')
+    quick = clock.nowMs() - askedAt < ANSWER_MS ? quick + 1 : 0
+    if (quick === ANSWERS_IN_A_ROW) return true
+    await clock.sleep(500)
+  }
+  return false
+}
+
 /** Runs `steps` and reads the frames after each one: the device keeps only the
  * last 120, a second at 120 Hz. The response to a step is its slowest frame
  * with input, since a median over the frames of an animation hides it. */
@@ -403,6 +425,7 @@ type FlowTimings = {
   readonly switchPollAttempts: number
   readonly switchPollIntervalMs: number
   readonly playbackWindowMs: number
+  readonly picturePollAttempts: number
 }
 
 type SlotState = {
@@ -497,6 +520,16 @@ async function runFlowOnDevice(
         timings.settleMs,
         timings.playbackWindowMs,
       )
+    }
+    // A picture later than the window is the loss to catch, not a missing one.
+    for (let attempt = 0; attempt < timings.picturePollAttempts; attempt++) {
+      const res = await session.shell('logcat -d -v monotonic')
+      const seen = parsePlaybackLogs(res.exitCode === 0 ? res.stdout : '')
+      if (seen.playToPictureMs !== null) {
+        if (attempt > 0) await clock.sleep(timings.playbackWindowMs)
+        break
+      }
+      await clock.sleep(timings.settleMs)
     }
     const [logRes, metricsRes, memRes] = await Promise.all([
       session.shell('logcat -d -v monotonic'),
@@ -674,6 +707,7 @@ export async function runDeviceSuite(
     switchPollAttempts: options.switchPollAttempts ?? 25,
     switchPollIntervalMs: options.switchPollIntervalMs ?? 800,
     playbackWindowMs: options.playbackWindowMs ?? 5_000,
+    picturePollAttempts: options.picturePollAttempts ?? 25,
   }
   const { settleMs, launchSettleMs } = flowTimings
   const signInSettleMs = options.signInSettleMs ?? 6_000
@@ -846,6 +880,14 @@ export async function runDeviceSuite(
   const restoreErrors: string[] = []
   let restorationExecuted = false
 
+  const missedRuns = (missingReason: string, temperatureC: number | null) =>
+    new Map<MetricKey, BuildRun | null>(
+      selectedMetrics.map(({ flow, metric }) => [
+        metricKey(flow, metric),
+        { samples: [null], temperatureC, missingReason },
+      ]),
+    )
+
   const recordSlotRuns = (
     slot: ScheduledSlot,
     runsByKey: ReadonlyMap<MetricKey, BuildRun | null>,
@@ -930,6 +972,7 @@ export async function runDeviceSuite(
         const needsInstall = installedSha256 !== targetApk.sha256
         let installOk = true
         let cleared = true
+        let ready = true
 
         await timePhase('prepareMs', async () => {
           if (needsInstall) {
@@ -952,6 +995,7 @@ export async function runDeviceSuite(
           await options.session.shell(`am start -W -n ${LAB_ACTIVITY}`)
           await clock.sleep(signInSettleMs)
           await options.session.shell(`am force-stop ${LAB_PACKAGE}`)
+          ready = await settled(options.session, clock)
           await options.session.shell('logcat -c')
           // When app_start is not the measured first flow (e.g. TCL player-only
           // mode), bring the lab app to foreground in prep without scoring it.
@@ -978,6 +1022,11 @@ export async function runDeviceSuite(
         let stopSuite = false
 
         await timePhase('measureMs', async () => {
+          if (!ready) {
+            slotOutcome = 'spoiled'
+            recordSlotRuns(slot, missedRuns('device_not_settled', null))
+            return
+          }
           const begin = await options.session.begin()
           if (!begin.ok) {
             if (begin.cause === 'human') {
@@ -988,15 +1037,7 @@ export async function runDeviceSuite(
               return
             }
             slotOutcome = 'spoiled'
-            const spoiledMap = new Map<MetricKey, BuildRun | null>()
-            for (const { flow, metric } of selectedMetrics) {
-              spoiledMap.set(metricKey(flow, metric), {
-                samples: [null],
-                temperatureC: null,
-                missingReason: 'run_spoiled',
-              })
-            }
-            recordSlotRuns(slot, spoiledMap)
+            recordSlotRuns(slot, missedRuns('run_spoiled', null))
             await options.session.end()
             return
           }
@@ -1139,15 +1180,7 @@ export async function runDeviceSuite(
 
           if (!end.ok && end.cause === 'spoiled') {
             slotOutcome = 'spoiled'
-            const spoiledMap = new Map<MetricKey, BuildRun | null>()
-            for (const { flow, metric } of selectedMetrics) {
-              spoiledMap.set(metricKey(flow, metric), {
-                samples: [null],
-                temperatureC: tempC,
-                missingReason: 'run_spoiled',
-              })
-            }
-            recordSlotRuns(slot, spoiledMap)
+            recordSlotRuns(slot, missedRuns('run_spoiled', tempC))
             return
           }
 
