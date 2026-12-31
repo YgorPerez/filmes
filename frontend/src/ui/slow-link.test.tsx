@@ -380,14 +380,18 @@ it.each(['no_source', 'unavailable'])(
 it('through the Motor, a search that finds nothing goes on from the same place', async () => {
   const { player, video, asked, dry } = await plays(3, 'no_source', true)
   dry()
-  const goOn = vi.fn<() => void>()
+  // The source may refuse it before the player renders again.
+  const only: boolean[] = []
+  const goOn = vi.fn<() => void>(() => {
+    only.push(player.current.segments.only())
+  })
   const breaks = (again?: () => void) =>
     act(async () => {
       player.current.segments.lost('source_failed', 502, again)
       void player.current.mediaFailed(video, 1)
     })
   await breaks(goOn)
-  expect(goOn).toHaveBeenCalledOnce()
+  expect(only).toEqual([true])
   expect(player.current.failure).toBeUndefined()
   expect(player.current.segments.only()).toBe(true)
   // Its 2 minutes are over.

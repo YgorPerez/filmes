@@ -5509,7 +5509,8 @@ function useSource(
   }
   /** What the reader of the Motor's playlist asks and tells (#6022). */
   const [segments] = useState(() => ({
-    only: () => waitsNow.current,
+    // The search may have found nothing since the last render.
+    only: () => waitsNow.current || onlyOne.current === sourceNow.current?.url,
     hadItsTime: () => hadItsTime(sourceNow.current?.url),
     again: (on: boolean) => {
       if (on) {

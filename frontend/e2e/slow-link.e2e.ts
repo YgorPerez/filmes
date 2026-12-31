@@ -114,8 +114,8 @@ async function playsTheOnlyFile(
   const video = page.getByLabel('Reprodução de T1E2')
   const at = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
   await expect.poll(() => seen.segments).toBe(1)
-  // It played all it had.
-  await expect.poll(at, { timeout: 20_000 }).toBeGreaterThan(5.5)
+  // It played all it had: Chrome says that it waits up to 1 s before the end.
+  await expect.poll(at, { timeout: 20_000 }).toBeGreaterThan(5)
   return {
     video,
     at,
@@ -140,12 +140,19 @@ for (const files of [1, 6])
       },
       { files },
     )
+    // The clock jumps only once the film stands still.
+    await expect.poll(at).toBeGreaterThan(5.5)
     await passes(100)
     await expect(video).toBeVisible()
+    const says = page.getByText('A fonte está lenta.')
+    await expect(says).toBeVisible()
+    if (process.env.SHOTS)
+      await page.screenshot({ path: `${process.env.SHOTS}/slow-${files}.png` })
     expect(await at()).toBeLessThan(6.5)
     expect(seen).toEqual({ asked: [0], segments: 1, dropped: 0 })
     made.resolve()
     await expect.poll(at, { timeout: 15_000 }).toBeGreaterThan(8)
+    await expect(says).toBeHidden()
     expect(seen).toEqual({ asked: [0], segments: 1, dropped: 0 })
   })
 
