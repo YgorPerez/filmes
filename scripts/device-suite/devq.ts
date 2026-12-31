@@ -1,7 +1,7 @@
 // `devq` session adapter and fixed-suite request builder (#5894, #5900).
 // Every device command runs through `devq session exec` (never direct `adb`),
-// and submitted suite requests carry `fixed_suite` so `devq` can exempt them
-// from the free-form per-ticket limit (#5900).
+// and submitted suite requests carry `suite: true` so `devq` can exempt them
+// from the free-form per-ticket limit (#5900, YgorPerez/device-queue#133).
 
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -10,8 +10,7 @@ import { FLOWS, type DeviceFlow } from './schema.ts'
 
 const execFileAsync = promisify(execFile)
 
-/** Canonical suite identifier used in reports and `devq` fixed-suite requests
- * so runs of this suite are marked apart from free-form investigation (#5900). */
+/** Canonical suite identifier used in device-suite reports (#5900). */
 export const FIXED_SUITE_ID = 'firestick-device-suite-v1'
 
 export const LAB_ACTIVITY = `${LAB_PACKAGE}/cloud.temestudo.finder.MainActivity`
@@ -98,7 +97,7 @@ export type SuiteRequestOptions = {
 export type DevqSuiteRequest = {
   readonly format: 1
   readonly emulation: false
-  readonly fixed_suite: string
+  readonly suite: true
   readonly device: string
   readonly only_this_device: boolean
   readonly ticket?: string
@@ -135,7 +134,7 @@ export function buildSuiteRequest(
   return {
     format: 1,
     emulation: false,
-    fixed_suite: FIXED_SUITE_ID,
+    suite: true,
     device: options.device,
     only_this_device: options.onlyThisDevice ?? true,
     ...(options.ticket ? { ticket: options.ticket } : {}),

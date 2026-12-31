@@ -3,14 +3,13 @@ import {
   buildSuiteRequest,
   createDevqSession,
   DEVQ_EXIT,
-  FIXED_SUITE_ID,
   LAB_ACTIVITY,
   type CommandRunner,
 } from './devq.ts'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
 
 describe('devq fixed-suite request mark and session adapter', () => {
-  it('marks fixed-suite devq requests with fixed_suite so they are distinguished from free-form requests (#5900)', () => {
+  it('marks fixed-suite devq requests with suite: true so they are distinguished from free-form requests (#5900)', () => {
     const req = buildSuiteRequest({
       device: 'firestick2',
       requester: 'filmes, fixed device suite',
@@ -25,7 +24,8 @@ describe('devq fixed-suite request mark and session adapter', () => {
       minutes: 10,
     })
 
-    expect(req.fixed_suite).toBe(FIXED_SUITE_ID)
+    expect(req.suite).toBe(true)
+    expect('fixed_suite' in req).toBe(false)
     expect(req.emulation).toBe(false)
     expect(req.only_this_device).toBe(true)
     expect(req.quiet).toBe(true)
