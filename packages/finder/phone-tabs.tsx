@@ -4,6 +4,7 @@ import { Navigation } from './cinema'
 import type { LaunchShell } from './launch-shell'
 import { deviceDestinations } from './navigation'
 import { Faces, type Face } from './profile-menu-view'
+import { useTabAnswer } from './use-tab-answer'
 
 type Items = (ComponentProps<typeof Navigation>['items'][number] & {
   /** Whoever is watching, on Você (#3686); empty while it is not known. */
@@ -57,17 +58,23 @@ function TabFace({
 export function PhoneTabs({
   still,
   current,
+  heading = current,
   items,
   origin,
   children,
 }: {
   still: boolean
   current: string
+  /** The tab of the page she is on the way to, while it is not drawn. */
+  heading?: string
   items: Items
   /** The app's address, where the Avatars are. */
   origin: string
   children?: ReactNode
 }) {
+  const { lit, press } = useTabAnswer(current, heading, (id) =>
+    items.find((item) => (item.id ?? item.icon) === id)?.go(),
+  )
   return (
     <View
       style={{ pointerEvents: still ? 'none' : 'auto' }}
@@ -76,9 +83,10 @@ export function PhoneTabs({
     >
       {children}
       <Navigation
-        current={current}
+        current={lit}
         items={items.map(({ faces, ...item }) => ({
           ...item,
+          go: () => press(item.id ?? item.icon),
           picture: faces && <TabFace faces={faces} origin={origin} />,
         }))}
         still={still}

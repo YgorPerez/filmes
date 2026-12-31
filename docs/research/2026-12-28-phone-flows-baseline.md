@@ -84,6 +84,38 @@ Foram três rodadas com vídeo, uma sem e uma com a animação reduzida.
 
 Explorar estava com os filtros Séries e Anime ligados nessas rodadas.
 
+### A aba acende antes da página (#4816)
+
+**A aba tocada agora acende em 124 ms na rota do menu, contra 295 ms antes, e em 95 ms nos toques depois da abertura, contra 263 ms (medianas).** A página fica pronta no mesmo tempo. A meta de 100 ms em 95% dos comandos continua aberta.
+
+Duas causas se somavam, e consertar só a primeira não mostrou ganho:
+
+1. O toque trocava a aba e a página num desenho só, e a barra esperava a página inteira montar. Agora ele desenha a barra e pede a página logo depois.
+2. O `Pressable` do React Native mantém o destaque por pelo menos 130 ms, por cima da aba já acesa. Na barra do celular, o destaque agora acaba com o dedo. A TV segue como estava, porque ali a aba acende pelo foco.
+
+O pedido 537 do `devq` alternou A D D A A D no Redmi, com login. A é o `375837eac` e D, a mudança. A regra foi escrita na issue antes de medir. Tempos em ms:
+
+| Medida                                  | Amostras por versão | A, p50 / p95 / pior | D, p50 / p95 / pior |
+| --------------------------------------- | ------------------: | ------------------: | ------------------: |
+| Tocar uma aba                           |                 120 |    295 / 442 / 1296 |     124 / 138 / 149 |
+| Tocar uma aba, até a página pronta      |                 120 |   287 / 1160 / 1321 |   291 / 1112 / 1288 |
+| Trocar no meio do caminho               |                  30 |     309 / 338 / 365 |     269 / 331 / 340 |
+| Trocar no meio, até a página pronta     |                  30 |     609 / 732 / 860 |     500 / 695 / 708 |
+| Voltar ao Início                        |                  18 |     207 / 308 / 308 |     187 / 244 / 244 |
+| Toques depois da abertura, fria e morna |                  96 |     263 / 392 / 472 |      95 / 126 / 151 |
+
+- **O ganho se repetiu nas três rodadas de cada versão.** A mediana de tocar uma aba foi 301, 280 e 300 ms em A, e 124, 125 e 124 ms em D.
+- **Até 100 ms:** 4 de 120 toques na rota do menu e 64 de 96 depois da abertura. Em A, nenhum.
+- **A CPU do JavaScript não mudou:** 133 ms por toque em A e 130 ms em D. O trabalho é o mesmo, em outra ordem.
+- **Os arrastos ficam dentro da regra:** o custo médio do quadro foi de 13,2 para 13,9 ms, com limite de 10%. As duas metas de quadros continuam abertas.
+- **Numa troca no meio do caminho, a barra começa a mudar mais tarde:** 330 ms contra 279 ms. Ela termina na aba certa antes, e a regra mede o fim.
+- **A barra não volta à aba anterior, e o destaque não reaparece,** na gravação conferida. Tocar em Explorar e apertar Voltar em seguida terminou no Início nas cinco vezes.
+- **O `devq` marcou a sessão da comparação como interrompida,** porque o agente que cuidava dela parou por limite de uso. A comparação terminou sozinha, com as 24 etapas completas e nenhuma refeita.
+
+**Compare só A com D.** As duas versões são o APK do ramo, que é depurável, e o Android roda um app assim bem mais devagar: a abertura fria leva 1,2 s até o primeiro quadro, contra 0,24 s na linha de base deste documento, que não era depurável. Os tempos no app publicado devem ser menores, mas não foram medidos.
+
+**As tentativas que não passaram (pedido 526, A B C, C B A, B A C).** B só acendia a barra antes, com o destaque de 130 ms: 290 ms contra 273 ms em A, sem ganho. C também encurtava o destaque e chegou a 122 ms, mas a página ficava pronta 26 ms mais tarde, acima do limite de 16,7 ms, porque o pedido dela esperava um temporizador. D pede a página assim que a barra é desenhada.
+
 ## Busca (#4433)
 
 **Uma letra aparece no campo em 42 ms na mediana, mas a primeira, com o campo vazio, demora de 196 a 404 ms.** As outras 24 letras apareceram todas em até 51 ms. Nenhum resultado antigo substituiu o mais novo: a lista final foi sempre a do último texto, também ao digitar e apagar a 120 ms por letra. Todo resultado tocado abriu o título certo.
@@ -154,6 +186,47 @@ CPU do JS por ação, p50: Arrastar uma fileira 86 ms, Abrir um título 282 ms, 
 - **O que faltou:** as fileiras foram até a segunda tela de pôsteres, não até o fim, e a página não chegou ao fundo. Pôster em branco durante um lançamento também não foi medido.
 
 Foram três rodadas com vídeo e uma sem.
+
+### Abertura de um título pela fileira (#4871)
+
+No Redmi, o Início continuava montado no React, mas o Android trocava o contêiner nativo da página ao ocultá-la. Em oito aberturas e oito voltas com instrumentação no app, a mediana foi de 315 views sob os pôsteres removidas e recolocadas por troca. Ao abrir, a função do toque começou aos 32 ms, o pedido ao roteador aos 44 ms, o desenho do título aos 69 ms e a montagem nativa do quadro mais caro aos 113 ms. O intervalo entre a primeira remoção observada na raiz ou nos pôsteres e a última recolocação durou 38 ms ao abrir e 49 ms ao voltar. Ele pode incluir outro trabalho.
+
+Impedir uma renderização do Início enquanto o roteador aguardava não trouxe ganho consistente no aparelho. Os cartões já não renderizavam nesse intervalo. Em outro teste, mantivemos o contêiner da raiz na árvore nativa, sem mudar a janela de pôsteres. Foram quatro rodadas alternadas no mesmo Redmi, com dados sintéticos e imagens locais, sem as sondas acima. As duas versões partiram de `f045ec9`, antes da correção do Voltar durante a abertura (#5429).
+
+| Comando               | Por versão | Base p50 / p95 (ms) | Raiz estável p50 / p95 (ms) |
+| --------------------- | ---------: | ------------------: | --------------------------: |
+| Abrir um título       |         10 |       199,1 / 263,4 |               173,7 / 227,1 |
+| Voltar ao Início      |         10 |       185,7 / 254,7 |               189,3 / 244,1 |
+| Arrastar uma fileira  |         20 |         49,6 / 60,8 |                 53,4 / 62,9 |
+| Lançar a página       |         12 |         49,7 / 59,2 |                 53,0 / 64,6 |
+| Inverter o lançamento |          4 |         56,6 / 58,2 |                 51,6 / 59,9 |
+
+O título apareceu antes em 9 dos 10 pares. A página inteira estabilizou em 374 e 390 ms (p50). Voltar foi mais rápido em 5 dos 10 pares. Nas duas versões, só os 36 gestos de 56 comandos responderam em até 100 ms. A média por quadro e a dos 1% mais lentos passaram de 14,3 e 98,3 ms para 14,4 e 94,3 ms. A distância dos lançamentos variou. Excluímos o lançamento horizontal em coordenada fixa porque podia atingir o destaque.
+
+A imagem do Início coincidiu antes e depois das 20 voltas. A fileira partia do início, então só a história verificou a volta com deslocamento horizontal diferente de zero. Não vimos pôster em branco ou trocado nos 96 quadros amostrados. Intervalos curtos e o efeito da rede continuam sem medição.
+
+#### Confirmação com a correção do Voltar (#5443)
+
+No Redmi, comparamos a base `dbade31af` (A) com a raiz estável (B), na ordem A/B/B/A, só com a massa sintética. Antes do teste, definimos que a abertura precisava melhorar nos dois pares e ganhar ao menos 10 ms no p50 conjunto. Uma piora acima de 16,7 ms no p50 ou p95 da estabilização do título ou de Voltar impediria a recomendação. Cada versão teve dez aberturas e dez voltas. Com essa amostra, o p95 é o máximo.
+
+- O título apareceu antes nos dez pares. O p50 e o p95 passaram de 211,5 e 259,5 ms para 180,8 e 237,2 ms. A tela inteira estabilizou em 390,9 e 551,0 ms na base e 391,7 e 562,1 ms com a raiz estável.
+- Voltar foi mais rápido em seis pares. O p50 caiu de 197,2 para 175,9 ms, mas o p95 subiu de 274,1 para 296,1 ms. **A piora de 22 ms ultrapassou o limite.** A primeira volta foi a mais lenta em cada rodada, com 274,1, 229,9, 296,1 e 247,7 ms, respectivamente.
+- Só os 16 gestos de 36 comandos por versão responderam em até 100 ms. O p50 e o p95 dos oito arrastos passaram de 54,5 e 62,6 ms para 52,7 e 60,7 ms. O pior arrasto demorou mais para parar (522,8 para 632,6 ms). O custo médio por quadro e o dos 1% mais lentos passaram de 15,6 e 131,9 ms para 15,3 e 115,4 ms.
+- A imagem voltou à posição anterior nas 20 voltas. Em um teste separado com o primeiro pedido retido por 35 s, Voltar antes da chegada preservou o deslocamento nos dois eixos e não mostrou aviso de saída. A escolha seguinte prevaleceu ao liberar a fila. O quadro exato da liberação ficou sem registro.
+
+**Decisão do #5424.** Retiramos a raiz estável. Na rodada #279, a diferença entre os máximos de Voltar foi de 22,05 ms. Até o instante previsto para o início do quadro, a diferença já era de 38,67 ms. A candidata recuperou 16,62 ms até a apresentação. Na rodada #512, a montagem da primeira volta consumiu mais CPU na segunda partida de cada par, tanto na ordem BA quanto na AB. Essa rodada não mediu a apresentação da imagem. Os dados não isolam a causa da piora. A história `PhoneShelfReturn` continua verificando o título, a atualização da página e a posição nos dois eixos.
+
+#### Primeira volta ao Início
+
+Em oito partidas independentes (AB, BA, BA, AB), medimos três voltas por partida, com sondas só no app e sem lançamentos da página. Comparamos a primeira com a média das duas seguintes. A mediana dessa diferença foi de 56,8 ms na base e 29,9 ms com a raiz estável. Nas oito partidas, o desenho do quadro mais caro, de `DrawStart` a `SyncQueued`, custou ao menos 10 ms a mais na primeira volta. O acréscimo mediano foi de 18,9 e 21,1 ms. Isso localiza a etapa, mas não identifica uma rotina de inicialização.
+
+O Android retirou e recolocou 45 contêineres de pôster por volta na base e nenhum na candidata. As 315 views do teste anterior incluíam os descendentes. Na primeira volta, a montagem pelo Fabric no quadro mais caro caiu de 98,7 para 54,3 ms. Não se repetiu uma piora superior a 16,7 ms na mesma etapa em pelo menos três dos quatro pares. A demora antes do quadro mais caro na comparação anterior continua sem explicação. O resultado negativo permanece.
+
+Ao fim desse teste curto, o processo com a raiz estável usava de 23 a 30 MiB a mais de memória proporcional em cada par. Havia 629 views em vez de 627. As rodadas mais longas, sem sondas e com lançamentos, terminaram com totais semelhantes entre versões. As leituras foram feitas depois da gravação, sem controlar o repouso e sem guardar a divisão por categoria.
+
+Em seguida, repetimos a comparação de memória na ordem A/B/B/A com os mesmos APKs sem sondas da medição de tempo. Foram seis ciclos de abrir e voltar por partida, sem lançamento ou gravação. Medimos a memória proporcional do processo após cerca de oito segundos de repouso antes do primeiro ciclo e depois de um, três e seis ciclos, e novamente após mais 30 segundos. A diferença inicial entre versões foi menor que 1 MiB nos dois pares. Após seis ciclos, a raiz estável usava 15,5 e 1,9 MiB a menos. Após o repouso adicional, usava 10,5 e 3,8 MiB a menos. O heap nativo explicou a maior parte da diferença no primeiro par, mas não no segundo. A memória gráfica variou menos de 0,02 MiB entre versões.
+
+Não se repetiu uma diferença sustentada de pelo menos 10 MiB nos dois pares nem um aumento relativo dessa ordem entre o primeiro e o sexto ciclo. O processo manteve uma atividade e o mesmo número de views em cada versão. A verificação do alvo consultou a árvore da interface entre as amostras, e os dados do app persistiram entre partidas. O teste não explica a diferença vista com as sondas nem mede sessões longas ou imagens pela rede.
 
 ## Listas (#4439)
 

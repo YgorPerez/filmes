@@ -86,7 +86,12 @@ async function pc() {
   write(at('keys/finder-release.jks'), 'a key')
 
   // The commit to release.
-  for (const path of ['certs/updates.pem', 'LICENSE', 'NOTICE']) {
+  for (const path of [
+    'certs/updates.pem',
+    'lab/lab.keystore',
+    'LICENSE',
+    'NOTICE',
+  ]) {
     mkdirSync(dirname(join(tree, FINDER, path)), { recursive: true })
     copyFileSync(join(REPO, FINDER, path), join(tree, FINDER, path))
   }
@@ -160,6 +165,7 @@ async function pc() {
   }
   /** What each build found in the cache, and whether it could write. */
   const caches: { found: string[]; writes: boolean }[] = []
+  const regressions: number[] = []
   const world: ReleaseWorld = {
     folder: at('releases'),
     workspace: {
@@ -167,6 +173,7 @@ async function pc() {
       git: async (...args) => git(...args),
       fetch: async () => '',
     },
+    regressions: async () => regressions,
     published: async () => ({
       teste: (
         JSON.parse(
@@ -228,12 +235,34 @@ async function pc() {
     calls: () => readFileSync(calls, 'utf8'),
     codeAt,
     last,
+    regressions,
     release: makeRelease(world),
     trouble,
     version,
     world,
   }
 }
+
+test("the lab app's public key is in no release, and any other key stops it (#5892)", async () => {
+  const p = await pc()
+  await p.release.take('failure 3')
+  await p.release.publish(p.version(1107, '1.2.0-beta.28'), 'failure 3')
+  const source = execFileSync('tar', [
+    'tzf',
+    p.at('server/1107/source.tar.gz'),
+  ]).toString()
+  expect(source).toContain(`${FINDER}/certs/updates.pem`)
+  expect(source).not.toContain('keystore')
+
+  p.release.free('failure 3')
+  await p.release.take('failure 3')
+  write(p.at('repo', FINDER, 'lab/other.keystore'), 'a key')
+  const commit = p.version(1108, '1.2.0-beta.29')
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
+    'release.sh prepare: failed',
+  )
+  expect(p.codeAt('teste')).toBe(1107)
+})
 
 test('one release at a time, and none while master has a version teste does not', async () => {
   const p = await pc()
@@ -253,6 +282,33 @@ test('one release at a time, and none while master has a version teste does not'
   p.release.free('failure 3')
   p.version(1107, '1.2.0-beta.28')
   expect(await p.release.take('failure 3')).toBeNull()
+})
+
+test('a regression the daily run confirmed holds the release until its issue closes or loses the label (#5898)', async () => {
+  const p = await pc()
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => said.mockRestore())
+  p.regressions.push(12)
+  expect(await p.release.take('failure 3')).toBeNull()
+  expect(said.mock.lastCall?.[0]).toMatch(/device-regression\): #12$/)
+  expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
+  p.regressions.length = 0
+  expect(await p.release.take('failure 3')).not.toBeNull()
+
+  // One the daily run confirmed after the lock.
+  const commit = p.version(1107, '1.2.0-beta.28')
+  p.regressions.push(13)
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
+    'device-regression): #13',
+  )
+  expect(p.codeAt('teste')).toBe(1106)
+})
+
+test('no release begins when GitHub does not say whether a regression is open', async () => {
+  const p = await pc()
+  p.world.regressions = () => Promise.reject(new Error('GitHub did not answer'))
+  await expect(p.release.take('failure 3')).rejects.toThrow('did not answer')
+  expect(existsSync(p.at('releases', 'LOCK.json'))).toBe(false)
 })
 
 test('a release goes to teste and then to estavel; one that fell in between goes on without a new build', async () => {

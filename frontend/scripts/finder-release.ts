@@ -12,6 +12,10 @@
 // name and no process: a release lasts longer than one command, and one that died goes on under the same name. A
 // version on `master` that `teste` does not have yet is a release someone is on, with or without the lock.
 //
+// A regression the daily device run confirmed is an open issue with the label `device-regression` (#5898). No
+// release takes the lock or publishes while one is open: the daily run measures a fix, or the owner closes it or takes
+// the label off.
+//
 // After `teste` only, the lock stays, as `owner`: no other release begins, the Falhas routine's included, which would
 // take what waits to `estavel` too. `publish <sha> owner` finishes it there; `unlock owner` leaves it in `teste`.
 //
@@ -40,6 +44,7 @@ import {
 } from './routine/workspace.ts'
 import { cacheFor, emptyCache, type BuildCache } from './finder-build-cache.ts'
 import { discard, HOME, runInSandbox } from './routine/sandbox.ts'
+import { OWNER as ACCOUNT, tokenOf } from './routine/github.ts'
 import { keyFile } from './ssh-key.ts'
 import { overSsh, targetFrom, type Vps } from './vps.ts'
 
@@ -77,6 +82,8 @@ export type Release = {
 export type ReleaseWorld = {
   folder: string
   workspace: Pick<Repository, 'checkout' | 'git' | 'fetch'>
+  /** The open issues of a regression the daily device run confirmed; it throws when GitHub does not say. */
+  regressions: () => Promise<number[]>
   /** The version `teste` has, and the code of `estavel`, from the site. */
   published: () => Promise<{ teste: Version; estavel: number }>
   vps: () => Vps
@@ -100,6 +107,14 @@ const bumped = ({ code, name }: Version): Version => ({
   name: name.replace(/\d+$/, (last) => String(Number(last) + 1)),
 })
 
+/** What holds a release; null when nothing does. */
+async function heldBack(world: ReleaseWorld) {
+  const regressions = await world.regressions()
+  return regressions.length > 0
+    ? `a regression on a device (device-regression): ${regressions.map((issue) => `#${issue}`).join(', ')}`
+    : null
+}
+
 async function take(world: ReleaseWorld, who: string) {
   const held = holder(world)
   if (held !== null) return held.who === who ? held.version : null
@@ -112,6 +127,11 @@ async function take(world: ReleaseWorld, who: string) {
   ) as Version
   const { teste } = await world.published()
   if (master.code !== teste.code) return null
+  const reason = await heldBack(world)
+  if (reason !== null) {
+    console.error(`finder-release: no release: there is ${reason}`)
+    return null
+  }
   const version = bumped(teste)
   const lock: Lock = { who, since: world.now().toISOString(), version }
   mkdirSync(world.folder, { recursive: true })
@@ -404,6 +424,8 @@ async function publish(
 ) {
   const held = holder(world)
   if (held?.who !== who) throw new Error('the release lock is not held')
+  const reason = await heldBack(world)
+  if (reason !== null) throw new Error(`no release: there is ${reason}`)
   const { code, name } = held.version
   const { teste, estavel } = await world.published()
   const last = lastBefore(world, code, teste.code)
@@ -481,6 +503,45 @@ async function publishedNow() {
   return { teste: teste!, estavel: estavel!.code }
 }
 
+/** The PRs or issues of this repository with a label. */
+async function labelled<A>(
+  what: 'pr' | 'issue',
+  state: string,
+  label: string,
+  fields: string,
+): Promise<A[]> {
+  const { stdout } = await run(
+    'gh',
+    [
+      what,
+      'list',
+      '-R',
+      `${ACCOUNT}/filmes`,
+      '--state',
+      state,
+      '--label',
+      label,
+      '--limit',
+      '1000',
+      '--json',
+      fields,
+    ],
+    { env: { ...process.env, GH_TOKEN: await tokenOf(run), NO_COLOR: '1' } },
+  )
+  return JSON.parse(stdout) as A[]
+}
+
+async function regressionsNow() {
+  // `scripts/device-suite/daily-issue.ts` opens them with this label.
+  const issues = await labelled<{ number: number }>(
+    'issue',
+    'open',
+    'device-regression',
+    'number',
+  )
+  return issues.map(({ number }) => number)
+}
+
 const worldHere = (
   workspace: ReleaseWorld['workspace'],
   owners: boolean,
@@ -490,6 +551,7 @@ const worldHere = (
     join(homedir(), '.local', 'share', 'finder-releases'),
   workspace,
   published: publishedNow,
+  regressions: regressionsNow,
   vps: serverHere,
   execute: run,
   build: buildApk,

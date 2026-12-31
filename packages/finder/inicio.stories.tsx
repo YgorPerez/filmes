@@ -21,9 +21,15 @@ import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
-import { CARD_REST_MS, homePlace, type HomeCard } from './home-place'
+import {
+  CARD_REST_MS,
+  FIRST_TRAILER_MS,
+  homePlace,
+  type HomeCard,
+} from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
+import { PhonePage, Routes } from './phone-page'
 import { PageSkeleton } from './page-skeleton'
 import { SEE_ALL, withoutContinue, withShowState } from './home'
 import { newerShelves } from './newer-shelves'
@@ -1832,6 +1838,74 @@ async function onlyCardsNear({ canvasElement }: Room) {
   few()
 }
 
+function ShelfReturn() {
+  const [picked, pick] = useState<Film>()
+  const [fresh, refresh] = useState(false)
+  return (
+    <Routes
+      value={{
+        path: picked ? '/filme/' + picked.id : '/',
+        screen: picked ?? MANY,
+        owner: 'test',
+        nobody: false,
+        inShell: true,
+        transient: undefined,
+        chrome: { tabs: null, offline: undefined },
+        framed: () => (
+          <Inicio
+            television={false}
+            shelf={MANY}
+            notice={<Text>{fresh ? 'Atualizado' : 'Anterior'}</Text>}
+            select={pick}
+          />
+        ),
+      }}
+    >
+      {picked && (
+        <Text
+          testID="route"
+          onPress={() => {
+            refresh(true)
+            pick(undefined)
+          }}
+        >
+          {picked.title}
+        </Text>
+      )}
+      <View style={{ flex: 1, display: picked ? 'none' : 'flex' }}>
+        <PhonePage path="/" />
+      </View>
+    </Routes>
+  )
+}
+
+export const PhoneShelfReturn = {
+  ...phone,
+  render: () => <ShelfReturn />,
+  play: async ({ canvasElement: root }: Room) => {
+    const card = () => cardAt(root, 1, 2)
+    await comes('Missing shelf', card)
+    const page = scrollerOf(card()!, true)
+    const row = scrollerOf(card()!, false)
+    page.scrollTop = 340
+    row.scrollLeft = 220
+    const route = () => root.querySelector<HTMLElement>('[data-testid="route"]')
+    card()!.click()
+    const title = MANY.home!.shelves[1]!.films[2]!.title
+    await comes('Wrong title', () => route()?.textContent === title)
+    route()!.click()
+    await comes(
+      'Stale shelf',
+      () => !route() && root.textContent?.includes('Atualizado'),
+    )
+    if (
+      scrollerOf(card()!, true).scrollTop !== 340 ||
+      scrollerOf(card()!, false).scrollLeft !== 220
+    )
+      throw Error('Back lost the shelf position')
+  },
+}
+
 export const PhoneMany = {
   ...phone,
   render: () => <Inicio television={false} shelf={MANY} />,
@@ -2302,6 +2376,7 @@ export const TVTrailer = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} />,
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     const trailer = () => trailerIn(canvasElement)
     const card = startsOn(canvasElement)!
     card.focus()
@@ -2367,8 +2442,10 @@ export const TVTrailerWaits = {
     const other = canvasElement.querySelector<HTMLElement>(
       '[data-testid^="poster/1/"]',
     )!
-    // The focus is on no card yet.
-    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement)
+    card.focus()
+    await noTrailerFor(FIRST_TRAILER_MS + 250, canvasElement)
+    DeviceEventEmitter.emit('FinderArrow')
+    other.focus()
     let there = false
     await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
       there = !there
@@ -2384,6 +2461,7 @@ export const TVTrailerLeft = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} />,
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     const card = startsOn(canvasElement)!
     const plays = async () => {
       card.focus()
@@ -2414,6 +2492,7 @@ export const TVTrailerSession = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} sessions={TONIGHT} />,
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     const card = canvasElement.querySelector<HTMLElement>(
       '[data-testid^="poster/0/"]',
     )!
@@ -2446,6 +2525,7 @@ export const TVTrailerAsked = {
     />
   ),
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     askedFor.length = 0
     const card = startsOn(canvasElement)!
     const other = canvasElement.querySelector<HTMLElement>(
@@ -2462,7 +2542,7 @@ export const TVTrailerAsked = {
     const start = performance.now()
     await until('trailer', () => !!trailerIn(canvasElement))
     // It does not wait for another still moment once the answer is here.
-    if (performance.now() - start > 1.8 * TRAILER_STILL_MS)
+    if (performance.now() - start > FIRST_TRAILER_MS + 1000)
       throw new Error('The trailer waited twice')
     if (askedFor.join() !== id) throw new Error('It asked for ' + askedFor)
     other.focus()
@@ -2483,8 +2563,9 @@ export const TVLessMotion = {
     }
   },
   play: async ({ canvasElement }: Room) => {
+    DeviceEventEmitter.emit('FinderArrow')
     startsOn(canvasElement)!.focus()
-    await noTrailerFor(2 * TRAILER_STILL_MS, canvasElement)
+    await noTrailerFor(FIRST_TRAILER_MS + 250, canvasElement)
   },
 }
 

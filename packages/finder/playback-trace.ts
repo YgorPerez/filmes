@@ -320,7 +320,7 @@ export function playbackTrace() {
         const header = response?.headers.get('Finder-Resolver')
         const evidence = response?.headers.get('Finder-Discovery')
         const discovery =
-          evidence && evidence.length <= 512
+          evidence && evidence.length <= 12_288
             ? measure(() => discoveryOf(JSON.parse(evidence)))
             : undefined
         if (

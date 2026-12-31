@@ -926,6 +926,46 @@ test('a converter that says nothing for 7 seconds gives way to the Finder, and n
   file.dispose()
 })
 
+test('a converter the server knows is down is not waited for: the Finder reads first (#5111)', async () => {
+  mediaSource()
+  const pieces = muteConverter(ranged)
+  const file = (await early({ ...converter(), last: true }, () => undefined))!
+  expect(file.reader).toBe('proxy')
+  expect(pieces.asked).toBe(0)
+  expect(asked).not.toContain('converter')
+  file.dispose()
+})
+
+test('a converter known to be down is still tried when the Finder refuses the file (#5111)', async () => {
+  mediaSource()
+  const pieces = muteConverter(() => new Response(null, { status: 409 }))
+  const file = (await early({ ...converter(), last: true }, () => undefined))!
+  expect(file.reader).toBe('converter')
+  const play = await startsGerman(file)
+  await vi.waitFor(() => expect(pieces.asked).toBe(1))
+  play.stop()
+  file.dispose()
+})
+
+test('a converter known to be down is tried after 8 seconds of a Finder that says nothing (#5111)', async () => {
+  mediaSource()
+  // The fake clock leaves `AbortSignal.timeout` alone.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const over = new AbortController()
+    setTimeout(() => over.abort(), ms)
+    return over.signal
+  })
+  const pieces = muteConverter(
+    () => new Promise<never>(() => undefined) as never,
+  )
+  const opening = early({ ...converter(), last: true }, () => undefined)
+  await vi.waitFor(() => expect(pieces.liveAtFinder).toBe(0))
+  await vi.advanceTimersByTimeAsync(8000)
+  const file = (await opening)!
+  expect(file.reader).toBe('converter')
+  file.dispose()
+})
+
 test('the converter gets its 15 seconds again when the Finder refuses the film', async () => {
   mediaSource()
   const pieces = muteConverter(() => new Response(null, { status: 409 }))

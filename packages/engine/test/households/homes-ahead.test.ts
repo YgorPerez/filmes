@@ -54,6 +54,24 @@ test('the homes are made as the day turns, and again at 05:00 (#3166)', async ()
   expect(made).toHaveLength(2)
 })
 
+test("the homes made as the day turns are the new day's (Falha 83)", async () => {
+  const f = useFixture()
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    now: new Date('2026-11-19T23:59:00-03:00'),
+  })
+  onTestFinished(() => void vi.useRealTimers())
+  // The day comes from the clock, as in the app.
+  const home = homeEngine({ ...f.vars, FILMES_HOJE: undefined })
+  const midnight = new Promise<number>((made) => {
+    void home.engine.run(warmHomesDaily(made))
+  })
+  await vi.advanceTimersByTimeAsync(62_000)
+  expect(await midnight).toBeGreaterThan(0)
+  await home.load('bruno')
+  expect(home.computed()).toBe(0)
+})
+
 test('the homes left are made after those, and no first load is left to compute (#3168)', async () => {
   const f = useFixture()
   // Seven Pessoas with a taste, two past the five made first.

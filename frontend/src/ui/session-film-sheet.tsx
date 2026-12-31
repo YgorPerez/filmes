@@ -1,7 +1,7 @@
 import type { BillboardPerson } from '@filmes/engine'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { type ReactNode, useEffect, useId, useState } from 'react'
-import { type FilmViewData, filmViewQuery } from './my-taste-queries'
+import { type FilmViewData, filmViewQuery } from './title-queries'
 import { usePageClient } from './page-client'
 import { useQuery } from '@tanstack/react-query'
 import { type After, useFilmAnswer, TitleSheet, NoFilm } from './film-sheet'
@@ -17,7 +17,7 @@ import { scrollSheetTo } from './ds/sheet-behaviour'
 import { cx } from './ds/cx'
 import { Predicted, EloGroups, BillboardEvidence } from './film-evidence'
 import { personReasons } from '@filmes/finder/session-view'
-import { sessionSourceText } from './account-labels'
+import { sessionSourceText } from './source-text'
 import { TitleReasons } from './title-reasons'
 
 // The film's sheet opened from a Session (#1534): the whole film page, the same `FilmView` as `/filme/<id>` and the

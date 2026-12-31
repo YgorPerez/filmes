@@ -87,8 +87,8 @@ const CASES: Record<string, Case> = {
     heldHangs: true,
     unstated: true,
     // The parallel language search checks b and c, then releases both.
-    // Once a times out (9 s + 100 ms grace), playing b adds it for 500 ms.
-    without: { ms: 9600, adds: 3 },
+    // Once a times out (9 s + 100 ms grace), playing b adds it, with no pause (#5921).
+    without: { ms: 9100, adds: 3 },
   },
   'every link hangs': { held: true, link: [HUNG] },
   // The receiver's own search begins in it, a second after it asks.

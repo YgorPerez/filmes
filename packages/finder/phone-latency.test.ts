@@ -277,6 +277,25 @@ void test('a cold launch stops the app first and a warm one leaves it for the ho
     )
 })
 
+void test('an early run is the launch and one tap, at the time asked for (#5054)', () => {
+  const lines = phonePlan('app.id', 'cold', 'signed-in', undefined, 1000)
+    .trim()
+    .split('\n')
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith('mark trial')),
+    ['mark trial 0 launch tabs', 'mark trial 1 first explore'],
+  )
+  const first = lines.indexOf('mark trial 1 first explore')
+  // Nothing is read between the two, and the app in front is still asked for.
+  assert.deepEqual(lines.slice(first - 3, first + 2), [
+    'exec am start -W -n app.id/cloud.temestudo.finder.MainActivity',
+    'front app.id',
+    'wait 1000',
+    'mark trial 1 first explore',
+    'down 324 2250',
+  ])
+})
+
 void test('the first command is a tap on Explorar, then the tabs in turn', () => {
   const lines = phonePlan('app.id', 'cold', 'signed-in', 'Ana').split('\n')
   const trials = lines.filter((line) => line.startsWith('mark trial'))

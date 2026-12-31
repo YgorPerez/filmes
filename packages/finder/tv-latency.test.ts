@@ -11,6 +11,7 @@ import {
   matchPresents,
   readOverlay,
   readRun,
+  ringTimings,
   pickerStrips,
   posterBeside,
   regionDistances,
@@ -434,4 +435,58 @@ void test('the poster beside the open card counts in the spot only in the ring',
     false,
     'another title',
   )
+})
+
+const ringRun = [
+  'mark trial 1 first right - 999000000',
+  'key down 22 0 1000000000 1000',
+  'ring key 1000 1002000000 22',
+  'ring focus 1000 1005000000 0',
+  'ring draw 1000 1011000000 1009',
+  'Flags,Vsync,DrawStart,SyncQueued,SwapBuffers,FrameCompleted,',
+  '0,1009000000,1010000000,1012000000,1015000000,1018000000,',
+  '0\t1017000000\t1007000000',
+  '0\t1033000000\t1016000000',
+].join('\n')
+
+void test('a ring draw matches its own frame even when an older buffer is presented first', () => {
+  assert.deepEqual(ringTimings(ringRun + '\n0\t1033000000\t1016000000'), [
+    {
+      trial: 1,
+      dispatchMs: 2,
+      focusMs: 5,
+      drawMs: 11,
+      swapMs: 15,
+      completedMs: 18,
+      estimatedPresentMs: 33,
+      candidates: 1,
+    },
+  ])
+})
+
+void test('a missing draw, another key, a late fence or two buffers give no presentation', () => {
+  for (const log of [
+    ringRun.replace('ring draw', 'absent'),
+    ringRun.replace('ring focus 1000', 'ring focus 999'),
+    ringRun.replace('1016000000', '1019000000'),
+    ringRun + '\n0\t1050000000\t1017000000',
+  ]) {
+    assert.equal(ringTimings(log)[0]?.estimatedPresentMs, null)
+  }
+})
+
+void test('AFTMM matches a unique desired time during swap even with a late GPU fence', () => {
+  const run = ringRun.replace(
+    '0\t1033000000\t1016000000',
+    '1015500000\t1033000000\t1025000000',
+  )
+  assert.equal(ringTimings(run)[0]?.estimatedPresentMs, 33)
+  for (const other of [
+    run + '\n1016500000\t1050000000\t1025000000',
+    run.replace('1015500000', '1019000000'),
+    run.replace('1033000000', '9223372036854775807'),
+    run.replace('1025000000', '1035000000'),
+  ]) {
+    assert.equal(ringTimings(other)[0]?.estimatedPresentMs, null)
+  }
 })

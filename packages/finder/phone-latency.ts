@@ -413,6 +413,9 @@ export function phonePlan(
   launch: 'cold' | 'warm',
   profile: Profile = 'signed-in',
   name?: string,
+  /** One tap this many ms after the launch's first frame, and nothing else.
+   * Whose profile is open takes seconds to read: a whole run goes first. */
+  early?: number,
 ) {
   const { reads, threads } = readings(app)
   const lines = ['clock']
@@ -434,6 +437,13 @@ export function phonePlan(
   lines.push(`exec ${threads}`, `exec dumpsys gfxinfo ${app} reset`)
   mark('launch', profile === 'signed-in' ? 'tabs' : 'entrar')
   lines.push(`exec am start -W -n ${app}/${MAIN}`)
+  if (early !== undefined) {
+    lines.push(`front ${app}`, `wait ${early}`)
+    tap('first', 'explore')
+    lines.push(`wait ${TRIAL_MS}`)
+    read()
+    return lines.join('\n') + '\n'
+  }
   for (
     let waited = 0;
     waited + LAUNCH_READ_MS <= FIRST_AFTER_MS;
