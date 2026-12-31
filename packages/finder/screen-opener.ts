@@ -1,5 +1,6 @@
 // How a page opens, inside the limit of every page (#3170), and how the one she is on is read again. Apart from the
 // hook (`use-screen.ts`), so that the tests run it.
+import { startTransition } from 'react'
 import { connectionLost, screenOpening } from './app-openings.ts'
 import type { OpenOptions, Screen, ScreenLoader } from './app-screens.ts'
 import type { LoginPage, screenNavigation } from './client.ts'
@@ -120,7 +121,10 @@ export function screenOpener({
     const drew = () => opened(screenPath(result, television))
     if (!isCurrent()) return drew()
     came = drew
-    setScreen(result)
+    // The phone's tabs are up while her shelves come (#2170): a tap gets in
+    // while React builds Início, instead of waiting for all of it (#5054).
+    if (shelves && !television) startTransition(() => setScreen(result))
+    else setScreen(result)
     shown(result)
 
     /** What it opened stays the page to read again, when it is one. */
