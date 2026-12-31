@@ -202,7 +202,6 @@ func TestASourceThatIsNotTheSameFileIsRefused(t *testing.T) {
 			w.WriteHeader(http.StatusPartialContent)
 			_, _ = w.Write(make([]byte, 1<<20))
 		},
-		"refused": func(w http.ResponseWriter) { w.WriteHeader(http.StatusForbidden) },
 	} {
 		source := filmSource(t, film)
 		frame := FFmpegGrab(bin)(t.Context(), source.URL)
@@ -215,7 +214,7 @@ func TestASourceThatIsNotTheSameFileIsRefused(t *testing.T) {
 		source.before = func(w http.ResponseWriter) bool { answer(w); return true }
 		source.mu.Unlock()
 		asks, _ := source.told()
-		if err := frame(90*time.Second, out); err == nil || errors.Is(err, errFrameLimit) {
+		if err := frame(90*time.Second, out); !errors.Is(err, errOtherFile) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if err := frame(60*time.Second, out); err == nil {
@@ -224,6 +223,76 @@ func TestASourceThatIsNotTheSameFileIsRefused(t *testing.T) {
 		if now, _ := source.told(); now != asks+1 {
 			t.Errorf("%s: %d more requests", name, now-asks)
 		}
+	}
+}
+
+// A host fails now and then. That costs a frame at most, and the film the rest
+// of them never.
+func TestAPassingFailureDoesNotEndTheFrames(t *testing.T) {
+	t.Parallel()
+	bin, film := clockFilm(t, "film.mkv")
+	refused := func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }
+	cut := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Length", "1048576")
+		w.Header().Set("Content-Range", "bytes 0-1048575/99999999")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(make([]byte, 1000))
+		panic(http.ErrAbortHandler)
+	}
+	gone := func(http.ResponseWriter) { panic(http.ErrAbortHandler) }
+	for _, tt := range []struct {
+		name  string
+		fail  func(http.ResponseWriter)
+		first int // the request that fails, and how many
+		count int
+		lost  int // at most: Go itself asks again on a connection that was closed
+	}{
+		{"one at the start", refused, 1, 1, 0},
+		{"the start, twice", refused, 1, 2, 1},
+		{"one cut in the middle", cut, 13, 1, 0},
+		{"no answer in the middle", gone, 13, 2, 1},
+		{"refused for a while", refused, 13, 4, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			source, ask := filmSource(t, film), 0
+			source.before = func(w http.ResponseWriter) bool {
+				source.mu.Lock()
+				ask++
+				fails := ask >= tt.first && ask < tt.first+tt.count
+				source.mu.Unlock()
+				if fails {
+					tt.fail(w)
+				}
+				return fails
+			}
+			thumbs := &Thumbnails{Dir: t.TempDir(), Grab: FFmpegGrab(bin)}
+			sheet := Sheet{Key: "film", Interval: 10, Count: 12}
+			dir := filepath.Join(thumbs.Dir, sheet.Key)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			thumbs.frames(t.Context(), sheet, source.URL, dir)
+			if thumbs.fill(&sheet); len(sheet.Ready) < sheet.Count-tt.lost {
+				t.Errorf("%d of %d frames: %v", len(sheet.Ready), sheet.Count, sheet.Ready)
+			}
+		})
+	}
+}
+
+// Some hosts refuse the name of Go's own client (#6101).
+func TestTheFramesAreAskedForByName(t *testing.T) {
+	names := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		names <- r.UserAgent()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	if err := newFrameReader(t.Context(), server.URL).begin(); !errors.Is(err, errOtherFile) {
+		t.Error(err)
+	}
+	if name := <-names; name != "filmes-motor/"+Version {
+		t.Errorf("asked as %q", name)
 	}
 }
 

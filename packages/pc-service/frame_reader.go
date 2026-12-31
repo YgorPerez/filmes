@@ -52,7 +52,7 @@ type frameReader struct {
 	opened bool     // by the first frame
 	left   int64    // of this try
 	ended  bool     // by the limit
-	broken error    // the source's
+	failed error    // the source's, in this try or for good (errOtherFile)
 }
 
 func newFrameReader(ctx context.Context, input string) *frameReader {
@@ -60,6 +60,14 @@ func newFrameReader(ctx context.Context, input string) *frameReader {
 }
 
 var errFrameLimit = errors.New("no frame within the limit")
+
+// errOtherFile is a source whose next answers would not help either. After any
+// other failure the next frame asks it again.
+var errOtherFile = errors.New("another file, or one without ranges")
+
+// frameAgain is how long after a request failed it is sent once more. The
+// connection of one the engine held may have been closed meanwhile.
+const frameAgain = time.Second
 
 // serve gives FFmpeg an address to read the file at.
 func (f *frameReader) serve() (string, func(), error) {
@@ -80,10 +88,13 @@ func (f *frameReader) try(grab func() error) error {
 	for {
 		f.mu.Lock()
 		f.left, f.ended = limit, false
+		if !errors.Is(f.failed, errOtherFile) {
+			f.failed = nil
+		}
 		f.mu.Unlock()
 		err := grab()
 		f.mu.Lock()
-		ended, broken := f.ended, f.broken
+		ended, failed := f.ended, f.failed
 		f.mu.Unlock()
 		switch {
 		case f.ctx.Err() != nil:
@@ -99,8 +110,8 @@ func (f *frameReader) try(grab func() error) error {
 			}
 			f.mu.Unlock()
 			return nil
-		case broken != nil:
-			return broken
+		case failed != nil:
+			return failed
 		case !ended:
 			return err
 		case limit >= frameLargest:
@@ -169,7 +180,7 @@ func (f *frameReader) at(ctx context.Context, at int64, ask bool) ([]byte, error
 		if !ask {
 			return nil, nil
 		}
-		if err := cmp.Or(ctx.Err(), f.broken); err != nil {
+		if err := cmp.Or(ctx.Err(), f.failed); err != nil {
 			return nil, err
 		}
 		if f.left <= 0 {
@@ -177,9 +188,6 @@ func (f *frameReader) at(ctx context.Context, at int64, ask bool) ([]byte, error
 			return nil, errFrameLimit
 		}
 		if err := f.askLocked(i); err != nil {
-			if f.ctx.Err() == nil {
-				f.broken = err
-			}
 			return nil, err
 		}
 	}
@@ -198,9 +206,23 @@ func (f *frameReader) touchLocked(i int64) {
 	f.used = append(f.used, i)
 }
 
-// askLocked reads piece i, and those after it that are not here, from the
-// source. The answer is read to its end, so that the connection serves the next.
+// askLocked is readLocked, once more if it fails in passing.
 func (f *frameReader) askLocked(i int64) error {
+	err := f.readLocked(i)
+	if err != nil && !errors.Is(err, errOtherFile) {
+		select {
+		case <-time.After(frameAgain):
+			err = f.readLocked(i)
+		case <-f.ctx.Done():
+		}
+	}
+	f.failed = err
+	return err
+}
+
+// readLocked reads piece i, and those after it that are not here, from the
+// source. The answer is read to its end, so that the connection serves the next.
+func (f *frameReader) readLocked(i int64) error {
 	from, to := i*framePiece, i*framePiece+frameAsk
 	for j := i + 1; j*framePiece < to; j++ {
 		if f.pieces[j] != nil {
@@ -220,6 +242,7 @@ func (f *frameReader) askLocked(i int64) error {
 	}
 	req.Header.Set("Range", span)
 	req.Header.Set("Accept-Encoding", "identity")
+	req.Header.Set("User-Agent", "filmes-motor/"+Version)
 	res, err := f.client.Do(req)
 	if err != nil {
 		return errors.New("the source did not answer")
@@ -227,12 +250,16 @@ func (f *frameReader) askLocked(i int64) error {
 	defer res.Body.Close()
 	_, total, _ := strings.Cut(res.Header.Get("Content-Range"), "/")
 	size, err := strconv.ParseInt(total, 10, 64)
-	if err != nil || res.StatusCode != http.StatusPartialContent || !matchesRange(span, res, size) {
+	switch {
+	case res.StatusCode == http.StatusOK || res.StatusCode == http.StatusRequestedRangeNotSatisfiable,
+		res.StatusCode == http.StatusPartialContent && err == nil && f.begun && size != f.size:
+		return errOtherFile
+	case err != nil || res.StatusCode != http.StatusPartialContent || !matchesRange(span, res, size):
 		return fmt.Errorf("status %d for a range", res.StatusCode)
 	}
 	tag := res.Header.Get("ETag") + res.Header.Get("Last-Modified")
-	if f.begun && (size != f.size || tag != f.tag) {
-		return errors.New("the source is another file")
+	if f.begun && tag != f.tag {
+		return errOtherFile
 	}
 	data := make([]byte, res.ContentLength)
 	if _, err := io.ReadFull(res.Body, data); err != nil {
@@ -262,13 +289,10 @@ func (f *frameReader) begin() error {
 	if f.begun {
 		return nil
 	}
-	if f.broken != nil {
-		return f.broken
+	if f.failed != nil {
+		return f.failed
 	}
 	if err := f.askLocked(0); err != nil {
-		if f.ctx.Err() == nil {
-			f.broken = err
-		}
 		return err
 	}
 	start := []byte{}
