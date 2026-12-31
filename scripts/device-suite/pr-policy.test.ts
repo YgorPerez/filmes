@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { planShortRun, type ShortRunOptions } from './pr-plan.ts'
-import {
-  decideShortRun,
-  DEVICE_PENDING_LABEL,
-  type ShortRunAttempt,
-} from './pr-policy.ts'
+import { decideShortRun, type ShortRunAttempt } from './pr-policy.ts'
 
 const KOTLIN =
   'packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder'
@@ -83,12 +79,9 @@ describe('decideShortRun once the pilot passed (#5897)', () => {
       ]),
     ).toEqual({
       decision: 'merge_unverified',
-      label: DEVICE_PENDING_LABEL,
       reason: 'no_result',
       blocksMerge: false,
     })
-    // The name the APK release already looks for (#5903).
-    expect(DEVICE_PENDING_LABEL).toBe('device-pending')
   })
 
   it('never merges a fix for a bug only a device shows without a result', () => {
@@ -114,7 +107,6 @@ describe('decideShortRun once the pilot passed (#5897)', () => {
     ]
     expect(decide(files, passed)).toMatchObject({
       decision: 'merge_unverified',
-      label: 'device-pending',
       reason: 'flows_not_measured',
     })
     expect(decide(files, passed, { deviceOnlyBugFix: true })).toMatchObject({

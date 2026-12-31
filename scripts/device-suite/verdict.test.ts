@@ -4,6 +4,7 @@ import {
   RESULT_SCHEMA_VERSION,
   type BuildRun,
   type DeviceMeasurementInput,
+  validateDeviceResult,
 } from './index.ts'
 
 function run(
@@ -570,6 +571,50 @@ describe('judgeDeviceRun — missing data, interrupted runs and not_run', () => 
         reason: 'missing_temperature',
       },
     ])
+  })
+
+  it('judges runs without temperature when the device cannot give one (#5895)', () => {
+    const withoutTemperature = makeInput({
+      device: { id: 'tcl', model: 'BeyondTV6', os: 'Android 11 (API 30)' },
+      controls: [run([1200], null), run([1210], null), run([1205], null)],
+      pairs: makeInput().pairs.map((pair) => ({
+        ...pair,
+        base: { ...pair.base!, temperatureC: null },
+        candidate: { ...pair.candidate!, temperatureC: null },
+      })),
+    })
+
+    const result = judgeDeviceRun(withoutTemperature, {
+      requireTemperature: false,
+    })
+    expect(result.verdict).toBe('passed')
+    expect(result.missing).toEqual([])
+    expect(result.pairs[0]?.base?.temperatureC).toBeNull()
+    expect(validateDeviceResult(result).ok).toBe(true)
+
+    // The default still requires it, and so does the format on other devices.
+    expect(judgeDeviceRun(withoutTemperature).reason).toBe(
+      'missing_temperature',
+    )
+    expect(
+      validateDeviceResult({
+        ...result,
+        device: { ...result.device, id: 'firestick2' },
+      }).ok,
+    ).toBe(false)
+  })
+
+  it('still reports missing samples when no temperature is required (#5895)', () => {
+    const [first, ...others] = makeInput().pairs
+    const result = judgeDeviceRun(
+      makeInput({
+        pairs: [{ ...first!, candidate: run([null], null) }, ...others],
+      }),
+      { requireTemperature: false },
+    )
+    expect(result.verdict).toBe('inconclusive')
+    expect(result.reason).toBe('missing_samples')
+    expect(result.missing.map((entry) => entry.field)).toEqual(['samples'])
   })
 
   it('marks missing control runs as inconclusive', () => {

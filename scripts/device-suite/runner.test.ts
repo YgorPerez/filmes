@@ -14,6 +14,14 @@ function okShell(stdout: string): ShellResult {
   return { exitCode: 0, stdout, stderr: '' }
 }
 
+/** What the lab build logs for a picked source, as in request 556. */
+const SWITCH_LOG = [
+  '   12355.000  5012  5012 I SUITE_MARK: switch_start',
+  '   12359.269  4321  4321 I FinderOpening: step file_change, picked, route link, duration 14209',
+  '   12359.270  4321  4321 I FinderOpening: step source, manual, format direct',
+  '   12359.282  4321  4321 I FinderOpening: step link, opened',
+].join('\n')
+
 function createFakeClock() {
   let now = 1_000
   const clock: Clock = {
@@ -121,7 +129,7 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
       advance(35)
       commands.push(`devq:clear:${pkg}`)
       restoredActions.push(`clear:${pkg}`)
-      if (behavior.failRestore) {
+      if (behavior.failRestore && slotCounter > 0) {
         return { exitCode: 1, stdout: '', stderr: 'device offline' }
       }
       return okShell('Success')
@@ -644,6 +652,110 @@ describe('Fire Stick device suite runner (#5894)', () => {
       'stopSample: sampler socket reset',
     )
   })
+
+  it('allows busy in-use inside an already-open keeper session (manageSession: false) while failing when manageSession: true', async () => {
+    const busyHarness = createFakeHarness()
+    const busySession: DeviceSession = {
+      ...busyHarness.baseOptions.session,
+      async checkInUse() {
+        return { state: 'busy', reason: 'keeper session active' }
+      },
+    }
+
+    const keeperReport = await runDeviceSuite({
+      ...busyHarness.baseOptions,
+      session: busySession,
+      manageSession: false,
+      flows: ['app_start'],
+    })
+    expect(keeperReport.preflight.ok).toBe(true)
+    expect(keeperReport.overallVerdict).toBe('passed')
+
+    const managedReport = await runDeviceSuite({
+      ...busyHarness.baseOptions,
+      session: busySession,
+      manageSession: true,
+      flows: ['app_start'],
+    })
+    expect(managedReport.preflight.ok).toBe(false)
+    expect(managedReport.overallVerdict).toBe('not_run')
+  })
+
+  it('opens configured relays before preflight probes clipUrl and does not re-open them in Phase 2', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const order: string[] = []
+    const trackedSession: DeviceSession = {
+      ...baseOptions.session,
+      async relay(devicePort, hostPort) {
+        order.push(`relay:${devicePort}:${hostPort}`)
+        return baseOptions.session.relay!(devicePort, hostPort)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: trackedSession,
+      manageSession: false,
+      flows: ['app_start'],
+      mediaProbe: async (clipUrl) => {
+        order.push(`probe:${clipUrl}`)
+        return {
+          reachable: true,
+          speedMBps: 20,
+          bytesRead: 4 * 1024 * 1024,
+          durationMs: 200,
+        }
+      },
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    expect(report.overallVerdict).toBe('passed')
+    expect(order).toEqual([
+      'relay:5182:5182',
+      'relay:5181:5181',
+      `probe:${baseOptions.clipUrl}`,
+    ])
+    expect(commands.filter((c) => c.startsWith('devq:relay:'))).toEqual([
+      'devq:relay:5182:5182',
+      'devq:relay:5181:5181',
+    ])
+  })
+
+  it('confirms the lab profile picker once per launch before navigation or play_to_picture on TV and phone', async () => {
+    const tvHarness = createFakeHarness()
+    const tvReport = await runDeviceSuite({
+      ...tvHarness.baseOptions,
+      manageSession: false,
+      flows: ['app_start', 'navigation', 'play_to_picture'],
+    })
+    expect(tvReport.overallVerdict).toBe('passed')
+
+    // In each slot, DPAD_CENTER (23) runs before navigation resets gfxinfo,
+    // and play_to_picture does not press an extra 23 before logcat -c.
+    const slot1Start = tvHarness.commands.indexOf('devq:begin:1')
+    const slot1End = tvHarness.commands.indexOf('devq:end:1')
+    const slot1Cmds = tvHarness.commands.slice(slot1Start, slot1End)
+    const gfxResetIdx = slot1Cmds.findIndex(
+      (c) => c.includes('dumpsys gfxinfo') && c.includes('reset'),
+    )
+    expect(gfxResetIdx).toBeGreaterThan(0)
+    expect(slot1Cmds[gfxResetIdx - 1]).toBe('shell:input keyevent 23')
+
+    // When navigation is skipped, play_to_picture itself confirms the profile picker first.
+    const playOnlyHarness = createFakeHarness()
+    const playOnlyReport = await runDeviceSuite({
+      ...playOnlyHarness.baseOptions,
+      manageSession: false,
+      flows: ['app_start', 'play_to_picture'],
+    })
+    expect(playOnlyReport.overallVerdict).toBe('passed')
+    const pStart = playOnlyHarness.commands.indexOf('devq:begin:1')
+    const pEnd = playOnlyHarness.commands.indexOf('devq:end:1')
+    const pCmds = playOnlyHarness.commands.slice(pStart, pEnd)
+    const logcatClearIdx = pCmds.indexOf('shell:logcat -c')
+    expect(logcatClearIdx).toBeGreaterThan(0)
+    expect(pCmds[logcatClearIdx - 1]).toBe('shell:input keyevent 23')
+  })
 })
 
 describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separation and noise guard (#5896)', () => {
@@ -768,7 +880,6 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         'play_to_picture',
         'stalls',
         'stall_time',
-        'dropped_frames',
         'memory',
         'seek_time',
         'switch_time',
@@ -784,6 +895,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         'touch_response',
         'late_frames',
         'late_frame_rate',
+        'dropped_frames',
       ]),
     )
     for (const excluded of report.excludedMetrics) {
@@ -900,5 +1012,454 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         'late_frame_rate',
       ]),
     )
+  })
+
+  it('captures playback stats from dumpsys media.metrics + SUITE_MARK and uses Qualidade -> Fonte keys for source_switch on TCL (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    let flowPhase: 'play' | 'switch' = 'play'
+    const tclSession: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command.includes('SUITE_MARK play_start')) {
+          flowPhase = 'play'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command.includes('input keyevent 22; input keyevent 22;')) {
+          flowPhase = 'switch'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command.includes('dumpsys media.metrics')) {
+          commands.push(`shell:${command}`)
+          return okShell(
+            `{media.codec, 1735650000300000000, (10192, 4321, ${LAB_PACKAGE}), [android.media.mediacodec.mode:video] [android.media.mediacodec.first-render-time-us:12346890000] [android.media.mediacodec.frames-released:148] [android.media.mediacodec.frames-dropped:1] [android.media.mediacodec.freeze-count:0] [android.media.mediacodec.freeze-max-duration-ms:0]}\n`,
+          )
+        }
+        if (command.includes('logcat -d')) {
+          commands.push(`shell:${command}`)
+          if (flowPhase === 'play') {
+            // Real build logcat: SUITE_MARK + no droppedFrames + no FinderOpening duration
+            return okShell(
+              '   12345.678  4321  4321 I SUITE_MARK: play_start\n',
+            )
+          }
+          return okShell(SWITCH_LOG)
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: tclSession,
+      flows: ['play_to_picture', 'source_switch'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    const byMetric = new Map(report.results.map((r) => [r.metric, r]))
+    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
+      1212,
+    ])
+    expect(byMetric.has('dropped_frames')).toBe(false)
+    expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([0])
+    expect(byMetric.get('stall_time')?.pairs[0]?.base?.samples).toEqual([0])
+    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([4269])
+    expect(
+      commands.some((c) => c.includes('log -t SUITE_MARK play_start')),
+    ).toBe(true)
+    expect(commands.some((c) => c.includes('dumpsys media.metrics'))).toBe(true)
+    expect(
+      commands.some((c) =>
+        c.includes(
+          'input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 23',
+        ),
+      ),
+    ).toBe(true)
+  })
+
+  it('marks the switch right before the last key, polls for file_change and gives up cleanly (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const switchPolls: number[] = []
+    let slotIndex = 0
+    let marked = false
+    const missed: { flow: string; lines: readonly string[] }[] = []
+
+    const session: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async begin() {
+        slotIndex++
+        switchPolls.push(0)
+        marked = false
+        return baseOptions.session.begin()
+      },
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command === 'log -t SUITE_MARK switch_start') marked = true
+        if (command === 'logcat -d -v monotonic' && marked) {
+          const polls = ++switchPolls[slotIndex - 1]!
+          // Slot 2 never changes files; its opening is not a switch time.
+          return okShell(
+            slotIndex === 2
+              ? SWITCH_LOG.replace(/^.*file_change.*$/m, '')
+              : polls < 6
+                ? SWITCH_LOG.split('\n')[0]!
+                : SWITCH_LOG,
+          )
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session,
+      flows: ['source_switch'],
+      onMissed: (flow, lines) => missed.push({ flow, lines }),
+      noiseCalibration: calibratedFloors,
+    })
+
+    const switched = report.results.find((r) => r.metric === 'switch_time')!
+    expect(switched.pairs[0]?.base?.samples).toEqual([4269])
+    expect(switched.pairs[0]?.candidate).toMatchObject({
+      samples: [null],
+      missingReason: 'metric_not_observed',
+    })
+    expect(switchPolls).toEqual([6, 25, 6, 6, 6, 6])
+    // The miss keeps the player's own lines, so its cause can be read.
+    expect(missed).toHaveLength(1)
+    expect(missed[0]!.flow).toBe('source_switch')
+    expect(missed[0]!.lines.length).toBeGreaterThan(0)
+    expect(
+      missed[0]!.lines.every((l) => /FinderOpening|SUITE_MARK/.test(l)),
+    ).toBe(true)
+
+    // The playing source is the last row, so the other one is above it.
+    const mark = commands.indexOf('shell:log -t SUITE_MARK switch_start')
+    expect(commands.slice(mark - 1, mark + 2)).toEqual([
+      'shell:input keyevent 19',
+      'shell:log -t SUITE_MARK switch_start',
+      'shell:input keyevent 23',
+    ])
+  })
+
+  it('starts every slot from cleared app data, signed in before the measure (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    await runDeviceSuite({
+      ...baseOptions,
+      flows: ['source_switch'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    const slots = [1, 2, 3, 4, 5, 6].map((slot) => {
+      const begin = commands.indexOf(`devq:begin:${slot}`)
+      const previousEnd =
+        slot === 1 ? 0 : commands.indexOf(`devq:end:${slot - 1}`)
+      return commands
+        .slice(previousEnd, begin)
+        .filter((c) => /clear:|force-stop|am start/.test(c))
+        .map((c) => /clear|force-stop|am start/.exec(c)![0])
+    })
+    for (const slot of slots) {
+      expect(slot).toEqual([
+        'force-stop',
+        'clear',
+        'am start',
+        'force-stop',
+        'am start',
+      ])
+    }
+  })
+
+  it('closes the ports it opened when the keeper owns the session, also after a failed preflight (#5895)', async () => {
+    for (const minLinkMBps of [5, 1_000]) {
+      const { baseOptions, commands } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        manageSession: false,
+        minLinkMBps,
+        session: {
+          ...baseOptions.session,
+          async removeRelays() {
+            commands.push('removeRelays')
+            return okShell('')
+          },
+        },
+      })
+      expect(report.preflight.ok).toBe(minLinkMBps === 5)
+      expect(commands.at(-1)).toBe('removeRelays')
+      expect(commands).not.toContain('devq:close')
+    }
+  })
+
+  it('stops without measuring when the app data cannot be cleared (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: {
+        ...baseOptions.session,
+        async clearAppData() {
+          return { exitCode: 1, stdout: '', stderr: 'device offline' }
+        },
+      },
+    })
+
+    expect(report.results[0]?.reason).toBe('clear_app_data_failed')
+    expect(commands.some((c) => c.startsWith('devq:begin'))).toBe(false)
+  })
+
+  it('judges tcl without a temperature but still requires one on the other devices (#5895)', async () => {
+    const judged = async (device: 'tcl' | 'firestick2') => {
+      const { baseOptions } = createFakeHarness()
+      return runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          device,
+          async shell(command: string) {
+            if (command.includes('/sys/class/thermal')) return okShell('')
+            if (device === 'tcl' && command.includes('ro.product.model')) {
+              return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+            }
+            return baseOptions.session.shell(command)
+          },
+        },
+        flows: ['seek'],
+        noiseCalibration: calibratedFloors,
+      })
+    }
+
+    const tcl = await judged('tcl')
+    expect(tcl.overallVerdict).toBe('passed')
+    expect(tcl.results[0]?.pairs[0]?.base?.temperatureC).toBeNull()
+    expect(parseDeviceResult(JSON.stringify(tcl.results[0]))).toEqual(
+      tcl.results[0],
+    )
+
+    const stick = await judged('firestick2')
+    expect(stick.results[0]?.reason).toBe('missing_temperature')
+  })
+
+  it('polls logcat -v monotonic during seek until step seek, landed arrives and times out cleanly after max attempts (#5895)', async () => {
+    const { baseOptions } = createFakeHarness()
+    const seekPollsPerSlot: number[] = []
+    let pollsInCurrentSlot = 0
+    let slotIndex = 0
+    const seekSleepMs: number[] = []
+    let inSeekFlow = false
+
+    const clock: Clock = {
+      nowMs: () => baseOptions.clock!.nowMs(),
+      async sleep(ms: number) {
+        if (inSeekFlow) seekSleepMs.push(ms)
+        await baseOptions.clock!.sleep(ms)
+      },
+    }
+
+    const session: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async begin() {
+        slotIndex++
+        pollsInCurrentSlot = 0
+        return baseOptions.session.begin()
+      },
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command === 'input keyevent 22') {
+          inSeekFlow = true
+          return okShell('')
+        }
+        if (command === 'logcat -d -v monotonic' && inSeekFlow) {
+          pollsInCurrentSlot++
+          // Slot 2 simulates a seek that never lands (times out after 5 polls).
+          // All other slots land on the 3rd poll (~1350ms slow seek).
+          if (slotIndex !== 2 && pollsInCurrentSlot === 3) {
+            inSeekFlow = false
+            seekPollsPerSlot.push(pollsInCurrentSlot)
+            return okShell(
+              '   12350.400  4321  4321 I FinderOpening: step seek, landed, position 120, duration 1350\n',
+            )
+          }
+          if (slotIndex === 2 && pollsInCurrentSlot === 5) {
+            inSeekFlow = false
+            seekPollsPerSlot.push(pollsInCurrentSlot)
+          }
+          return okShell(
+            '   12349.100  4321  4321 I FinderOpening: step seek, started\n',
+          )
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session,
+      clock,
+      flows: ['seek'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    const seekResult = report.results.find((r) => r.metric === 'seek_time')!
+    // Slot 1 (pair 1 base) landed on poll 3 with 1350ms.
+    expect(seekResult.pairs[0]?.base?.samples).toEqual([1350])
+    // Slot 2 (pair 1 candidate) timed out after 5 polls without hanging.
+    expect(seekResult.pairs[0]?.candidate?.samples).toEqual([null])
+    expect(seekResult.pairs[0]?.candidate?.missingReason).toBe(
+      'metric_not_observed',
+    )
+    expect(seekPollsPerSlot).toEqual([3, 5, 3, 3, 3, 3])
+    expect(
+      seekSleepMs.filter((ms) => ms === 800).length,
+    ).toBeGreaterThanOrEqual(20)
+  })
+
+  it('waits 2500ms after launch before profile confirmation and 1500ms after profile confirmation by default (#5895)', async () => {
+    const { baseOptions } = createFakeHarness()
+    const sleepsAfter: { command: string; ms: number }[] = []
+    let lastCommand = ''
+
+    const clock: Clock = {
+      nowMs: () => baseOptions.clock!.nowMs(),
+      async sleep(ms: number) {
+        sleepsAfter.push({ command: lastCommand, ms })
+        await baseOptions.clock!.sleep(ms)
+      },
+    }
+
+    const trackedSession: DeviceSession = {
+      ...baseOptions.session,
+      async shell(command: string) {
+        lastCommand = command
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: trackedSession,
+      clock,
+      flows: ['app_start', 'navigation'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.overallVerdict).toBe('passed')
+    const afterStart = sleepsAfter.filter((s) =>
+      s.command.includes('am start -W -n'),
+    )
+    const afterProfile = sleepsAfter.filter(
+      (s) => s.command === 'input keyevent 23',
+    )
+    expect(afterStart.length).toBeGreaterThan(0)
+    // Each slot: the sign-in opening, which is not measured, then the launch.
+    expect(afterStart.map((s) => s.ms)).toEqual(
+      Array.from({ length: 6 }, () => [6_000, 2_500]).flat(),
+    )
+    expect(afterProfile.length).toBeGreaterThan(0)
+    expect(afterProfile.every((s) => s.ms === 1_500)).toBe(true)
+  })
+
+  it('closes the player and backfills media.metrics (stalls, stall_time, play_to_picture) after playback flows when mid-playback metrics are empty (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    let playerClosedInSlot = false
+    let flowPhase: 'play' | 'seek' | 'switch' = 'play'
+
+    const tclSession: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async begin() {
+        playerClosedInSlot = false
+        flowPhase = 'play'
+        return baseOptions.session.begin()
+      },
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command.includes('SUITE_MARK play_start')) {
+          flowPhase = 'play'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command === 'input keyevent 22') {
+          flowPhase = 'seek'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command.includes('input keyevent 22; input keyevent 22;')) {
+          flowPhase = 'switch'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command === 'input keyevent 4') {
+          playerClosedInSlot = true
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command.includes('dumpsys media.metrics')) {
+          commands.push(`shell:${command}`)
+          if (!playerClosedInSlot) {
+            // Android does not flush codec metrics while playback is still active.
+            return okShell('')
+          }
+          return okShell(
+            `{media.codec, 1735650000300000000, (10192, 4321, ${LAB_PACKAGE}), [android.media.mediacodec.mode:video] [android.media.mediacodec.first-render-time-us:12346890000] [android.media.mediacodec.frames-released:148] [android.media.mediacodec.frames-dropped:2] [android.media.mediacodec.freeze-count:1] [android.media.mediacodec.freeze-max-duration-ms:180]}\n`,
+          )
+        }
+        if (command.includes('logcat -d')) {
+          commands.push(`shell:${command}`)
+          if (flowPhase === 'play') {
+            return okShell(
+              '   12345.678  4321  4321 I SUITE_MARK: play_start\n',
+            )
+          }
+          if (flowPhase === 'seek') {
+            return okShell(
+              '   12350.000  4321  4321 I FinderOpening: step seek, landed, position 120, duration 1350\n',
+            )
+          }
+          return okShell(SWITCH_LOG)
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: tclSession,
+      flows: ['play_to_picture', 'seek', 'source_switch'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    const byMetric = new Map(report.results.map((r) => [r.metric, r]))
+    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
+      1212,
+    ])
+    expect(byMetric.has('dropped_frames')).toBe(false)
+    expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([1])
+    expect(byMetric.get('stall_time')?.pairs[0]?.base?.samples).toEqual([180])
+    expect(byMetric.get('seek_time')?.pairs[0]?.base?.samples).toEqual([1350])
+    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([4269])
+
+    // Verify KEYCODE_BACK ran before the post-close dumpsys media.metrics inside slot 1.
+    const slot1Start = commands.indexOf('devq:begin:1')
+    const slot1End = commands.indexOf('devq:end:1')
+    const slot1Cmds = commands.slice(slot1Start, slot1End)
+    const backIdx = slot1Cmds.lastIndexOf('shell:input keyevent 4')
+    const lastMetricsIdx = slot1Cmds.lastIndexOf('shell:dumpsys media.metrics')
+    expect(backIdx).toBeGreaterThan(-1)
+    expect(lastMetricsIdx).toBeGreaterThan(backIdx)
   })
 })
