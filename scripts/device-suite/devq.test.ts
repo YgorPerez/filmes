@@ -195,7 +195,6 @@ describe('devq fixed-suite request mark and session adapter', () => {
       'play_to_picture',
       'stalls',
       'stall_time',
-      'dropped_frames',
       'memory',
       'seek_time',
       'switch_time',

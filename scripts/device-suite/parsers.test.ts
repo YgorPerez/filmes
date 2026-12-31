@@ -229,6 +229,52 @@ describe('API 25+ Android device output parsers', () => {
     expect(withoutMark.playToPictureMs).toBe(950)
   })
 
+  it('anchors play_to_picture at step source when the player opened before the play_start mark (#5895)', () => {
+    const source =
+      '362675.303  2849  2849 I FinderOpening: step source, kept, format direct'
+    const mark = '362676.484  4282  4282 I SUITE_MARK: play_start'
+    const opened = '362676.509  2849  2849 I FinderOpening: step link, opened'
+
+    // Counting from the mark would give the bogus 25 ms of request 556.
+    const early = parsePlaybackLogs([source, mark, opened].join('\n'))
+    expect(early.playToPictureMs).toBe(1206)
+    expect(early.triggerMonotonicMs).toBe(362675303)
+
+    // The picture may even come before the mark; a later opening is another one.
+    const beforeMark = parsePlaybackLogs(
+      [
+        source,
+        opened,
+        '362677.000  4282  4282 I SUITE_MARK: play_start',
+        '362679.000  2849  2849 I FinderOpening: step link, opened',
+      ].join('\n'),
+    )
+    expect(beforeMark.playToPictureMs).toBe(1206)
+    expect(beforeMark.triggerMonotonicMs).toBe(362675303)
+  })
+
+  it('times a source switch from the switch_start mark, never from the cumulative file_change duration (#5895)', () => {
+    const mark = '362753.104  5012  5012 I SUITE_MARK: switch_start'
+    const changed =
+      '362757.373  3852  3852 I FinderOpening: step file_change, picked, route link, duration 14209'
+    expect(parsePlaybackLogs([mark, changed].join('\n')).switchTimesMs).toEqual(
+      [4269],
+    )
+
+    // A change before the mark is not this switch, nor is one after it was timed.
+    const automatic =
+      '362750.000  3852  3852 I FinderOpening: step file_change, better_picture, route link, duration 7000'
+    const later =
+      '362760.000  3852  3852 I FinderOpening: step file_change, better_picture, route link, duration 2600'
+    expect(
+      parsePlaybackLogs([automatic, mark, changed, later].join('\n'))
+        .switchTimesMs,
+    ).toEqual([4269])
+    expect(
+      parsePlaybackLogs([automatic, mark].join('\n')).switchTimesMs,
+    ).toEqual([])
+  })
+
   it('parses dumpsys media.metrics for first-render-time-us, frames, and freezes while ignoring stale records', () => {
     const dumpsys = [
       // Stale earlier run (before triggerMonotonicMs 12345678 ms)

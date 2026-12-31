@@ -496,6 +496,16 @@ function checkMissingList(value: unknown, issues: string[]): number {
   return value.length
 }
 
+/** Devices whose thermal sensors cannot be read over adb. On `tcl` the sysfs
+ * zones deny access, `dumpsys battery` says 0 and `dumpsys thermalservice`
+ * repeats 78.0 for every sensor (#5895). */
+const DEVICES_WITHOUT_TEMPERATURE: ReadonlySet<DeviceId> = new Set(['tcl'])
+
+/** Whether a complete run on this device must carry a temperature. */
+export function deviceReportsTemperature(id: DeviceId | undefined): boolean {
+  return id === undefined || !DEVICES_WITHOUT_TEMPERATURE.has(id)
+}
+
 function hasIncompleteData(result: DeviceRunResult): boolean {
   if (result.status !== 'completed' || result.pairs.length !== 3) return true
   if (result.controls !== undefined && result.controls.length !== 3) {
@@ -510,7 +520,7 @@ function hasIncompleteData(result: DeviceRunResult): boolean {
       run === null ||
       run.samples.length === 0 ||
       run.samples.some((sample) => sample === null) ||
-      run.temperatureC === null,
+      (run.temperatureC === null && deviceReportsTemperature(result.device.id)),
   )
 }
 

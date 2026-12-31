@@ -129,6 +129,8 @@ export type SuiteRunOptions = {
   readonly profileSettleMs?: number
   readonly seekPollAttempts?: number
   readonly seekPollIntervalMs?: number
+  readonly switchPollAttempts?: number
+  readonly switchPollIntervalMs?: number
   readonly playbackWindowMs?: number
   /** Device minutes the run may take. It stops before a build that, by the
    * longest one so far, would go over them (#5898). */
@@ -284,12 +286,14 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
     // 1. Ensure focus is on the bottom row and clamped at `back` (index 0).
     // 2. Move right 4 to `Qualidade` (index 4) and open its side panel.
     // 3. Move down to the last row (`Ver todas as fontes`) and open `Fonte`.
-    // 4. Move down 1 from the active source card to the second source and pick it.
+    // 4. Move up 1 from the playing source, which is the last row, and pick the
+    //    one above it. The pick is its own step, so the mark goes right before it.
     sourceSwitchSteps: [
       'input keyevent 20; input keyevent 20; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21',
       'input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 23',
       'input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 23',
-      'input keyevent 20; input keyevent 23',
+      'input keyevent 19',
+      'input keyevent 23',
     ],
     // Press BACK (4).
     backStep: 'input keyevent 4',
@@ -363,6 +367,8 @@ type FlowTimings = {
   readonly profileSettleMs: number
   readonly seekPollAttempts: number
   readonly seekPollIntervalMs: number
+  readonly switchPollAttempts: number
+  readonly switchPollIntervalMs: number
   readonly playbackWindowMs: number
 }
 
@@ -526,21 +532,28 @@ async function runFlowOnDevice(
 
   if (flow === 'source_switch') {
     await session.shell('logcat -c')
+    const steps = driver.sourceSwitchSteps
     await runSteps(
       session,
-      driver.sourceSwitchSteps,
+      steps.slice(0, -1),
       clock,
       timings.settleMs,
-      timings.playbackWindowMs,
+      timings.settleMs,
     )
-    const logRes = await session.shell('logcat -d -v monotonic')
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    return {
-      switch_time:
-        logs.switchTimesMs.length > 0
-          ? logs.switchTimesMs
-          : asSampleList(logs.playToPictureMs),
+    await session.shell('log -t SUITE_MARK switch_start')
+    await runSteps(session, steps.slice(-1), clock, timings.settleMs, 0)
+    // `step link, opened` is no substitute for `step file_change`: the new file
+    // got ready beside the old one, so its opening takes a few milliseconds.
+    const attempts = Math.max(1, timings.switchPollAttempts)
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      await clock.sleep(timings.switchPollIntervalMs)
+      const logRes = await session.shell('logcat -d -v monotonic')
+      const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
+      if (logs.switchTimesMs.length > 0) {
+        return { switch_time: logs.switchTimesMs }
+      }
     }
+    return { switch_time: [] }
   }
 
   // `back` flow: return from player/detail and measure response and memory.
@@ -590,6 +603,10 @@ export async function runDeviceSuite(
 ): Promise<SuiteRunReport> {
   const profile = options.profile ?? getDeviceProfile(options.session.device)
   const calibration = options.noiseCalibration ?? profile.noiseCalibration
+  const judgeOptions: JudgeDeviceRunOptions = {
+    calibration,
+    requireTemperature: profile.temperatureSupported,
+  }
   const clock = options.clock ?? defaultClock
   const requestedFlows = options.flows?.length
     ? options.flows
@@ -605,6 +622,8 @@ export async function runDeviceSuite(
     profileSettleMs: options.profileSettleMs ?? 1_500,
     seekPollAttempts: options.seekPollAttempts ?? 5,
     seekPollIntervalMs: options.seekPollIntervalMs ?? 800,
+    switchPollAttempts: options.switchPollAttempts ?? 10,
+    switchPollIntervalMs: options.switchPollIntervalMs ?? 800,
     playbackWindowMs: options.playbackWindowMs ?? 5_000,
   }
   const { settleMs, launchSettleMs } = flowTimings
@@ -701,7 +720,7 @@ export async function runDeviceSuite(
           statusReason,
           pairs: [],
         },
-        { calibration },
+        judgeOptions,
       ),
     )
     return {
@@ -1179,7 +1198,7 @@ export async function runDeviceSuite(
           : {}),
         pairs,
       },
-      { calibration },
+      judgeOptions,
     )
   })
 

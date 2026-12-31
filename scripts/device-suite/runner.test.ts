@@ -14,6 +14,14 @@ function okShell(stdout: string): ShellResult {
   return { exitCode: 0, stdout, stderr: '' }
 }
 
+/** What the lab build logs for a picked source, as in request 556. */
+const SWITCH_LOG = [
+  '   12355.000  5012  5012 I SUITE_MARK: switch_start',
+  '   12359.269  4321  4321 I FinderOpening: step file_change, picked, route link, duration 14209',
+  '   12359.270  4321  4321 I FinderOpening: step source, manual, format direct',
+  '   12359.282  4321  4321 I FinderOpening: step link, opened',
+].join('\n')
+
 function createFakeClock() {
   let now = 1_000
   const clock: Clock = {
@@ -872,7 +880,6 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         'play_to_picture',
         'stalls',
         'stall_time',
-        'dropped_frames',
         'memory',
         'seek_time',
         'switch_time',
@@ -888,6 +895,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         'touch_response',
         'late_frames',
         'late_frame_rate',
+        'dropped_frames',
       ]),
     )
     for (const excluded of report.excludedMetrics) {
@@ -1040,13 +1048,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
               '   12345.678  4321  4321 I SUITE_MARK: play_start\n',
             )
           }
-          // Real build source_switch logcat: step source, manual -> step link, opened
-          return okShell(
-            [
-              '   12355.000  4321  4321 I FinderOpening: step source, manual, format direct',
-              '   12355.740  4321  4321 I FinderOpening: step link, opened',
-            ].join('\n'),
-          )
+          return okShell(SWITCH_LOG)
         }
         return baseOptions.session.shell(command)
       },
@@ -1064,10 +1066,10 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
       1212,
     ])
-    expect(byMetric.get('dropped_frames')?.pairs[0]?.base?.samples).toEqual([1])
+    expect(byMetric.has('dropped_frames')).toBe(false)
     expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([0])
     expect(byMetric.get('stall_time')?.pairs[0]?.base?.samples).toEqual([0])
-    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([740])
+    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([4269])
     expect(
       commands.some((c) => c.includes('log -t SUITE_MARK play_start')),
     ).toBe(true)
@@ -1079,6 +1081,97 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         ),
       ),
     ).toBe(true)
+  })
+
+  it('marks the switch right before the last key, polls for file_change and gives up cleanly (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const switchPolls: number[] = []
+    let slotIndex = 0
+    let marked = false
+
+    const session: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async begin() {
+        slotIndex++
+        switchPolls.push(0)
+        marked = false
+        return baseOptions.session.begin()
+      },
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command === 'log -t SUITE_MARK switch_start') marked = true
+        if (command === 'logcat -d -v monotonic' && marked) {
+          const polls = ++switchPolls[slotIndex - 1]!
+          // Slot 2 never changes files; its opening is not a switch time.
+          return okShell(
+            slotIndex === 2
+              ? SWITCH_LOG.replace(/^.*file_change.*$/m, '')
+              : polls < 6
+                ? SWITCH_LOG.split('\n')[0]!
+                : SWITCH_LOG,
+          )
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session,
+      flows: ['source_switch'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    const switched = report.results.find((r) => r.metric === 'switch_time')!
+    expect(switched.pairs[0]?.base?.samples).toEqual([4269])
+    expect(switched.pairs[0]?.candidate).toMatchObject({
+      samples: [null],
+      missingReason: 'metric_not_observed',
+    })
+    expect(switchPolls).toEqual([6, 10, 6, 6, 6, 6])
+
+    // The playing source is the last row, so the other one is above it.
+    const mark = commands.indexOf('shell:log -t SUITE_MARK switch_start')
+    expect(commands.slice(mark - 1, mark + 2)).toEqual([
+      'shell:input keyevent 19',
+      'shell:log -t SUITE_MARK switch_start',
+      'shell:input keyevent 23',
+    ])
+  })
+
+  it('judges tcl without a temperature but still requires one on the other devices (#5895)', async () => {
+    const judged = async (device: 'tcl' | 'firestick2') => {
+      const { baseOptions } = createFakeHarness()
+      return runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          device,
+          async shell(command: string) {
+            if (command.includes('/sys/class/thermal')) return okShell('')
+            if (device === 'tcl' && command.includes('ro.product.model')) {
+              return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+            }
+            return baseOptions.session.shell(command)
+          },
+        },
+        flows: ['seek'],
+        noiseCalibration: calibratedFloors,
+      })
+    }
+
+    const tcl = await judged('tcl')
+    expect(tcl.overallVerdict).toBe('passed')
+    expect(tcl.results[0]?.pairs[0]?.base?.temperatureC).toBeNull()
+    expect(parseDeviceResult(JSON.stringify(tcl.results[0]))).toEqual(
+      tcl.results[0],
+    )
+
+    const stick = await judged('firestick2')
+    expect(stick.results[0]?.reason).toBe('missing_temperature')
   })
 
   it('polls logcat -v monotonic during seek until step seek, landed arrives and times out cleanly after max attempts (#5895)', async () => {
@@ -1200,7 +1293,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(afterProfile.every((s) => s.ms === 1_500)).toBe(true)
   })
 
-  it('closes the player and backfills media.metrics (dropped_frames, stalls, stall_time, play_to_picture) after playback flows when mid-playback metrics are empty (#5895)', async () => {
+  it('closes the player and backfills media.metrics (stalls, stall_time, play_to_picture) after playback flows when mid-playback metrics are empty (#5895)', async () => {
     const { baseOptions, commands } = createFakeHarness()
     let playerClosedInSlot = false
     let flowPhase: 'play' | 'seek' | 'switch' = 'play'
@@ -1259,12 +1352,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
               '   12350.000  4321  4321 I FinderOpening: step seek, landed, position 120, duration 1350\n',
             )
           }
-          return okShell(
-            [
-              '   12355.000  4321  4321 I FinderOpening: step source, manual, format direct',
-              '   12355.740  4321  4321 I FinderOpening: step link, opened',
-            ].join('\n'),
-          )
+          return okShell(SWITCH_LOG)
         }
         return baseOptions.session.shell(command)
       },
@@ -1282,11 +1370,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
       1212,
     ])
-    expect(byMetric.get('dropped_frames')?.pairs[0]?.base?.samples).toEqual([2])
+    expect(byMetric.has('dropped_frames')).toBe(false)
     expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([1])
     expect(byMetric.get('stall_time')?.pairs[0]?.base?.samples).toEqual([180])
     expect(byMetric.get('seek_time')?.pairs[0]?.base?.samples).toEqual([1350])
-    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([740])
+    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([4269])
 
     // Verify KEYCODE_BACK ran before the post-close dumpsys media.metrics inside slot 1.
     const slot1Start = commands.indexOf('devq:begin:1')

@@ -32,11 +32,15 @@ export type ParseGfxInfoOptions = {
 
 export type ParsedPlaybackLogs = {
   readonly playToPictureMs: number | null
+  /** When the opening began: the `play_start` mark, or `step source` if the
+   * player had already opened by then. */
   readonly triggerMonotonicMs: number | null
   readonly stalls: number
   readonly stallTimeMs: number
   readonly droppedFrames: number | null
   readonly seekTimesMs: readonly number[]
+  /** From the `switch_start` mark to `step file_change`. Without the mark, the
+   * logged duration, which counts from the picture of the file left behind. */
   readonly switchTimesMs: readonly number[]
   readonly keyResponsesMs: readonly number[]
   readonly touchResponsesMs: readonly number[]
@@ -418,6 +422,10 @@ export function parsePlaybackLogs(
 ): ParsedPlaybackLogs {
   let playStartAt: number | null = null
   let sourceStartAt: number | null = null
+  let sourceMonotonicMs: number | null = null
+  let openedBeforeMark = false
+  let switchMarked = false
+  let switchStartAt: number | null = null
   let triggerMonotonicMs: number | null = null
   let playToPictureMs: number | null = null
   let stalls = 0
@@ -474,8 +482,23 @@ export function parsePlaybackLogs(
     }
 
     if (/SUITE_MARK:\s*play_start\b/i.test(line)) {
+      if (sourceStartAt !== null) {
+        // The player opened on the key before the mark, as it does for a film
+        // with watch progress: the opening began at `step source`.
+        playStartAt = sourceStartAt
+        triggerMonotonicMs = sourceMonotonicMs
+        openedBeforeMark = playToPictureMs !== null
+        continue
+      }
       if (monotonicTs !== null) triggerMonotonicMs = monotonicTs
       if (ts !== null) playStartAt = ts
+      continue
+    }
+
+    if (/SUITE_MARK:\s*switch_start\b/i.test(line)) {
+      switchMarked = true
+      switchStartAt = ts
+      switchTimesMs.length = 0
       continue
     }
 
@@ -485,13 +508,17 @@ export function parsePlaybackLogs(
     }
 
     if (/FinderOpening:.*step\s+source\b/i.test(line)) {
-      if (ts !== null && sourceStartAt === null) sourceStartAt = ts
+      if (ts !== null && sourceStartAt === null) {
+        sourceStartAt = ts
+        sourceMonotonicMs = monotonicTs
+      }
       continue
     }
 
     const openedWithDuration =
       /FinderOpening:.*step\s+link,\s*opened(?:.*duration\s+(\d+))?/i.exec(line)
     if (openedWithDuration) {
+      if (openedBeforeMark) continue
       if (openedWithDuration[1]) {
         playToPictureMs = Number.parseInt(openedWithDuration[1], 10)
       } else if (ts !== null) {
@@ -527,9 +554,17 @@ export function parsePlaybackLogs(
     }
 
     const fileChange =
-      /FinderOpening:.*step\s+file_change,.*duration\s+(\d+)/i.exec(line)
-    if (fileChange?.[1]) {
-      switchTimesMs.push(Number.parseInt(fileChange[1], 10))
+      /FinderOpening:.*step\s+file_change,(?:.*duration\s+(\d+))?/i.exec(line)
+    if (fileChange) {
+      if (switchMarked) {
+        // Only the first change after the mark is the switch that was asked for.
+        if (switchStartAt !== null && ts !== null && ts >= switchStartAt) {
+          switchTimesMs.push(round2(ts - switchStartAt))
+          switchStartAt = null
+        }
+      } else if (fileChange[1]) {
+        switchTimesMs.push(Number.parseInt(fileChange[1], 10))
+      }
       continue
     }
 
