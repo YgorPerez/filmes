@@ -3002,10 +3002,7 @@ open class ViewingActivity : Activity() {
             (nextEpisode.offered || deciding) && controls.prepared != null ->
                 requireNotNull(controls.prepared).state().put("playing", false).put("countdown", nextEpisode.counting)
                     .also { episode?.report(it) }
-            else -> heldFilm?.state()?.also {
-                if (it.getBoolean("playing")) it.put("buffering", true)
-                episode?.report(it)
-            } ?: controls.state().also {
+            else -> controls.state().also {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
                     prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
@@ -3023,18 +3020,24 @@ open class ViewingActivity : Activity() {
                     markers()?.skipAt(it.getLong("position"))?.let { skip ->
                         it.put("skip", JSONObject().put("label", skip.label).put("to", minOf(skip.toMs, it.getLong("duration"))))
                     }
-                } else it.loadingTitle()
+                } else it.loadingTitle(heldFilm)
             }
         }
 
     /** The title on its way, for the phones' remotes to stay on it (#3769); a failure or a choice has none, but the
-     * question of the language, which they answer too (#3940). */
-    private fun JSONObject.loadingTitle() = apply {
-        if (!arriving && !replacing && !loading.asking) return@apply
+     * question of the language, which they answer too (#3940). [held]: they control it too, beside its buttons (#6050). An
+     * older phone or site reads the title and the buttons alone, as before. */
+    private fun JSONObject.loadingTitle(held: LivePlayer? = null) = apply {
+        if (!arriving && !replacing && !loading.asking && held == null) return@apply
         val coming = JSONObject().put("film", titleId).also { episode?.report(it) }
         toldOffers = offersNow()
         if (toldOffers.isNotEmpty()) coming.put("choices", JSONArray(toldOffers))
         coming.put("pick", loading.asked)
+        held?.state()?.let {
+            if (it.getBoolean("playing")) it.put("buffering", true)
+            episode?.report(it)
+            coming.put("held", it)
+        }
         put("loading", coming)
     }
 

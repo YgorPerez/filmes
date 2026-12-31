@@ -180,7 +180,7 @@ type Now = ReturnType<typeof useRemoteFace>
 
 /** The TV opens the title, or its picture stopped for the file. */
 const waitsForFile = ({ playing, loading }: Now) =>
-  !!loading || !!playing?.buffering
+  playing ? !!playing.buffering : !!loading
 
 /** The one button between the two faces, always at the same place: the foot
  * of a phone held up, the top bar of one lying down. */
@@ -220,10 +220,13 @@ function PlayerFace({
   screen,
   openTitle,
   watchHere,
+  loading,
+  choose,
   beside,
 }: RemoteViewProps & {
   tv: string
   playing: NonNullable<Now['playing']>
+  loading?: Now['loading']
   note?: string
   beside: boolean
 }) {
@@ -251,6 +254,11 @@ function PlayerFace({
       skip={<Skip playing={playing} playback={playback} />}
       beside={beside}
     >
+      <LoadingChoices
+        choices={loading?.choices}
+        choose={choose}
+        inRow={beside}
+      />
       {controls}
     </PlayerFrame>
   )
@@ -408,7 +416,7 @@ function Taken({
           </Text>
         </View>
       )}
-      {loading && (
+      {loading && !playing && (
         <View>
           {title && <Text variant="h3">{title.title}</Text>}
           <Text className="text-fg-2">

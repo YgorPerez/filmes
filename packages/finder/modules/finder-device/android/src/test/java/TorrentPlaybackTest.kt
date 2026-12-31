@@ -346,12 +346,12 @@ class TorrentPlaybackTest {
         for (step in 0 until 4) if (fake.paths().count { it.endsWith("/create") } == opened) {
             phone.answer(JSONObject().put("error", "no_source"))
             // The engine has not opened it, there is no player, and the phone still holds the film (#6050).
-            val heard = phone.state()
-            if (heard.getString("type") == "state") {
+            fun waits() = phone.state().optJSONObject("loading")?.optJSONObject("held")
+            waits()?.let { heard ->
                 assertNull(video.view?.player)
                 phone.receive(JSONObject(heard.toString()).put("type", "seek").put("position", 40_000))
-                phone.receive(JSONObject(phone.state().toString()).put("type", "pause"))
-                held = phone.state()
+                phone.receive(JSONObject(waits().toString()).put("type", "pause"))
+                held = waits()
             }
             idle()
         }

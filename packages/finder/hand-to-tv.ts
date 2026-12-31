@@ -1,4 +1,4 @@
-import type { TvTitle } from './live.ts'
+import { controlled, type TvTitle } from './live.ts'
 import { REPLACED, type remoteLink } from './remote-link.ts'
 import { AWAY, type Said, type watchOnTv } from './watch-on-tv.ts'
 
@@ -99,15 +99,16 @@ export function handToTv(
   link.subscribe(() => {
     if (going?.tv === undefined) return
     const { tv, frame, notice } = link.state()
+    const on = controlled(frame)
     if (tv?.id !== going.tv) return lost('away')
     if (notice === REPLACED) return refuse(REPLACED, 'replaced')
     // A TV from before this says nothing of a title it starts or replaces:
     // the answer is that it plays it.
     if (
-      frame?.type === 'state' &&
-      frame.film === going.title.film &&
-      frame.episodeId === going.title.episodeId &&
-      frame.generation !== going.before
+      on &&
+      on.film === going.title.film &&
+      on.episodeId === going.title.episodeId &&
+      on.generation !== going.before
     ) {
       going = undefined
       show({ step: 'accepted' })
@@ -157,7 +158,7 @@ export function handToTv(
           if (!accepts?.includes('place') && type && type !== 'idle')
             wait(`Esperando ${tv?.name}…`, PERSON_SECONDS)
           mine.tv = tv?.id
-          mine.before = frame?.type === 'state' ? frame.generation : undefined
+          mine.before = controlled(frame)?.generation
         },
       })
     },
