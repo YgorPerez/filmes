@@ -134,7 +134,7 @@
  	if dur <= 0 {
  		dur = 0
  	}
-@@ -1745,7 +1768,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1748,7 +1771,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  		tm:           tm,
  	}
  	attemptStart := time.Now()
@@ -143,7 +143,7 @@
  		job.aligned = true
  		job.start = s.series.boundary(n, rate)
  		job.dur = math.Min(sessionDur, frameCut(n+1, rate)) - job.start
-@@ -1879,6 +1902,15 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+@@ -1882,6 +1905,15 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
  	return p, err
  }
  
