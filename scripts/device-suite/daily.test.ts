@@ -9,6 +9,7 @@ import {
   type Measured,
 } from './daily.ts'
 import type { RegressionIssue } from './daily-issue.ts'
+import type { RealSourcesRun } from './real-sources.ts'
 import {
   METRIC_UNITS,
   PLANNED_PAIR_ORDERS,
@@ -543,4 +544,138 @@ it('ends with 0 for a measured day, 1 for a regression and 2 for a device not me
   expect(await end({ taken: TVS_TAKEN })).toBe(2)
   const stopped = [ran('redmi', { seek_time: 300 }), ran('redmi', {}, 'human')]
   expect(await end({ runs: { redmi: stopped } })).toBe(2)
+})
+
+/** A run of the suite that says how long it took on the device. */
+function took(minutes: number, measured: Measured): Measured {
+  if (!('report' in measured)) return measured
+  const ms = minutes * 60_000
+  const timings = { prepareMs: 0, measureMs: ms, restoreMs: 0, totalMs: ms }
+  return { report: { ...measured.report, timings } }
+}
+
+/** A day whose starts with real sources all give `run`. */
+function withRealSources(setup: Setup, run: RealSourcesRun | Error) {
+  const day = lab(setup)
+  const started: { device: DeviceId; minutes: number; measured: number }[] = []
+  day.world.realSources = async (device, minutes) => {
+    started.push({ device, minutes, measured: day.measured.length })
+    if (run instanceof Error) throw run
+    return run
+  }
+  return { ...day, started }
+}
+
+/** Two starts that failed in every way there is a name for. */
+const ALL_FAILED: RealSourcesRun = {
+  result: {
+    attempts: [0, 1].map((slotIndex) => ({
+      slotIndex,
+      firstFrameMs: null,
+      evidence: {
+        connection: 'reached',
+        server: 'unavailable',
+        resolver: { status: 503, noSource: false },
+        source: { status: 404, timedOut: true, bytesDelivered: false },
+        player: 'error',
+      },
+    })),
+  },
+}
+const ONE_TV = { tcl: 'unreachable', firestick: 'unreachable' }
+
+it('starts real sources on both devices after the fixed suite, in what is left of the 30 minutes', async () => {
+  const { world, started } = withRealSources(
+    { taken: ONE_TV },
+    {
+      result: {
+        attempts: [{ slotIndex: 0, firstFrameMs: 1_800, evidence: null }],
+      },
+    },
+  )
+  const report = await runDaily(world, BUILDS)
+  expect(started).toEqual([
+    { device: 'firestick2', minutes: 4, measured: 2 },
+    { device: 'redmi', minutes: 4, measured: 2 },
+  ])
+  const attempts = [{ slotIndex: 0, outcome: 'started', firstFrameMs: 1_800 }]
+  expect(report.realSources).toMatchObject([
+    { informative: true, device: 'firestick2', status: 'completed', attempts },
+    { informative: true, device: 'redmi', status: 'completed', attempts },
+  ])
+})
+
+it('counts the time on the device of the run and of its repeat', async () => {
+  const after = async (first: number, repeat: number) => {
+    const { world, started } = withRealSources(
+      {
+        taken: TVS_TAKEN,
+        runs: {
+          redmi: [
+            took(first, ran('redmi', { seek_time: 300 })),
+            took(repeat, ran('redmi')),
+          ],
+        },
+      },
+      ALL_FAILED,
+    )
+    const { realSources } = await runDaily(world, BUILDS)
+    return [started.length, realSources![1]!.reason]
+  }
+  expect(await after(13, 13)).toEqual([1, null])
+  expect(await after(13, 13.5)).toEqual([0, 'budget_exhausted'])
+  // A time that makes no sense counts as the whole of its run.
+  expect(await after(-20, Number.NaN)).toEqual([0, 'budget_exhausted'])
+})
+
+it('does not start real sources where the fixed suite did not end, nor without a fixed suite', async () => {
+  const { world, started } = withRealSources(
+    { taken: TVS_TAKEN, runs: { redmi: [ran('redmi', {}, 'human')] } },
+    ALL_FAILED,
+  )
+  const without = {
+    status: 'not_run',
+    reason: 'fixed_suite_not_completed',
+  }
+  expect((await runDaily(world, BUILDS)).realSources).toMatchObject([
+    { device: null, ...without },
+    { device: 'redmi', ...without },
+  ])
+  expect(started).toEqual([])
+
+  expect(await runDaily(lab().world, BUILDS)).not.toHaveProperty('realSources')
+})
+
+it('changes nothing of the day when every start fails: no regression, no issue, no held release', async () => {
+  const refused = { result: { attempts: [{ title: 'A film' }] } }
+  for (const run of [ALL_FAILED, refused, new Error('broken')]) {
+    for (const runs of [{}, { redmi: confirmed('redmi', 'seek_time') }]) {
+      const plain = lab({ taken: ONE_TV, runs })
+      const expected = await runDaily(plain.world, BUILDS)
+      const day = withRealSources({ taken: ONE_TV, runs }, run)
+      const { realSources, ...report } = await runDaily(day.world, BUILDS)
+
+      expect(realSources).toHaveLength(2)
+      expect(report).toEqual(expected)
+      expect(dailyExitCode(report)).toBe(dailyExitCode(expected))
+      expect(day.issues).toEqual(plain.issues)
+    }
+  }
+})
+
+it('does not close an issue because real sources started', async () => {
+  const setup = {
+    taken: TVS_TAKEN,
+    runs: { redmi: confirmed('redmi', 'seek_time') } as Setup['runs'],
+    issues: [] as RegressionIssue[],
+  }
+  await runDaily(lab(setup).world, BUILDS)
+  setup.runs = { redmi: [ran('redmi', { seek_time: 300 }, undefined, FIXED)] }
+  const { world } = withRealSources(setup, {
+    result: {
+      attempts: [{ slotIndex: 0, firstFrameMs: 900, evidence: null }],
+    },
+  })
+  await runDaily(world, FIXED)
+  expect(setup.issues).toMatchObject([{ state: 'open', released: false }])
 })

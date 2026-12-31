@@ -203,6 +203,57 @@ describe('preflight checks before device mutation', () => {
     )
   })
 
+  it('allows busy in-use state when sessionAlreadyOpen is true (keeper session) while still failing on human activity or busy without an open session', async () => {
+    const busyHarness = makeFakeSession({
+      inUse: async () => ({
+        state: 'busy',
+        reason: 'active keeper session holds firestick2',
+      }),
+    })
+
+    // Opening our own session (default): busy must fail preflight.
+    const blocked = await runPreflight({
+      session: busyHarness.session,
+      baseApkPath: '/tmp/base.apk',
+      candidateApkPath: '/tmp/candidate.apk',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+      apkInspector: passingApkInspector,
+      mediaProbe: fastMediaProbe,
+    })
+    expect(blocked.ok).toBe(false)
+    expect(blocked.issues.map((i) => i.check)).toContain('connection')
+
+    // Inside an already-open keeper session: busy is expected and preflight proceeds.
+    const allowed = await runPreflight({
+      session: busyHarness.session,
+      baseApkPath: '/tmp/base.apk',
+      candidateApkPath: '/tmp/candidate.apk',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+      sessionAlreadyOpen: true,
+      apkInspector: passingApkInspector,
+      mediaProbe: fastMediaProbe,
+    })
+    expect(allowed.ok).toBe(true)
+    expect(allowed.issues).toEqual([])
+    expect(allowed.facts.device?.model).toBe('AFTMM')
+
+    // Even inside an open keeper session, human activity must still fail preflight.
+    const humanHarness = makeFakeSession({
+      inUse: async () => ({ state: 'human', reason: 'person pressed remote' }),
+    })
+    const humanBlocked = await runPreflight({
+      session: humanHarness.session,
+      baseApkPath: '/tmp/base.apk',
+      candidateApkPath: '/tmp/candidate.apk',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+      sessionAlreadyOpen: true,
+      apkInspector: passingApkInspector,
+      mediaProbe: fastMediaProbe,
+    })
+    expect(humanBlocked.ok).toBe(false)
+    expect(humanBlocked.issues.map((i) => i.check)).toContain('connection')
+  })
+
   it('skips TV-only HDMI-CEC preflight on redmi while verifying phone screen, storage, connection, API and APKs', async () => {
     const { session, shellCalls, mutatingCalls } = makeFakeSession({
       shell(command) {

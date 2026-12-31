@@ -12,11 +12,9 @@
 // name and no process: a release lasts longer than one command, and one that died goes on under the same name. A
 // version on `master` that `teste` does not have yet is a release someone is on, with or without the lock.
 //
-// A PR merged before its device measurement has the label `device-pending` (#5903). No release takes the lock while one
-// is on `master`, and none publishes a commit that has one.
-//
-// A regression the daily device run confirmed is an open issue with the label `device-regression` (#5898). It holds
-// both too, until the daily run measures a fix or the owner closes it or takes the label off.
+// A regression the daily device run confirmed is an open issue with the label `device-regression` (#5898). No
+// release takes the lock or publishes while one is open: the daily run measures a fix, or the owner closes it or takes
+// the label off.
 //
 // After `teste` only, the lock stays, as `owner`: no other release begins, the Falhas routine's included, which would
 // take what waits to `estavel` too. `publish <sha> owner` finishes it there; `unlock owner` leaves it in `teste`.
@@ -70,8 +68,6 @@ const NOTES = 'Correção de uma falha relatada pelo app.'
 
 export type Version = { code: number; name: string }
 type Lock = { who: string; since: string; version: Version }
-/** A PR merged before a device measured it, and its merge. */
-export type Pending = { number: number; commit: string }
 /** What marks a folder this script made, and may delete. */
 type Mark = { code: number; commit: string }
 
@@ -85,9 +81,7 @@ export type Release = {
 
 export type ReleaseWorld = {
   folder: string
-  workspace: Pick<Repository, 'checkout' | 'git' | 'fetch' | 'isAncestor'>
-  /** The merged PRs that still wait for a device; it throws when GitHub does not say. */
-  pending: () => Promise<Pending[]>
+  workspace: Pick<Repository, 'checkout' | 'git' | 'fetch'>
   /** The open issues of a regression the daily device run confirmed; it throws when GitHub does not say. */
   regressions: () => Promise<number[]>
   /** The version `teste` has, and the code of `estavel`, from the site. */
@@ -113,23 +107,8 @@ const bumped = ({ code, name }: Version): Version => ({
   name: name.replace(/\d+$/, (last) => String(Number(last) + 1)),
 })
 
-/** The PRs in `commit` that no device measured yet. */
-async function unmeasured(
-  { pending, workspace }: ReleaseWorld,
-  commit: string,
-) {
-  const all = await pending()
-  const inside = await Promise.all(
-    all.map((pr) => workspace.isAncestor(pr.commit, commit)),
-  )
-  return all.filter((_, i) => inside[i]).map(({ number }) => `#${number}`)
-}
-
-/** What holds a release of `commit`; null when nothing does. */
-async function heldBack(world: ReleaseWorld, commit: string) {
-  const waiting = await unmeasured(world, commit)
-  if (waiting.length > 0)
-    return `PRs that wait for a device (device-pending): ${waiting.join(', ')}`
+/** What holds a release; null when nothing does. */
+async function heldBack(world: ReleaseWorld) {
   const regressions = await world.regressions()
   return regressions.length > 0
     ? `a regression on a device (device-regression): ${regressions.map((issue) => `#${issue}`).join(', ')}`
@@ -148,9 +127,9 @@ async function take(world: ReleaseWorld, who: string) {
   ) as Version
   const { teste } = await world.published()
   if (master.code !== teste.code) return null
-  const reason = await heldBack(world, 'origin/master')
+  const reason = await heldBack(world)
   if (reason !== null) {
-    console.error(`finder-release: no release: master has ${reason}`)
+    console.error(`finder-release: no release: there is ${reason}`)
     return null
   }
   const version = bumped(teste)
@@ -445,8 +424,8 @@ async function publish(
 ) {
   const held = holder(world)
   if (held?.who !== who) throw new Error('the release lock is not held')
-  const reason = await heldBack(world, commit)
-  if (reason !== null) throw new Error(`${commit} has ${reason}`)
+  const reason = await heldBack(world)
+  if (reason !== null) throw new Error(`no release: there is ${reason}`)
   const { code, name } = held.version
   const { teste, estavel } = await world.published()
   const last = lastBefore(world, code, teste.code)
@@ -552,19 +531,6 @@ async function labelled<A>(
   return JSON.parse(stdout) as A[]
 }
 
-async function pendingNow(): Promise<Pending[]> {
-  const prs = await labelled<{ number: number; mergeCommit: { oid: string } }>(
-    'pr',
-    'merged',
-    'device-pending',
-    'number,mergeCommit',
-  )
-  return prs.map(({ number, mergeCommit }) => ({
-    number,
-    commit: mergeCommit.oid,
-  }))
-}
-
 async function regressionsNow() {
   // `scripts/device-suite/daily-issue.ts` opens them with this label.
   const issues = await labelled<{ number: number }>(
@@ -585,7 +551,6 @@ const worldHere = (
     join(homedir(), '.local', 'share', 'finder-releases'),
   workspace,
   published: publishedNow,
-  pending: pendingNow,
   regressions: regressionsNow,
   vps: serverHere,
   execute: run,

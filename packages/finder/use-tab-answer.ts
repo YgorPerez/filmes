@@ -14,10 +14,12 @@ type Tapped = {
  * one drawing held the tab until the whole page was built (#4816): the tap
  * draws the bar alone, and `go` comes as soon as it is drawn. A timer there
  * waited for the next frame, and the page came later. `heading`: the tab of
- * the page she is on the way to. */
+ * the page she is on the way to. `early`: a launch still waits for her shell,
+ * and the page is asked for once it is there (#5054). */
 export function useTabAnswer(
   current: string,
   heading: string | undefined,
+  early: boolean,
   go: (id: string) => void,
 ) {
   const [tapped, tap] = useState<Tapped>()
@@ -47,19 +49,23 @@ export function useTabAnswer(
     }
     // Back before the page is drawn would be answered by the one she left.
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      tap({ id, gone: true, back: true })
+      // Nothing was asked for yet at a launch: she stays where she is.
+      tap(early ? undefined : { id, gone: true, back: true })
       return true
     })
+    if (early) return () => listener.remove()
     // Past the tap's event: React draws what this asks for in another task.
     queueMicrotask(() => leave(id))
     return () => listener.remove()
-  }, [tapped])
+  }, [tapped, early])
   return {
     lit: tapped?.id ?? current,
     press: (id: string) => {
       // Her lit tab has nothing to light: it starts its page over.
-      if (id === current && !tapped) go(id)
-      else tap({ id })
+      if (id !== current) tap({ id })
+      else if (early) tap(undefined)
+      else if (tapped) tap({ id })
+      else go(id)
     },
   }
 }

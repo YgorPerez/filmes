@@ -57,6 +57,7 @@ function TabFace({
  * after, so its icons are not drawn again. */
 export function PhoneTabs({
   still,
+  early = false,
   current,
   heading = current,
   items,
@@ -64,6 +65,8 @@ export function PhoneTabs({
   children,
 }: {
   still: boolean
+  /** At a launch, before her shell is there: a tap waits for it (#5054). */
+  early?: boolean
   current: string
   /** The tab of the page she is on the way to, while it is not drawn. */
   heading?: string
@@ -72,12 +75,12 @@ export function PhoneTabs({
   origin: string
   children?: ReactNode
 }) {
-  const { lit, press } = useTabAnswer(current, heading, (id) =>
+  const { lit, press } = useTabAnswer(current, heading, early, (id) =>
     items.find((item) => (item.id ?? item.icon) === id)?.go(),
   )
   return (
     <View
-      style={{ pointerEvents: still ? 'none' : 'auto' }}
+      style={{ pointerEvents: still && !early ? 'none' : 'auto' }}
       importantForAccessibility={still ? 'no-hide-descendants' : 'auto'}
       accessibilityElementsHidden={still}
     >

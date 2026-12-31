@@ -209,7 +209,11 @@ export function listChoices(
     label: option.label,
     on: state[group]?.[option.value] === 'include',
     state: state[group]?.[option.value] ?? 'none',
-    next: cycled(search, group, option.value),
+    // Worked out as it is used: a chip nobody opens needs none of its menu's
+    // addresses, and they held the first tap on a phone (#4913).
+    get next() {
+      return cycled(search, group, option.value)
+    },
   }))
 }
 
@@ -251,7 +255,9 @@ export function serviceChoices(
     label: service.name,
     on: false,
     state: 'none' as const,
-    next: cycled(search, 'services', String(service.id)),
+    get next() {
+      return cycled(search, 'services', String(service.id))
+    },
     ...onNow.get(String(service.id)),
     logo: { name: service.name, logo: service.logo },
   }))
