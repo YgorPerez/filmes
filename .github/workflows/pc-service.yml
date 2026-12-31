@@ -139,7 +139,7 @@ jobs:
         run: |
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
-          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing naming disk sweep room unheard torrents unheard-list yielding; do
+          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing naming disk sweep room unheard torrents unheard-list yielding seek; do
             patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
           done
           parts=$PWD/packages/pc-service/engine-tests.sh
@@ -174,7 +174,7 @@ jobs:
         run: |
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
-          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing naming disk sweep room unheard torrents unheard-list yielding; do
+          for p in session-read demand priority opening ending listing head text voices hold fonts mp4 asking closing naming disk sweep room unheard torrents unheard-list yielding seek; do
             patch -s -d "$dir" -p1 < "packages/pc-service/$p.patch"
           done
           tests=$(packages/pc-service/engine-tests.sh "$PART")
