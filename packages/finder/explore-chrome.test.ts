@@ -625,5 +625,5 @@ void test('a menu nobody opens works out none of its addresses (#4913)', () => {
   assert.deepEqual(genres.find(({ key }) => key === 'Gaa')?.next, {
     genero: 'Drama,Gaa',
   })
-  assert.deepEqual(row[0]?.next, { genero: 'Drama', servico: '1' })
+  assert.deepEqual(row[0]?.next, { genero: 'Drama', servico: 1 })
 })
