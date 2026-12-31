@@ -9,8 +9,11 @@
 
 import { availableParallelism } from 'node:os'
 import { defineConfig, devices } from '@playwright/test'
+import { imageRules } from './e2e/image-host.ts'
 import { E2E_FILES } from './e2e/servers.ts'
 import { localWorkers } from '../scripts/local-workers.ts'
+
+const images = imageRules()
 
 export default defineConfig({
   testDir: './e2e',
@@ -38,7 +41,21 @@ export default defineConfig({
       // Nor does a login of a connected service leave for the real one: a
       // redirect skips `page.route` (#4196).
       args: [
-        '--host-resolver-rules=MAP www.youtube-nocookie.com ~NOTFOUND, MAP *.trakt.tv ~NOTFOUND, MAP trakt.tv ~NOTFOUND, MAP *.simkl.com ~NOTFOUND, MAP simkl.com ~NOTFOUND, MAP kitsu.app ~NOTFOUND, MAP kitsu.io ~NOTFOUND, MAP *.anilist.co ~NOTFOUND, MAP anilist.co ~NOTFOUND, MAP *.myanimelist.net ~NOTFOUND, MAP myanimelist.net ~NOTFOUND',
+        `--host-resolver-rules=${[
+          'MAP www.youtube-nocookie.com ~NOTFOUND',
+          'MAP *.trakt.tv ~NOTFOUND',
+          'MAP trakt.tv ~NOTFOUND',
+          'MAP *.simkl.com ~NOTFOUND',
+          'MAP simkl.com ~NOTFOUND',
+          'MAP kitsu.app ~NOTFOUND',
+          'MAP kitsu.io ~NOTFOUND',
+          'MAP *.anilist.co ~NOTFOUND',
+          'MAP anilist.co ~NOTFOUND',
+          'MAP *.myanimelist.net ~NOTFOUND',
+          'MAP myanimelist.net ~NOTFOUND',
+          ...images.rules,
+        ].join(', ')}`,
+        ...images.args,
       ],
     },
   },

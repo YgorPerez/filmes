@@ -1006,6 +1006,69 @@ test('Torrentio warning clips are skipped only on its own video routes', async (
   )
 })
 
+/** What a server says of a file of `size` bytes, by either way of asking. */
+const sized =
+  (size: number | undefined, type = 'video/mp4', head = true): Probe =>
+  ({ method }) => {
+    if (method === 'HEAD' && !head) return found({ status: 405 })
+    const length = size === undefined ? {} : { 'content-length': String(size) }
+    if (method === 'HEAD')
+      return found({ headers: { 'content-type': type, ...length } })
+    const range = `bytes 0-0/${size ?? '*'}`
+    return found({
+      status: 206,
+      headers: {
+        'content-type': type,
+        'content-length': '1',
+        'content-range': range,
+      },
+    })
+  }
+
+test('a clip too small for any title is skipped by its size, whatever its source is called (#6083)', async () => {
+  const mpegurl = 'application/vnd.apple.mpegurl'
+  const cases: [name: string, file: string, probe: Probe, skips: boolean][] = [
+    ['clip', 'one.mp4', sized(118_743), true],
+    ['clip, HEAD refused', 'one.mp4', sized(118_743, 'video/mp4', false), true],
+    ['clip in MKV', 'one.mkv', sized(174_313, 'video/x-matroska'), true],
+    ['file', 'one.mp4', sized(300_000_000), false],
+    ['file, HEAD refused', 'one.mp4', sized(3e8, 'video/mp4', false), false],
+    ['no size', 'one.mp4', sized(undefined), false],
+    [
+      'no size, HEAD refused',
+      'one.mp4',
+      sized(undefined, 'video/mp4', false),
+      false,
+    ],
+    ['zero', 'one.mp4', sized(0), false],
+    ['playlist', 'one.m3u8', sized(4000, mpegurl), false],
+  ]
+  for (const [name, file, probe, skips] of cases) {
+    forgetDirectLinks()
+    forgetAddonAnswers()
+    logged.length = 0
+    const { device, asked } = await casa(
+      useFixture(),
+      [link(file), link('next.mp4')],
+      {
+        probe: (one, signal) =>
+          one.url === at(file) ? probe(one, signal) : video(),
+      },
+    )
+    const { url } = await device()
+    const own = asked.filter((one) => one.url === at(file)).length
+    const told = logged.filter((line) => line.endsWith(' notice')).length
+    // The second request is the first byte, or the text of the playlist.
+    const asks = /refused|playlist/.test(name) ? 2 : 1
+    expect({ name, url, told, own }).toEqual({
+      name,
+      url: at(skips ? 'next.mp4' : file),
+      told: skips ? 1 : 0,
+      own: asks,
+    })
+  }
+})
+
 test('cancellation stops the range fallback without resting the configured link', async () => {
   const url = 'https://addon.example/SECRET-key/play.mp4'
   const stop = new AbortController()

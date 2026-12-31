@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 // How long each failure of the Motor lasts, by the real hls.js: what it does
 // with a failure is its own to say, and its versions change it (#6022).
-import { playlistReading, readBy } from '@filmes/finder/media-reading'
+import {
+  firstFragmentAt,
+  playlistReading,
+  readBy,
+} from '@filmes/finder/media-reading'
 import { Hls } from '@videojs/hlsjs-video'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { guardPlaylist, type SegmentOwner } from './episode-loader'
@@ -152,15 +156,22 @@ async function plays(
     await vi.advanceTimersByTimeAsync(1000)
   }
   release()
-  return { ended, requests: asked.length, said: said[0] }
+  return {
+    ended,
+    requests: asked.length,
+    said: said[0],
+    first: firstFragmentAt(video),
+  }
 }
 
 it.each([true, false])(
   'a Motor that hangs ends with its own limit, after one request (only: %s)',
   async (only) => {
     motor = () => 'never'
-    const { ended, requests } = await plays(only)
+    const { ended, requests, first } = await plays(only)
     expect(requests).toBe(1)
+    // The limit of an opening goes by it.
+    expect(first).toBe(asked[0])
     expect(ended).toMatchObject({ reason: 'motor_silent' })
     expect(ended!.at).toBeGreaterThanOrEqual(250)
     expect(ended!.at).toBeLessThan(254)
@@ -267,5 +278,24 @@ it.each([true, false])(
     const { ended, requests } = await plays(only)
     expect(ended).toMatchObject({ reason: 'source_failed', goOn: false })
     expect(requests).toBe(1)
+  },
+)
+
+it.each([
+  [502, 'source_failed'],
+  [404, 'session_gone'],
+])(
+  'an opening whose first segment always fails with %i tells the player, once hls.js had its tries',
+  async (status, reason) => {
+    readyState = 0
+    motor = () => ({ status, after: 1 })
+    let told = false
+    const { ended, requests } = await plays(false, (_, video) => {
+      video.onerror = () => (told = true)
+    })
+    expect(requests).toBeGreaterThan(1)
+    expect(ended).toMatchObject({ reason, goOn: false })
+    expect(ended!.at).toBeLessThan(60)
+    expect(told).toBe(true)
   },
 )
