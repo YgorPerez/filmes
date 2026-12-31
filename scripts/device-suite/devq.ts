@@ -172,7 +172,7 @@ export function buildSuiteRequest(
         ]
       : []
   const scriptParts = [
-    'node scripts/device-suite/run.ts',
+    'scripts/device-suite/run.ts',
     `--device ${scriptDevice}`,
     `--base-apk ${options.baseApkPath}`,
     `--candidate-apk ${options.candidateApkPath}`,

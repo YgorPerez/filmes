@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // CLI entrypoint for running the fixed multi-device suite inside a `devq`
 // keeper session (#5894, #5896):
 //

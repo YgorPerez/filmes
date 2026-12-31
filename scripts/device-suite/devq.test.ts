@@ -33,7 +33,7 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(req.apps).toEqual([LAB_PACKAGE])
     expect(req.min_mb_per_s).toBe(5)
     expect(req.ticket).toBe('filmes#5894')
-    expect(req.script).toContain('scripts/device-suite/run.ts')
+    expect(req.script).toMatch(/^scripts\/device-suite\/run\.ts /)
     expect(req.script).toContain('--device firestick2')
     expect(req.script).toContain('--relay 5182:5182,5181:5181')
     expect(req.script).not.toContain('--max-minutes')
