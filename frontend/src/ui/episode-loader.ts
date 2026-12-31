@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import {
+  fragmentLoading,
   heldTo,
   askSegment,
   forgetSegments,
@@ -120,6 +121,9 @@ const MOTOR_SEGMENT_MS = 250_000
 const AGAIN_MS = 120_000
 const againGap = (turn: number) => Math.min(8000, 2000 * 2 ** turn)
 
+/** How long a browser has to begin to play what it holds. */
+const DECODES_MS = 10_000
+
 /** Why hls.js got no more of the film, by the status the Motor answered. */
 const LOST: Record<number, LostReason> = {
   0: 'motor_gone',
@@ -177,11 +181,13 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     engine.media instanceof HTMLVideoElement ? engine.media : undefined
   const holdsPlace = (video: HTMLVideoElement) =>
     heldTo(video) / 1000 - video.currentTime > 1
-  /** Whether the film still has something to play. A seek inside what it holds
-   * makes it wait too, for a moment. */
+  const canPlay = (video: HTMLVideoElement) =>
+    video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+  /** Whether the film still has something to play. As it opens, and after a
+   * seek, it may hold what it has yet to decode. What does not play in
+   * `DECODES_MS` is too short to. */
   const inHand = (video: HTMLVideoElement) =>
-    video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA ||
-    (video.seeking && holdsPlace(video))
+    canPlay(video) || (holdsPlace(video) && (failing?.waited ?? 0) < DECODES_MS)
   /** Does it once the film has nothing left to play. */
   const whenDry = (video: HTMLVideoElement, act: () => void) => {
     if (!inHand(video)) {
@@ -189,12 +195,19 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       return () => {}
     }
     const look = () => {
+      count()
       if (inHand(video)) return
-      video.removeEventListener('waiting', look)
+      stop()
       act()
     }
+    // No event tells that what it holds is too short to play.
+    const timer = window.setInterval(look, 1000)
     video.addEventListener('waiting', look)
-    return () => video.removeEventListener('waiting', look)
+    const stop = () => {
+      window.clearInterval(timer)
+      video.removeEventListener('waiting', look)
+    }
+    return stop
   }
   const fails = (kind: string) => {
     const now = performance.now()
@@ -214,7 +227,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     const now = performance.now()
     if (failing.stands) failing.waited += now - failing.counted
     failing.counted = now
-    failing.stands = !video.paused && !inHand(video)
+    failing.stands = !video.paused && !canPlay(video)
   }
   const counts = (video: HTMLVideoElement) => {
     const moments = ['play', 'pause', 'playing', 'waiting', 'seeking']
@@ -269,7 +282,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   class Guarded extends Usual {
     private leave?: () => void
     override load(...[context, options, callbacks]: Load) {
-      const { frag } = context as Load[0] & { frag?: { type: string } }
+      const { frag } = context as Load[0] & {
+        frag?: { type: string; sn: number | 'initSegment' }
+      }
       const video = film()
       if (!frag || frag.type === 'subtitle' || !video) {
         const [heard, late] = [callbacks.onError, callbacks.onTimeout]
@@ -286,6 +301,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         })
       }
       filmFailed = false
+      fragmentLoading(video, frag)
       const done = askSegment(video, frag.type)
       this.leave = done
       super.load(

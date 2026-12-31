@@ -1466,7 +1466,7 @@ it.each([
     fragmentLoading(video, { type: 'subtitle', sn: 0 })
     if (action !== 'subtitles only') fragmentLoading(video, main)
     await pass(10_133)
-    const dry = action === 'subtitles only' || action === 'retry'
+    const dry = action === 'subtitles only'
     expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
     expect(asked).toHaveLength(dry ? 2 : 1)
     if (!dry) {
@@ -1493,8 +1493,9 @@ it.each([
     expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
     expect(video.paused).toBe(action !== 'slow master')
     await pass(1)
-    const expired = dry || action === 'hung fragment'
-    expect(stopLoad).toHaveBeenCalledTimes(expired ? 1 : 0)
+    const expired = dry || action === 'hung fragment' || action === 'retry'
+    // One whose segment is on its way goes on loading (#6055).
+    expect(stopLoad).toHaveBeenCalledTimes(dry ? 1 : 0)
     expect(asked).toHaveLength(expired ? 2 : 1)
     expect(asked[1]?.requestedAudio).toBe(expired ? 'ja' : undefined)
     detach()

@@ -2661,6 +2661,8 @@ const SLOW_LINK =
 /** How long the only file has at the place where it stopped, and when it is
  * opened again there: each time throws away what was on its way (#6022). */
 const SAME_FILE_MS = 120_000
+/** How long a film may take to open, once the Motor gave its playlist. */
+const FIRST_SEGMENT_MS = 120_000
 const OPENS_AGAIN_MS = [QUIET_MS, 45_000, 105_000]
 /** The first time after an error, which leaves nothing on its way. */
 const BROKE_AGAIN_MS = 2000
@@ -2843,6 +2845,8 @@ function useSource(
     reason: LostReason
     /** Asks the Motor for the same place again. */
     goOn?: () => void
+    /** It is only slow to open, and may still do it (#6055). */
+    opening?: boolean
   }>(undefined)
   const lostWhy = () =>
     lostFilm.current && lostFilm.current.url === source?.url
@@ -3614,6 +3618,7 @@ function useSource(
   /** Whether what broke is the way of a file that had played, and not the
    * file: its link, or the source of the Motor. */
   function brokeOnItsWay(shown: Source, trigger: MediaTrigger) {
+    if (lostWhy() && lostFilm.current?.opening) return true
     if (pictured.current !== shown.url || changing) return false
     if (shown.container === 'remux')
       return Boolean(lostWhy() && lostFilm.current?.goOn)
@@ -7631,6 +7636,47 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
+  /** Files left for last are still to be tried (#4891). */
+  const leftForLast = (shown: Source) =>
+    asideFiles().some((id) => id !== shown.fileId) ||
+    shown.sourceDetails?.some((d) => slow.current.isHigher(d))
+  /** The Motor gave the playlist, and the first segment is on its way: on a slow
+   * link a big one takes this long. Another file is looked for once, and with
+   * none this one is waited for (#6055). */
+  function opensSlowly(video: HTMLVideoElement) {
+    if (!source || pending || failure) return
+    segments.slow(video)
+    if (
+      retriedOpening.current ||
+      isHers(source) ||
+      (noOther(source) && !leftForLast(source))
+    )
+      return
+    retriedOpening.current = true
+    lostFilm.current = {
+      url: source.url,
+      reason: 'segment_timeout',
+      goOn: () => segments.slow(video),
+      opening: true,
+    }
+    void requestPlay({
+      from: source.next,
+      mediaFailed: true,
+      trigger: 'stalled',
+      firstFrame: true,
+    })
+  }
+  /** It opened after all: the search for another file ends. */
+  function opensAtLast() {
+    if (!source || !lostWhy() || !lostFilm.current?.opening) return
+    dropBeside()
+    controller.current?.abort()
+    revision.current++
+    setPending(false)
+    goesOnWith(source)
+    onlyOne.current = undefined
+    setRecovering('')
+  }
   function stalledVideo(
     video: HTMLVideoElement,
     stage?: 'metadata' | 'picture' | 'fragment',
@@ -7652,13 +7698,17 @@ function useSource(
     // ready for a slow one is not waited for.
     dropSlow()
     if (goesToMotor('stalled')) return
+    if (stage === 'metadata' && source.container === 'remux')
+      lostFilm.current = {
+        url: source.url,
+        reason:
+          firstFragmentAt(video) === undefined
+            ? 'motor_silent'
+            : 'segment_timeout',
+      }
     remember()
     const over = !source.manual && noOther(source)
-    // The files left for last are still to be tried (#4891).
-    const comeBack =
-      over &&
-      (asideFiles().some((id) => id !== source.fileId) ||
-        source.sourceDetails?.some((d) => slow.current.isHigher(d)))
+    const comeBack = over && leftForLast(source)
     // Reloading the same unopened file or regenerating a stalled Motor
     // fragment repeats the same work. Allow one resolver recovery per play.
     const skipReload =
@@ -7996,6 +8046,8 @@ function useSource(
     /** What this play knows of its files (#4672). */
     copies,
     stalledVideo,
+    opensSlowly,
+    opensAtLast,
     rescueVideo,
     cancelRescue,
     followSlow,
@@ -10081,16 +10133,19 @@ export function usePlayer(
   useEffect(() => {
     if (!idle) startEpisode(props.restart)
   }, [idle, props.restart])
-  const openingEpisode =
-    props.episode &&
+  /** The play whose opening has a limit of its own: any through the Motor,
+   * which can hang (#6055), and an Episode she chose the file of. */
+  const openingPlay =
     shown &&
     (shown.container === 'remux' ||
-      (!shown.supplied && (shown.manual || controls.pickedQuality)))
+      (props.episode &&
+        !shown.supplied &&
+        (shown.manual || controls.pickedQuality)))
       ? currentPlay
       : undefined
   // The resolver can issue the same link again, even without a delivery ID.
   const expiredOpening = useRef(0)
-  const attachedOpening = useRef(openingEpisode)
+  const attachedOpening = useRef(openingPlay)
   function ownsVideo(video: HTMLVideoElement) {
     return current.current === video && ownsPlayback()
   }
@@ -10112,8 +10167,7 @@ export function usePlayer(
     if (!isOpen(video)) {
       // Before metadata only a pause event carries intent. The initially
       // paused state alone is normal before metadata arrives.
-      if ((openingEpisode || controls.awaiting) && video.paused)
-        life.intend(false)
+      if ((openingPlay || controls.awaiting) && video.paused) life.intend(false)
       return
     }
     if (video.paused) controls.cancelRescue()
@@ -10176,7 +10230,7 @@ export function usePlayer(
   // A download ID offers a converter even when the browser reads the file
   // directly. Only an active conversion owns its own startup recovery.
   const activeOpening =
-    !controls.pending && !askedFirst && !waitingForConversion && openingEpisode
+    !controls.pending && !askedFirst && !waitingForConversion && openingPlay
   // playNow waits for loadedmetadata. Until then an unopened file looks
   // paused to both the stall and the first-motion observers.
   const openingExpired = useEffectEvent(
@@ -10204,26 +10258,49 @@ export function usePlayer(
       }
     },
   )
+  const opensLate = useEffectEvent((element: HTMLVideoElement) => {
+    if (!ownsVideo(element) || element.error || !life.playing) return false
+    controls.opensSlowly(element)
+    return true
+  })
+  /** Since when this play opens: a search for another file does not renew it. */
+  const opensSince = useRef<{
+    play: number
+    video: HTMLVideoElement
+    at: number
+  }>(undefined)
   useEffect(() => {
     if (!video || !activeOpening || video.readyState) return
-    // A late playlist can leave the Motor too little time to generate
-    // even one fragment. Credit that progress once, capped at 45 s total.
-    const limit = performance.now() + EPISODE_METADATA_MS + QUIET_MS
-    const timers: number[] = []
-    const check = () => {
-      const first = firstFragmentAt(video)
-      const left =
-        first === undefined
-          ? 0
-          : Math.min(limit, first + EPISODE_METADATA_MS) - performance.now()
-      if (left > 0)
-        timers.push(
-          window.setTimeout(() => openingExpired(video, 'metadata'), left),
-        )
-      else openingExpired(video, 'metadata')
+    const known = opensSince.current
+    const since =
+      known?.play === activeOpening && known.video === video
+        ? known
+        : { play: activeOpening, video, at: performance.now() }
+    opensSince.current = since
+    let told = false
+    let timer: number | undefined
+    const after = (ms: number) => {
+      timer = window.setTimeout(check, Math.max(0, ms))
     }
-    timers.push(window.setTimeout(check, EPISODE_METADATA_MS))
-    const cancel = () => timers.forEach((timer) => window.clearTimeout(timer))
+    const check = () => {
+      const now = performance.now()
+      const opens = now - since.at
+      const listed = firstFragmentAt(video) !== undefined
+      // A late playlist can leave the Motor too little time to generate
+      // even one fragment.
+      const left = EPISODE_METADATA_MS + (listed ? QUIET_MS : 0) - opens
+      if (left > 0) return after(left)
+      if (listed && opens < FIRST_SEGMENT_MS) {
+        // One she paused is looked at again.
+        told = told || opensLate(video)
+        return after(told ? FIRST_SEGMENT_MS - opens : 1000)
+      }
+      // A paused film does not end: it is looked at again.
+      after(1000)
+      openingExpired(video, 'metadata')
+    }
+    after(EPISODE_METADATA_MS - (performance.now() - since.at))
+    const cancel = () => window.clearTimeout(timer)
     video.addEventListener('loadedmetadata', cancel)
     window.addEventListener('pagehide', cancel)
     return () => {
@@ -10367,11 +10444,11 @@ export function usePlayer(
   }, [video])
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
-      if (openingEpisode && openingEpisode <= expiredOpening.current) return
+      if (openingPlay && openingPlay <= expiredOpening.current) return
       if (current.current !== video) life.replace()
       current.current = video
       attachedAttempt.current = deliveryAttempt
-      attachedOpening.current = openingEpisode
+      attachedOpening.current = openingPlay
       refusedLength.current = undefined
       setVideo(video)
       if (!video) return
@@ -10452,7 +10529,7 @@ export function usePlayer(
       key,
       fileId,
       deliveryAttempt,
-      openingEpisode,
+      openingPlay,
       selfSufficient,
       marked,
       initialTracks,
@@ -10796,6 +10873,7 @@ export function usePlayer(
     loaded(video: HTMLVideoElement, sought = 0) {
       if (!ownsVideo(video) || rejectPicture(video)) return
       note({ step: 'link', reason: 'opened' })
+      controls.opensAtLast()
       jumped.current = playedSeconds(video)
       setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
@@ -10849,7 +10927,9 @@ export function usePlayer(
      * before another source took its place. */
     resumes: () => life.playing,
     started: (video: HTMLVideoElement) => {
-      if (!ownsVideo(video) || !isOpen(video) || video.paused) return
+      if (!ownsVideo(video) || video.paused) return
+      // The way back from a pause before it opened (see `pause`).
+      if (!isOpen(video) && !openingPlay) return
       setEnded(false)
       life.intend(true)
     },
