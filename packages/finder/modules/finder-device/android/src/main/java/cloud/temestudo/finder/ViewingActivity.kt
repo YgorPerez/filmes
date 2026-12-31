@@ -6531,7 +6531,9 @@ open class ViewingActivity : Activity() {
         if (anyAudio) body.put("anyAudio", true).put("marksAudio", true)
         if (!manual && pinnedHeight != null) body.put("resolution", pinnedHeight)
         else if (choice != null) body.put("resolution", choice)
-        if (torrentEngine != null) body.put("torrents", true).put("check", true).put("deliveryPath", "proxy")
+        // With it the server lists the files beside each step, and the ones refused for their voice are not waited for (#6023).
+        body.put("check", true)
+        if (torrentEngine != null) body.put("torrents", true).put("deliveryPath", "proxy")
         body.put("capabilities", capabilities)
         body.put("context", playbackContext()).put("networkSpeed", sentSpeed)
         observations.json()?.let { body.put("observed", it) }
