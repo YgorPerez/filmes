@@ -1077,13 +1077,25 @@ class ExactQualityTest {
             answer(source(dub, listed).known().put("failures", JSONObject().put(original.id, "file_stalled")))
             idle()
         }
-        for (code in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED)) stops {
+        fun LanguageOrderTest.Viewing.breaks(code: Int) {
             answer(source(original, listed).known())
             idle()
             ready()
             PlayerEvents.listener.onPlayerError(PlaybackException("stopped", null, code))
             idle()
         }
+        stops { breaks(PlaybackException.ERROR_CODE_DECODING_FAILED) }
+        // A link that broke has its own place again, and she is asked nothing (#6036).
+        ShadowAlertDialog.reset()
+        val viewing = open(episode = 2, asks = "original", hers = listOf("original"))
+        viewing.breaks(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        for (step in 0 until 4) {
+            if (viewing.shown() == original.url) break
+            viewing.answer(JSONObject().put("error", "no_source"))
+            idle()
+        }
+        assertEquals(original.url, viewing.shown())
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
     }
 
     @Test fun aRefusedDubGivesItsTurnToTheNextFile() {

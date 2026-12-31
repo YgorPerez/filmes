@@ -41,6 +41,16 @@ internal object PlaybackRecovery {
         }
     }
 
+    /** The only file is tried again where it stopped ([SamePlace]). */
+    const val SAME_PLACE = "A fonte parou. Tentando a mesma fonte no mesmo ponto, por até 2 minutos."
+
+    /** Why the film ended, by what its only file did last. */
+    fun lostFilm(code: String, status: Int?) = when {
+        code == "media_stalled" -> "A reprodução parou de avançar."
+        status != null -> "A fonte respondeu com erro ($status) e não voltou."
+        else -> "A conexão com a fonte caiu e não voltou."
+    }
+
     const val OTHER_LANGUAGE = "Assistir em outro idioma"
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
@@ -264,6 +274,103 @@ internal class Stops {
         /** More than the video moves between two looks. */
         private const val JUMP_MS = 2_000L
         private const val LOOK_MS = 1_000L
+    }
+}
+
+/** The file stopped coming, and not that this device does not read or decode it: Media3's 1000s and 2000s. */
+internal fun brokeOnTheWay(error: androidx.media3.common.PlaybackException) = error.errorCode in 1_000..2_999
+
+/**
+ * The tries of the only file a film has, at the place where it stopped or broke (#6036): [ROUND_MS] of them, and
+ * as much again once the film went on. One that gains less than [ENOUGH_MS] of film in [ALL_MS] of tries ends.
+ * The time she has the film paused does not count.
+ */
+internal class SamePlace {
+    var trying = false
+        private set
+    private var looked = 0L
+    private var held = false
+    private var round = 0L
+    private var all = 0L
+    private var tries = emptyList<Long>()
+    /** What the film played since it last went on, and since the tries began. */
+    private var moved = 0L
+    private var gained = 0L
+    private var place: Long? = null
+    private var now = false
+
+    val over get() = trying && (round >= ROUND_MS || all >= ALL_MS)
+
+    /** The film stopped [stood] ago, or [broke]: then nothing is on its way, and the first try comes sooner. */
+    fun stopped(at: Long, broke: Boolean, stood: Long) {
+        if (trying) return
+        gained += moved
+        if (gained >= ENOUGH_MS) {
+            gained = 0
+            all = 0
+        }
+        // Ready is not going on: a file that shows no more film stays in the same round.
+        if (moved >= MOVED_MS || tries.isEmpty() && round == 0L) begin(if (broke) listOf(BROKE_MS) + TRIES else TRIES)
+        moved = 0
+        round += stood
+        all += stood
+        trying = true
+        looked = at
+    }
+
+    /** A search found nothing, and its file is opened at once: the time counts from here. */
+    fun back(at: Long) {
+        begin(TRIES)
+        gained += moved
+        moved = 0
+        trying = true
+        looked = at
+    }
+
+    private fun begin(at: List<Long>) {
+        round = 0
+        tries = at
+    }
+
+    fun goesOn() {
+        trying = false
+        place = null
+    }
+
+    fun look(at: Long, paused: Boolean, position: Long?) {
+        val passed = at - looked
+        looked = at
+        if (trying) {
+            if (!paused) {
+                round += passed
+                all += passed
+            }
+            // She goes on with the film, or to another place of it: it is asked for there at once.
+            now = now || held && !paused || place != null && position != null && position != place
+        } else if (place != null && position != null && position - place!! in 0 until JUMP_MS) moved += position - place!!
+        held = paused
+        place = position
+    }
+
+    /** Whether the file is to be opened again. [idle]: its player asks for nothing. */
+    fun due(idle: Boolean): Boolean {
+        val sooner = now && idle && !held
+        now = false
+        val passed = tries.count { it <= round }
+        tries = tries.drop(passed)
+        return passed > 0 || sooner
+    }
+
+    companion object {
+        const val ROUND_MS = 120_000L
+        const val ALL_MS = 600_000L
+        const val ENOUGH_MS = 60_000L
+        private const val BROKE_MS = 2_000L
+        /** Further apart each time, as on the web: opening it again throws away what was on its way. */
+        private val TRIES = listOf(15_000L, 45_000L, 105_000L)
+        private const val MOVED_MS = 1_000L
+        /** Less than a button moves the film. */
+        private const val JUMP_MS = 10_000L
     }
 }
 

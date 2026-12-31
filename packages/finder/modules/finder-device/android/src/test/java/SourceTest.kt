@@ -891,10 +891,13 @@ class SourceTest {
         return card.contentDescription.toString().substringBefore(",")
     }
 
-    private fun error(events: Player.Listener = PlayerEvents.listener) {
-        events.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+    private fun error(events: Player.Listener = PlayerEvents.listener, code: Int = PlaybackException.ERROR_CODE_IO_UNSPECIFIED) {
+        events.onPlayerError(PlaybackException("unplayable", null, code))
         shadowOf(Looper.getMainLooper()).idle()
     }
+
+    /** This device does not play it: the film does not come back to that file, as it does after a link that broke (#6036). */
+    private fun unplayable() = error(code = PlaybackException.ERROR_CODE_DECODING_FAILED)
 
     /** The server asks with a 404 (#3940): the question reaches the screen from the answer as it comes over HTTP. */
     @Test fun theServersQuestionReachesTheScreen() {
@@ -1347,7 +1350,7 @@ class SourceTest {
         ready()
         player.seekTo(13000)
         phone.intent.putExtra("status", 502).putExtra("source", "<html>").putExtra("reason", "provider_unavailable")
-        error()
+        unplayable()
         settle()
         assertEquals(2, phone.posts.count { it.first == "resolver" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
@@ -2790,7 +2793,7 @@ class SourceTest {
         PlayerEvents.listener.onRenderedFirstFrame()
         assertTrue(original.cancelled)
         assertFalse(winner.cancelled)
-        error()
+        unplayable()
         assertEquals(2, phone.resolutions)
         shownButton("Trocar fonte")
     }
@@ -2831,7 +2834,7 @@ class SourceTest {
         phone.answer(source(2).put("fileId", "broken").put("linkId", "opaque").put("rejectedFiles", org.json.JSONArray("""["refused"]""")))
         ready()
         player.seekTo(13000)
-        error()
+        unplayable()
         assertEquals("""["refused","broken"]""", phone.request.getJSONArray("failedFiles").toString())
         phone.answer(JSONObject("""{"error":"provider_unavailable","status":502,"failures":{"dead":"no_source"}}"""))
         shownButton("Tentar novamente").performClick()
@@ -2870,12 +2873,12 @@ class SourceTest {
             })
         }
         start()
-        error()
+        unplayable()
         if (exhausted) phone.answer(JSONObject("""{"error":"no_source"}"""))
         else {
             phone.answer(source(2))
             ready()
-            error()
+            unplayable()
             shownButton("Abrir no VLC").performClick()
             assertEquals("https://fixture.test/2", shadowOf(app).nextStartedActivity.dataString)
         }
@@ -2893,7 +2896,7 @@ class SourceTest {
         phone.answer(source(n))
         ready()
         assertEquals(13000L, player.currentPosition)
-        error()
+        unplayable()
         assertEquals(3, phone.resolutions)
     }
 
@@ -2984,7 +2987,7 @@ class SourceTest {
             .put("sourceDetails", org.json.JSONArray((1..files).map { JSONObject().put("next", it).put("fileId", "file-$it") }))
         phone.answer(answer(1, 2))
         ready()
-        error()
+        unplayable()
         phone.answer(JSONObject("""{"error":"no_source"}"""))
         shownButton("Trocar fonte").performClick()
         sourceCards().single { it.contentDescription.startsWith("Fonte 2") }.performClick()
@@ -3006,6 +3009,8 @@ class SourceTest {
     @Test fun aChosenSourceThatStopsWithNoneLeftSaysSo() {
         chosenSourceStalls(files = 2)
         assertTrue(phone.request.getBoolean("manual"))
+        // Its own place first, for 2 minutes (#6036).
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(125))
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("parou de avançar") })
     }
 
@@ -3120,7 +3125,7 @@ class SourceTest {
         val details = org.json.JSONArray((1..3).map { JSONObject().put("next", it).put("fileId", file(it)) })
         phone.answer(source(1).put("fileId", file(1)).put("sources", org.json.JSONArray("[1,2,3]")).put("sourceDetails", details))
         ready()
-        error()
+        unplayable()
         assertEquals(2, phone.alternatives.size)
         phone.alternatives[0].second(JSONObject("""{"error":"invalid_key","status":403}"""))
         shadowOf(Looper.getMainLooper()).idle()
