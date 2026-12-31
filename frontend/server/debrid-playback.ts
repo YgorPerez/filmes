@@ -127,6 +127,10 @@ import { lateFiles, type LateFiles } from './late-files'
 import { isStalled, stalledWith, unlessStalled } from './stalled-file'
 import { converterKnownDown } from './converter-state'
 import { unstatedSearch, type UnstatedSearch } from './unstated-search'
+
+/** Why a file gives way to the one that the search beside the play has open. */
+const FOUND_BESIDE = 'found beside'
+
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
@@ -892,7 +896,7 @@ async function searched(selected: Candidate, opening: Opening) {
   const found = takeFound(selected, beside, opening)
   if (found || isLate) return found
   if (languages.yields(selected))
-    throw new ReconsiderFile<Candidate>('found beside')
+    throw new ReconsiderFile<Candidate>(FOUND_BESIDE)
   const why = whyPassed(selected, beside, opening)
   if (why !== undefined) throw why
   return undefined
@@ -1387,7 +1391,7 @@ async function readied(
     request: opening.signal,
   })
   if (languages.gives(selected))
-    throw new ReconsiderFile<Candidate>('found beside')
+    throw new ReconsiderFile<Candidate>(FOUND_BESIDE)
   if (options.capabilities?.skipUnplayable)
     selected.converts = client.converted !== undefined
   return opened
@@ -1782,7 +1786,8 @@ const MORE_CHECKS = 4
 /** A file in her language that plays now, in the place of the one the service began
  * to download (#4669): one the account has ready, or, of a service that tells no
  * cache, one of the next few that turns out to be. Only the first look asks for
- * these; while the download is waited for, no other is. */
+ * these; while the download is waited for, no other is. Throws `ReconsiderFile`
+ * once the search beside the play has one that goes first (#6135). */
 async function readyInstead(
   selected: Candidate,
   rest: readonly Candidate[],
@@ -1799,12 +1804,21 @@ async function readyInstead(
     try {
       return await openReadyNow(file, opening, attempted, readyOnly)
     } catch (error) {
-      // What the check met of the account ends the checks, and not the play.
-      if (error instanceof KeyFailed) checks = 0
-      console.warn('Finder resolver not ready instead', whyUnopened(error))
+      if (endsChecks(error)) checks = 0
     }
   }
   return undefined
+}
+
+/** Whether no other file is asked about once one did not open in the place of the
+ * first: what the check met of the account ends the checks, and not the play.
+ * Throws it when the file gave way to the found one: the list is arranged again
+ * for that one, and no other opens for nothing. */
+function endsChecks(error: unknown) {
+  if (error instanceof ReconsiderFile && error.message === FOUND_BESIDE)
+    throw error
+  console.warn('Finder resolver not ready instead', whyUnopened(error))
+  return error instanceof KeyFailed
 }
 
 /** The entry an account has of `file`, or `none` when it may not play in the place
@@ -2168,7 +2182,10 @@ async function firstOpening(
         rest,
         opening,
         { attempted, waited },
-      )
+      ).catch((given: unknown) => {
+        leftForLanguage(given, candidates.slice(0, skipped), rejected)
+        throw given
+      })
       if (other) return { ...other, skipped, rejected }
       if (retryEpisode(skipped, failure, selected, ways, error)) {
         const id = playbackFile(selected)

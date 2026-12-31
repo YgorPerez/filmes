@@ -397,10 +397,16 @@ export class SideSearch {
     return found && { id: found.id, read: found.look.read }
   }
 
+  /** Whether it looks at the file now, or proved it and waits for a better one:
+   * a request that opened it too would add it twice (#6135). */
+  #hasOpen(id: string) {
+    return this.#running.has(id) || this.#proofs.some((one) => one.id === id)
+  }
+
   /** Whether the search has a say in the file, or will: not in one that has her
    * language and is open no more. */
   covers(id: string, asker: object = this) {
-    if (this.foundFor(asker)?.id === id || this.#running.has(id)) return true
+    if (this.foundFor(asker)?.id === id || this.#hasOpen(id)) return true
     const outcome = this.#outcomes.get(id)
     if (outcome?.kind === 'read')
       return this.#looking.verdictOf(id, outcome.read) !== 'proven'
