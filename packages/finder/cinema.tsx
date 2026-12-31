@@ -42,6 +42,7 @@ import {
   cardsKept,
   cardsNear,
   oneTowards,
+  opensWithCards,
   SEEN,
   shelfNear,
   WHOLE,
@@ -983,10 +984,15 @@ function SeeAllCard({
 function Shelf({
   row,
   near: starts,
+  follows,
   ...track
 }: TrackProps & {
   /** It opens with its cards, before the page has a layout. */
   near: boolean
+  /** The next one down as the page opens: it gets its cards as soon as it has
+   * its place. In a transition, with the shelf after it, they came 0.8 s later
+   * on the Fire Stick (#4874). */
+  follows: boolean
 }) {
   const { place, page, tv, focusFilm } = track
   const list = listOf(row.key)
@@ -1019,7 +1025,7 @@ function Shelf({
     }
     // A step opens its card first. With the arrow held she is about to get to
     // this shelf (#4277).
-    if (tv && !place.passing()) startTransition(draw)
+    if (tv && !place.passing() && !follows) startTransition(draw)
     else draw()
   }
   const follow = useEffectEvent(look)
@@ -1185,8 +1191,7 @@ function ShelfTrack({
             ...size,
             offset: along,
             held: focusIndex,
-            restoring:
-              tv && !aim && focusIndex >= 0 && place.last()?.row === row.key,
+            opening: tv && !aim && focusIndex >= 0,
           },
           undefined,
           tv && open() < 0 ? SEEN : undefined,
@@ -1730,7 +1735,8 @@ export function Catalog({
                 {...tracks}
                 row={row}
                 number={number}
-                near={Math.abs(number - from) < 2}
+                near={opensWithCards(number, from, tv)}
+                follows={tv && number === from + 1}
                 films={
                   !tv && row.key !== 'continuar' && row.key === lead?.key
                     ? behindHero(row.films)
