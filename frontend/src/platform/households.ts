@@ -312,7 +312,7 @@ import {
   markEpisodes,
   requestToday,
   tvSession,
-  recommend,
+  groupRecommendation,
   searchFilterItems,
   searchCatalog,
   titlesOverLimit,
@@ -8558,7 +8558,7 @@ async function groupFilms(
   unseen: boolean,
 ) {
   const ranked = await engine.run(
-    recommend({
+    groupRecommendation({
       attendees: [person, ...group],
       household,
       kind,
