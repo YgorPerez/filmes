@@ -1,0 +1,163 @@
+--- /dev/null
++++ b/internal/media/room_test.go
+@@ -0,0 +1,79 @@
++package media
++
++import (
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++)
++
++// watched plays a film from its start in a cache of limit bytes, a segment each
++// four seconds, and gives what is kept. The player listens to the first voice.
++func watched(t *testing.T, voices, segments int, limit int64) *hlsSession {
++	t.Helper()
++	const picture, sound = 1_500_000, 110_000
++	s := &hlsSession{dir: t.TempDir(), segLocks: map[string]*sync.Mutex{}}
++	now := time.Now()
++	for n := range segments {
++		now = now.Add(4 * time.Second)
++		for k := range voices {
++			s.noteSpare(voiceName(k, n), sound, now)
++		}
++		s.noteSegment(voiceName(0, n), sound, now)
++		name := fmt.Sprintf("seg%d.ts", n)
++		s.noteSegment(name, picture, now)
++		s.evictSegments(limit, name, now)
++	}
++	return s
++}
++
++func picturesKept(s *hlsSession) (kept int) {
++	for name := range s.cachedSegments() {
++		if strings.HasPrefix(name, "seg") {
++			kept++
++		}
++	}
++	return kept
++}
++
++// The sound nobody listens to gives way, not the picture.
++func TestDemandRoom(t *testing.T) {
++	const segments, limit = 700, 600_000_000
++	one, eight := watched(t, 1, segments, limit), watched(t, 8, segments, limit)
++	kept := eight.cachedSegments()
++	if had, has := picturesKept(one), picturesKept(eight); has < had*95/100 {
++		t.Error("segments of picture kept:", has, "with 8 voices,", had, "with one")
++	}
++	// A voice chosen now begins near the last segment.
++	for k := range 8 {
++		for n := segments - spareNear; n < segments; n++ {
++			if kept[voiceName(k, n)] == 0 {
++				t.Error("gone:", voiceName(k, n))
++			}
++		}
++	}
++	// The voice that was heard goes with its picture.
++	for name := range kept {
++		if n := segNumber(name); strings.HasPrefix(name, "seg") && kept[voiceName(0, n)] == 0 && kept[fmt.Sprintf("seg%d.ts", n-1)] != 0 {
++			t.Error("no sound for", name)
++		}
++	}
++}
++
++// Sound that was asked for is no longer spare, and what a producer wrote is.
++func TestDemandRoomAsked(t *testing.T) {
++	f := newVoiceFixture(t, "24", 15.5, 15.5, nil)
++	f.picture(t, 0)
++	f.sound(t, 1, 0)
++	if _, err := os.Stat(filepath.Join(f.s.dir, voiceName(2, 0))); err != nil {
++		t.Fatal(err)
++	}
++	f.s.segIdx.mu.Lock()
++	defer f.s.segIdx.mu.Unlock()
++	if files := f.s.segIdx.files; files[voiceName(1, 0)].spare || !files[voiceName(2, 0)].spare {
++		t.Error("spare:", files[voiceName(1, 0)].spare, files[voiceName(2, 0)].spare)
++	}
++}
+--- a/internal/media/segindex.go
++++ b/internal/media/segindex.go
+@@ -32,4 +32,9 @@ const (
+ 	// touched within this window may be about to be (or still be) served.
+ 	segServeGrace = 30 * time.Second
++
++	// spareNear is how many segments around the one being made keep the sound
++	// nobody asked for. The page holds two minutes of film, 30 segments, and a
++	// voice chosen now begins where it plays.
++	spareNear = 35
+ )
+ 
+@@ -38,4 +43,6 @@ type segEntry struct {
+ 	size int64
+ 	last time.Time // last transcode, cache hit or restore (file mtime)
++	// spare is sound that came with the picture and nobody asked for.
++	spare bool
+ }
+ 
+@@ -133,4 +140,26 @@ func (s *hlsSession) noteSegment(filename string, size int64, now time.Time) {
+ }
+ 
++// noteSpare is noteSegment for sound nobody asked for. Once it is served,
++// noteSegment makes it like any other.
++func (s *hlsSession) noteSpare(filename string, size int64, now time.Time) {
++	s.noteSegment(filename, size, now)
++	ix := &s.segIdx
++	ix.mu.Lock()
++	defer ix.mu.Unlock()
++	e := ix.files[filename]
++	e.spare = true
++	ix.files[filename] = e
++}
++
++// segNumber is n for seg<n>.ts and a<k>seg<n>.ts, or -1.
++func segNumber(name string) int {
++	_, num, _ := strings.Cut(strings.TrimSuffix(name, ".ts"), "seg")
++	n, err := strconv.Atoi(num)
++	if err != nil {
++		return -1
++	}
++	return n
++}
++
+ // segmentCacheBytes returns the effective per-session cache cap in bytes, or
+ // 0 for unlimited: HLSConfig.SegmentCacheBytes when > 0, unlimited when < 0,
+@@ -157,4 +186,8 @@ func (m *hlsManager) segmentCacheBytes(s *hlsSession) int64 {
+ // cache temporarily exceeds limit rather than breaking a request.
+ //
++// Sound nobody asked for goes before all that, so that a film with many voices
++// keeps about as much picture as one with a single voice. What is near keep
++// stays, for a voice chosen now begins there.
++//
+ // Segments pinned by a preparation job (s.pins, see prepare.go) are never
+ // removed and don't count against limit: the cap bounds the unpinned
+@@ -189,5 +222,15 @@ func (s *hlsSession) evictSegments(limit int64, keep string, now time.Time) {
+ 		}
+ 	}
+-	sort.Slice(cands, func(i, j int) bool { return ix.files[cands[i]].last.Before(ix.files[cands[j]].last) })
++	at := segNumber(keep)
++	first := func(name string) bool {
++		n := segNumber(name)
++		return ix.files[name].spare && at >= 0 && (n < at-spareNear || n > at+spareNear)
++	}
++	sort.Slice(cands, func(i, j int) bool {
++		if a, b := first(cands[i]), first(cands[j]); a != b {
++			return a
++		}
++		return ix.files[cands[i]].last.Before(ix.files[cands[j]].last)
++	})
+ 	for _, name := range cands {
+ 		if total <= limit {
+--- a/internal/media/voices.go
++++ b/internal/media/voices.go
+@@ -308,5 +308,5 @@ func (o *voiceOutput) keep(p voicePiece) error {
+ 	now := time.Now()
+ 	if fi, err := os.Stat(path); err == nil {
+-		o.session.noteSegment(name, fi.Size(), now)
++		o.session.noteSpare(name, fi.Size(), now)
+ 	}
+ 	o.session.evictSegments(o.limit, name, now)
