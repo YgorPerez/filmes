@@ -1926,20 +1926,19 @@ async function stops(
   }
   expect(ready()).toBe(true)
   asked = []
+  // The page shows the pick on its way before the film stops.
+  const letGo = entry === 'pick' ? holdsOnce() : undefined
+  if (letGo) await act(async () => void player().chooseSource(4, 'fr'))
   page.breaks()
   let began: boolean | undefined
   await act(async () => {
     if (entry === 'rescue' || entry === 'preparation')
       began = player().rescueVideo(id('a'))
     else if (entry === 'pick') {
-      const letGo = holdsOnce()
-      void player().chooseSource(4, 'fr')
-      await pass()
       void player().play(1, true)
-      await pass()
-      letGo()
     } else await player().play(1, true, entry === 'stall' ? 'stalled' : 'error')
   })
+  await act(async () => letGo?.())
   const rescued = entry === 'rescue' || entry === 'preparation'
   expect(began).toBe(rescued || undefined)
   await page.runs(2)
@@ -1978,11 +1977,92 @@ it.each(
     const keeps = asks === 'de' || known === 'her pick'
     expect(player().failure).toBeUndefined()
     expect(current()).toBe(keeps && dubLeft ? 'c' : 'b')
+    const plays = keeps && dubLeft ? HEARD[asks] : 'japonês'
+    // The voice she lost is told before the one she looked for.
+    const missed =
+      keeps && !dubLeft ? HEARD[asks] : entry === 'pick' ? 'francês' : undefined
     expect(player().source?.missed).toBe(
-      keeps && !dubLeft
-        ? `Nenhuma fonte abriu em ${HEARD[asks]}. Tocando em japonês.`
-        : undefined,
+      missed && `Nenhuma fonte abriu em ${missed}. Tocando em ${plays}.`,
     )
+  },
+)
+
+/** German plays, and she picks the English of another file, or that file. */
+async function picksEnglish(
+  episode: FilmPlayerProps['episode'],
+  language?: string,
+) {
+  files = ['de', 'en', 'ja', 'de', 'en'].map((code, n) =>
+    file(n + 1, 'abcde'[n]!, 1080, [code]),
+  )
+  // Until the others come, an episode has only its dub to play.
+  const page = await playingRemembered('de', episode)
+  const { player, runs, file: current } = page
+  await act(async () => void player().chooseSource(2, language))
+  await runs(12)
+  expect(current()).toBe('b')
+  asked = []
+  return page
+}
+/** The film breaks, or stands until it is left: the same file opens again
+ * first, and none that gets ready beside it shows a picture. */
+async function goes(
+  {
+    player,
+    runs,
+    breaks,
+    rates,
+    file: current,
+  }: Awaited<ReturnType<typeof playing>>,
+  how: 'error' | 'stall',
+) {
+  if (how === 'error')
+    await act(() => player().play(player().source!.next, true, 'error'))
+  else {
+    const from = current()
+    for (const letter of 'acde') rates[letter] = 0
+    for (let time = 0; time < 120; time++) {
+      if (current() !== from || player().failure) break
+      breaks()
+      await runs(1)
+    }
+  }
+  await runs(1)
+}
+
+it.each(
+  [undefined, nextEpisode].flatMap((episode) =>
+    (['error', 'stall'] as const).map((how) => ({
+      episode,
+      how,
+      kind: episode ? 'an episode' : 'a film',
+    })),
+  ),
+)(
+  'a voice that came from another file goes on in one more, then in the original: $kind, $how',
+  async ({ episode, how }) => {
+    const page = await picksEnglish(episode, 'en')
+    await goes(page, how)
+    expect(page.player().failure).toBeUndefined()
+    expect(page.file()).toBe('e')
+    expect(page.player().source?.missed).toBeUndefined()
+    await goes(page, 'error')
+    expect(page.file()).toBe('c')
+    expect(page.player().source?.missed).toBe(
+      'Nenhuma fonte abriu em inglês. Tocando em japonês.',
+    )
+  },
+)
+
+it.each(['error', 'stall'] as const)(
+  'a file picked by hand still stops with its failure: %s',
+  async (how) => {
+    const page = await picksEnglish(undefined)
+    await goes(page, how)
+    expect(page.player().failure).toBeDefined()
+    expect(page.file()).toBe('b')
+    // What got ready beside it is not a search.
+    expect(asked.filter((body) => !body.expectedFile)).toEqual([])
   },
 )
 

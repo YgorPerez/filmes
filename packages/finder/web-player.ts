@@ -3101,6 +3101,8 @@ function useSource(
   const comeBack = useRef<ReadonlySet<string>>(new Set())
   /** Where the search after a file that stopped is, until a picture comes. */
   const keptVoices = useRef<KeptVoices>(undefined)
+  /** The voice she looked for as the film stopped, when no file opened in it. */
+  const pickLost = useRef<string>(undefined)
   const playedTitle = props.episode?.episodeId ?? props.film
   /** The title or episode whose picture came in one of its originals. */
   const originalPlayed = useRef<string>(undefined)
@@ -4092,6 +4094,11 @@ function useSource(
     kept?.lost && found.audio?.length && !speaks(found.audio, kept.lost)
       ? missedNote(kept.lost, onlyLanguage(found.audio))
       : undefined
+
+  /** Whether `file` is the one she chose, and no other takes its place. One
+   * that only came with a voice she picked leaves its turn to the others. */
+  const isHers = (file: Source) =>
+    Boolean(file.manual && (file.byHand || !voicesAfter(file)))
 
   /** Whether another file began to open beside the one that stops. */
   function rescueVideo(file: string | undefined) {
@@ -5616,6 +5623,7 @@ function useSource(
       preferredRefreshed.current = false
       takenBack.current = false
       avoided.current = avoid
+      pickLost.current = undefined
       unconverted.current.clear()
       proxyUnread.current.clear()
       givesAgain.current = undefined
@@ -5901,7 +5909,7 @@ function useSource(
       if (!rise()) takeBack()
     }
     const last =
-      source?.manual ||
+      (source?.manual && (source.byHand || !turns)) ||
       (over && !goesOn && !(automatic && lackingOut.size + above.size))
     if (mediaFailed && source && last && !going.any && !comeBack.current.size) {
       await ranOut(source, torrents?.chosen, NOT_PLAYED)
@@ -7068,7 +7076,14 @@ function useSource(
       const preference = isFallback(found)
         ? (selected ?? languageNow())
         : preferredLanguage()
-      const lost = lostNote(turns, found)
+      const lost =
+        lostNote(turns, found) ??
+        (mediaFailed &&
+        pickLost.current &&
+        found.audio?.length &&
+        !speaks(found.audio, pickLost.current)
+          ? missedNote(pickLost.current, onlyLanguage(found.audio))
+          : undefined)
       chosen = {
         ...found,
         // Another language plays for the profile's, which this browser did
@@ -7105,6 +7120,7 @@ function useSource(
     } catch (error) {
       clock?.end()
       if (version !== revision.current) return
+      if (stopped.current) pickLost.current = requestedAudio
       tellCopies()
       setRecovering('')
       const exhausted =
@@ -7383,7 +7399,7 @@ function useSource(
       Boolean(props.episode && source.container === 'remux')
     if (skipReload && source.container === 'remux') holdReading(video, true)
     const stop =
-      source.manual ||
+      isHers(source) ||
       (skipReload && retriedOpening.current) ||
       (over && tried.current > 0 && !comeBack)
     if (stop || skipReload || stalled.current > 0)
@@ -7668,6 +7684,7 @@ function useSource(
       if (picture) {
         comeBack.current = new Set()
         keptVoices.current = undefined
+        pickLost.current = undefined
       }
       if (
         picture &&

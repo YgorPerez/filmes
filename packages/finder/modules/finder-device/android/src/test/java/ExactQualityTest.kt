@@ -465,6 +465,39 @@ class ExactQualityTest {
         assertFalse(ShadowToast.showedToast("Nenhuma fonte abriu em alemão. Tocando em inglês."))
     }
 
+    /** The voice she picked came from another file, which then stops: one more in it, and then the original with the notice. */
+    @Test fun aFilmInAPickedVoiceFromAnotherFileThatBreaksGoesOnInIt() = pickedVoiceGoesOn(0, Entry.ERROR)
+    @Test fun anEpisodeInAPickedVoiceFromAnotherFileThatBreaksGoesOnInIt() = pickedVoiceGoesOn(2, Entry.ERROR)
+    @Test fun aFilmInAPickedVoiceFromAnotherFileThatStallsGoesOnInIt() = pickedVoiceGoesOn(0, Entry.STALL)
+    @Test fun anEpisodeInAPickedVoiceFromAnotherFileThatStallsGoesOnInIt() = pickedVoiceGoesOn(2, Entry.STALL)
+    private fun pickedVoiceGoesOn(episode: Int, entry: Entry) {
+        val picked = File(2, 1080, "en")
+        val another = File(5, 1080, "en")
+        served = listOf(german, picked, File(3, 1080, "ja"), File(4, 1080), another)
+        val viewing = playsRemembered(german, served, "de", episode)
+        fun shows() {
+            repeat(2) { ready() }
+            PlayerEvents.listener.onRenderedFirstFrame()
+            idle()
+        }
+        viewing.pickVoice("Inglês")
+        viewing.answer(source(picked, served).known())
+        idle()
+        shows()
+        assertEquals(picked.url, viewing.shown())
+        viewing.stops(picked, entry)
+        viewing.serves(picked)
+        ShadowToast.reset()
+        shows()
+        assertEquals(another.url, viewing.shown())
+        assertFalse(ShadowToast.showedToast("Nenhuma fonte abriu em inglês. Tocando em japonês."))
+        viewing.stops(another, Entry.ERROR)
+        viewing.serves(another)
+        shows()
+        assertEquals("https://fixture.test/3", viewing.shown())
+        assertTrue(ShadowToast.showedToast("Nenhuma fonte abriu em inglês. Tocando em japonês."))
+    }
+
     /** [film] plays and stops with [left] in the list: each search asks for a voice, and the server gives that file, or none.
      * With no [searches], whatever it asks for is answered, and the second file plays. */
     private fun goesOn(film: File, left: List<File>, searches: List<Pair<String, Int>>, asks: String = "de", episode: Int = 0,
@@ -566,6 +599,9 @@ class ExactQualityTest {
             ready()
             val heard = if (asks == "de") "alemão" else "inglês"
             val told = ShadowToast.showedToast("Nenhuma fonte abriu em $heard. Tocando em japonês.")
+            // The voice she lost is told before the one she looked for.
+            val looked = "Nenhuma fonte abriu em francês. Tocando em ${if (keeps && dubLeft) heard else "japonês"}."
+            if (ShadowToast.showedToast(looked) != (entry == Entry.PICK && (!keeps || dubLeft))) wrong += "$name: $looked"
             if (viewing.shown() != expected.url) wrong += "$name: ${viewing.shown()}, not ${expected.url}"
             if (told != (keeps && !dubLeft)) wrong += "$name: ${notice()}"
             PlayerEvents.tracks = emptyMap()
