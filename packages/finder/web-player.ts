@@ -102,6 +102,7 @@ import {
 import type { Profile } from './client'
 import {
   acceptsAudio,
+  mayFallBack,
   audioList,
   audioOrder,
   onlyAudio,
@@ -2652,19 +2653,6 @@ function guessedAudio({
   )
 }
 
-/** Which file of another height plays for the quality an episode inherits: one in
- * the language the profile, or a voice she picked, asks for, or in one of the
- * `known` originals. A profile that asks for the original takes no dub. The
- * Android player's `mayFallBack` is the same (#5978). */
-const mayFallBack = (
-  audio: readonly string[] | undefined,
-  asked: string | undefined,
-  known: readonly string[] = [],
-) =>
-  [...known, ...(asked && asked !== 'original' ? [asked] : [])].some(
-    (code) => namesLanguage(code) && speaks(audio, code),
-  )
-
 /** The files in `wanted`, each once, and how many of them were `tried`. */
 function languageProgress(
   { sourceDetails = [] }: Listing,
@@ -2967,13 +2955,11 @@ function useSource(
     exact.current?.marked ??
     exact.current?.voice ??
     automaticLanguage(props, listed.current)
-  /** The height this play may not leave: the one she picked in it, or of a
-   * film. An episode without the quality remembered from another plays the
-   * nearest one that `mayFallBack`, with a notice (#3652, #5853). */
+  /** The height this play may not leave without asking: the one she picked in
+   * it. Without the quality remembered from another play, the nearest one that
+   * `mayFallBack` plays, with a notice (#5985). */
   const pinnedHeight = () =>
-    !props.episode || exact.current?.anyAudio
-      ? exact.current?.height
-      : undefined
+    exact.current?.anyAudio ? exact.current.height : undefined
   /** The same while `playing` is on: a remembered quality holds the file that
    * has it, and not the one that plays for want of it. */
   const heldHeight = (playing: Source) =>
@@ -5448,7 +5434,7 @@ function useSource(
     const automatic = !manual && !requestedAudio
     if (avoid) holdVoice()
     const fixed =
-      (!props.episode || exact.current?.anyAudio) &&
+      exact.current?.anyAudio &&
       ((props.episode && !filmInPlay && !manual) ||
         (mediaFailed && trigger === 'stalled')) &&
       exact.current?.height
@@ -5482,7 +5468,7 @@ function useSource(
           ? originals[0]
           : undefined))
       : (mediaFailed && trigger === 'stalled') ||
-          (!props.episode && (newQuality || (automatic && exact.current)))
+          (!props.episode && (newQuality || (automatic && pinnedHeight())))
         ? originals?.[0]
         : undefined
     const only = () =>
@@ -6438,12 +6424,9 @@ function useSource(
           !(found.audio ?? detail.audio)?.length)
       )
     }
-    /** Whether the play asks for a quality an episode inherits from another. */
+    /** Whether the play asks for a quality remembered from another. */
     const inherits =
-      Boolean(props.episode) &&
-      !manual &&
-      exact.current !== undefined &&
-      !exact.current.anyAudio
+      !manual && exact.current !== undefined && !exact.current.anyAudio
     const isFallback = (found: Source) =>
       inherits && heightOf(found) !== exact.current?.height
     /** The files left out for their voice, and those of them that play with
@@ -6451,7 +6434,7 @@ function useSource(
     const otherVoices = new Set<string>()
     const forLast = new Set<string>()
     const voices = { lastTurn: false }
-    /** When `found` plays for an inherited quality, by the voice it says it has.
+    /** When `found` plays for a remembered quality, by the voice it says it has.
      * In another height only for `mayFallBack`. In that height any language she
      * lets start plays too, but for a profile that asks for the original a dub
      * comes last. So does the language she left by "Assistir em outro idioma":
@@ -6537,7 +6520,11 @@ function useSource(
           trace: trace.begin('retry'),
         })
       }
-      if (inherits) {
+      // At the remembered height a film plays as in Automática.
+      if (
+        inherits &&
+        (props.episode || avoided.current || isFallback(searched))
+      ) {
         const turn = turnOf(searched)
         if (turn === 'now') return searched
         if (passOver(searched, turn)) return find()
@@ -7289,17 +7276,16 @@ function useSource(
     close,
     settle,
     found,
-    /** The quality she picked. An episode without the remembered one says the
-     * one that plays for want of it (#3652). */
-    pickedQuality: props.episode
-      ? qualityPick?.anyAudio ||
-        !pickedQuality ||
-        !source ||
-        changing ||
-        source.manual
+    /** The quality she picked. Without the remembered one, the one that plays
+     * for want of it (#3652). */
+    pickedQuality:
+      qualityPick?.anyAudio ||
+      !pickedQuality ||
+      !source ||
+      changing ||
+      source.manual
         ? pickedQuality
-        : (heightOf(source) ?? pickedQuality)
-      : pickedQuality,
+        : (heightOf(source) ?? pickedQuality),
     ceiling: capOf(maxResolution),
     /** What this play knows of its files (#4672). */
     copies,
@@ -7978,7 +7964,7 @@ function useLocalEngine(
     }
     const ofLinks = await linkCapabilities(remux || 'motor' in data)
     signal.throwIfAborted()
-    const pinned = !manual && !!exact && (!props.episode || !!exact.anyAudio)
+    const pinned = !manual && !!exact?.anyAudio
     const finish = trace()
     const response = await post(
       props,
@@ -7997,7 +7983,7 @@ function useLocalEngine(
             : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,
         // Said, or the server takes a phone for an old app that picked (#3359).
-        // An episode's remembered quality is only what comes first (#3652).
+        // A quality remembered from another play is only what comes first (#5985).
         pickedQuality: pinned,
         resolution: pinned ? exact?.height : undefined,
         exactQuality: exact?.height,

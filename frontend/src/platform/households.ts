@@ -3607,6 +3607,7 @@ function sourceOptions(
     exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
     anyAudio: body.anyAudio === true,
     marksAudio: body.marksAudio === true,
+    nearestQuality: body.nearestQuality === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,

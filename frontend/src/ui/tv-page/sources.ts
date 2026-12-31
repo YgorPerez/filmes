@@ -1,4 +1,5 @@
 import { matchesPick } from '@filmes/finder/player-pick'
+import { mayFallBack } from '@filmes/finder/language-lists'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
@@ -308,8 +309,23 @@ const holding = ({ quality, voice }: HeldQuality) => ({
   anyAudio: true,
   // `audio` says the language of a row marked "só em".
   marksAudio: true,
+  // She may be far from the control: without that quality, the nearest one
+  // plays with a notice, and nobody is asked (#5985).
+  nearestQuality: true,
   requestedAudio: voice,
 })
+/** Whether a file of another height than the one she picked may play here for
+ * who asks for `asked`: a known original never gives way to a dub there. Another
+ * language that she lets start plays once hers ran out (#4669), for nobody can
+ * be asked at the TV (#5985). */
+export const mayStandIn = (
+  { audio, assumedAudio, ambiguousAudio }: SourceDetail,
+  asked: string | undefined,
+  original: readonly string[],
+) =>
+  asked !== 'original' ||
+  !original.length ||
+  (!assumedAudio && !ambiguousAudio && mayFallBack(audio, asked, original))
 
 function manualPick(next: number, expectedFile?: string) {
   return { manual: true, from: next - 1, expectedFile, failedFiles: [] }
@@ -323,10 +339,13 @@ function heldList(
   {
     ask,
     fileIn,
+    answers,
     end,
   }: {
     ask: (failedFiles: string[], cancel?: AbortController) => Promise<Answer>
     fileIn: (answer: NonNullable<Answer>) => Found
+    /** Whether it may play; another has its turn in the place of one that may not. */
+    answers: (file: Found) => boolean
     end: (cancel?: AbortController) => Promise<NoSource>
   },
 ) {
@@ -368,7 +387,7 @@ function heldList(
     if (cancel?.signal.aborted) return { error: 'cancelled', tried }
     passOver(answer)
     const file = fresh(answer)
-    if (file) return file
+    if (file) return answers(file) ? file : next(cancel)
     search.unfinished = !isRead(answer) && !ranOut(answer)
     if (hasMore()) return next(cancel)
     return isRead(answer)
@@ -456,6 +475,9 @@ export function fileSources(
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
       fileIn: (answer) => fileOf(answer.body as Resolved, held.voice ?? audio),
+      answers: ({ detail, converts }) =>
+        detail.resolution === held.quality ||
+        mayStandIn(detail, held.voice ?? audio, converts.original),
       end,
     })
   return {

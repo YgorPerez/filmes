@@ -296,16 +296,10 @@ it('offers automatic immediately when the last eligible copy stops', async () =>
 })
 
 it('keeps the fixed height on dismissal and enters automatic only once on consent', async () => {
-  // A film: an episode without a remembered quality plays the nearest (#3652).
-  const movie = { ...at(1), episode: undefined }
-  const player = open(movie)
-  await act(() => player.current.play(0))
-  first = id('e')
-  await choose(player, 2160, 'en')
+  // Picked in this playback: a remembered one plays the nearest (#5985).
+  const next = open({ ...at(1), episode: undefined })
   files = files.slice(0, 4)
-  first = id('a')
-  const next = open(movie)
-  await act(() => next.current.play(0))
+  await act(() => next.current.chooseQuality(2160))
   expect(next.current.source).toBeUndefined()
   expect(next.current.qualityOffer?.height).toBe(2160)
   act(() => next.current.qualityOffer?.dismiss())
@@ -322,6 +316,31 @@ it('keeps the fixed height on dismissal and enters automatic only once on consen
   expect(asked[0]).not.toHaveProperty('exactQuality')
   expect(next.current.source?.fileId).toBe(id('a'))
   expect(next.current.pickedQuality).toBeUndefined()
+})
+
+it('a film without the remembered quality plays the nearest, says so once and keeps it', async () => {
+  const movie = { ...at(1), episode: undefined }
+  const player = open(movie)
+  await act(() => player.current.play(0))
+  first = id('e')
+  await choose(player, 2160)
+  files = files.slice(0, 4)
+  first = id('a')
+  asked = []
+  const next = open(movie)
+  await act(() => next.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 2160, pickedQuality: false })
+  expect(asked[0]).not.toHaveProperty('resolution')
+  expect(next.current.source).toMatchObject({
+    fileId: id('a'),
+    otherQuality: 'Sem fonte em 4K aqui. Tocando em 1080p.',
+  })
+  expect(next.current.qualityOffer).toBeUndefined()
+  expect(next.current.pickedQuality).toBe(1080)
+  asked = []
+  const later = open(movie)
+  await act(() => later.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 2160 })
 })
 
 it('dismissing the offer keeps the height picked in this episode', async () => {
@@ -596,6 +615,7 @@ async function fallsBack(
   answers: (Partial<File> & { audio: string[] })[],
   opens: (next: ReturnType<typeof open>) => Promise<unknown> = (next) =>
     act(() => next.current.play(0)),
+  film = false,
 ) {
   localStorage.setItem(
     'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
@@ -634,6 +654,7 @@ async function fallsBack(
   const props = at(2)
   const next = open({
     ...props,
+    ...(film && { episode: undefined }),
     profile: { ...props.profile, preferredAudioLanguage: asks },
   })
   await opens(next)
@@ -688,13 +709,16 @@ it.each([
 ])(
   'a remembered quality falls back to $name',
   async ({ asks, originals, answers, plays, missed }) => {
-    const next = await fallsBack(asks, originals, answers)
-    expect(next.current.source).toMatchObject({
-      fileId: id(plays),
-      otherQuality: 'Sem fonte em 1080p aqui. Tocando em 720p.',
-    })
-    expect(next.current.source?.missed).toBe(missed)
-    expect(next.current.failure).toBeUndefined()
+    for (const film of [false, true]) {
+      const next = await fallsBack(asks, originals, answers, undefined, film)
+      expect(next.current.source).toMatchObject({
+        fileId: id(plays),
+        otherQuality: 'Sem fonte em 1080p aqui. Tocando em 720p.',
+      })
+      expect(next.current.source?.missed).toBe(missed)
+      expect(next.current.failure).toBeUndefined()
+      cleanup()
+    }
   },
 )
 

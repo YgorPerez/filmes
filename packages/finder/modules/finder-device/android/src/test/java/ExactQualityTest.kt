@@ -314,8 +314,12 @@ class ExactQualityTest {
     @Test fun consentAtStartupKeepsTheOriginalVoice() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 720)
         val viewing = open()
-        viewing.answer(JSONObject().put("error", "no_source").put("originalAudio", JSONArray().put("ja")))
-        idle()
+        // Not even the nearest height has a file: only then is she asked (#5985).
+        repeat(2) {
+            assertNull(ShadowAlertDialog.getLatestAlertDialog())
+            viewing.answer(JSONObject().put("error", "no_source").put("originalAudio", JSONArray().put("ja")))
+            idle()
+        }
         ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         val automatic = viewing.asked.last()
@@ -325,15 +329,50 @@ class ExactQualityTest {
         assertEquals(files.first().url, viewing.player().url)
     }
 
-    @Test fun aSavedHeightWaitsForConsentAndCanRecoverAfterDismissal() {
+    /** #5985: a film goes to the nearest height by itself, says it once and keeps what she picked. */
+    @Test fun aFilmWithoutTheRememberedQualityPlaysTheNearest() = listOf(false, true).forEach { tv ->
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        ShadowToast.reset()
+        val viewing = open(tv)
+        val asked = viewing.asked.last()
+        assertEquals(1080, asked.getInt("exactQuality"))
+        assertFalse(asked.has("resolution"))
+        assertFalse(asked.getBoolean("pickedQuality"))
+        viewing.plays(files[3], listOf(files[3], files[4]))
+        assertEquals(files[3].url, viewing.player().url)
+        assertEquals("Sem fonte em 1080p aqui. Tocando em 720p.", notice())
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertEquals(1080, kept)
+        screens.close(viewing)
+    }
+
+    @Test fun aRememberedFilmQualityFallsBackByTheSameLanguageRule() {
+        val dub = File(1, 720, "en")
+        val german = File(2, 720)
+        val original = File(3, 720, "ja")
+        for ((files, asks, plays) in listOf(
+            Triple(listOf(german, original), "de", german),
+            Triple(listOf(dub, original), "de", original),
+            Triple(listOf(dub, original), "original", original),
+            Triple(listOf(dub), "original", null),
+        )) {
+            val (shown, viewing) = fallsBack(files, "ja", asks, episode = 0)
+            assertEquals("$asks ${files.size}", plays?.url, shown)
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aSavedHeightWithNothingToPlayWaitsForConsentAndCanRecoverAfterDismissal() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 720)
         val viewing = open()
         val request = viewing.asked.last()
         assertEquals(720, request.getInt("exactQuality"))
-        assertEquals(720, request.getInt("resolution"))
-        assertTrue(request.getBoolean("pickedQuality"))
-        viewing.answer(JSONObject().put("error", "no_source"))
-        idle()
+        // Remembered, it asks for no height alone: she is asked only once nothing at all opens (#5985).
+        assertFalse(request.has("resolution"))
+        repeat(3) {
+            if (ShadowAlertDialog.getLatestAlertDialog() == null) viewing.answer(JSONObject().put("error", "no_source"))
+            idle()
+        }
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         assertTrue(dialog.isShowing)
         dialog.cancel()
@@ -538,10 +577,10 @@ class ExactQualityTest {
 
     /** With 1080p remembered from another episode: the first of [answers] that may play, by the server's own steps. */
     private fun fallsBack(answers: List<File>, original: String?, asks: String = "de", only: Boolean = false,
-                          another: Boolean = false): Pair<String?, LanguageOrderTest.Viewing> {
+                          another: Boolean = false, episode: Int = 2): Pair<String?, LanguageOrderTest.Viewing> {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
         ShadowAlertDialog.reset()
-        val viewing = open(episode = 2, asks = asks, only = only, hers = listOf(asks))
+        val viewing = open(episode = episode, asks = asks, only = only, hers = listOf(asks))
         if (another) viewing.tap { it is Button && it.text == PlaybackRecovery.OTHER_LANGUAGE }
         for (step in 0 until 8) {
             if (viewing.shown() != null || ShadowAlertDialog.getLatestAlertDialog() != null) break
@@ -631,12 +670,13 @@ class ExactQualityTest {
         assertEquals(file.url, viewing.shown())
     }
 
-    @Test fun aDifferentHeightCannotStandInForAnUnstatedLanguage() {
-        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+    @Test fun aDifferentHeightCannotStandInForAnUnstatedLanguageInThePickedOne() {
         val viewing = open()
+        viewing.pick("1080p")
         viewing.answer(source(files[3], listOf(files[2], files[3], File(6, 1080, null))))
         idle()
         assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing)
+        assertNull(viewing.shown())
         assertEquals(1080, kept)
     }
 

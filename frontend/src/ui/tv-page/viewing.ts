@@ -104,6 +104,7 @@ import {
   type PickResult,
   isPassing,
   type Sources,
+  mayStandIn,
 } from './sources'
 import { whyFailed } from './starts'
 import type { StartFailure } from '@filmes/finder/playback-start'
@@ -1147,6 +1148,7 @@ export class Viewing {
       attempt.converting(Boolean(first.film && this._player.promote))
       const began = performance.now()
       const converted = first.film && this._starts?.stage('conversion')
+      const height = first.detail.resolution ?? this._held?.quality
       void openAt(this._player, first, position).then((reason) => {
         if (converted) converted()
         if (mine !== this._turn || !this._cancelOpening) return
@@ -1154,7 +1156,8 @@ export class Viewing {
           !reason &&
           this._title.episodeId !== undefined &&
           this._held &&
-          this._player.height(this._held.quality) !== this._held.quality
+          // The nearest height plays too, but not a file that lies about its own.
+          this._player.height(height) !== height
         )
           reason = 'source_changed'
         this._remember(first, reason ? 'failed' : performance.now() - began)
@@ -1730,13 +1733,14 @@ export class Viewing {
       left.filter(
         (detail) =>
           detail.resolution &&
-          replacesFilm(
-            asked,
-            detail,
-            playing,
-            this._title.episodeId !== undefined,
-          ) &&
-          mayPlay(detail),
+          replacesFilm(asked, detail, playing) &&
+          mayPlay(detail) &&
+          (detail.resolution === quality ||
+            mayStandIn(
+              detail,
+              language ?? this._voice ?? this._tastes.preferredAudioLanguage,
+              original,
+            )),
       ),
       asked,
     )

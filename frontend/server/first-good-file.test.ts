@@ -1745,7 +1745,21 @@ test.each([
       file: { infoHash: 'b'.repeat(40), fileIdx: 0 },
     },
   ],
+  [
+    'picked on the Chromecast',
+    { anyAudio: true, marksAudio: true, nearestQuality: true },
+    {
+      audio: ['ja'],
+      resolution: 1080,
+      file: { infoHash: 'b'.repeat(40), fileIdx: 0 },
+    },
+  ],
   ['pinned', { resolution: 2160 }, { error: 'no_source' }],
+  [
+    'picked in an old app',
+    { anyAudio: true, marksAudio: true },
+    { error: 'no_source' },
+  ],
 ] as const)(
   'Final Declaration without the %s 4K never plays a dub or a neighbor',
   async (_, asked, expected) => {

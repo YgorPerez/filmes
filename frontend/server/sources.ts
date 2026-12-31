@@ -673,6 +673,9 @@ export type Ranking = {
   /** She picked `exactQuality` for this very play: the ones above it go up from
    * it. A height kept from another play has no order among those. */
   anyAudio?: boolean
+  /** Without a file of the quality she picked, the nearest one plays and nobody
+   * is asked: the page of the Chromecast says so (#5985). */
+  nearestQuality?: boolean
   /** The client asks in `audio` for the language of a row marked "só em" (#4669).
    * An older one only picks the height. */
   marksAudio?: boolean
