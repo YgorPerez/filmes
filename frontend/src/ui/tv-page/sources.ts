@@ -1,5 +1,5 @@
 import { matchesPick } from '@filmes/finder/player-pick'
-import { mayFallBack } from '@filmes/finder/language-lists'
+import { mayFallBack, namesLanguage } from '@filmes/finder/language-lists'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { languageBase, languageName } from '@filmes/finder/subtitles'
 import type { AskedLanguage } from '@filmes/finder/ask-language'
@@ -303,7 +303,10 @@ export type HeldQuality = {
   voice?: string
   failed: readonly string[]
   search: QualitySearch
+  /** The list of what played. */
+  listed?: Listed
 }
+type Listed = Pick<Resolved, 'originalAudio' | 'sourceDetails'>
 const holding = ({ quality, voice }: HeldQuality) => ({
   exactQuality: quality,
   anyAudio: true,
@@ -335,7 +338,7 @@ function manualPick(next: number, expectedFile?: string) {
  * own (#4669): the files are, and one that comes twice says that no new one is
  * left. */
 function heldList(
-  { failed, search }: HeldQuality,
+  { failed, search, listed }: HeldQuality,
   {
     ask,
     fileIn,
@@ -345,12 +348,29 @@ function heldList(
     ask: (failedFiles: string[], cancel?: AbortController) => Promise<Answer>
     fileIn: (answer: NonNullable<Answer>) => Found
     /** Whether it may play; another has its turn in the place of one that may not. */
-    answers: (file: Found) => boolean
+    answers: (
+      detail: Partial<SourceDetail>,
+      original: readonly string[],
+    ) => boolean
     end: (cancel?: AbortController) => Promise<NoSource>
   },
 ) {
   const leftOut = new Set(failed)
   let tried = failed.length
+  /** The ones that a list says may not play: asked for, each would be downloaded
+   * first. */
+  const refused = new Set<string>()
+  let original = listed?.originalAudio ?? []
+  function leaveListed({ originalAudio, sourceDetails = [] }: Listed) {
+    original = originalAudio ?? original
+    for (const file of sourceDetails) {
+      const { fileId, audio, assumedAudio, ambiguousAudio } = file
+      const states = audio?.some(namesLanguage)
+      if (!fileId || !states || assumedAudio || ambiguousAudio) continue
+      if (!answers(file, original)) refused.add(fileId)
+    }
+  }
+  if (listed) leaveListed(listed)
   /** What the answer passed over. A file being prepared still has its turn. */
   function passOver(answer: Answer) {
     const { failures = {} } = (answer?.body ?? {}) as Refused
@@ -383,11 +403,17 @@ function heldList(
     leftOut.add(file)
   }
   async function next(cancel?: AbortController): Promise<Found | NoSource> {
-    const answer = await ask([...leftOut], cancel)
+    const out = new Set([...leftOut, ...refused])
+    const answer = await ask([...out], cancel)
     if (cancel?.signal.aborted) return { error: 'cancelled', tried }
     passOver(answer)
+    leaveListed((answer?.body ?? {}) as Listed)
     const file = fresh(answer)
-    if (file) return answers(file) ? file : next(cancel)
+    if (file)
+      return answers(file.detail, file.converts.original) ? file : next(cancel)
+    // Nor is one of them waited for.
+    const waited = isRead(answer) ? '' : (preparingIn(answer).fileId ?? '')
+    if (refused.has(waited) && !out.has(waited)) return next(cancel)
     search.unfinished = !isRead(answer) && !ranOut(answer)
     if (hasMore()) return next(cancel)
     return isRead(answer)
@@ -475,9 +501,9 @@ export function fileSources(
     heldList(held, {
       ask: (failedFiles, cancel) => listed({ failedFiles }, cancel),
       fileIn: (answer) => fileOf(answer.body as Resolved, held.voice ?? audio),
-      answers: ({ detail, converts }) =>
+      answers: (detail, original) =>
         detail.resolution === held.quality ||
-        mayStandIn(detail, held.voice ?? audio, converts.original),
+        mayStandIn(detail, held.voice ?? audio, original),
       end,
     })
   return {

@@ -1606,6 +1606,14 @@ test.each([{}, AIRED])(
     expect(cast.of('resolver').some((body) => body.expectedFile === 'y')).toBe(
       false,
     )
+    // Listed, it is left out before anything is asked for: the debrid would
+    // download it first. An episode asks for the voice that plays alone.
+    const picks = cast.asks().filter((asked) => asked.exactQuality === 720)
+    expect(picks.length).toBeGreaterThan(0)
+    for (const { failedFiles, requestedAudio } of picks)
+      expect([requestedAudio, ...(failedFiles as string[])]).toContain(
+        'episodeId' in episode ? 'ja' : 'y',
+      )
   },
 )
 

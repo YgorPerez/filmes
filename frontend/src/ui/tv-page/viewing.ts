@@ -833,7 +833,9 @@ export class Viewing {
         (this._title.episodeId !== undefined && this._found
           ? this._language()
           : undefined))
-    const held = { quality, voice, failed, search }
+    const { listed: sourceDetails, converts } = this._found ?? {}
+    const listed = { sourceDetails, originalAudio: converts?.original }
+    const held = { quality, voice, failed, search, listed }
     const { acceptedAudio: hers, fallback } = request
     return {
       ...request,
@@ -1728,7 +1730,7 @@ export class Viewing {
       (!only && acceptsAudio(this._tastes, detail.audio ?? [], original))
     const film = this._found!
     const playing = { ...playingNow(film), resolution: this._playingHeight() }
-    const asked = { picked: quality, anyAudio: true, languages: kept, original }
+    const asked = { picked: quality, languages: kept, original }
     const tiers = fallbackTiers(
       left.filter(
         (detail) =>

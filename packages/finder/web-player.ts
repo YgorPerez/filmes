@@ -2603,6 +2603,10 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 /** What the server's answers say of the title while a play looks for a source:
  * its files, and the languages it was made in (#2703). */
 type Listing = Pick<Source, 'sourceDetails' | 'originalAudio'>
+/** What a file says of the voices it has. */
+type Voiced = Listing & Pick<Source, 'next' | 'fileId' | 'audio'>
+/** A list with the file that the server answers with, or passes over. */
+type ListAnswer = Listing & { fileId?: string; advance?: Advance }
 
 /** The language an automatic play looks for first (#2578): the profile's, or
  * the title's own when it asks for the original (#2703), the one its files
@@ -2980,7 +2984,6 @@ function useSource(
   }
   const qualityAsked = (wanted?: string) => ({
     picked: exact.current?.height,
-    anyAudio: exact.current?.anyAudio,
     languages: wanted ? [wanted] : [],
   })
   /** A quality she picked is not left for another file's sake. */
@@ -5462,6 +5465,9 @@ function useSource(
       (audioHint(source)
         ? (source?.audio?.[0] ?? audioHint(source))
         : undefined)
+    /** Whether the play asks for a quality remembered from another. */
+    const inherits =
+      !manual && exact.current !== undefined && !exact.current.anyAudio
     const original = switching
       ? (selected ??
         (filmInPlay || mediaFailed || originals?.length ? heard : undefined) ??
@@ -5473,7 +5479,8 @@ function useSource(
           : undefined))
       : (mediaFailed && trigger === 'stalled') ||
           (!props.episode && (newQuality || (automatic && pinnedHeight())))
-        ? originals?.[0]
+        ? // A film with a remembered quality keeps the voice she hears.
+          ((inherits ? heard : undefined) ?? originals?.[0])
         : undefined
     const only = () =>
       original ??
@@ -5514,6 +5521,7 @@ function useSource(
         [slowOnes, undefined],
         [higher(), above],
         [asideFiles(), lackingOut],
+        [otherVoices, undefined],
       ] as const)
         for (const id of ids) {
           if (recovery.failedFiles.includes(id)) continue
@@ -5606,6 +5614,11 @@ function useSource(
       began.current = performance.now()
       return 'again'
     }
+    /** The files left out for their voice, and those of them that play with
+     * nothing else left. */
+    const otherVoices = new Set<string>()
+    const forLast = new Set<string>()
+    const voices = { lastTurn: false }
     const recovery: Omit<RecoveryOptions, 'trace'> = {
       press,
       episodeTap: props.episode && automatic ? episodeTap.current : undefined,
@@ -5615,14 +5628,17 @@ function useSource(
       },
       requestedAudio: only(),
       avoidAudio: avoided.current,
-      aside: automatic ? () => [...asideFiles(), ...higher()] : undefined,
+      aside: automatic
+        ? () => [...asideFiles(), ...higher(), ...otherVoices]
+        : undefined,
       exact: exact.current,
-      listed: (found: Listing) => {
+      listed: (found: ListAnswer) => {
         timer.mark('list')
         listed.current = {
           sourceDetails: found.sourceDetails ?? listed.current.sourceDetails,
           originalAudio: found.originalAudio ?? listed.current.originalAudio,
         }
+        leaveListed(found)
       },
       failedFiles: manual ? [] : leftOut(),
       preparingOnly: () =>
@@ -6428,30 +6444,26 @@ function useSource(
           !(found.audio ?? detail.audio)?.length)
       )
     }
-    /** Whether the play asks for a quality remembered from another. */
-    const inherits =
-      !manual && exact.current !== undefined && !exact.current.anyAudio
-    const isFallback = (found: Source) =>
-      inherits && heightOf(found) !== exact.current?.height
+    function isFallback(found: Listed) {
+      return inherits && heightOf(found) !== exact.current?.height
+    }
     /** Whether `turnOf` rules `found`. A film at the remembered height plays as
      * in Automática, unless she left a language. */
-    const takesTurns = (found: Source) =>
-      inherits &&
-      (Boolean(props.episode) ||
-        avoided.current !== undefined ||
-        isFallback(found))
-    /** The files left out for their voice, and those of them that play with
-     * nothing else left. */
-    const otherVoices = new Set<string>()
-    const forLast = new Set<string>()
-    const voices = { lastTurn: false }
+    function takesTurns(found: Listed) {
+      return (
+        inherits &&
+        (Boolean(props.episode) ||
+          avoided.current !== undefined ||
+          isFallback(found))
+      )
+    }
     /** When `found` plays for a remembered quality, by the voice it says it has.
      * In another height only for `mayFallBack`. In that height any language she
      * lets start plays too, but for a profile that asks for the original a dub
      * comes last. So does the language she left by "Assistir em outro idioma":
      * any other plays before it as the title opens. One that breaks later does
      * not bring it back: Automática is offered. */
-    function turnOf(found: Source): 'now' | 'last' | 'never' {
+    function turnOf(found: Voiced): 'now' | 'last' | 'never' {
       const detail = detailOf(found)
       const confirmed = detail?.audioEvidence === 'confirmed'
       const audio = confirmed ? detail.audio : (found.audio ?? detail?.audio)
@@ -6494,9 +6506,33 @@ function useSource(
       if (!recovery.failedFiles.includes(fileId))
         recovery.failedFiles.push(fileId)
     }
+    /** Leaves out every file of a list that states a voice with no turn now:
+     * asked for one by one, each would be fetched first. The file of the answer
+     * itself has its own turn, unless the debrid still downloads it: one that
+     * will be refused is not waited for. */
+    function leaveListed(found: ListAnswer) {
+      const { sourceDetails = [], advance } = found
+      const known = originals ?? found.originalAudio ?? []
+      const own = advance?.fileId ?? found.fileId
+      for (const file of sourceDetails) {
+        const { fileId, audio, assumedAudio, ambiguousAudio } = file
+        const states = audio?.some(namesLanguage)
+        if (!fileId || !states || assumedAudio || ambiguousAudio) continue
+        const other = { ...found, ...file, fileId }
+        // With no original known, the answer may still say that it is one.
+        const unknown = !known.length && !avoided.current && isFallback(other)
+        if (unknown || !takesTurns(other)) continue
+        const its = turnOf(other)
+        if (its === 'now') continue
+        if (fileId !== own) leaveVoice(fileId, its)
+        else if (advance?.reason === 'preparing' && automatic) {
+          otherVoices.add(fileId)
+          if (its === 'last') forLast.add(fileId)
+        }
+      }
+    }
     /** Leaves `found` out for its voice, and the next file has its turn. False
-     * when none is left. Every other of its list that states a voice with no
-     * turn now goes with it: asked for one by one, each would be fetched first. */
+     * when none is left. */
     function passOver(found: Source, turn: 'last' | 'never') {
       const { fileId, remaining, converted, sourceDetails = [] } = found
       converted?.leave()
@@ -6504,14 +6540,7 @@ function useSource(
       if (!fileId || otherVoices.has(fileId)) return false
       leaveVoice(fileId, turn)
       recovery.remaining = remaining
-      for (const file of sourceDetails) {
-        const { audio, assumedAudio, ambiguousAudio } = file
-        const states = audio?.some(namesLanguage)
-        if (!file.fileId || !states || assumedAudio || ambiguousAudio) continue
-        const other = { ...found, ...file, fileId: file.fileId }
-        const its = takesTurns(other) ? turnOf(other) : 'now'
-        if (its !== 'now') leaveVoice(file.fileId, its)
-      }
+      leaveListed(found)
       const { failedFiles } = recovery
       const left = (file: SourceDetail) =>
         !file.unplayable && !(file.fileId && failedFiles.includes(file.fileId))
@@ -6732,6 +6761,7 @@ function useSource(
         }
       }
     }
+    leaveListed(listed.current)
     const budget = recovery.remaining
     let chosen: Source
     try {
@@ -7696,7 +7726,7 @@ type RecoveryOptions = {
   requestedAudio?: string
   avoidAudio?: string
   exact?: ExactQuality
-  listed: (found: Listing) => void
+  listed: (found: ListAnswer) => void
   /** With none, a file that is being prepared is not waited for. */
   waits?: WaitFor
   press?: Press
