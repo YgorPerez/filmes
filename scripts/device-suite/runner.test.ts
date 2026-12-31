@@ -573,6 +573,7 @@ describe('Fire Stick device suite runner (#5894)', () => {
 
     const report = await runDeviceSuite({
       ...baseOptions,
+      session: { ...baseOptions.session, device: 'firestick' },
       flows: ['app_start'],
     })
 
@@ -1422,8 +1423,8 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(commands.some((c) => c.startsWith('devq:begin'))).toBe(false)
   })
 
-  it('judges tcl without a temperature but still requires one on the other devices (#5895)', async () => {
-    const judged = async (device: 'tcl' | 'firestick2') => {
+  it('judges tcl without a temperature but still requires one on a device that gives it (#5895)', async () => {
+    const judged = async (device: 'tcl' | 'firestick') => {
       const { baseOptions } = createFakeHarness()
       return runDeviceSuite({
         ...baseOptions,
@@ -1450,7 +1451,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       tcl.results[0],
     )
 
-    const stick = await judged('firestick2')
+    const stick = await judged('firestick')
     expect(stick.results[0]?.reason).toBe('missing_temperature')
   })
 

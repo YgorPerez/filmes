@@ -163,6 +163,10 @@ export function parseStorageFreeMiB(dfOutput: string): number | null {
   return null
 }
 
+/** No device at work in a room is this cold. `firestick2`, which has no
+ * battery, answers 2.5 (#5895). */
+const COLDEST_C = 10
+
 /** Parse Celsius temperature from thermal zone sysfs output or `dumpsys battery`.
  * Returns `null` rather than faking `0` when no valid sensor reading exists. */
 export function parseTemperatureC(
@@ -175,15 +179,13 @@ export function parseTemperatureC(
     const raw = Number.parseInt(trimmed, 10)
     if (raw === 0) continue
     const celsius = Math.abs(raw) >= 1000 ? raw / 1000 : raw
-    if (celsius > -20 && celsius <= 150) return round2(celsius)
+    if (celsius >= COLDEST_C && celsius <= 150) return round2(celsius)
   }
   const battery = /temperature:\s*(-?\d+)/i.exec(batteryOutput)?.[1]
   if (battery) {
     const tenths = Number.parseInt(battery, 10)
-    if (tenths > 0) {
-      const celsius = tenths / 10
-      if (celsius <= 150) return round2(celsius)
-    }
+    const celsius = tenths / 10
+    if (celsius >= COLDEST_C && celsius <= 150) return round2(celsius)
   }
   return null
 }

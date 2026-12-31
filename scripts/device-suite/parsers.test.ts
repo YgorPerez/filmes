@@ -98,6 +98,8 @@ describe('API 25+ Android device output parsers', () => {
     expect(parseTemperatureC('', '  temperature: 415\n')).toBe(41.5)
     expect(parseTemperatureC('0\n', '  temperature: 0\n')).toBeNull()
     expect(parseTemperatureC('', '')).toBeNull()
+    expect(parseTemperatureC('', '  temperature: 25\n')).toBeNull()
+    expect(parseTemperatureC('2500\n', '  temperature: 25\n')).toBeNull()
   })
 
   it('parses TotalTime or WaitTime from am start -W', () => {

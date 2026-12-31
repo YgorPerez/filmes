@@ -303,7 +303,10 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
     responseMetric: 'key_response',
     timingLogTag: 'RingTiming:I',
     confirmProfileStep: 'input keyevent 23',
-    navigationSteps: [22, 22, 21, 20, 19].map(
+    // `RingTiming` logs a step between two posters of one row, and the first
+    // shelf of the lab home has a single one (#5895). Right does nothing at the
+    // end of a row, while left there opens the menu. Up goes back to the start.
+    navigationSteps: [20, 22, 22, 20, 22, 22, 20, 22, 22, 19, 19, 19].map(
       (code) => `input keyevent ${code}`,
     ),
     // Open first card and press Play (DPAD_CENTER = 23).
