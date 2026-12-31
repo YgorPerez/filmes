@@ -22,6 +22,7 @@ type Body = {
   from: number
   manual?: boolean
   requestedAudio?: string
+  avoidAudio?: string
   failedFiles: string[]
   networkSpeed?: number
 }
@@ -43,6 +44,8 @@ const file = (
 let files: (ReturnType<typeof file> &
   Pick<SourceDetail, 'toFetch' | 'size' | 'fits'>)[]
 let originalAudio: string[] | undefined
+/** The first answer of the server lists only its own file: the others come later. */
+let listsLate: boolean
 let asked: Body[]
 /** Every search, also the ones before the film plays. */
 let sent: Body[]
@@ -58,7 +61,7 @@ let told: {
 }[]
 
 function wanted({ expectedFile, exactQuality, ...body }: Body) {
-  const { requestedAudio: voice, failedFiles } = body
+  const { requestedAudio: voice, avoidAudio, failedFiles } = body
   if (expectedFile) return files.find((f) => f.fileId === expectedFile)
   if (body.manual) return files[body.from]
   return files
@@ -69,7 +72,9 @@ function wanted({ expectedFile, exactQuality, ...body }: Body) {
     )
     .find(
       (f) =>
-        !failedFiles.includes(f.fileId) && (!voice || f.audio.includes(voice)),
+        !failedFiles.includes(f.fileId) &&
+        (!voice || f.audio.includes(voice)) &&
+        (!avoidAudio || !f.audio.includes(avoidAudio)),
     )
 }
 
@@ -84,6 +89,7 @@ beforeEach(() => {
   localStorage.clear()
   files = [file(1, 'a', 1080), file(2, 'b', 1080), file(3, 'c', 720)]
   originalAudio = undefined
+  listsLate = false
   asked = []
   sent = []
   told = []
@@ -102,14 +108,16 @@ beforeEach(() => {
     if (no) return Response.json(no, { status: 404 })
     const found = wanted(body)
     if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+    const listed = listsLate && !body.list ? [found] : files
     return Response.json({
       ...found,
+      ...(listsLate && !body.list && { more: true }),
       originalAudio,
       deliveryAttempt: found.fileId.slice(0, 32),
       url: 'https://link.example/' + found.fileId[0],
       linkId: 'link' + found.fileId[0],
-      sources: files.map((f) => f.next),
-      sourceDetails: files,
+      sources: listed.map((f) => f.next),
+      sourceDetails: listed,
     })
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -145,6 +153,7 @@ async function playing(
   prepare?: (reel: Reel, letter: string) => void,
   withTracks = false,
   prefers = originalAudio?.includes('en') ? 'en' : undefined,
+  leaves = false,
 ) {
   const options = prefers
     ? {
@@ -158,7 +167,15 @@ async function playing(
     { initialProps: { ...options, episode } },
   )
   const player = () => result.current
-  await act(() => player().play(0))
+  if (leaves) {
+    // An earlier answer said which language is the original.
+    await act(() => player().play(0))
+    const letGo = holdsOnce()
+    act(() => void player().play(0))
+    await act(async () => player().watchAnotherLanguage?.())
+    await act(async () => letGo())
+    await pass()
+  } else await act(() => player().play(0))
   /** How fast each file arrives. */
   const rates: Record<string, number> = { a: rate }
   /** How many seconds each file has, when it is not as long as the film. */
@@ -581,6 +598,15 @@ it('a source she picked by hand gives way too', async () => {
 const slowSteps = () => {
   const [{ steps = [] }] = playingNow()!
   return steps.flatMap(({ step, reason }) => (step === 'slow' ? [reason] : []))
+}
+/** The server holds its answers until they are let go, and then no more. */
+function holdsOnce() {
+  const answer = fetch
+  const letGo = holds()
+  return () => {
+    vi.stubGlobal('fetch', answer)
+    letGo()
+  }
 }
 /** The server holds its answers until they are let go. */
 function holds() {
@@ -1775,6 +1801,7 @@ it('an episode at a fallback height that stops is rescued by another of that hei
 function playingRemembered(
   prefers: string,
   episode?: FilmPlayerProps['episode'],
+  leaves = false,
 ) {
   const { household, person, film: title } = props
   localStorage.setItem(
@@ -1789,7 +1816,7 @@ function playingRemembered(
       videoHeight: { value: height },
     })
   }
-  return playing(0.5, 20, false, episode, picture, false, prefers)
+  return playing(0.5, 20, false, episode, picture, false, prefers, leaves)
 }
 const lost = 'Nenhuma fonte abriu em alemão. Tocando em japonês.'
 
@@ -1852,21 +1879,195 @@ it('a rescue in 1080p leaves the German of 720p to the search, before the origin
   expect(current()).toBe('c')
 })
 
-it('a slow dub that stops goes to the original, not to the dub on its way', async () => {
+type Entry = 'rescue' | 'stall' | 'error' | 'preparation' | 'pick'
+const ENTRIES = [
+  ['rescue'],
+  ['stall'],
+  ['error'],
+  ['preparation'],
+  ['pick'],
+] as [Entry][]
+type Known = 'its only voice' | 'its reader' | 'her pick'
+/** A file in 1080p that plays, and what stops it, by `entry`. */
+async function stops(
+  entry: Entry,
+  known: Known,
+  asks: 'de' | 'original',
+  episode: FilmPlayerProps['episode'],
+  dubLeft: boolean,
+) {
+  const hears = asks === 'de' ? 'de' : 'en'
+  files = [
+    file(1, 'a', 1080, known === 'its only voice' ? [hears] : [hears, 'ja']),
+    file(2, 'b', 1080, ['ja']),
+    ...(dubLeft ? [file(3, 'c', 1080, [hears])] : []),
+    // The one she picks a voice for, which does not open.
+    ...(entry === 'pick' ? [file(4, 'd', 1080, ['fr'])] : []),
+  ]
+  const waits = files.slice(1)
+  if (entry === 'preparation') for (const each of waits) each.toFetch = true
+  refused.d = { error: 'no_source' }
+  // Until the others come, an episode has only its dub to play.
+  listsLate = true
+  const page = await playingRemembered(asks, episode)
+  listsLate = false
+  await page.runs(0.5)
+  const { player } = page
+  expect(page.file()).toBe('a')
+  if (known === 'its reader')
+    await act(async () => player().fileStart().plays?.(hears))
+  if (known === 'her pick') await act(async () => player().audioChosen(hears))
+  const ready = () =>
+    player().source?.sourceDetails?.every((each) => !each.toFetch)
+  if (entry === 'preparation') {
+    // Slow, with none ready: it looks at the list again, and now they are.
+    for (const each of waits) each.toFetch = undefined
+    for (let half = 0; half < 60 && !ready(); half++) await page.runs(0.5)
+  }
+  expect(ready()).toBe(true)
+  asked = []
+  page.breaks()
+  let began: boolean | undefined
+  await act(async () => {
+    if (entry === 'rescue' || entry === 'preparation')
+      began = player().rescueVideo(id('a'))
+    else if (entry === 'pick') {
+      const letGo = holdsOnce()
+      void player().chooseSource(4, 'fr')
+      await pass()
+      void player().play(1, true)
+      await pass()
+      letGo()
+    } else await player().play(1, true, entry === 'stall' ? 'stalled' : 'error')
+  })
+  const rescued = entry === 'rescue' || entry === 'preparation'
+  expect(began).toBe(rescued || undefined)
+  await page.runs(2)
+  return page
+}
+
+const HEARD = { de: 'alemão', original: 'inglês' }
+it.each(
+  ENTRIES.flatMap(([entry]) =>
+    (['its only voice', 'its reader', 'her pick'] as Known[]).flatMap((known) =>
+      (['de', 'original'] as const).flatMap((asks) =>
+        [undefined, nextEpisode].flatMap((episode) =>
+          [true, false].map((dubLeft) => ({
+            entry,
+            known,
+            asks,
+            episode,
+            dubLeft,
+            kind: episode ? 'an episode' : 'a film',
+          })),
+        ),
+      ),
+    ),
+  ),
+)(
+  'the voice after $entry: $kind heard by $known, for a profile on "$asks", another dub left: $dubLeft',
+  async ({ entry, known, asks, episode, dubLeft }) => {
+    const { player, file: current } = await stops(
+      entry,
+      known,
+      asks,
+      episode,
+      dubLeft,
+    )
+    // Only a profile on the original that picked nothing leaves the dub for it.
+    const keeps = asks === 'de' || known === 'her pick'
+    expect(player().failure).toBeUndefined()
+    expect(current()).toBe(keeps && dubLeft ? 'c' : 'b')
+    expect(player().source?.missed).toBe(
+      keeps && !dubLeft
+        ? `Nenhuma fonte abriu em ${HEARD[asks]}. Tocando em japonês.`
+        : undefined,
+    )
+  },
+)
+
+it('a film that stops while she picks a voice goes on in the voice picked', async () => {
+  files = ['de', 'fr', 'ja', 'de'].map((code, n) =>
+    file(n + 1, 'abcd'[n]!, 1080, [code]),
+  )
+  const { player, runs, breaks, file: current } = await playingRemembered('de')
+  const letGo = holdsOnce()
+  await act(async () => void player().chooseSource(2, 'fr'))
+  breaks()
+  await act(async () => void player().play(1, true))
+  await act(async () => letGo())
+  await runs(4)
+  expect(current()).toBe('b')
+  expect(player().source?.missed).toBeUndefined()
+})
+
+it.each([undefined, nextEpisode])(
+  'the original she left does not come back with a file that stops (%#)',
+  async (episode) => {
+    files = [
+      file(1, 'b', 1080, ['ja']),
+      file(2, 'a', 1080, ['en']),
+      file(3, 'c', 1080, ['en']),
+    ]
+    listsLate = true
+    const page = await playingRemembered('original', episode, true)
+    listsLate = false
+    const { player, runs, file: current } = page
+    expect(sent.at(-1)).toMatchObject({ avoidAudio: 'ja' })
+    expect(current()).toBe('a')
+    await act(() => player().play(2, true, 'stalled'))
+    await runs(1)
+    expect(current()).toBe('c')
+    expect(asked.map((body) => body.requestedAudio)).not.toContain('ja')
+  },
+)
+
+it('the turns stay with a file that showed no picture', async () => {
+  files = [
+    file(1, 'a', 1080, ['de']),
+    file(2, 'b', 1080, ['ja']),
+    file(3, 'c', 1080, ['fr']),
+    file(4, 'd', 720, ['ja']),
+  ]
+  const { player, runs, file: current } = await playingRemembered('de')
+  await act(() => player().play(1, true, 'stalled'))
+  await pass()
+  expect(player().source?.fileId).toBe(id('b'))
+  // It breaks before the page shows it.
+  await act(() => player().play(2, true))
+  await runs(1)
+  expect(current()).toBe('d')
+  expect(player().source?.missed).toBe(lost)
+})
+
+it('a file that showed no picture does not say which voice was heard', async () => {
+  files = [['de', 'en'], ['de', 'en'], ['de'], ['en']].map((audio, n) =>
+    file(n + 1, 'abcd'[n]!, 1080, audio),
+  )
+  const { player, runs, file: current } = await playingRemembered('de')
+  await act(async () => player().fileStart().plays?.('en'))
+  await act(() => player().play(1, true, 'stalled'))
+  await pass()
+  expect(player().source?.fileId).toBe(id('b'))
+  // Its reader starts from the voice of the profile, and it breaks.
+  await act(async () => player().fileStart().plays?.('de'))
+  await act(() => player().play(2, true))
+  await runs(1)
+  expect(current()).toBe('d')
+  expect(player().source?.missed).toBeUndefined()
+})
+
+it('a slow dub that stops goes to the original, not to the dub that got ready', async () => {
   files = ['en', 'en', 'ja'].map((code, n) =>
     file(n + 1, 'abc'[n]!, 1080, [code]),
   )
-  const {
-    player,
-    runs,
-    rates,
-    file: current,
-  } = await playingRemembered('original')
-  rates.b = 0.6
-  for (let half = 0; half < 40 && !player().replacement; half++) await runs(0.5)
-  expect(current()).toBe('a')
-  expect(player().replacement?.source.fileId).toBe(id('b'))
-  await act(() => player().play(1, true, 'stalled'))
+  const page = await playingRemembered('original')
+  const { player, runs, rates, breaks, beside, file: current } = page
+  rates.b = 1.2
+  await runs(14)
+  expect(beside()).toBe('b')
+  breaks()
+  await act(async () => void player().play(1, true))
   await runs(1)
   expect(current()).toBe('c')
 })

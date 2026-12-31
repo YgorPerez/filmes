@@ -3955,9 +3955,10 @@ function useSource(
   }
   /** Whether `file` may play here by itself: any may once she asked for
    * another language than hers, and the one of a row marked "só em". With a
-   * voice she picked, no other. */
-  function accepts(file: SourceDetail) {
+   * voice she picked, no other, unless it is the `turn` of another one now. */
+  function accepts(file: SourceDetail, turn?: string) {
     const { marked, voice } = exact.current ?? {}
+    if (turn && speaks(file.audio, turn)) return true
     if (voice) return speaks(file.audio, voice) || namesNone(file)
     return (
       Boolean(avoided.current) ||
@@ -4034,7 +4035,7 @@ function useSource(
     return files
   }
 
-  /** The language `playing` is heard in, as far as the page knows. */
+  /** The language `playing` is heard in, by its tracks or its only voice. */
   function heardIn(playing: Source | undefined) {
     const tracks = (live() as { audioTracks?: Tracks } | null)?.audioTracks
     return (
@@ -4061,7 +4062,10 @@ function useSource(
       !picked &&
       (profile.preferredAudioLanguage === 'original' ||
         onlyOriginal(onlyAudio(profile)))
-    const heard = (props.episode ? picked : undefined) ?? heardIn(playing)
+    // What its reader said or she turned to tells the voices of one file apart.
+    const said = film.speaks()
+    const heard =
+      (said && namesLanguage(said) ? said : heardIn(playing)) ?? picked
     if (!heard && props.episode && !asksOriginal) return undefined
     const mine = heard && heard !== picked ? [heard] : []
     const hers = [...known, ...mine].filter(
@@ -4085,8 +4089,7 @@ function useSource(
           !file.camera &&
           !file.unplayable &&
           !file.assumedAudio &&
-          speaks(file.audio, code) &&
-          accepts(file),
+          speaks(file.audio, code),
       ),
     )
   /** What is said when `found` speaks another voice than the one that was lost. */
@@ -4126,7 +4129,12 @@ function useSource(
         : (source.originalAudio?.[0] ?? listed.current.originalAudio?.[0])
     if (!wanted) return false
     const fixed = heldHeight(source)
-    const choices = besidesSlow(source, wanted).filter(
+    const choices = besidesSlow(
+      source,
+      wanted,
+      undefined,
+      kept && wanted,
+    ).filter(
       (detail) =>
         (fixed === undefined || detail.resolution === fixed) &&
         speaks(detail.audio, wanted),
@@ -4230,7 +4238,7 @@ function useSource(
         }
         playBeside(
           beside.current!,
-          { ...found, missed: lostNote(kept, found) },
+          kept ? { ...found, missed: lostNote(kept, found) } : found,
           original ? 'stalled' : failed,
           original,
         )
@@ -4538,6 +4546,7 @@ function useSource(
     from: Source,
     voice: string | undefined,
     restore?: number,
+    turn?: string,
   ) {
     const cap = capOf(maxResolution)
     const aside = voice ? setAsideFor(browserStorage(), voice) : new Set()
@@ -4555,7 +4564,7 @@ function useSource(
           !out.some((files) => files.current.has(d.fileId!)) &&
           (restore ? d.resolution === restore : !slow.current.passes(d)) &&
           !aside.has(d.fileId) &&
-          accepts(d),
+          accepts(d, turn),
       )
       .sort((a, b) => a.next - b.next)
   }
@@ -4779,8 +4788,11 @@ function useSource(
       since,
       {
         ...found,
+        // A rescue knows which voice was lost, and that none was.
         missed:
-          found.missed ?? (speaksFor(first, found) ? undefined : first.missed),
+          'missed' in found || speaksFor(first, found)
+            ? found.missed
+            : first.missed,
         ...(failed
           ? { replaced: true }
           : // `first` is still there to try.
@@ -5427,6 +5439,7 @@ function useSource(
       takingOver.current = why
       return true
     }
+    const voices = voicesAfter(alone)
     const video = live()
     // The Motor would read the same bytes over the same link.
     if (why === 'stalled' && video && starves(video)) return false
@@ -5477,6 +5490,8 @@ function useSource(
           return
         }
         setRecovering(THROUGH_MOTOR)
+        // It is the same file, which may fail before its picture there.
+        keptVoices.current = voices
         show({ ...found, inspected: alone.inspected, note: THROUGH_MOTOR })
       })
     return true
@@ -5645,6 +5660,8 @@ function useSource(
     const switching =
       props.episode &&
       !manual &&
+      // What was heard is the language she leaves.
+      !avoid &&
       (newQuality || mediaFailed || exact.current?.height)
     const selected =
       requestedAudio ??
@@ -6080,7 +6097,10 @@ function useSource(
       )
         return
       // One at a time is downloaded, by the server's own step (#4669).
-      files = files.filter((d) => !d.toFetch && (!automatic || accepts(d)))
+      files = files.filter(
+        (d) =>
+          !d.toFetch && (!automatic || accepts(d, turns && takesOver.voice)),
+      )
       if (files.length < least || !source || source.local || source.supplied)
         return
       const wanted =
@@ -6702,12 +6722,13 @@ function useSource(
         if (said && other) return 'now'
         return said || !fallback ? 'last' : 'never'
       }
-      const picked = selected !== undefined && speaks(audio, selected)
+      const asked = turns?.lost ? takesOver.voice : selected
+      const picked = asked !== undefined && speaks(audio, asked)
       if (!picked && !acceptsAudio(props.profile, audio, known)) return 'never'
       const { preferredAudioLanguage } = props.profile
-      const hers = mayFallBack(audio, selected ?? preferredAudioLanguage, known)
+      const hers = mayFallBack(audio, asked ?? preferredAudioLanguage, known)
       if (fallback) return said && hers ? 'now' : 'never'
-      if (selected !== undefined && !picked) return 'never'
+      if (asked !== undefined && !picked) return 'never'
       if (said && hers) return 'now'
       if (onlyOriginal(onlyAudio(props.profile))) return 'never'
       if (voices.lastTurn || (hers && !guessedAudio(found))) return 'now'
@@ -7649,7 +7670,10 @@ function useSource(
     /** `picture`: the film shows, and is not its sound alone. False when that
      * leaves it on the TV it was to come from (#3767). */
     recovered: (picture = true) => {
-      if (picture) comeBack.current = new Set()
+      if (picture) {
+        comeBack.current = new Set()
+        keptVoices.current = undefined
+      }
       if (
         picture &&
         source?.originalAudio?.some((code) => speaks(source.audio, code))

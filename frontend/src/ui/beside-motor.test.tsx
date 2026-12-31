@@ -149,6 +149,67 @@ it.each(['error', 'silent', 'stalled'] as const)(
   },
 )
 
+it.each(['en', undefined])(
+  'a file that the Motor does not show either goes on in the voice heard (reader: %s)',
+  async (reader) => {
+    localStorage.setItem(
+      'finder:quality:' +
+        JSON.stringify([film.household, film.person, film.film]),
+      '1080',
+    )
+    // Another file in the voice heard, and before it the original.
+    const heard = reader ?? 'de'
+    const voices = [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
+    const ids = [A, B, 'c'.repeat(64)]
+    const sourceDetails = voices.map((audio, at) => ({
+      next: at + 1,
+      fileId: ids[at]!,
+      resolution: 1080,
+      audio,
+    }))
+    const before = fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('resolver')) return before(url, init)
+      const body = JSON.parse(init!.body as string) as {
+        failedFiles: string[]
+        requestedAudio?: string
+        expectedFile?: string
+      }
+      const found = sourceDetails.find(
+        ({ fileId, audio }) =>
+          (body.expectedFile ?? fileId) === fileId &&
+          !body.failedFiles.includes(fileId) &&
+          (!body.requestedAudio || audio.includes(body.requestedAudio)),
+      )
+      if (!found) return Response.json({ error: 'no_source' }, { status: 404 })
+      return Response.json({
+        ...found,
+        url: `https://link.example/${found.next}.mkv`,
+        sources: [1, 2, 3],
+        sourceDetails,
+        originalAudio: ['ja'],
+        ...(found.next === 1 ? answer : { remux: true }),
+      })
+    })
+    const props = {
+      ...film,
+      profile: { ...film.profile, preferredAudioLanguage: 'de' },
+    }
+    const { result: player } = renderHook(() => usePlayer(props, () => {}))
+    await act(() => player.current.play(0))
+    await waitFor(() => expect(player.current.source?.fileId).toBe(A))
+    if (reader)
+      await act(async () => player.current.fileStart().plays?.(reader))
+    await act(async () => player.current.recovered())
+    await act(() => player.current.play(1, true, 'error'))
+    expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A })
+    // No picture came of it.
+    await act(() => player.current.play(1, true, 'error'))
+    await waitFor(() => expect(player.current.source?.fileId).toBe(ids[2]))
+    expect(player.current.source?.missed).toBeUndefined()
+  },
+)
+
 it.each([
   ['a text the page does not draw', mkv('S_TEXT/ASS', 'S_TEXT/UTF8')],
   ['a list of tracks that is cut short', mkv('S_TEXT/ASS').slice(0, 60)],

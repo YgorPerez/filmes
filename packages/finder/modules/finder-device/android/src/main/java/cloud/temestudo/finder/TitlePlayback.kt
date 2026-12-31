@@ -229,7 +229,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         current.media3?.let { rememberChoices(it) }
     }
 
-    private fun rememberChoices(player: Player) {
+    /** The tracks she turned to in [player]. */
+    internal fun rememberChoices(player: Player) {
         val settings = player.trackSelectionParameters
         val previous = applied ?: return
         if (previous == settings) return

@@ -296,6 +296,7 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
       - Perfil que pede o áudio original: toca o original, mesmo que se ouvisse uma dublagem. Sem original, outra fonte na dublagem que se ouvia. Final Declaration continua só no original.
       - Os outros: a voz que se ouvia, na altura mais próxima. Sem fonte nela, toca o original, com o aviso ("Nenhuma fonte abriu em alemão. Tocando em japonês.").
       - O idioma deixado em "Assistir em outro idioma" não volta. Uma voz escolhida à mão vale como a que se ouvia.
+      - Se o filme para enquanto uma voz escolhida é procurada, a busca por ela continua. Sem fonte nela, volta a voz de antes, com o aviso ("Nenhuma fonte abriu em inglês. Tocando em alemão."). A escolha que falhou não conta como idioma deixado.
     - Uma dublagem da lista que seria recusada sai da busca antes de ser pedida, para o debrid não a baixar à toa. Na primeira resposta de um título o servidor escolhe o arquivo sem que o player conheça a lista: se for uma dessas, o player não espera o download.
     - A página do Chromecast diz ao servidor que aceita a altura mais próxima (`nearestQuality`). Um app até o beta.69 manda os mesmos campos sem esse, não dá para distinguir a escolha dele, e em Final Declaration ela continua na altura exata.
     - Na altura guardada, um filme toca como na Automática. Só nos episódios a dublagem espera os originais.

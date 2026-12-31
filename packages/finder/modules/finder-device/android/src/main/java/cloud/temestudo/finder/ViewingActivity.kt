@@ -1572,7 +1572,7 @@ open class ViewingActivity : Activity() {
         if (under?.pick?.kind == PickKind.VOICE && under.pick.asked.language == code) return
         starts.picked(controls.prepared != null)
         undoVoice()
-        beforePick = BeforePick(pickedAudio, pickedEarlier, language, exact)
+        beforePick = BeforePick(pickedAudio, pickedEarlier, language, exact, turnedVoice())
         keepVoice(code)
         pickedAudio = code
         pickedEarlier = false
@@ -2379,10 +2379,10 @@ open class ViewingActivity : Activity() {
         pinnedHeight?.let { playingResolution(data, data.optInt("next")) == it } ?: true
 
     /** Which file of another height plays for the quality an episode inherits: one in the language the profile, or a voice
-     * she picked, asks for, or in one of the [known] originals. A profile that asks for the original takes no dub. The web's
-     * `mayFallBack` is the same. */
+     * she picked, asks for, or in one of the [known] originals. A profile that asks for the original takes no dub. After a
+     * file that stopped, the voice looked for ([voicesAfter]) may play too. The web's `mayFallBack` is the same. */
     private fun mayFallBack(known: List<String>, speaks: (String) -> Boolean) =
-        (known + listOfNotNull(language.preferred)).any(speaks)
+        (known + listOfNotNull(language.preferred, voicesKept?.takeIf { it.lost != null }?.left?.first())).any(speaks)
 
     private enum class VoiceTurn { NOW, LAST, NEVER }
 
@@ -2391,9 +2391,10 @@ open class ViewingActivity : Activity() {
     private val leftVoice get() = language.avoided.takeUnless { lastTurn }
 
     /** Whether a file in the height an episode inherits, which [speaks] these, is a dub to leave for last (a film plays it as in Automática): the profile asks
-     * for the original, and a file may still have it. */
+     * for the original, and a file may still have it. After one that stopped, the voice whose turn it is ([voicesAfter]) waits for no other. */
     private fun isLateDub(known: List<String>, speaks: (String) -> Boolean) =
-        episode != null && !lastTurn && language.asked == ORIGINAL && known.isNotEmpty() && known.none(speaks)
+        episode != null && !lastTurn && language.asked == ORIGINAL && known.isNotEmpty() && known.none(speaks) &&
+            voicesKept?.left?.first()?.let(speaks) != true
 
     /** When [source] plays for a remembered quality, by the voice it says it has. In another height only for
      * [mayFallBack]; in that height any that she lets start, a dub after the originals ([isLateDub]). The web's `turnOf`. */
@@ -3340,7 +3341,7 @@ open class ViewingActivity : Activity() {
     private var pickedEarlier = false
     /** What the play asked for before her last pick, back in place when no source has the picked language. */
     private var beforePick: BeforePick? = null
-    private class BeforePick(val audio: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?)
+    private class BeforePick(val audio: String?, val earlier: Boolean, val language: PlaybackLanguage, var exact: ExactQuality?, val track: String?)
     /** The language she took when the title had none of hers (#3940): for this title or episode, not the next. */
     private var acceptedAudio: String? = null
     /** The server was asked what the title has, once this device's files ran out. */
@@ -3895,14 +3896,25 @@ open class ViewingActivity : Activity() {
      * play. Every way of going on asks here. For a profile that asks for the original, the originals and then what it heard;
      * for any other, what was heard and then the originals. Never one she left. The web's `voicesAfter` is the same. */
     private fun voicesAfter(playing: Source): KeptVoices? {
-        if (exact?.fixed != false) return null
+        // A pick under way has rules of its own. These wait for it to find nothing.
+        if ((picking?.before ?: choice()).exact?.fixed != false) return null
+        val before = beforePick?.takeIf { picking?.pick?.kind == PickKind.VOICE }
+        val language = before?.language ?: language
         val heard = heard(playing)
-        val asksOriginal = language.originalOnly || language.asked == ORIGINAL
+        // A track she turned to is the voice she asks for.
+        val turned = if (before != null) before.track else turnedVoice()
+        val asksOriginal = language.originalOnly || language.asked == ORIGINAL && turned == null
         val known = originals().ifEmpty { playing.data.optJSONArray("originalAudio").strings() }
         val hers = (known + listOfNotNull(heard)).filter(language::acceptsVoice)
         val turns = (if (asksOriginal) hers else listOfNotNull(heard) + hers).distinctBy(::language)
             .filter { code -> language.avoided?.let { language(it) == language(code) } != true }
         return turns.takeIf { it.isNotEmpty() }?.let { KeptVoices(language, it, heard.takeUnless { asksOriginal }) }
+    }
+
+    /** The voice of the track she turned to, up to now. */
+    private fun turnedVoice(): String? {
+        shownMedia?.let { media?.rememberChoices(it) }
+        return media?.trackVoice
     }
 
     /** [source] stopped. One that showed no picture leaves the turns of the one before it. */
@@ -6360,6 +6372,12 @@ open class ViewingActivity : Activity() {
             failPick("no_source", ending = PickEnding.NO_LANGUAGE)
             return
         }
+        // The film stopped meanwhile, in a remembered quality: a voice that found nothing leaves the play as it was before it.
+        if (keptVoices != null && picking?.pick?.kind == PickKind.VOICE) {
+            failPick("no_source", ending = PickEnding.NO_LANGUAGE)
+            missedLanguage = code
+            return
+        }
         missedLanguage = language.preferred
         resolve(id, from, choice)
     }
@@ -7473,7 +7491,7 @@ open class ViewingActivity : Activity() {
         if (fellBack || switched || chosenSource || active == 0) previous = left
         // A quality she picked for this play may leave her language, too, once nothing in it is left.
         val lost = wantedAudio?.takeIf { it != toldLanguage && exact?.anyAudio == true && !source.manual && source.audioTag != null }
-        val missed = (missedLanguage ?: voicesKept?.lost?.takeUnless(source::promises) ?: lost)?.takeIf { wanted -> source.audioTag?.let { speaksLanguage(JSONArray().put(it), wanted) } != true }
+        val missed = (voicesKept?.lost?.takeUnless(source::promises) ?: missedLanguage ?: lost)?.takeIf { wanted -> source.audioTag?.let { speaksLanguage(JSONArray().put(it), wanted) } != true }
         missedLanguage = null
         // Once for a pick: each file after it is told as any other.
         if (missed != null) toldLanguage = missed

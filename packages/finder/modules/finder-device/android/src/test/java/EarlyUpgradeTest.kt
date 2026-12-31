@@ -119,16 +119,18 @@ class EarlyUpgradeTest {
         var torrents = false
     }
 
-    private data class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false) {
+    private data class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false,
+                            /** Its second voice. */ val also: String? = null) {
+        val voices get() = JSONArray(listOfNotNull(audio, also))
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
-        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height).put("audio", JSONArray().put(audio))
+        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height).put("audio", voices)
             .also { if (torrent) it.put("torrent", hash()) }
         fun hash() = JSONObject().put("infoHash", "$n".repeat(40)).put("fileIdx", 2).put("trackers", JSONArray())
     }
 
     private var files = emptyList<File>()
-    private fun answer(file: File) = JSONObject().put("next", file.n).put("fileId", file.id).put("audio", JSONArray().put(file.audio))
+    private fun answer(file: File) = JSONObject().put("next", file.n).put("fileId", file.id).put("audio", file.voices)
         .put("sources", JSONArray(files.map { it.n })).put("sourceDetails", JSONArray(files.map { it.detail() }))
         .also { if (file.torrent) it.put("torrent", file.hash()) else it.put("url", file.url) }
 
@@ -150,13 +152,14 @@ class EarlyUpgradeTest {
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
+    private var title = "tt9000101"
     private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160, original: String? = null, episode: Boolean = false,
                         asks: String = "de", remembers: Int? = null): Viewing {
         files = listed.toList()
-        remembers?.let { KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9000101", it) }
+        remembers?.let { KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, it) }
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode) """"episode":{"episode":"tt9050713","season":2,"number":1,"code":"T2E1","title":"Winter"},""" else ""
-        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101",$item"household":"home",
+        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"$title",$item"household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
         val first = answer(listed[0])
@@ -830,6 +833,69 @@ class EarlyUpgradeTest {
         assertEquals(tells, org.robolectric.shadows.ShadowToast.showedToast("Nenhuma fonte abriu em alemão. Tocando em japonês."))
     }
 
+    /** The rescue's part of the table in ExactQualityTest: how the voice is known, for both kinds of profile, films and episodes. */
+    @Test fun theVoiceAfterARescue() {
+        val wrong = mutableListOf<String>()
+        var case = 0
+        for (known in listOf("only voice", "selected track", "her pick")) for (asks in listOf("de", "original"))
+            for (episode in listOf(false, true)) for (dubLeft in listOf(true, false)) {
+                // What one play learns of its files is kept by title.
+                title = "tt90600${10 + case++}"
+                val hears = if (asks == "de") "de" else "en"
+                val film = File(1, 1080, hears, also = "ja".takeIf { known != "only voice" })
+                val original = File(2, 1080, "ja")
+                val dub = File(3, 1080, hears)
+                val listed = listOfNotNull(film, original, dub.takeIf { dubLeft })
+                val keeps = asks == "de" || known == "her pick"
+                val expected = if (keeps && dubLeft) dub else original
+                val viewing = playing(*listed.toTypedArray(), original = "ja", episode = episode, asks = asks, remembers = 1080)
+                // The dub of a profile on the original opens once no original did.
+                for (step in 0 until 4) {
+                    if (viewing.playingUrl() != null) break
+                    val voice = viewing.asked.last().optString("requestedAudio")
+                    viewing.answer(if (voice.isEmpty() || voice in film.voices.strings()) answer(film).put("originalAudio", JSONArray().put("ja")) else JSONObject().put("error", "no_source"))
+                    idle()
+                    if (viewing.playingUrl() != null) plays()
+                }
+                if (film.also != null) Waiting.episodeTracks = Tracks(film.voices.strings().mapIndexed { n, voice ->
+                    Tracks.Group(TrackGroup("$n", Format.Builder().setId("$n").setSampleMimeType("audio/mp4a-latm").setLanguage(voice).build()),
+                        false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
+                }).also(Waiting.listener::onTracksChanged)
+                if (known == "her pick") {
+                    viewing.tap { it.contentDescription == "Voz" }
+                    viewing.tap { it is Button && it.text.lines().first().removePrefix("✓  ") == if (hears == "de") "Alemão" else "Inglês" }
+                }
+                viewing.watch(2)
+                for (step in 0 until 12) {
+                    if (viewing.playingUrl() != film.url) break
+                    viewing.stops(1500)
+                    for ((file, done) in viewing.beside.toList()) {
+                        viewing.beside -= file
+                        done(answer(listed.single { it.id == file }))
+                        idle()
+                    }
+                }
+                Waiting.stuck = false
+                Waiting.episodeTracks = null
+                for (step in 0 until 4) {
+                    if (viewing.playingUrl() != null) break
+                    val out = viewing.asked.last().optJSONArray("failedFiles").strings()
+                    val voice = viewing.asked.last().optString("requestedAudio")
+                    viewing.answer(listed.firstOrNull { it.id !in out && (voice.isEmpty() || voice in it.voices.strings()) }?.let(::answer) ?: JSONObject().put("error", "no_source"))
+                    idle()
+                }
+                ShadowToast.reset()
+                plays()
+                val name = "$known, profile on $asks, ${if (episode) "episode" else "film"}, ${if (dubLeft) "a dub left" else "no dub left"}"
+                if (viewing.playingUrl() != expected.url) wrong += "$name: ${viewing.playingUrl()}, not ${expected.url}"
+                val told = ShadowToast.showedToast("Nenhuma fonte abriu em ${if (asks == "de") "alemão" else "inglês"}. Tocando em japonês.")
+                if (told != (keeps && !dubLeft)) wrong += "$name: ${ShadowToast.getTextOfLatestToast()}"
+                screens.close(viewing)
+            }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+    private fun Viewing.playingUrl() = screen().allViews.filterIsInstance<PlayerView>().singleOrNull()?.player?.url
+
     @Test fun aRescueLeavesTheGermanOf720pToTheSearchBeforeTheOriginal() {
         val viewing = playing(File(1, 1080), File(2, 1080, "ja"), File(3, 720), original = "ja", remembers = 1080)
         viewing.watch(2)
@@ -1029,6 +1095,24 @@ class EarlyUpgradeTest {
     @Test fun aFilmThatKeepsStoppingGoesOnFromTheOneThatIsReady() {
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        viewing.watch(1)
+        assertEquals(files[2].url, viewing.player().url)
+        repeat(3) {
+            viewing.stops(3_000)
+            viewing.watch(1)
+        }
+        idle()
+        assertEquals(files[1].url, viewing.player().url)
+    }
+
+    /** The same in a remembered quality of a title made in another language: the one ready speaks what she hears (#5985). */
+    @Test fun aFilmInARememberedQualityGoesOnFromTheSameDubThatIsReady() {
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080), original = "ja", remembers = 1080)
         fails()
         viewing.gotReady(files[2])
         plays()
