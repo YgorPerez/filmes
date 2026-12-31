@@ -1512,6 +1512,15 @@ async function mkvOnlyCasa(page: Page, files: string[]) {
   return asked
 }
 
+const masterPlaylist = (subtitles: boolean) =>
+  '#EXTM3U\n' +
+  (subtitles
+    ? '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Portuguese",LANGUAGE="pt-BR",DEFAULT=YES,AUTOSELECT=YES,URI="text.m3u8"\n'
+    : '') +
+  '#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.64000c,mp4a.40.2"' +
+  (subtitles ? ',SUBTITLES="s"' : '') +
+  '\nmedia.m3u8\n'
+
 /** The Motor with its ffmpeg on the loopback: it remuxes to HLS (the
  * fixture's H.264 and AAC playlist) the file it is given. Gives the files it
  * was asked to remux. */
@@ -1534,14 +1543,7 @@ async function remuxingMotor(page: Page, subtitles = false) {
       relayed.push(url.searchParams.get('mediaURL') ?? '')
       return route.fulfill({
         headers: { ...cors, 'content-type': 'application/vnd.apple.mpegurl' },
-        body:
-          '#EXTM3U\n' +
-          (subtitles
-            ? '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Portuguese",LANGUAGE="pt-BR",DEFAULT=YES,AUTOSELECT=YES,URI="text.m3u8"\n'
-            : '') +
-          '#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.64000c,mp4a.40.2"' +
-          (subtitles ? ',SUBTITLES="s"' : '') +
-          '\nmedia.m3u8\n',
+        body: masterPlaylist(subtitles),
       })
     }
     return route.fulfill({ headers: cors, body: hlsFixture(hls[2] ?? '') })

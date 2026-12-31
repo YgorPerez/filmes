@@ -221,7 +221,7 @@ func TestFfmpegListensToALink(t *testing.T) {
 	}))
 	defer server.Close()
 	g := gate(nil)
-	l := listening(dir, dir, wholeReader(dir), func() *url.URL { return nil })
+	l := listening(dir, dir, wholeReader(dir, dir), func() *url.URL { return nil })
 	l.Start = func(job func()) { job() }
 	g.Listening = l
 	for _, tc := range []struct {

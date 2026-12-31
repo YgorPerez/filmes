@@ -2340,25 +2340,81 @@ function validReport(
   return validPosition(position, completed)
 }
 
-/** A short substitute must not replace a pause, even before it ends.
- * Without an episode runtime the historical fallback only gates completion. */
-const playbackCompletion = Effect.fnUntraced(function* (
+/** Whether the last report of every viewer is the one that left
+ * `checkpoint`. */
+const isLast = (
+  saved: readonly (Point | undefined)[],
+  household: string,
+  checkpoint: string | undefined,
+) =>
+  !!checkpoint &&
+  saved.every((p) => p?.household === household && p.checkpoint === checkpoint)
+
+/** Whether every viewer still has the report that left `receipt`, saved over
+ * the revisions it expected. */
+function isReceived(
+  saved: readonly (Point | undefined)[],
+  household: string,
+  receipt: string | undefined,
+  expected: readonly number[] | undefined,
+) {
+  if (!receipt || expected?.length !== saved.length) return false
+  return saved.every(
+    (p, i) =>
+      p?.household === household &&
+      p.checkpoint === receipt &&
+      p.revision === expected[i] + 1,
+  )
+}
+
+/** Without an episode runtime the historical fallback only gates completion. */
+function isPlayedThrough(duration: number, minutes?: number | null) {
+  return duration >= (minutes ? minutes * 6000 : 90_000)
+}
+
+const runtimeOf = Effect.fnUntraced(function* (
   db: Connection,
   { film, episode }: { film: string; episode?: string },
-  ended: boolean | undefined,
-  duration: number | undefined,
 ) {
-  if (duration === undefined || (!episode && !ended)) return ended
   const table = episode === undefined ? 'filmes' : 'episodios'
   const row = yield* db.get(
     `SELECT duracao_min FROM ${table} WHERE id=?`,
     episode ?? film,
   )
-  const minutes = row && numOrNull(row, 'duracao_min')
-  if (episode && minutes)
+  return row && numOrNull(row, 'duracao_min')
+})
+
+/** A short substitute must not replace a pause, even before it ends. */
+const playbackCompletion = Effect.fnUntraced(function* (
+  db: Connection,
+  played: { film: string; episode?: string },
+  ended: boolean | undefined,
+  duration: number | undefined,
+) {
+  if (duration === undefined || (!played.episode && !ended)) return ended
+  const minutes = yield* runtimeOf(db, played)
+  if (played.episode && minutes)
     return isShortEpisode(duration, minutes) ? ('ignore' as const) : ended
-  if (!ended) return ended
-  return duration >= (minutes ? minutes * 6000 : 90_000)
+  return ended && isPlayedThrough(duration, minutes)
+})
+
+/** Saves `point` for each viewer, under the revision of their place in the
+ * list. */
+const savePoints = Effect.fnUntraced(function* (
+  db: Connection,
+  viewers: readonly Person[],
+  point: Omit<Position, 'revision'>,
+  revisions: readonly number[],
+) {
+  for (const [i, viewer] of viewers.entries()) {
+    yield* savePerson(
+      withEpisode(restoreProgress(viewer, db.releases().shown(point.film)), {
+        ...point,
+        revision: revisions[i],
+      }),
+    )
+    yield* endByPlaying(db, viewer.slug, point)
+  }
 })
 
 // Revisions always follow attendee order, independent of the starting point.
@@ -2423,21 +2479,10 @@ export const tvPosition = Effect.fnUntraced(function* (
         'Confira a posição e a duração.',
         'invalid_progress',
       )
-    if (
-      receipt &&
-      expected?.length === revisions.length &&
-      saved.every(
-        (p, i) =>
-          p?.household === h.slug &&
-          p.checkpoint === receipt &&
-          p.revision === expected[i] + 1,
-      )
-    )
+    if (isReceived(saved, h.slug, receipt, expected))
       return { result: { film, position, revisions }, due: undefined }
-    const follows = saved.every(
-      (p) => p?.household === h.slug && p.checkpoint === previous,
-    )
-    if (!currentRevisions(revisions, expected, !!previous && follows))
+    const follows = isLast(saved, h.slug, previous)
+    if (!currentRevisions(revisions, expected, follows))
       return yield* engineError(
         'invalid_usage',
         'A posição mudou.',
@@ -2455,15 +2500,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     const at = yield* Clock.currentTimeMillis
     const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
-    for (const [i, viewer] of viewers.entries()) {
-      yield* savePerson(
-        withEpisode(restoreProgress(viewer, db.releases().shown(film)), {
-          ...point,
-          revision: next[i],
-        }),
-      )
-      yield* endByPlaying(db, viewer.slug, point)
-    }
+    yield* savePoints(db, viewers, point, next)
     const added =
       completed && (yield* recordEpisode(db, attendees, film, item, at))
     const due = added ? { person: viewers[0], history: [added] } : undefined

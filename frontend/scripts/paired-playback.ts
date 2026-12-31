@@ -39,13 +39,14 @@ const cacheStates = [
 export type StartupObservation = Partial<Record<Stage, string>> & {
   cache?: Partial<Record<Layer, (typeof cacheStates)[number]>>
 }
-type StageEvidence =
-  | symbol
-  | 'absent'
-  | 'mixed'
-  | 'conflicting'
-  | 'unknown'
-  | 'unobserved'
+const labels = [
+  'absent',
+  'mixed',
+  'conflicting',
+  'unknown',
+  'unobserved',
+] as const
+type StageEvidence = symbol | (typeof labels)[number]
 const evidence = Symbol()
 type Startup = {
   [evidence]: {
@@ -65,21 +66,12 @@ export function deliveryScope() {
   const keys = new Map<string, symbol>()
   function stage(value?: string): StageEvidence {
     if (typeof value !== 'string' || !value.trim()) return 'unobserved'
-    switch (value) {
-      case 'observed':
-        return 'unknown'
-      case 'unobserved':
-      case 'absent':
-      case 'mixed':
-      case 'conflicting':
-      case 'unknown':
-        return value
-      default: {
-        const key = keys.get(value) ?? Symbol()
-        keys.set(value, key)
-        return key
-      }
-    }
+    if (value === 'observed') return 'unknown'
+    const label = labels.find((known) => known === value)
+    if (label) return label
+    const key = keys.get(value) ?? Symbol()
+    keys.set(value, key)
+    return key
   }
   return {
     observe({
@@ -308,38 +300,47 @@ function compareInScope({ finder, desktop }: PlaybackPair, scope: Scope) {
   const left = report(finder)
   const right = report(desktop)
   const sameFile = same(file(finder), file(desktop))
-  const startup =
-    finder.startup || desktop.startup
-      ? compareDelivery(finder.startup, desktop.startup)
-      : undefined
-  const fallback = finder.fallback === true || desktop.fallback === true
   return {
     sameFile,
-    reason: fallback
-      ? 'fallback'
-      : sameFile === null
-        ? 'unverified'
-        : sameFile
-          ? null
-          : 'different-file',
-    ...startup,
-    sameRoute: sameFile
-      ? startup
-        ? equivalent('route', startup.delivery)
-        : same(slot(finder.route), slot(desktop.route))
-      : null,
+    reason:
+      finder.fallback === true || desktop.fallback === true
+        ? 'fallback'
+        : reasonOf(sameFile),
+    ...compareWay({ finder, desktop }, sameFile),
     samePosition: same(left.positionMs, right.positionMs),
-    sameCache: startup
-      ? sameFile
-        ? equivalent('cache', startup.cacheLayers)
-        : null
-      : left.cache === 'mixed' || right.cache === 'mixed'
-        ? null
-        : same(left.cache, right.cache),
     samePlatform: same(left.platform, right.platform),
     finder: left,
     desktop: right,
   }
+}
+
+/** Whether the file came the same way, and from the same caches. */
+function compareWay(
+  { finder, desktop }: PlaybackPair,
+  sameFile: boolean | null,
+) {
+  if (!finder.startup && !desktop.startup) {
+    const [left, right] = [report(finder).cache, report(desktop).cache]
+    return {
+      sameRoute: sameFile
+        ? same(slot(finder.route), slot(desktop.route))
+        : null,
+      sameCache:
+        left === 'mixed' || right === 'mixed' ? null : same(left, right),
+    }
+  }
+  const startup = compareDelivery(finder.startup, desktop.startup)
+  return {
+    ...startup,
+    sameRoute: sameFile ? equivalent('route', startup.delivery) : null,
+    sameCache: sameFile ? equivalent('cache', startup.cacheLayers) : null,
+  }
+}
+
+/** Why two runs cannot be compared, by whether they played the same file. */
+function reasonOf(sameFile: boolean | null) {
+  if (sameFile === null) return 'unverified'
+  return sameFile ? null : 'different-file'
 }
 
 // The collector resets or primes each client before marking intent. The

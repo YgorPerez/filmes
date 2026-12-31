@@ -592,6 +592,17 @@ export type AddonOptions = {
   warm?: boolean
 }
 
+/** Keeps personal links out of public deduplication, track and failure caches. */
+function keepToOwner(streams: Stream[], account: string) {
+  for (const stream of streams) {
+    if (!stream.direct) continue
+    stream.direct[playbackAccount] = account
+    stream.hash = createHash('sha256')
+      .update(account + ':' + stream.hash)
+      .digest('hex')
+  }
+}
+
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
  * It sees only the catalog id: no key ever reaches it. Any failure, a slow
  * answer or a throttle included, is an `AddonFailure` of this addon alone. */
@@ -613,16 +624,7 @@ export function stremioAddon(
     if (streams.length && streams.every(isNotice))
       throw new ListingNotice(data.streams.length)
     const parsed = streams.flatMap((s) => parse(s, name, base, policy))
-    // Keep personal links out of public deduplication, track and failure caches.
-    if (ownerAccount) {
-      for (const stream of parsed) {
-        if (!stream.direct) continue
-        stream.direct[playbackAccount] = ownerAccount
-        stream.hash = createHash('sha256')
-          .update(ownerAccount + ':' + stream.hash)
-          .digest('hex')
-      }
-    }
+    if (ownerAccount) keepToOwner(parsed, ownerAccount)
     rows.set(parsed, data.streams.length)
     return parsed
   }

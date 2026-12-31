@@ -170,20 +170,22 @@ function passedOn(
 /** Enough for three transport stream sync bytes. */
 const PREFIX = 377
 
+const isMatroska = (head: Buffer) =>
+  head.subarray(0, 4).toString('hex') === '1a45dfa3'
+const isMp4 = (head: Buffer) =>
+  head.length >= 12 &&
+  head.readUInt32BE(0) >= 8 &&
+  head[0] === 0 &&
+  ['ftyp', 'moov', 'mdat', 'wide'].includes(head.toString('latin1', 4, 8))
+const isAvi = (head: Buffer) =>
+  head.toString('latin1', 0, 4) === 'RIFF' &&
+  head.toString('latin1', 8, 12) === 'AVI '
+const isTransportStream = (head: Buffer) =>
+  head[0] === 0x47 && head[188] === 0x47 && head[376] === 0x47
+
 function mediaHeader(bytes: Uint8Array) {
   const head = Buffer.from(bytes)
-  return (
-    head.subarray(0, 4).toString('hex') === '1a45dfa3' ||
-    (head.length >= 12 &&
-      head.readUInt32BE(0) >= 8 &&
-      head[0] === 0 &&
-      ['ftyp', 'moov', 'mdat', 'wide'].includes(
-        head.toString('latin1', 4, 8),
-      )) ||
-    (head.toString('latin1', 0, 4) === 'RIFF' &&
-      head.toString('latin1', 8, 12) === 'AVI ') ||
-    (head[0] === 0x47 && head[188] === 0x47 && head[376] === 0x47)
-  )
+  return [isMatroska, isMp4, isAvi, isTransportStream].some((is) => is(head))
 }
 
 /** Read from this very response and replay the chunks under backpressure. */
@@ -208,6 +210,17 @@ async function readStart(
   }
 }
 
+/** The first and last byte a `Range` header asks of a file of `total`. */
+function requestedRange(requested: string, total: number) {
+  const bounds = /^bytes=(\d*)-(\d*)$/.exec(requested)
+  if (!bounds) throw new LinkFailure('unplayable')
+  const [, from, to] = bounds
+  return {
+    start: from ? Number(from) : Math.max(0, total - Number(to)),
+    end: from && to ? Math.min(total - 1, Number(to)) : total - 1,
+  }
+}
+
 function fileRange(reply: Response, requested: string) {
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(
     reply.headers.get('content-range') ?? '',
@@ -218,14 +231,16 @@ function fileRange(reply: Response, requested: string) {
   const total = Number(match[3])
   if (!Number.isSafeInteger(total) || start > end || end >= total)
     throw new LinkFailure('unplayable')
-  const bounds = /^bytes=(\d*)-(\d*)$/.exec(requested)
-  if (!bounds) throw new LinkFailure('unplayable')
-  const [, from, to] = bounds
-  const first = from ? Number(from) : Math.max(0, total - Number(to))
-  const last = from && to ? Math.min(total - 1, Number(to)) : total - 1
-  if (start !== first || end !== last) throw new LinkFailure('unplayable')
+  const asked = requestedRange(requested, total)
+  if (start !== asked.start || end !== asked.end)
+    throw new LinkFailure('unplayable')
   return { start, end, total }
 }
+
+type Part = ReturnType<typeof fileRange>
+
+/** Whether the part leaves out some of the bytes that name the container. */
+const lacksHeader = (part: Part) => part.start > 0 || part.end < 11
 
 function checkType(reply: Response, url: URL, hls = false) {
   const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
@@ -239,6 +254,29 @@ function checkType(reply: Response, url: URL, hls = false) {
     encoding.toLowerCase() !== 'identity'
   )
     throw new LinkFailure('unplayable')
+}
+
+/** Whether the host answered the first bytes of a file of `total`. */
+function startsFile(prefix: Response, requested: string, total: number) {
+  if (prefix.status === 206) return fileRange(prefix, requested).total === total
+  return (
+    prefix.status === 200 &&
+    prefix.headers.get('content-length') === String(total)
+  )
+}
+
+/** Whether `bytes` are a whole prefix, of the kind asked for, that begins as
+ * the page's own answer did. */
+function validPrefix(
+  bytes: Uint8Array | undefined,
+  total: number,
+  hls: boolean | undefined,
+  initial: Buffer | undefined,
+) {
+  if (bytes?.length !== Math.min(total, PREFIX)) return false
+  if (initial && !initial.equals(bytes.subarray(0, initial.length)))
+    return false
+  return hls ? !manifestHeader(bytes) : mediaHeader(bytes)
 }
 
 /** A seek (including a tiny initial range) cannot identify the container.
@@ -261,9 +299,7 @@ async function checkSeek(
     allowRequest: (url) =>
       url.href === final.href && (video.allowRequest?.(url) ?? true),
     headers: {
-      ...(final.origin === new URL(video.url).origin
-        ? video.headers
-        : undefined),
+      ...headersFor(final.href, video),
       'Accept-Encoding': 'identity',
       'If-Match': etag,
       Range: requested,
@@ -272,61 +308,55 @@ async function checkSeek(
   try {
     checkType(prefix, final, video.hls)
     if (prefix.headers.get('etag') !== etag) throw new LinkFailure('unplayable')
-    if (prefix.status === 206) {
-      if (fileRange(prefix, requested).total !== total)
-        throw new LinkFailure('unplayable')
-    } else if (
-      prefix.status !== 200 ||
-      prefix.headers.get('content-length') !== String(total)
-    )
+    if (!startsFile(prefix, requested, total))
       throw new LinkFailure('unplayable')
     const bytes = await headerBytes(prefix, PREFIX)
-    if (
-      !bytes ||
-      bytes.length !== Math.min(total, PREFIX) ||
-      (initial && !initial.equals(bytes.subarray(0, initial.length))) ||
-      (video.hls ? manifestHeader(bytes) : !mediaHeader(bytes))
-    )
+    if (!validPrefix(bytes, total, video.hls, initial))
       throw new LinkFailure('unplayable')
   } finally {
     await prefix.body?.cancel()
   }
 }
 
+/** Whether a whole part may be of a transport stream and ends before the sync
+ * bytes that would tell. */
+const isCutTransportStream = (head: Buffer, part: Part) =>
+  part.end < PREFIX - 1 && head.length === part.end + 1 && head[0] === 0x47
+
 async function checkFile(
   reply: Response,
-  part: ReturnType<typeof fileRange> | undefined,
+  part: Part | undefined,
   final: URL,
   video: Video,
   signal: AbortSignal,
   pending: Uint8Array[],
 ) {
   checkType(reply, final)
-  if (reply.body) {
-    if (part && (part.start > 0 || part.end < 11))
-      await checkSeek(reply, final, part.total, video, signal)
-    else {
-      const head = await readStart(reply.body, pending)
-      if (
-        part &&
-        part.end < PREFIX - 1 &&
-        head.length === part.end + 1 &&
-        head[0] === 0x47
-      )
-        await checkSeek(reply, final, part.total, video, signal, head)
-      else if (!mediaHeader(head)) throw new LinkFailure('unplayable')
-    }
-  }
+  if (!reply.body) return
+  if (part && lacksHeader(part))
+    return checkSeek(reply, final, part.total, video, signal)
+  const head = await readStart(reply.body, pending)
+  if (part && isCutTransportStream(head, part))
+    return checkSeek(reply, final, part.total, video, signal, head)
+  if (!mediaHeader(head)) throw new LinkFailure('unplayable')
 }
 
 const manifestHeader = (bytes: Uint8Array) =>
   /^\s*#EXTM3U/.test(Buffer.from(bytes).toString('utf8'))
 
+/** Only a complete identity key is one. */
+async function wholeKey(reply: Response) {
+  const bytes = await headerBytes(reply, 17)
+  if (reply.status !== 200 || bytes?.length !== 16)
+    throw new LinkFailure('unplayable')
+  return new Response(Buffer.from(bytes))
+}
+
 /** Encrypted pieces have no media signature. Never pass through a playlist
- * in place of one, and accept only a complete identity key. */
+ * in place of one. */
 async function checkedPiece(
   reply: Response,
-  part: ReturnType<typeof fileRange> | undefined,
+  part: Part | undefined,
   final: URL,
   key: boolean,
   pending: Uint8Array[],
@@ -335,13 +365,8 @@ async function checkedPiece(
 ) {
   checkType(reply, final, true)
   if (!reply.body) return reply
-  if (key) {
-    const bytes = await headerBytes(reply, 17)
-    if (reply.status !== 200 || bytes?.length !== 16)
-      throw new LinkFailure('unplayable')
-    return new Response(Buffer.from(bytes))
-  }
-  if (part && (part.start > 0 || part.end < 11)) {
+  if (key) return wholeKey(reply)
+  if (part && lacksHeader(part)) {
     await checkSeek(reply, final, part.total, video, signal)
     return reply
   }
@@ -350,75 +375,97 @@ async function checkedPiece(
   return reply
 }
 
-/** Asks the host, and gives up on one that does not begin to answer. */
-async function askHost(video: Video, request: Request, token: string) {
-  const { serverOnly, allowRequest } = video
+/** The headers of the video are for its own host alone. */
+const headersFor = (url: string, video: Video) =>
+  new URL(url).origin === new URL(video.url).origin ? video.headers : undefined
+
+/** The one range the page asks for, or none. */
+function rangeOf(request: Request) {
+  const range = request.headers.get('range') ?? ''
+  return /^bytes=(?:\d+-\d*|-\d+)$/.test(range) ? range : ''
+}
+
+/** What `token` asks of the host: the video, or what its playlist names. */
+function askedOf(video: Video, request: Request, token: string) {
   const child = hlsChild(token)
   const url = child?.url ?? video.url
-  const headers =
-    !child || new URL(url).origin === new URL(video.url).origin
-      ? video.headers
-      : undefined
   const playlist = video.hls && (!child || child.kind === 'playlist')
-  const range = request.headers.get('range') ?? ''
-  const requested =
-    !playlist && child?.kind !== 'key' && /^bytes=(?:\d+-\d*|-\d+)$/.test(range)
-      ? range
-      : ''
+  const isWhole = playlist || child?.kind === 'key'
+  const requested = isWhole ? '' : rangeOf(request)
+  return { child, url, headers: headersFor(url, video), playlist, requested }
+}
+
+/** The host's answer once its bytes are known to be what was asked for. */
+async function checkedReply(
+  { reply, url: final }: Awaited<ReturnType<typeof fetchPublic>>,
+  { child, playlist, requested }: ReturnType<typeof askedOf>,
+  video: Video,
+  request: Request,
+  token: string,
+  signal: AbortSignal,
+) {
+  const pending: Uint8Array[] = []
+  const part = reply.status === 206 ? fileRange(reply, requested) : undefined
+  if (!video.serverOnly) return { reply, pending }
+  if (playlist) {
+    const manifest =
+      request.method === 'HEAD'
+        ? new Response(null)
+        : await readManifest(
+            reply,
+            final,
+            video.allowRequest,
+            child?.parent ?? token,
+          )
+    return { reply: manifest, pending, playlist: true }
+  }
+  if (child) {
+    const key = child.kind === 'key'
+    return {
+      reply: await checkedPiece(
+        reply,
+        part,
+        final,
+        key,
+        pending,
+        video,
+        signal,
+      ),
+      pending,
+    }
+  }
+  await checkFile(reply, part, final, video, signal, pending)
+  return { reply, pending }
+}
+
+/** Asks the host, and gives up on one that does not begin to answer. */
+async function askHost(video: Video, request: Request, token: string) {
+  const asked = askedOf(video, request, token)
   const late = new AbortController()
   const signal = AbortSignal.any([late.signal, request.signal])
   const deadline = AbortSignal.timeout(WAIT_MS)
   let waiting = true
   deadline.addEventListener('abort', () => waiting && late.abort())
   try {
-    const { reply, url: final } = await fetchPublic(url, {
-      allowRequest,
+    const answer = await fetchPublic(asked.url, {
+      allowRequest: video.allowRequest,
       method: request.method === 'HEAD' ? 'HEAD' : 'GET',
       headers: {
-        ...headers,
+        ...asked.headers,
         // The sizes it says are of the bytes as they come.
         'Accept-Encoding': 'identity',
-        ...(requested && { Range: requested }),
+        ...(asked.requested && { Range: asked.requested }),
       },
       signal,
     })
-    const pending: Uint8Array[] = []
-    if (!reply.ok) return { reply, pending }
+    const { reply } = answer
+    if (!reply.ok) return { reply, pending: [] }
     try {
-      const part =
-        reply.status === 206 ? fileRange(reply, requested) : undefined
-      if (!serverOnly) return { reply, pending }
-      if (playlist) {
-        const manifest =
-          request.method === 'HEAD'
-            ? new Response(null)
-            : await readManifest(
-                reply,
-                final,
-                allowRequest,
-                child?.parent ?? token,
-              )
-        return { reply: manifest, pending, playlist: true }
-      }
-      if (child)
-        return {
-          reply: await checkedPiece(
-            reply,
-            part,
-            final,
-            child.kind === 'key',
-            pending,
-            video,
-            signal,
-          ),
-          pending,
-        }
-      await checkFile(reply, part, final, video, signal, pending)
+      return await checkedReply(answer, asked, video, request, token, signal)
     } catch (error) {
       await reply.body?.cancel()
       throw error
     }
-    return { reply, pending }
   } catch (error) {
     return linkFailureOf(error, signal)
   } finally {

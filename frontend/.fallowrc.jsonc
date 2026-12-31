@@ -64,6 +64,9 @@
     "scripts/shelf-report.ts",
     "scripts/title-report.ts",
     "scripts/transition-report.ts",
+    // The collector of the paired benchmark (#5353, #5772) loads it by path,
+    // by hand, on Node alone. No import points to it.
+    "scripts/paired-inventory-node.ts",
   ],
   "ignoreDependencies": [
     // `reactCompilerPreset()` in `vite.config.ts` names the Babel plugin by

@@ -617,25 +617,28 @@ export function titleSources(
       if (cancel?.signal.aborted) return { error: 'cancelled', tried: 0 }
       const opens = converting ? await fallback(cancel) : await listed(cancel)
       if (!opens) continue
-      if (strict && !('error' in opens) && !originalVoice(opens)) {
+      if ('error' in opens) return opens
+      if (lacksVoice(opens)) {
         trouble('source', { reason: 'voice_unavailable' })
         continue
       }
-      if (held && body.episode !== undefined && !('error' in opens)) {
-        const wanted = dialogue(opens)
-        const heard = opens.film
-          ? selectedVoice(opens.film)
-          : opens.detail.assumedAudio
-            ? undefined
-            : opens.audio
-        if (!wanted || !heard || !speaks([heard], wanted)) {
-          trouble('source', { reason: 'voice_unavailable' })
-          continue
-        }
-      }
-      if ('adapted' in opens && opens.adapted) resumeAdapted(opens)
+      if (opens.adapted) resumeAdapted(opens)
       return opens
     }
+  }
+
+  function heardIn({ film, detail, audio }: Found) {
+    if (film) return selectedVoice(film)
+    return detail.assumedAudio ? undefined : audio
+  }
+
+  /** Whether the file is not heard in the voice this play must have. */
+  function lacksVoice(file: Found) {
+    if (strict && !originalVoice(file)) return true
+    if (!held || body.episode === undefined) return false
+    const wanted = dialogue(file)
+    const heard = heardIn(file)
+    return !wanted || !heard || !speaks([heard], wanted)
   }
 
   function resumeAdapted(file: Found) {
@@ -787,26 +790,30 @@ export function titleSources(
     return originals.length === 1 ? originals[0] : undefined
   }
 
+  /** How a file of an episode opens, by the voice it says it has. Nothing when
+   * nobody knows which voice it must be. */
+  function inDialogue(file: Found, said: ReturnType<Judge>) {
+    if (body.episode === undefined) return said
+    const wanted = dialogue(file)
+    if (!wanted) {
+      trouble('source', { reason: 'voice_unavailable' })
+      return undefined
+    }
+    const { detail, audio } = file
+    return detail.assumedAudio || !audio || !speaks([audio], wanted)
+      ? 'convert'
+      : said
+  }
+
   function inTurn(
     file: Found,
-    said: ReturnType<Judge>,
+    judged: ReturnType<Judge>,
     quality: HeldQuality,
     cancel?: AbortController,
   ) {
     const { packed } = file.converts
-    if (body.episode !== undefined) {
-      const wanted = dialogue(file)
-      if (!wanted) {
-        trouble('source', { reason: 'voice_unavailable' })
-        return
-      }
-      if (
-        file.detail.assumedAudio ||
-        !file.audio ||
-        !speaks([file.audio], wanted)
-      )
-        said = 'convert'
-    }
+    const said = inDialogue(file, judged)
+    if (!said) return
     const opens = said === 'plays' && (opensMkv || !packed)
     if (!canAdapt(file)) return opens || said === 'ask' ? file : undefined
     if (opens) {

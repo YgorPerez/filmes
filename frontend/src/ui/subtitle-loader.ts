@@ -29,6 +29,58 @@ const RARELY_MS = 15_000
 /** The engines whose subtitles are asked for until they come. */
 const kept = new WeakSet<Engine>()
 
+/** Asks for ever, ever more rarely while nobody answers. `last` is what came of
+ * the last try. */
+function patience() {
+  let answer = 'none'
+  let gone = 0
+  const again = {
+    maxNumRetry: Infinity,
+    retryDelayMs: AGAIN_MS,
+    maxRetryDelayMs: AGAIN_MS,
+    shouldRetry: (
+      _: unknown,
+      _count: number,
+      timeout: boolean,
+      response?: { code?: number },
+    ) => {
+      const code = response?.code ?? 0
+      answer = timeout ? 'timeout' : 'http_' + code
+      gone = timeout || GONE.has(code) ? gone + 1 : 0
+      // hls.js reads it after this.
+      again.maxRetryDelayMs = Math.min(
+        AGAIN_MS * 2 ** Math.max(0, gone - 1),
+        RARELY_MS,
+      )
+      again.retryDelayMs = again.maxRetryDelayMs
+      return true
+    },
+  }
+  return { again, last: () => answer }
+}
+
+/** Whether the film plays through the moment of the text `frag`, or through any
+ * when it waits for the whole playlist. */
+const playsThrough = (
+  { currentTime: at, paused, readyState }: HTMLMediaElement,
+  frag: Asked['frag'],
+) =>
+  !paused && readyState >= 3 && (!frag || (at >= frag.start && at < frag.end))
+
+/** Says once, at some look, that the film has gone on without its text. */
+function lateness(engine: Engine, frag: Asked['frag'], last: () => string) {
+  let looks = 0
+  let said = false
+  return () => {
+    const video = engine.media
+    if (!video || said) return
+    looks = playsThrough(video, frag) ? looks + 1 : 0
+    if (looks < LOOKS) return
+    said = true
+    video.dispatchEvent(new CustomEvent(SUBTITLE_LATE, { detail: last() }))
+  }
+}
+
 /** `Usual`, with the subtitles asked for until they come. */
 function keeping(engine: Engine, Usual: Loader): Loader {
   return class extends Usual {
@@ -37,47 +89,13 @@ function keeping(engine: Engine, Usual: Loader): Loader {
       const { frag, type, id } = context as Asked
       if (frag ? frag.type !== 'subtitle' : type !== 'subtitleTrack')
         return super.load(context, options, callbacks)
-      let answer = 'none'
-      let gone = 0
-      const again = {
-        maxNumRetry: Infinity,
-        retryDelayMs: AGAIN_MS,
-        maxRetryDelayMs: AGAIN_MS,
-        shouldRetry: (
-          _: unknown,
-          _count: number,
-          timeout: boolean,
-          response?: { code?: number },
-        ) => {
-          const code = response?.code ?? 0
-          answer = timeout ? 'timeout' : 'http_' + code
-          gone = timeout || GONE.has(code) ? gone + 1 : 0
-          // hls.js reads it after this.
-          again.maxRetryDelayMs = Math.min(
-            AGAIN_MS * 2 ** Math.max(0, gone - 1),
-            RARELY_MS,
-          )
-          again.retryDelayMs = again.maxRetryDelayMs
-          return true
-        },
-      }
-      let looks = 0
-      let said = false
+      const { again, last } = patience()
+      const look = lateness(engine, frag, last)
       this.looking = window.setInterval(() => {
         // hls.js drops the pieces of a track turned off, and not its playlist.
         // Destroyed, it does not stand in the way when the track is on again.
         if (!frag && engine.subtitleTrack !== id) return this.destroy()
-        const video = engine.media
-        if (!video || said) return
-        const { currentTime: at, paused, readyState } = video
-        const missed =
-          !paused &&
-          readyState >= 3 &&
-          (!frag || (at >= frag.start && at < frag.end))
-        looks = missed ? looks + 1 : 0
-        if (looks < LOOKS) return
-        said = true
-        video.dispatchEvent(new CustomEvent(SUBTITLE_LATE, { detail: answer }))
+        look()
       }, LOOK_MS)
       super.load(
         context,
