@@ -296,6 +296,7 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
   const bin = options.devqBin ?? 'devq'
   const run = options.runCommand ?? runCommand
   const { device, requestId } = options
+  const reversedPorts = new Set<number>()
 
   const beginOrEnd = async (
     action: 'begin' | 'end',
@@ -364,13 +365,41 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
       ])
     },
     async relay(devicePort: number, hostPort: number): Promise<ShellResult> {
-      return run(bin, [
+      const relayRes = await run(bin, [
         'session',
         'relay',
         device,
         String(devicePort),
         String(hostPort),
       ])
+      if (relayRes.exitCode === DEVQ_EXIT.OK) return relayRes
+
+      const reverseRes = await run(bin, [
+        'session',
+        'exec',
+        device,
+        '--',
+        'adb',
+        'reverse',
+        `tcp:${devicePort}`,
+        `tcp:${hostPort}`,
+      ])
+      if (reverseRes.exitCode === DEVQ_EXIT.OK) {
+        reversedPorts.add(devicePort)
+        return reverseRes
+      }
+
+      const relayReason = parseReason(
+        relayRes.stderr || relayRes.stdout,
+        `exit ${relayRes.exitCode}`,
+      )
+      const reverseReason = parseReason(
+        reverseRes.stderr || reverseRes.stdout,
+        `exit ${reverseRes.exitCode}`,
+      )
+      throw new Error(
+        `Failed to relay port ${devicePort} to host ${hostPort} on ${device}: devq session relay failed (${relayReason}); adb reverse fallback failed (${reverseReason})`,
+      )
     },
     async recordDid(
       what: string,
@@ -395,6 +424,20 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
       return run(bin, ['session', 'clear', device, pkg])
     },
     async close(): Promise<ShellResult> {
+      const portsToRemove = [...reversedPorts]
+      reversedPorts.clear()
+      for (const devicePort of portsToRemove) {
+        await run(bin, [
+          'session',
+          'exec',
+          device,
+          '--',
+          'adb',
+          'reverse',
+          '--remove',
+          `tcp:${devicePort}`,
+        ])
+      }
       return run(bin, ['session', 'close', device])
     },
   }

@@ -231,4 +231,110 @@ describe('devq fixed-suite request mark and session adapter', () => {
       /unknown device/i,
     )
   })
+
+  it('falls back to adb reverse when a second devq session relay fails and removes reversed ports on close (#5895)', async () => {
+    const calls: string[][] = []
+    const run: CommandRunner = async (file, args) => {
+      calls.push([file, ...args])
+      if (args[0] === 'session' && args[1] === 'relay' && args[3] === '5181') {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: 'relay already active on session',
+        }
+      }
+      return { exitCode: 0, stdout: 'ok\n', stderr: '' }
+    }
+
+    const session = createDevqSession({
+      device: 'tcl',
+      requestId: 545,
+      runCommand: run,
+    })
+
+    expect((await session.relay?.(5182, 5182))?.exitCode).toBe(0)
+    expect((await session.relay?.(5181, 5181))?.exitCode).toBe(0)
+    expect((await session.close?.())?.exitCode).toBe(0)
+
+    expect(calls).toEqual([
+      ['devq', 'session', 'relay', 'tcl', '5182', '5182'],
+      ['devq', 'session', 'relay', 'tcl', '5181', '5181'],
+      [
+        'devq',
+        'session',
+        'exec',
+        'tcl',
+        '--',
+        'adb',
+        'reverse',
+        'tcp:5181',
+        'tcp:5181',
+      ],
+      [
+        'devq',
+        'session',
+        'exec',
+        'tcl',
+        '--',
+        'adb',
+        'reverse',
+        '--remove',
+        'tcp:5181',
+      ],
+      ['devq', 'session', 'close', 'tcl'],
+    ])
+  })
+
+  it('throws cleanly when both devq session relay and adb reverse fallback fail (#5895)', async () => {
+    const calls: string[][] = []
+    const run: CommandRunner = async (file, args) => {
+      calls.push([file, ...args])
+      if (args[0] === 'session' && args[1] === 'relay') {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: 'relay limit reached',
+        }
+      }
+      if (
+        args[0] === 'session' &&
+        args[1] === 'exec' &&
+        args[5] === 'reverse'
+      ) {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: 'adb: error: closed',
+        }
+      }
+      return { exitCode: 0, stdout: 'ok\n', stderr: '' }
+    }
+
+    const session = createDevqSession({
+      device: 'firestick2',
+      requestId: 546,
+      runCommand: run,
+    })
+
+    await expect(session.relay?.(5181, 5181)).rejects.toThrow(
+      /relay limit reached.*adb: error: closed/,
+    )
+
+    await session.close?.()
+    expect(calls).toEqual([
+      ['devq', 'session', 'relay', 'firestick2', '5181', '5181'],
+      [
+        'devq',
+        'session',
+        'exec',
+        'firestick2',
+        '--',
+        'adb',
+        'reverse',
+        'tcp:5181',
+        'tcp:5181',
+      ],
+      ['devq', 'session', 'close', 'firestick2'],
+    ])
+  })
 })
