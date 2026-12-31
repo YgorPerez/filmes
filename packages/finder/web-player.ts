@@ -965,16 +965,11 @@ function useSubtitleDelay(
     const tracks = video.textTracks
     const apply = () => applyDelay(tracks, delay, fit)
     apply()
-    // Native captions can arrive in batches as playback advances.
-    let count = fit?.track.cues?.length
-    const added = () => {
-      const size = fit?.track.cues?.length
-      if (size !== count) apply()
-      count = size
-    }
     const stop = new AbortController()
     const { signal } = stop
-    if (fit) video.addEventListener('timeupdate', added, { signal })
+    // Lines come along with the film (#5982), and no event tells of them. One
+    // already in its place stays.
+    video.addEventListener('timeupdate', apply, { signal })
     tracks.addEventListener('addtrack', apply, { signal })
     tracks.addEventListener('change', apply, { signal })
     video.addEventListener('load', apply, { signal, capture: true })

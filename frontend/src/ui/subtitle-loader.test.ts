@@ -49,10 +49,13 @@ afterEach(() => {
 })
 
 /** A film at 21 s that asks for a piece of `type` from 20 to 24 s. */
-function asks(type: 'subtitle' | 'main', { from = 20, paused = false } = {}) {
+function asks(
+  type: 'subtitle' | 'main',
+  { from = 20, paused = false, readyState = 4 } = {},
+) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
-    readyState: { value: 4 },
+    readyState: { value: readyState, writable: true },
     currentTime: { value: 21 },
     paused: { value: paused },
   })
@@ -94,12 +97,12 @@ function asks(type: 'subtitle' | 'main', { from = 20, paused = false } = {}) {
     } as Parameters<typeof loader.load>[1],
     told,
   )
-  return { loader, told, late }
+  return { loader, told, late, video }
 }
 
 test('asks for a subtitle until it comes, and hls.js hears only that', () => {
   const { told } = asks('subtitle')
-  for (const status of [504, 404, 500, 504, 504, 504, 504, 504]) {
+  for (const status of [504, 502, 500, 504, 504, 504, 504, 504]) {
     asked.at(-1)!.answer(status)
     vi.advanceTimersByTime(1000)
   }
@@ -134,6 +137,7 @@ test('says once that the text of this moment is late, and why', () => {
 test.each([
   ['of a later moment', { from: 24 }],
   ['while paused', { paused: true }],
+  ['while the film itself waits', { readyState: 2 }],
 ])('says nothing of text %s', (_, piece) => {
   const { late, loader } = asks('subtitle', piece)
   vi.advanceTimersByTime(20_000)
@@ -205,7 +209,7 @@ function asksPlaylist(type = 'subtitleTrack') {
 test('asks for the list of a subtitle until it comes, and says that it is late', () => {
   const { ask, told, late, video } = asksPlaylist()
   ask()
-  for (const status of [504, 502, 404, 504]) {
+  for (const status of [504, 502, 500, 504]) {
     asked.at(-1)!.answer(status)
     vi.advanceTimersByTime(1000)
   }
@@ -299,4 +303,55 @@ test('uses the loader that hls.js has at each request, whoever set it and when',
   // The race is for the first playlist alone.
   expect(prepare).toHaveBeenCalledOnce()
   expect(seen).toEqual(['later', 'later'])
+})
+
+test('counts only a wait of two seconds in a row', () => {
+  const { late, loader, video } = asks('subtitle')
+  const plays = (readyState: number, ms: number) => {
+    Object.assign(video, { readyState })
+    vi.advanceTimersByTime(ms)
+  }
+  for (let i = 0; i < 5; i++) {
+    plays(4, 1500)
+    plays(2, 500)
+  }
+  expect(late).toEqual([])
+  plays(3, 2000)
+  expect(late).toHaveLength(1)
+  loader.destroy()
+})
+
+test.each([404, 0])(
+  'asks ever more rarely after %i: the session or the Motor may have ended',
+  (status) => {
+    const { told } = asks('subtitle')
+    const count = () => {
+      const before = asked.length
+      for (let s = 0; s < 60; s++) {
+        if (asked.at(-1)!.readyState < 4) asked.at(-1)!.answer(status)
+        vi.advanceTimersByTime(1000)
+      }
+      return asked.length - before
+    }
+    expect(count()).toBeLessThanOrEqual(8)
+    expect(count()).toBe(4) // one in 15 s
+    // It is back: the next failure is a new one.
+    asked.at(-1)!.answer(504)
+    vi.advanceTimersByTime(1000)
+    asked.at(-1)!.answer(200)
+    expect(told.onSuccess).toHaveBeenCalledOnce()
+  },
+)
+
+test('keeps an engine once, however often the player asks', () => {
+  const { engine } = asksPlaylist()
+  const { fLoader, pLoader } = engine.config
+  const media = Object.assign(new EventTarget(), { engine })
+  const over = keepSubtitles(
+    media as unknown as Parameters<typeof keepSubtitles>[0],
+  )
+  media.dispatchEvent(new Event('loadstart'))
+  over()
+  expect(engine.config.fLoader).toBe(fLoader)
+  expect(engine.config.pLoader).toBe(pLoader)
 })

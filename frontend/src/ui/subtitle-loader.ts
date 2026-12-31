@@ -20,6 +20,15 @@ const LOOK_MS = 500
 /** Looks in a row without the text before saying so: two seconds. */
 const LOOKS = 4
 
+const AGAIN_MS = 1000
+/** With these the session or the Motor may have ended, and nothing comes: it is
+ * asked for ever more rarely, down to this. */
+const GONE = new Set([0, 404])
+const RARELY_MS = 15_000
+
+/** The engines whose subtitles are asked for until they come. */
+const kept = new WeakSet<Engine>()
+
 /** `Usual`, with the subtitles asked for until they come. */
 function keeping(engine: Engine, Usual: Loader): Loader {
   return class extends Usual {
@@ -29,17 +38,26 @@ function keeping(engine: Engine, Usual: Loader): Loader {
       if (frag ? frag.type !== 'subtitle' : type !== 'subtitleTrack')
         return super.load(context, options, callbacks)
       let answer = 'none'
+      let gone = 0
       const again = {
         maxNumRetry: Infinity,
-        retryDelayMs: 1000,
-        maxRetryDelayMs: 1000,
+        retryDelayMs: AGAIN_MS,
+        maxRetryDelayMs: AGAIN_MS,
         shouldRetry: (
           _: unknown,
           _count: number,
           timeout: boolean,
           response?: { code?: number },
         ) => {
-          answer = timeout ? 'timeout' : 'http_' + (response?.code ?? 0)
+          const code = response?.code ?? 0
+          answer = timeout ? 'timeout' : 'http_' + code
+          gone = timeout || GONE.has(code) ? gone + 1 : 0
+          // hls.js reads it after this.
+          again.maxRetryDelayMs = Math.min(
+            AGAIN_MS * 2 ** Math.max(0, gone - 1),
+            RARELY_MS,
+          )
+          again.retryDelayMs = again.maxRetryDelayMs
           return true
         },
       }
@@ -95,7 +113,6 @@ function keeping(engine: Engine, Usual: Loader): Loader {
  * by themselves. hls.js counts their errors with the film's, and stops loading
  * the film after a few: it never hears of them (#5982). */
 export function keepSubtitles(media: HlsJsAdapter) {
-  const kept = new WeakSet<Engine>()
   const keep = () => {
     const { engine } = media
     if (!engine || kept.has(engine)) return
