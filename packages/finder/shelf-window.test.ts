@@ -130,12 +130,13 @@ void test('Back draws only the visible cards and the arrow buffer through layout
   }
 })
 
-void test('the TV opens with the cards of one shelf, the phone with its neighbours too (#4874)', () => {
+void test('the TV opens with the shelf she is on and the one over it, the phone with both neighbours (#4874)', () => {
   const shelves = [0, 1, 2, 3, 4]
   const opens = (from: number, tv: boolean) =>
     shelves.filter((number) => opensWithCards(number, from, tv))
   assert.deepEqual(opens(0, true), [0])
-  assert.deepEqual(opens(2, true), [2])
+  // Back from a Título: Up at once has a card to go to.
+  assert.deepEqual(opens(2, true), [1, 2])
   assert.deepEqual(opens(0, false), [0, 1])
   assert.deepEqual(opens(2, false), [1, 2, 3])
 })

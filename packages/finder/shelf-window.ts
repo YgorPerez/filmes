@@ -88,9 +88,10 @@ export const cardsKept = (was: Cards, shelf: Shelf, room = ROOM) =>
 
 /** Whether a shelf has its cards in the page's first drawing. The TV draws the
  * one the remote lands on, and the next right after it: she gets the focus
- * before the cards she is not on (#4874). */
+ * before the cards she is not on (#4874). Back in the middle of the page it
+ * draws the one over it too: with no card there, Up is lost, or goes past it. */
 export const opensWithCards = (number: number, from: number, tv: boolean) =>
-  tv ? number === from : Math.abs(number - from) < 2
+  number === from || number === from - 1 || (!tv && number === from + 1)
 
 /** Whether a shelf `y` down the page has its cards, with the page at `offset`:
  * from one screen away, and until it is two away. */
