@@ -29,6 +29,7 @@ patch -s -d "$dir" -p1 < "$here/demand.patch"
 patch -s -d "$dir" -p1 < "$here/priority.patch"
 patch -s -d "$dir" -p1 < "$here/opening.patch"
 patch -s -d "$dir" -p1 < "$here/ending.patch"
+patch -s -d "$dir" -p1 < "$here/listing.patch"
 
 . "$here/ffmpeg.env"
 
