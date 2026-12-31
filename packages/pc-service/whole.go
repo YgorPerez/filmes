@@ -25,7 +25,7 @@ type WholeReader struct {
 	// to the file at text. It writes no text if track is -1.
 	Open func(ctx context.Context, input string, track int, text string) (io.ReadCloser, error)
 	// Rate is how many seconds of the file are read in one, wholeRate and
-	// hurryRate if nil. The text is waited for if hurry is true.
+	// hurryRate if nil. hurry is true once the text was asked for.
 	Rate func(hurry bool) float64
 	// Dir has the text while it is read, the system's own if empty.
 	Dir string
@@ -40,7 +40,7 @@ type wholeRead struct {
 	input  string
 	cancel context.CancelFunc
 	users  int         // guarded by the reader's mu
-	hurry  atomic.Bool // the text is waited for
+	hurry  atomic.Bool // the text was asked for
 	done   chan struct{}
 	// Set before done closes.
 	points []uint32
@@ -49,8 +49,9 @@ type wholeRead struct {
 	err    error
 }
 
-// Ahead of the player, without fetching the whole file at once. A sync or a
-// translation waits for the text.
+// Ahead of the player, without fetching the whole file at once. For a sync or a
+// translation, which wait for the text, it goes faster. Still the film of any
+// player comes first: the engine holds this read for it (lastFile).
 const (
 	wholeRate = 2
 	hurryRate = 8
