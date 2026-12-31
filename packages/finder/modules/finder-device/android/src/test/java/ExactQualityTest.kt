@@ -258,6 +258,8 @@ class ExactQualityTest {
         assertTrue("only=$only: ${viewing.asked.size} requests after $requests", viewing.asked.size <= requests + 1)
         // Every request after she picked the voice, whatever it asks for.
         assertEquals("only=$only", emptyList<String>(), viewing.asked.drop(before.size).filter { it.optString("requestedAudio") != "fr" }.map { it.toString() })
+        // The title would start the other case in the voice she picked in this one (#6156).
+        viewing.store.forgetLastFile("bruno", title)
         screens.close(viewing)
     }
 
@@ -909,6 +911,49 @@ class ExactQualityTest {
         PlayerEvents.listener.onRenderedFirstFrame()
         idle()
         assertEquals(same.url, viewing.playsAfterAStall(film, mapOf(japanese to "ja", same to "en")))
+    }
+
+    /** A commentary she turned to by hand is not a wish for a film in its language. */
+    @Test fun aCommentaryShePickedDoesNotBringADubAfterAStall() {
+        val wrong = mutableListOf<String>()
+        for ((episode, byHand) in listOf(0 to false, 0 to true, 2 to true)) {
+            title = "tt90619${10 + cases++}"
+            val film = File(1, 1080, "ja", also = "en")
+            val japanese = File(2, 1080, "ja")
+            val dub = File(3, 1080, "en")
+            val viewing = playsRemembered(film, listOf(film, dub, japanese), "original", episode, quality = null)
+            if (byHand) viewing.pick("1080p")
+            val tracks = Tracks(twoVoices(film).groups.mapIndexed { n, group ->
+                val format = group.getTrackFormat(0).buildUpon().setRoleFlags(if (n == 1) C.ROLE_FLAG_COMMENTARY else 0).build()
+                Tracks.Group(TrackGroup("$n", format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(n == 0))
+            })
+            PlayerEvents.tracks = mapOf(film.url to tracks)
+            PlayerEvents.listener.onTracksChanged(tracks)
+            idle()
+            viewing.pickVoice("Inglês")
+            assertEquals(tracks.groups[1].mediaTrackGroup, viewing.player().trackSelectionParameters.overrides.keys.single())
+            viewing.store.setAside.forget()
+            val shown = viewing.playsAfterAStall(film, mapOf(dub to "en", japanese to "ja"))
+            if (shown != japanese.url) wrong += "episode $episode, quality by hand $byHand: $shown"
+            screens.close(viewing)
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** The title started in the voice she picked in it before, and she turned back: that one is no longer hers (#6156). */
+    @Test fun aRecalledVoiceSheLeftHasNoTurnAfterAStall() {
+        original = "ja"
+        val film = File(1, 1080, "de", also = "it")
+        val italian = File(2, 1080, "it")
+        val german = File(3, 1080, "de")
+        FinderStore(RuntimeEnvironment.getApplication()) { LanguageOrderTest.Viewing.key }.apply {
+            if (deviceToken() == null) pair("fixture")
+            saveLastFile("bruno", title, film.id, true, voice = "it")
+        }
+        val viewing = playsRemembered(film, listOf(film, italian, german), "de", 0, quality = null)
+        assertEquals("it", viewing.asked.first().getString("audio"))
+        viewing.pickVoice("Alemão")
+        assertEquals(german.url, viewing.playsAfterAStall(film, mapOf(italian to "it", german to "de")))
     }
 
     /** The voice she picked was still on its way, and no file has it: the play goes on in the original. */

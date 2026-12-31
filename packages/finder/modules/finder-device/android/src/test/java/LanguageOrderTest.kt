@@ -522,6 +522,19 @@ class LanguageOrderTest {
         assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.notice())
     }
 
+    /** #6141: what the country speaks chooses the voice of a file, and nothing else. */
+    @Test fun aGuessedOriginalAsksForNoLanguageAndSetsNoFileAside() {
+        val viewing = open("original")
+        val files = listed(german to "de", english to "en")
+        viewing.reply(source(1, german, "de").put("guessedOriginal", JSONArray("[\"en\"]")).put("sourceDetails", files))
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        assertEquals(emptySet<String>(), viewing.store.setAside.ofAll("tt9000101", listOf("en")))
+        error()
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        assertEquals("original", viewing.asked.last().getString("audio"))
+    }
+
     @Test fun withNoFileInTheOriginalLanguageThePlaySaysSoAndGoesOn() {
         val viewing = open("original")
         viewing.reply(source(2, english, "en").put("originalAudio", JSONArray("[\"de\"]")).put("sourceDetails", listed(english to "en")))
