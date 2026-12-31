@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import { inMkv } from '../test/direct-http'
 import { firstAnswering, forgetDirectLinks } from './direct-probe'
+import { playbackFile } from './playback-file'
 
 // Which link plays, and how long it takes, when none of a list says its language
 // (#6078). Every mix runs on the same false clock, side by side.
@@ -12,12 +13,14 @@ type Outcome =
   | 'tracks late'
   | 'link late'
   | 'dead'
+  /** It answers after that many milliseconds. */
+  | `after ${number}`
 const OUTCOMES: Outcome[] = ['answers', 'tracks late', 'link late', 'dead']
 
 /** A list like the one of the report: only the server can tell the language. */
 const HEIGHTS = [1080, 1080, 1080, 1080, 720, 480]
 /** The most a play waited for these six links, all of them silent. */
-const MOST_MS = 11_000
+const MOST_MS = 7000
 
 type Listed = Parameters<typeof firstAnswering>[0][number]
 type Asked = Parameters<typeof firstAnswering>[1]
@@ -33,7 +36,14 @@ beforeEach(() => {
   infos = []
   asked = []
   vi.useFakeTimers({
-    toFake: ['Date', 'setTimeout', 'setInterval', 'clearInterval'],
+    toFake: [
+      'Date',
+      'performance',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+    ],
   })
   vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
     const stop = new AbortController()
@@ -65,6 +75,8 @@ async function answer({ pathname }: URL, init: RequestInit) {
   if (head) asked.push(name!)
   if (outcome === 'dead') return new Response(null, { status: 404 })
   if (outcome === 'link-late') return silence(init)
+  const wait = Number(/^after-(\d+)$/.exec(outcome!)?.[1] ?? 0)
+  if (head && wait) await new Promise((resolve) => setTimeout(resolve, wait))
   const headers = { 'content-type': 'video/x-matroska' }
   if (head) return new Response(null, { headers })
   if (outcome === 'tracks-late') return silence(init)
@@ -149,18 +161,28 @@ test('no mix of six silent listings ends below a better file that would have pla
   const second = all.filter(
     (_, n) => mixes[n]![0] !== 'answers' && mixes[n]![1] === 'answers',
   )
-  expect(Math.max(...second.map(({ ms }) => ms))).toBeLessThanOrEqual(2500)
+  // Half a second alone, and the time that a better one has to come after it.
+  expect(Math.max(...second.map(({ ms }) => ms))).toBeLessThanOrEqual(1250)
 })
 
 const late3: Outcome[] = ['tracks late', 'link late', 'tracks late']
 
-test('the fourth 1080p plays after three late ones, and the log says that it was set aside unasked (#6078)', async () => {
+test('the fourth 1080p plays after three late ones (#6078)', async () => {
   const mix: Outcome[] = [...late3, 'answers', 'answers', 'answers']
   expect(await played(listOf(mix))).toMatchObject({ place: 3 })
+})
+
+test('the log says that a link was set aside unasked, and not which (#6078)', async () => {
+  // The fifth names her language: the fourth leaves it the place, and plays
+  // once that one is dead.
+  const mix: Outcome[] = [...late3, 'answers', 'dead', 'answers']
+  const files = listOf(mix, 'told', [1080, 1080, 1080, 1080, 1080, 480])
+  Object.assign(files[4]!, { audio: ['pt-BR'], unstatedAudio: undefined })
+  expect(await played(files)).toMatchObject({ place: 3 })
   expect(infos).toContain(
     'Finder resolver direct set aside unasked enough tried',
   )
-  expect(infos.filter((line) => /one-|https?:|file\.mkv/.test(line))).toEqual(
+  expect(infos.filter((line) => /told-|https?:|file\.mkv/.test(line))).toEqual(
     [],
   )
 })
@@ -218,4 +240,33 @@ test('one play asks for at most nine links that name no language, over all its r
   for (const name of ['first', 'second', 'third'])
     await played(listOf(dead, name, heights), { play: 'p'.repeat(16) })
   expect(asked).toHaveLength(9)
+})
+
+test('a better link has 0.75 s to come once one of its height proved the language, and all its time beside a lower one (#6078)', async () => {
+  const cases: [Outcome, number, number][] = [
+    ['after 1200', 1080, 0],
+    ['after 1300', 1080, 1],
+    ['after 2400', 720, 0],
+  ]
+  for (const [first, height, place] of cases) {
+    const name = `${first.replace(' ', '-')}-${height}`
+    const files = listOf([first, 'answers'], name, [1080, height])
+    expect({ first, ...(await played(files)) }).toMatchObject({ first, place })
+  }
+})
+
+test('the last file she watched keeps all its time: nothing passes it (#2705, #6078)', async () => {
+  const files = listOf(['after 2400', 'answers'], 'watched')
+  const preferredFile = playbackFile(files[0]!)
+  expect(await played(files, { preferredFile })).toMatchObject({ place: 0 })
+})
+
+test('no more than four links are asked for at once (#5009, #6078)', async () => {
+  const mix = HEIGHTS.map((): Outcome => 'link late')
+  const playing = plays(listOf(mix, 'silent'))
+  await vi.advanceTimersByTimeAsync(2400)
+  expect(asked).toHaveLength(4)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await playing).toMatchObject({ place: -1 })
+  expect(asked).toHaveLength(6)
 })

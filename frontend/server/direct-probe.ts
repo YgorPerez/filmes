@@ -43,6 +43,11 @@ const WAIT_MS = 2500
  * after it is asked for each time this passes: a few silent ones in a row took over
  * ten seconds of a play, 2.5 s each. The order in which they play stays. */
 const ALONE_MS = 500
+/** How long a better link that is still awaited has, once one of the same height
+ * proved the language: as in the search of the debrid's files (#5012). */
+const GRACE_MS = 750
+/** The links asked for at once, where none names the language (#5009). */
+const MOST_AT_ONCE = 4
 const DEAD_MS = 15 * 60_000
 const MOST_DEAD = 5000
 /** The links one play asks for, over all its requests. */
@@ -263,8 +268,13 @@ const checksCodecs = (asked: Asked) =>
  * it of (`unstated`), open once it was. */
 type Behind<F> = { file: F; link?: OpenLink; unstated?: boolean }
 
-/** A link asked for before its turn. */
-type Early = { link: Promise<OpenLink | undefined>; stop: AbortController }
+/** A link that was asked for, maybe before its turn. */
+type Early = {
+  link: Promise<OpenLink | undefined>
+  stop: AbortController
+  /** When its tracks proved the language. */
+  provenAt?: number
+}
 
 /** Whether `file` is a lower picture than `better`. A quality that was asked for
  * is the best one there is. */
@@ -273,6 +283,10 @@ function isLower(file: Stream, better: Stream, { exactQuality }: Asked) {
     resolution === exactQuality ? Infinity : resolution
   return place(file) < place(better)
 }
+
+/** Whether the listing of `file` names one of the `languages`. */
+const names = (file: Stream, languages: readonly string[]) =>
+  !isUnclear(file) && speaksAny(audioOf(file), languages)
 
 /** The links of one request: which it asks for, and which do not answer. */
 class Links<F extends Stream> {
@@ -288,6 +302,8 @@ class Links<F extends Stream> {
   /** Those of them whose turn came after all. */
   private readonly second = new Set<F>()
   private secondCount = 0
+  /** Hears that a link asked for early proved the language. */
+  private onProven = () => {}
 
   constructor(private readonly asked: Asked) {}
 
@@ -306,15 +322,53 @@ class Links<F extends Stream> {
         ),
     )
     if (!next) return
-    if (!this.hasRoom(next)) return
+    if (!this.hasRoom(next) && !this.hasSecondRoom(next, after)) return
+    const early = this.ask(next)
+    // Its turn may never come, and then nobody hears that it was stopped.
+    early.link.then(
+      (link) => {
+        if (!link || !this.proves(next, link)) return
+        early.provenAt = performance.now()
+        this.onProven()
+      },
+      () => {},
+    )
+    this.early.set(next, early)
+  }
+
+  private ask(file: F): Early {
     const stop = new AbortController()
     const signal = this.asked.signal
       ? AbortSignal.any([this.asked.signal, stop.signal])
       : stop.signal
-    const link = openLink(next, { ...this.asked, signal })
-    // Its turn may never come, and then nobody hears that it was stopped.
-    link.catch(() => {})
-    this.early.set(next, { link, stop })
+    return { link: openLink(file, { ...this.asked, signal }), stop }
+  }
+
+  /** Whether the tracks of an open link have the language, in a file that the
+   * device plays. */
+  private proves(file: F, { tracks }: OpenLink) {
+    const languages = askedLanguages(this.asked)
+    if (!tracks || !languages || !speaksAny(heardIn(tracks), languages))
+      return false
+    if (!checksCodecs(this.asked)) return true
+    const read = { ...file, ...withTrackCodecs(file, tracks) }
+    return this.shows(read) && takesLink(read, { ...this.asked, debrid: false })
+  }
+
+  /** Whether an unstated `file` past the first three is asked for already, as one
+   * that would be set aside: not while one that names the language goes first. */
+  private hasSecondRoom(file: F, after: readonly F[]) {
+    const languages = askedLanguages(this.asked)
+    if (!languages || !yieldsUnread(file, this.asked)) return false
+    if (this.asked.enough?.aborted) return false
+    if (this.early.size + 1 >= MOST_AT_ONCE) return false
+    const goesFirst = (one: F) =>
+      names(one, languages) && !isLower(one, file, this.asked)
+    if (after.some(goesFirst)) return false
+    this.second.add(file)
+    if (this.hasRoom(file)) return true
+    this.second.delete(file)
+    return false
   }
 
   /** Whether the play may ask for `file` beside the ones it waits for. */
@@ -349,18 +403,46 @@ class Links<F extends Stream> {
     return true
   }
 
-  /** The link of `file`, asking for the ones `after` it while it is silent. */
+  /** The link of `file`, asking for the ones `after` it while it is silent;
+   * 'passed' when one of them proved the language and this one took too long. */
   private async answerOf(file: F, after: readonly F[]) {
-    const link = this.early.get(file)?.link ?? openLink(file, this.asked)
+    const { link, stop } = this.early.get(file) ?? this.ask(file)
     this.early.delete(file)
     // Nobody waits for a search made ahead, and what she picked by hand is the one.
     if (this.asked.ahead || this.asked.manual) return link
     const timer = setInterval(() => this.askNext(after), ALONE_MS)
-    try {
-      return await link
-    } finally {
-      clearInterval(timer)
+    const passed = Promise.withResolvers<'passed'>()
+    let grace: ReturnType<typeof setTimeout> | undefined
+    if (yieldsUnread(file, this.asked)) {
+      this.onProven = () => {
+        const since = this.provenSince(file)
+        if (grace !== undefined || since === undefined) return
+        const left = Math.max(0, since + GRACE_MS - performance.now())
+        grace = setTimeout(() => passed.resolve('passed'), left)
+      }
+      this.onProven()
     }
+    try {
+      const answer = await Promise.race([link, passed.promise])
+      if (answer === 'passed') {
+        // It was stopped here: that says nothing of it.
+        link.catch(() => {})
+        stop.abort()
+      }
+      return answer
+    } finally {
+      this.onProven = () => {}
+      clearInterval(timer)
+      clearTimeout(grace)
+    }
+  }
+
+  /** Since when a link as good as `file` is known to have the language. */
+  private provenSince(file: F) {
+    const since = [...this.early].flatMap(([one, { provenAt }]) =>
+      provenAt === undefined || isLower(one, file, this.asked) ? [] : provenAt,
+    )
+    return since.length ? Math.min(...since) : undefined
   }
 
   /** Stops the links whose turn did not come. */
@@ -375,6 +457,15 @@ class Links<F extends Stream> {
     if (isDead(file) && !this.early.has(file)) this.failed.push(file)
     else if (this.takes(file)) {
       const link = await this.answerOf(file, after)
+      if (link === 'passed') {
+        console.info(
+          'Finder resolver direct tracks',
+          'slower than a proven one',
+        )
+        observeCandidate(file, 'missedInspection')
+        this.putBehind({ file, unstated: true })
+        return
+      }
       if (!link) this.failed.push(file)
       if (link?.tracks && checksCodecs(this.asked)) {
         // The ranked candidate belongs to this request. The raw tracks are
@@ -455,7 +546,7 @@ class Links<F extends Stream> {
   unreadBefore(file: F, languages: readonly string[]) {
     const { onlyAudio, verifyOriginal } = this.asked
     if (onlyAudio || verifyOriginal) return undefined
-    const named = !isUnclear(file) && speaksAny(audioOf(file), languages)
+    const named = names(file, languages)
     for (const { file: better, link, unstated } of this.behind)
       if (
         link &&
