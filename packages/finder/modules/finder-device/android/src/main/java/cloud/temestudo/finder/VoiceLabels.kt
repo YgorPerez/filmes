@@ -29,6 +29,13 @@ internal fun audioRole(name: String?): AudioRole? = when {
 /** Whether [tag] says a language, and not that there is none or many. */
 internal fun namesLanguage(tag: String?) = !tag.isNullOrBlank() && language(tag) !in setOf("", "und", "mul", "zxx")
 
+/** What this track is for: its flags, then its name, for many releases only name it. Null for the dialogue. */
+internal val Format.audioRole get() = when {
+    roleFlags and C.ROLE_FLAG_COMMENTARY != 0 -> AudioRole.COMMENTARY
+    roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0 -> AudioRole.DESCRIPTION
+    else -> audioRole(label)
+}
+
 internal data class VoiceTrack(val position: Int, val language: String? = null, val channels: Int? = null, val role: AudioRole? = null) {
     /** Whether the file says which language the track speaks. */
     val namesLanguage get() = namesLanguage(language)
@@ -42,11 +49,7 @@ internal data class VoiceTrack(val position: Int, val language: String? = null, 
     companion object {
         fun of(format: Format, position: Int) = VoiceTrack(position, format.language,
             format.channelCount.takeIf { it != Format.NO_VALUE },
-            when {
-                format.roleFlags and C.ROLE_FLAG_COMMENTARY != 0 -> AudioRole.COMMENTARY
-                format.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0 -> AudioRole.DESCRIPTION
-                else -> audioRole(format.label)
-            })
+            format.audioRole)
     }
 }
 

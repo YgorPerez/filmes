@@ -55,6 +55,9 @@ export type Convertible = {
   resolution?: number
   /** What the title was made in. */
   original: string[]
+  /** With no original known, what its country speaks: empty when nobody knows
+   * that either, and none from a server that does not say it. */
+  guessed?: string[]
 }
 export type Found = {
   deliveryAttempt?: string
@@ -162,6 +165,7 @@ type Resolved = {
   converterFailedFile?: boolean
   remux?: boolean
   originalAudio?: string[]
+  guessedOriginal?: string[]
   sourceDetails?: SourceDetail[]
   nextEpisode?: Episode
   /** The Episódio that follows, when it has not aired yet. */
@@ -212,6 +216,7 @@ function fileOf(said: Resolved, wanted: string): Found {
       packed: said.remux === true,
       resolution: detail.resolution,
       original: said.originalAudio ?? [],
+      guessed: said.guessedOriginal,
     },
     detail: { ...detail, next, fileId: said.fileId || detail.fileId },
     listed: sourceDetails,

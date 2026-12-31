@@ -20,6 +20,7 @@ import {
   speaks,
   subtitleTrack,
   unnamedTrack,
+  VOICE_LEAVES,
 } from './playback-lifecycle'
 import { dialogueOf } from './audio-role'
 import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
@@ -8771,8 +8772,6 @@ const advanceReason = ({ reason, slow }: Advance) =>
 /** The server's next file is known to lack the language (#4891): it is left
  * out before anything opens it. */
 class LacksLanguage extends Error {}
-/** The files a play leaves for their voices before it takes what there is. */
-const VOICE_LEAVES = 3
 
 class AdvanceSource extends Error {
   constructor(readonly step: Advance) {
