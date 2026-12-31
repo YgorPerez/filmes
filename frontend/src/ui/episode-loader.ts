@@ -131,10 +131,11 @@ const LOST: Record<number, LostReason> = {
   502: 'source_failed',
   504: 'segment_timeout',
 }
-/** The Motor's own gate answers 502 in JSON when the engine behind it is down
- * (`gate.go`). The engine says in plain text that its source failed. */
+/** The Motor's own gate answers in JSON when the engine behind it is down
+ * (`gate.go`): 502 to the request under way as it ends, and 503 until it starts
+ * again. The engine says in plain text that its source failed. */
 const engineDown = (status: number, request: unknown) =>
-  status === 502 &&
+  (status === 502 || status === 503) &&
   request instanceof XMLHttpRequest &&
   /json/.test(request.getResponseHeader('content-type') ?? '')
 /** With these the Motor still works, and its source may come back. */

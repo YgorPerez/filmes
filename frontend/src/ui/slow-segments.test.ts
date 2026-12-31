@@ -201,13 +201,21 @@ it.each([
   expect(requests).toBe(1)
 })
 
-it('a Motor whose engine is down says so, and not that the source failed', async () => {
-  // What `gate.go` answers for an engine that does not.
-  motor = () => ({ status: 502, after: 1, type: 'application/json' })
-  const { ended, requests } = await plays(true)
-  expect(ended).toMatchObject({ reason: 'motor_gone', goOn: false })
-  expect(requests).toBe(1)
-})
+it.each([
+  // What `gate.go` answers as the engine ends, and until it starts again.
+  [502, 'application/json', 'motor_gone'],
+  [503, 'application/json', 'motor_gone'],
+  [503, 'text/plain', 'refused'],
+  [500, 'application/json', 'refused'],
+])(
+  'a %i of the Motor in %s ends at once as %s',
+  async (status, type, reason) => {
+    motor = () => ({ status, after: 1, type })
+    const { ended, requests } = await plays(true)
+    expect(ended).toMatchObject({ reason, goOn: false })
+    expect(requests).toBe(1)
+  },
+)
 
 it.each([502, 504])(
   'with other files listed, the search begins at the first %i',
@@ -297,6 +305,7 @@ it.each([
   [404, undefined, 'session_gone'],
   // The engine inside the Motor is down.
   [502, 'application/json', 'motor_gone'],
+  [503, 'application/json', 'motor_gone'],
 ])(
   'an opening whose first segment always fails with %i (%s) tells the player, once hls.js had its tries',
   async (status, type, reason) => {
