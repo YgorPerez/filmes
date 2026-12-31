@@ -2209,6 +2209,57 @@ describe('a Série de TV with TMDB (#3178)', () => {
   })
 })
 
+test("a film's trailer and Ficha are asked of TMDB together", async () => {
+  const FILM = 'tt9000101'
+  const held = Promise.withResolvers<void>()
+  const asked: string[] = []
+  const tmdb = (async (input: string | URL | Request) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input)
+    asked.push(pathname.replace('/3/', ''))
+    if (pathname.includes('/find/'))
+      return Response.json({
+        movie_results: [{ id: 64001, title: 'Filme', overview: 'Sinopse.' }],
+      })
+    await held.promise
+    return Response.json(
+      pathname.endsWith('/videos')
+        ? {
+            results: [
+              {
+                key: 'tRaIlErPtBr',
+                type: 'Trailer',
+                iso_639_1: 'pt',
+                iso_3166_1: 'BR',
+                site: 'YouTube',
+                official: true,
+              },
+            ],
+          }
+        : { id: 64001, backdrop_path: '/fundo.jpg' },
+    )
+  }) as typeof fetch
+  const engine = makeEngine({ ...useFixture().vars, FILMES_TMDB_CHAVE: 'x' })
+  onTestFinished(() => engine.dispose())
+
+  const reading = engine.run(
+    filmPage({ id: FILM }).pipe(Effect.provideService(Fetch, tmdb)),
+  )
+  // Neither has an answer yet, and TMDB is asked once which film it is.
+  await expect
+    .poll(() => asked.toSorted())
+    .toEqual([`find/${FILM}`, 'movie/64001', 'movie/64001/videos'])
+  held.resolve()
+
+  const outcome = await reading
+  if (outcome.exitCode !== 0) throw new Error(outcome.output.error.message)
+  expect(outcome.output).toMatchObject({
+    trailer: 'https://www.youtube.com/watch?v=tRaIlErPtBr',
+    synopsis: 'Sinopse.',
+    synopsisLanguage: 'pt',
+    attributions: [TMDB_ATTRIBUTION],
+  })
+})
+
 describe('the critics on the page of a title (#5580)', () => {
   const FILM = 'tt9000103'
   const SCORES = [

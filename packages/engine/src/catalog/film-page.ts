@@ -1278,8 +1278,22 @@ const pageFromSheet = (
  * trailer are null and the source warns once. */
 const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
-    const page = yield* catalogPage(request)
-    const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
+    const found = yield* catalogPage(request)
+    // Asked together: each waits only for the id the header already found.
+    const [videos, synopsis, [entry]] = yield* Effect.all(
+      [
+        videosPart(found.id),
+        (yield* Tmdb).synopsis(found.id),
+        detailsAndTmdbSheets({ films: [found.id] }),
+      ],
+      { concurrency: 'unbounded' },
+    )
+    const page = {
+      ...found,
+      ...videos,
+      synopsis: synopsis?.text ?? null,
+      synopsisLanguage: synopsis?.language ?? null,
+    }
     const { details, sheet: movie } = entry!
     const { animeThemes } = yield* Environment
     const themes =
@@ -1301,7 +1315,11 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       // `filmPage` reads them each time: a kept page would keep the lack of one.
       critics: [],
       attributions:
-        page.attributions.length > 0 ? page.attributions : details.attributions,
+        page.attributions.length > 0
+          ? page.attributions
+          : synopsis !== null || videos.trailer !== null
+            ? [TMDB_ATTRIBUTION]
+            : details.attributions,
     }
   })
 
@@ -1330,13 +1348,21 @@ const videosPart = (film: string) =>
 const catalogPage = (
   request: FilmPageRequest,
 ): PageEffect<
-  Omit<FilmPage, 'details' | 'critics' | 'viewer'> & {
+  Omit<
+    FilmPage,
+    | 'details'
+    | 'critics'
+    | 'viewer'
+    | 'trailer'
+    | 'otherVideos'
+    | 'synopsis'
+    | 'synopsisLanguage'
+  > & {
     readonly viewer: ReadViewer | null
   }
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    const tmdb = yield* Tmdb
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const film = yield* catalogFilm(db, request.id)
@@ -1347,8 +1373,6 @@ const catalogPage = (
           )
         const header = yield* filmHeader(db, film)
         const names = yield* db.titleNames
-        const videos = yield* videosPart(film.id)
-        const synopsis = yield* tmdb.synopsis(film.id)
         // Her marks and what they say of the work are the entry shown's; the episodes are this page's.
         const shown =
           (yield* catalogFilm(db, db.releases().shown(film.id))) ?? film
@@ -1361,8 +1385,6 @@ const catalogPage = (
         const fromTmdb =
           header.poster !== null ||
           header.title !== namesFor(film, names).title ||
-          synopsis !== null ||
-          videos.trailer !== null ||
           tmdbCollection !== null
         const kind = yield* titleKindPart(db, film)
         const viewer =
@@ -1401,9 +1423,6 @@ const catalogPage = (
           awards: (yield* filmAwards(round)).map(({ award }) => award),
           curatedLists: yield* curatedLists(db, shown.id),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
-          synopsis: synopsis?.text ?? null,
-          synopsisLanguage: synopsis?.language ?? null,
-          ...videos,
           attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
           viewer:
             visible && viewer?.progress?.next
