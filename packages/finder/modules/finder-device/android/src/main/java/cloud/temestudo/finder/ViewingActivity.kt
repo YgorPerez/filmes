@@ -7498,6 +7498,8 @@ open class ViewingActivity : Activity() {
                 if (plain != null) {
                     // The engine could not relay the link: the player reads it directly.
                     stopSource(plain)
+                    // It is still the file that won: the others of its race go on beside it.
+                    if (race?.playing == true) raceRequest = resolution
                     load(id, plain, restore)
                     if (only?.place?.trying == true) sayPlace()
                 } else if (restore == null && handed.isEmpty() &&
