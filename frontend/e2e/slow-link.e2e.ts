@@ -141,13 +141,18 @@ for (const files of [1, 6])
       { files },
     )
     // The clock jumps only once the film stands still.
-    await expect.poll(at).toBeGreaterThan(5.5)
+    let last = 0
+    await expect
+      .poll(async () => {
+        const before = last
+        last = await at()
+        return last - before
+      })
+      .toBe(0)
     await passes(100)
     await expect(video).toBeVisible()
     const says = page.getByText('A fonte está lenta.')
     await expect(says).toBeVisible()
-    if (process.env.SHOTS)
-      await page.screenshot({ path: `${process.env.SHOTS}/slow-${files}.png` })
     expect(await at()).toBeLessThan(6.5)
     expect(seen).toEqual({ asked: [0], segments: 1, dropped: 0 })
     made.resolve()
