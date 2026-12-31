@@ -48,6 +48,7 @@
     "./discovery": "./discovery.ts",
     "./playback-terms-copy": "./playback-terms-copy.ts",
     "./kept-links": "./kept-links.ts",
+    "./local-reading": "./local-reading.ts",
     "./forget-links": "./forget-links.ts",
     "./playback-outcome": "./playback-outcome.ts",
     "./failure-report": "./failure-report.ts",

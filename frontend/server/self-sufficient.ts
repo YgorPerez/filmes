@@ -267,8 +267,13 @@ export function playsBesideMotor(
 ) {
   if (!motor || !remux || !capabilities?.opensMkv || !languages) return false
   const { audio, video } = tracks
+  // A title of two originals: the Motor plays the one listed first, when it is
+  // in the file.
+  const best = languages.find((wanted) =>
+    audio.some(({ language }) => language && sameLanguage(language, wanted)),
+  )
   return (
-    (audio.length === 1 || heardFirst(audio, languages)) &&
+    (audio.length === 1 || heardFirst(audio, best ?? [])) &&
     !(video?.codec === 'h264' && video.deep) &&
     opensAlone(tracks, stated, { ...capabilities, nativeContainers: ['mkv'] })
   )

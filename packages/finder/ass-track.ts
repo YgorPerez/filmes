@@ -368,18 +368,33 @@ function reader(file: FileEnds, segment: Uint8Array) {
   }
 }
 
-/** Whether the subtitles of a Matroska file all show with the file as it is
- * (#6014): the page draws ASS by itself, and a text of any other kind only the
- * Motor takes out of the file. A picture (PGS, VobSub) shows with neither.
- * False when `head` does not hold the whole list of tracks. */
+/** The number and the header of an ASS track the page draws. One without a
+ * header, or whose lines are packed (`ContentEncodings`), it cannot read: it
+ * would be listed and show nothing. */
+function drawn(track: Uint8Array) {
+  if (text(track, 0x86) !== 'S_TEXT/ASS' || child(track, 0x6d80)) return
+  const number = uint(track, 0xd7)
+  const header = text(track, 0x63a2)
+  return number && header ? { number, header } : undefined
+}
+
+/** Subtitles that are pictures: neither the page nor the Motor shows them. */
+const PICTURES = ['S_HDMV/PGS', 'S_VOBSUB', 'S_DVBSUB']
+
+/** Whether nothing of the subtitles of a Matroska file is lost with it played
+ * as it is (#6014): the page draws each of them (`assTracks`), or it is a
+ * picture. Only the Motor takes any other out of the file. False when `head`
+ * does not hold the whole list of tracks. */
 export function showsSubtitles(head: Uint8Array) {
   const [, segment] = elements(head)
   if (segment?.id !== 0x18538067) return false
   const tracks = [...elements(segment.body)].find(({ id }) => id === 0x1654ae6b)
   if (!tracks?.whole) return false
   return [...elements(tracks.body)].every(({ id, body }) => {
-    const codec = id === 0xae ? (text(body, 0x86) ?? '') : ''
-    return !codec.startsWith('S_TEXT/') || codec === 'S_TEXT/ASS'
+    if (id !== 0xae) return true
+    const codec = text(body, 0x86) ?? ''
+    const isSubtitle = uint(body, 0x83) === 0x11 || /^S_|^D_WEBVTT/.test(codec)
+    return !isSubtitle || PICTURES.includes(codec) || drawn(body) !== undefined
   })
 }
 
@@ -390,18 +405,16 @@ export function assTracks(file: FileEnds) {
   const tracks = child(segment.body, 0x1654ae6b)
   if (!tracks) return []
   return [...elements(tracks)].flatMap(({ id, body }) => {
-    if (id !== 0xae || text(body, 0x86) !== 'S_TEXT/ASS') return []
-    const track = uint(body, 0xd7)
-    const header = text(body, 0x63a2)
-    if (!track || !header) return []
+    const track = id === 0xae && drawn(body)
+    if (!track) return []
     const language = text(body, 0x22b59d) || text(body, 0x22b59c) || 'und'
     return [
       {
         language: canonical(language),
         label: text(body, 0x536e),
         forced: uint(body, 0x55aa) === 1,
-        embedded: embedded(track, header),
-        url: 'ass:' + track,
+        embedded: embedded(track.number, track.header),
+        url: 'ass:' + track.number,
       },
     ]
   })

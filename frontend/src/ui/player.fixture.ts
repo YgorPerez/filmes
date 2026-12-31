@@ -116,6 +116,7 @@ export const storyPlayer = {
   voice: undefined,
   changes: idle,
   styledFailed: idle,
+  styledChosen: idle,
   awaitingTap: idle,
   askedFirst: undefined,
   viewing: {

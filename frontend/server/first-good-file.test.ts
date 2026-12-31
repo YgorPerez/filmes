@@ -812,6 +812,20 @@ test.each<
   ['a first track with no language', false, [track(null), ja]],
   ['tracks nobody read', false, []],
   [
+    'the second original first and the first one after it',
+    false,
+    [en, ja],
+    {},
+    { language: ['ja', 'en'] },
+  ],
+  [
+    'the second original alone in the file',
+    true,
+    [en, track('fr')],
+    {},
+    { language: ['ja', 'en'] },
+  ],
+  [
     'a voice she asks for that is second',
     false,
     [ja, en],
