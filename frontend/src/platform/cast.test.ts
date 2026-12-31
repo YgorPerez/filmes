@@ -409,7 +409,7 @@ test('a private subtitle follows one live Cast grant without a login cookie', as
   const other = await it.connected()
   const { inlineToken, streamOffers } =
     await import('../../server/subtitles/inline')
-  const { Route } = await import('../routes/api/legendas/$file')
+  const { Route } = await import('../routes/api/legendas/i-{$id}[.]vtt')
   const host = 'https://8.8.8.8/'
   const { inline } = streamOffers(
     [{ lang: 'pob', url: host + 'cue' }],
@@ -445,14 +445,14 @@ test('a private subtitle follows one live Cast grant without a login cookie', as
   const handlers = Route.options.server?.handlers as {
     GET: (ctx: {
       request: Request
-      params: { file: string }
+      params: { id: string }
     }) => Promise<Response>
   }
   const get = (cookie: string) =>
     it.scope.withRequestScope(() =>
       handlers.GET({
         request: new Request(ORIGIN + url, { headers: { cookie } }),
-        params: { file: url!.split('/').at(-1)! },
+        params: { id: /i-(.+)\.vtt$/.exec(url!)![1]! },
       }),
     )
   const cookie = COOKIE + '=' + tv.jar.get(COOKIE)!
