@@ -143,43 +143,62 @@ function isNoticeSize(reply: Response, type: string) {
   return size > 0 && size < SMALLEST_TITLE
 }
 
-async function probe(direct: DirectHttp, signal: AbortSignal) {
-  const { url, headers = {}, showsAddon, allowRequest, isNotice } = direct
-  let found = await fetchPublic(url, {
+/** Asks for the head of the file, or for its first byte where the host gives
+ * no head. */
+async function reach(direct: DirectHttp, signal: AbortSignal) {
+  const { url, headers = {}, allowRequest } = direct
+  const found = await fetchPublic(url, {
     method: 'HEAD',
     headers,
     signal,
     allowRequest,
   })
-  if (found.reply.status === 405 || found.reply.status === 501) {
-    signal.throwIfAborted()
-    found = await fetchPublic(url, {
-      method: 'GET',
-      allowRequest,
-      headers: { ...headers, Range: 'bytes=0-0' },
-      signal,
-    })
-  }
-  const { reply } = found
+  if (found.reply.status !== 405 && found.reply.status !== 501) return found
+  signal.throwIfAborted()
+  return fetchPublic(url, {
+    method: 'GET',
+    allowRequest,
+    headers: { ...headers, Range: 'bytes=0-0' },
+    signal,
+  })
+}
+
+type Reached = { reply: Response; url: URL; type: string }
+
+/** Throws for what answered in the place of a title: a page, a format that no
+ * player here opens, or an addon's notice. */
+function refuseOthers(
+  { reply, url, type }: Reached,
+  { isNotice }: Pick<DirectHttp, 'isNotice'>,
+) {
+  if (/^(?:text\/html|application\/(?:xhtml\+xml|json))/.test(type))
+    throw new LinkFailure('page')
+  if (unsupportedLink(url) || type.startsWith('application/dash+xml'))
+    throw new LinkFailure('unplayable')
+  const isClip = !isPlaylist({ url, type }) && isNoticeSize(reply, type)
+  if (isClip || isNotice?.(url)) throw new LinkFailure('notice')
+}
+
+/** Whether only the server may use the address. A shared addon can list a signed
+ * CDN playlist without its configuration in the URL. Decide before inspecting
+ * tracks so its children are validated. */
+const isServerOnly = (
+  direct: DirectHttp,
+  { url, type }: Pick<Reached, 'url' | 'type'>,
+) =>
+  (direct.relay && !direct[playbackAccount]) ||
+  direct.showsAddon(url) ||
+  (isPlaylist({ url, type }) && direct.showsAddon(new URL(direct.url))) ||
+  undefined
+
+async function probe(direct: DirectHttp, signal: AbortSignal) {
+  const { reply, url } = await reach(direct, signal)
   // Only what it says of the file counts; an error here loses nothing.
   reply.body?.cancel().catch(() => {})
   if (!reply.ok) throw new LinkFailure('status', reply.status)
   const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
-  if (/^(?:text\/html|application\/(?:xhtml\+xml|json))/.test(type))
-    throw new LinkFailure('page')
-  if (unsupportedLink(found.url) || type.startsWith('application/dash+xml'))
-    throw new LinkFailure('unplayable')
-  const isClip =
-    !isPlaylist({ url: found.url, type }) && isNoticeSize(reply, type)
-  if (isClip || isNotice?.(found.url)) throw new LinkFailure('notice')
-  // A shared addon can list a signed CDN playlist without its configuration
-  // in the URL. Decide before inspecting tracks so its children are validated.
-  const serverOnly =
-    (direct.relay && !direct[playbackAccount]) ||
-    showsAddon(found.url) ||
-    (isPlaylist({ url: found.url, type }) && showsAddon(new URL(url))) ||
-    undefined
-  return { url: found.url, type, serverOnly }
+  refuseOthers({ reply, url, type }, direct)
+  return { url, type, serverOnly: isServerOnly(direct, { url, type }) }
 }
 
 async function privatePlaylist(
@@ -268,6 +287,32 @@ type Heard = {
   onTimeout?: () => boolean
 }
 
+/** What was listed, without its headers once the link led to another host: the
+ * redirect policy stays for subsequent inspections and seeks. */
+const afterRedirects = (listed: DirectHttp, { origin }: URL) =>
+  listed.headers && new URL(listed.url).origin !== origin
+    ? { ...listed, headers: undefined }
+    : listed
+
+/** Says why the link of `file` does not play, and lets a dead one rest. */
+function tellFailure(
+  file: Stream,
+  { kind, detail }: ReturnType<typeof linkFailureOf>,
+  { ahead }: Asked,
+  onTimeout: Heard['onTimeout'],
+) {
+  if (kind !== 'unplayable') {
+    // The play asks for it again, and may well get it.
+    if (ahead) ahead.giveUp(`link ${kind}`)
+    else if (kind !== 'timeout' || !onTimeout?.()) rest(file)
+  }
+  console.warn(
+    'Finder resolver direct',
+    kind,
+    ...(detail === undefined ? [] : [detail]),
+  )
+}
+
 /** The link of `file`, once it answered; undefined for one that does not play,
  * which is not asked for again for a while when it is dead. */
 async function openLink(
@@ -284,11 +329,7 @@ async function openLink(
     const listed = file.direct!
     const found = await probe(listed, signal)
     const hls = found.serverOnly && isPlaylist(found)
-    // Keep the redirect policy for subsequent inspections and seeks.
-    const direct =
-      listed.headers && new URL(listed.url).origin !== found.url.origin
-        ? { ...listed, headers: undefined }
-        : listed
+    const direct = afterRedirects(listed, found.url)
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
     const open: OpenLink = {
       url: found.url.href,
@@ -307,17 +348,7 @@ async function openLink(
   } catch (error) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
-    const { kind, detail } = linkFailureOf(error, signal)
-    if (kind !== 'unplayable') {
-      // The play asks for it again, and may well get it.
-      if (asked.ahead) asked.ahead.giveUp(`link ${kind}`)
-      else if (kind !== 'timeout' || !onTimeout?.()) rest(file)
-    }
-    console.warn(
-      'Finder resolver direct',
-      kind,
-      ...(detail === undefined ? [] : [detail]),
-    )
+    tellFailure(file, linkFailureOf(error, signal), asked, onTimeout)
   }
 }
 
@@ -422,8 +453,17 @@ class Links<F extends Stream> {
     if (this.known.running.size >= most) this.dropStale()
     this.held = this.known.running.size >= most
     if (this.held) return
+    const next = this.nextOf(after)
+    if (!next) return
+    if (!this.hasRoom(next) && !this.hasSecondRoom(next, after)) return
+    this.early.set(next, this.hearOf(next))
+  }
+
+  /** The best link before any other kind of file that nobody asked for, and that
+   * may still play. */
+  private nextOf(after: readonly F[]) {
     const end = after.findIndex((file) => !isDirect(file))
-    const next = (end < 0 ? after : after.slice(0, end)).find(
+    return (end < 0 ? after : after.slice(0, end)).find(
       (file) =>
         !this.early.has(file) &&
         !this.known.silent.has(file.hash) &&
@@ -434,9 +474,6 @@ class Links<F extends Stream> {
           file.saysMulti,
         ),
     )
-    if (!next) return
-    if (!this.hasRoom(next) && !this.hasSecondRoom(next, after)) return
-    this.early.set(next, this.hearOf(next))
   }
 
   /** Asks for `file`, and says when its tracks prove the language. */
@@ -604,20 +641,21 @@ class Links<F extends Stream> {
     return askedSoFar(this.asked, this.secondCount, asides)
   }
 
+  /** Whether the play had all it may ask for, and `file` would be one more. */
+  private isPastLimit(file: F) {
+    if (this.second.has(file) || this.answered(file)) return false
+    const asks = askedSoFar(this.asked, this.count)
+    return asks >= MOST_PROBES || (this.ending && !this.hasRoom(file))
+  }
+
   /** Counts `file` for the play; false once the play had all it may ask for. */
   private takes(file: F) {
     if (this.known.counted.has(file.hash)) return true
-    const second = this.second.has(file)
-    const asks = askedSoFar(this.asked, this.count)
-    if (
-      !second &&
-      !this.answered(file) &&
-      (asks >= MOST_PROBES || (this.ending && !this.hasRoom(file)))
-    ) {
+    if (this.isPastLimit(file)) {
       console.info('Finder resolver direct set aside unasked', 'play limit')
       return false
     }
-    if (!second) this.second.delete(file)
+    const second = this.second.has(file)
     this.known.counted.add(file.hash)
     if (second) this.secondCount++
     else this.count++
@@ -638,6 +676,47 @@ class Links<F extends Stream> {
     return Math.max(0, Math.min(left, Math.max(this.extra, spare)))
   }
 
+  /** Asks for the ones `after` `file` while it is waited for. Returns what stops
+   * that. */
+  private askMeanwhile(file: F, after: readonly F[]) {
+    const timer = setInterval(() => this.askNext(after, file), ALONE_MS)
+    // The ones set aside share their time: they are asked for together.
+    if (this.second.has(file)) for (const _ of after) this.askNext(after, file)
+    this.onRoom = () => {
+      if (this.held) this.askNext(after, file)
+    }
+    return () => {
+      this.onRoom = () => {}
+      clearInterval(timer)
+    }
+  }
+
+  /** Calls `pass` once a link as good as `file` proved the language and `file` had
+   * its `GRACE_MS`. Returns what stops that. */
+  private passOnceProven(file: F, pass: () => void) {
+    let grace: ReturnType<typeof setTimeout> | undefined
+    this.onProven = () => {
+      const since = this.provenSince(file)
+      if (grace !== undefined || since === undefined) return
+      const left = Math.max(0, since + GRACE_MS - performance.now())
+      grace = setTimeout(pass, left)
+    }
+    this.onProven()
+    return () => {
+      this.onProven = () => {}
+      clearTimeout(grace)
+    }
+  }
+
+  /** Goes on without the tracks of `file`: its link when it is open already. */
+  private goOnWithout(file: F, early: Early, why: 'passed' | 'left') {
+    if (why === 'left') {
+      this.early.set(file, early)
+      this.wasLeft.add(file)
+    } else if (!this.goesOn) early.stop.abort()
+    return early.opened ?? why
+  }
+
   /** The link of `file`, asking for the ones `after` it while it is silent.
    * 'passed' when one of them proved the language and this one took too long;
    * 'left' when its time was over, and it may still answer. */
@@ -647,42 +726,25 @@ class Links<F extends Stream> {
     early.turned = true
     if (this.asked.ahead || this.asked.manual) return early.link
     const began = performance.now()
-    const timer = setInterval(() => this.askNext(after, file), ALONE_MS)
-    // The ones set aside share their time: they are asked for together.
-    if (this.second.has(file)) for (const _ of after) this.askNext(after, file)
-    this.onRoom = () => {
-      if (this.held) this.askNext(after, file)
-    }
+    const stopAsking = this.askMeanwhile(file, after)
     const cut = Promise.withResolvers<'passed' | 'left'>()
     const limit = setTimeout(() => cut.resolve('left'), this.timeFor(file))
-    let grace: ReturnType<typeof setTimeout> | undefined
-    if (yieldsUnread(file, this.asked)) {
-      this.onProven = () => {
-        const since = this.provenSince(file)
-        if (grace !== undefined || since === undefined) return
-        const left = Math.max(0, since + GRACE_MS - performance.now())
-        grace = setTimeout(() => cut.resolve('passed'), left)
-      }
-      this.onProven()
-    }
+    const stopPassing = yieldsUnread(file, this.asked)
+      ? this.passOnceProven(file, () => cut.resolve('passed'))
+      : undefined
     try {
       const answer = await Promise.race([
         early.link,
         cut.promise,
         this.gone.promise,
       ])
-      if (answer !== 'passed' && answer !== 'left') return answer
-      if (answer === 'left') {
-        this.early.set(file, early)
-        this.wasLeft.add(file)
-      } else if (!this.goesOn) early.stop.abort()
-      return early.opened ?? answer
+      return answer === 'passed' || answer === 'left'
+        ? this.goOnWithout(file, early, answer)
+        : answer
     } finally {
-      this.onProven = () => {}
-      this.onRoom = () => {}
-      clearInterval(timer)
+      stopPassing?.()
+      stopAsking()
       clearTimeout(limit)
-      clearTimeout(grace)
       if (this.second.has(file)) this.extra -= performance.now() - began
     }
   }
@@ -717,36 +779,47 @@ class Links<F extends Stream> {
     return this.second.has(file) && this.extra <= 0 && !this.early.has(file)
   }
 
+  /** Leaves `file`, whose tracks nobody read in time, for the end. */
+  private missed(file: F) {
+    observeCandidate(file, 'missedInspection')
+    this.putBehind({ file, unstated: true })
+  }
+
+  /** Whether the tracks of its link show that the device does not play `file`,
+   * where that is checked. */
+  private isUnplayable(file: F, { tracks }: OpenLink) {
+    if (!tracks || !checksCodecs(this.asked)) return false
+    // The ranked candidate belongs to this request. The raw tracks are
+    // shared, the device's decision is not.
+    Object.assign(file, withTrackCodecs(file, tracks))
+    if (takesLink(file, { ...this.asked, debrid: false })) return false
+    console.info('Finder resolver direct tracks unsupported')
+    file.unplayable = true
+    return true
+  }
+
   async open(file: F, after: readonly F[] = []) {
     // Whoever asked may be gone since the last one, and a search ahead gives up.
     this.asked.signal?.throwIfAborted()
     if (this.comesLate(file)) {
-      observeCandidate(file, 'missedInspection')
-      this.putBehind({ file, unstated: true })
-    } else if (!this.fails(file) && this.takes(file)) {
-      const link = await this.answerOf(file, after)
-      if (link === 'passed' || link === 'left') {
-        console.info(
-          'Finder resolver direct tracks',
-          link === 'passed' ? 'slower than a proven one' : 'out of time',
-        )
-        observeCandidate(file, 'missedInspection')
-        this.putBehind({ file, unstated: true })
-        return
-      }
-      if (!link) this.failed.push(file)
-      if (link?.tracks && checksCodecs(this.asked)) {
-        // The ranked candidate belongs to this request. The raw tracks are
-        // shared, the device's decision is not.
-        Object.assign(file, withTrackCodecs(file, link.tracks))
-        if (!takesLink(file, { ...this.asked, debrid: false })) {
-          console.info('Finder resolver direct tracks unsupported')
-          file.unplayable = true
-          return
-        }
-      }
-      return link
+      this.missed(file)
+      return
     }
+    if (this.fails(file) || !this.takes(file)) return
+    const link = await this.answerOf(file, after)
+    if (!link) {
+      this.failed.push(file)
+      return
+    }
+    if (link === 'passed' || link === 'left') {
+      console.info(
+        'Finder resolver direct tracks',
+        link === 'passed' ? 'slower than a proven one' : 'out of time',
+      )
+      this.missed(file)
+      return
+    }
+    return this.isUnplayable(file, link) ? undefined : link
   }
 
   private rankOf(file: F) {
@@ -812,19 +885,18 @@ class Links<F extends Stream> {
    * they go behind, unasked. */
   secondTurn(left: readonly F[], file?: F) {
     if (this.asked.enough?.aborted && this.someNames(left)) return []
-    const due = this.aside.filter(
-      (one) => !file || isLower(file, one, this.asked),
+    const due = new Set(
+      this.aside.filter((one) => !file || isLower(file, one, this.asked)),
     )
-    this.aside = this.aside.filter((one) => !due.includes(one))
+    this.aside = this.aside.filter((one) => !due.has(one))
     let room = MOST_ASIDE - this.secondSoFar()
     // One that was asked for already costs no request.
-    const turn = due.filter((one) => this.early.has(one) || room-- > 0)
+    const turn: F[] = []
     for (const one of due)
-      if (turn.includes(one)) this.second.add(one)
-      else {
-        observeCandidate(one, 'missedInspection')
-        this.putBehind({ file: one, unstated: true })
-      }
+      if (this.early.has(one) || room-- > 0) {
+        this.second.add(one)
+        turn.push(one)
+      } else this.missed(one)
     return turn
   }
 
@@ -954,6 +1026,105 @@ const triesNext = (
   !asked.preferredFile &&
   knownAlternative(file, next, languages)
 
+/** The links of one request, and what is asked of the files still in `queue`. */
+type Round<F extends Stream> = Pick<Wanted, 'languages' | 'picked'> & {
+  links: Links<F>
+  asked: Asked
+  queue: F[]
+  /** Whether a file may have the language asked for. */
+  mayHave: (file: F) => boolean
+}
+
+/** Whether `file` is known not to do, before anything is asked of it. */
+function isOut<F extends Stream>(file: F, { links, languages }: Round<F>) {
+  const cached = isDirect(file) ? linkTracks(file.hash) : undefined
+  if (lacksAudio(cached, languages, file.saysMulti)) {
+    observeLanguageLoss(file, cached)
+    links.putBehind({ file })
+    return true
+  }
+  return isDirect(file) && links.fails(file)
+}
+
+/** What goes before `file`: 'queued' when better ones that were set aside have
+ * their turn first, or an open link that plays unread. */
+function goesFirst<F extends Stream>(
+  file: F,
+  unstated: boolean,
+  { links, languages, queue, mayHave }: Round<F>,
+) {
+  if (!languages) return undefined
+  // The last that may have the language does not play before the better ones
+  // that nobody asked for (#6078).
+  const isLast = !mayHave(file) || (unstated && !queue.some(mayHave))
+  const sooner = links.secondTurn([file, ...queue], isLast ? undefined : file)
+  if (sooner.length) {
+    queue.unshift(...sooner, file)
+    return 'queued'
+  }
+  const unread = links.unreadBefore(file, queue)
+  if (unread)
+    console.info('Finder resolver direct tracks', 'unread before a lower')
+  return unread
+}
+
+/** What plays once the turn is of `file`, which is no link: an open link in another
+ * language goes before one that has not hers either. */
+async function besideLinks<F extends Stream>(
+  file: F,
+  { links, languages, mayHave }: Round<F>,
+): Promise<{ file: F; link?: OpenLink }> {
+  if (!languages || (links.shows(file) && mayHave(file))) return { file }
+  return (await links.another()) ?? { file }
+}
+
+/** Whether the open `link` of `file` may play now. Else it goes behind the
+ * others. */
+function mayPlay<F extends Stream>(
+  file: F,
+  link: OpenLink,
+  yields: boolean,
+  { links, asked, languages, picked, queue }: Round<F>,
+) {
+  const against = verdictOf(file, link, {
+    languages,
+    picked,
+    yields: yields || asked.verifyOriginal === true,
+  })
+  if (!against) return !links.leavesDark(file, link, queue)
+  observeLanguageLoss(
+    file,
+    against === 'other language' ? link.tracks : undefined,
+  )
+  console.info('Finder resolver direct tracks', against)
+  links.putBehind({ file, link, unstated: against === 'unproven' })
+  return false
+}
+
+/** Whether `file` is left unasked for now. It says so at once: another request of
+ * the play may stop, in the meantime, a link that this one is about to wait for. */
+function isSetAside<F extends Stream>(
+  file: F,
+  mayGive: boolean,
+  { links }: Round<F>,
+) {
+  if (!mayGive) links.isLast(file)
+  const waits = mayGive && links.waits(file)
+  if (waits) links.setAside(file, waits)
+  return Boolean(waits)
+}
+
+/** The link of `file` when it may play now. Else it failed, or went behind the
+ * others. */
+async function linkToPlay<F extends Stream>(
+  file: F,
+  yields: boolean,
+  round: Round<F>,
+) {
+  const link = await round.links.open(file, round.queue)
+  return link && mayPlay(file, link, yields, round) ? link : undefined
+}
+
 /** The first of `files` that is no link, or whose link answers, and the links
  * before it that do not. One left unasked, with the play's share spent, is
  * passed over too. A link whose own tracks lack the language asked for goes
@@ -972,10 +1143,15 @@ export async function firstAnswering<F extends Stream>(
   let fallback: { file: F; link: OpenLink } | undefined
   let alternative: F | undefined
   const languages = asked.manual ? undefined : askedLanguages(asked)
-  const picked = asked.manual ? undefined : asked.requestedAudio
-  const mayHave = (file: F) =>
-    languages !== undefined && mayHaveOneOf(file, languages)
   const queue = [...files]
+  const round: Round<F> = {
+    links,
+    asked,
+    queue,
+    languages,
+    picked: asked.manual ? undefined : asked.requestedAudio,
+    mayHave: (file) => languages !== undefined && mayHaveOneOf(file, languages),
+  }
   for (;;) {
     const file = links.readyAgain() ?? queue.shift()
     if (!file) {
@@ -985,69 +1161,26 @@ export async function firstAnswering<F extends Stream>(
     }
     if (fallback && file !== alternative)
       return { ...fallback, failed, behind: [] }
-    const cached = isDirect(file) ? linkTracks(file.hash) : undefined
-    if (lacksAudio(cached, languages, file.saysMulti)) {
-      observeLanguageLoss(file, cached)
-      links.putBehind({ file })
-      continue
-    }
-    if (isDirect(file) && links.fails(file)) continue
+    if (isOut(file, round)) continue
     const unstated = languages !== undefined && yieldsUnread(file, asked)
-    if (languages) {
-      // The last that may have the language does not play before the better ones
-      // that nobody asked for (#6078).
-      const isLast = !mayHave(file) || (unstated && !queue.some(mayHave))
-      const left = [file, ...queue]
-      const sooner = links.secondTurn(left, isLast ? undefined : file)
-      if (sooner.length) {
-        queue.unshift(...sooner, file)
-        continue
-      }
-      const unread = links.unreadBefore(file, queue)
-      if (unread) {
-        console.info('Finder resolver direct tracks', 'unread before a lower')
-        return { ...unread, failed, behind: [] }
-      }
-    }
+    const first = goesFirst(file, unstated, round)
+    if (first === 'queued') continue
+    if (first) return { ...first, failed, behind: [] }
     if (!isDirect(file)) {
-      const sooner =
-        languages && !(links.shows(file) && mayHave(file))
-          ? await links.another()
-          : undefined
-      return { ...(sooner ?? { file }), failed, behind: links.left() }
+      const plays = await besideLinks(file, round)
+      return { ...plays, failed, behind: links.left() }
     }
-    const mayGive = unstated && queue.some(mayHave)
-    const waits = mayGive && links.waits(file)
-    if (!mayGive) links.isLast(file)
-    if (waits) {
-      links.setAside(file, waits)
-      continue
-    }
+    const mayGive = unstated && queue.some(round.mayHave)
+    if (isSetAside(file, mayGive, round)) continue
     // With a better one open and unread, the last has to prove more than it.
     const yields = mayGive || (unstated && links.hasUnread())
-    const link = await links.open(file, queue)
+    const link = await linkToPlay(file, yields, round)
     if (!link) continue
-    const against = verdictOf(file, link, {
-      languages,
-      picked,
-      yields: yields || asked.verifyOriginal === true,
-    })
-    if (!against && links.leavesDark(file, link, queue)) continue
-    if (!against) {
-      const next = queue[0]
-      if (next && triesNext(file, link, next, asked, languages)) {
-        fallback = { file, link }
-        alternative = next
-        continue
-      }
+    const next = queue[0]
+    if (!next || !triesNext(file, link, next, asked, languages))
       return { file, link, failed, behind: [] }
-    }
-    observeLanguageLoss(
-      file,
-      against === 'other language' ? link.tracks : undefined,
-    )
-    console.info('Finder resolver direct tracks', against)
-    links.putBehind({ file, link, unstated: against === 'unproven' })
+    fallback = { file, link }
+    alternative = next
   }
   return { ...(fallback ?? (await links.last())), failed, behind: [] }
 }

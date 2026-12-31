@@ -86,30 +86,39 @@ const silence = ({ signal }: RequestInit) =>
     signal!.addEventListener('abort', () => reject(signal!.reason as Error)),
   )
 
-async function answer({ pathname }: URL, init: RequestInit) {
-  const [, name, outcome] = pathname.split('/')
-  const head = init.method === 'HEAD'
-  if (head) asked.push(name!)
-  if (outcome === 'dead') return new Response(null, { status: 404 })
-  if (outcome === 'link-late') return silence(init)
-  const wait = Number(/^after-(\d+)$/.exec(outcome!)?.[1] ?? 0)
-  if (head && wait)
+const video = { 'content-type': 'video/x-matroska' }
+
+/** What `after-<ms>` says of a head: it comes once that passed. */
+async function headOf(outcome: string, init: RequestInit) {
+  const wait = Number(/^after-(\d+)$/.exec(outcome)?.[1] ?? 0)
+  if (wait)
     await Promise.race([
       silence(init),
       new Promise((resolve) => setTimeout(resolve, wait)),
     ])
-  const headers = { 'content-type': 'video/x-matroska' }
-  if (head) return new Response(null, { headers })
+  return new Response(null, { headers: video })
+}
+
+function tracksOf(outcome: string, init: RequestInit) {
   if (outcome === 'tracks-late') return silence(init)
   if (outcome === 'unreadable')
     return new Response('no tracks', { status: 206 })
   return new Response(spoken, {
     status: 206,
     headers: {
-      ...headers,
+      ...video,
       'content-range': `bytes 0-${spoken.length - 1}/${spoken.length}`,
     },
   })
+}
+
+async function answer({ pathname }: URL, init: RequestInit) {
+  const [, name, outcome] = pathname.split('/')
+  const head = init.method === 'HEAD'
+  if (head) asked.push(name!)
+  if (outcome === 'dead') return new Response(null, { status: 404 })
+  if (outcome === 'link-late') return silence(init)
+  return head ? headOf(outcome!, init) : tracksOf(outcome!, init)
 }
 
 const listOf = (

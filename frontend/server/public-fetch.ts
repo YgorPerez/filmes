@@ -2,9 +2,8 @@
 // has to be a public one, each redirect too (#3602, #3619). A failure says how
 // it failed, and never where.
 import { lookup } from 'node:dns/promises'
-import { safeAddress } from './direct-http'
 import { errorCode } from './error-code'
-import { addressOf, publicAddress } from './public-address'
+import { addressOf, publicAddress, safeAddress } from './public-address'
 
 const MOST_REDIRECTS = 3
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
