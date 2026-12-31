@@ -1,3 +1,39 @@
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -1900,5 +1900,6 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	// attempt) or the libx264 fallback. It returns the first input-failure
+ 	// marker seen on ffmpeg's stderr (see inputErrMarkers).
+-	run := func(enc hwEncoder, preRoll float64, out string) (string, error) {
++	began := time.Now()
++	once := func(enc hwEncoder, preRoll float64, out string) (why string, unproven bool, err error) {
+ 		ctx, cancel := context.WithTimeout(dctx, m.cfg.SegmentTimeout)
+ 		defer cancel()
+@@ -1910,6 +1911,17 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 		cmd := exec.CommandContext(ctx, "ffmpeg", m.buildSegmentArgs(job, enc, preRoll, out)...)
+ 		cmd.Stderr = &watch
+-		err := cmd.Run()
+-		return watch.why(), err
++		err = cmd.Run()
++		return watch.why(), globalRelay.leftUnproven(job.inputURL), err
++	}
++	run := func(enc hwEncoder, preRoll float64, out string) (string, error) {
++		why, unproven, err := once(enc, preRoll, out)
++		if (err != nil || why != "") && unproven && dctx.Err() == nil && !m.closing.Load() {
++			// The next one reads the source from its start, and what failed before
++			// is not its failure.
++			_ = os.Remove(out)
++			began = time.Now()
++			why, _, err = once(enc, preRoll, out)
++		}
++		return why, err
+ 	}
+ 
+@@ -1944,5 +1956,4 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
+ 	// refused retry counts as a failed one, so the first output is served).
+ 	attempts := 0
+-	began := time.Now()
+ 	encodeOnce := func(preRoll float64, out string) (string, error) {
+ 		attempts++
 --- a/internal/media/opening_head.go
 +++ b/internal/media/opening_head.go
 @@ -9,4 +9,5 @@ import (
@@ -355,12 +391,12 @@
  	f.asked()
 -	if got, err := f.read("?jump", cluster, 1000); err != nil || !bytes.Equal(got, film[cluster:cluster+1000]) {
 +	if got, err := f.read("?jump", 0, cluster+1000); err != nil || !bytes.Equal(got, film[:cluster+1000]) {
-+		t.Fatal("not the film", err)
-+	}
-+	if got, err := f.read("?jump", 18<<20, 1000); err != nil || !bytes.Equal(got, film[18<<20:18<<20+1000]) {
  		t.Fatal("not the film", err)
  	}
 -	if got := f.asked(); got != fmt.Sprintf("[bytes=%d-]", cluster) {
++	if got, err := f.read("?jump", 18<<20, 1000); err != nil || !bytes.Equal(got, film[18<<20:18<<20+1000]) {
++		t.Fatal("not the film", err)
++	}
 +	if got := f.asked(); got != "[bytes=0- bytes=18874368-]" {
  		t.Error("asked for", got)
  	}
@@ -491,9 +527,99 @@
 +			if _, err := io.ReadFull(res.Body, got); err != nil || next.StatusCode != tt.slow.status || !bytes.Equal(got, film[have:have+1000]) {
  				t.Error("does not go on", next.Status, err)
  			}
+@@ -436,4 +555,89 @@ func TestDemandHeadSameSegments(t *testing.T) {
+ }
+ 
++// With every producer's place taken, one encoder makes the segment. If the source does
++// not prove itself, or is another file, a second one makes it within the request.
++func TestDemandHeadAlone(t *testing.T) {
++	film := filepath.Join(t.TempDir(), "film.mkv")
++	if out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24,noise=alls=60:allf=t", "-t", "60", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-g", "48", film).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	raw, err := exec.CommandContext(t.Context(), "ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", film).Output()
++	if err != nil {
++		t.Fatal(err)
++	}
++	probe := parseProbeOutput(raw)
++	for range cap(demandSlots) {
++		demandSlots <- struct{}{}
++		defer func() { <-demandSlots }()
++	}
++	old := globalRelay.client
++	defer func() { globalRelay.client = old }()
++	var sums [4][32]byte
++	for i, name := range []string{"proven", "not proven", "another file", "another file after the proof"} {
++		var opened, proved atomic.Int32
++		var began atomic.Bool
++		origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			if began.Load() {
++				switch r.Header.Get("Range") {
++				case "bytes=0-":
++					opened.Add(1)
++				case "bytes=0-65535":
++					proved.Add(1)
++					if name == "not proven" {
++						w.WriteHeader(http.StatusForbidden)
++						return
++					}
++				}
++				if name == "another file" || name == "another file after the proof" && r.Header.Get("Range") != "bytes=0-65535" {
++					w.Header().Set("ETag", `"other"`)
++				}
++			}
++			http.ServeFile(w, r, film)
++		}))
++		defer origin.Close()
++		globalRelay.client = origin.Client()
++		m := newTestHLSManager(t)
++		s := &hlsSession{mediaURL: origin.URL + "/film.mkv", dir: t.TempDir(), segLocks: map[string]*sync.Mutex{}, tc: m.effectiveSessionConfig(sessionOverrides{}), duration: probe.duration, frameRate: probe.frameRate, hasVideo: true, seekIndexed: true}
++		input, _, err := s.opening.input(s.mediaURL, m.selfBase)
++		if err != nil {
++			t.Fatal(err)
++		}
++		ctx, stop := context.WithCancel(t.Context())
++		req, _ := http.NewRequestWithContext(ctx, "GET", input, nil)
++		req.Header.Set("Range", "bytes=0-")
++		res, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if _, err := io.CopyN(io.Discard, res.Body, openingBlocks*openingBlock+openingBlock+4<<20); err != nil {
++			t.Fatal(name, err)
++		}
++		stop()
++		res.Body.Close()
++		began.Store(true)
++		path, err := m.transcodeSegment(t.Context(), s, 12, segMuxed, 0, segLive)
++		if err != nil {
++			t.Error(name, err)
++		} else if b, err := os.ReadFile(path); err != nil {
++			t.Error(name, err)
++		} else {
++			sums[i] = sha256.Sum256(b)
++		}
++		again := int32(0)
++		if i > 0 {
++			again = 1
++		}
++		if a, b := opened.Load(), proved.Load(); a != again || b != 1 {
++			t.Errorf("%s: opened %d, proved %d", name, a, b)
++		}
++		s.series.close()
++		m.awaitProductions()
++		s.opening.close()
++	}
++	if sums[0] != sums[1] || sums[0] != sums[2] || sums[0] != sums[3] {
++		t.Error("other segments")
++	}
++}
++
+ // Of two requests an FFmpeg has open at one address, the older one's answer says
+ // nothing of the newer.
 --- /dev/null
 +++ b/internal/media/opening_tail.go
-@@ -0,0 +1,498 @@
+@@ -0,0 +1,524 @@
 +package media
 +
 +import (
@@ -504,7 +630,9 @@
 +	"net/http"
 +	"slices"
 +	"strconv"
++	"strings"
 +	"sync"
++	"sync/atomic"
 +	"time"
 +
 +	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
@@ -866,10 +994,11 @@
 +// proving is whether the source is still the file that the head of one FFmpeg
 +// came from.
 +type proving struct {
-+	source relayCacheMeta
-+	done   chan struct{}
-+	err    error // set before done closes
-+	cancel context.CancelFunc
++	source  relayCacheMeta
++	done    chan struct{}
++	err     error       // set before done closes
++	refused atomic.Bool // an answer, for want of the proof or for another version
++	cancel  context.CancelFunc
 +}
 +
 +// leave ends the proof of an FFmpeg that is gone, or began again.
@@ -948,6 +1077,28 @@
 +	return nil
 +}
 +
++// leftUnproven reports whether the reader of input, given by watched, had the start
++// of the file from memory and got no more for want of the proof.
++func (r *mediaRelay) leftUnproven(input string) bool {
++	path, _, _ := strings.Cut(input, "?")
++	r.mu.Lock()
++	w := r.cuts[path[strings.LastIndexByte(path, '/')+1:]]
++	var p *proving
++	if w != nil {
++		p = w.proof
++	}
++	r.mu.Unlock()
++	if p == nil {
++		return false
++	}
++	select {
++	case <-p.done:
++		return p.err != nil || p.refused.Load()
++	default:
++		return false
++	}
++}
++
 +func (p *proving) wait(ctx context.Context) error {
 +	select {
 +	case <-p.done:
@@ -989,6 +1140,7 @@
 +	default:
 +		r.storeFailure(token, "the source did not prove itself", isTimeout(err))
 +	}
++	p.refused.Store(true)
 +	r.tellCut(req)
 +	return false
 +}
