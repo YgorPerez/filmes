@@ -77,6 +77,29 @@ export function serveWholeEpisode(page: Page) {
   )
 }
 
+/** The film clips again and again for 4 minutes: enough for an episode of the
+ * fixture (#5929), and two pictures a second. The player counts a play from
+ * its second picture (#5770), which long.webm has only at 10 s. The recorded
+ * IntroDB markers are said to be of a file that long. */
+export async function serveLoopedEpisode(page: Page) {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const text = await response.text()
+    if (!text.includes('"introdb"')) return route.fulfill({ response })
+    const json = JSON.parse(text) as {
+      markers?: Record<string, { source?: string; duration?: number }>
+    }
+    for (const marker of Object.values(json.markers ?? {}))
+      if (marker.source === 'introdb') marker.duration = 240
+    return route.fulfill({ response, json })
+  })
+  await page.route(/\/fixture(?:-96)?\.webm(?:\?.*)?$/, (route) => {
+    const url = new URL(route.request().url())
+    url.pathname = url.pathname.replace('.webm', '-episode.webm')
+    return route.continue({ url: url.href })
+  })
+}
+
 /** Holds the next source lookup until the returned function lets it go. */
 export async function holdResolver(page: Page) {
   let answer = () => {}
@@ -85,7 +108,7 @@ export async function holdResolver(page: Page) {
     '**/api/tv/resolver',
     async (route) => {
       await held
-      await route.continue()
+      await route.fallback()
     },
     { times: 1 },
   )

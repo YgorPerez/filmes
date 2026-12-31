@@ -56,11 +56,12 @@ class ExactQualityTest {
 
     private var title = "tt9050701"
     private fun open(tv: Boolean = false, episode: Int = 0, cap: Int = 2160, only: Boolean = false,
-                     hers: List<String> = listOf("de"), more: String = "", asks: String = "de"): LanguageOrderTest.Viewing {
+                     hers: List<String> = listOf("de"), more: String = "", asks: String = "de",
+                     of: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java): LanguageOrderTest.Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
         val item = if (episode == 0) "" else
             ""","episode":{"episode":"tt905071$episode","season":2,"number":$episode,"title":"Parte $episode","code":"T2E$episode"}"""
-        return screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"$title","household":"home",
+        return screens.open(of, Intent().putExtra("viewing", """{"film":"$title","household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "audioLanguages":${JSONArray(hers)},"onlyAudioLanguages":$only,"maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}$item$more}""")).get()
     }
@@ -390,6 +391,29 @@ class ExactQualityTest {
             idle()
             assertTrue("$episode", ShadowAlertDialog.getLatestAlertDialog().isShowing)
             screens.close(only)
+        }
+    }
+
+    class WithoutEngine : LanguageOrderTest.Viewing() {
+        override val torrentEngine: TorrentEngine? = null
+    }
+
+    /** The server lists the files beside its step only for an app that checks them: the engine has no part in it (#6023). */
+    @Test fun withoutTheEngineAListedDubThatWouldBeRefusedIsNotWaitedForEither() {
+        val dub = File(2, 720, "en")
+        for (episode in listOf(0, 2)) {
+            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+            ShadowAlertDialog.reset()
+            val viewing = open(episode = episode, asks = "original", hers = listOf("original"), of = WithoutEngine::class.java)
+            val asked = viewing.asked.single()
+            assertFalse("$episode", asked.has("torrents") || asked.has("deliveryPath"))
+            viewing.answer(passes(dub, "preparing", 0, listOf(dub)).apply {
+                if (!asked.optBoolean("check")) for (name in listOf("sources", "sourceDetails")) remove(name)
+            })
+            idle()
+            assertTrue("$episode", ShadowAlertDialog.getLatestAlertDialog()?.isShowing == true)
+            assertEquals("$episode", 1, viewing.asked.size)
+            screens.close(viewing)
         }
     }
 

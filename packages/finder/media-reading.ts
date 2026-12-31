@@ -11,7 +11,8 @@ import type { FilmLook } from './slow-file.ts'
 
 type Reading = {
   firstFragmentAt?: number
-  waitingForFragment?: boolean
+  /** The segments the Motor is making or bringing, by the kind of each. */
+  asked?: Map<string, object>
   /** Only a closed media playlist knows its full length. */
   playlistDuration?: () => number | undefined
   /** It holds all it may, and reads no more for now. */
@@ -143,26 +144,30 @@ export function fragmentLoading(
 export const firstFragmentAt = (element: HTMLVideoElement) =>
   readings.get(element)?.firstFragmentAt
 
-export const REMUX_FRAGMENT_TIMEOUT = 'remuxfragmenttimeout'
-
-export const waitingForFragment = (video: HTMLVideoElement) =>
-  readings.get(video)?.waitingForFragment === true
-
-/** Only the reader that started this request can defer a stall. */
-export function waitForFragment(video: HTMLVideoElement, ms: number) {
-  const reading = readings.get(video)
+/** The reader of `element` asked the Motor for a segment of this `kind`. One
+ * that fails stays asked while hls.js asks for it again. Gives how to say that
+ * it came, or that nobody wants it any more. */
+export function askSegment(element: HTMLVideoElement, kind: string) {
+  const reading = readings.get(element)
   if (!reading) return
-  reading.waitingForFragment = true
-  const timer = window.setTimeout(() => {
-    if (readings.get(video) !== reading) return
-    reading.waitingForFragment = false
-    video.dispatchEvent(new Event(REMUX_FRAGMENT_TIMEOUT))
-  }, ms)
+  const asked = (reading.asked ??= new Map())
+  const request = {}
+  asked.set(kind, request)
   return () => {
-    window.clearTimeout(timer)
-    reading.waitingForFragment = false
+    if (asked.get(kind) === request) asked.delete(kind)
   }
 }
+
+/** No segment comes any more: hls.js gave up. */
+export const forgetSegments = (element: HTMLVideoElement) =>
+  readings.get(element)?.asked?.clear()
+
+/** Whether the film stands with nothing ahead of it and the Motor owes the
+ * segment that goes there. It is slow then, and not stuck: the Motor answers
+ * once it gives up (#6022). */
+export const awaitsSegment = (element: HTMLVideoElement) =>
+  Boolean(readings.get(element)?.asked?.size) &&
+  heldTo(element) - element.currentTime * 1000 < 1000
 
 /** Whether the browser reads the file by itself, from its own address. */
 export const readsAlone = (element: HTMLVideoElement, url: string) =>
