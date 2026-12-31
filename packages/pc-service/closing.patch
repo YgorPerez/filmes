@@ -6,14 +6,14 @@
 +	"maps"
  	"math"
  	"os"
-@@ -2424,4 +2425,6 @@ func (m *hlsManager) CloseHLS() {
+@@ -2429,4 +2430,6 @@ func (m *hlsManager) CloseHLS() {
  		session.opening.close()
  	}
 +	writing := slices.Collect(maps.Values(m.sessions))
 +	writing = slices.AppendSeq(writing, maps.Values(m.draining))
  	m.sessions = map[string]*hlsSession{}
  	m.draining = nil
-@@ -2436,6 +2439,29 @@ func (m *hlsManager) CloseHLS() {
+@@ -2441,6 +2444,29 @@ func (m *hlsManager) CloseHLS() {
  		return
  	}
 +	awaitWriting(writing)
