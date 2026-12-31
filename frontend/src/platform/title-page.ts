@@ -128,6 +128,8 @@ type Options = {
   readonly friends: boolean
   readonly log: Log
   readonly allowed?: Allowed
+  /** Onde assistir, when the caller asked `watchOf` beside the page. */
+  readonly watch?: WatchOffers | null
 }
 
 /** The output, or null when the engine refused (logged). */
@@ -159,8 +161,9 @@ async function socialOf(
   return { lists: shown, favorites: people }
 }
 
-/** Onde assistir (#990); none when TMDB is off or does not know it. */
-async function watchOf(
+/** Onde assistir (#990); none when TMDB is off or does not know it. A caller
+ * starts it with the read of the page, whose sources it does not wait for. */
+export async function watchOf(
   engine: Engine,
   id: string,
   log: Log,
@@ -763,13 +766,13 @@ function projectProgress(page: FilmPage) {
 export async function titlePageOf(
   engine: Engine,
   page: FilmPage,
-  { friends, log, allowed, owner }: Options,
+  { friends, log, allowed, owner, watch: read }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
   const [about, watch, social, watched, writeups, outside, news, breakdown] =
     await Promise.all([
       aboutOf(engine, page, person, allowed, log),
-      watchOf(engine, page.id, log),
+      read === undefined ? watchOf(engine, page.id, log) : read,
       socialOf(engine, page.id, person, log),
       friends && person !== null
         ? friendsOf(engine, page.id, person, log)
@@ -826,12 +829,12 @@ export async function titlePage(
 ): Promise<TitlePage | 'unknown' | null> {
   if (options.allowed && !(await options.allowed([id])).includes(id))
     return 'unknown'
-  const outcome = await engine.run(
-    filmPage({ id, viewer: person, attendees: options.attendees }),
-    {
+  const [outcome, watch] = await Promise.all([
+    engine.run(filmPage({ id, viewer: person, attendees: options.attendees }), {
       owner: person,
-    },
-  )
+    }),
+    watchOf(engine, id, options.log),
+  ])
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_target') return 'unknown'
     options.log(outcome)
@@ -841,6 +844,7 @@ export async function titlePage(
   return {
     ...(await titlePageOf(engine, page, {
       ...options,
+      watch,
       friends: page.kind === 'film',
     })),
     header: headerOf(page),

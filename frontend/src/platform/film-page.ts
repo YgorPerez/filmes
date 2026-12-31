@@ -3,7 +3,7 @@ import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
 import { noticeOf, runFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
-import { readShowPartsView, titlePageOf } from './title-page'
+import { readShowPartsView, titlePageOf, watchOf } from './title-page'
 import {
   householdView,
   includesTitle,
@@ -452,12 +452,16 @@ export async function appTitleBundle(
   friends: boolean,
 ) {
   const engine = appEngine()
-  const page = await filmPageFor(engine.run, id, owner?.person ?? null)
+  const [page, watch] = await Promise.all([
+    filmPageFor(engine.run, id, owner?.person ?? null),
+    watchOf(engine, id, logEngineError),
+  ])
   if (page === null || page === 'unknown') return { page, view: null }
   const view = await titlePageOf(engine, page, {
     owner,
     friends,
     log: logEngineError,
+    watch,
   })
   if (
     page.kind === 'show' &&
