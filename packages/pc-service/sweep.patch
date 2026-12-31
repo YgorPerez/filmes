@@ -9,7 +9,13 @@
  		cancel()
 --- a/internal/media/hls.go
 +++ b/internal/media/hls.go
-@@ -248,7 +248,7 @@ type hlsManager struct {
+@@ -11,4 +11,5 @@ import (
+ 	"fmt"
+ 	"io"
++	"io/fs"
+ 	"maps"
+ 	"math"
+@@ -249,7 +250,7 @@ type hlsManager struct {
  	// per-process, deleted-on-close behaviour exactly.
  	persist bool
 -	// persistLock holds the persist dir's exclusive lock (see
@@ -20,7 +26,7 @@
 +	// persist dir and could not be locked.
  	persistLock io.Closer
  	// probe is the ffprobe seam; nil means probeMedia. Only tests set it, so
-@@ -411,4 +411,8 @@ func newHLS(selfBase string, cfg HLSConfig, settings SettingsSource) *hlsManager
+@@ -412,4 +413,8 @@ func newHLS(selfBase string, cfg HLSConfig, settings SettingsSource) *hlsManager
  	cfg = cfg.normalize(runtime.NumCPU())
  	base, persist, persistLock := newHLSBase(cfg)
 +	if !persist {
@@ -29,7 +35,7 @@
 +	go sweepBases(cfg.WorkDir, os.TempDir())
  	enc := selectEncoder(cfg.VAAPIDevice)
  	if enc.isHW {
-@@ -2438,11 +2442,13 @@ func (m *hlsManager) CloseHLS() {
+@@ -2445,13 +2450,15 @@ func (m *hlsManager) CloseHLS() {
  	m.mu.Unlock()
  	m.awaitProductions()
 +	if !m.persist {
@@ -46,10 +52,13 @@
  	}
 -	awaitWriting(writing)
  	// RemoveAll outside the lock: disk I/O must not stall concurrent requests.
- 	if err := os.RemoveAll(m.base); err != nil {
+-	if err := os.RemoveAll(m.base); err != nil {
++	if err := removeBase(m.base); err != nil && !errors.Is(err, fs.ErrNotExist) {
+ 		step, errno := stepOf(err)
+ 		logging.For("media").Warn("hls folder left at shutdown", "step", step, "errno", errno)
 --- /dev/null
 +++ b/internal/media/sweep.go
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,125 @@
 +package media
 +
 +import (
@@ -110,7 +119,7 @@
 +			if !leftBehind(dir) {
 +				continue
 +			}
-+			if err := os.RemoveAll(dir); err != nil {
++			if err := removeBase(dir); err != nil {
 +				step, errno := stepOf(err)
 +				logging.For("media").Warn("old hls folder not removed", "step", step, "errno", errno)
 +				continue
@@ -118,6 +127,24 @@
 +			logging.For("media").Info("old hls folder removed")
 +		}
 +	}
++}
++
++// removeBase removes the lock last. What is left of a folder that could not be
++// removed is then tried at every start, without waiting for baseForgotten.
++func removeBase(dir string) error {
++	entries, err := os.ReadDir(dir)
++	if err != nil {
++		return err
++	}
++	for _, e := range entries {
++		if e.Name() == persistLockName {
++			continue
++		}
++		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
++			return err
++		}
++	}
++	return os.RemoveAll(dir)
 +}
 +
 +// leftBehind tells whether the Motor that made dir is gone.
@@ -158,8 +185,85 @@
 +	return err == nil && !recent
 +}
 --- /dev/null
++++ b/internal/media/sweep_links_test.go
+@@ -0,0 +1,74 @@
++//go:build linux
++
++package media
++
++import (
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++)
++
++// oldBase is a folder a killed Motor left, with its lock.
++func oldBase(t *testing.T, root string) string {
++	t.Helper()
++	dir := filepath.Join(root, basePrefix+"1")
++	if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	for _, path := range []string{filepath.Join(dir, "one", "seg0.ts"), filepath.Join(dir, persistLockName)} {
++		if err := os.WriteFile(path, nil, 0o600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	aged(t, dir, 2*baseForgotten)
++	return dir
++}
++
++// A link is neither a folder nor a lock of the Motor.
++func TestDemandLinksStay(t *testing.T) {
++	root := t.TempDir()
++	folder := filepath.Join(root, basePrefix+"2")
++	if err := os.Symlink(oldBase(t, t.TempDir()), folder); err != nil {
++		t.Fatal(err)
++	}
++	dir := oldBase(t, root)
++	lock := filepath.Join(dir, persistLockName)
++	other := filepath.Join(oldBase(t, t.TempDir()), persistLockName)
++	if err := os.Remove(lock); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(other, lock); err != nil {
++		t.Fatal(err)
++	}
++	if out, err := exec.CommandContext(t.Context(), "touch", "-h", "-d", "3 days ago", folder, lock).CombinedOutput(); err != nil {
++		t.Fatal(string(out), err)
++	}
++	sweepBases(root)
++	if !there(folder) {
++		t.Error("removed a linked folder")
++	}
++	if !there(dir) {
++		t.Error("believed a linked lock")
++	}
++}
++
++// What could not be removed keeps its lock, and goes at the next start.
++func TestDemandHalfRemoved(t *testing.T) {
++	root := t.TempDir()
++	dir := oldBase(t, root)
++	stuck := filepath.Join(dir, "one")
++	if err := os.Chmod(stuck, 0o500); err != nil {
++		t.Fatal(err)
++	}
++	defer os.Chmod(stuck, 0o700)
++	if sweepBases(root); !there(filepath.Join(stuck, "seg0.ts")) {
++		t.Fatal("removed: the test needs a user who is not root")
++	}
++	if err := os.Chmod(stuck, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if sweepBases(root); there(dir) {
++		t.Error("left for a day")
++	}
++}
+--- /dev/null
 +++ b/internal/media/sweep_test.go
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,178 @@
 +package media
 +
 +import (
@@ -303,6 +407,39 @@
 +	}
 +	if sweepBases(root); !there(dir) {
 +		t.Error("removed")
++	}
++}
++
++// A Motor marks its own folder and looks for old ones when it starts.
++func TestDemandSweepAtStart(t *testing.T) {
++	if !persistLockSupported {
++		t.Skip("no locks here")
++	}
++	work, temp := t.TempDir(), t.TempDir()
++	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // the last two are Windows'
++		t.Setenv(name, temp)
++	}
++	var old []string
++	for _, root := range []string{work, temp} {
++		dir := filepath.Join(root, basePrefix+"1")
++		if err := os.MkdirAll(filepath.Join(dir, "one"), 0o700); err != nil {
++			t.Fatal(err)
++		}
++		aged(t, dir, 2*baseForgotten)
++		old = append(old, dir)
++	}
++	cfg := DefaultHLSConfig()
++	cfg.WorkDir = work
++	m := newHLS("http://127.0.0.1:1", cfg, nil)
++	t.Cleanup(m.CloseHLS)
++	if lock, err := lockPersistDir(filepath.Join(m.base, persistLockName)); err == nil {
++		lock.Close()
++		t.Error("its folder is not marked")
++	}
++	for until := time.Now().Add(10 * time.Second); there(old[0]) || there(old[1]); time.Sleep(10 * time.Millisecond) {
++		if time.Now().After(until) {
++			t.Fatal("left:", there(old[0]), there(old[1]))
++		}
 +	}
 +}
 --- a/internal/media/voices.go
