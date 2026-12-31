@@ -1005,4 +1005,79 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ]),
     )
   })
+
+  it('captures playback stats from dumpsys media.metrics + SUITE_MARK and uses Qualidade -> Fonte keys for source_switch on TCL (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    let flowPhase: 'play' | 'switch' = 'play'
+    const tclSession: DeviceSession = {
+      ...baseOptions.session,
+      device: 'tcl',
+      async shell(command: string) {
+        if (command.includes('ro.product.model')) {
+          return okShell('model=BeyondTV6\nrelease=11\nsdk=30\nfireos=\n')
+        }
+        if (command.includes('SUITE_MARK play_start')) {
+          flowPhase = 'play'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command.includes('input keyevent 22; input keyevent 22;')) {
+          flowPhase = 'switch'
+          commands.push(`shell:${command}`)
+          return okShell('')
+        }
+        if (command.includes('dumpsys media.metrics')) {
+          commands.push(`shell:${command}`)
+          return okShell(
+            `{media.codec, 1735650000300000000, (10192, 4321, ${LAB_PACKAGE}), [android.media.mediacodec.mode:video] [android.media.mediacodec.first-render-time-us:12346890000] [android.media.mediacodec.frames-released:148] [android.media.mediacodec.frames-dropped:1] [android.media.mediacodec.freeze-count:0] [android.media.mediacodec.freeze-max-duration-ms:0]}\n`,
+          )
+        }
+        if (command.includes('logcat -d')) {
+          commands.push(`shell:${command}`)
+          if (flowPhase === 'play') {
+            // Real build logcat: SUITE_MARK + no droppedFrames + no FinderOpening duration
+            return okShell(
+              '   12345.678  4321  4321 I SUITE_MARK: play_start\n',
+            )
+          }
+          // Real build source_switch logcat: step source, manual -> step link, opened
+          return okShell(
+            [
+              '   12355.000  4321  4321 I FinderOpening: step source, manual, format direct',
+              '   12355.740  4321  4321 I FinderOpening: step link, opened',
+            ].join('\n'),
+          )
+        }
+        return baseOptions.session.shell(command)
+      },
+    }
+
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: tclSession,
+      flows: ['play_to_picture', 'source_switch'],
+      noiseCalibration: calibratedFloors,
+    })
+
+    expect(report.preflight.ok).toBe(true)
+    const byMetric = new Map(report.results.map((r) => [r.metric, r]))
+    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
+      1212,
+    ])
+    expect(byMetric.get('dropped_frames')?.pairs[0]?.base?.samples).toEqual([1])
+    expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([0])
+    expect(byMetric.get('stall_time')?.pairs[0]?.base?.samples).toEqual([0])
+    expect(byMetric.get('switch_time')?.pairs[0]?.base?.samples).toEqual([740])
+    expect(
+      commands.some((c) => c.includes('log -t SUITE_MARK play_start')),
+    ).toBe(true)
+    expect(commands.some((c) => c.includes('dumpsys media.metrics'))).toBe(true)
+    expect(
+      commands.some((c) =>
+        c.includes(
+          'input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 23',
+        ),
+      ),
+    ).toBe(true)
+  })
 })

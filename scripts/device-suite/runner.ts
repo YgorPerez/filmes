@@ -22,6 +22,7 @@ import {
 import {
   parseGfxInfo,
   parseLaunchTimeMs,
+  parseMediaMetrics,
   parseMemInfoMiB,
   parsePlaybackLogs,
   parseTemperatureC,
@@ -274,12 +275,17 @@ const INPUT_DRIVERS: Readonly<Record<'key' | 'touch', InputDriver>> = {
     // Open first card and press Play (DPAD_CENTER = 23).
     playToPictureSteps: ['input keyevent 23', 'input keyevent 23'],
     seekSteps: ['input keyevent 22', 'input keyevent 23'],
-    // Open player controls, navigate to sources, and pick alternate source.
+    // TV player bottom row (`PlayerControls.kt` / `ViewingActivity.kt`):
+    // [back (-10s), toggle, forward (+10s), volume, quality, voice, subtitles, options].
+    // 1. Ensure focus is on the bottom row and clamped at `back` (index 0).
+    // 2. Move right 4 to `Qualidade` (index 4) and open its side panel.
+    // 3. Move down to the last row (`Ver todas as fontes`) and open `Fonte`.
+    // 4. Move down 1 from the active source card to the second source and pick it.
     sourceSwitchSteps: [
-      'input keyevent 20',
-      'input keyevent 23',
-      'input keyevent 20',
-      'input keyevent 23',
+      'input keyevent 20; input keyevent 20; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21; input keyevent 21',
+      'input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 22; input keyevent 23',
+      'input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 20; input keyevent 23',
+      'input keyevent 20; input keyevent 23',
     ],
     // Press BACK (4).
     backStep: 'input keyevent 4',
@@ -405,26 +411,61 @@ async function runFlowOnDevice(
       slotState.profileConfirmed = true
     }
     await session.shell('logcat -c')
-    await runSteps(
-      session,
-      driver.playToPictureSteps,
-      clock,
-      settleMs,
-      playbackWindowMs,
-    )
-    const [logRes, memRes] = await Promise.all([
-      session.shell('logcat -d -v threadtime'),
+    const triggerSteps = driver.playToPictureSteps
+    if (triggerSteps.length > 1) {
+      await runSteps(
+        session,
+        triggerSteps.slice(0, -1),
+        clock,
+        settleMs,
+        settleMs,
+      )
+    }
+    await session.shell('log -t SUITE_MARK play_start')
+    const finalStep = triggerSteps[triggerSteps.length - 1]
+    if (finalStep) {
+      await runSteps(session, [finalStep], clock, settleMs, playbackWindowMs)
+    }
+    const [logRes, metricsRes, memRes] = await Promise.all([
+      session.shell('logcat -d -v monotonic'),
+      session.shell('dumpsys media.metrics'),
       session.shell(`dumpsys meminfo ${LAB_PACKAGE}`),
     ])
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
+    const mediaMetrics = parseMediaMetrics(
+      metricsRes.exitCode === 0 ? metricsRes.stdout : '',
+      {
+        pkg: LAB_PACKAGE,
+        triggerMonotonicMs: logs.triggerMonotonicMs,
+      },
+    )
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
+    const playToPictureMs = logs.playToPictureMs ?? mediaMetrics.playToPictureMs
+    const playbackObserved =
+      playToPictureMs !== null ||
+      (mediaMetrics.renderedFrames !== null && mediaMetrics.renderedFrames > 0)
+    const stalls =
+      logs.stalls > 0
+        ? logs.stalls
+        : mediaMetrics.freezeCount !== null
+          ? mediaMetrics.freezeCount
+          : playbackObserved
+            ? 0
+            : null
+    const stallTimeMs =
+      logs.stalls > 0
+        ? logs.stallTimeMs
+        : mediaMetrics.freezeCount !== null
+          ? (mediaMetrics.freezeDurationMs ?? 0)
+          : playbackObserved
+            ? 0
+            : null
+    const droppedFrames = logs.droppedFrames ?? mediaMetrics.droppedFrames
     return {
-      play_to_picture: asSampleList(logs.playToPictureMs),
-      stalls: asSampleList(logs.playToPictureMs !== null ? logs.stalls : null),
-      stall_time: asSampleList(
-        logs.playToPictureMs !== null ? logs.stallTimeMs : null,
-      ),
-      dropped_frames: asSampleList(logs.droppedFrames),
+      play_to_picture: asSampleList(playToPictureMs),
+      stalls: asSampleList(stalls),
+      stall_time: asSampleList(stallTimeMs),
+      dropped_frames: asSampleList(droppedFrames),
       memory: asSampleList(memory),
     }
   }
@@ -446,9 +487,14 @@ async function runFlowOnDevice(
       settleMs,
       playbackWindowMs,
     )
-    const logRes = await session.shell('logcat -d -v threadtime')
+    const logRes = await session.shell('logcat -d -v monotonic')
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    return { switch_time: logs.switchTimesMs }
+    return {
+      switch_time:
+        logs.switchTimesMs.length > 0
+          ? logs.switchTimesMs
+          : asSampleList(logs.playToPictureMs),
+    }
   }
 
   // `back` flow: return from player/detail and measure response and memory.

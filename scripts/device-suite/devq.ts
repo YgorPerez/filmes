@@ -348,6 +348,8 @@ export function createDevqSession(options: DevqSessionOptions): DeviceSession {
         '--',
         'adb',
         'install',
+        '--user',
+        '0',
         '-r',
         apkPath,
       ])

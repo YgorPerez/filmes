@@ -157,6 +157,8 @@ describe('devq fixed-suite request mark and session adapter', () => {
         '--',
         'adb',
         'install',
+        '--user',
+        '0',
         '-r',
         '/tmp/lab.apk',
       ],
