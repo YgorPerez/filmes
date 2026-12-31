@@ -234,6 +234,7 @@
     "test": "node --test \"*.test.ts\"",
     "typecheck": "node ../../scripts/type-check.ts",
     "apk": "pnpm run prebuild && cd android && ./gradlew assembleDebug :finder-device:testDebugUnitTest",
+    "apk:lab": "export EXPO_PUBLIC_FINDER_LAB=1 && pnpm run prebuild && (cd android && ./gradlew assembleRelease --init-script ../lab/lab.gradle) && node ../../scripts/lab-apk-check.ts android/app/build/outputs/apk/release/Finder-release.apk",
     "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android --no-install",
     "ui:add": "node node_modules/@react-native-reusables/cli/bin.cjs add --styling-library uniwind"
   },

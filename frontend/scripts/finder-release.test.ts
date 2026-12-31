@@ -91,7 +91,12 @@ async function pc() {
   write(at('keys/finder-release.jks'), 'a key')
 
   // The commit to release.
-  for (const path of ['certs/updates.pem', 'LICENSE', 'NOTICE']) {
+  for (const path of [
+    'certs/updates.pem',
+    'lab/lab.keystore',
+    'LICENSE',
+    'NOTICE',
+  ]) {
     mkdirSync(dirname(join(tree, FINDER, path)), { recursive: true })
     copyFileSync(join(REPO, FINDER, path), join(tree, FINDER, path))
   }
@@ -246,6 +251,27 @@ async function pc() {
     world,
   }
 }
+
+test("the lab app's public key is in no release, and any other key stops it (#5892)", async () => {
+  const p = await pc()
+  await p.release.take('failure 3')
+  await p.release.publish(p.version(1107, '1.2.0-beta.28'), 'failure 3')
+  const source = execFileSync('tar', [
+    'tzf',
+    p.at('server/1107/source.tar.gz'),
+  ]).toString()
+  expect(source).toContain(`${FINDER}/certs/updates.pem`)
+  expect(source).not.toContain('keystore')
+
+  p.release.free('failure 3')
+  await p.release.take('failure 3')
+  write(p.at('repo', FINDER, 'lab/other.keystore'), 'a key')
+  const commit = p.version(1108, '1.2.0-beta.29')
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
+    'release.sh prepare: failed',
+  )
+  expect(p.codeAt('teste')).toBe(1107)
+})
 
 test('one release at a time, and none while master has a version teste does not', async () => {
   const p = await pc()
