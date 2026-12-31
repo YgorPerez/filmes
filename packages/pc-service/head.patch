@@ -10,7 +10,7 @@
  		kind:         kind,
 --- /dev/null
 +++ b/internal/media/opening_head.go
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,295 @@
 +package media
 +
 +import (
@@ -41,6 +41,8 @@
 +	headMax     = openingBlocks * openingBlock
 +	headProven  = 10 * time.Second // one FFmpeg makes its reads of the head in a row
 +	headPatient = 2 * time.Second
++	headLimit   = 3 * time.Second  // for the proof; the source is read as usual after it
++	headRest    = 30 * time.Second // after a proof that could not be had
 +)
 +
 +// At most 64 MiB of heads in the Motor.
@@ -61,6 +63,7 @@
 +	held         bool // a slot
 +	whole, off   bool
 +	proven       time.Time
++	resting      time.Time // no use before then
 +}
 +
 +func (h *openingHead) drop() {
@@ -132,6 +135,8 @@
 +		h.info = h.at <= headProof
 +	case 0x1654AE6B:
 +		h.tracks = h.at <= headProof
++	case 0x1C53BB6B: // Cues, by which FFmpeg finds its target
++		return h.at <= headProof
 +	}
 +	return true
 +}
@@ -167,7 +172,7 @@
 +func (s *sessionRead) headAt(from int64) (*openingHead, bool) {
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
-+	if !s.head.whole || from >= s.head.have {
++	if !s.head.whole || from >= s.head.have || time.Now().Before(s.head.resting) {
 +		return nil, false
 +	}
 +	h := s.head
@@ -181,19 +186,39 @@
 +	if h == nil {
 +		return false
 +	}
++	refuse := func(err error, drop bool) {
++		cancelled := req.Context().Err() != nil
++		logging.For("media").Warn("opening not reused", "changed", errors.Is(err, errHeadChanged), "timeout", isTimeout(err), "cancelled", cancelled, "behind", drop)
++		if cancelled {
++			return
++		}
++		if drop || errors.Is(err, errHeadChanged) {
++			s.dropHead()
++			return
++		}
++		s.mu.Lock()
++		s.head.resting = time.Now().Add(headRest)
++		s.mu.Unlock()
++	}
 +	body := &headReader{h: h, at: from, open: func(at int64) (io.ReadCloser, error) {
-+		return r.openProven(req, token, upstream, self, h, at)
++		rest, err := r.openProven(req, token, upstream, self, h, at)
++		if err != nil {
++			// The next FFmpeg would pass the proof and end here too.
++			refuse(err, true)
++		}
++		return rest, err
 +	}, ctx: req.Context()}
 +	if prove {
-+		rest, err := r.openProven(req, token, upstream, self, h, 0)
++		ctx, cancel := context.WithTimeout(req.Context(), headLimit)
++		rest, err := r.openProven(req.WithContext(ctx), token, upstream, self, h, 0)
++		if err == nil {
++			_ = rest.Close()
++		}
++		cancel()
 +		if err != nil {
-+			logging.For("media").Warn("opening not reused", "changed", errors.Is(err, errHeadChanged), "timeout", isTimeout(err), "cancelled", req.Context().Err() != nil)
-+			if errors.Is(err, errHeadChanged) {
-+				s.dropHead()
-+			}
++			refuse(err, false)
 +			return false
 +		}
-+		_ = rest.Close()
 +		s.mu.Lock()
 +		s.head.proven = time.Now()
 +		s.mu.Unlock()
@@ -283,7 +308,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/opening_head_test.go
-@@ -0,0 +1,313 @@
+@@ -0,0 +1,364 @@
 +package media
 +
 +import (
@@ -325,12 +350,26 @@
 +	return film, at
 +}
 +
++// stallWriter sends the first bytes of an answer, and no more.
++type stallWriter struct {
++	http.ResponseWriter
++	ctx context.Context
++}
++
++func (w *stallWriter) Write(b []byte) (int, error) {
++	n, _ := w.ResponseWriter.Write(b[:min(len(b), 100)])
++	w.ResponseWriter.(http.Flusher).Flush()
++	<-w.ctx.Done()
++	return n, w.ctx.Err()
++}
++
 +type headFixture struct {
 +	t      *testing.T
 +	film   atomic.Pointer[[]byte]
 +	mu     sync.Mutex
 +	ranges []string // the origin was asked for
 +	modify time.Time
++	stall  atomic.Bool // the proof, after its first bytes
 +	s      sessionRead
 +	url    string
 +}
@@ -343,6 +382,9 @@
 +		f.ranges = append(f.ranges, r.Header.Get("Range"))
 +		at := f.modify
 +		f.mu.Unlock()
++		if f.stall.Load() && r.Header.Get("Range") == "bytes=0-65535" {
++			w = &stallWriter{ResponseWriter: w, ctx: r.Context()}
++		}
 +		http.ServeContent(w, r, "film.mkv", at, bytes.NewReader(*f.film.Load()))
 +	}))
 +	t.Cleanup(origin.Close)
@@ -480,6 +522,38 @@
 +	if err == nil || len(got) != have || !bytes.Equal(got, film[:have]) {
 +		t.Fatal(len(got), have, err)
 +	}
++	// The next FFmpeg would pass the proof and end at the same place.
++	if f.held() != 0 {
++		t.Error("still kept")
++	}
++	if got, err := f.read("?jump", 0, have+1); err != nil || !bytes.Equal(got, other[:have+1]) {
++		t.Error("not the file that is there now", err)
++	}
++}
++
++// A proof that stalls costs one FFmpeg a little, and the source is then read as
++// if nothing were kept.
++func TestSessionReadHeadProofStalls(t *testing.T) {
++	film, cluster := fontsFilm(20<<20, 2<<20)
++	f := newHeadFixture(t, film)
++	f.stall.Store(true)
++	began := time.Now()
++	if got, err := f.read("?jump", 0, 1000); err != nil || !bytes.Equal(got, film[:1000]) {
++		t.Fatal("not the film", err)
++	}
++	if took := time.Since(began); took < headLimit || took > headLimit+2*time.Second {
++		t.Error("took", took)
++	}
++	f.asked()
++	if got, err := f.read("?jump", cluster, 1000); err != nil || !bytes.Equal(got, film[cluster:cluster+1000]) {
++		t.Fatal("not the film", err)
++	}
++	if got := f.asked(); got != fmt.Sprintf("[bytes=%d-]", cluster) {
++		t.Error("asked for", got)
++	}
++	if f.held() == 0 {
++		t.Error("a slow answer is no other file")
++	}
 +}
 +
 +func TestSessionReadHeadKept(t *testing.T) {
@@ -499,6 +573,8 @@
 +		{"no Tracks", cut(356, 356+12+900), false},
 +		{"no Info", cut(44, 356), false},
 +		{"Tracks past the proof", cut(356, 356, element(0x1254C367, make([]byte, headProof))...), false},
++		{"an index past the proof", cut(356+12+900, 356+12+900, element(0x1C53BB6B, make([]byte, headProof))...), false},
++		{"an index in the proof", cut(356+12+900, 356+12+900, element(0x1C53BB6B, make([]byte, 1000))...), true},
 +		{"not Matroska", bytes.Repeat([]byte{0}, 20<<20), false},
 +		{"shorter than the head", film[:4<<20], false},
 +	} {
