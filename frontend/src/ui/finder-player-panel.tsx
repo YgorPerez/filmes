@@ -112,6 +112,10 @@ function ChoiceRow({
         onKeyDownCapture={(event) => {
           // Space selects the focused radio before the player can toggle pause.
           if (event.key === ' ') event.stopPropagation()
+          // The browser clicks no radio that is on already.
+          const presses = event.key === ' ' || event.key === 'Enter'
+          if (presses && !event.repeat && choice.value === group.value)
+            group.confirm?.(choice.value)
         }}
         className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
       />

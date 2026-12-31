@@ -525,13 +525,15 @@ function keepPlay(
   video: HTMLVideoElement,
   /** Its language is not what the next play starts from. */
   alone: boolean,
+  /** What the page itself plays of the file, which its label may not say. */
+  read?: string,
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
     const { hers, subtitles, hint, picked, byHand } = selection
     const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
       .audioTracks
-    const spoken = spokenLanguage(tracks, hint)
+    const spoken = spokenLanguage(tracks, read ?? hint)
     // One that did not come plays in no file.
     const came = hers && (!spoken || speaks([spoken], hers))
     browserStorage()?.setItem(
@@ -1401,6 +1403,8 @@ export type Source = {
   manual?: boolean
   /** She picked this very file. */
   byHand?: boolean
+  /** The voice she asked for, which this file came to bring. */
+  pickedVoice?: string
   remaining?: number
   /** Some addons had not answered yet: the list has more to come (#3239). */
   more?: boolean
@@ -7659,7 +7663,11 @@ function useSource(
             missed: missedNote(preference, onlyLanguage(found.audio)),
           }),
         ...(lost && { missed: lost }),
-        ...(manual && { manual: true, byHand: !requestedAudio }),
+        ...(manual && {
+          manual: true,
+          byHand: !requestedAudio,
+          pickedVoice: requestedAudio,
+        }),
         ...(pick && {
           told: pickTold(pick, 'changed', {
             quality: heightOf(found),
@@ -10084,7 +10092,14 @@ export function usePlayer(
     // The language of a row marked "só em" is for this playback alone.
     const alone = marked.current
     if (current.current)
-      keepPlay(key, fileId, selection.current, current.current, alone)
+      keepPlay(
+        key,
+        fileId,
+        selection.current,
+        current.current,
+        alone,
+        heard.current.get(fileId)?.language,
+      )
     if (shown && !alone) keepLink(browserStorage(), key, shown)
   }
   const {
@@ -10132,6 +10147,10 @@ export function usePlayer(
   const shown = controls.source
   const fileId = shown?.fileId
   const deliveryAttempt = shown?.deliveryAttempt
+  // The original is the title's to say.
+  const pickedVoice =
+    shown?.pickedVoice === 'original' ? undefined : shown?.pickedVoice
+  const voiceCame = useRef<string>(undefined)
   const attachedAttempt = useRef<string>(undefined)
   const refusedLength = useRef<HTMLVideoElement>(undefined)
   const selfSufficient = shown?.selfSufficient
@@ -10797,6 +10816,17 @@ export function usePlayer(
           audio: hers,
           recalled: undefined,
         })
+      // Only now is it hers: one that did not come leaves her last pick as it
+      // was. Once for each file that comes, for she may pick again in it.
+      const coming = fileId + '/' + deliveryAttempt
+      if (pickedVoice && voiceCame.current !== coming)
+        Object.assign(selection.current, {
+          hers: pickedVoice,
+          exact: undefined,
+          audio: pickedVoice,
+          recalled: undefined,
+        })
+      voiceCame.current = coming
       selection.current.file = fileId
       Object.assign(selection.current, pickedTracks.current)
       // A pause or a replacement can precede the first moving frames. A
@@ -10813,7 +10843,14 @@ export function usePlayer(
       // Until this element plays, its tracks must not replace the last working pair.
       const persist = () => {
         if (successful.current === video && keeps.current)
-          keepPlay(key, fileId, selection.current, video, marked.current)
+          keepPlay(
+            key,
+            fileId,
+            selection.current,
+            video,
+            marked.current,
+            heard.current.get(fileId)?.language,
+          )
       }
       const exit = () => {
         save(video, true)
@@ -10864,6 +10901,7 @@ export function usePlayer(
       deliveryAttempt,
       openingPlay,
       selfSufficient,
+      pickedVoice,
       marked,
       initialTracks,
       life,
@@ -11083,8 +11121,6 @@ export function usePlayer(
     },
     chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
       keepVoice(args[1])
-      // The original is the title's to say.
-      if (args[1] && args[1] !== 'original') selection.current.hers = args[1]
       return shared.chooseSource(...args)
     },
     restart: () => restart(),

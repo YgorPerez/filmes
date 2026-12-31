@@ -219,17 +219,20 @@ test('the voice that played while nobody knew the original is not kept', async (
   expect(heard).toEqual(['0 ja'])
 })
 
-test('a dub that was on already is kept once she picks it', async ({
-  page,
-}) => {
-  const files = [['ru', 'ja']]
-  const { heard, again } = await plays(page, files, null, 'ja')
-  const voices = await openVoices(page)
-  await voices.getByRole('radio', { checked: true }).click()
-  await page.keyboard.press('Escape')
-  await again()
-  expect(heard).toEqual(['0 ru'])
-})
+for (const way of ['a click', 'Space', 'Enter'])
+  test(`a dub that was on already is kept once she picks it by ${way}`, async ({
+    page,
+  }) => {
+    const files = [['ru', 'ja']]
+    const { heard, again } = await plays(page, files, null, 'ja')
+    const voices = await openVoices(page)
+    const on = voices.getByRole('radio', { checked: true })
+    if (way === 'a click') await on.click()
+    else await on.press(way)
+    await page.keyboard.press('Escape')
+    await again()
+    expect(heard).toEqual(['0 ru'])
+  })
 
 test('of two voices of a language, the one she picked stays when the film loads again', async ({
   page,
