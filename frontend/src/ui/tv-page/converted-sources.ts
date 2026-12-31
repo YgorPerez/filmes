@@ -58,6 +58,9 @@ type Body = {
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
 
+const LACKS_HERS =
+  'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
+
 /** Files in a row the converter gives nothing of before it is left alone: it
  * refuses some, and in an outage every one. */
 const MOST = 3
@@ -87,7 +90,7 @@ function languages(
 /** Whether every voice names its language, and none is of `codes`. A voice that
  * names none may be any. */
 const speaksOnlyOthers = (
-  { languages: spoken = [] }: Voices,
+  { languages: spoken = [] }: Pick<Voices, 'languages'>,
   codes: readonly string[],
 ) =>
   codes.length > 0 &&
@@ -296,8 +299,7 @@ function converter(
       )
       if (play && !acceptsVoice(play, original, language)) {
         trouble('source', { reason: 'voice_unavailable' })
-        diagnosis.message =
-          'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
+        diagnosis.message = LACKS_HERS
         spare({})
         return
       }
@@ -311,6 +313,9 @@ function converter(
     }
   }
   const tried = new Set<string>()
+  /** The files whose every voice the Motor read, and none is hers: a converted
+   * version has the same ones. */
+  const lacking = new Set<string>()
   function canTry(media: string | undefined): media is string {
     return !!media && !tried.has(media) && tried.size - spared.motor < limit
   }
@@ -356,6 +361,8 @@ function converter(
     ) {
       trouble('source', { reason: 'voice_unavailable' })
       spare({ adapted: true })
+      if (acceptedAudio && speaksOnlyOthers({ languages: tracks }, requested))
+        lacking.add(file.url)
       return
     }
     try {
@@ -429,6 +436,13 @@ function converter(
       if (cancel?.signal.aborted) return
       if (local) return local
       if (!download || file.converts.never || !failures.mayAsk(download)) return
+      // A file she picked by hand is hers to hear as it is.
+      if (!inFull && lacking.has(file.url)) {
+        latest = { message: LACKS_HERS }
+        asked += 1
+        spare({})
+        return
+      }
       return remoteFilm(file, failures, download, inFull, language, cancel)
     },
   }
@@ -742,8 +756,13 @@ export function titleSources(
     if (at >= 0) kept.splice(at, 1)
   }
 
-  /** The one in the first of her languages, or else the first that came. */
+  /** One whose voices all name no language, for one may be the original; then
+   * the one in the first of her languages, or else the first that came. */
   function bestDub() {
+    const unnamed = dubs.findIndex(
+      ({ film }) => !film!.voices.languages?.some(namesLanguage),
+    )
+    if (unnamed >= 0) return dubs.splice(unnamed, 1)[0]
     const hers = body.acceptedAudio ?? [request.fallback]
     const best = hers
       .map((code) =>
