@@ -882,7 +882,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/voices_test.go
-@@ -0,0 +1,952 @@
+@@ -0,0 +1,976 @@
 +package media
 +
 +import (
@@ -1371,6 +1371,34 @@
 +	}
 +}
 +
++// readOn takes the picture from FFmpeg, and keeps none of it on the disk, until the
++// sound is there. How far FFmpeg gets by itself is up to the system's pipe.
++func (f demandFixture) readOn(t *testing.T, sound string) {
++	t.Helper()
++	f.s.series.mu.Lock()
++	p := f.s.series.current
++	f.s.series.mu.Unlock()
++	for {
++		p.voices.read(false)
++		if _, err := os.Stat(sound); err == nil {
++			return
++		}
++		if p.reading != nil {
++			r := <-p.reading
++			p.reading, p.pending = nil, append(p.pending, r.b...)
++			if r.err != nil {
++				t.Fatal("no sound before the end", r.err)
++			}
++			continue
++		}
++		b := make([]byte, 4<<10)
++		n, err := p.pipe.Read(b)
++		if p.pending = append(p.pending, b[:n]...); err != nil {
++			t.Fatal("no sound before the end", err)
++		}
++	}
++}
++
 +// The text comes with the same reading, for a picture made for its sound too. The
 +// sound may also be there before the picture. Then the text comes with that one.
 +func TestDemandVoiceText(t *testing.T) {
@@ -1381,12 +1409,8 @@
 +			f.s.multiAudio = true
 +			before, got, first := reads.Load(), map[string]bool{}, 0
 +			for n := 0; n <= f.s.lastSegment(); n++ {
-+				// FFmpeg reads on, however slowly.
-+				for until := time.Now().Add(2 * time.Second); ahead && n > 0 && first == 0 && time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
-+					f.s.voices.latest().read(false)
-+					if _, err := os.Stat(filepath.Join(f.s.dir, voiceName(0, n))); err == nil {
-+						break
-+					}
++				if ahead && n == 1 {
++					f.readOn(t, filepath.Join(f.s.dir, voiceName(0, n)))
 +				}
 +				if _, err := askFile(t, f.m, "one", voiceName(0, n), 20*time.Second); err != nil {
 +					t.Fatal(n, err)
@@ -1404,7 +1428,7 @@
 +				t.Error("the sound came first", first, "times")
 +			}
 +			if ahead && first == 0 {
-+				t.Log("FFmpeg never read ahead: only the other order was checked")
++				t.Error("the picture always came first")
 +			}
 +			sameCues(t, "with voices", got, want)
 +			if n := reads.Load() - before; n > 3 { // the opening, the tags and back
