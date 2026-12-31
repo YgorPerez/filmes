@@ -118,7 +118,7 @@ func (t *Thumbnails) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // source is what ffmpeg reads for the URL the player reads, and the file's
 // identity, the same each time that file is asked for.
 func (t *Thumbnails) source(src string) (input, identity string, err error) {
-	return asideFile(t.Engine(), src)
+	return lastFile(t.Engine(), src)
 }
 
 // playedFile is the one way the service reads the file a player plays, for
@@ -156,9 +156,20 @@ func playedFile(engine *url.URL, src string) (input, identity string, err error)
 // player's segments come first: the engine holds this reader while they lack
 // the film they need (priority.patch, #5977).
 func asideFile(engine *url.URL, src string) (input, identity string, err error) {
+	return markedFile(engine, src, "1")
+}
+
+// lastFile is asideFile for what nobody waits for: the thumbnails, the
+// fingerprint and the embedded text. The engine holds it from when the player
+// is short of film until it has enough (yielding.patch, #6123).
+func lastFile(engine *url.URL, src string) (input, identity string, err error) {
+	return markedFile(engine, src, "last")
+}
+
+func markedFile(engine *url.URL, src, mark string) (input, identity string, err error) {
 	input, identity, err = playedFile(engine, src)
 	if engine != nil && strings.HasPrefix(identity, "link:") {
-		input += "&aside=1"
+		input += "&aside=" + mark
 	}
 	return input, identity, err
 }

@@ -1,0 +1,372 @@
+--- a/internal/media/demand.go
++++ b/internal/media/demand.go
+@@ -807,8 +807,5 @@ func (p *production) wait(ctx context.Context, limit time.Duration) error {
+ 		p.working.Store(true)
+ 		// It goes on filling after a request that leaves, for its retry.
+-		end := func() {}
+-		if !priority.Spares(ctx) {
+-			end = priority.Begin(p.url)
+-		}
++		end := priority.BeginFor(ctx, p.url)
+ 		go func() {
+ 			defer end()
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -1255,7 +1255,5 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 		}
+ 		m.aheadSeek(s, n, kind, 0)
+-		if !priority.Spares(ctx) {
+-			defer priority.Begin(s.mediaURL)()
+-		}
++		defer priority.BeginFor(ctx, s.mediaURL)()
+ 		p, err := m.writtenSegment(ctx, s, n, kind, 0)
+ 		if err != nil {
+@@ -1290,7 +1288,5 @@ func (m *hlsManager) HLSFile(ctx context.Context, id, name string) (string, stri
+ 		}
+ 		m.aheadSeek(s, n, segAudioOnly, k)
+-		if !priority.Spares(ctx) {
+-			defer priority.Begin(s.mediaURL)()
+-		}
++		defer priority.BeginFor(ctx, s.mediaURL)()
+ 		p, err := m.writtenSegment(ctx, s, n, segAudioOnly, k)
+ 		if err != nil {
+--- a/internal/priority/priority.go
++++ b/internal/priority/priority.go
+@@ -6,4 +6,9 @@
+ // being answered, those readers stop taking bytes. They keep their connection
+ // and their place, and go on once it can.
++//
++// The readers nobody waits for (NewLast) stop earlier and longer (#6123): from
++// the moment the player is short of film until it has enough. Were they let in
++// at each segment asked with film to spare, they would take what is left of a
++// slow network, and the player would never have more than that.
+ package priority
+ 
+@@ -39,10 +44,36 @@ const (
+ )
+ 
+-type file struct {
++// A player that is short of film has enough again when it stops asking, its
++// buffer being full, or after it had film to spare for this long: one whose
++// segments are only just made in time never stops.
++const enough = time.Minute
++
++type hold struct {
+ 	waiting int
+ 	until   time.Time     // while nobody waits: the end of the grace
+ 	freed   chan struct{} // closed when the last one waiting has its segment
+-	known   time.Time     // since when a player or a reader has asked for it
+-	played  bool          // by a player that makes segments
++}
++
++type file struct {
++	hold               // of every reader
++	last     hold      // of those nobody waits for
++	short    bool      // of film, and not yet enough again
++	sparedAt time.Time // while short: since when there is film to spare
++	known    time.Time // since when a player or a reader has asked for it
++	played   bool      // by a player that makes segments
++}
++
++func (h *hold) begin() {
++	if h.waiting == 0 {
++		h.freed = make(chan struct{})
++	}
++	h.waiting++
++}
++
++func (h *hold) end(grace time.Duration) {
++	if h.waiting--; h.waiting == 0 {
++		h.until = time.Now().Add(grace)
++		close(h.freed)
++	}
+ }
+ 
+@@ -51,5 +82,5 @@ func ofLocked(url string) *file {
+ 	now := time.Now()
+ 	for u, f := range files.byURL {
+-		if f.waiting == 0 && now.After(f.until) && now.Sub(f.known) > remember {
++		if f.last.waiting == 0 && now.After(f.last.until) && now.Sub(f.known) > remember {
+ 			delete(files.byURL, u)
+ 		}
+@@ -86,4 +117,32 @@ func Spares(ctx context.Context) bool { return ctx.Value(spareKey{}) != nil }
+ func Begin(url string) (end func()) { return begin(url, grace) }
+ 
++// BeginFor is Begin for the request ctx is of. One that can spare the network
++// holds only the readers nobody waits for, and only while the player has not
++// had enough film since it was last short of it.
++func BeginFor(ctx context.Context, url string) (end func()) {
++	if !Spares(ctx) {
++		return Begin(url)
++	}
++	files.Lock()
++	defer files.Unlock()
++	f, now := ofLocked(url), time.Now()
++	f.played = true
++	if f.sparedAt.IsZero() {
++		f.sparedAt = now
++	}
++	if f.last.waiting == 0 && now.After(f.last.until) || now.Sub(f.sparedAt) >= enough {
++		f.short = false
++	}
++	if !f.short {
++		return func() {}
++	}
++	f.last.begin()
++	return sync.OnceFunc(func() {
++		files.Lock()
++		defer files.Unlock()
++		f.last.end(grace)
++	})
++}
++
+ // BeginOpening is Begin for a player's request for the master playlist, which
+ // the first segment follows.
+@@ -94,16 +153,12 @@ func begin(url string, grace time.Duration) (end func()) {
+ 	defer files.Unlock()
+ 	f := ofLocked(url)
+-	f.played = true
+-	if f.waiting == 0 {
+-		f.freed = make(chan struct{})
+-	}
+-	f.waiting++
++	f.played, f.short, f.sparedAt = true, true, time.Time{}
++	f.begin()
++	f.last.begin()
+ 	return sync.OnceFunc(func() {
+ 		files.Lock()
+ 		defer files.Unlock()
+-		if f.waiting--; f.waiting == 0 {
+-			f.until = time.Now().Add(grace)
+-			close(f.freed)
+-		}
++		f.end(grace)
++		f.last.end(grace)
+ 	})
+ }
+@@ -111,11 +166,11 @@ func begin(url string, grace time.Duration) (end func()) {
+ // Held reports whether the other readers of url wait now.
+ func Held(url string) bool {
+-	held, _, _ := look(url)
++	held, _, _ := look(url, false)
+ 	return held
+ }
+ 
+ // look also gives what to wait for: freed while a segment is awaited, else the
+-// rest of the grace.
+-func look(url string) (held bool, freed <-chan struct{}, left time.Duration) {
++// rest of the grace. last is for a reader nobody waits for.
++func look(url string, last bool) (held bool, freed <-chan struct{}, left time.Duration) {
+ 	files.Lock()
+ 	defer files.Unlock()
+@@ -124,8 +179,12 @@ func look(url string) (held bool, freed <-chan struct{}, left time.Duration) {
+ 		return false, nil, 0
+ 	}
+-	if f.waiting > 0 {
+-		return true, f.freed, turnEvery
++	h := &f.hold
++	if last {
++		h = &f.last
++	}
++	if h.waiting > 0 {
++		return true, h.freed, turnEvery
+ 	}
+-	left = time.Until(f.until)
++	left = time.Until(h.until)
+ 	return left > 0, nil, left
+ }
+@@ -136,4 +195,5 @@ type Aside struct {
+ 
+ 	url  string
++	last bool      // nobody waits for it
+ 	left int64     // bytes of the turn being taken
+ 	turn time.Time // of the next one; zero while not held
+@@ -143,8 +203,12 @@ type Aside struct {
+ func NewAside(url string) *Aside { return &Aside{url: url} }
+ 
++// NewLast is NewAside for one that nobody waits for: the seek-bar thumbnails,
++// and the one read for the audio fingerprint and the text.
++func NewLast(url string) *Aside { return &Aside{url: url, last: true} }
++
+ // Blocked reports whether the reader must wait before it takes more, and, if
+ // so, until freed closes or after passes. Then it asks again.
+ func (a *Aside) Blocked() (blocked bool, freed <-chan struct{}, after time.Duration) {
+-	held, freed, left := look(a.url)
++	held, freed, left := look(a.url, a.last)
+ 	if !held {
+ 		a.left, a.turn = 0, time.Time{}
+@@ -175,5 +239,5 @@ func (a *Aside) Took(n int) {
+ // takes no turn: a new connection fills megabytes of socket buffers.
+ func (a *Aside) Start(ctx context.Context) error {
+-	return wait(ctx, func() (bool, <-chan struct{}, time.Duration) { return look(a.url) })
++	return wait(ctx, func() (bool, <-chan struct{}, time.Duration) { return look(a.url, a.last) })
+ }
+ 
+@@ -192,5 +256,5 @@ func (a *Aside) StartUnasked(ctx context.Context) error {
+ 			return true, nil, left
+ 		}
+-		return look(a.url)
++		return look(a.url, a.last)
+ 	})
+ }
+--- a/internal/priority/priority_test.go
++++ b/internal/priority/priority_test.go
+@@ -4,4 +4,5 @@ import (
+ 	"context"
+ 	"io"
++	"sync"
+ 	"testing"
+ 	"testing/synctest"
+@@ -126,2 +127,111 @@ func TestPriorityFirstReader(t *testing.T) {
+ 	})
+ }
++
++// play asks for segments of 4 s as a player does: each takes making, and with
++// 20 s of film ahead it says so. With full of it ahead, it waits.
++func play(ctx context.Context, url string, making, full, film time.Duration) {
++	start, made := time.Now(), time.Duration(0)
++	for ctx.Err() == nil && made < film {
++		ahead := made - time.Since(start)
++		if ahead > full {
++			time.Sleep(100 * time.Millisecond)
++			continue
++		}
++		ask := ctx
++		if ahead >= 20*time.Second {
++			ask = WithSpare(ctx)
++		}
++		end := BeginFor(ask, url)
++		time.Sleep(making)
++		end()
++		made += 4 * time.Second
++	}
++}
++
++// What nobody waits for begins once the player has enough, and not at the
++// first film to spare. A subtitle does not wait for that.
++func TestPriorityLastWaitsForEnough(t *testing.T) {
++	for _, tt := range []struct {
++		name                      string
++		film, making, aside, last time.Duration
++	}{
++		// 20 s ahead after 6 segments, and 120 s after 35.
++		{"a full buffer", time.Hour, 500 * time.Millisecond, 4 * time.Second, 19 * time.Second},
++		// After 10 segments, and a minute later.
++		{"a slow network", time.Hour, 2 * time.Second, 21 * time.Second, 83 * time.Second},
++		// After 40, and a minute later: it would never fill its buffer.
++		{"a slow computer", time.Hour, 3500 * time.Millisecond, 141 * time.Second, 204 * time.Second},
++		// All of it is asked for before the buffer is full, or never with film to
++		// spare.
++		{"a short film", time.Minute, 2 * time.Second, 21 * time.Second, 31 * time.Second},
++		{"a very short film", 12 * time.Second, 2 * time.Second, 7 * time.Second, 7 * time.Second},
++		// Never 20 s to spare: when the film was all asked for.
++		{"a network as slow as the film", 4 * time.Minute, 4 * time.Second, 241 * time.Second, 241 * time.Second},
++	} {
++		t.Run(tt.name, func(t *testing.T) {
++			synctest.Test(t, func(t *testing.T) {
++				ctx, cancel := context.WithCancel(t.Context())
++				start := time.Now()
++				var all sync.WaitGroup
++				all.Go(func() { play(ctx, tt.name, tt.making, 120*time.Second, tt.film) })
++				synctest.Wait()
++				for a, want := range map[*Aside]time.Duration{NewAside(tt.name): tt.aside, NewLast(tt.name): tt.last} {
++					all.Go(func() {
++						err := a.Start(ctx)
++						if at := time.Since(start); err != nil || at < want-3*time.Second || at > want+3*time.Second {
++							t.Errorf("one nobody waits for: %v, began after %v, want %v; %v", a.last, at, want, err)
++						}
++					})
++				}
++				time.Sleep(5 * time.Minute)
++				cancel()
++				all.Wait()
++			})
++		})
++	}
++}
++
++// Once it has enough, the player shares the network until it is short again.
++func TestPriorityLastGoesOnUntilShort(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		held := func() bool { h, _, _ := look("on", true); return h }
++		spare := WithSpare(t.Context())
++		BeginFor(t.Context(), "on")()
++		end := BeginFor(spare, "on")
++		if !held() {
++			t.Fatal("let in with the first film to spare")
++		}
++		end()
++		time.Sleep(grace + time.Millisecond)
++		end = BeginFor(spare, "on")
++		if held() || Held("on") {
++			t.Fatal("held with enough film")
++		}
++		low := BeginFor(t.Context(), "on")
++		if !held() || !Held("on") {
++			t.Fatal("not held for a player short of film")
++		}
++		low()
++		end()
++		end = BeginFor(spare, "on")
++		if !held() {
++			t.Fatal("let in before it had enough again")
++		}
++		end()
++		// Paused, or gone: nobody asks.
++		time.Sleep(grace + time.Millisecond)
++		if held() {
++			t.Fatal("held with nobody asking")
++		}
++	})
++}
++
++// Nobody plays the file: what reads it does not wait for a player.
++func TestPriorityLastWithoutAPlayer(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		start := time.Now()
++		if err := NewLast("unplayed").StartUnasked(t.Context()); err != nil || time.Since(start) != settle {
++			t.Fatal(time.Since(start), err)
++		}
++	})
++}
+--- a/internal/streamproxy/priority_test.go
++++ b/internal/streamproxy/priority_test.go
+@@ -64,5 +64,5 @@ func TestPriorityProxyHolds(t *testing.T) {
+ 		return count
+ 	}
+-	aside, other := open("&aside=1"), open("")
++	aside, last, other := open("&aside=1"), open("&aside=last"), open("")
+ 	moved := func(c *atomic.Int64, during time.Duration) bool {
+ 		before := c.Load()
+@@ -70,5 +70,5 @@ func TestPriorityProxyHolds(t *testing.T) {
+ 		return c.Load() != before
+ 	}
+-	if !moved(aside, 300*time.Millisecond) || !moved(other, 300*time.Millisecond) {
++	if !moved(aside, 300*time.Millisecond) || !moved(last, 300*time.Millisecond) || !moved(other, 300*time.Millisecond) {
+ 		t.Fatal("not read")
+ 	}
+@@ -86,3 +86,14 @@ func TestPriorityProxyHolds(t *testing.T) {
+ 		t.Error("not resumed")
+ 	}
++	// The player has film to spare, but not enough yet.
++	priority.Begin(src)()
++	end = priority.BeginFor(priority.WithSpare(t.Context()), src)
++	defer end()
++	time.Sleep(500 * time.Millisecond)
++	if moved(last, 500*time.Millisecond) {
++		t.Error("one nobody waits for took from a player short of film")
++	}
++	if !moved(aside, 300*time.Millisecond) {
++		t.Error("one that is waited for was held with film to spare")
++	}
+ }
+--- a/internal/streamproxy/streamproxy.go
++++ b/internal/streamproxy/streamproxy.go
+@@ -1059,4 +1059,7 @@ func (h *Handler) serveStream(w http.ResponseWriter, r *http.Request) {
+ 	if r.URL.Query().Has("aside") {
+ 		aside = priority.NewAside(opts.Dest)
++		if r.URL.Query().Get("aside") == "last" {
++			aside = priority.NewLast(opts.Dest)
++		}
+ 		if aside.StartUnasked(ctx) != nil {
+ 			return

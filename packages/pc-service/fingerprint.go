@@ -188,7 +188,7 @@ func (f *Fingerprints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotImplemented, "no ffmpeg")
 		return
 	}
-	input, identity, err := asideFile(f.Engine(), r.URL.Query().Get("src"))
+	input, identity, err := lastFile(f.Engine(), r.URL.Query().Get("src"))
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
