@@ -84,6 +84,36 @@ Foram três rodadas com vídeo, uma sem e uma com a animação reduzida.
 
 Explorar estava com os filtros Séries e Anime ligados nessas rodadas.
 
+### A aba acende antes da página (#4816)
+
+**A aba tocada agora acende em 124 ms na rota do menu, contra 295 ms antes, e em 95 ms nos toques depois da abertura, contra 263 ms (medianas).** A página fica pronta no mesmo tempo. A meta de 100 ms em 95% dos comandos continua aberta.
+
+Duas causas se somavam, e consertar só a primeira não mostrou ganho:
+
+1. O toque trocava a aba e a página num desenho só, e a barra esperava a página inteira montar. Agora ele desenha a barra e pede a página logo depois.
+2. O `Pressable` do React Native mantém o destaque por pelo menos 130 ms, por cima da aba já acesa. Na barra do celular, o destaque agora acaba com o dedo. A TV segue como estava, porque ali a aba acende pelo foco.
+
+O pedido 537 do `devq` alternou A D D A A D no Redmi, com login. A é o `375837eac` e D, a mudança. A regra foi escrita na issue antes de medir. Tempos em ms:
+
+| Medida                                  | Amostras por versão | A, p50 / p95 / pior | D, p50 / p95 / pior |
+| --------------------------------------- | ------------------: | ------------------: | ------------------: |
+| Tocar uma aba                           |                 120 |    295 / 442 / 1296 |     124 / 138 / 149 |
+| Tocar uma aba, até a página pronta      |                 120 |   287 / 1160 / 1321 |   291 / 1112 / 1288 |
+| Trocar no meio do caminho               |                  30 |     309 / 338 / 365 |     269 / 331 / 340 |
+| Trocar no meio, até a página pronta     |                  30 |     609 / 732 / 860 |     500 / 695 / 708 |
+| Voltar ao Início                        |                  18 |     207 / 308 / 308 |     187 / 244 / 244 |
+| Toques depois da abertura, fria e morna |                  96 |     263 / 392 / 472 |      95 / 126 / 151 |
+
+- **O ganho se repetiu nas três rodadas de cada versão.** A mediana de tocar uma aba foi 301, 280 e 300 ms em A, e 124, 125 e 124 ms em D.
+- **Até 100 ms:** 4 de 120 toques na rota do menu e 64 de 96 depois da abertura. Em A, nenhum.
+- **A CPU do JavaScript não mudou:** 133 ms por toque em A e 130 ms em D. O trabalho é o mesmo, em outra ordem.
+- **Os arrastos ficam dentro da regra:** o custo médio do quadro foi de 13,2 para 13,9 ms, com limite de 10%. As duas metas de quadros continuam abertas.
+- **Numa troca no meio do caminho, a barra começa a mudar mais tarde:** 330 ms contra 279 ms. Ela termina na aba certa antes, e a regra mede o fim.
+- **A barra não volta à aba anterior, e o destaque não reaparece,** na gravação conferida. Tocar em Explorar e apertar Voltar em seguida terminou no Início nas cinco vezes.
+- **O `devq` marcou a sessão da comparação como interrompida,** porque o agente que cuidava dela parou por limite de uso. A comparação terminou sozinha, com as 24 etapas completas e nenhuma refeita.
+
+**As tentativas que não passaram (pedido 526, A B C, C B A, B A C).** B só acendia a barra antes, com o destaque de 130 ms: 290 ms contra 273 ms em A, sem ganho. C também encurtava o destaque e chegou a 122 ms, mas a página ficava pronta 26 ms mais tarde, acima do limite de 16,7 ms, porque o pedido dela esperava um temporizador. D pede a página assim que a barra é desenhada.
+
 ## Busca (#4433)
 
 **Uma letra aparece no campo em 42 ms na mediana, mas a primeira, com o campo vazio, demora de 196 a 404 ms.** As outras 24 letras apareceram todas em até 51 ms. Nenhum resultado antigo substituiu o mais novo: a lista final foi sempre a do último texto, também ao digitar e apagar a 120 ms por letra. Todo resultado tocado abriu o título certo.

@@ -112,6 +112,18 @@ Coleta em 28/12/2026, das 12h26 às 12h37, no mesmo aparelho, carregando pelo US
 
 **Em 4 dos 40 arrastos a página já estava no alto** e não tinha para onde ir. Eles contam só no custo dos quadros.
 
+## Com login, o primeiro comando (#4816, #5054)
+
+**O primeiro toque, uns 5,5 s depois da abertura fria, acende a aba em 127 ms, contra 1282 ms antes. Um toque 1 s depois do primeiro quadro não melhorou: leva uns 330 ms.** A mudança e a comparação inteira estão em [Menu e transições](2026-12-28-phone-flows-baseline.md#a-aba-acende-antes-da-página-4816). Tempos em ms:
+
+| Medida                                           | Pedido | Antes, p50 / pior | Depois, p50 / pior |
+| ------------------------------------------------ | -----: | ----------------: | -----------------: |
+| Primeiro toque, fria (3 por versão)              |    537 |       1282 / 1325 |          127 / 129 |
+| Primeiro toque, morna (3 por versão)             |    537 |         328 / 340 |          134 / 150 |
+| Toque 1 s depois da abertura fria (6 por versão) |    526 |         326 / 402 |          337 / 373 |
+
+No toque cedo, a versão "depois" é a C do pedido 526, que acende a aba do mesmo jeito que a que ficou. `--early <ms>` no `record` faz esse toque.
+
 ## Sobre o Finder diz o nome primeiro (#5054)
 
 **Sem login, o título de Sobre aparece em 205 ms depois do toque, contra 442 ms antes, e a página inteira fica pronta em 352 ms, contra 451 ms (medianas).** A meta de 100 ms continua aberta.
