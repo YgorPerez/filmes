@@ -1,12 +1,12 @@
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import {
+  askSegment,
+  forgetSegments,
   playlistReading,
   readBy,
-  waitForFragment,
   type Playlist,
 } from '@filmes/finder/media-reading'
-import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
-import { spares } from '@filmes/finder/web-player'
+import { spares, type LostReason } from '@filmes/finder/web-player'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import type { Source } from '@filmes/finder/web-player'
 
@@ -103,99 +103,196 @@ export function tellSpareNetwork(media: HlsJsAdapter) {
   return () => media.removeEventListener('loadstart', tell)
 }
 
-type FragmentLoader = NonNullable<Engine['config']['fLoader']>
+type Load = Parameters<InstanceType<Engine['config']['loader']>['load']>
 
-// For plain TS, FRAG_LOADING fires after the request has already started.
-// Give just the successor of a slow opening segment one generation budget.
-// A retry, a subtitle, or a seek to a different segment cannot renew it.
-export function protectNextFragment(engine: Engine) {
+/** The Motor sends a segment only once it is whole, and works on one for 120 s
+ * at most, or 240 s with the encoder of the graphics card. Then it says that it
+ * gave up. A page that waits longer than that waits for a Motor that hangs. */
+const MOTOR_SEGMENT_MS = 250_000
+
+/** How long the same place is asked for again once hls.js gave up, and how long
+ * between two of its rounds, which take 31 s each of their own (#6022). */
+const AGAIN_MS = 120_000
+const AGAIN_GAP_MS = 2000
+
+/** Why hls.js got no more of the film, by the status the Motor answered. */
+const LOST: Record<number, LostReason> = {
+  0: 'motor_gone',
+  404: 'session_gone',
+  502: 'source_failed',
+  504: 'segment_timeout',
+}
+/** With these the Motor still works, and its source may come back. */
+const MAY_COME_BACK = new Set<LostReason>(['source_failed', 'segment_timeout'])
+
+/** What the player hears of the segments that do not come. */
+export type SegmentOwner = {
+  /** Whether no other file may take the place of this one. */
+  only: () => boolean
+  /** The same place is asked for again, or its segment came after that. */
+  again: (on: boolean) => void
+  /** Nothing more comes, and why. The film breaks once it plays what it has. */
+  lost: (reason: LostReason, status?: number) => void
+}
+
+/** Waits for each segment the Motor makes until the Motor itself gives up, so a
+ * link slower than the film does not end it (#6022). When hls.js gives up on a
+ * film with no other file, asks for the same place for `AGAIN_MS` more. */
+export function guardSegments(engine: Engine, owner: SegmentOwner) {
   const { config } = engine
-  const previous = config.fLoader
-  const Loader = previous ?? (config.loader as FragmentLoader)
-  const usual = config.fragLoadPolicy.default.maxTimeToFirstByteMs
-  let first: number | undefined
-  let next: number | undefined
-  let spent = false
+  const { loader: Usual, fragLoadPolicy: usualPolicy } = config
   let release: (() => void) | undefined
-  class Fragment extends Loader {
-    private finish?: () => void
-    override load(...args: Parameters<InstanceType<FragmentLoader>['load']>) {
-      const [context, options, callbacks] = args
-      const { frag } = context
-      const video = engine.media
-      if (
-        spent ||
-        !(video instanceof HTMLVideoElement) ||
-        frag.type !== 'main' ||
-        typeof frag.sn !== 'number'
-      )
-        return super.load(...args)
-      const sn = frag.sn
-      first ??= sn
-      if (first === sn && next === undefined) {
-        return super.load(context, options, {
-          ...callbacks,
-          onSuccess(...data) {
-            const { start, first: byte } = data[1].loading
-            if (byte - start >= usual) next = sn + 1
-            else spent = true
-            callbacks.onSuccess(...data)
-          },
-        })
-      }
-      spent = true
-      if (next !== sn) return super.load(...args)
-      const done = waitForFragment(video, EPISODE_METADATA_MS)
-      if (!done) return super.load(...args)
-      const cancel = () => {
-        this.finish?.()
-        engine.stopLoad()
-      }
-      const resume = () => engine.startLoad(video.currentTime)
-      const pause = () => {
-        cancel()
-        video.addEventListener('play', resume, { once: true })
-        release = () => video.removeEventListener('play', resume)
-      }
-      const seek = () => {
-        // An initial resume can land right inside this pending segment.
-        if (video.currentTime >= frag.start && video.currentTime < frag.end)
-          return
-        cancel()
-        resume()
-      }
-      this.finish = release = () => {
-        done()
-        video.removeEventListener('pause', pause)
-        video.removeEventListener('seeking', seek)
-        window.removeEventListener('pagehide', cancel)
-        this.finish = undefined
-        release = undefined
-      }
-      video.addEventListener('pause', pause)
-      video.addEventListener('seeking', seek)
-      window.addEventListener('pagehide', cancel)
+  let failing: number | undefined
+  const film = () =>
+    engine.media instanceof HTMLVideoElement ? engine.media : undefined
+  /** Does it once the film has nothing left to play. */
+  const whenDry = (video: HTMLVideoElement, act: () => void) => {
+    if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      act()
+      return () => {}
+    }
+    video.addEventListener('waiting', act, { once: true })
+    return () => video.removeEventListener('waiting', act)
+  }
+  const came = () => {
+    if (failing === undefined) return
+    failing = undefined
+    release?.()
+    release = undefined
+    owner.again(false)
+  }
+
+  class Guarded extends Usual {
+    private leave?: () => void
+    override load(...[context, options, callbacks]: Load) {
+      const { frag } = context as Load[0] & { frag?: { type: string } }
+      const video = frag && frag.type !== 'subtitle' && film()
+      if (!video) return super.load(context, options, callbacks)
+      const over = askSegment(video, frag.type)
+      this.leave = over
       super.load(
         context,
         {
           ...options,
           loadPolicy: {
             ...options.loadPolicy,
-            maxTimeToFirstByteMs: EPISODE_METADATA_MS,
+            maxTimeToFirstByteMs: 0,
+            maxLoadTimeMs: MOTOR_SEGMENT_MS,
           },
         },
-        callbacks,
+        {
+          ...callbacks,
+          onSuccess: (...data) => {
+            over?.()
+            if (frag.type === 'main') came()
+            callbacks.onSuccess(...data)
+          },
+          // It stays asked: hls.js asks again, or gives up (`onFatal`).
+          onError: (...data) => {
+            this.leave = undefined
+            callbacks.onError(...data)
+          },
+          onTimeout: (...data) => {
+            this.leave = undefined
+            callbacks.onTimeout(...data)
+          },
+        },
       )
     }
+    override abort() {
+      this.leave?.()
+      super.abort()
+    }
     override destroy() {
-      this.finish?.()
+      this.leave?.()
       super.destroy()
     }
   }
-  config.fLoader = Fragment
+  config.loader = Guarded
+  const { errorRetry } = usualPolicy.default
+  config.fragLoadPolicy = {
+    default: {
+      ...usualPolicy.default,
+      timeoutRetry: null,
+      errorRetry: errorRetry && {
+        ...errorRetry,
+        // The Motor worked on it for all the time it has.
+        shouldRetry: (_retry, _count, _timeout, response, usual) =>
+          response?.code !== 504 && usual,
+      },
+    },
+  }
+  const failed = 'hlsError' as Extract<
+    Parameters<typeof engine.on>[0],
+    'hlsError'
+  >
+  const onFatal = (
+    _: typeof failed,
+    data: {
+      fatal: boolean
+      details: string
+      frag?: unknown
+      response?: { code?: number }
+    },
+  ) => {
+    const video = film()
+    // The opening and its playlists have a limit of their own.
+    if (!data.fatal || !data.frag || !video?.readyState) return
+    release?.()
+    const status = data.response?.code
+    const reason =
+      status === undefined
+        ? data.details === 'fragLoadTimeOut'
+          ? 'motor_silent'
+          : 'unreadable'
+        : (LOST[status] ?? 'refused')
+    const now = performance.now()
+    if (
+      MAY_COME_BACK.has(reason) &&
+      owner.only() &&
+      now - (failing ?? now) < AGAIN_MS
+    ) {
+      failing ??= now
+      const unsaid = whenDry(video, () => owner.again(true))
+      const timer = window.setTimeout(
+        () => engine.startLoad(video.currentTime),
+        AGAIN_GAP_MS,
+      )
+      release = () => {
+        window.clearTimeout(timer)
+        unsaid()
+      }
+      return
+    }
+    forgetSegments(video)
+    owner.lost(reason, status || undefined)
+    release = whenDry(video, () => video.dispatchEvent(new Event('error')))
+  }
+  engine.on(failed, onFatal)
   return () => {
     release?.()
-    if (config.fLoader === Fragment) config.fLoader = previous
+    engine.off(failed, onFatal)
+    if (config.loader === Guarded) config.loader = Usual
+    config.fragLoadPolicy = usualPolicy
+  }
+}
+
+/** `guardSegments` for the engine Video.js makes as it loads the playlist. */
+export function guardPlaylist(media: HlsJsAdapter, owner: SegmentOwner) {
+  let guarded: Engine | undefined
+  let release: (() => void) | undefined
+  const guard = () => {
+    const { engine } = media
+    if (!engine || engine === guarded) return
+    release?.()
+    guarded = engine
+    release = guardSegments(engine, owner)
+  }
+  guard()
+  media.addEventListener('loadstart', guard)
+  return () => {
+    media.removeEventListener('loadstart', guard)
+    release?.()
   }
 }
 

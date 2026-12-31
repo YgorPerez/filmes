@@ -25,8 +25,7 @@ import { measure } from './playback-start-guard'
 import {
   deliveryOf,
   firstFragmentAt,
-  REMUX_FRAGMENT_TIMEOUT,
-  waitingForFragment,
+  awaitsSegment,
   episodeLength,
   episodeSeconds,
   holdReading,
@@ -2634,6 +2633,35 @@ function nativeOffer(
 }
 
 /** A Fonte she chose that opened and did not play in this browser. */
+/** Why no more of the film came from the Motor (#6022): the Motor closed, or
+ * forgot the play; its source did not give a segment, or not in the time the
+ * Motor has for one; the Motor never answered; or it answered something else. */
+export type LostReason =
+  | 'motor_gone'
+  | 'session_gone'
+  | 'source_failed'
+  | 'segment_timeout'
+  | 'motor_silent'
+  | 'refused'
+  | 'unreadable'
+const MOTOR_LOST =
+  'O Motor do filmes parou de responder. Confira se ele está aberto neste computador e tente novamente.'
+const SOURCE_LOST =
+  'A fonte parou de mandar o vídeo. Tente novamente em alguns minutos.'
+const LOST_MESSAGES: Partial<Record<LostReason, string>> = {
+  motor_gone: MOTOR_LOST,
+  session_gone: MOTOR_LOST,
+  motor_silent: MOTOR_LOST,
+  source_failed: SOURCE_LOST,
+  segment_timeout: SOURCE_LOST,
+}
+/** While the only file is asked for the same place again (#6022). */
+const SAME_PLACE =
+  'A fonte parou de responder. Tentando de novo do mesmo ponto.'
+
+/** How many stalls of 15 s at one place the only file has: 2 minutes. */
+const SAME_FILE_STALLS = 8
+
 const NOT_PLAYED = 'Não tocou neste navegador'
 
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
@@ -2774,7 +2802,7 @@ function useSource(
   remember: (language?: string, switching?: boolean) => void,
   key: string,
   live: () => HTMLVideoElement | undefined,
-  mediaError: () => number | undefined,
+  elementError: () => number | undefined,
   /** The viewing ended: what she picked for it goes. */
   viewed: () => void,
   /** The next play starts from nothing of the last one. */
@@ -2790,6 +2818,22 @@ function useSource(
 ) {
   const { restore, startOver, startHere } = checkpoint
   const [source, setSource] = useState<Source>()
+  const sourceNow = useRef(source)
+  useEffect(() => {
+    sourceNow.current = source
+  }, [source])
+  /** Why the Motor gives no more of the film at `url`. */
+  const lostFilm = useRef<{ url?: string; reason: LostReason }>(undefined)
+  const lostWhy = () =>
+    lostFilm.current && lostFilm.current.url === source?.url
+      ? lostFilm.current.reason
+      : undefined
+  /** What the Motor did not bring broke on the way: it says nothing of the
+   * file. */
+  const mediaError = () => {
+    const why = lostWhy()
+    return elementError() ?? (why && why !== 'unreadable' ? 2 : undefined)
+  }
   // Each showing owns its media callbacks, even when a later play reuses
   // the URL. Retire it synchronously, before React detaches the old video.
   const generation = useRef(0)
@@ -3414,6 +3458,8 @@ function useSource(
     })
     // With only the file she chose, that one is all there is to say.
     if (last || !shown.manual) failed.playEnd = endedBy(last)
+    const why = lostWhy()
+    failed.message = (why && LOST_MESSAGES[why]) || failed.message
     if (
       exact.current &&
       (lastMedia.current === 'media_stalled' ||
@@ -3470,6 +3516,35 @@ function useSource(
       : place
   }
   const stalled = useRef(0)
+  /** The file whose search for another found none: it is all there is. */
+  const onlyOne = useRef<string>(undefined)
+  /** The stalls in a row of the only file at one place. */
+  const stoodAt = useRef<{ url: string; at: number; times: number }>(undefined)
+  /** The only file stopped: it is asked for again from the same place, at 15 s,
+   * 45 s and 105 s, for `SAME_FILE_STALLS` (#6022). A link that is only slow
+   * has the time between them to bring the film. Whether there is time left. */
+  function keepsOnlyFile(shown: Source, video: HTMLVideoElement) {
+    const at = video.currentTime
+    const last = stoodAt.current
+    const times =
+      last?.url === shown.url && Math.abs(last.at - at) < 1 ? last.times + 1 : 1
+    stoodAt.current = { url: shown.url, at, times }
+    if (times >= SAME_FILE_STALLS) return false
+    if (times === 1) {
+      trace.media('stalled')
+      testFile(shown)
+      tell('media_stalled')
+      recover('same_file')
+      starts.retry()
+    }
+    setRecovering(SAME_PLACE)
+    if (times === 1 || times === 3 || times === 7) {
+      video.dispatchEvent(new Event(STREAM_CHANGES))
+      video.load()
+      starts.watch(video)
+    }
+    return true
+  }
   const retriedOpening = useRef(false)
   const [recovering, setRecovering] = useState('')
   /** What the loading screen says of the file that the debrid downloads. */
@@ -5220,6 +5295,23 @@ function useSource(
       if (current()) stop(error)
     })
   }
+  /** What the reader of the Motor's playlist asks and tells (#6022). */
+  const [segments] = useState(() => ({
+    only: () => {
+      const now = sourceNow.current
+      return Boolean(
+        now?.manual || now?.remaining === 0 || onlyOne.current === now?.url,
+      )
+    },
+    again: (on: boolean) => {
+      if (on) trace.note({ step: 'recovery', reason: 'same_file' })
+      setRecovering((now) => (on ? SAME_PLACE : now === SAME_PLACE ? '' : now))
+    },
+    lost: (reason: LostReason, status?: number) => {
+      lostFilm.current = { url: sourceNow.current?.url, reason }
+      trace.note({ step: 'episode_remux', reason, status })
+    },
+  }))
   /** The player goes on after a failure, until a file plays. */
   const recoveringFrom = useRef(false)
   function recover(how: string) {
@@ -5275,7 +5367,9 @@ function useSource(
   }
   function mediaFailure(trigger: MediaTrigger, firstFrame = false) {
     const error = mediaError()
-    if (trigger === 'error' && error === 2) tellDelivery(source, 'failed')
+    // A Motor that closed says nothing of how the file arrives.
+    if (trigger === 'error' && error === 2 && lostWhy() !== 'motor_gone')
+      tellDelivery(source, 'failed')
     starts.retry()
     leftByFailure(trigger)
     const reason: PlayCode =
@@ -6951,6 +7045,21 @@ function useSource(
         setPending(false)
         return replayKept(opens)
       }
+      // It only stopped, and there is no other: it stays, and is waited for.
+      if (
+        trigger === 'stalled' &&
+        !request.firstFrame &&
+        source &&
+        source.container !== 'remux' &&
+        error instanceof NoSource &&
+        live() &&
+        onlyOne.current !== source.url
+      ) {
+        onlyOne.current = source.url
+        setPending(false)
+        setRecovering(SAME_PLACE)
+        return
+      }
       if (
         (mediaFailed || failure?.mediaFailed) &&
         source &&
@@ -7201,7 +7310,9 @@ function useSource(
     dropSlow()
     if (goesToMotor('stalled')) return
     remember()
-    const over = !source.manual && source.remaining === 0
+    const over =
+      !source.manual &&
+      (source.remaining === 0 || onlyOne.current === source.url)
     // The files left for last are still to be tried (#4891).
     const comeBack =
       over &&
@@ -7213,6 +7324,14 @@ function useSource(
       stage === 'metadata' ||
       Boolean(props.episode && source.container === 'remux')
     if (skipReload && source.container === 'remux') holdReading(video, true)
+    if (
+      !firstFrame &&
+      !skipReload &&
+      !comeBack &&
+      (source.manual || over) &&
+      keepsOnlyFile(source, video)
+    )
+      return
     const stop =
       source.manual ||
       (skipReload && retriedOpening.current) ||
@@ -7478,6 +7597,7 @@ function useSource(
       return other?.first.fileId === file ? other?.stays : undefined
     },
     note: trace.note,
+    segments,
     reached: timer.mark,
     awaitingTap: () => endPlay('awaitingTap'),
     tell,
@@ -9674,15 +9794,10 @@ export function usePlayer(
       video.removeEventListener('loadedmetadata', cancel)
     }
   }, [video, activeOpening])
-  useEffect(() => {
-    if (!video || shown?.container !== 'remux') return
-    const expire = () => openingExpired(video, 'fragment')
-    video.addEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
-    return () => video.removeEventListener(REMUX_FRAGMENT_TIMEOUT, expire)
-  }, [video, shown?.container])
   const remuxEpisode = Boolean(props.episode && shown?.container === 'remux')
   const recover = useEffectEvent((video: HTMLVideoElement) => {
-    if (waitingForFragment(video)) return
+    // A slow link, and not a stuck one: the Motor still owes the segment.
+    if (awaitsSegment(video)) return
     // While another file opens, nothing is told as `media_stalled`: the stop counts.
     if (!controls.pending) stutters.current?.stalled()
     if (remuxEpisode) return openingExpired(video, 'fragment')
@@ -9737,7 +9852,7 @@ export function usePlayer(
       ownsVideo(element) &&
       attachedAttempt.current === deliveryAttempt &&
       Boolean(shown) &&
-      !waitingForFragment(element) &&
+      !awaitsSegment(element) &&
       !controls.pending &&
       !controls.failure &&
       (Boolean(element.videoWidth) || began.current === element),

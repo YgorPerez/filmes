@@ -147,7 +147,7 @@ for (const captions of ['none', 'fail'] as const) {
     t0 = Date.now()
     await start.click()
     const video = page.getByLabel('Reprodução de T1E2')
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 34; i++) {
       await page.waitForTimeout(2000)
       const at = await video
         .evaluate(

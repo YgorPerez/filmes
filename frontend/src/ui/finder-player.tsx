@@ -154,13 +154,12 @@ import {
   followEpisode,
 } from '@filmes/finder/media-reading'
 import {
-  protectNextFragment,
+  guardPlaylist,
   tellSpareNetwork,
   raceEpisode,
   usePlaylistRef,
 } from './episode-loader'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
-import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName } from '@filmes/finder/voice-labels'
@@ -1937,7 +1936,6 @@ function holdEpisode(
     let proof:
       | import('@filmes/finder/media-reading').EpisodeRendition[]
       | undefined
-    const unprotect = opening.remux && protectNextFragment(engine)
     const detach =
       prepare && !engine.url && opening.picked === undefined
         ? raceEpisode(engine, prepare, (grant) => {
@@ -1968,8 +1966,6 @@ function holdEpisode(
       engine.detachMedia()
       video.dispatchEvent(new Event('error'))
     }
-    // Rivulet cancels generation when its request closes. A ten-second
-    // first-byte timeout can therefore restart the same work indefinitely.
     const fragment = 'hlsFragLoading' as Extract<
       Parameters<typeof engine.on>[0],
       'hlsFragLoading'
@@ -1981,25 +1977,16 @@ function holdEpisode(
       if (engine.media instanceof HTMLVideoElement && media.engine === engine)
         fragmentLoading(engine.media, frag)
     }
-    const policy = engine.config.fragLoadPolicy
     const restore = () => {
       engine.off(fragment, requested)
-      engine.config.fragLoadPolicy = policy
       media.removeEventListener('loadedmetadata', restore)
     }
     if (opening.remux) {
       engine.on(fragment, requested)
-      engine.config.fragLoadPolicy = {
-        default: {
-          ...policy.default,
-          maxTimeToFirstByteMs: EPISODE_METADATA_MS,
-        },
-      }
       media.addEventListener('loadedmetadata', restore)
     }
     engine.once(parsed, pin)
     cancel = () => {
-      if (unprotect) unprotect()
       if (opening.remux) restore()
       detach?.()
       engine.off(parsed, pin)
@@ -2071,12 +2058,16 @@ function Media({
         ceiling: player.ceiling,
       },
   )
+  const { segments } = player
+  const remux = source.container === 'remux'
   const readerRef = useCallback(
     (media: typeof reader.current) => {
       reader.current = media
       if (!media) return
       const stop = holdsWithNetwork(media)
       const quiet = tellSpareNetwork(media)
+      // First: `holdEpisode` lends its loader to the first playlist.
+      const unguard = remux ? guardPlaylist(media, segments) : undefined
       const release = opening && holdEpisode(media, opening)
       // Video.js applies the source prop during render and queues a load
       // even if React discards that render. Only the attached adapter
@@ -2084,12 +2075,13 @@ function Media({
       media.source = playlist
       return () => {
         release?.()
+        unguard?.()
         quiet()
         stop?.()
         reader.current = null
       }
     },
-    [opening, playlist],
+    [opening, playlist, remux, segments],
   )
   const playlistRef = usePlaylistRef(reader, attach)
   const { converted, proxy } = source
