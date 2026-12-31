@@ -166,6 +166,7 @@ export default defineConfig({
           'packages/finder/phone-latency-run.ts',
           'packages/engine/test/temp-folder.ts',
           'scripts/check-code-health.ts',
+          'scripts/device-suite/daily-world.ts',
           'scripts/verify-migrations.ts',
         ],
         rules: { 'temp/no-bare-mkdtemp': 'off' },
