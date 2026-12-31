@@ -85,7 +85,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/disk_test.go
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,89 @@
 +package media
 +
 +import (
@@ -113,8 +113,16 @@
 +	f.picture(t, 0)
 +	before, was := f.reads.Load(), f.producer()
 +	aside := f.s.dir + "-aside"
-+	if err := os.Rename(f.s.dir, aside); err != nil {
-+		t.Fatal(err)
++	// The sound is written as it comes, and Windows renames no folder with an open
++	// file.
++	for until := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
++		err := os.Rename(f.s.dir, aside)
++		if err == nil {
++			break
++		}
++		if time.Now().After(until) {
++			t.Fatal(err)
++		}
 +	}
 +	if err := os.WriteFile(f.s.dir, nil, 0600); err != nil {
 +		t.Fatal(err)
