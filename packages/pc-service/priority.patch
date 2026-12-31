@@ -949,7 +949,7 @@
  		}
 --- /dev/null
 +++ b/internal/media/subtitle_job.go
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,295 @@
 +package media
 +
 +import (
@@ -1071,7 +1071,9 @@
 +			if alone && job.err != nil {
 +				logging.For("media").Warn("subtitle extraction left by its request failed", "kind", subtitleFailure(run, job.err))
 +			}
-+			close(job.done)
++			// Its counts end first: who waits for it may look at them. One that
++			// waits is counted itself, and so still keeps the directory.
++			defer close(job.done)
 +			if !left {
 +				return
 +			}

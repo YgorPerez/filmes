@@ -1,5 +1,5 @@
 import type { SourceDetail } from './source-details.ts'
-import { languageBase } from './language-lists.ts'
+import { languageBase, namesLanguage } from './language-lists.ts'
 import { chooseSubtitle, type SubtitleCandidate } from './subtitles.ts'
 
 type Track = { language: string; id?: string }
@@ -37,6 +37,30 @@ export function preferred<T extends Track>(tracks: readonly T[], code: string) {
     tracks.find((t) => t.language.toLowerCase() === code.toLowerCase()) ??
     tracks.find((t) => languageBase(t.language) === languageBase(code))
   )
+}
+
+/** The one track that says no language, taken for `code`: the source promised
+ * it, and every other track says another (#5556). The app has the same rule
+ * (`unnamedAudio`). */
+export function unnamedTrack<T extends { language?: string }>(
+  tracks: readonly T[],
+  code: string,
+  promised: readonly string[] | undefined,
+) {
+  if (!speaks(promised, code)) return undefined
+  const [unnamed, ...more] = tracks.filter(
+    ({ language = '' }) => !languageBase(language),
+  )
+  const others = tracks.filter((track) => track !== unnamed)
+  return !more.length &&
+    others.every(
+      ({ language = '' }) =>
+        namesLanguage(language) &&
+        languageBase(language) !== 'mis' &&
+        languageBase(language) !== languageBase(code),
+    )
+    ? unnamed
+    : undefined
 }
 
 /** One file, at most five failed automatic selections. An embedded text

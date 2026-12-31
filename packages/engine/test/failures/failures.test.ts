@@ -181,11 +181,13 @@ test('what a pause and the device say is kept only in its own form', async () =>
     film: 'tt9000103',
     device: { kind: 'tv', test: 'bruno' },
   })
-  // A test's report is counted with the others.
-  expect(other.failure).toBe(id)
-  const { reports } = (await f.ok(failure(id), {}, admin))!
+  const read = await Promise.all(
+    [id, other.failure].map((n) => f.ok(failure(n), {}, admin)),
+  )
   expect(
-    reports.map(({ report: { stutter, device } }) => ({ stutter, device })),
+    read
+      .flatMap((one) => one!.reports)
+      .map(({ report: { stutter, device } }) => ({ stutter, device })),
   ).toEqual(
     expect.arrayContaining([
       { stutter: { times: 1 }, device: { kind: 'tv', test: true } },
@@ -592,4 +594,37 @@ test('a child who meets a new failure is not in what the admins are told', async
     version: V1,
     fixedIn: null,
   })
+})
+
+test('what a test drives makes a Falha of its own: it adds nothing to the real one, does not bring it back, and tells nobody (#5919)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const lia = await signUp(f, 'lia-sub', 'Lia Nova')
+  const tested = { device: { ...REPORT.device, test: true } }
+  const real = await keep(f, {}, lia.as)
+  await f.ok(
+    setFailureState(real.failure, { state: 'fixed', version: V1 }),
+    {},
+    admin,
+  )
+
+  const marked = await keep(f, { ...tested, version: V2 }, lia.as)
+  expect(marked.failure).not.toBe(real.failure)
+  expect(marked.news).toBeNull()
+  await keep(f, { ...tested, version: V2, film: 'tt9000103' }, lia.as)
+  expect(await f.ok(failures, {}, admin)).toMatchObject([
+    { id: marked.failure, state: 'new', count: 2, test: true },
+    { id: real.failure, state: 'fixed', count: 1 },
+  ])
+
+  const back = await keep(f, { version: V2 }, lia.as)
+  expect(back).toMatchObject({
+    failure: real.failure,
+    news: { state: 'returned' },
+  })
+  // Among those that wait for someone, a test's comes after the real ones.
+  expect((await f.ok(failures, {}, admin)).map(({ id }) => id)).toEqual([
+    real.failure,
+    marked.failure,
+  ])
 })

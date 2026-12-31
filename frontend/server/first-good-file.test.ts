@@ -154,15 +154,23 @@ test('a file that the network does not carry waits for the other addons, for a w
   expect(added).toEqual(['b'])
 })
 
-test("the device's own torrents keep their order, whatever its network carries (#5448)", async () => {
+test('a torrent that the network does not carry comes after one that fits (#5593)', async () => {
   const addon = held('one')
   addon.answer(
     stream('a', { size: 110e9 }),
     stream('b', { size: 10e9, seeds: 1 }),
   )
-  const options = { ...pt, torrents: true, carried: 20e9 }
-  const found = await torrentSources(film, options, [addon.addon], true)
-  expect(numbers(found)).toEqual({ a: 1, b: 2 })
+  const order = async (more: Partial<SourceOptions>) =>
+    numbers(
+      await torrentSources(
+        film,
+        { ...pt, torrents: true, ...more },
+        [addon.addon],
+        true,
+      ),
+    )
+  expect(await order({})).toEqual({ a: 1, b: 2 })
+  expect(await order({ carried: 20e9 })).toEqual({ b: 1, a: 2 })
 })
 
 test('one good file is enough: the resolver answers while another addon is still searching', async () => {
@@ -1089,6 +1097,84 @@ test.each(
   },
 )
 
+const declaration = { film: 'tt7441658', season: 5, episode: 13, from: 0 }
+const original: SourceOptions = {
+  ...pt,
+  language: 'ja',
+  original: ['ja'],
+  requestedAudio: 'ja',
+  verifyOriginal: true,
+}
+
+function episodes(primary: Stream[]) {
+  const calls: unknown[] = []
+  const addon: Addon = {
+    name: 'episodes',
+    async streams({ season }) {
+      calls.push(season)
+      return season === 5
+        ? primary
+        : [
+            stream('b', {
+              filename: 'Black Clover 183.mkv',
+              index: 0,
+              audio: ['ja'],
+            }),
+          ]
+    },
+  }
+  return { calls, addon }
+}
+
+test('a dub alone cannot hide the original in the alternate episode list', async () => {
+  const { calls, addon } = episodes([stream('a')])
+  const list = await torrentSources(
+    declaration,
+    { ...original, requestedAudio: undefined },
+    [addon],
+  )
+  expect(calls).toEqual([5, 2])
+  expect(list.choices?.map((file) => file.filename)).toEqual([
+    'Black Clover 183.mkv',
+  ])
+})
+
+test('Play respects a fixed height across numberings and never returns a dub', async () => {
+  onTestFinished(closeFileTracks)
+  const { calls, addon } = episodes([
+    stream('a', { audio: ['ja'], resolution: 720 }),
+    stream('c', { audio: ['en'] }),
+  ])
+  const client = key('quality', 'a', 'b', 'c')
+  recordTracks(playbackFile({ hash: 'b'.repeat(40), index: 0 }), {
+    source: 'header',
+    video: null,
+    audio: [
+      {
+        language: 'ja',
+        role: 'main',
+        channels: 2,
+        codec: 'aac',
+        default: true,
+      },
+    ],
+  })
+  const found = await resolveAddon(
+    declaration,
+    [client],
+    {
+      ...original,
+      requestedAudio: undefined,
+      exactQuality: 1080,
+      play: 'quality',
+    },
+    allow,
+    [addon],
+  )
+  expect(calls).toEqual([5, 2])
+  expect(found).toMatchObject({ resolution: 1080, audio: ['ja'] })
+})
+
 const mappedFile = 'Black.Clover.S02E13.Final.Declaration.183.mkv'
 test.each([
   [mappedFile, true],
@@ -1490,6 +1576,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     infoHash: 'f'.repeat(40),
     behaviorHints: { filename },
   }))
+  const pinned = { ...originalOnly, resolution: 1080 }
   const calls: string[] = []
   const opened: (string | null)[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
@@ -1533,7 +1620,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     const start = Date.now()
     const answer = play(
       [provider],
-      { ...originalOnly, play: 'mapped-' + delay },
+      { ...pinned, play: 'mapped-' + delay },
       media,
     ).then((result) => ({ result, elapsed: Date.now() - start }))
     expect(await waits(answer)).toBe(false)
@@ -1559,7 +1646,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
     const start = Date.now()
     const adjacent = await play(
       [provider],
-      { ...originalOnly, play: 'adjacent-' + delay },
+      { ...pinned, play: 'adjacent-' + delay },
       { ...media, episode: 12 },
     )
     expect(adjacent.error).toBe('no_source')
@@ -1573,7 +1660,7 @@ test('a capped pack yields only Final Declaration at the requested quality on co
   const selected = streams.find((s) => s.hash === pack[2]!.infoHash)!
   const targeted = await play(
     [provider],
-    { ...originalOnly, play: 'targeted', expectedFile: playbackFile(selected) },
+    { ...pinned, play: 'targeted', expectedFile: playbackFile(selected) },
     media,
   )
   expect(targeted).toMatchObject({ audio: ['ja'], file: { fileIdx: 2 } })
@@ -1647,6 +1734,79 @@ const alternateFile = stream('b', {
   audio: ['ja'],
   filename: 'Black Clover 2026 S02E13 Final Declaration.mkv',
 })
+
+test.each([
+  [
+    'remembered',
+    {},
+    {
+      audio: ['ja'],
+      resolution: 1080,
+      file: { infoHash: 'b'.repeat(40), fileIdx: 0 },
+    },
+  ],
+  ['pinned', { resolution: 2160 }, { error: 'no_source' }],
+] as const)(
+  'Final Declaration without the %s 4K never plays a dub or a neighbor',
+  async (_, asked, expected) => {
+    onTestFinished(closeFileTracks)
+    downloaded = ['a', 'b', 'c']
+    const { filename } = alternateFile
+    downloadedFile(filename!)
+    const { addon, answer } = held('fake')
+    answer(
+      // Her 4K, in a dub and of the episode before.
+      {
+        ...alternateFile,
+        hash: 'a'.repeat(40),
+        resolution: 2160,
+        audio: ['en'],
+      },
+      {
+        ...alternateFile,
+        hash: 'c'.repeat(40),
+        resolution: 2160,
+        filename: 'Black Clover S02E12 182.mkv',
+      },
+      alternateFile,
+    )
+    const result = await play(
+      [addon],
+      { ...japanese, exactQuality: 2160, ...asked },
+      finalDeclaration,
+    )
+    expect(result).toMatchObject(expected)
+    expect('url' in result).toBe(!('error' in expected))
+  },
+)
+
+test.each([
+  ['she chose by hand', true, { resolution: 1080, audio: ['ja'] }],
+  ['the app gets ready by itself', undefined, { error: 'no_source' }],
+] as const)(
+  'after a pick of 4K, a 1080p file of Final Declaration that %s',
+  async (_, pressed, expected) => {
+    onTestFinished(closeFileTracks)
+    downloaded = ['b']
+    downloadedFile(alternateFile.filename!)
+    const { addon, answer } = held('fake')
+    answer(alternateFile)
+    const result = await play(
+      [addon],
+      {
+        ...japanese,
+        exactQuality: 2160,
+        anyAudio: true,
+        manual: true,
+        step: false,
+        expectedFile: playbackFile(alternateFile),
+        pressed,
+      },
+      finalDeclaration,
+    )
+    expect(result).toMatchObject(expected)
+  },
+)
 
 function delayedEpisodes() {
   const primary = held('primary')
@@ -1972,6 +2132,22 @@ test.each([true, false])(
     })
     const { primary, alternate, addon } = delayedEpisodes()
     const client = key('winner', 'a', 'b')
+    onTestFinished(closeFileTracks)
+    // Only a file confirmed in Japanese opens for this episode (#5568).
+    for (const letter of ['a', 'b'])
+      recordTracks(playbackFile({ hash: letter.repeat(40), index: 0 }), {
+        source: 'header',
+        video: null,
+        audio: [
+          {
+            language: 'ja',
+            role: 'main',
+            channels: 2,
+            codec: 'aac',
+            default: true,
+          },
+        ],
+      })
     client.open = async () => {
       if (canonical) alternate.answer()
       else primary.answer()
@@ -2127,5 +2303,384 @@ test.each([
     )
     expect(result.audio).toEqual(accepted ? ['ja'] : undefined)
     expect(result.file?.fileIdx).toBe(accepted ? 0 : undefined)
+  },
+)
+
+/** What an addon answers under one numbering, and when. */
+type Reply = { ms: number; fails?: boolean; files?: Stream[] }
+
+/** Two addons asked for Final Declaration (#6003): one takes 300 ms, and the
+ * other does as `other` says. The catalog's numbering has nothing unless
+ * `catalog` says what each answers there. `asked` has each request made, and
+ * `came` each file that arrived. */
+function twoAddons(
+  other: Reply,
+  files: Stream[],
+  catalog: { quick?: Stream[]; other?: Reply } = {},
+) {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const asked: string[] = []
+  const came: Stream[] = []
+  const addon = (name: string, first: Reply, second: Reply): Addon => ({
+    name,
+    streams({ season }) {
+      asked.push(name + ' ' + String(season))
+      const { ms, fails, files = [] } = season === 2 ? second : first
+      const { promise, resolve, reject } = Promise.withResolvers<Stream[]>()
+      setTimeout(() => {
+        if (fails) return reject(new AddonFailure('addon_unavailable'))
+        came.push(...files)
+        resolve(files)
+      }, ms)
+      return promise
+    },
+  })
+  const from = [
+    addon('quick', { ms: 300, files: catalog.quick }, { ms: 300, files }),
+    addon('other', catalog.other ?? { ...other, files: [] }, other),
+  ]
+  return { asked, came, from }
+}
+const mapped = (letter: string, more: Partial<Stream> = {}) =>
+  stream(letter, { ...alternateFile, hash: letter.repeat(40), ...more })
+
+/** What a play answers and how long it took, by the clock of the test. */
+async function clocked<A>(work: Promise<A>) {
+  // Read on first use, which the clock of the test would not wait for.
+  await import('../test/matroska')
+  const began = Date.now()
+  let took: number | undefined
+  const over = work.then((answer) => {
+    took = Date.now() - began
+    return answer
+  })
+  while (took === undefined && Date.now() - began < 20_000) {
+    await waits(over)
+    if (took === undefined) await vi.advanceTimersByTimeAsync(100)
+  }
+  return { answer: await over, took }
+}
+
+test.each([
+  ['is silent', { ms: 8000, fails: true }, 1080, 3300],
+  ['is silent, with 720p here', { ms: 8000, fails: true }, 720, 4000],
+  ['fails after 5 s, with 720p here', { ms: 5000, fails: true }, 720, 4000],
+  ['fails at once', { ms: 300, fails: true }, 720, 600],
+  ['answers', { ms: 300 }, 720, 600],
+] as const)(
+  'an addon that %s holds Final Declaration back once, not at each numbering nor at each file (#6003)',
+  async (how, other, resolution, expected) => {
+    onTestFinished(closeFileTracks)
+    downloadedFile(alternateFile.filename!)
+    downloaded = ['a', 'c']
+    const files = [mapped('a', { resolution }), mapped('c', { resolution })]
+    const { asked, from } = twoAddons(other, files)
+    const options = { ...japanese, play: how }
+    const first = await clocked(play(from, options, finalDeclaration))
+    expect(first.answer).toMatchObject({ audio: ['ja'], resolution })
+    expect(first.took).toBe(expected)
+    expect(asked).toEqual(['quick 5', 'other 5', 'quick 2', 'other 2'])
+    const next = await clocked(
+      play(
+        from,
+        { ...options, failedFiles: new Set([playbackFile(files[0]!)]) },
+        finalDeclaration,
+      ),
+    )
+    expect(next.answer).toMatchObject({
+      file: { infoHash: 'c'.repeat(40) },
+      audio: ['ja'],
+    })
+    // One that fails at once is asked again, as before.
+    expect(next.took).toBeLessThanOrEqual(600)
+  },
+)
+
+test('an addon that fails in the other numbering does not lengthen the wait for a silent one (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a']
+  const { from } = twoAddons({ ms: 8000, fails: true }, [
+    mapped('a', { resolution: 720 }),
+  ])
+  const broken: Addon = {
+    name: 'broken',
+    streams: async ({ season }) => {
+      if (season === 5) return []
+      await new Promise((over) => setTimeout(over, 500))
+      throw new AddonFailure('addon_unavailable')
+    },
+  }
+  const { answer, took } = await clocked(
+    play([...from, broken], { ...japanese, play: 'broken' }, finalDeclaration),
+  )
+  expect(answer).toMatchObject({ resolution: 720, audio: ['ja'] })
+  expect(took).toBe(4000)
+})
+
+test('a play that goes on past a silent addon asks no other numbering while the first one has a file (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile('Black Clover S05E13 Final Declaration.mkv')
+  downloaded = ['a', 'c']
+  const { from } = twoAddons({ ms: 8000, fails: true }, [])
+  const own = ['a', 'c'].map((letter) =>
+    stream(letter, {
+      index: 0,
+      audio: ['ja'],
+      resolution: 720,
+      filename: 'Black Clover S05E13 Final Declaration.mkv',
+    }),
+  )
+  const seasons: unknown[] = []
+  const catalog: Addon = {
+    name: 'catalog',
+    streams: async ({ season }) => {
+      seasons.push(season)
+      return own
+    },
+  }
+  const addons = [catalog, from[1]!]
+  const options = { ...japanese, play: 'catalog' }
+  const first = await clocked(play(addons, options, finalDeclaration))
+  expect(first).toMatchObject({ took: 3000, answer: { audio: ['ja'] } })
+  const again = await clocked(
+    play(
+      addons,
+      { ...options, failedFiles: new Set([playbackFile(own[0]!)]) },
+      finalDeclaration,
+    ),
+  )
+  expect(again.answer).toMatchObject({ file: { infoHash: own[1]!.hash } })
+  expect(again.took).toBeLessThanOrEqual(100)
+  expect(seasons).toEqual([5])
+})
+
+test('an addon that answered the first numbering keeps its time for a better file in the other (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a', 'b']
+  const { from } = twoAddons({ ms: 2000, files: [mapped('b')] }, [
+    mapped('a', { resolution: 720 }),
+  ])
+  const { answer, took } = await clocked(
+    play(from, { ...japanese, play: 'better' }, finalDeclaration),
+  )
+  expect(answer).toMatchObject({ resolution: 1080, audio: ['ja'] })
+  expect(took).toBe(4000)
+})
+
+test('what a silent addon brings late joins the list and leaves the file that plays (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a', 'b']
+  const { asked, from } = twoAddons({ ms: 4000, files: [mapped('b')] }, [
+    mapped('a', { resolution: 720 }),
+  ])
+  const options = { ...japanese, play: 'late' }
+  const first = await clocked(play(from, options, finalDeclaration))
+  expect(first).toMatchObject({
+    took: 4000,
+    answer: { next: 1, more: true, file: { infoHash: 'a'.repeat(40) } },
+  })
+  await vi.advanceTimersByTimeAsync(4000)
+  const list = await torrentSources(finalDeclaration, options, from, true)
+  expect(numbers(list)).toEqual({ a: 1, b: 2 })
+  expect(asked).toHaveLength(4)
+})
+
+test('neither a dub nor the episode before ends the wait for a silent addon (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a', 'b', 'c']
+  const { from } = twoAddons({ ms: 4000, files: [mapped('b')] }, [
+    mapped('a', { audio: ['en'] }),
+    mapped('c', { filename: 'Black Clover S02E12 182.mkv' }),
+  ])
+  const { answer, took } = await clocked(
+    play(from, { ...japanese, play: 'dub' }, finalDeclaration),
+  )
+  expect(answer).toMatchObject({
+    audio: ['ja'],
+    file: { infoHash: 'b'.repeat(40) },
+  })
+  expect(took).toBe(7000)
+})
+
+test('the log says how long a play waited for the lists (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  closeServerStages()
+  onTestFinished(closeServerStages)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a']
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  onTestFinished(() => {
+    log.mockRestore()
+  })
+  const { from } = twoAddons({ ms: 8000, fails: true }, [mapped('a')])
+  const { answer } = await clocked(
+    timeResolver({ from: 0, browser: true }, 'debrid', undefined, async () =>
+      Response.json(
+        await play(from, { ...japanese, play: 'log' }, finalDeclaration),
+      ),
+    ),
+  )
+  const line = String(log.mock.calls.flat()[0])
+  expect(line).toMatch(
+    /^resolver: site unknown debrid: (?:[a-z-]+ \d+ms(?: failed)?(?:, |$))+$/,
+  )
+  expect(line).toMatch(/\blists \d+ms/)
+  expect(
+    JSON.parse(answer.headers.get('Finder-Discovery') ?? 'null'),
+  ).toMatchObject({ listWaitMs: expect.any(Number) as number })
+})
+
+const own = (letter: string, resolution = 1080) =>
+  mapped(letter, {
+    resolution,
+    filename: 'Black Clover S05E13 Final Declaration.mkv',
+  })
+
+test('the list asked right after the first answer waits for the late file and asks nobody again (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile('Black Clover S05E13 Final Declaration.mkv')
+  downloaded = ['a', 'b', 'c']
+  const { asked, from } = twoAddons({ ms: 300 }, [mapped('c')], {
+    quick: [own('a', 720)],
+    other: { ms: 5000, files: [own('b')] },
+  })
+  const options = { ...japanese, play: 'whole' }
+  const first = await clocked(play(from, options, finalDeclaration))
+  expect(first).toMatchObject({
+    took: 3000,
+    answer: { more: true, file: { infoHash: 'a'.repeat(40) } },
+  })
+  const { answer } = await clocked(
+    refreshAddon(finalDeclaration, 'key', options, from),
+  )
+  if (answer instanceof Response) throw new Error('refused')
+  expect(numbers(answer)).toEqual({ a: 1, b: 2 })
+  expect(asked).toEqual(['quick 5', 'other 5'])
+})
+
+test('an addon silent in the first numbering still has a moment for a better file in the other (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a', 'b']
+  const { from } = twoAddons(
+    { ms: 500, files: [mapped('b')] },
+    [mapped('a', { resolution: 720 })],
+    { other: { ms: 5000 } },
+  )
+  const { answer, took } = await clocked(
+    play(from, { ...japanese, play: 'moment' }, finalDeclaration),
+  )
+  expect(answer).toMatchObject({ resolution: 1080, audio: ['ja'] })
+  expect(took).toBe(3500)
+})
+
+test('an addon that fails at once does not give a silent one its time again (#6003)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile(alternateFile.filename!)
+  downloaded = ['a', 'c']
+  const files = ['a', 'c'].map((letter) => mapped(letter, { resolution: 720 }))
+  const { from } = twoAddons({ ms: 8000, fails: true }, files)
+  const broken: Addon = {
+    name: 'broken',
+    streams: async () => {
+      await new Promise((over) => setTimeout(over, 100))
+      throw new AddonFailure('addon_unavailable')
+    },
+  }
+  const addons = [...from, broken]
+  const options = { ...japanese, play: 'again' }
+  await clocked(play(addons, options, finalDeclaration))
+  const next = await clocked(
+    play(
+      addons,
+      { ...options, failedFiles: new Set([playbackFile(files[0]!)]) },
+      finalDeclaration,
+    ),
+  )
+  expect(next.answer).toMatchObject({ file: { infoHash: 'c'.repeat(40) } })
+  // Its own two failures, one at each numbering.
+  expect(next.took).toBeLessThanOrEqual(200)
+})
+
+const replies: Reply[] = [
+  { ms: 300 },
+  { ms: 700 },
+  { ms: 2000 },
+  { ms: 5000 },
+  { ms: 8000, fails: true },
+]
+/** Each pair of times of the other addon, with the catalog's numbering empty
+ * or not, and with the better file at either addon. */
+const arrivals = replies.flatMap((first) =>
+  replies.flatMap((second) =>
+    [false, true].flatMap((listed) =>
+      [false, true].map((better) => ({ first, second, listed, better })),
+    ),
+  ),
+)
+test.each(arrivals)(
+  'in any order of arrival, the best Japanese file of Final Declaration here plays: $first.ms, $second.ms, $listed, $better (#6003)',
+  async ({ first, second, listed, better }) => {
+    onTestFinished(closeFileTracks)
+    const names = {
+      2: alternateFile.filename!,
+      5: 'Black Clover S05E13 Final Declaration.mkv',
+    }
+    downloaded = ['a', 'b', 'd', 'e']
+    downloadedFile(names[listed ? 5 : 2])
+    const [here, there] = better ? [1080, 720] : [720, 1080]
+    /** A file of hers, and what must never play in its place. */
+    const wrong = [
+      mapped('d', { resolution: 2160, audio: ['en'] }),
+      mapped('e', {
+        resolution: 2160,
+        filename: 'Black Clover S02E12 182.mkv',
+      }),
+    ]
+    const hers = (letter: string, resolution: number) =>
+      listed ? own(letter, resolution) : mapped(letter, { resolution })
+    const at = (files: Stream[]) => ({
+      catalog: listed ? [...wrong, ...files] : wrong,
+      mapped: listed ? wrong : [...wrong, ...files],
+    })
+    const quick = at([hers('a', here)])
+    const other = at([hers('b', there)])
+    const { came, from } = twoAddons(
+      { ...second, files: other.mapped },
+      quick.mapped,
+      { quick: quick.catalog, other: { ...first, files: other.catalog } },
+    )
+    const { answer } = await clocked(
+      play(
+        from,
+        { ...japanese, play: JSON.stringify([first, second, listed, better]) },
+        finalDeclaration,
+      ).then((found) => ({
+        found,
+        best: Math.max(
+          ...came
+            .filter(({ hash }) => 'ab'.includes(hash[0]!))
+            .map(({ resolution = 0 }) => resolution),
+        ),
+      })),
+    )
+    expect(answer.found).toMatchObject({
+      audio: ['ja'],
+      resolution: answer.best,
+      file: { infoHash: expect.stringMatching(/^[ab]/) as string },
+    })
+    // The other addon's 1080p is worth its wait: 3 s for a first question, and
+    // 1 s for the second one while the first has no answer.
+    const inTime = listed
+      ? first.ms < PATIENCE_MS
+      : second.ms < (first.ms < PATIENCE_MS ? PATIENCE_MS : 1000)
+    expect(answer.best).toBeGreaterThanOrEqual(better || inTime ? 1080 : 720)
   },
 )

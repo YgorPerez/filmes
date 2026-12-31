@@ -205,9 +205,15 @@ export const discoveryOf = shape({
   inspected: count,
   listed: count,
   listMs: upTo(DAY_MS),
+  /** The wait for the addons' lists, in both numberings (#6003). */
+  listWaitMs: upTo(DAY_MS),
   resolveMs: upTo(DAY_MS),
   inventoryMs: upTo(DAY_MS),
   openMs: upTo(DAY_MS),
+  /** The wait for the check of the debrid's converter, and for the links that
+   * the addons open themselves (#5921). */
+  converterMs: upTo(DAY_MS),
+  directMs: upTo(DAY_MS),
   empty: count,
   failed: count,
   mapped: count,

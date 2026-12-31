@@ -121,7 +121,7 @@ import { playbackHistory, recordOutcome } from './playback-history'
 import { keepStart, MOST_BYTES } from '../../server/playback-starts'
 import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
-import { timeResolver } from '../../server/playback-stages'
+import { timed, timeResolver } from '../../server/playback-stages'
 import { resumeCount, type ResumeCount } from '../../server/resume-counts'
 import { type NotAired, notAired } from '@filmes/finder/not-aired'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -3223,6 +3223,8 @@ async function addonPlayback(
       (body.browser === true && resolved.converterDown) || undefined,
     converterFailedFile:
       (body.browser === true && resolved.converterFailedFile) || undefined,
+    converterLast:
+      (body.browser === true && resolved.converterLast) || undefined,
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
@@ -4429,7 +4431,7 @@ async function withoutConverter(
     void converterIsDown(clients)
     return converterKnownDown()
   }
-  return converterIsDown(clients)
+  return timed('converter-check', () => converterIsDown(clients))
 }
 
 /** The debrids of the Casa, or the Chave do Finder once every key of the Casa
@@ -5271,6 +5273,7 @@ type Choice = {
   route?: 'torrent'
   selfSufficient?: true
   toFetch?: true
+  tooHeavy?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** A listing names audio it advertises; only the device confirms a track, or
@@ -5327,14 +5330,15 @@ const sourceDetail = (
   }) satisfies SourceDetail
 
 /** Whether the network of the device carries the file (#5448); undefined when
- * nobody knows, and of one that its own peers bring. */
+ * nobody knows, and of a torrent whose turn it does not change (#5593). */
 const fits = (
-  { size, route }: Choice,
+  { size, route, tooHeavy }: Choice,
   { networkSpeed, titleLength }: Record<string, unknown>,
 ) => {
   const carried = carriedSize(networkSpeed, titleLength)
-  if (!carried || !size || route === 'torrent') return undefined
-  return size <= carried
+  if (!carried || !size) return undefined
+  if (size <= carried) return true
+  return route === 'torrent' && !tooHeavy ? undefined : false
 }
 
 /** The torrent behind a file the device plays by its own peers, for it to

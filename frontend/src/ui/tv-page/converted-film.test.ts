@@ -340,6 +340,84 @@ test.each([
   expect(lost.mock.calls).toEqual([['media_stalled']])
 })
 
+test.each([20_000, 8000])(
+  'a silent first read can recover in the same %i ms opening without losing the voice or position',
+  async (budget) => {
+    const send = fetch
+    const requests: string[] = []
+    let stopped = false
+    vi.stubGlobal('fetch', async (url: string, { signal }: RequestInit) => {
+      requests.push(url)
+      if (requests.length > 1) return send(url)
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            signal!.addEventListener('abort', () => {
+              stopped = true
+              controller.error(signal!.reason)
+            })
+          },
+        }),
+      )
+    })
+    const lost = vi.fn<() => void>()
+    const film = convertedFilm(about, {
+      languages: ['de'],
+      trouble,
+      patience: () => budget,
+    })!
+    film.start(video, 40_500, lost)
+    video.currentTime = 40.5
+    await passes(budget - 1)
+    expect(stopped).toBe(true)
+    expect(requests[1]).toBe(requests[0])
+    expect(pieces[0]).toBe('ger1 40')
+    expect(until).toBeGreaterThan(40.5)
+    expect(video.currentTime).toBe(40.5)
+    expect(trouble.mock.calls).toEqual([
+      ['first_byte', { reason: 'no_answer' }],
+    ])
+    expect(lost).not.toHaveBeenCalled()
+    film.stop()
+  },
+)
+
+test('a partial MP4 header keeps the connection for the rest of the opening', async () => {
+  let body!: ReadableStreamDefaultController<Uint8Array>
+  const response = new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        body = controller
+        body.enqueue(box('moov').slice(0, 4))
+      },
+    }),
+  )
+  const read = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+    async (_url, { signal }) => {
+      signal!.addEventListener('abort', () => body.error(signal!.reason))
+      return response
+    },
+  )
+  vi.stubGlobal('fetch', read)
+  const lost = vi.fn<() => void>()
+  const film = convertedFilm(about, {
+    languages: ['en'],
+    trouble,
+    patience: () => 8000,
+  })!
+  film.start(video, 0, lost)
+  await passes(6000)
+  body.enqueue(box('moov').slice(4))
+  body.enqueue(box('moof'))
+  body.enqueue(box('mdat', weight - 8))
+  await passes(0)
+  expect(until).toBe(1)
+  expect(read).toHaveBeenCalledOnce()
+  expect(trouble).not.toHaveBeenCalled()
+  expect(lost).not.toHaveBeenCalled()
+  film.stop()
+})
+
 test('a converter that says nothing is told apart from one that refuses (#4173)', async () => {
   vi.stubGlobal(
     'fetch',

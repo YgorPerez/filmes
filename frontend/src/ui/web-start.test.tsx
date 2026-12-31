@@ -878,6 +878,18 @@ it('takes only debrid opening time from the first combined discovery request', a
         resolveMs: 980,
         openMs: 510,
         host: 'private.example',
+        // One row a provider, as the server sends them (#5921).
+        providers: Array.from({ length: 12 }, (_, slot) => ({
+          slot,
+          state: 'answered',
+          cached: true,
+          limit: 'unknown',
+          listed: 194,
+          matched: 193,
+          admitted: 193,
+          eligible: 165,
+          selected: 0,
+        })),
       }),
     )
     return response

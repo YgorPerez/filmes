@@ -1,13 +1,18 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import androidx.media3.common.Player
 import java.io.File
+import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** When a file is left for being slower than the film (#4999), by packages/finder/slow-arrival-golden.json. */
 @RunWith(RobolectricTestRunner::class)
@@ -86,13 +91,37 @@ class SlowFileTest {
             val pace = CandidatePace()
             val film = Film(case)
             var said: Pair<String, Long>? = null
+            var behindAt: Long? = null
             film.each { step ->
                 film.moves(step, plays = false)
                 pace.look(film.now, film.held.toLong(), film.speed.toFloat(),
-                    waits = step.optBoolean("waits"), full = step.optBoolean("full"))
+                    waits = step.optBoolean("waits"), full = step.optBoolean("full"),
+                    foregroundMs = step.optLong("foregroundMs", case.optLong("foregroundMs", Long.MAX_VALUE)))
+                if (pace.behind && behindAt == null) behindAt = film.now
                 if (said == null) pace.keeps?.let { said = (if (it) "keeps" else "slow") to film.now }
             }
             assertEquals(case.getString("name"), if (case.isNull("verdict")) null else case.getString("verdict") to case.getLong("atMs"), said)
+            assertEquals(case.getString("name"), if (case.has("behindAtMs")) case.getLong("behindAtMs") else null, behindAt)
+        }
+    }
+
+    @Test fun onlyCurrentProgressQualifiesTheFileWhileItsPictureOpens() {
+        val pace = CandidatePace()
+        for (step in golden.objects("freshness")) {
+            if (step.optBoolean("seek")) pace.sent()
+            val now = step.getLong("now")
+            pace.look(now, step.getLong("held"), 1f, waits = step.optBoolean("waits"), full = false)
+            if (step.has("left")) assertEquals(step.getLong("left"), pace.left)
+            assertEquals(now.toString(), if (step.isNull("keeps")) null else step.getBoolean("keeps"), pace.keeps)
+        }
+    }
+
+    @Test fun aFileThatArrivesWellNeedsToReadUntilItProvedItself() {
+        val pace = CandidatePace()
+        for (step in golden.objects("proofs")) {
+            if (step.optBoolean("seek")) pace.sent()
+            pace.look(step.getLong("now"), step.getLong("held"), 1f, waits = false, full = false)
+            assertEquals(step.getLong("now").toString(), step.getBoolean("needs"), pace.needsProof)
         }
     }
 
@@ -102,18 +131,70 @@ class SlowFileTest {
             val film = Film(case)
             var from: Long? = null
             var on: Long? = null
-            fun look(stands: Boolean) {
-                first.look(film.now, film.at.toLong(), film.held.toLong(), stands)
+            fun look(stands: Boolean, needsProof: Boolean = false) {
+                first.look(film.now, film.at.toLong(), film.held.toLong(), stands, needsProof)
                 if (first.waits && from == null) from = film.now
                 if (!first.waits && from != null && on == null) on = film.now
             }
             look(stands = film.held == 0.0)
             film.each { step ->
                 film.moves(step, plays = true)
-                look(stands = film.held == 0.0)
+                look(stands = film.held == 0.0, step.optBoolean("needsProof"))
             }
             assertEquals(case.getString("name"), case.time("waitsFromMs"), from)
             assertEquals(case.getString("name"), if (case.has("goesOnFromMs")) case.getLong("goesOnFromMs") else null, on)
+        }
+    }
+
+    /** What the TCL saw as the quality below opened, by its clock: what the film held, and the other file. It read at six times
+     * the pace of the film when it was held back, for the rest of the film (#5886). */
+    @Test fun aFileThatOpensAsTheFilmLosesPaceReadsOn() {
+        val first = FilmFirst(.572)
+        val pace = CandidatePace()
+        for ((now, film, other) in listOf(Triple(11_930L, 6_944L, 0L), Triple(12_470L, 6_739L, 0L), Triple(13_340L, 6_030L, 0L),
+            Triple(13_840L, 5_780L, 0L), Triple(14_340L, 5_590L, 0L), Triple(14_850L, 5_083L, 0L), Triple(15_100L, 4_900L, 646L),
+            Triple(15_350L, 4_788L, 1_008L), Triple(15_850L, 4_458L, 1_008L), Triple(16_350L, 4_073L, 3_888L), Triple(16_850L, 3_736L, 3_888L))) {
+            val opened = !pace.silent
+            first.look(now, now, film, stands = false, pace.needsProof)
+            assertFalse("$now", first.waits && opened)
+            pace.look(now, other, 1f, first.waits, full = false, first.foregroundMs)
+        }
+    }
+
+    /** After a jump to where the film is, it holds all it may while its decoder gets to the picture (#5886). */
+    @Test fun aFileThatHoldsAllItMayIsNotSlowBeforeItsPicture() {
+        var held = 0L
+        val player = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getTotalBufferedDuration" -> held
+                "isLoading" -> true
+                "getPlaybackState" -> Player.STATE_BUFFERING
+                else -> error(method.name)
+            }
+        } as Player
+        val first = FilmFirst(.5).apply { look(0, 0, 287, stands = false) }
+        val slow = SlowTrial(first) { 1f }
+        for (at in listOf(8_818L, 11_645L, 11_693L, 11_693L, 11_693L)) {
+            held = at
+            slow.look(player)
+            assertNotEquals("$at held", false, slow.keeps)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(SlowTrial.LOOK_MS))
+        }
+    }
+
+    @Test fun theQualityHasAnotherTryOnlyWhileTheFilmLastsForIt() {
+        for (case in golden.objects("tries")) {
+            val time = FilmTime(case.getDouble("before"))
+            val film = Film(case)
+            fun look() = time.look(film.now, film.at.toLong(), film.held.toLong(), film.speed.toFloat(), stands = film.held == 0.0)
+            look()
+            film.each { step ->
+                film.moves(step, plays = true)
+                look()
+            }
+            assertEquals(case.getString("name"), case.getBoolean("fits"), time.fits(case.optLong("afterMs")))
+            assertEquals(case.getString("name"), case.getBoolean("opens"), time.lasts(OTHER_OPENS_MS))
+            assertEquals(case.getString("name"), case.optBoolean("stopped"), time.stopped)
         }
     }
 
@@ -134,9 +215,13 @@ class SlowFileTest {
 
     @Test fun aFileThatStayedIsLookedAtAgainOnceTheListHasAnother() {
         for (case in golden.objects("kept")) {
-            fun files(key: String) = case.getJSONArray(key).let { list -> List(list.length()) { list.getString(it) } }
+            fun files(key: String, fetch: String): List<SourceDetail> {
+                val pending = case.optJSONArray(fetch)?.let { list -> List(list.length(), list::getString) }.orEmpty()
+                val list = case.getJSONArray(key)
+                return List(list.length()) { SourceDetail(it + 1, fileId = list.getString(it), toFetch = list.getString(it) in pending) }
+            }
             assertEquals(case.getString("name"), case.getBoolean("stays"),
-                KeptFile(case.getString("file"), files("before")).stays(case.getString("playing")) { files("now") })
+                KeptFile(case.getString("file"), files("before", "fetchBefore")).stays(case.getString("playing")) { files("now", "fetchNow") })
         }
     }
 
@@ -154,6 +239,9 @@ class SlowFileTest {
         assertEquals("Counted with the changes for many short stops", golden.getInt("changes"), Stops.MOVES)
         assertEquals(golden.getInt("files"), SLOW_FILES_TRIED)
         assertEquals(golden.getLong("limitMs"), SLOW_LIMIT_MS)
+        assertEquals(golden.getLong("behindMs"), SLOW_BEHIND_MS)
+        assertEquals(golden.getInt("belowReady"), SLOW_BELOW_READY)
+        assertEquals(golden.getInt("belowAsked"), SLOW_BELOW_ASKED)
         val first = golden.getJSONObject("first")
         assertEquals(first.getLong("littleMs"), FILM_LITTLE_MS)
         assertEquals(first.getLong("windowMs"), FILM_FIRST_WINDOW_MS)

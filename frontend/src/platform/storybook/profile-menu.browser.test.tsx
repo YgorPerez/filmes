@@ -1,6 +1,5 @@
-import { screen, within } from 'storybook/test'
+import { screen, userEvent, within } from 'storybook/test'
 import { expect, it, vi } from 'vite-plus/test'
-import { userEvent } from 'vite-plus/test/browser/context'
 import { facesKey } from '../../ui/ds/profile-menu-props'
 import { firstDialog, renderMenu } from './profile-menu-fixture'
 

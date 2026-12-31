@@ -49,6 +49,7 @@ type Listening struct {
 	running string
 	cancel  context.CancelFunc
 	failed  map[string]bool
+	cuts    cuts
 }
 
 // TextTrack is a subtitle stream ffmpeg reads as text.
@@ -158,7 +159,14 @@ func (l *Listening) ensure(key, input string, textOnly bool) {
 		if l.running == key {
 			l.running, l.cancel = "", nil
 		}
+		if err == nil {
+			delete(l.cuts, key)
+		}
 		if err != nil && ctx.Err() == nil {
+			if l.cuts.again(key, err) {
+				logf("listen: %s will be read again: %v", key, err)
+				return
+			}
 			logf("listen: giving up on %s: %v", key, err)
 			if l.failed == nil {
 				l.failed = map[string]bool{}

@@ -3,6 +3,7 @@
 // its place. `slow-file.ts` has the rule. What a file is, how it opens and
 // what a change does are the player's.
 
+import { namesLanguage } from './language-lists.ts'
 import { speaks } from './playback-lifecycle.ts'
 import {
   episodeLength,
@@ -12,23 +13,36 @@ import {
   readingRests,
 } from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
-import { PICK_FILE_LIMIT_MS } from './player-pick.ts'
+import { PICK_FILE_LIMIT_MS, PICK_SILENT_LIMIT_MS } from './player-pick.ts'
 import {
+  BELOW_ASKED,
+  BELOW_READY,
   CandidatePace,
   CHANGES,
   ENOUGH_MS,
   FILES,
   FilmFirst,
+  FilmTime,
   type FilmLook,
   KeptFile,
   lastsOther,
   LIMIT_MS,
+  nextDown,
+  ofQuality,
+  OPENS_MS,
+  READY_MS,
   SlowFileWatch,
+  WINDOW_MS,
 } from './slow-file.ts'
 import type { SourceDetail } from './source-details.ts'
 
 /** A track that arrived after canplay takes precedence over the file header.
- * A listing alone never establishes which voice will play. */
+ * A listing alone never establishes which voice will play, but a track that was
+ * read and names no language does not prove it wrong (#5868): `confirmed` is
+ * empty for one in the header. When nobody knows what the film is `wanted` in,
+ * its original languages are what counts. A film in a dub goes on only in a
+ * file that names that dub: a track with no language may be the original
+ * (#5879). */
 export function handoffVoice(
   video: HTMLVideoElement,
   wanted: string | undefined,
@@ -37,16 +51,19 @@ export function handoffVoice(
 ) {
   type Track = { enabled: boolean; language: string }
   const tracks = (video as { audioTracks?: ArrayLike<Track> }).audioTracks
-  const heard = tracks?.length
-    ? Array.from(tracks).find((track) => track.enabled)?.language
-    : confirmed
-  return Boolean(
-    heard &&
-    wanted &&
-    speaks([heard], wanted) &&
-    (!originals?.length || speaks(originals, heard)),
-  )
+  const track = Array.from(tracks ?? []).find(({ enabled }) => enabled)
+  if (tracks?.length && !track) return false
+  const film = names(wanted) ? wanted : undefined
+  const expected = film ? [film] : (originals ?? [])
+  if (!expected.length) return true
+  const heard = [track?.language, confirmed].find(names)
+  if (heard) return speaks(expected, heard)
+  const dubbed = film && originals?.length && !speaks(originals, film)
+  return !dubbed && (track !== undefined || confirmed === '')
 }
+
+const names = (tag?: string | null): tag is string =>
+  namesLanguage(tag ?? undefined)
 
 /** The film's file, and the list it is of. */
 type Playing = { fileId?: string; sourceDetails?: readonly SourceDetail[] }
@@ -73,9 +90,46 @@ export class SlowFiles {
   readonly files = new Set<string>()
   /** The one none could take the place of. */
   private kept?: KeptFile
-  /** The quality a slow file took the play down to: nothing goes above it by
-   * itself, unless nothing else plays. */
+  private check?: AbortController
+  private previous?: number
+  private attempted = false
+
+  /** Only a proactive descent earns a return, once per play. Reserve the
+   * remaining slow change in case delivery falls again. */
+  restore(now: number, film: FilmLook, automatic: boolean) {
+    if (!automatic || this.attempted || !this.previous || !this.lowered) return
+    if (!this.watch.headroom(now, film)) return
+    this.attempted = true
+    return this.previous
+  }
+
+  restored(file?: string) {
+    if (file) this.files.delete(file)
+    this.lowered = undefined
+    this.previous = undefined
+  }
+
+  picked() {
+    this.kept = undefined
+    this.previous = undefined
+    this.watch.again()
+  }
+
+  /** The quality a slow file took the play down to. */
   lowered?: number
+
+  /** Another title begins. */
+  clear() {
+    this.cancelCheck()
+    this.check = undefined
+    this.previous = undefined
+    this.attempted = false
+    this.watch.clear()
+    this.changes = 0
+    this.files.clear()
+    this.kept = undefined
+    this.lowered = undefined
+  }
 
   get canChange() {
     return this.changes < CHANGES
@@ -94,6 +148,57 @@ export class SlowFiles {
     if (fileId) this.kept = new KeptFile(fileId, sourceDetails)
   }
 
+  cancelCheck() {
+    this.check?.abort()
+  }
+
+  /** One list-only check per play (#5588). Only the next silent trial can
+   * prove a file plays. Keep the ranks of the active list and ignore new IDs. */
+  async recheck(
+    { fileId, sourceDetails = [] }: Playing,
+    preparing: Set<string>,
+    read: (
+      cancel: AbortController,
+    ) => Promise<
+      { sources: number[]; sourceDetails?: SourceDetail[] } | undefined
+    >,
+  ) {
+    if (this.check) return
+    const waiting = new Set<string>()
+    for (const d of sourceDetails) {
+      if (
+        d.fileId &&
+        d.fileId !== fileId &&
+        (d.toFetch || preparing.has(d.fileId))
+      )
+        waiting.add(d.fileId)
+    }
+    if (!waiting.size) return
+    const check = new AbortController()
+    this.check = check
+    const fresh = await read(check)
+    if (check.signal.aborted || !fresh) return
+    const ready = new Map<string, SourceDetail>()
+    for (const d of fresh.sourceDetails ?? []) {
+      if (
+        d.fileId &&
+        waiting.has(d.fileId) &&
+        !d.toFetch &&
+        fresh.sources.includes(d.next)
+      )
+        ready.set(d.fileId, d)
+    }
+    if (!ready.size) return
+    this.kept = undefined
+    return sourceDetails.map((old) => {
+      if (!old.fileId) return old
+      const updated = ready.get(old.fileId)
+      if (!updated) return old
+      preparing.delete(old.fileId)
+      return { ...updated, next: old.next }
+    })
+  }
+
   isHigher({ resolution = 0 }: Pick<SourceDetail, 'resolution'>) {
     return this.lowered !== undefined && resolution > this.lowered
   }
@@ -105,9 +210,10 @@ export class SlowFiles {
 
   /** The play goes on from another file, `lower` when it is of a quality
    * below. */
-  left(file: string | undefined, lower?: number) {
+  left(file: string | undefined, lower?: number, previous?: number) {
     this.changes++
     if (file) this.files.add(file)
+    this.previous = lower ? previous : undefined
     if (lower !== undefined) this.lowered = lower
   }
 }
@@ -129,21 +235,35 @@ export class WrongLength extends Error {}
 type Trial<F, S> = {
   file: F
   stop: AbortController
+  /** When its turn began, and when its link came and it began to open. */
   began: number
+  opens: number
   pace: CandidatePace
   opened?: S
   element?: HTMLVideoElement
   /** Where it began to read, in ms. */
   from: number
+  /** It holds too little from where the film is. */
+  lacks?: boolean
 }
 
-export type SlowChangeOf<F, S> = {
+export type SlowChangeOf<F extends SourceDetail, S> = {
   /** The film's length by the catalogue ("1h46"), for when its file does not
    * say its own. */
   length?: string | null
+  /** The episode's own, in minutes (#5929). */
   runtime?: number | null
-  /** The next file to try, of the same quality or of the one `below`. */
-  next: (below: boolean) => F | undefined
+  /** The quality of the film, and the language another file has to have. */
+  restoring?: boolean
+  fixed?: boolean
+  height?: number
+  voice?: string
+  /** Those that may still take its place, best first. */
+  files: () => readonly F[]
+  /** Asks for the link of `file` and opens nothing: `open` goes on with it. The
+   * answer comes with the link. `early`: another file has its turn meanwhile
+   * (#5304). */
+  ask: (file: F, signal: AbortSignal, early: boolean) => Promise<unknown>
   /** Opens `file` beside the film: `placed` hears its element once it is at
    * the film's place, and the answer comes with its picture. */
   open: (
@@ -151,8 +271,9 @@ export type SlowChangeOf<F, S> = {
     signal: AbortSignal,
     placed: (element: HTMLVideoElement) => void,
   ) => Promise<S>
-  /** `file` does not take the place. False when no other would open. */
-  failed: (file: F, error: unknown) => boolean
+  /** `file` does not take the place. False when no other would open. `early`:
+   * its link did not come while another file has the turn (#5304). */
+  failed: (file: F, error: unknown, early: boolean) => boolean
   /** Recheck the prepared stream immediately before either transfer. */
   refused: (opened: S, video: HTMLVideoElement) => Error | undefined
   won: (opened: S, began: number) => void
@@ -160,15 +281,38 @@ export type SlowChangeOf<F, S> = {
   over: () => void
 }
 
+/** The link of a file, `asked` for at that time. */
+type Link<F> = {
+  file: F
+  stop: AbortController
+  asked: number
+  came: boolean
+  /** Why it did not come. */
+  broke?: { error: unknown }
+}
+
 /** A place this far behind the film is brought to it. */
 const BEHIND_MS = 4000
 
-export class SlowChange<F, S> {
+export class SlowChange<F extends SourceDetail, S> {
   private readonly of: SlowChangeOf<F, S>
   private readonly first: FilmFirst
+  private readonly time: FilmTime
   private trial?: Trial<F, S>
+  /** Those asked for whose file did not have its trial. */
+  private links: Link<F>[] = []
+  /** The one of the quality asked for while another file is on trial. */
+  private ahead?: Link<F>
+  /** How many of the quality below were asked for before its turn. */
+  private askedBelow = 0
+  /** How many files of the quality did not take the place. */
   private tried = 0
-  private below = false
+  /** The quality below, once it has its turn: no other comes after it. */
+  private down?: number
+  /** The provider or the account failed: nothing more is asked for. */
+  private refused = false
+  /** Since when no file is on trial; none as the next look begins a turn. */
+  private waits?: number
   private began: number
   private done = false
   /** The last look: when it was, and at what. */
@@ -179,6 +323,7 @@ export class SlowChange<F, S> {
   constructor(of: SlowChangeOf<F, S>, rate: number, now: number) {
     this.of = of
     this.first = new FilmFirst(rate)
+    this.time = new FilmTime(rate)
     this.began = this.now = now
   }
 
@@ -186,6 +331,14 @@ export class SlowChange<F, S> {
     this.done = true
     this.trial?.stop.abort()
     this.trial = undefined
+    this.dropLinks()
+  }
+
+  private dropLinks(which: (link: Link<F>) => boolean = () => true) {
+    const left = this.links.filter(which)
+    this.links = this.links.filter((link) => !left.includes(link))
+    if (this.ahead && left.includes(this.ahead)) this.ahead = undefined
+    for (const { stop } of left) stop.abort()
   }
 
   /** The film is gone, and the change with it (#4998). What was getting ready
@@ -196,7 +349,7 @@ export class SlowChange<F, S> {
     const length = film?.left === undefined ? undefined : film.at + film.left
     const other =
       trial?.element && film ? this.isOther(trial.element, film) : false
-    if (this.done || !trial || other) {
+    if (this.of.restoring || this.done || !trial || other) {
       this.cancel()
       return { length, another: other ? trial?.file : undefined }
     }
@@ -206,12 +359,13 @@ export class SlowChange<F, S> {
         : new TooLate()
       if (error) {
         this.cancel()
-        this.of.failed(trial.file, error)
+        this.of.failed(trial.file, error, false)
         return { length }
       }
     }
     this.done = true
     this.trial = undefined
+    this.dropLinks()
     // One with its picture stays open: it is what plays next.
     if (!trial.opened) trial.stop.abort()
     else if (trial.element && this.first.waits)
@@ -229,13 +383,19 @@ export class SlowChange<F, S> {
     if (this.done) return
     this.now = now
     this.film = film
-    this.first.look(now, film.at, film.held, stands)
+    if (this.of.restoring && (stands || film.held < ENOUGH_MS * film.speed))
+      return this.end()
+    this.first.look(
+      now,
+      film.at,
+      film.held,
+      stands,
+      this.trial && this.mayRead(this.trial),
+    )
+    this.time.look(now, film, stands)
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
-    if (!trial) {
-      if (!this.first.waits) this.tryNext()
-      return
-    }
+    if (!trial) return this.waits === undefined ? this.tryNext() : this.wait()
     if (trial.element?.error)
       return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
@@ -244,11 +404,177 @@ export class SlowChange<F, S> {
       const error = this.refusal(trial, trial.element, film.at)
       if (error) return this.passOver(trial, error)
       this.done = true
+      this.dropLinks()
       return this.of.won(trial.opened!, trial.began)
     }
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
-    else if (!trial.opened && now - trial.began >= PICK_FILE_LIMIT_MS)
+    else if (!trial.opened && now - trial.opens >= this.limit(trial))
       this.passOver(trial, new TooLate())
+    else if (this.givesWay(now, trial)) this.goDown()
+    else this.askNext(now, trial)
+  }
+
+  /** Whether it reads on beside a film with little held: held back, one with no
+   * verdict gets none, and one that arrives well but holds too little from where
+   * the film is never has enough (#5886). */
+  private mayRead({ pace, lacks }: Trial<F, S>) {
+    return pace.needsProof || (Boolean(lacks) && pace.fast)
+  }
+
+  /** How long a file has to open: less for one whose host is silent, when the
+   * link of another waits (#5304). */
+  private limit({ pace }: Trial<F, S>) {
+    const other = pace.silent && this.line.some(({ came }) => came)
+    return other ? PICK_SILENT_LIMIT_MS : PICK_FILE_LIMIT_MS
+  }
+
+  /** Whether the film stands, or soon will, and the file on trial is no help:
+   * one that arrives well is there sooner than any other. */
+  private givesWay(now: number, trial: Trial<F, S>) {
+    const { time } = this
+    if (trial.pace.fast || !this.mayGoDown) return false
+    const ends = time.stands || !time.lasts(OPENS_MS)
+    return time.stopped || (ends && this.fallsBehind(now, trial))
+  }
+
+  private fallsBehind(now: number, { opens, pace }: Trial<F, S>) {
+    return pace.behind || (pace.silent && now - opens >= WINDOW_MS)
+  }
+
+  /** The first file of a quality that was not asked for. */
+  private next(height?: number) {
+    if (this.refused) return
+    const asked = [this.trial, ...this.links].map((each) => each?.file.fileId)
+    return ofQuality(this.of.files(), height, this.of.voice).find(
+      ({ fileId }) => !asked.includes(fileId),
+    )
+  }
+
+  /** The quality that has its turn. */
+  private get height() {
+    return this.down ?? this.of.height
+  }
+
+  /** The next one of the quality that has its turn. */
+  private get same() {
+    return this.turns > this.line.length ? this.next(this.height) : undefined
+  }
+
+  /** The quality that would come next, though all of it is on its way. */
+  private get lower() {
+    if (this.of.restoring || this.of.fixed || this.down !== undefined) return
+    const { links, of } = this
+    const files = this.refused ? links.map(({ file }) => file) : of.files()
+    return nextDown(files, of.height, of.voice)
+  }
+
+  private get mayGoDown() {
+    return this.lower !== undefined
+  }
+
+  private ask(file: F, early: boolean) {
+    const link: Link<F> = {
+      file,
+      stop: new AbortController(),
+      asked: this.now,
+      came: false,
+    }
+    this.links.push(link)
+    void this.of.ask(file, link.stop.signal, early).then(
+      () => {
+        link.came = true
+        this.hears(link)
+      },
+      (error: unknown) => {
+        link.broke = { error }
+        this.hears(link)
+      },
+    )
+    return link
+  }
+
+  /** What came of a link counts at once when no other file is on trial. One
+   * that did not come leaves its place to the next, whoever has the turn
+   * (#5304). */
+  private hears(link: Link<F>) {
+    if (!this.links.includes(link)) return
+    const turn = this.line.includes(link)
+    if (!this.trial && turn) return this.takeTurn()
+    if (!link.broke) return
+    this.links = this.links.filter((each) => each !== link)
+    if (this.ahead === link) this.ahead = undefined
+    if (turn) this.tried++
+    if (!this.of.failed(link.file, link.broke.error, true)) this.refused = true
+    link.stop.abort()
+  }
+
+  /** How many more files of the quality may have a turn. */
+  private get turns() {
+    return (this.of.restoring ? 1 : FILES) - this.tried - (this.trial ? 1 : 0)
+  }
+
+  /** The links that wait for the turn of their quality, which it is now: none
+   * once no turn is left. */
+  private get line() {
+    if (this.turns <= 0) return []
+    return this.links.filter(({ file }) => file.resolution === this.height)
+  }
+
+  /** One that falls behind, or says nothing, will likely be left: the link of
+   * the next one is asked for meanwhile, once. */
+  private askNext(now: number, trial: Trial<F, S>) {
+    if (this.first.waits || trial.pace.fast) return
+    if (!this.time.fits(READY_MS)) this.askBelow()
+    if (this.ahead || !this.fallsBehind(now, trial)) return
+    // One that came late has the next turn.
+    if (this.line.some(({ came }) => came)) return
+    const { same } = this
+    if (this.mayGoDown && !(same && this.time.fits(trial.pace.left)))
+      this.askBelow()
+    else if (same) this.ahead = this.ask(same, true)
+  }
+
+  /** The links of the quality below, before its turn: with no time for two
+   * whole tries they are asked for from the start (#5304). */
+  private askBelow() {
+    const { lower } = this
+    if (lower === undefined) return
+    const going = this.links.filter(
+      ({ file, came, asked }) =>
+        file.resolution === lower && (came || this.now - asked < WINDOW_MS),
+    )
+    for (let more = BELOW_READY - going.length; more > 0; more--) {
+      const file = this.askedBelow < BELOW_ASKED ? this.next(lower) : undefined
+      if (file === undefined) return
+      this.askedBelow++
+      this.ask(file, true)
+    }
+  }
+
+  /** No link came yet (#5304): one that is silent keeps no other of its quality
+   * waiting, and the one below has its turn while the film lasts for it to
+   * open. */
+  private wait() {
+    const { now, time, mayGoDown, line } = this
+    const late = line.find(
+      ({ asked, came }) => !came && now - asked >= PICK_FILE_LIMIT_MS,
+    )
+    if (late) return this.passOver(late, new TooLate())
+    const silent = now - this.waits! >= WINDOW_MS
+    if (mayGoDown && (time.stopped || (silent && !time.lasts(OPENS_MS))))
+      return this.goDown()
+    if (this.first.waits) return
+    // It came while the film read first.
+    if (line.some(({ came }) => came)) return this.takeTurn()
+    if (!time.fits(READY_MS)) this.askBelow()
+    const { same } = this
+    if (mayGoDown && (same === undefined || !time.fits())) {
+      if (silent) this.askBelow()
+    } else if (
+      same !== undefined &&
+      line.every(({ asked }) => now - asked >= WINDOW_MS)
+    )
+      this.ask(same, true)
   }
 
   private refusal(trial: Trial<F, S>, video: HTMLVideoElement, at: number) {
@@ -282,21 +608,33 @@ export class SlowChange<F, S> {
     now: number,
     trial: Trial<F, S>,
     element: HTMLVideoElement,
-    { at, speed }: FilmLook,
+    { at, speed, held }: FilmLook,
   ) {
     const { pace, from, opened } = trial
     const { waits } = this.first
     holdReading(element, waits)
-    if (element.seeking) return false
+    if (element.seeking) {
+      pace.sent()
+      return false
+    }
     const until = heldTo(element)
     const ready = element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
     const full = ready && !waits && readingRests(element)
-    pace.look(now, Math.max(0, until - from), { speed, waits, full })
+    pace.look(now, Math.max(0, until - from), { speed, waits, full }, held)
+    if (pace.keeps === false) return false
     const place = element.currentTime * 1000
     const behind = at - place
     const enough = until - at >= ENOUGH_MS
-    // A seek would restart the download even while held.
-    if (waits) return false
+    trial.lacks = !enough
+    // A seek would restart the download even while held. One that proved itself
+    // still takes over (#5886).
+    if (waits) {
+      const takes = Boolean(
+        opened && ready && pace.keeps && enough && behind <= BEHIND_MS,
+      )
+      if (takes) holdReading(element, false)
+      return takes
+    }
     // The film went on: what it may hold is counted from where it reads.
     if (behind > BEHIND_MS || (full && !enough && behind > 1000)) {
       element.currentTime = at / 1000
@@ -307,20 +645,45 @@ export class SlowChange<F, S> {
     return Boolean(opened && ready && pace.keeps && (enough || full))
   }
 
+  /** The turn of another file begins. The first of a quality has it whatever is
+   * held, unless the film stopped; the others, while it lasts for a whole try. */
   private tryNext() {
-    const file = this.tried < FILES ? this.of.next(this.below) : undefined
-    if (file === undefined) return this.goDown()
-    this.tried++
+    const { tried, time } = this
+    if (this.mayGoDown && (tried ? !time.fits() : time.stopped))
+      return this.goDown()
+    this.waits = this.now
+    this.ahead = undefined
+    this.takeTurn()
+  }
+
+  /** Whoever has its link is on trial; with none asked for, the next one is. */
+  private takeTurn() {
+    const { line } = this
+    const next = line.find(({ came, broke }) => came || broke)
+    if (next?.broke) return this.passOver(next, next.broke.error)
+    // Nothing opens while the film reads first: the link waits for it.
+    if (next && this.first.waits) return
+    if (next) return this.open(next)
+    if (line.length) return
+    const { same } = this
+    if (same === undefined) this.goDown()
+    else this.ask(same, false)
+  }
+
+  private open(link: Link<F>) {
+    const { file, stop } = link
+    this.links = this.links.filter((each) => each !== link)
     const trial: Trial<F, S> = {
       file,
-      stop: new AbortController(),
-      began: this.now,
-      pace: new CandidatePace(),
+      stop,
+      began: Math.max(link.asked, this.waits!),
+      opens: this.now,
+      pace: new CandidatePace(this.of.restoring),
       from: 0,
     }
     this.trial = trial
     void this.of
-      .open(file, trial.stop.signal, (element) => {
+      .open(file, stop.signal, (element) => {
         if (this.trial !== trial) return
         trial.element = element
         holdReading(element, this.first.waits)
@@ -336,22 +699,31 @@ export class SlowChange<F, S> {
       )
   }
 
-  /** The next look tries another. */
-  private passOver(trial: Trial<F, S>, error: unknown) {
+  /** The next look tries another, or now the one that was asked for. */
+  private passOver(left: Trial<F, S> | Link<F>, error: unknown) {
     this.trial = undefined
-    trial.stop.abort()
-    if (!this.of.failed(trial.file, error)) this.end()
-    else if (this.tried >= FILES) this.goDown()
+    this.links = this.links.filter((each) => each !== left)
+    this.tried++
+    this.waits = undefined
+    const goesOn = this.of.failed(left.file, error, false)
+    left.stop.abort()
+    if (!goesOn) this.end()
+    else if (this.links.length) this.tryNext()
   }
 
-  /** None of its quality keeps up: the next one down is tried, once. */
+  /** No other of its quality has a turn: the next one down is tried, once. */
   private goDown() {
     this.trial?.stop.abort()
     this.trial = undefined
-    if (this.below) return this.end()
-    this.below = true
+    const { lower } = this
+    if (lower === undefined) return this.end()
+    this.dropLinks(({ file }) => file.resolution !== lower)
+    this.ahead = undefined
+    this.first.again()
+    this.down = lower
     this.tried = 0
     this.began = this.now
+    this.tryNext()
   }
 
   private end() {
