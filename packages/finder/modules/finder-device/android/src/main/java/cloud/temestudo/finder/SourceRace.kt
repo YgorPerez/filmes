@@ -669,6 +669,15 @@ internal fun isUnshown(file: JSONObject) = file.optBoolean("unshown")
 internal fun namesNone(file: JSONObject) =
     file.optJSONArray("audio").let { audio -> (0 until (audio?.length() ?: 0)).none { namesLanguage(audio!!.optString(it)) } }
 
+/** The same of a file of the list or of an answer that brings its list (#6061): what the server only assumed or guessed says
+ * nothing. The web's `statesNone`. */
+internal fun statesNone(file: JSONObject): Boolean {
+    val said = playingDetail(file.optJSONArray("sourceDetails"), file.optInt("next"))
+    val audio = file.optJSONArray("audio").strings() + said.audio
+    return audio.none(::namesLanguage) || file.optBoolean("assumedAudio") || said.assumedAudio ||
+        (file.optBoolean("ambiguousAudio") || said.ambiguousAudio) && audio.all { language(it) == language("en") }
+}
+
 /** Whether the server can read the languages of [file], which names none, before it plays (#3778). */
 internal fun isUnread(file: JSONObject) = !file.has("torrent") && namesNone(file)
 
