@@ -1,13 +1,11 @@
 // A poster for every title of the fixture (#4428): it has almost none, and
 // the shelves' timings ask when each picture is ready and whose it is.
 
-import { execFileSync } from 'node:child_process'
-import { once } from 'node:events'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:https'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Page } from '@playwright/test'
+import { httpsImages } from './image-host.ts'
 
 const RECORDINGS = join(import.meta.dirname, '../../tests/fixture/gravacoes')
 
@@ -52,31 +50,6 @@ export function recordPosters(database: string, folder: string) {
   }
 }
 
-/** A certificate for TMDB's images, made in `folder`. */
-function certificateIn(folder: string) {
-  const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')]
-  execFileSync(
-    'openssl',
-    [
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-days',
-      '2',
-      '-subj',
-      '/CN=image.tmdb.org',
-      '-keyout',
-      key,
-      '-out',
-      cert,
-    ],
-    { stdio: 'ignore' },
-  )
-  return { key: readFileSync(key), cert: readFileSync(cert) }
-}
-
 /** A stand-in for TMDB's images over HTTPS: a JPEG of its own for each title
  * and width, drawn by `painter`, as heavy as the ones TMDB gives. Its
  * certificate goes in `folder`. */
@@ -93,7 +66,7 @@ export async function posterSite(painter: Page, folder: string) {
     drawn.set(name, jpeg)
     return jpeg
   }
-  const server = createServer(certificateIn(folder), (request, response) => {
+  const host = await httpsImages(folder, (request, response) => {
     const [, width, id] =
       /\/t\/p\/w(\d+)\/(\w+)\.jpg$/u.exec(request.url ?? '') ?? []
     if (!width || !id) return response.writeHead(404).end()
@@ -107,19 +80,7 @@ export async function posterSite(painter: Page, folder: string) {
         .end(jpeg),
     )
   })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string')
-    throw new Error('Missing HTTPS port')
-  return {
-    port: address.port,
-    draw,
-    [Symbol.dispose]() {
-      server.close()
-      server.closeAllConnections()
-    },
-  }
+  return { ...host, draw }
 }
 
 /** In the page: blocks of colour from the picture's name, with some grain. A
