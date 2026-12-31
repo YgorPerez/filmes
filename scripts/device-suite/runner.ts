@@ -125,6 +125,10 @@ export type SuiteRunOptions = {
   }[]
   readonly initialInstalledSha256?: string | null
   readonly settleMs?: number
+  readonly launchSettleMs?: number
+  readonly profileSettleMs?: number
+  readonly seekPollAttempts?: number
+  readonly seekPollIntervalMs?: number
   readonly playbackWindowMs?: number
   /** Device minutes the run may take. It stops before a build that, by the
    * longest one so far, would go over them (#5898). */
@@ -353,22 +357,38 @@ function sanitizeErrorReason(error: unknown): string {
   return 'unexpected_device_error_unknown'
 }
 
+type FlowTimings = {
+  readonly settleMs: number
+  readonly launchSettleMs: number
+  readonly profileSettleMs: number
+  readonly seekPollAttempts: number
+  readonly seekPollIntervalMs: number
+  readonly playbackWindowMs: number
+}
+
+type SlotState = {
+  profileConfirmed: boolean
+  playTriggerMonotonicMs: number | null
+  playLogsHadStalls: boolean
+  playHadMediaMetrics: boolean
+  playerClosed: boolean
+}
+
 async function runFlowOnDevice(
   session: DeviceSession,
   profile: DeviceProfile,
   flow: DeviceFlow,
   clock: Clock,
-  settleMs: number,
-  playbackWindowMs: number,
-  slotState: { profileConfirmed: boolean },
+  timings: FlowTimings,
+  slotState: SlotState,
 ): Promise<Partial<Record<DeviceMetric, readonly number[]>>> {
   const driver = INPUT_DRIVERS[profile.inputMode]
 
   if (flow === 'app_start') {
     await session.shell(`am force-stop ${LAB_PACKAGE}`)
-    await clock.sleep(settleMs)
+    await clock.sleep(timings.settleMs)
     const startRes = await session.shell(`am start -W -n ${LAB_ACTIVITY}`)
-    await clock.sleep(settleMs)
+    await clock.sleep(timings.launchSettleMs)
     slotState.profileConfirmed = false
     const launchMs =
       startRes.exitCode === 0 ? parseLaunchTimeMs(startRes.stdout) : null
@@ -378,12 +398,18 @@ async function runFlowOnDevice(
   if (flow === 'navigation') {
     if (!slotState.profileConfirmed) {
       await session.shell(driver.confirmProfileStep)
-      await clock.sleep(settleMs)
+      await clock.sleep(timings.profileSettleMs)
       slotState.profileConfirmed = true
     }
     await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
     await session.shell('logcat -c')
-    await runSteps(session, driver.navigationSteps, clock, settleMs, settleMs)
+    await runSteps(
+      session,
+      driver.navigationSteps,
+      clock,
+      timings.settleMs,
+      timings.settleMs,
+    )
     const [gfxRes, logRes] = await Promise.all([
       session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
       session.shell(`logcat -d -v threadtime -s ${driver.timingLogTag}`),
@@ -407,7 +433,7 @@ async function runFlowOnDevice(
   if (flow === 'play_to_picture') {
     if (!slotState.profileConfirmed) {
       await session.shell(driver.confirmProfileStep)
-      await clock.sleep(settleMs)
+      await clock.sleep(timings.profileSettleMs)
       slotState.profileConfirmed = true
     }
     await session.shell('logcat -c')
@@ -417,14 +443,20 @@ async function runFlowOnDevice(
         session,
         triggerSteps.slice(0, -1),
         clock,
-        settleMs,
-        settleMs,
+        timings.settleMs,
+        timings.settleMs,
       )
     }
     await session.shell('log -t SUITE_MARK play_start')
     const finalStep = triggerSteps[triggerSteps.length - 1]
     if (finalStep) {
-      await runSteps(session, [finalStep], clock, settleMs, playbackWindowMs)
+      await runSteps(
+        session,
+        [finalStep],
+        clock,
+        timings.settleMs,
+        timings.playbackWindowMs,
+      )
     }
     const [logRes, metricsRes, memRes] = await Promise.all([
       session.shell('logcat -d -v monotonic'),
@@ -439,6 +471,13 @@ async function runFlowOnDevice(
         triggerMonotonicMs: logs.triggerMonotonicMs,
       },
     )
+    slotState.playTriggerMonotonicMs = logs.triggerMonotonicMs
+    slotState.playLogsHadStalls = logs.stalls > 0
+    slotState.playHadMediaMetrics =
+      mediaMetrics.playToPictureMs !== null ||
+      mediaMetrics.renderedFrames !== null ||
+      mediaMetrics.droppedFrames !== null ||
+      mediaMetrics.freezeCount !== null
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
     const playToPictureMs = logs.playToPictureMs ?? mediaMetrics.playToPictureMs
     const playbackObserved =
@@ -472,10 +511,17 @@ async function runFlowOnDevice(
 
   if (flow === 'seek') {
     await session.shell('logcat -c')
-    await runSteps(session, driver.seekSteps, clock, settleMs, settleMs)
-    const logRes = await session.shell('logcat -d -v threadtime')
-    const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
-    return { seek_time: logs.seekTimesMs }
+    await runSteps(session, driver.seekSteps, clock, timings.settleMs, 0)
+    const attempts = Math.max(1, timings.seekPollAttempts)
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      await clock.sleep(timings.seekPollIntervalMs)
+      const logRes = await session.shell('logcat -d -v monotonic')
+      const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
+      if (logs.seekTimesMs.length > 0) {
+        return { seek_time: logs.seekTimesMs }
+      }
+    }
+    return { seek_time: [] }
   }
 
   if (flow === 'source_switch') {
@@ -484,8 +530,8 @@ async function runFlowOnDevice(
       session,
       driver.sourceSwitchSteps,
       clock,
-      settleMs,
-      playbackWindowMs,
+      timings.settleMs,
+      timings.playbackWindowMs,
     )
     const logRes = await session.shell('logcat -d -v monotonic')
     const logs = parsePlaybackLogs(logRes.exitCode === 0 ? logRes.stdout : '')
@@ -501,7 +547,8 @@ async function runFlowOnDevice(
   await session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} reset`)
   await session.shell('logcat -c')
   await session.shell(driver.backStep)
-  await clock.sleep(settleMs)
+  slotState.playerClosed = true
+  await clock.sleep(timings.settleMs)
   const [gfxRes, logRes, memRes] = await Promise.all([
     session.shell(`dumpsys gfxinfo ${LAB_PACKAGE} framestats`),
     session.shell(`logcat -d -v threadtime -s ${driver.timingLogTag}`),
@@ -552,8 +599,15 @@ export async function runDeviceSuite(
   )
   const selectedMetrics = listSelectedMetrics(profile, executedFlows)
   const excludedMetrics = listExcludedMetrics(profile)
-  const settleMs = options.settleMs ?? 800
-  const playbackWindowMs = options.playbackWindowMs ?? 5_000
+  const flowTimings: FlowTimings = {
+    settleMs: options.settleMs ?? 800,
+    launchSettleMs: options.launchSettleMs ?? 2_500,
+    profileSettleMs: options.profileSettleMs ?? 1_500,
+    seekPollAttempts: options.seekPollAttempts ?? 5,
+    seekPollIntervalMs: options.seekPollIntervalMs ?? 800,
+    playbackWindowMs: options.playbackWindowMs ?? 5_000,
+  }
+  const { settleMs, launchSettleMs } = flowTimings
 
   const startedAt = clock.nowMs()
   const limitMs = (options.maxMinutes ?? Infinity) * 60_000
@@ -817,7 +871,7 @@ export async function runDeviceSuite(
           // mode), bring the lab app to foreground in prep without scoring it.
           if (executedFlows.length > 0 && executedFlows[0] !== 'app_start') {
             await options.session.shell(`am start -W -n ${LAB_ACTIVITY}`)
-            await clock.sleep(settleMs)
+            await clock.sleep(launchSettleMs)
           }
         })
 
@@ -867,7 +921,13 @@ export async function runDeviceSuite(
           }
 
           const collected = new Map<MetricKey, readonly number[]>()
-          const slotState = { profileConfirmed: false }
+          const slotState: SlotState = {
+            profileConfirmed: false,
+            playTriggerMonotonicMs: null,
+            playLogsHadStalls: false,
+            playHadMediaMetrics: false,
+            playerClosed: false,
+          }
           let flowInterrupted = false
 
           try {
@@ -883,12 +943,84 @@ export async function runDeviceSuite(
                 profile,
                 flow,
                 clock,
-                settleMs,
-                playbackWindowMs,
+                flowTimings,
                 slotState,
               )
               for (const metric of profile.flowMetrics[flow]) {
                 collected.set(metricKey(flow, metric), metrics[metric] ?? [])
+              }
+            }
+
+            // Android flushes `media.metrics` codec records when the player
+            // closes; if mid-playback metrics were empty, close the player
+            // cleanly and backfill playback stats before `force-stop`.
+            if (
+              !flowInterrupted &&
+              executedFlows.includes('play_to_picture') &&
+              !slotState.playHadMediaMetrics
+            ) {
+              if (!slotState.playerClosed) {
+                const driver = INPUT_DRIVERS[profile.inputMode]
+                await options.session.shell(driver.backStep)
+                await clock.sleep(settleMs)
+                slotState.playerClosed = true
+              }
+              const postMetricsRes = await options.session.shell(
+                'dumpsys media.metrics',
+              )
+              const postMetrics = parseMediaMetrics(
+                postMetricsRes.exitCode === 0 ? postMetricsRes.stdout : '',
+                {
+                  pkg: LAB_PACKAGE,
+                  triggerMonotonicMs: slotState.playTriggerMonotonicMs,
+                },
+              )
+              const playMetrics = new Set(profile.flowMetrics.play_to_picture)
+              const playKey = metricKey('play_to_picture', 'play_to_picture')
+              if (
+                playMetrics.has('play_to_picture') &&
+                (collected.get(playKey)?.length ?? 0) === 0 &&
+                postMetrics.playToPictureMs !== null
+              ) {
+                collected.set(playKey, [postMetrics.playToPictureMs])
+              }
+              const droppedKey = metricKey('play_to_picture', 'dropped_frames')
+              if (
+                playMetrics.has('dropped_frames') &&
+                (collected.get(droppedKey)?.length ?? 0) === 0 &&
+                postMetrics.droppedFrames !== null
+              ) {
+                collected.set(droppedKey, [postMetrics.droppedFrames])
+              }
+              const postObserved =
+                postMetrics.playToPictureMs !== null ||
+                (postMetrics.renderedFrames !== null &&
+                  postMetrics.renderedFrames > 0)
+              if (!slotState.playLogsHadStalls) {
+                const stallsKey = metricKey('play_to_picture', 'stalls')
+                if (playMetrics.has('stalls')) {
+                  if (postMetrics.freezeCount !== null) {
+                    collected.set(stallsKey, [postMetrics.freezeCount])
+                  } else if (
+                    (collected.get(stallsKey)?.length ?? 0) === 0 &&
+                    postObserved
+                  ) {
+                    collected.set(stallsKey, [0])
+                  }
+                }
+                const stallTimeKey = metricKey('play_to_picture', 'stall_time')
+                if (playMetrics.has('stall_time')) {
+                  if (postMetrics.freezeCount !== null) {
+                    collected.set(stallTimeKey, [
+                      postMetrics.freezeDurationMs ?? 0,
+                    ])
+                  } else if (
+                    (collected.get(stallTimeKey)?.length ?? 0) === 0 &&
+                    postObserved
+                  ) {
+                    collected.set(stallTimeKey, [0])
+                  }
+                }
               }
             }
           } finally {
