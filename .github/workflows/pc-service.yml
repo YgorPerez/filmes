@@ -54,6 +54,7 @@ jobs:
           patch -s -d "$dir" -p1 < packages/pc-service/demand.patch
           patch -s -d "$dir" -p1 < packages/pc-service/priority.patch
           patch -s -d "$dir" -p1 < packages/pc-service/opening.patch
+          patch -s -d "$dir" -p1 < packages/pc-service/ending.patch
           export PATH="$PWD/dist/linux-amd64:$PATH"
           cd "$dir" && GOWORK=off go test -race -run "^TestSessionRead|^TestDemand|^TestPriority" ./internal/media ./internal/priority ./internal/api ./internal/streamproxy
       - name: Install, answer the site's origin only, uninstall
