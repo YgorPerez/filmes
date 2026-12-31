@@ -59,6 +59,8 @@ export type RemotePlayerProps = {
   panel: RemotePanelLink
   /** Ver aqui (#3767): the title goes on in this browser. */
   watchHere: (title: TvTitle) => void
+  /** What the TV offers while it waits for the title's only file (#6050). */
+  offers?: ReactNode
 }
 
 type Step = ReturnType<typeof playbackSteps>[number]
@@ -530,7 +532,7 @@ function Controls({
   playback,
   mute,
   muted,
-}: Omit<RemotePlayerProps, 'tv' | 'title' | 'panel'>) {
+}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'mute' | 'muted'>) {
   const steps = playbackSteps(playing, playback)
   const { film, episodeId, generation, position, duration, countdown } = playing
   if (countdown !== undefined)
@@ -610,7 +612,12 @@ export const RemoteLoading = ({
   </Stage>
 )
 
-export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
+export function RemotePlayer({
+  tv,
+  title,
+  offers,
+  ...player
+}: RemotePlayerProps) {
   return (
     <Stage title={title}>
       {/* Over the picture, or beside the words with the controls over it:
@@ -632,6 +639,9 @@ export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
         <div data-remote="top" className="hidden shrink-0">
           <Skip {...player} />
         </div>
+      </div>
+      <div data-remote="offers" className="empty:hidden">
+        {offers}
       </div>
       <Controls {...player} />
       <Panels {...player} title={title} />

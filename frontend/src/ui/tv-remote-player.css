@@ -26,6 +26,11 @@
     [data-remote~='low'] {
       order: 1;
     }
+    /* Beside each other, so that the controls still fit under them. */
+    [data-remote~='offers'] > * {
+      flex-flow: wrap;
+      justify-content: center;
+    }
   }
   @container remote (width >= 38rem) {
     [data-remote~='faces'] {
