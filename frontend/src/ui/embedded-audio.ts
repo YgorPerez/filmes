@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { startOf } from './file-start'
 import { switchNotice } from '@filmes/finder/play-labels'
+import { isAside } from '@filmes/finder/audio-role'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import type { Source, usePlayer } from '@filmes/finder/web-player'
@@ -65,6 +66,8 @@ type Heard = (
   language?: string,
   failed?: SwitchFailure | 'restored',
   reader?: EmbeddedFile['reader'],
+  /** It is a commentary or an audio description. */
+  aside?: boolean,
 ) => void
 
 export type EmbeddedAudio = State & {
@@ -224,7 +227,8 @@ class EmbeddedSession {
       .then((reader) => {
         const track = chosen()
         this.set({ playing: id })
-        if (!this.stopped) heard(track?.language, undefined, reader)
+        if (!this.stopped)
+          heard(track?.language, undefined, reader, track && isAside(track))
         if (track && this.file === file)
           this.tell(switchNotice({ kind: 'audio', label: this.nameOf(track) }))
       })

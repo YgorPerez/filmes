@@ -22,7 +22,7 @@ import {
   unnamedTrack,
   VOICE_LEAVES,
 } from './playback-lifecycle'
-import { dialogueOf } from './audio-role'
+import { dialogueOf, isAside } from './audio-role'
 import { playbackAttempt, PROBE_LIMIT } from './playback-attempt'
 import { measure } from './playback-start-guard'
 import {
@@ -365,6 +365,8 @@ type Selection = {
    * next play starts from. Any other voice was the player's choice, and it
    * chooses again (#6130). */
   hers?: string
+  /** What plays is a commentary she picked: `hers` is as it was before it. */
+  aside?: boolean
   /** The very track she picked, for when the same file opens again. */
   exact?: { file?: string; at: number; language: string; label?: string }
   /** The track that was on when somebody last looked. */
@@ -520,6 +522,22 @@ function previousPlay(props: FilmPlayerProps): Pick<
     return {}
   }
 }
+/** Whether the voice `wanted` came: one that did not come plays in no file. */
+function voiceCameIn(
+  video: HTMLVideoElement,
+  { hint, original }: Selection,
+  wanted: string,
+  /** What the page itself plays of the file, which its label may not say. */
+  read?: string,
+) {
+  const spoken = spokenLanguage(
+    (video as { audioTracks?: Tracks }).audioTracks,
+    read ?? hint,
+  )
+  if (wanted === 'original')
+    return Boolean(spoken && original?.some((code) => speaks([spoken], code)))
+  return !spoken || speaks([spoken], wanted)
+}
 function keepPlay(
   key: string,
   fileId: string | undefined,
@@ -532,12 +550,8 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { hers, subtitles, hint, picked, byHand } = selection
-    const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
-      .audioTracks
-    const spoken = spokenLanguage(tracks, read ?? hint)
-    // One that did not come plays in no file.
-    const came = hers && (!spoken || speaks([spoken], hers))
+    const { hers, aside, subtitles, picked, byHand } = selection
+    const came = hers && (aside || voiceCameIn(video, selection, hers, read))
     browserStorage()?.setItem(
       key,
       JSON.stringify({
@@ -603,12 +617,17 @@ function rememberVoice(
   video: HTMLVideoElement,
   selection: Selection,
   spoken?: string,
+  aside?: boolean,
 ) {
   const tracks = audioOf(video)
   const on = tracks.find((track) => track.enabled)
   const code = spoken ?? on?.language ?? ''
   selection.on = on
-  selection.hers = selection.audio = language(code) ? code : undefined
+  selection.audio = language(code) ? code : undefined
+  // The page may play the voice itself, beside what the browser lists.
+  selection.aside =
+    aside ?? (on && language(on.language) === language(code) && isAside(on))
+  if (!selection.aside) selection.hers = selection.audio
   selection.recalled = undefined
   // The page may play the voice itself, which the browser does not list.
   selection.exact =
@@ -622,14 +641,21 @@ function rememberVoice(
       : undefined
 }
 
-function rememberTracks(video: HTMLVideoElement, selection: Selection) {
+function rememberTracks(
+  video: HTMLVideoElement,
+  selection: Selection,
+  picked: () => void,
+) {
   const audio = audioOf(video)
   const on = audio.find((track) => track.enabled)
   const before = selection.on
   if (on && on !== before) {
     selection.on = on
     // The browser has a list of voices of its own, whose picks nobody else tells.
-    if (before && audio.includes(before)) rememberVoice(video, selection)
+    if (before && audio.includes(before)) {
+      rememberVoice(video, selection)
+      picked()
+    }
   }
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
@@ -707,6 +733,8 @@ function playbackTracks(
   video: HTMLVideoElement,
   profile: PlaybackProfile,
   selection: Selection,
+  /** She picked another voice in the browser's own list. */
+  picked: () => void,
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
@@ -769,7 +797,8 @@ function playbackTracks(
     subtitles()
   }
   function changed() {
-    if (video.readyState && !video.error) rememberTracks(video, selection)
+    if (video.readyState && !video.error)
+      rememberTracks(video, selection, picked)
   }
   function audioChanged() {
     changed()
@@ -10020,6 +10049,40 @@ const pageVoices = new WeakMap<
   Map<string, string>
 >()
 
+/** The voice she picked by hand in an episode, for the others of the show
+ * (#6162), until she changes the languages of her profile. */
+function showVoice(props: FilmPlayerProps) {
+  const { profile } = props
+  const key =
+    'finder:voice:' +
+    JSON.stringify([
+      ...playScope({ ...props, episode: undefined }),
+      audioList(profile),
+      profile.onlyAudioLanguages,
+    ])
+  return {
+    kept() {
+      try {
+        const kept = browserStorage()?.getItem(key)
+        return kept && !speaks([kept], profile.preferredAudioLanguage)
+          ? kept
+          : undefined
+      } catch {
+        // Without browser storage, the voice of her profile.
+        return undefined
+      }
+    },
+    keep(voice?: string) {
+      try {
+        if (voice) browserStorage()?.setItem(key, voice)
+        else browserStorage()?.removeItem(key)
+      } catch {
+        /* Playback also works without browser storage. */
+      }
+    },
+  }
+}
+
 /** A manual voice is an exception for this chooser and show, across episodes. */
 function animePlayback({
   profile,
@@ -10050,7 +10113,21 @@ export function usePlayer(
       ? { ...input.profile, animeAudio: undefined }
       : input.profile
   }, [input.profile, anime.audio])
-  const given = { ...input, profile: base }
+  const [show] = useState(() => {
+    if (anime.audio || !input.episode) return
+    const own = { ...input, profile: base }
+    const voice = showVoice(own)
+    // The voice she picked in this very episode is in its last play.
+    return {
+      ...voice,
+      audio: previousPlay(own).hers ? undefined : voice.kept(),
+    }
+  })
+  const showProfile = useMemo(
+    () => withAudio(base, show?.audio),
+    [base, show?.audio],
+  )
+  const given = { ...input, profile: showProfile }
   function keepVoice(language?: string) {
     if (!anime.key || !language || language === 'und') return
     void post(given, 'audio-anime', { person: given.person, language }).catch(
@@ -10077,6 +10154,17 @@ export function usePlayer(
   const reading = { ...given, profile: readProfile }
   /** The same, for the tracks, until the film shows. */
   const pickedTracks = useRef<Pick<Selection, 'audio' | 'subtitles'>>({})
+  const selection = useRef<Selection>({})
+  /** The voice she picked while the title opened, until it plays. */
+  const openingVoice = useRef<string>(undefined)
+  /** She picked the voice that plays: the next episodes start in it (#6162). A
+   * commentary leaves the voice she had, and a track with no language ends it. */
+  const picksVoice = useCallback(() => {
+    const { aside, hers } = selection.current
+    if (aside) return
+    openingVoice.current = undefined
+    show?.keep(hers)
+  }, [show])
   const showSubtitles = useRef<(failed?: TextTrack) => void>(undefined)
   /** Whether the next time may start from what plays now: not with what she
    * picked for this viewing alone. */
@@ -10095,7 +10183,6 @@ export function usePlayer(
   const current = useRef<HTMLVideoElement | null>(null)
   const dials = useRef<Dials>(undefined)
   const [initialTracks] = useState(() => previousPlay(given))
-  const selection = useRef<Selection>({})
   const successful = useRef<HTMLVideoElement | null>(null)
   const [key] = useState(() => playbackKey(given))
   /** It played when Ver na TV stopped it. */
@@ -10137,7 +10224,7 @@ export function usePlayer(
       if (video && isOpen(video)) {
         rememberPosition(video)
         life.intend(!video.paused)
-        rememberTracks(video, selection.current)
+        rememberTracks(video, selection.current, picksVoice)
         if (language) selection.current.audio = language
         if (switching) video.pause()
       }
@@ -10173,8 +10260,18 @@ export function usePlayer(
       rests: () => !life.playing,
     },
   )
+  /** The same for a voice looked for in another file, or picked while the title
+   * opened, once it plays; and for the one of this episode's last play. */
+  function carryVoice() {
+    const hers = selection.current.hers ?? openingVoice.current
+    const video = current.current
+    if (!show || !video || !hers) return
+    const read = heard.current.get(fileId)?.language
+    if (voiceCameIn(video, selection.current, hers, read)) show.keep(hers)
+  }
   /** The next time starts from what plays now. */
   function keepFilm() {
+    carryVoice()
     keeps.current = !Object.keys(picked).length
     if (!keeps.current) return
     // The language of a row marked "só em" is for this playback alone.
@@ -10910,6 +11007,7 @@ export function usePlayer(
       if (pickedVoice && voiceCame.current !== coming)
         Object.assign(selection.current, {
           hers: pickedVoice,
+          aside: undefined,
           exact: undefined,
           audio: pickedVoice,
           recalled: undefined,
@@ -10925,6 +11023,7 @@ export function usePlayer(
         video,
         profile,
         selection.current,
+        picksVoice,
       )
       showSubtitles.current = subtitles
       const forget = keepDials(video, dials)
@@ -10990,6 +11089,7 @@ export function usePlayer(
       openingPlay,
       selfSufficient,
       pickedVoice,
+      picksVoice,
       marked,
       initialTracks,
       life,
@@ -11127,7 +11227,13 @@ export function usePlayer(
   }
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
-  function audioChosen(language?: string, failed?: string, reader?: string) {
+  function audioChosen(
+    language?: string,
+    failed?: string,
+    reader?: string,
+    /** A commentary, when the browser does not list the track. */
+    aside?: boolean,
+  ) {
     note({
       step: 'track',
       reason: failed ? 'audio_failed' : 'audio',
@@ -11137,10 +11243,11 @@ export function usePlayer(
     })
     if (failed) tell('wrong_audio', { audio: language })
     else {
-      keepVoice(language)
       if (current.current)
-        rememberVoice(current.current, selection.current, language)
+        rememberVoice(current.current, selection.current, language, aside)
       heard.current.set(fileId, { language, hers: true })
+      if (!selection.current.aside) keepVoice(language)
+      picksVoice()
       controls.holdVoice(language)
     }
   }
@@ -11156,9 +11263,8 @@ export function usePlayer(
     const audio = wanted && { audio: wanted }
     return continueInApp(props, { ...playbackResume(shown), ...audio }, plain)
   }
-  /** Another voice while the title opens (#3466): searched for at once. */
-  function pickAudio(audio: string) {
-    keepVoice(audio)
+  /** This viewing alone, in `audio` from its search on. */
+  function playIn(audio: string) {
     pickedTracks.current = {
       ...pickedTracks.current,
       // The original is the title's to say.
@@ -11167,6 +11273,12 @@ export function usePlayer(
     pick((now) => ({ ...now, audio }))
     holdVoice(pickedTracks.current.audio)
     searchWith()
+  }
+  /** Another voice while the title opens (#3466): searched for at once. */
+  function pickAudio(audio: string) {
+    keepVoice(audio)
+    openingVoice.current = audio
+    playIn(audio)
   }
   /** Another subtitle while the title opens, or null for none: it waits for
    * the file's tracks, and nothing starts again. */
@@ -11235,7 +11347,7 @@ export function usePlayer(
     /** Her answer to a failure's `languages` (#3940): for this viewing alone,
      * after which the same limit holds. With no code, any language. */
     acceptLanguage: (code?: string) =>
-      code === undefined ? acceptAnyLanguage() : pickAudio(code),
+      code === undefined ? acceptAnyLanguage() : playIn(code),
     /** Closes the player where the film is, and saves the place. */
     leave: () => {
       setLeft({ position: checkpoint.leave(current.current) })
