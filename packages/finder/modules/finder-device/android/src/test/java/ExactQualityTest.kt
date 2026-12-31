@@ -642,6 +642,64 @@ class ExactQualityTest {
         }
     }
 
+    /** The files left for last go together: none is asked for alone, which would fetch it before it is refused. */
+    @Test fun filesWithNoTurnNowAreNotAskedForOneByOne() {
+        val ready = File(1, 1080, "en")
+        val dubs = listOf(ready) + (2..9).map { File(it, 1080, "fr") }
+        val unstated = File(2, 1080, null)
+        val assumed = File(1, 1080, "en", assumed = true)
+        for ((files, asks, requests) in listOf(
+            Triple(listOf(ready, File(2, 1080, "fr")), "original", 2),
+            Triple(dubs, "original", 2),
+            // One that states no language has its own turn.
+            Triple(listOf(ready, unstated), "original", 3),
+            // She left German.
+            Triple(listOf(assumed, File(2, 1080)), "de", 2),
+        )) {
+            val case = "$asks ${files.size}"
+            val (shown, viewing) = fallsBack(files, "ja", asks, another = asks == "de")
+            assertEquals(case, files.first().url, shown)
+            val out = viewing.asked.drop(if (asks == "de") 1 else 0).map { it.getJSONArray("failedFiles").strings() }
+            assertEquals("$case $out", requests, out.size)
+            if (requests == 2) assertEquals(case, listOf(emptyList<String>(), emptyList()), out)
+            screens.close(viewing)
+        }
+    }
+
+    /** An original that may still open, or that played, is not given up for a dub: she is asked. */
+    @Test fun aDubNeverTakesThePlaceOfAnOriginalThatOnlyStopped() {
+        val original = File(1, 1080, "ja")
+        val dub = File(2, 1080, "en")
+        val listed = listOf(original, dub)
+        fun JSONObject.known() = put("originalAudio", JSONArray().put("ja"))
+        fun stops(begins: LanguageOrderTest.Viewing.() -> Unit) {
+            KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+            ShadowAlertDialog.reset()
+            val viewing = open(episode = 2, asks = "original", hers = listOf("original"))
+            viewing.begins()
+            for (step in 0 until 4) {
+                if (ShadowAlertDialog.getLatestAlertDialog() != null) break
+                val out = viewing.asked.last().getJSONArray("failedFiles").strings()
+                viewing.answer(listed.firstOrNull { it.id !in out }?.let { source(it, listed).known() } ?: JSONObject().put("error", "no_source"))
+                idle()
+                assertNotEquals(dub.url, viewing.shown())
+            }
+            assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing)
+            screens.close(viewing)
+        }
+        stops {
+            answer(source(dub, listed).known().put("failures", JSONObject().put(original.id, "file_stalled")))
+            idle()
+        }
+        for (code in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED)) stops {
+            answer(source(original, listed).known())
+            idle()
+            ready()
+            PlayerEvents.listener.onPlayerError(PlaybackException("stopped", null, code))
+            idle()
+        }
+    }
+
     @Test fun aRefusedDubGivesItsTurnToTheNextFile() {
         val dubs = listOf(File(1, 720, "en"), File(2, 720, "fr"))
         val original = File(3, 720, "ja")

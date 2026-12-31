@@ -1714,6 +1714,31 @@ open class ViewingActivity : Activity() {
         return otherVoices.add(file)
     }
 
+    /** With a file of [answer] left out, so is every other that states a voice with no turn now: asked for one by one, each
+     * would be fetched first. Whether one of the list may still have its turn. */
+    private fun leavesVoices(answer: JSONObject): Boolean {
+        val listed = (answer.optJSONArray("sourceDetails") ?: return true).let { list -> (0 until list.length()).mapNotNull(list::optJSONObject) }
+        val known = originals().ifEmpty { answer.optJSONArray("originalAudio").strings() }
+        listed.filterNot { it.optBoolean("assumedAudio") || it.optBoolean("ambiguousAudio") }.forEach { file ->
+            val turn = listedTurn(file, known)
+            if (turn != VoiceTurn.NOW) file.optString("fileId").takeIf { it.isNotBlank() }?.let { leaveVoice(it, turn) }
+        }
+        val out = leftOut()
+        return listed.isEmpty() || listed.any { !it.optBoolean("unplayable") && it.optString("fileId") !in out }
+    }
+
+    /** An original of this episode played already. */
+    private var originalPlayed = false
+
+    /** Whether the files left for last have their turn. A dub has none while an original may still open, and never takes the
+     * place of one that played: Automática is offered. */
+    private fun hasLastTurn(): Boolean {
+        if (lastTurn || forLast.isEmpty()) return false
+        if (language.avoided != null) return true
+        val later = setAside + slowFiles + laterFiles
+        return !originalPlayed && SourceDetail.list(listing).none { file -> file.fileId in later && file.audio.any { voice -> originals().any { language(it) == language(voice) } } }
+    }
+
     /** The one she picked for the title, now or in another play; none is Automática. */
     private var exact: ExactQuality? = null
         set(value) {
@@ -2356,7 +2381,8 @@ open class ViewingActivity : Activity() {
 
     private enum class VoiceTurn { NOW, LAST, NEVER }
 
-    /** The language left by "Assistir em outro idioma": any other goes before it, until nothing else is left. */
+    /** The language left by "Assistir em outro idioma": any other goes before it as the title opens, and it has a turn with
+     * nothing else left. One that breaks later does not bring it back: Automática is offered. */
     private val leftVoice get() = language.avoided.takeUnless { lastTurn }
 
     /** Whether a file in the height an episode inherits, which [speaks] these, is a dub to leave for last (a film plays it as in Automática): the profile asks
@@ -2382,13 +2408,12 @@ open class ViewingActivity : Activity() {
 
     /** The same by the languages that the list gives [data], which may still be wrong: the race leaves out one that has no
      * turn now, for it would only take the turn of one that has. */
-    private fun listedTurn(data: JSONObject): VoiceTurn {
+    private fun listedTurn(data: JSONObject, known: List<String> = originals()): VoiceTurn {
         val asked = exact?.takeIf { !it.now } ?: return VoiceTurn.NOW
         val audio = data.optJSONArray("audio")
         if (audio == null || audio.length() == 0) return VoiceTurn.NOW
         val speaks = { code: String -> speaksLanguage(audio, code) }
         leftVoice?.let { left -> return if (audio.strings().all { language(it) == language(left) }) VoiceTurn.LAST else VoiceTurn.NOW }
-        val known = originals()
         if (playingResolution(data, data.optInt("next")) == asked.height) return if (isLateDub(known, speaks)) VoiceTurn.LAST else VoiceTurn.NOW
         return if (known.isEmpty() || mayFallBack(known, speaks)) VoiceTurn.NOW else VoiceTurn.NEVER
     }
@@ -5136,6 +5161,7 @@ open class ViewingActivity : Activity() {
         playedShare = null
         failedFiles.clear()
         slowFiles.clear()
+        originalPlayed = false
         mayRise()
         listing = null
         takenBack = null
@@ -5857,6 +5883,7 @@ open class ViewingActivity : Activity() {
             val file = answer.optString("fileId")
             val next = answer.optInt("next")
             if (exact?.now != false || manual || (if (file.isBlank()) next <= from else !leaveVoice(file, turn))) return false
+            if (!leavesVoices(answer)) return ranOut()
             if (remaining <= 0) return ranOut()
             resolve(id, next, choice)
             return true
@@ -5908,7 +5935,7 @@ open class ViewingActivity : Activity() {
                         remaining = Int.MAX_VALUE
                         return resolve(id, 0)
                     }
-                    if (forLast.isNotEmpty() && !lastTurn && response?.optString("error") in FILE_FAILURES) {
+                    if (hasLastTurn() && response?.optString("error") in FILE_FAILURES) {
                         otherVoices -= forLast
                         lastTurn = true
                         remaining = Int.MAX_VALUE
@@ -7198,6 +7225,7 @@ open class ViewingActivity : Activity() {
             if (back == null) tellSource(shown)
             val hers = isPicked(shown)
             prepared = shown
+            if (originals().any(shown::promises)) originalPlayed = true
             linkPlayed(shown)
             comeBack = emptySet()
             if (shown.manual || hers) pictureStays = true
@@ -7732,7 +7760,7 @@ open class ViewingActivity : Activity() {
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
         else old?.player?.volume = 0f
-        shown.backstage?.enter()
+        shown.backstage?.enter(shown.player)
         shown.player.setPlaybackSpeed(playback.speed)
         shown.player.playWhenReady = !waiting && playback.playWhenReady
         shown.view.postDelayed({
@@ -7752,7 +7780,7 @@ open class ViewingActivity : Activity() {
             player?.release()
             leavesAtPicture = true
         }
-        shown.backstage?.enter()
+        shown.backstage?.enter(shown.player)
         shown.player.setPlaybackSpeed(playback.speed)
     }
 

@@ -6429,6 +6429,13 @@ function useSource(
       !manual && exact.current !== undefined && !exact.current.anyAudio
     const isFallback = (found: Source) =>
       inherits && heightOf(found) !== exact.current?.height
+    /** Whether `turnOf` rules `found`. A film at the remembered height plays as
+     * in Automática, unless she left a language. */
+    const takesTurns = (found: Source) =>
+      inherits &&
+      (Boolean(props.episode) ||
+        avoided.current !== undefined ||
+        isFallback(found))
     /** The files left out for their voice, and those of them that play with
      * nothing else left. */
     const otherVoices = new Set<string>()
@@ -6438,7 +6445,8 @@ function useSource(
      * In another height only for `mayFallBack`. In that height any language she
      * lets start plays too, but for a profile that asks for the original a dub
      * comes last. So does the language she left by "Assistir em outro idioma":
-     * any other plays before it. */
+     * any other plays before it as the title opens. One that breaks later does
+     * not bring it back: Automática is offered. */
     function turnOf(found: Source): 'now' | 'last' | 'never' {
       const detail = detailOf(found)
       const confirmed = detail?.audioEvidence === 'confirmed'
@@ -6476,20 +6484,50 @@ function useSource(
       const dub = preferredAudioLanguage === 'original' && known.length > 0
       return said && !dub ? 'now' : 'last'
     }
+    function leaveVoice(fileId: string, turn: 'last' | 'never') {
+      otherVoices.add(fileId)
+      if (turn === 'last') forLast.add(fileId)
+      if (!recovery.failedFiles.includes(fileId))
+        recovery.failedFiles.push(fileId)
+    }
     /** Leaves `found` out for its voice, and the next file has its turn. False
-     * when none is left. */
-    function passOver(
-      { fileId, remaining, converted }: Source,
-      turn: 'last' | 'never',
-    ) {
+     * when none is left. Every other of its list that states a voice with no
+     * turn now goes with it: asked for one by one, each would be fetched first. */
+    function passOver(found: Source, turn: 'last' | 'never') {
+      const { fileId, remaining, converted, sourceDetails = [] } = found
       converted?.leave()
       work.signal.throwIfAborted()
       if (!fileId || otherVoices.has(fileId)) return false
-      otherVoices.add(fileId)
-      if (turn === 'last') forLast.add(fileId)
-      recovery.failedFiles.push(fileId)
+      leaveVoice(fileId, turn)
       recovery.remaining = remaining
-      return (remaining ?? 1) > 0
+      for (const file of sourceDetails) {
+        const { audio, assumedAudio, ambiguousAudio } = file
+        const states = audio?.some(namesLanguage)
+        if (!file.fileId || !states || assumedAudio || ambiguousAudio) continue
+        const other = { ...found, ...file, fileId: file.fileId }
+        const its = takesTurns(other) ? turnOf(other) : 'now'
+        if (its !== 'now') leaveVoice(file.fileId, its)
+      }
+      const { failedFiles } = recovery
+      const left = (file: SourceDetail) =>
+        !file.unplayable && !(file.fileId && failedFiles.includes(file.fileId))
+      return (
+        (remaining ?? 1) > 0 &&
+        (!sourceDetails.length || sourceDetails.some(left))
+      )
+    }
+    /** Whether an original may still open: then a dub has no turn by itself. */
+    function originalWaits() {
+      if (avoided.current) return false
+      const later = [setAside.current, slow.current.files, preparing.current]
+      return known().some(
+        ({ fileId, audio }) =>
+          fileId &&
+          later.some((files) => files.has(fileId)) &&
+          (originals ?? listed.current.originalAudio)?.some((code) =>
+            speaks(audio, code),
+          ),
+      )
     }
     /** With nothing else left, those left for last have their turn, once. */
     function takeLast(error: unknown) {
@@ -6497,6 +6535,7 @@ function useSource(
       if (
         voices.lastTurn ||
         !forLast.size ||
+        originalWaits() ||
         error instanceof PreparationUnknown ||
         notOfAFile(error) ||
         refuses(error)
@@ -6521,10 +6560,7 @@ function useSource(
         })
       }
       // At the remembered height a film plays as in Automática.
-      if (
-        inherits &&
-        (props.episode || avoided.current || isFallback(searched))
-      ) {
+      if (takesTurns(searched)) {
         const turn = turnOf(searched)
         if (turn === 'now') return searched
         if (passOver(searched, turn)) return find()
