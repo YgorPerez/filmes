@@ -124,4 +124,51 @@ describe('devq fixed-suite request mark and session adapter', () => {
       ['devq', 'session', 'close', 'firestick2'],
     ])
   })
+
+  it('tailors devq suite requests for redmi (touch_response), tcl (player-only) and firestick (separate model)', () => {
+    const common = {
+      requester: 'filmes, fixed device suite',
+      purpose: 'paired multi-device suite run',
+      baseApkPath: 'base.apk',
+      candidateApkPath: 'candidate.apk',
+      baseId: 'finder-1.4.0',
+      candidateId: 'finder-1.4.1',
+      clipUrl: 'http://127.0.0.1:5181/clip.mp4',
+    }
+
+    const redmiReq = buildSuiteRequest({ ...common, device: 'redmi' })
+    expect(redmiReq.suite).toBe(true)
+    expect(redmiReq.device).toBe('redmi')
+    expect(redmiReq.measure).toContain('touch_response')
+    expect(redmiReq.measure).not.toContain('key_response')
+    expect(redmiReq.script).toContain('--device redmi')
+
+    const tclReq = buildSuiteRequest({ ...common, device: 'tcl' })
+    expect(tclReq.suite).toBe(true)
+    expect(tclReq.device).toBe('tcl')
+    expect(tclReq.setup).toContain('player-only')
+    expect(tclReq.measure).toEqual([
+      'play_to_picture',
+      'stalls',
+      'stall_time',
+      'dropped_frames',
+      'memory',
+      'seek_time',
+      'switch_time',
+    ])
+    expect(tclReq.script).toContain('--device tcl')
+    expect(tclReq.script).toContain(
+      '--flows play_to_picture,seek,source_switch',
+    )
+
+    const firstStickReq = buildSuiteRequest({ ...common, device: 'firestick' })
+    expect(firstStickReq.device).toBe('firestick')
+    expect(firstStickReq.measure).toContain('key_response')
+    expect(firstStickReq.measure).not.toContain('touch_response')
+    expect(firstStickReq.script).toContain('--device firestick')
+
+    expect(() => buildSuiteRequest({ ...common, device: 'pixel-9' })).toThrow(
+      /unknown device/i,
+    )
+  })
 })

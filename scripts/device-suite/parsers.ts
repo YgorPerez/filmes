@@ -21,6 +21,11 @@ export type ParsedGfxInfo = {
   readonly lateFrames: number | null
   readonly lateFrameRate: number | null
   readonly keyResponseMs: number | null
+  readonly touchResponseMs: number | null
+}
+
+export type ParseGfxInfoOptions = {
+  readonly refreshRateHz?: number
 }
 
 export type ParsedPlaybackLogs = {
@@ -31,6 +36,7 @@ export type ParsedPlaybackLogs = {
   readonly seekTimesMs: readonly number[]
   readonly switchTimesMs: readonly number[]
   readonly keyResponsesMs: readonly number[]
+  readonly touchResponsesMs: readonly number[]
 }
 
 const FRAME_BUDGET_MS = 1000 / 60
@@ -168,7 +174,14 @@ export function parseLaunchTimeMs(amStartOutput: string): number | null {
 
 /** Parse `dumpsys gfxinfo <pkg> framestats` (API 23+ / API 25 compatible),
  * falling back to summary totals if CSV frame rows are absent. */
-export function parseGfxInfo(output: string): ParsedGfxInfo {
+export function parseGfxInfo(
+  output: string,
+  options: ParseGfxInfoOptions = {},
+): ParsedGfxInfo {
+  const frameBudgetMs =
+    options.refreshRateHz && options.refreshRateHz > 0
+      ? 1000 / options.refreshRateHz
+      : FRAME_BUDGET_MS
   let columns: string[] | undefined
   let csvTotal = 0
   let csvLate = 0
@@ -207,7 +220,7 @@ export function parseGfxInfo(output: string): ParsedGfxInfo {
     if (flags !== 0) continue
     csvTotal++
     const elapsedMs = (completed - intended) / 1e6
-    if (elapsedMs > FRAME_BUDGET_MS) csvLate++
+    if (elapsedMs > frameBudgetMs) csvLate++
     const inputStart = readNs('HandleInputStart')
     if (
       Number.isFinite(inputStart) &&
@@ -221,7 +234,7 @@ export function parseGfxInfo(output: string): ParsedGfxInfo {
   if (csvTotal > 0) {
     const sorted = [...inputToComplete].sort((a, b) => a - b)
     const mid = Math.floor(sorted.length / 2)
-    const keyResponseMs =
+    const inputResponseMs =
       sorted.length === 0
         ? null
         : sorted.length % 2 === 1
@@ -231,7 +244,8 @@ export function parseGfxInfo(output: string): ParsedGfxInfo {
       totalFrames: csvTotal,
       lateFrames: csvLate,
       lateFrameRate: round2((csvLate / csvTotal) * 100),
-      keyResponseMs,
+      keyResponseMs: inputResponseMs,
+      touchResponseMs: inputResponseMs,
     }
   }
 
@@ -249,6 +263,7 @@ export function parseGfxInfo(output: string): ParsedGfxInfo {
     lateFrames,
     lateFrameRate,
     keyResponseMs: null,
+    touchResponseMs: null,
   }
 }
 
@@ -291,6 +306,8 @@ export function parsePlaybackLogs(
   const switchTimesMs: number[] = []
   const ringKeyDown = new Map<number, number>()
   const keyResponsesMs: number[] = []
+  const touchDown = new Map<number, number>()
+  const touchResponsesMs: number[] = []
 
   const combined = extraDumpsys
     ? `${logcatOutput}\n${extraDumpsys}`
@@ -313,6 +330,22 @@ export function parsePlaybackLogs(
       const drawNs = Number(ringDraw[2])
       if (downNs !== undefined && drawNs >= downNs) {
         keyResponsesMs.push(round2((drawNs - downNs) / 1e6))
+      }
+      continue
+    }
+
+    const touchDownMatch = /TouchTiming:\s*down\s+(\d+)\s+(\d+)\b/.exec(line)
+    if (touchDownMatch) {
+      touchDown.set(Number(touchDownMatch[1]), Number(touchDownMatch[2]))
+      continue
+    }
+    const touchDrawMatch = /TouchTiming:\s*draw\s+(\d+)\s+(\d+)\b/.exec(line)
+    if (touchDrawMatch) {
+      const id = Number(touchDrawMatch[1])
+      const downNs = touchDown.get(id)
+      const drawNs = Number(touchDrawMatch[2])
+      if (downNs !== undefined && drawNs >= downNs) {
+        touchResponsesMs.push(round2((drawNs - downNs) / 1e6))
       }
       continue
     }
@@ -380,5 +413,6 @@ export function parsePlaybackLogs(
     seekTimesMs,
     switchTimesMs,
     keyResponsesMs,
+    touchResponsesMs,
   }
 }

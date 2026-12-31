@@ -1,34 +1,45 @@
-// CLI entrypoint for running the fixed Fire Stick device suite inside a `devq`
-// keeper session (#5894):
+// CLI entrypoint for running the fixed multi-device suite inside a `devq`
+// keeper session (#5894, #5896):
 //
 //   node scripts/device-suite/run.ts \
-//     --device firestick2 \
+//     --device firestick2|firestick|redmi|tcl \
 //     --request-id 7 \
 //     --base-apk base.apk --base-id finder-1.4.0 \
 //     --candidate-apk candidate.apk --candidate-id finder-1.4.1 \
 //     --clip-url http://127.0.0.1:5181/clip.mp4 \
 //     [--min-link-mbps 5] [--flows app_start,navigation,...] \
 //     [--controls] [--manage-session] [--relay 5182:5182,5181:5181] \
-//     [--out report.json]
+//     [--noise-profile calibration.json] [--out report.json]
 //
 // Or print a marked fixed-suite `devq` request JSON (#5900):
 //
 //   node scripts/device-suite/run.ts --print-request \
-//     --device firestick2 --base-apk base.apk --candidate-apk candidate.apk \
+//     --device redmi --base-apk base.apk --candidate-apk candidate.apk \
 //     --base-id finder-1.4.0 --candidate-id finder-1.4.1 \
-//     --clip-url http://127.0.0.1:5181/clip.mp4 [--ticket filmes#5894]
+//     --clip-url http://127.0.0.1:5181/clip.mp4 [--ticket filmes#5896]
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { inspectLabApk } from '../lab-apk-check.ts'
+import {
+  getDeviceProfile,
+  type DeviceId,
+  type DeviceNoiseCalibration,
+} from './devices.ts'
 import { buildSuiteRequest, createDevqSession } from './devq.ts'
 import type { MediaProbe, MediaProbeOutcome } from './preflight.ts'
-import { runDeviceSuite } from './runner.ts'
-import { FLOWS, type BuildRef, type DeviceFlow } from './schema.ts'
+import { runDeviceSuite, type SuiteRunReport } from './runner.ts'
+import {
+  FLOWS,
+  METRIC_UNITS,
+  type BuildRef,
+  type DeviceFlow,
+  type DeviceMetric,
+} from './schema.ts'
 
 export type CliArgs = {
   readonly printRequest: boolean
-  readonly device: string
+  readonly device: DeviceId
   readonly requestId?: number
   readonly baseApkPath: string
   readonly candidateApkPath: string
@@ -44,6 +55,7 @@ export type CliArgs = {
     readonly devicePort: number
     readonly hostPort: number
   }[]
+  readonly noiseProfilePath?: string
   readonly outPath?: string
   readonly ticket?: string
   readonly requester: string
@@ -108,7 +120,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
 
   const flowsRaw = values.get('flows')
-  let flows: readonly DeviceFlow[] = FLOWS
+  let parsedFlows: readonly DeviceFlow[] | undefined
   if (flowsRaw) {
     const list = flowsRaw
       .split(',')
@@ -121,10 +133,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         )
       }
     }
-    flows = list as DeviceFlow[]
+    parsedFlows = list as DeviceFlow[]
   }
 
-  const device = values.get('device') ?? ''
+  const deviceRaw = values.get('device') ?? ''
   const baseApkPath = values.get('base-apk') ?? ''
   const candidateApkPath = values.get('candidate-apk') ?? ''
   const baseId = values.get('base-id') ?? ''
@@ -132,7 +144,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   const clipUrl = values.get('clip-url') ?? ''
 
   const missing = [
-    !device && '--device',
+    !deviceRaw && '--device',
     !baseApkPath && '--base-apk',
     !candidateApkPath && '--candidate-apk',
     !baseId && '--base-id',
@@ -142,6 +154,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (missing.length > 0) {
     throw new Error(`Missing required option(s): ${missing.join(', ')}`)
   }
+
+  const profile = getDeviceProfile(deviceRaw)
+  const flows = parsedFlows ?? profile.supportedFlows
 
   const requestIdRaw = values.get('request-id')
   const requestId = requestIdRaw ? Number.parseInt(requestIdRaw, 10) : undefined
@@ -180,7 +195,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
 
   return {
     printRequest: flags.has('print-request'),
-    device,
+    device: profile.id,
     ...(requestId !== undefined ? { requestId } : {}),
     baseApkPath,
     candidateApkPath,
@@ -193,14 +208,79 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     minStorageMiB,
     manageSession: flags.has('manage-session'),
     relayPorts: values.get('relay') ? parsePortPairs(values.get('relay')!) : [],
+    ...(values.get('noise-profile')
+      ? { noiseProfilePath: values.get('noise-profile') }
+      : {}),
     ...(values.get('out') ? { outPath: values.get('out') } : {}),
     ...(values.get('ticket') ? { ticket: values.get('ticket') } : {}),
     requester: values.get('requester') ?? 'filmes, fixed device suite',
     purpose:
       values.get('purpose') ??
-      'fixed device suite paired comparison on Fire Stick',
+      `fixed device suite paired comparison on ${profile.id}`,
     minutes: Number.isInteger(minutes) && minutes > 0 ? minutes : 15,
   }
+}
+
+/** Load and validate a measured noise calibration JSON file (#5895, #5896). */
+export function loadNoiseCalibration(filePath: string): DeviceNoiseCalibration {
+  const raw = JSON.parse(readFileSync(resolve(filePath), 'utf8')) as unknown
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error('Noise calibration file must be a JSON object')
+  }
+  const record = raw as Record<string, unknown>
+  const status = record['status']
+  if (status !== 'calibrated' && status !== 'uncalibrated') {
+    throw new Error(
+      'Noise calibration status must be "calibrated" or "uncalibrated"',
+    )
+  }
+  const rawFloors = record['floors']
+  if (
+    typeof rawFloors !== 'object' ||
+    rawFloors === null ||
+    Array.isArray(rawFloors)
+  ) {
+    throw new Error('Noise calibration floors must be an object')
+  }
+  const floors: Partial<Record<DeviceMetric, number>> = {}
+  for (const [metric, value] of Object.entries(
+    rawFloors as Record<string, unknown>,
+  )) {
+    if (!(metric in METRIC_UNITS)) {
+      throw new Error(`Noise calibration contains unknown metric "${metric}"`)
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new Error(
+        `Noise calibration floor for "${metric}" must be a non-negative finite number`,
+      )
+    }
+    floors[metric as DeviceMetric] = value
+  }
+  return {
+    status,
+    floors,
+    ...(typeof record['calibratedAt'] === 'string'
+      ? { calibratedAt: record['calibratedAt'] }
+      : {}),
+    note:
+      typeof record['note'] === 'string' && record['note'].trim()
+        ? record['note'].trim()
+        : 'Loaded from noise calibration profile',
+  }
+}
+
+/** Map a suite report to a CLI exit code. An uncalibrated device (`gating:
+ * false`) never fails a gate with exit code 1. */
+export function resolveCliExitCode(
+  report: Pick<SuiteRunReport, 'gating' | 'overallVerdict'> & {
+    readonly preflight: { readonly ok: boolean }
+  },
+): 0 | 1 | 2 {
+  if (!report.preflight.ok) return 2
+  if (!report.gating) return 0
+  if (report.overallVerdict === 'passed') return 0
+  if (report.overallVerdict === 'regressed') return 1
+  return 2
 }
 
 export type HttpMediaProbeOptions = {
@@ -292,8 +372,12 @@ if (import.meta.main) {
         device: args.device,
         ...(args.requestId !== undefined ? { requestId: args.requestId } : {}),
       })
+      const noiseCalibration = args.noiseProfilePath
+        ? loadNoiseCalibration(args.noiseProfilePath)
+        : undefined
       const report = await runDeviceSuite({
         session,
+        ...(noiseCalibration ? { noiseCalibration } : {}),
         apkInspector: async (filePath) => inspectLabApk(filePath),
         mediaProbe: createHttpMediaProbe(),
         baseApkPath: resolve(args.baseApkPath),
@@ -312,12 +396,7 @@ if (import.meta.main) {
       const json = JSON.stringify(report, null, 2)
       if (args.outPath) writeFileSync(resolve(args.outPath), `${json}\n`)
       console.log(json)
-      process.exitCode =
-        report.overallVerdict === 'passed'
-          ? 0
-          : report.overallVerdict === 'regressed'
-            ? 1
-            : 2
+      process.exitCode = resolveCliExitCode(report)
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

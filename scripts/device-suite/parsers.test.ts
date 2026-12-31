@@ -140,6 +140,7 @@ describe('API 25+ Android device output parsers', () => {
       lateFrames: 6,
       lateFrameRate: 5,
       keyResponseMs: null,
+      touchResponseMs: null,
     })
   })
 
@@ -178,5 +179,33 @@ describe('API 25+ Android device output parsers', () => {
     expect(metrics.seekTimesMs).toEqual([480])
     expect(metrics.switchTimesMs).toEqual([910])
     expect(metrics.droppedFrames).toBe(3)
+  })
+
+  it('supports 120 Hz frame budget and touch response parsing for Redmi', () => {
+    const framestats = [
+      '---PROFILEDATA---',
+      'Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,AnimationStart,PerformTraversalsStart,DrawStart,SyncQueued,SyncStart,IssueDrawCommandsStart,SwapBuffers,FrameCompleted,',
+      // 10 ms frame: on time at 60 Hz (16.67 ms), late at 120 Hz (8.33 ms)
+      '0,100000000,100000000,0,0,101000000,102000000,103000000,104000000,105000000,106000000,107000000,108000000,110000000,',
+      // 6 ms frame: on time at both 60 Hz and 120 Hz
+      '0,116666667,116666667,0,0,117000000,118000000,119000000,120000000,120500000,121000000,121500000,122000000,122666667,',
+      '---PROFILEDATA---',
+    ].join('\n')
+
+    const tv60 = parseGfxInfo(framestats, { refreshRateHz: 60 })
+    expect(tv60.lateFrames).toBe(0)
+    expect(tv60.touchResponseMs).toBeCloseTo(7.33, 1)
+
+    const phone120 = parseGfxInfo(framestats, { refreshRateHz: 120 })
+    expect(phone120.lateFrames).toBe(1)
+    expect(phone120.lateFrameRate).toBe(50)
+    expect(phone120.touchResponseMs).toBeCloseTo(7.33, 1)
+
+    const touchLog = [
+      '01-01 12:00:00.100  1000  1000 I TouchTiming: down 3 2000000000 324 2250',
+      '01-01 12:00:00.125  1000  1000 I TouchTiming: draw 3 2028000000 0',
+    ].join('\n')
+    const parsedLogs = parsePlaybackLogs(touchLog)
+    expect(parsedLogs.touchResponsesMs).toEqual([28])
   })
 })
