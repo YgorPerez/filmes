@@ -7731,7 +7731,7 @@ open class ViewingActivity : Activity() {
         // One sound passed on undecoded goes out at a time.
         if (playback.volume.undecoded) old?.player?.release()
         else old?.player?.volume = 0f
-        shown.backstage?.enter()
+        shown.backstage?.enter(shown.player)
         shown.player.setPlaybackSpeed(playback.speed)
         shown.player.playWhenReady = !waiting && playback.playWhenReady
         shown.view.postDelayed({
@@ -7751,7 +7751,7 @@ open class ViewingActivity : Activity() {
             player?.release()
             leavesAtPicture = true
         }
-        shown.backstage?.enter()
+        shown.backstage?.enter(shown.player)
         shown.player.setPlaybackSpeed(playback.speed)
     }
 
