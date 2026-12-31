@@ -161,11 +161,10 @@ export const drafts = inviteDrafts({
 })
 export const request = limited(drafts.leaving(pages.request))
 export const client = finderClient(request)
+const start = () => client.startPhone()
 /** Where the TV's launch starts: asked as the app loads, while the first
  * drawing goes on, and not after it (#4874). */
-export const launchTv = device.television
-  ? askedAhead(() => client.startPhone())
-  : client.startPhone
+export const launchTv = device.television ? askedAhead(start) : start
 
 export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(
