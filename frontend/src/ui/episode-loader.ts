@@ -300,11 +300,12 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     video.addEventListener('seeking', goes)
     return () => video.removeEventListener('seeking', goes)
   }
-  /** The last voice of which a segment came. */
+  /** The last voice of which a segment came. What opens its segments has no
+   * sound, and the Motor may give it for a voice that does not play. */
   let sounded: number | undefined
-  const came = (kind: string) => {
+  const came = (kind: string, sn: number | 'initSegment') => {
     diskTold = false
-    if (kind === 'audio') sounded = engine.audioTrack
+    if (kind === 'audio' && sn !== 'initSegment') sounded = engine.audioTrack
     if (failing?.kind === kind) {
       failing = undefined
       release?.()
@@ -352,7 +353,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ...callbacks,
           onSuccess: (...data) => {
             done?.()
-            came(frag.type)
+            came(frag.type, frag.sn)
             callbacks.onSuccess(...data)
           },
           // It stays asked, until `onFatal` says what comes next. hls.js only

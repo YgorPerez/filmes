@@ -369,6 +369,8 @@ type Selection = {
   hers?: string
   /** The very track she picked, for when the same file opens again. */
   exact?: { file?: string; at: number; language: string; label?: string }
+  /** What she had picked before `hers`, for when that one does not play. */
+  earlier?: Pick<Selection, 'hers' | 'audio' | 'recalled' | 'exact'>
   /** The track that was on when somebody last looked. */
   on?: Audio
   file?: string
@@ -609,6 +611,10 @@ function rememberVoice(
   const tracks = audioOf(video)
   const on = tracks.find((track) => track.enabled)
   const code = spoken ?? on?.language ?? ''
+  if (on !== selection.on) {
+    const { hers, audio, recalled, exact } = selection
+    selection.earlier = { hers, audio, recalled, exact }
+  }
   selection.on = on
   selection.hers = selection.audio = language(code) ? code : undefined
   selection.recalled = undefined
@@ -624,14 +630,25 @@ function rememberVoice(
       : undefined
 }
 
-function rememberTracks(video: HTMLVideoElement, selection: Selection) {
+function rememberTracks(
+  video: HTMLVideoElement,
+  selection: Selection,
+  turnedBack?: (from: Audio) => void,
+) {
   const audio = audioOf(video)
   const on = audio.find((track) => track.enabled)
   const before = selection.on
   if (on && on !== before) {
+    if (before && audio.includes(before)) {
+      // The page left a voice that does not play: that is no pick of hers.
+      if (unheardOn(video).has(before.id ?? '')) {
+        Object.assign(selection, selection.earlier)
+        turnedBack?.(before)
+      }
+      // The browser has a list of voices of its own, whose picks nobody else tells.
+      else rememberVoice(video, selection)
+    }
     selection.on = on
-    // The browser has a list of voices of its own, whose picks nobody else tells.
-    if (before && audio.includes(before)) rememberVoice(video, selection)
   }
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
@@ -720,6 +737,7 @@ function playbackTracks(
   video: HTMLVideoElement,
   profile: PlaybackProfile,
   selection: Selection,
+  turnedBack: (from: Audio) => void,
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
@@ -788,7 +806,8 @@ function playbackTracks(
     subtitles()
   }
   function changed() {
-    if (video.readyState && !video.error) rememberTracks(video, selection)
+    if (video.readyState && !video.error)
+      rememberTracks(video, selection, turnedBack)
   }
   function audioChanged() {
     changed()
@@ -3720,11 +3739,13 @@ function useSource(
     // With only the file she chose, that one is all there is to say.
     if (last || !shown.manual) failed.playEnd = endedBy(last)
     const why = lostWhy()
-    failed.message = (why && LOST_MESSAGES[why]) || failed.message
+    const lost = why && LOST_MESSAGES[why]
+    failed.message = lost ?? failed.message
     if (why === 'no_decoder' || mustSpeak.current) {
-      failed.message = shown.manual
-        ? NO_VOICE.picked
-        : NO_VOICE[mustSpeak.current ? 'original' : 'other']
+      if (!lost)
+        failed.message = shown.manual
+          ? NO_VOICE.picked
+          : NO_VOICE[mustSpeak.current ? 'original' : 'other']
       return fail(failed, chosen, error)
     }
     // Nor does a file of another kind or voice go past the disk.
@@ -10943,6 +10964,22 @@ export function usePlayer(
     video.addEventListener(STREAM_CHANGES, changing)
     return () => video.removeEventListener(STREAM_CHANGES, changing)
   }, [video])
+  /** The voice she turned to does not play here, and the one before it goes on
+   * (#6109): only that one was hers. */
+  function turnedBack(from: string) {
+    heard.current.delete(fileId)
+    note({
+      step: 'track',
+      reason: 'audio_failed',
+      language: from,
+      origin: 'no_decoder',
+    })
+    controls.holdVoice(selection.current.hers)
+  }
+  const turnsBack = useRef(turnedBack)
+  useEffect(() => {
+    turnsBack.current = turnedBack
+  })
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
       if (openingPlay && openingPlay <= expiredOpening.current) return
@@ -10999,6 +11036,7 @@ export function usePlayer(
         video,
         profile,
         selection.current,
+        ({ language }) => turnsBack.current(language),
       )
       showSubtitles.current = subtitles
       const forget = keepDials(video, dials)
@@ -11197,7 +11235,7 @@ export function usePlayer(
     if (heard.length < tracks.length) {
       const first =
         startingVoice(tracks, chosen, profile) ??
-        (heard.length ? undefined : tracks[0])
+        (heard.length ? undefined : dialogueOf(tracks)[0])
       const same =
         first && voice && namesLanguage(first.language)
           ? speaks([voice.language], first.language)

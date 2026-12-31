@@ -28,7 +28,13 @@ const segments = (init: string, name: string) =>
     '',
   ].join('\n')
 
-type Voice = { language: string; main?: true; unheard?: true }
+type Voice = {
+  language: string
+  main?: true
+  /** Marked as one that does not play here, or only refused when asked for. */
+  unheard?: true
+  refused?: true
+}
 const master = (voices: Voice[]) =>
   [
     '#EXTM3U',
@@ -96,7 +102,8 @@ export async function opensByMotor(
     if (!n) return route.fulfill({ headers: cors, status: 404 })
     numbers.push(Number(n))
     parts.push(`${file}:${k ? voices[Number(k)]!.language : 'picture'}`)
-    if (k && voices[Number(k)]!.unheard)
+    const { unheard, refused } = voices[Number(k ?? 0)]!
+    if (k && (unheard || refused))
       return route.fulfill({
         headers: cors,
         status: 415,

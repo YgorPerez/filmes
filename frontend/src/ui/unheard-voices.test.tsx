@@ -83,7 +83,7 @@ it.each([
 
 type Heard = { fragment?: string; code?: number }
 /** A film at 12 s whose voice `now` was turned to after `before` sounded. */
-function turnsTo(now: number, before?: number) {
+function turnsTo(now: number, before?: number, came = 'audio') {
   const video = document.createElement('video')
   Object.defineProperties(video, {
     readyState: { get: () => 4 },
@@ -122,14 +122,18 @@ function turnsTo(now: number, before?: number) {
     lost,
     startsAt: () => 0,
   })
-  if (before !== undefined) {
+  const comes = (type: string, sn: number | 'initSegment') => {
     new engine.config.loader().load(
-      { frag: { type: 'audio' } },
+      { frag: { type, sn } },
       { loadPolicy: {} },
       { onSuccess: () => {} },
     )
     answer!.onSuccess()
+  }
+  if (before !== undefined) {
+    comes(came, 0)
     engine.audioTrack = now
+    if (now !== before) comes('audio', 'initSegment')
   }
   return {
     video,
@@ -162,10 +166,22 @@ it('a session that is gone is still told as such', () => {
   expect(lost.mock.calls[0]?.[0]).toBe('session_gone')
 })
 
-it('the first voice, refused with no mark, leaves the file', () => {
-  const { lost, refuses } = turnsTo(0)
-  refuses()
+it.each([
+  ['the first voice, refused with no mark', () => turnsTo(0), 'audio'],
+  ['the voice that sounded until now', () => turnsTo(0, 0), 'audio'],
+  [
+    'one of a file whose picture came alone',
+    () => turnsTo(1, 0, 'main'),
+    'audio',
+  ],
+  ['a voice that comes with the picture', () => turnsTo(1, 0), 'main'],
+])('%s leaves the file, with no other to go back to', (_, turns, fragment) => {
+  const { engine, lost, refuses } = turns()
+  const on = engine.audioTrack
+  refuses({ fragment })
   expect(lost.mock.calls[0]?.[0]).toBe('no_decoder')
+  expect(engine.audioTrack).toBe(on)
+  expect(engine.startLoad).not.toHaveBeenCalled()
 })
 
 const voice = (
@@ -179,10 +195,41 @@ const voice = (
   kind: main ? 'main' : 'alternative',
   ...(unheard && { unheard }),
 })
+/** The voices an element lists; the first is the one that is on. */
+class Voices extends EventTarget {
+  length: number;
+  [at: number]: Track
+  constructor(...languages: string[]) {
+    super()
+    this.length = languages.length
+    for (const [at, language] of languages.entries())
+      this[at] = {
+        id: String(at),
+        kind: at ? 'alternative' : 'main',
+        language,
+        label: '',
+        enabled: !at,
+      }
+  }
+  get on() {
+    return Array.from(this).findIndex(({ enabled }) => enabled)
+  }
+  turns(to: number) {
+    for (const [at, track] of Array.from(this).entries())
+      track.enabled = at === to
+    this.dispatchEvent(new Event('change'))
+  }
+}
+type Track = Required<Omit<ListedVoice, 'unheard'>> & {
+  id: string
+  kind: string
+  enabled: boolean
+}
 type Asked = {
   from?: number
   failedFiles?: string[]
   requestedAudio?: string
+  list?: boolean
 }
 /** What a page knows of a title's files goes on to its next test. */
 let titles = 0
@@ -194,7 +241,15 @@ async function title(
   {
     profile = {},
     manual = false,
-  }: { profile?: Partial<FilmPlayerProps['profile']>; manual?: boolean } = {},
+    listed,
+    marked = [],
+  }: {
+    profile?: Partial<FilmPlayerProps['profile']>
+    manual?: boolean
+    /** The voices the element lists of the first file, and those marked. */
+    listed?: Voices
+    marked?: string[]
+  } = {},
 ) {
   const id = `tt90061${++titles}`
   const asked: Asked[] = []
@@ -244,10 +299,26 @@ async function title(
   )
   await act(() => result.current.play(0, false, 'error', manual))
   const { video } = filmingVideo()
-  await act(async () => result.current.attach(video))
+  if (listed) Object.assign(video, { audioTracks: listed })
+  setUnheard(video, marked)
+  const opens = async (on: HTMLVideoElement) => {
+    const detach = await act(async () => result.current.attach(on))
+    await act(async () => void on.dispatchEvent(new Event('loadedmetadata')))
+    return detach
+  }
+  const detach = await opens(video)
   return {
     player: result,
     asked,
+    video,
+    /** The file breaks, and the next takes its place with these voices. */
+    goesTo: async (voices: Voices) => {
+      const { next } = result.current.source!
+      await act(async () => void result.current.mediaFailed(video, next))
+      await waitFor(() => expect(result.current.source?.next).toBe(next + 1))
+      await act(async () => detach?.())
+      await opens(Object.assign(filmingVideo().video, { audioTracks: voices }))
+    },
     /** The list of the file on the screen, and the film leaves it if told so. */
     lists: async (...voices: ListedVoice[]) => {
       let first: number | undefined
@@ -403,4 +474,176 @@ it('none of hers, and the default does not play: the next file, then the one tha
   await waitFor(() => expect(player.current.source?.next).toBe(2))
   expect(await lists(...others)).toBe(1)
   expect(player.current.failure).toBeUndefined()
+})
+
+it('a voice she picked and the page took back is not her pick', async () => {
+  const listed = new Voices('eng', 'fre')
+  const { player, video, goesTo } = await title([['en'], ['en'], ['en']], {
+    listed,
+  })
+  await act(async () => {
+    listed.turns(1)
+    player.current.audioChosen('fre')
+  })
+  setUnheard(video, ['1'])
+  await act(async () => listed.turns(0))
+  const next = new Voices('eng', 'fre', 'jpn')
+  await goesTo(next)
+  expect(next.on).toBe(2)
+})
+
+it('the quality that plays, picked after it, asks for no file in that voice', async () => {
+  const listed = new Voices('jpn', 'fre')
+  const { player, asked, video } = await title([['ja'], ['fr']], { listed })
+  await act(async () => {
+    listed.turns(1)
+    player.current.audioChosen('fre')
+  })
+  setUnheard(video, ['1'])
+  await act(async () => listed.turns(0))
+  await act(async () => void player.current.chooseQuality(1080))
+  // Only the list is asked for: the film goes on in its file.
+  expect(asked.at(-1)).toMatchObject({ list: true, resolution: 1080 })
+})
+
+it('and the one she had picked before it is hers again', async () => {
+  const listed = new Voices('eng', 'fre', 'ger')
+  const { player, video, goesTo } = await title([['en'], ['en'], ['en']], {
+    listed,
+  })
+  for (const [at, language] of [
+    [2, 'ger'],
+    [1, 'fre'],
+  ] as const)
+    await act(async () => {
+      listed.turns(at)
+      player.current.audioChosen(language)
+    })
+  setUnheard(video, ['1'])
+  await act(async () => listed.turns(2))
+  const next = new Voices('eng', 'fre', 'jpn', 'ger')
+  await goesTo(next)
+  expect(next.on).toBe(3)
+})
+
+it('of two voices in the original, the element starts in the one that plays', async () => {
+  const listed = new Voices('jpn', 'por', 'jpn')
+  await title([['ja']], { listed, marked: ['0'] })
+  expect(listed.on).toBe(2)
+})
+
+it('the very voice she picked, marked when the file opens again, gives way to the other', async () => {
+  const listed = new Voices('jpn', 'jpn')
+  const { lists } = await title([['ja'], ['ja']], { listed })
+  await act(async () => listed.turns(1))
+  expect(await lists(voice('jpn', false, true), voice('jpn'))).toBe(1)
+  expect(await lists(voice('jpn', false, true), voice('jpn', true))).toBe(0)
+})
+
+it('two voices that say the same: the one that plays takes the place of the other', async () => {
+  const { player, lists } = await title([['ja'], ['ja']])
+  expect(await lists(voice('jpn', true, true), voice('jpn'))).toBe(1)
+  expect(player.current.source?.next).toBe(1)
+})
+
+it('a commentary does not start in place of a voice that does not play', async () => {
+  const { player, lists } = await title([['ja'], ['ja']])
+  expect(
+    await lists(voice('jpn', false, true, 'Comment'), voice('fre', true)),
+  ).toBeUndefined()
+  await waitFor(() => expect(player.current.source?.next).toBe(2))
+})
+
+it('her dub that does not play is looked for in another file that has it', async () => {
+  const { player, lists } = await title([['pt-BR', 'ja'], ['ja'], ['pt-BR']], {
+    profile: {
+      preferredAudioLanguage: 'pt-BR',
+      fallbackAudioLanguage: 'original',
+    },
+  })
+  expect(
+    await lists(voice('por', true), voice('jpn', false, true)),
+  ).toBeUndefined()
+  await waitFor(() => expect(player.current.source?.next).toBe(3))
+})
+
+it('also past the three files a play leaves for their voices', async () => {
+  const { player, lists } = await title(
+    Array.from({ length: 5 }, () => ['pt-BR', 'ja']),
+    {
+      profile: {
+        preferredAudioLanguage: 'pt-BR',
+        fallbackAudioLanguage: 'original',
+      },
+    },
+  )
+  for (const next of [2, 3, 4]) {
+    await lists(voice('eng', false, true))
+    await waitFor(() => expect(player.current.source?.next).toBe(next))
+  }
+  expect(
+    await lists(voice('por', true), voice('jpn', false, true)),
+  ).toBeUndefined()
+  await waitFor(() => expect(player.current.source?.next).toBe(5))
+})
+
+it('an original refused only at its first segment goes to another file that has it', async () => {
+  const { player, video, asked } = await title([['ja'], ['pt-BR'], ['ja']])
+  await act(async () => {
+    player.current.segments.lost('no_decoder', 415)
+    void player.current.mediaFailed(video, 1)
+  })
+  await waitFor(() => expect(player.current.source?.next).toBe(3))
+  expect(asked.at(-1)?.requestedAudio).toBe('ja')
+})
+
+it('the file beside the film is passed by, and says nothing of the film', async () => {
+  const { player, video } = await title([['ja']])
+  let answer: ReturnType<typeof player.current.playlistVoice> = {}
+  await act(async () => {
+    answer = player.current.playlistVoice('3'.repeat(64), [
+      voice('por'),
+      voice('jpn', true, true),
+    ])
+  })
+  expect(answer.leaves).toBe(true)
+  await act(async () => void player.current.mediaFailed(video, 1))
+  await waitFor(() => expect(player.current.failure).toBeDefined())
+  expect(player.current.failure?.message).not.toContain('voz')
+})
+
+it.each([
+  ['motor_gone', 'O Motor do filmes parou de responder.'],
+  ['session_gone', 'O Motor do filmes parou de responder.'],
+  ['source_failed', 'A fonte parou de mandar o vídeo.'],
+  ['segment_timeout', 'A fonte parou de mandar o vídeo.'],
+  ['not_written', 'Libere espaço em disco'],
+  ['refused', 'não consegue tocar a voz original'],
+] as const)(
+  'the next file with the original ends with what stopped it (%s)',
+  async (reason, says) => {
+    const { player, video, lists } = await title([['ja'], ['ja']])
+    await lists(...MARKED)
+    await waitFor(() => expect(player.current.source?.next).toBe(2))
+    await act(async () => {
+      player.current.segments.lost(reason)
+      void player.current.mediaFailed(video, 2)
+    })
+    await waitFor(() => expect(player.current.failure?.message).toContain(says))
+  },
+)
+
+it('back in a dub, the original of its list that does not play opens no other dub', async () => {
+  const { player, lists } = await title([['ja'], ['ja'], ['ja']])
+  for (const next of [2, 3]) {
+    await lists(...DUBS)
+    await waitFor(() => expect(player.current.source?.next).toBe(next))
+  }
+  await lists(voice('eng', false, true))
+  await waitFor(() => expect(player.current.source?.next).toBe(1))
+  await lists(...MARKED)
+  await waitFor(() =>
+    expect(player.current.failure?.message).toContain('voz original'),
+  )
+  expect(player.current.source?.next).toBe(1)
 })

@@ -67,3 +67,36 @@ test('with no other file that has the original, the film says so', async ({
   ).toBeVisible()
   expect(parts).toEqual([])
 })
+
+test('a voice she picks and the Motor refuses gives way to the one before, which is not saved as her pick', async ({
+  page,
+}) => {
+  const { parts, goesOn } = await opens(page, [
+    {
+      says: ['pt', 'en'],
+      voices: [
+        { ...ORIGINAL, main: true },
+        { ...DUB, refused: true },
+      ],
+    },
+  ])
+  await goesOn()
+  await openPlayerPanel(page, 'Voz')
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
+  await panel.getByRole('radio', { name: /Inglês/ }).click({ force: true })
+  await expect.poll(() => parts).toContain('1:eng')
+  await expect(panel.getByRole('radio', { name: /Inglês/ })).toBeDisabled()
+  await expect(
+    panel.getByRole('radio', { name: 'Português (original)' }),
+  ).toBeChecked()
+  await goesOn()
+  await page.goto('/')
+  const kept = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('finder:last:'))
+      .map(
+        (key) => (JSON.parse(localStorage[key]) as { voice?: string }).voice,
+      ),
+  )
+  expect(kept).toEqual([undefined])
+})
