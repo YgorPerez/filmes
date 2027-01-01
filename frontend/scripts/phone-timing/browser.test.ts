@@ -78,6 +78,7 @@ function fixture(failure = '') {
     devtools,
     pictures: 'http://localhost:18183',
     emulate: false,
+    strictCleanup: true,
   })
   const open = async () =>
     (
@@ -89,6 +90,13 @@ function fixture(failure = '') {
     ).newPage()
   return { fifo, browser, open, sockets, closed, marker: () => marker }
 }
+
+test('a rejected origin cleanup closes the gesture tab and prevents a receipt', async () => {
+  const { browser, open, closed } = fixture('Storage.clearDataForOrigin')
+  await open()
+  await expect(browser.sweep()).rejects.toThrow('Gesture cleanup failed')
+  expect(closed).toEqual(['new'])
+})
 
 test('opens a distinct loopback target and closes only its id', async () => {
   const { browser, open, sockets, closed, marker } = fixture()

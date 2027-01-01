@@ -31,7 +31,13 @@
 // `servers.mjs` answers on this machine. The phone reaches it by `adb
 // reverse`, made here through the keeper's open session and undone at the end.
 
+// --only vote-gestures uses the same receipts, with pinned A/B and AB, BA.
+// Run one arm per lease with PHONE_BUILD set to the served commit. Keep
+// one bundle and one synthetic fixture across all four arms. OUT.pairs
+// lists comparable cells. Never replace a miss or resume a partial arm.
 import './env'
+import { createHash } from 'node:crypto'
+import { builds } from './gestures'
 import { execFile } from 'node:child_process'
 import {
   appendFileSync,
@@ -47,6 +53,7 @@ import { troubles } from './support'
 import { pairs } from './vote-pairs'
 import { OUT } from './env'
 import {
+  gestureLaunch,
   playerLaunch,
   playTouchLaunch,
   profileLaunch,
@@ -81,6 +88,7 @@ const { values } = parseArgs({
     fast: { type: 'boolean', default: false },
   },
 })
+const gestures = values.only === 'vote-gestures'
 const PORTS = { flows: 18180, lists: 18181, clips: 18182, pictures: 18183 }
 const DEVTOOLS = 18189
 const CHROME = 'com.android.chrome'
@@ -211,6 +219,7 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
     devtools,
     pictures: `http://localhost:${PORTS.pictures}`,
     emulate: values.devtools !== undefined,
+    strictCleanup: gestures,
   })
   const optionsOf = (flow: Flow, network: Network, origin: string) => ({
     origin,
@@ -227,7 +236,8 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
       ].cookies,
   })
   try {
-    write({ name: 'phone', ...(await phone()) })
+    const initial = await phone()
+    write({ name: 'phone', ...initial })
 
     // Not timed: how fast the phone is, whether a tap falls where it is
     // sent, and what the search and the list hold on its screen.
@@ -268,7 +278,24 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
     })
     await sleep(500)
     const tapped = await page.evaluate(() => (window as any).tapped)
-    write({ name: 'screen', speed, screen, tapped })
+    let fingerprint: string | undefined
+    if (gestures) {
+      const serial = await adb('get-serialno')
+      if (
+        !serial ||
+        serial === 'unknown' ||
+        !('version' in initial) ||
+        !initial.version
+      )
+        throw new Error('Missing phone identity')
+      fingerprint = createHash('sha256')
+        .update(readFileSync(import.meta.filename))
+        .update(JSON.stringify([serial, initial.version, screen]))
+        .digest('hex')
+      if (pair?.identity && pair.identity !== fingerprint)
+        throw new Error('Gesture environment changed')
+    }
+    write({ name: 'screen', speed, screen, tapped, identity: fingerprint })
     if (
       !tapped ||
       Math.abs(tapped[0] - 120) > 2 ||
@@ -336,7 +363,11 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
       troubles: troubles.splice(0),
     })
 
-    const launch = ({ flow, network, turn }: Turn, attempt: number) => {
+    const launch = (
+      { flow, network, turn }: Turn,
+      attempt: number,
+      signal: AbortSignal,
+    ) => {
       const origin = originOf(
         `${flow}-${network}-${turn}` + (pair ? `-${pair.nonce}` : ''),
         flow === 'lists' ? PORTS.lists : PORTS.flows,
@@ -396,6 +427,13 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
           return profileLaunch(times, accounts.profile.casa, 'touch')
         case 'vote-auto':
         case 'vote-manipulation':
+          if (gestures && pair?.policy)
+            return gestureLaunch(
+              times,
+              new URL(accounts.votes.links![turn]!, origin),
+              pair.policy,
+              signal,
+            )
           // Both positive votes stay local. Same synthetic deck, fresh origin.
           return voteTouchLaunch(
             times,
@@ -435,14 +473,18 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
           const from = Date.now()
           const limit = new AbortController()
           const error = await Promise.race([
-            launch(one, attempt).then(
+            launch(one, attempt, limit.signal).then(
               () => null,
               (error: Error) =>
                 voting ? new Error('Vote check failed') : error,
             ),
-            sleep(LAUNCH_MS, new Error('took too long'), {
-              signal: limit.signal,
-            }).catch(() => null),
+            sleep(
+              gestures ? 3 * LAUNCH_MS : LAUNCH_MS,
+              new Error('took too long'),
+              {
+                signal: limit.signal,
+              },
+            ).catch(() => null),
           ])
           limit.abort()
           await browser.sweep()
@@ -478,10 +520,16 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
 }
 
 if (values.undo) await undoPorts()
-else if (values.only === 'vote-pairs' || values.only === 'vote-build-pairs') {
+else if (
+  gestures ||
+  values.only === 'vote-pairs' ||
+  values.only === 'vote-build-pairs'
+) {
   const build = process.env.PHONE_BUILD
   const token = values['pair-clean']
   if (
+    (gestures &&
+      (values.device !== 'redmi' || values.devtools !== undefined)) ||
     !build ||
     !values.out ||
     resolve(values.out) !== OUT ||
@@ -495,15 +543,18 @@ else if (values.only === 'vote-pairs' || values.only === 'vote-build-pairs') {
     )
   const pair = pairs(
     OUT,
-    values.only === 'vote-build-pairs'
-      ? {
-          auto: process.env.PHONE_BUILD_A ?? '',
-          manipulation: process.env.PHONE_BUILD_B ?? '',
-        }
-      : build,
+    gestures
+      ? builds
+      : values.only === 'vote-build-pairs'
+        ? {
+            auto: process.env.PHONE_BUILD_A ?? '',
+            manipulation: process.env.PHONE_BUILD_B ?? '',
+          }
+        : build,
     values.next ? 'next' : values['pair-start'] ? 'start' : 'clean',
     token,
     build,
+    gestures,
   )
   if (pair) {
     await main(pair)
