@@ -45,3 +45,52 @@ Confie apenas em preparação e player locais revisados, na origem da mídia, no
 - **E05, relato do laboratório Windows ligado ao #5353.** Na rota natural o Chrome não identificou a faixa ativa. Houve decodificação. A janela HLS de 0 a 34 s teve fala insuficiente. Resultado inconclusivo.
 - **Metadados e controle separado do E05.** Duas faixas, codec da primeira desconhecido e segunda AAC em inglês. No controle isolado da segunda faixa, de 600 a 629 s, o Whisper base identificou inglês com 0,972 em três segmentos e 5,5 s após VAD. Sem prova de identidade binária com a rota natural. Essa medição foi comunicada pelo laboratório e não foi repetida neste ramo.
 - **Controle sintético deste ramo.** No Chromium headless 159.0.8154.6, 18 s de voz sintética em inglês do Windows passaram pelo elemento, pelo Web Audio e pelo reconhecedor local. Quatro segmentos, 16,24 s e probabilidade 0,99970. Sem legendas. Nenhum arquivo de mídia gravado.
+
+## Recorte local autorizado (#6264)
+
+Por padrão, descarte todas as amostras. Só no laboratório isolado, se houver autorização para guardar um intervalo necessário à investigação, passe a `verifySpeech` um quarto argumento como `{ authorized: true, role: 'control', offsetMs: 2000, durationMs: 3000 }`. Escolha uma única tentativa (`primary` ou `control`) e conte os milissegundos a partir do início da janela medida. Só uma divergência ou um resultado inconclusivo com amostras vinculadas à tentativa pode gerar o recorte.
+
+Use uma conta com pasta pessoal local, privada e fora de sincronização e backup. O PCM mono de 16 kHz e 16 bits fica em `~/.finder-lab-clips`. Nunca anexe nem envie o arquivo. Quando resolver o caso, execute `node scripts/playback-clips.ts <nome-do-arquivo.pcm>` para cada recorte dele, sem o caminho. Confira a exclusão.
+
+A gravação exige limpeza independente. Sem confirmação, o ensaio continua em memória. O executor só consulta o agendador. Não instala tarefas ou serviços nem muda permissões. Em ambas as plataformas, mantenha uma cópia idêntica de `scripts/playback-clips.ts` em `~/.local/lib/finder/playback-clips.ts`, fora das lanes. Reinicie o processo de limpeza quando atualizar a cópia.
+
+Antes de cada gravação, o laboratório cria um arquivo vazio privado de nome aleatório na pasta dos recortes. O processo independente precisa removê-lo e confirmar a exclusão em até 15 segundos com a versão do código carregada na partida. Sem essa confirmação, descarte o áudio. O comando `node scripts/playback-clips.ts --check` executa a mesma prova sem mídia. A prova verifica a capacidade atual de excluir arquivos. Se as permissões ou o serviço mudarem depois, a limpeza depende da restauração do acesso.
+
+### Windows
+
+Na conta local autorizada do laboratório, use o Agendador de Tarefas e uma pasta já protegida. O contrato de verificação exige os seguintes ajustes.
+
+- Crie `%USERPROFILE%\.finder-lab-clips` em NTFS local fixo, sem EFS, links, junções ou sincronização. A conta precisa ser dona. Desative a herança da pasta, remova acessos de terceiros e confira o controle total da conta nesta pasta, subpastas e arquivos. Só são aceitas permissões de concessão para a própria conta, SYSTEM e Administradores. Evite conceder acessos adicionais.
+- A tarefa oculta `\FinderClipCleanup` usa a mesma conta, sem privilégios elevados, com [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype) para executar sem login e sem armazenar senha. Se a política da máquina impedir essa configuração, mantenha o ensaio em memória.
+- Use uma única ação. O executável é o caminho absoluto de `node.exe` do ensaio. Para os argumentos, expanda os dois caminhos abaixo para valores absolutos e preserve as aspas.
+
+```text
+"C:\Users\Lab\.local\lib\finder\playback-clips.ts" --watch "C:\Users\Lab"
+```
+
+- Configure um único disparador diário habilitado, a cada dia, sem data de término. Repita a cada minuto por um dia, sem parar ao final do período. Habilite a execução após um início perdido e ignore novas instâncias enquanto uma estiver rodando. Desative o limite de duração e as restrições de bateria, rede e ociosidade.
+- Inicie a tarefa. Na raiz do projeto rode `node scripts/playback-clips.ts --check` com a conta do ensaio. O código de saída zero confirma a cópia, a pasta, a configuração, o estado em execução e o próximo disparo em até dois minutos. Repita depois de reiniciar a máquina. A consulta usa Windows PowerShell em segundo plano e não cria recortes. Uma falha, inclusive por ACL, PowerShell bloqueado ou prazo da consulta, impede a gravação. A verificação vale para aquele instante. Mantenha a tarefa habilitada enquanto houver recortes.
+
+### Linux
+
+Na conta autorizada, use o mesmo Node do ensaio para obter a definição completa da unidade de usuário.
+
+```sh
+node scripts/playback-clips.ts --print-unit
+```
+
+O comando imprime o modelo e não altera o sistema. Instale a saída exata, inclusive a quebra de linha final, como arquivo regular em `~/.config/systemd/user/finder-clip-cleanup.service`. O executor compara o arquivo byte a byte com esse mesmo modelo. Qualquer alteração, inclusive condições, diretivas duplicadas, comentários e espaços adicionais, impede a gravação. O caminho absoluto do Node pode conter letras ASCII, números, barras, pontos, hífens, sublinhados e sinais de mais.
+
+A unidade precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Mantenha o vínculo direto em `~/.config/systemd/user/default.target.wants/`. A verificação recusa qualquer complemento (drop-in). O executor confere separadamente os caminhos reais da pasta pessoal, do Node, do script, da configuração do systemd, da unidade, da pasta do vínculo e da pasta de recortes existente. Cada caminho precisa ser direto e o `findmnt` precisa identificar ext3, ext4, XFS, Btrfs, F2FS ou ZFS.
+
+Para cada caminho, o executor procura no `fstab` completo o ponto de montagem mais específico previsto para o próximo boot. Ele precisa coincidir com a montagem ativa. Uma entrada ainda inativa que cobriria os recortes ou o processo de limpeza impede a gravação mesmo se permitir escrita. Destinos duplicados ou uma tabela indisponível também impedem a gravação.
+
+Cada montagem, inclusive a raiz do sistema, precisa usar a raiz do volume e ter uma entrada de montagem automática no `fstab` com a mesma origem, destino e tipo. A verificação aceita `defaults` como primeira opção. Se não conseguir interpretar todas as opções ou confirmar a montagem no próximo boot, o ensaio fica em memória.
+
+O volume dos recortes precisa permitir escrita para excluir os arquivos. Quando a pasta ainda não existe, o volume atual da pasta pessoal precisa coincidir com o previsto para o caminho completo dos recortes. Entre `ro` e `rw`, vale a última opção. O volume do Node precisa permitir execução. Segundo o manual `mount(8)`, `user` e `users` implicam `noexec` até um `exec` posterior. Assim, `defaults,user,exec` permite executar o Node e `defaults,exec,user` impede a retenção. A prova de exclusão atual continua obrigatória.
+
+O executor também confere o vínculo com `default.target`, o `ExecStart` carregado pelo gerenciador via `busctl` e o processo atual. Ao trocar o caminho do Node, gere a unidade novamente. Após atualizar a configuração, recarregue o gerenciador, reinicie o serviço e rode `node scripts/playback-clips.ts --check`. Sem confirmação, o ensaio continua em memória.
+
+### Prazo e recuperação
+
+O processo independente procura recortes na partida e a cada minuto, e agenda a exclusão no prazo original de 72 horas. Se o computador estiver desligado no vencimento, a limpeza ocorre na inicialização. A resolução cria um marcador local antes da exclusão. Falhas de acesso e arquivos ocupados voltam à próxima varredura. Se a pasta perder a proteção, restaure o dono e a proteção da pasta (ACL acima no Windows, modo `0700` no Linux). Se a resolução falhar antes de criar o marcador, repita o comando após restaurar o acesso.
