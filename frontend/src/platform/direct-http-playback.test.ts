@@ -1708,18 +1708,33 @@ test.each([true, false])(
 
 test.each([
   'original',
+  'initial',
+  'deep',
+  'initial-deep',
+  'supported-deep',
   'other-audio',
   'unsupported',
   'serial',
   'low',
   'blocked',
 ])(
-  'without debrid a late HD torrent races a silent UHD link (%s) (#6242)',
+  'without debrid an HD torrent races a silent UHD link (%s) (#6242)',
   async (mode) => {
     vi.stubEnv('FILMES_PREPARATION_WIDTH', mode === 'serial' ? '1' : '2')
     const started = Promise.withResolvers<void>()
     const silent = Promise.withResolvers<Response>()
     let pending: AbortSignal | undefined
+    const initial = mode.startsWith('initial')
+    const wins = ['original', 'initial', 'supported-deep'].includes(mode)
+    const peer = {
+      ...torrent('b', mode === 'low' ? '720p' : '1080p'),
+      title:
+        mode === 'other-audio'
+          ? 'Filme English H264 AAC'
+          : mode.endsWith('deep')
+            ? 'Filme Portuguese x265 10bit AAC'
+            : 'Filme Portuguese H264 AAC',
+    }
     const { device, asked } = await casa(
       useFixture(),
       [
@@ -1728,6 +1743,7 @@ test.each([
           title: 'Filme Portuguese H264 AAC',
           filename: 'uhd.mkv',
         }),
+        ...(initial ? [peer] : []),
       ],
       {
         probe: ({ method }, signal) => {
@@ -1749,18 +1765,8 @@ test.each([
     const serve = fetch
     vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
       if (new URL(input).host !== 'brazuca.test') return serve(input, init)
-      await started.promise
-      return Response.json({
-        streams: [
-          {
-            ...torrent('b', mode === 'low' ? '720p' : '1080p'),
-            title:
-              mode === 'other-audio'
-                ? 'Filme English H264 AAC'
-                : 'Filme Portuguese H264 AAC',
-          },
-        ],
-      })
+      if (!initial) await started.promise
+      return Response.json({ streams: initial ? [] : [peer] })
     })
     const playing = device({
       play: 'late-peer-' + mode,
@@ -1771,26 +1777,35 @@ test.each([
       torrents: mode !== 'unsupported',
       audio: 'original',
       capabilities: {
-        video: ['H.264'],
+        video: ['H.264', 'HEVC'],
+        tenBits: mode === 'supported-deep' ? ['HEVC'] : [],
         audio: ['AAC'],
         nativeContainers: ['mkv'],
       },
     })
-    await started.promise
+    await Promise.race([started.promise, playing])
     for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
     const cancelled = pending?.aborted
+    const finished = await Promise.race([
+      playing.then(() => true),
+      new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
+    ])
     silent.resolve(
       new Response(null, { headers: { 'content-type': 'video/x-matroska' } }),
     )
     const result = await playing
-    expect(cancelled).toBe(mode === 'original')
+    expect(finished).toBe(wins)
+    expect(cancelled).toBe(pending ? wins : undefined)
     expect(result).toMatchObject(
-      mode === 'original'
+      wins
         ? { status: 200, torrent: { infoHash: hashOf('b') } }
-        : { url: at('uhd.mkv') },
+        : {
+            url: at('uhd.mkv'),
+            ...(mode.endsWith('deep') ? { remaining: 0 } : {}),
+          },
     )
     expect(
       asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
-    ).toEqual([at('uhd.mkv')])
+    ).toEqual(pending ? [at('uhd.mkv')] : [])
   },
 )

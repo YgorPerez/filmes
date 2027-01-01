@@ -3235,10 +3235,10 @@ export async function directOrPeerFile(
 ) {
   observeFiles('eligible', files)
   options = preparationOptions(options)
-  const considered = [...files]
-  const { file, link, failed } = options.preparationWidth
-    ? await prepareLinks(considered, options, options.preparationWidth, refill)
-    : await linkFirst(files, options)
+  const prepared = options.preparationWidth
+    ? await prepareLinks(files, options, options.preparationWidth, refill)
+    : undefined
+  const { file, link, failed } = prepared ?? (await linkFirst(files, options))
   if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
   return {
@@ -3248,7 +3248,7 @@ export async function directOrPeerFile(
       link &&
       linkedFile({ link, direct: file, skipped: failed.length }, options),
     rejectedFiles: failed.length ? failed.map(playbackFile) : undefined,
-    left: considered.filter((c) => !dead.has(c)),
+    left: (prepared?.considered ?? files).filter((c) => !dead.has(c)),
   }
 }
 
@@ -3652,36 +3652,37 @@ function directRoute(file: Candidate) {
 }
 
 async function prepareLinks(
-  files: Candidate[],
+  files: readonly Candidate[],
   options: SourceOptions,
   width: PreparationWidth,
   refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
 ) {
-  const originalAudio = (file: Candidate) =>
-    speaksAny(audioOf(file), askedLanguages(options) ?? [])
-  const peer = files.find((file) => !isDirect(file) && originalAudio(file))
-  const links = files
-    .slice(0, peer ? files.indexOf(peer) : files.length)
-    .filter(isDirect)
-  const routes = new Map(
-    links.map((file) => [file, directRoute(file)] as const),
-  )
-  const seen = new Set(links.map(playbackFile))
-  async function additional(work: AbortSignal) {
-    const more = await refill?.(work)
-    if (!more) return undefined
-    files.push(...more)
-    return more.filter((file) => {
+  const routes = new Map<Candidate, string[]>()
+  const seen = new Set<string>()
+  const languages = askedLanguages(options) ?? []
+  // A peer skips the HTTP probe, so its listing must already establish
+  // original audio and must not require a decoder the device lacks.
+  function eligible(batch: readonly Candidate[]) {
+    return batch.filter((file) => {
       const id = playbackFile(file)
-      if (seen.has(id) || (!isDirect(file) && !originalAudio(file)))
+      if (seen.has(id)) return false
+      if (
+        !isDirect(file) &&
+        (file.unshown || !speaksAny(audioOf(file), languages))
+      )
         return false
       seen.add(id)
       routes.set(file, isDirect(file) ? directRoute(file) : [])
       return true
     })
   }
+  async function additional(work: AbortSignal) {
+    const more = await refill?.(work)
+    if (!more) return undefined
+    return eligible(more)
+  }
   const { candidate, result, failed } = await rankedRecovery(
-    links,
+    eligible(files),
     searchTime(options.signal).signal,
     async (file, work) => {
       // The caller already checked device support and playback constraints.
@@ -3695,10 +3696,15 @@ async function prepareLinks(
       width,
       next: nextPreparation(routes),
       observe: options.onPreparation,
-      refill: refill && !peer ? additional : undefined,
+      refill: refill ? additional : undefined,
     },
   )
-  return { file: candidate ?? peer, link: result?.link, failed }
+  return {
+    file: candidate,
+    link: result?.link,
+    failed,
+    considered: [...routes.keys()],
+  }
 }
 
 /** Only inventory entries participate. Preparing a loser must never add a
