@@ -10538,6 +10538,20 @@ export function usePlayer(
       openingVoice.current = undefined
     }
     show.keep(hers)
+    // An opening pick keeps no new file or link. Update only the voice of
+    // the previous episode record, which takes precedence over the series.
+    if (picked.audio && !marked.current && initialTracks.hers) {
+      try {
+        const storage = browserStorage()
+        const prior = storage?.getItem(key)
+        if (prior) {
+          const record = JSON.parse(prior) as Record<string, unknown>
+          storage?.setItem(key, JSON.stringify({ ...record, voice: hers }))
+        }
+      } catch {
+        /* Playback also works without browser storage. */
+      }
+    }
   }
   /** The next time starts from what plays now. */
   function keepFilm() {

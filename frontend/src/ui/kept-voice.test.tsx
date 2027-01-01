@@ -652,13 +652,15 @@ describe('the next episode (#6162)', () => {
     expect((await plays([...ALL, 'fr'], episode(3))).on()).toBe('en')
   })
 
-  it.each([
-    { voices: [...ALL, 'fr'], expected: 'fr' },
-    { voices: ['de', 'en'], expected: 'en' },
-    { voices: ['und'], expected: 'en' },
-  ])(
-    'a new French pick while reopening the same file with $voices carries only confirmed dialogue',
-    async ({ voices, expected }) => {
+  it.each(
+    [
+      { voices: [...ALL, 'fr'], expected: 'fr' },
+      { voices: ['de', 'en'], expected: 'en' },
+      { voices: ['und'], expected: 'en' },
+    ].flatMap((row) => [1, 2].map((next) => ({ ...row, next }))),
+  )(
+    'episode $next after a new French pick while reopening the same file with $voices carries only confirmed dialogue',
+    async ({ voices, expected, next }) => {
       const first = await plays(ALL, episode(1))
       await first.picks('en')
       await first.leave()
@@ -666,7 +668,7 @@ describe('the next episode (#6162)', () => {
       expect(again.file()).toBe(ID)
       expect(again.on()).toBe(voices.includes('fr') ? 'fr' : voices[0])
       await again.leave()
-      expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe(expected)
+      expect((await plays([...ALL, 'fr'], episode(next))).on()).toBe(expected)
     },
   )
 
