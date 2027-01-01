@@ -1,6 +1,25 @@
 # Fala na saída isolada (#6263)
 
-Na raiz, `pnpm exec vp test run scripts/playback-speech.test.ts` verifica os veredictos com dados inventados. Para medir áudio, use o laboratório autorizado do #5699 e #5726 com Node 24, Chromium headless do Playwright, Python com faster-whisper 1.2.1 e o cache local do modelo multilíngue base. Sem o modelo, o resultado fica inconclusivo.
+Na raiz, `pnpm exec vp test run scripts/playback-speech.test.ts` verifica os veredictos com dados inventados. Para medir áudio, use o laboratório autorizado do #5699 e #5726 com Node 24, Chromium headless do Playwright, a CLI nativa do laboratório e os dois modelos locais. Sem o executável ou qualquer modelo, o resultado fica inconclusivo.
+
+## Preparar a CLI offline (#6290)
+
+Use CMake, compilador C++17 e uma cópia local do whisper.cpp v1.8.2. Na raiz, substitua os caminhos absolutos abaixo pelos do laboratório. Mantenha o build e os modelos fora do repositório.
+
+```sh
+cmake -S scripts -B /lab/build -DWHISPER_SOURCE=/lab/whisper.cpp -DCMAKE_BUILD_TYPE=Release
+cmake --build /lab/build --config Release --target playback-speech
+```
+
+Passe os caminhos locais completos em `executable` (o binário `playback-speech`, no Visual Studio em `Release/playback-speech.exe`), `model` (`ggml-base.bin` multilíngue) e `vadModel` (`ggml-silero-v5.1.2.bin`). O programa lê até 30 s de PCM mono s16le a 16 kHz pela entrada padrão. Só devolve código do idioma, probabilidade, número de segmentos e duração em ms. O código 2 indica entrada inválida, 3 falha no modelo multilíngue, 4 falha na detecção de voz ou no reconhecimento e 5 falha na confirmação do idioma.
+
+A CLI usa a API do whisper.cpp para exigir, em cada segmento, probabilidade de ausência de fala abaixo de 0,4 e média do logaritmo das probabilidades dos tokens acima de −1. Antes do reconhecimento, junta em memória os intervalos de voz do Silero, sem margens, pausas ou sobreposição. Limita cada segmento ao áudio restante nessa linha do tempo compactada. Sem segmentos válidos, devolve `und 0 0 0`. Os valores de confiança de implementações diferentes não são diretamente comparáveis.
+
+Para conferir o binário real sem navegador, use a amostra pública do mesmo checkout. No Windows, use o executável da configuração Release e caminhos de modelos com acentos. O programa de verificação termina com código zero quando passam os controles de fala, pausa longa, silêncio, entrada inválida e modelos ausentes. Nas falhas da CLI, confere os códigos e exige que as duas saídas fiquem vazias.
+
+```sh
+node scripts/check-playback-speech.ts /lab/build/playback-speech /lab/ggml-base.bin /lab/ggml-silero-v5.1.2.bin /lab/whisper.cpp
+```
 
 ## Repetir no Windows
 
@@ -26,7 +45,7 @@ video.labPlayback = {
 
 const report = await verifySpeech(
   { input, prepare, seconds: 29, intent: { requested, advertised } },
-  { python, modelCache },
+  { executable, model, vadModel },
   originalOnly,
 )
 ```
@@ -38,13 +57,14 @@ const report = await verifySpeech(
 
 `simulateSpeech` aceita avaliador e reconhecedor de teste. A saída sempre leva `source: 'synthetic'`, mesmo quando a fixture copia o identificador novo para um PCM antigo. `verifySpeech` recusa avaliadores e elementos externos. Só o executor cria a página, chama a captura e passa as amostras ao reconhecedor offline. `source: 'chromium'` identifica onde se mediu a saída. Uma fonte sintética reproduzida ali continua sendo um controle sintético.
 
-Confie apenas em preparação e player locais revisados, na origem da mídia, nos registros de troca, no processo Node, no navegador e no ambiente Python do laboratório. O identificador correlaciona uma janela com uma execução. Ele não autentica a mídia nem protege contra adulteração do processo ou do código da página. O ensaio exige a mesma rota disponível offline. Uma conversão ou um recorte independente entra como controle.
+Confie apenas em preparação e player locais revisados, na origem da mídia, nos registros de troca, no processo Node, no navegador e na CLI e nos modelos locais do laboratório. O identificador correlaciona uma janela com uma execução. Ele não autentica a mídia nem protege contra adulteração do processo ou do código da página. O ensaio exige a mesma rota disponível offline. Uma conversão ou um recorte independente entra como controle.
 
 ## Evidência
 
 - **E05, relato do laboratório Windows ligado ao #5353.** Na rota natural o Chrome não identificou a faixa ativa. Houve decodificação. A janela HLS de 0 a 34 s teve fala insuficiente. Resultado inconclusivo.
 - **Metadados e controle separado do E05.** Duas faixas, codec da primeira desconhecido e segunda AAC em inglês. No controle isolado da segunda faixa, de 600 a 629 s, o Whisper base identificou inglês com 0,972 em três segmentos e 5,5 s após VAD. Sem prova de identidade binária com a rota natural. Essa medição foi comunicada pelo laboratório e não foi repetida neste ramo.
-- **Controle sintético deste ramo.** No Chromium headless 159.0.8154.6, 18 s de voz sintética em inglês do Windows passaram pelo elemento, pelo Web Audio e pelo reconhecedor local. Quatro segmentos, 16,24 s e probabilidade 0,99970. Sem legendas. Nenhum arquivo de mídia gravado.
+- **Controle sintético anterior (#6263).** No Chromium headless 159.0.8154.6, 18 s de voz sintética em inglês do Windows passaram pelo elemento, pelo Web Audio e pelo reconhecedor local. Quatro segmentos, 16,24 s e probabilidade 0,99970. Sem legendas. Nenhum arquivo de mídia gravado.
+- **Controle da CLI nativa (#6290).** No Linux, o Chromium headless mudo reproduziu em memória a amostra pública `samples/jfk.wav` do whisper.cpp v1.8.2. Com 10 s de captura, idioma anunciado `pt` e original pedido `en`, a CLI identificou `en` com probabilidade 0,9807, dois segmentos e 6,58 s. No controle direto da CLI com dois trechos de 1 s separados por 5 s de silêncio, a duração de fala caiu de 6,71 s para 1,30 s ao excluir as pausas. Essas provas não medem o E05.
 
 ## Recorte local autorizado (#6264)
 
