@@ -17,7 +17,7 @@ import {
   screen,
   fireEvent,
 } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { describe, afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { setAside } from '../../../packages/finder/set-aside-files.ts'
 import { guardSegments, usePlaylistRef } from './episode-loader'
 import { filmingVideo } from './filming-video.fixture'
@@ -1020,15 +1020,6 @@ it.each([
     waits: 'c',
     plays: 'c',
   },
-  {
-    name: 'stays in English with no original left',
-    asks: 'original',
-    answers: [
-      { audio: english, resolution: 1080 },
-      { audio: english, resolution: 1080 },
-    ],
-    plays: 'b',
-  },
 ])(
   'a remembered quality whose file stops $name',
   async ({ asks, answers, waits, plays, missed }) => {
@@ -1057,6 +1048,27 @@ it.each([
         })
         cleanup()
       }
+  },
+)
+
+it.each([true, false])(
+  'does not move to a second dub at the remembered quality (film %s)',
+  async (film) => {
+    for (const trigger of ['stalled', 'error'] as const) {
+      const dub = { audio: english, resolution: 1080 }
+      const next = await fallsBack(
+        'original',
+        ['ja'],
+        [dub, dub],
+        undefined,
+        film,
+      )
+      await act(async () => next.current.recovered())
+      await act(() => next.current.play(1, true, trigger))
+      expect(next.current.source?.fileId).toBe(id('a'))
+      expect(next.current.failure).toBeDefined()
+      cleanup()
+    }
   },
 )
 
@@ -1146,6 +1158,327 @@ it('a file that states the voice goes before one that states none, which plays w
       })
     },
   ))
+
+describe('a film that stalls with no quality remembered (#6160)', () => {
+  const korean = ['ko']
+  /** A film that plays in `answers[0]`, and stalls. */
+  async function stalls(
+    asks: string,
+    answers: Parameters<typeof fallsBack>[2],
+    picked?: string,
+    picture = true,
+  ) {
+    const player = await fallsBack(
+      asks,
+      ['ja'],
+      answers.map((answer) => ({ resolution: 1080, ...answer })),
+      undefined,
+      true,
+      undefined,
+      false,
+    )
+    expect(player.current.source?.fileId).toBe(id('a'))
+    if (picture) await act(async () => player.current.recovered())
+    if (picked) act(() => player.current.audioChosen(picked))
+    await act(() => player.current.play(1, true, 'stalled'))
+    return player
+  }
+
+  it.each([
+    {
+      name: 'the voice she picked, before the original',
+      asks: 'original',
+      picked: 'en',
+      answers: [{ audio: japanese }, { audio: japanese }, { audio: english }],
+      plays: 'c',
+    },
+    {
+      name: 'the original, with none in the voice she picked',
+      asks: 'original',
+      picked: 'en',
+      answers: [{ audio: japanese }, { audio: korean }, { audio: japanese }],
+      plays: 'c',
+    },
+    {
+      name: "the original, before the profile's",
+      asks: 'de',
+      answers: [{ audio: german }, { audio: german }, { audio: japanese }],
+      plays: 'c',
+    },
+    {
+      name: "the profile's voice, with no original left",
+      asks: 'de',
+      answers: [{ audio: german }, { audio: english }, { audio: german }],
+      plays: 'c',
+    },
+    {
+      name: "the profile's voice, once the original does not open",
+      asks: 'de',
+      answers: [
+        { audio: german },
+        { audio: japanese, dead: true },
+        { audio: english },
+        { audio: german },
+      ],
+      plays: 'd',
+    },
+  ])('looks for $name', async ({ asks, picked, answers, plays }) => {
+    const player = await stalls(asks, answers, picked)
+    expect(player.current.source?.fileId).toBe(id(plays))
+    expect(player.current.failure).toBeUndefined()
+  })
+
+  it.each([
+    { name: 'leaves its turn to no other dub', picture: true, plays: 'a' },
+    {
+      name: 'leaves its turn to no other dub before its first picture',
+      picture: false,
+      plays: 'a',
+    },
+  ])('a dub that played for lack of another $name', async (each) => {
+    const answers = [{ audio: korean }, { audio: korean }]
+    const player = await stalls('original', answers, undefined, each.picture)
+    expect(player.current.source?.fileId).toBe(id(each.plays))
+  })
+
+  it.each([
+    { next: [{ audio: japanese }], plays: 'c' },
+    { next: [{ audio: english }], plays: 'c' },
+  ])(
+    'a playlist contradicting the picked voice gives way to $next',
+    async ({ next, plays }) => {
+      const player = await stalls(
+        'original',
+        [{ audio: japanese }, { audio: english }, ...next],
+        'en',
+      )
+      expect(player.current.source?.fileId).toBe(id('b'))
+      const result = await act(async () =>
+        player.current.playlistVoice(id('b'), [
+          { language: 'ko', label: 'Korean', kind: 'main' },
+        ]),
+      )
+      expect(result.leaves).toBe(true)
+      expect(player.current.failure).toBeUndefined()
+      expect(player.current.source?.fileId).toBe(id(plays))
+    },
+  )
+
+  it('leaves a dub labelled as original even before the first picture', async () => {
+    const player = await stalls(
+      'original',
+      [{ audio: japanese }, { audio: japanese }],
+      undefined,
+      false,
+    )
+    expect(player.current.source?.fileId).toBe(id('b'))
+    const result = await act(async () =>
+      player.current.playlistVoice(id('b'), [
+        { language: 'ko', label: 'Korean', kind: 'main' },
+      ]),
+    )
+    expect(result.leaves).toBe(true)
+    expect(asked.map((body) => body.requestedAudio)).not.toContain('ko')
+  })
+
+  async function watching(
+    others: string[][],
+    preferred = 'original',
+    picture = true,
+  ) {
+    const player = await fallsBack(
+      preferred,
+      ['ja'],
+      [japanese, ...others].map((audio) => ({ audio, resolution: 1080 })),
+      undefined,
+      true,
+      undefined,
+      false,
+    )
+    const { video } = filmingVideo()
+    await act(async () => {
+      player.current.attach(video)
+      player.current.loaded(video)
+      video.currentTime = 43
+      if (picture) player.current.recovered()
+    })
+    return player
+  }
+  it('returns to the Japanese film at its position when the replacement has only Korean', async () => {
+    const player = await watching([english, korean])
+    act(() => player.current.audioChosen('en'))
+    await act(() => player.current.play(1, true, 'stalled'))
+    expect(player.current.source?.fileId).toBe(id('b'))
+    const result = await act(async () =>
+      player.current.playlistVoice(id('b'), [
+        { language: 'ko', label: 'Korean', kind: 'main' },
+      ]),
+    )
+    expect(result.leaves).toBe(true)
+    expect(player.current.failure).toBeUndefined()
+    expect(player.current.source?.fileId).toBe(id('a'))
+    const { video } = filmingVideo()
+    await act(async () => {
+      player.current.attach(video)
+      player.current.loaded(video)
+    })
+    expect(video.currentTime).toBe(43)
+    expect(asked.map((body) => body.requestedAudio)).not.toContain('ko')
+  })
+  it.each([
+    { others: [japanese, english], plays: 'c' },
+    { others: [japanese, korean], plays: 'b' },
+    { others: [korean], plays: 'a' },
+    { others: [english, korean], plays: 'a', contradicted: true },
+  ])(
+    'picking English during a stalled search with $others keeps the film and the remaining voices',
+    async ({ others, plays, contradicted }) => {
+      const player = await watching(others)
+      const gate = Promise.withResolvers<void>()
+      held = gate.promise
+      asked = []
+      act(() => void player.current.play(1, true, 'stalled'))
+      await act(async () => {})
+      expect(asked[0]?.requestedAudio).toBe('ja')
+      await act(async () => player.current.viewing.pickAudio('en'))
+      await act(async () => gate.resolve())
+      expect(asked.map((body) => body.requestedAudio)).toContain('en')
+      if (contradicted)
+        await act(async () =>
+          player.current.playlistVoice(id('b'), [
+            { language: 'ko', label: 'Korean', kind: 'main' },
+          ]),
+        )
+      expect(player.current.failure).toBeUndefined()
+      expect(player.current.source?.fileId).toBe(id(plays))
+    },
+  )
+
+  async function originalDuringRecovery(others: string[][], picture: boolean) {
+    const player = await watching(others, 'de', picture)
+    const gate = Promise.withResolvers<void>()
+    held = gate.promise
+    asked = []
+    act(() => void player.current.play(1, true, 'stalled'))
+    await act(async () => {})
+    await act(async () => player.current.viewing.pickAudio('original'))
+    await act(async () => gate.resolve())
+    return player
+  }
+
+  it.each([true, false])(
+    'choosing Original during recovery excludes the profile dub (picture %s)',
+    async (picture) => {
+      const player = await originalDuringRecovery([german], picture)
+      expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+        'de',
+      )
+      expect(player.current.source?.fileId).toBe(id('a'))
+    },
+  )
+
+  it.each([true, false])(
+    'an Original replacement failing before its picture never starts the profile dub (picture %s)',
+    async (picture) => {
+      const player = await originalDuringRecovery([japanese, german], picture)
+      expect(player.current.source?.fileId).toBe(id('b'))
+      await act(() => player.current.play(2, true, 'error'))
+      expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+        'de',
+      )
+      expect(player.current.source?.fileId).not.toBe(id('c'))
+    },
+  )
+
+  it.each([true, false])(
+    'Original rejects a playlist containing only the profile dub (picture %s)',
+    async (picture) => {
+      const player = await originalDuringRecovery([japanese, german], picture)
+      const result = await act(async () =>
+        player.current.playlistVoice(id('b'), [
+          { language: 'de', label: 'German', kind: 'main' },
+        ]),
+      )
+      expect(result.leaves).toBe(true)
+      expect(player.current.source?.fileId).not.toBe(id('c'))
+    },
+  )
+
+  it('keeps a voice picked before the first picture', async () => {
+    const player = await stalls(
+      'original',
+      [{ audio: korean }, { audio: japanese }, { audio: english }],
+      'en',
+      false,
+    )
+    expect(player.current.source?.fileId).toBe(id('c'))
+    const result = await act(async () =>
+      player.current.playlistVoice(id('c'), [
+        { language: 'en', label: 'English', kind: 'main' },
+      ]),
+    )
+    expect(result.leaves).not.toBe(true)
+    expect(result.voice?.language).toBe('en')
+  })
+
+  it('never requests the original again once she accepts another language', async () => {
+    const player = await fallsBack(
+      'original',
+      ['ja'],
+      [{ audio: english }, { audio: english }].map((answer) => ({
+        resolution: 1080,
+        ...answer,
+      })),
+      undefined,
+      true,
+      undefined,
+      false,
+    )
+    await act(async () => player.current.acceptLanguage())
+    await act(async () => player.current.recovered())
+    asked = []
+    await act(() => player.current.play(1, true, 'stalled'))
+    expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+      'ja',
+    )
+    expect(player.current.source?.fileId).toBe(id('b'))
+  })
+
+  it('does not look for the language that she left', async () => {
+    const player = await fallsBack(
+      'de',
+      ['ja'],
+      [{ audio: english }, { audio: german }].map((answer) => ({
+        resolution: 1080,
+        ...answer,
+      })),
+      undefined,
+      true,
+      undefined,
+      false,
+    )
+    await act(async () => player.current.acceptLanguage())
+    await act(async () => player.current.recovered())
+    expect(player.current.source?.fileId).toBe(id('a'))
+    asked = []
+    await act(() => player.current.play(1, true, 'stalled'))
+    const wanted = asked.map(({ requestedAudio }) => requestedAudio)
+    expect(wanted).toContain('ja')
+    expect(wanted).not.toContain('de')
+  })
+
+  it('keeps the turns when the file in the original breaks before its picture', async () => {
+    const player = await stalls('de', [
+      { audio: german },
+      { audio: japanese },
+      { audio: english },
+      { audio: german },
+    ])
+    expect(player.current.source?.fileId).toBe(id('b'))
+    await act(() => player.current.play(2, true, 'error'))
+    expect(player.current.source?.fileId).toBe(id('d'))
+  })
+})
 
 it('a silent file passed over has its turn when the one that states the voice does not open', () =>
   everyStop(
