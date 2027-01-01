@@ -19,6 +19,7 @@ import {
 import {
   castStartOutcome,
   PLAYBACK_MODES,
+  START_CONTROLS,
   START_FAILURES,
   START_SAMPLES,
   START_STAGES,
@@ -94,6 +95,8 @@ const EVENTS: Readonly<
 > = {
   started: { trigger: oneOf(START_TRIGGERS) },
   stage: { stage: oneOf(START_STAGES), from: isTime },
+  firstByte: {},
+  decoderReady: {},
   retry: {},
   picture: { moving: isFlag },
   sound: { state: oneOf(['playing', 'stopped', 'none', 'unknown']) },
@@ -197,21 +200,34 @@ const steppedOrNone = (ms: number | undefined) =>
 
 const UNMEASURED = { verdict: 'inconclusive', reason: 'unmeasured' } as const
 
+// Cache state is supplied by the harness. A missing label never implies cold.
+function sampleOf(reports: readonly StartReport[]) {
+  const samples = reports.map(({ sample }) => sample)
+  const controls = START_CONTROLS.filter((kind) => samples.includes(kind))
+  if (controls.length > 1) return 'controlled'
+  if (controls[0]) return controls[0]
+  if (!samples.includes('controlled'))
+    return samples.includes('own-copy') ? 'own-copy' : 'real'
+  const resumed = reports.some((report) =>
+    toldBy(report).events.some(
+      (event) => event.type === 'started' && event.trigger === 'resume',
+    ),
+  )
+  return resumed ? 'resumed' : 'controlled'
+}
+
 /** The row of a start, from the last report of each device that told it. A
  * test run on one of them is one on both. */
 function rowOf(told: readonly string[]): ClosedStart {
   const reports = told.map((report) => JSON.parse(report) as StartReport)
-  const samples = reports.map(({ sample }) => sample)
-  const { startMs, startByMs, cancelled, retries, stages, ...judged } =
+  const { startMs, startByMs, cancelled, retries, stages, elapsed, ...judged } =
     outcomeOf(reports)
   // Nobody will tell the rest: what is not decided by now never is.
   const { verdict, reason } =
     judged.verdict === 'undecided' ? UNMEASURED : judged
   return {
     mode: reports[0]!.mode,
-    sample:
-      (['controlled', 'own-copy'] as const).find((s) => samples.includes(s)) ??
-      'real',
+    sample: sampleOf(reports),
     verdict,
     reason: reason ?? null,
     startMs: steppedOrNone(startMs),
@@ -219,7 +235,10 @@ function rowOf(told: readonly string[]): ClosedStart {
     cancelled,
     retries,
     stages: Object.fromEntries(
-      Object.entries(stages).map(([stage, ms]) => [stage, stepped(ms)]),
+      Object.entries({ ...stages, ...elapsed }).map(([stage, ms]) => [
+        stage,
+        stepped(ms),
+      ]),
     ),
   }
 }

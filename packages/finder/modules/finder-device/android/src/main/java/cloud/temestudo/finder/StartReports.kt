@@ -31,6 +31,8 @@ internal fun StartEvent.json(): JSONObject {
     return when (this) {
         is StartEvent.Started -> said.put("type", "started").put("trigger", trigger.key)
         is StartEvent.Stage -> said.put("type", "stage").put("from", from).put("stage", stage.key)
+        is StartEvent.FirstByte -> said.put("type", "firstByte")
+        is StartEvent.DecoderReady -> said.put("type", "decoderReady")
         is StartEvent.Retry -> said.put("type", "retry")
         is StartEvent.Picture -> said.put("type", "picture").put("moving", moving)
         is StartEvent.Sound -> said.put("type", "sound").put("state", state.key)
@@ -49,6 +51,8 @@ internal fun startEvent(said: JSONObject): StartEvent {
     return when (val type = word("type")) {
         "started" -> StartEvent.Started(at, StartTrigger.entries.first { it.key == word("trigger") })
         "stage" -> StartEvent.Stage(at, said.getLong("from"), StartStage.entries.first { it.key == word("stage") })
+        "firstByte" -> StartEvent.FirstByte(at)
+        "decoderReady" -> StartEvent.DecoderReady(at)
         "retry" -> StartEvent.Retry(at)
         "picture" -> StartEvent.Picture(at, said.getBoolean("moving"))
         "sound" -> StartEvent.Sound(at, StartSound.entries.first { it.key == word("state") })

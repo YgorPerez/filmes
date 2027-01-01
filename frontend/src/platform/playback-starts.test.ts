@@ -79,7 +79,7 @@ const ROW = {
   startByMs: null,
   cancelled: false,
   retries: 0,
-  stages: { list: 1300 },
+  stages: { list: 1300, motion: 3100, audio: 3100, wait: 3100, stable: 13_100 },
 }
 
 test('a start told as it goes is one row, with nothing of who, what or when', async () => {
@@ -109,6 +109,13 @@ test('what the Android player writes is taken whole', async () => {
       sample: 'real',
       verdict: 'passed',
       startMs: 2100,
+      stages: {
+        firstByte: 1100,
+        decoderReady: 1500,
+        motion: 2000,
+        audio: 2100,
+        stable: 12_100,
+      },
       retries: 1,
     },
   ])
@@ -157,7 +164,13 @@ test.each([
     const it = telling(useFixture())
     for (const each of halves) expect(await it.tell(each)).toBe(204)
     expect(await it.rows()).toMatchObject([
-      { mode: 'cast', verdict: 'passed', startMs: 5900, startByMs: 6100 },
+      {
+        mode: 'cast',
+        verdict: 'passed',
+        startMs: 5900,
+        startByMs: 6100,
+        stages: { audio: 5900, motion: 5900, stable: 15_900 },
+      },
     ])
   },
 )
@@ -184,6 +197,10 @@ test('a test run on one device of a Cast is a test run', async () => {
 })
 
 test.each<[string, object]>([
+  [
+    'a file in a byte observation',
+    start([{ type: 'firstByte', at: 1, file: 'private' } as StartEvent]),
+  ],
   ['a title beside the report', { ...start(PASSED), film: 'tt9000102' }],
   ['a person in it', start(PASSED, { person: 'bruno' })],
   ['a title in an event', start([{ ...STARTED, film: 'x' } as StartEvent])],
@@ -306,4 +323,42 @@ test('nothing of a start reaches the log', async () => {
   await it.tell(start(PASSED, { person: 'bruno' }))
   await it.rows()
   expect(said.flatMap((spy) => spy.mock.calls)).toEqual([])
+})
+
+test('only anonymous elapsed times survive retries, duplicate reports and closure', async () => {
+  const it = telling(useFixture())
+  const events: StartEvent[] = [
+    STARTED,
+    { type: 'firstByte', at: T0 },
+    { type: 'retry', at: T0 + 100 },
+    { type: 'decoderReady', at: T0 + 245 },
+    { type: 'picture', moving: true, at: T0 + 360 },
+    { type: 'left', at: T0 + 701 },
+  ]
+  const body = start(events, { sample: 'warm' })
+  expect(await it.tell(body)).toBe(204)
+  expect(await it.tell(body)).toBe(204)
+  expect(await it.rows()).toMatchObject([
+    {
+      sample: 'warm',
+      retries: 1,
+      cancelled: true,
+      stages: { firstByte: 0, decoderReady: 300, motion: 400, wait: 800 },
+    },
+  ])
+  expect((await it.rows())[0]?.stages).not.toHaveProperty('audio')
+})
+
+test('only a controlled resume leaves the unclassified test group', async () => {
+  const it = telling(useFixture())
+  const events: StartEvent[] = [
+    { ...STARTED, trigger: 'resume' },
+    { type: 'failed', at: T0 + 231, why: 'network' },
+  ]
+  await it.tell(start(events, { sample: 'controlled' }))
+  await it.tell(start(events, { id: 'b'.repeat(32) }))
+  expect(await it.rows()).toMatchObject([
+    { sample: 'resumed', stages: { wait: 300 } },
+    { sample: 'real', stages: { wait: 300 } },
+  ])
 })

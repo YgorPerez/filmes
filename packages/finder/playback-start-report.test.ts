@@ -58,6 +58,9 @@ void test('eight seconds with no film leave as they pass, and the film that come
   start.tell({ type: 'sound', at: 20_000, state: 'playing' })
   assert.equal(sent.length, 3)
   assert.equal(start.outcome().startMs, 20_000)
+  start.tell({ type: 'seen', at: 30_000 })
+  assert.equal(sent.length, 4)
+  assert.equal(start.outcome().verdict, 'missed')
 })
 
 void test('what was not sent yet leaves as the page closes, once', () => {
