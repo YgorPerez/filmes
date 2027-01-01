@@ -14,6 +14,7 @@
 // touch those places:
 //
 //   node packages/finder/phone-latency-run.ts screen-rehearse <flow> <folder>
+//   For lists-more skip rehearsal: screen-record lists-more <folder> --profile <name> --serial <serial>
 //   node packages/finder/phone-latency-run.ts screen-record <flow> <folder> <rehearsal folder> [--no-video] [--reduced-motion]
 //   node packages/finder/phone-latency-run.ts screen-analyze <folder>
 //   node packages/finder/phone-latency-run.ts screen-report <folder>...
@@ -66,7 +67,7 @@ import {
   summarize,
   SAME,
 } from './tv-latency.ts'
-import { PHONE_ROUTES } from './phone-routes.ts'
+import { listsMore, PHONE_ROUTES } from './phone-routes.ts'
 import {
   caretBox,
   findOnScreen,
@@ -326,18 +327,59 @@ function setup() {
   }
 }
 
+const touch = `CLASSPATH=${DEVICE}/phonetouch.dex app_process /system/bin PhoneTouch ${DEVICE}/phoneplan.txt`
+
+/** The same app PID and recording across all pages. The toucher starts a
+ * fresh script after each live inspection, on the same device clock. */
+function recordListsMore() {
+  const until = performance.now() + 165_000
+  const shell = (command: string, input = '') => {
+    const left = Math.floor(until - performance.now())
+    // Do not start a new input with too little time for its trial and reads.
+    if (left <= (input ? 6000 : 0)) throw new Error('list recording deadline')
+    try {
+      return execFileSync('adb', ['-s', serial(), 'shell', '-T', command], {
+        input,
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: left,
+        maxBuffer: 64 << 20,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+    } catch (error) {
+      // A failed adb invocation may carry private XML or a partial reading.
+      const failure = error as NodeJS.ErrnoException & { status?: number }
+      throw new Error(
+        'list adb failure: ' +
+          (failure.code ?? failure.status ?? 'interrupted'),
+      )
+    }
+  }
+  const file = `${DEVICE}/phone-list.xml`
+  const read = `trap 'rm -f ${file}' EXIT; rm -f ${file} && uiautomator dump ${file} >/dev/null && cat ${file}`
+  return listsMore(
+    app,
+    profile(),
+    shell,
+    read,
+    `cat > ${DEVICE}/phoneplan.txt && ${touch}`,
+  )
+}
+
 /** Runs a script of the toucher's under the recorder. */
 async function record(
   folder: string,
-  script: string,
+  script: string | (() => string),
   video: boolean,
   about: Record<string, unknown>,
 ) {
   mkdirSync(folder, { recursive: true })
   buildPresser()
-  const plan = join(folder, 'plan.txt')
-  writeFileSync(plan, script)
-  adb('push', plan, `${DEVICE}/phoneplan.txt`)
+  if (typeof script === 'string') {
+    const plan = join(folder, 'plan.txt')
+    writeFileSync(plan, script)
+    adb('push', plan, `${DEVICE}/phoneplan.txt`)
+  }
   writeFileSync(
     join(folder, 'setup.json'),
     JSON.stringify({ ...setup(), video, ...about }, null, 2),
@@ -357,17 +399,19 @@ async function record(
     )
     await new Promise((done) => setTimeout(done, 1500))
   }
-  const log = adb(
-    'shell',
-    `CLASSPATH=${DEVICE}/phonetouch.dex app_process /system/bin PhoneTouch ${DEVICE}/phoneplan.txt`,
-  )
-  writeFileSync(join(folder, 'run.txt'), log)
-  if (recorder) {
-    adb('shell', `kill -INT $(cat ${DEVICE}/phonerec.pid)`)
-    await new Promise((done) => recorder?.on('exit', done))
-    await new Promise((done) => setTimeout(done, 1000))
-    adb('pull', VIDEO, join(folder, 'screen.mp4'))
-    adb('shell', `rm -f ${VIDEO}`)
+  let log: string
+  try {
+    log = typeof script === 'string' ? adb('shell', touch) : script()
+    writeFileSync(join(folder, 'run.txt'), log)
+  } finally {
+    if (recorder) {
+      adb('shell', `kill -INT $(cat ${DEVICE}/phonerec.pid)`)
+      if (recorder.exitCode === null && recorder.signalCode === null)
+        await new Promise((done) => recorder?.on('exit', done))
+      await new Promise((done) => setTimeout(done, 1000))
+      adb('pull', VIDEO, join(folder, 'screen.mp4'))
+      adb('shell', `rm -f ${VIDEO}`)
+    }
   }
   const guards = [...log.matchAll(/^guard (\d+)/gm)].map((each) => each[1])
   if (guards.some((code) => code !== '0'))
@@ -490,11 +534,14 @@ async function recordScreen(
   video: boolean,
   reducedMotion: boolean,
 ) {
-  const { steps, activity } = routeOf(flow)
-  const points = JSON.parse(
-    readFileSync(join(rehearsal, 'points.json'), 'utf8'),
-  ) as Point[]
-  const script = phoneScreenPlan(steps(app), points, app, activity, profile())
+  const rehearsed = () => {
+    const { steps, activity } = routeOf(flow)
+    const points = JSON.parse(
+      readFileSync(join(rehearsal, 'points.json'), 'utf8'),
+    ) as Point[]
+    return phoneScreenPlan(steps(app), points, app, activity, profile())
+  }
+  const script = flow === 'lists-more' ? recordListsMore : rehearsed()
   const before = adb('shell', `settings get global ${MOTION}`).trim()
   if (reducedMotion) adb('shell', `settings put global ${MOTION} 0`)
   try {
