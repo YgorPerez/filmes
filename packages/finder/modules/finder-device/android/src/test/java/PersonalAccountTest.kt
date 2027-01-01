@@ -727,6 +727,22 @@ class PersonalAccountTest {
         store.selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
     }
 
+    @Test fun refusalStaysWithItsProfileWhileAnotherProfileIsOpen() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        phone.store.refusedCode(StartOutbox.newId())()
+        val refusal = StartOutbox.newId()
+        val delayed = phone.store.refusedCode(refusal)
+        phone.choose("caio", pin = false)
+        val other = StartOutbox.newId()
+        phone.store.refusedCode(other)()
+        delayed()
+        assertEquals(other, phone.store.latestCode("caio").getString("code"))
+        assertEquals(0, phone.store.latestCode("bruno").length())
+        phone.choose("bruno", pin = false)
+        assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
+    }
+
     @Test fun reselectingTheSameProfileKeepsTheRefusalUntilSignOut() {
         val phone = SharedPhone(lockedPerson = null)
         phone.choose("bruno", pin = false)

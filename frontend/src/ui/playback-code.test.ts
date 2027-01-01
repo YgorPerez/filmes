@@ -150,3 +150,24 @@ test('reopening after seven days removes the expired entry from disk', async () 
   expect(await reopened.latestCode('one')).toBeUndefined()
   expect(await disk()).not.toContain(first)
 })
+
+test.each([0, 1])(
+  'the newer start wins when the older tab writes last (%i ms apart)',
+  async (gap) => {
+    vi.resetModules()
+    const other = await import('@filmes/finder/playback-code')
+    const slow = playbackCodes()
+    const fast = other.playbackCodes()
+    // Keep the first tab busy while the second opens its own transaction.
+    const queued = Promise.all(
+      Array.from({ length: 5 }, () => latestCode('missing')),
+    )
+    slow.rememberCode(first, 'one')
+    vi.setSystemTime(Date.now() + gap)
+    fast.rememberCode(next, 'one')
+    expect((await other.latestCode('one'))?.code).toBe(next)
+    await queued
+    expect((await latestCode('one'))?.code).toBe(next)
+    expect(await disk()).not.toContain(first)
+  },
+)

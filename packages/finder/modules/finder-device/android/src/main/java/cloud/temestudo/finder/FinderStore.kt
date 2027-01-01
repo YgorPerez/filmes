@@ -317,8 +317,9 @@ class FinderStore internal constructor(
         pendingCode(person, code) { token == deviceToken() && member(person) }
 
     internal fun refusedCode(code: String): () -> Unit = synchronized(DownloadStore.lock) {
-        val person = inUse?.person ?: return@synchronized {}
-        pendingCode(person, code) { using(person) }
+        val person = inUse?.person?.takeIf { using(it) } ?: return@synchronized {}
+        val token = deviceToken() ?: return@synchronized {}
+        playCode(token, person, code)
     }
 
     internal fun latestCode(person: String) = synchronized(DownloadStore.lock) {

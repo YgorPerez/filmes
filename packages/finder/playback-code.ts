@@ -5,7 +5,11 @@ const webKey = 'finder:playback-code'
 const tvKey = webKey + ':tv'
 const picker = 'finder:playback-picker'
 export type PlaybackCode = { code: string; expires: number }
-type Entry = PlaybackCode & { profile: string; generation: string }
+type Entry = PlaybackCode & {
+  profile: string
+  generation: string
+  order: number
+}
 type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const nonce = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4))).join('.')
@@ -88,6 +92,7 @@ export async function forgetCodes(storage: CodeStorage, base = webKey) {
   try {
     storage.removeItem(base + ':changed')
     storage.removeItem(base + ':generation')
+    storage.removeItem(base + ':order')
     if (base === webKey) measure(() => storage.removeItem(picker))
     await update(base, () => {}, storage)
   } catch (error) {
@@ -146,16 +151,35 @@ export function playbackCodes(tv = false) {
     )
       return code
     measure(() => {
-      const expires = Date.now() + lifetime
+      if (generation(base) !== slot) return
+      const started = Date.now()
+      const expires = started + lifetime
+      // Reserve before joining this tab's queue. A shared counter breaks
+      // ties between independent starts in the same millisecond.
+      const order =
+        measure(() => {
+          const key = base + ':order'
+          const last = Number(localStorage.getItem(key))
+          const value = Number.isSafeInteger(last) ? last + 1 : 1
+          localStorage.setItem(key, String(value))
+          return value
+        }) ?? 0
       let changed = false
       void update(base, (entries, active, now) => {
         if (active !== slot || expires <= now) return
         const index = entries.findIndex((entry) => entry.profile === profile)
-        const prior = entries[index]?.code
+        const current = entries[index]
+        if (
+          current &&
+          (current.expires > expires ||
+            (current.expires === expires && current.order > order))
+        )
+          return
+        const prior = current?.code
         if (prior === code || (condition && condition.previous !== prior))
           return
         if (index >= 0) entries.splice(index, 1)
-        entries.push({ profile, code, expires, generation: slot })
+        entries.push({ profile, code, expires, generation: slot, order })
         changed = true
       }).then(() => {
         if (changed)
