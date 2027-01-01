@@ -52,4 +52,17 @@ Por padrão, descarte todas as amostras. Só no laboratório isolado, se houver 
 
 Use uma conta com pasta pessoal local, privada e fora de sincronização e backup. O PCM mono de 16 kHz e 16 bits fica em `~/.finder-lab-clips`. Nunca anexe nem envie o arquivo. Quando resolver o caso, execute `node scripts/playback-clips.ts <nome-do-arquivo.pcm>` para cada recorte dele, sem o caminho. Confira a exclusão.
 
-A limpeza mantém o processo ativo até o vencimento em 72 horas. Se o processo cair, execute `node scripts/playback-clips.ts` na retomada do laboratório. Cada nova execução de `verifySpeech` também recolhe pendências antes de abrir o navegador e retoma o prazo original. Uma falha de exclusão registra só o código e dispara nova tentativa em até um minuto.
+A gravação exige um serviço independente na conta Linux do laboratório. Sem confirmação, inclusive no Windows, o ensaio continua em memória. O executor só consulta o agendador. Não instala serviços nem muda permissões.
+
+Para habilitar a retenção em um laboratório já autorizado, o administrador mantém uma cópia idêntica de `scripts/playback-clips.ts` em `~/.local/lib/finder/playback-clips.ts`, fora das lanes. A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node` e reinicie a unidade quando atualizar a cópia.
+
+```ini
+[Service]
+ExecStart=/usr/bin/node %h/.local/lib/finder/playback-clips.ts --watch %h
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+O serviço procura recortes na partida e a cada minuto, e agenda a exclusão no prazo original de 72 horas. Se o computador estiver desligado no vencimento, a limpeza ocorre na inicialização. A resolução cria um marcador local antes da exclusão. Falhas de acesso e arquivos ocupados voltam à próxima varredura. Se a pasta perder a proteção, restaure o dono e o modo privado `0700`. Se a resolução falhar antes de criar o marcador, repita o comando após restaurar o acesso.

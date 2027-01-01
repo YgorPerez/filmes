@@ -1,4 +1,11 @@
-import { cleanClips, resolveClip } from './playback-clips.ts'
+import childProcess from 'node:child_process'
+import { homedir } from 'node:os'
+import {
+  watchClips,
+  cleanupService,
+  cleanClips,
+  resolveClip,
+} from './playback-clips.ts'
 import fs, { readdirSync, readFileSync } from 'node:fs'
 import { tempFolder } from '../packages/engine/test/temp-folder.ts'
 import { join } from 'node:path'
@@ -438,7 +445,11 @@ it.each(['throw', 'reject', 'capture', 'recognition'])(
   },
 )
 
-function authorizedWindow() {
+function authorizedWindow(ready = true) {
+  const service = vi.spyOn(cleanupService, 'ready').mockReturnValue(ready)
+  onTestFinished(() => {
+    service.mockRestore()
+  })
   const home = tempFolder('speech')
   vi.useFakeTimers()
   onTestFinished(() => {
@@ -508,11 +519,15 @@ it('resolves a single local clip without accepting paths', async () => {
 it('remembers resolution through a failed delete and restart without leaking paths', async () => {
   const { folder, home, name } = await inconclusive()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+    throw Object.assign(new Error('private-sentinel'), { code: 'EBUSY' })
+  })
   const remove = vi.spyOn(fs, 'unlinkSync').mockImplementationOnce(() => {
     throw Object.assign(new Error('private-sentinel'), { code: 'EBUSY' })
   })
   onTestFinished(() => {
     remove.mockRestore()
+    rename.mockRestore()
     log.mockRestore()
   })
   expect(resolveClip(name, home)).toBe(false)
@@ -597,3 +612,104 @@ it('retries expired clips after an inaccessible directory without renewing the d
   expect(readdirSync(folder)).toEqual([])
   expect(cleanClips(home)).toBe(true)
 })
+
+it('refuses to write without independent cleanup', async () => {
+  const permit = authorizedWindow(false)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => {
+    log.mockRestore()
+  })
+  await simulateSpeech(fixture(output), () => null, undefined, permit)
+  expect(readdirSync(permit.home)).toEqual([])
+  expect(log.mock.calls).toEqual([['lab-clip', 'cleanup-unavailable']])
+})
+
+it.skipIf(process.platform === 'win32')(
+  'retries cleanup after private permissions return',
+  async () => {
+    const { folder } = await inconclusive()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => {
+      log.mockRestore()
+    })
+    fs.chmodSync(folder, 0o755)
+    vi.advanceTimersByTime(72 * 3600000)
+    expect(log.mock.calls).toEqual([['lab-clip', 'unsafe-folder']])
+    expect(fs.statSync(folder).mode & 0o777).toBe(0o755)
+    fs.chmodSync(folder, 0o700)
+    vi.advanceTimersByTime(60000)
+    expect(readdirSync(folder)).toEqual([])
+  },
+)
+
+it('the boot service expires new clips without another lab run', async () => {
+  const permit = authorizedWindow()
+  watchClips(permit.home)
+  await simulateSpeech(fixture(output), () => null, undefined, permit)
+  vi.clearAllTimers()
+  vi.advanceTimersByTime(71 * 3600000 + 3599000)
+  watchClips(permit.home)
+  const folder = join(permit.home, '.finder-lab-clips')
+  expect(readdirSync(folder)).toHaveLength(1)
+  vi.advanceTimersByTime(1000)
+  expect(readdirSync(folder)).toEqual([])
+})
+
+it('the independent service discovers clips created after it starts', async () => {
+  const permit = authorizedWindow()
+  await simulateSpeech(fixture(output), () => null, undefined, permit)
+  vi.clearAllTimers()
+  const folder = join(permit.home, '.finder-lab-clips')
+  const [name] = readdirSync(folder)
+  const path = join(folder, name)
+  const pcm = readFileSync(path)
+  fs.unlinkSync(path)
+  vi.advanceTimersByTime(72 * 3600000 - 61000)
+  watchClips(permit.home)
+  fs.writeFileSync(path, pcm, { mode: 0o600 })
+  vi.advanceTimersByTime(60999)
+  expect(readdirSync(folder)).toEqual([name])
+  vi.advanceTimersByTime(1)
+  expect(readdirSync(folder)).toEqual([])
+})
+
+it.skipIf(process.platform !== 'linux')(
+  'requires an enabled boot service running the current cleanup script',
+  () => {
+    const home = homedir()
+    const script = join(home, '.local/lib/finder/playback-clips.ts')
+    const state = [
+      'MainPID=456',
+      'ActiveState=active',
+      'UnitFileState=enabled',
+      'Restart=always',
+      'NeedDaemonReload=no',
+    ].join('\n')
+    const query = vi
+      .spyOn(childProcess, 'execFileSync')
+      .mockReturnValueOnce(state.replace('enabled', 'disabled'))
+      .mockReturnValueOnce(state)
+      .mockReturnValueOnce('Linger=no')
+      .mockReturnValueOnce(state)
+      .mockReturnValueOnce('Linger=yes')
+      .mockImplementation(() => {
+        throw new Error('unexpected-command')
+      })
+    const read = vi
+      .spyOn(fs, 'readFileSync')
+      .mockReturnValueOnce(
+        [process.execPath, script, '--watch', home, ''].join('\0'),
+      )
+      .mockReturnValueOnce(Buffer.from('same'))
+      .mockReturnValueOnce(Buffer.from('same'))
+    try {
+      expect(cleanupService.ready(home)).toBe(false)
+      expect(cleanupService.ready(home)).toBe(false)
+      expect(cleanupService.ready(home)).toBe(true)
+      expect(read).toHaveBeenCalledWith('/proc/456/cmdline', 'utf8')
+    } finally {
+      read.mockRestore()
+      query.mockRestore()
+    }
+  },
+)

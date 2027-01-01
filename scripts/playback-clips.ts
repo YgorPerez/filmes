@@ -1,3 +1,4 @@
+import childProcess from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import fs from 'node:fs'
@@ -47,6 +48,10 @@ export function retainClip(
     return
   const folder = join(home, '.finder-lab-clips')
   try {
+    if (!cleanupService.ready(home)) {
+      console.error('lab-clip', 'cleanup-unavailable')
+      return
+    }
     fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
     if (!privateFolder(folder)) return
     const name = `${Date.now()}-${randomUUID()}.pcm`
@@ -72,7 +77,8 @@ function privateFolder(folder: string) {
   if (!stat) return false
   if (
     !stat.isDirectory() ||
-    (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)
+    (process.platform !== 'win32' &&
+      (stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0))
   ) {
     console.error('lab-clip', 'unsafe-folder')
     return false
@@ -85,46 +91,77 @@ export function resolveClip(name: string, home = homedir()) {
   return cleanClips(home, name)
 }
 
+function remove(path: string) {
+  try {
+    fs.unlinkSync(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+}
+
+function sweep(folder: string, resolved?: string) {
+  let next = Infinity
+  let ok = true
+  if (!privateFolder(folder)) {
+    return { next, ok: !fs.existsSync(folder) && !resolved }
+  }
+  if (
+    resolved &&
+    clipName.test(resolved) &&
+    !fs.existsSync(join(folder, resolved + '.resolved'))
+  ) {
+    // Record intent before touching a possibly locked clip.
+    fs.writeFileSync(join(folder, resolved + '.resolved'), '', {
+      flag: 'ax',
+      mode: 0o600,
+      flush: true,
+    })
+  }
+  const names = new Set(fs.readdirSync(folder))
+  for (const name of names) {
+    const pending = name.endsWith('.pending')
+    const base = pending ? name.slice(0, -8) : name
+    const match = clipName.exec(base)
+    if (!match) continue
+    const created = Number(match[1])
+    const now = Date.now()
+    if (
+      !pending &&
+      !names.has(name + '.resolved') &&
+      created <= now &&
+      created + lifetime > now
+    ) {
+      next = Math.min(next, created + lifetime)
+      continue
+    }
+    try {
+      remove(join(folder, name))
+      names.delete(name)
+    } catch (error) {
+      failure('delete', error)
+      ok = false
+    }
+  }
+  for (const name of names) {
+    if (!name.endsWith('.resolved')) continue
+    const base = name.slice(0, -9)
+    if (clipName.test(base) && !names.has(base)) remove(join(folder, name))
+  }
+  return { next, ok }
+}
+
 export function cleanClips(home = homedir(), resolved?: string) {
   const folder = join(home, '.finder-lab-clips')
   clearTimeout(timers.get(folder))
   timers.delete(folder)
   let next = Infinity
-  let ok = true
+  let ok = false
   try {
-    if (!privateFolder(folder)) return false
-    for (const name of fs.readdirSync(folder)) {
-      const pending = name.endsWith('.pending')
-      const match = clipName.exec(pending ? name.slice(0, -8) : name)
-      if (!match) continue
-      const created = Number(match[1])
-      const now = Date.now()
-      if (
-        !pending &&
-        name !== resolved &&
-        created <= now &&
-        created + lifetime > now
-      ) {
-        next = Math.min(next, created + lifetime)
-        continue
-      }
-      try {
-        const path = join(folder, name)
-        if (name === resolved) {
-          // Preserve resolution across a crash or a failed unlink.
-          fs.renameSync(path, path + '.pending')
-          fs.unlinkSync(path + '.pending')
-        } else {
-          fs.unlinkSync(path)
-        }
-      } catch (error) {
-        failure('delete', error)
-        ok = false
-      }
-    }
+    const result = sweep(folder, resolved)
+    next = result.next
+    ok = result.ok
   } catch (error) {
     failure('scan', error)
-    ok = false
   }
   if (!ok) next = Math.min(next, Date.now() + 60000)
   if (Number.isFinite(next)) {
@@ -133,13 +170,71 @@ export function cleanClips(home = homedir(), resolved?: string) {
       setTimeout(
         () => cleanClips(home, ok ? undefined : resolved),
         Math.max(1, next - Date.now()),
-      ),
+      ).unref(),
     )
   }
   return ok
 }
 
+export function watchClips(home: string) {
+  cleanClips(home)
+  return setInterval(() => cleanClips(home), 60000)
+}
+
+function query(command: string, args: string[]) {
+  return childProcess
+    .execFileSync(command, args, {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    .trim()
+}
+
+// The pre-provisioned user service runs a stable copy outside rotating lanes.
+export const cleanupService = {
+  ready(home: string) {
+    if (process.platform !== 'linux' || home !== homedir()) return false
+    const script = join(home, '.local/lib/finder/playback-clips.ts')
+    try {
+      const state = new Set(
+        query('systemctl', [
+          '--user',
+          'show',
+          'finder-clip-cleanup.service',
+          '--property=ActiveState,UnitFileState,Restart,MainPID,NeedDaemonReload',
+        ]).split('\n'),
+      )
+      const pid = [...state]
+        .find((line) => /^MainPID=[1-9]\d*$/.test(line))
+        ?.slice(8)
+      return (
+        !!pid &&
+        state.has('ActiveState=active') &&
+        state.has('UnitFileState=enabled') &&
+        state.has('Restart=always') &&
+        state.has('NeedDaemonReload=no') &&
+        query('loginctl', [
+          'show-user',
+          String(process.getuid?.()),
+          '-p',
+          'Linger',
+        ]) === 'Linger=yes' &&
+        fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8') ===
+          [process.execPath, script, '--watch', home, ''].join('\0') &&
+        fs
+          .readFileSync(script)
+          .equals(fs.readFileSync(new URL(import.meta.url)))
+      )
+    } catch (error) {
+      failure('scheduler', error)
+      return false
+    }
+  },
+}
+
 if (import.meta.main) {
   const name = process.argv[2]
-  if (!(name ? resolveClip(name) : cleanClips())) process.exitCode = 1
+  if (name === '--watch' && process.argv[3] === homedir()) watchClips(homedir())
+  else if (!(name ? resolveClip(name) : cleanClips())) process.exitCode = 1
 }
