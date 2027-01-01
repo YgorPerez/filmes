@@ -294,9 +294,7 @@ it('another voice is asked of the server, and the Motor plays it', async () => {
   )
 })
 
-/** A film that plays for 3 seconds and then stands still, with `ahead` seconds
- * of it held, more by `arrives` each second. */
-async function standsStill(ahead: number, arrives = 0, networkState = 2) {
+async function playingNative() {
   vi.useFakeTimers()
   Object.assign(HTMLMediaElement, {
     HAVE_METADATA: 1,
@@ -314,6 +312,73 @@ async function standsStill(ahead: number, arrives = 0, networkState = 2) {
   })
   await act(() => screen.run(3000))
   act(() => result.current.track(video))
+  return { result, screen, video }
+}
+
+it('hands a frozen picture to the Motor even as sound advances during its reply', async () => {
+  answer = { selfSufficient: true, audio: ['ja'], originalAudio: ['ja'] }
+  subtitles = { subtitles: [], delay: 0 }
+  const { result, screen, video } = await playingNative()
+  const before = motorAsks()
+  const gate = Promise.withResolvers<void>()
+  held = gate.promise
+  screen.film.picture = false
+  await act(() => screen.run(14000))
+  expect(result.current.source).toMatchObject(onTheFile)
+  expect(motorAsks()).toBe(before)
+  await act(() => screen.run(3000))
+  expect(motorAsks()).toBe(before + 1)
+  const at = video.currentTime
+  await act(async () => gate.resolve())
+  expect(result.current.source).toMatchObject({
+    ...motorPlays,
+    fileId: A,
+    audio: ['ja'],
+  })
+  expect(result.current.fileStart().time).toBeCloseTo(at, 0)
+  expect(resolved()).toHaveLength(1)
+})
+
+it('keeps the native file when frames resume before the Motor answers', async () => {
+  const { result, screen } = await playingNative()
+  const gate = Promise.withResolvers<void>()
+  held = gate.promise
+  screen.film.picture = false
+  await act(() => screen.run(15500))
+  screen.film.picture = true
+  await act(() => screen.run(500))
+  await act(async () => gate.resolve())
+  expect(result.current.source).toMatchObject(onTheFile)
+})
+
+it.each(['hidden', 'paused', 'seeking', 'starved', 'uncounted', 'moving'])(
+  'does not hand off a picture while %s or count an earlier gap',
+  async (why) => {
+    const { result, screen, video } = await playingNative()
+    const before = motorAsks()
+    screen.film.picture = false
+    await act(() => screen.run(8000))
+    if (why === 'hidden')
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    if (why === 'paused') video.pause()
+    if (why === 'seeking')
+      Object.defineProperty(video, 'seeking', { value: true })
+    if (why === 'starved')
+      Object.defineProperty(video, 'readyState', { value: 2 })
+    if (why === 'uncounted')
+      Object.assign(video, { getVideoPlaybackQuality: undefined })
+    if (why === 'moving') screen.film.picture = true
+    await act(() => screen.run(20000))
+    expect(motorAsks()).toBe(before)
+    expect(result.current.source).toMatchObject(onTheFile)
+    expect(resolved()).toHaveLength(1)
+  },
+)
+
+/** A film that plays for 3 seconds and then stands still, with `ahead` seconds
+ * of it held, more by `arrives` each second. */
+async function standsStill(ahead: number, arrives = 0, networkState = 2) {
+  const { result, screen, video } = await playingNative()
   screen.film.goes = screen.film.picture = screen.film.sound = false
   const load = vi.spyOn(video, 'load')
   let end = video.currentTime + ahead

@@ -6347,6 +6347,7 @@ function useSource(
   const takingOver = useRef<{
     file: Source['throughMotor']
     why: GoesWhy
+    frozen?: () => boolean
     voices?: KeptVoices
     at: number
   }>(undefined)
@@ -6355,7 +6356,7 @@ function useSource(
    * place, once (#6014). A slow or broken download is no reason. A subtitle
    * asks once too, or once more when she `insists`, and leaves the file its own
    * chance. Gives whether it does. */
-  function goesToMotor(why: GoesWhy, insists = false) {
+  function goesToMotor(why: GoesWhy, insists = false, frozen?: () => boolean) {
     const alone = source
     const file = alone?.throughMotor
     if (!alone || !file || pending || failure) return false
@@ -6366,6 +6367,7 @@ function useSource(
     if (going?.file === file) {
       // It fails again while the Motor is asked: the Motor still comes.
       if (why !== 'subtitle') going.at = live()?.currentTime ?? 0
+      if (frozen) going.frozen = frozen
       if (going.why === 'subtitle' && why !== 'subtitle') {
         going.why = why
         going.voices = recoveryVoices()
@@ -6382,6 +6384,7 @@ function useSource(
     const mine = {
       file,
       why,
+      frozen,
       voices: recoveryVoices(),
       at: video?.currentTime ?? 0,
     }
@@ -6419,7 +6422,11 @@ function useSource(
         if (version !== revision.current) return
         engine.motorSilent.current = !found
         // The picture went on by itself meanwhile.
-        if (mine.why === 'stalled' && movedFrom(live(), mine.at)) return
+        if (
+          mine.why === 'stalled' &&
+          (mine.frozen ? !mine.frozen() : movedFrom(live(), mine.at))
+        )
+          return
         if (!found) {
           // A subtitle that is missing is no reason to leave the film.
           if (mine.why !== 'subtitle') {
@@ -10851,26 +10858,6 @@ export function usePlayer(
     const timer = window.setInterval(() => look(video), 500)
     return () => window.clearInterval(timer)
   }, [video])
-  const holds = useEffectEvent(hold)
-  /** The title a file already played of: the next one changes its source. */
-  const begun = useRef<string>(undefined)
-  useEffect(() => {
-    if (!video || !fileId) return
-    const watch = watchStutter(
-      video,
-      (code) => {
-        const tells = holds(code)
-        return (stutter) => tells({ stutter })
-      },
-      begun.current === title,
-      isMovedByItself,
-    )
-    stutters.current = watch
-    return () => {
-      if (watch.began()) begun.current = title
-      watch.end()
-    }
-  }, [video, fileId, title])
   const buffered = useEffectEvent(bufferedTo)
   const ready = useEffectEvent(pictured)
   useEffect(() => {
@@ -11450,6 +11437,38 @@ export function usePlayer(
       !controls.failure &&
       (Boolean(element.videoWidth) || began.current === element),
   )
+  const frozen = useEffectEvent(
+    (element: HTMLVideoElement, still: () => boolean) => {
+      if (
+        motion.current === element &&
+        ownsVideo(element) &&
+        attachedAttempt.current === deliveryAttempt
+      )
+        controls.goesToMotor('stalled', false, still)
+    },
+  )
+  const beside = Boolean(shown?.throughMotor)
+  const holds = useEffectEvent(hold)
+  /** The title a file already played of: the next one changes its source. */
+  const begun = useRef<string>(undefined)
+  useEffect(() => {
+    if (!video || !fileId) return
+    const watch = watchStutter(
+      video,
+      (code) => {
+        const tells = holds(code)
+        return (stutter) => tells({ stutter })
+      },
+      begun.current === title,
+      isMovedByItself,
+      beside ? (still) => frozen(video, still) : undefined,
+    )
+    stutters.current = watch
+    return () => {
+      if (watch.began()) begun.current = title
+      watch.end()
+    }
+  }, [video, fileId, title, beside])
   const advances = useEffectEvent((element: HTMLVideoElement) => {
     if (element !== current.current) return
     motion.current = element
