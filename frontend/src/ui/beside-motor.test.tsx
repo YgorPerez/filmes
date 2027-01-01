@@ -155,9 +155,10 @@ it.each([
   { reader: 'en', remembered: true },
   { reader: undefined, remembered: true },
   { reader: undefined, remembered: false },
+  { reader: undefined, remembered: false, exhausted: true },
 ])(
-  'the Motor fails before a picture (reader $reader, remembered $remembered)',
-  async ({ reader, remembered }) => {
+  'the Motor fails before a picture (reader $reader, remembered $remembered, exhausted $exhausted)',
+  async ({ reader, remembered, exhausted }) => {
     if (remembered)
       localStorage.setItem(
         'finder:quality:' +
@@ -166,7 +167,9 @@ it.each([
       )
     // Another file in the voice heard, and before it the original.
     const heard = reader ?? 'de'
-    const voices = [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
+    const voices = exhausted
+      ? [['de'], ['ko'], ['ko']]
+      : [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
     const ids = [A, B, 'c'.repeat(64)]
     const sourceDetails = voices.map((audio, at) => ({
       next: at + 1,
@@ -205,6 +208,14 @@ it.each([
     const { result: player } = renderHook(() => usePlayer(props, () => {}))
     await act(() => player.current.play(0))
     await waitFor(() => expect(player.current.source?.fileId).toBe(A))
+    if (exhausted) {
+      const { video } = filmingVideo()
+      await act(async () => {
+        player.current.attach(video)
+        player.current.loaded(video)
+        video.currentTime = 43
+      })
+    }
     if (reader)
       await act(async () => player.current.fileStart().plays?.(reader))
     await act(async () => player.current.recovered())
@@ -214,6 +225,16 @@ it.each([
     expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A })
     // No picture came of it.
     await act(() => player.current.play(1, true, 'error'))
+    async function expectResumedFilm() {
+      expect(player.current.source?.url).toBe(LINK)
+      const { video } = filmingVideo()
+      await act(async () => {
+        player.current.attach(video)
+        player.current.loaded(video)
+      })
+      expect(video.currentTime).toBe(43)
+    }
+    if (exhausted) return expectResumedFilm()
     await waitFor(() =>
       expect(player.current.source?.fileId).toBe(remembered ? ids[2] : B),
     )
