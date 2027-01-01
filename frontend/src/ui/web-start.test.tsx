@@ -3,6 +3,7 @@
 // (#4326), as the server gets it.
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { forgetFiles } from '@filmes/finder/forget-links'
 import { latestCode } from '@filmes/finder/playback-code'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
@@ -984,3 +985,12 @@ it.each([false, true])(
     ])
   },
 )
+
+it('a player already open at sign-out cannot store a later play', async () => {
+  const old = open()
+  forgetFiles(localStorage)
+  await old.play()
+  expect(told.size).toBe(1)
+  expect(latestCode(film.person)).toBeUndefined()
+  await old.leave()
+})

@@ -1,4 +1,4 @@
-import { rememberCode } from './playback-code.ts'
+import { playbackCodes } from './playback-code.ts'
 // The playback starts of the site's own player (#4326): which mode this
 // browser is, and why a play ended without a film.
 import { browserContext } from './playback-outcome.ts'
@@ -19,8 +19,9 @@ export const webStarts = (
   shared: boolean,
   person: string,
   observe: Parameters<typeof playbackStarts>[2],
-) =>
-  playbackStarts(
+) => {
+  const { rememberCode } = playbackCodes()
+  return playbackStarts(
     (sample) => ({
       id: rememberCode(startId(), person),
       mode: modeHere(),
@@ -31,6 +32,7 @@ export const webStarts = (
     sendWebStart({ shared }),
     observe,
   )
+}
 
 const NO_ANSWER = ['network', 'server', 'provider', 'request', 'app']
 const NO_FILE = ['none', 'preparing', 'unknown']

@@ -19,7 +19,7 @@ import { diagnostics, tvProfile } from './diagnostics'
 import {
   forgetTvCodes,
   latestCode,
-  rememberCode,
+  playbackCodes,
 } from '@filmes/finder/playback-code'
 import type { Shown } from './stage'
 
@@ -667,7 +667,7 @@ test('the waiting TV checks the selected profile before showing a recovered code
       { person: 'two', name: 'B' },
     ],
   } as Casa
-  rememberCode(code, tvProfile('home', 'one'))
+  playbackCodes(true).rememberCode(code, tvProfile('home', 'one'))
   const lock = vi.fn<() => Promise<null>>(async () => null)
   const { button } = diagnostics(casa, {
     casa: async () => casa,

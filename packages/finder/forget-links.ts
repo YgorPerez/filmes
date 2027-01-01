@@ -4,7 +4,22 @@
 export const CODE_KEY = 'finder:playback-code'
 export const PICKER_KEY = 'finder:playback-picker'
 
-type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> &
+  Partial<Pick<Storage, 'key' | 'length'>>
+
+export function codeKeys(storage: CodeStorage, slot: string) {
+  const keys: string[] = []
+  for (let i = 0; i < (storage.length ?? 0); i++) {
+    const key = storage.key?.(i)
+    if (key?.startsWith(slot + '/')) keys.push(key)
+  }
+  return keys
+}
+
+function clearSlot(storage: CodeStorage, slot: string) {
+  storage.removeItem(slot)
+  for (const key of codeKeys(storage, slot)) storage.removeItem(key)
+}
 
 // Only logout moves this pointer. A writer suspended in another tab can
 // finish in its old slot but cannot publish into the next login.
@@ -16,14 +31,14 @@ export function codeSlot(storage: CodeStorage, base: string) {
 export function forgetCodes(storage: CodeStorage, base: string) {
   const slot = codeSlot(storage, base)
   // Make room even if the browser was at its quota.
-  storage.removeItem(slot)
+  clearSlot(storage, slot)
   try {
     const generation = Array.from(
       crypto.getRandomValues(new Uint32Array(4)),
     ).join('.')
     storage.setItem(base + ':generation', generation)
   } finally {
-    storage.removeItem(slot)
+    clearSlot(storage, slot)
   }
 }
 

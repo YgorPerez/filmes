@@ -1,4 +1,4 @@
-import { rememberCode } from '@filmes/finder/playback-code'
+import { playbackCodes } from '@filmes/finder/playback-code'
 import {
   playbackStarts,
   type PlaybackStarts,
@@ -15,8 +15,9 @@ import type { NoSource } from './sources'
 export const tvStarts = (
   ask: Asking,
   profile?: () => string | undefined,
-): PlaybackStarts =>
-  playbackStarts(
+): PlaybackStarts => {
+  const { rememberCode } = playbackCodes(true)
+  return playbackStarts(
     (sample) => ({
       id: rememberCode(startId(), profile?.() ?? ''),
       mode: 'tv-browser',
@@ -26,6 +27,7 @@ export const tvStarts = (
     }),
     async (start) => isTold((await ask('desfecho', { start }))?.status),
   )
+}
 
 /** `recoveryKind` would bring its whole table to this page. */
 const REFUSED = [

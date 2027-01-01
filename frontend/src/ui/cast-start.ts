@@ -1,4 +1,4 @@
-import { pendingChoice, rememberCode } from '@filmes/finder/playback-code'
+import { playbackCodes } from '@filmes/finder/playback-code'
 // The sender's half of a playback start on a Chromecast (#4328): when she may
 // have chosen the TV, what kept the title from it, and the messages that let
 // the server place the TV's half, which has a clock of its own
@@ -54,10 +54,11 @@ type Start = {
 
 class CastStarts {
   readonly #send: SendStart
+  readonly codes = playbackCodes()
   readonly #person: string
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
-  #pending: ReturnType<typeof pendingChoice> | undefined
+  #pending: ReturnType<CastStarts['codes']['pendingChoice']> | undefined
   /** She left with that window open. */
   #gone: number | undefined
   #start: Start | undefined
@@ -71,7 +72,7 @@ class CastStarts {
     this.#over()
     const id = startId()
     if (this.#pending) this.#pending(id)
-    else if (this.#gone === undefined) rememberCode(id, this.#person)
+    else if (this.#gone === undefined) this.codes.rememberCode(id, this.#person)
     this.#pending = undefined
     const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
     const start: Start = {
@@ -173,7 +174,9 @@ class CastStarts {
     this.#gone = undefined
     this.#opened = there ? undefined : tapTime()
     this.#pending =
-      there || !this.#person ? undefined : pendingChoice(this.#person)
+      there || !this.#person
+        ? undefined
+        : this.codes.pendingChoice(this.#person)
     if (there) this.#begin(tapTime(), 'play')
   }
   /** Chrome says that a TV has answered, so one was chosen. */
@@ -311,6 +314,7 @@ export function castStarts(send?: SendStart, person?: string) {
   const safely = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
     measuring(what, starts.breaks)
   return {
+    advanceCode: starts.codes.advanceCode,
     tapped: safely((there: boolean) => starts.tapped(there)),
     chosen: safely(() => starts.chosen()),
     connected: safely(() => starts.connected()),

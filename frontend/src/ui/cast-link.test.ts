@@ -2,7 +2,7 @@
 // Transmitir by Finder's receiver (#4029), over a fake Cast API: from the tap
 // to the remote, and what a lost session leaves here.
 import { forgetFiles } from '@filmes/finder/forget-links'
-import { latestCode, rememberCode } from '@filmes/finder/playback-code'
+import { latestCode, playbackCodes } from '@filmes/finder/playback-code'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { liveController } from '@filmes/finder/live'
 import type { PanelFrame } from '@filmes/finder/remote-panels'
@@ -125,13 +125,26 @@ it.each(['logout', 'new play', 'cancelled'] as const)(
     const pending = sender.connect()
     if (change === 'cancelled') sender.gaveUp()
     if (change === 'logout') forgetFiles(localStorage)
-    if (change === 'new play') rememberCode('b'.repeat(32), viewer.person)
+    if (change === 'new play')
+      playbackCodes().rememberCode('b'.repeat(32), viewer.person)
     const expected = latestCode(viewer.person)
     boot.resolve()
     await pending
     expect(latestCode(viewer.person)).toEqual(expected)
   },
 )
+
+it('an old sender opening the picker after logout cannot write into a new login', async () => {
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  forgetFiles(localStorage)
+  onTestFinished(() => forgetFiles(localStorage))
+  const fresh = 'c'.repeat(32)
+  playbackCodes().rememberCode(fresh, viewer.person)
+  expect(await sender.connect()).toEqual({ is: 'connected' })
+  expect(latestCode(viewer.person)?.code).toBe(fresh)
+})
 
 it('rejects a late Web Receiver launch after cancellation (#5590)', async () => {
   const cast = fakeCast()
