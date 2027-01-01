@@ -81,9 +81,10 @@ export function launchMemory(
 
 type Screen = Parameters<typeof screenTab>[0]
 
-/** Her shell around the phone's page: `live` once it is known whose it is,
- * and `still`, drawn in its place and answering no tap, while a launch only
- * expects it or another profile is on its way in. */
+/** At launch a choice waits for the live shell (#5054). During a profile
+ * change the bar stays in place but takes no input (#3671). */
+export type PhoneShell = 'launch' | 'live' | 'still'
+
 export function phoneShell({
   screen,
   shell,
@@ -95,8 +96,9 @@ export function phoneShell({
   tab: boolean
   /** What the last launch says, while this one has shown no page. */
   launching: LaunchShell | null | undefined
-}): 'live' | 'still' | undefined {
+}): PhoneShell | undefined {
   if (shell && tab) return 'live'
   if (shell || screen.kind !== 'start' || screen.switching) return undefined
-  return launching || screen.entering ? 'still' : undefined
+  if (screen.entering) return 'still'
+  return launching ? 'launch' : undefined
 }

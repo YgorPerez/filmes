@@ -135,10 +135,14 @@ export type ExternalSubtitle = {
    * tradução volta em 18 de dez." */
   note?: string
   /** Sincronização automática (#2048): `url` serves it aligned to the
-   * file, `raw` with the timing it came with. With `raw` alone, it is only
-   * aligned to one of the same release name (#2640), and the audio syncs it. */
+   * file, `raw` with the timing it came with. With `raw` alone, its
+   * time is a guess: from those of the same kind of release, if they agree
+   * (#5461). The audio checks it. */
   synced?: true
   raw?: string
+  /** Its time was found for this file before (#5463), and with `synced` too
+   * nobody has to check it, until she asks. */
+  kept?: true
 }
 
 const MATCH_WORD: Record<ExternalSubtitle['match'], string> = {

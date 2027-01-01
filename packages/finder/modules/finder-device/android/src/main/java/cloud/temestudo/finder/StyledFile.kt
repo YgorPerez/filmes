@@ -8,11 +8,11 @@ import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
-import androidx.media3.extractor.ForwardingExtractor
 import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mkv.EbmlProcessor
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleTranscodingExtractorOutput
 import java.util.concurrent.ConcurrentHashMap
@@ -55,8 +55,10 @@ internal class StyledTrack(val header: ByteArray) {
 }
 
 /** Let Media3 keep transcoding all subtitle formats, including SSA, for instant plain fallback.
- * Only tap the two pieces it would otherwise discard, the original SSA packets and attached fonts. */
-internal class StyledFile {
+ * Only tap the pieces it would otherwise discard: the original SSA packets, the attached fonts, and when the lines of each
+ * track of the file at [url] start (#5460), which [grew] is told of. */
+internal class StyledFile(val url: String = "", grew: () -> Unit = {}) {
+    val lines = FileLines(grew)
     val tracks = ConcurrentHashMap<String, StyledTrack>()
     val fonts = ConcurrentHashMap<String, ByteArray>()
 
@@ -64,10 +66,16 @@ internal class StyledFile {
         private val defaults = PictureExtractors()
         override fun createExtractors() = createExtractors(android.net.Uri.EMPTY, emptyMap())
         override fun createExtractors(uri: android.net.Uri, headers: Map<String, List<String>>): Array<Extractor> =
-            defaults.createExtractors(uri, headers).map { if (it is MatroskaExtractor) extractor() else it }.toTypedArray()
+            defaults.createExtractors(uri, headers).map {
+                when (val film = it.underlyingImplementation) {
+                    is MatroskaExtractor -> extractor()
+                    is Mp4Extractor -> Mp4Lines(film, lines)
+                    else -> it
+                }
+            }.toTypedArray()
     }
 
-    fun extractor(): Extractor = object : ForwardingExtractor(FontExtractor(fonts)) {
+    fun extractor(): Extractor = object : IndexedFile(FontExtractor(fonts, lines)) {
         private lateinit var transcoder: SubtitleTranscodingExtractorOutput
         override fun init(output: ExtractorOutput) {
             transcoder = SubtitleTranscodingExtractorOutput(output, DefaultSubtitleParserFactory())
@@ -93,6 +101,7 @@ internal class StyledFile {
                         override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
                             packet?.let { script?.add(timeUs / 1000, it) }
                             packet = null
+                            lines.read(id.toLong(), timeUs / 1000)
                             super.sampleMetadata(timeUs, flags, size, offset, cryptoData)
                         }
                     }
@@ -111,8 +120,8 @@ private const val FILE = 0x61a7
 private const val NAME = 0x466e
 private const val DATA = 0x465c
 
-private class FontExtractor(private val fonts: MutableMap<String, ByteArray>) :
-    PictureIndex(DefaultSubtitleParserFactory(), FLAG_EMIT_RAW_SUBTITLE_DATA) {
+private class FontExtractor(private val fonts: MutableMap<String, ByteArray>, lines: FileLines) :
+    PictureIndex(DefaultSubtitleParserFactory(), FLAG_EMIT_RAW_SUBTITLE_DATA, lines) {
     private var name = ""
     private var remaining = 16 * 1024 * 1024
     override fun getElementType(id: Int) = when (id) {

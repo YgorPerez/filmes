@@ -10,10 +10,8 @@ import {
 } from 'react'
 import { View } from 'react-native'
 import {
-  Legal,
-  News,
+  AboutRest,
   TestVersions,
-  TvGuideRow,
   UpdateNotice,
   VersionCard,
 } from './about-parts'
@@ -114,13 +112,11 @@ export const AboutPage = memo(function AboutPage({
       {/* Over the 16 the page keeps between its parts. */}
       <View className="mt-4 gap-section">
         <Version logo={phone && <Brand />} />
-        <News />
-        {!device.television && (
-          <TvGuideRow open={() => openWeb(TV_GUIDE_PATH)} />
-        )}
-        <Legal
+        <AboutRest
+          television={device.television}
           origin={device.origin}
-          open={device.television ? undefined : openWeb}
+          guide={() => openWeb(TV_GUIDE_PATH)}
+          open={openWeb}
         />
       </View>
     </>

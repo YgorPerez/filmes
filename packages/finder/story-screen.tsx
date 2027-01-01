@@ -102,7 +102,7 @@ export function ScreenFrame({
       <TvMenu current={tab} items={items} menu={menu} />
     ) : (
       <PhoneTabs
-        still={false}
+        mode="live"
         current={tab}
         items={items.map((item) => ({
           ...item,

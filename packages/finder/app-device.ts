@@ -6,6 +6,7 @@ import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
 import { timedReads } from './app-openings'
 import { joined, limited } from './app-reads'
+import { askedAhead } from './asked-ahead'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
@@ -14,6 +15,7 @@ import { finderQrUrl } from './finder-qr'
 import { DRAFTS_KEY, inviteDrafts } from './invite-drafts'
 import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
+import { labSignIn } from './lab-sign-in'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { openedProfile, personalClient, type PersonalClient } from './personal'
@@ -77,7 +79,10 @@ export function finishPractice() {
   device.finishPractice()
 }
 
-export const network = timedReads((action, body) => device.call(action, body))
+const call = (action: string, body: string | null) => device.call(action, body)
+export const network = timedReads(
+  process.env.EXPO_PUBLIC_FINDER_LAB ? labSignIn(call) : call,
+)
 
 /** A page of the site the app has none for, in the browser. */
 export function openWeb(path: string) {
@@ -156,6 +161,10 @@ export const drafts = inviteDrafts({
 })
 export const request = limited(drafts.leaving(pages.request))
 export const client = finderClient(request)
+const start = () => client.startPhone()
+/** Where the TV's launch starts: asked as the app loads, while the first
+ * drawing goes on, and not after it (#4874). */
+export const launchTv = device.television ? askedAhead(start) : start
 
 export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(

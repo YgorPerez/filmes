@@ -278,6 +278,19 @@ async function offersOf(
 const addonOffers = (query: SubtitleQuery, cancel?: AbortSignal) =>
   offersOf(V3, query, '*', openSubtitlesV3, cancel)
 
+/** The dialogue v3 has for the title in every language, under ids every Casa
+ * shares (#5461): from the lookup the list already made, with no quota. */
+export async function sharedSubtitles(query: SubtitleQuery) {
+  const offers = (await addonOffers(query)) ?? []
+  return offers
+    .filter((offer) => !signs({ label: offer.release }))
+    .map(({ source, ...details }): Subtitle => {
+      const id = fileId(source)
+      store().offer(id, source)
+      return { id, url: `/api/legendas/${id}.vtt`, ...details }
+    })
+}
+
 /** Prefer full dialogue in the requested variant, then hash and release
  * fit within that tier. A source that fails gives none: the film still plays. */
 export async function findSubtitles(
@@ -776,6 +789,33 @@ export async function inlineSubtitles(
   signal.throwIfAborted()
   return checked.filter((s) => s !== null)
 }
+
+/** Whether reading the file of `id` costs nobody's quota: it is here already, or
+ * comes from v3, which has none (#5462). */
+export function readsFree(id: string) {
+  const source = store().file(id)?.source
+  return (
+    source !== undefined &&
+    (keptSubtitle(id) !== null ||
+      source.startsWith('v3:') ||
+      sourceName(source) === V3)
+  )
+}
+
+/** What names a subtitle for every Casa, by the id a player got: the file of
+ * its source, also for a copy kept per Casa. Null for an unknown id. */
+export function subtitleKey(id: string): string | null {
+  const source = store().file(id)?.source
+  if (source === undefined) return null
+  if (source.startsWith('v3:')) return source.slice(3)
+  return keptPerCasa(source) ? fileId(source) : id
+}
+
+/** What names the file that plays, for what is kept of it: the OpenSubtitles
+ * hash of its first and last 64 KiB, with its size. Null without them: a title,
+ * a release name or a place in a torrent may be of another file. */
+export const fileKey = ({ hash, size }: Pick<SubtitleQuery, 'hash' | 'size'>) =>
+  hash && size ? `${hash}-${size}` : null
 
 /** The id of a file the server makes from `origin`. */
 export const madeSubtitleId = fileId

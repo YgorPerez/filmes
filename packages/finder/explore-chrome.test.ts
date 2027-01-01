@@ -6,6 +6,8 @@ import {
   exploreChrome,
   EXPLORE_ROW,
   highlightChoices,
+  listChoices,
+  serviceChoices,
   unfiltered,
   type ExploreOptions,
   votesChoices,
@@ -587,4 +589,41 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
   })
   assert.deepEqual(group.highlights, [])
   assert.ok(group.quick.length > 0)
+})
+
+void test('a menu nobody opens works out none of its addresses (#4913)', () => {
+  let reads = 0
+  const search = new Proxy<GallerySearch>(
+    { genero: 'Drama' },
+    {
+      get: (query, key) => {
+        reads++
+        return Reflect.get(query, key) as unknown
+      },
+    },
+  )
+  /** How much of the query the menus of `count` genres and services read. */
+  const readsWith = (count: number) => {
+    reads = 0
+    const many = Array.from({ length: count }, (_, i) => i + 1)
+    const services = many.map((id) => ({ id, name: `Serviço ${id}` }))
+    const wide: ExploreOptions = {
+      ...options,
+      // A genre's value has no digits.
+      genres: many.map((n) => ({ id: 'G' + 'a'.repeat(n), label: 'Gênero' })),
+      services,
+      serviceRow: services.map((one) => ({ ...one, logo: null })),
+    }
+    const genres = listChoices(wide, search, 'genres')
+    const row = serviceChoices(wide, search)
+    return { reads, genres, row }
+  }
+  const { reads: few } = readsWith(1)
+  const { reads: many, genres, row } = readsWith(40)
+  assert.equal(many, few)
+  // Asked for, each is right.
+  assert.deepEqual(genres.find(({ key }) => key === 'Gaa')?.next, {
+    genero: 'Drama,Gaa',
+  })
+  assert.deepEqual(row[0]?.next, { genero: 'Drama', servico: 1 })
 })

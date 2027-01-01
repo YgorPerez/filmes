@@ -67,10 +67,24 @@ export function shownSessions(value: unknown) {
   return sessions
 }
 
+/** Every time zone turns its day on one of these. */
+const QUARTER_MS = 15 * 60_000
+
+let lastDay: { quarter: number; day: string } | undefined
+
 /** The day it is for the Sessões, as `YYYY-MM-DD`: the engine's, which turns at
- * midnight in São Paulo wherever she is (`Today`). */
-export const sessionsDay = (now: Date) =>
-  now.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
+ * midnight in São Paulo wherever she is (`Today`). Written out once each quarter
+ * of an hour: Início asks for it several times as it opens, and writing it is
+ * slow on the Fire Stick (#4874). */
+export function sessionsDay(now: Date) {
+  const quarter = Math.floor(now.getTime() / QUARTER_MS)
+  if (lastDay?.quarter !== quarter)
+    lastDay = {
+      quarter,
+      day: now.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }),
+    }
+  return lastDay.day
+}
 
 /** What a kept answer still says on `today`: the Sessão of another day is not
  * tonight's (#3416). */

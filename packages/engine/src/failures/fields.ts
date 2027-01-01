@@ -230,6 +230,13 @@ export const discoveryOf = shape({
 const anyStep = shape({
   step: code,
   discovery: discoveryOf,
+  // Temporary playback diagnostics for failures 163 and 164.
+  remaining: upTo(100_000),
+  waitConfirmed: flag,
+  resolution: upTo(10_000),
+  videoMs: upTo(DAY_MS),
+  catalogMs: upTo(DAY_MS),
+  previousMs: upTo(DAY_MS),
   /** Milliseconds before the failure. */
   ago: upTo(DAY_MS),
   /** How long it took, in milliseconds. */

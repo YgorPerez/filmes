@@ -70,7 +70,8 @@ check) check ;;
 prepare)
   [[ $2 =~ ^[a-f0-9]{40}$ ]]
   mkdir source
-  git -C "$RELEASE_REPO" archive "$2" | tar -xf - -C source
+  # The lab app's key is public and signs no release (#5892): it stays out of the source and of the build.
+  git -C "$RELEASE_REPO" archive "$2" -- . ':(exclude)packages/finder/lab/lab.keystore' | tar -xf - -C source
   # The one certificate the channels allow: public, and the build needs it.
   test "$(find source \( -type l -o -iname '.env*' -o -iname '*.pem' -o -iname '*.key' -o -iname '*.jks' -o -iname '*.p12' -o -iname '*.keystore' -o -iname '*.sqlite*' -o -name local.properties -o -name local.toml \) -print)" = source/packages/finder/certs/updates.pem
   grep -q 'BEGIN CERTIFICATE' source/packages/finder/certs/updates.pem

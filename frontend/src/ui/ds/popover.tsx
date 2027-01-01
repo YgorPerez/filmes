@@ -7,6 +7,7 @@ import {
 } from 'react'
 import {
   MenuRow,
+  mousePress,
   onReach,
   type MenuLinkProps,
   type PopoverBase,
@@ -41,6 +42,7 @@ function LazyPopover(props: PopoverProps) {
   const [loaded, setLoaded] = useState<Parts | undefined>(parts)
   const [startOpen, setStartOpen] = useState(props.defaultOpen === true)
   const [host, setHost] = useState<HTMLElement>()
+  const [press] = useState(mousePress)
   const { preload } = props
   // With its panel, when that loads too: one that came after the popover would wait up to 300 ms more, as React holds
   // what replaces a fallback.
@@ -63,6 +65,7 @@ function LazyPopover(props: PopoverProps) {
   useEffect(() => {
     if (startOpen && !loaded) open()
   }, [startOpen, loaded])
+  const reach = onReach(preload && (async () => void (await loadAll())))
   if (loaded)
     return <loaded.LoadedPopover {...props} startOpen={startOpen} host={host} />
   return (
@@ -72,9 +75,17 @@ function LazyPopover(props: PopoverProps) {
       aria-haspopup={props.kind === 'menu' ? 'menu' : 'dialog'}
       aria-expanded={false}
       className={props.triggerClassName}
-      onPointerDown={() => props.instead || void load()}
-      {...onReach(preload && (async () => void (await loadAll())))}
+      {...reach}
+      onPointerDown={(event) => {
+        press.pointed(event)
+        if (reach) reach.onPointerDown()
+        else if (!props.instead) void load()
+      }}
+      onMouseDown={
+        props.kind === 'popover' && !props.instead ? press.down : undefined
+      }
       onClick={(event) => {
+        if (press.ends(event)) return
         if (props.instead?.()) return
         if (!startOpen) props.onFirstOpen?.()
         setHost(sheetOf(event.currentTarget))

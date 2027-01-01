@@ -8,6 +8,7 @@ import { readSimilarThemes, readSimilarTitles } from '#/content/film-page'
 import { isCrawler } from '#/content/crawler'
 import { homeSends } from './last-shelves'
 import { usePageClient } from './page-client'
+import { whenRests } from './when-rests'
 
 // The read of a title's Parecidos (#2978). The page asks for them once the browser has nothing else to do, so its first
 // screen never waits, and has the tab (`film-similar.tsx`) when they come: a title the engine finds nothing like has
@@ -34,22 +35,12 @@ export const similarThemesQuery = (id: string, person: string | undefined) =>
 export const wantsSimilar = (loggedIn: boolean, userAgent: string): boolean =>
   loggedIn || !isCrawler(userAgent)
 
-/** How long a page that never rests makes her wait for the tab. */
-const LONGEST_WAIT_MS = 2000
-
 /** Whether to ask now: once the browser rests, and never for a crawler. */
 function useAsks(loggedIn: boolean) {
   const [asks, setAsks] = useState(false)
   useEffect(() => {
     if (!wantsSimilar(loggedIn, navigator.userAgent)) return
-    const rest = () => setAsks(true)
-    // Safari has no `requestIdleCallback`.
-    if (!('requestIdleCallback' in window)) {
-      const timer = setTimeout(rest, 200)
-      return () => clearTimeout(timer)
-    }
-    const idle = requestIdleCallback(rest, { timeout: LONGEST_WAIT_MS })
-    return () => cancelIdleCallback(idle)
+    return whenRests(() => setAsks(true))
   }, [loggedIn])
   return asks
 }

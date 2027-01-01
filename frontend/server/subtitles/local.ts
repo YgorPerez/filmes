@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto'
 import { align, around, GAIN, spans, shifted, type Span } from './align'
 import {
+  fileKey,
   keepSubtitle,
   keptSubtitle,
   madeSubtitleId,
@@ -22,6 +23,7 @@ import {
   type SubtitleQuery,
 } from './index'
 import { releaseRatio } from './frame-rate'
+import { liveFit, type Heard } from './live-fit'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS file_speech (
@@ -91,9 +93,6 @@ const store = () => (shared ??= localStore())
 export function forgetLocal(path = ':memory:') {
   shared = localStore(path)
 }
-
-const fileKey = ({ hash, size }: SubtitleQuery) =>
-  hash && size ? `${hash}-${size}` : null
 
 /** The longest the speech reaches: a film of four hours. */
 const LONGEST = 4 * 3600_000
@@ -254,6 +253,7 @@ type Listed = Omit<Subtitle, 'match'> & {
   note?: string
   synced?: true
   raw?: string
+  kept?: true
 }
 
 const servedId = (url: string) => /([0-9a-f]{32})\.vtt$/.exec(url)?.[1]
@@ -261,10 +261,12 @@ const servedId = (url: string) => /([0-9a-f]{32})\.vtt$/.exec(url)?.[1]
 /** The list with each subtitle found only by the title, and aligned to no
  * text of this file, served aligned to the speech the device read from it:
  * from the timing it came with (`raw`), which stays for Desfazer (#2048),
- * even when it was aligned to one of the same release (#2640). */
+ * even when it was aligned to one of the same release (#2640). A time kept for
+ * the file (#5463) stays. */
 function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
   return listed.map((subtitle) => {
-    if (subtitle.match !== 'imdb' || subtitle.synced) return subtitle
+    if (subtitle.match !== 'imdb' || subtitle.synced || subtitle.kept)
+      return subtitle
     const raw = subtitle.raw ?? subtitle.url
     const found = servedId(raw) ?? subtitle.id
     const id = createHash('sha256')
@@ -330,11 +332,6 @@ export function withLocalReading<T extends object>(
  * was left to gain: speech found in music and noise matches more by chance
  * than two subtitles do, so it asks less than the text sync. */
 const STANDS_OUT = 0.25
-/** The least a live fit must overlap. Speech heard in a full mix spills into
- * music and effects, so a right shift of a 5.1 downmix overlaps 0.55 to 0.6
- * (#2658): what keeps a chance match out is that the peak is unambiguous,
- * stands out of the typical shift and gains over the clock as it is. */
-const LIVE_FLOOR = 0.5
 
 /** `incoming` moved onto the speech, or as it was when no shift fits
  * clearly better; with `from`, fitted around that time (#2048). */
@@ -390,9 +387,62 @@ function liveCues(value: object, autosync: boolean, kept: KeptLines) {
   return vtt ? spans(vtt) : []
 }
 
+/** As long as a film gets, in ms. */
+const A_FILM = 2 * 60 * 60_000
+
+/** The most stretches of a film a player hears: what plays, and a few others. */
+const MOST_HEARD = 32
+/** A run of dialogue, not isolated signs or a continuous song. */
+const FEWEST_HEARD = 20
+const MOST_SPOKEN = 300
+
+/** What the player listened to (`heard`: `[from, to]` in ms, #5438), each with
+ * the speech in it. Between two of them nothing is known, which is not
+ * silence. A player that does not say listened to one, from its first speech
+ * to its last. Null when the two do not go together. */
+function heardStretches(speech: Span[], heard: unknown): Heard[] | null {
+  if (heard === undefined)
+    return [{ start: speech[0]!.start, end: speech.at(-1)!.end, speech }]
+  const stretches = speechSpans(heard)
+  if (!stretches || stretches.length > MOST_HEARD) return null
+  const out = stretches.map((stretch) => ({
+    ...stretch,
+    speech: speech.filter(
+      (s) => s.start >= stretch.start && s.end <= stretch.end,
+    ),
+  }))
+  const kept = out.reduce((count, stretch) => count + stretch.speech.length, 0)
+  return kept === speech.length ? out : null
+}
+
+/** The speech a player heard, as it sends it in a question; null when it is
+ * not one, or says too little (`liveAlignment`). */
+export function heardSpeech(value: { speech?: unknown; heard?: unknown }) {
+  const speech = speechSpans(value.speech)
+  if (!speech || speech.length < FEWEST_HEARD || speech.length > MOST_SPOKEN)
+    return null
+  return heardStretches(speech, value.heard)
+}
+
+/** The fit the player has now. */
+function fitNow(value: object) {
+  const previous = 'previous' in value ? value.previous : null
+  return previous &&
+    typeof previous === 'object' &&
+    'ratio' in previous &&
+    typeof previous.ratio === 'number' &&
+    'offset' in previous &&
+    typeof previous.offset === 'number'
+    ? { ratio: previous.ratio, offset: previous.offset }
+    : undefined
+}
+
 /** A stateless fit to the playing track. The client owns the source/track
  * lifetime and applies cueMs * ratio + offset before its manual delay.
- * Never populate the legacy file-wide speech cache from a live request. */
+ * Never populate the legacy file-wide speech cache from a live request.
+ * `confirmed` says that the time the subtitle then has is right for the whole
+ * film, and the app stops listening (#5438); an app from before, and the
+ * site, only read the fit. */
 export function liveAlignment(
   value: unknown,
   autosync: boolean,
@@ -405,54 +455,25 @@ export function liveAlignment(
     return { alignment: null }
   const speech = speechSpans(value.speech)
   if (!speech) return null
-  const previous = 'previous' in value ? value.previous : null
-  const current =
-    previous &&
-    typeof previous === 'object' &&
-    'ratio' in previous &&
-    typeof previous.ratio === 'number' &&
-    'offset' in previous &&
-    typeof previous.offset === 'number'
-      ? { ratio: previous.ratio, offset: previous.offset }
-      : undefined
-  return {
-    alignment: autosync
-      ? dialogueFit(speech, cues, current, releaseRatio(value))
-      : null,
-  }
-}
-
-function dialogueFit(
-  speech: Span[],
-  cues: Span[],
-  previous?: { ratio: number; offset: number },
-  preferred?: number,
-) {
-  // Require a run of dialogue, not isolated signs or a continuous song.
+  const heard = heardStretches(
+    speech,
+    'heard' in value ? value.heard : undefined,
+  )
+  if (!heard) return null
   if (
-    speech.length < 20 ||
-    speech.length > 300 ||
+    !autosync ||
+    speech.length < FEWEST_HEARD ||
+    speech.length > MOST_SPOKEN ||
     cues.length < 20 ||
     cues.length > MOST_SPANS
   )
-    return null
-  const best = align(speech, cues, true, previous, preferred)
-  if (
-    // Compare both absolute fits on this scene. Small rate errors become
-    // visible over time, so use a smaller margin than for the first shift.
-    best.score < best.prior + 0.01 ||
-    best.ambiguous ||
-    best.score < LIVE_FLOOR ||
-    best.score - best.typical < STANDS_OUT * (1 - best.typical)
+    return { alignment: null }
+  const { fit, confirmed } = liveFit(
+    heard,
+    // A player that sends the lines may have seen only the first of them.
+    'subtitle' in value ? { cues } : { cues, until: A_FILM },
+    fitNow(value),
+    releaseRatio(value),
   )
-    return null
-  // A null response keeps the current fit. Explicitly restore the clock
-  // when later speech strongly favors the original over the previous fit.
-  if (best.score < best.before + GAIN)
-    return previous &&
-      best.before >= LIVE_FLOOR &&
-      best.before >= best.prior + GAIN
-      ? { ratio: 1, offset: 0 }
-      : null
-  return { ratio: best.ratio, offset: best.offset }
+  return { alignment: fit, ...(confirmed && { confirmed: true }) }
 }

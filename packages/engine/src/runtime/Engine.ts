@@ -1,3 +1,4 @@
+import type { Outcome } from './outcome.ts'
 import { Timing } from './timing.ts'
 import { restartStoreLayer } from './RestartStore.ts'
 import { Effect, Cause, Exit, Layer, ManagedRuntime } from 'effect'
@@ -17,6 +18,11 @@ import {
   settleOrLog,
 } from '../catalog/added-episodes.ts'
 import { keepMissingExtras, restoreAddedTitles } from '../catalog/additions.ts'
+import {
+  type GroupJobResult,
+  GroupJobs,
+  type GroupRecommendationRequest,
+} from '../households/group-recommendation.ts'
 import {
   HomeJobs,
   type HomeJobRequest,
@@ -43,14 +49,7 @@ import { OpeningReport, type OpeningTimes } from './OpeningClock.ts'
 import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
 import { ServiceWake, tellWrites, type WakeReason } from './ServiceWake.ts'
 import { undoExpiryLayer } from '../imports/service-undo.ts'
-import {
-  EngineError,
-  type ErrorCode,
-  type ErrorReason,
-  Environment,
-  type Vars,
-  Today,
-} from './EngineError.ts'
+import { EngineError, Environment, type Vars, Today } from './EngineError.ts'
 
 // The edge: how the web app, the MCP and the CLI run the engine (ADR 0003). Each process builds one `Engine` from
 // its environment variables and runs every request through `engine.run`, which gives the request a fresh `Run` and
@@ -183,21 +182,6 @@ export const engineLayer = (
     Layer.provideMerge(Environment.layerFrom(vars)),
   )
 
-export interface ErrorOutput {
-  readonly error: {
-    readonly code: ErrorCode
-    readonly message: string
-    /** Only on the errors that have one (`ERROR_REASONS`). */
-    readonly reason?: ErrorReason
-    /** The seconds until another try is taken: only on a PIN (#3675). */
-    readonly retryAfter?: number
-  }
-}
-
-export type Outcome<A> =
-  | { readonly exitCode: 0; readonly output: A }
-  | { readonly exitCode: 1 | 2; readonly output: ErrorOutput }
-
 /** A failure as the contract shows it. An `EngineError` keeps its code;
  * anything else (a `SqliteError`, a defect, an interruption) is `internal`
  * with the name and message, as Python's `f"{type(erro).__name__}: {erro}"`. */
@@ -289,6 +273,11 @@ export const makeEngine = (
     /** Who computes the home's Prateleiras (#2795): the app's worker
      * thread. Without it, the call that needs them computes them. */
     readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+    /** Who makes a group's Explorar ahead (Falha 134): the app's worker
+     * thread. Without it, the call makes it. */
+    readonly group?: (
+      request: GroupRecommendationRequest,
+    ) => Promise<Outcome<GroupJobResult>>
     /** Who computes what `warmGallery` keeps (#5546): the app's worker
      * thread. Without it, the call computes it. */
     readonly gallery?: () => Promise<Outcome<KeptValues>>
@@ -323,6 +312,7 @@ export const makeEngine = (
             Effect.provideService(ServiceWake, options.wake ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
             Effect.provideService(HomeJobs, options.home ?? null),
+            Effect.provideService(GroupJobs, options.group ?? null),
             Effect.provideService(GalleryJob, options.gallery ?? null),
           ),
         ),

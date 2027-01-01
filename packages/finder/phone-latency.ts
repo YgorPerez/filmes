@@ -365,6 +365,32 @@ const untilSeen = (test: string) =>
   `for i in 1 2 3; do rm -f ${SEEN}; uiautomator dump ${SEEN} >/dev/null 2>&1; ` +
   `if ${test}; then rm -f ${SEEN}; exit 0; fi; sleep 1; done; exit 3`
 
+/** Says which tab the screen ends on, as the tool reads it back: the bar that
+ * comes, or its icons, looks like an answer to a tap that was lost (#5054). */
+const tellTab =
+  `exec uiautomator dump ${SEEN} >/dev/null 2>&1; echo "ends on` +
+  ` $(grep -oE 'resource-id="menu/[a-z]+"[^>]*selected="true"' ${SEEN}` +
+  ` | sed 's/.*menu.//;s/".*//')"; rm -f ${SEEN}`
+const readTab = (text: string) => /^ends on ([a-z]+)$/m.exec(text)?.[1]
+
+export function confirmFirstTap(
+  trial: Record<string, unknown>,
+  text: string,
+  early: string | undefined,
+): Record<string, unknown> {
+  if (early === undefined || trial.kind !== 'first') return trial
+  const ends = readTab(text)
+  if (ends && trial.target === ends) return { ...trial, ends }
+  return {
+    ...trial,
+    ...(ends
+      ? { ends, verdict: 'ignored' }
+      : { verdict: 'inconclusive', reason: 'missing-final-tab' }),
+    answered: undefined,
+    answeredEarliest: undefined,
+  }
+}
+
 /** What has to be on the screen before a script touches `point` for `words`:
  * that text or description, in `app`, with the point inside it. A page that
  * left by itself, or stopped somewhere else, has none there. `pattern` finds
@@ -413,6 +439,9 @@ export function phonePlan(
   launch: 'cold' | 'warm',
   profile: Profile = 'signed-in',
   name?: string,
+  /** One tap this many ms after the launch's first frame, and nothing else.
+   * Whose profile is open takes seconds to read: a whole run goes first. */
+  early?: number,
 ) {
   const { reads, threads } = readings(app)
   const lines = ['clock']
@@ -434,6 +463,14 @@ export function phonePlan(
   lines.push(`exec ${threads}`, `exec dumpsys gfxinfo ${app} reset`)
   mark('launch', profile === 'signed-in' ? 'tabs' : 'entrar')
   lines.push(`exec am start -W -n ${app}/${MAIN}`)
+  if (early !== undefined) {
+    lines.push(`front ${app}`, `wait ${early}`)
+    tap('first', 'explore')
+    lines.push(`wait ${TRIAL_MS}`)
+    read()
+    lines.push(tellTab)
+    return lines.join('\n') + '\n'
+  }
   for (
     let waited = 0;
     waited + LAUNCH_READ_MS <= FIRST_AFTER_MS;

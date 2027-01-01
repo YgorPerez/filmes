@@ -364,6 +364,7 @@ const WRAPPER = 'timedEngineRun'
 export function callerOf(stack: string | undefined): string {
   const lines = (stack ?? '').split('\n')
   const after = lines.findIndex((line) => line.includes(WRAPPER))
+  let passedOn = false
   for (const line of lines.slice(after + 1)) {
     const frame = /^\s*at (?:async )?(?:(.+?) \()?(.+?)(?::\d+)*\)?$/.exec(line)
     if (!frame) continue
@@ -375,9 +376,14 @@ export function callerOf(stack: string | undefined): string {
       ?.replace(/[-.][^-.]*$/, '')
     const chosen = name && name !== '<anonymous>' ? name : base
     const clean = (chosen ?? '').replace(/[^\w-]/g, '')
+    // An engine over another (`asSessionLink`): who asked it is further on.
+    if (clean === 'run') {
+      passedOn = true
+      continue
+    }
     return clean === '' ? 'engine' : clean
   }
-  return 'engine'
+  return passedOn ? 'run' : 'engine'
 }
 
 /** The log line of one open or preparation of a new Session (#4541), slow or
@@ -429,22 +435,50 @@ const processCpu = () => {
   return (user + system) / 1000
 }
 
+/** What may stop the server other than its own work, so far (Falha 134): how
+ * much it read from the disk, the database's pages out of memory among it, and
+ * how many times the machine took the processor from it. */
+interface Stops {
+  readonly diskMb: number
+  readonly preempted: number
+}
+
+/** `fsRead` counts blocks of 512 bytes. */
+const processStops = (): Stops => {
+  const { fsRead, involuntaryContextSwitches } = process.resourceUsage()
+  return { diskMb: fsRead / 2048, preempted: involuntaryContextSwitches }
+}
+
+/** `, disk 61MB, preempted 3`: what stopped the server between the two, and
+ * nothing of what did not. */
+const stoppedText = (before: Stops, after: Stops) => {
+  const disk = Math.round(after.diskMb - before.diskMb)
+  const preempted = after.preempted - before.preempted
+  return [
+    ...(disk > 0 ? [`, disk ${disk}MB`] : []),
+    ...(preempted > 0 ? [`, preempted ${preempted}`] : []),
+  ].join('')
+}
+
 /** Watches the thread and writes a line each time it was held for over 1 s.
  * `look` is what the timer calls. The options are for the tests. */
 export function watchThread({
   now = () => performance.now(),
   cpu = processCpu,
+  stops = processStops,
   write = (line) => console.log(line),
 }: {
   now?: () => number
   /** The processor time the server used so far, in milliseconds. */
   cpu?: () => number
+  stops?: () => Stops
   write?: (line: string) => void
 } = {}): { look: () => void; stop: () => void } {
   const calls = new Set<RunningCall>()
   runningCalls = calls
   let last = now()
   let lastCpu = cpu()
+  let lastStops = stops()
   let heldBefore = 0
   // The part since the last look counts too: a call may end inside a hold.
   const heldSoFar = () => {
@@ -456,6 +490,7 @@ export function watchThread({
     heldBefore = heldSoFar()
     const time = now()
     const used = cpu()
+    const stopped = stops()
     const held = time - last - LOOK_MS
     if (held > HELD_MS) {
       const during = ({ from, to = time }: RunningCall) =>
@@ -464,12 +499,13 @@ export function watchThread({
         [...calls].sort((a, b) => during(b) - during(a)).map((c) => c.name),
       )
       write(
-        `server: thread held ${Math.round(held)}ms, cpu ${Math.round(used - lastCpu)}ms, engine calls: ${[...names].slice(0, MAX_HOLDERS).join(', ') || 'none'}`,
+        `server: thread held ${Math.round(held)}ms, cpu ${Math.round(used - lastCpu)}ms${stoppedText(lastStops, stopped)}, engine calls: ${[...names].slice(0, MAX_HOLDERS).join(', ') || 'none'}`,
       )
     }
     for (const call of calls) if (call.to !== undefined) calls.delete(call)
     last = time
     lastCpu = used
+    lastStops = stopped
   }
   const timer = setInterval(look, LOOK_MS)
   timer.unref()
@@ -487,19 +523,21 @@ export function watchThread({
 const MAX_PARTS = 6
 
 /** What a slow call spent its time on (#5582): `cpu 900ms, held 1200ms;
- * started 700ms, tiles 90ms`. Both numbers are the whole server's while the
+ * started 700ms, tiles 90ms`, with `stoppedText` after them. The numbers are the whole server's while the
  * call ran, so another call's work counts too; a call that only waited for a
  * source has little of either. */
 const spentLine = (
   cpuMs: number,
   heldMs: number | undefined,
+  stopped: string,
   parts: ReadonlyMap<string, number>,
 ) => {
   const ms = (name: string, time: number) => `${name} ${Math.round(time)}ms`
-  const whole = [
-    ms('cpu', cpuMs),
-    ...(heldMs === undefined ? [] : [ms('held', heldMs)]),
-  ].join(', ')
+  const whole =
+    [
+      ms('cpu', cpuMs),
+      ...(heldMs === undefined ? [] : [ms('held', heldMs)]),
+    ].join(', ') + stopped
   const longest = [...parts]
     .sort(([, a], [, b]) => b - a)
     .slice(0, MAX_PARTS)
@@ -514,10 +552,12 @@ export function timedEngine(
   {
     now = () => performance.now(),
     cpu = processCpu,
+    stops = processStops,
     write = (line: string) => console.log(line),
   }: {
     now?: () => number
     cpu?: () => number
+    stops?: () => Stops
     write?: (line: string) => void
   } = {},
 ): Engine {
@@ -535,6 +575,7 @@ export function timedEngine(
     const call: RunningCall = { name, from: start }
     runningCalls?.add(call)
     const cpuBefore = cpu()
+    const stopsBefore = stops()
     const heldBefore = threadHeld?.()
     try {
       return await base.run(effect, {
@@ -555,6 +596,7 @@ export function timedEngine(
           held === undefined || heldBefore === undefined
             ? undefined
             : held - heldBefore,
+          stoppedText(stopsBefore, stops()),
           parts,
         )
         write(

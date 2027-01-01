@@ -57,6 +57,7 @@ export type FilterDraft = {
 }
 
 export type TitleSearchField = {
+  live?: boolean
   label: string
   placeholder: string
   value: string
@@ -65,6 +66,7 @@ export type TitleSearchField = {
 }
 
 export function TitleSearch({
+  live,
   value,
   change,
   submit,
@@ -73,15 +75,48 @@ export function TitleSearch({
   value: string
   change: (text: string) => void
   submit: (text: string) => void
+  live?: boolean
   children: (field: TitleSearchField) => ReactNode
 }) {
   return children({
+    live,
     label: 'Buscar no Catálogo',
     placeholder: 'Buscar um título',
     value,
     change,
     search: (text = value) => submit(text.trim()),
   })
+}
+
+/** The TV keyboard draft between field commits. */
+export function keyboardField(
+  field: TitleSearchField,
+  suggestion?: string,
+): TitleSearchField {
+  let requested = suggestion?.trim()
+  const draft: TitleSearchField = {
+    ...field,
+    value: suggestion ?? field.value,
+    change(value) {
+      requested = field.live ? value.trim() : undefined
+      draft.value = value
+      field.change(value)
+    },
+    search(value = draft.value) {
+      // A live edit or suggestion already started its read. The previous
+      // submit handler still sees the old query until the field commits.
+      const query = value.trim()
+      if (query === requested) return
+      // The IME can undo a pending edit back to the committed query.
+      // Submit would skip it, leaving the pending edit in charge.
+      if (field.live && requested !== undefined) return draft.change(query)
+      // Share a live retry only until the next committed field.
+      requested = field.live ? query : undefined
+      draft.value = value
+      field.search(value)
+    },
+  }
+  return draft
 }
 
 export function titleFilters(filters: Filters, text: string): Filters {

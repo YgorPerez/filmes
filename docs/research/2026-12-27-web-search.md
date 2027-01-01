@@ -368,3 +368,80 @@ Em `3d886f90c`, repeti o roteiro sem trace em **ABBA ABBA**. B calculava `next` 
 | 4   | 349 → 216       | 183 → 112                              | 722 → 965                     | 223 → 353                 | 1.928 → 956       |
 
 **Descartei B.** A mediana do foco caiu de 249 para 227 ms, com melhora em três pares e nenhuma resposta até 100 ms. A primeira ficha demorou mais nos pares 2 e 4. O artigo demorou mais só no par 2, de 581 para 694 ms. No quarto par, a antecipação do artigo veio junto com 243 ms a mais para os pôsteres. As oito aberturas tiveram seis imagens nos resultados de “casa”, sem troca. A amostra não demonstra ganho repetível sem regressão. Retirei as sondas e as variantes.
+
+### Links da grade durante a hidratação · #4913 · 29/12/2026
+
+**O primeiro toque na caixa respondeu mais cedo em 20 de 30 pares.** A mediana da diferença dentro de cada par foi de 43 ms a menos. Nenhum dos 60 toques ficou em 100 ms. A maior tarefa de pelo menos 50 ms que cruzou o intervalo do toque até a resposta diminuiu ou desapareceu em 23 pares. A hidratação síncrona continua sendo o principal atraso identificado nesse comando. O trabalho dos links explica parte dele.
+
+Um toque comum no cartão já abre a ficha ou as estrelas. Mesmo assim, cada cartão pedia ao roteador que preparasse a navegação para a página inteira. Na grade inicial de 24 cartões contei 96 ou 97 construções de URL de filme ou série com a base interna de `AppLink` até medir o foco, e 192 ou 193 até os resultados do Enter. Com um link HTML para os cartões que abrem ficha, foram zero em todas as dez aberturas instrumentadas. São operações locais. O destino do link e os eventos de intenção continuam os mesmos. O cartão de cinema continua no roteador.
+
+Usei a gravação de produção da fixture do pedido 48 descrita acima, com as mesmas limitações de respostas ausentes. Troquei só o tipo de link e retirei a propriedade do roteador no módulo servido com gzip. O código relevante da gravação corresponde ao da base `53cd07e92`. Não fiz um novo build. Chrome 159.0.8154.113 headless, perfil móvel emulado, contexto novo, CPU 4 vezes mais lenta, 150 ms e 1,6 Mbps desde a abertura. Cada série tem dez pares adjacentes. A é o controle e D, o link HTML. Cinco blocos ADDA por série, DAAD na segunda. A primeira usou as sondas do fluxo, a segunda contou URLs e a terceira mediu a CPU pelo CDP com `threadTicks`. Na terceira, A não mostrou o sexto resultado em 45 s uma vez. Guardei a tentativa à parte e repeti o par inteiro. A causa ficou aberta.
+
+Medianas em ms pelo posto mais próximo, A → D. O artigo é a entrada no DOM da primeira ficha, exigida antes de fechar. Cada série tem 20 fechamentos por versão.
+
+| Medida                    | Fluxo     | Contagem  | CPU       |
+| ------------------------- | --------- | --------- | --------- |
+| Foco                      | 236 → 158 | 385 → 380 | 227 → 236 |
+| Limpar                    | 95 → 103  | 114 → 112 | 103 → 98  |
+| Primeira ficha            | 203 → 200 | 393 → 328 | 222 → 259 |
+| Outra ficha               | 147 → 151 | 242 → 227 | 158 → 169 |
+| Fechar                    | 121 → 126 | 173 → 178 | 124 → 125 |
+| Enter aos pôsteres        | 929 → 915 | 941 → 951 | 906 → 930 |
+| Toque ao artigo           | 493 → 499 | 866 → 784 | 559 → 605 |
+| Uso da CPU da máquina (%) | 9 → 9     | 16 → 19   | 12 → 10   |
+
+A carga variou muito, até 69% na média de uma abertura. O pior foco por série passou de 613 para 755, de 625 para 759 e de 517 para 357 ms. A soma de tempo de CPU das tarefas da página até o segundo fechamento caiu em sete dos dez pares, mas a mediana por versão subiu de 1.221 para 1.437 ms. Não dá para concluir que o custo total caiu.
+
+Nos 30 pares, as medianas das diferenças foram +1 ms ao limpar, −4 e +2 ms ao abrir, 0 e +4 ms ao fechar, −12 ms até os pôsteres e +6 ms até o artigo. O artigo atrasou em 16 pares. Como conferência posterior, nos 19 pares em que as duas aberturas usaram até 20% da CPU e diferiram em no máximo cinco pontos percentuais, o foco melhorou em 15, com mediana de 60 ms a menos. Nesse recorte o artigo veio 16 ms antes e os pôsteres 12 ms antes na mediana. Nenhuma troca de imagem. Os tempos da ficha e dos pôsteres continuam inconclusivos. **Foco parcial, demais metas sem mudança.** Faltam a confirmação no aparelho e a cadência dos quadros.
+
+Descartei outra alternativa em ABBA. Isolar só a fileira de chips em `Suspense` fez o primeiro botão receber as propriedades do React cerca de 191 ms depois do marco de disponibilidade da navegação nas duas aberturas, contra 94 e 68 ms. A sonda verifica a cada quadro.
+
+#### Conferência com os componentes compilados · #5447
+
+O CI de PR para `spec/*` pula o build e o job de build não arquiva a saída do site. Não havia dois artefatos de lançamento para comparar. Compilei a Galeria e a ficha em produção com Vite e o React Compiler, lendo `gallery.tsx` e `title-ahead.ts` diretamente de `53cd07e92` (A) e `ef87f1150` (D). São os únicos módulos de produção que diferem. Não editei os pacotes gerados.
+
+A fixture isolada usa o roteador em memória e a Galeria com 24 cartões. Gerei o HTML de cada versão com `renderToString` em outra página. O DOM inicial foi igual ao ordenar os atributos. Cada abertura hidrata esse HTML num contexto novo do Chrome headless com o perfil móvel e a redução de CPU de 4 vezes. A busca, a ficha e os JPEGs sintéticos têm respostas locais com 150 ms de espera. A ficha recebe os dados da história de filme, sem visão personalizada e sem parecidos. Os tempos vêm do primeiro quadro em que a sonda vê o foco, os seis resultados, as seis imagens corretas carregadas, o nome ou o artigo com o nome. Os toques incluem a espera de 50 ms. A composição dos arquivos e o servidor são os da fixture. Não se pode comparar esses tempos diretamente à meta histórica dos pôsteres.
+
+**Busca direta.** Cinco blocos ADDA e cinco DAAD. Inserção do texto de uma vez, Enter e toque 550 ms depois das imagens. Rede local sem limite de banda. CPU mediana de 9% nas duas versões e máxima de 12% em A e 15% em D, por abertura. Nas 40 aberturas houve uma resposta de título por abertura, sem erros HTTP, pedidos que falharam, erros do navegador ou recuperação da hidratação. Tempos em ms por posto mais próximo. A última coluna conta os pares em que D foi mais rápida.
+
+| Medida             | A p50 / p95 / máximo | D p50 / p95 / máximo | Pares |
+| ------------------ | -------------------- | -------------------- | ----- |
+| Foco               | 204 / 244 / 259      | 188 / 361 / 463      | 13/20 |
+| Enter aos títulos  | 202 / 214 / 223      | 205 / 227 / 297      | 8/20  |
+| Enter aos pôsteres | 369 / 378 / 386      | 372 / 398 / 473      | 9/20  |
+| Toque ao nome      | 180 / 341 / 422      | 174 / 203 / 206      | 11/20 |
+| Toque ao artigo    | 521 / 721 / 948      | 481 / 581 / 599      | 15/20 |
+
+A mediana da diferença pareada foi de −16 ms no foco e −32 ms no artigo. O foco e os pôsteres pioraram no p95 e no máximo. A mediana dos pôsteres mudou só +1 ms dentro dos pares.
+
+**Busca com correção.** Mesmos blocos, agora com 1,6 Mbps depois do foco. Digitei uma busca sem resultado, corrigi duas letras, esperei 450 ms depois da imagem do único resultado, limpei e digitei a busca de seis títulos com Enter. Toquei no primeiro cartão 120 ms depois dos pôsteres. Nas 40 aberturas, arquivos JavaScript pedidos antes de limpar ainda baixavam depois de Enter. Nenhum erro HTTP, pedido com falha, erro do navegador ou recuperação da hidratação. Uma abertura A recebeu duas respostas de título em vez de uma. Não identifiquei o motivo. Mantive todas as amostras.
+
+| Medida             | A p50 / p95 / máximo  | D p50 / p95 / máximo  | Pares |
+| ------------------ | --------------------- | --------------------- | ----- |
+| Foco               | 219 / 266 / 267       | 194 / 260 / 310       | 15/20 |
+| Enter aos títulos  | 406 / 475 / 761       | 403 / 455 / 481       | 11/20 |
+| Enter aos pôsteres | 1.168 / 1.220 / 1.419 | 1.174 / 1.238 / 1.518 | 10/20 |
+| Toque ao nome      | 174 / 252 / 320       | 176 / 287 / 473       | 6/20  |
+| Toque ao artigo    | 521 / 777 / 847       | 535 / 843 / 856       | 9/20  |
+
+Cada abertura começou com a CPU em até 15%. Durante a abertura, a mediana foi de 10% em A e 11% em D, com máximos de 16% e 33%. Nos 20 pares, a mediana da diferença foi de −22 ms no foco, −8 ms nos pôsteres e 0 ms no artigo. Nos 18 pares com CPU em até 15% nas duas aberturas e diferença de até cinco pontos percentuais, foram −22, −15 e 0 ms.
+
+**Foco parcial.** Só um toque em D com correção respondeu em até 100 ms. O ganho de mediana se repetiu, mas o pior foco aumentou nos dois roteiros. O ganho do artigo na busca direta não se repetiu com correção, e o p95 dos pôsteres aumentou nos dois roteiros. A comparação dos pacotes de lançamento e a recuperação dos pôsteres continuam abertas.
+
+#### Repetição no Linux e retirada da mudança · #5447 · 30/12/2026
+
+**Resultado inconclusivo pela regra fixada antes de medir. Retirei o link HTML da grade.** O foco não melhorou e nenhum limite de piora foi passado.
+
+Comparei duas builds completas (`pnpm build`), iguais fora de `gallery.tsx` e `title-ahead.ts`. A é `5f2df19f0` e D acrescenta os links HTML. Rodei no e2e, com a fixture do motor, numa máquina Linux com Ryzen 7 250 (16 threads) e governador `performance`, no Chrome 159.0.8154.112 headless, com o perfil móvel e a CPU 4 vezes mais lenta. A rede lenta começa depois do foco. Foram 140 pares em dez blocos, um por vez, com a ordem alternada. Cada abertura esperou a CPU da máquina em até 25%. Oito pares foram repetidos inteiros, sem olhar os tempos: sete por passarem de 50% de CPU e um porque a máquina não acalmou em cinco minutos. As 280 aberturas que contam terminaram sem falha. Durante elas, a mediana de CPU foi de 25% em A e 26% em D.
+
+Tempos em ms por posto mais próximo. Os intervalos são de 95%, por reamostragem dos pares, e as diferenças são D − A.
+
+| Medida             | Pares | A p50 / p95 / máximo | D p50 / p95 / máximo | Diferença mediana | Diferença do p95 |
+| ------------------ | ----- | -------------------- | -------------------- | ----------------- | ---------------- |
+| Foco               | 140   | 107 / 117 / 136      | 106 / 117 / 138      | −0,1 (−1 a +1)    | 0 (−1 a +1)      |
+| Pôsteres, correção | 60    | 865 / 920 / 927      | 860 / 917 / 921      | −0,3 (−10 a +12)  | −3 (−17 a +9)    |
+| Pôsteres, direta   | 40    | 430 / 470 / 482      | 431 / 462 / 470      | −0,1 (−10 a +7)   | −8 (−24 a +9)    |
+
+A regra pedia um ganho no foco com 95% de confiança, e o intervalo contém o zero. Os limites de piora do foco e dos pôsteres foram cumpridos. Fora da regra, o nome da ficha veio 10 ms depois na busca com correção (+2 a +18) e não mudou na direta.
+
+**O que esta medida não prova.** A sonda espera a página repousar antes do toque, e nenhuma das 280 aberturas teve uma tarefa longa cruzando o foco. A mudança reduz trabalho da hidratação, então o toque durante a hidratação continua sem confirmação em builds completas. A alta de 93 ms no p95 do foco, vista no Windows, não se repetiu, mas a causa dela não foi achada: aqui a condição que atrasava o toque não apareceu. Uma nova tentativa precisa tocar enquanto a página hidrata, com regra e amostra próprias.

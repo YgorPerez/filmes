@@ -11,6 +11,7 @@
     "./web-profile": "./web-profile.ts",
     "./pin-wait": "./pin-wait.ts",
     "./service-ids": "./service-ids.ts",
+    "./service-result": "./service-result.ts",
     "./service-connections": "./service-connections.ts",
     "./watch-offers": "./watch-offers.ts",
     "./youtube": "./youtube.ts",
@@ -94,6 +95,10 @@
     "./live": "./live.ts",
     "./receiver": "./receiver.ts",
     "./matroska": "./matroska.ts",
+    "./file-lines": "./file-lines.ts",
+    "./file-reference": "./file-reference.ts",
+    "./another-subtitle": "./another-subtitle.ts",
+    "./subtitle-fit": "./subtitle-fit.ts",
     "./subtitles": "./subtitles.ts",
     "./paired-download": "./paired-download.tsx",
     "./clock": "./clock.ts",
@@ -230,12 +235,14 @@
     "./stars": "./stars.ts",
     "./taste-words": "./taste-words.ts",
     "./filter-navigation": "./filter-navigation.ts",
+    "./undone-subtitles": "./undone-subtitles.ts",
     "./you-words": "./you-words.ts"
   },
   "scripts": {
     "test": "node --test \"*.test.ts\"",
     "typecheck": "node ../../scripts/type-check.ts",
     "apk": "pnpm run prebuild && cd android && ./gradlew assembleDebug :finder-device:testDebugUnitTest",
+    "apk:lab": "export EXPO_PUBLIC_FINDER_LAB=1 && pnpm run prebuild && (cd android && ./gradlew assembleRelease --init-script ../lab/lab.gradle) && node ../../scripts/lab-apk-check.ts android/app/build/outputs/apk/release/Finder-release.apk",
     "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android --no-install",
     "ui:add": "node node_modules/@react-native-reusables/cli/bin.cjs add --styling-library uniwind"
   },

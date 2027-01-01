@@ -1,9 +1,12 @@
+import { fitTimes, placed, type Placement } from './fit'
 import { FILM } from './frame-rate'
+
 // Text-to-text subtitle sync (#1943): a subtitle found only by the title's
 // IMDb id is moved onto the timing of one that matched the file by its hash.
 // Like alass, it reads only when each line shows, never the media nor the
-// words, so two languages align as well as one: it looks for the frame-rate
-// change and the shift that make the two files' lines overlap the most.
+// words, so two languages align as well as one. fit.ts finds where the lines
+// go (#5459). `align` is for the speech: it looks for the frame-rate change and
+// the shift that make the lines overlap the most with it.
 
 /** A line's time on screen, in ms. */
 export type Span = { start: number; end: number }
@@ -38,10 +41,9 @@ export function spans(vtt: string): Span[] {
   })
 }
 
-/** The file with every time moved by `alignment`; a line that would end
- * before the film starts is dropped. */
-export function shifted(vtt: string, { ratio, offset }: Alignment) {
-  const move = (t: number) => t * ratio + offset
+/** The file with every line where `move` puts it; one it gives no place, or
+ * that would end before the film starts, is dropped. */
+function retimed(vtt: string, move: (line: Span) => Span | null) {
   return vtt
     .split('\n\n')
     .flatMap((block) => {
@@ -49,35 +51,49 @@ export function shifted(vtt: string, { ratio, offset }: Alignment) {
       const at = lines.findIndex((line) => TIMING.test(line.trim()))
       if (at < 0) return [block]
       const timing = TIMING.exec(lines[at]!.trim())!
-      const end = move(ms(timing[6]!))
-      if (end <= 0) return []
-      lines[at] =
-        `${stamp(move(ms(timing[1]!)))} --> ${stamp(end)}${timing[11]}`
+      const to = move({ start: ms(timing[1]!), end: ms(timing[6]!) })
+      if (!to || to.end <= 0) return []
+      lines[at] = `${stamp(to.start)} --> ${stamp(to.end)}${timing[11]}`
       return [lines.join('\n')]
     })
     .join('\n\n')
 }
 
+/** The file with every time moved by `alignment`. */
+export const shifted = (vtt: string, { ratio, offset }: Alignment) =>
+  retimed(vtt, ({ start, end }) => ({
+    start: start * ratio + offset,
+    end: end * ratio + offset,
+  }))
+
 /** The frame-rate changes a release can carry: 23.976, 24 and 25 fps. */
-const RATE_TIE = 0.02
-const RATIOS = [1, 25 / FILM, FILM / 25, 24 / FILM, FILM / 24, 25 / 24, 24 / 25]
+export const RATIOS = [
+  1,
+  25 / FILM,
+  FILM / 25,
+  24 / FILM,
+  FILM / 24,
+  25 / 24,
+  24 / 25,
+]
 /** How far apart two releases' lines can be: a longer opening, a logo. */
 const REACH = 120_000
 /** The shift is found to this precision, in ms. */
-const STEP = 10
+export const STEP = 10
 /** A line longer than this counts this long: a long line weighs no more. */
 const LONGEST = 10_000
 
-const clip = (span: Span): Span => ({
+export const clip = (span: Span): Span => ({
   start: span.start,
   end: Math.min(span.end, span.start + LONGEST),
 })
-const length = (all: Span[]) => all.reduce((t, s) => t + s.end - s.start, 0)
+export const length = (all: Span[]) =>
+  all.reduce((t, s) => t + s.end - s.start, 0)
 
 /** How much `moved` (already scaled) overlaps `reference` for every shift in
  * [-REACH, REACH], one value per STEP. Each pair of lines adds a trapezoid
  * in the shift, built from its four corners in a second-difference array. */
-function overlaps(reference: Span[], moved: Span[]) {
+export function overlaps(reference: Span[], moved: Span[]) {
   const margin = 2 * LONGEST
   const from = -REACH - margin
   const size = Math.ceil((2 * (REACH + margin)) / STEP) + 2
@@ -129,81 +145,32 @@ function lowerBound(sorted: number[], target: number) {
  * best: how much of the shorter file then overlaps (0 to 1, `score`), how
  * much it overlaps as it is (`before`), and at a typical shift (`typical`,
  * the median), which says how much any shift overlaps by chance. */
-export function align(
-  reference: Span[],
-  incoming: Span[],
-  checkAmbiguity = false,
-  previous?: Pick<Alignment, 'ratio' | 'offset'>,
-  preferred?: number,
-) {
+export function align(reference: Span[], incoming: Span[]) {
   const ref = reference.map(clip).sort((x, y) => x.start - y.start)
   const own = incoming.map(clip)
   const total = Math.min(length(ref), length(own))
   let best: Alignment = { ratio: 1, offset: 0, score: 0 }
-  const peaks: Alignment[] = []
-  let prior = 0
   let before = 0
   let typical = 0
-  if (!total) return { ...best, prior, before, typical, ambiguous: false }
-  // Score the preferred conversion last, against the best unrestricted fit.
-  const ratios = preferred
-    ? [...RATIOS.filter((r) => r !== preferred), preferred]
-    : RATIOS
-  for (const ratio of ratios) {
+  if (!total) return { ...best, before, typical }
+  for (const ratio of RATIOS) {
     const moved = own.map((s) => ({
       start: s.start * ratio,
       end: s.end * ratio,
     }))
     const { values, first, last, from } = overlaps(ref, moved)
-    if (previous?.ratio === ratio && Math.abs(previous.offset) <= REACH)
-      prior = values[Math.round((previous.offset - from) / STEP)]! / total
     if (ratio === 1) before = values[Math.round(-from / STEP)]! / total
-    // Only the opening can use a two-point tie break. Rechecks follow
-    // the strongest speech evidence and compare it to the previous fit.
-    let threshold =
-      best.score - (ratio === preferred && !previous ? RATE_TIE : 0)
     let won = false
     for (let i = first; i <= last; i++) {
       const score = values[i]! / total
-      if (score > threshold) {
-        threshold = score
+      if (score > best.score) {
         best = { ratio, offset: from + i * STEP, score }
         won = true
       }
     }
-    if (checkAmbiguity)
-      collectPeaks(peaks, ratio, values, first, last, from, total, best.score)
     if (won) typical = median(values.subarray(first, last + 1)) / total
   }
-  const middle = ref[ref.length >> 1]!.start
-  const original = (fit: Alignment) => (middle - fit.offset) / fit.ratio
-  const ambiguous = peaks.some(
-    (peak) =>
-      peak.score >= best.score - GAIN &&
-      Math.abs(original(peak) - original(best)) > 1500,
-  )
-  return { ...best, prior, before, typical, ambiguous }
-}
-
-// Retain competing offsets across rates, including the tie-break margin.
-function collectPeaks(
-  peaks: Alignment[],
-  ratio: number,
-  values: Float64Array,
-  first: number,
-  last: number,
-  from: number,
-  total: number,
-  score: number,
-) {
-  for (let i = first; i <= last; i++) {
-    if (
-      values[i]! / total >= score - GAIN - RATE_TIE &&
-      values[i]! > values[i - 1]! &&
-      values[i]! >= values[i + 1]!
-    )
-      peaks.push({ ratio, offset: from + i * STEP, score: values[i]! / total })
-  }
+  return { ...best, before, typical }
 }
 
 function median(values: Float64Array) {
@@ -214,10 +181,6 @@ function median(values: Float64Array) {
 /** A better fit than the file as it is must win by this much of the
  * overlap: two files that already agree stay as they are. */
 export const GAIN = 0.05
-/** The best shift must stand this far out of the typical one, as part of
- * what was left to gain: a match by chance does not. */
-const STANDS_OUT = 0.5
-
 /** How far around the time a re-sync is asked from its lines count. */
 const AROUND = 5 * 60_000
 /** Fewer lines than this around that time: the whole file counts. */
@@ -238,12 +201,57 @@ export function around(reference: Span[], incoming: Span[], from?: number) {
     : { reference: theirs, incoming: own }
 }
 
-/** `incoming` moved onto `reference`'s timing, or as it was when no shift
- * fits clearly better; with `from`, fitted around that time (#2048). */
-export function synced(reference: string, incoming: string, from?: number) {
-  const lines = around(spans(reference), spans(incoming), from)
-  const best = align(lines.reference, lines.incoming)
-  const clear = best.score - best.typical >= STANDS_OUT * (1 - best.typical)
-  if (!clear || best.score < best.before + GAIN) return incoming
-  return shifted(incoming, best)
+/** Two fits that put a line this near each other agree, in ms. */
+const AGREE = 300
+
+/** The fit of a whole subtitle, or, asked again from `from` (#2048), the one
+ * of the lines around it when that puts them elsewhere: a cut the whole fit
+ * got wrong, not one it already has right. */
+export async function fitOf(theirs: Span[], own: Span[], from?: number) {
+  const whole = await fitTimes(theirs, own)
+  const lines = around(theirs, own, from)
+  if (from === undefined || lines.incoming === own) return whole
+  const near = await fitTimes(lines.reference, lines.incoming)
+  if (near.answer === 'unsure') return whole
+  const [here, there] = [near, whole].map((fit) =>
+    fit.answer === 'fitted' ? placed(fit, from) : from,
+  )
+  const agree =
+    whole.answer !== 'unsure' &&
+    typeof here === 'number' &&
+    typeof there === 'number' &&
+    Math.abs(here - there) <= AGREE
+  return agree ? whole : near
 }
+
+/** Lines known only by when they start. */
+export const startsAsLines = (starts: number[]): Span[] =>
+  starts.map((at) => ({ start: at, end: at }))
+
+/** The file with every line where `placement` shows it. */
+export const placedLines = (vtt: string, placement: Placement) =>
+  retimed(vtt, ({ start, end }) => {
+    const at = placed(placement, start)
+    return at === null
+      ? null
+      : { start: at, end: at + (end - start) * placement.ratio }
+  })
+
+/** `incoming` moved onto the timing of `reference`, each part of another cut
+ * by its own shift (#5459), or as it was when it is right or no fit is sure;
+ * with `from`, fitted around that time (#2048). And the fit. */
+export async function fittedTo(
+  reference: Span[],
+  incoming: string,
+  from?: number,
+) {
+  const fit = await fitOf(reference, spans(incoming), from)
+  const vtt = fit.answer === 'fitted' ? placedLines(incoming, fit) : incoming
+  return { vtt, fit }
+}
+
+export const synced = async (
+  reference: string,
+  incoming: string,
+  from?: number,
+) => (await fittedTo(spans(reference), incoming, from)).vtt

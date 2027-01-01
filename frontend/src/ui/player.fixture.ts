@@ -108,6 +108,8 @@ export const storyPlayer = {
     state: () => undefined,
     undo: idle,
     again: idle,
+    notice: undefined,
+    before: () => undefined,
   },
   fileStart: () => ({
     time: 0,

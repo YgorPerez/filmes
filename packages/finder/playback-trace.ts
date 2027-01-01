@@ -4,6 +4,7 @@ import { discoveryOf } from '@filmes/engine/failure-fields'
 import { startClock } from './start-intent'
 import { measure, measuring } from './playback-start-guard'
 import { startId } from './playback-start-report'
+import type { Preparing } from './preparation-words.ts'
 import type { FailureStep } from './failure-report'
 import {
   isResolverCode,
@@ -38,7 +39,21 @@ function searchReasons(reply: unknown) {
 }
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
-type Entry = {
+type AdvanceEvidence = Pick<FailureStep, 'remaining' | 'waitConfirmed'>
+type Advance = Preparing & { remaining: number }
+
+/** Keep only the resolver's count and confirmation, never the file or links. */
+function advanceEvidence(reason?: string, advance?: Advance): AdvanceEvidence {
+  if (!advance) return {}
+  if (!Number.isSafeInteger(advance.remaining) || advance.remaining < 0)
+    return {}
+  const { remaining, unsure, unknown } = advance
+  return reason === 'preparing'
+    ? { remaining, waitConfirmed: remaining === 0 && !unsure && !unknown }
+    : { remaining }
+}
+
+type Entry = AdvanceEvidence & {
   discovery?: ReturnType<typeof discoveryOf>
   operation: Operation | 'media'
   duration: number
@@ -352,6 +367,7 @@ export function playbackTrace() {
         parsed = false,
         /** How the Casa's debrid failed, which left only torrents. */
         debrid?: string,
+        advance?: Advance,
       ) => {
         if (generation !== mine) return
         const header = response?.headers.get('Finder-Resolver')
@@ -371,6 +387,7 @@ export function playbackTrace() {
         record({
           operation,
           ...(discovery && { discovery }),
+          ...advanceEvidence(reason, advance),
           duration: Math.round(performance.now() - start),
           status: response?.status ?? 0,
           reason: category(reason),

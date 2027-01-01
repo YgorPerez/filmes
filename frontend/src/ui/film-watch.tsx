@@ -8,6 +8,7 @@ import { WholePlayer } from './whole-player'
 import type { FinderPlayerProps } from './finder-player'
 import type { Searching } from './player-loading-screen'
 import { onDemand, useArrived } from './ds/on-demand'
+import { whenRests } from './when-rests'
 import type { BrowserLink } from './browser-link'
 import { comingTo, takesEpisode } from './from-tv'
 import { SendToTv } from './send-to-tv'
@@ -209,6 +210,37 @@ const wholePlayer = onDemand<FinderPlayerProps>(
 const searching = onDemand<ComponentProps<typeof Searching>>(
   async () => (await import('./player-loading-screen')).Searching,
 )
+
+/** What a play needs before its tap: its sources, once the page is open for a
+ * second (#3241), and the loading screen, once the browser rests, to stand
+ * with the tap (#4827). The player, far heavier, still waits for the press
+ * (`pressed`). */
+export function useEarlyPlay(
+  props: FilmPlayerProps | undefined,
+  playing: boolean,
+) {
+  useEarlySources(props, playing)
+  const waits = props !== undefined && !playing
+  useEffect(() => {
+    if (!waits) return
+    // One that does not come is asked for again by the play, which says why.
+    return whenRests(() => void searching.preload().catch(() => undefined))
+  }, [waits])
+}
+
+const bringPlayer = () =>
+  // One that does not come is asked for again by the play, which says why.
+  void wholePlayer.preload().catch(() => undefined)
+
+/** Asks for the player as the finger or the key goes down on a button that
+ * plays (#4827): the time until it comes up is the player's to load, and its
+ * click has that much less to do. */
+const pressed = {
+  onPointerDown: bringPlayer,
+  onKeyDown: ({ key }: { key: string }) => {
+    if (key === 'Enter' || key === ' ') bringPlayer()
+  },
+}
 
 /** The loading screen's place, empty until its chunk arrives. */
 function LoadingPlace(props: ComponentProps<typeof Searching>) {
@@ -697,7 +729,7 @@ export function FilmPlayer({
   const [fromTv] = useState(() => comingTo(props, onTv[1]))
   const player = usePlayer({ ...props, fromTv }, viewing.progress, readSpeech)
   // An episode's player is there only once she picked it: its page looks.
-  useEarlySources(
+  useEarlyPlay(
     props.episode ? undefined : props,
     player.pending || player.source !== undefined,
   )
@@ -964,6 +996,7 @@ function PlayRow({
         <Button
           size={fullWidth ? 'lg' : 'md'}
           className={fullWidth ? 'w-full' : undefined}
+          {...pressed}
           onClick={play}
         >
           <PlayIcon />
@@ -974,7 +1007,7 @@ function PlayRow({
               : `Assistir ${titleWord({ anime }).toLowerCase()}`}
         </Button>
         {start > 0 && (
-          <Button variant="secondary" onClick={restart}>
+          <Button variant="secondary" {...pressed} onClick={restart}>
             {startOverLabel}
           </Button>
         )}

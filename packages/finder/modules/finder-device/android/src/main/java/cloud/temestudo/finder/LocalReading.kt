@@ -22,8 +22,9 @@ internal class FileReading(
     private val send: (JSONObject) -> Unit,
     /** Told why the embedded text could not be read, from the reading's thread. */
     private val failed: (Throwable) -> Unit,
+    private val clock: ReadingClock = ReadingClock(),
     private val read: (String, () -> Boolean, () -> Boolean) -> Embedded? = { at, cancelled, waits ->
-        embeddedText(DefaultHttpDataSource.Factory().createDataSource(), Uri.parse(at), cancelled, waits = waits)
+        embeddedText(DefaultHttpDataSource.Factory().createDataSource(), Uri.parse(at), cancelled, clock = clock, waits = waits)
     },
 ) {
     @Volatile private var stopped = false
@@ -31,7 +32,7 @@ internal class FileReading(
     /** The file starts playing in [playback]: the speech is heard from now on. The track is read beside it on Wi-Fi
      * or a cable, while the film has all it wants ahead, in memory (#3694) and on the disk (#3917). */
     fun start(playback: TitlePlayback) {
-        if ("speech" in needs) playback.speech = HeardSpeech(file.query)
+        if ("speech" in needs) playback.speech = HeardSpeech()
         if ("embedded" !in needs) return
         worker.execute {
             val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !free() }) }
@@ -46,7 +47,7 @@ internal class FileReading(
     fun stop(playback: TitlePlayback) {
         stopped = true
         if ("speech" !in needs) return
-        val speech = playback.speech ?: return
+        val speech = playback.speech as? HeardSpeech ?: return
         playback.speech = null
         worker.execute { speech.upload()?.let { sendSafely(body().put("speech", it)) } }
     }

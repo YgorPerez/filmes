@@ -42,6 +42,7 @@ import {
   cardsKept,
   cardsNear,
   oneTowards,
+  opensWithCards,
   SEEN,
   shelfNear,
   WHOLE,
@@ -206,6 +207,26 @@ function WaitsMark() {
   )
 }
 
+/** A tab of the phone's bar, highlighted while the finger is on it.
+ * `Pressable` keeps its own highlight for 130 ms at least, over the tab
+ * already lit (#4816). */
+function PhoneTab({ className, onPress, ...props }: PressableProps) {
+  const [held, hold] = useState(false)
+  return (
+    <Pressable
+      {...props}
+      disabled={props.focusable === false && !Platform.isTV}
+      className={cn(className, held && 'bg-brand')}
+      onPressIn={() => hold(true)}
+      onPressOut={() => hold(false)}
+      onPress={(event) => {
+        hold(false)
+        onPress?.(event)
+      }}
+    />
+  )
+}
+
 export function Navigation({
   items,
   current,
@@ -253,6 +274,7 @@ export function Navigation({
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
+  const Item = vertical ? Pressable : PhoneTab
   const named = !vertical || active !== ''
   const first = face ? 1 : 0
   const here =
@@ -273,9 +295,9 @@ export function Navigation({
     focusable: !still,
     ...rail.item(key),
     className: cn(
-      'min-h-[52px] items-center rounded-sm active:bg-brand',
+      'min-h-[52px] items-center rounded-sm',
       vertical
-        ? 'flex-row gap-3.5 px-[13px]'
+        ? 'flex-row gap-3.5 px-[13px] active:bg-brand'
         : 'flex-1 justify-center gap-[3px]',
       active === key && 'bg-brand',
     ),
@@ -300,7 +322,7 @@ export function Navigation({
         const tint = focus ? color.fg : here ? color.brandInk : color.fg2
         const { className, ...rest } = item(first + index, icon)
         return (
-          <Pressable
+          <Item
             key={icon}
             {...rest}
             ref={vertical ? chain(first + index) : undefined}
@@ -341,7 +363,7 @@ export function Navigation({
                 {name}
               </Text>
             )}
-          </Pressable>
+          </Item>
         )
       })}
     </Frame>
@@ -963,10 +985,15 @@ function SeeAllCard({
 function Shelf({
   row,
   near: starts,
+  follows,
   ...track
 }: TrackProps & {
   /** It opens with its cards, before the page has a layout. */
   near: boolean
+  /** The next one down as the page opens: it gets its cards as soon as it has
+   * its place. In a transition, with the shelf after it, they came 0.8 s later
+   * on the Fire Stick (#4874). */
+  follows: boolean
 }) {
   const { place, page, tv, focusFilm } = track
   const list = listOf(row.key)
@@ -999,7 +1026,7 @@ function Shelf({
     }
     // A step opens its card first. With the arrow held she is about to get to
     // this shelf (#4277).
-    if (tv && !place.passing()) startTransition(draw)
+    if (tv && !place.passing() && !follows) startTransition(draw)
     else draw()
   }
   const follow = useEffectEvent(look)
@@ -1165,8 +1192,7 @@ function ShelfTrack({
             ...size,
             offset: along,
             held: focusIndex,
-            restoring:
-              tv && !aim && focusIndex >= 0 && place.last()?.row === row.key,
+            opening: tv && !aim && focusIndex >= 0,
           },
           undefined,
           tv && open() < 0 ? SEEN : undefined,
@@ -1710,7 +1736,8 @@ export function Catalog({
                 {...tracks}
                 row={row}
                 number={number}
-                near={Math.abs(number - from) < 2}
+                near={opensWithCards(number, from, tv)}
+                follows={tv && number === from + 1}
                 films={
                   !tv && row.key !== 'continuar' && row.key === lead?.key
                     ? behindHero(row.films)

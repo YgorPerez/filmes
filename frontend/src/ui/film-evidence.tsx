@@ -17,9 +17,9 @@ import { PendingLine } from './ds/button'
 import { PredictedStars } from './reaction-line'
 import { sureness } from './ds/nota'
 import { starsLabel } from '@filmes/finder/stars'
-import { BILLBOARD } from './billboard-lines'
+import { EVIDENCE, evidenceNames } from './evidence-words'
 import { EvidenceText, AgainstMark, EvidenceDetails } from './ds/film-header'
-import { sessionSourceText } from './account-labels'
+import { sessionSourceText } from './source-text'
 import { Hint } from './ds/hint'
 import { type LineLink, lineLink } from '@filmes/engine/line-link'
 import { InlineIcon } from './ds/icons'
@@ -198,7 +198,7 @@ function ExplainedPredicted({
 // line. Their own module, so the card and the sheet do not import each other.
 
 /** Their names as the Cartaz says them: the Dono who looks is "Você" (#277). */
-const namesOf = (people: readonly BillboardPerson[]) => BILLBOARD.names(people)
+const namesOf = (people: readonly BillboardPerson[]) => evidenceNames(people)
 
 /** One line of "Por que" of a Sessão from before the reasons with their numbers (#3826): whose it is and the engine's text, with the Fonte below. A line against the film
  * (a Já visto) says "pesa contra" after it, never read as a reason to like it (#272). */
@@ -261,7 +261,6 @@ export function Predicted({
   film,
   explain = true,
 }: PredictedProps) {
-  const { card } = BILLBOARD
   const load = usePredictionBreakdownLoader()
   const predicted = new Map(ratings.map((p) => [p.person, p]))
   const shown = people.flatMap((person) => {
@@ -272,7 +271,7 @@ export function Predicted({
   if (explain && load !== null && film !== undefined)
     return (
       <ExplainedPredicted
-        title={card.predicted}
+        title={EVIDENCE.predicted}
         entries={shown.map(({ person, rating }) => ({
           slug: person.slug,
           label: person.label,
@@ -287,17 +286,22 @@ export function Predicted({
     )
   return (
     <p className="text-caption text-fg-2 tabular-nums">
-      {card.predicted}
+      {EVIDENCE.predicted}
       {shown.map(({ person, rating }) => {
         const hint =
-          rating.raters === undefined ? null : card.predictedHint(rating.raters)
+          rating.raters === undefined
+            ? null
+            : EVIDENCE.predictedHint(rating.raters)
         return (
           <span key={person.slug}>
             {' · '}
             {hint === null ? (
               person.label
             ) : (
-              <Hint label={card.predictedLabel(person.label, hint)} hint={hint}>
+              <Hint
+                label={EVIDENCE.predictedLabel(person.label, hint)}
+                hint={hint}
+              >
                 {person.label}
               </Hint>
             )}{' '}
@@ -386,27 +390,25 @@ export function EloGroups<L extends EloLine>({
             {after}
           </ul>
           {loose.length > LOOSE_SHOWN && (
-            <MoreLines label={BILLBOARD.more(loose.length - LOOSE_SHOWN)}>
+            <MoreLines label={EVIDENCE.more(loose.length - LOOSE_SHOWN)}>
               {loose.slice(LOOSE_SHOWN).map(render)}
             </MoreLines>
           )}
         </div>
       )}
       {groups.map(([link, its]) => {
-        const name = BILLBOARD.elo[link]
+        const name = EVIDENCE.elo[link]
         const id = `${base}-${link}`
         return (
           <div key={link} className="flex flex-col gap-1.5">
             <p id={id} className="text-control-s font-semibold text-fg-2">
-              {BILLBOARD.eloCount(name, its.length)}
+              {EVIDENCE.eloCount(name, its.length)}
             </p>
             <ul aria-labelledby={id} className="flex flex-col gap-2.25">
               {its.slice(0, ELO_SHOWN).map(render)}
             </ul>
             {its.length > ELO_SHOWN && (
-              <MoreLines
-                label={BILLBOARD.eloMore(its.length - ELO_SHOWN, name)}
-              >
+              <MoreLines label={EVIDENCE.eloMore(its.length - ELO_SHOWN, name)}>
                 {its.slice(ELO_SHOWN).map(render)}
               </MoreLines>
             )}

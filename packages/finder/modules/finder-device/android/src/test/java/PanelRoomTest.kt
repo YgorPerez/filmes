@@ -372,6 +372,20 @@ class PanelRoomTest {
         assertEquals(bitmap.width / 2f, (columns.first() + columns.last()) / 2f, 3f)
     }
 
+    private fun notice(tv: Boolean = false) = viewing(tv) {
+        film(1.78f)
+        open()
+        controls.tellPick(switchNotice(Switch.AnotherSubtitle))
+        settle()
+        val notice = rect(controls.allViews.filterIsInstance<PickNotice>().single())
+        assertTrue("$notice in $room", room.contains(notice))
+        assertEquals(room.exactCenterX(), notice.exactCenterX(), 2f)
+    }
+
+    /** What is told while a panel is open is beside it, whole (#5462). */
+    @Test fun aLongNoticeIsWholeBesideThePanel() = notice()
+    @Test @Config(qualifiers = TV) fun onTheTvALongNoticeIsWholeBesideThePanel() = notice(tv = true)
+
     /** How much lighter the icon of [button] is than what is just round it, over a frame all of [picture]. */
     private fun Viewing.contrast(button: Button, picture: Int): Double {
         val at = rect(button)

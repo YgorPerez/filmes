@@ -197,7 +197,11 @@ function Explore({
       item,
     )
   }
-  const resultMenu = (item: Film, card: (hold: Hold) => ReactNode) => (
+  const resultMenu = (
+    item: Film,
+    card: (hold: Hold) => ReactNode,
+    select?: () => void,
+  ) => (
     <CardMenu
       key={item.id}
       film={withProgress(item, shelf.unfinished ?? [])}
@@ -205,7 +209,7 @@ function Explore({
       marks={marks}
       tv={device.television}
       dots={!posters.posters}
-      select={() => openResult(item)}
+      select={select ?? (() => openResult(item))}
       resume={() => playResult(item)}
     >
       {card}
@@ -261,7 +265,12 @@ function Explore({
   if (device.television && !search.filters) {
     const gallery = keyboardGallery(search)
     return (
-      <TitleSearch value={search.query} change={change} submit={submit}>
+      <TitleSearch
+        live={!!search.live}
+        value={search.query}
+        change={change}
+        submit={submit}
+      >
         {(field) => (
           <TvSearch
             field={field}

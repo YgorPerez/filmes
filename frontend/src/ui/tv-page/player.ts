@@ -9,6 +9,7 @@ import {
 } from '@filmes/finder/playback-start-watch'
 import {
   applyDelay,
+  betweenLines,
   cuesAt,
   isDialogue,
   watchDialogue,
@@ -61,6 +62,8 @@ export type Player = {
     url: string | undefined,
     applied: (ok: boolean, reason?: string) => void,
     watch?: boolean,
+    /** Take the place of the ones on only once no line of theirs shows. */
+    between?: boolean,
   ) => void
   delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
@@ -184,6 +187,8 @@ export class VideoPlayer implements Player {
   }
 
   private _stopDialogue?: () => void
+  /** Gives up a change that waits for the line on to end. */
+  private _keepLine?: () => void
   private _quiet() {
     this._stopDialogue?.()
     this._stopDialogue = undefined
@@ -337,7 +342,10 @@ export class VideoPlayer implements Player {
     url: string | undefined,
     applied: (ok: boolean, reason?: string) => void,
     watch?: boolean,
+    between = false,
   ) {
+    this._keepLine?.()
+    this._keepLine = undefined
     if (url === undefined) {
       this._quiet()
       return applied(true)
@@ -357,6 +365,12 @@ export class VideoPlayer implements Player {
     element.onload = () => {
       if (this._pending !== element) return
       if (element.track.cues?.length === 0) return failed('empty')
+      if (between)
+        this._keepLine = betweenLines(this._video, this._track?.track, show)
+      else show()
+    }
+    const show = () => {
+      if (this._pending !== element) return
       this._pending = undefined
       this._quiet()
       this._track = element

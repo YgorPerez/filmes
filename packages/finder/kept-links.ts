@@ -23,6 +23,7 @@ export type KeptSource = Pick<
   | 'sourceDetails'
   | 'selfSufficient'
   | 'proxy'
+  | 'fileLines'
 > & {
   /** Real-Debrid's name for the download, to ask its converted version. */
   download?: string
@@ -83,6 +84,7 @@ function keptOf(source: Source): KeptSource {
     file,
     sourceDetails: source.sourceDetails?.filter((d) => d.fileId === fileId),
     selfSufficient: source.selfSufficient,
+    fileLines: source.fileLines,
     download: source.converted?.download,
     // It lasts hours (`server/video-proxy.ts`), less than the link may. The
     // server decides anew who reads a Real-Debrid file there (#3620).

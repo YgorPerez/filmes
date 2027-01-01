@@ -8,6 +8,9 @@ import type { ErrorCode, FailureCode } from '@filmes/engine/failure-codes'
 
 /** One of the last steps before the failure, oldest first. */
 export type FailureStep = {
+  remaining?: number
+  /** The resolver confirmed the download on this look, even if the player skips it. */
+  waitConfirmed?: boolean
   discovery?: NonNullable<FailureReport['steps']>[number]['discovery']
   step: string
   /** Milliseconds before the failure. */
@@ -245,6 +248,15 @@ export const errorCode = (name: unknown) =>
         .replace(/([a-z])(?=[A-Z])/g, '$1_')
         .toLowerCase()
     : 'error') as ErrorCode
+
+/** The kind of `error`, the one thing told of it: a request keeps the status
+ * of a refusal as its cause. */
+export function kindOf(error: unknown) {
+  const { name, cause } = (error ?? {}) as Partial<Error>
+  return typeof cause === 'number'
+    ? (`http_${cause}` as const)
+    : errorCode(name)
+}
 
 /** Why the server did not do what she asked: its refusal, or no answer. */
 export const answerCode = (answer: { status: number } | null) =>
