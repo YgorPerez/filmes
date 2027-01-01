@@ -823,7 +823,7 @@
 +}
 --- /dev/null
 +++ b/internal/media/subtitle_text_test.go
-@@ -0,0 +1,780 @@
+@@ -0,0 +1,836 @@
 +package media
 +
 +import (
@@ -1603,4 +1603,60 @@
 +		}
 +		sameCues(t, fmt.Sprint("track ", k), got[k], want)
 +	}
++}
++
++// A cold HTTP opening must list and deliver the first piece while the
++// whole-track reader would still be waiting behind the player's segments.
++func TestDemandTextColdHTTP(t *testing.T) {
++	var origin *httptest.Server
++	_, reads := textFilm(t, "24", func(file http.Handler) http.Handler {
++		origin = httptest.NewServer(file)
++		t.Cleanup(origin.Close)
++		return file
++	})
++	m := newTestHLSManager(t)
++	defer m.CloseHLS()
++	raw := origin.URL + "/film.mkv"
++	if _, err := m.StartHLS("one", raw, types.HLSSessionOptions{}); !errors.Is(err, types.ErrInvalidMediaURL) {
++		t.Fatalf("unlisted loopback source: %v", err)
++	}
++	m.cfg.PrivateAllow = mustAllow(t, "127.0.0.1")
++	if _, err := m.StartHLS("one", raw, types.HLSSessionOptions{}); err != nil {
++		t.Fatal(err)
++	}
++	path, err := askFile(t, m, "one", "sub0.m3u8", 2*time.Second)
++	if err != nil {
++		t.Fatal(err)
++	}
++	list, err := os.ReadFile(path)
++	if err != nil || !strings.Contains(string(list), "sub0-0.vtt") {
++		t.Fatalf("missing opening piece: %s (%v)", list, err)
++	}
++	playText(t, m, 0)
++	before := reads.Load()
++	got := map[string]bool{}
++	if err := shown(t, m, "sub0-0.vtt", 2*time.Second, got); err != nil {
++		t.Fatal(err)
++	}
++	if !strings.Contains(fmt.Sprint(got), "line 0<") || reads.Load() != before {
++		t.Fatalf("first cue %v, origin reads %d -> %d", got, before, reads.Load())
++	}
++}
++
++func TestDemandTextColdHTTPNoTracks(t *testing.T) {
++	var origin *httptest.Server
++	newDemandFixture(t.Context(), t, "24", 12, 48000, func(file http.Handler) http.Handler {
++		origin = httptest.NewServer(file)
++		t.Cleanup(origin.Close)
++		return file
++	})
++	m := newTestHLSManager(t)
++	defer m.CloseHLS()
++	m.cfg.PrivateAllow = mustAllow(t, "127.0.0.1")
++	master, err := m.StartHLS("one", origin.URL+"/film.mkv", types.HLSSessionOptions{})
++	if err != nil || strings.Contains(master, "TYPE=SUBTITLES") {
++		t.Fatal(master, err)
++	}
++	playText(t, m, 0)
++	playText(t, m, 1)
 +}

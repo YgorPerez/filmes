@@ -666,7 +666,7 @@
 +	drops                    int // readers left behind by the player's
  	idle                     *time.Timer
  }
-@@ -43,6 +49,10 @@ type openingReader struct {
+@@ -43,7 +49,11 @@ type openingReader struct {
  	aside  *priority.Aside // nil for the player's segments
  	held   bool            // aside, and waiting for its turn
 +	late   bool            // aside, and left behind by the player's reader
@@ -676,7 +676,9 @@
 +var errOpeningLate = errors.New("left behind by the player's segments")
 +
  func canOpen(raw, self string) bool {
- 	return !globalRelay.cache.enabled() && strings.HasPrefix(raw, "https://") && !isSelfOrigin(raw, self) && localize(raw) == raw
+-	return !globalRelay.cache.enabled() && strings.HasPrefix(raw, "https://") && !isSelfOrigin(raw, self) && localize(raw) == raw
++	return !globalRelay.cache.enabled() && (strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://")) && !isSelfOrigin(raw, self) && localize(raw) == raw
+ }
 @@ -122,5 +132,6 @@ func (s *sessionRead) join(ctx context.Context) (*openingReader, bool) {
  }
  
