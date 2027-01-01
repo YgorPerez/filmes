@@ -782,6 +782,8 @@ export type Ranking = {
   avoidAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
+  /** Largest useful automatic tier on the active output. */
+  outputResolution?: number
   /** What asks, when it says (#2594). */
   device?: PlaybackContext['device']
   /** She picked a quality above 1080p in the player for this play: the
@@ -1548,6 +1550,12 @@ const leadsAlone = (
   { pickedQuality, cap = Infinity }: Ranking,
 ) => !pickedQuality || resolution >= cap
 
+// Keep larger files as fallbacks and in the manual menu.
+function excessHeight(s: Stream, asked: Ranking) {
+  if (!asked.outputResolution || hasPicked(asked)) return 0
+  return Math.max(0, (s.resolution ?? 0) - asked.outputResolution)
+}
+
 /** The highest first (#3735). */
 const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
@@ -1943,6 +1951,7 @@ function placeIn(streams: readonly Stream[], asked: Ranking) {
     return {
       arrives,
       height,
+      excess: excessHeight(s, asked),
       uhdOrder: beforeCache(uhdOrder(s, asked), asked),
       misses,
       picture,
@@ -2164,6 +2173,7 @@ function rankFiles(
       last(!(alone && uhd !== UPSCALED && leadsAlone(s, ranking))),
       last(!measured && !sustainable(s, seen)),
       heaviness,
+      excessHeight(s, ranking),
       // A browser may already be receiving a lower resolution (#2638).
       (received || exact) && uhd === BELOW_FULL_HD
         ? 0
@@ -2379,6 +2389,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
           last(unshown),
           place.misses,
           place.heaviness,
+          place.excess ?? 0,
           uhdOrder(s, asked),
           qualityOrder(s),
           last(linkUnproven(s, asked)),

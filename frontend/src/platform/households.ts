@@ -3691,6 +3691,9 @@ function sourceOptions(
     original: strings(body.originalAudio) ? body.originalAudio : undefined,
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     device: playbackContextOf(body.context)?.device,
+    outputResolution: validResolution(body.outputResolution)
+      ? body.outputResolution
+      : undefined,
     pickedQuality: qualityPicked(body),
     exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
     anyAudio: body.anyAudio === true,
@@ -5404,17 +5407,21 @@ function curatedAuthorization(
 }
 
 /** The choices of the quality she picked first, then the next ones down
- * (`groupOf`), and above it the nearest first; as they came when she picked
- * none. */
+ * (`groupOf`), and above it the nearest first. The active output supplies
+ * the target in automatic mode. */
 function byQuality<T extends { resolution?: unknown }>(
   choices: readonly T[],
-  { exactQuality }: { exactQuality?: number },
+  {
+    exactQuality,
+    outputResolution,
+    pickedQuality,
+  }: Pick<SourceOptions, 'exactQuality' | 'outputResolution' | 'pickedQuality'>,
 ): T[] {
-  if (exactQuality === undefined) return [...choices]
+  const target = exactQuality ?? (pickedQuality ? undefined : outputResolution)
+  if (target === undefined) return [...choices]
   const height = ({ resolution }: T) =>
     validResolution(resolution) ? resolution : 0
-  const place = (choice: T) =>
-    groupOf({ resolution: height(choice) }, exactQuality)
+  const place = (choice: T) => groupOf({ resolution: height(choice) }, target)
   // Two above it are Infinity both, whose difference is no number.
   return choices.toSorted(
     (a, b) => place(a) - place(b) || height(a) - height(b),

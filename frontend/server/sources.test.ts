@@ -1516,6 +1516,21 @@ test('A file Real-Debrid holds from 1080p up comes before a 4K torrent, and belo
   expect((await ranking(heights, gaveUp, [hashOf(2)]))[0]).toBe('de-1080.mkv')
 })
 
+test('automatic ranking follows the output without hiding manual choices', async () => {
+  for (const device of ['phone', 'tv', 'tablet', 'desktop'] as const) {
+    const small = { ...app, device, outputResolution: 720 }
+    expect(await ranking(heights, small)).toEqual([
+      'de-720.mkv',
+      'de-1080.mkv',
+      'de-2160.mkv',
+      'en-1080.mkv',
+    ])
+    expect((await ranking(heights, { ...small, pickedQuality: true }))[0]).toBe(
+      'de-2160.mkv',
+    )
+  }
+})
+
 test('A phone with 4K allowed gets 4K before 1080p and 720p without pickedQuality, like TV, tablet and desktop (#3735)', async () => {
   for (const device of ['phone', 'tv', 'tablet', 'desktop', undefined] as const)
     expect((await ranking(heights, { ...app, device }))[0]).toBe('de-2160.mkv')

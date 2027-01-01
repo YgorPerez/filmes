@@ -65,6 +65,9 @@ class EarlyUpgradeTest {
     }
 
     class Viewing : ViewingActivity() {
+        // The test window is independent of Robolectric's small default display.
+        var output = 3840 to 2160
+        override fun outputSize() = output
         override val requests by lazy { offline(store) }
         internal val readsByUrl = mutableMapOf<String, RaceCancel>()
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
@@ -162,6 +165,7 @@ class EarlyUpgradeTest {
         val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"$title",$item"household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
+        if (!tv) viewing.output = 1920 to 1080
         val first = answer(listed[0])
         if (original != null) first.put("originalAudio", JSONArray().put(original))
         // Start in Full HD before the slower add-on lists a separate UHD file.
@@ -219,40 +223,109 @@ class EarlyUpgradeTest {
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
 
-    private fun improvingEpisode(): Pair<Player, TrackGroup> {
-        val viewing = playing(fullHd, fourK, original = "de", episode = true)
+    private fun improvingEpisode(hdAvailable: Boolean = false, tv: Boolean = true, small: Boolean = false): Pair<Viewing, TrackGroup> {
+        val viewing = playing(fullHd, fourK, original = "de", episode = true, tv = tv)
         val player = viewing.player()
         fun picture(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc")
             .setWidth(width).setHeight(height).setAverageBitrate(height * 1000).build()
-        val video = TrackGroup(picture(1920, 1080), picture(3840, 2160),
+        val pictures = mutableListOf(picture(1920, 1080), picture(3840, 2160),
             picture(7680, 4320), picture(2560, 1440).buildUpon().setCodecs("avc1.640033").build())
+        if (hdAvailable) pictures += picture(1280, 720)
+        val video = TrackGroup(*pictures.toTypedArray())
         val sound = TrackGroup(Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage("de").build())
         Waiting.episodeTracks = Tracks(listOf(
             Tracks.Group(video, true, IntArray(video.length) { C.FORMAT_HANDLED }, BooleanArray(video.length) { it == 0 }),
             Tracks.Group(sound, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+        if (small) viewing.output = 1280 to 720
         Waiting.wantsPlay = false
         viewing.watch(2)
         assertNull(player.trackSelectionParameters.overrides[video])
         Waiting.wantsPlay = true
         viewing.watch(2)
-        assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
         assertEquals(fullHd.url, player.url)
         assertEquals(4000L, player.currentPosition)
         assertTrue(viewing.beside.isEmpty())
-        return player to video
+        return viewing to video
     }
 
-    @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
-        val (player, video) = improvingEpisode()
-        Waiting.wantsPlay = false
-        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+    @Test fun aLateResizeDropsFullHdAndAnExternalOutputRestoresUhdWithoutRestarting() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
+        val player = viewing.player()
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.watch(30)
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        assertEquals(listOf(4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.output = 2560 to 1440
+        viewing.watch(1)
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
+        assertEquals(36_000L, player.currentPosition)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun aSmallWindowCanStartWithOnlyOneCompatibleLowerRendition() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true, small = true)
+        assertEquals(listOf(4), viewing.player().trackSelectionParameters.overrides[video]?.trackIndices)
+    }
+
+    @Test fun anExternalDisplayCanFirstEnableUhdAfterThirtySeconds() {
+        val (viewing, video) = improvingEpisode(tv = false)
+        val player = viewing.player()
+        assertNull(player.trackSelectionParameters.overrides[video])
+        viewing.watch(30)
+        viewing.output = 2560 to 1440
+        viewing.watch(1)
+        assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        // There is no compatible HD rendition in this group.
         assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
     }
 
-    @Test fun pausingLeavesANewerManualEpisodeSelectionAlone() {
-        val (player, video) = improvingEpisode()
+    @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
+        val player = viewing.player()
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        Waiting.wantsPlay = true
+        Waiting.listener.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        viewing.watch(1)
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        assertEquals(listOf(4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
+        assertEquals(6000L, player.currentPosition)
+    }
+
+    @Test fun aSeekStillLetsTheEpisodeFollowASmallerWindow() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
+        val player = viewing.player()
+        viewing.jump(20_000L)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        assertEquals(listOf(4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
+        assertEquals(21_000L, player.currentPosition)
+    }
+
+    @Test fun resizingAndPausingLeaveANewerManualEpisodeSelectionAlone() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
+        val player = viewing.player()
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.jump(20_000L)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(video, 1)).build()
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        assertEquals(listOf(1), player.trackSelectionParameters.overrides[video]?.trackIndices)
         Waiting.wantsPlay = false
         Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         assertEquals(listOf(1), player.trackSelectionParameters.overrides[video]?.trackIndices)
@@ -356,6 +429,57 @@ class EarlyUpgradeTest {
         viewing.watch(5)
         assertEquals(files[1].url, viewing.player().url)
         assertEquals(before, viewing.beside.size)
+    }
+
+    @Test @Config(sdk = [29], qualifiers = "w1920dp-h1080dp-land-mdpi")
+    fun aSplitWindowUsesTheWholeDisplayAsItsScaleReference() {
+        val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"de","subtitleLanguage":"pt","maxResolution":2160,
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, intent).get()
+        val stage = viewing.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        assertEquals(1920, requireNotNull(stage.display).mode.physicalWidth)
+        val metrics = viewing.resources.displayMetrics
+        val original = android.util.DisplayMetrics().apply { setTo(metrics) }
+        try {
+            // In split screen the activity resources describe only its own window.
+            metrics.widthPixels = 960
+            metrics.heightPixels = 540
+            stage.layout(0, 0, 960, 540)
+            assertEquals(960 to 540, viewing.outputSize())
+        } finally {
+            metrics.setTo(original)
+        }
+    }
+
+    @Test fun automaticAlternativesFollowTheActiveOutput() {
+        val path = "output-resolution-golden.json"
+        val file = listOf("../../../$path", "packages/finder/$path").map { java.io.File(it) }.first { it.exists() }
+        val examples = JSONArray(file.readText())
+        val copies = listOf(480, 720, 1080, 2160).mapIndexed { index, height -> File(index + 2, height) }
+        val listed = JSONObject().put("sources", JSONArray(copies.map { it.n }))
+            .put("sourceDetails", JSONArray(copies.map { it.detail() }))
+        repeat(examples.length()) { index ->
+            val row = examples.getJSONArray(index)
+            val output = outputResolution(row.getInt(0), row.getInt(1))
+            val expected = row.getInt(2).takeIf { it > 0 } ?: 1080
+            val eligible = betterSources(listed, 1, 360, upgradeCeiling("phone", 2160, output), "de", emptySet(), null)
+            assertEquals(expected, eligible.first().getInt("resolution"))
+        }
+    }
+
+    @Test fun aPhoneOnALargerOutputCanImproveWithoutReopening() {
+        val viewing = playing(fullHd, fourK, tv = false, original = "de")
+        val player = viewing.player()
+        viewing.watch(1)
+        assertTrue(viewing.beside.isEmpty())
+        viewing.output = 2560 to 1440
+        viewing.watch(1)
+        assertEquals(setOf(fourK.id), viewing.beside.keys)
+        viewing.output = 1280 to 720
+        viewing.gotReady(fourK)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
     }
 
     @Test fun aPhoneInFullHdStays() {

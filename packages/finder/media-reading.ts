@@ -6,6 +6,7 @@ import { isShortEpisode } from '@filmes/engine/episode-duration'
 import { languageBase } from './language-lists.ts'
 import { Delivery, unknownDelivery } from './delivery.ts'
 import { measure, measuring, notMeasured } from './playback-start-guard.ts'
+import { outputResolution } from './playback-lifecycle.ts'
 import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
@@ -214,6 +215,7 @@ export function lookAt(
  * hls.js starts loading. Even error recovery cannot switch to another cut. */
 export function pinEpisode(
   engine: {
+    media?: HTMLMediaElement | null
     levels: readonly { height: number }[]
     firstAutoLevel: number
     removeLevel(index: number): void
@@ -228,12 +230,25 @@ export function pinEpisode(
     picked === undefined
       ? engine.firstAutoLevel
       : levels.findIndex((level) => level.height === picked)
+  function highestFit(limit: number) {
+    let best = -1
+    for (const [index, level] of levels.entries()) {
+      if (level.height <= limit && level.height > (levels[best]?.height ?? 0))
+        best = index
+    }
+    return best
+  }
   let keep = first
-  if (!levels[first]?.height || levels[first]!.height > ceiling) {
+  if (picked === undefined && engine.media) {
+    const output = outputResolution(engine.media)
+    if (output && (levels[first]?.height ?? 0) > Math.min(ceiling, output)) {
+      const fit = highestFit(Math.min(ceiling, output))
+      if (fit >= 0) keep = fit
+    }
+  }
+  if (!levels[keep]?.height || levels[keep]!.height > ceiling) {
     if (picked !== undefined) return false
-    keep = levels.findIndex(
-      (level) => level.height > 0 && level.height <= ceiling,
-    )
+    keep = highestFit(ceiling)
     if (keep < 0) return false
   }
   for (let index = levels.length - 1; index >= 0; index--)
@@ -333,28 +348,35 @@ export function followEpisode(
       engine.removeLevel(i)
   }
   engine.autoLevelCapping = 0
-  const events = ['pause', 'seeking', 'error', 'emptied', 'ended']
+  const events = ['error', 'emptied', 'ended']
   let stopped = false
-  function cancel() {
-    if (stopped) return
-    stopped = true
-    video?.removeEventListener('timeupdate', check)
-    for (const event of events) video?.removeEventListener(event, cancel)
+  let suspended = false
+  function suspend() {
+    suspended = true
     if (engine.media === video) {
       engine.autoLevelCapping = Math.max(0, engine.currentLevel)
       if (base?.local) engine.nextAutoLevel = engine.autoLevelCapping
     }
   }
+  function resume() {
+    // The manifest stays attached. Only a fresh playback sample can widen the cap.
+    if (!video?.paused && !video?.seeking) suspended = false
+  }
+  function cancel() {
+    if (stopped) return
+    stopped = true
+    video?.removeEventListener('timeupdate', check)
+    video?.removeEventListener('pause', suspend)
+    video?.removeEventListener('seeking', suspend)
+    video?.removeEventListener('playing', resume)
+    video?.removeEventListener('seeked', resume)
+    for (const event of events) video?.removeEventListener(event, cancel)
+    suspend()
+  }
   function check() {
-    if (
-      !video ||
-      engine.media !== video ||
-      video.error ||
-      video.seeking ||
-      video.ended ||
-      video.paused
-    )
+    if (!video || engine.media !== video || video.error || video.ended)
       return cancel()
+    if (suspended || video.seeking || video.paused) return
     const reserve = heldTo(video) - video.currentTime * 1000
     if (
       base?.local &&
@@ -389,20 +411,27 @@ export function followEpisode(
     // The loopback rate includes encoding time. A solid-colour picture
     // can cost as much to decode but transfer almost no bytes. Both tiers
     // read the same input. Spend only the reserve already in the element.
+    const output = outputResolution(video) ?? ceiling
     if (base.local && engine.levels.length === 2) {
-      engine.autoLevelCapping = 1
-      engine.nextAutoLevel = 1
+      const cap = engine.levels[1]!.height <= output ? 1 : 0
+      engine.autoLevelCapping = cap
+      engine.nextAutoLevel = cap
       return
     }
     let cap = 0
     while (
       engine.levels[cap + 1] &&
+      engine.levels[cap + 1]!.height <= output &&
       engine.levels[cap + 1]!.bitrate * 1.25 <= engine.bandwidthEstimate
     )
       cap++
     engine.autoLevelCapping = cap
   }
   for (const event of events) video.addEventListener(event, cancel)
+  video.addEventListener('pause', suspend)
+  video.addEventListener('seeking', suspend)
+  video.addEventListener('playing', resume)
+  video.addEventListener('seeked', resume)
   video.addEventListener('timeupdate', check)
   // hls.js can report no growth on a level switch after MSE already
   // holds the entire fragment. Require continuous A/V up to its end.
@@ -414,6 +443,7 @@ export function followEpisode(
       frag?: { type: string; start: number; end: number }
     },
   ) {
+    if (stopped) return
     const frag = data.frag
     if (
       base?.local &&
