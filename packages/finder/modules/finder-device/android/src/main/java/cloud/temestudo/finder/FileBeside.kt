@@ -165,7 +165,12 @@ internal class FileBeside(
      * The title is this [player]'s once its [backstage] is live. With [memory], it goes on with what is held there and has
      * no picture yet: the film's own player with no [backstage] (#5003), or the one whose decoder failed (#5004).
      */
-    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage? = null, val memory: FileInMemory? = null)
+    class Shown(val view: PlayerView, val player: ExoPlayer, val backstage: Backstage? = null, val memory: FileInMemory? = null) {
+        var proof: (() -> String)? = null
+    }
+
+    private var comparison: RaceCancel? = null
+    private var preview: Shown? = null
 
     private val main = Handler(Looper.getMainLooper())
     private val backstage = Backstage(view.context, slow)
@@ -189,6 +194,7 @@ internal class FileBeside(
     /** It got ready at least once: the file opens, wherever the film is. */
     var opened = false
         private set
+    private val listener: Player.Listener
     private val follow = Runnable { join() }
     // Some hosts take most of that to begin (#5304): one that arrives well since has the rest of its time.
     private val silent = Runnable { if (!opened && !pictured && slow?.waitsForPicture != true) end(Result.failure(Silent())) }
@@ -214,9 +220,13 @@ internal class FileBeside(
         }
         // Any other shape would round one side of so small a view to nothing.
         view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-        player.addListener(object : Player.Listener {
+        listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 if (over || tracks.groups.isEmpty()) return
+                if (waiting && tracks != this@FileBeside.tracks) {
+                    comparison?.cancel()
+                    preview?.proof = null
+                }
                 this@FileBeside.tracks = tracks
                 if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 // Whether the file has a picture this device shows at all is the other trial's to say.
@@ -233,7 +243,8 @@ internal class FileBeside(
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) SecondPicture.refuse()
                 if (isOfTheDevice(error)) keep(error) else end(Result.failure(error))
             }
-        })
+        }
+        player.addListener(listener)
         val place = film()
         aim = place?.let(::ahead) ?: 0
         aims = 1
@@ -270,11 +281,18 @@ internal class FileBeside(
         val held = source.share(aim, player.bufferedPosition)
         backstage.before = (backstage.file!!.control.allocator.totalBytesAllocated * held).toInt()
         backstage.ready = true
+        if (pictured) slow?.compare?.let { check ->
+            val shown = Shown(view, player, backstage)
+            preview = shown
+            comparison = RaceCancel().also { check(shown, it) }
+        }
         join()
     }
 
     private fun send(place: Long) {
         main.removeCallbacks(follow)
+        comparison?.cancel()
+        preview = null
         waiting = false
         pictured = false
         backstage.ready = false
@@ -304,6 +322,7 @@ internal class FileBeside(
                 nearer = true
                 send(ahead(place))
             }
+            preview != null && left > 0 -> main.postDelayed(follow, minOf(left, LOOK_MS))
             left > START_MS -> main.postDelayed(follow, minOf(left - START_MS, LOOK_MS))
             else -> finish()
         }
@@ -318,7 +337,7 @@ internal class FileBeside(
         if (over) return
         if (slow?.mayEnter(film()) == false) return end(Result.failure(SlowTrial.TooSlow()))
         // Sent to another place, it shows nothing yet: the player after it begins where the film is.
-        val shown = if (waiting) Shown(view, player, backstage) else null
+        val shown = if (waiting) preview ?: Shown(view, player, backstage) else null
         end(Result.success(FileTrial.Ready(player.currentTracks, if (waiting) player.currentPosition else null, shown)))
     }
 
@@ -336,10 +355,12 @@ internal class FileBeside(
     private fun end(result: Result<FileTrial.Ready>) {
         if (over) return
         over = true
+        player.removeListener(listener)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
+        comparison?.cancel()
         slow?.stop()
         // Not from inside its own callback.
         main.post {
@@ -357,10 +378,12 @@ internal class FileBeside(
         if (cancelled) return
         cancelled = true
         over = true
+        player.removeListener(listener)
         main.removeCallbacks(silent)
         main.removeCallbacks(late)
         main.removeCallbacks(room)
         main.removeCallbacks(follow)
+        comparison?.cancel()
         slow?.stop()
         release()
     }

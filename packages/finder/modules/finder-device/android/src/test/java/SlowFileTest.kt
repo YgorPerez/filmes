@@ -18,12 +18,50 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SlowFileTest {
-    private fun JSONObject.evidence(): PreviewEvidence {
-        val captions = getJSONObject("captions")
-        return PreviewEvidence(getString("edition"), getString("language"), getString("role"),
-            PreviewCaptions(captions.getString("language"), captions.objects("cues").map {
-                PreviewCue(it.getLong("start"), it.getLong("end"), it.getString("text"))
-            }), objects("samples").map { PreviewSample(it.getLong("ms"), it.getLong("audioMs"), it.getString("luma"), it.getString("pcm")) })
+    @Test fun aSlowReturnRequiresFreshSustainedRecovery() {
+        val watch = SlowFileWatch()
+        fun recovered(ms: Long): Boolean {
+            val held = OTHER_READY_MS + ms
+            watch.slow(ms, ms, held, null, 1f, true)
+            return watch.headroom(ms, held, null, 1f)
+        }
+        for (tick in 0..31) assertFalse(recovered(tick * 500L))
+        assertEquals(true, recovered(16_000))
+        watch.delayedReturn()
+        watch.again()
+        for (tick in 33..74) assertFalse(recovered(tick * 500L))
+        watch.again()
+        for (tick in 75..122) assertFalse(recovered(tick * 500L))
+        assertEquals(true, recovered(61_500))
+    }
+
+    @Test fun onlyACompleteEditionWithAnIdentifierCanMatch() {
+        val head = "18538067931043a7708e45b98b45bc8101b6859181009280".hexToByteArray()
+        assertEquals("1/[0]", previewEdition(head))
+        assertEquals(null, previewEdition(head.dropLast(1).toByteArray()))
+        assertEquals(null, previewEdition(head.copyOf().also { it[15] = 0 }))
+    }
+
+    @Test fun renderedFileChangesInBothDirections() {
+        val file = listOf("../../../alignment-golden.json", "packages/finder/alignment-golden.json").map(::File).first { it.exists() }
+        val controls = JSONObject(file.readText())
+        val film = controls.getJSONObject("film").evidence()
+        val other = controls.getJSONObject("aligned").evidence()
+        val place = PreviewPlace(250, 1, "jpn", "wifi", 0)
+        val change = RenderedChange(place, film, other)
+        assertEquals("aligned", change.check(place, 720, 1080, 1080, true))
+        assertEquals("aligned", RenderedChange(place, other, film).check(place, 1080, 720, 720, true))
+        assertEquals("output", change.check(place, 720, 1080, 720, true))
+        assertEquals("renderer", change.check(place, 720, 1080, 1080, false))
+        assertEquals("stale", change.check(place.copy(revision = 2), 720, 1080, 1080, true))
+        assertEquals("network", change.check(place.copy(network = "cellular"), 720, 1080, 1080, true))
+        for ((key, reason) in mapOf("cut" to "scene", "audio" to "audio", "shifted" to "audio", "captions" to "captions")) {
+            val wrong = controls.getJSONObject(key).evidence()
+            assertEquals(reason, RenderedChange(place, film, wrong).check(place, 1080, 720, 1080, true))
+        }
+        assertEquals("audio", RenderedChange(place, film, other.copy(role = "dub")).check(place, 720, 1080, 1080, true))
+        assertEquals("aligned", RenderedChange(place, film.copy(captions = null), other.copy(captions = null))
+            .check(place, 720, 1080, 1080, true))
     }
 
     @Test fun decodedPreview() {
@@ -81,8 +119,7 @@ class SlowFileTest {
     }
 
     private fun JSONObject.time(key: String) = if (isNull(key)) null else getLong(key)
-    private fun JSONObject.objects(key: String) = getJSONArray(key).let { list -> List(list.length()) { list.getJSONObject(it) } }
-        .also { check(it.isNotEmpty()) }
+
 
     /** The film of [case] by its clock: [at] is where it is, and [held] what is ahead of it. */
     private class Film(val case: JSONObject) {
@@ -309,3 +346,24 @@ class SlowFileTest {
         const val LOOK_MS = 500L
     }
 }
+
+internal class SimulatedWindow {
+    var key = "aligned"
+    fun check(up: Boolean): String {
+        val controls = JSONObject(File("../../../alignment-golden.json").readText())
+        val place = PreviewPlace(250, 1, "jpn", "wifi", 0)
+        val change = RenderedChange(place, controls.getJSONObject("film").evidence(), controls.getJSONObject(key).evidence())
+        return change.check(place, if (up) 720 else 1080, if (up) 1080 else 720, 1080, true)
+    }
+}
+
+private fun JSONObject.evidence(): PreviewEvidence {
+    val captions = getJSONObject("captions")
+    return PreviewEvidence(getString("edition"), getString("language"), getString("role"),
+        PreviewCaptions(captions.getString("language"), captions.objects("cues").map {
+            PreviewCue(it.getLong("start"), it.getLong("end"), it.getString("text"))
+        }), objects("samples").map { PreviewSample(it.getLong("ms"), it.getLong("audioMs"), it.getString("luma"), it.getString("pcm")) })
+}
+
+private fun JSONObject.objects(key: String) = getJSONArray(key).let { list -> List(list.length()) { list.getJSONObject(it) } }
+    .also { check(it.isNotEmpty()) }

@@ -143,6 +143,14 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
         pace.clear()
     }
 
+    private var windows = 1
+
+    /** A failed return requires another uninterrupted delivery window on the next attempt. */
+    fun delayedReturn() {
+        since = null
+        windows = minOf(4, windows + 1)
+    }
+
     /** Same two-window return threshold as SlowFileWatch on the site. */
     fun headroom(now: Long, held: Long, left: Long?, speed: Float): Boolean {
         if (!pace.surplus(now, speed) || left != null && left <= held) {
@@ -150,7 +158,7 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
             return false
         }
         val start = since ?: now.also { since = it }
-        return now - start >= SLOW_WINDOW_MS && held >= OTHER_READY_MS * speed
+        return now - start >= SLOW_WINDOW_MS * windows && held >= OTHER_READY_MS * speed
     }
 
     /**
@@ -404,7 +412,7 @@ internal class FilmFirst(private val before: Double) {
 
 /** A file that gets ready in the place of a slow one: it lets the film read [first], and is timed on its own reading. One
  * that lasts as [isOther] says is not the film. */
-internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, restoring: Boolean = false, private val speed: () -> Float) {
+internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Boolean = { false }, private val restoring: Boolean = false, private val speed: () -> Float) {
     /** It would not keep up either. */
     class TooSlow : FileTrial.Stuck()
 
@@ -412,8 +420,9 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     class WrongLength : Exception()
 
     private val pace = CandidatePace(restoring)
+    var compare: ((FileBeside.Shown, RaceCancel) -> Unit)? = null
     /** A new position needs a baseline sample and another reading within the original budget. */
-    val readingMs get() = minOf(left, READING_MS) + LOOK_MS
+    val readingMs get() = (if (restoring) left else minOf(left, READING_MS)) + LOOK_MS
     val waits get() = first.waits
     val keeps get() = pace.keeps
     val fast get() = pace.fast
@@ -453,7 +462,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
 
     /** Looks at [player] until [stop], and tells once that it would not keep up. With no [film] left, any that opens will do. */
     fun start(player: Player, film: () -> FilmPlace?, tooSlow: () -> Unit) {
-        stop()
+        looks?.let(main::removeCallbacks)
         looks = object : Runnable {
             override fun run() {
                 look(player)
@@ -463,6 +472,7 @@ internal class SlowTrial(private val first: FilmFirst, val isOther: (Long) -> Bo
     }
 
     fun stop() {
+        compare = null
         looks?.let(main::removeCallbacks)
         looks = null
     }

@@ -74,3 +74,15 @@ internal fun chapterMarkers(head: ByteArray, length: Long, range: (Long, Long) -
     }
     return markers.takeIf { it.length() > 0 }
 }
+
+/** A shared Matroska edition and its complete ordered list of chapter boundaries.
+ * A duration, a release label or the title alone never identifies a cut. */
+internal fun previewEdition(head: ByteArray): String? {
+    val chapters = Element(head).child(0x1853_8067)?.child(CHAPTERS)?.takeIf { it.whole } ?: return null
+    val edition = chapters.children().singleOrNull { it.id == 0x45b9 } ?: return null
+    if (edition.uint(0x45dd) == 1L) return null
+    val uid = edition.uint(0x45bc)?.takeIf { it > 0 } ?: return null
+    val starts = edition.children().filter { it.id == 0xb6 }.map { it.uint(0x91) }.toList()
+    if (starts.isEmpty() || null in starts) return null
+    return "$uid/$starts"
+}

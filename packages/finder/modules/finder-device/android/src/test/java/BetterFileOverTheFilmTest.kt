@@ -85,6 +85,7 @@ class BetterFileOverTheFilmTest {
 
     // The throughput trials need a UHD output for both 2160p alternatives to be eligible.
     class UhdViewing : PickOverTheFilmTest.Searching() {
+        internal override fun renderedChange(ready: FileTrial.Ready) = SimulatedWindow().check(true)
         override fun outputSize() = 3840 to 2160
     }
 
@@ -124,6 +125,7 @@ class BetterFileOverTheFilmTest {
         assertEquals("The film never stands", 0, PacedPlayer.stood)
         val now = viewing.player().currentPosition
         assertTrue("From the same point: $now after $before", now in before + 9_000..before + 15_000)
+        assertEquals("One progress clock", 1, PacedPlayer.concurrent)
         assertEquals(listOf("better_picture"), said())
     }
 
@@ -135,6 +137,21 @@ class BetterFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         assertEquals(0, PacedPlayer.stood)
         assertEquals(listOf("slow"), said())
+    }
+
+    @Test fun aSlowUpgradeCanReturnOnlyAfterSustainedRecovery() {
+        PacedPlayer.rates[fourK.url] = .5
+        val viewing = watching()
+        viewing.goesOn(15_000)
+        repeat(24) { if (said().isEmpty()) viewing.goesOn(500) }
+        assertEquals(listOf("slow"), said())
+        PacedPlayer.rates[fourK.url] = 4.0
+        viewing.goesOn(4_000)
+        assertEquals(playing.url, viewing.player().url)
+        viewing.goesOn(35_000)
+        assertEquals(fourK.url, viewing.player().url)
+        assertEquals(listOf("slow", "better_picture"), said())
+        assertEquals(1, PacedPlayer.concurrent)
     }
 
     @Test fun oneThatNeverAnswersIsNeverNoticed() {

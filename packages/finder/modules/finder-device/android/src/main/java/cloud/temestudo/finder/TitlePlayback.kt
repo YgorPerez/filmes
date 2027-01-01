@@ -108,6 +108,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private val movedDelays = mutableMapOf<String, Long>()
 
     /** A late lookup or a return to this file must not undo a step made during this viewing. */
+    internal fun delayFor(key: String, saved: Long?) = movedDelays[key] ?: saved ?: 0L
+
     internal fun useSubtitleFile(key: String, saved: Long?) {
         if (delayKey != null && delayKey != key && !captionsOff) {
             // Media3 format IDs are local to the old file.
@@ -120,7 +122,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             }
         }
         delayKey = key
-        subtitleDelayMs = movedDelays[key] ?: saved ?: 0L
+        subtitleDelayMs = delayFor(key, saved)
     }
 
     /** The Aparência da legenda: the plan's, until the viewer picks another in the player for this viewing. */

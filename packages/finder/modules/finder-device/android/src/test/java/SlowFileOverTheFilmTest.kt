@@ -56,6 +56,7 @@ class PacedPlayer {
         val players = mutableListOf<PacedPlayer>()
         /** How long a film stood still while it was to play. */
         var stood = 0L
+        var concurrent = 0
         /** While another file reads too, the first film gets this much of its pace. */
         var shared = 1.0
         /** Whether something else than a player reads, too. */
@@ -81,6 +82,7 @@ class PacedPlayer {
             lasts.clear()
             players.clear()
             stood = 0
+            concurrent = 0
             second = 0
             spoken = "de"
             tags.clear()
@@ -186,7 +188,10 @@ class PacedPlayer {
         if ((state == Player.STATE_READY || ran > 0) && plays && moved < ms) stood += ms - moved.toLong()
         at += moved
         held += came - moved
-        if (moved > 0) shows(moved.toLong())
+        if (moved > 0) {
+            concurrent = maxOf(concurrent, players.count { !it.gone && it.plays && !it.halted })
+            shows(moved.toLong())
+        }
         val next = if (held >= START_MS || state == Player.STATE_READY && held > 0 || at + held >= ends) Player.STATE_READY else Player.STATE_BUFFERING
         if (next == state) return
         state = next
@@ -257,7 +262,7 @@ class SlowFileOverTheFilmTest {
     }
 
     /** What the server is told of the play, once [told] lets it out. */
-    class Told : PickOverTheFilmTest.Searching() {
+    class Told : SimulatedViewing() {
         val outcomes = mutableListOf<JSONObject>()
         override val requests by lazy {
             FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
@@ -285,7 +290,12 @@ class SlowFileOverTheFilmTest {
     private var unshown = emptySet<File>()
     private var files = listOf(playing, english, lower, second, third, fourth, fifth)
 
-    @Before fun reset() = PacedPlayer.reset()
+    @Before fun reset() {
+        PacedPlayer.reset()
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
+    }
 
     private fun source(file: File) = JSONObject().put("url", file.url).put("next", file.n).put("fileId", file.id).put("linkId", "RD${file.n}")
         .put("audio", file.spoken()).put("sources", JSONArray(files.map { it.n }))
@@ -308,7 +318,7 @@ class SlowFileOverTheFilmTest {
     private fun good(vararg good: File) = good.forEach { PacedPlayer.rates[it.url] = 4.0 }
 
     /** The film plays from [playing], with [held] ahead. */
-    private fun watching(tv: Boolean = true, held: Long = 12_000, player: Class<out PickOverTheFilmTest.Searching> = PickOverTheFilmTest.Searching::class.java,
+    private fun watching(tv: Boolean = true, held: Long = 12_000, player: Class<out PickOverTheFilmTest.Searching> = SimulatedViewing::class.java,
                          title: String = "tt9050701", asks: String = PacedPlayer.spoken, item: String = "",
                          open: PickOverTheFilmTest.Searching.() -> Unit = { answer(source(playing)) }): PickOverTheFilmTest.Searching {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -870,6 +880,16 @@ class SlowFileOverTheFilmTest {
         return viewing
     }
 
+    @Test fun aDifferentCutCannotReplaceALiveFilm() {
+        val viewing = pending() as SimulatedViewing
+        viewing.window.key = "cut"
+        val film = viewing.player()
+        val at = film.currentPosition
+        viewing.goesOn(6_000)
+        assertTrue(film === viewing.player())
+        assertTrue(film.currentPosition > at)
+    }
+
     /** Deliver an already dispatched result synchronously, before the next slow-file check. */
     private fun PickOverTheFilmTest.Searching.result() =
         ReflectionHelpers.getField<(Result<FileTrial.Ready>) -> Unit>(trial() as FileTrial, "done")
@@ -933,10 +953,10 @@ class SlowFileOverTheFilmTest {
     }
 
     /** The film plays the English dub of a Portuguese title (#5879). */
-    @Test fun aDubbedFilmGivesWayToAFileOfTheSameDub() {
+    @Test fun aDubbedFilmKeepsPlayingWithoutAnAutomaticChange() {
         val viewing = pending("pt")
         viewing.goesOn(6_000)
-        assertEquals(replacement.url, viewing.player().url)
+        assertEquals(playing.url, viewing.player().url)
         assertFalse(viewing.excluded())
     }
 
@@ -1032,7 +1052,7 @@ class SlowFileOverTheFilmTest {
     }
 
     /** With an engine whose torrents are open from their check on. */
-    class Torrents : PickOverTheFilmTest.Searching() {
+    class Torrents : SimulatedViewing() {
         val fake = FakeEngine()
         private val engine by lazy { TorrentEngine(fake, okhttp3.OkHttpClient()) }
         /** The links of the film were to go by the engine too. */
@@ -1095,7 +1115,7 @@ class SlowFileOverTheFilmTest {
     @Test fun aPreparingAlternativeThatStillNeedsADownloadStaysOut() = recheck(waiting = true)
 
     /** With a quality remembered from another play, the check looks for the dub she hears (#5985). */
-    @Test fun aPreparingDubCanTakeOverFromTheSameDubInARememberedQuality() {
+    @Test fun aPreparedDubStaysOutEvenInARememberedQuality() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
         recheck(original = "ja")
     }
@@ -1155,6 +1175,8 @@ class SlowFileOverTheFilmTest {
                         if (body.optBoolean("list")) {
                             done(answers(film))
                             stops()
+                        } else if (body.optBoolean("refresh") && !body.has("expectedFile")) {
+                            done(search(body, files))
                         } else done(if (checked) answers(files.single { it.id == body.getString("expectedFile") }) else JSONObject().put("error", "preparing"))
                     }
                     // With no other in its voice, a slow film looks for none.
@@ -1201,6 +1223,11 @@ class SlowFileOverTheFilmTest {
         }
         check.second(response)
         viewing.goesOn(20_000)
+        if (original != playing.audio) {
+            assertEquals(playing.url, viewing.player().url)
+            assertEquals(listOf(playing.url, second.url), tried)
+            return
+        }
         if (waiting || jump) {
             assertEquals(listOf(playing.url), tried)
             assertTrue(viewing.beside.none { it.first.optBoolean("list") })
@@ -1265,7 +1292,7 @@ class SlowFileOverTheFilmTest {
     }
 
     /** From the file in 720p she goes to [playing] by [pick], and it gets slow. */
-    private fun picks(pick: PickOverTheFilmTest.Searching.() -> Unit): PickOverTheFilmTest.Searching {
+    private fun picks(manual: Boolean = false, pick: PickOverTheFilmTest.Searching.() -> Unit): PickOverTheFilmTest.Searching {
         good(playing, second, lower)
         val viewing = watching(open = { answer(source(lower)) })
         viewing.pick()
@@ -1274,8 +1301,8 @@ class SlowFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         slow(playing)
         viewing.film().held = 20_000.0
-        repeat(80) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
-        assertEquals(second.url, viewing.player().url)
+        repeat(if (manual) 50 else 80) { if (viewing.player().url == playing.url) viewing.goesOn(500) }
+        assertEquals(if (manual) playing.url else second.url, viewing.player().url)
         return viewing
     }
 
@@ -1284,8 +1311,8 @@ class SlowFileOverTheFilmTest {
         assertEquals("Qualidade: 1080p", viewing.says())
     }
 
-    @Test fun aSourceShePickedByHandGivesWayToo() {
-        picks {
+    @Test fun aSourceShePickedByHandStaysWhilePlaying() {
+        picks(manual = true) {
             tap { it.contentDescription?.startsWith("Qualidade: ") == true }
             tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
             screen().allViews.filterIsInstance<SourceCardView>().first { it.isShown }.performClick()
@@ -1381,6 +1408,7 @@ class SlowFileOverTheFilmTest {
         assertEquals("A fonte de 1080p estava lenta. Tocando em 720p.", viewing.notice())
         assertEquals("Qualidade: 720p", viewing.says())
         assertEquals("The film never stands", 0, PacedPlayer.stood)
+        assertEquals("One progress clock", 1, PacedPlayer.concurrent)
         assertEquals("From the same point", before + ms + 1_000, viewing.player().currentPosition, 3_000)
         assertEquals("Nothing broke", emptyList<JSONObject>(), viewing.sent)
     }
@@ -1388,15 +1416,16 @@ class SlowFileOverTheFilmTest {
     @Test fun onTheTvAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = true)
     @Test fun onThePhoneAQualityWithNoFileThatKeepsUpGoesOneDown() = goesDown(tv = false)
 
-    /** Nobody but the listing says its language, and none of its tracks says another (#5868). */
-    @Test fun aFileWithNoLanguageOnItsTrackTakesThePlaceOfASlowOne() {
+    @Test fun aListingCannotProveAnUnnamedOriginalTrack() {
+        files = listOf(playing, lower)
+        slow(playing, .8)
+        good(lower)
         PacedPlayer.tags[lower.url] = "und"
-        goesDown(tv = true)
-    }
-
-    @Test fun aFilmWithNoLanguageOnItsTrackGivesWayToo() {
-        for (file in listOf(playing, second, lower)) PacedPlayer.tags[file.url] = "und"
-        goesDown(tv = false)
+        val viewing = watching(tv = false, held = 9_000)
+        viewing.goesOn(20_000)
+        assertTrue(lower.url in tried)
+        assertEquals(playing.url, viewing.player().url)
+        assertEquals(0, PacedPlayer.stood)
     }
 
     @Test fun aFileInAnotherLanguageDoesNotTakeThePlaceOfASlowOne() {
@@ -1520,6 +1549,7 @@ class SlowFileOverTheFilmTest {
         assertEquals(listOf(lower.url), viewing.plays(8_000))
         val before = viewing.player().currentPosition
         assertEquals(listOf(lower.url, playing.url), viewing.plays(40_000))
+        assertEquals("One progress clock", 1, PacedPlayer.concurrent)
         assertEquals("The film continues", before + 40_000, viewing.player().currentPosition, 3_000)
     }
 
@@ -2057,7 +2087,7 @@ class SlowFileOverTheFilmTest {
     }
 
     /** The host of each file sends its first bytes when [PacedPlayer.wakes] says, whoever asks. */
-    class Hosts : PickOverTheFilmTest.Searching() {
+    class Hosts : SimulatedViewing() {
         override fun arrived(source: JSONObject, video: VideoCache.Phone?): Int {
             val url = source.optString("url")
             val since = SystemClock.elapsedRealtime() - (PacedPlayer.wakes[url] ?: return 0)
@@ -2605,4 +2635,9 @@ class SlowFileOverTheFilmTest {
     private companion object {
         const val NEVER = 1_000_000L
     }
+}
+
+open class SimulatedViewing : PickOverTheFilmTest.Searching() {
+    internal val window = SimulatedWindow()
+    internal override fun renderedChange(ready: FileTrial.Ready) = window.check(false)
 }

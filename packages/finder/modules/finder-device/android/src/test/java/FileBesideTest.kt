@@ -355,6 +355,57 @@ class FileBesideTest {
         assertSame(view, ready.player?.view)
     }
 
+    @Test fun aComparisonCannotWriteToTheAudioOutputBeforeHandoff() {
+        val backstage = Backstage(activity)
+        var writes = 0
+        val output = object : androidx.media3.exoplayer.audio.ForwardingAudioSink(
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(activity).build()
+        ) {
+            override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+                writes++
+                return true
+            }
+        }
+        val sink = HeldSink(output, backstage)
+        val bytes = java.nio.ByteBuffer.allocateDirect(64)
+        assertFalse(sink.handleBuffer(bytes, 0, 1))
+        assertEquals(0, writes)
+        val player = ExoPlayer.Builder(activity).build()
+        try {
+            backstage.enter(player)
+            assertTrue(sink.handleBuffer(bytes, 0, 1))
+            assertEquals(1, writes)
+        } finally {
+            player.release()
+            sink.release()
+        }
+    }
+
+    @Test fun onlyTheRenderedSilentPlayerCarriesTheWindowToTheHandoff() {
+        film = FilmPlace(1_000, moving = true)
+        val slow = SlowTrial(FilmFirst(.5)) { 1f }
+        var preview: FileBeside.Shown? = null
+        var cancel: RaceCancel? = null
+        slow.compare = { shown, stop ->
+            assertFalse(shown.player.playWhenReady)
+            assertFalse(shown.backstage!!.live)
+            preview = shown
+            cancel = stop
+            shown.proof = { SimulatedWindow().check(true) }
+        }
+        val view = open(slow = slow)
+        opens()
+        val aim = view.player!!.currentPosition
+        assertNotNull(preview)
+        film = FilmPlace(aim, moving = true)
+        val ready = answer()
+        assertSame(preview, ready.player)
+        assertEquals("aligned", ready.player!!.proof?.invoke())
+        assertFalse(ready.player!!.player.playWhenReady)
+        assertTrue(cancel!!.cancelled)
+        assertNull(slow.compare)
+    }
+
     @Test fun aProvenPictureWaitsForTheMovingFilmInsteadOfStartingItsTrialAgain() {
         film = FilmPlace(5_000, moving = true)
         val slow = SlowTrial(FilmFirst(.5)) { 1f }

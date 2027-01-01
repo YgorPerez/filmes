@@ -157,6 +157,12 @@ internal object VideoCache {
     private fun kept(cache: Cache) = CacheDataSource.Factory().setCache(cache)
         .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache).setFragmentSize(FRAGMENT))
 
+    /** No upstream and no writer. A cache hole ends a comparison. */
+    @Synchronized fun preview(key: String): DataSource.Factory? = current?.let { disk ->
+        CacheDataSource.Factory().setCache(CheckedRanges(disk)).setCacheKeyFactory { key }
+            .setCacheWriteDataSinkFactory(null)
+    }
+
     private fun checked(app: Context, bytes: Long, key: String) =
         kept(CheckedRanges(shared(app, bytes)))
             .setCacheKeyFactory { key }
@@ -165,7 +171,7 @@ internal object VideoCache {
     /** Probe once per resolved phone source, on the playback worker, unless the [opening] bytes
      * came with the answer (#3235). A URL alone cannot authorize a replay. A weak validator
      * cannot identify byte ranges. */
-    private fun validated(context: Context, url: String, scope: String, bytes: Long, opening: OpeningBytes?): Pair<Long, DataSource.Factory>? {
+    private fun validated(context: Context, url: String, scope: String, bytes: Long, opening: OpeningBytes?): Triple<String, Long, DataSource.Factory>? {
         if (bytes <= 0) return null
         val request = Request.Builder().url(url).head().header("Accept-Encoding", "identity").build()
         if (request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)) return null
@@ -203,8 +209,9 @@ internal object VideoCache {
                 }
             }
         }
-        return size to checked(context, bytes, key)
+        val source = checked(context, bytes, key)
             .setUpstreamDataSourceFactory(if (file?.tag == null) origin else opening.over(origin))
+        return Triple(key, size, source)
     }
 
     /**
@@ -289,6 +296,9 @@ internal object VideoCache {
 
     /** [key] is what a file is kept under: a torrent's from the start, a link's once the player reads it. */
     class Phone(private val factory: DataSource.Factory, @Volatile var key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
+        /** A validated HTTP range can be compared without authorizing a later replay. */
+        @Volatile internal var validatedKey: String? = null
+        internal val previewKey get() = key ?: validatedKey
         /** The link that brings what the device lacks: the server's newest one takes the place of an older. */
         @Volatile var link: String? = null
         /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads,
@@ -313,6 +323,7 @@ internal object VideoCache {
                     return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening, trace, reads) { phone.link ?: link }
                         ?.let { (key, size, source) -> phone.key = key; size to source }
                 if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
+                    ?.let { (key, size, source) -> phone.validatedKey = key; size to source }
                 if (bytes <= 0) return@runCatching null
                 // The engine hands a piece over as it arrives and says when one was corrupt ([checked]).
                 // Only the port changes on restart. Check the persisted bytes again on every hit.
