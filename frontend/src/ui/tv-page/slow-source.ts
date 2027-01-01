@@ -321,7 +321,8 @@ export class SlowSource {
           this._open(detail, voice, signal, placed),
         failed: ({ fileId }, error) => {
           this._links.delete(fileId!)
-          if (error instanceof TooSlow) this._slow.files.add(fileId!)
+          if (error instanceof TooSlow || (restore && error instanceof TooLate))
+            this._slow.files.add(fileId!)
           else if (error instanceof Unopened && error.said === 'preparing')
             this._preparing.add(fileId!)
           else if (error instanceof Unopened && error.passing)
@@ -375,11 +376,7 @@ export class SlowSource {
         },
         over: () => {
           this._change = undefined
-          if (restore)
-            return this._slow.restoreFailed(
-              performance.now(),
-              change.incompatibleHeight,
-            )
+          if (restore) return this._slow.restoreFailed(performance.now())
           this._slow.keeps(playingOf(film))
           const { availability } = this._of.files()
           if (availability)

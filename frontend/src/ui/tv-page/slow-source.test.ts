@@ -1154,6 +1154,23 @@ test.each([undefined, 'chromecast'] as const)(
   },
 )
 
+test.each([undefined, 'chromecast'] as const)(
+  'retries a timed-out 720p copy after 1080p is refused on %s',
+  async (kind) => {
+    files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+    rates.a = 2
+    takes.b = 1_000_000
+    refused.c = { error: 'no_source' }
+    const film = await playing(20, kind)
+    await film.runs(35)
+    takes.b = 0
+    await film.runs(100)
+    expect(picked()).toEqual(['b', 'c', 'b'])
+    expect(film.on()).toBe('b')
+    expect(film.reel().at).toBe(175)
+  },
+)
+
 test('a receiver that runs out of buffer during preparation resumes the paused copy', async () => {
   const film = await playing(20, 'chromecast')
   await film.runs(12)
