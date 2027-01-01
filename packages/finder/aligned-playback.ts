@@ -11,12 +11,13 @@ export type Alignment = {
   film: HTMLVideoElement
   original: string
   read: ReadAlignment
+  track?: (element: HTMLVideoElement) => TextTrack | undefined
 }
 
 // Only the foreground owns progress and sound. Keep the second decoder muted
 // until both elements actually present the same frame in the decoded window.
 export function alignedPlayback(
-  { film, original, read }: Alignment,
+  { film, original, read, track }: Alignment,
   video: HTMLVideoElement,
   signal: AbortSignal,
 ) {
@@ -32,6 +33,14 @@ export function alignedPlayback(
   const frames: (number | undefined)[] = []
   let evidence: (PreviewEvidence | null)[] = []
   const elements = [film, video]
+  const selected = (element: HTMLVideoElement) => {
+    if (track) return track(element)
+    const visible = Array.from(element.textTracks ?? []).filter(
+      (item) => item.mode === 'showing',
+    )
+    return visible.length > 1 ? null : visible[0]
+  }
+  const tracks = elements.map(selected)
   const cancel = () => {
     failed = true
     stop()
@@ -122,12 +131,10 @@ export function alignedPlayback(
       const pair = elements.map((element, index) => {
         const file = evidence[index]
         if (!file) return null
-        const showing = Array.from(element.textTracks ?? []).filter(
-          (track) => track.mode === 'showing',
-        )
-        if (!showing.length) return file
-        const track = showing[0]!
-        if (showing.length !== 1 || !track.cues) return null
+        const track = selected(element)
+        if (track === null || tracks[index] !== track) return null
+        if (!track) return file
+        if (!track.cues) return null
         const cues = Array.from(track.cues)
           .filter(
             (cue) => cue.startTime * 1000 <= atMs && cue.endTime * 1000 > atMs,

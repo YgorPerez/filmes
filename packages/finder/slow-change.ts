@@ -15,6 +15,7 @@ import {
   heldTo,
   holdReading,
   readingRests,
+  recoveryDelay,
 } from './media-reading.ts'
 import { otherLength } from './set-aside-files.ts'
 import { PICK_FILE_LIMIT_MS, PICK_SILENT_LIMIT_MS } from './player-pick.ts'
@@ -22,7 +23,6 @@ import {
   BELOW_ASKED,
   BELOW_READY,
   CandidatePace,
-  CHANGES,
   ENOUGH_MS,
   FILES,
   FilmFirst,
@@ -91,27 +91,41 @@ export class SlowFiles {
   constructor(constrained?: boolean) {
     this.watch = new SlowFileWatch(constrained ?? constrainedDevice())
   }
-  /** How many changes it made. */
-  private changes = 0
   /** Those that only arrived too slowly: she may still ask for them. */
   readonly files = new Set<string>()
   /** The one none could take the place of. */
   private kept?: KeptFile
   private check?: AbortController
   private previous?: number
-  private attempted = false
+  private delay = 0
+  private retryAt = 0
 
-  /** Only a proactive descent earns a return, once per play. Reserve the
-   * remaining slow change in case delivery falls again. */
-  restore(now: number, film: FilmLook, automatic: boolean) {
-    if (!automatic || this.attempted || !this.previous || !this.lowered) return
-    const network = comparisonsAllowed() ? browserNetwork() : undefined
-    if (!this.watch.headroom(now, film, network)) return
-    this.attempted = true
-    return this.previous
+  restore(
+    now: number,
+    film: FilmLook,
+    automatic: boolean,
+    height?: number,
+    eligible?: readonly SourceDetail[],
+  ) {
+    const network =
+      automatic && comparisonsAllowed() ? browserNetwork() : undefined
+    if (!this.watch.headroom(now, film, network) || now < this.retryAt) return
+    if (!height || !eligible) return this.previous
+    const higher = eligible
+      .map((file) => file.resolution ?? 0)
+      .filter((value) => value > height)
+    if (higher.length) return Math.min(...higher)
+  }
+
+  restoreFailed(now: number) {
+    this.delay = recoveryDelay(this.delay)
+    this.retryAt = now + this.delay
+    this.watch.again()
   }
 
   restored(file?: string) {
+    this.delay = this.retryAt = 0
+    this.kept = undefined
     if (file) this.files.delete(file)
     this.lowered = undefined
     this.previous = undefined
@@ -131,24 +145,19 @@ export class SlowFiles {
     this.cancelCheck()
     this.check = undefined
     this.previous = undefined
-    this.attempted = false
+    this.delay = this.retryAt = 0
     this.watch.clear()
-    this.changes = 0
     this.files.clear()
     this.kept = undefined
     this.lowered = undefined
   }
 
   get canChange() {
-    return this.changes < CHANGES
+    return !this.kept
   }
 
   mayLeave({ fileId, sourceDetails = [] }: Playing) {
-    return (
-      fileId !== undefined &&
-      this.canChange &&
-      !this.kept?.stays(fileId, sourceDetails)
-    )
+    return fileId !== undefined && !this.kept?.stays(fileId, sourceDetails)
   }
 
   /** No other took the place of the film's file. */
@@ -219,7 +228,6 @@ export class SlowFiles {
   /** The play goes on from another file, `lower` when it is of a quality
    * below. */
   left(file: string | undefined, lower?: number, previous?: number) {
-    this.changes++
     if (file) this.files.add(file)
     this.previous = lower ? previous : undefined
     if (lower !== undefined) this.lowered = lower

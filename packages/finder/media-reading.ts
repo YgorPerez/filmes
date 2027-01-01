@@ -22,6 +22,9 @@ type Reading = {
   /** Reads no more while `on`. */
   hold: (on: boolean) => void
 }
+export const recoveryDelay = (delay: number) =>
+  Math.min(READY_MS, delay ? delay * 2 : ENOUGH_MS)
+
 const readings = new WeakMap<HTMLVideoElement, Reading>()
 
 /** An open playlist only describes a window, even if that window is long.
@@ -381,8 +384,7 @@ export function followEpisode(
   }
   function retreat(cap: number) {
     recovery = undefined
-    if (!delay || cap < engine.autoLevelCapping)
-      delay = Math.min(READY_MS, delay ? delay * 2 : ENOUGH_MS)
+    if (!delay || cap < engine.autoLevelCapping) delay = recoveryDelay(delay)
     limit(cap)
   }
   const events = ['error', 'emptied', 'ended']
