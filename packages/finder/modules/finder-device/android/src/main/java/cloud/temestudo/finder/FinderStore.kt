@@ -252,7 +252,12 @@ class FinderStore internal constructor(
             hers.remove(title)
             hers.put(title, value)
         }
-        while (hers.length() > LAST_FILES_KEPT) hers.remove(hers.keys().next())
+        // A voice is of its title: it takes no place, and leaves with it.
+        val titles = hers.keys().asSequence().filterNot { it.startsWith(VOICE) }.toList()
+        for (title in titles.dropLast(LAST_FILES_KEPT)) {
+            hers.remove(title)
+            hers.remove(VOICE + title)
+        }
         preferences.write(DeviceRecord.LAST_FILES, all.put(person, hers).toString())
     }
 

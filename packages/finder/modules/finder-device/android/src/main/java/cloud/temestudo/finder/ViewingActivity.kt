@@ -1646,6 +1646,8 @@ open class ViewingActivity : Activity() {
 
     /** The title's next play starts in [code], which she picked of the file in play, or in none of hers. */
     private fun rememberVoice(code: String?) {
+        // The film may be on its retry after a stall: the search that follows has this voice, and not the one before it.
+        stallVoices = emptyList()
         fun of(last: FinderStore.LastFile) = last.copy(picked = last.picked || code != null && inHerQuality(prepared), voice = voiceKept(code))
         val under = picking
         val left = under?.last
@@ -7086,7 +7088,8 @@ open class ViewingActivity : Activity() {
     private fun prepareNext() {
         val next = successor?.takeIf { !it.has("missing") } ?: return
         if (offline || casting != null || castSession != null || !onWifi()) return
-        warmup?.prepare(JSONObject(session.toString()).put("film", titleId).put("details", titleCard()).put("episode", next))
+        warmup?.prepare(JSONObject(session.toString()).put("film", titleId).put("details", titleCard()).put("episode", next)
+            .put("voice", pickedAudio))
     }
 
     private val raceTimers = object : RaceTimers {
@@ -7767,9 +7770,12 @@ open class ViewingActivity : Activity() {
                 ?.let {
                     val spoken = language.picked?.let(shown::lacks) == false && inHerQuality(shown)
                     val kept = keptOf(shown)
+                    // Its list may say nothing of its voices: the tracks do (#6167).
+                    val another = pickedAudio?.let { code -> current.media3?.currentTracks?.lackAudio(listOf(code)) } == true
                     // A voice that did not come is not kept, unless she heard it in this very file.
-                    val voice = voiceKept(pickedAudio)?.takeUnless { shown.lacks(it) && kept?.playedIn(it) != true }
-                    keepLast(FinderStore.LastFile(it, shown.manual || spoken || hers, shown.manual || kept?.byHand == true, voice))
+                    val voice = voiceKept(pickedAudio)?.takeUnless { another || shown.lacks(it) && kept?.playedIn(it) != true }
+                    val byHand = shown.manual || kept?.byHand == true
+                    keepLast(FinderStore.LastFile(it, byHand || !another && (spoken || hers), byHand, voice))
                 }
             if (episode == null && phone == null) announceFilm(id, shown)
             show(id, shown)
