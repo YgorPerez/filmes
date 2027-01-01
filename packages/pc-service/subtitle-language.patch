@@ -1,0 +1,356 @@
+--- a/internal/media/hls.go
++++ b/internal/media/hls.go
+@@ -509,4 +509,5 @@
+ // probeMediaResult carries the output of a combined ffprobe run.
+ type probeMediaResult struct {
++	subtitleCount   int
+ 	frameRate       float64
+ 	timedOut        bool
+@@ -545,12 +546,14 @@
+ 		return probeMediaResult{}
+ 	}
++	var prefix *probePrefix
+ 	run := func() ([]byte, error) {
+ 		ctx, cancel := context.WithCancel(ctx)
+ 		defer cancel()
+-		own, forget := globalRelay.watched(inputURL, func() {
++		prefix = &probePrefix{}
++		own, forget := globalRelay.watchInput(inputURL, func() {
+ 			if opening.replaced() {
+ 				cancel() // what it reads from now on is for nothing
+ 			}
+-		})
++		}, prefix)
+ 		defer forget()
+ 		return runCapped(exec.CommandContext(ctx, "ffprobe",
+@@ -572,5 +575,7 @@
+ 		return probeMediaResult{timedOut: ctx.Err() == context.DeadlineExceeded}
+ 	}
+-	return parseProbeOutput(out)
++	result := parseProbeOutput(out)
++	prefix.restore(&result)
++	return result
+ }
+
+@@ -693,5 +698,5 @@
+ 	}
+ 	return probeMediaResult{
+-		frameRate: frameRate, duration: d, audioStreams: audio, subtitleStreams: subs, highBitDepth: highBit,
++		subtitleCount: subCount, frameRate: frameRate, duration: d, audioStreams: audio, subtitleStreams: subs, highBitDepth: highBit,
+ 		width: width, height: height, hasVideo: hasVideo, videoEnd: videoEnd,
+ 		isTS: strings.Contains(r.Format.FormatName, "mpegts"), color: color,
+--- a/internal/media/relay.go
++++ b/internal/media/relay.go
+@@ -413,6 +413,12 @@
+ 	}
+ 	r.mu.Lock()
+-	if w := r.cuts[watchedID(req)]; w != nil {
+-		w.newest = req
++	if watch := r.cuts[watchedID(req)]; watch != nil {
++		watch.newest = req
++		if watch.prefix != nil && req.Method == http.MethodGet {
++			if from, _, ok := parseByteRange(req.Header.Get("Range")); req.Header.Get("Range") == "" || ok && from == 0 {
++				w = &probeWriter{w, watch.prefix}
++				watch.prefix = nil
++			}
++		}
+ 	}
+ 	r.mu.Unlock()
+@@ -480,4 +486,5 @@
+
+ type watcher struct {
++	prefix *probePrefix
+ 	cut    func()
+ 	newest *http.Request
+@@ -495,4 +502,8 @@
+ // of a source apart.
+ func (r *mediaRelay) watched(input string, cut func()) (string, func()) {
++	return r.watchInput(input, cut, nil)
++}
++
++func (r *mediaRelay) watchInput(input string, cut func(), prefix *probePrefix) (string, func()) {
+ 	path, query, asks := strings.Cut(input, "?")
+ 	id := randomRelayToken()
+@@ -502,5 +513,5 @@
+ 		r.cuts = map[string]*watcher{}
+ 	}
+-	r.cuts[id] = &watcher{cut: cut}
++	r.cuts[id] = &watcher{cut: cut, prefix: prefix}
+ 	if path += "/" + id; asks {
+ 		path += "?" + query
+--- /dev/null
++++ b/internal/media/subtitle_language.go
+@@ -0,0 +1,138 @@
++package media
++
++import (
++	"bytes"
++	"net/http"
++	"strings"
++	"sync"
++
++	"golang.org/x/text/language"
++)
++
++// Keep only the beginning of the probe's own response. No second request,
++// waiting for a complete header or joining bytes across seeks or retries.
++const probePrefixLimit = 256 << 10
++
++type probePrefix struct {
++	mu   sync.Mutex
++	data []byte
++}
++
++type probeWriter struct {
++	http.ResponseWriter
++	prefix *probePrefix
++}
++
++func (w *probeWriter) Flush() {
++	if f, ok := w.ResponseWriter.(http.Flusher); ok {
++		f.Flush()
++	}
++}
++
++func (w *probeWriter) Write(p []byte) (int, error) {
++	if h := w.prefix; h != nil {
++		h.mu.Lock()
++		h.data = append(h.data, p[:min(len(p), probePrefixLimit-len(h.data))]...)
++		if len(h.data) == probePrefixLimit || len(h.data) >= 4 && !bytes.HasPrefix(h.data, []byte("\x1a\x45\xdf\xa3")) {
++			w.prefix = nil
++		}
++		h.mu.Unlock()
++	}
++	return w.ResponseWriter.Write(p)
++}
++
++func (h *probePrefix) restore(result *probeMediaResult) {
++	if len(result.subtitleStreams) == 0 {
++		return
++	}
++	h.mu.Lock()
++	data := h.data
++	h.mu.Unlock()
++	tags := subtitleLanguages(data)
++	// FFmpeg numbers subtitles in TrackEntry order, including image formats.
++	// An omitted stream makes that correspondence ambiguous.
++	if len(tags) != result.subtitleCount {
++		return
++	}
++	for i, sub := range result.subtitleStreams {
++		if tag := tags[sub.SubIdx]; tag != "" {
++			result.subtitleStreams[i].Language = tag
++		}
++	}
++}
++
++func subtitleLanguages(b []byte) []string {
++	id, length, size := elementHead(b)
++	if id != 0x1A45DFA3 || length < 0 || length > int64(len(b)-size) {
++		return nil
++	}
++	b = b[int64(size)+length:]
++	for len(b) > 0 {
++		id, length, size = elementHead(b)
++		if size <= 0 {
++			return nil
++		}
++		b = b[size:]
++		if id == 0x18538067 {
++			if length >= 0 {
++				b = b[:min(length, int64(len(b)))]
++			}
++			break
++		}
++		if length < 0 || length > int64(len(b)) {
++			return nil
++		}
++		b = b[length:]
++	}
++	for len(b) > 0 {
++		id, length, size = elementHead(b)
++		if size <= 0 || length < 0 || length > int64(len(b)-size) || id == 0x1F43B675 {
++			return nil
++		}
++		b = b[size:]
++		if id == 0x1654AE6B {
++			return trackLanguages(b[:length])
++		}
++		b = b[length:]
++	}
++	return nil
++}
++
++func trackLanguages(tracks []byte) []string {
++	var tags []string
++	children(tracks, func(id uint32, entry []byte) {
++		if id != 0xAE {
++			return
++		}
++		var subtitle bool
++		var ietf []byte
++		children(entry, func(id uint32, value []byte) {
++			switch id {
++			case 0x83:
++				subtitle = bytes.Equal(bytes.TrimLeft(value, "\x00"), []byte{17})
++			case 0x22B59D:
++				ietf = value
++			}
++		})
++		if subtitle {
++			tags = append(tags, regionalTag(ietf))
++		}
++	})
++	return tags
++}
++
++func regionalTag(value []byte) string {
++	if len(value) == 0 || len(value) > 63 || bytes.ContainsAny(value, "_ \x00") {
++		return ""
++	}
++	raw := string(value)
++	tag, err := language.Parse(raw)
++	if err != nil {
++		return ""
++	}
++	base, _, region := tag.Raw()
++	if base.String() == "und" || region.String() == "ZZ" || !strings.Contains(raw, "-") {
++		return ""
++	}
++	return tag.String()
++}
+--- /dev/null
++++ b/internal/media/subtitle_language_test.go
+@@ -0,0 +1,132 @@
++package media
++
++import (
++	"bytes"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++// Replace equal-size title placeholders, then swap whole entries without
++// moving the packets, changing TrackNumbers or invalidating seek offsets.
++func TestDemandTextRegional(t *testing.T) {
++	dir := t.TempDir()
++	film := filepath.Join(dir, "film.mkv")
++	for _, tag := range []string{"pt-PT", "pt-BR"} {
++		if err := os.WriteFile(filepath.Join(dir, tag+".srt"), []byte("1\n00:00:01,000 --> 00:00:02,000\n"+tag+"\n\n"), 0600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error",
++		"-f", "lavfi", "-i", "color=size=160x120:duration=3",
++		"-f", "lavfi", "-i", "sine=duration=3",
++		"-i", "pt-PT.srt", "-i", "pt-BR.srt", "-map", "0", "-map", "1", "-map", "2", "-map", "3",
++		"-c:v", "libx264", "-c:a", "aac", "-c:s", "srt",
++		"-metadata:s:a", "language=jpn", "-metadata:s:s", "language=por",
++		"-metadata:s:s:0", "title=#pt-PT", "-metadata:s:s:1", "title=#pt-BR",
++		"-disposition:s", "0", "-write_crc32", "0", film)
++	cmd.Dir = dir
++	if out, err := cmd.CombinedOutput(); err != nil {
++		t.Fatal(err, string(out))
++	}
++	data, err := os.ReadFile(film)
++	if err != nil {
++		t.Fatal(err)
++	}
++	data = bytes.ReplaceAll(data, []byte("\x53\x6e\x86#pt-"), []byte("\x22\xb5\x9d\x85pt-"))
++	start := bytes.LastIndex(data, []byte("\x16\x54\xae\x6b"))
++	if start < 0 {
++		t.Fatal("missing Tracks")
++	}
++	_, length, size := elementHead(data[start:])
++	tracks := data[start+size:][:length]
++	var entries [][]byte
++	for len(tracks) > 0 {
++		id, n, h := elementHead(tracks)
++		entry := tracks[:int64(h)+n]
++		if id == 0xae && bytes.Contains(entry, []byte("\x22\xb5\x9d")) {
++			entries = append(entries, entry)
++		}
++		tracks = tracks[len(entry):]
++	}
++	if len(entries) != 2 || len(entries[0]) != len(entries[1]) {
++		t.Fatal("expected two equal size entries")
++	}
++	for _, order := range [][2]string{{"pt-PT", "pt-BR"}, {"pt-BR", "pt-PT"}} {
++		t.Run(order[0], func(t *testing.T) {
++			source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				http.ServeContent(w, r, "film.mkv", time.Time{}, bytes.NewReader(data))
++			}))
++			defer source.Close()
++			old := globalRelay.client
++			globalRelay.client = source.Client()
++			defer func() { globalRelay.client = old }()
++			url := source.URL + "/film.mkv"
++			result := probeMedia(t.Context(), url, "", 10*time.Second)
++			subs := result.subtitleStreams
++			if !result.hasVideo || len(result.audioStreams) != 1 || result.audioStreams[0].Language != "jpn" || len(subs) != 2 {
++				t.Fatalf("probe: %+v", result)
++			}
++			master := buildMasterPlaylist(masterPlaylistInputs{subtitleStreams: subs})
++			m := newTestHLSManager(t)
++			s := &hlsSession{mediaURL: url, dir: t.TempDir(), duration: result.duration, subtitleStreams: subs}
++			s.opening.stopped = true
++			s.lastAccess.Store(time.Now().UnixNano())
++			m.sessions["one"] = s
++			defer s.subtitleJobs.close()
++			for k, tag := range order {
++				sub := subs[k]
++				if sub.SubIdx != k || sub.Index != k+2 || sub.Language != tag || !strings.Contains(master, fmt.Sprintf("LANGUAGE=\"%s\",NAME=\"%s\"", tag, tag)) {
++					t.Fatalf("%+v\n%s", subs, master)
++				}
++				path, err := askFile(t, m, "one", fmt.Sprintf("sub%d.vtt", k), 10*time.Second)
++				if err != nil {
++					t.Fatal(err)
++				}
++				out, err := os.ReadFile(path)
++				if err != nil || !strings.Contains(string(out), tag) {
++					t.Fatalf("%v: %q for %s", err, out, tag)
++				}
++			}
++		})
++		tmp := bytes.Clone(entries[0])
++		copy(entries[0], entries[1])
++		copy(entries[1], tmp)
++	}
++}
++
++func TestDemandTextRegionalFallback(t *testing.T) {
++	for _, bad := range []string{"", "por", "pt", "pt_BR", "pt-??", "pt-BR\n", "pt-BR\"", "pt--BR"} {
++		if got := regionalTag([]byte(bad)); got != "" {
++			t.Errorf("%q became %q", bad, got)
++		}
++	}
++	entry := []byte("\xae\x8c\x83\x81\x11\x22\xb5\x9d\x85pt-BR")
++	header := append(element(0x1a45dfa3, nil), element(0x18538067, element(0x1654ae6b, entry))...)
++	for _, b := range [][]byte{nil, header[:len(header)-1], header} {
++		result := parseProbeOutput([]byte(`{"streams":[{"codec_type":"video"},{"codec_type":"audio","tags":{"language":"jpn"}},{"codec_type":"subtitle","codec_name":"hdmv_pgs_subtitle"},{"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"por"}}]}`))
++		(&probePrefix{data: b}).restore(&result)
++		if !result.hasVideo || result.audioStreams[0].Language != "jpn" || result.subtitleStreams[0].Language != "por" {
++			t.Fatal(result)
++		}
++	}
++	image := []byte("\xae\x83\x83\x81\x11")
++	mixed := append(element(0x1a45dfa3, nil), element(0x18538067, element(0x1654ae6b, append(image, entry...)))...)
++	result := probeMediaResult{subtitleCount: 2, subtitleStreams: []subtitleStream{{SubIdx: 1, Language: "por"}}}
++	(&probePrefix{data: mixed}).restore(&result)
++	if result.subtitleStreams[0].Language != "pt-BR" {
++		t.Fatal(result)
++	}
++	h := &probePrefix{}
++	w := probeWriter{httptest.NewRecorder(), h}
++	_, _ = w.Write(append(header, make([]byte, probePrefixLimit)...))
++	if len(h.data) != probePrefixLimit {
++		t.Fatal(len(h.data))
++	}
++}

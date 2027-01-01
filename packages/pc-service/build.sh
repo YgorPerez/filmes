@@ -47,6 +47,7 @@ patch -s -d "$dir" -p1 < "$here/torrents.patch"
 patch -s -d "$dir" -p1 < "$here/unheard-list.patch"
 patch -s -d "$dir" -p1 < "$here/yielding.patch"
 patch -s -d "$dir" -p1 < "$here/seek.patch"
+patch -s -d "$dir" -p1 < "$here/subtitle-language.patch"
 
 . "$here/ffmpeg.env"
 
