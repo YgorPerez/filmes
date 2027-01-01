@@ -14,6 +14,7 @@ type Schedule<C> = {
   needsTurn?: (file: C) => boolean
   /** One in-flight continuation, only while a probe leaves room. */
   refill?: (signal: AbortSignal) => Promise<C[] | undefined>
+  /** Take the next untried batch only after active preparations finish. */
   fallback?: () => C | undefined
   awaitMore?: () => boolean
   observe?: (sample: PreparationSample) => void
@@ -63,7 +64,6 @@ export async function rankedRecovery<C, T>(
   function fill() {
     if (!pending.size && !waiting.length && fallback) {
       const file = fallback()
-      fallback = undefined
       if (file !== undefined) {
         files.push(file)
         waiting.push(file)

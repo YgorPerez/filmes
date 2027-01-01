@@ -3782,6 +3782,9 @@ async function prepareFromIntent(
   const seen = new Set([...routes.keys()].map(playbackFile))
   const listed = new Set(candidates.allowed.map(playbackFile))
   const eligible = new Set(candidates.compatible.map(playbackFile))
+  const unprepared = new Map<string, { file: Candidate; batch: Opening }>()
+  let fallbackBatch = opening
+  let latestResume = candidates.resume
   async function refill(work: AbortSignal) {
     // A failed inventory refresh cannot invalidate a probe already in flight.
     const more = await opening.refill?.(work).catch((error: unknown) => {
@@ -3804,18 +3807,21 @@ async function prepareFromIntent(
       const id = playbackFile(file)
       if (seen.has(id)) continue
       seen.add(id)
+      unprepared.delete(id)
       routes.set(file, route)
       batches.set(file, batch)
       fresh.push(file)
       if (!eligible.has(id)) candidates.compatible.push(file)
     }
-    // Only consume a snapshot when no unprepared file still needs the
-    // ordinary recovery path after the mixed fallback.
-    if (
-      rest.length &&
-      more.compatible.every((file) => seen.has(playbackFile(file)))
-    )
-      candidates.resume = more.resume
+    // Keep each listing's own inventory and language checks for files
+    // that need an add. An inventory reply may promote them before their turn.
+    for (const file of more.compatible) {
+      const id = playbackFile(file)
+      if (!seen.has(id) && !eligible.has(id))
+        unprepared.set(id, { file, batch })
+    }
+    latestResume = more.resume
+    if (rest.length) candidates.resume = latestResume
     return fresh
   }
   const read = inventoryReader()
@@ -3828,16 +3834,29 @@ async function prepareFromIntent(
   // Start the sequential fallback only after all prepared routes fail.
   // It owns one slot and the inventory turn while direct replies can race it.
   function fallback() {
-    rest = compatible.filter((file) => !seen.has(playbackFile(file)))
-    const first = rest[0]
-    if (!first) return undefined
+    const initial = rest.length
+      ? []
+      : compatible.filter((file) => !seen.has(playbackFile(file)))
+    if (initial.length) {
+      rest = initial
+    } else {
+      // A step may advance after a single refusal. Give every late offer
+      // its own turn before falling back to another numbering.
+      const next = unprepared.values().next().value
+      if (!next) return undefined
+      unprepared.delete(playbackFile(next.file))
+      compatible.push(next.file)
+      fallbackBatch = next.batch
+      rest = [next.file]
+    }
     for (const file of rest) seen.add(playbackFile(file))
-    routes.set(first, [])
-    return first
+    candidates.resume = latestResume
+    routes.set(rest[0]!, [])
+    return rest[0]
   }
   async function openRest(work: AbortSignal) {
     const active = {
-      ...opening,
+      ...fallbackBatch,
       signal: work,
       options: { ...options, signal: work },
     }
@@ -3850,7 +3869,7 @@ async function prepareFromIntent(
       throw new Tried(rejected.size + 1, false)
     if (
       'selected' in opened &&
-      (!opening.languages.serves(opened.selected) ||
+      (!fallbackBatch.languages.serves(opened.selected) ||
         wrongEpisode(media, opened))
     )
       throw new Tried(rejected.size + 1, false)

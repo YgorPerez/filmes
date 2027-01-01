@@ -3876,3 +3876,93 @@ test.each([true, false])(
     expect(adding).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['ready', 'cancelled', 'second'])(
+  'a late uncached HD gets its turn before cold episode recovery (%s) (#6242)',
+  async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      closeFileTracks()
+    })
+    const quick = delayedEpisodes('quick')
+    const slow = delayedEpisodes('slow')
+    const stop = new AbortController()
+    const probe = vi.fn<() => Promise<Response>>(
+      async () => new Response(null, { status: 404 }),
+    )
+    vi.stubGlobal('fetch', (url: string) =>
+      String(url).endsWith('/a.mkv') ? probe() : japaneseVideo(),
+    )
+    const client = key('late-add-' + mode)
+    delete client.fetch
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    client.held = () => inventory.promise
+    const late = own(mode === 'second' ? '1' : mode === 'cancelled' ? '0' : 'b')
+    const episodeIdentity = { kind: 'identified', code: '5:13' } as const
+    client.open = async () => ({
+      url: 'https://cdn.example/late-add-ready.mp4',
+      position: 0,
+      episodeIdentity,
+    })
+    client.ready = async () => ({
+      link: 'https://cdn.example/late-add-ready.mp4',
+      position: 0,
+      episodeIdentity,
+    })
+    const refused = own(
+      mode === 'ready' ? '4' : mode === 'second' ? '3' : '5',
+      2160,
+    )
+    const earlier = mode === 'second' ? [own('2', 2160)] : []
+    const added = Promise.withResolvers<{ id: string }>()
+    const adding = vi.spyOn(client, 'add').mockImplementation(async (file) => {
+      if (file.hash === late.hash) return added.promise
+      inventory.resolve(new Map())
+      throw new DebridFailure('file_refused')
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        play: 'late-add-' + mode,
+        step: true,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    quick.primary.answer({ ...own('a'), ...originalLink('a') }, refused)
+    expect(await waits(playing)).toBe(true)
+    expect(adding).toHaveBeenCalledOnce()
+    quick.alternate.answer()
+    slow.alternate.answer()
+    slow.primary.answer(...earlier, late)
+    const pending = await waits(playing)
+    if (mode === 'cancelled') stop.abort()
+    const cancelled = adding.mock.calls.at(-1)?.[1].aborted
+    added.resolve({ id: 'late' })
+    const result = await playing
+    expect(adding.mock.calls.map(([file]) => file.hash)).toEqual(
+      [refused, ...earlier, late].map((file) => file.hash),
+    )
+    expect(pending).toBe(true)
+    expect(cancelled).toBe(mode === 'cancelled')
+    expect(result).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : {
+            resolution: 1080,
+            audio: ['ja'],
+            url: 'https://cdn.example/late-add-ready.mp4',
+          },
+    )
+    for (const provider of [quick, slow])
+      expect(provider.calls).toEqual(['5:13'])
+    expect(probe).toHaveBeenCalledOnce()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
