@@ -4232,43 +4232,87 @@ test.each(['download-first', 'probe-first', 'failed', 'cancelled', 'uncached'])(
   },
 )
 
-test('a confirmed inventory can open instead of a download without another add (#6242)', async () => {
-  const quick = held('quick')
-  const client = key('held-instead')
-  delete client.fetch
-  const inventory = Promise.withResolvers<Map<string, string>>()
-  client.held = () => inventory.promise
-  const ready = withTracks('b', [ja])
-  const first = { ...withTracks('c', [ja]), resolution: 2160 }
-  quick.answer(originalLink('a'), first, ready)
-  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
-  const download = Promise.withResolvers<void>()
-  const adding = vi.spyOn(client, 'add').mockImplementation(async () => {
-    await download.promise
-    throw new DebridFailure('file_not_ready')
-  })
-  const authorize = vi.fn<typeof allow>(allow)
-  const playing = resolveAddon(
-    film,
-    [client],
-    { ...japanese, play: 'held-instead', preparationWidth: 2 },
-    authorize,
-    [quick.addon],
-  )
-  expect(await waits(playing)).toBe(true)
-  expect(adding).toHaveBeenCalledOnce()
-  inventory.resolve(new Map([[ready.hash, 'ready']]))
-  expect(await waits(playing)).toBe(true)
-  download.resolve()
-  const result = await playing
-  expect(result).toMatchObject({
-    url: 'https://cdn.example/held-instead.mp4',
-    audio: ['ja'],
-  })
-  expect(result).toMatchObject({
-    rejectedFiles: [playbackFile(originalLink('a'))],
-    remaining: 1,
-  })
-  expect(adding).toHaveBeenCalledOnce()
-  expect(authorize).toHaveBeenCalledOnce()
-})
+test.each([
+  'inventory-first',
+  'download-first',
+  'silent',
+  'cancelled',
+  'empty',
+])(
+  'a confirmed inventory can open instead of a download without another add (%s) (#6242)',
+  async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const stop = new AbortController()
+    let lookup: AbortSignal | undefined
+    const quick = held('quick')
+    const client = key('held-instead-' + mode)
+    delete client.fetch
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    client.held = (signal) => {
+      lookup = signal
+      return inventory.promise
+    }
+    const ready = withTracks('b', [ja])
+    const first = { ...withTracks('c', [ja]), resolution: 2160 }
+    quick.answer(originalLink('a'), first, ready)
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+    const download = Promise.withResolvers<void>()
+    const adding = vi.spyOn(client, 'add').mockImplementation(async () => {
+      await download.promise
+      throw new DebridFailure('file_not_ready')
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'held-instead-' + mode,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      authorize,
+      [quick.addon],
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(adding).toHaveBeenCalledOnce()
+    const heldHD = new Map([[ready.hash, 'ready']])
+    if (mode === 'inventory-first') inventory.resolve(heldHD)
+    expect(await waits(playing)).toBe(true)
+    download.resolve()
+    await vi.advanceTimersByTimeAsync(1501)
+    expect(await waits(playing)).toBe(mode !== 'inventory-first')
+    expect(lookup?.aborted).toBe(mode === 'inventory-first')
+    if (mode === 'cancelled') stop.abort()
+    else if (mode === 'silent') await vi.advanceTimersByTimeAsync(10000)
+    else if (mode !== 'inventory-first')
+      inventory.resolve(mode === 'empty' ? new Map() : heldHD)
+    expect(await waits(playing)).toBe(false)
+    const result = await playing
+    expect(lookup?.aborted).toBe(true)
+    inventory.resolve(heldHD)
+    expect(result).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : mode === 'silent' || mode === 'empty'
+          ? {
+              advance: {
+                fileId: playbackFile(first),
+                reason: 'preparing',
+                remaining: 0,
+              },
+            }
+          : {
+              url: 'https://cdn.example/held-instead-' + mode + '.mp4',
+              audio: ['ja'],
+              rejectedFiles: [playbackFile(originalLink('a'))],
+              remaining: 1,
+            },
+    )
+    expect(adding).toHaveBeenCalledOnce()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)

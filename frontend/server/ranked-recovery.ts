@@ -17,6 +17,8 @@ type Schedule<C> = {
   /** Take the next untried batch only after active preparations finish. */
   fallback?: () => C | undefined
   awaitMore?: () => boolean
+  /** Bound the wait for a refill when no preparation is active. */
+  idleTimeoutMs?: () => number | undefined
   observe?: (sample: PreparationSample) => void
 }
 
@@ -39,6 +41,7 @@ export async function rankedRecovery<C, T>(
     needsTurn,
     fallback,
     awaitMore,
+    idleTimeoutMs,
   }: Schedule<C> = { width: 2 },
 ) {
   const stop = new AbortController()
@@ -60,6 +63,7 @@ export async function rankedRecovery<C, T>(
   let peak = 0
   let best: { index: number; result: T } | undefined
   let grace: Promise<null> | undefined
+  let idle: Promise<null> | undefined
   let outcome: PreparationSample['outcome'] = 'failed'
   function fill() {
     if (!pending.size && !waiting.length && fallback) {
@@ -101,7 +105,14 @@ export async function rankedRecovery<C, T>(
       const reads = order.map((i) => pending.get(i)!)
       if (refill && pending.size < width && !incoming)
         incoming = refill(work).then((additions) => ({ additions }))
+      // Share one deadline across replies. Once a probe starts, its own
+      // budget applies even if the idle deadline passes.
+      if (!pending.size && !idle) {
+        const ms = idleTimeoutMs?.()
+        if (ms !== undefined) idle = clock.idle(ms)
+      }
       const answer = await Promise.race([
+        ...(!pending.size && idle ? [idle] : []),
         ...(incoming ? [incoming] : []),
         ...reads,
         clock.cancelled,
@@ -154,6 +165,7 @@ function recoveryClock(
   kind: 'metadata' | 'link' | 'ready',
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
   const cancelled = Promise.withResolvers<never>()
   const cancel = () => cancelled.reject(signal.reason)
   signal.throwIfAborted()
@@ -166,6 +178,11 @@ function recoveryClock(
       : undefined
   return {
     cancelled: cancelled.promise,
+    idle(ms: number) {
+      return new Promise<null>((resolve) => {
+        idleTimer = setTimeout(() => resolve(null), ms)
+      })
+    },
     grace() {
       clearTimeout(budget)
       const grace = Promise.withResolvers<null>()
@@ -175,6 +192,7 @@ function recoveryClock(
     dispose() {
       clearTimeout(budget)
       clearTimeout(timer)
+      clearTimeout(idleTimer)
       signal.removeEventListener('abort', cancel)
     },
   }

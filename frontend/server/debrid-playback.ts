@@ -3953,7 +3953,16 @@ async function prepareFromIntent(
       refill,
       fallback,
       awaitMore: () =>
-        width > 1 && activeFallback !== undefined && candidates.waiting > 0,
+        width > 1 &&
+        activeFallback !== undefined &&
+        (candidates.waiting > 0 ||
+          (downloading !== undefined && unprepared.size > 0)),
+      // After the final addon, an outstanding inventory can still promote
+      // a queued file. With no such lookup, refill returns immediately.
+      idleTimeoutMs: () =>
+        candidates.waiting
+          ? undefined
+          : Math.min(SILENCE_MS, opening.ends - Date.now()),
       needsTurn: (file) => !isDirect(file),
     },
   )
