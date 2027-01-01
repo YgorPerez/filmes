@@ -1554,6 +1554,8 @@ test.describe('the time of a command', () => {
     'built vote policies are read without changing any button',
     { tag: '@layout' },
     async ({ page }) => {
+      const arm = (policy: 'auto' | 'manipulation') =>
+        page.evaluate(armVotes, policy)
       for (const action of ['auto', 'manipulation'] as const) {
         await page.setContent(
           '<style>.positive { touch-action: ' +
@@ -1568,9 +1570,9 @@ test.describe('the time of a command', () => {
           })
           observer.observe(document, { attributes: true, subtree: true })
         })
-        await page.evaluate(armVotes, action)
+        await arm(action)
         await expect(
-          page.evaluate(armVotes, action === 'auto' ? 'manipulation' : 'auto'),
+          arm(action === 'auto' ? 'manipulation' : 'auto'),
         ).rejects.toThrow('Unexpected vote control')
         expect(await page.title()).toBe('')
       }
@@ -1578,14 +1580,14 @@ test.describe('the time of a command', () => {
         .locator('button')
         .last()
         .evaluate((b) => b.removeAttribute('class'))
-      await expect(page.evaluate(armVotes, 'manipulation')).rejects.toThrow(
+      await expect(arm('manipulation')).rejects.toThrow(
         'Unexpected vote control',
       )
       await page
         .locator('button')
         .first()
         .evaluate((b) => b.classList.add('positive'))
-      await expect(page.evaluate(armVotes, 'manipulation')).rejects.toThrow(
+      await expect(arm('manipulation')).rejects.toThrow(
         'Unexpected neighboring vote policy',
       )
     },
