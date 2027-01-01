@@ -416,6 +416,10 @@ class PlaybackStartsTest {
             androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY), true, 1,
         )
         starts.watch(player, TitlePlayback(null))
+            frame()
+            Played.position += 250
+            frame()
+            speaker()
         starts.left()
         assertEquals(1, outcome().retries)
         assertEquals(first, events(told.last()).filterIsInstance<StartEvent.FirstByte>().single().at)
@@ -489,6 +493,47 @@ class PlaybackStartsTest {
     private fun timelineTypes(): List<String> {
         val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
         return List(entries.length()) { entries.getJSONObject(it).getString("type") }
+    }
+
+    @Test fun recoveryBelongsToOneStallAndRetriesCountEveryReopening() {
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { 1000L }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        fun play() {
+            starts.begin("fixture", StartIntent(StartTrigger.PLAY, 1000L))
+            starts.watch(player, TitlePlayback(null))
+            frame()
+            Played.position += 250
+            frame()
+            speaker()
+            analytics { onIsPlayingChanged(time, true) }
+        }
+        fun stall(reopens: Int) {
+            analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+            repeat(reopens) { starts.reopened() }
+        }
+        fun end() = analytics { onPlaybackStateChanged(time, Player.STATE_ENDED) }
+        play()
+        stall(0)
+        analytics { onIsPlayingChanged(time, true) }
+        stall(2)
+        analytics { onIsPlayingChanged(time, true) }
+        stall(1)
+        analytics { onPlayWhenReadyChanged(time, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onPlayWhenReadyChanged(time, true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onIsPlayingChanged(time, true) }
+        stall(1)
+        end()
+        assertEquals(listOf("stall", "recovered", "stall", "recovering", "retry", "retry", "recovered",
+            "stall", "recovering", "retry", "pause", "resumed", "stall", "recovering", "retry", "ended"),
+            timelineTypes().dropWhile { it != "stall" })
+        assertEquals(1, ids().size)
+        play()
+        starts.reopened()
+        end()
+        assertEquals(2, ids().size)
+        assertEquals(listOf("retry", "ended"), timelineTypes().takeLast(2))
+        assertFalse("recovering" in timelineTypes())
     }
 
     @Test fun bufferingForASeekIsNotAStall() {

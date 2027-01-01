@@ -44,6 +44,8 @@ internal class PlaybackStarts(
     private val keep: (report: JSONObject, leaves: Boolean) -> Unit,
     private val newStart: () -> Unit,
 ) {
+    private enum class Stall { BUFFERING, RECOVERING }
+
     private inner class Start(val id: String, var title: String, val events: MutableList<StartEvent>, continued: PlaybackTimeline? = null) {
         val timeline = continued ?: PlaybackTimeline(events.first().at, clock()).also {
             events.forEach(it::record)
@@ -51,6 +53,7 @@ internal class PlaybackStarts(
         var outcome = startOutcome(events)
         /** A copy on the device waits for no server. */
         var own = false
+        var stall: Stall? = null
         var files = 0
         var openedAt: Long? = null
         val eye = FilmEye(::tell)
@@ -189,7 +192,6 @@ internal class PlaybackStarts(
         val next = Start(pending?.id ?: StartOutbox.newId(), title, events, pending?.timeline)
         next.own = own
         asked = null
-        stalled = false
         start = next
         newStart()
         if (now > at) next.tell(StartEvent.Stage(now, at, StartStage.PLAYER))
@@ -225,6 +227,7 @@ internal class PlaybackStarts(
     fun interrupted(how: StartInterruption) = guarded {
         val current = start ?: return
         val now = clock()
+        if (how == StartInterruption.PAUSE) current.stall = null
         if (how == StartInterruption.SEEK) watched?.seeking = true
         // At its end the picture stands still by right.
         if (!current.over && how != StartInterruption.ENDED) current.eye.settle(now)
@@ -279,12 +282,14 @@ internal class PlaybackStarts(
             current.opened(now)
             current.openedAt = now
         }
-        if (stalled) current.timeline.signal("recovering", now)
+        if (current.stall == Stall.BUFFERING) {
+            current.stall = Stall.RECOVERING
+            current.timeline.signal("recovering", now)
+        }
         current.tell(StartEvent.Retry(now))
     }
 
     private var watched: Watched? = null
-    private var stalled = false
 
     /** [player] is the title's from here on. */
     fun watch(player: ExoPlayer, playback: TitlePlayback) = guarded {
@@ -423,7 +428,6 @@ internal class PlaybackStarts(
             if (watched !== this) return
             if (!playWhenReady && !paused) {
                 paused = true
-                stalled = false
                 stopped(StartInterruption.PAUSE)
             } else if (playWhenReady && paused) guarded {
                 paused = false
@@ -448,9 +452,9 @@ internal class PlaybackStarts(
 
         override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
-            if (watched === this && state == Player.STATE_BUFFERING && !seeking && !paused && !stalled &&
+            if (watched === this && state == Player.STATE_BUFFERING && !seeking && !paused && start?.stall == null &&
                 (playing || start?.outcome?.startMs != null)) guarded {
-                stalled = true
+                start?.stall = Stall.BUFFERING
                 start?.timeline?.signal("stall", clock())
             }
         }
@@ -459,9 +463,10 @@ internal class PlaybackStarts(
             if (watched !== this || !isPlaying) return
             seeking = false
             playing = true
-            start?.timeline?.playing(clock())
-            if (stalled) start?.timeline?.signal("recovered", clock())
-            stalled = false
+            val current = start ?: return
+            current.timeline.playing(clock())
+            if (current.stall != null) current.timeline.signal("recovered", clock())
+            current.stall = null
         }
 
         override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: androidx.media3.common.PlaybackException) = guarded {
