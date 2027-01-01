@@ -83,7 +83,9 @@ O comando imprime o modelo e não altera o sistema. Instale a saída exata, incl
 
 A unidade precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Mantenha o vínculo direto em `~/.config/systemd/user/default.target.wants/`. A verificação recusa qualquer complemento (drop-in). O executor confere separadamente os caminhos reais da pasta pessoal, do Node, do script, da configuração do systemd, da unidade, da pasta do vínculo e da pasta de recortes existente. Cada caminho precisa ser direto e o `findmnt` precisa identificar ext3, ext4, XFS, Btrfs, F2FS ou ZFS.
 
-Volumes separados são aceitos quando a montagem usa a raiz do sistema de arquivos e a origem, o destino e o tipo coincidem com uma entrada de montagem automática no `fstab`. O ensaio fica em memória se a montagem for incerta, inclusive com `noauto`, `nofail`, `bind`, `rbind`, `_netdev`, opções `x-systemd.*` ou `noexec` no volume separado do Node. A raiz do sistema em execução dispensa a entrada no `fstab`.
+Cada montagem, inclusive a raiz do sistema, precisa usar a raiz do volume e ter uma entrada de montagem automática no `fstab` com a mesma origem, destino e tipo. A verificação aceita `defaults` como primeira opção. Se não conseguir interpretar todas as opções ou confirmar a montagem no próximo boot, o ensaio fica em memória.
+
+O volume dos recortes precisa permitir escrita para excluir os arquivos. Quando a pasta ainda não existe, vale o volume da pasta pessoal. Entre `ro` e `rw`, vale a última opção. O volume do Node precisa permitir execução. Segundo o manual `mount(8)`, `user` e `users` implicam `noexec` até um `exec` posterior. Assim, `defaults,user,exec` permite executar o Node e `defaults,exec,user` impede a retenção. A prova de exclusão atual continua obrigatória.
 
 O executor também confere o vínculo com `default.target`, o `ExecStart` carregado pelo gerenciador via `busctl` e o processo atual. Ao trocar o caminho do Node, gere a unidade novamente. Após atualizar a configuração, recarregue o gerenciador, reinicie o serviço e rode `node scripts/playback-clips.ts --check`. Sem confirmação, o ensaio continua em memória.
 

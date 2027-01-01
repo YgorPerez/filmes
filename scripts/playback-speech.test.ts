@@ -691,9 +691,48 @@ it('the independent service discovers clips created after it starts', async () =
   expect(readdirSync(folder)).toEqual([])
 })
 
+const bootPermissions = new Map<
+  string,
+  { volume: string; options: string; retain: boolean }
+>([
+  [
+    'clips-read-only',
+    { volume: 'clips', options: 'defaults,ro', retain: false },
+  ],
+  ['clips-last-ro', { volume: 'clips', options: 'rw,ro', retain: false }],
+  ['clips-last-rw', { volume: 'clips', options: 'ro,rw', retain: true }],
+  ['clips-noexec', { volume: 'clips', options: 'rw,noexec', retain: true }],
+  ['missing-clips-ro', { volume: 'parent', options: 'ro', retain: false }],
+  [
+    'missing-clips-defaults',
+    { volume: 'parent', options: 'defaults', retain: true },
+  ],
+  ['node-user', { volume: 'node', options: 'defaults,user', retain: false }],
+  ['node-users', { volume: 'node', options: 'defaults,users', retain: false }],
+  ['node-last-user', { volume: 'node', options: 'exec,user', retain: false }],
+  ['node-last-exec', { volume: 'node', options: 'users,exec', retain: true }],
+  [
+    'node-override-noexec',
+    { volume: 'node', options: 'noexec,exec', retain: true },
+  ],
+  [
+    'node-last-noexec',
+    { volume: 'node', options: 'exec,noexec', retain: false },
+  ],
+  ['node-ro', { volume: 'node', options: 'ro,exec', retain: true }],
+  [
+    'node-ambiguous',
+    { volume: 'node', options: 'user,defaults', retain: false },
+  ],
+  ['clips-unknown', { volume: 'clips', options: 'rw,unknown', retain: false }],
+  ['root-read-only', { volume: 'root', options: 'ro', retain: false }],
+  ['root-user', { volume: 'root', options: 'user', retain: false }],
+])
+
 it
   .skipIf(process.platform !== 'linux')
   .each([
+    ...bootPermissions.keys(),
     'persistent',
     'disabled',
     'login-only',
@@ -738,7 +777,8 @@ it
     const wants = join(config, 'default.target.wants')
     const runtime = join(home, 'runtime')
     const clips = join(home, '.finder-lab-clips')
-    fs.mkdirSync(clips, { mode: 0o700 })
+    const permissions = bootPermissions.get(scenario)
+    if (permissions?.volume !== 'parent') fs.mkdirSync(clips, { mode: 0o700 })
     fs.mkdirSync(wants, { recursive: true })
     fs.mkdirSync(runtime)
     fs.mkdirSync(join(home, '.local/lib/finder'), { recursive: true })
@@ -809,6 +849,20 @@ it
             ['clips-tmpfs', clips],
           ]).get(scenario)
           const fstype = path === temporary ? 'tmpfs' : 'ext4'
+          if (args.includes('--fstab') && path === '/')
+            return JSON.stringify({
+              filesystems: [
+                {
+                  target: '/',
+                  source: '/dev/test1',
+                  fstype: 'ext4',
+                  options:
+                    permissions?.volume === 'root'
+                      ? permissions.options
+                      : 'defaults',
+                },
+              ],
+            })
           if (args.includes('--fstab'))
             return JSON.stringify({
               filesystems:
@@ -823,17 +877,22 @@ it
                             : '/dev/test2',
                         fstype: 'xfs',
                         options:
+                          permissions?.options ??
                           new Map([
                             ['manual-script-mount', 'rw,noauto'],
                             ['optional-separate-node', 'nofail'],
                             ['noexec-separate-node', 'rw,noexec'],
-                          ]).get(scenario) ?? 'defaults',
+                          ]).get(scenario) ??
+                          'defaults',
                       },
                     ],
             })
           if (scenario === 'unknown-node-mount' && path === process.execPath)
             return '{"filesystems":[]}'
           const separate =
+            (permissions?.volume === 'clips' && path === clips) ||
+            (permissions?.volume === 'parent' && path === home) ||
+            (permissions?.volume === 'node' && path === process.execPath) ||
             (scenario.endsWith('separate-node') && path === process.execPath) ||
             (['manual-script-mount', 'persistent-separate-script'].includes(
               scenario,
@@ -843,7 +902,8 @@ it
             filesystems: [
               separate
                 ? {
-                    target: join(path, '..'),
+                    target:
+                      path === clips || path === home ? path : join(path, '..'),
                     source: '/dev/test2',
                     fstype: 'xfs',
                     fsroot: '/',
@@ -892,11 +952,13 @@ it
       })
       const folder = join(home, '.finder-lab-clips')
       const files = fs.existsSync(folder) ? readdirSync(folder) : []
-      const persistent = [
-        'persistent',
-        'persistent-separate-node',
-        'persistent-separate-script',
-      ].includes(scenario)
+      const persistent =
+        permissions?.retain ??
+        [
+          'persistent',
+          'persistent-separate-node',
+          'persistent-separate-script',
+        ].includes(scenario)
       const clip = expect.stringMatching(/\.pcm$/)
       expect(files).toEqual(persistent ? [clip] : [])
       expect(log.mock.calls).toEqual(

@@ -407,10 +407,44 @@ function mountFor(path: string, boot: boolean) {
   return Array.isArray(mounts) && mounts.length === 1 ? mounts[0] : null
 }
 
+type MountUse = 'read' | 'execute' | 'delete'
+
+// mount(8) applies conflicting options in order. User mounts imply noexec
+// until a later exec. Only accept options whose boot behavior is known.
+function allowsAtBoot(options: string, use: MountUse) {
+  let writable = true
+  let executable = true
+  for (const [index, option] of options.split(',').entries()) {
+    if (option === 'defaults' && index === 0) continue
+    if (option === 'rw' || option === 'ro') writable = option === 'rw'
+    else if (['user', 'users', 'exec', 'noexec'].includes(option))
+      executable = option === 'exec'
+    else if (
+      ![
+        'auto',
+        'suid',
+        'nosuid',
+        'dev',
+        'nodev',
+        'async',
+        'sync',
+        'atime',
+        'noatime',
+        'relatime',
+        'strictatime',
+        'nodiratime',
+      ].includes(option)
+    )
+      return false
+  }
+  if (use === 'delete') return writable
+  if (use === 'execute') return executable
+  return true
+}
+
 // A persistent home says nothing about a nested mount or a runtime-installed
-// Node. Check each resolved dependency, including the boot source for mounts
-// other than the root filesystem.
-function persistentPath(path: string) {
+// Node. Check the boot configuration for each path, including the root mount.
+function persistentPath(path: string, use: MountUse) {
   const real = fs.realpathSync(path)
   if (real !== path) return false
   const mount = mountFor(real, false)
@@ -423,8 +457,11 @@ function persistentPath(path: string) {
     !['ext3', 'ext4', 'xfs', 'btrfs', 'f2fs', 'zfs'].includes(mount.fstype)
   )
     return false
-  if (mount.target === '/') return true
-  if (real !== mount.target && !real.startsWith(mount.target + '/'))
+  if (
+    mount.target !== '/' &&
+    real !== mount.target &&
+    !real.startsWith(mount.target + '/')
+  )
     return false
   const boot = mountFor(mount.target, true)
   return (
@@ -432,15 +469,7 @@ function persistentPath(path: string) {
     boot.source === mount.source &&
     boot.fstype === mount.fstype &&
     typeof boot.options === 'string' &&
-    boot.options.length > 0 &&
-    !boot.options
-      .split(',')
-      .some(
-        (option: string) =>
-          ['noauto', 'nofail', 'bind', 'rbind', '_netdev'].includes(option) ||
-          (real === process.execPath && option === 'noexec') ||
-          option.startsWith('x-systemd.'),
-      )
+    allowsAtBoot(boot.options, use)
   )
 }
 
@@ -455,10 +484,18 @@ function bootCommand(home: string, script: string, state: Set<string>) {
   if (!state.has('DropInPaths=') || !state.has('FragmentPath=' + fragment))
     return false
   if (![fragment, '../' + unit].includes(fs.readlinkSync(link))) return false
-  const paths = [home, process.execPath, script, config, fragment, wants]
   const folder = join(home, '.finder-lab-clips')
-  if (fs.lstatSync(folder, { throwIfNoEntry: false })) paths.push(folder)
-  if (!paths.every(persistentPath)) return false
+  const storage = fs.lstatSync(folder, { throwIfNoEntry: false })
+    ? folder
+    : home
+  if (
+    !persistentPath(storage, 'delete') ||
+    !persistentPath(process.execPath, 'execute') ||
+    ![home, script, config, fragment, wants].every((path) =>
+      persistentPath(path, 'read'),
+    )
+  )
+    return false
   fs.accessSync(process.execPath, fs.constants.X_OK)
   const model = linuxUnit()
   if (!model) return false
