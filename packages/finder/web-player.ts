@@ -3452,6 +3452,7 @@ function useSource(
     props.profile.preferredAudioLanguage === 'original' &&
     Boolean((original ?? listed.current.originalAudio)?.length) &&
     !selectedLanguage &&
+    !voice &&
     !avoided.current &&
     !exact.current?.anyAudio
   const backTo = () => {
@@ -3571,6 +3572,7 @@ function useSource(
       shown.supplied ||
       shown.manual ||
       selectedLanguage ||
+      (voice && !lacksAudio(tracks, voice)) ||
       avoided.current ||
       exact.current?.anyAudio ||
       pictured.current === shown.url ||
@@ -4555,7 +4557,9 @@ function useSource(
       playing.originalAudio ?? listed.current.originalAudio ?? []
     if (props.episode || !original) return undefined
     const profiles = automaticLanguage(props, listed.current)
-    const turns = [voice, original, profiles].flatMap((code) =>
+    // After consent, keep the replacement she was hearing.
+    const accepted = avoided.current ? heardIn(playing) : undefined
+    const turns = [voice, original, profiles, accepted].flatMap((code) =>
       code ? [[language(code), code] as const] : [],
     )
     const left = new Map(turns)
@@ -6347,7 +6351,11 @@ function useSource(
             : undefined))
         : (mediaFailed && trigger === 'stalled') ||
             (!props.episode && (newQuality || (automatic && pinnedHeight())))
-          ? originals?.[0]
+          ? originals?.find(
+              (code) =>
+                !avoided.current ||
+                language(code) !== language(avoided.current),
+            )
           : undefined)
     /** The next of `turns` takes its place once no file opens in it. */
     const takesOver = { voice: original }
