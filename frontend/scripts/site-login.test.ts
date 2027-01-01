@@ -163,7 +163,15 @@ it('returns only anonymous ordered evidence for the chosen sample through an aut
   const read = async (id: string, ...options: string[]) => {
     const result = await run('timeline', file, id, ...options)
     expect(result.err).toBe('')
-    return JSON.parse(result.out)
+    const report: unknown = JSON.parse(result.out)
+    if (
+      !report ||
+      typeof report !== 'object' ||
+      !('parts' in report) ||
+      !Array.isArray(report.parts)
+    )
+      throw new Error('Expected a playback report with a parts array')
+    return report
   }
   const privateCode = 'd'.repeat(32)
   const contaminated = [
