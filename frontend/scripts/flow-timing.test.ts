@@ -122,7 +122,29 @@ test('a tap separates the actual hold, click dispatch and first sampled sign', (
     processingStart: 1090,
     processingEnd: 1110,
   }
-  expect(touchPhases(heard, click, 142)).toEqual({
+  expect(
+    touchPhases(
+      heard,
+      {
+        click,
+        tap: 2,
+        upCapture: 1082,
+        width: 393,
+        scale: 1,
+        longTasks: [
+          [1020, 1085],
+          [1087, 1150],
+          [1200, 1280],
+        ],
+      },
+      142,
+    ),
+  ).toEqual({
+    tap: 2,
+    width: 393,
+    scale: 1,
+    upDelay: 9,
+    longTaskOverlap: 15,
     hold: 73,
     upToClick: 7,
     click: 80,
@@ -142,7 +164,25 @@ test('missing events and short clicks do not invent processing or an answer', ()
     processingStart: null,
     processingEnd: null,
   }
-  expect(touchPhases([down], click, null)).toEqual({
+  expect(
+    touchPhases(
+      [down],
+      {
+        click,
+        tap: null,
+        upCapture: null,
+        width: 393,
+        scale: null,
+        longTasks: [],
+      },
+      null,
+    ),
+  ).toEqual({
+    tap: null,
+    width: 393,
+    scale: null,
+    upDelay: null,
+    longTaskOverlap: null,
     hold: null,
     upToClick: null,
     click: 65,

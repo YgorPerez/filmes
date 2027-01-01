@@ -20,6 +20,7 @@ import {
   type ClickTiming,
   type FlowSample,
   type FlowWanted,
+  type TapTiming,
 } from '../scripts/flow-timing'
 import {
   CATEGORIES,
@@ -77,6 +78,10 @@ const keepLooks = ({ key, heardIn }: { key: string; heardIn: string }) => {
       if (kept !== heardIn) this.removeItem(kept)
   }
   const hear = ({ type, timeStamp, pointerType }: PointerEvent) => {
+    // Sample before the driver's own synchronous storage work.
+    const probe = window as ClickProbe
+    if (type === 'pointerup' && pointerType === 'touch' && probe.finishClick)
+      probe.upCapture = performance.timeOrigin + performance.now()
     const heard = JSON.parse(sessionStorage.getItem(heardIn) ?? '[]') as Heard[]
     const moves = type === 'pointermove'
     if (moves !== (pointerType === 'mouse')) return
@@ -182,6 +187,8 @@ async function openFlow<Look extends BaseLook, Arg>({
   await before?.(page)
   await addFrameProbe(page, reader, rests, arg)
   await page.addInitScript(keepLooks, { key: PAST, heardIn: HEARD })
+  if (by === 'touch' && (line.flow === 'profile' || line.flow === 'player'))
+    await page.addInitScript(countTouches)
   const cdp: CDPSession = await context.newCDPSession(page)
   const told = crosses ? await hearLooks<Look>(page, cdp) : null
   await slowDown(cdp, line.project === 'mobile')
@@ -303,12 +310,32 @@ function watch<Look extends BaseLook>(
   }
 }
 
-type ClickProbe = { finishClick?: () => ClickTiming | null }
+type ClickProbe = {
+  touches?: number
+  upCapture?: number
+  finishClick?: () => TapTiming
+}
+
+function countTouches() {
+  const probe = window as ClickProbe
+  probe.touches = 0
+  addEventListener(
+    'pointerdown',
+    ({ pointerType }) => {
+      if (pointerType === 'touch') probe.touches = (probe.touches ?? 0) + 1
+    },
+    { capture: true, passive: true },
+  )
+}
 
 /** One scripted tap. Keep the capture listener cheap and never retain a
  * target. Event Timing can omit short events, even at its lowest threshold. */
 function observeClick() {
   const origin = performance.timeOrigin
+  const probe = window as ClickProbe
+  const before = probe.touches
+  const width = innerWidth
+  const scale = visualViewport?.scale ?? null
   let click: ClickTiming | null = null
   const capture = (event: MouseEvent) => {
     click = {
@@ -318,8 +345,15 @@ function observeClick() {
       processingEnd: null,
     }
   }
+  const longTasks: TapTiming['longTasks'] =
+    PerformanceObserver.supportedEntryTypes.includes('longtask') ? [] : null
   const record = (entries: PerformanceEntry[]) => {
     for (const entry of entries) {
+      if (entry.entryType === 'longtask') {
+        const start = origin + entry.startTime
+        longTasks?.push([start, start + entry.duration])
+        continue
+      }
       if (
         !click ||
         entry.name !== 'click' ||
@@ -331,25 +365,29 @@ function observeClick() {
       click.processingEnd = origin + timing.processingEnd
     }
   }
-  const observer = PerformanceObserver.supportedEntryTypes.includes('event')
-    ? new PerformanceObserver((list) => record(list.getEntries()))
-    : null
-  const options = { type: 'event', durationThreshold: 16 }
-  observer?.observe(options)
+  const observer = new PerformanceObserver((list) => record(list.getEntries()))
+  if (PerformanceObserver.supportedEntryTypes.includes('event')) {
+    const options = { type: 'event', durationThreshold: 16 }
+    observer.observe(options)
+  }
+  if (longTasks) observer.observe({ type: 'longtask' })
   addEventListener('click', capture, {
     once: true,
     passive: true,
     capture: true,
   })
-  const probe = window as ClickProbe
   probe.finishClick = () => {
+    const upCapture = probe.upCapture ?? null
+    delete probe.upCapture
     removeEventListener('click', capture, true)
-    if (observer) {
-      record(observer.takeRecords())
-      observer.disconnect()
-    }
+    record(observer.takeRecords())
+    observer.disconnect()
     delete probe.finishClick
-    return click
+    const tap =
+      before !== undefined && probe.touches === before + 1
+        ? probe.touches
+        : null
+    return { click, tap, upCapture, width, scale, longTasks }
   }
 }
 
@@ -365,12 +403,14 @@ async function giveCommands<Look extends BaseLook>(
   await forget(page)
   told?.splice(0)
   const all = asked(await lookAt<Look>(page))
+  const command = all[0]?.name
   const tap =
     flow.by === 'touch' &&
     from === 'pointerdown' &&
     all.length === 1 &&
-    ((about.flow === 'profile' && all[0]?.name === 'settings') ||
-      (about.flow === 'player' && all[0]?.name === 'start'))
+    ((about.flow === 'profile' &&
+      (command === 'settings' || command === 'account')) ||
+      (about.flow === 'player' && (command === 'start' || command === 'show')))
   if (tap) await page.evaluate(observeClick)
   await give()
   const came = watch(flow, all, from)
@@ -384,7 +424,7 @@ async function giveCommands<Look extends BaseLook>(
   )
   await rest(page, NEVER_MS)
   const { samples, cost, answers, heard } = await came()
-  const click = tap
+  const probe = tap
     ? await page
         .evaluate(() => (window as ClickProbe).finishClick?.() ?? null)
         .catch((error: unknown) => {
@@ -401,7 +441,7 @@ async function giveCommands<Look extends BaseLook>(
       ...about,
       name,
       ...(tap && {
-        touch: touchPhases(heard, click, answers[i]?.taken ?? null),
+        touch: touchPhases(heard, probe, answers[i]?.taken ?? null),
       }),
       first: flow.isFirst,
       load: busy,

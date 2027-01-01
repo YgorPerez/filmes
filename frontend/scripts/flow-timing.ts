@@ -119,13 +119,25 @@ export interface ClickTiming {
   processingEnd: number | null
 }
 
-/** Milliseconds from pointerdown unless the field names both endpoints.
+export interface TapTiming {
+  click: ClickTiming | null
+  tap: number | null
+  upCapture: number | null
+  width: number
+  scale: number | null
+  longTasks: [start: number, end: number][] | null
+}
+
+/** Tap counts touch downs in this document. Width and scale describe the
+ * viewport before the tap. Up delay ends at pointerup capture. Other event
+ * times are milliseconds from pointerdown unless named as intervals.
  * Taken is the existing frame sample, not a physical presentation time. */
 export function touchPhases(
   heard: readonly { type: string; at: number }[],
-  timing: ClickTiming | null,
+  probe: TapTiming | null,
   taken: number | null,
 ) {
+  const timing = probe?.click
   const down = heard.find(({ type }) => type === 'pointerdown')?.at
   const up = heard.find(({ type }) => type === 'pointerup')?.at
   const offset = (at?: number | null) =>
@@ -135,6 +147,14 @@ export function touchPhases(
   const click = offset(timing?.at)
   const processingEnd = offset(timing?.processingEnd)
   return {
+    tap: probe?.tap ?? null,
+    width: probe?.width ?? null,
+    scale: probe?.scale ?? null,
+    upDelay:
+      up === undefined || !probe || probe.upCapture === null
+        ? null
+        : probe.upCapture - up,
+    longTaskOverlap: overlap(probe?.longTasks, up, timing?.processingStart),
     hold: offset(up),
     upToClick: up === undefined || !timing ? null : timing.at - up,
     click,
@@ -144,4 +164,20 @@ export function touchPhases(
     endToTaken: untilSign(processingEnd),
     clickToTaken: untilSign(click),
   }
+}
+
+// Main-thread long tasks are disjoint. Count only the part between the
+// release timestamp and click dispatch, even if a task spans either bound.
+function overlap(
+  tasks: TapTiming['longTasks'] | undefined,
+  up: number | undefined,
+  start: number | null | undefined,
+) {
+  if (!tasks || up === undefined || start === null || start === undefined)
+    return null
+  if (start < up) return null
+  return tasks.reduce(
+    (sum, [a, b]) => sum + Math.max(0, Math.min(b, start) - Math.max(a, up)),
+    0,
+  )
 }
