@@ -125,6 +125,8 @@ async function watched(kept: object = {}, language?: string) {
   let leave: (() => void) | undefined
   await act(async () => {
     leave = result.current.attach(video)
+    // The reader confirms the recording actually played in Portuguese.
+    if (language) result.current.fileStart().plays?.('pt-BR')
     Object.assign(video, { readyState: 4 })
     result.current.loaded(video)
     result.current.recovered()

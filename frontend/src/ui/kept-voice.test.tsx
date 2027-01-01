@@ -2,10 +2,28 @@
 // The voice the next play starts from (#6130): the one she picked by hand, and
 // never one that the player chose.
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { startFile, leaveStart } from './file-start'
 import { film } from './film-props.fixture'
 
+vi.mock('./open-file', async (load) => ({
+  ...(await load<object>()),
+  openTracks: async (url: string) => ({
+    reader: 'page',
+    tracks: [
+      {
+        id: 1,
+        position: 1,
+        language: 'en',
+        role: url.endsWith('/main') ? 'main' : 'commentary',
+      },
+    ],
+    dispose: () => undefined,
+  }),
+}))
+
+const requests: object[] = []
 Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
 
 const ID = 'a'.repeat(64)
@@ -18,6 +36,7 @@ let said: string[] | undefined
 let other: string
 
 beforeEach(() => {
+  requests.length = 0
   localStorage.clear()
   original = ['de']
   said = undefined
@@ -25,6 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
+    requests.push(JSON.parse(init!.body as string) as object)
     const { from, requestedAudio } = JSON.parse(init!.body as string) as {
       from?: number
       requestedAudio?: string
@@ -69,9 +89,14 @@ const asksOriginal = (more: Partial<FilmPlayerProps['profile']> = {}) => ({
 })
 
 /** A page that plays a file with these voices, listed by the browser. */
-async function plays(said: string[], props: FilmPlayerProps = asksOriginal()) {
+async function plays(
+  said: string[],
+  props: FilmPlayerProps = asksOriginal(),
+  opening?: string,
+) {
   const { result, unmount } = renderHook(() => usePlayer(props, () => {}))
   await act(() => result.current.play(0))
+  if (opening) await act(async () => result.current.viewing.pickAudio(opening))
   let list: Voice[]
   let audioTracks: EventTarget & { length: number }
   let video: HTMLVideoElement
@@ -116,6 +141,8 @@ async function plays(said: string[], props: FilmPlayerProps = asksOriginal()) {
   return {
     on,
     metadata,
+    reader: () => result.current.fileStart(),
+    recover: () => act(async () => result.current.recovered()),
     /** Picks one in the browser's own list, which tells nobody else. */
     turnTo,
     shows,
@@ -134,8 +161,10 @@ async function plays(said: string[], props: FilmPlayerProps = asksOriginal()) {
       await act(async () => result.current.replacement?.check(tried))
     },
     /** Picks a voice that the page plays by itself. */
-    reads: (language: string) =>
-      act(async () => result.current.audioChosen(language)),
+    reads: (language: string, aside?: boolean) =>
+      act(async () =>
+        result.current.audioChosen(language, undefined, undefined, aside),
+      ),
     /** Picks it in Voz. */
     async picks(said: string) {
       await turnTo(said)
@@ -305,4 +334,397 @@ it('a voice the page plays by itself is kept, whatever the label of the file', a
   await first.reads('ru')
   await first.leave()
   expect((await plays(['en', 'ru', 'de'])).on()).toBe('ru')
+})
+
+/** An episode of a show, for who asks for the original. */
+const episode = (
+  number: number,
+  more: Partial<FilmPlayerProps['profile']> = {},
+  rest: Partial<FilmPlayerProps> = {},
+): FilmPlayerProps => ({
+  ...asksOriginal(more),
+  episode: {
+    season: 1,
+    episode: number,
+    episodeId: `tt900000${number}`,
+    code: `S01E0${number}`,
+  },
+  ...rest,
+})
+const ALL = ['ru', 'en', 'de']
+
+describe('the next episode (#6162)', () => {
+  it.each(['main', 'commentary'])(
+    'only dialogue confirms a first embedded track with role %s',
+    async (role) => {
+      const page = await plays(['de'], episode(1))
+      await page.asks('en')
+      await page.shows([])
+      const video = document.createElement('video')
+      const reader = page.reader()
+      const played = vi.fn<typeof reader.plays>(reader.plays)
+      await act(async () => {
+        startFile(video, 'https://link.example/' + role, () => ({
+          time: 0,
+          languages: ['en'],
+          plays: played,
+        }))
+        await waitFor(() => expect(played).toHaveBeenCalled())
+      })
+      await page.recover()
+      leaveStart(video)
+      await page.leave()
+      expect((await plays(ALL, episode(2))).on()).toBe(
+        role === 'main' ? 'en' : 'de',
+      )
+    },
+  )
+
+  it('reads and forgets a manual file under an inherited voice', async () => {
+    const first = await plays(ALL, episode(1))
+    await first.picks('en')
+    await first.leave()
+    const second = await plays(ALL, episode(2))
+    await second.asks()
+    await second.shows(['und'])
+    await second.leave()
+    const kept = () =>
+      Object.keys(localStorage).find(
+        (key) => key.startsWith('finder:last:') && key.includes('tt9000002'),
+      )
+    expect(kept()).toBeDefined()
+    requests.length = 0
+    const { result } = renderHook(() => usePlayer(episode(2), () => {}))
+    await act(() => result.current.play(0))
+
+    expect(requests).toContainEqual(
+      expect.objectContaining({ preferredFile: OTHER, handPicked: true }),
+    )
+    await act(() => result.current.chooseQuality(720))
+    expect(kept()).toBeUndefined()
+  })
+
+  it('keeps each episode under her profile when the inherited voice changes', async () => {
+    const tracks = [...ALL, 'fr', 'es']
+    for (const [at, code] of ['en', 'fr', 'es'].entries()) {
+      const page = await plays(tracks, episode(at + 1))
+      await page.picks(code)
+      await page.leave()
+    }
+    expect((await plays(tracks, episode(2))).on()).toBe('fr')
+  })
+
+  it.each([undefined, 'fr'])(
+    'commentary cannot confirm a missing voice after a previous pick of %s',
+    async (prior) => {
+      const page = await plays(['ru', 'de', 'fr'], episode(1))
+      if (prior) await page.picks(prior)
+      await page.asks('en')
+      await page.shows(['ru', 'en Commentary'])
+      await page.picks('en Commentary')
+      await page.leave()
+      const key = Object.keys(localStorage).find((k) =>
+        k.startsWith('finder:last:'),
+      )!
+      const last = JSON.parse(localStorage.getItem(key)!) as {
+        voice?: string
+        picked?: boolean
+      }
+      expect(last.voice).toBe(prior)
+      expect(last.picked).toBeUndefined()
+      expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe(prior ?? 'de')
+    },
+  )
+
+  it.each(['before', 'after'])(
+    'a read %s the old player detached cannot confirm a reopened file',
+    async (when) => {
+      const first = await plays(['ru', 'de'], episode(1))
+      await first.asks('en')
+      await first.shows([])
+      const old = first.reader()
+      if (when === 'before') old.plays?.('en')
+      await first.shows(['und'])
+      if (when === 'after') old.plays?.('en')
+      await first.recover()
+      await first.leave()
+      expect((await plays(ALL, episode(2))).on()).toBe('de')
+    },
+  )
+
+  it.each(['picks', 'turnTo', 'reads'] as const)(
+    'starts in the voice she %s, before the one before it is gone, and so does the one after',
+    async (way) => {
+      const first = await plays(ALL, episode(1))
+      await first[way]('en')
+      const second = await plays(ALL, episode(2))
+      expect(second.on()).toBe('en')
+      await first.leave()
+      await second.leave()
+      expect((await plays(ALL, episode(3))).on()).toBe('en')
+    },
+  )
+
+  it('starts in the one that already played, once she picks it', async () => {
+    const first = await plays(['ru', 'en'], episode(1))
+    await first.picks('en')
+    expect((await plays(ALL, episode(2))).on()).toBe('en')
+  })
+
+  it.each([
+    { tracks: ['ru'], picked: false },
+    { tracks: ['und'], picked: false },
+    { tracks: [], picked: false },
+    { tracks: ['en Commentary'], picked: false },
+    { tracks: ['ru', 'en'], picked: true },
+  ])(
+    'keeps the file and its requested voice only when heard in $tracks',
+    async ({ tracks, picked }) => {
+      const first = await plays(['ru', 'de'], episode(1))
+      await first.asks('en')
+      expect(first.file()).toBe(OTHER)
+      await first.shows(tracks)
+      await first.leave()
+      const key = Object.keys(localStorage).find((k) =>
+        k.startsWith('finder:last'),
+      )!
+      const last = JSON.parse(localStorage.getItem(key)!) as {
+        fileId: string
+        picked?: boolean
+        voice?: string
+      }
+      expect(last.fileId).toBe(OTHER)
+      expect(last.picked).toBe(picked || undefined)
+      expect(last.voice).toBe(picked ? 'en' : undefined)
+      expect((await plays(ALL, episode(2))).on()).toBe(picked ? 'en' : 'de')
+    },
+  )
+
+  it('keeps an explicit file even with no identified voice', async () => {
+    const first = await plays(['ru', 'de'], episode(1))
+    await first.asks()
+    await first.shows(['und'])
+    await first.leave()
+    const key = Object.keys(localStorage).find((k) =>
+      k.startsWith('finder:last'),
+    )!
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+      fileId: OTHER,
+      picked: true,
+      byHand: true,
+    })
+  })
+
+  it.each([
+    { where: 'same', tracks: ['fr', 'en'], expected: 'en' },
+    { where: 'other', tracks: ['en'], expected: 'en' },
+    { where: 'other', tracks: ['de'], expected: 'fr' },
+    { where: 'other', tracks: ['und'], expected: 'fr' },
+  ])(
+    'a later pick in the $where file with $tracks follows a French opening pick',
+    async ({ where, tracks, expected }) => {
+      const first = await plays(
+        where === 'same' ? tracks : ['fr'],
+        episode(1),
+        'fr',
+      )
+      expect(first.on()).toBe('fr')
+      if (where === 'same') await first.picks('en')
+      else {
+        const stale = first.reader()
+        await first.asks('en')
+        await first.shows(tracks)
+        stale.plays?.('fr')
+        await first.recover()
+      }
+      expect(first.file()).toBe(where === 'same' ? ID : OTHER)
+      await first.leave()
+      expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe(expected)
+    },
+  )
+
+  it('reopens in the last native choice after a confirmed opening pick', async () => {
+    const first = await plays(ALL, episode(1))
+    await first.picks('en')
+    await first.leave()
+    const again = await plays([...ALL, 'fr'], episode(1), 'fr')
+    expect(again.on()).toBe('fr')
+    await again.picks('en')
+    await again.leave()
+    expect((await plays([...ALL, 'fr'], episode(1))).on()).toBe('en')
+  })
+
+  it('starts in the voice another file brought', async () => {
+    const first = await plays(['ru', 'de'], episode(1))
+    await first.asks('en')
+    await first.shows(['ru', 'en'])
+    expect((await plays(ALL, episode(2))).on()).toBe('en')
+  })
+
+  it('goes back to hers after one that only played, or did not come', async () => {
+    const first = await plays(['ru', 'en'], episode(1))
+    expect(first.on()).toBe('en')
+    expect((await plays(ALL, episode(2))).on()).toBe('de')
+    other = 'ja'
+    const third = await plays(['ru', 'de'], episode(3))
+    await third.asks('ja')
+    await third.shows(['ru'])
+    expect((await plays(['ru', 'ja', 'de'], episode(4))).on()).toBe('de')
+  })
+
+  it('does not take the language of a commentary, which leaves the voice she had', async () => {
+    const voices = ['ru', 'en Commentary', 'fr', 'de']
+    const first = await plays(voices, episode(1))
+    await first.picks('en Commentary')
+    expect((await plays(ALL, episode(2))).on()).toBe('de')
+    await first.picks('fr')
+    await first.picks('en Commentary')
+    expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe('fr')
+    await first.leave()
+    // In an episode that began in the voice of the one before.
+    const second = await plays([...voices, 'en'], episode(2))
+    await second.picks('en Commentary')
+    expect((await plays(voices, episode(3))).on()).toBe('fr')
+    const again = await plays(voices)
+    await again.picks('fr')
+    await again.picks('en Commentary')
+    await again.leave()
+    expect((await plays(voices)).on()).toBe('fr')
+    // The same episode, later.
+    expect((await plays([...ALL, 'fr'], episode(1))).on()).toBe('fr')
+  })
+
+  it('nor of one the page plays by itself', async () => {
+    const first = await plays(['ru'], episode(1))
+    await first.reads('en', true)
+    expect((await plays(ALL, episode(2))).on()).toBe('de')
+  })
+
+  it('nor for an anime dubbed or subtitled', async () => {
+    const details = { anime: true, title: 'Anime' }
+    const first = episode(1, { animeAudio: 'subtitled' }, { details })
+    const page = await plays(['ru', 'en Commentary', 'de'], first)
+    await page.picks('en Commentary')
+    const next = { ...episode(2), details, profile: first.profile }
+    const { result } = renderHook(() => usePlayer(next, () => {}))
+    expect(result.current.viewing.audio).toBe('original')
+    // There her voice is the profile's to keep, which says it anew.
+    await page.picks('ru')
+    const fresh = { ...next, profile: { ...first.profile } }
+    const later = renderHook(() => usePlayer(fresh, () => {}))
+    expect(later.result.current.viewing.audio).toBe('original')
+  })
+
+  it('keeps the region she asks for when the file only says the language', async () => {
+    const hers = { preferredAudioLanguage: 'pt-BR' }
+    const first = await plays(['en', 'pt'], episode(1, hers))
+    await first.picks('pt')
+    const { result } = renderHook(() => usePlayer(episode(2, hers), () => {}))
+    expect(result.current.viewing.audio).toBe('pt-BR')
+  })
+
+  it('goes back to hers after a track with no language', async () => {
+    const first = await plays(['ru', 'en', 'und'], episode(1))
+    await first.picks('en')
+    await first.picks('und')
+    expect((await plays(ALL, episode(2))).on()).toBe('de')
+  })
+
+  it.each([
+    ['another film', { ...asksOriginal(), film: 'tt9000202' }],
+    ['another show', episode(2, {}, { film: 'tt9000202' })],
+    ['another person', episode(2, {}, { person: 'ana' })],
+    [
+      'a profile whose languages changed',
+      episode(2, { fallbackAudioLanguage: 'fr' }),
+    ],
+  ])('is not %s', async (_, next) => {
+    const first = await plays(ALL, episode(1))
+    await first.picks('en')
+    expect((await plays(ALL, next)).on()).toBe('de')
+  })
+
+  it('has the voice ahead of her list with "Só estes" on, which limits the rest', async () => {
+    const only = { audioLanguages: ['original'], onlyAudioLanguages: true }
+    const first = await plays(ALL, episode(1, only))
+    await first.picks('en')
+    expect((await plays(ALL, episode(2, only))).on()).toBe('en')
+    expect((await plays(['ru', 'de'], episode(3, only))).on()).toBe('de')
+  })
+
+  it('an episode played again starts in its own voice, and gives it to the next', async () => {
+    const first = await plays([...ALL, 'fr'], episode(1))
+    await first.picks('en')
+    await first.leave()
+    const second = await plays([...ALL, 'fr'], episode(2))
+    await second.picks('fr')
+    await second.leave()
+    expect((await plays([...ALL, 'fr'], episode(1))).on()).toBe('en')
+    expect((await plays([...ALL, 'fr'], episode(3))).on()).toBe('en')
+  })
+
+  it.each(
+    [
+      { voices: [...ALL, 'fr'], expected: 'fr' },
+      { voices: ['de', 'en'], expected: 'en' },
+      { voices: ['und'], expected: 'en' },
+    ].flatMap((row) => [1, 2].map((next) => ({ ...row, next }))),
+  )(
+    'episode $next after a new French pick while reopening the same file with $voices carries only confirmed dialogue',
+    async ({ voices, expected, next }) => {
+      const first = await plays(ALL, episode(1))
+      await first.picks('en')
+      await first.leave()
+      const again = await plays(voices, episode(1), 'fr')
+      expect(again.file()).toBe(ID)
+      expect(again.on()).toBe(voices.includes('fr') ? 'fr' : voices[0])
+      await again.leave()
+      expect((await plays([...ALL, 'fr'], episode(next))).on()).toBe(expected)
+    },
+  )
+
+  it.each([
+    ['pickAudio', 'en', ALL, 'en'],
+    // Her answer to the question of "Só estes" is for one episode.
+    ['acceptLanguage', 'en', ALL, 'fr'],
+    ['pickAudio', 'original', ALL, 'de'],
+    ['pickAudio', 'original', ['ru', 'fr'], 'fr'],
+    // Then she turned to a track with no language.
+    ['pickAudio', 'en', ALL, 'fr', 'und'],
+  ] as const)(
+    'after %s(%s) while this one opened, with %j in the file: %s',
+    async (way, language, voices, starts, then?: string) => {
+      const hers = { preferredAudioLanguage: 'fr' }
+      const props = episode(1, hers)
+      const { result } = renderHook(() => usePlayer(props, () => {}))
+      await act(async () => {
+        if (way === 'pickAudio') result.current.viewing.pickAudio(language)
+        else result.current.acceptLanguage(language)
+      })
+      const video = document.createElement('video')
+      const audioTracks = Object.assign(new EventTarget(), voices.map(voice), {
+        length: voices.length,
+      })
+      Object.defineProperties(video, {
+        readyState: { value: 4 },
+        duration: { value: 6000 },
+        audioTracks: { value: audioTracks },
+      })
+      await act(async () => {
+        result.current.attach(video)
+        result.current.loaded(video)
+      })
+      await act(
+        async () => void video.dispatchEvent(new Event('loadedmetadata')),
+      )
+      await act(async () => result.current.recovered())
+      if (then)
+        await act(async () => {
+          result.current.audioChosen(then)
+          result.current.recovered()
+        })
+      const next = await plays([...ALL, 'fr'], episode(2, hers))
+      expect(next.on()).toBe(starts)
+    },
+  )
 })

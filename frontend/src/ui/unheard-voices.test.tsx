@@ -804,3 +804,35 @@ it('exhausting the files never brings a known dub back for the original', async 
   await waitFor(() => expect(player.current.failure).toBeDefined())
   expect(player.current.source?.next).toBe(3)
 })
+
+it('the next episode waits for audio media, ignores init and keeps the last voice after a refusal', async () => {
+  const show = { ...film, film: 'tt900898', episode: series().episode }
+  const listed = new Voices('jpn', 'fre', 'eng')
+  const { player, video } = await title([['ja']], { listed, anime: show })
+  const next = () =>
+    renderHook(() =>
+      usePlayer(
+        { ...show, episode: { ...show.episode, episode: 2, episodeId: 'tt2' } },
+        () => {},
+      ),
+    ).result.current.viewing.audio
+  const motor = turnsTo(2, 0, 'audio', video)
+  const initial = next()
+  await act(async () => {
+    listed.turns(2)
+    player.current.audioChosen('eng')
+  })
+  expect(next()).toBe(initial)
+  await act(async () => {
+    motor.sounds()
+  })
+  expect(next()).toBe('eng')
+  await act(async () => {
+    motor.engine.audioTrack = 1
+    listed.turns(1)
+    player.current.audioChosen('fre')
+    motor.refuses()
+    listed.turns(motor.engine.audioTrack)
+  })
+  expect(next()).toBe('eng')
+})

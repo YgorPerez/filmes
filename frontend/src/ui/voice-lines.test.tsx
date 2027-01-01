@@ -54,7 +54,7 @@ function open(
         leave: () => undefined,
       }}
       source={{
-        url: 'https://link.example/film.mp4',
+        url: 'data:video/mp4;base64,AAAA',
         next: 1,
         sources: [1, 2, 3, 4],
         sourceDetails: files,
@@ -124,9 +124,13 @@ it('the line she tapped is on while its file opens, and says which', () => {
   expect(lines()).toContainEqual(['Alemão (original)Abrindo Fonte 4', true])
 })
 
-it.each(['click', 'Enter', ' '])(
-  'confirming the current row with %j saves only an observed anime voice',
-  async (key) => {
+it.each(
+  ['click', 'Enter', ' '].flatMap((key) =>
+    [true, false].map((anime) => ({ key, anime })),
+  ),
+)(
+  'confirming the current row with $key saves only an observed voice (anime $anime)',
+  async ({ key, anime: isAnime }) => {
     const saved: unknown[] = []
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       if (url.endsWith('audio-anime'))
@@ -134,7 +138,7 @@ it.each(['click', 'Enter', ' '])(
       if (url.endsWith('resolver'))
         return Response.json({
           ...files[2],
-          url: 'https://link.example/film.mp4',
+          url: 'data:video/mp4;base64,AAAA',
           originalAudio: ['fr'],
           sourceDetails: files,
           sources: [1, 2, 3, 4],
@@ -144,8 +148,12 @@ it.each(['click', 'Enter', ' '])(
     const anime = {
       ...film,
       film: 'tt900010' + ['click', 'Enter', ' '].indexOf(key),
-      profile: { ...film.profile, animeAudio: 'subtitled' },
-      details: { title: 'Anime', anime: true },
+      profile: {
+        ...film.profile,
+        preferredAudioLanguage: 'original',
+        animeAudio: 'subtitled',
+      },
+      details: { title: 'Show', anime: isAnime },
       episode: { season: 1, episode: 1, episodeId: 'tt1', code: 'S01E01' },
     }
     const { result } = renderHook(() => usePlayer(anime, () => {}))
@@ -179,7 +187,7 @@ it.each(['click', 'Enter', ' '])(
     act(() => {
       confirm()
     })
-    expect(saved).toMatchObject([{ language: 'fr' }])
+    expect(saved).toMatchObject(isAnime ? [{ language: 'fr' }] : [])
     expect(next()).toBe('fr')
   },
 )
@@ -195,7 +203,7 @@ it('the line that is on, pressed again, is a voice she picked', () => {
 })
 
 it.each([' ', 'Enter'])(
-  'the voice that is on already is hers by the key %j too, once',
+  'a source label alone cannot confirm the voice by the key %j',
   (key) => {
     const audioChosen = vi.fn<typeof storyPlayer.audioChosen>()
     open('voice', { audioChosen }, {}, { next: 3 })

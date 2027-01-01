@@ -1,3 +1,4 @@
+import { isAside } from '@filmes/finder/audio-role'
 import { titleLine } from '@filmes/finder/title-card'
 import { titleWord } from '@filmes/engine/title-word'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
@@ -511,10 +512,14 @@ function useAudioGroup(
       if (embedded.switching !== undefined || isSearch(value)) return
       const on = file.tracks.find((track) => track.value === value)
       const language = on ? on.language : file.heard
-      if (language) return player.audioChosen(language)
-      // With no track, the checked line only repeats the source's claim.
-      const hint = !on && audioHint(source)
-      if (hint) player.audioChosen(hint, undefined, 'hint')
+      if (!language) {
+        const hint = !on && audioHint(source)
+        if (hint) player.audioChosen(hint, undefined, 'hint')
+        return
+      }
+      if (on && isAside(on))
+        player.audioChosen(language, undefined, undefined, true)
+      else player.audioChosen(language)
     },
     choose(value) {
       const other = lines.find((line) => line.value === value)

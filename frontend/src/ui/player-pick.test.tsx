@@ -1355,7 +1355,14 @@ it.each([false, true])(
     expect(note).toBe(byHand ? undefined : 'só em inglês · a confirmar')
     expect(first.plays()).toMatch(/^en/)
     await act(async () => first.player().recovered())
-    const film = element(40)
+    const film = element(40, true, {
+      audioTracks: {
+        value: Object.assign(new EventTarget(), {
+          0: { language: 'en', enabled: true },
+          length: 1,
+        }),
+      },
+    })
     await act(async () => void first.player().attach(film))
     await act(async () => first.player().loaded(film))
     await act(async () => first.player().recovered())

@@ -46,15 +46,16 @@ type Named = {
   role?: AudioRole
 }
 
-/** Of `tracks`, the ones that speak the film: a commentary or an audio
- * description is in some language too, and is no voice of it. All of them when
- * no other is there. */
-export function dialogueOf<T extends Named>(tracks: readonly T[]) {
-  const spoken = tracks.filter(
-    ({ role, language, label }) =>
-      !['commentary', 'description'].includes(
-        role ?? audioRole({ language, name: label }),
-      ),
+/** A commentary or an audio description: it is in some language too, and is no
+ * voice of the film. */
+export const isAside = ({ role, language, label }: Named) =>
+  ['commentary', 'description'].includes(
+    role ?? audioRole({ language, name: label }),
   )
+
+/** Of `tracks`, the ones that speak the film. All of them when no other is
+ * there. */
+export function dialogueOf<T extends Named>(tracks: readonly T[]) {
+  const spoken = tracks.filter((track) => !isAside(track))
   return spoken.length ? spoken : tracks
 }
