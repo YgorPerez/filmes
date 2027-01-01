@@ -103,6 +103,7 @@ export async function throughWays<A>(
   ways: Ways,
   signal: AbortSignal,
   open: (way: Way) => Promise<A>,
+  onRefusal?: () => void,
 ): Promise<{ way: Way; got: A }> {
   const failures: { way: Way; error: unknown }[] = []
   for await (const way of each(ways))
@@ -112,6 +113,7 @@ export async function throughWays<A>(
       return { way, got }
     } catch (error) {
       if (error instanceof KeyFailed) throw error
+      onRefusal?.()
       failures.push({ way, error })
     }
   const fetching = failures.find(({ error }) => reason(error) === 'preparing')

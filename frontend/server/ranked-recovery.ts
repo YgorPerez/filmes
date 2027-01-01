@@ -7,6 +7,11 @@ export type PreparationSample = {
   outcome: 'ready' | 'exhausted' | 'cancelled' | 'failed'
 }
 
+export type OpeningTurn = {
+  acquire: () => Promise<void>
+  release: () => void
+}
+
 type Schedule<C> = {
   width: PreparationWidth
   next?: (waiting: C[], active: C[], canWaitForRefill: boolean) => C | undefined
@@ -30,7 +35,7 @@ export async function rankedRecovery<C, T>(
   probe: (
     candidate: C,
     signal: AbortSignal,
-    turn: () => Promise<void>,
+    turn: OpeningTurn,
   ) => Promise<T | null>,
   kind: 'metadata' | 'link' | 'ready',
   {
@@ -59,6 +64,9 @@ export async function rankedRecovery<C, T>(
   // Queue only entries that have a usable link. Keep the opening turn
   // through verification so a winner never opens a second link.
   const turns = new Map<number, PromiseWithResolvers<void>>()
+  function release(index: number) {
+    if (turns.delete(index)) turns.values().next().value?.resolve()
+  }
   let started = 0
   let peak = 0
   let best: { index: number; result: T } | undefined
@@ -103,7 +111,7 @@ export async function rankedRecovery<C, T>(
         break
       waiting.splice(waiting.indexOf(file), 1)
       const index = files.indexOf(file)
-      function turn() {
+      function acquire() {
         work.throwIfAborted()
         const queued = turns.get(index)
         if (queued) return queued.promise
@@ -114,7 +122,9 @@ export async function rankedRecovery<C, T>(
       }
       pending.set(
         index,
-        probe(file, work, turn).then((result) => ({ index, result })),
+        probe(file, work, { acquire, release: () => release(index) }).then(
+          (result) => ({ index, result }),
+        ),
       )
       started++
       peak = Math.max(peak, pending.size)
@@ -171,7 +181,6 @@ export async function rankedRecovery<C, T>(
       }
       const { index, result } = answer
       pending.delete(index)
-      const heldTurn = turns.delete(index)
       if (result === null) failed.push(files[index]!)
       else if (
         idleExpired &&
@@ -181,7 +190,7 @@ export async function rankedRecovery<C, T>(
         reserve ??= { index, result }
       } else if (!best || index < best.index) best = { index, result }
       if (!best) {
-        if (heldTurn) turns.values().next().value?.resolve()
+        release(index)
         fill()
         continue
       }

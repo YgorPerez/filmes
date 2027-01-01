@@ -35,6 +35,7 @@ import {
 import { atLastHeight, heldFiles } from './last-height'
 import {
   rankedRecovery,
+  type OpeningTurn,
   type PreparationSample,
   type PreparationWidth,
 } from './ranked-recovery'
@@ -3802,7 +3803,7 @@ async function prepareHeld(
   opening: Opening,
   signal: AbortSignal,
   attempted: Set<string>,
-  turn: () => Promise<void>,
+  turn: OpeningTurn,
   read: ReturnType<typeof inventoryReader>,
 ) {
   const { now, later } = opening.waysOf(file)
@@ -3824,7 +3825,7 @@ async function prepareHeld(
           const ready = await read(client, file, id, signal)
           signal.throwIfAborted()
           if (!ready?.link) throw noSource()
-          await turn()
+          await turn.acquire()
           signal.throwIfAborted()
           const held = await heldForPlay(ready, id)
           signal.throwIfAborted()
@@ -3832,6 +3833,9 @@ async function prepareHeld(
           return openReady(client, signal, held, attempted)
         }),
       ),
+    // Release before waiting for later keys or reading another service.
+    // A successful opening keeps its turn through track verification.
+    turn.release,
   )
   signal.throwIfAborted()
   return readied(file, way.client, got, { ...opening, signal }, signal)
@@ -3947,7 +3951,7 @@ async function prepareFromIntent(
   async function prepare(
     file: Candidate,
     work: AbortSignal,
-    turn: () => Promise<void>,
+    turn: OpeningTurn,
   ): Promise<OpenedRanked | null> {
     if (file === activeFallback?.file) {
       try {

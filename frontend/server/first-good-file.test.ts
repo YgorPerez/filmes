@@ -4926,3 +4926,108 @@ test.each(['initial', 'late', 'opening', 'cancelled'])(
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['queued', 'late', 'late-key', 'retry', 'cancelled'])(
+  'a refused UHD releases the opening turn before the next service reads state (%s) (#6242)',
+  async (mode) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const first = key('first-' + mode, 'c', 'b')
+    const second = {
+      ...key('second-' + mode, 'c'),
+      service: 'real-debrid' as const,
+    }
+    const stop = new AbortController()
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    let lookup: AbortSignal | undefined
+    if (mode === 'late-key')
+      second.held = (signal) => {
+        lookup = signal
+        return inventory.promise
+      }
+    const refusal = Promise.withResolvers<void>()
+    const reading = Promise.withResolvers<void>()
+    const hdOpen = Promise.withResolvers<void>()
+    const calls: string[] = []
+    const state = vi.spyOn(second, 'state').mockImplementation(async () => {
+      await reading.promise
+      return {
+        isNew: false,
+        file: () => ({ position: 0, link: 'https://cdn.example/second.mp4' }),
+      }
+    })
+    first.state = async (id) => ({
+      isNew: false,
+      file: () => ({ position: 0, link: 'https://cdn.example/' + id + '.mp4' }),
+    })
+    first.open = async (file) => {
+      calls.push(file.link!)
+      if (file.link!.endsWith('/c.mp4')) {
+        await refusal.promise
+        throw new DebridFailure('file_not_found')
+      }
+      if (mode === 'retry' || mode === 'cancelled') await hdOpen.promise
+      if (mode === 'retry') throw new DebridFailure('file_not_found')
+      return { url: file.link!, position: 0 }
+    }
+    second.open = async (file) => {
+      calls.push(file.link!)
+      return { url: file.link!, position: 0 }
+    }
+    const add = vi.fn<DebridClient['add']>(async () => ({ id: 'unexpected' }))
+    first.add = add
+    second.add = add
+    const download = vi.fn<NonNullable<DebridClient['fetch']>>(
+      async () => 'unexpected',
+    )
+    first.fetch = download
+    second.fetch = download
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    quick.answer(uhd)
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      film,
+      [first, second],
+      {
+        ...japanese,
+        preparationWidth: 2,
+        play: 'switch-' + mode,
+        signal: stop.signal,
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    await waits(playing)
+    if (mode === 'late') {
+      refusal.resolve()
+      await waits(playing)
+    }
+    slow.answer(withTracks('b', [ja]))
+    await waits(playing)
+    refusal.resolve()
+    const pending = await waits(playing)
+    const before = [...calls]
+    if (mode === 'cancelled') stop.abort()
+    const aborted = (lookup ?? state.mock.calls[0]?.[1])?.aborted
+    inventory.resolve(new Map([[uhd.hash, 'c']]))
+    reading.resolve()
+    await waits(playing)
+    const during = [...calls]
+    hdOpen.resolve()
+    const result = await playing
+    const hd = 'https://cdn.example/b.mp4'
+    const retry = 'https://cdn.example/second.mp4'
+    expect(before).toEqual(['https://cdn.example/c.mp4', hd])
+    expect(during).toEqual(before)
+    expect(calls).toEqual(mode === 'retry' ? [...before, retry] : before)
+    expect(pending).toBe(mode === 'retry' || mode === 'cancelled')
+    expect(aborted).toBe(mode !== 'retry')
+    expect(result).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : { url: mode === 'retry' ? retry : hd, audio: ['ja'] },
+    )
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
