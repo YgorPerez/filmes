@@ -1321,7 +1321,7 @@ export class Viewing {
       prepare: (file: Found, signal: AbortSignal) => {
         this._starts?.candidate(
           file.detail.fileId ?? file.detail.next ?? file.url,
-          'link',
+          this._route(file),
         )
         return this._probe(
           file,
@@ -1358,11 +1358,16 @@ export class Viewing {
     return races ? this._episodeTap : undefined
   }
 
+  private _route(file: Found): 'debrid' | 'link' {
+    return file.converts.debridRef ? 'debrid' : 'link'
+  }
+
   private _attempt(file: Found) {
+    const route = this._route(file)
     this._starts?.attempt(
       file.detail.fileId ?? file.detail.next ?? file.url,
-      'link',
-      file.film || file.adapted ? 'conversion' : 'link',
+      route,
+      file.film || file.adapted ? 'conversion' : route,
     )
   }
 

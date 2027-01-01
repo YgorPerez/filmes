@@ -139,6 +139,7 @@ const answers: Record<string, (body: Body) => Answer> = {
           body: {
             ...found,
             url: found.fileId[0],
+            debridRef: 'fixture',
             sourceDetails: files,
             originalAudio: original,
           },
@@ -376,7 +377,7 @@ test.each([
   async (language, expected) => {
     original = [language]
     rates.a = 2
-    const { on, runs, reel } = await playing()
+    const { on, runs, reel, viewing } = await playing()
     await runs(2)
     reel().breaks()
     await runs(4)
@@ -388,6 +389,11 @@ test.each([
     await runs(2)
     expect(on()).toBe(expected)
     expect(Object.keys(reels)).toEqual(expected === 'b' ? ['a', 'b'] : ['a'])
+    await viewing.close()
+    const entries = started.get('one')?.timeline?.entries
+    expect(entries?.filter((e) => e.type === 'candidate')).toMatchObject(
+      expected === 'b' ? [{ type: 'candidate', file: 2, route: 'debrid' }] : [],
+    )
   },
 )
 

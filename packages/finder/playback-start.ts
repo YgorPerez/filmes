@@ -482,7 +482,10 @@ function between(
  * came. Each while is of one clock. The verdict is the one both bounds give,
  * and `unmeasured` when they differ. The ten seconds are the TV's alone. */
 export function castStartOutcome(start: CastStart): CastStartOutcome {
-  const { events: sender, got: toSender = [], doubtMs = 0 } = start.sender
+  const { events, got: toSender = [], doubtMs = 0 } = start.sender
+  // An explicit replacement answer is exact even after Chrome's TV picker.
+  const replacement = answerIndex(events)
+  const sender = events.slice(replacement)
   const { events: receiver, got: toReceiver = [] } = start.receiver ?? {
     events: [],
   }
@@ -492,7 +495,7 @@ export function castStartOutcome(start: CastStart): CastStartOutcome {
     const local = startOutcome(receiver.slice(answer))
     return between(local, local, false)
   }
-  const doubt = doubtMs ?? Infinity
+  const doubt = replacement ? 0 : (doubtMs ?? Infinity)
   const told = sender.filter(({ type }) => type === 'started')
   const rest = sender.filter(({ type }) => type !== 'started')
   const later: Place = (at) => at + doubt

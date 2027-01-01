@@ -38,6 +38,7 @@ function tv(
   resolver?: (body: Body) => Answer,
   measured = true,
   casting = false,
+  adapted = false,
 ) {
   const casa = {
     household: 'casa-do-bruno',
@@ -89,8 +90,31 @@ function tv(
     },
     player,
     capabilities: async () => ({}),
-    sources: (ask, body) =>
-      titleSources(ask, body, async () => () => undefined),
+    sources: (ask, body) => {
+      const files = titleSources(ask, body, async () => () => undefined)
+      if (!adapted) return files
+      return {
+        ...files,
+        async next(...args: Parameters<typeof files.next>) {
+          const file = await files.next(...args)
+          if ('error' in file) return file
+          return {
+            ...file,
+            adapted: true,
+            film: {
+              start: (video: HTMLVideoElement) => video.load(),
+              stop: () => {},
+              voices: {
+                names: ['Original'],
+                on: () => 0,
+                language: () => 'en',
+                hear: () => {},
+              },
+            },
+          }
+        },
+      }
+    },
     ...(measured && { starts: tvStarts(asking) }),
     changed: () => undefined,
   })
@@ -366,6 +390,24 @@ test('a stage given nothing to measure with tells of no start', async () => {
   expect(told.size).toBe(0)
 })
 
+test('a converted debrid file keeps its request route and reports the delivered conversion', async () => {
+  const { send, run, told } = tv(
+    () => ok({ url: 'https://link.example/1', next: 1, debridRef: 'fixture' }),
+    true,
+    false,
+    true,
+  )
+  await send()
+  await run(14000)
+  const entries = [...told.values()].at(-1)?.timeline?.entries
+  expect(
+    entries?.filter((e) => e.type === 'requested' || e.type === 'effective'),
+  ).toMatchObject([
+    { type: 'requested', file: 1, route: 'debrid' },
+    { type: 'effective', file: 1, route: 'conversion' },
+  ])
+})
+
 test.each([true, false])(
   'a switch records the requested and playing files (rollback %s)',
   async (rollback) => {
@@ -379,6 +421,7 @@ test.each([true, false])(
           url: 'https://link.example/' + String(from),
           next: Number(from) + 1,
           sourceDetails,
+          debridRef: Number(from) ? undefined : 'fixture',
           converts: false,
         }),
       true,
@@ -405,15 +448,15 @@ test.each([true, false])(
         ['requested', 'effective', 'switch'].includes(e.type),
       ),
     ).toMatchObject([
-      { type: 'requested', file: 1 },
-      { type: 'effective', file: 1 },
-      { type: 'requested', file: 2 },
+      { type: 'requested', file: 1, route: 'debrid' },
+      { type: 'effective', file: 1, route: 'debrid' },
+      { type: 'requested', file: 2, route: 'link' },
       ...(rollback
         ? [
-            { type: 'requested', file: 1 },
-            { type: 'effective', file: 1 },
+            { type: 'requested', file: 1, route: 'debrid' },
+            { type: 'effective', file: 1, route: 'debrid' },
           ]
-        : [{ type: 'switch' }, { type: 'effective', file: 2 }]),
+        : [{ type: 'switch' }, { type: 'effective', file: 2, route: 'link' }]),
     ])
   },
 )
