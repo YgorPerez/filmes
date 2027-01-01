@@ -2,6 +2,7 @@ import childProcess from 'node:child_process'
 import { homedir } from 'node:os'
 import {
   watchClips,
+  windowsChecks,
   cleanupService,
   cleanClips,
   resolveClip,
@@ -446,11 +447,19 @@ it.each(['throw', 'reject', 'capture', 'recognition'])(
 )
 
 function authorizedWindow(ready = true) {
-  const service = vi.spyOn(cleanupService, 'ready').mockReturnValue(ready)
+  const home = tempFolder('speech')
+  const privacy = vi
+    .spyOn(cleanupService, 'privateWindowsFolder')
+    .mockReturnValue(true)
+  const service = vi.spyOn(cleanupService, 'ready').mockImplementation(() => {
+    if (ready && process.platform === 'win32')
+      fs.mkdirSync(join(home, '.finder-lab-clips'), { recursive: true })
+    return ready
+  })
   onTestFinished(() => {
     service.mockRestore()
+    privacy.mockRestore()
   })
-  const home = tempFolder('speech')
   vi.useFakeTimers()
   onTestFinished(() => {
     vi.useRealTimers()
@@ -713,3 +722,84 @@ it.skipIf(process.platform !== 'linux')(
     }
   },
 )
+
+const windows = {
+  local: true,
+  owner: true,
+  protectedAcl: true,
+  limitedAccess: true,
+  inheritable: true,
+  enabled: true,
+  sameUser: true,
+  state: 4,
+  logon: 2,
+  runLevel: 0,
+  nextSeconds: 30,
+  action: true,
+  recurring: true,
+  unrestricted: true,
+}
+
+it.each([
+  ...Object.keys(windows).map((key) => ({
+    key,
+    value: false as boolean | number,
+  })),
+  { key: 'state', value: 3 },
+  { key: 'logon', value: 3 },
+  { key: 'runLevel', value: 1 },
+  { key: 'nextSeconds', value: 0 },
+  { key: 'nextSeconds', value: 121 },
+])('refuses Windows retention for $key = $value', ({ key, value }) => {
+  const query = vi
+    .spyOn(childProcess, 'execFileSync')
+    .mockReturnValue(JSON.stringify({ ...windows, [key]: value }))
+  try {
+    expect(windowsChecks('task')).toBe(false)
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it('checks the Windows task silently and keeps cleanup independent of task state', () => {
+  const query = vi
+    .spyOn(childProcess, 'execFileSync')
+    .mockReturnValueOnce(JSON.stringify(windows))
+    .mockReturnValueOnce(JSON.stringify({ ...windows, state: 3 }))
+    .mockReturnValueOnce('{}')
+  try {
+    expect(windowsChecks('task')).toBe(true)
+    expect(windowsChecks('folder')).toBe(true)
+    expect(windowsChecks('folder')).toBe(false)
+    expect(query).toHaveBeenCalledWith(
+      expect.stringMatching(/powershell\.exe$/i),
+      expect.arrayContaining([
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+      ]),
+      expect.objectContaining({
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    )
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it('redacts scheduler failures and refuses Windows persistence', () => {
+  const query = vi
+    .spyOn(childProcess, 'execFileSync')
+    .mockImplementation(() => {
+      throw Object.assign(new Error('private-sentinel'), { code: 'ETIMEDOUT' })
+    })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(windowsChecks('task')).toBe(false)
+    expect(log.mock.calls).toEqual([['lab-clip', 'windows-check', 'ETIMEDOUT']])
+  } finally {
+    query.mockRestore()
+    log.mockRestore()
+  }
+})

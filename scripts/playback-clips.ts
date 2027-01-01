@@ -52,7 +52,8 @@ export function retainClip(
       console.error('lab-clip', 'cleanup-unavailable')
       return
     }
-    fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
+    if (process.platform !== 'win32')
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
     if (!privateFolder(folder)) return
     const name = `${Date.now()}-${randomUUID()}.pcm`
     const path = join(folder, name)
@@ -77,8 +78,9 @@ function privateFolder(folder: string) {
   if (!stat) return false
   if (
     !stat.isDirectory() ||
-    (process.platform !== 'win32' &&
-      (stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0))
+    (process.platform === 'win32'
+      ? !cleanupService.privateWindowsFolder(folder)
+      : stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0)
   ) {
     console.error('lab-clip', 'unsafe-folder')
     return false
@@ -181,6 +183,131 @@ export function watchClips(home: string) {
   return setInterval(() => cleanClips(home), 60000)
 }
 
+// Query only fixed local paths. No clip identifiers, ACLs, task arguments or
+// account identifiers leave PowerShell. The watcher can sweep without COM.
+const windowsPrivacy = String.raw`
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$folder = Join-Path $env:USERPROFILE '.finder-lab-clips'
+$item = Get-Item -LiteralPath $folder -Force
+$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($folder))
+$acl = Get-Acl -LiteralPath $folder
+$rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+$other = @($rules | Where-Object {
+  $_.AccessControlType -ne 'Allow' -or
+  $_.IdentityReference.Value -notin @($me, 'S-1-5-18', 'S-1-5-32-544')
+})
+$own = @($rules | Where-Object {
+  $_.IdentityReference.Value -eq $me -and
+  $_.FileSystemRights -eq 'FullControl' -and
+  [int]$_.InheritanceFlags -eq 3 -and [int]$_.PropagationFlags -eq 0
+})
+$unsafe = [IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Encrypted
+$checks = @{
+  local = ($drive.DriveType -eq 'Fixed' -and $drive.DriveFormat -eq 'NTFS' -and
+    $item.PSIsContainer -and !($item.Attributes -band $unsafe) -and
+    !((Get-Item -LiteralPath $env:USERPROFILE -Force).Attributes -band $unsafe))
+  owner = ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $me)
+  protectedAcl = $acl.AreAccessRulesProtected
+  limitedAccess = ($other.Count -eq 0)
+  inheritable = ($own.Count -gt 0)
+}
+`
+
+const windowsTask = String.raw`
+$scheduler = New-Object -ComObject 'Schedule.Service'
+$scheduler.Connect()
+$task = $scheduler.GetFolder('\').GetTask('FinderClipCleanup')
+$d = $task.Definition
+$s = $d.Settings
+$p = $d.Principal
+$id = $p.UserId
+if ($id -notmatch '^S-1-') {
+  $id = [Security.Principal.NTAccount]::new($id).Translate([Security.Principal.SecurityIdentifier]).Value
+}
+$a = $d.Actions.Item(1)
+$t = $d.Triggers.Item(1)
+$next = ($task.NextRunTime - (Get-Date)).TotalSeconds
+$checks.enabled = ($task.Enabled -and $s.Hidden)
+$checks.state = [int]$task.State
+$checks.sameUser = ($id -eq $me)
+$checks.logon = [int]$p.LogonType
+$checks.runLevel = [int]$p.RunLevel
+$checks.nextSeconds = $next
+$checks.action = ($d.Actions.Count -eq 1 -and $a.Type -eq 0 -and
+  $a.Path -eq $env:FINDER_CLEANUP_NODE -and
+  $a.Arguments -ceq ('"' + $env:FINDER_CLEANUP_SCRIPT + '" --watch "' + $env:USERPROFILE + '"'))
+$checks.recurring = ($d.Triggers.Count -eq 1 -and $t.Enabled -and $t.Type -eq 2 -and
+  $t.DaysInterval -eq 1 -and !$t.EndBoundary -and $t.Repetition.Interval -eq 'PT1M' -and
+  $t.Repetition.Duration -in @('P1D','PT24H') -and !$t.Repetition.StopAtDurationEnd)
+$checks.unrestricted = ($s.StartWhenAvailable -and $s.MultipleInstances -eq 2 -and
+  $s.ExecutionTimeLimit -eq 'PT0S' -and !$s.DisallowStartIfOnBatteries -and
+  !$s.StopIfGoingOnBatteries -and !$s.RunOnlyIfIdle -and !$s.RunOnlyIfNetworkAvailable)
+`
+
+export function windowsChecks(scope: 'task' | 'folder') {
+  const script =
+    windowsPrivacy +
+    (scope === 'task' ? windowsTask : '') +
+    '\n$checks | ConvertTo-Json -Compress'
+  const required = [
+    'local',
+    'owner',
+    'protectedAcl',
+    'limitedAccess',
+    'inheritable',
+  ]
+  if (scope === 'task')
+    required.push('enabled', 'sameUser', 'action', 'recurring', 'unrestricted')
+  try {
+    const result = childProcess.execFileSync(
+      join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      ),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(script, 'utf16le').toString('base64'),
+      ],
+      {
+        env: {
+          ...process.env,
+          FINDER_CLEANUP_NODE: process.execPath,
+          FINDER_CLEANUP_SCRIPT: join(
+            homedir(),
+            '.local/lib/finder/playback-clips.ts',
+          ),
+        },
+        windowsHide: true,
+        timeout: 10000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        encoding: 'utf8',
+      },
+    )
+    const checks = JSON.parse(result)
+    if (!required.every((key) => checks?.[key] === true)) return false
+    // TASK_STATE_RUNNING, TASK_LOGON_S4U and TASK_RUNLEVEL_LUA.
+    return (
+      scope === 'folder' ||
+      (checks.state === 4 &&
+        checks.logon === 2 &&
+        checks.runLevel === 0 &&
+        typeof checks.nextSeconds === 'number' &&
+        checks.nextSeconds > 0 &&
+        checks.nextSeconds <= 120)
+    )
+  } catch (error) {
+    failure('windows-check', error)
+    return false
+  }
+}
+
 function query(command: string, args: string[]) {
   return childProcess
     .execFileSync(command, args, {
@@ -193,10 +320,24 @@ function query(command: string, args: string[]) {
 
 // The pre-provisioned user service runs a stable copy outside rotating lanes.
 export const cleanupService = {
+  privateWindowsFolder(folder: string) {
+    return (
+      folder === join(homedir(), '.finder-lab-clips') && windowsChecks('folder')
+    )
+  },
   ready(home: string) {
-    if (process.platform !== 'linux' || home !== homedir()) return false
+    if (home !== homedir()) return false
     const script = join(home, '.local/lib/finder/playback-clips.ts')
     try {
+      if (process.platform === 'win32')
+        return (
+          process.env.USERPROFILE === home &&
+          windowsChecks('task') &&
+          fs
+            .readFileSync(script)
+            .equals(fs.readFileSync(new URL(import.meta.url)))
+        )
+      if (process.platform !== 'linux') return false
       const state = new Set(
         query('systemctl', [
           '--user',
@@ -235,6 +376,12 @@ export const cleanupService = {
 
 if (import.meta.main) {
   const name = process.argv[2]
-  if (name === '--watch' && process.argv[3] === homedir()) watchClips(homedir())
+  if (name === '--check') {
+    if (!cleanupService.ready(homedir())) {
+      console.error('lab-clip', 'cleanup-unavailable')
+      process.exitCode = 1
+    }
+  } else if (name === '--watch' && process.argv[3] === homedir())
+    watchClips(homedir())
   else if (!(name ? resolveClip(name) : cleanClips())) process.exitCode = 1
 }

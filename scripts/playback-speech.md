@@ -52,9 +52,26 @@ Por padrão, descarte todas as amostras. Só no laboratório isolado, se houver 
 
 Use uma conta com pasta pessoal local, privada e fora de sincronização e backup. O PCM mono de 16 kHz e 16 bits fica em `~/.finder-lab-clips`. Nunca anexe nem envie o arquivo. Quando resolver o caso, execute `node scripts/playback-clips.ts <nome-do-arquivo.pcm>` para cada recorte dele, sem o caminho. Confira a exclusão.
 
-A gravação exige um serviço independente na conta Linux do laboratório. Sem confirmação, inclusive no Windows, o ensaio continua em memória. O executor só consulta o agendador. Não instala serviços nem muda permissões.
+A gravação exige limpeza independente. Sem confirmação, o ensaio continua em memória. O executor só consulta o agendador. Não instala tarefas ou serviços nem muda permissões. Em ambas as plataformas, mantenha uma cópia idêntica de `scripts/playback-clips.ts` em `~/.local/lib/finder/playback-clips.ts`, fora das lanes. Reinicie o processo de limpeza quando atualizar a cópia.
 
-Para habilitar a retenção em um laboratório já autorizado, o administrador mantém uma cópia idêntica de `scripts/playback-clips.ts` em `~/.local/lib/finder/playback-clips.ts`, fora das lanes. A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node` e reinicie a unidade quando atualizar a cópia.
+### Windows
+
+Na conta local autorizada do laboratório, use o Agendador de Tarefas e uma pasta já protegida. O contrato de verificação exige os seguintes ajustes.
+
+- Crie `%USERPROFILE%\.finder-lab-clips` em NTFS local fixo, sem EFS, links, junções ou sincronização. A conta precisa ser dona. Desative a herança da pasta, remova acessos de terceiros e confira o controle total da conta nesta pasta, subpastas e arquivos. Só são aceitas permissões de concessão para a própria conta, SYSTEM e Administradores. Evite conceder acessos adicionais.
+- A tarefa oculta `\FinderClipCleanup` usa a mesma conta, sem privilégios elevados, com [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype) para executar sem login e sem armazenar senha. Se a política da máquina impedir essa configuração, mantenha o ensaio em memória.
+- Use uma única ação. O executável é o caminho absoluto de `node.exe` do ensaio. Para os argumentos, expanda os dois caminhos abaixo para valores absolutos e preserve as aspas.
+
+```text
+"C:\Users\Lab\.local\lib\finder\playback-clips.ts" --watch "C:\Users\Lab"
+```
+
+- Configure um único disparador diário habilitado, a cada dia, sem data de término. Repita a cada minuto por um dia, sem parar ao final do período. Habilite a execução após um início perdido e ignore novas instâncias enquanto uma estiver rodando. Desative o limite de duração e as restrições de bateria, rede e ociosidade.
+- Inicie a tarefa. Na raiz do projeto rode `node scripts/playback-clips.ts --check` com a conta do ensaio. O código de saída zero confirma a cópia, a pasta, a configuração, o estado em execução e o próximo disparo em até dois minutos. Repita depois de reiniciar a máquina. A consulta usa Windows PowerShell em segundo plano e não cria recortes. Uma falha, inclusive por ACL, PowerShell bloqueado ou prazo da consulta, impede a gravação. A verificação vale para aquele instante. Mantenha a tarefa habilitada enquanto houver recortes.
+
+### Linux
+
+A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node`.
 
 ```ini
 [Service]
@@ -65,4 +82,6 @@ Restart=always
 WantedBy=default.target
 ```
 
-O serviço procura recortes na partida e a cada minuto, e agenda a exclusão no prazo original de 72 horas. Se o computador estiver desligado no vencimento, a limpeza ocorre na inicialização. A resolução cria um marcador local antes da exclusão. Falhas de acesso e arquivos ocupados voltam à próxima varredura. Se a pasta perder a proteção, restaure o dono e o modo privado `0700`. Se a resolução falhar antes de criar o marcador, repita o comando após restaurar o acesso.
+### Prazo e recuperação
+
+O processo independente procura recortes na partida e a cada minuto, e agenda a exclusão no prazo original de 72 horas. Se o computador estiver desligado no vencimento, a limpeza ocorre na inicialização. A resolução cria um marcador local antes da exclusão. Falhas de acesso e arquivos ocupados voltam à próxima varredura. Se a pasta perder a proteção, restaure o dono e a proteção da pasta (ACL acima no Windows, modo `0700` no Linux). Se a resolução falhar antes de criar o marcador, repita o comando após restaurar o acesso.
