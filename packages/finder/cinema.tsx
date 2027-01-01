@@ -215,6 +215,7 @@ function PhoneTab({ className, onPress, ...props }: PressableProps) {
   return (
     <Pressable
       {...props}
+      disabled={props.focusable === false && !Platform.isTV}
       className={cn(className, held && 'bg-brand')}
       onPressIn={() => hold(true)}
       onPressOut={() => hold(false)}

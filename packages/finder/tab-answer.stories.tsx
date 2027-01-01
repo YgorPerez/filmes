@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { DeviceEventEmitter, Text, View } from 'react-native'
 import { deviceDestinations } from './navigation'
-import { launchTabs, PhoneTabs } from './phone-tabs'
+import type { PhoneShell } from './launch-shell'
+import { PhoneTabs } from './phone-tabs'
 import { hardwareBack } from './story-react-native'
 import { framed, phone } from './story-rooms'
 import { ORIGIN } from './story-you'
@@ -31,17 +32,18 @@ const note = (what: string) => asked.push(`${what}: ${lit()} > ${shown()}`)
 type Room = {
   /** A tab whose page never opens. */
   refuses?: string
-  /** A cold launch: her shell comes at `arrive`. */
-  launch?: boolean
+  mode?: PhoneShell
 }
+let ready = false
 let arrive = () => undefined as void
 
-function Tabs({ refuses, launch = false }: Room) {
+function Tabs({ refuses, mode = 'live' }: Room) {
   const [tab, open] = useState<string>('today')
-  const [early, setEarly] = useState(launch)
+  const [shell, setShell] = useState(mode)
   useEffect(() => {
-    arrive = () => setEarly(false)
-  }, [])
+    ready = shell === 'live'
+    arrive = () => setShell('live')
+  }, [shell])
   const items = deviceDestinations(false).map(({ id, label, icon }) => ({
     id,
     name: label,
@@ -63,14 +65,7 @@ function Tabs({ refuses, launch = false }: Room) {
       <Text testID="page" className="text-body text-fg">
         {items.find(({ id }) => id === tab)?.name}
       </Text>
-      <PhoneTabs
-        still={early}
-        early={early}
-        current={tab}
-        // A launch has the same tabs, which lead nowhere yet.
-        items={early ? launchTabs({}) : items}
-        origin={ORIGIN}
-      />
+      <PhoneTabs mode={shell} current={tab} items={items} origin={ORIGIN} />
     </View>
   )
 }
@@ -83,14 +78,13 @@ const tap = (name: string) => {
   tab.click()
 }
 
-/** The asks come to `wanted`, and the bar and the page end on `on`. */
-async function ends(wanted: string[], on: string) {
-  const state = () => JSON.stringify([asked, lit(), shown()])
-  const want = JSON.stringify([wanted, on, on])
+/** Wait for the shell commit as well as the visible result: cancelling a
+ * choice can leave the same page and tab on both sides of arrival. */
+async function ends(wanted: string[], on: string, page = on, live = true) {
+  const state = () => JSON.stringify([ready, asked, lit(), shown()])
+  const want = JSON.stringify([live, wanted, on, page])
   for (let i = 0; i < 60 && state() !== want; i++)
     await new Promise(requestAnimationFrame)
-  // Nothing more comes after it.
-  await new Promise((done) => setTimeout(done, 50))
   if (state() !== want) throw Error(`${state()}, not ${want}`)
 }
 
@@ -141,40 +135,54 @@ export const Refused = story(
   { refuses: 'sessions' },
 )
 
-const nothingAsked = async () => {
-  await new Promise((done) => setTimeout(done, 50))
-  if (asked.length) throw Error(`Asked before her shell: ${asked.join()}`)
-}
+const nothingAsked = (on: string) => ends([], on, 'Início', false)
 
 /** A tap on the bar of a cold launch lights the tab, and opens its page once
  * her shell is there (#5054): it used to be lost. */
 export const AtLaunch = story(
   async () => {
-    const tab = document.querySelector('[role="tab"]')
-    if (!tab || getComputedStyle(tab).pointerEvents === 'none')
-      throw Error('The bar takes no tap')
+    for (const tab of document.querySelectorAll<HTMLElement>('[role="tab"]')) {
+      if (getComputedStyle(tab).pointerEvents === 'none')
+        throw Error('The bar takes no tap')
+      if (tab.closest('[aria-hidden="true"]') || tab.tabIndex < 0)
+        throw Error('The launch tabs are out of reach')
+    }
     tap('Sessões')
     tap('Explorar')
-    await nothingAsked()
-    if (lit() !== 'Explorar') throw Error(`${lit()} is lit`)
+    await nothingAsked('Explorar')
     arrive()
     await ends(['Explorar: Explorar > Início'], 'Explorar')
   },
-  { launch: true },
+  { mode: 'launch' },
 )
 
 /** Back, or a tap on Início, gives up the tab tapped at a launch. */
 export const LaunchGivenUp = story(
   async () => {
     tap('Explorar')
-    await nothingAsked()
+    await nothingAsked('Explorar')
     if (!hardwareBack()) throw Error('Back left the app')
+    await nothingAsked('Início')
     tap('Amigos')
-    await nothingAsked()
+    await nothingAsked('Amigos')
     tap('Início')
-    await nothingAsked()
+    await nothingAsked('Início')
     arrive()
     await ends([], 'Início')
   },
-  { launch: true },
+  { mode: 'launch' },
+)
+
+/** No tab can be reached while the server checks the new profile (#3671). */
+export const ChangingProfile = story(
+  async () => {
+    for (const tab of document.querySelectorAll<HTMLElement>('[role="tab"]')) {
+      if (!tab.closest('[aria-hidden="true"]') || tab.tabIndex >= 0)
+        throw Error('A profile change exposes a tab')
+      tab.click()
+    }
+    arrive()
+    await ends([], 'Início')
+  },
+  { mode: 'still' },
 )
