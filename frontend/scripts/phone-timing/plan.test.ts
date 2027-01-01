@@ -68,3 +68,32 @@ test('touch policy alternates fresh first taps and resumes one arm at a time', (
   expect(next.attempts).toBe(1)
   expect(next.now.flat().map(nameOf)).toEqual(['touch-manipulation-slow-0'])
 })
+
+test('Play balances both positions and resumes each of 32 fresh documents independently', () => {
+  const file = join(tempFolder('play-touch'), 'log.jsonl')
+  const next = () => plan(file, { only: 'play-touch', rounds: '1', next: true })
+  for (const [turn, order] of [
+    'AB',
+    'BA',
+    'BA',
+    'AB',
+    'BA',
+    'AB',
+    'AB',
+    'BA',
+  ].entries()) {
+    for (const arm of order) {
+      for (const tap of turn % 2 ? [2, 1] : [1, 2]) {
+        const launch = `play-${arm === 'A' ? 'auto' : 'manipulation'}-${tap}-slow-${turn}`
+        const step = next()
+        expect(step.attempts).toBe(1)
+        expect(step.now.flat().map(nameOf)).toEqual([launch])
+        for (const name of ['begin', 'failed', 'done']) {
+          expect(next()).toEqual(step)
+          appendFileSync(file, JSON.stringify({ name, launch }) + '\n')
+        }
+      }
+    }
+  }
+  expect(next().now).toEqual([])
+})

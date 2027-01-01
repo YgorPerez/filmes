@@ -11,7 +11,17 @@ const FLOWS = [
   'search',
   'lists',
 ] as const
-export type Flow = (typeof FLOWS)[number] | TouchArm
+export type PlayArm = `play-${'auto' | 'manipulation'}-${1 | 2}`
+export type Flow = (typeof FLOWS)[number] | TouchArm | PlayArm
+
+/** Each policy leads twice at each parity. Each press gets a fresh page. */
+function playTurn(turn: number): PlayArm[] {
+  const auto: PlayArm[] = ['play-auto-1', 'play-auto-2']
+  const changed: PlayArm[] = ['play-manipulation-1', 'play-manipulation-2']
+  const order = 'ABBABAAB'
+  const arms = order[turn] === 'A' ? [auto, changed] : [changed, auto]
+  return arms.flatMap((pair) => (turn % 2 ? pair.reverse() : pair))
+}
 
 export interface Turn {
   readonly flow: Flow
@@ -44,20 +54,25 @@ export function plan(
   },
 ) {
   const policy = values.only === 'touch-policy'
-  const paired = policy || values.only === 'first-touch'
+  const play = values.only === 'play-touch'
+  const paired = play || policy || values.only === 'first-touch'
   if (values.next && !paired)
-    throw new Error('--next requires --only first-touch or --only touch-policy')
+    throw new Error(
+      '--next requires --only first-touch or --only touch-policy or --only play-touch',
+    )
   const done = doneIn(file)
   const rounds: Turn[][] = []
   for (const network of ['slow', 'fast'] as const) {
     if (network === 'fast' && !values.fast) continue
     for (let turn = 0; turn < ROUNDS[network]; turn++) {
       // The diagnostic replaces the rotation only when selected alone.
-      const flows: Flow[] = paired
-        ? firstTouchPair(turn, policy)
-        : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
-            (flow) => !values.only || values.only.split(',').includes(flow),
-          )
+      const flows: Flow[] = play
+        ? playTurn(turn)
+        : paired
+          ? firstTouchPair(turn, policy)
+          : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
+              (flow) => !values.only || values.only.split(',').includes(flow),
+            )
       rounds.push(
         flows
           .map((flow) => ({ flow, network, turn }))

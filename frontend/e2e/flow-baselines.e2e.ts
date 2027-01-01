@@ -803,6 +803,8 @@ function profileWants({ bruno, teo }: Casa, by: Input) {
 }
 
 type ControlWindow = Window & {
+  playDown?: boolean
+  plays?: number
   touches?: number
   checkControl?: (brought?: boolean) => number | null
 }
@@ -897,6 +899,176 @@ function watchHeading(prior: boolean) {
   return { x, y, ready: performance.timeOrigin + ready }
 }
 
+async function controlTap(
+  run: { page: Page; pressAt: (x: number, y: number) => Promise<unknown> },
+  prior: boolean,
+) {
+  const { page } = run
+  const { x, y, ready } = await page.evaluate(watchHeading, prior)
+  if (prior) await run.pressAt(x, y)
+  // Leave a full second for the neutral click, then room for bring().
+  // Both deadlines use the page clock, even across a slow CDP connection.
+  const waitTo = (ms: number, brought?: boolean) =>
+    page.evaluate(
+      async ({ deadline, moved }) => {
+        await new Promise<void>((done) =>
+          setTimeout(
+            done,
+            deadline - performance.timeOrigin - performance.now(),
+          ),
+        )
+        const check = (window as ControlWindow).checkControl
+        if (!check) throw new Error('Control document lost')
+        return check(moved)
+      },
+      { deadline: ready + ms, moved: brought },
+    )
+  const neutral = await waitTo(1000)
+  return { ready, neutral, waitTo }
+}
+
+/** Only the synthetic film's primary button changes. Never style the video. */
+export async function playTouchLaunch(
+  times: Timing,
+  prior: boolean,
+  change: boolean,
+) {
+  const run = await playerRun(times, 'touch')
+  const { page } = run
+  const start = page.getByRole('button', {
+    name: 'Assistir filme',
+    exact: true,
+  })
+  await run.open(times.origin + '/filme/tt9000101', start)
+  await page.evaluate(() =>
+    document.getElementById('conteudo')?.focus({ preventScroll: true }),
+  )
+  // The film's other actions can still hydrate while the player is closed.
+  // Require a quiet main before the normal readiness check in both arms.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const finish = () => {
+          observer.disconnect()
+          clearTimeout(limit)
+          clearTimeout(quiet)
+        }
+        const settled = () => {
+          finish()
+          resolve()
+        }
+        let quiet = setTimeout(settled, 1000)
+        const limit = setTimeout(() => {
+          finish()
+          reject(new Error('Film did not settle'))
+        }, 10000)
+        const observer = new MutationObserver(() => {
+          clearTimeout(quiet)
+          quiet = setTimeout(settled, 1000)
+        })
+        observer.observe(document.querySelector('main')!, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        })
+      }),
+  )
+  await run.ready((now) => !now.open)
+  await start.evaluate((button, apply) => {
+    if (getComputedStyle(button).touchAction !== 'auto')
+      throw new Error('Expected native Play touch action')
+    if (apply && button instanceof HTMLElement)
+      button.style.touchAction = 'manipulation'
+    const probe = window as ControlWindow
+    probe.plays = 0
+    button.addEventListener(
+      'pointerdown',
+      (event) => {
+        probe.playDown =
+          event.isTrusted &&
+          event instanceof PointerEvent &&
+          event.pointerType === 'touch'
+      },
+      { once: true, capture: true, passive: true },
+    )
+    button.addEventListener(
+      'click',
+      () => {
+        probe.plays = (probe.plays ?? 0) + 1
+      },
+      { capture: true, passive: true },
+    )
+  }, change)
+  const { ready, neutral, waitTo } = await controlTap(run, prior)
+  const action = change ? 'manipulation' : 'auto'
+  const answer = await run.command(
+    'start',
+    () => ({
+      taken: (now) => now.open,
+      landed: (now) => now.time > 0 && now.data > 2,
+    }),
+    async () => {
+      const point = await start.evaluate((button, expected) => {
+        const box = button.getBoundingClientRect()
+        const x = box.left + box.width / 2
+        const y = box.top + box.height / 2
+        const hit = document.elementFromPoint(x, y)
+        if (
+          hit?.closest('button') !== button ||
+          visualViewport?.scale !== 1 ||
+          document.querySelector('[data-player]')
+        )
+          throw new Error('Play control changed')
+        for (let node: Element | null = hit; node; node = node.parentElement) {
+          if (
+            getComputedStyle(node).touchAction !==
+            (node === button ? expected : 'auto')
+          )
+            throw new Error('Unexpected Play touch action')
+        }
+        return { x, y }
+      }, action)
+      await waitTo(1500, false)
+      await run.pressAt(point.x, point.y)
+    },
+  )
+  const { tap, clicks, scale, origin, hit } = await page.evaluate(() => ({
+    hit: (window as ControlWindow).playDown,
+    origin: performance.timeOrigin,
+    tap: (window as ControlWindow).touches,
+    clicks: (window as ControlWindow).plays,
+    scale: visualViewport?.scale,
+  }))
+  if (
+    !hit ||
+    tap !== Number(prior) + 1 ||
+    scale !== 1 ||
+    (clicks !== 1 && !(clicks === 0 && answer?.taken == null))
+  )
+    throw new Error('Invalid Play activation')
+  run.note('control', {
+    neutral,
+    ready,
+    tap,
+    action,
+    scale,
+    clicks,
+    hit,
+    age: answer ? answer.at - origin : null,
+    sinceReady: answer ? answer.at - ready : null,
+  })
+  await run.close()
+  return {
+    tap,
+    clicks,
+    action,
+    neutral,
+    taken: answer?.taken,
+    landed: answer?.landed,
+  }
+}
+
 export async function firstTouchLaunch(
   times: Timing,
   casa: Casa,
@@ -924,26 +1096,7 @@ export async function firstTouchLaunch(
         link.style.touchAction = 'manipulation'
     }, arm === 'touch-manipulation')
   const prior = arm === 'second-touch'
-  const { x, y, ready } = await page.evaluate(watchHeading, prior)
-  if (prior) await run.pressAt(x, y)
-  // Leave a full second for the neutral click, then room for bring().
-  // Both deadlines use the page clock, even across a slow CDP connection.
-  const waitTo = (ms: number, brought?: boolean) =>
-    page.evaluate(
-      async ({ deadline, moved }) => {
-        await new Promise<void>((done) =>
-          setTimeout(
-            done,
-            deadline - performance.timeOrigin - performance.now(),
-          ),
-        )
-        const check = (window as ControlWindow).checkControl
-        if (!check) throw new Error('Control document lost')
-        return check(moved)
-      },
-      { deadline: ready + ms, moved: brought },
-    )
-  const neutral = await waitTo(1000)
+  const { ready, neutral, waitTo } = await controlTap(run, prior)
   const now = await run.look()
   if (now.path !== '/voce' || !wants.isOf(who)(now) || now.menu || now.picked)
     throw new Error('Profile changed before Settings')
@@ -1286,6 +1439,38 @@ test.describe('the time of a command', () => {
       await expect(
         page.evaluate(() => (window as ControlWindow).checkControl!(false)),
       ).rejects.toThrow('Invalid control')
+    },
+  )
+
+  test(
+    'Play touch policy on a fresh film and after a passive heading tap',
+    { tag: '@layout' },
+    async ({ page, baseURL }) => {
+      test.skip(
+        process.env.E2E_PLAY_TOUCH !== '1' ||
+          test.info().project.name !== 'mobile',
+      )
+      await loginAsBruno(page)
+      for (const change of [false, true]) {
+        for (const prior of [false, true]) {
+          const action = change ? 'manipulation' : 'auto'
+          const tap = prior ? 2 : 1
+          await using times = await timing(
+            page,
+            `play-${action}-${tap}`,
+            baseURL!,
+          )
+          const sample = await playTouchLaunch(times, prior, change)
+          expect(sample).toMatchObject({
+            action,
+            tap,
+            clicks: 1,
+            neutral: prior ? expect.any(Number) : null,
+            taken: expect.any(Number),
+            landed: expect.any(Number),
+          })
+        }
+      }
     },
   )
 
