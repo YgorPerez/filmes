@@ -33,7 +33,11 @@ import {
   type Waiter,
 } from './preparation'
 import { atLastHeight, heldFiles } from './last-height'
-import { rankedRecovery } from './ranked-recovery'
+import {
+  rankedRecovery,
+  type PreparationSample,
+  type PreparationWidth,
+} from './ranked-recovery'
 import {
   definiteFile,
   preferLastFile,
@@ -58,6 +62,7 @@ import {
   notReady,
   reason,
   refusedFile,
+  rejectedAdd,
   SILENCE_MS,
   type DebridClient,
   type DebridFailureKind,
@@ -158,6 +163,10 @@ export type SourceOptions = Omit<
   Ranking,
   'debrid' | 'cached' | 'keys' | 'rankLosses'
 > & {
+  /** Controlled resolver runs. Omit the width for the existing control. */
+  preparationWidth?: PreparationWidth
+  refusedPreparations?: Map<string, DebridFailure>
+  onPreparation?: (sample: PreparationSample) => void
   /** A mapped episode, whose original only the opened file can settle. */
   inspectsEpisode?: boolean
   signal?: AbortSignal
@@ -1209,7 +1218,10 @@ const throughShares = <A>(
                 holdBack(selected, opening)
             },
           },
-          (signal) => unlessRefused(client, selected, () => open(one, signal)),
+          (signal) =>
+            throughPreparation(opening, client, selected, () =>
+              open(one, signal),
+            ),
         ),
       )
       return (limited ? untilOver(work, opened) : opened).catch(
@@ -1597,6 +1609,7 @@ class RecoveredFiles {
       this.opening.signal,
       (file, work) => this.inspect(file, work),
       'metadata',
+      { width: this.opening.options.preparationWidth ?? 2 },
     )
     // One read beside it may have turned out slow.
     const [file] = candidate ? this.left([candidate]) : []
@@ -2886,6 +2899,58 @@ type Unplayed = {
     [K in KeyOfAny<Played>]?: undefined
   }
 
+const refusals = playMemory(() => new Map<string, DebridFailure>())
+
+/** The account cache also covers aliases. During one attempt a definitive
+ * refusal applies across keys of that service, including serial fallback. */
+async function throughPreparation<A>(
+  opening: Opening,
+  client: DebridClient,
+  file: Candidate,
+  open: () => Promise<A>,
+) {
+  const refused = opening.options.refusedPreparations
+  if (!refused) return unlessRefused(client, file, open)
+  const key = client.service + ':' + playbackFile(file)
+  const previous = refused.get(key)
+  if (previous) throw previous
+  try {
+    return await unlessRefused(client, file, open)
+  } catch (error) {
+    if (refusedFile(error) || rejectedAdd(error)) refused.set(key, error)
+    throw error
+  }
+}
+
+function preparationOptions(options: SourceOptions): SourceOptions {
+  const configured = Number(process.env.FILMES_PREPARATION_WIDTH)
+  const width = options.preparationWidth ?? configured
+  if (width !== 1 && width !== 2 && width !== 3) return options
+  const { original, requestedAudio } = options
+  if (
+    options.ahead ||
+    options.manual ||
+    options.pickedFile ||
+    options.expectedFile ||
+    options.readyDebrid ||
+    options.preparingOnly ||
+    options.preferredFile ||
+    options.refresh ||
+    !original?.length ||
+    (requestedAudio && !speaksAny(original, [requestedAudio]))
+  )
+    return { ...options, preparationWidth: undefined }
+  return {
+    ...options,
+    preparationWidth: width,
+    refusedPreparations:
+      refusals.of(options.play) ?? new Map<string, DebridFailure>(),
+    language: original,
+    avoidAudio: undefined,
+    verifyOriginal: true,
+  }
+}
+
 export async function resolveAddon(
   media: Media,
   access: DebridAccesses,
@@ -2893,6 +2958,7 @@ export async function resolveAddon(
   authorize: Authorize,
   from: readonly Addon[] = listed,
 ): Promise<Response | (Played & { error?: undefined }) | Unplayed> {
+  options = preparationOptions(options)
   const { independent } = options
   if (independent)
     options = {
@@ -3102,7 +3168,10 @@ export async function directOrPeerFile(
   options: SourceOptions,
 ) {
   observeFiles('eligible', files)
-  const { file, link, failed } = await linkFirst(files, options)
+  options = preparationOptions(options)
+  const { file, link, failed } = options.preparationWidth
+    ? await prepareLinks(files, options, options.preparationWidth)
+    : await linkFirst(files, options)
   if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
   return {
@@ -3278,6 +3347,7 @@ function openingOf(
       videoChecks(options, ranking, waysOf),
     ),
   }
+  if (options.preparationWidth) return alone
   return { ...alone, beside: besidePlay(alone, compatible, playsNow) }
 }
 
@@ -3397,6 +3467,209 @@ function episodeStartOf(
   return start.at
 }
 
+/** Keep at most two inventory reads per service (#2499). Links can share
+ * an origin but an independent origin wins a tie at the same height. */
+function nextPreparation(routes: Map<Candidate, string[]>) {
+  return (waiting: Candidate[], active: Candidate[]) => {
+    const busy = active.flatMap((file) => routes.get(file)!)
+    const room = (file: Candidate) =>
+      isDirect(file) ||
+      routes
+        .get(file)!
+        .every((route) => busy.filter((one) => one === route).length < 2)
+    const free = (file: Candidate) =>
+      routes.get(file)!.every((route) => !busy.includes(route))
+    const height = Math.min(
+      1080,
+      Math.max(...active.concat(waiting).map((file) => file.resolution ?? 0)),
+    )
+    const available = waiting.filter(
+      (file) => (file.resolution ?? 0) >= height && room(file),
+    )
+    const first = available[0]
+    if (!first || !active.length) return first
+    return (
+      available.find(
+        (file) => file.resolution === first.resolution && free(file),
+      ) ?? first
+    )
+  }
+}
+
+async function prepareLink(
+  file: Candidate,
+  options: SourceOptions,
+  signal: AbortSignal,
+) {
+  const { link } = await linkFirst([file], { ...options, signal })
+  signal.throwIfAborted()
+  if (!link) return null
+  const audio = link.tracks
+    ? heardIn(link.tracks)
+    : isUnclear(file)
+      ? []
+      : audioOf(file)
+  if (speaksAny(audio, askedLanguages(options) ?? [])) return link
+  console.info('Finder resolver preparation unproven dialogue')
+  return null
+}
+
+function directRoute(file: Candidate) {
+  return [new URL(file.direct!.url).origin]
+}
+
+async function prepareLinks(
+  files: readonly Candidate[],
+  options: SourceOptions,
+  width: PreparationWidth,
+) {
+  const peer = files.find(
+    (file) =>
+      !isDirect(file) &&
+      speaksAny(audioOf(file), askedLanguages(options) ?? []),
+  )
+  const links = files
+    .slice(0, peer ? files.indexOf(peer) : files.length)
+    .filter(isDirect)
+  const routes = new Map(
+    links.map((file) => [file, directRoute(file)] as const),
+  )
+  const { candidate, result, failed } = await rankedRecovery(
+    links,
+    searchTime(options.signal).signal,
+    (file, work) => prepareLink(file, options, work),
+    'ready',
+    { width, next: nextPreparation(routes), observe: options.onPreparation },
+  )
+  return { file: candidate ?? peer, link: result, failed }
+}
+
+/** Only inventory entries participate. Preparing a loser must never add a
+ * torrent, select files or initiate a provider download. */
+function preparedRoutes({ compatible, waysOf }: Opening) {
+  const routes = new Map<Candidate, string[]>()
+  for (const file of compatible) {
+    if (file.direct) routes.set(file, directRoute(file))
+    else if (viaDebrid(file)) {
+      const services = waysOf(file)
+        .now.filter((way) => way.id)
+        .map(({ client }) => client.service)
+      if (services.length) routes.set(file, [...new Set(services)])
+    }
+  }
+  return routes
+}
+
+async function prepareHeld(
+  file: Candidate,
+  opening: Opening,
+  signal: AbortSignal,
+  attempted: Set<string>,
+  turn: Promise<void>,
+) {
+  const now = opening.waysOf(file).now.filter((way) => way.id)
+  const { way, got } = await throughWays(
+    { now, later: async () => [] },
+    signal,
+    ({ client, id }) =>
+      opening.turn.through(client.account, () =>
+        throughPreparation(opening, client, file, async () => {
+          signal.throwIfAborted()
+          observeCandidate(file, 'attempted')
+          const ready = await inspectHeld(client, file, id, signal)
+          signal.throwIfAborted()
+          if (!ready?.link) throw noSource()
+          await turn
+          signal.throwIfAborted()
+          const held = await heldForPlay(ready, id)
+          signal.throwIfAborted()
+          if (!held) throw noSource()
+          return openReady(client, signal, held, attempted)
+        }),
+      ),
+  )
+  signal.throwIfAborted()
+  return readied(file, way.client, got, { ...opening, signal }, signal)
+}
+
+async function prepareFromIntent(
+  media: Media,
+  opening: Opening,
+  width: PreparationWidth,
+) {
+  const { options, compatible, signal } = opening
+  const routes = preparedRoutes(opening)
+  const attempted = new Set(options.links)
+  let restricted = false
+  const rejected = new Set<string>()
+  async function prepare(
+    file: Candidate,
+    work: AbortSignal,
+    turn: Promise<void>,
+  ): Promise<OpenedRanked | null> {
+    if (isDirect(file)) {
+      const link = await prepareLink(file, options, work)
+      return link && { direct: file, link, rejected, skipped: 0 }
+    }
+    try {
+      const opened = await timed('debrid-open', () =>
+        prepareHeld(file, opening, work, attempted, turn),
+      )
+      work.throwIfAborted()
+      const result = { ...opened, rejected, skipped: 0 }
+      if (
+        !opened.url ||
+        !opening.languages.serves(file) ||
+        wrongEpisode(media, result)
+      ) {
+        console.info('Finder resolver preparation unverified file')
+        return null
+      }
+      return result
+    } catch (error) {
+      work.throwIfAborted()
+      if (!(error instanceof ReconsiderFile) && !fileFailed(error)) throw error
+      const why =
+        error instanceof ReconsiderFile
+          ? 'no_source'
+          : candidateFailure(error, file, rejected, 'no_source')
+      if (why === 'file_restricted') restricted = true
+      console.info('Finder resolver preparation', why)
+      options.failures?.set(playbackFile(file), why)
+      return null
+    }
+  }
+  const { result, failed } = await rankedRecovery(
+    [...routes.keys()],
+    signal,
+    prepare,
+    'ready',
+    { width, next: nextPreparation(routes), observe: options.onPreparation },
+  )
+  signal.throwIfAborted()
+  for (const file of failed) rejected.add(playbackFile(file))
+  if (result) return { ...result, skipped: rejected.size }
+  const rest = compatible.filter((file) => !routes.has(file))
+  if (!rest.length) throw new Tried(rejected.size, restricted)
+  const opened = await openInLanguage(media, opening, rest)
+  if ('advance' in opened) return opened
+  if (
+    'independent' in opened &&
+    !speaksAny(audioOf(opened.independent), askedLanguages(options) ?? [])
+  )
+    throw new Tried(rejected.size + 1, false)
+  if (
+    'selected' in opened &&
+    (!opening.languages.serves(opened.selected) || wrongEpisode(media, opened))
+  )
+    throw new Tried(rejected.size + 1, false)
+  return {
+    ...opened,
+    skipped: opened.skipped + rejected.size,
+    rejected: new Set([...rejected, ...opened.rejected]),
+  }
+}
+
 /** What the play opens, from the `first` of its candidates on; the search beside it
  * and the player hear how that ended. */
 function openCandidates(
@@ -3412,7 +3685,9 @@ function openCandidates(
     opening,
     options.readyDebrid
       ? openBeside(opening, first)
-      : openInLanguage(media, opening, compatible),
+      : options.preparationWidth
+        ? prepareFromIntent(media, opening, options.preparationWidth)
+        : openInLanguage(media, opening, compatible),
   )
     .catch((error: unknown) => {
       // Who asked is gone, and nobody waits for the search.
