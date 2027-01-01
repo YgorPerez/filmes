@@ -513,7 +513,7 @@ const voices = (page: Awaited<ReturnType<typeof open>>, ...tags: string[]) =>
     return page.player().playlistVoice(page.file(), tracks)
   })
 
-describe('a file that names its voices and lacks the original (#6130)', () => {
+describe('a file that names its voices and lacks the preferred language (#6130)', () => {
   const props = (film: string, more: Partial<Profile> = {}) => {
     const base = german({ film }, 'original')
     return {
@@ -556,9 +556,41 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     expect(page.file()).toBe(MISLABELED)
   })
 
+  it.each(['film', 'episode'])(
+    'never retries a known dub of the %s when the original runs out',
+    async (kind) => {
+      files = [files[0]!]
+      const title = props('tt9000850', { preferredAudioLanguage: 'original' })
+      const page =
+        kind === 'film'
+          ? title
+          : {
+              ...title,
+              episode: {
+                season: 1,
+                episode: 2,
+                episodeId: title.film,
+                code: 'S1E2',
+              },
+            }
+      const first = await open(page)
+      expect(await voices(first, 'ru', 'en')).toEqual({ leaves: true })
+      expect(first.player().failure).toBeDefined()
+      await first.leave()
+      localStorage.removeItem('finder:links')
+      const again = await open(page)
+      expect(again.file()).toBeUndefined()
+      expect(again.player().failure).toBeDefined()
+    },
+  )
+
+  // An explicit preference for German still allows her configured fallback.
+  const prefersGerman = (film: string, more: Partial<Profile> = {}) =>
+    props(film, { preferredAudioLanguage: 'de', ...more })
+
   it('plays in her next language once no other file may have the original', async () => {
     files = [files[0]!]
-    const page = await open(props('tt9000804'))
+    const page = await open(prefersGerman('tt9000804'))
     const { voice, leaves } = await voices(page, 'ru', 'en')
     expect(leaves).toBeUndefined()
     expect(voice?.language).toBe('en')
@@ -590,7 +622,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
   ])('with $what', ({ more: hers }) => {
     it('goes back to the file it left that has her next language', async () => {
       files = files.slice(0, 2)
-      const page = await open(props('tt9000821', hers))
+      const page = await open(prefersGerman('tt9000821', hers))
       expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
       expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
       expect(page.file()).toBe(MISLABELED)
@@ -602,7 +634,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
     it('goes back to it when the next one breaks', async () => {
       files = files.slice(0, 2)
-      const page = await open(props('tt9000822', hers))
+      const page = await open(prefersGerman('tt9000822', hers))
       expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
       await act(() => page.player().play(2, true))
       expect(page.file()).toBe(MISLABELED)
@@ -613,7 +645,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     it('goes back to the first of them, and to the next when that breaks', async () => {
       lie()
       files = files.slice(0, 3)
-      const page = await open(props('tt9000823', hers))
+      const page = await open(prefersGerman('tt9000823', hers))
       await voices(page, 'ru', 'en')
       await voices(page, 'fr', 'en')
       await voices(page, 'ru', 'fr')
@@ -626,7 +658,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     it('goes back only to those that have it, one after the other', async () => {
       lie()
       files = files.slice(0, 4)
-      const page = await open(props('tt9000830', hers))
+      const page = await open(prefersGerman('tt9000830', hers))
       await voices(page, 'ru', 'fr')
       await voices(page, 'ru', 'en')
       await voices(page, 'fr', 'en')
@@ -646,7 +678,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
         lost: string[] = [],
       ) => {
         const page = await open({
-          ...props(film, hers),
+          ...prefersGerman(film, hers),
           ...(episode && {
             episode: { season: 1, episode: 2, episodeId: film, code: 'S1E2' },
           }),
@@ -723,7 +755,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
     it('stays in the last one when that has her next language too', async () => {
       files = files.slice(0, 2)
-      const page = await open(props('tt9000831', hers))
+      const page = await open(prefersGerman('tt9000831', hers))
       await voices(page, 'ru', 'en')
       expect(page.file()).toBe(GERMAN)
       expect((await voices(page, 'fr', 'en')).leaves).toBeUndefined()
@@ -732,7 +764,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
     it('leaves three for their voices, and then goes back', async () => {
       lie()
-      const page = await open(props('tt9000824', hers))
+      const page = await open(prefersGerman('tt9000824', hers))
       await voices(page, 'ru', 'fr')
       await voices(page, 'ru', 'en')
       await voices(page, 'ru', 'fr')
@@ -761,7 +793,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
       async (what) => {
         lie()
         files = files.slice(0, 3)
-        const title = props('tt9000841')
+        const title = prefersGerman('tt9000841')
         const page =
           what === 'a film'
             ? title
@@ -791,7 +823,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     it('goes to the next one that has it when that breaks, and then to any', async () => {
       lie()
       files = files.slice(0, 3)
-      const page = props('tt9000843')
+      const page = prefersGerman('tt9000843')
       await playedOnce(
         page,
         RUSSIAN_AND_FRENCH,
@@ -810,7 +842,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     it('starts in what there is when none has it', async () => {
       lie()
       files = files.slice(0, 2)
-      const page = props('tt9000844')
+      const page = prefersGerman('tt9000844')
       await playedOnce(page, RUSSIAN_AND_FRENCH, RUSSIAN_AND_FRENCH)
       const again = await open(page)
       expect(again.file()).toBe(LIARS[0])
@@ -822,7 +854,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
       const dub = { id: ENGLISH, audio: ['ru'] }
       lie()
       files = [...files.slice(0, 2), dub]
-      const page = props('tt9000845')
+      const page = prefersGerman('tt9000845')
       await playedOnce(page, RUSSIAN_AND_FRENCH, RUSSIAN_AND_ENGLISH)
       const again = await open(page)
       expect(again.file()).toBe(dub.id)
@@ -833,7 +865,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
   it('leaves three for their voices, and plays the fourth when none has hers', async () => {
     lie()
-    const page = await open(props('tt9000825'))
+    const page = await open(prefersGerman('tt9000825'))
     for (const _ of [1, 2, 3])
       expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
     expect((await voices(page, 'ru', 'fr')).leaves).toBeUndefined()
@@ -848,7 +880,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
       { id: LIARS[2]!, audio: ['ru'] },
       { id: LIARS[3]!, audio: ['ru'] },
     ]
-    const page = await open(props('tt9000842'))
+    const page = await open(prefersGerman('tt9000842'))
     await voices(page, 'ru', 'en')
     await act(() => page.player().play(2, true))
     // The last in German broke: a dub comes first in the server's order.
@@ -863,7 +895,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
       { id: LIARS[1]!, audio: ['ru'] },
       { id: LIARS[2]!, audio: ['ru'] },
     ]
-    const page = await open(props('tt9000843'))
+    const page = await open(prefersGerman('tt9000843'))
     await act(() => page.player().play(1, true))
     expect(page.file()).toBe(LIARS[1])
     expect((await voices(page, 'ru')).leaves).toBeUndefined()
@@ -875,7 +907,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
     const inGerman = files.splice(4)
     for (const file of files) file.audio = ['ru']
     more = true
-    const page = await open(props('tt9000845'))
+    const page = await open(prefersGerman('tt9000845'))
     expect((await voices(page, 'ru')).leaves).toBeUndefined()
     files.push(...inGerman)
     // The first of the next ones was prepared from the old list.
@@ -894,7 +926,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
       { id: LIARS[1]!, audio: [] },
       { id: LIARS[2]!, audio: [] },
     ]
-    const page = await open(props('tt9000846'))
+    const page = await open(prefersGerman('tt9000846'))
     expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
     expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
     expect(page.file()).toBe(LIARS[2])
@@ -905,7 +937,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
   it('does not count the files that broke', async () => {
     lie()
-    const page = await open(props('tt9000826'))
+    const page = await open(prefersGerman('tt9000826'))
     for (const at of [1, 2, 3]) await act(() => page.player().play(at, true))
     expect(page.file()).toBe(LIARS[3])
     expect((await voices(page, 'ru', 'en')).leaves).toBe(true)
@@ -914,7 +946,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
   it('counts again in her own next play', async () => {
     lie()
-    const page = await open(props('tt9000827'))
+    const page = await open(prefersGerman('tt9000827'))
     for (const _ of [1, 2, 3]) await voices(page, 'ru', 'fr')
     await act(() => page.player().play(0))
     expect(page.file()).toBe(LIARS[3])
@@ -923,7 +955,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
 
   it('looks for the original again in her own next play', async () => {
     lie()
-    const page = await open(props('tt9000832'))
+    const page = await open(prefersGerman('tt9000832'))
     await voices(page, 'ru', 'en')
     for (const _ of [1, 2, 3]) await voices(page, 'ru', 'fr')
     expect(page.file()).toBe(LIARS[0])
@@ -935,7 +967,7 @@ describe('a file that names its voices and lacks the original (#6130)', () => {
   it('stays in one that came back, though an addon has still to answer', async () => {
     files = [files[0]!]
     more = true
-    const page = await open(props('tt9000828'))
+    const page = await open(prefersGerman('tt9000828'))
     expect((await voices(page, 'ru', 'fr')).leaves).toBe(true)
     expect(page.file()).toBe(MISLABELED)
     expect((await voices(page, 'ru', 'fr')).leaves).toBeUndefined()
