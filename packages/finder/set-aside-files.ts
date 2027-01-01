@@ -1,7 +1,8 @@
 // The files whose tracks, read in this browser, lack a language a play asked
 // for (#4891), as `SetAsideFiles.kt` keeps them in the app (#4865): the next
 // plays that ask for it leave them for last. The browser keeps only the file's
-// id and the language, and signing out deletes them.
+// id and the language, and signing out deletes them. Of such a file it also keeps
+// which other languages of hers it has, with a plus sign (#6165).
 
 import { dialogueOf, type AudioRole } from './audio-role.ts'
 import { SET_ASIDE_KEY as KEY } from './forget-links.ts'
@@ -38,9 +39,13 @@ export function setAside(
   storage: BrowserStorage | undefined,
   file: string,
   languages: readonly string[],
+  has: readonly string[] = [],
 ) {
   if (!/^[a-f0-9]{64}$/.test(file) || !languages.length) return
-  const found = languages.map((code) => file + ' ' + languageBase(code))
+  const found = [
+    ...languages.map((code) => file + ' ' + languageBase(code)),
+    ...has.map((code) => file + ' +' + languageBase(code)),
+  ]
   const others = entries(storage).filter((entry) => !found.includes(entry))
   try {
     // The newest last: the oldest leave first.
@@ -51,18 +56,28 @@ export function setAside(
   }
 }
 
+const filesEnding = (storage: BrowserStorage | undefined, ending: string) =>
+  entries(storage).flatMap((entry) =>
+    entry.endsWith(ending) ? [entry.slice(0, -ending.length)] : [],
+  )
+
 /** The files known to lack `language`. */
-export function setAsideFor(
+export const setAsideFor = (
   storage: BrowserStorage | undefined,
   language: string,
-): ReadonlySet<string> {
-  const ending = ' ' + languageBase(language)
-  return new Set(
-    entries(storage).flatMap((entry) =>
-      entry.endsWith(ending) ? [entry.slice(0, -ending.length)] : [],
+): ReadonlySet<string> =>
+  new Set(filesEnding(storage, ' ' + languageBase(language)))
+
+/** The files set aside for one language that have another of `languages`. */
+export const setAsideWith = (
+  storage: BrowserStorage | undefined,
+  languages: readonly string[],
+): ReadonlySet<string> =>
+  new Set(
+    languages.flatMap((code) =>
+      filesEnding(storage, ' +' + languageBase(code)),
     ),
   )
-}
 
 /** The files known to lack every one of `languages`. */
 export function setAsideForAll(

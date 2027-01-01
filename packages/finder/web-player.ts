@@ -194,6 +194,7 @@ import {
   filesOf,
   setAsideFor,
   setAsideForAll,
+  setAsideWith,
   lacksAudio,
   listFiles,
   mayHaveMore,
@@ -3401,12 +3402,37 @@ function useSource(
   )
   /** The search in her first language ended: it goes back to one of those. */
   const goesBack = useRef(false)
+  // A later play may retry an unknown file, but never a known dub of an
+  // original she asked for. A manual choice overrides the profile.
+  const needsOriginal = (original?: readonly string[]) =>
+    props.profile.preferredAudioLanguage === 'original' &&
+    Boolean((original ?? listed.current.originalAudio)?.length) &&
+    !selectedLanguage &&
+    !avoided.current &&
+    !exact.current?.anyAudio
   const backTo = () => {
-    if (!goesBack.current) return undefined
+    if (!goesBack.current || needsOriginal()) return undefined
     const out = leftOut()
-    return [...leftVoices.current].find(
-      ([id, { hers }]) => hers && !out.includes(id) && !blocked.current.has(id),
-    )?.[0]
+    const mayPlay = (id: string) =>
+      !out.includes(id) && !blocked.current.has(id)
+    return (
+      [...leftVoices.current].find(
+        ([id, { hers }]) => hers && mayPlay(id),
+      )?.[0] ?? leftBefore().find(mayPlay)
+    )
+  }
+  /** Every language of her list, in order. */
+  const herLanguages = () =>
+    audioOrder(audioList(props.profile), listed.current.originalAudio)
+  /** The files that an earlier play read without the language it looked for, and
+   * with another of hers (#6165). Not for a film that stopped: its
+   * voices have their own turns. */
+  function leftBefore() {
+    if (keptVoices.current) return []
+    const having = setAsideWith(browserStorage(), herLanguages())
+    return filesOf(titleOf(props)).flatMap(({ fileId }) =>
+      having.has(fileId) ? [fileId] : [],
+    )
   }
   /** The files of the title known since an earlier play to lack the languages
    * this one needs (#4891). One she picked is hers, and so is what plays
@@ -3455,15 +3481,20 @@ function useSource(
     if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
     // What is kept with the link names no other file: only what this page
     // listed, all of it, shows that none has hers.
-    if (othersListed(kept.fileId) && !mayComeInHers(needed, kept.fileId))
+    if (
+      !needsOriginal(kept.originalAudio) &&
+      othersListed(kept.fileId) &&
+      !mayComeInHers(needed, kept.fileId)
+    )
       return false
     listFiles(titleOf(props), [{ fileId: kept.fileId, audio: kept.audio }])
     return true
   }
   /** The languages of `asked` that `shown` was to have, and that its tracks
    * lack, are kept for the next plays, and all of `hers` when it has none of
-   * them, as in the app (#4864). A video of another length says nothing of the
-   * film's. */
+   * them, as in the app (#4864). With one kept, so are
+   * those of her list that it has: a later play knows which file to go back to
+   * (#6165). A video of another length says nothing of the film's. */
   function keepAside(
     { fileId, audio, supplied }: Source,
     { tracks, duration }: FileTracks,
@@ -3480,7 +3511,10 @@ function useSource(
         lacks(code),
     )
     if (lacked.length && hers.every(lacks)) lacked.push(...hers)
-    keepLacking(browserStorage(), fileId, lacked)
+    const has = herLanguages().filter((code) =>
+      dialogueOf(tracks).some(({ language }) => speaks([language ?? ''], code)),
+    )
+    keepLacking(browserStorage(), fileId, lacked, has)
   }
   /** Whether `shown`, whose voices are all of other languages, gives its place
    * to another file before its picture (#6130). One she picked is hers, and one
@@ -3503,7 +3537,9 @@ function useSource(
     const original = shown.originalAudio ?? listed.current.originalAudio
     const lacks = (codes: readonly string[]) =>
       codes.length > 0 && codes.every((code) => lacksAudio(tracks, code))
-    const refused = lacks(audioOrder(onlyAudio(profile) ?? [], original))
+    const refused =
+      lacks(audioOrder(onlyAudio(profile) ?? [], original)) ||
+      (needsOriginal(original) && lacks(original ?? []))
     const hers = !lacks(audioOrder(audioList(profile), original))
     const needed = neededLanguages(props, {
       ...listed.current,
@@ -6322,7 +6358,7 @@ function useSource(
      * has one of her other languages (#2703), and then all of them. Whether
      * there were any. */
     function takeBack() {
-      if (!lackingOut.size || takenBack.current) return false
+      if (!lackingOut.size || takenBack.current || needsOriginal()) return false
       goesBack.current = true
       const back = backTo()
       // One that is not left out had its turn already.
