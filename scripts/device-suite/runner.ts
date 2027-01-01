@@ -160,6 +160,7 @@ export type SuiteRunReport = {
     readonly base: BuildRef
     readonly candidate: BuildRef
   }
+  readonly provisionalNoiseFloors: DeviceProfile['provisionalNoiseFloors']
   readonly noiseCalibration: DeviceNoiseCalibration
   readonly gating: boolean
   readonly preflight: PreflightOutcome
@@ -767,6 +768,9 @@ export async function runDeviceSuite(
     (flow) => profile.flowMetrics[flow].length > 0,
   )
   const selectedMetrics = listSelectedMetrics(profile, executedFlows)
+  const provisionalNoiseFloors = profile.provisionalNoiseFloors.filter(
+    ({ flow }) => executedFlows.includes(flow),
+  )
   const excludedMetrics = listExcludedMetrics(profile)
   const flowTimings: FlowTimings = {
     settleMs: options.settleMs ?? 800,
@@ -886,6 +890,7 @@ export async function runDeviceSuite(
         apiLevel: preflight.facts.device?.apiLevel ?? null,
       },
       builds: options.builds,
+      provisionalNoiseFloors,
       noiseCalibration: calibration,
       gating: results.some((r) => r.gating === true),
       preflight,
@@ -1402,6 +1407,7 @@ export async function runDeviceSuite(
       apiLevel: preflight.facts.device?.apiLevel ?? null,
     },
     builds: options.builds,
+    provisionalNoiseFloors,
     noiseCalibration: calibration,
     gating: results.some((r) => r.gating === true),
     preflight,

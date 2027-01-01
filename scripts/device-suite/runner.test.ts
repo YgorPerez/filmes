@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { resolveCliExitCode } from './run.ts'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
 import type { DeviceSession, ShellResult } from './devq.ts'
 import type { ApkInspector, MediaProbe } from './preflight.ts'
@@ -802,9 +803,8 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     note: 'Test calibration fixture',
   }
 
-  it('drives redmi by touch, records touch_response instead of key_response, and skips TV HDMI-CEC preflight', async () => {
-    const { baseOptions, commands } = createFakeHarness()
-    const redmiSession: DeviceSession = {
+  function redmiSession(baseOptions: SuiteRunOptions): DeviceSession {
+    return {
       ...baseOptions.session,
       device: 'redmi',
       async shell(command: string) {
@@ -822,10 +822,13 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         return baseOptions.session.shell(command)
       },
     }
+  }
 
+  it('drives redmi by touch, records touch_response instead of key_response, and skips TV HDMI-CEC preflight', async () => {
+    const { baseOptions, commands } = createFakeHarness()
     const report = await runDeviceSuite({
       ...baseOptions,
-      session: redmiSession,
+      session: redmiSession(baseOptions),
       noiseCalibration: calibratedFloors,
     })
 
@@ -1008,6 +1011,9 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(report.preflight.ok).toBe(true)
     expect(report.device.id).toBe('tcl')
     expect(report.device.historyKey).toBe('tcl/BeyondTV6')
+    expect(report.provisionalNoiseFloors).toEqual([
+      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1300 },
+    ])
     expect(report.overallVerdict).toBe('passed')
 
     const coveredFlows = new Set(report.results.map((r) => r.flow))
@@ -1081,6 +1087,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       noiseCalibration: calibratedFloors,
     })
 
+    expect(r1.provisionalNoiseFloors).toEqual([])
     expect(r1.device.id).toBe('firestick')
     expect(r1.device.model).toBe('AFTSS')
     expect(r1.device.historyKey).toBe('firestick/AFTSS')
@@ -1094,6 +1101,29 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(r2.results[0]?.device.historyKey).toBe('firestick2/AFTMM')
   })
 
+  it('reports Redmi pilot floors only for selected flows, even when Back measures touch too', async () => {
+    const run = async (flows: NonNullable<SuiteRunOptions['flows']>) => {
+      const { baseOptions } = createFakeHarness({ candidateSlowdownMs: 3500 })
+      return runDeviceSuite({
+        ...baseOptions,
+        session: redmiSession(baseOptions),
+        noiseCalibration: undefined,
+        flows,
+      })
+    }
+
+    const report = await run(FLOWS)
+    expect(report.provisionalNoiseFloors).toEqual([
+      { flow: 'app_start', metric: 'app_start_usable', floorMs: 100 },
+      { flow: 'navigation', metric: 'touch_response', floorMs: 100 },
+      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1100 },
+    ])
+    expect(report.noiseCalibration.floors).toEqual({})
+    expect(report.gating).toBe(false)
+    expect(resolveCliExitCode(report)).toBe(0)
+    expect((await run(['back'])).provisionalNoiseFloors).toEqual([])
+  })
+
   it('prevents an uncalibrated device from failing/gating even when candidate has a large slowdown', async () => {
     const { baseOptions } = createFakeHarness({ candidateSlowdownMs: 500 })
 
@@ -1104,6 +1134,17 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       flows: ['app_start', 'play_to_picture'],
     })
 
+    expect(report.provisionalNoiseFloors).toEqual([
+      {
+        flow: 'app_start',
+        metric: 'app_start_usable',
+        floorMs: 50,
+        exploratory: true,
+        sameBuildMaxMs: 43,
+      },
+    ])
+    expect(report.noiseCalibration.floors).toEqual({})
+    expect(resolveCliExitCode(report)).toBe(0)
     expect(report.gating).toBe(false)
     expect(report.noiseCalibration.status).toBe('uncalibrated')
     expect(report.overallVerdict).toBe('inconclusive')

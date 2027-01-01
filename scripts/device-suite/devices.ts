@@ -29,6 +29,15 @@ export type DeviceNoiseCalibration = {
   readonly note: string
 }
 
+// Pilot #5895, pending independent validation. Report only, outside calibration.
+type ProvisionalNoiseFloor = {
+  readonly flow: DeviceFlow
+  readonly metric: DeviceMetric
+  readonly floorMs: number
+  readonly exploratory?: true
+  readonly sameBuildMaxMs?: number
+}
+
 export type DeviceProfile = {
   readonly id: DeviceId
   readonly label: string
@@ -50,6 +59,7 @@ export type DeviceProfile = {
   readonly supportedFlows: readonly DeviceFlow[]
   readonly flowMetrics: Readonly<Record<DeviceFlow, readonly DeviceMetric[]>>
   readonly unsupportedMetrics: Readonly<Partial<Record<DeviceMetric, string>>>
+  readonly provisionalNoiseFloors: readonly ProvisionalNoiseFloor[]
   readonly noiseCalibration: DeviceNoiseCalibration
 }
 
@@ -73,7 +83,7 @@ export type DeviceParityRow = {
 }
 
 const UNCALIBRATED_NOTE =
-  'Pending same-build noise calibration runs on this device (#5895, #5896).'
+  'Provisional floors are informational only. Independent calibration is pending (#5895, #5896).'
 
 const UNCALIBRATED_DEFAULT: DeviceNoiseCalibration = {
   status: 'uncalibrated',
@@ -168,6 +178,15 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     supportedFlows: FLOWS,
     flowMetrics: FIRE_TV_FLOW_METRICS,
     unsupportedMetrics: FIRE_TV_UNSUPPORTED,
+    provisionalNoiseFloors: [
+      {
+        flow: 'app_start',
+        metric: 'app_start_usable',
+        floorMs: 50,
+        exploratory: true,
+        sameBuildMaxMs: 43,
+      },
+    ],
     noiseCalibration: UNCALIBRATED_DEFAULT,
   },
   firestick: {
@@ -187,6 +206,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     supportedFlows: FLOWS,
     flowMetrics: FIRE_TV_FLOW_METRICS,
     unsupportedMetrics: FIRE_TV_UNSUPPORTED,
+    provisionalNoiseFloors: [],
     noiseCalibration: UNCALIBRATED_DEFAULT,
   },
   redmi: {
@@ -206,6 +226,11 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     supportedFlows: FLOWS,
     flowMetrics: REDMI_FLOW_METRICS,
     unsupportedMetrics: REDMI_UNSUPPORTED,
+    provisionalNoiseFloors: [
+      { flow: 'app_start', metric: 'app_start_usable', floorMs: 100 },
+      { flow: 'navigation', metric: 'touch_response', floorMs: 100 },
+      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1100 },
+    ],
     noiseCalibration: UNCALIBRATED_DEFAULT,
   },
   tcl: {
@@ -225,6 +250,9 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     supportedFlows: ['play_to_picture', 'seek', 'source_switch'],
     flowMetrics: TCL_FLOW_METRICS,
     unsupportedMetrics: TCL_UNSUPPORTED,
+    provisionalNoiseFloors: [
+      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1300 },
+    ],
     noiseCalibration: UNCALIBRATED_DEFAULT,
   },
 }
