@@ -305,8 +305,10 @@ internal class PlaybackStarts(
 
     /** Twice a second. */
     fun look() = guarded {
-        val current = start?.takeUnless { it.over } ?: return
+        val current = start ?: return
         val now = clock()
+        StartGuard.measure { watched?.sample(current.timeline, now) }
+        if (current.over) return
         watched?.let {
             if (it.playback.soundedAt > it.since) current.eye.heard(it.playback.soundedAt)
             current.eye.look(now, it.silent)
@@ -389,6 +391,21 @@ internal class PlaybackStarts(
         private var playing = false
         var seeking = false
 
+        // Same cadence as playback-conditions.ts. Reuse the main loop and delivery
+        // window, including after the startup frame listener has been removed.
+        private var checkedAt = since
+        private val conditions = PlaybackConditions(since)
+
+        fun sample(timeline: PlaybackTimeline, now: Long) {
+            if (now - checkedAt < 1_000 || timeline.finished) return
+            checkedAt = now
+            conditions.observe(timeline, now, paused, player.playbackState == Player.STATE_BUFFERING,
+                player.totalBufferedDuration, playback.arrivals.delivery.bytesPerSecond,
+                player.audioDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount,
+                player.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount,
+                playback.subtitleChoice?.let { it != "off" })
+        }
+
         fun stopFrames() {
             if (!frames) return
             frames = false
@@ -459,6 +476,7 @@ internal class PlaybackStarts(
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
             if (watched === this && state == Player.STATE_BUFFERING && !seeking && !paused && start?.stall == null &&
                 (playing || start?.outcome?.startMs != null)) guarded {
+                conditions.detail(clock())
                 start?.stall = Stall.BUFFERING
                 start?.timeline?.signal("stall", clock())
             }
@@ -470,6 +488,7 @@ internal class PlaybackStarts(
             playing = true
             val current = start ?: return
             current.timeline.playing(clock())
+            conditions.detail(clock())
             if (current.stall != null) current.timeline.signal("recovered", clock())
             current.stall = null
         }

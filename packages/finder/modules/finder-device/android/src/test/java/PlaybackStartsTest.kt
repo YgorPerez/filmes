@@ -196,6 +196,11 @@ class PlaybackStartsTest {
         screen.finish()
         val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
         val types = List(entries.length()) { entries.getJSONObject(it).getString("type") }
+        val samples = types.indices.filter { types[it] == "conditions" }.map { entries.getJSONObject(it) }
+        assertTrue(samples.size >= 12)
+        assertEquals(0, samples.last().getInt("reserveMs"))
+        assertEquals(JSONObject.NULL, samples.last().get("bytesPerSecond"))
+        assertEquals(JSONObject.NULL, samples.last().get("audioAdvancing"))
         assertEquals(1, entries.getJSONObject(types.indexOf("requested")).getInt("file"))
         assertEquals("debrid", entries.getJSONObject(types.indexOf("effective")).getString("route"))
         assertEquals(listOf("pause", "resumed", "stall", "recovered", "left"), types.takeLast(5))

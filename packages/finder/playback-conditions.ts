@@ -1,0 +1,106 @@
+import { observedRate } from './media-reading.ts'
+import { measure, measuring } from './playback-start-guard.ts'
+import type { Conditions } from './playback-start.ts'
+import { startClock } from './start-intent.ts'
+
+function movement() {
+  let previous: number | undefined
+  return (value?: number) => {
+    const before = previous
+    previous = Number.isFinite(value) ? value : undefined
+    return before === undefined || previous === undefined || previous < before
+      ? null
+      : previous > before
+  }
+}
+
+function reserve(video: HTMLVideoElement) {
+  const ranges = video.buffered
+  const at = video.currentTime
+  if (!ranges || !Number.isFinite(at)) return null
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= at && ranges.end(i) >= at) {
+      const ms = Math.round((ranges.end(i) - at) * 1000)
+      return ms <= 604_800_000 ? ms : null
+    }
+  }
+  return 0
+}
+
+function selected(video: HTMLVideoElement) {
+  if (!video.textTracks) return null
+  for (let i = 0; i < video.textTracks.length; i++) {
+    const track = video.textTracks[i]!
+    // Finder draws hidden subtitle tracks itself.
+    if (
+      (track.kind === 'subtitles' || track.kind === 'captions') &&
+      track.mode !== 'disabled'
+    )
+      return true
+  }
+  return false
+}
+
+function throughput(video: HTMLVideoElement) {
+  const rate = observedRate(video)
+  return rate !== null && rate >= 0 && rate <= 10_000_000_000
+    ? Math.round(rate)
+    : null
+}
+
+function atRisk(
+  video: HTMLVideoElement,
+  reserveMs: number | null,
+  moving: boolean | null,
+) {
+  if (video.paused) return false
+  return (
+    video.readyState < 3 ||
+    (reserveMs !== null && reserveMs < 3000) ||
+    moving === false
+  )
+}
+
+// Same cadence as PlaybackConditions in PlaybackTimeline.kt. Keep the previous counters only.
+// The timeline owns the bounded lead-up, including the quiet ten-second samples.
+export function observeConditions(
+  video: HTMLVideoElement & { webkitAudioDecodedByteCount?: number },
+  record: (event: Conditions) => void,
+) {
+  const audio = movement()
+  const picture = movement()
+  let last = -Infinity
+  let detailedUntil = startClock() + 5000
+  const detail = () => {
+    detailedUntil = startClock() + 5000
+  }
+  let started = false
+  const tick = measuring(() => {
+    const at = startClock()
+    const reserveMs = measure(() => reserve(video)) ?? null
+    const audioAdvancing = audio(
+      measure(() => video.webkitAudioDecodedByteCount),
+    )
+    const videoAdvancing = picture(
+      measure(() => {
+        const quality = video.getVideoPlaybackQuality?.()
+        return quality && quality.totalVideoFrames - quality.droppedVideoFrames
+      }),
+    )
+    if (!video.paused) started = true
+    if (!started || atRisk(video, reserveMs, videoAdvancing)) detail()
+    if (at > detailedUntil && at - last < 10000) return
+    record({
+      type: 'conditions',
+      at,
+      reserveMs,
+      audioAdvancing,
+      videoAdvancing,
+      bytesPerSecond: measure(() => throughput(video)) ?? null,
+      subtitles: measure(() => selected(video)) ?? null,
+    })
+    last = at
+  })
+  const timer = setInterval(tick, 1000)
+  return { detail, stop: () => clearInterval(timer) }
+}

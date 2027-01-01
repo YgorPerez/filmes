@@ -55,6 +55,13 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
         append(item, event.at)
     }
 
+    fun conditions(at: Long, rate: Long?, reserve: Long?, audio: Boolean?, video: Boolean?, subtitles: Boolean?) {
+        append(JSONObject().put("type", "conditions")
+            .put("bytesPerSecond", rate ?: JSONObject.NULL).put("reserveMs", reserve ?: JSONObject.NULL)
+            .put("audioAdvancing", audio ?: JSONObject.NULL).put("videoAdvancing", video ?: JSONObject.NULL)
+            .put("subtitles", subtitles ?: JSONObject.NULL), at)
+    }
+
     fun signal(type: String, at: Long) = append(JSONObject().put("type", type), at)
 
     fun request(key: String, route: String, via: String?, at: Long) {
@@ -69,5 +76,31 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
         effective = file
         pending = null
         append(JSONObject().put("type", "effective").put("file", file).put("route", route), at)
+    }
+}
+
+/** One pair of counters per player. Only the bounded timeline keeps history. */
+internal class PlaybackConditions(since: Long) {
+    private var recordedAt = since
+    private var detailedUntil = since + 5_000
+    private var audio: Int? = null
+    private var video: Int? = null
+
+    fun detail(now: Long) { detailedUntil = now + 5_000 }
+
+    private fun advanced(before: Int?, count: Int?): Boolean? =
+        if (before == null || count == null || count < before) null else count > before
+
+    fun observe(timeline: PlaybackTimeline, now: Long, paused: Boolean, buffering: Boolean,
+                held: Long, rate: Long?, sound: Int?, frames: Int?, subtitles: Boolean?) {
+        val reserve = held.takeIf { it in 0..604_800_000L }
+        val audioAdvancing = advanced(audio, sound)
+        val videoAdvancing = advanced(video, frames)
+        audio = sound
+        video = frames
+        if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) detail(now)
+        if (now > detailedUntil && now - recordedAt < 10_000) return
+        recordedAt = now
+        timeline.conditions(now, rate?.takeIf { it in 0..10_000_000_000L }, reserve, audioAdvancing, videoAdvancing, subtitles)
     }
 }

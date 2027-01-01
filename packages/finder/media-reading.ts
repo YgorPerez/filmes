@@ -79,6 +79,13 @@ function stopped(element: HTMLVideoElement) {
   if (readings.get(element)?.rests()) return 'full'
 }
 
+/** The timeline observes the reader without resetting its delivery window. */
+export function observedRate(element: HTMLVideoElement) {
+  const delivery = deliveries.get(element)
+  if (!delivery || stopped(element)) return null
+  return delivery.sample(performance.now()).bytesPerSecond
+}
+
 export function deliveryOf(element: HTMLVideoElement) {
   const delivery = deliveries.get(element)
   if (!delivery) return unknownDelivery('unsupported')

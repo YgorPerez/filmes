@@ -3,6 +3,7 @@ import type {
   PlayEvent,
   PlayRoute,
 } from './playback-start.ts'
+import { observeConditions } from './playback-conditions.ts'
 import { isMovedByItself } from './playback-start-watch.ts'
 import { measuring } from './playback-start-guard.ts'
 import { startClock } from './start-intent.ts'
@@ -51,6 +52,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
   let paused = false
   let began = false
   let attached: HTMLVideoElement | undefined
+  let conditions: ReturnType<typeof observeConditions> | undefined
   let detach = () => {}
   function reference(key: string | number) {
     const file = files.get(key) ?? files.size + 1
@@ -62,6 +64,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
   }
   function attempt(key: string | number, route: PlayRoute, via = route) {
     const file = reference(key)
+    conditions?.detail()
     pending = { file, route: via }
     record({ type: 'requested', at: startClock(), file, route })
   }
@@ -71,6 +74,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
     attached = video
     const hear = measuring((event: Event) => {
       const at = startClock()
+      if (event.type !== 'ended') conditions?.detail()
       switch (event.type) {
         case 'playing':
           began = true
@@ -113,13 +117,22 @@ export function followPlay(record: (event: PlayEvent) => void) {
     })
     const names = ['playing', 'waiting', 'pause', 'seeking', 'error', 'ended']
     detach = () => {
+      conditions?.stop()
+      conditions = undefined
       attached = undefined
       for (const name of names)
         video.removeEventListener(name, hear, name === 'ended')
     }
+    conditions = observeConditions(video, record)
     // The TV stage closes the player synchronously in its own ended listener.
     for (const name of names)
       video.addEventListener(name, hear, name === 'ended')
   }
-  return { candidate, attempt, attach, detach: () => detach() }
+  return {
+    candidate,
+    attempt,
+    attach,
+    detail: () => conditions?.detail(),
+    detach: () => detach(),
+  }
 }

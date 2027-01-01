@@ -296,9 +296,10 @@ export function playbackStarts(
       (key: string | number, route: PlayRoute, via?: PlayRoute) =>
         play?.follow.attempt(key, route, via),
     ),
-    decision: guarded((type: 'pickCancelled' | 'recovering') =>
-      play?.teller.record({ type, at: startClock() }),
-    ),
+    decision: guarded((type: 'pickCancelled' | 'recovering') => {
+      if (type === 'recovering') play?.follow.detail()
+      play?.teller.record({ type, at: startClock() })
+    }),
     /** `stage` is under way; gives how to say that it ended. One that outlives
      * its start says nothing. */
     stage(stage: StartStage, from = startClock()) {

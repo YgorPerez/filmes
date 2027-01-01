@@ -13,6 +13,7 @@ import { VideoPlayer } from './player'
 import type { Answer, Casa } from './site'
 import { Stage } from './stage'
 import { tvStarts } from './starts'
+import { receiverStarts } from './receiver-starts'
 import { readMessages } from './words'
 
 beforeEach(() => {
@@ -339,6 +340,7 @@ test.each([
   await run(1000)
   const entries = [...told.values()].at(-1)!.timeline!.entries
   expect(entries.at(-1)?.type).toBe(terminal)
+  expect(entries.some((e) => e.type === 'conditions')).toBe(true)
   expect(
     entries.filter((e) => e.type === 'ended' || e.type === 'left'),
   ).toHaveLength(1)
@@ -533,4 +535,29 @@ test('answering a repeated preparation prompt restarts only the clock', async ()
   expect(
     types?.filter((t) => ['question', 'started', 'left'].includes(t)),
   ).toEqual(['started', 'question', 'started', 'question', 'started', 'left'])
+})
+
+test('the Cast receiver measures playback on its own clock', async () => {
+  const reports: StartReport[] = []
+  const starts = receiverStarts(
+    { id: 'test', message: { sent: 50, received: 100 } },
+    (report) => {
+      reports.push(report)
+    },
+  )
+  const { video, run } = filmingVideo()
+  starts.begin({ trigger: 'play' })
+  starts.watch(video)
+  await video.play()
+  await run(3000)
+  starts.left()
+  const last = reports.at(-1)!
+  expect(last).toMatchObject({ mode: 'cast', from: 'receiver' })
+  expect(
+    last.timeline?.entries.filter((e) => e.type === 'conditions'),
+  ).toMatchObject([
+    { at: 1000, audioAdvancing: null },
+    { at: 2000, audioAdvancing: true },
+    { at: 3000, videoAdvancing: true },
+  ])
 })
