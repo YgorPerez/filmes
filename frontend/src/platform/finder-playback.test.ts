@@ -308,6 +308,24 @@ test('Finder playback: the cap holds for curated sources and their retries', asy
   expect((await resolve(3)).status).toBe(404)
 })
 
+test('the active output changes automatic ranking while source numbers stay stable', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const { low } = phoneResolutions()
+  const resolve = async (outputResolution: number, exactQuality?: number) =>
+    (
+      await api('resolver', deviceToken, {
+        ...playback,
+        from: 0,
+        pickedQuality: false,
+        outputResolution,
+        exactQuality,
+      })
+    ).json()
+  expect(await resolve(480)).toMatchObject({ url: low, next: 3 })
+  expect(await resolve(2160)).toMatchObject({ url: direct.url, next: 1 })
+  expect(await resolve(480, 1080)).toMatchObject({ url: direct.url, next: 1 })
+})
+
 test('Finder playback: an exact quality leads the curated sources too (#3652)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const { low } = phoneResolutions()

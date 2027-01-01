@@ -7,17 +7,50 @@ type Track = { language: string; id?: string }
 export const speaks = (audio: readonly string[] | undefined, wanted: string) =>
   Boolean(audio?.some((tag) => languageBase(tag) === languageBase(wanted)))
 
+// Before attachment the full-window player has only its viewport. Read it
+// again at each decision so moving the window never reopens the source.
+export function outputResolution(
+  video?: {
+    clientWidth: number
+    clientHeight: number
+    videoWidth?: number
+    videoHeight?: number
+  },
+  viewport:
+    | Pick<Window, 'innerWidth' | 'innerHeight' | 'devicePixelRatio'>
+    | undefined = typeof window === 'undefined' ? undefined : window,
+) {
+  if (!viewport) return undefined
+  const { innerWidth, innerHeight, devicePixelRatio } = viewport
+  const width = Math.min(video?.clientWidth ?? innerWidth, innerWidth)
+  const height = Math.min(video?.clientHeight ?? innerHeight, innerHeight)
+  // Fit the film, then count the tier by either dimension of the picture.
+  const aspect =
+    video?.videoWidth && video.videoHeight
+      ? video.videoWidth / video.videoHeight
+      : 16 / 9
+  const lines =
+    Math.min(width / aspect, height) *
+    Math.max(1, (aspect * 9) / 16) *
+    devicePixelRatio
+  if (!Number.isFinite(lines) || lines <= 0) return undefined
+  return lines <= 480 ? 480 : lines <= 720 ? 720 : lines <= 1080 ? 1080 : 2160
+}
+
 /** A profile limits automatic choices. An explicit quality also fixes the height. */
 export function eligibleChallenger(
   file: Pick<SourceDetail, 'camera' | 'unplayable' | 'resolution'>,
   cap?: number,
   exact?: number,
+  output?: number,
 ) {
   return (
     !file.camera &&
     !file.unplayable &&
     (!cap || (file.resolution ?? 0) <= cap) &&
-    (!exact || file.resolution === exact)
+    (exact
+      ? file.resolution === exact
+      : !output || (file.resolution ?? 0) <= output)
   )
 }
 

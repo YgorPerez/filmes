@@ -322,6 +322,86 @@ function episodeReader(local: boolean) {
   }
 }
 
+test('a resize changes future episode fragments without reopening the video', () => {
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+  for (const local of [false, true]) {
+    const { video, engine, bufferTo, release } = episodeReader(local)
+    let width = 640
+    Object.defineProperties(video, {
+      clientWidth: { get: () => width },
+      clientHeight: { value: 1080 },
+    })
+    bufferTo(45)
+    expect(engine.autoLevelCapping).toBe(0)
+    width = 1440
+    bufferTo(45)
+    expect(engine.autoLevelCapping).toBe(1)
+    width = 640
+    bufferTo(45)
+    expect(engine.autoLevelCapping).toBe(0)
+    expect(engine.media).toBe(video)
+    expect(video.currentTime).toBe(7)
+    release?.()
+  }
+})
+
+test.each(['pause', 'seeking'])(
+  'a verified episode follows the output again after %s',
+  (event) => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+    for (const local of [false, true]) {
+      const { video, engine, bufferTo, release } = episodeReader(local)
+      let width = 1920
+      Object.defineProperties(video, {
+        clientWidth: { get: () => width },
+        clientHeight: { value: 1080 },
+      })
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(1)
+      video.dispatchEvent(new Event(event))
+      bufferTo(45)
+      release?.loaded()
+      expect(engine.autoLevelCapping).toBe(0)
+      expect(engine.nextAutoLevel).toBe(0)
+
+      const resume = event === 'pause' ? 'playing' : 'seeked'
+      video.dispatchEvent(new Event(resume))
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(1)
+      expect(engine.nextAutoLevel).toBe(local ? 1 : 0)
+      width = 640
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(0)
+      expect(engine.nextAutoLevel).toBe(0)
+      expect(engine.media).toBe(video)
+      expect(video.currentTime).toBe(7)
+
+      video.dispatchEvent(new Event(event))
+      release?.()
+      width = 1920
+      video.dispatchEvent(new Event(resume))
+      bufferTo(45)
+      expect(engine.autoLevelCapping).toBe(0)
+    }
+  },
+)
+
+test('late Motor callbacks leave a subsequent manual choice alone', () => {
+  const { video, engine, release, bufferTo } = episodeReader(true)
+  video.dispatchEvent(new Event('pause'))
+  release?.()
+  engine.autoLevelCapping = 1
+  engine.nextAutoLevel = 1
+  video.dispatchEvent(new Event('playing'))
+  bufferTo(10)
+  release?.loaded()
+  release?.onError('hlsError', { details: 'fragLoadError', fatal: true })
+  expect(engine.autoLevelCapping).toBe(1)
+  expect(engine.nextAutoLevel).toBe(1)
+})
+
 test('the Motor sustains a covered switch but releases low reserve and incomplete appends', () => {
   const { engine, release, bufferTo } = episodeReader(true)
   bufferTo(45)
@@ -397,6 +477,50 @@ test.each(['pause', 'seeking', 'error', 'emptied', 'detach', 'local'])(
     release?.()
   },
 )
+
+test('automatic startup fits the video window without overriding a manual pick', () => {
+  for (const picked of [undefined, 2160]) {
+    const levels = [720, 2160].map((height) => ({ height }))
+    const media = document.createElement('video')
+    Object.defineProperties(media, {
+      clientWidth: { value: 960 },
+      clientHeight: { value: 540 },
+    })
+    const engine = {
+      media,
+      levels,
+      firstAutoLevel: 1,
+      removeLevel(index: number) {
+        levels.splice(index, 1)
+      },
+    }
+    expect(pinEpisode(engine, picked, 2160)).toBe(true)
+    expect(levels).toEqual([{ height: picked ?? 720 }])
+  }
+})
+
+test('automatic startup keeps the highest rendition fitting the window and profile', () => {
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+  for (const ceiling of [2160, 720]) {
+    const levels = [360, 720, 1080, 2160].map((height) => ({ height }))
+    const media = document.createElement('video')
+    Object.defineProperties(media, {
+      clientWidth: { value: 1920 },
+      clientHeight: { value: 1080 },
+    })
+    const engine = {
+      media,
+      levels,
+      firstAutoLevel: 3,
+      removeLevel(index: number) {
+        levels.splice(index, 1)
+      },
+    }
+    expect(pinEpisode(engine, undefined, ceiling)).toBe(true)
+    expect(levels).toEqual([{ height: Math.min(1080, ceiling) }])
+  }
+})
 
 test('automatic startup keeps its first rendition', () => {
   const levels = [720, 1080, 2160].map((height) => ({ height }))

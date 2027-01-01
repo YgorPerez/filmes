@@ -18,6 +18,7 @@ import {
 import { PlayNetwork } from '@filmes/finder/network-speed'
 import { browserStorage } from '@filmes/finder/settings'
 import {
+  outputResolution,
   PlaybackLifecycle,
   SubtitleRecovery,
   speaks,
@@ -996,6 +997,7 @@ export class Viewing {
     this._beganAt = performance.now()
     this._slow = new SlowSource({
       fixed: () => this._held?.quality,
+      output: () => this._output(),
       files: () => this._files!,
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,
@@ -1078,6 +1080,9 @@ export class Viewing {
       held,
     }
   }
+  private _output() {
+    return this._casting ? undefined : outputResolution(this._player.video?.())
+  }
   private _request(capabilities: object) {
     const { person, playbackProfile: tastes } = this._given.profile
     const play = this._playId ?? playId()
@@ -1106,7 +1111,10 @@ export class Viewing {
       memory: this._conversions,
       observed: this._seen,
       // Nobody sees how a Chromecast reads, and its first request is the server's.
-      ...(!this._casting && { networkSpeed: this._network.speed }),
+      ...(!this._casting && {
+        networkSpeed: this._network.speed,
+        outputResolution: this._output(),
+      }),
       pressed: this._pressed,
       ...this._given.openings.pickOf(this._scope()),
     }

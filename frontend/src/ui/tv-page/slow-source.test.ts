@@ -778,11 +778,24 @@ test('the next title is asked for with the speed this one arrived at (#5448)', a
   expect(speedsSent()).toEqual([undefined, 3_000_000])
 })
 
+test('the TV browser ranks for its visible video box', async () => {
+  vi.spyOn(HTMLVideoElement.prototype, 'clientWidth', 'get').mockReturnValue(
+    640,
+  )
+  vi.spyOn(HTMLVideoElement.prototype, 'clientHeight', 'get').mockReturnValue(
+    360,
+  )
+  await playing()
+  const [, body] = asked.find(([action]) => action === 'resolver')!
+  expect(body.outputResolution).toBe(480)
+})
+
 test('a Chromecast sends no speed: its first request is the one of the server (#5448)', async () => {
   new NetworkSpeeds(localStorage).saw('unknown', 'a', 3_000_000)
   await playing(20, 'chromecast')
   const [, body] = asked.find(([action]) => action === 'resolver')!
   expect(body).not.toHaveProperty('networkSpeed')
+  expect(body).not.toHaveProperty('outputResolution')
 })
 
 test('a file left for being slow says what the network brings (#5448)', async () => {
