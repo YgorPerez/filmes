@@ -1481,6 +1481,24 @@ test.describe('the time of a command', () => {
           test.info().project.name !== 'mobile',
       )
       await loginAsBruno(page)
+      // The historical experiment needs an untreated button for its control.
+      await page.goto('/filme/tt9000101')
+      const play = page.getByRole('button', {
+        name: 'Assistir filme',
+        exact: true,
+      })
+      await reactHydrated(play)
+      if (
+        await play.evaluate(
+          (button) => getComputedStyle(button).touchAction === 'manipulation',
+        )
+      ) {
+        await using times = await timing(page, 'play-auto-1', baseURL!)
+        await expect(playTouchLaunch(times, false, false)).rejects.toThrow(
+          'Expected Play touch action auto',
+        )
+        return
+      }
       for (const change of [false, true]) {
         for (const prior of [false, true]) {
           const action = change ? 'manipulation' : 'auto'
