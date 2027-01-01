@@ -8,7 +8,6 @@ import {
   speaks,
   guessedFirst,
   unnamedTrack,
-  VOICE_LEAVES,
 } from '@filmes/finder/playback-lifecycle'
 import { castDelivery, type SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -58,6 +57,9 @@ type Body = {
 } & Record<string, unknown>
 export type Listing = (ask: Asking, body: Body) => Sources
 
+const LACKS_HERS =
+  'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
+
 /** Files in a row the converter gives nothing of before it is left alone: it
  * refuses some, and in an outage every one. */
 const MOST = 3
@@ -87,7 +89,7 @@ function languages(
 /** Whether every voice names its language, and none is of `codes`. A voice that
  * names none may be any. */
 const speaksOnlyOthers = (
-  { languages: spoken = [] }: Voices,
+  { languages: spoken = [] }: Pick<Voices, 'languages'>,
   codes: readonly string[],
 ) =>
   codes.length > 0 &&
@@ -170,6 +172,7 @@ function converter(
   memory: ReturnType<typeof conversionMemory>,
   /** Whether another copy could already be converted in place of this one. */
   waits: (first: Found) => boolean,
+  dropDirect: (file: Found) => void,
   limit: number,
   motor?: MotorProbe,
 ) {
@@ -296,8 +299,8 @@ function converter(
       )
       if (play && !acceptsVoice(play, original, language)) {
         trouble('source', { reason: 'voice_unavailable' })
-        diagnosis.message =
-          'A versão convertida não tem o idioma escolhido. Tente outra fonte.'
+        dropDirect(file)
+        diagnosis.message = LACKS_HERS
         spare({})
         return
       }
@@ -311,6 +314,9 @@ function converter(
     }
   }
   const tried = new Set<string>()
+  /** The files whose every voice the Motor read, and none is hers: a converted
+   * version has the same ones. */
+  const lacking = new Set<string>()
   function canTry(media: string | undefined): media is string {
     return !!media && !tried.has(media) && tried.size - spared.motor < limit
   }
@@ -355,7 +361,10 @@ function converter(
         : acceptedAudio && !requested.some((code) => speaks(tracks, code))
     ) {
       trouble('source', { reason: 'voice_unavailable' })
+      dropDirect(file)
       spare({ adapted: true })
+      if (acceptedAudio && speaksOnlyOthers({ languages: tracks }, requested))
+        lacking.add(file.url)
       return
     }
     try {
@@ -429,6 +438,13 @@ function converter(
       if (cancel?.signal.aborted) return
       if (local) return local
       if (!download || file.converts.never || !failures.mayAsk(download)) return
+      // A file she picked by hand is hers to hear as it is.
+      if (!inFull && lacking.has(file.url)) {
+        latest = { message: LACKS_HERS }
+        asked += 1
+        spare({})
+        return
+      }
       return remoteFilm(file, failures, download, inFull, language, cancel)
     },
   }
@@ -466,6 +482,7 @@ export function titleSources(
     trouble,
     memory,
     waits,
+    dropDirect,
     !held && body.episode !== undefined ? Infinity : MOST,
     motor,
   )
@@ -473,13 +490,14 @@ export function titleSources(
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
   const unsaid: Found[] = []
-  /** Films with only dubs, for when no other file may have the original
-   * (#6140). */
-  const dubs: Found[] = []
-  /** How many files gave their turn for that. */
-  let left = 0
-  /** The files that had their turn. */
-  const seen = new Set<string | undefined>()
+  // A reader can reject the voices before a film reaches originalFirst.
+  function dropDirect(file: Found) {
+    const at = unsaid.findIndex(({ url }) => url === file.url)
+    if (at >= 0) unsaid.splice(at, 1)
+  }
+  /** Unidentified voices can still be original. */
+  const unidentified: Found[] = []
+  let lastUnknown: Found | undefined
   let converting = false
   const ahead: (Found | NoSource)[] = []
   let never = false
@@ -701,6 +719,7 @@ export function titleSources(
       if (!opens) continue
       if ('error' in opens) return opens
       if (lacksVoice(opens)) {
+        dropDirect(opens)
         trouble('source', { reason: 'voice_unavailable' })
         continue
       }
@@ -716,65 +735,27 @@ export function titleSources(
 
   const saysOriginal = ({ audio, converts }: Found) =>
     converts.original.some((code) => audio && speaks([audio], code))
-  /** Whether another voice would be heard in a file that says it has the
-   * original: several of its voices name no language. */
-  const breaksPromise = (file: Found) =>
-    saysOriginal(file) && !originalVoice(file)
-
-  /** `file`, unless it only has dubs: another that may have the original goes
-   * first, and with none left the best of the dubs plays (#2703). */
+  /** A known dub cannot replace the original, even after the last file. */
   function originalFirst(file: Found) {
     const { film, converts, detail } = file
     if (
+      file === lastUnknown ||
       !asksOriginal ||
       !film ||
       (body.handPicked && detail.fileId === body.preferredFile) ||
-      !(speaksOnlyOthers(film.voices, converts.original) || breaksPromise(file))
+      !converts.original.length ||
+      originalVoice(file) ||
+      (!selectedVoice(film) && !saysOriginal(file))
     )
       return file
-    dubs.push(file)
-    if (left >= VOICE_LEAVES || !mayComeInOriginal(file)) return bestDub()
-    left += 1
+    if (!selectedVoice(film) && !film.voices.languages?.some(namesLanguage))
+      unidentified.push(file)
     trouble('source', { reason: 'voice_unavailable' })
     conversions.spare(file)
     // Its other way would bring the same voices.
+    dropDirect(file)
     const at = kept.findIndex(({ url }) => url === file.url)
     if (at >= 0) kept.splice(at, 1)
-  }
-
-  /** The one in the first of her languages, or else the first that came. */
-  function bestDub() {
-    const hers = body.acceptedAudio ?? [request.fallback]
-    const best = hers
-      .map((code) =>
-        dubs.findIndex(({ film }) => speaks([film!.voices.language()], code)),
-      )
-      .find((index) => index >= 0)
-    return dubs.splice(best ?? 0, 1)[0]
-  }
-
-  /** Whether a file still to come says that it has the original, or says
-   * nothing of its voices. */
-  function mayComeInOriginal({ listed: rows = [], converts, url }: Found) {
-    const mayHave = ({ audio, assumedAudio }: Partial<SourceDetail>) =>
-      assumedAudio ||
-      !audio?.some(namesLanguage) ||
-      converts.original.some((code) => speaks(audio, code))
-    const waiting = ahead
-      .filter((file): file is Found => !('error' in file))
-      .concat(conversions.isOut() ? [] : kept)
-      .filter((file) => file.url !== url)
-    return (
-      waiting.some((file) => mayHave(file.detail)) ||
-      (!end &&
-        rows.some(
-          (row) =>
-            !seen.has(row.fileId) &&
-            !restricted?.has(row.fileId ?? '') &&
-            eligibleChallenger(row, body.maxResolution) &&
-            mayHave(row),
-        ))
-    )
   }
 
   /** Nobody knows what the title was made in: the log says what its voice was
@@ -846,7 +827,10 @@ export function titleSources(
   }
 
   async function last(why: NoSource, cancel?: AbortController) {
-    if (dubs.length) return bestDub()
+    if (unidentified.length) {
+      lastUnknown = unidentified.shift()
+      return lastUnknown
+    }
     const file = unsaid.shift()
     if (file) return refused(file) ? undefined : file
     const result = whyNone(why, conversions.asked(), never)
@@ -900,7 +884,6 @@ export function titleSources(
     }
     if (!eligible(file) || refused(file)) return
     never ||= file.converts.never
-    seen.add(file.detail.fileId)
     const said = verdict(file)
     if (held) return inTurn(file, said, held, cancel)
     return openListed(file, said, cancel)
