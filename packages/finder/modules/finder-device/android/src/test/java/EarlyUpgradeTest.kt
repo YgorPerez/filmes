@@ -75,7 +75,7 @@ class EarlyUpgradeTest {
             return FoundSubtitles(emptyList())
         }
         override val torrentEngine by lazy { if (torrents) TorrentEngine(engine, OkHttpClient()) else null }
-        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override var torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val asked = mutableListOf<JSONObject>()
@@ -1447,8 +1447,43 @@ class EarlyUpgradeTest {
         assertEquals(before, viewing.player().url)
     }
 
+    @Test fun pausingDiscardsThePendingTorrentSpeedWithoutLosingTheRescue() = interruptedSpeedCheck {
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+    }
+
+    @Test fun seekingDiscardsThePendingTorrentSpeedWithoutLosingTheRescue() = interruptedSpeedCheck { jump(10_000) }
+
+    private fun interruptedSpeedCheck(interrupt: Viewing.() -> Unit) {
+        val viewing = readyTorrentBesideWinner()
+        val before = viewing.player().url
+        Waiting.ahead = UPGRADE_AHEAD_MS
+        val pending = mutableListOf<Runnable>()
+        val worker = viewing.torrentWorker
+        viewing.torrentWorker = java.util.concurrent.Executor { pending.add(it) }
+        viewing.watch(2)
+        assertTrue(pending.isNotEmpty())
+        viewing.interrupt()
+        viewing.torrentWorker = worker
+        pending.forEach { it.run() }
+        idle()
+        val upgrade = engine.url("/" + "2".repeat(40) + "/2").toString()
+        assertEquals(before, viewing.player().url)
+        assertFalse(engine.paths().contains("/${"2".repeat(40)}/remove"))
+        Waiting.wantsPlay = true
+        viewing.watch(2)
+        assertEquals(upgrade, viewing.player().url)
+    }
+
     /** #4051: a 4K P2P torrent already ready in the background race takes over on wired/Wi-Fi once >= 16 Mbps. */
     @Test fun aFastFourKTorrentBesideTheWinnerTakesOverOnWired() {
+        val viewing = readyTorrentBesideWinner()
+        viewing.watch(2)
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+    }
+
+    private fun readyTorrentBesideWinner(): Viewing {
         torrents = true
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(File(1, 1080), fourK.copy(torrent = true), File(3, 1080))
@@ -1460,9 +1495,7 @@ class EarlyUpgradeTest {
         viewing.gotReady(files[1])
         engine.stats = """{"peers":12,"downloadSpeed":2000000,"unique":30}"""
         connected(NetworkCapabilities.TRANSPORT_ETHERNET)
-        viewing.watch(2)
-        idle()
-        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+        return viewing
     }
 
     @Test fun betterSourcesIncludesFourKTorrentsOnlyWhenAllowed() {

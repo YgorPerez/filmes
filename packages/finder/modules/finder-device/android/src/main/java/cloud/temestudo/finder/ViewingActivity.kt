@@ -3732,11 +3732,13 @@ open class ViewingActivity : Activity() {
     }
 
     private fun stopComparisons() {
-        stopImproving()
+        // Keep the adaptive group available for the next window check. A pending restoration still stops.
+        pinEpisodeVideo?.invoke() ?: stopImproving()
         if (picking?.slow?.restore != null) dropSlow()
     }
 
     private fun stopImproving() {
+        checkingUpgrade = null
         comparisons.reset()
         resizeComparison = null
         val pin = pinEpisodeVideo
@@ -3860,7 +3862,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun plentyAhead() = (titleView?.player?.totalBufferedDuration ?: 0) >= UPGRADE_AHEAD_MS
-    private var checkingUpgrade = false
+    private var checkingUpgrade: Any? = null
 
     /**
      * Each second of video, once enough of it waits ahead: a better source ready beside this one takes over;
@@ -3915,13 +3917,16 @@ open class ViewingActivity : Activity() {
             return
         }
         val engine = torrentEngine ?: return
-        if (checkingUpgrade) return
-        checkingUpgrade = true
+        if (checkingUpgrade != null) return
+        // A torrent borrowed from the rescue race outlives this check, even across a pause or seek.
+        val check = Any()
+        checkingUpgrade = check
         torrentWorker.execute {
             val fast = torrentUpgradeReady(engine.observe(hash))
             main.post {
-                checkingUpgrade = false
-                if (ended || work?.cancelled == true) {
+                val current = checkingUpgrade === check
+                if (current) checkingUpgrade = null
+                if (!current || ended || work?.cancelled == true) {
                     if (work != null) closeTorrents(found)
                     return@post
                 }
@@ -8642,7 +8647,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
                 if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) {
-                    if (episode != null) pinEpisodeVideo?.invoke() else stopComparisons()
+                    stopComparisons()
                     resetStops()
                     ageRating?.leave()
                 }
@@ -8731,7 +8736,7 @@ open class ViewingActivity : Activity() {
                     thumbnails.jumped()
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-                    if (episode != null) pinEpisodeVideo?.invoke() else stopComparisons()
+                    stopComparisons()
                     playback.speechSync?.seek()
                     nextEpisode.clear()
                 }
