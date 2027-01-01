@@ -18,6 +18,63 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SlowFileTest {
+    private fun JSONObject.evidence(): PreviewEvidence {
+        val captions = getJSONObject("captions")
+        return PreviewEvidence(getString("edition"), getString("language"), getString("role"),
+            PreviewCaptions(captions.getString("language"), captions.objects("cues").map {
+                PreviewCue(it.getLong("start"), it.getLong("end"), it.getString("text"))
+            }), objects("samples").map { PreviewSample(it.getLong("ms"), it.getLong("audioMs"), it.getString("luma"), it.getString("pcm")) })
+    }
+
+    @Test fun decodedPreview() {
+        val file = listOf("../../../alignment-golden.json", "packages/finder/alignment-golden.json").map(::File).first { it.exists() }
+        val controls = JSONObject(file.readText())
+        val place = PreviewPlace(250, 1, "jpn", "wifi", 0)
+        val pace = CandidatePace()
+        val preview = pace.preview(place)
+        val film = controls.getJSONObject("film").evidence()
+        for ((name, reason) in mapOf("aligned" to "aligned", "cut" to "scene", "audio" to "audio", "shifted" to "audio", "captions" to "captions")) {
+            assertEquals(name, reason, preview(place, film, controls.getJSONObject(name).evidence()))
+        }
+        val shifted = controls.getJSONObject("shifted").evidence()
+        assertEquals(film.samples.map { it.pcm }, shifted.samples.map { it.pcm })
+        assertEquals("audio", preview(place, film, film.copy(samples = film.samples.map { it.copy(audioMs = null) })))
+        val here = place.copy(atMs = 10000)
+        val compare = pace.preview(here)
+        fun window(before: Long, after: Long): PreviewEvidence {
+            val times = listOf(10000 - before, 10000L, 10000 + after)
+            return film.copy(captions = null, samples = film.samples.take(3).mapIndexed { i, frame ->
+                frame.copy(ms = times[i], audioMs = times[i])
+            })
+        }
+        val local = window(250, 250)
+        assertEquals("aligned", compare(here, local, local))
+        for (remote in listOf(window(251, 250), window(250, 251), window(9000, 9000))) {
+            assertEquals("scene", compare(here, remote, remote))
+        }
+        val aligned = controls.getJSONObject("aligned").evidence()
+        assertEquals("aligned", preview(place, aligned, film))
+        assertEquals("unknown", preview(place, film, null))
+        assertEquals("unknown", preview(place, null, aligned))
+        assertEquals("edition", preview(place, film, aligned.copy(edition = "extended")))
+        assertEquals("audio", preview(place, film, aligned.copy(role = "dub")))
+        assertEquals("audio", preview(place, film, aligned.copy(role = "commentary")))
+        assertEquals("audio", preview(place, film, aligned.copy(language = "eng")))
+        assertEquals("scene", preview(place, film, aligned.copy(samples = emptyList())))
+        assertEquals("scene", preview(place, film, aligned.copy(samples = aligned.samples.map { it.copy(ms = it.ms + 1) })))
+        assertEquals("captions", preview(place, film, aligned.copy(captions = null)))
+        assertEquals("aligned", preview(place, film.copy(captions = null), aligned.copy(captions = null)))
+        val mobile = place.copy(network = "cellular")
+        assertEquals("aligned", preview(mobile, film, aligned))
+        val download = mobile.copy(extraBytes = 1)
+        assertFalse(pace.canPreview(download))
+        assertEquals("network", preview(download, film, aligned))
+        assertEquals("network", pace.preview(download)(place, film, aligned))
+        assertEquals("stale", preview(place.copy(revision = 2), film, aligned))
+        pace.sent()
+        assertEquals("stale", preview(place, film, aligned))
+    }
+
     private val golden: JSONObject by lazy {
         val file = listOf("../../../slow-arrival-golden.json", "packages/finder/slow-arrival-golden.json").map(::File).first { it.exists() }
         JSONObject(file.readText())
