@@ -622,3 +622,42 @@ it('keeps the previous four seconds and samples a voice change without buffering
   ).toBe(true)
   expect(JSON.stringify(entries)).not.toContain('private-ass')
 })
+
+it.each(['candidate', 'pickCancelled', 'stage'] as const)(
+  'orders the buffered lead-up before %s even when risk comes later',
+  async (event) => {
+    const { video, run, starts, reports } = asked()
+    let ahead = 30
+    Object.defineProperty(video, 'buffered', {
+      value: {
+        length: 1,
+        start: () => 0,
+        end: () => video.currentTime + ahead,
+      },
+    })
+    await video.play()
+    await run(15500)
+    if (event === 'candidate') starts.candidate('private', 'torrent')
+    else if (event === 'stage') starts.stage('preparation')()
+    else starts.decision(event)
+    ahead = 0
+    await run(500)
+    starts.left()
+    const entries = reports
+      .at(-1)!
+      .timeline!.entries.filter((e) => e.at >= 11000)
+    expect(entries.map((e) => [e.type, e.at])).toEqual([
+      ['conditions', 11000],
+      ['conditions', 12000],
+      ['conditions', 13000],
+      ['conditions', 14000],
+      ['conditions', 15000],
+      [event, 15500],
+      ['conditions', 16000],
+      ['left', 16000],
+    ])
+    expect(entries.map((e) => e.order)).toEqual(
+      entries.map((_, i) => entries[0]!.order + i),
+    )
+  },
+)

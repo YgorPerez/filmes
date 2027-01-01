@@ -307,7 +307,7 @@ internal class PlaybackStarts(
         drop(keepStart = true)
         // A film that began goes on: it only stops if the new picture does not come in time.
         current.eye.jumped()
-        watched = Watched(player, playback, current.eye)
+        watched = Watched(player, playback, current.eye, current.timeline)
         rest()
     }
 
@@ -376,7 +376,7 @@ internal class PlaybackStarts(
     }
 
     /** What Media3 says of one player. */
-    private inner class Watched(val player: ExoPlayer, val playback: TitlePlayback, val eye: FilmEye) :
+    private inner class Watched(val player: ExoPlayer, val playback: TitlePlayback, val eye: FilmEye, timeline: PlaybackTimeline) :
         AnalyticsListener, VideoFrameMetadataListener {
         val since = clock()
         /** It has tracks, and none of sound. */
@@ -403,7 +403,7 @@ internal class PlaybackStarts(
         // Same cadence as playback-conditions.ts. Reuse the main loop and delivery
         // window, including after the startup frame listener has been removed.
         private var checkedAt = since
-        private val conditions = PlaybackConditions(since)
+        private val conditions = timeline.observeConditions(since)
 
         fun finish(timeline: PlaybackTimeline) = conditions.finish(timeline)
 

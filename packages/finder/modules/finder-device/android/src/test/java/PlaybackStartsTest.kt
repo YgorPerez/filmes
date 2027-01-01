@@ -522,6 +522,22 @@ class PlaybackStartsTest {
         assertEquals(0, samples.last().getInt("reserveMs"))
     }
 
+    @Test fun pendingSamplesPrecedeCandidatesResumesAndErrors() {
+        for (event in listOf("candidate", "resumed", "mediaError")) {
+            val timeline = PlaybackTimeline(0, 0)
+            val sampler = timeline.observeConditions(0)
+            for (second in 1..15) sampler.observe(timeline, second * 1000L, false, false, 30_000, null, second, second, true)
+            if (event == "candidate") timeline.request("private", "torrent", null, 15_500)
+            else timeline.signal(event, 15_500)
+            sampler.observe(timeline, 16_000, false, false, 0, null, 16, 16, true)
+            val entries = timeline.snapshot().getJSONArray("entries")
+            val all = List(entries.length()) { entries.getJSONObject(it) }
+            assertEquals(listOf(11_000, 12_000, 13_000, 14_000, 15_000, 15_500, 16_000), all.takeLast(7).map { it.getInt("at") })
+            assertEquals(event, all[all.lastIndex - 1].getString("type"))
+            assertEquals((1..12).toList(), all.map { it.getInt("order") })
+        }
+    }
+
     @Test fun voiceChangeIncludesQuietLeadUpAndAnUnlabelledSubtitle() {
         var now = 0L
         val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),

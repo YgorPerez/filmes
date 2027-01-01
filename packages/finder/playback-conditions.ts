@@ -80,10 +80,13 @@ export function observeConditions(
     summary = undefined
     recent.length = 0
   }
-  const detail = () => {
+  const drain = () => {
     summary = undefined
     for (const sample of recent) record(sample)
     recent.length = 0
+  }
+  const detail = () => {
+    drain()
     detailedUntil = startClock() + 5000
   }
   let started = false
@@ -131,6 +134,7 @@ export function observeConditions(
   })
   const timer = setInterval(tick, 1000)
   return {
+    drain,
     detail,
     finish,
     stop: () => {

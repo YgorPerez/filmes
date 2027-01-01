@@ -14,6 +14,7 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
     }.format(Date(System.currentTimeMillis() - (now - origin).coerceAtLeast(0)))
     private val entries = mutableListOf<JSONObject>()
     private val files = mutableMapOf<String, Int>()
+    private var sampler: PlaybackConditions? = null
     private var ordinal = 0
     private var fileCount = 0
     private var pending: Pair<Int, String>? = null
@@ -37,8 +38,15 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
 
     private fun elapsed(at: Long) = (at - origin).coerceAtLeast(0)
 
+    fun observeConditions(since: Long): PlaybackConditions {
+        sampler?.drain(this)
+        return PlaybackConditions(since).also { sampler = it }
+    }
+
     private fun append(event: JSONObject, at: Long) {
         if (finished) return
+        // Commit earlier observations before assigning any other event its ordinal.
+        if (event.getString("type") != "conditions") sampler?.drain(this)
         if (entries.size >= 180) {
             entries.removeAt(1)
             val last = entries[1]
@@ -100,10 +108,14 @@ internal class PlaybackConditions(since: Long) {
         recent.clear()
     }
 
-    fun detail(timeline: PlaybackTimeline, now: Long) {
+    fun drain(timeline: PlaybackTimeline) {
         summary = null
         for (sample in recent) sample.record(timeline)
         recent.clear()
+    }
+
+    fun detail(timeline: PlaybackTimeline, now: Long) {
+        drain(timeline)
         detailedUntil = now + 5_000
     }
 

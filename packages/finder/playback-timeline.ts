@@ -133,6 +133,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
     candidate,
     attempt,
     attach,
+    drain: () => conditions?.drain(),
     detail: () => conditions?.detail(),
     finish: () => conditions?.finish(),
     detach: () => detach(),

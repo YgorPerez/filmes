@@ -182,7 +182,11 @@ export function playbackStarts(
     if (element) staysPut(element)
     const report = open(sample)
     const labeled = START_CONTROLS.some((kind) => kind === sample)
-    const teller = tellStart(labeled ? { ...report, sample } : report, send)
+    const teller = tellStart(
+      labeled ? { ...report, sample } : report,
+      send,
+      () => follow.drain(),
+    )
     const follow = followPlay((event) => {
       if (play?.teller !== teller) return
       if (event.type !== 'ended') return teller.record(event)
