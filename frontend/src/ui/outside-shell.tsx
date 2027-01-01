@@ -1,7 +1,7 @@
 import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './ds/cx'
 import { type ReactNode, type ComponentProps } from 'react'
-import { JOIN_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
 import { Page } from './lost-page-frame'
@@ -33,7 +33,7 @@ function waitOnCard(link: Element, router: ReturnType<typeof useRouter>) {
  * local state on a new query. Standalone pieces also render outside a router. */
 export function AppLink({ preload, ...props }: Props) {
   const router = useRouter({ warn: false })
-  const { href, onClick, ...rest } = props
+  const { href, onClick, onMouseDown, ...rest } = props
   if (
     !router ||
     !href?.startsWith('/') ||
@@ -53,14 +53,24 @@ export function AppLink({ preload, ...props }: Props) {
     router.options.stringifySearch(search) !== url.search
   )
     return <a {...props} />
+  const to = { to: url.pathname, search, hash: url.hash.slice(1) }
   return (
     <Link
       {...rest}
+      {...to}
       preload={preload}
-      to={url.pathname}
-      search={search}
-      hash={url.hash.slice(1)}
       activeProps={{}}
+      // Only reopening Reprodução benefited without delaying the first sign (#4814).
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        if (
+          url.pathname === AUDIO_PROFILE_PATH &&
+          preload !== false &&
+          plainClick(event)
+        )
+          // One that fails is read again by the click, which says why.
+          void router.preloadRoute(to).catch(() => undefined)
+      }}
       onClick={(event) => {
         onClick?.(event)
         if (

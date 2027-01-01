@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { View } from 'react-native'
 import { Navigation } from './cinema'
-import type { LaunchShell } from './launch-shell'
+import type { LaunchShell, PhoneShell } from './launch-shell'
 import { deviceDestinations } from './navigation'
 import { Faces, type Face } from './profile-menu-view'
 import { useTabAnswer } from './use-tab-answer'
@@ -52,18 +52,17 @@ function TabFace({
   )
 }
 
-/** The phone's tab bar, with `children` over it. While `still` it only takes
- * its place: no tap and no reader reaches it. The box is the same before and
- * after, so its icons are not drawn again. */
+/** Keep the same bar mounted through launch and profile changes so the
+ * icons stay in place. Only a profile change blocks touch and the reader. */
 export function PhoneTabs({
-  still,
+  mode,
   current,
   heading = current,
   items,
   origin,
   children,
 }: {
-  still: boolean
+  mode: PhoneShell
   current: string
   /** The tab of the page she is on the way to, while it is not drawn. */
   heading?: string
@@ -72,14 +71,17 @@ export function PhoneTabs({
   origin: string
   children?: ReactNode
 }) {
-  const { lit, press } = useTabAnswer(current, heading, (id) =>
-    items.find((item) => (item.id ?? item.icon) === id)?.go(),
+  const still = mode === 'still'
+  const { lit, press } = useTabAnswer(
+    current,
+    heading,
+    mode === 'launch',
+    (id) => items.find((item) => (item.id ?? item.icon) === id)?.go(),
   )
   return (
     <View
       style={{ pointerEvents: still ? 'none' : 'auto' }}
-      importantForAccessibility={still ? 'no-hide-descendants' : 'auto'}
-      accessibilityElementsHidden={still}
+      aria-hidden={still}
     >
       {children}
       <Navigation

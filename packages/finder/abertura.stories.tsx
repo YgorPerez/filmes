@@ -56,7 +56,7 @@ function Launch({ last }: { last: LaunchShell | null }) {
       </View>
       {chrome && (
         <PhoneTabs
-          still={chrome === 'still'}
+          mode={chrome}
           current="today"
           items={launchTabs(came ? { face: ANA } : (last ?? {}))}
           origin={ORIGIN}
@@ -81,7 +81,7 @@ const box = (at: Element) => {
 }
 
 /** The first block, the face and every tab are where they were once Início is
- * there, and no tab answers before. */
+ * there, and the tabs take a tap before (#5054). */
 async function nothingMoves({ canvasElement }: Room) {
   const find = (name: string) => {
     const at = canvasElement.querySelector(name)
@@ -102,8 +102,8 @@ async function nothingMoves({ canvasElement }: Room) {
   const still = tabs()
   const before = still.map(box).join()
   for (const tab of still)
-    if (getComputedStyle(tab).pointerEvents !== 'none')
-      throw new Error('A tab answers before her shell is there')
+    if (getComputedStyle(tab).pointerEvents === 'none')
+      throw new Error('A tab at the launch loses a tap')
   ;[...canvasElement.querySelectorAll('button,[role="button"]')]
     .filter((at): at is HTMLElement => at.textContent === 'Chegou')
     .forEach((at) => at.click())

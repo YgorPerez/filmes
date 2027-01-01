@@ -1290,6 +1290,59 @@ void test('a série she went back to shows, whatever an older row says of it (#4
   assert.equal(row?.key, 'continuar')
 })
 
+void test('a title that comes twice keeps its first point', () => {
+  const rows = shelfRows(
+    {
+      title: '',
+      films: [
+        { id: 'a', title: 'First' },
+        { id: 'a', title: 'Second' },
+      ],
+      unfinished: [
+        { id: 'a', title: 'First', position: 60_000, lengthMs: 90_000 },
+        { id: 'a', title: 'First', position: 10, lengthMs: 20 },
+      ],
+    },
+    'Ana',
+  )
+  const [going, mine] = rows
+  assert.deepEqual(
+    going?.films.map(({ title, position }) => [title, position]),
+    [['First', 60_000]],
+  )
+  assert.deepEqual(
+    mine?.films.map(({ title, position }) => [title, position]),
+    [
+      ['First', 60_000],
+      ['Second', 60_000],
+    ],
+  )
+})
+
+void test('the rows look at each title a few times, however many she started (#4874)', () => {
+  let looked = 0
+  const film = (id: string) => ({
+    get id() {
+      looked++
+      return id
+    },
+    title: id,
+    position: 60_000,
+    lengthMs: 90_000,
+  })
+  const ids = (from: string) =>
+    Array.from({ length: 200 }, (_, at) => from + at)
+  shelfRows(
+    {
+      title: '',
+      films: ids('a').map(film),
+      unfinished: ids('b').map(film),
+    },
+    'Ana',
+  )
+  assert.ok(looked < 400 * 10, `${looked} looks at 400 titles`)
+})
+
 await test('the remote on Ver todos keeps its place, with the last card behind it (#4086)', () => {
   const row = (key: string, ...ids: string[]) => ({
     key,

@@ -166,8 +166,7 @@ function Finder({ children }: { children: ReactNode }) {
     householdLink.step?.step === 'invite' && householdLink.step.leaves
       ? leavingAs(screen.kind, shelfShell?.chooser.person)
       : null
-  const inShell =
-    (!!shelfShell || chrome === 'still') && segments[0] === '(abas)'
+  const inShell = (!!shelfShell || !!chrome) && segments[0] === '(abas)'
   // The router comes to her shell a drawing after Perfis: until then Perfis'
   // route shows what came last, not its page again (#2709).
   const [onItsWay, setOnItsWay] = useState<Screen>()
@@ -208,12 +207,14 @@ function Finder({ children }: { children: ReactNode }) {
     chrome: {
       tabs: tabBar && (
         <PhoneTabs
-          still={chrome === 'still'}
+          mode={chrome}
           current={tab || 'today'}
           heading={heading || 'today'}
           origin={device.origin}
           items={
-            shelfShell ? navigation(shelfShell) : launchTabs(launching ?? {})
+            shelfShell
+              ? navigation(shelfShell)
+              : launchTabs(chrome === 'launch' ? (launching ?? {}) : {})
           }
         >
           <OpenTvs openRemote={openRemote} />
