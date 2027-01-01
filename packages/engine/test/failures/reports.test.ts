@@ -75,6 +75,16 @@ const REPORT = {
         providers: [{ slot: 1, state: 'answered', matched: 2, selected: 1 }],
       },
     },
+    { step: 'start', ago: 2400, remaining: 0, waitConfirmed: true },
+    {
+      step: 'recovery',
+      ago: 1500,
+      reason: 'wrong_length',
+      resolution: 2160,
+      videoMs: 3600000,
+      catalogMs: 9300000,
+      previousMs: 9200000,
+    },
     { step: 'track', ago: 900, reason: 'subtitle', language: 'off' },
     { step: 'seek', ago: 400, reason: 'landed', position: 754 },
     { step: 'pick', ago: 200, reason: 'media_stalled', route: 'link' },
@@ -118,6 +128,9 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
           step.discovery
             ? {
                 ...step,
+                videoMs: 'private',
+                waitConfirmed: 'private',
+                remaining: -1,
                 discovery: {
                   ...step.discovery,
                   opened: 'https://private',

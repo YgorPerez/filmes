@@ -624,7 +624,7 @@ class FailureReportTest {
     @Test fun aPlayThatEndsOnAFileOfAnotherLengthDoesNotBlameTheOneBefore() {
         twoSources("2h35")
         fail()
-        fun detail(next: Int, file: String) = JSONObject().put("next", next).put("fileId", file).put("audio", JSONArray().put("pt-BR"))
+        fun detail(next: Int, file: String) = JSONObject().put("next", next).put("fileId", file).put("resolution", 2160).put("audio", JSONArray().put("pt-BR"))
         screen.answer(JSONObject().put("url", "https://fixture.test/2").put("next", 2).put("fileId", another).put("remaining", 1)
             .put("sources", JSONArray("[1,2,3]")).put("audio", JSONArray().put("pt-BR"))
             .put("sourceDetails", JSONArray().put(detail(1, file)).put(detail(2, another)).put(detail(3, "ef".repeat(32))))
@@ -633,6 +633,12 @@ class FailureReportTest {
         shadowOf(Looper.getMainLooper()).idle()
         findNothing()
         val report = reports().single()
+        val steps = report.getJSONArray("steps")
+        val mismatch = List(steps.length(), steps::getJSONObject).single { it.optString("reason") == "wrong_length" && it.getString("step") == "recovery" }
+        assertEquals(2160, mismatch.getInt("resolution"))
+        assertEquals(3_600_000L, mismatch.getLong("videoMs"))
+        assertEquals(9_300_000L, mismatch.getLong("catalogMs"))
+        assertFalse(mismatch.has("previousMs"))
         assertEquals("media_wrong_length", report.getString("code"))
         assertEquals(another, report.getJSONObject("file").getString("id"))
     }
