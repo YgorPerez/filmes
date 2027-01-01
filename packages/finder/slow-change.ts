@@ -349,7 +349,7 @@ export class SlowChange<F extends SourceDetail, S> {
     this.first = new FilmFirst(rate)
     this.time = new FilmTime(rate)
     this.began = this.now = now
-    if (of.restoring)
+    if (of.restoring || (of.alignment && comparisonsAllowed()))
       this.disconnect = watchConnection(() => {
         if (!comparisonsAllowed()) this.end()
       })
@@ -837,7 +837,12 @@ export class SlowChange<F extends SourceDetail, S> {
   private passOver(left: Trial<F, S> | Link<F>, error: unknown) {
     this.trial = undefined
     this.links = this.links.filter((each) => each !== left)
-    if (!this.of.restoring || !this.links.length) this.tried++
+    if (
+      this.of.restoring &&
+      !(error instanceof TooSlow || error instanceof TooLate)
+    )
+      this.mismatches.add(left.file.fileId)
+    else if (!this.of.restoring || !this.links.length) this.tried++
     this.waits = undefined
     const goesOn = this.of.failed(left.file, error, false)
     left.stop.abort()

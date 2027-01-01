@@ -1030,16 +1030,26 @@ type Inspected = { file: SubtitleFile; ends?: FileEnds }
 
 async function inspectFile(
   source: Source,
-  motor = () => knownLocalService(browserStorage()),
+  motor?: () => ReturnType<typeof knownLocalService>,
+  signal?: AbortSignal,
 ): Promise<Inspected> {
+  const read: typeof fetch = (input, init) => {
+    signal?.throwIfAborted()
+    if (!signal) return fetch(input, init)
+    return fetch(input, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    })
+  }
+  const service = motor ?? (() => knownLocalService(browserStorage(), read))
   const url = readAddress(source)
   let ends: FileEnds | undefined
   const inspect = (value: FileEnds) => {
     ends = value
   }
   const file = await (source.local && !source.file
-    ? fileHash(url, fetch, inspect)
-    : sourceHash(url, motor, fetch, inspect))
+    ? fileHash(url, read, inspect)
+    : sourceHash(url, service, read, inspect))
   return { file, ends }
 }
 
@@ -1055,8 +1065,9 @@ export async function externalSubtitles(
 ): Promise<FoundSubtitles> {
   const { file, ends } =
     (await source.inspected) ??
-    (await inspectFile(source).catch(() => undefined)) ??
+    (await inspectFile(source, undefined, signal).catch(() => undefined)) ??
     {}
+  signal?.throwIfAborted()
   const listed = listedSubtitles(
     props,
     file,
@@ -5277,8 +5288,10 @@ function useSource(
       )
     )
       return leaveSlow(source!, now)
-    if (measuring || !counts || !source || exact.current || heldHeight(source))
-      return
+    if (measuring || !counts || !source) return
+    const height = heightOf(source)
+    const ceiling = exact.current?.height
+    if (!height || (ceiling && height >= ceiling)) return
     const voice = spokenNow() ?? wantedAudio()
     if (
       !voice ||
@@ -5296,7 +5309,7 @@ function useSource(
       now,
       film,
       true,
-      heightOf(source),
+      height,
       besidesSlow(source, voice, 'higher').filter((file) =>
         speaks(file.audio, voice),
       ),
@@ -5396,7 +5409,15 @@ function useSource(
     return (from.sourceDetails ?? [])
       .filter(
         (d) =>
-          eligibleChallenger(d, cap, heldHeight(from), visible) &&
+          eligibleChallenger(
+            d,
+            cap,
+            restore ? undefined : heldHeight(from),
+            visible,
+          ) &&
+          (!restore ||
+            !exact.current ||
+            (d.resolution ?? 0) <= exact.current.height) &&
           // Nothing is downloaded beside the film (#4669).
           !d.toFetch &&
           !d.assumedAudio &&
@@ -5527,10 +5548,13 @@ function useSource(
           const detail = detailOf(found)
           if (
             !detail ||
+            (restore &&
+              (detail.resolution !== restore ||
+                (exact.current && restore > exact.current.height))) ||
             !eligibleChallenger(
               detail,
               capOf(maxResolution),
-              heldHeight(from),
+              restore ? undefined : heldHeight(from),
               output(),
             )
           )
@@ -10194,16 +10218,18 @@ function useLocalEngine(
               await probeMotor(signal)
               return convert(signal)
             },
-            inspected: inspectFile(chosen, () => Promise.resolve(local)).catch(
-              (error: unknown) => {
-                note({
-                  step: 'track',
-                  reason: 'file_unread',
-                  origin: kindOf(error),
-                })
-                return undefined
-              },
-            ),
+            inspected: inspectFile(
+              chosen,
+              () => Promise.resolve(local),
+              recovery.signal,
+            ).catch((error: unknown) => {
+              note({
+                step: 'track',
+                reason: 'file_unread',
+                origin: kindOf(error),
+              })
+              return undefined
+            }),
           }
         : selfSufficient
           ? await convert(recovery.signal)
@@ -10893,7 +10919,7 @@ export function usePlayer(
       forgetLink(browserStorage(), key)
     },
     {
-      delay: moves.delay,
+      delay: (source) => moves.delay(source),
       speaks: () =>
         heard.current.get(fileId)?.language ??
         (spokenLanguage(
@@ -11648,8 +11674,8 @@ export function usePlayer(
   useEffect(() => {
     if (!video) return
     const reset = () => {
-      motion.current = null
-      began.current = null
+      if (motion.current === video) motion.current = null
+      if (began.current === video) began.current = null
     }
     video.addEventListener('emptied', reset)
     const stop = watchFirstMotion(
@@ -12282,7 +12308,11 @@ export function usePlayer(
       controls.opensAtLast()
       jumped.current = playedSeconds(video)
       setOpened(video)
-      if (continuesPlaying(video) || sought > MOMENT) rememberPosition(video)
+      // A muted preview already emitted playing before it owned these handlers.
+      // First motion on the promoted element still has to confirm its picture.
+      const promoted = continuesPlaying(video)
+      if (promoted && !video.paused) began.current = video
+      if (promoted || sought > MOMENT) rememberPosition(video)
       if (video.currentTime !== position.current) {
         resuming.current = position.current
         sent.current = true

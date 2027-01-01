@@ -174,6 +174,7 @@ async function playing(
   withTracks = false,
   prefers = originalAudio?.includes('en') ? 'en' : undefined,
   leaves = false,
+  observeMotion = false,
 ) {
   const options = prefers
     ? {
@@ -213,20 +214,21 @@ async function playing(
     next.lasts = lasts[fileId[0]!] ?? 5400
     return next
   }
-  async function opened() {
+  async function opened(first = false) {
     await act(async () => void player().attach(reel.video))
     // Reel emits seeking only when loaded actually writes the playhead.
     const seeking = () => player().seeking(reel.video)
     reel.video.addEventListener('seeking', seeking)
     await act(async () => player().loaded(reel.video))
     reel.video.removeEventListener('seeking', seeking)
-    await act(async () => player().recovered())
+    if (!observeMotion) await act(async () => player().recovered())
+    else if (first) await act(async () => player().playingVideo(reel.video))
   }
   if (converts) {
     await act(async () => void player().attach(reel.video))
     await act(async () => player().fileStart().converting?.(true))
   } else {
-    await opened()
+    await opened(true)
     reel.at = 40
     reel.from = 0
     reel.end = 40 + held
@@ -1621,59 +1623,116 @@ it('never opens a definitively refused upgrade again after recovery', async () =
   expect(expected()).toEqual(['b'])
 })
 
+async function subtitledPreview(delay?: number) {
+  originalAudio = ['en']
+  files = [file(1, 'a', 1080, ['en']), file(2, 'b', 1080, ['en'])]
+  const server = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const response = await server(url, init)
+    if (!url.endsWith('resolver')) return response
+    const body = (await response.json()) as { next: number }
+    if (delay === undefined && body.next === 2) return Response.json(body)
+    return Response.json({
+      ...body,
+      subtitleDelay: body.next === 1 ? 0 : delay,
+      subtitles: [
+        { id: 'one', match: 'hash', language: 'pt-BR', url: '/one.vtt' },
+      ],
+    })
+  })
+  const made = new WeakMap<Element, TextTrack>()
+  vi.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(
+    function (this: HTMLTrackElement) {
+      if (!made.has(this))
+        made.set(
+          this,
+          Object.assign(new EventTarget(), {
+            id: this.id,
+            kind: 'subtitles',
+            language: this.srclang,
+            label: this.label,
+            mode: 'disabled',
+            cues: [{ startTime: 40, endTime: 70, text: 'Aqui' }],
+          }) as unknown as TextTrack,
+        )
+      return made.get(this)!
+    },
+  )
+  const session = await playing(0.5, 20, false, undefined, ({ video }) => {
+    const list = video.textTracks
+    const tracks = () =>
+      Array.from(video.querySelectorAll('track'), (item) => item.track)
+    Object.defineProperties(list, {
+      length: { get: () => tracks().length },
+      [Symbol.iterator]: { value: () => tracks().values() },
+    })
+  })
+  const current = session.reel().video
+  const active = current.querySelector('track')!.track
+  active.mode = 'showing'
+  await act(
+    async () => void current.textTracks.dispatchEvent(new Event('change')),
+  )
+  expect(active.mode).toBe('showing')
+  return session
+}
+
+it.each(['seek', 'cellular', 'relay'])(
+  'cancels an external subtitle hash on %s',
+  async (reason) => {
+    const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+    vi.stubGlobal('navigator', { connection })
+    const session = await subtitledPreview()
+    const server = fetch
+    const held = Promise.withResolvers<Response>()
+    const reads: AbortSignal[] = []
+    const paths: string[] = []
+    const relay = 'http://127.0.0.1:11471/'
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === relay + 'filmes')
+        return Response.json({ service: 'filmes-motor', ready: true })
+      if (
+        url.startsWith(relay + 'proxy/') ||
+        url === 'https://link.example/b'
+      ) {
+        paths.push(url)
+        reads.push(init!.signal!)
+        return held.promise
+      }
+      const response = await server(url, init)
+      if (reason === 'relay' && url.endsWith('resolver'))
+        localStorage.setItem('finder-motor', '1')
+      return response
+    })
+    await session.runs(12)
+    expect(reads).toHaveLength(1)
+    await act(async () => {
+      if (reason === 'seek') session.player().seeking(session.reel().video)
+      else {
+        connection.type = 'cellular'
+        connection.dispatchEvent(new Event('change'))
+      }
+    })
+    expect(paths[0]?.startsWith(relay)).toBe(reason === 'relay')
+    expect(reads[0]!.aborted).toBe(true)
+    await act(async () =>
+      held.resolve(
+        new Response(new Uint8Array(16), {
+          status: 206,
+          headers: { 'content-range': 'bytes 0-15/131072' },
+        }),
+      ),
+    )
+    expect(reads).toHaveLength(1)
+    expect(session.file()).toBe('a')
+  },
+)
+
 it.each([0, 1200])(
   'compares an external VTT at the candidate delay of %i ms',
   async (delay) => {
     vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
-    originalAudio = ['en']
-    files = [file(1, 'a', 1080, ['en']), file(2, 'b', 1080, ['en'])]
-    const server = fetch
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      const response = await server(url, init)
-      if (!url.endsWith('resolver')) return response
-      const body = (await response.json()) as { next: number }
-      return Response.json({
-        ...body,
-        subtitleDelay: body.next === 1 ? 0 : delay,
-        subtitles: [
-          { id: 'one', match: 'hash', language: 'pt-BR', url: '/one.vtt' },
-        ],
-      })
-    })
-    const made = new WeakMap<Element, TextTrack>()
-    vi.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(
-      function (this: HTMLTrackElement) {
-        if (!made.has(this))
-          made.set(
-            this,
-            Object.assign(new EventTarget(), {
-              id: this.id,
-              kind: 'subtitles',
-              language: this.srclang,
-              label: this.label,
-              mode: 'disabled',
-              cues: [{ startTime: 40, endTime: 70, text: 'Aqui' }],
-            }) as unknown as TextTrack,
-          )
-        return made.get(this)!
-      },
-    )
-    const session = await playing(0.5, 20, false, undefined, ({ video }) => {
-      const list = video.textTracks
-      const tracks = () =>
-        Array.from(video.querySelectorAll('track'), (item) => item.track)
-      Object.defineProperties(list, {
-        length: { get: () => tracks().length },
-        [Symbol.iterator]: { value: () => tracks().values() },
-      })
-    })
-    const current = session.reel().video
-    const active = current.querySelector('track')!.track
-    active.mode = 'showing'
-    await act(
-      async () => void current.textTracks.dispatchEvent(new Event('change')),
-    )
-    expect(active.mode).toBe('showing')
+    const session = await subtitledPreview(delay)
     await session.runs(18)
     expect(session.file()).toBe(delay ? 'a' : 'b')
     expect(session.reel().video.querySelectorAll('track')).toHaveLength(1)
@@ -1698,7 +1757,9 @@ it('gets a native Motor range view for both opaque Matroska files', async () => 
         matroska: true,
       })
     if (url === base + '/matroska') {
-      views.push((JSON.parse(String(init?.body)) as { url: string }).url)
+      if (typeof init?.body !== 'string')
+        throw new Error('missing Motor request')
+      views.push((JSON.parse(init.body) as { url: string }).url)
       return new Response((views.length === 1 ? 'A' : 'B').repeat(26))
     }
     const response = await server(url, init)
@@ -1766,6 +1827,45 @@ it('rises from a low start and retries a slow file after sustained recovery', as
   expect(session.file()).toBe('b')
   expect(expected()).toEqual(['b', 'b'])
 })
+
+it('continues adapting after a running preview becomes the foreground without another playing event', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files.splice(1, 1)
+  const session = await playing(
+    0.5,
+    20,
+    false,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    false,
+    true,
+  )
+  await session.runs(19)
+  expect(session.file()).toBe('c')
+  session.rates.a = 2
+  await session.runs(40)
+  expect(session.file()).toBe('a')
+})
+
+it.each(['upgrade', 'downgrade'])(
+  'rotates immediately after an opening refusal during %s',
+  async (direction) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    const up = direction === 'upgrade'
+    files = [
+      file(1, 'a', up ? 720 : 1080),
+      file(2, 'b', 1080),
+      file(3, 'c', up ? 1080 : 720),
+    ]
+    refused.b = { error: 'no_source' }
+    const session = await playing(up ? 2 : 0.5)
+    await session.runs(up ? 35 : 25)
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.file()).toBe('c')
+  },
+)
 
 it('restores automatic quality only after sustained headroom and keeps the film in place', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
@@ -2168,12 +2268,12 @@ it('another title in the same player starts with nothing of the slow files befor
   expect(current()).toBe('e')
 })
 
-/** An episode for which 4K was picked in another play, and that has only 1080p. */
-function playingFallback() {
+/** An episode below the quality picked in another play. */
+function playingFallback(target = '2160') {
   const { household, person, film: title } = props
   localStorage.setItem(
     'finder:quality:' + JSON.stringify([household, person, title]),
-    '2160',
+    target,
   )
   originalAudio = ['pt-BR']
   return playing(0.5, 20, false, nextEpisode, ({ video }, letter) => {
@@ -2184,6 +2284,17 @@ function playingFallback() {
     })
   })
 }
+
+it('restores a fallback toward the remembered ceiling and stops below a higher file', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1440)]
+  const session = await playingFallback('1080')
+  session.reel().rate = 2
+  await session.runs(75)
+  expect(expected()).toEqual(['b'])
+  expect(session.file()).toBe('b')
+  expect(kept()).toBe('1080')
+})
 
 it('an episode at a fallback height leaves a slow file for another of that height', async () => {
   const { runs, file: current } = await playingFallback()
