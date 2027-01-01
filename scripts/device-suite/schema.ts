@@ -27,7 +27,11 @@ export const METRIC_UNITS = {
   touch_response: 'ms',
   late_frames: 'count',
   late_frame_rate: 'percent',
+  // Historical SUITE_MARK to link opened or codec estimate (#6209).
   play_to_picture: 'ms',
+  watch_to_frame: 'ms',
+  watch_to_ready: 'ms',
+  watch_to_motion: 'ms',
   stalls: 'count',
   stall_time: 'ms',
   dropped_frames: 'count',

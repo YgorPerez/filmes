@@ -110,7 +110,9 @@ describe('multi-device profiles, separate histories and parity matrix (#5896)', 
     expect(tcl.flowMetrics.navigation).toEqual([])
     expect(tcl.flowMetrics.back).toEqual([])
     expect(tcl.flowMetrics.play_to_picture).toEqual([
-      'play_to_picture',
+      'watch_to_frame',
+      'watch_to_ready',
+      'watch_to_motion',
       'stalls',
       'stall_time',
       'memory',
@@ -172,12 +174,14 @@ describe('multi-device profiles, separate histories and parity matrix (#5896)', 
       expect(cell.reason.trim().length).toBeGreaterThan(10)
     }
 
-    // TCL supports only 6 player metrics and explains the other 6.
+    // TCL supports only player metrics.
     const tclSupported = DEVICE_PARITY_MATRIX.filter(
       (row) => row.devices.tcl.supported,
     ).map((row) => row.metric)
     expect(tclSupported).toEqual([
-      'play_to_picture',
+      'watch_to_frame',
+      'watch_to_ready',
+      'watch_to_motion',
       'stalls',
       'stall_time',
       'switch_time',

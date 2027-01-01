@@ -25,6 +25,13 @@ class FinderDeviceModule : Module() {
         Constants { bridge.getConstants() }
         // The one that waits: React Native closes the app right after it.
         Function("crashed") { failure: String -> bridge.crashed(failure) }
+        if (cloud.temestudo.finder.device.BuildConfig.RING_TIMING) {
+            Function("labWatch") {
+                val at = android.os.SystemClock.elapsedRealtime()
+                android.util.Log.i("FinderLab", "watch $at")
+                at.toDouble()
+            }
+        }
         Function("online") { bridge.online() }
         Function("tick") { bridge.tick() }
         Function("keepAwake") { on: Boolean -> bridge.keepAwake(on) }
