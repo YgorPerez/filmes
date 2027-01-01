@@ -298,6 +298,7 @@ function Settings({
         <HouseholdSettings name={data.name} household={data.household} />
       ) : (
         <DeviceSettings
+          person={chooser?.person}
           signOut={() => {
             forgetLastViewers()
             forgetFiles(browserStorage())

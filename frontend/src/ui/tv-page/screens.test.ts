@@ -14,7 +14,13 @@ import { followKeys } from './keys'
 import { pairing, screenAwake } from './pairing'
 import { VideoPlayer } from './player'
 import { dressLine, screens } from './screens'
-import { tvSite } from './site'
+import { tvSite, type Casa } from './site'
+import { diagnostics, tvProfile } from './diagnostics'
+import {
+  forgetTvCodes,
+  latestCode,
+  rememberCode,
+} from '@filmes/finder/playback-code'
 import type { Shown } from './stage'
 
 beforeEach(() => {
@@ -647,4 +653,46 @@ test('a tall and large subtitle keeps its three lines in the picture, as in the 
       expect(at(scale, position) + (3 * line * scale) / 100).toBeLessThan(100)
   expect(at(50, '80%')).toBe(80)
   expect(at(200, '40%')).toBe(40)
+})
+
+test('the waiting TV checks the selected profile before showing a recovered code', async () => {
+  vi.useFakeTimers()
+  const code = 'a'.repeat(32)
+  const casa = {
+    household: 'home',
+    name: 'Casa',
+    playback: true,
+    profiles: [
+      { person: 'one', name: 'A', locked: true },
+      { person: 'two', name: 'B' },
+    ],
+  } as Casa
+  rememberCode(code, tvProfile('home', 'one'))
+  const lock = vi.fn<() => Promise<null>>(async () => null)
+  const { button } = diagnostics(casa, {
+    casa: async () => casa,
+    unlock: async (_, pin) => (pin === '1234' ? 'opened' : null),
+    lock,
+  })
+  document.body.append(button)
+  button.click()
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(button.textContent).not.toContain(code)
+  await vi.advanceTimersByTimeAsync(5000)
+  button.click()
+  document.querySelector('input')!.value = '1234'
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(lock).toHaveBeenCalledOnce()
+  expect(button.textContent).toContain(code)
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(button.textContent).not.toContain(code)
+  button.click()
+  button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(button.textContent).toBe('Sem código recente')
+  forgetTvCodes()
+  expect(latestCode(tvProfile('home', 'one'))).toBeUndefined()
 })

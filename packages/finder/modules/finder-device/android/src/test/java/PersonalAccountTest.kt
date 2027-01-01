@@ -727,6 +727,27 @@ class PersonalAccountTest {
         store.selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
     }
 
+    @Test fun onlyTheOpenProfileRecoversItsLatestCode() {
+        var time = 1000L
+        val phone = SharedPhone(lockedPerson = null, now = { time })
+        phone.choose("bruno", pin = false)
+        val first = StartOutbox.newId()
+        val next = StartOutbox.newId()
+        phone.store.keepCode(phone.token, "bruno", first)
+        phone.store.keepCode(phone.token, "bruno", next)
+        phone.choose("caio", pin = false)
+        assertEquals(0, phone.store.latestCode("bruno").length())
+        assertEquals(0, phone.store.latestCode("caio").length())
+        phone.choose("bruno", pin = false)
+        assertEquals(next, phone.store.latestCode("bruno").getString("code"))
+        time += 7 * 86400000L
+        assertEquals(0, phone.store.latestCode("bruno").length())
+        phone.store.keepCode(phone.token, "bruno", first)
+        phone.store.signOut()
+        phone.store.keepCode(phone.token, "bruno", next)
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
     private fun SharedPhone.approvals() = site.seen.count { it.first == "/api/pessoal/autorizar-perfil" }
 
     @Test fun theContaApprovesByItselfOnlyTheProfileInUse() {

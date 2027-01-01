@@ -1,3 +1,4 @@
+import { rememberCode } from '@filmes/finder/playback-code'
 // The sender's half of a playback start on a Chromecast (#4328): when she may
 // have chosen the TV, what kept the title from it, and the messages that let
 // the server place the TV's half, which has a clock of its own
@@ -53,19 +54,21 @@ type Start = {
 
 class CastStarts {
   readonly #send: SendStart
+  readonly #person: string
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
   /** She left with that window open. */
   #gone: number | undefined
   #start: Start | undefined
 
-  constructor(send: SendStart = sendWebStart()) {
+  constructor(send: SendStart = sendWebStart(), person = '') {
+    this.#person = person
     this.#send = send
   }
 
   #begin(at: number, trigger?: StartTrigger, doubtMs?: number) {
     this.#over()
-    const id = startId()
+    const id = rememberCode(startId(), this.#person)
     const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
     const start: Start = {
       id,
@@ -291,8 +294,8 @@ class CastStarts {
 
 /** What a page calls: `title` alone gives something, and gives nothing when it
  * breaks, as a page from before sends no stamp. */
-export function castStarts(send?: SendStart) {
-  const starts = new CastStarts(send)
+export function castStarts(send?: SendStart, person?: string) {
+  const starts = new CastStarts(send, person)
   const safely = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
     measuring(what, starts.breaks)
   return {

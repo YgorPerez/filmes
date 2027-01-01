@@ -3,6 +3,7 @@
 // (#4326), as the server gets it.
 import { playingNow, receiveFailures } from '@filmes/finder/failure-report'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
+import { latestCode } from '@filmes/finder/playback-code'
 import { noteStart } from '@filmes/finder/start-intent'
 import {
   useCountdown,
@@ -977,6 +978,7 @@ it.each([false, true])(
     await run(11000)
     await leave()
     expect([...told.keys()]).toEqual([id])
+    expect(latestCode(film.person)?.code).toBe(id)
     expect(starts()).toMatchObject([
       { sample: controlled ? 'controlled' : 'own-copy', verdict: 'passed' },
     ])

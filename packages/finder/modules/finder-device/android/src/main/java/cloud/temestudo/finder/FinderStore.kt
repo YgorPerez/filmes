@@ -278,6 +278,38 @@ class FinderStore internal constructor(
         person != localProfile && person !in proofs && preferences.read(DeviceRecord.LOCKS)?.let { JSONObject(it).optBoolean(person, true) } != false
     }
 
+    private fun playbackCodes(): JSONObject {
+        val saved = preferences.read(DeviceRecord.PLAYBACK_CODES) ?: return JSONObject()
+        val codes = JSONObject(saved)
+        val expired = codes.keys().asSequence().filter { codes.getJSONObject(it).getLong("expires") <= now() }.toList()
+        if (expired.isNotEmpty()) {
+            expired.forEach { codes.remove(it) }
+            preferences.write(DeviceRecord.PLAYBACK_CODES, codes.takeIf { it.length() > 0 }?.toString())
+        }
+        return codes
+    }
+
+    internal fun keepCode(token: String, person: String, code: String) = synchronized(DownloadStore.lock) {
+        if (token != deviceToken() || !member(person)) return@synchronized
+        val entry = JSONObject().put("code", code).put("expires", now() + 7 * 86400000L)
+        preferences.write(DeviceRecord.PLAYBACK_CODES, playbackCodes().put(person, entry).toString())
+    }
+
+    internal fun refusedCode(code: String): () -> Unit {
+        val viewer = synchronized(DownloadStore.lock) { inUse }
+        return {
+            synchronized(DownloadStore.lock) {
+                if (viewer != null && viewer === inUse && using(viewer.person)) {
+                    deviceToken()?.let { keepCode(it, viewer.person, code) }
+                }
+            }
+        }
+    }
+
+    internal fun latestCode(person: String) = synchronized(DownloadStore.lock) {
+        if (using(person)) playbackCodes().optJSONObject(person) ?: JSONObject() else JSONObject()
+    }
+
     fun deviceToken() = preferences.read(DeviceRecord.GRANT)
 
     /** Offline, a saved position of zero means she saw this copy to the end. */
@@ -372,6 +404,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
+            preferences.write(DeviceRecord.PLAYBACK_CODES, null)
             qualities.forget()
             setAside.forget()
             undone.forget()

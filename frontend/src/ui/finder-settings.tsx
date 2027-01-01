@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { latestCode, type PlaybackCode } from '@filmes/finder/playback-code'
+import { useEffect, useState } from 'react'
 import { audioList, subtitleList } from '@filmes/finder/language-lists'
 import {
   MAX_QUALITIES,
@@ -18,6 +19,7 @@ import { appearanceOf, presetOf } from '@filmes/finder/subtitle-appearance'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
+import { FoldRow } from './ds/fold-row'
 import { Button } from '#/ui/ds/button'
 import { buttonClass, MENU_ROW } from '#/ui/ds/button-class'
 import { useHydrated } from '#/ui/post-form'
@@ -179,7 +181,9 @@ export function HouseholdSettings({
 
 export function DeviceSettings({
   signOut,
+  person,
 }: {
+  person?: string
   /** Before the form leaves: this browser forgets its last choice (#1950). */
   signOut?: () => void
 }) {
@@ -191,6 +195,7 @@ export function DeviceSettings({
       <p className="text-body-m text-fg-2">{SETTINGS.device.lead}</p>
       <BrowserQuality />
       <BrowserStorage />
+      {person && <PlaybackDiagnostic key={person} person={person} />}
       <div className="flex flex-col gap-2">
         <h3 className="text-title-s">Downloads</h3>
         <p className="text-body-m text-fg-2">
@@ -326,4 +331,30 @@ function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
       <p role="status">{notice}</p>
     </section>
   )
+}
+
+export function PlaybackDiagnostic({ person }: { person: string }) {
+  const [latest, setLatest] = useState<PlaybackCode>()
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    function read() {
+      clearTimeout(timer)
+      const current = latestCode(person)
+      setLatest(current)
+      if (current) timer = setTimeout(read, current.expires - Date.now())
+    }
+    read()
+    window.addEventListener('storage', read)
+    window.addEventListener('pageshow', read)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('storage', read)
+      window.removeEventListener('pageshow', read)
+    }
+  }, [person])
+  return latest ? (
+    <FoldRow summary="Diagnóstico da última reprodução">
+      <p className="select-all break-all font-mono">{latest.code}</p>
+    </FoldRow>
+  ) : null
 }

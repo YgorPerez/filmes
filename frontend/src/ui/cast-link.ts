@@ -37,12 +37,22 @@ import {
   refusalOf,
   hasDevice,
 } from './cast-sender'
+import {
+  isPlaybackCode,
+  latestCode,
+  rememberCode,
+} from '@filmes/finder/playback-code'
 import { castStarts, type CastStartsHere, type StartStamp } from './cast-start'
 import { handing } from './handing'
 
 /** What the receiver says of a title it got (#4328). One from before does not. */
 type Got = { type: 'start' } & StartStamp
-type ReceiverFrame = TvFrame | PanelFrame | Got | MotorRequest
+type ReceiverFrame =
+  | { type: 'playback-code'; previous: string; code: string }
+  | TvFrame
+  | PanelFrame
+  | Got
+  | MotorRequest
 
 const VOLUME_STEPS = 20
 const sender = '/api/tv/transmissao'
@@ -108,6 +118,7 @@ type Ears = {
 class CastWire {
   readonly #context: CastContext
   readonly #household: string
+  readonly #person: string
   readonly #ears: Ears
   readonly #starts: CastStartsHere
   #session: CastSession | undefined
@@ -133,12 +144,13 @@ class CastWire {
 
   constructor(
     context: CastContext,
-    { household }: Viewer,
+    { household, person }: Viewer,
     ears: Ears,
     starts: CastStartsHere,
   ) {
     this.#starts = starts
     this.#context = context
+    this.#person = person
     this.#household = household
     this.#ears = ears
   }
@@ -164,6 +176,15 @@ class CastWire {
   readonly #hears = (...[, message]: [channel: string, message: string]) => {
     const { receive } = this.#ears
     const frame = JSON.parse(message) as ReceiverFrame
+    if (frame.type === 'playback-code') {
+      if (
+        isPlaybackCode(frame.previous) &&
+        isPlaybackCode(frame.code) &&
+        latestCode(this.#person)?.code === frame.previous
+      )
+        rememberCode(frame.code, this.#person)
+      return
+    }
     if (frame.type === 'motor') return this.#motor?.hear(frame)
     if (frame.type === 'start') return this.#starts.got(frame)
     this.#starts.greeted()
@@ -553,7 +574,7 @@ export function castLink(
   named: () => CastName | undefined,
 ) {
   const over = new Set<() => void>()
-  const starts = castStarts()
+  const starts = castStarts(undefined, viewer.person)
   let launch: { cancelled: boolean } | undefined
   let wire: CastWire
   const link = browserLink(viewer, (receive) => {

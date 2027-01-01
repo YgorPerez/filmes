@@ -170,7 +170,15 @@ open class ViewingActivity : Activity() {
     }
     /** The playback starts, for the 95 in 100 of each mode (#4327). */
     private val starts by lazy {
-        PlaybackStarts.of(this, main, torrentWorker, { trace = PlaybackTrace() }) { said ->
+        PlaybackStarts.of(this, main, torrentWorker, { code, disk ->
+            trace = PlaybackTrace()
+            if (code != null && casting != null) StartGuard.measure { casting?.channel?.started(code) }
+            if (code != null && casting == null) {
+                val person = download?.person ?: chooser
+                val grant = token
+                if (grant != null) disk.execute { StartGuard.measure { store.keepCode(grant, person, code) } }
+            }
+        }) { said ->
             val device = token ?: throw java.io.IOException("No access")
             requests.request("desfecho", device, said.toString()).first
         }

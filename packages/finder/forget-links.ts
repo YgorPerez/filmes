@@ -1,6 +1,7 @@
 // The links of `kept-links.ts` forgotten, apart from it: every page of the site
 // loads this, and only the player the rest.
 
+export const CODE_KEY = 'finder:playback-code'
 export const LINKS_KEY = 'finder:links'
 /** The files of `set-aside-files.ts`. */
 export const SET_ASIDE_KEY = 'finder:set-aside'
@@ -22,6 +23,11 @@ export function forgetLinks(storage: Pick<Storage, 'removeItem'> | undefined) {
  * subtitles undone (#5828), and what its network brought (#5448). */
 export function forgetFiles(storage: Pick<Storage, 'removeItem'> | undefined) {
   forgetLinks(storage)
+  try {
+    storage?.removeItem(CODE_KEY)
+  } catch {
+    // Storage may be denied even when other browser features work.
+  }
   try {
     storage?.removeItem(SET_ASIDE_KEY)
     storage?.removeItem(UNDONE_KEY)

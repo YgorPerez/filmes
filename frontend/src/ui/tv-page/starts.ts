@@ -1,3 +1,4 @@
+import { rememberCode } from '@filmes/finder/playback-code'
 import {
   playbackStarts,
   type PlaybackStarts,
@@ -11,10 +12,13 @@ import type { NoSource } from './sources'
 // whatever `PlaybackStarts` its stage was given, and to none when it got none:
 // the receiver of a Cast gives one that opens its half.
 
-export const tvStarts = (ask: Asking): PlaybackStarts =>
+export const tvStarts = (
+  ask: Asking,
+  profile?: () => string | undefined,
+): PlaybackStarts =>
   playbackStarts(
     (sample) => ({
-      id: startId(),
+      id: rememberCode(startId(), profile?.() ?? ''),
       mode: 'tv-browser',
       // A browser a test drives is no real start.
       sample: navigator.webdriver ? 'controlled' : sample,
