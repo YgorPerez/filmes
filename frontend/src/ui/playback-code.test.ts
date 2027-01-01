@@ -1,6 +1,11 @@
 import { expect, test, vi } from 'vite-plus/test'
 import { forgetFiles } from '@filmes/finder/forget-links'
-import { latestCode, rememberCode } from '@filmes/finder/playback-code'
+import {
+  advanceCode,
+  latestCode,
+  pendingChoice,
+  rememberCode,
+} from '@filmes/finder/playback-code'
 
 const first = 'a'.repeat(32)
 const next = 'b'.repeat(32)
@@ -37,3 +42,49 @@ test('a restart recovers only this profile’s latest play until logout or seven
     vi.useRealTimers()
   }
 })
+
+test.each(['write', 'Cast update', 'picker', 'prune', 'remove'] as const)(
+  'another tab signs out and starts a new play during a stale %s',
+  (action) => {
+    const disk = new Map<string, string>()
+    let interrupt = () => {}
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => disk.get(key) ?? null,
+      setItem(key: string, value: string) {
+        interrupt()
+        disk.set(key, value)
+      },
+      removeItem(key: string) {
+        if (action === 'remove') interrupt()
+        disk.delete(key)
+      },
+    })
+    vi.useFakeTimers()
+    try {
+      rememberCode(first, 'one')
+      vi.advanceTimersByTime(1)
+      if (action !== 'remove') rememberCode(next, 'two')
+      if (action === 'prune' || action === 'remove')
+        vi.advanceTimersByTime(7 * 86400000 - 1)
+      const confirm = action === 'picker' ? pendingChoice('one') : undefined
+      const fresh = 'c'.repeat(32)
+      interrupt = () => {
+        interrupt = () => {}
+        forgetFiles(localStorage)
+        rememberCode(fresh, 'one')
+      }
+      let recovered: ReturnType<typeof latestCode>
+      if (confirm) confirm(next)
+      else if (action === 'Cast update') advanceCode('one', first, next)
+      else if (action === 'write') rememberCode(next, 'one')
+      else recovered = latestCode('two')
+      expect(recovered).toBeUndefined()
+      expect(latestCode('one')?.code).toBe(fresh)
+      expect(latestCode('two')).toBeUndefined()
+      expect([...disk.values()].join()).not.toContain(next)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  },
+)

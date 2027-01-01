@@ -70,9 +70,9 @@ class CastStarts {
   #begin(at: number, trigger?: StartTrigger, doubtMs?: number) {
     this.#over()
     const id = startId()
-    const current = !this.#pending || this.#pending()
+    if (this.#pending) this.#pending(id)
+    else if (this.#gone === undefined) rememberCode(id, this.#person)
     this.#pending = undefined
-    if (current && this.#gone === undefined) rememberCode(id, this.#person)
     const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
     const start: Start = {
       id,

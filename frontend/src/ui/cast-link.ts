@@ -37,11 +37,7 @@ import {
   refusalOf,
   hasDevice,
 } from './cast-sender'
-import {
-  isPlaybackCode,
-  latestCode,
-  rememberCode,
-} from '@filmes/finder/playback-code'
+import { advanceCode } from '@filmes/finder/playback-code'
 import { castStarts, type CastStartsHere, type StartStamp } from './cast-start'
 import { handing } from './handing'
 
@@ -177,12 +173,7 @@ class CastWire {
     const { receive } = this.#ears
     const frame = JSON.parse(message) as ReceiverFrame
     if (frame.type === 'playback-code') {
-      if (
-        isPlaybackCode(frame.previous) &&
-        isPlaybackCode(frame.code) &&
-        latestCode(this.#person)?.code === frame.previous
-      )
-        rememberCode(frame.code, this.#person)
+      advanceCode(this.#person, frame.previous, frame.code)
       return
     }
     if (frame.type === 'motor') return this.#motor?.hear(frame)

@@ -3,6 +3,30 @@
 
 export const CODE_KEY = 'finder:playback-code'
 export const PICKER_KEY = 'finder:playback-picker'
+
+type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+// Only logout moves this pointer. A writer suspended in another tab can
+// finish in its old slot but cannot publish into the next login.
+export function codeSlot(storage: CodeStorage, base: string) {
+  const generation = storage.getItem(base + ':generation')
+  return generation ? base + ':' + generation : base
+}
+
+export function forgetCodes(storage: CodeStorage, base: string) {
+  const slot = codeSlot(storage, base)
+  // Make room even if the browser was at its quota.
+  storage.removeItem(slot)
+  try {
+    const generation = Array.from(
+      crypto.getRandomValues(new Uint32Array(4)),
+    ).join('.')
+    storage.setItem(base + ':generation', generation)
+  } finally {
+    storage.removeItem(slot)
+  }
+}
+
 export const LINKS_KEY = 'finder:links'
 /** The files of `set-aside-files.ts`. */
 export const SET_ASIDE_KEY = 'finder:set-aside'
@@ -22,11 +46,11 @@ export function forgetLinks(storage: Pick<Storage, 'removeItem'> | undefined) {
 /** Signing out, or leaving the Casa: also the files known to lack a language,
  * which are the browser's and stay when only the profile changes (#4891), the
  * subtitles undone (#5828), and what its network brought (#5448). */
-export function forgetFiles(storage: Pick<Storage, 'removeItem'> | undefined) {
+export function forgetFiles(storage: CodeStorage | undefined) {
   forgetLinks(storage)
   try {
-    storage?.removeItem(CODE_KEY)
     storage?.removeItem(PICKER_KEY)
+    if (storage) forgetCodes(storage, CODE_KEY)
   } catch {
     // Storage may be denied even when other browser features work.
   }
