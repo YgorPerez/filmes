@@ -4487,7 +4487,12 @@ function useSource(
     const heard =
       (said && namesLanguage(said) ? said : heardIn(playing)) ?? picked
     if (!heard && props.episode && !asksOriginal) return undefined
-    const mine = !asksOriginal && heard && heard !== picked ? [heard] : []
+    // After "Assistir em outro idioma" she accepted the replacement.
+    // Keep that voice on a stall, even with an original-first profile.
+    const mine =
+      (!asksOriginal || avoided.current) && heard && heard !== picked
+        ? [heard]
+        : []
     const hers = [...known, ...mine].filter(
       (code) => avoided.current || acceptsAudio(profile, [code], known),
     )
