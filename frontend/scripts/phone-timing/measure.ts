@@ -13,6 +13,10 @@
 // Keep PHONE_BUILD, host, driver and a private absolute OUT fixed. Start in an
 // empty directory. Never import earlier logs or replay a failed attempt.
 //   node measure.mjs --only vote-pairs --out OUT --pair-start
+// For two shipped policies use --only vote-build-pairs throughout instead.
+// Pin PHONE_BUILD_A (auto) and PHONE_BUILD_B (manipulation) to distinct full
+// commit SHAs. Set PHONE_BUILD to the served SHA for each arm and its cleanup.
+// Start with A. Follow next.flow in OUT.pairs, including after a skipped arm.
 // After each arm, including the last, keep OUT, OUT.pairs, markers and cache.
 // The keeper must verify the tab closed, ports restored and private servers
 // stopped. Only after successful cleanup, confirm the printed log digest.
@@ -197,7 +201,7 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
     ? {
         now: [[pair.turn]],
         attempts: 1,
-        identity: { build: process.env.PHONE_BUILD },
+        identity: { build: pair.build },
       }
     : plan(OUT, values, process.env.PHONE_BUILD)
   if (!now.length) return say('nothing left to do')
@@ -340,7 +344,7 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
       const line = {
         flow,
         project: 'mobile',
-        build: process.env.PHONE_BUILD ?? 'spec',
+        build: pair?.build ?? process.env.PHONE_BUILD ?? 'spec',
         round: `${network}-${turn}`,
         speed,
       }
@@ -396,7 +400,7 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
           return voteTouchLaunch(
             times,
             new URL(accounts.votes.links![turn]!, origin),
-            flow === 'vote-manipulation',
+            pair?.policy ?? flow === 'vote-manipulation',
             !!pair,
           ).then<void>(() => undefined)
         case 'votes': {
@@ -474,7 +478,7 @@ async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
 }
 
 if (values.undo) await undoPorts()
-else if (values.only === 'vote-pairs') {
+else if (values.only === 'vote-pairs' || values.only === 'vote-build-pairs') {
   const build = process.env.PHONE_BUILD
   const token = values['pair-clean']
   if (
@@ -491,16 +495,22 @@ else if (values.only === 'vote-pairs') {
     )
   const pair = pairs(
     OUT,
-    build,
+    values.only === 'vote-build-pairs'
+      ? {
+          auto: process.env.PHONE_BUILD_A ?? '',
+          manipulation: process.env.PHONE_BUILD_B ?? '',
+        }
+      : build,
     values.next ? 'next' : values['pair-start'] ? 'start' : 'clean',
     token,
+    build,
   )
   if (pair) {
     await main(pair)
     say('Verify cleanup before --pair-clean ' + pair.finish())
   }
 } else if (values['pair-start'] || values['pair-clean'] !== undefined)
-  throw new Error('Expected --only vote-pairs')
+  throw new Error('Expected --only vote-pairs or vote-build-pairs')
 else await main()
 // No `process.exit`: on Windows, Node 24 fails an assertion when it ends right
 // after a `fetch`, and a good run would look like a failed one.
