@@ -49,6 +49,7 @@ class PlaybackStartsTest {
             lateinit var listener: Player.Listener
             var frames: VideoFrameMetadataListener? = null
             val analytics = mutableListOf<AnalyticsListener>()
+            var reserve = 0L
             var position = 0L
             var state = Player.STATE_IDLE
             var tracks: Tracks = Tracks.EMPTY
@@ -62,6 +63,7 @@ class PlaybackStartsTest {
         @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
         @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { breaks("closing"); analytics -= value }
         @Implementation fun prepare() = Unit
+        @Implementation fun getTotalBufferedDuration() = reserve
         @Implementation fun getCurrentPosition() = position
         @Implementation fun getPlaybackState() = state
         @Implementation fun getPlayWhenReady() = true
@@ -104,6 +106,7 @@ class PlaybackStartsTest {
         told.clear()
         Played.frames = null
         Played.analytics.clear()
+        Played.reserve = 0L
         Played.position = 0
         Played.state = Player.STATE_IDLE
         Played.tracks = Tracks.EMPTY
@@ -196,6 +199,11 @@ class PlaybackStartsTest {
         screen.finish()
         val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
         val types = List(entries.length()) { entries.getJSONObject(it).getString("type") }
+        val samples = types.indices.filter { types[it] == "conditions" }.map { entries.getJSONObject(it) }
+        assertTrue(samples.size >= 12)
+        assertEquals(0, samples.last().getInt("reserveMs"))
+        assertEquals(JSONObject.NULL, samples.last().get("bytesPerSecond"))
+        assertEquals(JSONObject.NULL, samples.last().get("audioAdvancing"))
         assertEquals(1, entries.getJSONObject(types.indexOf("requested")).getInt("file"))
         assertEquals("debrid", entries.getJSONObject(types.indexOf("effective")).getString("route"))
         assertEquals(listOf("pause", "resumed", "stall", "recovered", "left"), types.takeLast(5))
@@ -503,10 +511,70 @@ class PlaybackStartsTest {
         analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
         analytics { onIsPlayingChanged(time, true) }
         run(11)
-        assertEquals(listOf("stall", "recovered"), timelineTypes().takeLast(2))
-        val count = told.size
+        assertEquals(listOf("stall", "recovered"), timelineTypes().filter { it != "conditions" }.takeLast(2))
+        val before = timelineTypes()
         run(11)
-        assertEquals(timelineTypes().toString(), count, told.size)
+        assertTrue(timelineTypes().size > before.size)
+        assertEquals(before, timelineTypes().take(before.size))
+        assertTrue(timelineTypes().drop(before.size).all { it == "conditions" })
+    }
+
+    @Test fun riskJustAfterASummaryKeepsTheFourEarlierSecondsInOrder() {
+        var now = 0L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        Played.reserve = 30_000L
+        starts.begin("fixture", StartIntent(StartTrigger.PLAY, now))
+        starts.watch(player, TitlePlayback(null))
+        repeat(15) { now += 1_000; starts.look() }
+        Played.reserve = 0
+        now += 1_000
+        starts.look()
+        starts.left()
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val samples = List(entries.length()) { entries.getJSONObject(it) }.filter { it.getString("type") == "conditions" }
+        assertEquals(listOf(1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16), samples.map { it.getInt("at") / 1000 })
+        assertEquals(0, samples.last().getInt("reserveMs"))
+    }
+
+    @Test fun pendingSamplesPrecedeCandidatesResumesAndErrors() {
+        for (event in listOf("candidate", "resumed", "mediaError")) {
+            val timeline = PlaybackTimeline(0, 0)
+            val sampler = timeline.observeConditions(0)
+            for (second in 1..15) sampler.observe(timeline, second * 1000L, false, false, 30_000, null, second, second, true)
+            if (event == "candidate") timeline.request("private", "torrent", null, 15_500)
+            else timeline.signal(event, 15_500)
+            sampler.observe(timeline, 16_000, false, false, 0, null, 16, 16, true)
+            val entries = timeline.snapshot().getJSONArray("entries")
+            val all = List(entries.length()) { entries.getJSONObject(it) }
+            assertEquals(listOf(11_000, 12_000, 13_000, 14_000, 15_000, 15_500, 16_000), all.takeLast(7).map { it.getInt("at") })
+            assertEquals(event, all[all.lastIndex - 1].getString("type"))
+            assertEquals((1..12).toList(), all.map { it.getInt("order") })
+        }
+    }
+
+    @Test fun voiceChangeIncludesQuietLeadUpAndAnUnlabelledSubtitle() {
+        var now = 0L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        val playback = TitlePlayback(null)
+        ReflectionHelpers.setField(playback, "caption", Format.Builder().setSampleMimeType("text/vtt").build())
+        Played.reserve = 30_000L
+        starts.begin("fixture", StartIntent(StartTrigger.PLAY, now))
+        starts.watch(player, playback)
+        repeat(23) { now += 1_000; starts.look() }
+        starts.picked(true)
+        playback.turnCaptionsOff()
+        repeat(6) { now += 1_000; starts.look() }
+        starts.left()
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val samples = List(entries.length()) { entries.getJSONObject(it) }.filter { it.getString("type") == "conditions" }
+        assertEquals(listOf(1, 2, 3, 4, 5, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28),
+            samples.map { it.getInt("at") / 1000 })
+        assertTrue(samples.first().getBoolean("subtitles"))
+        assertFalse(samples.last().getBoolean("subtitles"))
     }
 
     @Test fun audioFocusAndExplicitPauseShareOneInterruptionUntilBothClear() {

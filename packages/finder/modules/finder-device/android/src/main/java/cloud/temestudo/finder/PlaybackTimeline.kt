@@ -14,6 +14,7 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
     }.format(Date(System.currentTimeMillis() - (now - origin).coerceAtLeast(0)))
     private val entries = mutableListOf<JSONObject>()
     private val files = mutableMapOf<String, Int>()
+    private var sampler: PlaybackConditions? = null
     var ordinal = 0
         private set
     private var fileCount = 0
@@ -38,8 +39,15 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
 
     private fun elapsed(at: Long) = (at - origin).coerceAtLeast(0)
 
+    fun observeConditions(since: Long): PlaybackConditions {
+        sampler?.drain(this)
+        return PlaybackConditions(since).also { sampler = it }
+    }
+
     private fun append(event: JSONObject, at: Long) {
         if (finished) return
+        // Commit earlier observations before assigning any other event its ordinal.
+        if (event.getString("type") != "conditions") sampler?.drain(this)
         if (entries.size >= 180) {
             entries.removeAt(1)
             val last = entries[1]
@@ -56,6 +64,13 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
         append(item, event.at)
     }
 
+    fun conditions(at: Long, rate: Long?, reserve: Long?, audio: Boolean?, video: Boolean?, subtitles: Boolean?) {
+        append(JSONObject().put("type", "conditions")
+            .put("bytesPerSecond", rate ?: JSONObject.NULL).put("reserveMs", reserve ?: JSONObject.NULL)
+            .put("audioAdvancing", audio ?: JSONObject.NULL).put("videoAdvancing", video ?: JSONObject.NULL)
+            .put("subtitles", subtitles ?: JSONObject.NULL), at)
+    }
+
     fun signal(type: String, at: Long) = append(JSONObject().put("type", type), at)
 
     fun request(key: String, route: String, via: String?, at: Long) {
@@ -70,5 +85,69 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
         effective = file
         pending = null
         append(JSONObject().put("type", "effective").put("file", file).put("route", route), at)
+    }
+}
+
+/** Keep four quiet ticks and defer a summary until no earlier tick can precede it. */
+internal class PlaybackConditions(since: Long) {
+    private var recordedAt = since
+    private var detailedUntil = since + 5_000
+    private var audio: Int? = null
+    private var video: Int? = null
+
+    private data class Sample(val at: Long, val rate: Long?, val reserve: Long?, val audio: Boolean?,
+                              val video: Boolean?, val subtitles: Boolean?) {
+        fun record(timeline: PlaybackTimeline) = timeline.conditions(at, rate, reserve, audio, video, subtitles)
+    }
+    private val recent = ArrayDeque<Sample>()
+
+    private var summary: Sample? = null
+
+    fun finish(timeline: PlaybackTimeline) {
+        summary?.record(timeline)
+        summary = null
+        recent.clear()
+    }
+
+    fun drain(timeline: PlaybackTimeline) {
+        summary = null
+        for (sample in recent) sample.record(timeline)
+        recent.clear()
+    }
+
+    fun detail(timeline: PlaybackTimeline, now: Long) {
+        drain(timeline)
+        detailedUntil = now + 5_000
+    }
+
+    private fun advanced(before: Int?, count: Int?): Boolean? =
+        if (before == null || count == null || count < before) null else count > before
+
+    fun observe(timeline: PlaybackTimeline, now: Long, paused: Boolean, buffering: Boolean,
+                held: Long, rate: Long?, sound: Int?, frames: Int?, subtitles: Boolean?) {
+        val reserve = held.takeIf { it in 0..604_800_000L }
+        val audioAdvancing = advanced(audio, sound)
+        val videoAdvancing = advanced(video, frames)
+        audio = sound
+        video = frames
+        if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) detail(timeline, now)
+        val sample = Sample(now, rate?.takeIf { it in 0..10_000_000_000L }, reserve, audioAdvancing, videoAdvancing, subtitles)
+        if (now <= detailedUntil) {
+            sample.record(timeline)
+            recordedAt = now
+            return
+        }
+        if (now - recordedAt >= 10_000) {
+            if (summary != null) finish(timeline)
+            summary = sample
+            recordedAt = now
+        }
+        recent.addLast(sample)
+        val limit = if (summary == null) 4 else 5
+        if (recent.size > limit) recent.removeFirst()
+        if (recent.first() === summary) {
+            recent.removeFirst().record(timeline)
+            summary = null
+        }
     }
 }

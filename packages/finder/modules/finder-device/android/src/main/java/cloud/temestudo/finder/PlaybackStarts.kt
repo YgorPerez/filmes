@@ -238,6 +238,8 @@ internal class PlaybackStarts(
     fun interrupted(how: StartInterruption) = guarded {
         val current = start ?: return
         val now = clock()
+        if (how == StartInterruption.ENDED) watched?.finish(current.timeline)
+        else watched?.detail(current.timeline, now)
         if (how == StartInterruption.PAUSE) current.stall = null
         if (how == StartInterruption.SEEK) watched?.seeking = true
         // At its end the picture stands still by right.
@@ -247,12 +249,14 @@ internal class PlaybackStarts(
     }
 
     fun failed(why: StartFailure) = guarded {
+        start?.let { watched?.detail(it.timeline, clock()) }
         (start ?: asked)?.tell(StartEvent.Failed(clock(), why))
         asked = null
         rest()
     }
 
     fun left() = guarded {
+        start?.let { watched?.finish(it.timeline) }
         asked?.let {
             it.timeline.signal("cancelled", clock())
             it.tell(StartEvent.Left(clock()))
@@ -265,7 +269,10 @@ internal class PlaybackStarts(
     }
 
     fun request(key: String, route: String, via: String? = route) = guarded {
-        start?.timeline?.request(key, route, via, clock())
+        val timeline = start?.timeline ?: return
+        val now = clock()
+        if (via != null) watched?.detail(timeline, now)
+        timeline.request(key, route, via, now)
     }
 
     /** The file on its way is a copy of the device, or not. */
@@ -288,6 +295,7 @@ internal class PlaybackStarts(
     fun reopened() = guarded {
         val current = start ?: return
         val now = clock()
+        watched?.detail(current.timeline, now)
         if (current.outcome.waiting) {
             current.eye.reopen()
             current.opened(now)
@@ -310,7 +318,7 @@ internal class PlaybackStarts(
         drop(keepStart = true)
         // A film that began goes on: it only stops if the new picture does not come in time.
         current.eye.jumped()
-        watched = Watched(player, playback, current.eye)
+        watched = Watched(player, playback, current.eye, current.timeline)
         rest()
     }
 
@@ -318,6 +326,7 @@ internal class PlaybackStarts(
     fun look() = guarded {
         val current = start ?: return
         val now = clock()
+        StartGuard.measure { watched?.sample(current.timeline, now) }
         if (current.over) return current.checkpoint(now)
         watched?.let {
             if (it.playback.soundedAt > it.since) current.eye.heard(it.playback.soundedAt)
@@ -348,6 +357,7 @@ internal class PlaybackStarts(
     fun save(): String? = StartGuard.measure(::broke) {
         val saved = JSONObject()
         (start ?: asked)?.takeUnless { it.timeline.finished }?.let {
+            watched?.finish(it.timeline)
             saved.put("asked", asked != null).put("origin", it.timeline.origin)
             keep(it.report(), false)
             saved.put("report", it.report()).put("title", it.title).put("files", it.files).put("frame", it.eye.lastFrame)
@@ -377,7 +387,7 @@ internal class PlaybackStarts(
     }
 
     /** What Media3 says of one player. */
-    private inner class Watched(val player: ExoPlayer, val playback: TitlePlayback, val eye: FilmEye) :
+    private inner class Watched(val player: ExoPlayer, val playback: TitlePlayback, val eye: FilmEye, timeline: PlaybackTimeline) :
         AnalyticsListener, VideoFrameMetadataListener {
         val since = clock()
         /** It has tracks, and none of sound. */
@@ -400,6 +410,25 @@ internal class PlaybackStarts(
         private val paused get() = requestedPause || suppressed
         private var playing = false
         var seeking = false
+
+        // Same cadence as playback-conditions.ts. Reuse the main loop and delivery
+        // window, including after the startup frame listener has been removed.
+        private var checkedAt = since
+        private val conditions = timeline.observeConditions(since)
+
+        fun finish(timeline: PlaybackTimeline) = conditions.finish(timeline)
+
+        fun detail(timeline: PlaybackTimeline, now: Long) = conditions.detail(timeline, now)
+
+        fun sample(timeline: PlaybackTimeline, now: Long) {
+            if (now - checkedAt < 1_000 || timeline.finished) return
+            checkedAt = now
+            conditions.observe(timeline, now, paused, player.playbackState == Player.STATE_BUFFERING,
+                player.totalBufferedDuration, playback.arrivals.delivery.bytesPerSecond,
+                player.audioDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount,
+                player.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount,
+                playback.subtitlesSelected)
+        }
 
         fun stopFrames() {
             if (!frames) return
@@ -471,6 +500,7 @@ internal class PlaybackStarts(
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
             if (watched === this && state == Player.STATE_BUFFERING && !seeking && !paused && start?.stall == null &&
                 (playing || start?.outcome?.startMs != null)) guarded {
+                start?.timeline?.let { detail(it, clock()) }
                 start?.stall = Stall.BUFFERING
                 start?.timeline?.signal("stall", clock())
             }
@@ -482,6 +512,7 @@ internal class PlaybackStarts(
             playing = true
             val current = start ?: return
             current.timeline.playing(clock())
+            detail(current.timeline, clock())
             if (current.stall != null) current.timeline.signal("recovered", clock())
             current.stall = null
         }

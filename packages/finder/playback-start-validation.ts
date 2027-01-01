@@ -97,6 +97,19 @@ const integer =
     value <= max
 const elapsed = integer(0, 7 * 86400000)
 const localFile = integer(1, 65535)
+const nullable =
+  (check: Check): Check =>
+  (value) =>
+    value === null || check(value)
+const conditions = {
+  type: oneOf(['conditions']),
+  at: elapsed,
+  bytesPerSecond: nullable(integer(0, 10_000_000_000)),
+  reserveMs: nullable(elapsed),
+  audioAdvancing: nullable(isFlag),
+  videoAdvancing: nullable(isFlag),
+  subtitles: nullable(isFlag),
+}
 const isDay: Check = (value) =>
   typeof value === 'string' &&
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -128,6 +141,7 @@ const isTimeline: Check = (value) =>
           )
             return false
         } else if (
+          !has(event, conditions) &&
           !has(event, { type: oneOf(PLAY_SIGNALS), at: elapsed }) &&
           !has(event, {
             type: oneOf(['requested', 'effective', 'candidate']),

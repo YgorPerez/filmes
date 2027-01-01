@@ -86,7 +86,11 @@ export type SendStart = (report: StartReport) => unknown
 
 /** Tells one start by `send`. `begun` has no events yet, or the ones another
  * page told. */
-export function tellStart(begun: StartReport, send: SendStart): StartTeller {
+export function tellStart(
+  begun: StartReport,
+  send: SendStart,
+  drainConditions?: () => void,
+): StartTeller {
   const half: CastHalf = begun.mode === 'cast' ? begun.half : begun
   let sample = begun.sample
   const events = [...half.events]
@@ -96,7 +100,8 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   let batch: ReturnType<typeof setTimeout> | undefined
   function record(event: PlayEvent) {
     if (event.type === 'seen') return
-    // Later stalls and switches still need a checkpoint after judgment.
+    // Drain earlier samples before assigning this event its ordinal.
+    if (event.type !== 'conditions') drainConditions?.()
     batch ??= setTimeout(() => flush(), 10000)
     timeline ??= playbackTimeline(event.at)
     timeline.record(event)
