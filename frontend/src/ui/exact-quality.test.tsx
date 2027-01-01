@@ -1241,6 +1241,48 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
     expect(player.current.source?.fileId).toBe(id(each.plays))
   })
 
+  it.each([
+    { next: [{ audio: japanese }], plays: 'c' },
+    { next: [{ audio: english }], plays: 'c' },
+  ])(
+    'a playlist contradicting the picked voice gives way to $next',
+    async ({ next, plays }) => {
+      const player = await stalls(
+        'original',
+        [{ audio: japanese }, { audio: english }, ...next],
+        'en',
+      )
+      expect(player.current.source?.fileId).toBe(id('b'))
+      const result = await act(async () =>
+        player.current.playlistVoice(id('b'), [
+          { language: 'ko', label: 'Korean', kind: 'main' },
+        ]),
+      )
+      expect(result.leaves).toBe(true)
+      expect(player.current.failure).toBeUndefined()
+      expect(player.current.source?.fileId).toBe(id(plays))
+    },
+  )
+
+  it('stops when no file has the picked or original voice', async () => {
+    const player = await stalls(
+      'original',
+      [{ audio: japanese }, { audio: english }, { audio: korean }],
+      'en',
+    )
+    expect(player.current.source?.fileId).toBe(id('b'))
+    const result = await act(async () =>
+      player.current.playlistVoice(id('b'), [
+        { language: 'ko', label: 'Korean', kind: 'main' },
+      ]),
+    )
+    expect(result.leaves).toBe(true)
+    expect(player.current.failure?.mediaFailed).toBe(true)
+    expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+      'ko',
+    )
+  })
+
   it('keeps a voice picked before the first picture', async () => {
     const player = await stalls(
       'original',
