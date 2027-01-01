@@ -495,6 +495,45 @@ class PlaybackStartsTest {
         return List(entries.length()) { entries.getJSONObject(it).getString("type") }
     }
 
+    @Test fun audioFocusAndExplicitPauseShareOneInterruptionUntilBothClear() {
+        screen
+        begins()
+        run(12)
+        fun focus(held: Boolean) = analytics {
+            onPlaybackSuppressionReasonChanged(time, if (held) Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                else Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+        }
+        fun ready(play: Boolean) = analytics {
+            onPlayWhenReadyChanged(time, play, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        }
+        fun buffering() = analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        fun plays() = analytics { onIsPlayingChanged(time, true) }
+        plays()
+        // A transient loss never changes playWhenReady.
+        focus(false)
+        buffering()
+        focus(true)
+        plays()
+        // Focus returns while she still wants the film paused.
+        focus(false)
+        ready(false)
+        focus(true)
+        buffering()
+        ready(true)
+        plays()
+        // She asks to play while another app still has the sound.
+        ready(false)
+        focus(false)
+        ready(true)
+        buffering()
+        focus(true)
+        plays()
+        analytics { onPlaybackStateChanged(time, Player.STATE_ENDED) }
+        assertEquals(listOf("pause", "resumed", "pause", "resumed", "pause", "resumed", "ended"),
+            timelineTypes().dropWhile { it != "pause" })
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+    }
+
     @Test fun recoveryBelongsToOneStallAndRetriesCountEveryReopening() {
         val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
             { 1000L }, { report, _ -> told += report }, {})

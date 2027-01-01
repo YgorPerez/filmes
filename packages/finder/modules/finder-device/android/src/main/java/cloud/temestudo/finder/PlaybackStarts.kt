@@ -383,7 +383,9 @@ internal class PlaybackStarts(
 
         /** Each by itself: one that throws leaves the other behind no more. */
         private var frames = true
-        private var paused = false
+        private var requestedPause = false
+        private var suppressed = false
+        private val paused get() = requestedPause || suppressed
         private var playing = false
         var seeking = false
 
@@ -425,19 +427,22 @@ internal class PlaybackStarts(
         }
 
         override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) {
-            if (watched !== this) return
-            if (!playWhenReady && !paused) {
-                paused = true
-                stopped(StartInterruption.PAUSE)
-            } else if (playWhenReady && paused) guarded {
-                paused = false
-                start?.timeline?.signal("resumed", clock())
-            }
+            updatePause(requested = !playWhenReady)
         }
 
-        /** Another app has the sound for a moment. */
         override fun onPlaybackSuppressionReasonChanged(eventTime: AnalyticsListener.EventTime, reason: Int) {
-            if (reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) stopped(StartInterruption.PAUSE)
+            updatePause(suppression = reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+        }
+
+        /** Focus can return while she still wants the film paused, or the other way around. */
+        private fun updatePause(requested: Boolean = requestedPause, suppression: Boolean = suppressed) {
+            if (watched !== this) return
+            val before = paused
+            requestedPause = requested
+            suppressed = suppression
+            if (before == paused) return
+            if (paused) stopped(StartInterruption.PAUSE)
+            else guarded { start?.timeline?.signal("resumed", clock()) }
         }
 
         /** Hers is told by [interrupted] before; this is also the player's own. */
