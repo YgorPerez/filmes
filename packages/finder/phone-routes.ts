@@ -65,6 +65,11 @@ const openCard = (kind: string, card: Find = CARD): PhoneStep[] => [
   { kind, do: [tap(card)], ...page },
   { kind: 'return', do: [BACK], ...page },
 ]
+/** The same, telling where it was opened from. */
+const opened = (from: string, card: Find): PhoneStep[] => [
+  { kind: `open-${from}`, do: [tap(card)], ...page },
+  { kind: `back-${from}`, do: [BACK], ...page },
+]
 
 const KEYCODE_A = 29
 /** Explorar keeps its kinds on the phone from one opening to the next: a
@@ -151,6 +156,31 @@ export const PHONE_ROUTES: Record<string, Route> = {
           ...motion,
         },
       ]),
+    ],
+  },
+  // The kinds of page that open over another, and Back (#4871). A Sessão and
+  // Conta are not among them: the test account has no Sessão, and only the
+  // profile of the account's owner has Conta.
+  pages: {
+    steps: (app) => [
+      ...toHome(app),
+      // Further than the shelves route: the card "Para começar", which a new
+      // account has, pushes the second shelf down.
+      scroll(-1760),
+      ...times(4, () => opened('shelf', { id: 'poster/1/' })),
+      toTab('Explorar'),
+      ...times(4, () => opened('list', CARD)),
+      toTab('Você'),
+      // Ajustes ends Você, two screens down.
+      scroll(-1100),
+      scroll(-1100),
+      ...times(3, (): PhoneStep[] => [
+        { kind: 'open-settings', do: [words('Ajustes')], ...page },
+        { kind: 'open-playback', do: [words('Reprodução')], ...page },
+        { kind: 'back-playback', do: [BACK], ...page },
+        { kind: 'back-settings', do: [BACK], ...page },
+      ]),
+      memory(app),
     ],
   },
   // Signed out (#5054): Sobre o Finder names itself, and Back is Entrar.
