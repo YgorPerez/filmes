@@ -102,7 +102,8 @@ export class SlowFiles {
   private previous?: number
   private delay = 0
   private retryAt = 0
-  private afterMismatch = 0
+  private attemptedHeight = 0
+  private afterFailure = 0
 
   restore(
     now: number,
@@ -118,22 +119,24 @@ export class SlowFiles {
     const higher = eligible
       .map((file) => file.resolution ?? 0)
       .filter((value) => value > height)
-    // After exhausting an incompatible tier, give the next eligible one
-    // a turn. Wrap after the highest so a temporary failure can recover.
-    const remaining = higher.filter((value) => value > this.afterMismatch)
-    if (remaining.length) return Math.min(...remaining)
-    if (higher.length) return Math.min(...higher)
+    if (!higher.length) return
+    // Rotate after an unsuccessful trial, including a slow or unsynchronized
+    // file. Wrapping keeps temporary failures eligible for another attempt.
+    const remaining = higher.filter((value) => value > this.afterFailure)
+    this.attemptedHeight = Math.min(...(remaining.length ? remaining : higher))
+    return this.attemptedHeight
   }
 
-  restoreFailed(now: number, exhausted = 0) {
-    this.afterMismatch = exhausted
+  restoreFailed(now: number, exhausted = this.attemptedHeight) {
+    this.afterFailure = exhausted
     this.delay = recoveryDelay(this.delay)
     this.retryAt = now + WINDOW_MS * 2 + this.delay
     this.watch.again()
   }
 
   restored(file?: string) {
-    this.afterMismatch = this.delay = this.retryAt = 0
+    this.attemptedHeight = this.afterFailure = 0
+    this.delay = this.retryAt = 0
     this.kept = undefined
     if (file) this.files.delete(file)
     this.lowered = undefined
@@ -141,7 +144,7 @@ export class SlowFiles {
   }
 
   picked() {
-    this.afterMismatch = 0
+    this.attemptedHeight = this.afterFailure = 0
     this.kept = undefined
     this.previous = undefined
     this.watch.again()
@@ -155,7 +158,8 @@ export class SlowFiles {
     this.cancelCheck()
     this.check = undefined
     this.previous = undefined
-    this.afterMismatch = this.delay = this.retryAt = 0
+    this.attemptedHeight = this.afterFailure = 0
+    this.delay = this.retryAt = 0
     this.watch.clear()
     this.files.clear()
     this.kept = undefined

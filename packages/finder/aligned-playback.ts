@@ -1,5 +1,9 @@
 import { watchConnection } from './playback-outcome.ts'
-import { CandidatePace, type PreviewEvidence } from './slow-file.ts'
+import {
+  CandidatePace,
+  compareCaptions,
+  type PreviewEvidence,
+} from './slow-file.ts'
 
 export type ReadAlignment = ((
   video: HTMLVideoElement,
@@ -22,6 +26,17 @@ export type Alignment = {
   read: ReadAlignment
   continuousAudio?: boolean
   track?: (element: HTMLVideoElement) => TextTrack | undefined
+}
+
+function captionsAt(track: TextTrack, atMs: number) {
+  const cues = Array.from(track.cues ?? [])
+    .filter((cue) => cue.startTime * 1000 <= atMs && cue.endTime * 1000 > atMs)
+    .map((cue) => ({
+      start: Math.round(cue.startTime * 1000),
+      end: Math.round(cue.endTime * 1000),
+      text: (cue as VTTCue).text ?? '',
+    }))
+  return { language: track.language, cues }
 }
 
 // Only the foreground owns progress and sound. Keep the second decoder muted
@@ -182,18 +197,25 @@ export function alignedPlayback(
         if (track === null || tracks[index] !== track) return null
         if (!track) return file
         if (!track.cues) return null
-        const cues = Array.from(track.cues)
-          .filter(
-            (cue) => cue.startTime * 1000 <= atMs && cue.endTime * 1000 > atMs,
-          )
-          .map((cue) => ({
-            start: Math.round(cue.startTime * 1000),
-            end: Math.round(cue.endTime * 1000),
-            text: (cue as VTTCue).text ?? '',
-          }))
-        return { ...file, captions: { language: track.language, cues } }
+        return { ...file, captions: captionsAt(track, atMs) }
       })
       if (check(place, pair[0]!, pair[1]!) !== 'aligned') return 'mismatch'
+      // A displayed frame can lag behind both media clocks. Recheck the
+      // actual lines at each playhead immediately before transferring sound.
+      const now = film.currentTime * 1000
+      const [active, next] = tracks
+      if (active || next) {
+        if (
+          !active?.cues ||
+          !next?.cues ||
+          compareCaptions(
+            now,
+            captionsAt(active, now),
+            captionsAt(next, video.currentTime * 1000),
+          ) !== 'aligned'
+        )
+          return 'mismatch'
+      }
       const muted = film.muted
       video.volume = film.volume
       film.muted = true

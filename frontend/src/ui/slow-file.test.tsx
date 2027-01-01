@@ -1869,6 +1869,49 @@ it.each(['upgrade', 'downgrade'])(
   },
 )
 
+function delayFrames(video: HTMLVideoElement, seconds: number) {
+  const request = video.requestVideoFrameCallback.bind(video)
+  video.requestVideoFrameCallback = (callback) =>
+    request((now, frame) =>
+      callback(now, { ...frame, mediaTime: frame.mediaTime - seconds }),
+    )
+}
+
+it.each(['slow', 'no common frame'])(
+  'rotates after a 720p trial with %s from 480p to healthy 1080p',
+  async (reason) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+    const session = await playing(
+      2,
+      20,
+      false,
+      undefined,
+      ({ video }, letter) => {
+        if (reason === 'no common frame' && letter === 'b')
+          delayFrames(video, 0.04)
+      },
+    )
+    if (reason === 'slow') session.rates.b = 0.25
+    await session.runs(100)
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.file()).toBe('c')
+  },
+)
+
+it('revalidates a slow 720p file after an unsuccessful 1080p trial', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+  const session = await playing(2)
+  session.rates.b = 0.25
+  refused.c = { error: 'no_source' }
+  await session.runs(35)
+  session.rates.b = 2
+  await session.runs(100)
+  expect(expected()).toEqual(['b', 'c', 'b'])
+  expect(session.file()).toBe('b')
+})
+
 it('rises from a low start and retries a slow file after sustained recovery', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files = [file(1, 'a', 720), file(2, 'b', 1080)]
@@ -1955,6 +1998,50 @@ it('choosing automatic again permits a descent and bounded return trials', async
   expect(film.file()).toBe('c')
   expect(expected().filter((letter) => letter === 'a')).toHaveLength(3)
 })
+
+it.each(['identical', 'different', 'missing'])(
+  'checks %s captions at handoff 180 ms after the presented frame',
+  async (kind) => {
+    originalAudio = ['en']
+    files = [file(1, 'a', 1080, ['en']), file(2, 'b', 720, ['en'])]
+    const read = props.readAlignment!
+    vi.spyOn(props, 'readAlignment').mockImplementation((video, at, signal) =>
+      read(video, at - 180, signal),
+    )
+    const session = await playing(
+      0.5,
+      20,
+      false,
+      undefined,
+      ({ video }, letter) => {
+        delayFrames(video, 0.18)
+        const cues = Array.from({ length: 60 }, (_, i) => {
+          const frame = 40 + i / 2 - 0.18
+          const same = {
+            startTime: frame,
+            endTime: frame + 0.05,
+            text: 'Antes',
+          }
+          if (letter === 'b' && kind === 'missing') return [same]
+          return [
+            same,
+            {
+              startTime: frame + 0.1,
+              endTime: frame + 0.4,
+              text: letter === 'b' && kind === 'different' ? 'Outra' : 'Agora',
+            },
+          ]
+        }).flat()
+        Object.assign(video.textTracks[1]!, { cues })
+      },
+      true,
+    )
+    act(() => session.tracks().turns('en', 'es'))
+    await session.runs(18)
+    expect(expected()).toEqual(['b'])
+    expect(session.file()).toBe(kind === 'identical' ? 'b' : 'a')
+  },
+)
 
 it('keeps the selected voice and captions through both automatic changes', async () => {
   originalAudio = ['en']

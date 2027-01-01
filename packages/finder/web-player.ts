@@ -5605,11 +5605,7 @@ function useSource(
         },
         over() {
           tells('kept')
-          if (restore)
-            slow.current.restoreFailed(
-              performance.now(),
-              mine.change.incompatibleHeight,
-            )
+          if (restore) slow.current.restoreFailed(performance.now())
           else slow.current.keeps(from)
           dropSlow()
           if (!restore) void recheckPreparing(from)

@@ -392,7 +392,7 @@ function compareMedia(
   return compareCaptions(place.atMs, film.captions, candidate.captions)
 }
 
-function compareCaptions(
+export function compareCaptions(
   atMs: number,
   active: PreviewEvidence['captions'],
   next: PreviewEvidence['captions'],
