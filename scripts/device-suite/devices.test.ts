@@ -117,10 +117,10 @@ describe('multi-device profiles, separate histories and parity matrix (#5896)', 
     ])
   })
 
-  it('requires a temperature on every device except tcl, which gives no reading (#5895)', () => {
+  it('requires a temperature on every device except tcl and firestick2, which give no reading (#5895)', () => {
     expect(
       DEVICE_IDS.filter((id) => !DEVICE_PROFILES[id].temperatureSupported),
-    ).toEqual(['tcl'])
+    ).toEqual(['firestick2', 'tcl'])
   })
 
   it('marks dropped_frames as unsupported on tcl only, saying where it was looked for (#5895)', () => {

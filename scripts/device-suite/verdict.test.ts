@@ -599,7 +599,7 @@ describe('judgeDeviceRun — missing data, interrupted runs and not_run', () => 
     expect(
       validateDeviceResult({
         ...result,
-        device: { ...result.device, id: 'firestick2' },
+        device: { ...result.device, id: 'firestick' },
       }).ok,
     ).toBe(false)
   })
