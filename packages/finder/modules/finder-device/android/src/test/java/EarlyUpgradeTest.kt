@@ -58,7 +58,9 @@ class EarlyUpgradeTest {
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
         @Implementation fun getCurrentTracks(): Tracks = episodeTracks ?: directlyOn(real, IMPL, "getCurrentTracks")
-        @Implementation fun getVideoFormat(): Format? = episodeTracks?.groups?.first()?.getTrackFormat(0) ?: directlyOn(real, IMPL, "getVideoFormat")
+        @Implementation fun getVideoFormat(): Format? = episodeTracks?.groups?.first()?.let { group ->
+            group.getTrackFormat((0 until group.length).first { group.isTrackSelected(it) })
+        } ?: directlyOn(real, IMPL, "getVideoFormat")
         @Implementation fun getTotalBufferedDuration(): Long = ahead
         // PausedTitle freezes the decoder clock. Both watch and stops simulate a viewer pressing play.
         @Implementation fun getPlayWhenReady() = wantsPlay
@@ -227,8 +229,9 @@ class EarlyUpgradeTest {
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
 
-    private fun improvingEpisode(hdAvailable: Boolean = false, tv: Boolean = true, small: Boolean = false): Pair<Viewing, TrackGroup> {
-        val viewing = playing(fullHd, fourK, original = "de", episode = true, tv = tv)
+    private fun improvingEpisode(hdAvailable: Boolean = false, tv: Boolean = true, small: Boolean = false,
+                                 episode: Boolean = true): Pair<Viewing, TrackGroup> {
+        val viewing = playing(fullHd, fourK, original = "de", episode = episode, tv = tv)
         val player = viewing.player()
         fun picture(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc")
             .setWidth(width).setHeight(height).setAverageBitrate(height * 1000).build()
@@ -250,6 +253,58 @@ class EarlyUpgradeTest {
         assertEquals(4000L, player.currentPosition)
         assertTrue(viewing.beside.isEmpty())
         return viewing to video
+    }
+
+    @Test fun repeatedDrainsRequireLongerRecoveryInsideTheSameVideoGroup() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
+        val player = viewing.player()
+        fun tracks() = player.trackSelectionParameters.overrides[video]?.trackIndices
+        viewing.watch(11)
+        for (seconds in listOf(4, 8, 16)) {
+            Waiting.ahead = 12_000
+            viewing.watch(1)
+            assertEquals(listOf(4), tracks())
+            Waiting.ahead = 24_000
+            if (seconds == 8) {
+                viewing.watch(3)
+                viewing.jump(21_000)
+            }
+            viewing.watch(seconds)
+            assertEquals(listOf(4), tracks())
+            viewing.watch(1)
+            assertEquals(listOf(0, 1, 4), tracks())
+        }
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun aMoviePinsItsCurrentPictureWhenOriginalSpeechIsNoLongerConfirmed() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true, episode = false)
+        val player = viewing.player()
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        val commentary = TrackGroup(Format.Builder().setSampleMimeType("audio/mp4a-latm")
+            .setLanguage("de").setRoleFlags(C.ROLE_FLAG_COMMENTARY).build())
+        Waiting.episodeTracks = Tracks(listOf(checkNotNull(Waiting.episodeTracks).groups.first(),
+            Tracks.Group(commentary, false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+        viewing.watch(1)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+    }
+
+    @Test fun aDrainOnAnOutputBelowEveryTrackRelievesUhdWithFullHd() {
+        val (viewing, video) = improvingEpisode()
+        val player = viewing.player()
+        val sound = checkNotNull(Waiting.episodeTracks).groups.last()
+        Waiting.episodeTracks = Tracks(listOf(Tracks.Group(video, true,
+            IntArray(video.length) { C.FORMAT_HANDLED }, BooleanArray(video.length) { it == 1 }), sound))
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        Waiting.ahead = 12_000
+        viewing.watch(1)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
     }
 
     @Test fun aLateResizeDropsFullHdAndAnExternalOutputRestoresUhdWithoutRestarting() {
@@ -277,7 +332,7 @@ class EarlyUpgradeTest {
     @Test fun anExternalDisplayCanFirstEnableUhdAfterThirtySeconds() {
         val (viewing, video) = improvingEpisode(tv = false)
         val player = viewing.player()
-        assertNull(player.trackSelectionParameters.overrides[video])
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
         viewing.watch(30)
         viewing.output = 2560 to 1440
         viewing.watch(1)
