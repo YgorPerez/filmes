@@ -703,6 +703,20 @@ it
     'missing-drop-ins',
     'runtime-fragment',
     'volatile-mount',
+    'node-tmpfs',
+    'script-tmpfs',
+    'unit-tmpfs',
+    'wants-tmpfs',
+    'config-tmpfs',
+    'different-source-separate-node',
+    'noexec-separate-node',
+    'optional-separate-node',
+    'persistent-separate-script',
+    'clips-tmpfs',
+    'unknown-node-mount',
+    'persistent-separate-node',
+    'temporary-separate-node',
+    'manual-script-mount',
     'indirect-link',
     'runtime-condition',
     'extra-directive',
@@ -723,6 +737,8 @@ it
     const unit = 'finder-clip-cleanup.service'
     const wants = join(config, 'default.target.wants')
     const runtime = join(home, 'runtime')
+    const clips = join(home, '.finder-lab-clips')
+    fs.mkdirSync(clips, { mode: 0o700 })
     fs.mkdirSync(wants, { recursive: true })
     fs.mkdirSync(runtime)
     fs.mkdirSync(join(home, '.local/lib/finder'), { recursive: true })
@@ -777,12 +793,65 @@ it
       scenario === 'wrong-command' ? '/usr/bin/sleep' : process.execPath
     const query = vi
       .spyOn(childProcess, 'execFileSync')
-      .mockImplementation((command) => {
+      .mockImplementation((command, args) => {
         if (command === 'loginctl')
           return scenario === 'login-only' ? 'Linger=no' : 'Linger=yes'
         if (command === 'systemctl') return state.join('\n')
-        if (command === 'findmnt')
-          return scenario === 'volatile-mount' ? 'tmpfs' : 'ext4'
+        if (command === 'findmnt' && Array.isArray(args)) {
+          const path = args.at(-1)
+          const temporary = new Map([
+            ['volatile-mount', home],
+            ['node-tmpfs', process.execPath],
+            ['script-tmpfs', script],
+            ['unit-tmpfs', fragment],
+            ['wants-tmpfs', wants],
+            ['config-tmpfs', config],
+            ['clips-tmpfs', clips],
+          ]).get(scenario)
+          const fstype = path === temporary ? 'tmpfs' : 'ext4'
+          if (args.includes('--fstab'))
+            return JSON.stringify({
+              filesystems:
+                scenario === 'temporary-separate-node'
+                  ? []
+                  : [
+                      {
+                        target: path,
+                        source:
+                          scenario === 'different-source-separate-node'
+                            ? '/dev/test3'
+                            : '/dev/test2',
+                        fstype: 'xfs',
+                        options:
+                          new Map([
+                            ['manual-script-mount', 'rw,noauto'],
+                            ['optional-separate-node', 'nofail'],
+                            ['noexec-separate-node', 'rw,noexec'],
+                          ]).get(scenario) ?? 'defaults',
+                      },
+                    ],
+            })
+          if (scenario === 'unknown-node-mount' && path === process.execPath)
+            return '{"filesystems":[]}'
+          const separate =
+            (scenario.endsWith('separate-node') && path === process.execPath) ||
+            (['manual-script-mount', 'persistent-separate-script'].includes(
+              scenario,
+            ) &&
+              path === script)
+          return JSON.stringify({
+            filesystems: [
+              separate
+                ? {
+                    target: join(path, '..'),
+                    source: '/dev/test2',
+                    fstype: 'xfs',
+                    fsroot: '/',
+                  }
+                : { target: '/', source: '/dev/test1', fstype, fsroot: '/' },
+            ],
+          })
+        }
         if (command === 'busctl')
           return JSON.stringify({
             type: 'a(sasbttttuii)',
@@ -823,7 +892,11 @@ it
       })
       const folder = join(home, '.finder-lab-clips')
       const files = fs.existsSync(folder) ? readdirSync(folder) : []
-      const persistent = scenario === 'persistent'
+      const persistent = [
+        'persistent',
+        'persistent-separate-node',
+        'persistent-separate-script',
+      ].includes(scenario)
       const clip = expect.stringMatching(/\.pcm$/)
       expect(files).toEqual(persistent ? [clip] : [])
       expect(log.mock.calls).toEqual(

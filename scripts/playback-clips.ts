@@ -390,6 +390,60 @@ WantedBy=default.target
 `
 }
 
+function mountFor(path: string, boot: boolean) {
+  const args = boot
+    ? [
+        '--fstab',
+        '--evaluate',
+        '--output',
+        'TARGET,FSTYPE,SOURCE,OPTIONS',
+        '--mountpoint',
+      ]
+    : ['--output', 'TARGET,FSTYPE,SOURCE,FSROOT', '--target']
+  const result = JSON.parse(
+    query('findmnt', ['--json', '--canonicalize', ...args, path]),
+  )
+  const mounts = result?.filesystems
+  return Array.isArray(mounts) && mounts.length === 1 ? mounts[0] : null
+}
+
+// A persistent home says nothing about a nested mount or a runtime-installed
+// Node. Check each resolved dependency, including the boot source for mounts
+// other than the root filesystem.
+function persistentPath(path: string) {
+  const real = fs.realpathSync(path)
+  if (real !== path) return false
+  const mount = mountFor(real, false)
+  if (
+    mount?.fsroot !== '/' ||
+    typeof mount.target !== 'string' ||
+    !mount.target.startsWith('/') ||
+    typeof mount.source !== 'string' ||
+    !mount.source ||
+    !['ext3', 'ext4', 'xfs', 'btrfs', 'f2fs', 'zfs'].includes(mount.fstype)
+  )
+    return false
+  if (mount.target === '/') return true
+  if (real !== mount.target && !real.startsWith(mount.target + '/'))
+    return false
+  const boot = mountFor(mount.target, true)
+  return (
+    boot?.target === mount.target &&
+    boot.source === mount.source &&
+    boot.fstype === mount.fstype &&
+    typeof boot.options === 'string' &&
+    boot.options.length > 0 &&
+    !boot.options
+      .split(',')
+      .some(
+        (option: string) =>
+          ['noauto', 'nofail', 'bind', 'rbind', '_netdev'].includes(option) ||
+          (real === process.execPath && option === 'noexec') ||
+          option.startsWith('x-systemd.'),
+      )
+  )
+}
+
 function bootCommand(home: string, script: string, state: Set<string>) {
   const unit = 'finder-clip-cleanup.service'
   // Runtime drop-ins disappear at reboot, even when the running process
@@ -401,11 +455,11 @@ function bootCommand(home: string, script: string, state: Set<string>) {
   if (!state.has('DropInPaths=') || !state.has('FragmentPath=' + fragment))
     return false
   if (![fragment, '../' + unit].includes(fs.readlinkSync(link))) return false
-  const device = fs.statSync(home).dev
-  for (const path of [fragment, wants, script]) {
-    if (fs.realpathSync(path) !== path || fs.statSync(path).dev !== device)
-      return false
-  }
+  const paths = [home, process.execPath, script, config, fragment, wants]
+  const folder = join(home, '.finder-lab-clips')
+  if (fs.lstatSync(folder, { throwIfNoEntry: false })) paths.push(folder)
+  if (!paths.every(persistentPath)) return false
+  fs.accessSync(process.execPath, fs.constants.X_OK)
   const model = linuxUnit()
   if (!model) return false
   const stat = fs.statSync(fragment)
@@ -415,16 +469,6 @@ function bootCommand(home: string, script: string, state: Set<string>) {
     stat.size !== expectedUnit.length ||
     !fs.readFileSync(fragment).equals(expectedUnit)
   )
-    return false
-  const filesystem = query('findmnt', [
-    '--noheadings',
-    '--raw',
-    '--output',
-    'FSTYPE',
-    '--target',
-    home,
-  ])
-  if (!['ext3', 'ext4', 'xfs', 'btrfs', 'f2fs', 'zfs'].includes(filesystem))
     return false
   const start = JSON.parse(
     query('busctl', [
