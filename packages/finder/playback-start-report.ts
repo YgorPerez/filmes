@@ -134,7 +134,7 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
       outcome.verdict !== 'undecided' &&
       !outcome.waiting &&
       !outcome.observingLateStart
-    if (events.length > 0 && over) return true
+    if (events.length > 0 && over && type !== 'started') return true
     const often = type === 'stage' || type === 'retry' || type === 'seen'
     return events.length >= MOST_TOLD - (often ? SPARE : 0)
   }

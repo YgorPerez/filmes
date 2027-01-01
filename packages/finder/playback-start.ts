@@ -329,11 +329,22 @@ function stageTimes(stages: readonly Stage[], until = Infinity) {
   return times
 }
 
+// A prompt ends the previous measurement as lost. The answer begins a
+// fresh measurement on the same play. Keep the full prefix on the wire so
+// out-of-order reports cannot replace a newer answer with an older one.
+function answerIndex(events: readonly StartEvent[]) {
+  for (let i = events.length - 1; i > 0; i--)
+    if (events[i]?.type === 'started' && events[i - 1]?.type === 'lost')
+      return i
+  return 0
+}
+
 /** What the events of one start say of it so far, whatever the order they were
  * told in. What happens later changes nothing decided; only an earlier moment
  * told late can. Without the intent there is no wait to judge. */
 export function startOutcome(events: readonly StartEvent[]): StartOutcome {
-  const ordered = inOrder(events)
+  const answer = answerIndex(events)
+  const ordered = inOrder(answer ? events.slice(answer) : events)
   const intent = ordered.find(({ type }) => type === 'started')
   if (!intent) return unmeasured()
   const { outcome, tell } = follow()
@@ -474,6 +485,12 @@ export function castStartOutcome(start: CastStart): CastStartOutcome {
   const { events: sender, got: toSender = [], doubtMs = 0 } = start.sender
   const { events: receiver, got: toReceiver = [] } = start.receiver ?? {
     events: [],
+  }
+  // Once she answers on the receiver, both the answer and the film are on its clock.
+  const answer = answerIndex(receiver)
+  if (answer) {
+    const local = startOutcome(receiver.slice(answer))
+    return between(local, local, false)
   }
   const doubt = doubtMs ?? Infinity
   const told = sender.filter(({ type }) => type === 'started')

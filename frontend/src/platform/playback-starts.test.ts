@@ -496,3 +496,28 @@ test.each([
     { sample: after, entries },
   ])
 })
+
+test('a pending question leaves termination missing', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const entries = [{ type: 'question', order: 1, at: 0 }]
+  expect(
+    await it.tell(
+      start([STARTED], { timeline: { day: '2026-11-20', entries } }),
+    ),
+  ).toBe(204)
+  expect((await fixture.ok(playbackTimelineByCode(ID)))[0]?.missing).toContain(
+    'termination',
+  )
+})
+
+test('a stale prompt cannot replace the answer or charge time spent deciding', async () => {
+  const it = telling(useFixture())
+  const prefix: StartEvent[] = [
+    { type: 'started', trigger: 'play', at: T0 - 30000 },
+    { type: 'lost', at: T0 - 29000 },
+  ]
+  expect(await it.tell(start([...prefix, ...PASSED]))).toBe(204)
+  expect(await it.tell(start(prefix))).toBe(204)
+  expect(await it.rows()).toMatchObject([ROW])
+})

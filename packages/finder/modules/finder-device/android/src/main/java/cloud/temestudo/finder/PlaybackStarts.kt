@@ -230,7 +230,8 @@ internal class PlaybackStarts(
     }
 
     fun failed(why: StartFailure) = guarded {
-        start?.tell(StartEvent.Failed(clock(), why))
+        (start ?: asked)?.tell(StartEvent.Failed(clock(), why))
+        asked = null
         rest()
     }
 

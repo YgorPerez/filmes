@@ -440,3 +440,16 @@ it('marks eviction, retains intent and ends a cancelled wait with the same code'
     { type: 'left' },
   ])
 })
+
+it.each(['leave', 'refused'])('closes the pending question on %s', (how) => {
+  const { starts, reports, outcomes } = asked()
+  starts.asks()
+  if (how === 'leave') starts.left()
+  else starts.fails('refused')
+  starts.left()
+  expect(outcomes()).toMatchObject([UNMEASURED])
+  const types = reports.at(-1)?.timeline?.entries.map((event) => event.type)
+  expect(types?.slice(2)).toEqual(
+    how === 'leave' ? ['lost', 'cancelled', 'left'] : ['lost', 'failed'],
+  )
+})

@@ -210,9 +210,7 @@ function missingObservations(
     )
       missing.push('sound')
     if (!types.has('effective')) missing.push('effective')
-    if (
-      !['left', 'ended', 'failed', 'question'].some((type) => types.has(type))
-    )
+    if (!['left', 'ended', 'failed'].some((type) => types.has(type)))
       missing.push('termination')
   }
   return missing

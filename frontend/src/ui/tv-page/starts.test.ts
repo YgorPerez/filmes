@@ -272,10 +272,7 @@ test('her answer to a question before the film is the start', async () => {
   accepted = true
   on.act({ do: 'choose', value: 'Assistir em inglês' })
   await run(13_000)
-  expect(starts()).toMatchObject([
-    { verdict: 'inconclusive', reason: 'unmeasured' },
-    { verdict: 'passed' },
-  ])
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
 })
 
 test('has no source with only cinema recordings left, and the one she picks is another start', async () => {
@@ -420,3 +417,54 @@ test.each([true, false])(
     ])
   },
 )
+
+async function repeatedPrompt() {
+  let pending = true
+  const { send, on, run, told, starts } = tv(() =>
+    pending
+      ? {
+          status: 409,
+          body: { error: 'preparing', fileId: 'de', unknown: true },
+        }
+      : ok({ url: 'https://link.example/1', next: 1 }),
+  )
+  await send()
+  await run(12000)
+  on.act({ do: 'choose', value: 'Tentar novamente' })
+  await run(12000)
+  return {
+    on,
+    run,
+    told,
+    starts,
+    ready: () => {
+      pending = false
+    },
+  }
+}
+
+test('leaving a repeated preparation prompt cancels the same play', async () => {
+  const { on, run, told, starts } = await repeatedPrompt()
+  on.key('stop')
+  await run(1000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+  expect(
+    [...told.values()][0]?.timeline?.entries.slice(-2).map((e) => e.type),
+  ).toEqual(['cancelled', 'left'])
+})
+test('answering a repeated preparation prompt restarts only the clock', async () => {
+  const { on, run, told, starts, ready } = await repeatedPrompt()
+  ready()
+  on.act({ do: 'choose', value: 'Tentar novamente' })
+  await run(14000)
+  on.key('stop')
+  await run(1000)
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+  expect(starts()[0]!.startMs).toBeLessThan(2000)
+  const types = [...told.values()][0]?.timeline?.entries.map((e) => e.type)
+  expect(
+    types?.filter((t) => ['question', 'started', 'left'].includes(t)),
+  ).toEqual(['started', 'question', 'started', 'question', 'started', 'left'])
+})

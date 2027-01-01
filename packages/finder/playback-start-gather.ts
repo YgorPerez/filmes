@@ -54,7 +54,11 @@ export function playbackStarts(
   observe?: (event: StartEvent, outcome: StartOutcome) => void,
 ) {
   let play:
-    | { teller: StartTeller; follow: ReturnType<typeof followPlay> }
+    | {
+        teller: StartTeller
+        follow: ReturnType<typeof followPlay>
+        asked?: boolean
+      }
     | undefined
   function exit() {
     const current = play
@@ -188,13 +192,17 @@ export function playbackStarts(
       }
     })
     play = { teller, follow }
+    measureStart(teller, sample, at)
+  }
+  function measureStart(teller: StartTeller, sample: StartSample, at: number) {
     start = { teller, at, sample, soonest: [] }
     timer = setInterval(guarded(look), LOOK_MS)
     document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
     admits()
-    if (waits()) play?.teller.record({ type: 'cancelled', at: startClock() })
+    if (play?.asked || waits())
+      play?.teller.record({ type: 'cancelled', at: startClock() })
     now('left')
     exit()
     stop()
@@ -252,7 +260,11 @@ export function playbackStarts(
     begin: guarded(
       ({ trigger, at = startClock(), sample = 'real' }: Intent) => {
         if (waits() && start?.sample === sample) return again()
-        begins(sample, at)
+        if (play?.asked) {
+          // Retain the file references, clock and code, including the sender's Cast code.
+          play = { teller: play.teller, follow: play.follow }
+          measureStart(play.teller, sample, at)
+        } else begins(sample, at)
         tell({ type: 'started', trigger, at })
         hides()
       },
@@ -295,9 +307,13 @@ export function playbackStarts(
     /** The player asks her something before it goes on: the wait is hers, and
      * her answer is another start. */
     asks: guarded(() => {
-      play?.teller.record({ type: 'question', at: startClock() })
+      if (!play || play.asked) return
+      play.asked = true
+      play.follow.detach()
+      play.teller.record({ type: 'question', at: startClock() })
       now('lost')
-      exit()
+      play.teller.flush()
+      stop()
     }),
     fails: guarded((why: StartFailure) => {
       tell({ type: 'failed', why, at: startClock() })

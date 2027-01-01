@@ -397,3 +397,28 @@ test('a title from a page of before is told by the TV alone, and never judged', 
   await run(13_000)
   expect(starts()).toMatchObject([{ sender: false, receiver: true }])
 })
+
+test('a preparation retry keeps the sender code and starts timing at the receiver answer', async () => {
+  let pending = true
+  const { send, on, run, told, starts } = casts({
+    resolver: () =>
+      pending
+        ? {
+            status: 409,
+            body: { error: 'preparing', fileId: 'de', unknown: true },
+          }
+        : { status: 200, body: { url: 'https://link.example/1', next: 1 } },
+  })
+  send()
+  await run(12000)
+  pending = false
+  on.hears({ type: 'choose', value: 'Tentar novamente' })
+  await run(14000)
+  expect(starts()).toMatchObject([
+    { sender: true, receiver: true, verdict: 'passed' },
+  ])
+  expect(starts()[0]!.startMs).toBeLessThan(2000)
+  expect(starts()[0]!.startByMs).toBe(starts()[0]!.startMs)
+  const entries = told.findLast((r) => r.from === 'receiver')?.timeline?.entries
+  expect(entries?.filter((e) => e.type === 'started')).toHaveLength(2)
+})
