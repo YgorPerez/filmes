@@ -242,7 +242,9 @@ test('it asks for no search and no paid download, and for six files at most', as
   expect(asked.filter((path) => path.startsWith('/subtitles/'))).toHaveLength(1)
   // The one she reads, and the references.
   expect(asked).toHaveLength(1 + 1 + 6)
-  expect((await moreLanguages(query, 'pt-BR', [], CASA)).length).toBe(8)
+  const { subtitles } = await moreLanguages(query, 'pt-BR', [], CASA)
+  expect(subtitles[0]?.language).toBe('pt-BR')
+  expect(subtitles.slice(1)).toHaveLength(8)
 })
 
 test('a reference that cannot be read is asked again, unless the others already agree', async () => {

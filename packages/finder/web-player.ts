@@ -10358,6 +10358,12 @@ export function usePlayer(
   /** Ver na TV waits for the TV's answer: over once the film stays here. */
   const handing = useRef<ReturnType<typeof openWait>>(undefined)
   const { profile } = props
+  // Keep the source that owns the mounted tracks stable while sync and
+  // resume see the full list, in the same order as the track ids.
+  const [expanded, setExpanded] = useState<{
+    source: Source
+    listed: Source
+  }>()
   function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
     const video = current.current
     const live = video && isOpen(video) ? video : undefined
@@ -10374,7 +10380,8 @@ export function usePlayer(
       ? showing(subtitleTracks(live.textTracks))
       : selection.current.lastShown
     const subtitles = live ? null : selection.current.subtitles
-    const track = lastShown && subtitleFor(source, lastShown.id)
+    const listed = expanded?.source === source ? expanded.listed : source
+    const track = lastShown && subtitleFor(listed, lastShown.id)
     return {
       position: Math.round(time * 1000),
       paused: live?.paused ?? false,
@@ -10630,7 +10637,7 @@ export function usePlayer(
   }
   const { fit, ...subtitleSync } = useSubtitleSync(
     reading,
-    shown,
+    expanded && expanded.source === shown ? expanded.listed : shown,
     video,
     {
       picked: () => Boolean(selection.current.manual),
@@ -10687,13 +10694,24 @@ export function usePlayer(
       const seen = new Set(source.subtitles.map((s) => s.raw ?? s.url))
       const extra = batch.subtitles?.filter((s) => !seen.has(s.raw ?? s.url))
       if (extra?.length) {
+        setExpanded({
+          source,
+          listed: { ...source, subtitles: [...source.subtitles, ...extra] },
+        })
         const remove = addSubtitles(
           video,
           extra,
           undoneIn(browserStorage(), source.fileId),
           source.subtitles.length,
         )
-        signal.addEventListener('abort', remove, { once: true })
+        signal.addEventListener(
+          'abort',
+          () => {
+            remove()
+            setExpanded(undefined)
+          },
+          { once: true },
+        )
       }
     }
     if (props.shared || !source.needsEmbedded) return
