@@ -54,6 +54,8 @@ Use uma conta com pasta pessoal local, privada e fora de sincronização e backu
 
 A gravação exige limpeza independente. Sem confirmação, o ensaio continua em memória. O executor só consulta o agendador. Não instala tarefas ou serviços nem muda permissões. Em ambas as plataformas, mantenha uma cópia idêntica de `scripts/playback-clips.ts` em `~/.local/lib/finder/playback-clips.ts`, fora das lanes. Reinicie o processo de limpeza quando atualizar a cópia.
 
+Antes de cada gravação, o laboratório cria um arquivo vazio privado de nome aleatório na pasta dos recortes. O processo independente precisa removê-lo e confirmar a exclusão em até 15 segundos com a versão do código carregada na partida. Sem essa confirmação, descarte o áudio. O comando `node scripts/playback-clips.ts --check` executa a mesma prova sem mídia. A prova verifica a capacidade atual de excluir arquivos. Se as permissões ou o serviço mudarem depois, a limpeza depende da restauração do acesso.
+
 ### Windows
 
 Na conta local autorizada do laboratório, use o Agendador de Tarefas e uma pasta já protegida. O contrato de verificação exige os seguintes ajustes.
@@ -71,7 +73,7 @@ Na conta local autorizada do laboratório, use o Agendador de Tarefas e uma past
 
 ### Linux
 
-A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node`.
+A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node`. Mantenha o vínculo persistente em `~/.config/systemd/user/default.target.wants/`. O executor consulta o vínculo com `default.target` e o `ExecStart` carregado pelo gerenciador via `busctl`, além de conferir o processo atual. Depois de atualizar a unidade ou seus complementos, confira a configuração com `--check` após recarregar o gerenciador e reiniciar o serviço.
 
 ```ini
 [Service]

@@ -242,7 +242,7 @@ async function compare<T extends Trial>(
   const output = await collect(trial, 'primary', capture)
   const primary = inspect(output, recognize)
   if (original && primary.route === 'same' && primary.file === 'same')
-    retainClip(home, permit, 'primary', primary.verdict, output.pcm)
+    await retainClip(home, permit, 'primary', primary.verdict, output.pcm)
   if (!original || primary.verdict !== 'inconclusive' || !originalOnly)
     return { primary, control: null }
   try {
@@ -263,7 +263,7 @@ async function compare<T extends Trial>(
     }
     const result = inspect(sample, recognize, true)
     if (result.file !== 'changed')
-      retainClip(home, permit, 'control', result.verdict, sample.pcm)
+      await retainClip(home, permit, 'control', result.verdict, sample.pcm)
     return { primary, control: result }
   } catch {
     // Extraction and capture errors can contain private media paths or URLs.

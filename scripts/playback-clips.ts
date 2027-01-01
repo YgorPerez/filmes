@@ -1,5 +1,5 @@
 import childProcess from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import fs from 'node:fs'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ function failure(operation: string, error: unknown) {
   )
 }
 
-export function retainClip(
+export async function retainClip(
   home: string,
   permit: ClipPermit | undefined,
   role: ClipPermit['role'],
@@ -48,13 +48,10 @@ export function retainClip(
     return
   const folder = join(home, '.finder-lab-clips')
   try {
-    if (!cleanupService.ready(home)) {
+    if (!(await verifiedCleanup(home)) || !privateFolder(folder)) {
       console.error('lab-clip', 'cleanup-unavailable')
       return
     }
-    if (process.platform !== 'win32')
-      fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
-    if (!privateFolder(folder)) return
     const name = `${Date.now()}-${randomUUID()}.pcm`
     const path = join(folder, name)
     fs.writeFileSync(path + '.pending', pcm.subarray(offsetMs * 16, end * 16), {
@@ -178,7 +175,65 @@ export function cleanClips(home = homedir(), resolved?: string) {
   return ok
 }
 
+// Capture the running version once. Updating the installed file without
+// restarting the watcher must not let an old process acknowledge a new probe.
+const version = createHash('sha256')
+  .update(fs.readFileSync(new URL(import.meta.url)))
+  .digest('hex')
+
+export function answerProbes(home: string) {
+  const folder = join(home, '.finder-lab-clips')
+  try {
+    const stat = fs.lstatSync(folder, { throwIfNoEntry: false })
+    if (!stat?.isDirectory()) return
+    for (const name of fs.readdirSync(folder)) {
+      if (
+        !/^probe-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+          name,
+        )
+      )
+        continue
+      if (!privateFolder(folder)) return
+      const path = join(folder, name)
+      fs.unlinkSync(path)
+      fs.writeFileSync(path + '.ack', version, { flag: 'wx', mode: 0o600 })
+    }
+  } catch (error) {
+    failure('probe-delete', error)
+  }
+}
+
+async function verifiedCleanup(home: string) {
+  if (!cleanupService.ready(home)) return false
+  const folder = join(home, '.finder-lab-clips')
+  if (process.platform !== 'win32')
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
+  if (!privateFolder(folder)) return false
+  const path = join(folder, 'probe-' + randomUUID())
+  const ack = path + '.ack'
+  fs.writeFileSync(path, '', { flag: 'wx', mode: 0o600 })
+  try {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      await cleanupService.wait()
+      if (!fs.existsSync(ack)) continue
+      return (
+        privateFolder(folder) &&
+        !fs.existsSync(path) &&
+        fs.readFileSync(ack, 'utf8') === version
+      )
+    }
+    console.error('lab-clip', 'probe-timeout')
+    return false
+  } finally {
+    if (privateFolder(folder)) {
+      remove(path)
+      remove(ack)
+    }
+  }
+}
+
 export function watchClips(home: string) {
+  setInterval(() => answerProbes(home), 2000)
   cleanClips(home)
   return setInterval(() => cleanClips(home), 60000)
 }
@@ -318,8 +373,39 @@ function query(command: string, args: string[]) {
     .trim()
 }
 
+function bootCommand(home: string, script: string, state: Set<string>) {
+  const unit = 'finder-clip-cleanup.service'
+  // A running PID can predate daemon-reload. Check the persistent boot link
+  // and the manager's loaded command, including overrides, independently.
+  const wants = join(home, '.config/systemd/user/default.target.wants', unit)
+  if (!state.has('FragmentPath=' + fs.realpathSync(wants))) return false
+  const start = JSON.parse(
+    query('busctl', [
+      '--user',
+      '--json=short',
+      'get-property',
+      'org.freedesktop.systemd1',
+      '/org/freedesktop/systemd1/unit/finder_2dclip_2dcleanup_2eservice',
+      'org.freedesktop.systemd1.Service',
+      'ExecStart',
+    ]),
+  )
+  const expected = [process.execPath, script, '--watch', home]
+  return (
+    start?.type === 'a(sasbttttuii)' &&
+    Array.isArray(start.data) &&
+    start.data.length === 1 &&
+    start.data[0][0] === process.execPath &&
+    JSON.stringify(start.data[0][1]) === JSON.stringify(expected) &&
+    start.data[0][2] === false
+  )
+}
+
 // The pre-provisioned user service runs a stable copy outside rotating lanes.
 export const cleanupService = {
+  wait() {
+    return new Promise<void>((resolve) => setTimeout(resolve, 250))
+  },
   privateWindowsFolder(folder: string) {
     return (
       folder === join(homedir(), '.finder-lab-clips') && windowsChecks('folder')
@@ -343,7 +429,7 @@ export const cleanupService = {
           '--user',
           'show',
           'finder-clip-cleanup.service',
-          '--property=ActiveState,UnitFileState,Restart,MainPID,NeedDaemonReload',
+          '--property=ActiveState,UnitFileState,Restart,MainPID,NeedDaemonReload,WantedBy,FragmentPath',
         ]).split('\n'),
       )
       const pid = [...state]
@@ -355,6 +441,12 @@ export const cleanupService = {
         state.has('UnitFileState=enabled') &&
         state.has('Restart=always') &&
         state.has('NeedDaemonReload=no') &&
+        [...state].some(
+          (line) =>
+            line.startsWith('WantedBy=') &&
+            line.slice(9).split(' ').includes('default.target'),
+        ) &&
+        bootCommand(home, script, state) &&
         query('loginctl', [
           'show-user',
           String(process.getuid?.()),
@@ -377,7 +469,12 @@ export const cleanupService = {
 if (import.meta.main) {
   const name = process.argv[2]
   if (name === '--check') {
-    if (!cleanupService.ready(homedir())) {
+    if (
+      !(await verifiedCleanup(homedir()).catch((error) => {
+        failure('probe', error)
+        return false
+      }))
+    ) {
       console.error('lab-clip', 'cleanup-unavailable')
       process.exitCode = 1
     }

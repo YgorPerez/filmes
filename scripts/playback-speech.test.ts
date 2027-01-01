@@ -1,6 +1,7 @@
 import childProcess from 'node:child_process'
 import { homedir } from 'node:os'
 import {
+  answerProbes,
   watchClips,
   windowsChecks,
   cleanupService,
@@ -448,6 +449,13 @@ it.each(['throw', 'reject', 'capture', 'recognition'])(
 
 function authorizedWindow(ready = true) {
   const home = tempFolder('speech')
+  const wait = vi.spyOn(cleanupService, 'wait').mockImplementation(() => {
+    answerProbes(home)
+    return Promise.resolve()
+  })
+  onTestFinished(() => {
+    wait.mockRestore()
+  })
   const privacy = vi
     .spyOn(cleanupService, 'privateWindowsFolder')
     .mockReturnValue(true)
@@ -693,15 +701,38 @@ it.skipIf(process.platform !== 'linux')(
       'UnitFileState=enabled',
       'Restart=always',
       'NeedDaemonReload=no',
+      'WantedBy=default.target',
+      'FragmentPath=/fixture/finder-clip-cleanup.service',
     ].join('\n')
+    const link = vi
+      .spyOn(fs, 'realpathSync')
+      .mockReturnValue('/fixture/finder-clip-cleanup.service')
+    let unit = state
+    let executable = process.execPath
+    let linger = 'Linger=yes'
     const query = vi
       .spyOn(childProcess, 'execFileSync')
-      .mockReturnValueOnce(state.replace('enabled', 'disabled'))
-      .mockReturnValueOnce(state)
-      .mockReturnValueOnce('Linger=no')
-      .mockReturnValueOnce(state)
-      .mockReturnValueOnce('Linger=yes')
-      .mockImplementation(() => {
+      .mockImplementation((command) => {
+        if (command === 'loginctl') return linger
+        if (command === 'systemctl') return unit
+        if (command === 'busctl')
+          return JSON.stringify({
+            type: 'a(sasbttttuii)',
+            data: [
+              [
+                executable,
+                [executable, script, '--watch', home],
+                false,
+                0,
+                0,
+                0,
+                0,
+                456,
+                0,
+                0,
+              ],
+            ],
+          })
         throw new Error('unexpected-command')
       })
     const read = vi
@@ -712,11 +743,21 @@ it.skipIf(process.platform !== 'linux')(
       .mockReturnValueOnce(Buffer.from('same'))
       .mockReturnValueOnce(Buffer.from('same'))
     try {
+      executable = '/usr/bin/sleep'
       expect(cleanupService.ready(home)).toBe(false)
+      executable = process.execPath
+      unit = state.replace('default.target', 'other.target')
       expect(cleanupService.ready(home)).toBe(false)
+      unit = state.replace('enabled', 'disabled')
+      expect(cleanupService.ready(home)).toBe(false)
+      unit = state
+      linger = 'Linger=no'
+      expect(cleanupService.ready(home)).toBe(false)
+      linger = 'Linger=yes'
       expect(cleanupService.ready(home)).toBe(true)
       expect(read).toHaveBeenCalledWith('/proc/456/cmdline', 'utf8')
     } finally {
+      link.mockRestore()
       read.mockRestore()
       query.mockRestore()
     }
@@ -803,3 +844,44 @@ it('redacts scheduler failures and refuses Windows persistence', () => {
     log.mockRestore()
   }
 })
+
+it.each(['read-only', 'stale', 'silent'])(
+  'does not persist PCM with a %s watcher',
+  async (condition) => {
+    const permit = authorizedWindow()
+    const folder = join(permit.home, '.finder-lab-clips')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => {
+      log.mockRestore()
+    })
+    if (condition === 'read-only') {
+      const unlink = vi.spyOn(fs, 'unlinkSync').mockImplementation(() => {
+        throw Object.assign(new Error('private'), { code: 'EROFS' })
+      })
+      onTestFinished(() => {
+        unlink.mockRestore()
+      })
+    }
+    if (condition === 'silent')
+      vi.mocked(cleanupService.wait).mockResolvedValue()
+    if (condition === 'stale')
+      vi.mocked(cleanupService.wait).mockImplementation(() => {
+        answerProbes(permit.home)
+        const ack = readdirSync(folder).find((name) => name.endsWith('.ack'))
+        if (ack) fs.writeFileSync(join(folder, ack), 'old')
+        return Promise.resolve()
+      })
+    const result = simulateSpeech(
+      fixture(output),
+      () => null,
+      undefined,
+      permit,
+    )
+    await vi.advanceTimersByTimeAsync(20000)
+    expect((await result).primary.verdict).toBe('inconclusive')
+    expect(readdirSync(folder).some((name) => name.includes('.pcm'))).toBe(
+      false,
+    )
+    expect(JSON.stringify(log.mock.calls)).not.toContain(permit.home)
+  },
+)
