@@ -13,7 +13,11 @@ const decide = (
   attempts: readonly ShortRunAttempt[],
   options?: ShortRunOptions,
 ) =>
-  decideShortRun(planShortRun(files, options), attempts, { pilotPassed: true })
+  decideShortRun(
+    planShortRun(files, { reason: 'functional', ...options }),
+    attempts,
+    { pilotPassed: true },
+  )
 
 describe('decideShortRun once the pilot passed (#5897)', () => {
   it('merges a PR that needs no device', () => {
@@ -84,15 +88,15 @@ describe('decideShortRun once the pilot passed (#5897)', () => {
     })
   })
 
-  it('never merges a fix for a bug only a device shows without a result', () => {
-    const fix = { deviceOnlyBugFix: true }
+  it('takes a third result for a device-only fix', () => {
+    const fix = { reason: 'device_only_bug' } as const
     const noResult: ShortRunAttempt[] = [
       { device: 'firestick2', outcome: 'unreachable' },
       { device: 'firestick', outcome: 'not_run' },
     ]
     expect(decide(PLAYER, noResult, fix)).toEqual({
-      decision: 'wait',
-      reason: 'no_result',
+      decision: 'run',
+      device: 'tcl',
       blocksMerge: true,
     })
     expect(
@@ -109,7 +113,7 @@ describe('decideShortRun once the pilot passed (#5897)', () => {
       decision: 'merge_unverified',
       reason: 'flows_not_measured',
     })
-    expect(decide(files, passed, { deviceOnlyBugFix: true })).toMatchObject({
+    expect(decide(files, passed, { reason: 'device_only_bug' })).toMatchObject({
       decision: 'wait',
       reason: 'flows_not_measured',
     })
@@ -132,34 +136,56 @@ describe('decideShortRun once the pilot passed (#5897)', () => {
 })
 
 describe('decideShortRun before the pilot passes (#5897)', () => {
-  it.each([
-    ['regressed', {}, 'block'],
-    ['unreachable', { deviceOnlyBugFix: true }, 'wait'],
-  ] as const)(
-    'only informs, by default, after %s',
-    (outcome, options, wouldDecide) => {
-      const plan = planShortRun(PLAYER, options)
-      const attempts = [
-        { device: 'firestick2', outcome },
-        { device: 'firestick', outcome },
-      ] as const
-      const inform = {
-        decision: 'inform',
-        wouldDecide: expect.objectContaining({ decision: wouldDecide }),
-        blocksMerge: false,
-      }
-      expect(decideShortRun(plan, attempts)).toEqual(inform)
-      expect(decideShortRun(plan, attempts, { pilotPassed: false })).toEqual(
-        inform,
-      )
-    },
-  )
-
-  it('still offers the run, which holds no merge', () => {
-    expect(decideShortRun(planShortRun(PLAYER), [])).toEqual({
-      decision: 'run',
-      device: 'firestick2',
+  it('only informs about uncalibrated regressions', () => {
+    const plan = planShortRun(PLAYER, { reason: 'performance' })
+    expect(
+      decideShortRun(plan, [{ device: 'firestick2', outcome: 'regressed' }]),
+    ).toMatchObject({
+      decision: 'inform',
+      wouldDecide: { decision: 'block' },
       blocksMerge: false,
     })
   })
+})
+
+it('a matching path alone only suggests a device, even after the pilot', () => {
+  const plan = planShortRun(PLAYER)
+  expect(plan).toMatchObject({
+    suggested: true,
+    flows: ['play_to_picture', 'seek', 'source_switch'],
+  })
+  expect(decideShortRun(plan, [], { pilotPassed: true })).toEqual({
+    decision: 'merge',
+    reason: 'no_device_needed',
+    blocksMerge: false,
+  })
+})
+
+it('allows a performance-only PR to merge immediately with the measurement outstanding', () => {
+  expect(decide(PLAYER, [], { reason: 'performance' })).toMatchObject({
+    decision: 'run',
+    blocksMerge: false,
+  })
+})
+
+it('waits for a device-only fix until the first of one hour or three requests', () => {
+  const plan = planShortRun(PLAYER, { reason: 'device_only_bug' })
+  const missed = { device: 'firestick2', outcome: 'unreachable' } as const
+  expect(
+    decideShortRun(plan, [missed, missed], { elapsedMinutes: 59 }),
+  ).toMatchObject({
+    decision: 'run',
+    device: 'firestick',
+    blocksMerge: true,
+  })
+  for (const [elapsedMinutes, attempts] of [
+    [60, [missed]],
+    [30, [missed, missed, missed]],
+  ] as const) {
+    expect(decideShortRun(plan, attempts, { elapsedMinutes })).toEqual({
+      decision: 'merge_unverified',
+      reason: 'no_result',
+      blocksMerge: false,
+    })
+  }
 })
