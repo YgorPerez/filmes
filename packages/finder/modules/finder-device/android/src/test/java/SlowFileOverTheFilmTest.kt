@@ -1557,7 +1557,26 @@ class SlowFileOverTheFilmTest {
         assertEquals(1, PacedPlayer.concurrent)
     }
 
-    @Test fun aStaleRestoreWindowCanBeMeasuredAgainAfterRecovery() {
+    @Test fun anIncompleteDownshiftCanUseTheSameListOnTheNextSlowWindow() {
+        files = listOf(playing, lower)
+        slow(playing, .8)
+        good(lower)
+        val viewing = watching(held = 9_000) as SimulatedViewing
+        viewing.pending = "unknown"
+        repeat(40) { if (viewing.pending != null) viewing.goesOn(500) }
+        assertNull(viewing.pending)
+        assertEquals(listOf(playing.url), viewing.plays(4_000))
+        good(playing)
+        viewing.goesOn(9_000)
+        slow(playing, .5)
+        assertEquals(listOf(playing.url, lower.url), viewing.plays(90_000))
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
+    @Test fun aCaptionGapCanRestoreWhenDialogueReturns() = retryRestore(true)
+    @Test fun aStaleRestoreWindowCanBeMeasuredAgainAfterRecovery() = retryRestore(false)
+
+    private fun retryRestore(gap: Boolean) {
         val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
         shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
             .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
@@ -1568,9 +1587,12 @@ class SlowFileOverTheFilmTest {
         viewing.goesOn(16_000)
         assertEquals(lower.url, viewing.player().url)
         viewing as SimulatedViewing
-        viewing.pending = "stale"
+        if (gap) viewing.window.betweenCues = true else viewing.pending = "stale"
         good(playing)
-        repeat(80) { if (viewing.pending != null) viewing.goesOn(500) }
+        if (gap) {
+            assertEquals(listOf(lower.url), viewing.plays(25_000))
+            viewing.window.betweenCues = false
+        } else repeat(80) { if (viewing.pending != null) viewing.goesOn(500) }
         assertNull(viewing.pending)
         assertEquals(listOf(lower.url), viewing.plays(4_000))
         assertEquals(listOf(lower.url, playing.url), viewing.plays(55_000))

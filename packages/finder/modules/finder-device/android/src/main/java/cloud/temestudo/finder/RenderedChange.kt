@@ -8,9 +8,12 @@ internal class RenderedChange(private val place: PreviewPlace, film: PreviewEvid
     private val frame = place.copy(atMs = film?.samples?.firstOrNull { it.ms >= place.atMs }?.ms ?: place.atMs)
     private val verdict = CandidatePace().preview(frame)(frame, film, candidate)
 
-    fun present(now: PreviewPair, ceiling: Int, ready: Boolean, filmMs: Long, candidateMs: Long) =
-        check(now.place, now.film.height, now.candidate.height, ceiling, ready && candidateMs == place.atMs &&
-            filmMs in (candidateMs - 16)..(candidateMs + 16))
+    fun present(now: PreviewPair, ceiling: Int, output: Presentation, filmMs: Long, candidateMs: Long) =
+        check(now.place, now.film.height, now.candidate.height, ceiling,
+            output.attached && output.rendered && !output.lowMemory && !output.waiting &&
+            output.heldMs >= CANDIDATE_HELD_MS && now.candidate.duration - candidateMs >= CANDIDATE_HELD_MS &&
+            now.film.duration == now.candidate.duration && now.film.height == output.from && now.candidate.height == output.to &&
+            candidateMs == place.atMs && filmMs in (candidateMs - 16)..(candidateMs + 16))
 
     fun check(now: PreviewPlace, from: Int, to: Int, ceiling: Int, ready: Boolean): String = when {
         !ready -> "renderer"
@@ -20,6 +23,11 @@ internal class RenderedChange(private val place: PreviewPlace, film: PreviewEvid
         else -> verdict
     }
 }
+
+internal data class Presentation(
+    val attached: Boolean, val rendered: Boolean, val lowMemory: Boolean, val waiting: Boolean,
+    val heldMs: Long, val from: Int?, val to: Int?,
+)
 
 internal data class PreviewTracks(
     val key: String, val original: String, val video: String, val audio: String, val captions: PreviewCaptions?,

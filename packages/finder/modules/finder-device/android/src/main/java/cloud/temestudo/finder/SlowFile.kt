@@ -251,19 +251,22 @@ private fun compareMedia(place: PreviewPlace, film: PreviewEvidence, candidate: 
     if (frames.size != candidate.samples.size || at <= 0 || at >= frames.lastIndex) return "scene"
     val before = frames[at - 1]
     val after = frames[at + 1]
-    if (place.atMs - before.ms !in 1L..250L || after.ms - place.atMs !in 1L..250L ||
-        (before.luma == frames[at].luma && after.luma == frames[at].luma)) return "scene"
+    if (place.atMs - before.ms !in 1L..250L || after.ms - place.atMs !in 1L..250L) return "scene"
     frames.forEachIndexed { i, frame ->
         val other = candidate.samples[i]
         if (frame.ms < 0 || (i > 0 && frame.ms <= frames[i - 1].ms) || frame.ms != other.ms ||
             !lumaHex.matches(frame.luma) || frame.luma != other.luma) return "scene"
         if (frame.audioMs != frame.ms || other.audioMs != other.ms) return "audio"
-        if (!pcmHex.matches(frame.pcm) || frame.pcm.all { it == '0' } || frame.pcm != other.pcm) return "audio"
+        if (!pcmHex.matches(frame.pcm) || frame.pcm != other.pcm) return "audio"
     }
     val active = film.captions
     if (active != candidate.captions) return "captions"
-    if (active != null && (active.language.isBlank() || active.cues.none { place.atMs in it.start until it.end } ||
+    if (active != null && (active.language.isBlank() ||
         active.cues.any { it.start < 0 || it.end <= it.start || it.text.isBlank() })) return "captions"
+    // A quiet or static interval cannot prove alignment. A later window may have dialogue and motion.
+    if (before.luma == frames[at].luma && after.luma == frames[at].luma ||
+        frames.any { frame -> frame.pcm.all { it == '0' } } ||
+        active != null && active.cues.none { place.atMs in it.start until it.end }) return "unknown"
     return "aligned"
 }
 

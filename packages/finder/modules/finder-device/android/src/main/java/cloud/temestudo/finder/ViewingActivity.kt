@@ -4019,12 +4019,10 @@ open class ViewingActivity : Activity() {
                 shown.proof = proof@{
                     val now = snapshot()?.takeIf { it == pair } ?: return@proof "stale"
                     val limit = activeResolution()?.let { minOf(it, ceiling) } ?: return@proof "output"
-                    val ready = shown.view.isAttachedToWindow && shown.backstage?.ready == true &&
-                        !SecondPicture.shortOfMemory(this) && next.totalBufferedDuration >= CANDIDATE_HELD_MS &&
-                        !waitsForNetwork() &&
-                        now.candidate.height == playingResolution(source.data, source.next) &&
-                        now.film.height == playingResolution(from.data, from.next)
-                    change.present(now, limit, ready, film.currentPosition, next.currentPosition)
+                    val output = Presentation(shown.view.isAttachedToWindow, shown.backstage?.ready == true,
+                        SecondPicture.shortOfMemory(this), waitsForNetwork(), next.totalBufferedDuration,
+                        playingResolution(from.data, from.next), playingResolution(source.data, source.next))
+                    change.present(now, limit, output, film.currentPosition, next.currentPosition)
                 }
             }
         }
@@ -4787,6 +4785,7 @@ open class ViewingActivity : Activity() {
         val first = FilmFirst(pace)
         val started = SystemClock.elapsedRealtime()
         val turn = Turn(first)
+        var incomplete = false
         /** The files of the quality that had their turn: on trial, or with no link to open. */
         val tried = mutableSetOf<String>()
         /** The next opening waits for the film's own reading. */
@@ -5403,12 +5402,12 @@ open class ViewingActivity : Activity() {
         now.trial = beside(source, place, PICK_FILE_LIMIT_MS, silent, timed, tells) ?: alone(source, place, PICK_FILE_LIMIT_MS, timed, tells)
     }
 
-    /** [source] does not take the place of the slow one, and is not tried again in this play. */
+    /** An inconclusive comparison excludes the candidate only for this search. */
     private fun dropSlowTry(now: Picking, source: Source, reason: String) {
         val file = source.data.optString("fileId")
         // One whose time was over, or whose connection dropped, did not fail (#4669).
-        if (!transientWindow(reason))
-            (if (lostMedia(reason)) setAside else failedFiles).add(file)
+        if (transientWindow(reason)) now.slow?.incomplete = true
+        else (if (lostMedia(reason)) setAside else failedFiles).add(file)
         endTrial(now)
         now.slow?.ways?.remove(file)?.stop?.cancel()
         race?.drop { it.getString("fileId") == file }
@@ -5417,11 +5416,11 @@ open class ViewingActivity : Activity() {
 
     /** No file keeps up better: the film stays on its own, and the rules for one that stands go on. */
     private fun endSlow(now: Picking) {
-        val from = now.slow?.from ?: return
-        val restoring = now.slow?.restore != null
+        val slow = now.slow ?: return
+        val from = slow.from
         trace.note("slow", "kept", "route" to from.route)
         dropPick()
-        if (!restoring) keepSlow(from)
+        if (slow.restore == null && !slow.incomplete) keepSlow(from)
     }
 
     /** One list-only check per play. Only an alternative already in this list can become eligible.

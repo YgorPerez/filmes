@@ -74,6 +74,16 @@ class SlowFileTest {
         for ((name, reason) in mapOf("aligned" to "aligned", "cut" to "scene", "audio" to "audio", "shifted" to "audio", "captions" to "captions")) {
             assertEquals(name, reason, preview(place, film, controls.getJSONObject(name).evidence()))
         }
+        val gap = film.copy(captions = film.captions!!.copy(cues = emptyList()))
+        val silent = film.copy(samples = film.samples.map { it.copy(pcm = "0".repeat(128)) })
+        val still = film.copy(samples = film.samples.map { it.copy(luma = film.samples.first().luma) })
+        for (uncertain in listOf(gap, silent, still)) {
+            assertEquals("unknown", preview(place, uncertain, uncertain))
+            assertEquals("aligned", pace.preview(place)(place, film, film))
+        }
+        assertEquals("audio", preview(place, silent, film))
+        assertEquals("scene", preview(place, still, film))
+        assertEquals("captions", preview(place, gap, film))
         val shifted = controls.getJSONObject("shifted").evidence()
         assertEquals(film.samples.map { it.pcm }, shifted.samples.map { it.pcm })
         assertEquals("audio", preview(place, film, film.copy(samples = film.samples.map { it.copy(audioMs = null) })))
@@ -349,10 +359,14 @@ class SlowFileTest {
 
 internal class SimulatedWindow {
     var key = "aligned"
+    var betweenCues = false
     fun check(up: Boolean): String {
         val controls = JSONObject(File("../../../alignment-golden.json").readText())
         val place = PreviewPlace(250, 1, "jpn", "wifi", 0)
-        val change = RenderedChange(place, controls.getJSONObject("film").evidence(), controls.getJSONObject(key).evidence())
+        fun read(name: String) = controls.getJSONObject(name).evidence().let {
+            if (betweenCues) it.copy(captions = it.captions!!.copy(cues = emptyList())) else it
+        }
+        val change = RenderedChange(place, read("film"), read(key))
         return change.check(place, if (up) 720 else 1080, if (up) 1080 else 720, 1080, true)
     }
 }
