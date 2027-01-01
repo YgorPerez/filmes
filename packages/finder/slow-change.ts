@@ -315,8 +315,8 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   refused: (opened: S, video: HTMLVideoElement) => Error | undefined
   alignment?: (opened: S, video: HTMLVideoElement) => Alignment | undefined
   won: (opened: S, began: number) => void
-  /** A network transition cancelled the trial before it could judge the files. */
-  interrupted?: () => void
+  /** Neither a network change nor an inconclusive alignment exhausts the list. */
+  interrupted?: (reason: 'network' | 'alignment') => void
   /** None keeps up: the film stays on its file. */
   over: () => void
 }
@@ -713,7 +713,7 @@ export class SlowChange<F extends SourceDetail, S> {
     if (error) return this.passOver(trial, error)
     if (this.of.alignment) {
       const source = this.of.alignment(trial.opened!, video)
-      if (!source) return this.end()
+      if (!source) return this.end('alignment')
       if (stopped) {
         trial.alignment?.stop()
         const muted = source.film.muted
@@ -724,7 +724,7 @@ export class SlowChange<F extends SourceDetail, S> {
           !source.film.requestVideoFrameCallback ||
           source.read.allowed?.(source.film, at) === false
         )
-          return this.end()
+          return this.end('alignment')
         if (
           !video.requestVideoFrameCallback ||
           source.read.allowed?.(video, at) === false
@@ -758,7 +758,7 @@ export class SlowChange<F extends SourceDetail, S> {
         const aligned = trial.alignment.promote(source)
         if (aligned === undefined) return
         if (aligned === 'mismatch') return this.mismatch(trial)
-        if (!aligned) return this.end()
+        if (!aligned) return this.end('alignment')
       }
     }
     this.finish()
@@ -912,12 +912,20 @@ export class SlowChange<F extends SourceDetail, S> {
       this.of.lastTrial?.set(file.resolution, file.fileId)
   }
 
-  private end(reason?: 'network') {
+  private end(reason?: 'network' | 'alignment') {
     if (this.done) return
-    if (!reason && this.trial) this.rememberTrial(this.trial.file)
+    if (reason !== 'network' && this.trial) this.rememberTrial(this.trial.file)
     this.cancel()
-    if (reason === 'network' && this.of.interrupted)
-      return this.of.interrupted()
+    // A later drain has a different alignment window. Upgrades already
+    // retry through their own backoff and sustained headroom checks.
+    if (this.of.interrupted) {
+      if (reason === 'network') return this.of.interrupted(reason)
+      if (
+        !this.of.restoring &&
+        (reason === 'alignment' || this.mismatches.size)
+      )
+        return this.of.interrupted('alignment')
+    }
     this.of.over()
   }
 }

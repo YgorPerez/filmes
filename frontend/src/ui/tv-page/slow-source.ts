@@ -300,9 +300,9 @@ export class SlowSource {
           this._change = undefined
           this._won(film, ready, voice)
         },
-        interrupted: () => {
-          this._slow.watch.again()
+        interrupted: (reason) => {
           this.cancel()
+          this._slow.watch.again(reason === 'alignment')
         },
         over: () => {
           this._change = undefined

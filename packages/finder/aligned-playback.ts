@@ -66,7 +66,11 @@ export function alignedPlayback(
     return visible.length > 1 ? null : visible[0]
   }
   const tracks = elements.map(selected)
-  const timer = setTimeout(stop, 2500)
+  const timer = setTimeout(() => {
+    // This pair ran out of time to present a common frame.
+    mismatch = true
+    stop()
+  }, 2500)
   work.signal.addEventListener('abort', () => {
     clearTimeout(timer)
     signal.removeEventListener('abort', stop)
@@ -121,7 +125,12 @@ export function alignedPlayback(
   })
   const at = Math.round(start * 1000)
   void Promise.all([
-    video.play(),
+    video.play().catch(() => {
+      if (work.signal.aborted) return
+      console.warn('alignment_preview_play_failed')
+      mismatch = true
+      stop()
+    }),
     read(film, at, work.signal),
     read(video, at, work.signal).catch(() => {
       if (!work.signal.aborted) console.warn('alignment_candidate_unreadable')
@@ -155,7 +164,7 @@ export function alignedPlayback(
       if (film !== current.film || original !== current.original) return false
       if (mismatch) return 'mismatch'
       if (work.signal.aborted) return false
-      if (film.currentTime - start > 2) return false
+      if (film.currentTime - start > 2) return 'mismatch'
       const [atMs, other] = frames
       if (
         Math.abs(film.currentTime - video.currentTime) <= 0.001 &&

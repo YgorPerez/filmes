@@ -5608,8 +5608,8 @@ function useSource(
           slowChange.current = undefined
           takeSlow(from, { ...found, restoredHeight: restore }, since)
         },
-        interrupted() {
-          slow.current.watch.again()
+        interrupted(reason) {
+          slow.current.watch.again(reason === 'alignment')
           dropSlow()
         },
         over() {

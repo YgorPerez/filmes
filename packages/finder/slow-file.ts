@@ -206,10 +206,10 @@ export class SlowFileWatch {
     this.rate = 0
   }
 
-  again() {
+  again(waitForRecovery = false) {
     this.since = undefined
     this.last = undefined
-    this.warned = false
+    this.warned = waitForRecovery
     this.pace.clear()
   }
 

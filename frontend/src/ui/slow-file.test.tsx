@@ -1966,6 +1966,89 @@ function delayFrames(video: HTMLVideoElement, seconds: number) {
     )
 }
 
+it.each(['no common frame', 'preview play rejected'])(
+  'keeps playing until a second 720p peer aligns after %s',
+  async (reason) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [file(1, 'a', 1080), file(2, 'b', 720), file(3, 'c', 720)]
+    const session = await playing(
+      0.5,
+      20,
+      false,
+      undefined,
+      ({ video }, letter) => {
+        if (letter !== 'b') return
+        if (reason === 'no common frame') delayFrames(video, 0.04)
+        else
+          video.play = async () => {
+            throw new Error('rejected')
+          }
+      },
+    )
+    const first = session.reel().video
+    await session.runs(15)
+    const missed = session.preview()!.video
+    expect(missed.muted).toBe(true)
+    await session.runs(4)
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.file()).toBe('a')
+    expect(first.muted).toBe(false)
+    await session.runs(10)
+    expect(session.file()).toBe('c')
+    expect(missed.muted).toBe(true)
+  },
+)
+
+it.each([
+  'no common frame',
+  'unreadable foreground',
+  'missing candidate',
+  'late read',
+])(
+  'allows another descent after recovery when alignment was inconclusive with %s',
+  async (reason) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [file(1, 'a', 1080), file(2, 'b', 720)]
+    let blocked = true
+    const gate = Promise.withResolvers<void>()
+    const read = props.readAlignment!
+    vi.spyOn(props, 'readAlignment').mockImplementation(
+      async (video, at, signal) => {
+        if (blocked && reason === 'late read' && video.muted) await gate.promise
+        if (
+          blocked &&
+          ((reason === 'unreadable foreground' && !video.muted) ||
+            (reason === 'missing candidate' && video.muted))
+        )
+          return null
+        return read(video, at, signal)
+      },
+    )
+    const session = await playing(
+      0.5,
+      20,
+      false,
+      undefined,
+      ({ video }, letter) => {
+        if (blocked && reason === 'no common frame' && letter === 'b')
+          delayFrames(video, 0.04)
+      },
+    )
+    await session.runs(28)
+    expect(session.file()).toBe('a')
+    expect(expected()).toEqual(['b'])
+    blocked = false
+    await act(async () => gate.resolve())
+    session.reel().rate = 2
+    await session.runs(12)
+    session.reel().rate = 0.5
+    for (let i = 0; i < 80 && session.file() === 'a'; i++)
+      await session.runs(0.5)
+    expect(expected()).toEqual(['b', 'b'])
+    expect(session.file()).toBe('b')
+  },
+)
+
 it.each(['slow', 'no common frame'])(
   'rotates after a 720p trial with %s from 480p to healthy 1080p',
   async (reason) => {
