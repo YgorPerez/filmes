@@ -235,6 +235,7 @@ export function playbackStarts(
   /** One more file of the same start, and no stop: it only stops if the new
    * picture does not come in time. */
   function replace() {
+    play?.follow.detail()
     play?.follow.detach()
     const before = film?.shown()
     if (waits() || !before) return retry()
@@ -286,7 +287,11 @@ export function playbackStarts(
      * plays: the player's own change, and not hers. */
     replace: guarded(replace),
     /** She picked another file, voice or quality of the film that plays. */
-    change: guarded(() => (waits() ? again() : now('change'))),
+    change: guarded(() => {
+      play?.follow.detail()
+      if (waits()) again()
+      else now('change')
+    }),
     /** `video` shows the file of this start, or is about to. */
     watch: guarded(watch),
     candidate: guarded((key: string | number, route: PlayRoute) =>

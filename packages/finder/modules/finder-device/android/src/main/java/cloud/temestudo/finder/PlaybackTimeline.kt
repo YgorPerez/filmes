@@ -79,14 +79,24 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
     }
 }
 
-/** One pair of counters per player. Only the bounded timeline keeps history. */
+/** Hold the last four quiet ticks until risk or the next summary, as on the web. */
 internal class PlaybackConditions(since: Long) {
     private var recordedAt = since
     private var detailedUntil = since + 5_000
     private var audio: Int? = null
     private var video: Int? = null
 
-    fun detail(now: Long) { detailedUntil = now + 5_000 }
+    private data class Sample(val at: Long, val rate: Long?, val reserve: Long?, val audio: Boolean?,
+                              val video: Boolean?, val subtitles: Boolean?) {
+        fun record(timeline: PlaybackTimeline) = timeline.conditions(at, rate, reserve, audio, video, subtitles)
+    }
+    private val recent = ArrayDeque<Sample>()
+
+    fun detail(timeline: PlaybackTimeline, now: Long) {
+        for (sample in recent) sample.record(timeline)
+        recent.clear()
+        detailedUntil = now + 5_000
+    }
 
     private fun advanced(before: Int?, count: Int?): Boolean? =
         if (before == null || count == null || count < before) null else count > before
@@ -98,9 +108,15 @@ internal class PlaybackConditions(since: Long) {
         val videoAdvancing = advanced(video, frames)
         audio = sound
         video = frames
-        if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) detail(now)
-        if (now > detailedUntil && now - recordedAt < 10_000) return
+        if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) detail(timeline, now)
+        val sample = Sample(now, rate?.takeIf { it in 0..10_000_000_000L }, reserve, audioAdvancing, videoAdvancing, subtitles)
+        if (now > detailedUntil && now - recordedAt < 10_000) {
+            if (recent.size == 4) recent.removeFirst()
+            recent.addLast(sample)
+            return
+        }
+        recent.clear()
         recordedAt = now
-        timeline.conditions(now, rate?.takeIf { it in 0..10_000_000_000L }, reserve, audioAdvancing, videoAdvancing, subtitles)
+        sample.record(timeline)
     }
 }

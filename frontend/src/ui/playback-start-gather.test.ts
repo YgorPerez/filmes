@@ -491,10 +491,10 @@ it('samples through judgment, relaxes when safe and returns to seconds at risk a
     .at(-1)!
     .timeline!.entries.filter((e) => e.type === 'conditions')
   expect(samples.map((e) => e.at)).toEqual([
-    1000, 2000, 3000, 4000, 5000, 15000, 17000, 18000, 19000, 20000, 21000,
-    22000, 23000,
+    1000, 2000, 3000, 4000, 5000, 15000, 16000, 17000, 18000, 19000, 20000,
+    21000, 22000, 23000,
   ])
-  expect(samples[6]).toMatchObject({
+  expect(samples[7]).toMatchObject({
     reserveMs: 0,
     bytesPerSecond: null,
     audioAdvancing: null,
@@ -566,4 +566,40 @@ it('observes active reader throughput without borrowing it after a pause', async
     { at: 3000, bytesPerSecond: 1000 },
     { at: 4000, bytesPerSecond: null },
   ])
+})
+
+it('keeps the previous four seconds and samples a voice change without buffering', async () => {
+  const { video, run, starts, reports } = asked()
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 100 },
+  })
+  video.dataset.styledLanguage = 'private-ass'
+  await video.play()
+  await run(23000)
+  starts.change()
+  await run(6000)
+  starts.left()
+  const entries = reports.at(-1)!.timeline!.entries
+  expect(
+    entries.filter((e) => e.at >= 15000).map((e) => [e.type, e.at]),
+  ).toEqual([
+    ['conditions', 15000],
+    ['conditions', 20000],
+    ['conditions', 21000],
+    ['conditions', 22000],
+    ['conditions', 23000],
+    ['change', 23000],
+    ['conditions', 24000],
+    ['conditions', 25000],
+    ['conditions', 26000],
+    ['conditions', 27000],
+    ['conditions', 28000],
+    ['left', 29000],
+  ])
+  expect(
+    entries
+      .filter((e) => e.type === 'conditions')
+      .every((e) => e.subtitles === true),
+  ).toBe(true)
+  expect(JSON.stringify(entries)).not.toContain('private-ass')
 })

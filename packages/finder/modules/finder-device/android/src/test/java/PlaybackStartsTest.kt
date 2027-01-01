@@ -49,6 +49,7 @@ class PlaybackStartsTest {
             lateinit var listener: Player.Listener
             var frames: VideoFrameMetadataListener? = null
             val analytics = mutableListOf<AnalyticsListener>()
+            var reserve = 0L
             var position = 0L
             var state = Player.STATE_IDLE
             var tracks: Tracks = Tracks.EMPTY
@@ -62,6 +63,7 @@ class PlaybackStartsTest {
         @Implementation fun addAnalyticsListener(value: AnalyticsListener) { analytics += value }
         @Implementation fun removeAnalyticsListener(value: AnalyticsListener) { breaks("closing"); analytics -= value }
         @Implementation fun prepare() = Unit
+        @Implementation fun getTotalBufferedDuration() = reserve
         @Implementation fun getCurrentPosition() = position
         @Implementation fun getPlaybackState() = state
         @Implementation fun getPlayWhenReady() = true
@@ -104,6 +106,7 @@ class PlaybackStartsTest {
         told.clear()
         Played.frames = null
         Played.analytics.clear()
+        Played.reserve = 0L
         Played.position = 0
         Played.state = Player.STATE_IDLE
         Played.tracks = Tracks.EMPTY
@@ -498,6 +501,29 @@ class PlaybackStartsTest {
     private fun timelineTypes(): List<String> {
         val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
         return List(entries.length()) { entries.getJSONObject(it).getString("type") }
+    }
+
+    @Test fun voiceChangeIncludesQuietLeadUpAndAnUnlabelledSubtitle() {
+        var now = 0L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        val playback = TitlePlayback(null)
+        ReflectionHelpers.setField(playback, "caption", Format.Builder().setSampleMimeType("text/vtt").build())
+        Played.reserve = 30_000L
+        starts.begin("fixture", StartIntent(StartTrigger.PLAY, now))
+        starts.watch(player, playback)
+        repeat(23) { now += 1_000; starts.look() }
+        starts.picked(true)
+        playback.turnCaptionsOff()
+        repeat(6) { now += 1_000; starts.look() }
+        starts.left()
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val samples = List(entries.length()) { entries.getJSONObject(it) }.filter { it.getString("type") == "conditions" }
+        assertEquals(listOf(1, 2, 3, 4, 5, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28),
+            samples.map { it.getInt("at") / 1000 })
+        assertTrue(samples.first().getBoolean("subtitles"))
+        assertFalse(samples.last().getBoolean("subtitles"))
     }
 
     @Test fun audioFocusAndExplicitPauseShareOneInterruptionUntilBothClear() {

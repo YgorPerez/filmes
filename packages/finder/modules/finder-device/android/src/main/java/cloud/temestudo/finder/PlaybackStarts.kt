@@ -227,6 +227,7 @@ internal class PlaybackStarts(
     fun interrupted(how: StartInterruption) = guarded {
         val current = start ?: return
         val now = clock()
+        if (how != StartInterruption.ENDED) watched?.detail(current.timeline, now)
         if (how == StartInterruption.PAUSE) current.stall = null
         if (how == StartInterruption.SEEK) watched?.seeking = true
         // At its end the picture stands still by right.
@@ -254,7 +255,10 @@ internal class PlaybackStarts(
     }
 
     fun request(key: String, route: String, via: String? = route) = guarded {
-        start?.timeline?.request(key, route, via, clock())
+        val timeline = start?.timeline ?: return
+        val now = clock()
+        if (via != null) watched?.detail(timeline, now)
+        timeline.request(key, route, via, now)
     }
 
     /** The file on its way is a copy of the device, or not. */
@@ -277,6 +281,7 @@ internal class PlaybackStarts(
     fun reopened() = guarded {
         val current = start ?: return
         val now = clock()
+        watched?.detail(current.timeline, now)
         if (current.outcome.waiting) {
             current.eye.reopen()
             current.opened(now)
@@ -396,6 +401,8 @@ internal class PlaybackStarts(
         private var checkedAt = since
         private val conditions = PlaybackConditions(since)
 
+        fun detail(timeline: PlaybackTimeline, now: Long) = conditions.detail(timeline, now)
+
         fun sample(timeline: PlaybackTimeline, now: Long) {
             if (now - checkedAt < 1_000 || timeline.finished) return
             checkedAt = now
@@ -403,7 +410,7 @@ internal class PlaybackStarts(
                 player.totalBufferedDuration, playback.arrivals.delivery.bytesPerSecond,
                 player.audioDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount,
                 player.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount,
-                playback.subtitleChoice?.let { it != "off" })
+                playback.subtitlesSelected)
         }
 
         fun stopFrames() {
@@ -476,7 +483,7 @@ internal class PlaybackStarts(
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
             if (watched === this && state == Player.STATE_BUFFERING && !seeking && !paused && start?.stall == null &&
                 (playing || start?.outcome?.startMs != null)) guarded {
-                conditions.detail(clock())
+                start?.timeline?.let { detail(it, clock()) }
                 start?.stall = Stall.BUFFERING
                 start?.timeline?.signal("stall", clock())
             }
@@ -488,7 +495,7 @@ internal class PlaybackStarts(
             playing = true
             val current = start ?: return
             current.timeline.playing(clock())
-            conditions.detail(clock())
+            detail(current.timeline, clock())
             if (current.stall != null) current.timeline.signal("recovered", clock())
             current.stall = null
         }

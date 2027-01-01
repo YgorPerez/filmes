@@ -28,6 +28,8 @@ function reserve(video: HTMLVideoElement) {
 }
 
 function selected(video: HTMLVideoElement) {
+  // ASS is drawn outside TextTrackList. Only the presence of the selection matters.
+  if (video.hasAttribute('data-styled-language')) return true
   if (!video.textTracks) return null
   for (let i = 0; i < video.textTracks.length; i++) {
     const track = video.textTracks[i]!
@@ -61,7 +63,7 @@ function atRisk(
   )
 }
 
-// Same cadence as PlaybackConditions in PlaybackTimeline.kt. Keep the previous counters only.
+// Same cadence as PlaybackConditions in PlaybackTimeline.kt. Keep four quiet ticks until risk or the next summary.
 // The timeline owns the bounded lead-up, including the quiet ten-second samples.
 export function observeConditions(
   video: HTMLVideoElement & { webkitAudioDecodedByteCount?: number },
@@ -71,7 +73,10 @@ export function observeConditions(
   const picture = movement()
   let last = -Infinity
   let detailedUntil = startClock() + 5000
+  const recent: Conditions[] = []
   const detail = () => {
+    for (const sample of recent) record(sample)
+    recent.length = 0
     detailedUntil = startClock() + 5000
   }
   let started = false
@@ -89,8 +94,7 @@ export function observeConditions(
     )
     if (!video.paused) started = true
     if (!started || atRisk(video, reserveMs, videoAdvancing)) detail()
-    if (at > detailedUntil && at - last < 10000) return
-    record({
+    const sample: Conditions = {
       type: 'conditions',
       at,
       reserveMs,
@@ -98,7 +102,14 @@ export function observeConditions(
       videoAdvancing,
       bytesPerSecond: measure(() => throughput(video)) ?? null,
       subtitles: measure(() => selected(video)) ?? null,
-    })
+    }
+    if (at > detailedUntil && at - last < 10000) {
+      if (recent.length === 4) recent.shift()
+      recent.push(sample)
+      return
+    }
+    recent.length = 0
+    record(sample)
     last = at
   })
   const timer = setInterval(tick, 1000)
