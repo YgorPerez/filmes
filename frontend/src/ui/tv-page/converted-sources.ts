@@ -172,6 +172,7 @@ function converter(
   memory: ReturnType<typeof conversionMemory>,
   /** Whether another copy could already be converted in place of this one. */
   waits: (first: Found) => boolean,
+  dropDirect: (file: Found) => void,
   limit: number,
   motor?: MotorProbe,
 ) {
@@ -298,6 +299,7 @@ function converter(
       )
       if (play && !acceptsVoice(play, original, language)) {
         trouble('source', { reason: 'voice_unavailable' })
+        dropDirect(file)
         diagnosis.message = LACKS_HERS
         spare({})
         return
@@ -359,6 +361,7 @@ function converter(
         : acceptedAudio && !requested.some((code) => speaks(tracks, code))
     ) {
       trouble('source', { reason: 'voice_unavailable' })
+      dropDirect(file)
       spare({ adapted: true })
       if (acceptedAudio && speaksOnlyOthers({ languages: tracks }, requested))
         lacking.add(file.url)
@@ -479,6 +482,7 @@ export function titleSources(
     trouble,
     memory,
     waits,
+    dropDirect,
     !held && body.episode !== undefined ? Infinity : MOST,
     motor,
   )
@@ -486,6 +490,11 @@ export function titleSources(
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
   const unsaid: Found[] = []
+  // A reader can reject the voices before a film reaches originalFirst.
+  function dropDirect(file: Found) {
+    const at = unsaid.findIndex(({ url }) => url === file.url)
+    if (at >= 0) unsaid.splice(at, 1)
+  }
   /** Unidentified voices can still be original. */
   const unidentified: Found[] = []
   let lastUnknown: Found | undefined
@@ -710,6 +719,7 @@ export function titleSources(
       if (!opens) continue
       if ('error' in opens) return opens
       if (lacksVoice(opens)) {
+        dropDirect(opens)
         trouble('source', { reason: 'voice_unavailable' })
         continue
       }
@@ -725,11 +735,6 @@ export function titleSources(
 
   const saysOriginal = ({ audio, converts }: Found) =>
     converts.original.some((code) => audio && speaks([audio], code))
-  /** Whether another voice would be heard in a file that says it has the
-   * original: several of its voices name no language. */
-  const breaksPromise = (file: Found) =>
-    saysOriginal(file) && !originalVoice(file)
-
   /** A known dub cannot replace the original, even after the last file. */
   function originalFirst(file: Found) {
     const { film, converts, detail } = file
@@ -738,17 +743,18 @@ export function titleSources(
       !asksOriginal ||
       !film ||
       (body.handPicked && detail.fileId === body.preferredFile) ||
-      !(speaksOnlyOthers(film.voices, converts.original) || breaksPromise(file))
+      !converts.original.length ||
+      originalVoice(file) ||
+      (!selectedVoice(film) && !saysOriginal(file))
     )
       return file
     if (!film.voices.languages?.some(namesLanguage)) unidentified.push(file)
     trouble('source', { reason: 'voice_unavailable' })
     conversions.spare(file)
     // Its other way would bring the same voices.
-    for (const queue of [kept, unsaid]) {
-      const at = queue.findIndex(({ url }) => url === file.url)
-      if (at >= 0) queue.splice(at, 1)
-    }
+    dropDirect(file)
+    const at = kept.findIndex(({ url }) => url === file.url)
+    if (at >= 0) kept.splice(at, 1)
   }
 
   /** Nobody knows what the title was made in: the log says what its voice was
