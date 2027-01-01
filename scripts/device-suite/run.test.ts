@@ -1,5 +1,4 @@
 import { writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
@@ -66,29 +65,30 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
     ).toThrow(/unknown flow/i)
   })
 
-  it('measures local HTTP clip link speed cleanly and reports unreachable hosts', async () => {
-    const payload = Buffer.alloc(256 * 1024, 0x41)
-    const server = createServer((_req, res) => {
-      res.writeHead(200, { 'content-length': String(payload.length) })
-      res.end(payload)
+  it('measures clip throughput and reports safe probe failures offline', async () => {
+    const payload = new Uint8Array(256 * 1024)
+    const probe = createHttpMediaProbe({
+      maxProbeBytes: payload.length,
+      fetch: async () => new Response(payload),
     })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    try {
-      const addr = server.address()
-      const port = typeof addr === 'object' && addr ? addr.port : 0
-      const probe = createHttpMediaProbe({ maxProbeBytes: 256 * 1024 })
-      const ok = await probe(`http://127.0.0.1:${port}/clip.mp4`)
-      expect(ok.reachable).toBe(true)
-      expect(ok.bytesRead).toBe(payload.length)
-      expect(ok.speedMBps).toBeGreaterThan(0)
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()))
+    const ok = await probe('https://clip.invalid')
+    expect(ok.bytesRead).toBe(payload.length)
+    expect(ok.speedMBps).toBeGreaterThan(0)
+    for (const error of [
+      Object.assign(new Error('private'), { name: 'private', code: 'private' }),
+      null,
+    ]) {
+      const failed = createHttpMediaProbe({
+        fetch: async () => {
+          throw error
+        },
+      })
+      expect(await failed('https://clip.invalid')).toEqual({
+        reachable: false,
+        speedMBps: null,
+        error: error ? 'Error' : 'unknown',
+      })
     }
-
-    const probe = createHttpMediaProbe({ timeoutMs: 500 })
-    const failed = await probe('http://127.0.0.1:1/clip.mp4')
-    expect(failed.reachable).toBe(false)
-    expect(failed.speedMBps).toBeNull()
   })
 
   it('accepts --device redmi|tcl|firestick|firestick2, defaults TCL to player-only flows, and rejects unknown devices', () => {
@@ -161,6 +161,8 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       file,
       JSON.stringify({
         status: 'calibrated',
+        deviceId: 'redmi',
+        model: '2201116TG',
         floors: { app_start_usable: 35, touch_response: 12 },
         calibratedAt: '2026-12-31',
         note: 'Redmi pilot calibration',
@@ -185,6 +187,18 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
     expect(parsedArgs.noiseProfilePath).toBe(file)
 
     const loaded = loadNoiseCalibration(file)
+    expect(loaded).toMatchObject({ deviceId: 'redmi', model: '2201116TG' })
+    for (const identity of [
+      {},
+      { deviceId: 'redmi', model: 'unknown' },
+      { model: '2201116TG' },
+    ]) {
+      writeFileSync(
+        file,
+        JSON.stringify({ status: 'calibrated', floors: {}, ...identity }),
+      )
+      expect(() => loadNoiseCalibration(file)).toThrow(/identity/)
+    }
     expect(loaded.status).toBe('calibrated')
     expect(loaded.floors).toEqual({
       app_start_usable: 35,

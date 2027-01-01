@@ -23,6 +23,9 @@ export type NoiseCalibrationStatus = 'calibrated' | 'uncalibrated'
 
 export type DeviceNoiseCalibration = {
   readonly status: NoiseCalibrationStatus
+  /** Required for calibrated floors, checked against the session and Android properties. */
+  readonly deviceId?: DeviceId
+  readonly model?: string
   /** Measured per-metric noise floors from same-build calibration runs (#5895, #5896). */
   readonly floors: Readonly<Partial<Record<DeviceMetric, number>>>
   readonly calibratedAt?: string

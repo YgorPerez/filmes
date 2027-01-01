@@ -13,6 +13,7 @@
 //   3. Open `<queue-repo>/history-report.html` locally in a browser. No public
 //      server or external network requests are used.
 
+import { failureKind } from './failure-kind.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { loadHistory, type HistoryEntry } from './history.ts'
@@ -1095,7 +1096,7 @@ if (import.meta.main) {
       ),
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite trend-page: ${message}`)
     process.exitCode = 2
   }

@@ -10,6 +10,7 @@ import {
   devicesOver,
   issuesOver,
   prepareDaily,
+  readReport,
 } from './daily-world.ts'
 import type { CommandRunner } from './devq.ts'
 import type { ApkInspector } from './preflight.ts'
@@ -530,4 +531,20 @@ it('includes time from the keeper claim to closure even when the suite reports l
   expect(
     await devicesOver(run, OPTIONS).measure('redmi', BUILDS, 15),
   ).toMatchObject({ deviceMinutes: 748 / 60 })
+})
+
+it('rejects stale commits even in a later result with matching build ids', () => {
+  for (const role of ['base', 'candidate'] as const) {
+    const stale = report('redmi', {
+      ...BUILDS,
+      [role]: { ...BUILDS[role], commit: 'c'.repeat(40) },
+    })
+    expect(
+      readReport(
+        { results: [...report('redmi').results, ...stale.results] },
+        'redmi',
+        BUILDS,
+      ),
+    ).toBeNull()
+  }
 })

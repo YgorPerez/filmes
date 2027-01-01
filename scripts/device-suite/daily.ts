@@ -44,8 +44,6 @@ export type { DailyBuilds } from './daily-issue.ts'
 export const DAILY_TVS = ['tcl', 'firestick', 'firestick2'] as const
 export const DAILY_PHONE = 'redmi'
 export const DEVICE_MINUTES = 30
-/** A device's 30 minutes hold a run and the repeat of a regression. */
-export const RUN_MINUTES = DEVICE_MINUTES / 2
 
 /** What the day reads of a run; the whole report goes along. */
 export type SuiteReport = Pick<SuiteRunReport, 'results'> &
@@ -198,7 +196,7 @@ async function measureDevice(
 ): Promise<DailyRun> {
   const measure = async (
     which: DailyTarget,
-    minutes = RUN_MINUTES,
+    minutes = DEVICE_MINUTES,
   ): Promise<Measured> => {
     if (minutes < 1)
       return { status: 'not_run', reason: 'device_budget_exhausted' }
@@ -216,7 +214,7 @@ async function measureDevice(
 
   const repeat = await measure(
     device,
-    Math.min(RUN_MINUTES, Math.floor(DEVICE_MINUTES - minutesOf(first))),
+    Math.floor(DEVICE_MINUTES - minutesOf(first)),
   )
   const attempts = [first, repeat]
   const regressions = confirmedBy(device, first, repeat)
@@ -338,13 +336,15 @@ async function cancelStaleRequests(
   }
 }
 
-/** The device time of an attempt; one that does not say took all it could. */
+/** Runner timings alone omit keeper setup and restoration. */
 function minutesOf(attempt: Measured): number {
   const ms = 'report' in attempt ? attempt.report.timings?.totalMs : undefined
   const elapsed = 'report' in attempt ? attempt.deviceMinutes : undefined
+  if (elapsed === undefined || !Number.isFinite(elapsed) || elapsed <= 0)
+    return DEVICE_MINUTES
   return Math.max(
-    elapsed ?? 0,
-    typeof ms === 'number' && ms >= 0 ? ms / 60_000 : (elapsed ?? RUN_MINUTES),
+    elapsed,
+    typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? ms / 60_000 : 0,
   )
 }
 
@@ -481,7 +481,7 @@ if (import.meta.main) {
     console.log(json)
     process.exitCode = dailyExitCode(report)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite daily: ${message}`)
     process.exitCode = 2
   }

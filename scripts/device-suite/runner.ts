@@ -6,6 +6,7 @@
 // stop, guaranteed restoration in `finally`, separate prepare/measure/restore
 // timings, noise calibration gate, and `#5893`-validated paired verdicts.
 
+import { failureKind } from './failure-kind.ts'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
 import {
   buildHistoryKey,
@@ -23,6 +24,7 @@ import {
   countFrames,
   parseGfxInfo,
   type ParsedFrame,
+  type ParsedMediaMetrics,
   parseLaunchTimeMs,
   parseMediaMetrics,
   parseMemInfoMiB,
@@ -77,6 +79,7 @@ export type ScheduledSlot = {
 }
 
 export type ExecutedSlot = ScheduledSlot & {
+  readonly samplingError?: string
   readonly installed: boolean
   readonly skippedInstall: boolean
   readonly status: 'measured' | 'interrupted' | 'spoiled' | 'failed'
@@ -411,17 +414,23 @@ const SETTLE_LIMIT_MS = 120_000
 /** Waits until the device answers at its usual pace. A TV that just woke or
  * installed the app took seconds per command for minutes (`devq` #568), and
  * that time always fell on the first build. */
-async function settled(session: DeviceSession, clock: Clock): Promise<boolean> {
+async function readinessFailure(
+  session: DeviceSession,
+  clock: Clock,
+): Promise<string | null> {
   const startedAt = clock.nowMs()
+  let failure = 'device_not_settled'
   let quick = 0
   while (clock.nowMs() - startedAt < SETTLE_LIMIT_MS) {
     const askedAt = clock.nowMs()
-    await session.shell('true')
-    quick = clock.nowMs() - askedAt < ANSWER_MS ? quick + 1 : 0
-    if (quick === ANSWERS_IN_A_ROW) return true
+    const { exitCode } = await session.shell('true')
+    if (exitCode !== 0) failure = 'device_not_settled_exit_' + exitCode
+    quick =
+      exitCode === 0 && clock.nowMs() - askedAt < ANSWER_MS ? quick + 1 : 0
+    if (quick === ANSWERS_IN_A_ROW) return null
     await clock.sleep(500)
   }
-  return false
+  return failure
 }
 
 /** Runs `steps` and reads the frames after each one: the device keeps only the
@@ -454,20 +463,6 @@ async function runStepsReadingFrames(
   return { frames, responses, summary }
 }
 
-function sanitizeErrorReason(error: unknown): string {
-  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown }
-  if (typeof code === 'number' && Number.isInteger(code)) {
-    return `unexpected_device_error_exit_${code}`
-  }
-  if (typeof code === 'string' && /^[A-Za-z0-9_]+$/.test(code)) {
-    return `unexpected_device_error_${code}`
-  }
-  if (typeof name === 'string' && /^[A-Za-z0-9_]+$/.test(name)) {
-    return `unexpected_device_error_${name.toLowerCase()}`
-  }
-  return 'unexpected_device_error_unknown'
-}
-
 type FlowTimings = {
   readonly settleMs: number
   readonly launchSettleMs: number
@@ -489,6 +484,18 @@ type SlotState = {
 }
 
 /** The player's own steps and the suite's marks: no title, link or account. */
+// A freeze count overrides an inferred zero, but never logged stalls.
+function freezes(media: ParsedMediaMetrics, picture = media.playToPictureMs) {
+  if (media.freezeCount !== null)
+    return {
+      stalls: media.freezeCount,
+      stall_time: media.freezeDurationMs ?? 0,
+    }
+  if (picture !== null || (media.renderedFrames ?? 0) > 0)
+    return { stalls: 0, stall_time: 0 }
+  return { stalls: null, stall_time: null }
+}
+
 function playerLines(log: string): readonly string[] {
   return log
     .split('\n')
@@ -614,25 +621,9 @@ async function runFlowOnDevice(
       mediaMetrics.freezeCount !== null
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
     const playToPictureMs = logs.playToPictureMs ?? mediaMetrics.playToPictureMs
-    const playbackObserved =
-      playToPictureMs !== null ||
-      (mediaMetrics.renderedFrames !== null && mediaMetrics.renderedFrames > 0)
-    const stalls =
-      logs.stalls > 0
-        ? logs.stalls
-        : mediaMetrics.freezeCount !== null
-          ? mediaMetrics.freezeCount
-          : playbackObserved
-            ? 0
-            : null
-    const stallTimeMs =
-      logs.stalls > 0
-        ? logs.stallTimeMs
-        : mediaMetrics.freezeCount !== null
-          ? (mediaMetrics.freezeDurationMs ?? 0)
-          : playbackObserved
-            ? 0
-            : null
+    const { stalls, stall_time: stallTimeMs } = slotState.playLogsHadStalls
+      ? { stalls: logs.stalls, stall_time: logs.stallTimeMs }
+      : freezes(mediaMetrics, playToPictureMs)
     const droppedFrames = logs.droppedFrames ?? mediaMetrics.droppedFrames
     return {
       play_to_picture: asSampleList(playToPictureMs),
@@ -744,9 +735,7 @@ async function removeRelays(
     const res = await session.removeRelays()
     return res.exitCode === 0 ? [] : [`removeRelays exited ${res.exitCode}`]
   } catch (error) {
-    return [
-      `removeRelays: ${error instanceof Error ? error.message : 'failed'}`,
-    ]
+    return [`removeRelays: ${failureKind(error)}`]
   }
 }
 
@@ -755,11 +744,7 @@ export async function runDeviceSuite(
   options: SuiteRunOptions,
 ): Promise<SuiteRunReport> {
   const profile = options.profile ?? getDeviceProfile(options.session.device)
-  const calibration = options.noiseCalibration ?? profile.noiseCalibration
-  const judgeOptions: JudgeDeviceRunOptions = {
-    calibration,
-    requireTemperature: profile.temperatureSupported,
-  }
+  let calibration = options.noiseCalibration ?? profile.noiseCalibration
   const clock = options.clock ?? defaultClock
   const requestedFlows = options.flows?.length
     ? options.flows
@@ -808,13 +793,13 @@ export async function runDeviceSuite(
   // over Wi-Fi refuses `adb reverse`, so 127.0.0.1:5181/5182 is only reachable
   // from the device once `devq session relay` is up), then run read-only
   // preflight checks before any device mutation.
-  const relayIssues: PreflightIssue[] = []
+  const setupIssues: PreflightIssue[] = []
   if (options.relayPorts?.length && options.session.relay) {
     await timePhase('prepareMs', async () => {
       for (const { devicePort, hostPort } of options.relayPorts!) {
         const relayRes = await options.session.relay!(devicePort, hostPort)
         if (relayRes.exitCode !== 0) {
-          relayIssues.push({
+          setupIssues.push({
             check: 'link_speed',
             message: `failed to relay port ${devicePort} to host ${hostPort} (exit ${relayRes.exitCode})`,
           })
@@ -839,16 +824,37 @@ export async function runDeviceSuite(
       mediaProbe: options.mediaProbe,
     }),
   )
+  const observedModel = rawPreflight.facts.device?.model?.trim() || 'unknown'
+  if (
+    calibration.status === 'calibrated' &&
+    (profile.id !== options.session.device ||
+      calibration.deviceId !== options.session.device ||
+      observedModel.toLowerCase() === 'unknown' ||
+      calibration.model !== observedModel)
+  ) {
+    setupIssues.push({
+      check: 'noise_calibration',
+      message: 'Calibration does not identify this device and model',
+    })
+    calibration = {
+      status: 'uncalibrated',
+      floors: {},
+      note: 'Calibration identity mismatch',
+    }
+  }
+  const judgeOptions: JudgeDeviceRunOptions = {
+    calibration,
+    requireTemperature: profile.temperatureSupported,
+  }
   const preflight: PreflightOutcome =
-    relayIssues.length === 0
+    setupIssues.length === 0
       ? rawPreflight
       : {
           ok: false,
-          issues: [...relayIssues, ...rawPreflight.issues],
+          issues: [...setupIssues, ...rawPreflight.issues],
           facts: rawPreflight.facts,
         }
 
-  const observedModel = preflight.facts.device?.model ?? 'unknown'
   const historyKey = buildHistoryKey(profile.id, observedModel)
   const deviceInfo: DeviceInfo & {
     readonly id: DeviceId
@@ -950,7 +956,6 @@ export async function runDeviceSuite(
   let runStatus: RunStatus = 'completed'
   let statusReason: string | undefined
   let sessionOpened = false
-  let samplingActive = false
   let installedSha256: string | null = options.initialInstalledSha256 ?? null
   const restoreErrors: string[] = []
   let restorationExecuted = false
@@ -1047,7 +1052,7 @@ export async function runDeviceSuite(
         const needsInstall = installedSha256 !== targetApk.sha256
         let installOk = true
         let cleared = true
-        let ready = true
+        let readinessError: string | null = null
 
         await timePhase('prepareMs', async () => {
           if (needsInstall) {
@@ -1071,7 +1076,8 @@ export async function runDeviceSuite(
           await options.session.shell(`am start -W -n ${LAB_ACTIVITY}`)
           await clock.sleep(signInSettleMs)
           await options.session.shell(`am force-stop ${LAB_PACKAGE}`)
-          ready = await settled(options.session, clock)
+          readinessError = await readinessFailure(options.session, clock)
+          if (readinessError) return
           await options.session.shell('logcat -c')
           // When app_start is not the measured first flow (e.g. TCL player-only
           // mode), bring the lab app to foreground in prep without scoring it.
@@ -1096,11 +1102,12 @@ export async function runDeviceSuite(
         // Measure phase for this slot.
         let slotOutcome: ExecutedSlot['status'] = 'measured'
         let stopSuite = false
+        let samplingError: string | undefined
 
         await timePhase('measureMs', async () => {
-          if (!ready) {
+          if (readinessError) {
             slotOutcome = 'spoiled'
-            recordSlotRuns(slot, missedRuns('device_not_settled', null))
+            recordSlotRuns(slot, missedRuns(readinessError, null))
             return
           }
           const begin = await options.session.begin()
@@ -1118,11 +1125,6 @@ export async function runDeviceSuite(
             return
           }
 
-          if (profile.allowScreenCapture && options.session.startSample) {
-            const sampleStart = await options.session.startSample(LAB_PACKAGE)
-            if (sampleStart.exitCode === 0) samplingActive = true
-          }
-
           const collected = new Map<MetricKey, readonly number[]>()
           const slotState: SlotState = {
             profileConfirmed: false,
@@ -1134,7 +1136,22 @@ export async function runDeviceSuite(
           let flowInterrupted = false
           let screenLost = false
 
+          let samplingActive = false
           try {
+            if (
+              profile.allowScreenCapture &&
+              options.session.startSample &&
+              options.session.stopSample
+            ) {
+              try {
+                const { exitCode } =
+                  await options.session.startSample(LAB_PACKAGE)
+                if (exitCode === 0) samplingActive = true
+                else samplingError = 'start_exit_' + exitCode
+              } catch (error) {
+                samplingError = 'start_' + failureKind(error)
+              }
+            }
             for (const flow of executedFlows) {
               if (options.signal?.aborted) {
                 flowInterrupted = true
@@ -1207,47 +1224,28 @@ export async function runDeviceSuite(
               ) {
                 collected.set(droppedKey, [postMetrics.droppedFrames])
               }
-              const postObserved =
-                postMetrics.playToPictureMs !== null ||
-                (postMetrics.renderedFrames !== null &&
-                  postMetrics.renderedFrames > 0)
               if (!slotState.playLogsHadStalls) {
-                const stallsKey = metricKey('play_to_picture', 'stalls')
-                if (playMetrics.has('stalls')) {
-                  if (postMetrics.freezeCount !== null) {
-                    collected.set(stallsKey, [postMetrics.freezeCount])
-                  } else if (
-                    (collected.get(stallsKey)?.length ?? 0) === 0 &&
-                    postObserved
-                  ) {
-                    collected.set(stallsKey, [0])
-                  }
-                }
-                const stallTimeKey = metricKey('play_to_picture', 'stall_time')
-                if (playMetrics.has('stall_time')) {
-                  if (postMetrics.freezeCount !== null) {
-                    collected.set(stallTimeKey, [
-                      postMetrics.freezeDurationMs ?? 0,
-                    ])
-                  } else if (
-                    (collected.get(stallTimeKey)?.length ?? 0) === 0 &&
-                    postObserved
-                  ) {
-                    collected.set(stallTimeKey, [0])
-                  }
+                const observed = freezes(postMetrics)
+                for (const metric of ['stalls', 'stall_time'] as const) {
+                  const key = metricKey('play_to_picture', metric)
+                  const value = observed[metric]
+                  if (
+                    playMetrics.has(metric) &&
+                    value !== null &&
+                    (postMetrics.freezeCount !== null ||
+                      !collected.get(key)?.length)
+                  )
+                    collected.set(key, [value])
                 }
               }
             }
           } finally {
             if (samplingActive && options.session.stopSample) {
               try {
-                await options.session.stopSample()
+                if ((await options.session.stopSample()) === null)
+                  restoreErrors.push('stopSample: invalid_report')
               } catch (error) {
-                restoreErrors.push(
-                  `stopSample: ${error instanceof Error ? error.message : 'failed'}`,
-                )
-              } finally {
-                samplingActive = false
+                restoreErrors.push(`stopSample: ${failureKind(error)}`)
               }
             }
           }
@@ -1297,6 +1295,7 @@ export async function runDeviceSuite(
           installed: needsInstall,
           skippedInstall: !needsInstall,
           status: slotOutcome,
+          ...(samplingError ? { samplingError } : {}),
         })
 
         longestSlotMs = Math.max(longestSlotMs, clock.nowMs() - slotStart)
@@ -1305,23 +1304,13 @@ export async function runDeviceSuite(
     }
   } catch (error) {
     runStatus = 'interrupted'
-    statusReason = statusReason ?? sanitizeErrorReason(error)
+    statusReason =
+      statusReason ??
+      'unexpected_device_error_' + failureKind(error).toLowerCase()
   } finally {
     // Phase 4: Guaranteed device restoration in `finally`.
     restorationExecuted = true
     await timePhase('restoreMs', async () => {
-      if (samplingActive && options.session.stopSample) {
-        try {
-          await options.session.stopSample()
-        } catch (error) {
-          restoreErrors.push(
-            `stopSample: ${error instanceof Error ? error.message : 'failed'}`,
-          )
-        } finally {
-          samplingActive = false
-        }
-      }
-
       try {
         const stopRes = await options.session.shell(
           `am force-stop ${LAB_PACKAGE}`,
@@ -1330,9 +1319,7 @@ export async function runDeviceSuite(
           restoreErrors.push(`force-stop exited ${stopRes.exitCode}`)
         }
       } catch (error) {
-        restoreErrors.push(
-          `force-stop: ${error instanceof Error ? error.message : 'failed'}`,
-        )
+        restoreErrors.push(`force-stop: ${failureKind(error)}`)
       }
 
       try {
@@ -1341,9 +1328,7 @@ export async function runDeviceSuite(
           restoreErrors.push(`clearAppData exited ${clearRes.exitCode}`)
         }
       } catch (error) {
-        restoreErrors.push(
-          `clearAppData: ${error instanceof Error ? error.message : 'failed'}`,
-        )
+        restoreErrors.push(`clearAppData: ${failureKind(error)}`)
       }
 
       restoreErrors.push(...(await removeRelays(options.session)))
@@ -1355,9 +1340,7 @@ export async function runDeviceSuite(
             restoreErrors.push(`session close exited ${closeRes.exitCode}`)
           }
         } catch (error) {
-          restoreErrors.push(
-            `session close: ${error instanceof Error ? error.message : 'failed'}`,
-          )
+          restoreErrors.push(`session close: ${failureKind(error)}`)
         }
       }
     })
