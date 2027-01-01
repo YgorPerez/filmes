@@ -37,6 +37,7 @@ export function alignedPlayback(
   const start = film.currentTime
   const speed = film.playbackRate
   const urls = [film.currentSrc, video.currentSrc]
+  let mismatch = false
   let ready = false
   let promoted = false
   const frames: (number | undefined)[] = []
@@ -65,19 +66,21 @@ export function alignedPlayback(
   video.muted = true
   video.playbackRate = speed
   if (video.currentTime !== start) video.currentTime = start
-  for (const [index, element] of elements.entries()) {
-    const options = { signal: work.signal }
-    element.addEventListener('emptied', stop, options)
-    element.addEventListener(
-      'ratechange',
-      () => {
-        if (element === film && element.playbackRate !== speed) stop()
-      },
-      options,
+  function listen(
+    target: EventTarget | undefined,
+    name: string,
+    handler = stop,
+  ) {
+    if (!target?.addEventListener) return
+    target.addEventListener(name, handler)
+    work.signal.addEventListener('abort', () =>
+      target.removeEventListener(name, handler),
     )
-    element.textTracks?.addEventListener('change', stop, options)
-    const audio = (element as { audioTracks?: EventTarget }).audioTracks
-    audio?.addEventListener?.('change', stop, options)
+  }
+  for (const [index, element] of elements.entries()) {
+    listen(element, 'emptied')
+    listen(element.textTracks, 'change')
+    listen((element as { audioTracks?: EventTarget }).audioTracks, 'change')
     const frame: VideoFrameRequestCallback = (_, metadata) => {
       if (work.signal.aborted) return
       frames[index] = Math.round(metadata.mediaTime * 1000)
@@ -98,8 +101,11 @@ export function alignedPlayback(
       element.cancelVideoFrameCallback(id),
     )
   }
-  film.addEventListener('seeking', stop, { signal: work.signal })
-  film.addEventListener('pause', stop, { signal: work.signal })
+  listen(film, 'seeking')
+  listen(film, 'pause')
+  listen(film, 'ratechange', () => {
+    if (film.playbackRate !== speed) stop()
+  })
   const at = Math.round(start * 1000)
   void Promise.all([
     video.play(),
@@ -109,6 +115,7 @@ export function alignedPlayback(
     ([, first, next]) => {
       if (work.signal.aborted) return
       evidence = [first, next]
+      mismatch = Boolean(first && !next)
       if (!first || !next) stop()
       else ready = true
     },
@@ -128,8 +135,9 @@ export function alignedPlayback(
   }
   return {
     stop,
-    take(current: Alignment) {
+    promote(current: Alignment) {
       if (film !== current.film || original !== current.original) return false
+      if (mismatch) return 'mismatch'
       if (work.signal.aborted) return false
       if (film.currentTime - start > 2) return false
       const [atMs, other] = frames
@@ -180,7 +188,7 @@ export function alignedPlayback(
           }))
         return { ...file, captions: { language: track.language, cues } }
       })
-      if (check(place, pair[0]!, pair[1]!) !== 'aligned') return false
+      if (check(place, pair[0]!, pair[1]!) !== 'aligned') return 'mismatch'
       const muted = film.muted
       video.volume = film.volume
       film.muted = true

@@ -331,6 +331,7 @@ export class SlowChange<F extends SourceDetail, S> {
   /** The quality below, once it has its turn: no other comes after it. */
   private down?: number
   /** The provider or the account failed: nothing more is asked for. */
+  private readonly mismatches = new Set<string | undefined>()
   private refused = false
   /** Since when no file is on trial; none as the next look begins a turn. */
   private waits?: number
@@ -453,7 +454,7 @@ export class SlowChange<F extends SourceDetail, S> {
       trial.element &&
       (trial.alignment || this.keepsUp(now, trial, trial.element, film))
     ) {
-      return this.transfer(
+      return this.promoteTrial(
         trial,
         trial.element,
         film.at,
@@ -499,7 +500,7 @@ export class SlowChange<F extends SourceDetail, S> {
     if (this.refused) return
     const asked = [this.trial, ...this.links].map((each) => each?.file.fileId)
     return ofQuality(this.of.files(), height, this.of.voice).find(
-      ({ fileId }) => !asked.includes(fileId),
+      ({ fileId }) => !asked.includes(fileId) && !this.mismatches.has(fileId),
     )
   }
 
@@ -651,7 +652,7 @@ export class SlowChange<F extends SourceDetail, S> {
     return this.of.refused(trial.opened!, video)
   }
 
-  private transfer(
+  private promoteTrial(
     trial: Trial<F, S>,
     video: HTMLVideoElement,
     at: number,
@@ -698,12 +699,19 @@ export class SlowChange<F extends SourceDetail, S> {
                   heldTo(film) - position < READY_MS * film.playbackRate)
               )
                 return this.end()
-              this.transfer(trial, video, position, false)
+              this.promoteTrial(trial, video, position, false)
             },
           )
         }
-        const aligned = trial.alignment.take(source)
+        const aligned = trial.alignment.promote(source)
         if (aligned === undefined) return
+        if (aligned === 'mismatch') {
+          this.mismatches.add(trial.file.fileId)
+          this.trial = undefined
+          trial.stop.abort()
+          this.waits = undefined
+          return
+        }
         if (!aligned) return this.end()
       }
     }
