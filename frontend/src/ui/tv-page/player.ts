@@ -47,7 +47,10 @@ export type Player = {
   confirm?: (outcome: (reason?: string) => void) => void
   /** The `<video>` on now, for whoever looks at how the film arrives. */
   video?: () => HTMLVideoElement
-  /** Adopt a paused file without loading it again. */
+  /** The hidden TextTrack the page actually draws. */
+  drawnTrack?: () => TextTrack | undefined
+  preparingTrack?: () => boolean
+  /** Adopt a prepared file without loading it again. */
   promote?: (prepared: VideoPlayer) => void
   /** False when the browser wants a key of the TV before any sound. */
   play: () => Promise<boolean | 'media_error'>
@@ -64,6 +67,7 @@ export type Player = {
     watch?: boolean,
     /** Take the place of the ones on only once no line of theirs shows. */
     between?: boolean,
+    language?: string,
   ) => void
   delaySubtitles: (ms: number) => void
   /** Whoever plays now hears it. */
@@ -164,6 +168,9 @@ export class VideoPlayer implements Player {
 
   video = () => this._video
 
+  drawnTrack = () => this._track?.track
+  preparingTrack = () => !!this._pending
+
   promote(prepared: VideoPlayer) {
     const old = this._video
     const next = prepared._video
@@ -174,6 +181,11 @@ export class VideoPlayer implements Player {
     this._film = prepared._film
     prepared._film = undefined
     prepared._owner = this
+    this._track = prepared._track
+    prepared._track = undefined
+    this._stopDialogue = prepared._stopDialogue
+    prepared._stopDialogue = undefined
+    this._line.textContent = prepared._line.textContent
     // Counting is a browser capability. Silence belongs to one file.
     this._counts ||= prepared._counts
     this._silent = false
@@ -343,6 +355,7 @@ export class VideoPlayer implements Player {
     applied: (ok: boolean, reason?: string) => void,
     watch?: boolean,
     between = false,
+    language?: string,
   ) {
     this._keepLine?.()
     this._keepLine = undefined
@@ -354,6 +367,7 @@ export class VideoPlayer implements Player {
     const element = document.createElement('track')
     this._pending = element
     element.kind = 'subtitles'
+    if (language) element.srclang = language
     element.src = url
     const failed = (reason: string) => {
       if (this._pending !== element) return
@@ -375,36 +389,37 @@ export class VideoPlayer implements Player {
       this._quiet()
       this._track = element
       const draw = () => {
-        if (this._track !== element) return
+        if (this._owner._track !== element) return
         try {
-          this._line.textContent = wordsOf(element.track.activeCues)
+          this._owner._line.textContent = wordsOf(element.track.activeCues)
         } catch {
           // A replacement is loading. Reporting the outgoing track's
           // draw failure would trigger recovery over that newer choice.
-          if (this._pending) return
-          this._quiet()
+          if (this._owner._pending) return
+          this._owner._quiet()
           applied(false, 'media_decoding')
         }
       }
       element.track.oncuechange = draw
       draw()
-      if (this._track !== element) return
+      if (this._owner._track !== element) return
       if (watch) {
-        this._stopDialogue = watchDialogue(
-          this._video,
+        this._owner._stopDialogue = watchDialogue(
+          this._owner._video,
           () => {
             if (
-              this._pending ||
-              this._line.textContent?.trim() ||
+              this._owner._pending ||
+              this._owner._line.textContent?.trim() ||
               element.track.mode === 'disabled'
             )
               return
-            return cuesAt(element.track, this._video.currentTime).shown.find(
-              isDialogue,
-            )
+            return cuesAt(
+              element.track,
+              this._owner._video.currentTime,
+            ).shown.find(isDialogue)
           },
           () => {
-            this._quiet()
+            this._owner._quiet()
             applied(false, 'subtitle_missing')
           },
         )
@@ -416,6 +431,7 @@ export class VideoPlayer implements Player {
     element.track.mode = 'hidden'
   }
   close() {
+    if (!this._video.paused) this._video.pause()
     this._reset()
     this._video.removeAttribute('src')
     this._video.load()

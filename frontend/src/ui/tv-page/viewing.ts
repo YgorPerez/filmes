@@ -1,4 +1,7 @@
 import {
+  isMetered,
+  onWifi,
+  watchConnection,
   deliveryMeasurement,
   deliveryOutcome,
   type DeliveryResult,
@@ -7,7 +10,8 @@ import { AIRED_WAIT_MS, airedByNow } from '@filmes/finder/dates'
 import type { LastAired } from '@filmes/finder/not-aired'
 import type { PlaybackStarts } from '@filmes/finder/playback-start-gather'
 import type { StartTrigger } from '@filmes/finder/playback-start'
-import { movesByItself } from '@filmes/finder/playback-start-watch'
+import { handoffVoice, type ReadAlignment } from '@filmes/finder/slow-change'
+import { readAlignment } from '../media-alignment'
 import { errorCode } from '@filmes/finder/failure-report'
 import { measure } from '@filmes/finder/playback-start-guard'
 import {
@@ -202,6 +206,7 @@ type KeptSearch = {
 }
 
 type Given = {
+  readAlignment?: ReadAlignment
   openings: Openings
   readMessages: Messages
   ask: Asking
@@ -404,6 +409,7 @@ export class Viewing {
   private _rescues = 0
   private _resetStops?: () => void
   private _clock: ReturnType<typeof setInterval> | undefined
+  private _disconnect?: () => void
   private _looks: ReturnType<typeof setInterval> | undefined
   private _slow: SlowSource | undefined
   private _measuredAttempt?: string
@@ -447,8 +453,8 @@ export class Viewing {
       starts.stage('player', asked)()
     }
     this._clock = setInterval(() => this._tick(), 5000)
-    // A Chromecast has one decoder, and little room (#5001).
-    if (!this._casting) this._looks = setInterval(() => this._look(), LOOKS_MS)
+    this._disconnect = watchConnection(() => this._slow?.cancel())
+    this._looks = setInterval(() => this._look(), LOOKS_MS)
     void this._open()
   }
 
@@ -509,8 +515,43 @@ export class Viewing {
       performance.now() - this._jumpedAt >= JUMP_MS
     // Before a slow file gives way: it is the one that teaches what the
     // network brings (#5448).
-    this._measure(video(), this._found, counts)
-    this._slow.look(video(), this._found, this._heardIn(), counts)
+    if (!this._casting) this._measure(video(), this._found, counts)
+    const voice = this._heardIn()
+    this._slow.look(
+      video(),
+      this._found,
+      voice,
+      counts && this._mayCompare(this._found, voice),
+    )
+  }
+
+  private _mayCompare(file: Found, voice: string) {
+    const video = this._player.video?.()
+    const { deviceMemory, hardwareConcurrency } = navigator as Navigator & {
+      deviceMemory?: number
+    }
+    return (
+      !!video &&
+      !!this._player.promote &&
+      !!video.requestVideoFrameCallback &&
+      !this._player.preparingTrack?.() &&
+      !video.seeking &&
+      !document.hidden &&
+      !!outputResolution(video) &&
+      (deviceMemory ?? 0) >= 4 &&
+      (!!this._given.readAlignment ||
+        (/^https?:/.test(video.currentSrc) &&
+          typeof VideoDecoder !== 'undefined' &&
+          typeof AudioDecoder !== 'undefined' &&
+          typeof OffscreenCanvas !== 'undefined')) &&
+      (hardwareConcurrency === undefined || hardwareConcurrency >= 2) &&
+      onWifi() &&
+      !isMetered() &&
+      file !== this._chosen &&
+      !!voice &&
+      speaks(file.converts.original, voice) &&
+      handoffVoice(video, voice, file.converts.original, this._language())
+    )
   }
   /** What the network brings, by a film that the browser reads by itself. */
   private _measure(video: HTMLVideoElement, found: Found, counts: boolean) {
@@ -542,29 +583,36 @@ export class Viewing {
     const language = this._language()
     if (language && namesLanguage(language)) return language
     const first = this._accepted?.code || this._tastes.preferredAudioLanguage
-    return first === 'original' ? this._found!.converts.original[0] : first
+    return first === 'original'
+      ? (this._found!.converts.original[0] ?? '')
+      : first
   }
   /** Another file takes the place of a slow one, at the same point. */
   private _takeOver({ file, probe }: SlowReady, told: string) {
-    const { position } = this.now()
-    const mine = ++this._turn
+    this._turn++
     this._proof.spoil()
     this._life.replace()
     this._starts?.replace()
-    this._delivery(this._found, 'stalled')
+    const restoring =
+      (file.detail.resolution ?? 0) > (this._found?.detail.resolution ?? 0)
+    if (!restoring) this._delivery(this._found, 'stalled')
+    this._files!.take?.(file)
     this._player.promote!(probe)
-    // Not hers: the start would take it for a jump.
-    movesByItself(this._player.video!())
-    this._player.seek(position)
-    this._useFile(file, mine)
-    void this._given.ask('desfecho', {
-      client: 'site',
-      route: 'debrid',
-      context: CONTEXT,
-      stages: { slow: Math.round(performance.now() - this._beganAt) },
-    })
+    // The promoted frame already owns this timestamp and the active cues.
+    this._invalidateChoices()
+    this._leaveTimes()
+    this._found = file
+    this._spoken = this._language()
+    this._watchStops(file)
+    this._pictured()
+    if (!restoring)
+      void this._given.ask('desfecho', {
+        client: 'site',
+        route: 'debrid',
+        context: CONTEXT,
+        stages: { slow: Math.round(performance.now() - this._beganAt) },
+      })
     this._notify(told)
-    void this._begin()
   }
 
   private async _name(mine: number) {
@@ -754,6 +802,7 @@ export class Viewing {
     told: string,
     then?: () => void,
   ) {
+    this._slow?.cancel()
     const at = this._listed.indexOf(before)
     const file = this._found
     const request = ++this._subtitleRequest
@@ -772,6 +821,7 @@ export class Viewing {
       },
       this._choice === undefined && !signs({ label: after.release }),
       true,
+      after.language,
     )
   }
   /** Desfazer: the one before it, for as long as this title plays, or the time
@@ -846,6 +896,7 @@ export class Viewing {
     this._changed()
   }
   private _applySubtitle(value: number, explicit = false) {
+    this._slow?.cancel()
     const track = this._listed[value - 1]
     const mine = this._turn
     const request = ++this._subtitleRequest
@@ -863,6 +914,8 @@ export class Viewing {
         if (track) void this._fitSubtitle(track, request)
       },
       watch,
+      false,
+      track?.language,
     )
   }
   subtitles(value: number) {
@@ -896,6 +949,7 @@ export class Viewing {
     this._changed()
   }
   private _setDelay(delay: number) {
+    this._slow?.cancel()
     this._delay = delay
     const file = this._found
     if (file)
@@ -996,13 +1050,30 @@ export class Viewing {
     this._pressed = false
     this._beganAt = performance.now()
     this._slow = new SlowSource({
+      read: this._given.readAlignment ?? readAlignment,
+      current: () =>
+        this._found && this._mayCompare(this._found, this._heardIn())
+          ? this._player.video?.()
+          : undefined,
+      drawnTrack: this._player.drawnTrack,
+      caption: () => {
+        const track = this._shown()
+        return (
+          track && {
+            url: track.url,
+            language: track.language,
+            delay: this._delay,
+          }
+        )
+      },
       fixed: () => this._held?.quality,
-      output: () => this._output(),
+      output: () => outputResolution(this._player.video?.()),
       files: () => this._files!,
       blocked: this._blocked,
       maxResolution: this._tastes.maxResolution,
       now: this.now,
-      measures: (now, film) => this._network.almost(now, film),
+      measures: (now, film) =>
+        !this._casting && this._network.almost(now, film),
       takes: (ready, told) => this._takeOver(ready, told),
     })
     // Where the sender stopped is newer than what was saved.
@@ -1461,7 +1532,11 @@ export class Viewing {
       won: ({ file, probe, began }) => {
         this._cancelOpening = undefined
         const now = this.now()
-        if (!now.playing || !resumes(probe.now(), now.position))
+        if (
+          !now.playing ||
+          !now.buffering ||
+          !resumes(probe.now(), now.position)
+        )
           return probe.close()
         const reason = this._slow!.refusal(first, file, probe, original)
         if (reason) {
@@ -1501,6 +1576,7 @@ export class Viewing {
     const original = this._voiceOf(first)
     if (
       !original ||
+      !speaks(first.converts.original, original) ||
       !this._files!.beside ||
       !this._player.promote ||
       first.detail.camera ||
@@ -2655,6 +2731,7 @@ export class Viewing {
     this._stopCount()
     clearInterval(this._clock)
     this._stopSampling?.()
+    this._disconnect?.()
     clearInterval(this._looks)
     this._slow?.cancel()
     const player = this._player

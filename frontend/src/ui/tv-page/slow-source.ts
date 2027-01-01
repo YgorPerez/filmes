@@ -8,6 +8,7 @@ import {
 } from '@filmes/finder/player-pick'
 import {
   handoffVoice,
+  type ReadAlignment,
   PreviewError,
   SlowChange,
   SlowFiles,
@@ -15,6 +16,7 @@ import {
   TooSlow,
   WrongLength,
 } from '@filmes/finder/slow-change'
+import { languageBase } from '@filmes/finder/language-lists'
 import { lostMedia } from '@filmes/finder/quality-proof'
 import type { FilmLook } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
@@ -31,8 +33,7 @@ import type { Found, NoSource, Sources } from './sources'
 
 // A file that arrives slower than it plays gives way to another before the film
 // stops (#4998), in the browser of a TV (#5001). The rule and the change are
-// the site's; here another `<video>` gets ready, paused, and the player takes
-// it. A Chromecast does not have it.
+// the site's. Both receivers promote only a proven, moving, muted preview.
 
 /** `detail`: the file as the list had it when it was chosen. */
 export type SlowReady = {
@@ -74,6 +75,8 @@ function reasonOf(error: unknown) {
     : errorCode((error as Error).name)
 }
 
+type Caption = { url: string; language: string; delay: number }
+
 type Of = {
   /** The list of now: a pick of quality on a Chromecast begins another. */
   files: () => Sources
@@ -82,6 +85,10 @@ type Of = {
   output?: () => number | undefined
   fixed?: () => number | undefined
   now: () => Playing
+  read?: ReadAlignment
+  current?: () => HTMLVideoElement | undefined
+  caption?: () => Caption | undefined
+  drawnTrack?: () => TextTrack | undefined
   /** The network's speed is known in a moment, and is waited for. */
   measures: (now: number, film: FilmLook) => boolean
   /** `ready` takes the place of the film; `told`: what she is told of it. */
@@ -125,6 +132,7 @@ export class SlowSource {
   private _above: Found[] = []
   /** This TV may not hold two films at once. */
   private _off = false
+  private _late?: AbortController
 
   constructor(of: Of) {
     this._of = of
@@ -138,11 +146,29 @@ export class SlowSource {
     const look = lookAt(video, at, duration)
     const goes = counts && playing
     if (!goes) this._slow.cancelCheck()
+    else if (film.more && !this._late) void this._finishList(film)
     if (!this._change) return this._consider(film, voice, now, look, goes)
 
     this._slow.watch.again()
     if (!goes || this._change.voice !== voice) return this.cancel()
     this._change.change.look(now, look.film, look.stands)
+  }
+
+  /** One continuation of the original discovery, never a periodic search. */
+  private async _finishList(film: Found) {
+    const cancel = new AbortController()
+    this._late = cancel
+    const list = await this._of.files().availability?.(cancel)
+    if (cancel.signal.aborted || !list?.sourceDetails) return
+    const additions = list.sourceDetails.filter(
+      (detail) =>
+        list.sources.includes(detail.next) &&
+        detail.fileId &&
+        !film.listed?.some(
+          (old) => old.fileId === detail.fileId || old.next === detail.next,
+        ),
+    )
+    if (additions.length) film.listed = [...(film.listed ?? []), ...additions]
   }
 
   private _consider(
@@ -154,7 +180,14 @@ export class SlowSource {
   ) {
     if (this._isSlow(now, look, film, goes && reads))
       return this._leave(film, voice, now)
-    const restore = this._slow.restore(now, look, !this._of.fixed?.())
+    if (!goes || this._off || this._of.fixed?.()) return
+    const restore = this._slow.restore(
+      now,
+      look,
+      true,
+      film.detail.resolution,
+      this._eligible(film, voice),
+    )
     if (restore) this._leave(film, voice, now, restore)
   }
 
@@ -213,6 +246,8 @@ export class SlowSource {
   }
 
   cancel() {
+    this._late?.abort()
+    this._slow.watch.again()
     this._slow.cancelCheck()
     if (this._change) this._change.change.cancel()
     this._change = undefined
@@ -243,7 +278,7 @@ export class SlowSource {
     )
   }
 
-  private _besides(film: Found, voice: string, restore?: number) {
+  private _eligible(film: Found, voice: string) {
     const { blocked, maxResolution } = this._of
     const output = this._of.output?.()
     return (film.listed ?? [])
@@ -253,9 +288,6 @@ export class SlowSource {
           !this._preparing.has(detail.fileId!) &&
           !sameFile(film, detail) &&
           !blocked.excludes(detail) &&
-          (restore
-            ? detail.resolution === restore
-            : !this._slow.passes(detail)) &&
           eligibleChallenger(
             detail,
             maxResolution,
@@ -274,7 +306,12 @@ export class SlowSource {
         height: restore ?? film.detail.resolution,
         fixed: !!this._of.fixed?.(),
         voice,
-        files: () => this._besides(film, voice, restore),
+        files: () =>
+          this._eligible(film, voice).filter((detail) =>
+            restore
+              ? detail.resolution === restore
+              : !this._slow.passes(detail),
+          ),
         ask: (file, signal) => this._ask(file, voice, signal),
         open: (detail, signal, placed) =>
           this._open(detail, voice, signal, placed),
@@ -290,7 +327,40 @@ export class SlowSource {
           if (reason) this._of.files().trouble('source', { reason })
           return !(error instanceof Unopened && error.forAll)
         },
-        refused: ({ file, probe }) => {
+        alignment: ({ file, probe }) => {
+          const current = this._of.current?.()
+          const read = this._of.read
+          if (
+            !current ||
+            !read ||
+            !speaks(film.converts.original, voice) ||
+            !eligibleChallenger(
+              file.detail,
+              this._of.maxResolution,
+              this._of.fixed?.(),
+              this._of.output?.(),
+            )
+          )
+            return
+          const active = this._of.drawnTrack?.()
+          const next = probe.drawnTrack()
+          if (this._of.caption?.() && (!active || !next)) return
+          return {
+            film: current,
+            original: languageBase(voice),
+            read,
+            track: (element: HTMLVideoElement) =>
+              element === current
+                ? this._of.drawnTrack?.()
+                : probe.drawnTrack(),
+          }
+        },
+        refused: ({ detail, file, probe }) => {
+          if (
+            detail.resolution &&
+            probe.height(detail.resolution) !== detail.resolution
+          )
+            return new Unopened('source_changed')
           const reason = this.refusal(film, file, probe, voice)
           return reason && new Unopened(reason)
         },
@@ -301,7 +371,7 @@ export class SlowSource {
         },
         over: () => {
           this._change = undefined
-          if (restore) return
+          if (restore) return this._slow.restoreFailed(performance.now())
           this._slow.keeps(playingOf(film))
           const { availability } = this._of.files()
           if (availability)
@@ -332,7 +402,7 @@ export class SlowSource {
           : {
               kind: 'source',
               label: sourceLabel(ready.detail),
-              previous: 'slow',
+              previous: to > from ? undefined : 'slow',
             },
       ),
     )
@@ -377,7 +447,9 @@ export class SlowSource {
     const found = this._links.get(detail.fileId!)!
     this._links.delete(detail.fileId!)
     const file = await found
+    if (signal.aborted) throw new Unopened()
     const { player: probe, video } = videoPlayer()
+    video.muted = true
     signal.addEventListener('abort', () => probe.close())
     const opening = probe.open(file.url, now().position, file.film)
     // After the player's own, which takes it to the film's place.
@@ -385,10 +457,43 @@ export class SlowSource {
       once: true,
     })
     const reason = await opening
-    if (!reason && !signal.aborted && this._speaks(file, voice))
-      return { detail, file, probe }
+    if (!reason && !signal.aborted && this._speaks(file, voice)) {
+      const caption = this._of.caption?.()
+      if (caption) await this._prepareCaption(probe, caption, signal)
+      if (!signal.aborted) return { detail, file, probe }
+    }
     if (!signal.aborted) probe.close()
     throw new Unopened(reason ?? 'voice_unavailable')
+  }
+  private _prepareCaption(
+    probe: VideoPlayer,
+    caption: Caption,
+    signal: AbortSignal,
+  ) {
+    return new Promise<void>((resolve, reject) => {
+      let loaded = false
+      const stop = () => reject(new Unopened())
+      signal.addEventListener('abort', stop, { once: true })
+      probe.subtitles(
+        caption.url,
+        (ok, reason) => {
+          signal.removeEventListener('abort', stop)
+          if (!ok) {
+            if (loaded)
+              return this._of
+                .files()
+                .trouble('subtitle', { reason: reason ?? 'subtitle_missing' })
+            return reject(new Unopened(reason ?? 'subtitle_missing'))
+          }
+          loaded = true
+          if (caption.delay) probe.delaySubtitles(caption.delay)
+          resolve()
+        },
+        false,
+        false,
+        caption.language,
+      )
+    })
   }
   private _speaks({ film, audio }: Found, voice: string) {
     const heard = film ? film.voices.language() : audio
