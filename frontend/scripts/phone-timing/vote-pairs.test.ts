@@ -105,8 +105,9 @@ test('eight fixed pairs with cleanup between arms and no replacements', () => {
   )
   expect(() => pairs(file, 'test', 'next')).toThrow(invalidHistory)
   const checkpoint = JSON.parse(readFileSync(file + '.pairs', 'utf8'))
-  expect(checkpoint.arms[3]).toMatchObject({ status: 'invalid', skip: null })
-  expect(checkpoint.outcomes).toEqual([
+  expect(checkpoint).toHaveProperty('arms.3.status', 'invalid')
+  expect(checkpoint).toHaveProperty('arms.3.skip', null)
+  expect(checkpoint).toHaveProperty('outcomes', [
     'complete',
     'invalid',
     ...Array<string>(6).fill('complete'),
@@ -129,12 +130,15 @@ test('cadence on the first arm skips its partner without inventing an event', ()
 })
 
 test.each([
+  ['{"name":"phone"}', 'null'],
   ['"deckVerified":true', '"deckVerified":false'],
   ['"kept":2', '"kept":1'],
   ['"scale":1', '"scale":2'],
   ['"ack":82', '"ack":null'],
   ['"reason":"cadence"', '"reason":"deck"'],
   ['"troubles":[]', '"troubles":["error"]'],
+  ['"troubles":[]', '"troubles":""'],
+  ['"touch":{', '"touch":null,"unused":{'],
   ['"tap":2', '"tap":1'],
   ['"late":101', '"late":99'],
   ['"attempt":0', '"attempt":1'],

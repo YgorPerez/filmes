@@ -11,85 +11,74 @@ import {
 import { basename, dirname } from 'node:path'
 import { hostname } from 'node:os'
 import { nameOf, type Turn, voteTurns } from './plan'
-import type { VoteClock, voteTimes } from '../vote-timing'
 
 function requireEvidence(ok: unknown): asserts ok {
   if (!ok) throw new Error('Incomplete or inconsistent vote pair evidence')
 }
-type Row = {
-  name: string
-  build: string
-  launch: string
-  attempt: number
-  flow: string
-  round: string
-  troubles: unknown[]
-  late: number
-  age: number
-  interval: number | null
-  sinceReady: number
-  position: number
-  action: string
-  touch: { tap: number; scale: number }
-  strayed: number
-  already: boolean
-  taken: number
-  landed: number
-  document: ReturnType<typeof voteTimes>
-  host: ReturnType<VoteClock['snapshot']>
-  stage: string
-  reason: string
-  deckVerified: boolean
-  kept: number
-  error?: string
+type Row = Record<string, unknown>
+function isRecord(value: unknown): value is Row {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-function verifyClock({ host, document: d }: Row, first: number | null) {
+
+function parseRow(line: string) {
+  const row = JSON.parse(line)
+  requireEvidence(isRecord(row) && typeof row.name === 'string')
+  return row
+}
+
+function finite<K extends string>(
+  value: unknown,
+  ...keys: K[]
+): value is Row & Record<K, number> {
+  return isRecord(value) && keys.every((key) => Number.isFinite(value[key]))
+}
+
+function edge(value: unknown) {
+  requireEvidence(finite(value, 'start', 'deadline', 'wake', 'sent', 'ack'))
+  const { start, deadline, wake, sent, ack, rejected } = value
   requireEvidence(
-    host.pointReturned !== null &&
-      host.pointReturned >= 0 &&
-      Number.isFinite(host.pointReturned) &&
-      d.down !== null &&
-      d.up !== null &&
-      d.click !== null &&
-      d.late !== null,
+    rejected === null &&
+      start <= deadline &&
+      start <= wake &&
+      wake <= sent &&
+      sent <= ack,
+  )
+  return value
+}
+
+function verifyClock({ host, document: d }: Row, first: number | null) {
+  requireEvidence(finite(host, 'pointReturned') && host.pointReturned >= 0)
+  requireEvidence(
+    finite(
+      d,
+      'down',
+      'up',
+      'click',
+      'due',
+      'late',
+      'sinceReady',
+      'downCapture',
+      'upCapture',
+      'clickCapture',
+    ),
   )
   requireEvidence(
-    [
-      d.down,
-      d.up,
-      d.click,
-      d.due,
-      d.late,
-      d.sinceReady,
-      d.downCapture,
-      d.upCapture,
-      d.clickCapture,
-    ].every(Number.isFinite) &&
-      d.down <= d.up &&
+    d.down <= d.up &&
       d.up <= d.click &&
       d.hold === d.up - d.down &&
       d.late === d.down - d.due &&
       (first === null
-        ? d.interval === null && Math.abs(d.sinceReady! - 500 - d.late) < 0.001
+        ? d.interval === null && Math.abs(d.sinceReady - 500 - d.late) < 0.001
         : d.interval === d.down - first && d.due === first + 2000),
   )
-  for (const edge of [host.down, host.up]) {
-    const { start, deadline, wake, sent, ack, rejected } = edge
-    requireEvidence(
-      [start, deadline, wake, sent, ack].every(Number.isFinite) &&
-        rejected === null &&
-        start! <= deadline! &&
-        start! <= wake! &&
-        wake! <= sent! &&
-        sent! <= ack!,
-    )
-  }
+  const down = edge(host.down)
+  const up = edge(host.up)
   requireEvidence(
-    host.pointReturned <= host.down.start! &&
-      host.down.sent! <= host.up.start! &&
-      host.up.deadline === host.up.start! + 50,
+    host.pointReturned <= down.start &&
+      down.sent <= up.start &&
+      up.deadline === up.start + 50,
   )
-  return d.down
+  return d
 }
 
 function inspect(rows: Row[], turn: Turn, build: string) {
@@ -117,7 +106,8 @@ function inspect(rows: Row[], turn: Turn, build: string) {
   }
   take('phone')
   take('screen')
-  requireEvidence(take('found').troubles.length === 0)
+  const { troubles } = take('found')
+  requireEvidence(Array.isArray(troubles) && troubles.length === 0)
   boundary('begin')
   let first: number | null = null
   let ready = 0
@@ -126,6 +116,7 @@ function inspect(rows: Row[], turn: Turn, build: string) {
     const v = sample('vote')
     requireEvidence(
       v.position === position &&
+        isRecord(v.touch) &&
         v.touch.tap === position &&
         v.touch.scale === 1 &&
         v.strayed === 0 &&
@@ -136,16 +127,16 @@ function inspect(rows: Row[], turn: Turn, build: string) {
     invalid = rows[at]?.name === 'vote-reload'
     if (invalid) requireEvidence(sample('vote-reload').kept === position)
     const check = sample(invalid ? 'vote-invalid' : 'vote-check')
-    requireEvidence(turn.flow === 'vote-' + check.action)
-    const down = verifyClock(check, first)
+    requireEvidence(
+      typeof check.action === 'string' && turn.flow === 'vote-' + check.action,
+    )
+    const clock = verifyClock(check, first)
+    const { down } = clock
     if (first === null) {
       first = down
-      ready = down - check.document.sinceReady!
-    } else
-      requireEvidence(
-        Math.abs(check.document.sinceReady! - (down - ready)) < 0.001,
-      )
-    requireEvidence(Math.abs(check.document.late!) > 100 === invalid)
+      ready = down - clock.sinceReady
+    } else requireEvidence(Math.abs(clock.sinceReady - (down - ready)) < 0.001)
+    requireEvidence(Math.abs(clock.late) > 100 === invalid)
     if (invalid) {
       requireEvidence(
         check.stage === 'result-' + position &&
@@ -155,10 +146,10 @@ function inspect(rows: Row[], turn: Turn, build: string) {
       break
     }
     requireEvidence(
-      check.late === check.document.late &&
+      check.late === clock.late &&
         check.age === down &&
-        check.interval === check.document.interval &&
-        check.sinceReady === check.document.sinceReady &&
+        check.interval === clock.interval &&
+        check.sinceReady === clock.sinceReady &&
         check.position === position &&
         check.taken === v.taken &&
         check.landed === v.landed,
@@ -168,7 +159,8 @@ function inspect(rows: Row[], turn: Turn, build: string) {
   sample('launch')
   const end = boundary(invalid ? 'failed' : 'done')
   requireEvidence(
-    end.troubles.length === 0 &&
+    Array.isArray(end.troubles) &&
+      end.troubles.length === 0 &&
       end.error === (invalid ? 'Vote check failed' : undefined),
   )
   take('phone')
@@ -179,12 +171,7 @@ const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 const sequence = voteTurns().flat()
 function history(log: string, build: string) {
   requireEvidence(!log || log.endsWith('\n'))
-  const rows: Row[] = log
-    ? log
-        .slice(0, -1)
-        .split('\n')
-        .map((line) => JSON.parse(line))
-    : []
+  const rows: Row[] = log ? log.slice(0, -1).split('\n').map(parseRow) : []
   const arms = []
   const outcomes: string[] = []
   let cursor = 0
