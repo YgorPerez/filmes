@@ -237,26 +237,44 @@ class Start {
     if (available || (await this.unheardHere())) return this.read()
   }
 
-  /** The converter rests, and says that the browser cannot play the file as it
-   * is: the Finder's own path is left (#3620). */
+  /** When the converter gives no tracks, the original or its proxy can
+   * still tell us whether the browser needs local conversion (#6215). */
   private async unheardHere() {
     if (this.proxy === undefined || this.stopped) return false
-    const { converted } = this
-    // What the converter did is in the steps already: with no list of tracks,
-    // the browser goes on with the file as it is.
-    const file = await listTracks(this.url, { converted }).catch(
-      () => undefined,
+    const file = await listTracks(this.url, this.readers()).catch(
+      (error: unknown) => this.readFailed(error),
     )
     file?.dispose()
     return Boolean(file?.pictureConverts || file?.tracks[0]?.converts)
   }
 
-  /** The track to start on, and whether only the page can play it. */
-  private async read() {
-    const file = await openTracks(new URL(this.url, location.href).href, {
+  private readers(): OtherReaders {
+    return {
       signal: this.left.signal,
       converted: this.converted,
       proxy: this.proxy,
+      unread: (why) =>
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: READERS.proxy,
+          ...why,
+        }),
+    }
+  }
+
+  private readFailed(error: unknown) {
+    if (error instanceof RestrictedFile) {
+      this.note('failed', error.reason, error.converter)
+      this.refused(error.converter?.status)
+    } else this.note('failed', failureOf(error, 'connection').reason)
+    return undefined
+  }
+
+  /** The track to start on, and whether only the page can play it. */
+  private async read() {
+    const file = await openTracks(new URL(this.url, location.href).href, {
+      ...this.readers(),
       preferOriginal: true,
       motorUnread: (why) =>
         this.from().note?.({
@@ -274,20 +292,7 @@ class Start {
           ...why,
         }),
       moved: (left) => this.moved(left),
-      unread: (why) =>
-        this.from().note?.({
-          step: 'link',
-          reason: 'unread',
-          format: READERS.proxy,
-          ...why,
-        }),
-    }).catch((error: unknown) => {
-      if (error instanceof RestrictedFile) {
-        this.note('failed', error.reason, error.converter)
-        this.refused(error.converter?.status)
-      } else this.note('failed', failureOf(error, 'connection').reason)
-      return undefined
-    })
+    }).catch((error: unknown) => this.readFailed(error))
     if (this.stopped) {
       file?.dispose()
       return undefined
