@@ -1,3 +1,4 @@
+import type { LabTrial } from '../frontend/scripts/playback-chromium.ts'
 import { randomUUID } from 'node:crypto'
 import {
   isolatedOutput,
@@ -9,19 +10,26 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 type Output = Observations & { startMs: number; pcm: Int16Array | null }
-export type Trial = {
+export type Fixture = {
   seconds: number
   element: {
     evaluate(fn: typeof isolatedOutput, request: Request): Promise<Capture>
   }
 }
 
-async function collect(trial: Trial, role: Request['role']): Promise<Output> {
+type Collect<T> = (trial: T, request: Request) => Promise<Capture>
+
+async function collect<T extends { seconds: number }>(
+  trial: T,
+  role: Request['role'],
+  capture: Collect<T>,
+): Promise<Output> {
   const run = randomUUID()
-  const { window, ...observations } = await trial.element.evaluate(
-    isolatedOutput,
-    { run, role, seconds: trial.seconds },
-  )
+  const { window, ...observations } = await capture(trial, {
+    run,
+    role,
+    seconds: trial.seconds,
+  })
   const bound = window.run === run && window.role === role
   return {
     ...observations,
@@ -121,19 +129,57 @@ function inspect(output: Output, recognize: Recognize, control = false) {
   return { ...evidence, verdict, reason: null }
 }
 
-export async function verifySpeech(
-  trial: Trial,
+export async function simulateSpeech(
+  trial: Fixture,
   recognize: Recognize,
-  originalOnly?: () => Trial | Promise<Trial>,
+  originalOnly?: () => Fixture | Promise<Fixture>,
 ) {
-  const output = await collect(trial, 'primary')
+  const report = await compare(
+    trial,
+    recognize,
+    (input, request) => input.element.evaluate(isolatedOutput, request),
+    originalOnly,
+  )
+  return { source: 'synthetic' as const, ...report }
+}
+
+async function observe(trial: LabTrial, request: Request) {
+  if (
+    'element' in trial ||
+    'evaluate' in trial ||
+    typeof trial.prepare !== 'function'
+  )
+    throw new Error('invalid-lab-trial')
+  const { chromiumOutput } =
+    await import('../frontend/scripts/playback-chromium.ts')
+  return chromiumOutput(trial, request)
+}
+
+export async function verifySpeech(
+  trial: LabTrial,
+  worker: { python: string; modelCache: string },
+  originalOnly?: () => LabTrial | Promise<LabTrial>,
+) {
+  const report = await compare(
+    trial,
+    offlineWhisper(worker.python, worker.modelCache),
+    observe,
+    originalOnly,
+  )
+  return { source: 'chromium' as const, ...report }
+}
+
+async function compare<T extends { seconds: number }>(
+  trial: T,
+  recognize: Recognize,
+  capture: Collect<T>,
+  originalOnly?: () => T | Promise<T>,
+) {
+  const output = await collect(trial, 'primary', capture)
   const primary = inspect(output, recognize)
   const control =
     primary.verdict === 'inconclusive' ? await originalOnly?.() : null
-  const sample =
-    control && control.element !== trial.element
-      ? await collect(control, 'control')
-      : null
+  const sample = control ? await collect(control, 'control', capture) : null
   const original = output.requested.original
   if (
     !sample ||
@@ -152,7 +198,7 @@ export async function verifySpeech(
 
 // Run only in the isolated lab, after collecting the window. The worker never
 // receives the requested language, track labels or a path to the media.
-export function offlineWhisper(python: string, modelCache: string): Recognize {
+function offlineWhisper(python: string, modelCache: string): Recognize {
   const worker = fileURLToPath(new URL('./playback-speech.py', import.meta.url))
   return (pcm) => {
     const result = spawnSync(python, ['-B', worker, modelCache], {
