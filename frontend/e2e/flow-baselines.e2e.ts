@@ -37,6 +37,7 @@ import {
   tab,
   test,
 } from './support'
+import { writePack } from './phone-pack'
 import { inputsOf, launchContext, timingStage } from './timing-launch'
 
 test.beforeAll(() => roomForOpenSessions(200))
@@ -382,7 +383,7 @@ async function timing(login: Page, flow: string, baseURL: string) {
     [Symbol.asyncDispose]: () => stage[Symbol.asyncDispose](),
   }
 }
-type Timing = Awaited<ReturnType<typeof timing>>
+export type Timing = Awaited<ReturnType<typeof timing>>
 
 const settingsRun = async (times: Timing, by: Input) =>
   openLaunch({
@@ -443,7 +444,7 @@ async function changeQuality(run: SettingsRun) {
   }
 }
 
-async function settingsLaunch(times: Timing, by: Input) {
+export async function settingsLaunch(times: Timing, by: Input) {
   const run = await settingsRun(times, by)
   const { page } = run
   await run.open(`${times.origin}/reproducao`, switchOf(page, NEXT))
@@ -627,7 +628,7 @@ async function leap(run: PlayerRun) {
   await run.until((now) => now.waiting, 10_000)
 }
 
-async function playerLaunch(times: Timing, by: Input) {
+export async function playerLaunch(times: Timing, by: Input) {
   const run = await playerRun(times, by)
   const { page } = run
   const start = page.getByRole('button', { name: START })
@@ -750,7 +751,11 @@ function profileWants({ bruno, teo }: Casa, by: Input) {
   }
 }
 
-async function profileLaunch(times: Timing, { bruno, teo }: Casa, by: Input) {
+export async function profileLaunch(
+  times: Timing,
+  { bruno, teo }: Casa,
+  by: Input,
+) {
   const run = await profileRun(times, by)
   const { page } = run
   const wants = profileWants({ bruno, teo }, by)
@@ -971,7 +976,7 @@ const drafts = (page: Page) =>
         .filter((vote) => vote !== 'no').length,
   )
 
-async function voteLaunch(times: Timing, link: URL, by: Input) {
+export async function voteLaunch(times: Timing, link: URL, by: Input) {
   const run = await voteRun(times, by)
   const { page } = run
   const vote = (name: Vote) =>
@@ -1037,3 +1042,44 @@ test.describe('the time of a command', () => {
     })
   })
 })
+
+// What a phone needs to run these launches from another machine: logins and
+// voting links, made once on this file's own copy (`scripts/phone-timing`).
+test(
+  'pack the flows for a phone',
+  { tag: '@layout' },
+  async ({ page, browser, baseURL }) => {
+    const folder = process.env.E2E_PHONE_PACK
+    test.skip(!folder, 'Set E2E_PHONE_PACK to a folder')
+    test.setTimeout(600_000)
+    const loggedIn = async (email: string) => {
+      const context = await browser.newContext({ baseURL })
+      const one = await context.newPage()
+      await loginAs(one, email)
+      return one
+    }
+    const cookies = (one: Page) => one.context().cookies()
+    const settings = await ownOwner('Preferencia')
+    const casa = await ownCasa()
+    const host = await ownOwner('Sala')
+    const bruno = await cookies(await loggedIn('bruno@example.org'))
+    const hers = await cookies(await loggedIn(settings.email))
+    const home = await cookies(await loggedIn(casa.bruno.email))
+    const room = await loggedIn(host.email)
+    const links: string[] = []
+    for (let turn = 0; turn < 24; turn++) {
+      const link = await voteDeck(room, host, `Voto${turn}`)
+      links.push(link.pathname + link.search)
+    }
+    await writePack(folder!, 'flows', page, {
+      settings: { cookies: hers },
+      player: { cookies: bruno },
+      search: { cookies: bruno },
+      profile: {
+        cookies: home,
+        casa: { bruno: casa.bruno, teo: casa.teo },
+      },
+      votes: { cookies: await cookies(room), links },
+    })
+  },
+)

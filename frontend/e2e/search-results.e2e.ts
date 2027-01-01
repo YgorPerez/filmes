@@ -140,7 +140,7 @@ async function openPage(
   return page
 }
 
-async function findAll(stage: Stage): Promise<Found> {
+export async function findAll(stage: Stage): Promise<Found> {
   const lists = new Map<string, readonly string[]>()
   const names = new Map<string, string>()
   const files: Record<string, string> = {}
@@ -260,6 +260,7 @@ async function command(
       load: loadavg()[0],
       cost,
       frames: samples.length,
+      drew: samples.map(({ at, shown }) => [at, shown]),
       /** The longest without a frame until it landed. */
       gap: longestGap(samples, answer?.at, answer?.landed),
       slid: slideOf(samples),
@@ -396,7 +397,7 @@ async function openResult(search: Search, name: string, n: number) {
   )
 }
 
-async function launch(stage: Stage, found: Found, by: Input) {
+export async function launch(stage: Stage, found: Found, by: Input) {
   const search = await openSearch(stage, found, by)
   const { page, pictures, line, lines } = search
   if (traced) await stage.chrome.startTracing(page, { categories: CATEGORIES })
