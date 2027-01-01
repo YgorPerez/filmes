@@ -3875,6 +3875,8 @@ function useSource(
     // With only the file she chose, that one is all there is to say.
     if (last || !shown.manual) failed.playEnd = endedBy(last)
     const why = lostWhy()
+    if (!why && engine.motorSilent.current)
+      return fail({ ...failed, message: MOTOR_LOST }, chosen, error)
     const lost = why && LOST_MESSAGES[why]
     failed.message = lost ?? failed.message
     if (why === 'no_decoder' || mustSpeak.current) {
@@ -6271,12 +6273,7 @@ function useSource(
     const version = revision.current
     const play = controller.current?.signal
     const signal = play?.aborted === false ? play : new AbortController().signal
-    void Promise.race([
-      file(signal),
-      pause(MOTOR_ASKED_MS, signal).then(() => {
-        throw new TorrentUnavailable('silent')
-      }),
-    ])
+    void askMotor(file, signal)
       .then(
         (found) => (found.container === 'remux' ? found : undefined),
         (error: unknown) => {
@@ -6292,6 +6289,7 @@ function useSource(
         // Another file may be on its way to the Motor by now.
         if (takingOver.current === mine) takingOver.current = undefined
         if (version !== revision.current) return
+        engine.motorSilent.current = !found
         // The picture went on by itself meanwhile.
         if (mine.why === 'stalled' && movedFrom(live(), mine.at)) return
         if (!found) {
@@ -9142,6 +9140,38 @@ const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
  * that hangs would keep a film that failed waiting for 30 s (#6033). */
 const MOTOR_ASKED_MS = 5000
 
+async function askMotor<T>(
+  ask: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+) {
+  const timeout = new AbortController()
+  let timer: number | undefined
+  const limit = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      reject(new TorrentUnavailable('silent'))
+      timeout.abort()
+    }, MOTOR_ASKED_MS)
+  })
+  try {
+    return await Promise.race([
+      ask(AbortSignal.any([signal, timeout.signal])),
+      limit,
+    ])
+  } finally {
+    // A successful play still needs its signal for episode preparation.
+    window.clearTimeout(timer)
+  }
+}
+
+async function probeMotor(signal: AbortSignal) {
+  const service = await knownLocalService(browserStorage(), (input, init) =>
+    fetch(input, { ...init, signal }),
+  )
+  signal.throwIfAborted()
+  if (!service) throw new TorrentUnavailable('gone')
+  return service
+}
+
 /** Why a file the browser was playing alone goes on through the Motor. */
 type GoesWhy = Exclude<MediaTrigger, WrongFile> | 'subtitle'
 
@@ -9420,6 +9450,9 @@ function useLocalEngine(
     ),
   )
   const torrentOnly = useRef(false)
+  // Keep the Motor's list and its cursor even when the cached address stopped
+  // answering. Only a file that needs it waits for a fresh answer (#6094).
+  const motorSilent = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
@@ -9822,13 +9855,32 @@ function useLocalEngine(
       },
       recovery,
     )
+    const alone =
+      selfSufficient && recovery.opensAlone && local.kind === 'motor'
+    if (
+      motorSilent.current &&
+      !alone &&
+      (chosen.torrent || chosen.remux || selfSufficient)
+    ) {
+      const live = await askMotor(probeMotor, recovery.signal).catch(
+        (error: unknown) => {
+          recovery.signal.throwIfAborted()
+          note({ step: 'link', reason: 'motor_gone', origin: kindOf(error) })
+          return null
+        },
+      )
+      recovery.signal.throwIfAborted()
+      if (!live || (!chosen.torrent && !live.remux)) {
+        if (recovery.manual) throw new NoSource()
+        return skipMotorFile(chosen)
+      }
+      motorSilent.current = false
+    }
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
     // remuxes one the browser does not open.
     if (!chosen.torrent) {
       const convert = (signal: AbortSignal) =>
         remuxed({ ...chosen, remux: true }, { ...recovery, signal }, cap)
-      const alone =
-        selfSufficient && recovery.opensAlone && local.kind === 'motor'
       const source: Source = alone
         ? {
             ...chosen,
@@ -9838,8 +9890,7 @@ function useLocalEngine(
             throughMotor: async (signal) => {
               // The address of a Motor that stopped only fails later, with the
               // file already left.
-              if (!(await knownLocalService(browserStorage())))
-                throw new TorrentUnavailable('gone')
+              await probeMotor(signal)
               return convert(signal)
             },
             inspected: inspectFile(chosen, () => Promise.resolve(local)).catch(
@@ -9857,6 +9908,7 @@ function useLocalEngine(
           ? await convert(recovery.signal)
           : await remuxed(chosen, recovery, cap)
       if (
+        !motorSilent.current &&
         (alone || !selfSufficient) &&
         !chosen.remux &&
         !chosen.container &&
@@ -9890,15 +9942,18 @@ function useLocalEngine(
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable) || recovery.manual) throw error
-      throw new AdvanceSource({
-        fileId: chosen.fileId ?? String(chosen.next),
-        next: chosen.next,
-        remaining:
-          chosen.remaining ??
-          chosen.sources.filter((n) => n > chosen.next).length,
-        reason: 'no_source',
-      })
+      return skipMotorFile(chosen)
     }
+  }
+  function skipMotorFile(chosen: Source): never {
+    throw new AdvanceSource({
+      fileId: chosen.fileId ?? String(chosen.next),
+      next: chosen.next,
+      remaining:
+        chosen.remaining ??
+        chosen.sources.filter((n) => n > chosen.next).length,
+      reason: 'no_source',
+    })
   }
   /** Opens the torrents side by side (#2738): the best whose video began to
    * arrive opens first. An episode lends one alternative to the decoder. TorrentUnavailable when none
@@ -10173,6 +10228,7 @@ function useLocalEngine(
   return {
     /** This play asked beside the Motor (#2762). */
     hasMotor: () => motor.current !== undefined,
+    motorSilent,
     /** Nothing beside the page reads a link for it: neither the Motor nor
      * the Extension (#3317). */
     alone: () =>
@@ -10180,6 +10236,7 @@ function useLocalEngine(
       !torrentOnly.current &&
       !readsEveryLink(browserStorage(), props.household),
     newAttempt: () => {
+      motorSilent.current = false
       conversions.current = conversionAttempt()
     },
     linked,

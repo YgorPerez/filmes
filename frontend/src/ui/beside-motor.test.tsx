@@ -47,6 +47,9 @@ let held: Promise<unknown> | undefined
 let running: boolean
 /** What the server says of the file besides its link. */
 let answer: object
+let second: object
+/** The next page offers a third file that plays directly. */
+let third: boolean
 /** What the server says of the title's subtitles. */
 let subtitles: object
 let asked: { url: string; body: Record<string, unknown> }[]
@@ -76,6 +79,8 @@ beforeEach(() => {
   running = true
   asked = []
   held = undefined
+  second = { remux: true }
+  third = false
   answer = { selfSufficient: true }
   subtitles = { position: 90_000, revisions: [1] }
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -91,14 +96,15 @@ beforeEach(() => {
           ? subtitles
           : { position: 90_000, revisions: [1] },
       )
-    const next = (body.failedFiles as string[]).includes(A) ? 2 : 1
+    const failed = body.failedFiles as string[]
+    const next = third && failed.includes(B) ? 3 : failed.includes(A) ? 2 : 1
     return Response.json({
       next,
-      fileId: next === 1 ? A : B,
+      fileId: [A, B, 'c'.repeat(64)][next - 1],
       url: `https://link.example/${next}.mkv`,
       audio: ['pt-BR'],
-      sources: [1, 2],
-      ...(next === 1 ? answer : { remux: true }),
+      sources: third ? [1, 2, 3] : [1, 2],
+      ...(next === 1 ? answer : next === 2 ? second : { selfSufficient: true }),
     })
   })
 })
@@ -565,7 +571,8 @@ it.each(['silent', 'error'] as const)(
   },
 )
 
-it('a Motor that does not answer in 5 seconds gives way to the next file', async () => {
+it('a Motor that does not answer in 5 seconds gives way to a direct file without another probe', async () => {
+  second = { selfSufficient: true }
   vi.useFakeTimers()
   const { result } = renderHook(() => usePlayer(film, () => {}))
   await act(() => result.current.play(0))
@@ -573,8 +580,74 @@ it('a Motor that does not answer in 5 seconds gives way to the next file', async
   await act(async () => void result.current.play(1, true, 'error'))
   await act(() => vi.advanceTimersByTimeAsync(4000))
   expect(resolved()).toHaveLength(1)
-  await act(() => vi.advanceTimersByTimeAsync(2000))
+  const before = motorAsks()
+  await act(() => vi.advanceTimersByTimeAsync(1000))
   expect(resolved().at(-1)).toMatchObject({ failedFiles: [A] })
+  expect(result.current.source).toMatchObject({
+    fileId: B,
+    container: 'direct',
+  })
+  expect(motorAsks()).toBe(before)
+})
+
+it.each([
+  { remux: true },
+  { torrent: { infoHash: 'b'.repeat(40), fileIdx: 0, trackers: [] } },
+])(
+  'after a hang the same list advances past %j to a direct file',
+  async (needsMotor) => {
+    third = true
+    const { player, fails, pass } = await hangs()
+    second = needsMotor
+    await fails('error')
+    await pass(5000)
+    expect(resolved().at(-1)).toMatchObject({
+      from: 1,
+      motor: true,
+      torrents: true,
+    })
+    expect(player.current.source?.fileId).toBe(A)
+    await pass(5000)
+    expect(resolved().at(-1)).toMatchObject({
+      from: 2,
+      motor: true,
+      torrents: true,
+      failedFiles: [A, B],
+    })
+    expect(player.current.source).toMatchObject({
+      next: 3,
+      container: 'direct',
+    })
+    expect(localStorage.getItem('finder-motor-remux')).toBe('1')
+  },
+)
+
+it('uses the Motor again as soon as it answers for the next file', async () => {
+  const { player, fails, pass } = await hangs()
+  second = { remux: true }
+  const back = Promise.withResolvers<void>()
+  held = back.promise
+  await fails('error')
+  await pass(5000)
+  expect(player.current.source?.fileId).toBe(A)
+  await act(async () => back.resolve())
+  expect(player.current.source).toMatchObject({ fileId: B, container: 'remux' })
+})
+
+it('ends with the Motor message and uses it on the next play', async () => {
+  const { player, fails, pass } = await hangs()
+  second = { remux: true }
+  await fails('error')
+  await pass(10000)
+  expect(player.current.failure?.message).toContain(
+    'O Motor do filmes parou de responder.',
+  )
+  held = undefined
+  answer = { remux: true }
+  cleanup()
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.source).toMatchObject(motorPlays)
 })
 
 it('a Motor that was stopped for a subtitle, and came back, takes the file that fails', async () => {
@@ -627,6 +700,7 @@ it('a subtitle that fails after the film does not hide that the film failed', as
 /** The Motor hangs. `film` is the one on the screen, and nothing answers a
  * request for another file while `closed`. */
 async function hangs() {
+  second = { selfSufficient: true }
   vi.useFakeTimers()
   Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3, NETWORK_IDLE: 1 })
   const plain = globalThis.fetch as Answers
