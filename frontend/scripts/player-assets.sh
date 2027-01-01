@@ -39,4 +39,4 @@ cd "$repo/frontend"
 "$build" src/ui/open-file.ts --bundle --splitting --format=esm --outdir="$lab/public"
 cd "$repo"
 "$build" frontend/scripts/player-captions.mjs --jsx=automatic --bundle --format=esm --splitting --outdir="$lab/public" --define:process.env.NODE_ENV='"production"'
-"$build" frontend/scripts/player-pilot.ts --format=esm --outfile="$lab/public/player-pilot.js"
+"$build" frontend/scripts/player-pilot.ts --bundle --format=esm --outfile="$lab/public/player-pilot.js"

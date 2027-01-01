@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import controls from './alignment-golden.json' with { type: 'json' }
 import type { SourceDetail } from './source-details.ts'
 import {
   BEHIND_MS,
@@ -347,4 +348,134 @@ void test('the numbers are the app’s', () => {
     golden.first,
   )
   assert.equal(LENGTH_SHARE, golden.lengthShare)
+})
+
+const place = {
+  atMs: 250,
+  revision: 1,
+  original: 'jpn',
+  network: 'wifi',
+  extraBytes: 0,
+}
+
+void test('a second file is aligned at the same scene with original sound and captions', () => {
+  const pace = new CandidatePace()
+  const preview = pace.preview(place)
+  assert.equal(preview(place, controls.film, controls.aligned), 'aligned')
+  assert.equal(preview(place, controls.aligned, controls.film), 'aligned')
+})
+
+void test('the same edition and duration can hide a different scene, sound or subtitle clock', () => {
+  const preview = new CandidatePace().preview(place)
+  for (const [file, reason] of [
+    [controls.cut, 'scene'],
+    [controls.audio, 'audio'],
+    [controls.captions, 'captions'],
+  ] as const) {
+    assert.equal(preview(place, controls.film, file), reason)
+  }
+})
+
+void test('only verified moving scenes, original samples and active cues qualify', () => {
+  const preview = new CandidatePace().preview(place)
+  const { film, aligned } = controls
+  for (const change of [
+    { edition: '' },
+    { edition: 'extended' },
+    { role: 'dub' },
+    { role: 'commentary' },
+    { language: 'eng' },
+    { captions: null },
+    { samples: [] },
+    {
+      samples: aligned.samples.map((frame) => ({ ...frame, ms: frame.ms + 1 })),
+    },
+  ])
+    assert.notEqual(preview(place, film, { ...aligned, ...change }), 'aligned')
+  for (const change of [
+    { samples: [] },
+    { samples: film.samples.slice(2) },
+    {
+      samples: film.samples.map((frame) => ({
+        ...frame,
+        pcm: '0'.repeat(128),
+      })),
+    },
+    { captions: { language: 'pt-BR', cues: [] } },
+  ])
+    assert.notEqual(
+      preview(place, { ...film, ...change }, { ...aligned, ...change }),
+      'aligned',
+    )
+  assert.equal(
+    preview(place, { ...film, captions: null }, { ...aligned, captions: null }),
+    'aligned',
+  )
+})
+
+void test('a seek or track change invalidates an outstanding preview, even back at the same time', () => {
+  const pace = new CandidatePace()
+  const preview = pace.preview(place)
+  assert.equal(
+    preview({ ...place, revision: 2 }, controls.film, controls.aligned),
+    'stale',
+  )
+  pace.sent()
+  assert.equal(preview(place, controls.film, controls.aligned), 'stale')
+})
+
+void test('a mobile comparison can use only bytes already held', () => {
+  const pace = new CandidatePace()
+  const mobile = { ...place, network: 'cellular' }
+  assert.equal(
+    pace.preview(mobile)(mobile, controls.film, controls.aligned),
+    'aligned',
+  )
+  const download = { ...mobile, extraBytes: 1 }
+  assert.equal(pace.canPreview(download), false)
+  assert.equal(
+    pace.preview(download)(place, controls.film, controls.aligned),
+    'network',
+  )
+  assert.equal(
+    pace.preview(place)(download, controls.film, controls.aligned),
+    'network',
+  )
+})
+
+void test('missing evidence cannot confirm an edition or an original track', () => {
+  const preview = new CandidatePace().preview(place)
+  assert.equal(preview(place, controls.film, null), 'unknown')
+  assert.equal(preview(place, null, controls.aligned), 'unknown')
+  const unknown = { ...place, original: 'unknown' }
+  const file = { ...controls.film, language: 'unknown' }
+  assert.equal(
+    new CandidatePace().preview(unknown)(unknown, file, file),
+    'audio',
+  )
+})
+
+void test('preview needs timed sound and local motion on both sides of the switch', () => {
+  const here = { ...place, atMs: 10000 }
+  const preview = new CandidatePace().preview(here)
+  function window(before: number, after: number) {
+    const times = [10000 - before, 10000, 10000 + after]
+    return {
+      ...controls.film,
+      captions: null,
+      samples: controls.film.samples
+        .slice(0, 3)
+        .map((frame, i) => ({ ...frame, ms: times[i], audioMs: times[i] })),
+    }
+  }
+  const local = window(250, 250)
+  assert.equal(preview(here, local, local), 'aligned')
+  for (const file of [window(251, 250), window(250, 251), window(9000, 9000)]) {
+    assert.equal(preview(here, file, file), 'scene')
+  }
+  const unknown = {
+    ...local,
+    samples: local.samples.map((frame) => ({ ...frame, audioMs: null })),
+  }
+  assert.equal(preview(here, local, unknown), 'audio')
 })

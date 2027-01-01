@@ -1,3 +1,5 @@
+import { directOrPeerFile } from './debrid-playback'
+import { resolveAddon, torrentSources } from './real-debrid'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import { inMkv } from '../test/direct-http'
 import { firstAnswering, forgetDirectLinks } from './direct-probe'
@@ -1015,4 +1017,223 @@ test('a request of no play stops what it leaves on its way, and one of a play do
     expect(await playing).toEqual({ place: 0, ms: 700 })
     expect(open.now).toBe(left)
   }
+})
+
+function preparedLinks(
+  outcomes: Outcome[],
+  width: 1 | 2 | 3,
+  signal?: AbortSignal,
+  customize?: (files: Listed[]) => void,
+) {
+  const files = listOf(outcomes).map((file, index) => ({
+    ...file,
+    addons: ['links'],
+    resolution: 1080,
+    seeds: 10 - index,
+  }))
+  customize?.(files)
+  const samples: unknown[] = []
+  const play = resolveAddon(
+    { film: 'tt0063350', from: 0 },
+    [],
+    {
+      language: 'pt-BR',
+      original: ['pt-BR'],
+      pressed: true,
+      signal,
+      preparationWidth: width,
+      onPreparation: (sample) => samples.push(sample),
+    },
+    async () => null,
+    [{ name: 'links', streams: async () => files }],
+  )
+  return { play, samples }
+}
+
+test('a third prepared link starts immediately while two stay silent', async () => {
+  const { play, samples } = preparedLinks(
+    ['link late', 'link late', 'answers'],
+    3,
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  expect(asked).toEqual(['one-0', 'one-1', 'one-2'])
+  expect(await play).toMatchObject({ next: 3 })
+  expect(open).toEqual({ now: 0, most: 3 })
+  expect(samples).toEqual([
+    { width: 3, peak: 3, started: 3, elapsedMs: 0, outcome: 'ready' },
+  ])
+})
+
+test.each([1, 2, 3] as const)(
+  'preparation width %i refills refusals and reports only anonymous work',
+  async (width) => {
+    const { play, samples } = preparedLinks(
+      ['dead', 'after 30', 'after 50'],
+      width,
+    )
+    await vi.advanceTimersByTimeAsync(30)
+    expect(await play).toMatchObject({ next: 2 })
+    expect(open.now).toBe(0)
+    expect(samples).toEqual([
+      {
+        width,
+        peak: width,
+        started: width === 1 ? 2 : 3,
+        elapsedMs: 30,
+        outcome: 'ready',
+      },
+    ])
+  },
+)
+
+test('the earlier ready link wins in reverse completion order', async () => {
+  const { play } = preparedLinks(['after 90', 'after 20'], 2)
+  await vi.advanceTimersByTimeAsync(20)
+  expect(await play).toMatchObject({ next: 2 })
+  expect(open.now).toBe(0)
+})
+
+test('cancelling preparation leaves no work and no stale winner', async () => {
+  const stop = new AbortController()
+  const { play, samples } = preparedLinks(
+    ['after 90', 'after 20', 'answers'],
+    2,
+    stop.signal,
+  )
+  await vi.advanceTimersByTimeAsync(10)
+  stop.abort()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(await play).toMatchObject({ error: 'provider_unavailable' })
+  expect(samples).toEqual([
+    { width: 2, peak: 2, started: 2, elapsedMs: 10, outcome: 'cancelled' },
+  ])
+  expect(asked).toEqual(['one-0', 'one-1'])
+  expect(open.now).toBe(0)
+})
+
+test('equally ranked links prefer independent origins and retain original rank on simultaneous success', async () => {
+  const { play } = preparedLinks(
+    ['answers', 'answers', 'answers'],
+    2,
+    undefined,
+    (files) => {
+      files[2]!.direct!.url = 'https://93.184.215.15/one-2/answers/file.mkv'
+    },
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  expect(asked).toEqual(['one-0', 'one-2'])
+  expect(await play).toMatchObject({ next: 1 })
+})
+
+test('720p waits for a higher option to fail, while ready 1080p does not wait for UHD', async () => {
+  const { play } = preparedLinks(
+    ['link late', 'after 5', 'answers'],
+    3,
+    undefined,
+    (files) => {
+      files[0]!.resolution = 2160
+      files[2]!.resolution = 720
+    },
+  )
+  await vi.advanceTimersByTimeAsync(5)
+  expect(asked).toEqual(['one-0', 'one-1'])
+  expect(await play).toMatchObject({ resolution: 1080 })
+})
+
+test('a direct link beats silent inventory without opening a debrid download', async () => {
+  const hash = '4'.repeat(40)
+  const requests: string[] = []
+  const direct = listOf(['answers'])[0]!
+  const controller = new AbortController()
+  const fetchLink = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host !== 'api.real-debrid.com') return fetchLink(input, init)
+    requests.push(url.pathname)
+    if (url.pathname.endsWith('/torrents'))
+      return Response.json([{ hash, id: 'held', status: 'downloaded' }])
+    init.signal!.addEventListener('abort', () => controller.abort())
+    return silence(init)
+  })
+  const answer = await resolveAddon(
+    { film: 'tt0063350', from: 0 },
+    'mixed',
+    {
+      language: 'pt-BR',
+      original: ['pt-BR'],
+      pressed: true,
+      preparationWidth: 2,
+    },
+    async () => null,
+    [
+      {
+        name: 'mixed',
+        streams: async () => [
+          {
+            hash,
+            index: 0,
+            audio: ['pt-BR'],
+            resolution: 1080,
+            addons: ['mixed'],
+          },
+          { ...direct, addons: ['mixed'] },
+        ],
+      },
+    ],
+  )
+  expect(answer).toMatchObject({ link: { url: direct.direct!.url } })
+  expect(requests).toEqual([
+    '/rest/1.0/torrents',
+    '/rest/1.0/torrents/info/held',
+  ])
+  expect(controller.signal.aborted).toBe(true)
+})
+
+test('without a debrid account, the same environment width starts the ready original', async () => {
+  vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
+  try {
+    const files = listOf(['link late', 'answers']).map((file) => ({
+      ...file,
+      addons: ['links'],
+    }))
+    const options = {
+      language: 'pt-BR',
+      original: ['pt-BR'],
+      pressed: true as const,
+    }
+    const { choices } = await torrentSources(
+      { film: 'tt0063350', from: 0 },
+      options,
+      [{ name: 'links', streams: async () => files }],
+    )
+    if (!choices) throw new Error('No direct candidates')
+    const play = directOrPeerFile(choices, options)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await play).toMatchObject({ linked: { next: 2 } })
+    expect(open).toEqual({ now: 0, most: 2 })
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+test('a denied grant starts no preparation', async () => {
+  const denied = new Response(null, { status: 403 })
+  const files = listOf(['answers', 'answers']).map((file) => ({
+    ...file,
+    addons: ['links'],
+  }))
+  const result = await resolveAddon(
+    { film: 'tt0063350', from: 0 },
+    [],
+    {
+      language: 'pt-BR',
+      original: ['pt-BR'],
+      preparationWidth: 2,
+      pressed: true,
+    },
+    async () => denied,
+    [{ name: 'links', streams: async () => files }],
+  )
+  expect(result).toBe(denied)
+  expect(asked).toEqual([])
 })

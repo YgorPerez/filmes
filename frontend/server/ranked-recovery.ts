@@ -1,78 +1,118 @@
-/** Only safe reads belong in probe. A metadata result reserves its place
- * but can never start the grace period or authorize speculative opening. */
+export type PreparationWidth = 1 | 2 | 3
+export type PreparationSample = {
+  width: PreparationWidth
+  peak: number
+  started: number
+  elapsedMs: number
+  outcome: 'ready' | 'exhausted' | 'cancelled' | 'failed'
+}
+
+type Schedule<C> = {
+  width: PreparationWidth
+  next?: (waiting: C[], active: C[]) => C | undefined
+  observe?: (sample: PreparationSample) => void
+}
+
+/** Metadata never authorizes speculative opening. Only a usable prepared
+ * source may bypass the preference window. */
 export async function rankedRecovery<C, T>(
   candidates: readonly C[],
   signal: AbortSignal,
-  probe: (candidate: C, signal: AbortSignal) => Promise<T | null>,
-  kind: 'metadata' | 'link',
+  probe: (
+    candidate: C,
+    signal: AbortSignal,
+    turn: Promise<void>,
+  ) => Promise<T | null>,
+  kind: 'metadata' | 'link' | 'ready',
+  { width, next, observe }: Schedule<C> = { width: 2 },
 ) {
   const stop = new AbortController()
   const work = AbortSignal.any([signal, stop.signal])
-  const { pending, fill } = probeQueue(candidates, work, probe)
   const failed: C[] = []
   const clock = recoveryClock(signal, kind)
-  try {
-    fill()
-    while (pending.size) {
-      const { index, result } = await Promise.race([
-        ...pending.values(),
-        clock.cancelled,
-      ])
-      signal.throwIfAborted()
-      pending.delete(index)
-      if (result === null) {
-        failed.push(candidates[index]!)
-        fill()
-        continue
-      }
-      const winner = { candidate: candidates[index]!, result, failed }
-      const preferred = pending.entries().next().value
-      if (!preferred || preferred[0] > index) return winner
-      const earlier = await Promise.race([
-        preferred[1],
-        clock.grace(),
-        clock.cancelled,
-      ])
-      signal.throwIfAborted()
-      if (!earlier) return winner
-      const candidate = candidates[earlier.index]!
-      if (earlier.result === null) {
-        failed.push(candidate)
-        return winner
-      }
-      return { candidate, result: earlier.result, failed }
-    }
-    return { candidate: undefined, result: undefined, failed }
-  } finally {
-    clock.dispose()
-    stop.abort()
-  }
-}
-
-function probeQueue<C, T>(
-  candidates: readonly C[],
-  work: AbortSignal,
-  probe: (candidate: C, signal: AbortSignal) => Promise<T | null>,
-) {
-  let next = 0
+  const began = performance.now()
+  const waiting = [...candidates]
   const pending = new Map<
     number,
     Promise<{ index: number; result: T | null }>
   >()
-  // Insertion order is recommendation order, even after refilling a slot.
-  const fill = () => {
-    while (pending.size < 2 && next < candidates.length) {
-      const index = next++
+  // The next inventory read may run immediately. Claiming an entry and
+  // unrestricting its link must wait until it leads the remaining candidates.
+  const turns = new Map<number, PromiseWithResolvers<void>>()
+  let started = 0
+  let peak = 0
+  let best: { index: number; result: T } | undefined
+  let grace: Promise<null> | undefined
+  let outcome: PreparationSample['outcome'] = 'failed'
+  function fill() {
+    while (pending.size < width && waiting.length) {
+      work.throwIfAborted()
+      const file = next
+        ? next(
+            waiting,
+            [...pending.keys()].map((i) => candidates[i]!),
+          )
+        : waiting[0]
+      if (file === undefined) break
+      waiting.splice(waiting.indexOf(file), 1)
+      const index = candidates.indexOf(file)
+      const turn = Promise.withResolvers<void>()
+      turns.set(index, turn)
       pending.set(
         index,
-        probe(candidates[index]!, work).then((result) => ({ index, result })),
+        probe(file, work, turn.promise).then((result) => ({ index, result })),
       )
+      started++
+      peak = Math.max(peak, pending.size)
     }
   }
-  return { pending, fill }
+  try {
+    fill()
+    while (pending.size) {
+      const order = [...pending.keys()].sort((a, b) => a - b)
+      if (!best) turns.get(order[0]!)!.resolve()
+      const reads = order.map((i) => pending.get(i)!)
+      const answer = await Promise.race([
+        ...reads,
+        clock.cancelled,
+        ...(grace ? [grace] : []),
+      ])
+      signal.throwIfAborted()
+      if (!answer) break
+      const { index, result } = answer
+      pending.delete(index)
+      turns.delete(index)
+      if (result === null) failed.push(candidates[index]!)
+      else if (!best || index < best.index) best = { index, result }
+      if (!best) {
+        fill()
+        continue
+      }
+      if (kind === 'ready' || ![...pending.keys()].some((i) => i < best!.index))
+        break
+      grace ??= clock.grace()
+    }
+    outcome = best ? 'ready' : 'exhausted'
+    if (!best) return { candidate: undefined, result: undefined, failed }
+    return { candidate: candidates[best.index]!, result: best.result, failed }
+  } finally {
+    clock.dispose()
+    stop.abort()
+    for (const turn of turns.values()) turn.resolve()
+    observe?.({
+      width,
+      peak,
+      started,
+      elapsedMs: performance.now() - began,
+      outcome: signal.aborted ? 'cancelled' : outcome,
+    })
+  }
 }
 
-function recoveryClock(signal: AbortSignal, kind: 'metadata' | 'link') {
+function recoveryClock(
+  signal: AbortSignal,
+  kind: 'metadata' | 'link' | 'ready',
+) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const cancelled = Promise.withResolvers<never>()
   const cancel = () => cancelled.reject(signal.reason)
