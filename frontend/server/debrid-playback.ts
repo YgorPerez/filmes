@@ -2441,6 +2441,7 @@ async function rankedCandidates(
       signal,
       ends: time.ends,
       resume: list.resume,
+      consumed: new Set<string>(),
       inventory,
       search,
       waysOf,
@@ -3456,7 +3457,7 @@ async function resolveThrough(
   done: AbortSignal,
 ) {
   const mapped = episodeOptions(media, requested)
-  const options = mapped ?? requested
+  let options = mapped ?? requested
   const time = searchTime(options.signal, done)
   const search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
@@ -3563,6 +3564,13 @@ async function resolveThrough(
         throw error
       time.signal.throwIfAborted()
     }
+    // Another numbering can repeat the same file. Only exclude attempts
+    // that actually failed, both from opening and the player's count.
+    if (candidates.consumed.size)
+      options = {
+        ...options,
+        blocked: new Set([...(options.blocked ?? []), ...candidates.consumed]),
+      }
   }
 }
 
@@ -3776,14 +3784,29 @@ async function prepareFromIntent(
   width: PreparationWidth,
   candidates: RankedCandidates,
 ) {
-  const { options, compatible, signal } = opening
+  const { options, signal } = opening
   const routes = preparedRoutes(opening)
   const batches = new Map<Candidate, Opening>()
   const seen = new Set([...routes.keys()].map(playbackFile))
   const listed = new Set(candidates.allowed.map(playbackFile))
   const eligible = new Set(candidates.compatible.map(playbackFile))
-  const unprepared = new Map<string, { file: Candidate; batch: Opening }>()
-  let fallbackBatch = opening
+  type Offer = { file: Candidate; batch: Opening }
+  const unprepared = new Map<string, Offer>()
+  let activeFallback: Offer | undefined
+  // Keep the first rank of each file across cumulative replies. A later
+  // inventory can promote a queued file to a prepared route.
+  function enqueue(batch: Opening) {
+    for (const file of batch.compatible) {
+      const id = playbackFile(file)
+      if (!eligible.has(id)) {
+        eligible.add(id)
+        candidates.compatible.push(file)
+      }
+      if (!seen.has(id) && !unprepared.has(id))
+        unprepared.set(id, { file, batch })
+    }
+  }
+  enqueue(opening)
   let latestResume = candidates.resume
   async function refill(work: AbortSignal) {
     // A failed inventory refresh cannot invalidate a probe already in flight.
@@ -3811,56 +3834,39 @@ async function prepareFromIntent(
       routes.set(file, route)
       batches.set(file, batch)
       fresh.push(file)
-      if (!eligible.has(id)) candidates.compatible.push(file)
     }
-    // Keep each listing's own inventory and language checks for files
-    // that need an add. An inventory reply may promote them before their turn.
-    for (const file of more.compatible) {
-      const id = playbackFile(file)
-      if (!seen.has(id) && !eligible.has(id))
-        unprepared.set(id, { file, batch })
-    }
+    enqueue(batch)
     latestResume = more.resume
-    if (rest.length) candidates.resume = latestResume
+    if (activeFallback) candidates.resume = latestResume
     return fresh
   }
   const read = inventoryReader()
   const attempted = new Set(options.links)
   let restricted = false
   const rejected = new Set<string>()
-  let rest: Candidate[] = []
   let fallbackError: unknown
   let deferred: Advanced | undefined
   // Start the sequential fallback only after all prepared routes fail.
   // It owns one slot and the inventory turn while direct replies can race it.
   function fallback() {
-    const initial = rest.length
-      ? []
-      : compatible.filter((file) => !seen.has(playbackFile(file)))
-    if (initial.length) {
-      rest = initial
-    } else {
-      // A step may advance after a single refusal. Give every late offer
-      // its own turn before falling back to another numbering.
-      const next = unprepared.values().next().value
-      if (!next) return undefined
-      unprepared.delete(playbackFile(next.file))
-      compatible.push(next.file)
-      fallbackBatch = next.batch
-      rest = [next.file]
-    }
-    for (const file of rest) seen.add(playbackFile(file))
+    const next = unprepared.values().next().value
+    if (!next) return undefined
+    // A step can advance after a single refusal. Consume only its file.
+    activeFallback = next
+    const id = playbackFile(next.file)
+    unprepared.delete(id)
+    seen.add(id)
     candidates.resume = latestResume
-    routes.set(rest[0]!, [])
-    return rest[0]
+    routes.set(next.file, [])
+    return next.file
   }
-  async function openRest(work: AbortSignal) {
+  async function openRest({ file, batch }: Offer, work: AbortSignal) {
     const active = {
-      ...fallbackBatch,
+      ...batch,
       signal: work,
       options: { ...options, signal: work },
     }
-    const opened = await openInLanguage(media, active, rest)
+    const opened = await openInLanguage(media, active, [file])
     if ('advance' in opened) return opened
     if (
       'independent' in opened &&
@@ -3869,8 +3875,7 @@ async function prepareFromIntent(
       throw new Tried(rejected.size + 1, false)
     if (
       'selected' in opened &&
-      (!fallbackBatch.languages.serves(opened.selected) ||
-        wrongEpisode(media, opened))
+      (!batch.languages.serves(opened.selected) || wrongEpisode(media, opened))
     )
       throw new Tried(rejected.size + 1, false)
     return opened
@@ -3880,9 +3885,9 @@ async function prepareFromIntent(
     work: AbortSignal,
     turn: Promise<void>,
   ): Promise<OpenedRanked | null> {
-    if (file === rest[0]) {
+    if (file === activeFallback?.file) {
       try {
-        const opened = await openRest(work)
+        const opened = await openRest(activeFallback, work)
         if ('advance' in opened) {
           // Even the final listing can still have a probe in flight.
           // Only return the advance after every preparation has failed.
@@ -3941,7 +3946,8 @@ async function prepareFromIntent(
       observe: options.onPreparation,
       refill,
       fallback,
-      awaitMore: () => width > 1 && rest.length > 0 && candidates.waiting > 0,
+      awaitMore: () =>
+        width > 1 && activeFallback !== undefined && candidates.waiting > 0,
       needsTurn: (file) => !isDirect(file),
     },
   )
@@ -3954,6 +3960,7 @@ async function prepareFromIntent(
       rejected: new Set([...result.rejected, ...rejected]),
     }
   }
+  for (const file of failed) candidates.consumed.add(playbackFile(file))
   if (deferred) return deferred
   if (fallbackError) throw fallbackError
   throw new Tried(rejected.size, restricted)

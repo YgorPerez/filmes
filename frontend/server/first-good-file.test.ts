@@ -3966,3 +3966,107 @@ test.each(['ready', 'cancelled', 'second'])(
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['initial', 'late', 'mapped', 'exhausted'])(
+  'interleaved refusals preserve each untried episode offer (%s) (#6242)',
+  async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      closeFileTracks()
+    })
+    const quick = delayedEpisodes('quick')
+    const slow = delayedEpisodes('slow')
+    const heads: string[] = []
+    const video = await (await japaneseVideo()).arrayBuffer()
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === 'HEAD') heads.push(String(url))
+      if (String(url).endsWith('/a.mkv'))
+        return new Response(null, { status: 404 })
+      return init.method === 'HEAD'
+        ? new Response(null, {
+            headers: { 'content-type': 'video/x-matroska' },
+          })
+        : new Response(video)
+    })
+    const client = key('interleaved-' + mode)
+    delete client.fetch
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    client.held = () => inventory.promise
+    const offer = (letter: string, height = 1080) => ({
+      ...own(letter, height),
+      hash: letter + String(mode.length) + letter.repeat(38),
+    })
+    const first = offer('c', 2160)
+    const initial = offer('d')
+    const late = offer('e')
+    const release = Promise.withResolvers<void>()
+    const adding = vi.spyOn(client, 'add').mockImplementation(async (file) => {
+      if (file.hash === first.hash) await release.promise
+      if (
+        (mode === 'initial' && file.hash === initial.hash) ||
+        (mode === 'late' && file.hash === late.hash)
+      )
+        return { id: 'ok' }
+      throw new DebridFailure('file_refused')
+    })
+    const episodeIdentity = { kind: 'identified', code: '5:13' } as const
+    const url = 'https://cdn.example/interleaved.mp4'
+    client.open = async () => ({ url, position: 0, episodeIdentity })
+    client.ready = async () => ({ link: url, position: 0, episodeIdentity })
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        play: 'interleaved-' + mode,
+        step: true,
+        preparationWidth: 2,
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    quick.primary.answer({ ...own('a'), ...originalLink('a') }, first, initial)
+    expect(await waits(playing)).toBe(true)
+    expect(adding).toHaveBeenCalledOnce()
+    quick.alternate.answer(
+      { ...mapped('a'), ...originalLink('a') },
+      { ...mapped('c'), hash: first.hash },
+      ...(mode === 'mapped' ? [{ ...mapped('b'), ...originalLink('b') }] : []),
+    )
+    slow.alternate.answer()
+    slow.primary.answer(late)
+    expect(await waits(playing)).toBe(true)
+    inventory.resolve(new Map())
+    release.resolve()
+    expect(await waits(playing)).toBe(false)
+    const result = await playing
+    expect(adding.mock.calls.map(([file]) => file.hash)).toEqual(
+      (mode === 'initial' ? [first, initial] : [first, initial, late]).map(
+        (file) => file.hash,
+      ),
+    )
+    expect(result).toMatchObject(
+      mode === 'exhausted'
+        ? { advance: { reason: 'file_restricted', remaining: 0 } }
+        : mode === 'mapped'
+          ? {
+              remaining: 0,
+              link: { url: originalLink('b').direct!.url },
+              audio: ['ja'],
+            }
+          : { url, audio: ['ja'], remaining: mode === 'initial' ? 1 : 0 },
+    )
+    for (const provider of [quick, slow])
+      expect(provider.calls).toEqual(
+        mode === 'initial' || mode === 'late' ? ['5:13'] : ['5:13', '2:13'],
+      )
+    expect(heads).toEqual(
+      (mode === 'mapped' ? ['a', 'b'] : ['a']).map(
+        (letter) => originalLink(letter).direct!.url,
+      ),
+    )
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
