@@ -12146,6 +12146,7 @@ export function usePlayer(
       if (rejectLength(video, true)) return
       if (episodeLength(video, props.episode?.runtime, true) === 'pending')
         return
+      if (!video.paused) controls.cancelRescue()
       controls.tellDelivery(controls.source, 'completed')
       life.finish()
       pause(video)

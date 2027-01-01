@@ -824,7 +824,47 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
 
+test('the TV browser drops a return trial when Wi-Fi is lost', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  const first = reels.a
+  rates.a = 2
+  for (let i = 0; i < 60 && reels.a === first; i++) await film.runs(0.5)
+  expect(reels.a).not.toBe(first)
+  connection.type = 'cellular'
+  connection.dispatchEvent(new Event('change'))
+  await film.runs(15)
+  expect(film.on()).toBe('c')
+  expect(reels.a!.heard).toBe(0)
+})
+
+test('protects the first Wi-Fi sample after leaving Ethernet', async () => {
+  localStorage.clear()
+  const connection = { type: 'ethernet' }
+  vi.stubGlobal('navigator', { connection })
+  files.splice(1, 1)
+  files = files.map((file) => ({ ...file, size: 5.4e9 }))
+  const film = await playing()
+  await film.runs(24)
+  expect(film.on()).toBe('c')
+  rates.a = 2
+  const url = new URL(film.on(), document.baseURI).href
+  Object.defineProperty(film.reel().video, 'currentSrc', { get: () => url })
+  connection.type = 'wifi'
+  await film.runs(7)
+  expect(picked()).not.toContain('a')
+  await film.runs(2)
+  expect(new NetworkSpeeds(localStorage).usual('wifi')).toBeGreaterThan(0)
+  await film.runs(25)
+  expect(film.on()).toBe('a')
+})
+
 test('a TV browser restores the previous quality after sustained headroom', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files.splice(1, 1)
   const film = await playing()
   await film.runs(16)
