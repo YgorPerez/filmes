@@ -90,6 +90,22 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
       WHERE mode='cast' GROUP BY id
       ON CONFLICT(digest) DO UPDATE SET
         day=min(day,excluded.day), control=max(control,excluded.control)`,
+    // v3 never stored a provisional verdict. If the first sweep beats
+    // normal judgment, count the start as unmeasured on its original day.
+    // Give every part the same fallback since the last deletion counts it.
+    `UPDATE open_starts SET provisional=(
+      SELECT json_object(
+        'mode',min(mode),
+        'sample',CASE
+          WHEN count(DISTINCT sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))=1
+            THEN min(sample) FILTER (WHERE sample NOT IN ('real','own-copy','controlled'))
+          WHEN max(control)=1 THEN 'controlled'
+          WHEN max(sample='own-copy') THEN 'own-copy'
+          ELSE 'real' END,
+        'verdict','inconclusive','reason','unmeasured',
+        'cancelled',0,'retries',0,'stages',json('{}'))
+      FROM playback_timelines t WHERE t.id=open_starts.id GROUP BY t.id
+    ) WHERE day IS NOT NULL AND provisional IS NULL`,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,

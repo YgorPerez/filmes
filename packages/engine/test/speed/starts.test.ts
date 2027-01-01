@@ -360,9 +360,14 @@ test('a legacy sender without a timeline counts once with a delayed receiver', a
   ).toMatchObject([{ part: 'receiver' }])
 })
 
-test.each(['controlled', 'real'])(
-  'upgrading a v3 %s Cast preserves its sample before the first UTC sweep',
-  async (sample) => {
+test.each([
+  ['controlled', 'closed'],
+  ['real', 'closed'],
+  ['controlled', 'pending'],
+  ['real', 'pending'],
+])(
+  'upgrading a v3 %s %s Cast counts it once across the first UTC sweep',
+  async (sample, state) => {
     const control = sample === 'controlled'
     const f = useFixture()
     const id = 'b'.repeat(32)
@@ -383,15 +388,46 @@ test.each(['controlled', 'real'])(
       DELETE FROM schema_migrations WHERE version > 3;
       PRAGMA user_version = 3;
     `)
-      db.prepare(`INSERT INTO playback_starts (day,mode,sample,verdict,cancelled,retries,stages)
+      if (state === 'closed') {
+        db.prepare(`INSERT INTO playback_starts (day,mode,sample,verdict,cancelled,retries,stages)
       VALUES ('2026-11-14','cast',?,'missed',0,0,'{}')`).run(sample)
-      db.prepare("INSERT INTO closed_starts VALUES (?, '2026-11-14')").run(id)
+        db.prepare("INSERT INTO closed_starts VALUES (?, '2026-11-14')").run(id)
+      } else {
+        db.prepare(
+          "INSERT INTO open_starts VALUES (?, 'sender', 1, 0, ?, ?)",
+        ).run(
+          id,
+          T + QUIET,
+          JSON.stringify({
+            id,
+            mode: 'cast',
+            from: 'sender',
+            sample,
+            half: { events: [{ type: 'started', at: 0, trigger: 'play' }] },
+          }),
+        )
+      }
       db.prepare(`INSERT INTO playback_timelines VALUES
       (?, 'sender','cast',?,?,'2026-11-14',1,'[]')`).run(
         id,
         sample,
         Number(control),
       )
+      const result =
+        state === 'pending'
+          ? { verdict: 'inconclusive', reason: 'unmeasured' }
+          : { verdict: 'missed', reason: null }
+      expect(await f.ok(playbackStarts, vars)).toMatchObject([
+        {
+          day: '2026-11-14',
+          mode: 'cast',
+          sample,
+          ...result,
+          stages: {},
+        },
+      ])
+      expect(db.prepare('SELECT * FROM open_starts').all()).toEqual([])
+      expect(db.prepare('SELECT * FROM playback_timelines').all()).toEqual([])
       const receiver = told({
         id,
         part: 'receiver',
@@ -412,6 +448,9 @@ test.each(['controlled', 'real'])(
       await f.ok(playbackStarts, { ...vars, FILMES_HOJE: '2026-11-22' })
       expect(db.prepare('SELECT * FROM cast_markers').all()).toEqual([])
       expect(db.prepare('SELECT * FROM playback_timelines').all()).toEqual([])
+      expect(
+        await f.ok(playbackStarts, { ...vars, FILMES_HOJE: '2026-12-14' }),
+      ).toEqual([])
     } finally {
       db.close()
     }
