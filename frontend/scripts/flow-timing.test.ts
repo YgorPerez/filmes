@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test'
 import {
   flowAnswer,
+  touchPhases,
   isAmbiguous,
   joinLooks,
   movedOf,
@@ -107,4 +108,51 @@ test('a menu mounted fully visible has no fade to time', () => {
     complete: 110,
     gaps: [],
   })
+})
+
+test('a tap separates the actual hold, click dispatch and first sampled sign', () => {
+  const heard = [
+    { type: 'pointerdown', at: 1000 },
+    { type: 'touchend', at: 1060 },
+    { type: 'pointerup', at: 1073 },
+  ]
+  const click = {
+    at: 1080,
+    capture: 1091,
+    processingStart: 1090,
+    processingEnd: 1110,
+  }
+  expect(touchPhases(heard, click, 142)).toEqual({
+    hold: 73,
+    upToClick: 7,
+    click: 80,
+    capture: 91,
+    processingStart: 90,
+    processingEnd: 110,
+    endToTaken: 32,
+    clickToTaken: 62,
+  })
+})
+
+test('missing events and short clicks do not invent processing or an answer', () => {
+  const down = { type: 'pointerdown', at: 100 }
+  const click = {
+    at: 165,
+    capture: 167,
+    processingStart: null,
+    processingEnd: null,
+  }
+  expect(touchPhases([down], click, null)).toEqual({
+    hold: null,
+    upToClick: null,
+    click: 65,
+    capture: 67,
+    processingStart: null,
+    processingEnd: null,
+    endToTaken: null,
+    clickToTaken: null,
+  })
+  expect(
+    Object.values(touchPhases([], null, null)).every((value) => value === null),
+  ).toBe(true)
 })

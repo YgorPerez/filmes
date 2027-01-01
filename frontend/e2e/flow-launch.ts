@@ -16,6 +16,8 @@ import {
   flowAnswer,
   joinLooks,
   movedOf,
+  touchPhases,
+  type ClickTiming,
   type FlowSample,
   type FlowWanted,
 } from '../scripts/flow-timing'
@@ -297,7 +299,57 @@ function watch<Look extends BaseLook>(
         ? null
         : { at, ...flowAnswer(samples, at, wanted) }
     })
-    return { samples, cost, answers }
+    return { samples, cost, answers, heard }
+  }
+}
+
+type ClickProbe = { finishClick?: () => ClickTiming | null }
+
+/** One scripted tap. Keep the capture listener cheap and never retain a
+ * target. Event Timing can omit short events, even at its lowest threshold. */
+function observeClick() {
+  const origin = performance.timeOrigin
+  let click: ClickTiming | null = null
+  const capture = (event: MouseEvent) => {
+    click = {
+      at: origin + event.timeStamp,
+      capture: origin + performance.now(),
+      processingStart: null,
+      processingEnd: null,
+    }
+  }
+  const record = (entries: PerformanceEntry[]) => {
+    for (const entry of entries) {
+      if (
+        !click ||
+        entry.name !== 'click' ||
+        origin + entry.startTime !== click.at
+      )
+        continue
+      const timing = entry as PerformanceEventTiming
+      click.processingStart = origin + timing.processingStart
+      click.processingEnd = origin + timing.processingEnd
+    }
+  }
+  const observer = PerformanceObserver.supportedEntryTypes.includes('event')
+    ? new PerformanceObserver((list) => record(list.getEntries()))
+    : null
+  const options = { type: 'event', durationThreshold: 16 }
+  observer?.observe(options)
+  addEventListener('click', capture, {
+    once: true,
+    passive: true,
+    capture: true,
+  })
+  const probe = window as ClickProbe
+  probe.finishClick = () => {
+    removeEventListener('click', capture, true)
+    if (observer) {
+      record(observer.takeRecords())
+      observer.disconnect()
+    }
+    delete probe.finishClick
+    return click
   }
 }
 
@@ -313,6 +365,13 @@ async function giveCommands<Look extends BaseLook>(
   await forget(page)
   told?.splice(0)
   const all = asked(await lookAt<Look>(page))
+  const tap =
+    flow.by === 'touch' &&
+    from === 'pointerdown' &&
+    all.length === 1 &&
+    ((about.flow === 'profile' && all[0]?.name === 'settings') ||
+      (about.flow === 'player' && all[0]?.name === 'start'))
+  if (tap) await page.evaluate(observeClick)
   await give()
   const came = watch(flow, all, from)
   await waitUntil(
@@ -324,11 +383,26 @@ async function giveCommands<Look extends BaseLook>(
     100,
   )
   await rest(page, NEVER_MS)
-  const { samples, cost, answers } = await came()
+  const { samples, cost, answers, heard } = await came()
+  const click = tap
+    ? await page
+        .evaluate(() => (window as ClickProbe).finishClick?.() ?? null)
+        .catch((error: unknown) => {
+          // A document can leave during the read. Keep the command's verdict.
+          console.warn(
+            'Click timing read failed',
+            error instanceof Error ? error.name : 'unknown',
+          )
+          return null
+        })
+    : null
   for (const [i, { name }] of all.entries()) {
     lines.push({
       ...about,
       name,
+      ...(tap && {
+        touch: touchPhases(heard, click, answers[i]?.taken ?? null),
+      }),
       first: flow.isFirst,
       load: busy,
       frames: samples.length,
