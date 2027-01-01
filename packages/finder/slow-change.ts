@@ -355,9 +355,13 @@ export class SlowChange<F extends SourceDetail, S> {
       })
   }
 
-  cancel() {
-    this.disconnect?.()
+  private finish() {
     this.done = true
+    this.disconnect?.()
+  }
+
+  cancel() {
+    this.finish()
     this.trial?.stop.abort()
     this.trial = undefined
     this.dropLinks()
@@ -401,7 +405,7 @@ export class SlowChange<F extends SourceDetail, S> {
         return { length }
       }
     }
-    this.done = true
+    this.finish()
     this.trial = undefined
     this.dropLinks()
     // One with its picture stays open: it is what plays next.
@@ -718,8 +722,7 @@ export class SlowChange<F extends SourceDetail, S> {
         if (!aligned) return this.end()
       }
     }
-    this.disconnect?.()
-    this.done = true
+    this.finish()
     this.dropLinks()
     return this.of.won(trial.opened!, trial.began)
   }
@@ -866,6 +869,7 @@ export class SlowChange<F extends SourceDetail, S> {
   }
 
   private end() {
+    if (this.done) return
     this.cancel()
     this.of.over()
   }

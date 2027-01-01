@@ -2285,6 +2285,26 @@ function playingFallback(target = '2160') {
   })
 }
 
+it('accepts an intermediate recovery below an explicitly selected ceiling', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 1080), file(2, 'b', 720), file(3, 'c', 1440)]
+  const session = await playingFallback('1080')
+  await act(async () => session.player().chooseQuality(1080))
+  // Model the result of #6253 without deciding when to downgrade here.
+  files[0]!.resolution = 480
+  const current = session.player().source!
+  Object.assign(
+    current.sourceDetails!.find((d) => d.fileId === current.fileId)!,
+    { resolution: 480 },
+  )
+  session.reel().rate = 2
+  await session.runs(75)
+  expect(expected()).toEqual(['b'])
+  expect(session.file()).toBe('b')
+  expect(asked[0]?.exactQuality).toBe(720)
+  expect(session.player().pickedQuality).toBe(1080)
+})
+
 it('restores a fallback toward the remembered ceiling and stops below a higher file', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1440)]
@@ -2900,6 +2920,11 @@ it.each([120, 3480])(
 )
 
 it('the prepared picture can read again when the foreground fails', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection })
+  const added = vi.spyOn(connection, 'addEventListener')
+  const removed = vi.spyOn(connection, 'removeEventListener')
+  const over = vi.fn<() => void>()
   const ready = new Reel(1)
   ready.end = 5
   const { video } = ready
@@ -2923,7 +2948,8 @@ it('the prepared picture can read again when the foreground fails', async () => 
       failed: () => false,
       refused: () => undefined,
       won: () => expect.fail('no headroom yet'),
-      over: () => expect.fail('the trial is still viable'),
+      alignment: () => undefined,
+      over,
     },
     1,
     0,
@@ -2934,6 +2960,14 @@ it('the prepared picture can read again when the foreground fails', async () => 
   expect(held).toBe(true)
   expect(change.lose(3000).opened).toBe(video)
   expect(held).toBe(false)
+  const listener = added.mock.calls[0]![1]
+  connection.type = 'cellular'
+  connection.dispatchEvent(new Event('change'))
+  // The browser may already have queued a callback before disconnection.
+  if (typeof listener === 'function')
+    listener.call(connection, new Event('change'))
+  expect(over).not.toHaveBeenCalled()
+  expect(removed).toHaveBeenCalledWith('change', listener)
 })
 
 it('a held trial expires and stays closed for the rest of a 600 s play', async () => {

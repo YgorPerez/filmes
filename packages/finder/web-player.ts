@@ -1669,6 +1669,8 @@ export type Source = {
   skipped?: number
   /** Why the play left the one before this by itself (#3721). */
   previous?: LeftSource
+  /** The verified step toward a higher explicit target, for picture checks. */
+  restoredHeight?: number
   /** What the loading screen says before its step (#2092): the sources the
    * play switched on its own, or that it starts over without saving. */
   note?: string
@@ -5108,6 +5110,7 @@ function useSource(
     signal: AbortSignal,
     original?: string,
     alignmentPreview = false,
+    restore?: number,
   ): GoingLink =>
     new GoingLink(
       fileId!,
@@ -5116,6 +5119,10 @@ function useSource(
           engine.resolve(next - 1, maxResolution, {
             ...besideRecovery(going),
             alignmentPreview,
+            ...(restore &&
+              exact.current?.anyAudio && {
+                exact: { ...exact.current, height: restore },
+              }),
             ...(original && { requestedAudio: original }),
             failedFiles: [...failedFiles.current],
             expectedFile: fileId,
@@ -5377,8 +5384,13 @@ function useSource(
     video: HTMLVideoElement,
     wanted: string | undefined,
     originals?: readonly string[],
+    restore?: number,
   ) {
-    const fixed = heldNow()
+    const held = heldNow()
+    if (held && restore && restore > held)
+      return new PreviewFailure('unconfirmed')
+    // On the way back, verify the chosen step against the decoded picture.
+    const fixed = held && (restore ?? held)
     if (
       fixed &&
       (heightOf(found) !== fixed ||
@@ -5456,7 +5468,7 @@ function useSource(
         voice: wanted,
         files: () => besidesSlow(from, wanted, restore),
         ask(file, signal, early) {
-          const link = linkBeside(file, signal, original, true)
+          const link = linkBeside(file, signal, original, true, restore)
           mine.links.set(file.fileId!, link)
           if (early) tells('next_asked')
           return link.found
@@ -5530,6 +5542,7 @@ function useSource(
             video,
             wanted,
             from.originalAudio ?? listed.current.originalAudio,
+            restore,
           )
         },
         alignment(found, video) {
@@ -5583,7 +5596,7 @@ function useSource(
             tellSlow(route)
           }
           slowChange.current = undefined
-          takeSlow(from, found, since)
+          takeSlow(from, { ...found, restoredHeight: restore }, since)
         },
         over() {
           tells('kept')
@@ -12116,8 +12129,12 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   function rejectPicture(video: HTMLVideoElement) {
     if (rejectLength(video)) return true
-    const fixed = controls.pickedQuality
     const playing = controls.source
+    const target = controls.pickedQuality
+    const fixed =
+      target && playing?.restoredHeight
+        ? Math.min(target, playing.restoredHeight)
+        : target
     if (
       props.episode &&
       playing &&
