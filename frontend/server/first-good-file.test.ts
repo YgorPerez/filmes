@@ -4259,6 +4259,7 @@ test.each(['download-first', 'probe-first', 'failed', 'cancelled', 'uncached'])(
 
 test.each([
   'inventory-first',
+  'missing-link',
   'download-first',
   'silent',
   'cancelled',
@@ -4280,6 +4281,10 @@ test.each([
       lookup = signal
       return inventory.promise
     }
+    const opening = vi.spyOn(client, 'open')
+    const inspect = vi.spyOn(client, 'state')
+    if (mode === 'missing-link')
+      inspect.mockResolvedValue({ isNew: false, file: () => ({ position: 0 }) })
     const ready = withTracks('b', [ja])
     const first = { ...withTracks('c', [ja]), resolution: 2160 }
     quick.answer(originalLink('a'), first, ready)
@@ -4305,16 +4310,25 @@ test.each([
     expect(await waits(playing)).toBe(true)
     expect(adding).toHaveBeenCalledOnce()
     const heldHD = new Map([[ready.hash, 'ready']])
-    if (mode === 'inventory-first') inventory.resolve(heldHD)
-    expect(await waits(playing)).toBe(true)
+    const inventoryFirst = mode === 'inventory-first'
+    const early = inventoryFirst || mode === 'missing-link'
+    if (early) inventory.resolve(heldHD)
+    const pending = await waits(playing)
+    const opened = opening.mock.calls.length
+    const cancelled = lookup?.aborted
     download.resolve()
+    expect(inspect.mock.calls.map(([id]) => id)).toEqual(early ? ['ready'] : [])
+    expect({ pending, opened, cancelled }).toEqual({
+      pending: !inventoryFirst,
+      opened: inventoryFirst ? 1 : 0,
+      cancelled: inventoryFirst,
+    })
     await vi.advanceTimersByTimeAsync(1501)
-    expect(await waits(playing)).toBe(mode !== 'inventory-first')
-    expect(lookup?.aborted).toBe(mode === 'inventory-first')
+    expect(await waits(playing)).toBe(!early)
+    expect(lookup?.aborted).toBe(early)
     if (mode === 'cancelled') stop.abort()
     else if (mode === 'silent') await vi.advanceTimersByTimeAsync(10000)
-    else if (mode !== 'inventory-first')
-      inventory.resolve(mode === 'empty' ? new Map() : heldHD)
+    else if (!early) inventory.resolve(mode === 'empty' ? new Map() : heldHD)
     expect(await waits(playing)).toBe(false)
     const result = await playing
     expect(lookup?.aborted).toBe(true)
@@ -4322,7 +4336,7 @@ test.each([
     expect(result).toMatchObject(
       mode === 'cancelled'
         ? { error: 'provider_unavailable' }
-        : mode === 'silent' || mode === 'empty'
+        : mode === 'silent' || mode === 'empty' || mode === 'missing-link'
           ? {
               advance: {
                 fileId: playbackFile(first),
@@ -4338,6 +4352,10 @@ test.each([
             },
     )
     expect(adding).toHaveBeenCalledOnce()
+    expect(adding.mock.calls[0]?.[0].hash).toBe(first.hash)
+    expect(opening).toHaveBeenCalledTimes(
+      inventoryFirst || mode === 'download-first' ? 1 : 0,
+    )
     expect(authorize).toHaveBeenCalledOnce()
   },
 )

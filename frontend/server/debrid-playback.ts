@@ -3907,10 +3907,11 @@ async function prepareFromIntent(
   let deferred: Advanced | undefined
   let downloading: Candidate | undefined
   // Start the sequential fallback only after all prepared routes fail.
-  // It owns one slot and the inventory turn while direct replies can race it.
+  // The fallback occupies a slot but never awaits the inventory turn.
+  // A confirmed entry can open beside it without a second add.
   function fallback() {
-    // A confirmed download keeps its turn. Only direct probes and confirmed
-    // inventory entries may still replace it without starting another add.
+    // A confirmed download stops further adds. Only direct probes and confirmed
+    // inventory entries may still replace it.
     if (downloading) return undefined
     const next = unprepared.values().next().value
     if (!next) return undefined
@@ -4035,7 +4036,7 @@ async function prepareFromIntent(
         candidates.waiting
           ? undefined
           : Math.min(SILENCE_MS, opening.ends - Date.now()),
-      needsTurn: viaDebrid,
+      needsTurn: (file) => file !== activeFallback?.file && viaDebrid(file),
     },
   )
   if (result && candidates.deadline.aborted) options.signal?.throwIfAborted()
