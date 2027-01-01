@@ -198,7 +198,7 @@ function YouRows({
     lists: { href: '/listas' },
     stats: { href: stats },
     household: { href: '/casas' },
-    settings: { href: SETTINGS_BACK.href },
+    settings: { href: SETTINGS_BACK.href, skipDoubleTapZoom: true },
     // From 900px her face and name open it.
     ...(perfil && { preview: { href: perfil, phone: true } }),
     about: { href: ABOUT_PATH, aside: ABOUT.version(SITE_VERSION) },

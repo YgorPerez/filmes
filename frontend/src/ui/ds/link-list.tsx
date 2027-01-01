@@ -17,6 +17,8 @@ export interface LinkListItem {
   aside?: ReactNode
   /** Below 900px alone: a place the wide page opens from elsewhere. */
   phone?: boolean
+  /** Skip double-tap zoom on this link while keeping pan and pinch zoom. */
+  skipDoubleTapZoom?: boolean
 }
 
 export function LinkList({
@@ -64,7 +66,10 @@ export function LinkRow({ item }: { item: LinkListItem }) {
   return (
     <AppLink
       href={item.href}
-      className="flex min-h-14 items-center gap-3 px-4 py-2.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+      className={cx(
+        'flex min-h-14 items-center gap-3 px-4 py-2.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+        item.skipDoubleTapZoom && 'touch-manipulation',
+      )}
     >
       <span className="min-w-0 flex-1">
         <span className="block text-title-s">{item.label}</span>
