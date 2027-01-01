@@ -4857,7 +4857,8 @@ open class ViewingActivity : Activity() {
         if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts,
                 defer = speedWatch.almost(now, held))) return leaveSlow(source, player.duration.takeIf { it > 0 })
         val restore = restoreHeight ?: return
-        if (counts && !stands && onWifi() && !triedRestore && exact == null && slowWatch.headroom(now, held, left, player.playbackParameters.speed)) {
+        if (counts && !stands && onWifi() && !triedRestore && exact == null &&
+            slowWatch.headroom(now, held, left, player.playbackParameters.speed) && !speedWatch.measuring) {
             triedRestore = true
             leaveSlow(source, player.duration.takeIf { it > 0 }, restore)
         }

@@ -412,6 +412,23 @@ class SlowFileOverTheFilmTest {
         assertEquals("What it brings", 1_000_000, checkNotNull(brings) { "Nothing was learned" }, 100_000)
     }
 
+    @Test fun urgentRescueStartsWhileTheNewNetworkIsStillBeingMeasured() {
+        slow(playing)
+        good(second)
+        PacedPlayer.second = 2_000_000
+        val app = RuntimeEnvironment.getApplication()
+        val networks = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val viewing = watching(held = 9_000)
+        viewing.goesOn(4_000)
+        shadowOf(networks).setLinkProperties(networks.activeNetwork, android.net.LinkProperties())
+        viewing.goesOn(6_000)
+        assertNull(NetworkSpeeds(app).usual(app.networkKey()))
+        assertTrue(second.url in tried)
+        viewing.goesOn(10_000)
+        assertEquals(second.url, viewing.player().url)
+        assertEquals("The film never stands", 0, PacedPlayer.stood)
+    }
+
     /** The host took a second to send the first bytes, and the search would begin before the measure is whole (#5560). */
     @Test fun theSearchWaitsForTheMeasureToBeWhole() {
         slow(playing)
@@ -1425,6 +1442,33 @@ class SlowFileOverTheFilmTest {
             assertTrue(tracks("de").mayReplace(unknown, listOf("de"), selected = true))
             assertFalse(tracks("en").mayReplace(unknown, listOf("de"), selected = true))
         }
+    }
+
+    @Test fun restorationWaitsForTheFirstMeasureOnTheNewWifi() {
+        val app = RuntimeEnvironment.getApplication()
+        val network = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
+        shadowOf(network).setLinkProperties(network.activeNetwork, android.net.LinkProperties())
+        PacedPlayer.second = 2_000_000
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        viewing.goesOn(20_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing)
+        shadowOf(network).setLinkProperties(network.activeNetwork, android.net.LinkProperties().apply { domains = "new.test" })
+        val wifi = checkNotNull(app.networkKey())
+        val speeds = NetworkSpeeds(app)
+        assertNull(speeds.usual(wifi))
+        fun attempts() = PacedPlayer.players.count { it.opened == playing.url }
+        val before = attempts()
+        repeat(30) { if (attempts() == before) viewing.goesOn(500) }
+        assertTrue(attempts() > before)
+        assertEquals(8_000_000L, speeds.usual(wifi))
+        viewing.goesOn(20_000)
+        assertEquals(playing.url, viewing.player().url)
     }
 
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
