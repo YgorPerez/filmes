@@ -76,6 +76,8 @@ class StartOutboxTest {
             StartEvent.Started(1_000, StartTrigger.COUNTDOWN_ENDED),
             StartEvent.Stage(1_800, 1_000, StartStage.LIST),
             StartEvent.Retry(2_000),
+            StartEvent.FirstByte(2_100),
+            StartEvent.DecoderReady(2_500),
             StartEvent.Picture(3_000, true),
             StartEvent.Sound(3_100, StartSound.PLAYING),
             StartEvent.Stage(3_100, 2_000, StartStage.BUFFERING),

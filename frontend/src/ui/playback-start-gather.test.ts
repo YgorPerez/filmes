@@ -26,10 +26,14 @@ function hide(value: boolean) {
 /** She asks for a film, `ago` before the watcher first looks at it. */
 function asked(says?: Says, ago = 0) {
   const told = new Map<string, StartReport>()
+  const reports: StartReport[] = []
   let ids = 0
   const starts = playbackStarts(
     (sample) => ({ id: String(++ids), mode: 'computer', sample, events: [] }),
-    (report) => void told.set(report.id, report),
+    (report) => {
+      reports.push(report)
+      told.set(report.id, report)
+    },
   )
   const screen = filmingVideo(says)
   const begin = () => starts.begin({ trigger: 'play', at: startClock() - ago })
@@ -37,6 +41,7 @@ function asked(says?: Says, ago = 0) {
   starts.watch(screen.video)
   return {
     ...screen,
+    reports,
     starts,
     begin,
     outcomes: () =>
@@ -206,3 +211,148 @@ it.each(['another file', 'another start'])(
     expect(outcomes().at(-1)).toMatchObject({ reason: 'sought' })
   },
 )
+
+it('keeps first decoder readiness across retries without inventing network timing', async () => {
+  const { video, run, starts, outcomes } = asked()
+  await run(250)
+  video.dispatchEvent(new Event('loadeddata'))
+  await run(100)
+  starts.retry()
+  starts.watch(video)
+  video.dispatchEvent(new Event('loadeddata'))
+  starts.left()
+  expect(outcomes()[0]?.elapsed).toEqual({ decoderReady: 250, wait: 350 })
+})
+
+it('reports only the first visible response time of this video request', async () => {
+  const { video, run, starts, outcomes } = asked()
+  const at = performance.now()
+  Object.defineProperty(video, 'currentSrc', {
+    value: 'https://fixture.test/movie',
+  })
+  vi.spyOn(performance, 'getEntriesByName').mockReturnValue([
+    { startTime: at - 100, responseStart: at + 10, initiatorType: 'video' },
+    { startTime: at, responseStart: 0, initiatorType: 'video' },
+    { startTime: at, responseStart: at + 60, initiatorType: 'video' },
+  ] as PerformanceResourceTiming[])
+  await run(150)
+  video.dispatchEvent(new Event('progress'))
+  starts.left()
+  expect(outcomes()[0]?.elapsed).toEqual({ firstByte: 60, wait: 150 })
+})
+
+it.each([
+  ['stable', 'passed', undefined],
+  ['pause', 'inconclusive', 'paused'],
+  ['seek', 'inconclusive', 'sought'],
+  ['ended', 'inconclusive', 'ended'],
+] as const)(
+  'collects a late response once before %s',
+  async (end, verdict, reason) => {
+    const { video, run, starts, reports, outcomes } = asked()
+    const at = performance.now()
+    Object.defineProperty(video, 'currentSrc', {
+      value: 'https://fixture.test/late',
+    })
+    const entries = vi
+      .spyOn(performance, 'getEntriesByName')
+      .mockReturnValue([])
+    await run(150)
+    video.dispatchEvent(new Event('progress'))
+    video.dispatchEvent(new Event('loadeddata'))
+    await video.play()
+    await run(1000)
+    entries.mockReturnValue([
+      { startTime: at, responseStart: at + 60, initiatorType: 'video' },
+    ] as PerformanceResourceTiming[])
+    const before = reports.length
+    if (end === 'stable') await run(10_000)
+    if (end === 'pause') video.pause()
+    if (end === 'seek') video.currentTime = 42
+    if (end === 'ended') video.dispatchEvent(new Event('ended'))
+    expect(vi.getTimerCount()).toBe(0)
+    starts.left()
+    expect(outcomes()).toMatchObject([{ verdict, elapsed: { firstByte: 60 } }])
+    expect(outcomes()[0]?.reason).toBe(reason)
+    expect(reports).toHaveLength(before + 1)
+    const last = reports.at(-1)!
+    expect(
+      'events' in last && last.events.filter((e) => e.type === 'firstByte'),
+    ).toHaveLength(1)
+  },
+)
+
+it.each(['error', 'retry', 'failure', 'leave'])(
+  'keeps the response before any progress or metadata on %s',
+  async (reason) => {
+    const { video, run, starts, outcomes } = asked()
+    const at = performance.now()
+    Object.defineProperty(video, 'currentSrc', {
+      value: 'https://fixture.test/refused',
+    })
+    const entries = vi
+      .spyOn(performance, 'getEntriesByName')
+      .mockReturnValue([
+        { startTime: at, responseStart: at + 60, initiatorType: 'video' },
+      ] as PerformanceResourceTiming[])
+    await run(150)
+    if (reason === 'error') {
+      video.dispatchEvent(new Event('error'))
+      entries.mockReturnValue([])
+    }
+    if (reason === 'retry') starts.retry()
+    if (reason === 'failure') starts.fails('media')
+    starts.left()
+    expect(outcomes()[0]?.elapsed).toEqual({ firstByte: 60, wait: 150 })
+  },
+)
+
+it('counts a retry before closing a slow start that was already playing', async () => {
+  const { video, run, starts, outcomes } = asked()
+  await run(8950)
+  await video.play()
+  await run(1050)
+  starts.retry()
+  expect(vi.getTimerCount()).toBe(0)
+  starts.left()
+  expect(outcomes()).toMatchObject([
+    { verdict: 'missed', reason: 'slow', startMs: 9000, retries: 1 },
+  ])
+})
+
+it('counts a continuous replacement without closing a slow start early', async () => {
+  const { video, run, starts, outcomes } = asked()
+  await run(8950)
+  await video.play()
+  await run(1050)
+  starts.replace()
+  const next = filmingVideo()
+  starts.watch(next.video)
+  await next.video.play()
+  await next.run(10_000)
+  expect(outcomes()).toMatchObject([
+    { reason: 'slow', retries: 1, elapsed: { stable: 19_000 } },
+  ])
+})
+
+it('observes ten steady seconds even after missing the eight second goal', async () => {
+  const { video, run, outcomes } = asked()
+  await run(9000)
+  await video.play()
+  await run(12_000)
+  const [result] = outcomes()
+  expect(result).toMatchObject({ verdict: 'missed', reason: 'slow' })
+  expect(result?.elapsed?.stable).toBe(result!.startMs! + 10_000)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('keeps the explicit cache control when automation marks every run controlled', () => {
+  const sent: StartReport[] = []
+  const starts = playbackStarts(
+    () => ({ id: 'test', mode: 'phone', sample: 'controlled', events: [] }),
+    (report) => sent.push(report),
+  )
+  starts.begin({ trigger: 'play', sample: 'cold' })
+  starts.left()
+  expect(sent.map((report) => report.sample)).toEqual(['cold', 'cold'])
+})

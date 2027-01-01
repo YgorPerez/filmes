@@ -22,7 +22,7 @@
     "buffering"
   ],
   "failures": ["no-source", "refused", "network", "connection", "media"],
-  "samples": ["real", "own-copy", "controlled"],
+  "samples": ["real", "own-copy", "controlled", "cold", "warm", "resumed"],
   "examples": [
     {
       "name": "8,000 ms passes with ten steady seconds",
@@ -107,6 +107,44 @@
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8001
+      }
+    },
+    {
+      "name": "a retry during the ten seconds after a slow start counts once",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "sound",
+          "at": 9000,
+          "state": "playing"
+        },
+        {
+          "type": "picture",
+          "at": 9000,
+          "moving": true
+        },
+        {
+          "type": "retry",
+          "at": 10000
+        },
+        {
+          "type": "seen",
+          "at": 19000
+        },
+        {
+          "type": "retry",
+          "at": 20000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 9000,
+        "retries": 1
       }
     },
     {
@@ -397,6 +435,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8500
@@ -700,6 +739,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8100
@@ -834,6 +874,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 9000
@@ -892,6 +933,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8400
@@ -1076,6 +1118,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8001

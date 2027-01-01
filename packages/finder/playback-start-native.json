@@ -7,6 +7,8 @@
       { "at": 1000, "type": "started", "trigger": "countdown-ended" },
       { "at": 1800, "type": "stage", "from": 1000, "stage": "list" },
       { "at": 2000, "type": "retry" },
+      { "at": 2100, "type": "firstByte" },
+      { "at": 2500, "type": "decoderReady" },
       { "at": 3000, "type": "picture", "moving": true },
       { "at": 3100, "type": "sound", "state": "playing" },
       { "at": 3100, "type": "stage", "from": 2000, "stage": "buffering" },
