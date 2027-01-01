@@ -27,6 +27,19 @@ git diff --name-only -z origin/master...HEAD | node scripts/device-suite/pr-plan
 
 O orçamento de 10 minutos inclui o preparo. `--minutes` informa a fila e `--max-minutes` evita iniciar outra etapa que o executor estima que não cabe. Confira o tempo do início ao fechamento do pedido. O piloto (#5895) ainda não demonstrou que a execução completa cabe nesse intervalo.
 
+### Início a frio no Fire Stick 2 (#6234)
+
+Para comparar só o `TotalTime` do Android, use dois APKs de laboratório RingTiming da mesma versão e assinatura, com os mesmos dados inventados no seletor. Leia `devq help request` e substitua o número do ticket e o ID do pedido.
+
+```sh
+node scripts/device-suite/short-startup.ts A.apk B.apk filmes#6234 > /tmp/startup.json
+devq submit /tmp/startup.json --file A.apk --file B.apk
+devq wait 659
+devq show 659 --raw | node scripts/device-suite/short-startup.ts --report
+```
+
+No pedido 659 (AFTMM), os três pares AB, BA, AB ocuparam 588 s da tomada ao fechamento, incluindo preparo e restauração. A já estava instalado. O guardião copiou dele 45.940.736 bytes comuns para reconstruir B e conferiu os dois APKs. Outra instalação inicial ou menos bytes em comum podem aumentar o tempo. Navegação e reprodução continuam sem prova de que caibam nos 600 s. Um resultado `inconclusive` preserva o tempo disponível e deixa a comparação em aberto. A medida é informativa.
+
 ## Contas de verdade
 
 Um teste que escreve numa conta de um serviço conectado (Trakt, Simkl, AniList, MAL, Kitsu) mexe na lista de alguém (#4225):
