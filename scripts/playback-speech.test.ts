@@ -403,3 +403,33 @@ it.each([
     expect(JSON.stringify(report)).not.toContain('private')
   },
 )
+
+it.each(['throw', 'reject', 'capture', 'recognition'])(
+  'preserves primary evidence and redacts control errors on %s',
+  async (stage) => {
+    const primary = fixture({ ...output, pcm: null })
+    const baseline = await simulateSpeech(primary, () => english)
+    const fail = (): never => {
+      throw new Error('private-sentinel')
+    }
+    const report = await simulateSpeech(
+      primary,
+      stage === 'recognition' ? fail : () => english,
+      () => {
+        if (stage === 'throw') return fail()
+        if (stage === 'reject')
+          return Promise.reject(new Error('private-sentinel'))
+        if (stage === 'capture')
+          return { seconds: 10, element: { evaluate: fail } }
+        return fixture(single)
+      },
+    )
+    expect(report.primary).toEqual(baseline.primary)
+    expect(report.control).toMatchObject({
+      verdict: 'inconclusive',
+      reason: 'control-failed',
+      speech: null,
+    })
+    expect(JSON.stringify(report)).not.toContain('private-sentinel')
+  },
+)

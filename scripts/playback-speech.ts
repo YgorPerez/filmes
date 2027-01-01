@@ -228,26 +228,36 @@ async function compare<T extends Trial>(
   const original = language(trial.intent?.requested?.original ?? null)
   const output = await collect(trial, 'primary', capture)
   const primary = inspect(output, recognize)
-  const control =
-    original && primary.verdict === 'inconclusive'
-      ? await originalOnly?.()
-      : null
-  const sample = control ? await collect(control, 'control', capture) : null
-  if (sample?.failure)
-    return { primary, control: inspect(sample, recognize, true) }
-  if (
-    !sample ||
-    sample.advertised.length !== 1 ||
-    sample.advertised[0] !== original ||
-    sample.requested.original !== original ||
-    sample.effective.track !== 0 ||
-    sample.requested.route !== sample.effective.route ||
-    sample.requested.route === output.requested.route ||
-    sample.requested.route === output.effective.route
-  ) {
+  if (!original || primary.verdict !== 'inconclusive' || !originalOnly)
     return { primary, control: null }
+  try {
+    const control = await originalOnly()
+    const sample = await collect(control, 'control', capture)
+    if (sample.failure)
+      return { primary, control: inspect(sample, recognize, true) }
+    if (
+      sample.advertised.length !== 1 ||
+      sample.advertised[0] !== original ||
+      sample.requested.original !== original ||
+      sample.effective.track !== 0 ||
+      sample.requested.route !== sample.effective.route ||
+      sample.requested.route === output.requested.route ||
+      sample.requested.route === output.effective.route
+    ) {
+      return { primary, control: null }
+    }
+    return { primary, control: inspect(sample, recognize, true) }
+  } catch {
+    // Extraction and capture errors can contain private media paths or URLs.
+    return {
+      primary,
+      control: {
+        verdict: 'inconclusive',
+        reason: 'control-failed',
+        speech: null,
+      },
+    }
   }
-  return { primary, control: inspect(sample, recognize, true) }
 }
 
 // Run only in the isolated lab, after collecting the window. The worker never
