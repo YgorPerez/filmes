@@ -26,7 +26,7 @@ export async function writePack(
     for (const width of WIDTHS[name]) {
       const url = await page.evaluate(paint, { id: String(id), width })
       writeFileSync(
-        join(pictures, `${id}-${width}.jpg`),
+        join(pictures, `${String(id)}-${width}.jpg`),
         Buffer.from(url.split(',')[1]!, 'base64'),
       )
     }

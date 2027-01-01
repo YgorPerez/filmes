@@ -17,32 +17,32 @@ const INNER = { flows: 18190, lists: 18191 }
 
 async function check() {
   let bad = 0
-  for (const [name, url, holds] of [
-    [
-      'site dos fluxos',
-      `http://127.0.0.1:${PORTS.flows}/saude`,
-      (text) => !text.includes('aquecendo'),
-    ],
-    [
-      'site da lista',
-      `http://127.0.0.1:${PORTS.lists}/saude`,
-      (text) => !text.includes('aquecendo'),
-    ],
-    [
-      'login do site',
-      `http://127.0.0.1:${PORTS.flows}/entrar`,
-      (text) => text.includes('Entrar'),
-    ],
-    [
-      'clipe',
-      `http://127.0.0.1:${PORTS.clips}/fixture.webm`,
-      (text) => text.length > 1000,
-    ],
-    [
-      'imagem',
-      `http://127.0.0.1:${PORTS.pictures}/t/p/w342/tt9000101.jpg`,
-      (text) => text.length > 1000,
-    ],
+  for (const { name, url, holds } of [
+    {
+      name: 'site dos fluxos',
+      url: `http://127.0.0.1:${PORTS.flows}/saude`,
+      holds: (text) => !text.includes('aquecendo'),
+    },
+    {
+      name: 'site da lista',
+      url: `http://127.0.0.1:${PORTS.lists}/saude`,
+      holds: (text) => !text.includes('aquecendo'),
+    },
+    {
+      name: 'login do site',
+      url: `http://127.0.0.1:${PORTS.flows}/entrar`,
+      holds: (text) => text.includes('Entrar'),
+    },
+    {
+      name: 'clipe',
+      url: `http://127.0.0.1:${PORTS.clips}/fixture.webm`,
+      holds: (text) => text.length > 1000,
+    },
+    {
+      name: 'imagem',
+      url: `http://127.0.0.1:${PORTS.pictures}/t/p/w342/tt9000101.jpg`,
+      holds: (text) => text.length > 1000,
+    },
   ]) {
     const said = await fetch(url).then(
       async (answer) =>
