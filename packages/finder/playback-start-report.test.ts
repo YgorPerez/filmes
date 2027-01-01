@@ -301,7 +301,8 @@ void test('a crash before ACK preserves only the latest snapshot and drops expir
   assert.equal(stored.size, 0)
   for (let i = 0; i < 20; i++) first.keep(report(startId()))
   assert.equal(stored.size, 16)
-  first.keep({ ...report(startId()), media: 'excluded' } as StartReport)
+  const foreign = { ...report(startId()), media: 'excluded' }
+  first.keep(foreign)
   assert.ok(![...stored.values()].join('').includes('excluded'))
   await restart('2026-11-27').resumed
   assert.equal(stored.size, 0)

@@ -495,6 +495,20 @@ class PlaybackStartsTest {
         return List(entries.length()) { entries.getJSONObject(it).getString("type") }
     }
 
+    @Test fun aStallAfterJudgmentIsSavedWithoutClosingThePlayer() {
+        screen
+        begins()
+        run(12)
+        analytics { onIsPlayingChanged(time, true) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        run(11)
+        assertEquals(listOf("stall", "recovered"), timelineTypes().takeLast(2))
+        val count = told.size
+        run(11)
+        assertEquals(timelineTypes().toString(), count, told.size)
+    }
+
     @Test fun audioFocusAndExplicitPauseShareOneInterruptionUntilBothClear() {
         screen
         begins()

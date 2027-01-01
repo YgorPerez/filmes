@@ -46,7 +46,10 @@ const keep = (
   more: Partial<ToldStart>,
   now = T,
   today = '2026-11-20',
-) => f.ok(keepPlaybackStart(told(more), now + QUIET, 4), { FILMES_HOJE: today })
+) =>
+  f.ok(keepPlaybackStart(told(more), now + QUIET, 4, judge), {
+    FILMES_HOJE: today,
+  })
 const close = (f: Fixture, now: number, today = '2026-11-20') =>
   f.ok(closePlaybackStarts(judge, now), { FILMES_HOJE: today })
 const reasons = async (f: Fixture, today = '2026-11-20') =>
@@ -224,7 +227,7 @@ test('UTC midnight purges playback bytes without advancing the local page calend
     entries: JSON.stringify([{ type: 'ended', at: 1, order: 1 }]),
   }
   const write = () =>
-    f.ok(keepPlaybackStart(told({ id, timeline }), T, 4), clock)
+    f.ok(keepPlaybackStart(told({ id, timeline }), T, 4, judge), clock)
   try {
     vi.setSystemTime('2026-11-14T01:00:00Z')
     expect(await write()).toBe(true)
@@ -243,4 +246,54 @@ test('UTC midnight purges playback bytes without advancing the local page calend
   } finally {
     vi.useRealTimers()
   }
+})
+
+const snapshot = (day: string, mode = 'cast') => ({
+  day,
+  mode,
+  sample: 'real',
+  control: false,
+  ordinal: 1,
+  entries: '[]',
+})
+
+test('midnight counts a last-minute delivery before erasing its pending detail', async () => {
+  const f = useFixture()
+  const id = 'c'.repeat(32)
+  const timeline = snapshot('2026-11-14', 'phone')
+  await keep(f, { id, timeline })
+  await keep(f, { id, timeline, events: 2, report: 'latest' })
+  expect(await reasons(f)).toEqual([])
+  expect(await reasons(f, '2026-11-21')).toEqual(['latest'])
+  expect(onDisk(f)).not.toContain(id)
+  await close(f, T + QUIET, '2026-11-21')
+  expect(
+    await f.ok(playbackStarts, { FILMES_HOJE: '2026-11-21' }),
+  ).toMatchObject([{ day: '2026-11-14' }])
+})
+
+test('Cast across UTC midnight counts once even after sender detail expired', async () => {
+  const f = useFixture()
+  const id = 'd'.repeat(32)
+  await keep(
+    f,
+    { id, part: 'sender', timeline: snapshot('2026-11-14') },
+    T,
+    '2026-11-14',
+  )
+  await close(f, T + QUIET, '2026-11-14')
+  const day = '2026-11-21'
+  await keep(
+    f,
+    { id, part: 'receiver', timeline: snapshot('2026-11-15'), report: 'later' },
+    T,
+    day,
+  )
+  await close(f, T + QUIET, day)
+  expect(await reasons(f, day)).toEqual(['first'])
+  expect(
+    await f.ok(playbackTimelineByCode(id), { FILMES_HOJE: day }),
+  ).toMatchObject([{ part: 'receiver' }])
+  await reasons(f, '2026-11-22')
+  expect(onDisk(f)).not.toContain(id)
 })

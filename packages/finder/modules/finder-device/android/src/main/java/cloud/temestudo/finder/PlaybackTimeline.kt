@@ -14,7 +14,8 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
     }.format(Date(System.currentTimeMillis() - (now - origin).coerceAtLeast(0)))
     private val entries = mutableListOf<JSONObject>()
     private val files = mutableMapOf<String, Int>()
-    private var ordinal = 0
+    var ordinal = 0
+        private set
     private var fileCount = 0
     private var pending: Pair<Int, String>? = null
     private var effective: Int? = null

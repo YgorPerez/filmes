@@ -4,7 +4,12 @@ import { requireAdmin } from '../households/playback-gate.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { expiringFile } from '../sqlite/expiring.ts'
-import { CLOSED_DAYS, STARTS_SCHEMA, TIMELINE_SCHEMA } from './starts-schema.ts'
+import {
+  CLOSED_DAYS,
+  PENDING_SCHEMA,
+  STARTS_SCHEMA,
+  TIMELINE_SCHEMA,
+} from './starts-schema.ts'
 
 // How fast the site's pages are for real people (#3484, spec #3469 D20): four facts of each page a browser loaded,
 // and nothing else. A database of its own (`FILMES_SPEED_DB`; ADR 0010, "Page speeds"), with no row per visit: only how
@@ -44,6 +49,7 @@ const MEASURES = ['content', 'answer'] as const
 
 const playbackTables = [
   'open_starts',
+  'cast_markers',
   'playback_starts',
   'closed_starts',
   'playback_timelines',
@@ -68,10 +74,17 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     TIMELINE_SCHEMA,
     `ALTER TABLE open_starts ADD COLUMN day TEXT;
      UPDATE open_starts SET day=(SELECT min(day) FROM playback_timelines t WHERE t.id=open_starts.id);`,
+    PENDING_SCHEMA,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
-  sooner: { open_starts: 7, closed_starts: CLOSED_DAYS, playback_timelines: 7 },
+  // Cast clocks can straddle midnight. Only a digest survives the extra day.
+  sooner: {
+    cast_markers: 8,
+    open_starts: 7,
+    closed_starts: CLOSED_DAYS,
+    playback_timelines: 7,
+  },
 })
 export { speedExpiryLayer, withSpeeds }
 

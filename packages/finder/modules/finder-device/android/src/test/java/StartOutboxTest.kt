@@ -62,6 +62,18 @@ class StartOutboxTest {
         assertEquals(3, sent.size)
     }
 
+    @Test fun interruptedWritesAreCleanedOnBothOpeningAndSaving() {
+        val dir = folder.newFolder("starts")
+        fun interrupt() = repeat(20) { File(dir, "$it.json.new").writeText("{") }
+        interrupt()
+        outbox.keep(report(5))
+        assertEquals(1, dir.listFiles()!!.size)
+        interrupt()
+        outbox.send(post = post())
+        assertEquals(0, dir.listFiles()!!.size)
+        assertEquals(1, sent.size)
+    }
+
     @Test fun overflowKeepsTheNewestSnapshots() {
         repeat(20) { outbox.keep(report(5).put("id", it.toString().padStart(32, '0'))) }
         outbox.send(post = post())

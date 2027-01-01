@@ -1,3 +1,5 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { createHash } from 'node:crypto'
 import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
 import { withSpeeds } from './speed.ts'
@@ -44,6 +46,41 @@ export interface KeptStart extends ClosedStart {
   readonly day: string
 }
 
+function prepareForExpiry(
+  db: DatabaseSync,
+  id: string,
+  occurrence: string | null,
+  digest: string | null,
+  judge: (reports: readonly string[]) => ClosedStart,
+) {
+  // Both halves must expire together from the pending judgment. Their
+  // diagnostic timelines still expire independently by occurrence.
+  const parts = db
+    .prepare(
+      'SELECT report, min(day) OVER () AS day FROM open_starts WHERE id=?',
+    )
+    .all(id)
+  const first = parts[0]?.['day']
+  const day =
+    typeof first === 'string' && (!occurrence || first < occurrence)
+      ? first
+      : occurrence
+  if (day) {
+    const provisional = judge(parts.map((p) => String(p['report'])))
+    db.prepare('UPDATE open_starts SET day=?, provisional=? WHERE id=?').run(
+      day,
+      JSON.stringify(provisional),
+      id,
+    )
+    if (digest)
+      db.prepare(`INSERT INTO cast_markers VALUES (?, ?)
+        ON CONFLICT(digest) DO UPDATE SET day=min(day,excluded.day)`).run(
+        digest,
+        day,
+      )
+  }
+}
+
 /** Keeps what was told of a start until `quietAt`, or until more is told. One
  * already closed stays as it was. False when `most` others wait already, and
  * this one did not: nothing is kept of it. */
@@ -51,6 +88,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
   { id, part, events, last, report, timeline }: ToldStart,
   quietAt: number,
   most: number,
+  judge: (reports: readonly string[]) => ClosedStart,
 ) {
   const { today: local } = yield* Run
   return yield* withSpeeds(local, (db, today) => {
@@ -61,16 +99,23 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         Date.parse(today) - Date.parse(occurrence) >= 7 * 86400000)
     )
       return 'expired' as const
+    const digest =
+      part === 'whole' ? null : createHash('sha256').update(id).digest('hex')
     // Once the short legacy tombstone is gone, a retained snapshot with
     // no pending judgment still proves the play has already been counted.
     const { closed, waits, open, known } = db
       .prepare(
         `SELECT EXISTS (SELECT 1 FROM closed_starts WHERE id = ?1) AS closed,
            EXISTS (SELECT 1 FROM open_starts WHERE id = ?1) AS waits,
-           EXISTS (SELECT 1 FROM playback_timelines WHERE id = ?1) AS known,
+           (EXISTS (SELECT 1 FROM playback_timelines WHERE id = ?1) OR EXISTS (SELECT 1 FROM cast_markers WHERE digest = ?2)) AS known,
            (SELECT count(DISTINCT id) FROM open_starts) AS open`,
       )
-      .get(id) as { closed: number; known: number; waits: number; open: number }
+      .get(id, digest) as {
+      closed: number
+      known: number
+      waits: number
+      open: number
+    }
     if (!closed && !known && !waits && open >= most) return false
     if (timeline) {
       const { day = today, mode, sample, control, ordinal, entries } = timeline
@@ -99,10 +144,6 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       )
     }
     if (closed || (known && !waits)) return true
-    if (occurrence)
-      db.prepare(
-        'UPDATE open_starts SET day=? WHERE id=? AND (day IS NULL OR day>?)',
-      ).run(occurrence, id, occurrence)
     db.prepare(
       `INSERT INTO open_starts (id, part, events, last, quiet_at, report, day)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -110,6 +151,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
          quiet_at = excluded.quiet_at, report = excluded.report
        WHERE (excluded.events, excluded.last) > (events, last) OR ((excluded.events, excluded.last) = (events, last) AND excluded.report <> report)`,
     ).run(id, part, events, last, quietAt, report, occurrence)
+    prepareForExpiry(db, id, occurrence, digest, judge)
     return true
   })
 })

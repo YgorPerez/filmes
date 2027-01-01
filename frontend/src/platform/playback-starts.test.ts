@@ -367,6 +367,21 @@ test('only a controlled resume leaves the unclassified test group', async () => 
   ])
 })
 
+test('a 204 on the last UTC day survives a sweep before quiet time', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const timeline = {
+    day: '2026-11-14',
+    entries: [{ type: 'started', trigger: 'play', at: 0, order: 1 }],
+  }
+  expect(await it.tell(start(PASSED, { timeline }))).toBe(204)
+  const next = { FILMES_HOJE: '2026-11-21' }
+  expect(await fixture.ok(playbackTimelineByCode(ID), next)).toEqual([])
+  expect(await fixture.ok(playbackStarts, next)).toEqual([
+    { ...ROW, day: timeline.day },
+  ])
+})
+
 test('anonymous detail outlives judgment, with overlapping spans and an explicit gap', async () => {
   const fixture = useFixture()
   const it = telling(fixture)

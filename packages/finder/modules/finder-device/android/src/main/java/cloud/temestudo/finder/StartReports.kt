@@ -90,10 +90,19 @@ internal class StartOutbox(private val folder: File) {
 
     private fun file(id: String) = File(folder, "$id.json")
 
+    // Under lock no writer can be using a staging file. A crash can leave
+    // a partial body here, so only the last atomic rename is authoritative.
+    private fun cleanStaging() {
+        folder.listFiles { it.name.endsWith(".json.new") }.orEmpty().forEach {
+            if (!it.delete()) say("staging-delete")
+        }
+    }
+
     /** Kept before it is sent. */
     fun keep(report: JSONObject) = synchronized(lock) {
         attempt {
             folder.mkdirs()
+            cleanStaging()
             val file = file(report.getString("id"))
             val next = File(folder, "${file.name}.new")
             val body = report.toString()
@@ -111,7 +120,10 @@ internal class StartOutbox(private val folder: File) {
 
     /** Sends [id], or everything that waits, with [post], which answers the HTTP status. */
     fun send(id: String? = null, now: Long = System.currentTimeMillis(), post: (JSONObject) -> Int): Boolean {
-        val waiting = synchronized(lock) { folder.listFiles { file -> file.extension == "json" } }.orEmpty()
+        val waiting = synchronized(lock) {
+            cleanStaging()
+            folder.listFiles { file -> file.extension == "json" }
+        }.orEmpty()
         var retry = false
         for (file in waiting.filter { id == null || it == file(id) }.sortedBy { it.lastModified() }) {
             if (!sent(file, now, post)) retry = true

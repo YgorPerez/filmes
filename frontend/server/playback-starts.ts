@@ -199,7 +199,7 @@ export async function keepStart(
   if (JSON.stringify(body).length > MOST_BYTES) return 'invalid'
   if (!mayTell(engine, source, told.id, now)) return 'busy'
   const kept = await engine.run(
-    keepPlaybackStart(told, now + QUIET_MS, MOST_OPEN),
+    keepPlaybackStart(told, now + QUIET_MS, MOST_OPEN, rowOf),
   )
   if (kept.exitCode === 0 && kept.output === 'expired') return 'invalid'
   return kept.exitCode === 0 && !kept.output ? 'busy' : kept

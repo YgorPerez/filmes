@@ -59,8 +59,19 @@ internal class PlaybackStarts(
         val eye = FilmEye(::tell)
         val intent = events.afterQuestion().first() as StartEvent.Started
         val over get() = outcome.verdict != StartVerdict.UNDECIDED && !outcome.waiting && !outcome.observingLateStart
+        private var savedOrder = 0
+        private var savedAt = clock()
+
+        fun checkpoint(now: Long) {
+            if (!timeline.finished && timeline.ordinal != savedOrder && now - savedAt >= 10_000L)
+                keep(report(), !own)
+        }
+
         fun report() = startReport(id, if (controlled()) "controlled" else if (own) "own-copy" else "real", mode(), events)
-            .put("timeline", timeline.snapshot())
+            .put("timeline", timeline.snapshot()).also {
+                savedOrder = timeline.ordinal
+                savedAt = clock()
+            }
 
         fun tell(event: StartEvent) {
             if (timeline.finished) return
@@ -305,8 +316,9 @@ internal class PlaybackStarts(
 
     /** Twice a second. */
     fun look() = guarded {
-        val current = start?.takeUnless { it.over } ?: return
+        val current = start ?: return
         val now = clock()
+        if (current.over) return current.checkpoint(now)
         watched?.let {
             if (it.playback.soundedAt > it.since) current.eye.heard(it.playback.soundedAt)
             current.eye.look(now, it.silent)
