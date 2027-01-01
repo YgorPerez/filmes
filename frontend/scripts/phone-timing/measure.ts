@@ -6,6 +6,7 @@
 //   node measure.mjs --only first-touch --out <separate file>   paired You to Settings
 //   node measure.mjs --only touch-policy --next --out <separate file>   native vs manipulation
 //   node measure.mjs --only first-touch --next --out <same file>   one attempt per keeper check
+//   PHONE_BUILD=<sha> node measure.mjs --only play-first --next --expect-action auto --out <one file per build>
 //   node measure.mjs --only play-touch --next --out <separate file>   Play policy and tap order
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
@@ -54,6 +55,7 @@ const { values } = parseArgs({
     devtools: { type: 'string' },
     next: { type: 'boolean', default: false },
     only: { type: 'string' },
+    'expect-action': { type: 'string' },
     fast: { type: 'boolean', default: false },
   },
 })
@@ -173,7 +175,7 @@ const originOf = (name: string, port: number) =>
   `http://${name}-${process.pid}-${tries++}.localhost:${port}`
 
 async function main() {
-  const { now, attempts } = plan(OUT, values)
+  const { now, attempts, identity } = plan(OUT, values, process.env.PHONE_BUILD)
   if (!now.length) return say('nothing left to do')
   await serversAnswer()
   const devtools = await connect()
@@ -329,6 +331,13 @@ async function main() {
       switch (flow) {
         case 'settings':
           return settingsLaunch(times, 'touch')
+        case 'play-first': {
+          const action =
+            values['expect-action'] === 'auto' ? 'auto' : 'manipulation'
+          return playTouchLaunch(times, false, { expected: action }).then<void>(
+            () => undefined,
+          )
+        }
         case 'play-auto-1':
         case 'play-auto-2':
         case 'play-manipulation-1':
@@ -387,6 +396,7 @@ async function main() {
             name: error ? 'failed' : 'done',
             launch: name,
             attempt,
+            ...identity,
             took: Date.now() - from,
             troubles: troubles.splice(0),
             requests: browser.requests,
@@ -400,7 +410,7 @@ async function main() {
       }
     }
     write({ name: 'phone', ...(await phone()) })
-    say(`rounds left: ${plan(OUT, values).remaining}`)
+    say(`rounds left: ${plan(OUT, values, process.env.PHONE_BUILD).remaining}`)
   } finally {
     try {
       await browser.sweep()

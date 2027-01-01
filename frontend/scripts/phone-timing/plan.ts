@@ -12,7 +12,7 @@ const FLOWS = [
   'lists',
 ] as const
 export type PlayArm = `play-${'auto' | 'manipulation'}-${1 | 2}`
-export type Flow = (typeof FLOWS)[number] | TouchArm | PlayArm
+export type Flow = (typeof FLOWS)[number] | TouchArm | PlayArm | 'play-first'
 
 /** Each policy leads twice at each parity. Each press gets a fresh page. */
 function playTurn(turn: number): PlayArm[] {
@@ -32,15 +32,34 @@ export const nameOf = ({ flow, network, turn }: Turn) =>
   `${flow}-${network}-${turn}`
 
 /** What was done in this file already. */
-const doneIn = (file: string) =>
+const doneIn = (file: string, first?: { build: string; action: string }) =>
   new Set(
     existsSync(file)
       ? readFileSync(file, 'utf8')
           .split('\n')
           .filter(Boolean)
-          .map((line) => JSON.parse(line) as { name: string; launch?: string })
+          .map(
+            (line) =>
+              JSON.parse(line) as {
+                name: string
+                launch?: string
+                build?: string
+                action?: string
+              },
+          )
           .filter(({ name }) => name === 'done')
-          .map(({ launch }) => launch as string)
+          .map((row) => {
+            if (
+              first &&
+              (!row.launch?.startsWith('play-first-') ||
+                row.build !== first.build ||
+                row.action !== first.action)
+            )
+              throw new Error(
+                'Use a separate Play log for each build and policy',
+              )
+            return row.launch as string
+          })
       : [],
   )
 
@@ -51,28 +70,46 @@ export function plan(
     rounds: string
     fast?: boolean
     next?: boolean
+    'expect-action'?: string | undefined
   },
+  build?: string,
 ) {
   const policy = values.only === 'touch-policy'
   const play = values.only === 'play-touch'
-  const paired = play || policy || values.only === 'first-touch'
+  const first = values.only === 'play-first'
+  const expected = values['expect-action']
+  if (
+    first &&
+    (!values.next || (expected !== 'auto' && expected !== 'manipulation'))
+  )
+    throw new Error(
+      '--only play-first requires --next and --expect-action auto or manipulation',
+    )
+  if (!first && expected !== undefined)
+    throw new Error('--expect-action requires --only play-first')
+  const paired = first || play || policy || values.only === 'first-touch'
   if (values.next && !paired)
     throw new Error(
-      '--next requires --only first-touch or --only touch-policy or --only play-touch',
+      '--next requires --only first-touch or --only touch-policy or --only play-touch or --only play-first',
     )
-  const done = doneIn(file)
+  if (first && !build) throw new Error('Set PHONE_BUILD for play-first')
+  const identity =
+    first && build && expected ? { build, action: expected } : undefined
+  const done = doneIn(file, identity)
   const rounds: Turn[][] = []
   for (const network of ['slow', 'fast'] as const) {
     if (network === 'fast' && !values.fast) continue
     for (let turn = 0; turn < ROUNDS[network]; turn++) {
       // The diagnostic replaces the rotation only when selected alone.
-      const flows: Flow[] = play
-        ? playTurn(turn)
-        : paired
-          ? firstTouchPair(turn, policy)
-          : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
-              (flow) => !values.only || values.only.split(',').includes(flow),
-            )
+      const flows: Flow[] = first
+        ? ['play-first']
+        : play
+          ? playTurn(turn)
+          : paired
+            ? firstTouchPair(turn, policy)
+            : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
+                (flow) => !values.only || values.only.split(',').includes(flow),
+              )
       rounds.push(
         flows
           .map((flow) => ({ flow, network, turn }))
@@ -83,6 +120,7 @@ export function plan(
   const pending = rounds.filter((round) => round.length)
   const selected = pending.slice(0, Number(values.rounds))
   return {
+    identity,
     remaining: pending.length,
     now: values.next
       ? selected.slice(0, 1).map((round) => round.slice(0, 1))
