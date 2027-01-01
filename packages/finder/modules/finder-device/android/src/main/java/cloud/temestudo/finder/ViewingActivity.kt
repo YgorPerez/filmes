@@ -176,7 +176,10 @@ open class ViewingActivity : Activity() {
             if (code != null && casting == null) {
                 val person = download?.person ?: chooser
                 val grant = token
-                if (grant != null) disk.execute { StartGuard.measure { store.keepCode(grant, person, code) } }
+                if (grant != null) {
+                    val remember = store.playCode(grant, person, code)
+                    disk.execute { StartGuard.measure { remember() } }
+                }
             }
         }) { said ->
             val device = token ?: throw java.io.IOException("No access")

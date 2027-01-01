@@ -1,4 +1,4 @@
-import { rememberCode } from '@filmes/finder/playback-code'
+import { pendingChoice, rememberCode } from '@filmes/finder/playback-code'
 // The sender's half of a playback start on a Chromecast (#4328): when she may
 // have chosen the TV, what kept the title from it, and the messages that let
 // the server place the TV's half, which has a clock of its own
@@ -57,6 +57,7 @@ class CastStarts {
   readonly #person: string
   /** When Chrome's window opened, while nobody knows what came of it. */
   #opened: number | undefined
+  #pending: ReturnType<typeof pendingChoice> | undefined
   /** She left with that window open. */
   #gone: number | undefined
   #start: Start | undefined
@@ -68,7 +69,10 @@ class CastStarts {
 
   #begin(at: number, trigger?: StartTrigger, doubtMs?: number) {
     this.#over()
-    const id = rememberCode(startId(), this.#person)
+    const id = startId()
+    const current = !this.#pending || this.#pending()
+    this.#pending = undefined
+    if (current && this.#gone === undefined) rememberCode(id, this.#person)
     const half = { events: [], ...(doubtMs !== undefined && { doubtMs }) }
     const start: Start = {
       id,
@@ -122,7 +126,7 @@ class CastStarts {
    * it. Each step may be the one that breaks. */
   readonly breaks = (error: unknown) => {
     notMeasured(error)
-    this.#opened = undefined
+    this.cancelled()
     const start = this.#start
     if (!start) return
     measure(() => start.told.tell({ type: 'lost', at: startClock() }))
@@ -168,6 +172,8 @@ class CastStarts {
     this.#over()
     this.#gone = undefined
     this.#opened = there ? undefined : tapTime()
+    this.#pending =
+      there || !this.#person ? undefined : pendingChoice(this.#person)
     if (there) this.#begin(tapTime(), 'play')
   }
   /** Chrome says that a TV has answered, so one was chosen. */
@@ -180,6 +186,8 @@ class CastStarts {
   }
   /** She closed Chrome's window: there was no start. */
   cancelled() {
+    this.#pending?.()
+    this.#pending = undefined
     this.#opened = undefined
   }
   /** Chrome gave no session. `listed`: it had a TV to choose; with none, it
@@ -270,7 +278,11 @@ class CastStarts {
   }
   /** She cancelled, or stopped the TV. */
   left() {
-    if (this.#opened !== undefined) this.#gone ??= startClock()
+    if (this.#opened !== undefined) {
+      this.#gone ??= startClock()
+      this.#pending?.()
+      this.#pending = undefined
+    }
     this.#end({ type: 'left' })
   }
   /** What waited here closed. A title the TV took goes on without it. */

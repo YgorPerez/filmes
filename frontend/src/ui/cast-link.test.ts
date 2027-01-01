@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // Transmitir by Finder's receiver (#4029), over a fake Cast API: from the tap
 // to the remote, and what a lost session leaves here.
+import { forgetFiles } from '@filmes/finder/forget-links'
+import { latestCode, rememberCode } from '@filmes/finder/playback-code'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { liveController } from '@filmes/finder/live'
 import type { PanelFrame } from '@filmes/finder/remote-panels'
@@ -109,6 +111,27 @@ async function playing(cast = fakeCast()) {
   }
   return { ...set, cast, link, remote, now }
 }
+
+it.each(['logout', 'new play', 'cancelled'] as const)(
+  'a delayed Cast selection cannot restore a code after %s',
+  async (change) => {
+    forgetFiles(localStorage)
+    onTestFinished(() => forgetFiles(localStorage))
+    const cast = fakeCast()
+    const boot = Promise.withResolvers<void>()
+    cast.device.boots = boot.promise
+    const sender = castLink(viewer, cast.context, () => undefined)
+    onTestFinished(sender.connection.watch())
+    const pending = sender.connect()
+    if (change === 'cancelled') sender.gaveUp()
+    if (change === 'logout') forgetFiles(localStorage)
+    if (change === 'new play') rememberCode('b'.repeat(32), viewer.person)
+    const expected = latestCode(viewer.person)
+    boot.resolve()
+    await pending
+    expect(latestCode(viewer.person)).toEqual(expected)
+  },
+)
 
 it('rejects a late Web Receiver launch after cancellation (#5590)', async () => {
   const cast = fakeCast()

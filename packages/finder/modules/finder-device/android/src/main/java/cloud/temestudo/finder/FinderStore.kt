@@ -50,6 +50,8 @@ class FinderStore internal constructor(
         private const val VOICE = "voice:"
         private const val SHOW_TORRENT = "torrent:"
         const val LAST_FILES_KEPT = 200
+        // The bridge and each player have separate stores and disk queues.
+        val pendingCodes = java.util.concurrent.ConcurrentHashMap<String, Any>()
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -289,21 +291,27 @@ class FinderStore internal constructor(
         return codes
     }
 
-    internal fun keepCode(token: String, person: String, code: String) = synchronized(DownloadStore.lock) {
-        if (token != deviceToken() || !member(person)) return@synchronized
-        val entry = JSONObject().put("code", code).put("expires", now() + 7 * 86400000L)
-        preferences.write(DeviceRecord.PLAYBACK_CODES, playbackCodes().put(person, entry).toString())
-    }
-
-    internal fun refusedCode(code: String): () -> Unit {
-        val viewer = synchronized(DownloadStore.lock) { inUse }
+    /** Reserve the write at intent time, before either worker gets to run. */
+    private fun pendingCode(person: String, code: String, allowed: () -> Boolean): () -> Unit {
+        val ticket = Any()
+        pendingCodes[person] = ticket
+        val expires = now() + 7 * 86400000L
         return {
             synchronized(DownloadStore.lock) {
-                if (viewer != null && viewer === inUse && using(viewer.person)) {
-                    deviceToken()?.let { keepCode(it, viewer.person, code) }
+                if (pendingCodes.remove(person, ticket) && allowed() && now() < expires) {
+                    val entry = JSONObject().put("code", code).put("expires", expires)
+                    preferences.write(DeviceRecord.PLAYBACK_CODES, playbackCodes().put(person, entry).toString())
                 }
             }
         }
+    }
+
+    internal fun playCode(token: String, person: String, code: String) =
+        pendingCode(person, code) { token == deviceToken() && member(person) }
+
+    internal fun refusedCode(code: String): () -> Unit = synchronized(DownloadStore.lock) {
+        val viewer = inUse ?: return@synchronized {}
+        pendingCode(viewer.person, code) { viewer === inUse && using(viewer.person) }
     }
 
     internal fun latestCode(person: String) = synchronized(DownloadStore.lock) {
@@ -404,6 +412,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
+            pendingCodes.clear()
             preferences.write(DeviceRecord.PLAYBACK_CODES, null)
             qualities.forget()
             setAside.forget()
@@ -426,6 +435,7 @@ class FinderStore internal constructor(
     /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. With a PIN on
      * her profile, it waits for the browser's confirmation first (AccountGuard). */
     fun signOut() = synchronized(DownloadStore.lock) {
+        pendingCodes.clear()
         lockProfiles()
         inUse = null
         if (deviceToken() != null) guard.leaveCasa()

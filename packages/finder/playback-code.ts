@@ -1,4 +1,4 @@
-import { CODE_KEY } from './forget-links.ts'
+import { CODE_KEY, PICKER_KEY } from './forget-links.ts'
 import { measure } from './playback-start-guard.ts'
 
 const lifetime = 7 * 86400000
@@ -64,4 +64,23 @@ export function rememberCode(code: string, profile: string) {
 
 export function latestCode(profile: string) {
   return update(profile)
+}
+
+// A picker can outlive its page. Sign-out removes its marker even in another
+// tab, including when there was no previous code to compare against.
+export function pendingChoice(profile: string) {
+  const previous = latestCode(profile)?.code
+  const marker = measure(() => {
+    const value = Array.from(crypto.getRandomValues(new Uint32Array(4))).join(
+      '.',
+    )
+    localStorage.setItem(PICKER_KEY, value)
+    return value
+  })
+  return () =>
+    measure(() => {
+      if (!marker || localStorage.getItem(PICKER_KEY) !== marker) return false
+      localStorage.removeItem(PICKER_KEY)
+      return latestCode(profile)?.code === previous
+    })
 }

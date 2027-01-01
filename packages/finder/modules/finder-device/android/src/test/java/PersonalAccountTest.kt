@@ -727,14 +727,35 @@ class PersonalAccountTest {
         store.selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
     }
 
+    @Test fun delayedRefusalCannotReplaceALaterPlayOnAnotherWorker() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        val delayed = phone.store.refusedCode(StartOutbox.newId())
+        val player = FinderStore(app, key = { key })
+        val latest = StartOutbox.newId()
+        player.playCode(phone.token, "bruno", latest)()
+        delayed()
+        assertEquals(latest, phone.store.latestCode("bruno").getString("code"))
+        val restarted = FinderStore(app, key = { key })
+        restarted.rememberLocks(phone.token, restarted.bearer(phone.token), JSONObject(phone.roster(null)))
+        restarted.selectViewers(JSONObject("""{"household":"home","people":["bruno"],"chooser":"bruno"}"""))
+        assertEquals(latest, restarted.latestCode("bruno").getString("code"))
+
+        val delayedPlay = player.playCode(phone.token, "bruno", StartOutbox.newId())
+        val refusal = StartOutbox.newId()
+        phone.store.refusedCode(refusal)()
+        delayedPlay()
+        assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
+    }
+
     @Test fun onlyTheOpenProfileRecoversItsLatestCode() {
         var time = 1000L
         val phone = SharedPhone(lockedPerson = null, now = { time })
         phone.choose("bruno", pin = false)
         val first = StartOutbox.newId()
         val next = StartOutbox.newId()
-        phone.store.keepCode(phone.token, "bruno", first)
-        phone.store.keepCode(phone.token, "bruno", next)
+        phone.store.playCode(phone.token, "bruno", first)()
+        phone.store.playCode(phone.token, "bruno", next)()
         phone.choose("caio", pin = false)
         assertEquals(0, phone.store.latestCode("bruno").length())
         assertEquals(0, phone.store.latestCode("caio").length())
@@ -742,9 +763,9 @@ class PersonalAccountTest {
         assertEquals(next, phone.store.latestCode("bruno").getString("code"))
         time += 7 * 86400000L
         assertEquals(0, phone.store.latestCode("bruno").length())
-        phone.store.keepCode(phone.token, "bruno", first)
+        phone.store.playCode(phone.token, "bruno", first)()
         phone.store.signOut()
-        phone.store.keepCode(phone.token, "bruno", next)
+        phone.store.playCode(phone.token, "bruno", next)()
         assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
     }
 

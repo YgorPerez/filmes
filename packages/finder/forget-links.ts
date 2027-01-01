@@ -2,6 +2,7 @@
 // loads this, and only the player the rest.
 
 export const CODE_KEY = 'finder:playback-code'
+export const PICKER_KEY = 'finder:playback-picker'
 export const LINKS_KEY = 'finder:links'
 /** The files of `set-aside-files.ts`. */
 export const SET_ASIDE_KEY = 'finder:set-aside'
@@ -25,6 +26,7 @@ export function forgetFiles(storage: Pick<Storage, 'removeItem'> | undefined) {
   forgetLinks(storage)
   try {
     storage?.removeItem(CODE_KEY)
+    storage?.removeItem(PICKER_KEY)
   } catch {
     // Storage may be denied even when other browser features work.
   }
