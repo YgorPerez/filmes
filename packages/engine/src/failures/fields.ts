@@ -211,7 +211,9 @@ export const discoveryOf = shape({
 const anyStep = shape({
   step: code,
   discovery: discoveryOf,
-  // Temporary playback diagnostics for failures 163 and 164.
+  // Temporary playback diagnostics for failures 162, 163 and 164.
+  converterMs: upTo(DAY_MS),
+  proxyMs: upTo(DAY_MS),
   remaining: upTo(100_000),
   waitConfirmed: flag,
   resolution: upTo(10_000),

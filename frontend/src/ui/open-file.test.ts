@@ -251,7 +251,9 @@ function linkHosts(finder: Host = ranged, link: Host = cors) {
 
 /** Stops the clock, for `soon` to run it. */
 const stopClock = () =>
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+  })
 
 /** Waits for what `check` expects, on a clock that runs ahead: however long the
  * page leaves between its tries, nobody waits for it here. */
@@ -860,7 +862,10 @@ test('the converter gets 15 seconds for the first fragment before timing out as 
 
 /** The converter's pieces never answer, or only with `first`; the Finder's own
  * path answers as `finder`. `live` counts the pieces still open. */
-function muteConverter(finder: Host, first?: Uint8Array<ArrayBuffer>) {
+function muteConverter(
+  finder: Host | ((init?: RequestInit) => Promise<Response>),
+  first?: Uint8Array<ArrayBuffer>,
+) {
   const pieces = { asked: 0, live: 0, liveAtFinder: undefined as unknown }
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url === own) {
@@ -898,6 +903,52 @@ function muteConverter(finder: Host, first?: Uint8Array<ArrayBuffer>) {
 const early = (converted: Conversion, moved: (left: Left) => void) =>
   openTracks(LINK, { converted, proxy: PROXY, preferOriginal: true, moved })
 
+test.each([4521, 5862])(
+  'the silent converter and a proxy taking %i ms have separate clocks (#162)',
+  async (proxyMs) => {
+    mediaSource()
+    let first = true
+    muteConverter(async (init) => {
+      if (first) {
+        first = false
+        await new Promise((resolve) => setTimeout(resolve, proxyMs))
+      }
+      return ranged(init)
+    })
+    const started = Promise.withResolvers<void>()
+    const moved = Promise.withResolvers<void>()
+    const steps: object[] = []
+    const from: ReturnType<FileStart> = {
+      time: 0,
+      languages: ['de'],
+      note: (step) => {
+        steps.push(step)
+        if (step.reason === 'started') started.resolve()
+        if (step.reason === 'failed/first_byte') moved.resolve()
+      },
+    }
+    startFile(document.createElement('video'), LINK, () => from, {
+      converted: converter(),
+      proxy: PROXY,
+    })
+    await started.promise
+    await vi.advanceTimersByTimeAsync(7000 + proxyMs - 1)
+    expect(steps).not.toContainEqual(
+      expect.objectContaining({ reason: 'failed/first_byte' }),
+    )
+    await vi.advanceTimersByTimeAsync(1)
+    await moved.promise
+    expect(steps).toContainEqual({
+      step: 'conversion',
+      reason: 'failed/first_byte',
+      origin: 'converter/silent',
+      format: 'server',
+      converterMs: 7000,
+      proxyMs,
+    })
+  },
+)
+
 test('a converter that says nothing for 7 seconds gives way to the Finder, and never reads beside it', async () => {
   mediaSource()
   const pieces = muteConverter(ranged)
@@ -920,6 +971,7 @@ test('a converter that says nothing for 7 seconds gives way to the Finder, and n
     reader: 'converter',
     reason: 'converter',
     said: { answer: 'silent', stage: 'first_byte' },
+    timing: { converterMs: 7000, proxyMs: 0 },
   })
   expect(told).toHaveBeenCalledExactlyOnceWith(false)
   play.stop()

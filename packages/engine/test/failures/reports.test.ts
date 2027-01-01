@@ -75,6 +75,13 @@ const REPORT = {
         providers: [{ slot: 1, state: 'answered', matched: 2, selected: 1 }],
       },
     },
+    {
+      step: 'conversion',
+      ago: 3100,
+      reason: 'failed/first_byte',
+      converterMs: 7000,
+      proxyMs: 4521,
+    },
     { step: 'start', ago: 2400, remaining: 0, waitConfirmed: true },
     {
       step: 'recovery',
@@ -128,6 +135,8 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
           step.discovery
             ? {
                 ...step,
+                converterMs: -1,
+                proxyMs: 'private',
                 videoMs: 'private',
                 waitConfirmed: 'private',
                 remaining: -1,
