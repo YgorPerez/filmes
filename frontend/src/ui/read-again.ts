@@ -1,6 +1,8 @@
 import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
 import { reportFailure } from '@filmes/finder/failure-report'
 import { isRefusal } from '#/content/required'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { SETTINGS_BACK } from './dates'
 import { isPage, type SavedPage } from './preference-saves'
 
 // Reads the page on screen again without risking what is on it (#4814). The
@@ -22,10 +24,22 @@ export const onReadAgain = ({ location }: { location: ParsedLocation }) =>
 /** Drops `page` from the router's cache once she leaves it, however long the
  * way out takes: its form starts from what was read before the save. */
 export function forgetOnLeaving(router: AnyRouter, page: SavedPage) {
-  const stop = router.subscribe('onLoad', () => {
+  const stop = router.subscribe('onLoad', ({ fromLocation, toLocation }) => {
     if (isPage(router.state.matches.at(-1), page)) return
     stop()
     router.clearCache({ filter: (match) => isPage(match, page) })
+    // On the way back to Ajustes, replace the discarded form before the
+    // next tap. The normal loader waits for saves and keeps failed choices.
+    if (
+      fromLocation?.pathname === AUDIO_PROFILE_PATH &&
+      toLocation.pathname === SETTINGS_BACK.href &&
+      page.whose === page.person &&
+      router.state.matches.at(-1)?.context.owner?.person === page.person
+    )
+      // A failed preload is retried and reported by the navigation.
+      void router
+        .preloadRoute({ to: AUDIO_PROFILE_PATH })
+        .catch(() => undefined)
   })
 }
 
