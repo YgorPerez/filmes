@@ -48,7 +48,28 @@ class StartOutboxTest {
         assertEquals(report(6).toString(), sent.single().getJSONObject("start").toString())
     }
 
-    @Test fun aSiteThatDoesNotTakeItIsNotAskedAgainAndNorIsOneAfterTwoDays() {
+    @Test fun replayAfterRestartNeedsAnAcknowledgmentAndExpiresByOccurrence() {
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        val start = report(5).put("timeline", JSONObject().put("day", today.minusDays(6).toString()))
+        outbox.keep(start)
+        outbox.send(post = post(400))
+        outbox.send(post = post(503))
+        outbox.send(post = post())
+        outbox.send(post = post())
+        assertEquals(3, sent.size)
+        outbox.keep(start)
+        outbox.send(now = today.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), post = post())
+        assertEquals(3, sent.size)
+    }
+
+    @Test fun overflowKeepsTheNewestSnapshots() {
+        repeat(20) { outbox.keep(report(5).put("id", it.toString().padStart(32, '0'))) }
+        outbox.send(post = post())
+        assertEquals(16, sent.size)
+        assertEquals(true, sent.any { it.getJSONObject("start").getString("id").endsWith("19") })
+    }
+
+    @Test fun aLegacyStartExpiresAfterTwoDays() {
         outbox.keep(report(5))
         outbox.send(post = post(400))
         outbox.keep(report(5))

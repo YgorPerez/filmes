@@ -396,6 +396,7 @@ test('anonymous detail outlives judgment, with overlapping spans and an explicit
       mode: 'phone',
       sample: 'real',
       entries,
+      gaps: [{ from: 4, to: 6 }],
       missing: ['firstByte', 'decoderReady', 'motion', 'sound', 'effective'],
     },
   ])
@@ -520,4 +521,17 @@ test('a stale prompt cannot replace the answer or charge time spent deciding', a
   expect(await it.tell(start([...prefix, ...PASSED]))).toBe(204)
   expect(await it.tell(start(prefix))).toBe(204)
   expect(await it.rows()).toMatchObject([ROW])
+})
+
+test('expired and future snapshots get no acknowledgement and cannot create a start', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  for (const day of ['2026-11-13', '2026-11-21']) {
+    const entries = [{ type: 'started', trigger: 'play', at: 0, order: 1 }]
+    expect(await it.tell(start(PASSED, { timeline: { day, entries } }))).toBe(
+      400,
+    )
+  }
+  expect(await it.rows()).toEqual([])
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toEqual([])
 })

@@ -2,7 +2,11 @@ import {
   playbackStarts,
   type PlaybackStarts,
 } from '@filmes/finder/playback-start-gather'
-import { isTold, startId } from '@filmes/finder/playback-start-report'
+import {
+  isTold,
+  startId,
+  startOutbox,
+} from '@filmes/finder/playback-start-report'
 import type { StartFailure } from '@filmes/finder/playback-start'
 import type { Asking } from './site'
 import type { NoSource } from './sources'
@@ -20,7 +24,9 @@ export const tvStarts = (ask: Asking): PlaybackStarts =>
       sample: navigator.webdriver ? 'controlled' : sample,
       events: [],
     }),
-    async (start) => isTold((await ask('desfecho', { start }))?.status),
+    startOutbox('tv', async (start) =>
+      isTold((await ask('desfecho', { start }))?.status),
+    ),
   )
 
 /** `recoveryKind` would bring its whole table to this page. */

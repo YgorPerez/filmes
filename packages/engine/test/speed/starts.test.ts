@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import {
   closePlaybackStarts,
+  keepPageSpeed,
   keepPlaybackStart,
   playbackStarts,
+  playbackTimelineByCode,
   type ClosedStart,
   type ToldStart,
 } from '../../src/index.ts'
@@ -174,4 +176,71 @@ test('a row has no id and no time of day', async () => {
   // Which start was closed, and never when.
   expect(closed).toEqual([{ id: 'one-start-of-somebody', day: '2026-11-20' }])
   expect(open).toEqual([])
+})
+
+test('offline snapshots count once by occurrence and never renew their seven days', async () => {
+  const f = useFixture()
+  const id = 'a'.repeat(32)
+  const timeline = {
+    day: '2026-11-15',
+    mode: 'phone',
+    sample: 'real',
+    control: false,
+    ordinal: 5,
+    entries: JSON.stringify([
+      { type: 'gap', at: 10, order: 4 },
+      { type: 'ended', at: 11, order: 5 },
+    ]),
+  }
+  const replay = async (day: string) => {
+    await keep(f, { id, timeline }, T, day)
+    await close(f, T + QUIET, day)
+  }
+  await replay('2026-11-16')
+  await replay('2026-11-21')
+  const read = (day: string) =>
+    f.ok(playbackTimelineByCode(id), { FILMES_HOJE: day })
+  expect(await read('2026-11-21')).toMatchObject([
+    { gaps: [{ from: 1, to: 4 }] },
+  ])
+  await replay('2026-11-22')
+  expect(await read('2026-11-22')).toEqual([])
+  expect(
+    await f.ok(playbackStarts, { FILMES_HOJE: '2026-11-22' }),
+  ).toMatchObject([{ day: '2026-11-15' }])
+  expect(await reasons(f, '2026-12-15')).toEqual([])
+})
+
+test('UTC midnight purges playback bytes without advancing the local page calendar', async () => {
+  const f = useFixture()
+  const clock = { FILMES_HOJE: undefined }
+  const id = 'b'.repeat(32)
+  const timeline = {
+    day: '2026-11-14',
+    mode: 'phone',
+    sample: 'real',
+    control: false,
+    ordinal: 1,
+    entries: JSON.stringify([{ type: 'ended', at: 1, order: 1 }]),
+  }
+  const write = () =>
+    f.ok(keepPlaybackStart(told({ id, timeline }), T, 4), clock)
+  try {
+    vi.setSystemTime('2026-11-14T01:00:00Z')
+    expect(await write()).toBe(true)
+    await f.ok(closePlaybackStarts(judge, T), clock)
+    vi.setSystemTime('2026-11-20T23:59:59Z')
+    expect(await f.ok(playbackTimelineByCode(id), clock)).toHaveLength(1)
+    await f.ok(keepPageSpeed({ page: 'film', device: 'phone', content: 200 }), {
+      FILMES_HOJE: '2026-10-22',
+    })
+    vi.setSystemTime('2026-11-21T00:00:00Z')
+    await f.ok(playbackStarts, clock)
+    expect(onDisk(f).includes(id)).toBe(false)
+    expect(await write()).toBe('expired')
+    expect(onDisk(f).includes(id)).toBe(false)
+    expect(onDisk(f).includes('2026-10-22')).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })

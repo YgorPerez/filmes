@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { Effect, Layer } from 'effect'
+import { DateTime, Effect, Layer } from 'effect'
 import { sleepWithoutHolding } from '../data/transfer.ts'
 import { Environment, Today, type PathName } from '../runtime/EngineError.ts'
 import { migrate } from './migrate.ts'
@@ -21,6 +21,7 @@ export function expiringFile({
   migrations,
   tables,
   sooner = {},
+  utcTables = [],
 }: {
   readonly path: PathName
   /** What it holds, for the log. */
@@ -28,6 +29,8 @@ export function expiringFile({
   readonly migrations: readonly string[]
   /** The ones that expire, by their `day`. */
   readonly tables: readonly string[]
+  /** Tables whose occurrence day rolls over at UTC midnight. */
+  readonly utcTables?: readonly string[]
   /** The ones that live less than the rest, and for how many days. */
   readonly sooner?: Readonly<Record<string, number>>
 }) {
@@ -43,10 +46,10 @@ export function expiringFile({
     return db
   }
 
-  const expire = (db: DatabaseSync, today: string) => {
+  const expire = (db: DatabaseSync, today: string, utc: string) => {
     for (const table of tables)
       db.prepare(`DELETE FROM ${table} WHERE day <= date(?, ?)`).run(
-        today,
+        utcTables.includes(table) ? utc : today,
         `-${sooner[table] ?? KEPT_DAYS} days`,
       )
   }
@@ -55,19 +58,22 @@ export function expiringFile({
    * it is committed. All synchronous. */
   const use = <A>(
     today: string,
-    run: (db: DatabaseSync) => A,
+    run: (db: DatabaseSync, utc: string) => A,
     after?: (db: DatabaseSync) => void,
   ) =>
     Effect.gen(function* () {
-      const { usersPool, path } = yield* Environment
+      const { usersPool, path, fixedToday } = yield* Environment
+      const utc = utcTables.length
+        ? (fixedToday ?? DateTime.formatIsoDate(yield* DateTime.now))
+        : today
       const file = yield* path(name)
       return yield* Effect.try({
         try: () => {
           const db = usersPool.take(file, open)
           try {
             db.exec('BEGIN IMMEDIATE')
-            expire(db, today)
-            const done = run(db)
+            expire(db, today, utc)
+            const done = run(db, utc)
             db.exec('COMMIT')
             after?.(db)
             return done

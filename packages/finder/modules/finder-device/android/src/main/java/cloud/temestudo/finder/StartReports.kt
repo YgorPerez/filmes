@@ -4,6 +4,9 @@ import android.content.Context
 import android.provider.Settings
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -93,36 +96,54 @@ internal class StartOutbox(private val folder: File) {
             folder.mkdirs()
             val file = file(report.getString("id"))
             val next = File(folder, "${file.name}.new")
-            next.writeText(report.toString())
+            val body = report.toString()
+            if (body.length > 65536) throw IOException("size")
+            next.writeText(body)
             if (!next.renameTo(file)) {
                 // Windows, where the tests run, does not rename over a file.
                 file.delete()
                 if (!next.renameTo(file)) throw IOException("rename")
             }
+            val others = folder.listFiles { it.extension == "json" && it != file }.orEmpty()
+            others.sortedByDescending { it.lastModified() }.drop(15).forEach { it.delete() }
         }
     }
 
     /** Sends [id], or everything that waits, with [post], which answers the HTTP status. */
-    fun send(id: String? = null, now: Long = System.currentTimeMillis(), post: (JSONObject) -> Int) {
+    fun send(id: String? = null, now: Long = System.currentTimeMillis(), post: (JSONObject) -> Int): Boolean {
         val waiting = synchronized(lock) { folder.listFiles { file -> file.extension == "json" } }.orEmpty()
+        var retry = false
         for (file in waiting.filter { id == null || it == file(id) }.sortedBy { it.lastModified() }) {
-            // The server knows an id for two days: later, it would count the start again.
-            if (now - file.lastModified() > KEPT_MS) synchronized(lock) { file.delete() }
-            else if (!sent(file, post)) return
+            if (!sent(file, now, post)) retry = true
         }
+        if (retry) retryNeeded.set(true)
+        return !retry
     }
 
-    /** Whether the next one may be tried. */
-    private fun sent(file: File, post: (JSONObject) -> Int): Boolean {
-        val said = synchronized(lock) { runCatching { file.readText() }.getOrNull() } ?: return true
-        // Cut short as the device lost its power.
-        val report = runCatching { JSONObject(said) }.getOrNull() ?: return synchronized(lock) { file.delete() }.let { true }
+    private fun sent(file: File, now: Long, post: (JSONObject) -> Int): Boolean {
+        val said = synchronized(lock) { attempt { file.readText() } } ?: return true
+        fun forget() = synchronized(lock) {
+            if (attempt { file.readText() } == said) file.delete()
+        }
+        val report = runCatching { JSONObject(said) }.getOrNull()
+        if (report == null) {
+            say("invalid")
+            forget()
+            return true
+        }
+        val day = report.optJSONObject("timeline")?.optString("day")
+        val expired = if (day == null) now - file.lastModified() > KEPT_MS else {
+            val today = Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).toLocalDate()
+            val start = attempt { LocalDate.parse(day) }
+            start == null || start > today || start <= today.minusDays(7)
+        }
+        if (expired) {
+            forget()
+            return true
+        }
         val status = attempt { post(JSONObject().put("start", report)) } ?: return false
-        // 400: this site does not take it, now or later.
-        if (status !in 200..299 && status != 400) return false.also { say("HTTP $status") }
-        if (status == 400) say("HTTP 400")
-        // More was told meanwhile.
-        synchronized(lock) { if (runCatching { file.readText() }.getOrNull() == said) file.delete() }
+        if (status !in 200..299) return false.also { say("HTTP $status") }
+        forget()
         return true
     }
 
@@ -141,6 +162,9 @@ internal class StartOutbox(private val folder: File) {
     companion object {
         /** The app's screens and its player share the folder. */
         private val lock = Any()
+        // Only a failed POST wakes the retry worker. An intent saved during
+        // startup or offline viewing still waits for the normal handoff.
+        val retryNeeded = java.util.concurrent.atomic.AtomicBoolean()
         const val KEPT_MS = 47 * 3_600_000L
         fun newId() = java.util.UUID.randomUUID().toString()
     }

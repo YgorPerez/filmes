@@ -242,6 +242,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         }
         connectivity?.registerDefaultNetworkCallback(network)
         deliveryWorker.execute { retryDepartures() }
+        deliveryWorker.scheduleWithFixedDelay({
+            if (StartOutbox.retryNeeded.getAndSet(false) && !failureWorker.isShutdown)
+                failureWorker.execute(::sendStarts)
+        }, 60, 60, java.util.concurrent.TimeUnit.SECONDS)
         // Before the screens say who is there now: a crash is of whoever was there last.
         failureWorker.execute {
             runCatching {

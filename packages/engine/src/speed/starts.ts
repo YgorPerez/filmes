@@ -52,22 +52,32 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
   quietAt: number,
   most: number,
 ) {
-  const { today } = yield* Run
-  return yield* withSpeeds(today, (db) => {
-    const { closed, waits, open } = db
+  const { today: local } = yield* Run
+  return yield* withSpeeds(local, (db, today) => {
+    const occurrence = timeline?.day ?? null
+    if (
+      occurrence &&
+      (occurrence > today ||
+        Date.parse(today) - Date.parse(occurrence) >= 7 * 86400000)
+    )
+      return 'expired' as const
+    // Once the short legacy tombstone is gone, a retained snapshot with
+    // no pending judgment still proves the play has already been counted.
+    const { closed, waits, open, known } = db
       .prepare(
         `SELECT EXISTS (SELECT 1 FROM closed_starts WHERE id = ?1) AS closed,
            EXISTS (SELECT 1 FROM open_starts WHERE id = ?1) AS waits,
+           EXISTS (SELECT 1 FROM playback_timelines WHERE id = ?1) AS known,
            (SELECT count(DISTINCT id) FROM open_starts) AS open`,
       )
-      .get(id) as { closed: number; waits: number; open: number }
-    if (!closed && !waits && open >= most) return false
+      .get(id) as { closed: number; known: number; waits: number; open: number }
+    if (!closed && !known && !waits && open >= most) return false
     if (timeline) {
       const { day = today, mode, sample, control, ordinal, entries } = timeline
       // Offline delivery never resets the clock. A control on either Cast
       // device labels the entire play, even when reports arrive out of order.
       db.prepare(`INSERT INTO playback_timelines
-        SELECT ?, ?, ?, ?, ?, min(?, ?), ?, ? WHERE ? > date(?, '-7 days')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id,part) DO UPDATE SET
           sample=excluded.sample, day=min(day,excluded.day), ordinal=excluded.ordinal, entries=excluded.entries
         WHERE excluded.ordinal > ordinal AND mode=excluded.mode AND
@@ -78,11 +88,8 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         sample,
         Number(control),
         day,
-        today,
         ordinal,
         entries,
-        day,
-        today,
       )
       db.prepare(`UPDATE playback_timelines SET control=1 WHERE id=? AND
         (? OR EXISTS (SELECT 1 FROM playback_timelines WHERE id=? AND control=1))`).run(
@@ -91,14 +98,18 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         id,
       )
     }
-    if (closed) return true
+    if (closed || (known && !waits)) return true
+    if (occurrence)
+      db.prepare(
+        'UPDATE open_starts SET day=? WHERE id=? AND (day IS NULL OR day>?)',
+      ).run(occurrence, id, occurrence)
     db.prepare(
-      `INSERT INTO open_starts (id, part, events, last, quiet_at, report)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO open_starts (id, part, events, last, quiet_at, report, day)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT DO UPDATE SET events = excluded.events, last = excluded.last,
          quiet_at = excluded.quiet_at, report = excluded.report
-       WHERE (excluded.events, excluded.last) >= (events, last)`,
-    ).run(id, part, events, last, quietAt, report)
+       WHERE (excluded.events, excluded.last) > (events, last) OR ((excluded.events, excluded.last) = (events, last) AND excluded.report <> report)`,
+    ).run(id, part, events, last, quietAt, report, occurrence)
     return true
   })
 })
@@ -115,14 +126,14 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
   now: number,
   most = 100,
 ) {
-  const { today } = yield* Run
-  return yield* withSpeeds(today, (db) => {
+  const { today: local } = yield* Run
+  return yield* withSpeeds(local, (db, today) => {
     const quiet = db
       .prepare(
-        `SELECT id FROM open_starts
+        `SELECT id, min(day) AS day FROM open_starts
          GROUP BY id HAVING max(quiet_at) <= ? ORDER BY max(quiet_at) LIMIT ?`,
       )
-      .all(now, most) as { id: string }[]
+      .all(now, most) as { id: string; day: string | null }[]
     const told = db.prepare('SELECT report FROM open_starts WHERE id = ?')
     const add = db.prepare(
       `INSERT INTO playback_starts
@@ -133,13 +144,13 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
     const forget = db.prepare('DELETE FROM open_starts WHERE id = ?')
     let done = 0
     let read = 0
-    for (const { id } of quiet) {
+    for (const { id, day } of quiet) {
       if (read >= MOST_READ) break
       const reports = told.all(id).map(({ report }) => String(report))
       for (const { length } of reports) read += length
       const row = judge(reports)
       add.run(
-        today,
+        day ?? today,
         row.mode,
         row.sample,
         row.verdict,
@@ -150,7 +161,7 @@ export const closePlaybackStarts = Effect.fnUntraced(function* (
         row.retries,
         JSON.stringify(row.stages),
       )
-      close.run(id, today)
+      close.run(id, day ?? today)
       forget.run(id)
       done++
     }
@@ -186,6 +197,19 @@ type Observation = {
   order: number
   moving?: boolean
   state?: string
+}
+
+function missingIntervals(entries: readonly Observation[]) {
+  const gaps: Array<{ from: number; to: number }> = []
+  let from = 1
+  for (const { type, order } of entries) {
+    if (type === 'gap') continue
+    if (order > from) gaps.push({ from, to: order - 1 })
+    from = order + 1
+  }
+  const last = entries.at(-1)?.order ?? 0
+  if (last >= from) gaps.push({ from, to: last })
+  return gaps
 }
 
 function missingObservations(
@@ -238,6 +262,7 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
           mode: String(row['mode']),
           sample: String(row['sample']),
           entries,
+          gaps: missingIntervals(entries),
           missing: missingObservations(entries, part, parts.length === 1),
         }
       }),

@@ -42,6 +42,12 @@ export interface PageSpeedReport {
 
 const MEASURES = ['content', 'answer'] as const
 
+const playbackTables = [
+  'open_starts',
+  'playback_starts',
+  'closed_starts',
+  'playback_timelines',
+]
 const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
   path: 'speed',
   what: 'page speeds',
@@ -60,9 +66,12 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     `,
     STARTS_SCHEMA,
     TIMELINE_SCHEMA,
+    `ALTER TABLE open_starts ADD COLUMN day TEXT;
+     UPDATE open_starts SET day=(SELECT min(day) FROM playback_timelines t WHERE t.id=open_starts.id);`,
   ],
-  tables: ['speeds', 'playback_starts', 'closed_starts', 'playback_timelines'],
-  sooner: { closed_starts: CLOSED_DAYS, playback_timelines: 7 },
+  tables: ['speeds', ...playbackTables],
+  utcTables: playbackTables,
+  sooner: { open_starts: 7, closed_starts: CLOSED_DAYS, playback_timelines: 7 },
 })
 export { speedExpiryLayer, withSpeeds }
 
