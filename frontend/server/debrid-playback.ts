@@ -3462,6 +3462,9 @@ async function resolveThrough(
     options.ahead ? { ...options, play: undefined } : options,
   )
   let more: ReadMore | undefined
+  let deferred: Awaited<ReturnType<typeof resolveCandidates>> | undefined
+  let authorization: ReturnType<Authorize> | undefined
+  const authorizePlay = () => (authorization ??= authorize())
   // A listing may look eligible until the file's actual tracks are read.
   // Every list spends the same search budget and none outlives this play.
   while (true) {
@@ -3523,16 +3526,34 @@ async function resolveThrough(
       return current
     }
     try {
-      return await resolveCandidates(
+      const result = await resolveCandidates(
         media,
         clients,
         { options, turn, lists },
-        authorize,
+        authorizePlay,
         candidates,
         refill,
       )
+      // A completed catalog can still have a cold episode numbering. The
+      // player stops on an exhausted advance, so finish this authorized
+      // search before reporting the refusal.
+      if (
+        !options.preparationWidth ||
+        !current.resume ||
+        current.waiting ||
+        !('advance' in result) ||
+        result.advance.reason === 'preparing'
+      )
+        return result
+      deferred = result
+      more = current.resume
+      time.signal.throwIfAborted()
     } catch (error) {
       more = candidates.resume
+      if (!more && deferred && reason(error) === 'no_source') {
+        time.signal.throwIfAborted()
+        return deferred
+      }
       if (
         !more ||
         options.manual ||

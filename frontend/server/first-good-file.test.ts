@@ -3800,3 +3800,79 @@ test.each(['ready', 'exhausted', 'cancelled'])(
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each([true, false])(
+  'a mixed refusal checks the cold episode numbering before advancing (HD available: %s) (#6242)',
+  async (available) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      closeFileTracks()
+    })
+    const quick = delayedEpisodes('quick')
+    const slow = delayedEpisodes('slow')
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const heads: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === 'HEAD') heads.push(String(url))
+      if (String(url).endsWith('/a.mkv'))
+        return new Response(null, { status: 404 })
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const client = key('cold-' + String(available))
+    delete client.fetch
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    client.held = () => inventory.promise
+    const adding = vi.spyOn(client, 'add').mockImplementation(async () => {
+      inventory.resolve(new Map())
+      throw new DebridFailure('file_refused')
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        play: 'cold-' + String(available),
+        step: true,
+        preparationWidth: 2,
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    quick.primary.answer(
+      { ...own('a'), ...originalLink('a') },
+      own(available ? '6' : '7', 2160),
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(adding).toHaveBeenCalledOnce()
+    expect(quick.calls).toEqual(['5:13'])
+    quick.alternate.answer(
+      ...(available ? [{ ...mapped('b'), ...originalLink('b') }] : []),
+    )
+    slow.alternate.answer()
+    slow.primary.answer()
+    expect(await waits(playing)).toBe(false)
+    const result = await playing
+    expect(result).toMatchObject(
+      available
+        ? {
+            resolution: 1080,
+            audio: ['ja'],
+            link: { url: originalLink('b').direct!.url },
+          }
+        : { advance: { reason: 'file_restricted', remaining: 0 } },
+    )
+    for (const provider of [quick, slow])
+      expect(provider.calls).toEqual(['5:13', '2:13'])
+    expect(heads).toEqual(
+      (available ? ['a', 'b'] : ['a']).map(
+        (letter) => originalLink(letter).direct!.url,
+      ),
+    )
+    expect(authorize).toHaveBeenCalledOnce()
+    expect(adding).toHaveBeenCalledOnce()
+  },
+)
