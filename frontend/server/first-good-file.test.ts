@@ -9,6 +9,7 @@ import {
 } from './addons/stremio'
 import type { DebridClient } from './debrid-client'
 import { closeFileTracks, recordTracks, type FileTracks } from './file-tracks'
+import { forgetDirectLinks } from './direct-probe'
 import { playbackFile } from './playback-file'
 import {
   closeServerStages,
@@ -110,6 +111,7 @@ function downloadedFile(filename: string, dead: string[] = []) {
 
 beforeEach(() => {
   forgetKeptLists()
+  forgetDirectLinks()
   forgetAddonAnswers()
   forgetNumbers()
   downloaded = []
@@ -233,7 +235,7 @@ function patience() {
 
 const exact = { ...pt, exactQuality: 720, anyAudio: true }
 test.each<[string, Partial<Stream>, SourceOptions, boolean]>([
-  ['720p in her language', { resolution: 720 }, pt, true],
+  ['720p in her language', { resolution: 720 }, pt, false],
   ['480p in her language', { resolution: 480 }, pt, false],
   ['another language', { audio: ['en'] }, pt, false],
   [
@@ -274,7 +276,9 @@ test('what comes after the time of the addons is looked at the same way', async 
   over()
   expect(await waits(found)).toBe(true)
   second.answer(stream('b', { resolution: 720 }))
-  expect(await found).toMatchObject({ more: true, resolution: 720 })
+  expect(await waits(found)).toBe(true)
+  slow.answer(stream('c'))
+  expect(await found).toMatchObject({ resolution: 1080 })
 })
 
 test('an addon that fails is the end of the wait, not of the play', async () => {
@@ -1838,6 +1842,125 @@ const japanese = {
   original: ['ja'],
   requestedAudio: 'ja',
 }
+test('a direct original starts beside debrid while UHD is pending and keeps its number (#6242)', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const later = vi.fn<Addon['streams']>(slow.addon.streams)
+  const from = [quick.addon, { ...slow.addon, streams: later }]
+  const url = 'https://93.184.215.14/original.mkv'
+  const options = { ...japanese, verifyOriginal: true }
+  const clients = [key('ready', 'b')]
+  const video = await (await japaneseVideo()).arrayBuffer()
+  const probe = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+    async (_url, init) =>
+      new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      }),
+  )
+  vi.stubGlobal('fetch', probe)
+  quick.answer(
+    stream('a', { audio: ['ja'], direct: { url, showsAddon: () => false } }),
+  )
+  const playing = resolveAddon(film, clients, options, allow, from)
+  await waits(playing)
+  expect(probe.mock.calls.map(([url]) => String(url))).toContain(url)
+  expect(await waits(playing)).toBe(false)
+  expect(await playing).toMatchObject({ link: { url }, next: 1, more: true })
+  slow.answer(stream('b', { audio: ['ja'], resolution: 2160 }))
+  expect(numbers(await refreshAddon(film, clients, options, from))).toEqual({
+    a: 1,
+    b: 2,
+  })
+  expect(later).toHaveBeenCalledTimes(1)
+})
+
+test.each(['ready', 'cancelled', 'dub'])(
+  'after a refused direct offer, discovery ends with %s (#6242)',
+  async (outcome) => {
+    const viewer = new AbortController()
+    const [quick, next, slow] = [held('quick'), held('next'), held('slow')]
+    const clients = [key('ready', 'b')]
+    const probe = vi.fn<() => Promise<Response>>(
+      async () => new Response(null, { status: 404 }),
+    )
+    vi.stubGlobal('fetch', probe)
+    quick.answer(
+      stream('d', {
+        audio: ['ja'],
+        direct: {
+          url: 'https://93.184.215.14/dead.mp4',
+          showsAddon: () => false,
+        },
+      }),
+    )
+    const playing = resolveAddon(
+      film,
+      clients,
+      { ...japanese, signal: viewer.signal },
+      allow,
+      [quick.addon, next.addon, slow.addon],
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(probe).toHaveBeenCalled()
+    if (outcome === 'cancelled') viewer.abort()
+    expect(await waits(playing)).toBe(outcome !== 'cancelled')
+    next.answer(stream('b', { audio: [outcome === 'dub' ? 'en' : 'ja'] }))
+    expect(await waits(playing)).toBe(outcome === 'dub')
+    slow.answer()
+    const result = await playing
+    expect('url' in result).toBe(outcome === 'ready')
+    const cancelled = expect.any(String) as string
+    const expected =
+      outcome === 'ready'
+        ? { url: 'https://cdn.example/ready.mp4', more: true }
+        : {
+            error: outcome === 'dub' ? 'no_source' : cancelled,
+          }
+    expect(result).toMatchObject(expected)
+  },
+)
+
+test('without debrid, a failed link can yield to another addon before the last reply (#6242)', async () => {
+  const [quick, next, slow] = [held('quick'), held('next'), held('slow')]
+  quick.answer(
+    stream('d', {
+      audio: ['ja'],
+      direct: {
+        url: 'https://93.184.215.14/dead.mp4',
+        showsAddon: () => false,
+      },
+    }),
+  )
+  const first = await torrentSources(film, { ...japanese, torrents: true }, [
+    quick.addon,
+    next.addon,
+    slow.addon,
+  ])
+  expect(first.more).toBe(true)
+  const recovery = first.recover?.()
+  expect(recovery).toBeDefined()
+  next.answer(stream('b', { audio: ['ja'] }))
+  expect(await recovery).toMatchObject({ more: true })
+  slow.answer()
+})
+
+test('an uncached UHD offer does not hold a ready HD answer for the last addon (#6242)', async () => {
+  const [quick, next, slow] = [held('quick'), held('next'), held('slow')]
+  const client = key('ready', 'b')
+  const fetch = vi.fn<NonNullable<DebridClient['fetch']>>(client.fetch!)
+  quick.answer(stream('a', { audio: ['ja'], resolution: 2160 }))
+  const playing = resolveAddon(film, [{ ...client, fetch }], japanese, allow, [
+    quick.addon,
+    next.addon,
+    slow.addon,
+  ])
+  expect(await waits(playing)).toBe(true)
+  next.answer(stream('b', { audio: ['ja'] }))
+  expect(await waits(playing)).toBe(false)
+  expect(await playing).toMatchObject({ resolution: 1080, more: true })
+  expect(fetch).not.toHaveBeenCalled()
+  slow.answer()
+})
+
 test('confirmed Japanese dialogue leads unread UHD and Japanese commentary over a dub', async () => {
   onTestFinished(closeFileTracks)
   const { addon, answer } = held('fake')
@@ -2531,8 +2654,8 @@ async function clocked<A>(work: Promise<A>) {
 
 test.each([
   ['is silent', { ms: 8000, fails: true }, 1080, 3300],
-  ['is silent, with 720p here', { ms: 8000, fails: true }, 720, 4000],
-  ['fails after 5 s, with 720p here', { ms: 5000, fails: true }, 720, 4000],
+  ['is silent, with 720p here', { ms: 8000, fails: true }, 720, 11000],
+  ['fails after 5 s, with 720p here', { ms: 5000, fails: true }, 720, 8000],
   ['fails at once', { ms: 300, fails: true }, 720, 600],
   ['answers', { ms: 300 }, 720, 600],
 ] as const)(
@@ -2583,10 +2706,10 @@ test('an addon that fails in the other numbering does not lengthen the wait for 
     play([...from, broken], { ...japanese, play: 'broken' }, finalDeclaration),
   )
   expect(answer).toMatchObject({ resolution: 720, audio: ['ja'] })
-  expect(took).toBe(4000)
+  expect(took).toBe(11000)
 })
 
-test('a play that goes on past a silent addon asks no other numbering while the first one has a file (#6003)', async () => {
+test('a capped play asks no other numbering while the first one has a file at the cap (#6003)', async () => {
   onTestFinished(closeFileTracks)
   downloadedFile('Black Clover S05E13 Final Declaration.mkv')
   downloaded = ['a', 'c']
@@ -2608,9 +2731,9 @@ test('a play that goes on past a silent addon asks no other numbering while the 
     },
   }
   const addons = [catalog, from[1]!]
-  const options = { ...japanese, play: 'catalog' }
+  const options = { ...japanese, play: 'catalog', cap: 720 }
   const first = await clocked(play(addons, options, finalDeclaration))
-  expect(first).toMatchObject({ took: 3000, answer: { audio: ['ja'] } })
+  expect(first).toMatchObject({ took: 0, answer: { audio: ['ja'] } })
   const again = await clocked(
     play(
       addons,
@@ -2637,7 +2760,7 @@ test('an addon that answered the first numbering keeps its time for a better fil
   expect(took).toBe(4000)
 })
 
-test('what a silent addon brings late joins the list and leaves the file that plays (#6003)', async () => {
+test('a slow original in 1080p still beats 720p after the head start (#6242)', async () => {
   onTestFinished(closeFileTracks)
   downloadedFile(alternateFile.filename!)
   downloaded = ['a', 'b']
@@ -2647,12 +2770,11 @@ test('what a silent addon brings late joins the list and leaves the file that pl
   const options = { ...japanese, play: 'late' }
   const first = await clocked(play(from, options, finalDeclaration))
   expect(first).toMatchObject({
-    took: 4000,
-    answer: { next: 1, more: true, file: { infoHash: 'a'.repeat(40) } },
+    took: 7000,
+    answer: { next: 1, resolution: 1080, file: { infoHash: 'b'.repeat(40) } },
   })
-  await vi.advanceTimersByTimeAsync(4000)
   const list = await torrentSources(finalDeclaration, options, from, true)
-  expect(numbers(list)).toEqual({ a: 1, b: 2 })
+  expect(numbers(list)).toEqual({ b: 1, a: 2 })
   expect(asked).toHaveLength(4)
 })
 
@@ -2713,13 +2835,13 @@ test('the list asked right after the first answer waits for the late file and as
   downloadedFile('Black Clover S05E13 Final Declaration.mkv')
   downloaded = ['a', 'b', 'c']
   const { asked, from } = twoAddons({ ms: 300 }, [mapped('c')], {
-    quick: [own('a', 720)],
-    other: { ms: 5000, files: [own('b')] },
+    quick: [own('a')],
+    other: { ms: 2500, files: [own('b')] },
   })
   const options = { ...japanese, play: 'whole' }
   const first = await clocked(play(from, options, finalDeclaration))
   expect(first).toMatchObject({
-    took: 3000,
+    took: 300,
     answer: { more: true, file: { infoHash: 'a'.repeat(40) } },
   })
   const { answer } = await clocked(

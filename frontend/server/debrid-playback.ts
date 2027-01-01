@@ -356,6 +356,7 @@ const mayStartEarly = (
 ) => play !== undefined && !refresh && !whole && !everyAddon
 
 type Discovery = Awaited<ReturnType<typeof discoverUntil>>
+type ReadMore = () => Promise<Discovery>
 
 function usableListing(
   media: Media,
@@ -396,7 +397,7 @@ async function numberedList(
   from: readonly Addon[],
   signal: AbortSignal,
   whole: boolean,
-  remaining?: Discovery['remaining'],
+  remaining?: ReadMore,
 ) {
   const numbers = sourceNumbers(options.play, !whole && begins(media, options))
   const { blocked, preferredFile, expectedFile, manual } = options
@@ -438,8 +439,14 @@ async function numberedList(
       ),
   )
   found.useListing?.()
+  // Finish this numbering before falling back to the other one.
+  const { next, remaining: alternate } = found
+  const more: ReadMore | undefined = next
+    ? async () => ({ ...(await next()), remaining: alternate })
+    : undefined
   return {
-    remaining: found.remaining,
+    next: more,
+    remaining: alternate,
     streams: numbers.files(found.streams),
     waiting: found.waiting,
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
@@ -463,7 +470,7 @@ export async function torrentSources(
 ) {
   const ranking = { ...options, debrid: false as const }
   const signal = AbortSignal.timeout(SEARCH_MS)
-  const read = async (remaining?: Discovery['remaining']) => {
+  const read = async (remaining?: ReadMore) => {
     try {
       signal.throwIfAborted()
       options.signal?.throwIfAborted()
@@ -486,16 +493,23 @@ export async function torrentSources(
         choices,
         more: list.waiting > 0 || undefined,
         toCome: toCome(list.waiting) || undefined,
-        remaining: list.remaining,
+        remaining: list.next ?? list.remaining,
       }
     } catch (error) {
       return { error: reason(error) }
     }
   }
-  const { remaining, ...first } = await read()
-  if (!remaining || whole || options.manual || options.expectedFile)
-    return first
-  return { ...first, recover: () => read(remaining) }
+  type Result = Awaited<ReturnType<typeof read>> & {
+    recover?: () => Promise<Result>
+  }
+  async function attempt(more?: ReadMore): Promise<Result> {
+    const result = await read(more)
+    const { remaining } = result
+    if (!remaining || whole || options.manual || options.expectedFile)
+      return result
+    return { ...result, recover: () => attempt(remaining) }
+  }
+  return attempt()
 }
 /** No candidate opened: how many were tried. */
 class Tried extends Failure {
@@ -2268,7 +2282,7 @@ async function rankedCandidates(
   search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
   ),
-  remaining?: Discovery['remaining'],
+  remaining?: ReadMore,
 ) {
   const { deadline, signal } = time
   const debrid = {
@@ -2377,6 +2391,7 @@ async function rankedCandidates(
       keys,
       signal,
       ends: time.ends,
+      next: list.next,
       remaining: list.remaining,
       search,
       waysOf,
@@ -2441,15 +2456,16 @@ async function rankedCandidates(
   }
   const counted = arrange(await counting, keys, list)
   const [lead] = counted.compatible
-  if (waitForAddons(list.waiting, options, lead, counted.playsNow))
+  if (list.next && waitForAddons(list.waiting, options, lead, counted.playsNow))
     return rankedCandidates(
       media,
       clients,
-      { ...options, everyAddon: true },
+      options,
       from,
       whole,
       time,
       search,
+      list.next,
     )
   list.keep(counted.files, list.waiting > 0)
   return counted
@@ -3307,25 +3323,6 @@ function episodeOptions(
   }
 }
 
-/** What a play already asked of its addons. */
-type Listed = Pick<SourceOptions, 'everyAddon'> & Pick<Discovery, 'remaining'>
-
-/** What to ask for next, once `candidates` ended with `error`; undefined when
- * the play ends with it too. */
-function nextList(
-  error: unknown,
-  listed: Listed,
-  { waiting, remaining }: RankedCandidates,
-  { manual, expectedFile }: SourceOptions,
-  isMapped: boolean,
-): Listed | undefined {
-  if (manual || expectedFile || listed.remaining) return undefined
-  if (reason(error) !== 'no_source') return undefined
-  // The addons still to answer may have it under the catalog numbering.
-  if (isMapped && waiting > 0 && !listed.everyAddon) return { everyAddon: true }
-  return remaining && { ...listed, remaining }
-}
-
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -3344,34 +3341,38 @@ async function resolveThrough(
   const search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
   )
-  let listed: Listed = { everyAddon: options.everyAddon }
+  let more: ReadMore | undefined
   // A listing may look eligible until the file's actual tracks are read.
   // Every list spends the same search budget and none outlives this play.
   while (true) {
-    const asked = { ...options, everyAddon: listed.everyAddon }
     const candidates = await rankedCandidates(
       media,
       clients,
-      asked,
+      options,
       from,
       false,
       time,
       search,
-      listed.remaining,
+      more,
     )
     try {
       return await resolveCandidates(
         media,
         clients,
-        { options: asked, turn, lists },
+        { options, turn, lists },
         authorize,
         candidates,
       )
     } catch (error) {
-      const next = nextList(error, listed, candidates, options, Boolean(mapped))
-      if (!next) throw error
+      more = candidates.next ?? candidates.remaining
+      if (
+        !more ||
+        options.manual ||
+        options.expectedFile ||
+        reason(error) !== 'no_source'
+      )
+        throw error
       time.signal.throwIfAborted()
-      listed = next
     }
   }
 }

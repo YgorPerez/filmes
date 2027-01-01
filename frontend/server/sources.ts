@@ -473,7 +473,12 @@ export async function discoverUntil(
   return firstUsable(primary, alternate, usable, slow.promise)
 }
 
-type Answer = Awaited<ReturnType<typeof discoverListing>>
+type Answer = {
+  streams: Stream[]
+  waiting: number
+  useListing?: ReturnType<typeof observeListing>
+  next?: () => Promise<Answer>
+}
 type Listing = Answer & { remaining?: () => Promise<Answer> }
 
 // Provider failures are already recorded by discoverListing. A failed
@@ -594,6 +599,7 @@ async function discoverListing(
     ),
   )
   const others = from.some((addon) => isKept(addon, media))
+  let changed = Promise.withResolvers<void>()
   const answered = Promise.all(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh, others, counts[i]!)
@@ -631,6 +637,8 @@ async function discoverListing(
         failed++
       }
       replies[i] = reply
+      changed.resolve()
+      changed = Promise.withResolvers<void>()
       if (!enough) return
       // Answers already here come in together.
       await turn()
@@ -666,8 +674,29 @@ async function discoverListing(
   })
   cancelled?.throwIfAborted()
   observed('listed', found.streams.length)
-  rememberListing(media.film, found.streams)
-  return { ...found, useListing }
+  // A listing is only an offer. If it cannot open, resume on the same
+  // replies, including any that arrived during the probe (#6242).
+  function snapshot(streams: Stream[], left: number): Answer {
+    rememberListing(media.film, streams)
+    if (!left || !enough) return { streams, waiting: left, useListing }
+    const next = async (): Promise<Answer> => {
+      const seen = new Set(streams.map(listedFile))
+      while (true) {
+        cancelled?.throwIfAborted()
+        const count = waiting()
+        if (!count) return snapshot((await every).streams, 0)
+        if (count < left) {
+          const all = listing(replies, counts, files)
+          const fresh = all.filter((s) => !seen.has(listedFile(s)))
+          if (enough(fresh, late())) return snapshot(all, count)
+        }
+        const reply = changed.promise
+        await (cancelled ? addonUntil(reply, cancelled) : reply)
+      }
+    }
+    return { streams, waiting: left, useListing, next }
+  }
+  return snapshot(found.streams, found.waiting)
 }
 
 type DeliveryHistory = ReturnType<
@@ -1550,7 +1579,9 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
     !s.camera &&
     (exactQuality === undefined || s.resolution === exactQuality) &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
-    wanted(s, requestedAudio ?? language, ranking) &&
+    (isDirect(s)
+      ? linkWanted(s, ranking) && !linkUnproven(s, ranking)
+      : wanted(s, requestedAudio ?? language, ranking)) &&
     !(
       !isDirect(s) &&
       s.ambiguousAudio === true &&
@@ -1574,26 +1605,24 @@ const needOf = (s: Ranked, asked: Ranking) =>
     ? 0
     : converterNeed(s, throughKey(s, asked), 'debrid')
 
-/** Whether it plays on the device with nothing from the addons still to
- * answer: a debrid may have ready what another one still lists. */
+/** A compatible link can be probed as soon as it arrives, even in a Casa
+ * with debrid. Only the probe can release it to the player (#6242). */
 const playsWithout = (s: Ranked, ranking: Ranking) =>
   !lacksDecoder(s, ranking.capabilities) &&
   (isDirect(s)
-    ? !ranking.debrid
+    ? takesLink(s, ranking)
     : !refusedByAll(s, ranking) &&
       (s.selfSufficient === true || playsHere(s, ranking)))
 
 /** Whether the stream is enough once the addons had their time (`PATIENCE_MS`):
- * an older client picks a quality in any language, and with no quality picked
- * 720p will do. Better ones that come later join the
- * list. */
+ * keep the quality floor while a better file may still arrive (#6242).
+ * An older client can pick an exact quality in any language. */
 export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { exactQuality, pickedQuality, anyAudio, marksAudio } = ranking
+  const { exactQuality, anyAudio, marksAudio } = ranking
   if (exactQuality !== undefined && anyAudio && !marksAudio)
     return (
       !s.camera && s.resolution === exactQuality && playsWithout(s, ranking)
     )
-  const least = pickedQuality ? limit : Math.min(720, limit)
   return goodEnough(
     s,
     {
@@ -1602,7 +1631,7 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
       carried: undefined,
       titleLength: undefined,
     },
-    least,
+    limit,
   )
 }
 

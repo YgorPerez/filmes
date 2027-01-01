@@ -3882,18 +3882,22 @@ async function torrentPlayback(
   const attempt = (found: Parameters<typeof torrentAttempt>[5]) =>
     torrentAttempt(engine, request, body, options, title, found, debrid)
   // A browser can hand torrents to the app if neither numbering plays here.
-  const { answer, handoff } = await attempt(sources)
-  if (answer) return answer
-  const none = () => handoff ?? response({ error: 'no_source' }, 404)
-  if (!('recover' in sources) || !sources.recover) return none()
-  const next = await sources.recover()
-  if (next.error !== undefined) {
-    if (!handoff) return addonFailure(next.error)
-    console.warn('Finder resolver alternate discovery', next.error)
-    return handoff
+  let current = sources
+  let handoff: Response | undefined
+  while (true) {
+    const result = await attempt(current)
+    if (result.answer) return result.answer
+    handoff ??= result.handoff
+    if (!current.recover)
+      return handoff ?? response({ error: 'no_source' }, 404)
+    const next = await current.recover()
+    if (next.error !== undefined) {
+      if (!handoff) return addonFailure(next.error)
+      console.warn('Finder resolver alternate discovery', next.error)
+      return handoff
+    }
+    current = next
   }
-  const recovered = await attempt(next)
-  return recovered.answer ?? handoff ?? recovered.handoff ?? none()
 }
 
 /** Whether the device plays the file with no debrid: a link (#3602), or a
