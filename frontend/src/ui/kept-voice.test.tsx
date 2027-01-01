@@ -515,6 +515,34 @@ describe('the next episode (#6162)', () => {
     })
   })
 
+  it.each([
+    { where: 'same', tracks: ['fr', 'en'], expected: 'en' },
+    { where: 'other', tracks: ['en'], expected: 'en' },
+    { where: 'other', tracks: ['de'], expected: 'fr' },
+    { where: 'other', tracks: ['und'], expected: 'fr' },
+  ])(
+    'a later pick in the $where file with $tracks follows a French opening pick',
+    async ({ where, tracks, expected }) => {
+      const first = await plays(
+        where === 'same' ? tracks : ['fr'],
+        episode(1),
+        'fr',
+      )
+      expect(first.on()).toBe('fr')
+      if (where === 'same') await first.picks('en')
+      else {
+        const stale = first.reader()
+        await first.asks('en')
+        await first.shows(tracks)
+        stale.plays?.('fr')
+        await first.recover()
+      }
+      expect(first.file()).toBe(where === 'same' ? ID : OTHER)
+      await first.leave()
+      expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe(expected)
+    },
+  )
+
   it('starts in the voice another file brought', async () => {
     const first = await plays(['ru', 'de'], episode(1))
     await first.asks('en')

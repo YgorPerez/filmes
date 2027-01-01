@@ -10474,7 +10474,12 @@ export function usePlayer(
     const video = current.current
     if (!show || !video || !hers) return
     const read = heard.current.get(fileId)?.language
-    if (voiceCameIn(video, selection.current, hers, read)) show.keep(hers)
+    if (!voiceCameIn(video, selection.current, hers, read)) return
+    if (openingVoice.current) {
+      selection.current.hers = hers
+      openingVoice.current = undefined
+    }
+    show.keep(hers)
   }
   /** The next time starts from what plays now. */
   function keepFilm() {
@@ -11260,7 +11265,8 @@ export function usePlayer(
       // Only now is it hers: one that did not come leaves her last pick as it
       // was. Once for each file that comes, for she may pick again in it.
       const coming = fileId + '/' + deliveryAttempt
-      if (pickedVoice && voiceCame.current !== coming)
+      if (pickedVoice && voiceCame.current !== coming) {
+        openingVoice.current = undefined
         Object.assign(selection.current, {
           hers: pickedVoice,
           aside: undefined,
@@ -11268,6 +11274,7 @@ export function usePlayer(
           audio: pickedVoice,
           recalled: undefined,
         })
+      }
       voiceCame.current = coming
       selection.current.file = fileId
       Object.assign(selection.current, pickedTracks.current)
