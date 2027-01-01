@@ -14,6 +14,7 @@ import {
   samePoint,
   pastCredits,
   eligibleChallenger,
+  outputResolution,
   keepsLanguage,
   guessedFirst,
   preferred,
@@ -3501,7 +3502,8 @@ function useSource(
       }
     return ofTitle.current.network
   }
-  const engine = useLocalEngine(props, trace.note, timer.mark, network)
+  const output = () => outputResolution(attached.current)
+  const engine = useLocalEngine(props, trace.note, timer.mark, network, output)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
   const began = useRef(0)
@@ -4690,12 +4692,13 @@ function useSource(
       !exact.current?.anyAudio
         ? undefined
         : exact.current?.height
+    const visible = output()
     const seen = new Set([first.fileId, ...asideFiles()])
     const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (
-          !eligibleChallenger(d, cap, exactHeight) ||
+          !eligibleChallenger(d, cap, exactHeight, visible) ||
           !d.fileId ||
           seen.has(d.fileId)
         )
@@ -5336,10 +5339,11 @@ function useSource(
     const cap = capOf(maxResolution)
     const aside = voice ? setAsideFor(browserStorage(), voice) : new Set()
     const out = [failedFiles, preparing, setAside, blocked, passedOver]
+    const visible = output()
     return (from.sourceDetails ?? [])
       .filter(
         (d) =>
-          eligibleChallenger(d, cap, heldHeight(from)) &&
+          eligibleChallenger(d, cap, heldHeight(from), visible) &&
           // Nothing is downloaded beside the film (#4669).
           !d.toFetch &&
           !d.assumedAudio &&
@@ -9448,6 +9452,7 @@ function checkOf(
         requestedAudio,
         acceptedAudio,
         maxResolution,
+        outputResolution: outputResolution(),
         context: browserContext(),
         browser: true,
         independent: true,
@@ -9586,6 +9591,7 @@ function useLocalEngine(
   note: Note,
   reached: Reached,
   network: () => PlayNetwork,
+  output: () => number | undefined,
 ) {
   const engine = useEngineService(reached)
   const conversions = useRef(conversionAttempt())
@@ -9692,6 +9698,7 @@ function useLocalEngine(
             ? undefined
             : withMarked(onlyAudio(props.profile), exact?.marked),
         avoidAudio,
+        outputResolution: output(),
         // Said, or the server takes a phone for an old app that picked (#3359).
         // A quality remembered from another play is only what comes first (#5985).
         pickedQuality: pinned,

@@ -83,13 +83,19 @@ class BetterFileOverTheFilmTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    // The throughput trials need a UHD output for both 2160p alternatives to be eligible.
+    class UhdViewing : PickOverTheFilmTest.Searching() {
+        override fun outputSize() = 3840 to 2160
+    }
+
     private fun watching(): PickOverTheFilmTest.Searching {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
-        val viewing = screens.open(PickOverTheFilmTest.Searching::class.java, Intent().putExtra("viewing", """{"film":"tt9054420",
+        val viewing = screens.open(UhdViewing::class.java, Intent().putExtra("viewing", """{"film":"tt9054420",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
+        assertEquals(2160, viewing.asked.first().getInt("outputResolution"))
         PacedPlayer.rates[playing.url] = 4.0
         viewing.answer(source(playing))
         pass(2_000)

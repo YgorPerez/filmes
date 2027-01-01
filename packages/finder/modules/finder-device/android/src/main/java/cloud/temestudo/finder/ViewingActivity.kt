@@ -1850,6 +1850,39 @@ open class ViewingActivity : Activity() {
     private var toldLanguage: String? = null
     /** The most Ajustes and this device let a play ask for. */
     private val ceiling get() = store.quality().limit(session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0)
+
+    /** The active window before layout, then the room the controls leave for the video.
+     * Android TV can compose its UI at 1080p over a UHD video layer. Use the running
+     * display mode, never the largest mode advertised by a connected screen. */
+    internal open fun outputSize(): Pair<Int, Int> {
+        val metrics = resources.displayMetrics
+        val bounds = if (Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds else null
+        val width = if (stage.width > 0) stage.width - stage.paddingLeft - stage.paddingRight else bounds?.width() ?: metrics.widthPixels
+        val height = if (stage.height > 0) stage.height - stage.paddingTop - stage.paddingBottom else bounds?.height() ?: metrics.heightPixels
+        val display = stage.display ?: return width to height
+        val mode = display.mode
+        val longSide = if (Build.VERSION.SDK_INT >= 30) {
+            val full = windowManager.maximumWindowMetrics.bounds
+            maxOf(full.width(), full.height())
+        } else {
+            // Activity metrics can describe only the split window. Scale against the whole active display.
+            val full = android.graphics.Point()
+            display.getRealSize(full)
+            maxOf(full.x, full.y)
+        }
+        val pixels = maxOf(mode.physicalWidth, mode.physicalHeight)
+        if (longSide <= 0 || pixels <= 0) return width to height
+        return (width.toLong() * pixels / longSide).toInt() to (height.toLong() * pixels / longSide).toInt()
+    }
+
+    private fun activeResolution(): Int? {
+        val (width, height) = outputSize()
+        val size = titleView?.player?.videoSize
+        val aspect = if (size != null && size.width > 0 && size.height > 0)
+            size.width.toDouble() * size.pixelWidthHeightRatio / size.height else 16.0 / 9
+        return outputResolution(width, height, aspect)
+    }
+
     /** The language the next automatic request is limited to: none while a quality she picked goes before it. */
     private val requestedAudio get() = language.requested.takeUnless { exact?.anyAudio == true || exact?.marked != null }
 
@@ -3684,7 +3717,8 @@ open class ViewingActivity : Activity() {
 
     private fun playingHeight() = prepared?.let { playingResolution(it.data, it.next) }
 
-    private var cancelEpisodeUpgrade: (() -> Unit)? = null
+    private var resizeEpisode: ((Int) -> Unit)? = null
+    private var pinEpisodeVideo: (() -> Unit)? = null
 
     private val comparisons = ComparisonBudget()
     private var recoveringReserve = false
@@ -3705,9 +3739,10 @@ open class ViewingActivity : Activity() {
     private fun stopImproving() {
         comparisons.reset()
         resizeComparison = null
-        val cancel = cancelEpisodeUpgrade
-        cancelEpisodeUpgrade = null
-        cancel?.invoke()
+        val pin = pinEpisodeVideo
+        resizeEpisode = null
+        pinEpisodeVideo = null
+        pin?.invoke()
         improvingFound = null
         betterFirst = null
         betterTrial?.cancel()
@@ -3743,7 +3778,7 @@ open class ViewingActivity : Activity() {
             return emptyList()
         val height = playingResolution(source.data, source.next) ?: return emptyList()
         val audio = heard(source) ?: return emptyList()
-        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
+        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling, activeResolution())
         val length = titleView?.player?.duration ?: 0
         val best = media?.arrivals?.best ?: 0
         val (turns, large) = carried(betterSources(source.data, source.next, height, highest, audio,
@@ -3756,9 +3791,9 @@ open class ViewingActivity : Activity() {
 
     /** Let Media3 adapt only the video of the current period. It schedules the
      * next samples on the same timeline, with the existing audio and cue streams.
-     * Keep the current format in the selection so a slow download can back off. */
+     * Output changes can arrive long after the early file upgrade window. */
     private fun improveEpisode(source: Source) {
-        if (pictureStays || exact != null || watched.ms >= UPGRADE_MS || replacing || source.manual ||
+        if (pictureStays || exact != null || replacing || source.manual ||
             picking != null || !onWifi() || !plentyAhead()) return
         val player = shownMedia as? androidx.media3.exoplayer.ExoPlayer ?: return
         if (!player.playWhenReady || player.playbackState != Player.STATE_READY || player.playerError != null ||
@@ -3768,29 +3803,56 @@ open class ViewingActivity : Activity() {
         if (!namesLanguage(audio.language) || originals().none { language(it) == language(audio.language) }) return
         val group = tracks.groups.singleOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return
         val settings = player.trackSelectionParameters
-        if (!group.isAdaptiveSupported || settings.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }) return
+        if (!group.isAdaptiveSupported) return
+        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling, activeResolution())
+        resizeEpisode?.let { return it(highest) }
+        if (settings.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }) return
         val current = player.videoFormat ?: return
         val index = group.mediaTrackGroup.indexOf(current)
         if (index < 0 || !group.isTrackSelected(index) || current.height <= 0 || current.width <= 0) return
-        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
-        val higher = (0 until group.length).filter { i ->
+        val compatible = (0 until group.length).filter { i ->
             val format = group.getTrackFormat(i)
-            group.isTrackSupported(i) && format.sampleMimeType == current.sampleMimeType &&
+            i == index || (group.isTrackSupported(i) && format.sampleMimeType == current.sampleMimeType &&
                 format.codecs == current.codecs && format.colorInfo == current.colorInfo &&
-                format.width > current.width && format.height > current.height &&
-                pictureQuality(format.width, format.height) <= highest && format.bitrate > 0
+                format.width > 0 && format.height > 0 && format.bitrate > 0)
         }
-        if (higher.isEmpty()) return
-        val adaptive = TrackSelectionOverride(group.mediaTrackGroup, listOf(index) + higher)
-        cancelEpisodeUpgrade = {
+        fun selection(limit: Int): TrackSelectionOverride {
+            val eligible = compatible.filter { i ->
+                val format = group.getTrackFormat(i)
+                pictureQuality(format.width, format.height) <= limit
+            }
+            // If nothing fits, keep the picture already playing.
+            val indices = eligible.ifEmpty {
+                val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
+                listOf(playing?.takeIf { it in compatible } ?: index)
+            }
+            return TrackSelectionOverride(group.mediaTrackGroup, indices)
+        }
+        var adaptive = selection(highest)
+        if (adaptive.trackIndices == listOf(index)) return
+        var previousLimit: Int? = highest
+        resizeEpisode = { limit ->
+            val now = player.trackSelectionParameters
+            if (limit != previousLimit && player === shownMedia && now.overrides[group.mediaTrackGroup] == adaptive) {
+                previousLimit = limit
+                val next = selection(limit)
+                if (next != adaptive) {
+                    adaptive = next
+                    player.trackSelectionParameters = now.buildUpon().addOverride(next).build()
+                }
+            }
+        }
+        pinEpisodeVideo = {
             if (player === shownMedia) {
                 val now = player.trackSelectionParameters
                 if (now.overrides[group.mediaTrackGroup] == adaptive) {
                     // Clearing the override would reopen every rendition to Media3.
                     val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
-                    val safe = playing?.takeIf { it in adaptive.trackIndices } ?: index
-                    val pinned = TrackSelectionOverride(group.mediaTrackGroup, safe)
-                    player.trackSelectionParameters = now.buildUpon().addOverride(pinned).build()
+                    val safe = playing?.takeIf { it in adaptive.trackIndices } ?: adaptive.trackIndices.first()
+                    // A pause or seek keeps this override ours. Recheck even if the output stays the same.
+                    previousLimit = null
+                    adaptive = TrackSelectionOverride(group.mediaTrackGroup, safe)
+                    player.trackSelectionParameters = now.buildUpon().addOverride(adaptive).build()
                 }
             }
         }
@@ -6839,6 +6901,7 @@ open class ViewingActivity : Activity() {
         }
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", ceiling)
+        activeResolution()?.let { body.put("outputResolution", it) }
         // Said, or the server takes a phone for an old app that picked (#3359).
         body.put("pickedQuality", !manual && pinnedHeight != null).put("play", playId)
         exact?.let { body.put("exactQuality", it.height) }
@@ -8579,7 +8642,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
                 if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) {
-                    stopComparisons()
+                    if (episode != null) pinEpisodeVideo?.invoke() else stopComparisons()
                     resetStops()
                     ageRating?.leave()
                 }
@@ -8668,7 +8731,7 @@ open class ViewingActivity : Activity() {
                     thumbnails.jumped()
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-                    stopComparisons()
+                    if (episode != null) pinEpisodeVideo?.invoke() else stopComparisons()
                     playback.speechSync?.seek()
                     nextEpisode.clear()
                 }

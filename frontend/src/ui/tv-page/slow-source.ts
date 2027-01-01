@@ -79,6 +79,7 @@ type Of = {
   files: () => Sources
   blocked: RestrictedFiles
   maxResolution: number
+  output?: () => number | undefined
   fixed?: () => number | undefined
   now: () => Playing
   /** The network's speed is known in a moment, and is waited for. */
@@ -244,6 +245,7 @@ export class SlowSource {
 
   private _besides(film: Found, voice: string, restore?: number) {
     const { blocked, maxResolution } = this._of
+    const output = this._of.output?.()
     return (film.listed ?? [])
       .filter(
         (detail) =>
@@ -254,7 +256,12 @@ export class SlowSource {
           (restore
             ? detail.resolution === restore
             : !this._slow.passes(detail)) &&
-          eligibleChallenger(detail, maxResolution, this._of.fixed?.()) &&
+          eligibleChallenger(
+            detail,
+            maxResolution,
+            this._of.fixed?.(),
+            output,
+          ) &&
           confirmedVoice(detail, voice),
       )
       .sort((a, b) => a.next - b.next)
