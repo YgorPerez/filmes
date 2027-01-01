@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test'
 import {
   flowAnswer,
+  firstTouchPair,
   touchPhases,
   isAmbiguous,
   joinLooks,
@@ -195,4 +196,10 @@ test('missing events and short clicks do not invent processing or an answer', ()
   expect(
     Object.values(touchPhases([], null, null)).every((value) => value === null),
   ).toBe(true)
+})
+
+test('each round compares both cold documents and reverses their order', () => {
+  expect(firstTouchPair(0)).toEqual(['first-touch', 'second-touch'])
+  expect(firstTouchPair(1)).toEqual(['second-touch', 'first-touch'])
+  expect(firstTouchPair(2)).toEqual(['first-touch', 'second-touch'])
 })

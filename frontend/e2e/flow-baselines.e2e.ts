@@ -5,7 +5,11 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
-import { profileMenuMotion } from '../scripts/flow-timing'
+import {
+  firstTouchPair,
+  profileMenuMotion,
+  type TouchArm,
+} from '../scripts/flow-timing'
 import { seenOf } from './frame-probe'
 import { placeOf, type Input } from './command-launch'
 import { benchmarkIndex, openLaunch } from './flow-launch'
@@ -798,6 +802,158 @@ function profileWants({ bruno, teo }: Casa, by: Input) {
   }
 }
 
+type ControlWindow = Window & {
+  touches?: number
+  checkControl?: (brought?: boolean) => number | null
+}
+
+/** Run in both documents. Never cancel events or add a hit target. */
+function watchHeading(prior: boolean) {
+  const ready = performance.now()
+  const probe = window as ControlWindow
+  const heading = [...document.querySelectorAll('main header h1')].find(
+    (node) => node.checkVisibility(),
+  )
+  if (
+    document.activeElement?.id !== 'conteudo' ||
+    !heading ||
+    heading.closest('a,button,[role=button],[role=link],[contenteditable]')
+  )
+    throw new Error('No passive heading')
+  const box = heading.getBoundingClientRect()
+  const x = box.left + box.width / 2
+  const y = box.top + box.height / 2
+  if (document.elementFromPoint(x, y) !== heading || probe.touches !== 0)
+    throw new Error('Expected an untouched document and exposed heading')
+  const focus = document.activeElement
+  const state = () =>
+    JSON.stringify([
+      location.href,
+      history.length,
+      history.state,
+      visualViewport?.scale,
+      document.documentElement.dataset.profile,
+    ])
+  const initial = state()
+  const left = scrollX
+  const top = scrollY
+  let scrolled = false
+  const events: string[] = []
+  let down: number | null = null
+  const controller = new AbortController()
+  const observe = (event: Event) => {
+    if (event.type === 'scroll' && event.target === document) {
+      scrolled = true
+      return
+    }
+    events.push(
+      event.target === heading && event.isTrusted
+        ? event.type
+        : event.type + '-' + (event.target as Element)?.tagName,
+    )
+    if (event.type === 'pointerdown') down = event.timeStamp - ready
+  }
+  for (const type of [
+    'pointerdown',
+    'pointerup',
+    'click',
+    'focusin',
+    'focusout',
+    'scroll',
+    'popstate',
+    'hashchange',
+    'input',
+    'change',
+  ])
+    addEventListener(type, observe, {
+      capture: true,
+      passive: true,
+      signal: controller.signal,
+    })
+  const changes = new MutationObserver(() => events.push('mutation'))
+  changes.observe(heading.closest('main')!, {
+    attributes: true,
+    childList: true,
+    characterData: true,
+    subtree: true,
+  })
+  // The first check precedes bring(). Keep watching until the press deadline.
+  probe.checkControl = (brought) => {
+    if (brought !== undefined) {
+      controller.abort()
+      changes.disconnect()
+      delete probe.checkControl
+    }
+    if (
+      events.join() !== (prior ? 'pointerdown,pointerup,click' : '') ||
+      probe.touches !== Number(prior) ||
+      (!brought && (scrolled || scrollX !== left || scrollY !== top)) ||
+      focus !== document.activeElement ||
+      initial !== state()
+    )
+      throw new Error('Invalid control: ' + events.slice(0, 6).join())
+    return down
+  }
+  return { x, y, ready: performance.timeOrigin + ready }
+}
+
+export async function firstTouchLaunch(
+  times: Timing,
+  casa: Casa,
+  arm: TouchArm,
+) {
+  const run = await profileRun(times, 'touch')
+  const { page } = run
+  const wants = profileWants(casa, 'touch')
+  const who = casa.bruno.person
+  await run.open(times.origin + '/voce', tab(page, 'Você'))
+  // A tap on the heading would focus its skip-link container. Give both
+  // documents that same focus before readiness, without a user gesture.
+  await page.evaluate(() =>
+    document.getElementById('conteudo')?.focus({ preventScroll: true }),
+  )
+  await run.ready(wants.isOf(who))
+  const prior = arm === 'second-touch'
+  const { x, y, ready } = await page.evaluate(watchHeading, prior)
+  if (prior) await run.pressAt(x, y)
+  // Leave a full second for the neutral click, then room for bring().
+  // Both deadlines use the page clock, even across a slow CDP connection.
+  const waitTo = (ms: number, brought?: boolean) =>
+    page.evaluate(
+      async ({ deadline, moved }) => {
+        await new Promise<void>((done) =>
+          setTimeout(
+            done,
+            deadline - performance.timeOrigin - performance.now(),
+          ),
+        )
+        const check = (window as ControlWindow).checkControl
+        if (!check) throw new Error('Control document lost')
+        return check(moved)
+      },
+      { deadline: ready + ms, moved: brought },
+    )
+  const neutral = await waitTo(1000)
+  const now = await run.look()
+  if (now.path !== '/voce' || !wants.isOf(who)(now) || now.menu || now.picked)
+    throw new Error('Profile changed before Settings')
+  const target = page.locator('main a[href="/voce/ajustes"]:visible').first()
+  const moved = await run.bring(target)
+  const answer = await run.command(
+    'settings',
+    wants.opens('/voce/ajustes', who),
+    async () => {
+      await waitTo(1500, moved)
+      await run.pressOn(target)
+    },
+  )
+  const tap = await page.evaluate(() => (window as ControlWindow).touches)
+  const sinceReady = answer ? answer.at - ready : null
+  run.note('control', { neutral, sinceReady, tap, ready })
+  await run.close()
+  return { tap, sinceReady, landed: answer?.landed ?? null }
+}
+
 export async function profileLaunch(
   times: Timing,
   { bruno, teo }: Casa,
@@ -1070,6 +1226,66 @@ test.describe('the time of a command', () => {
     await loginAsBruno(page)
     await using times = await timing(page, 'player', baseURL!)
     await times.each((by) => playerLaunch(times, by))
+  })
+
+  test(
+    'first touch control rejects late focus changes',
+    { tag: '@layout' },
+    async ({ page }) => {
+      test.skip(
+        process.env.E2E_FIRST_TOUCH !== '1' ||
+          test.info().project.name !== 'mobile',
+      )
+      await page.setContent(
+        '<main id="conteudo" tabindex="-1"><header><h1>You</h1></header><button>Settings</button></main>',
+      )
+      await page.evaluate(() => {
+        Object.assign(window, { touches: 0 })
+        document.querySelector('main')!.focus()
+      })
+      await page.evaluate(watchHeading, false)
+      await page.evaluate(() => (window as ControlWindow).checkControl!())
+      await page.evaluate(() => {
+        document.querySelector('button')!.focus()
+        document.querySelector('main')!.focus()
+      })
+      await expect(
+        page.evaluate(() => (window as ControlWindow).checkControl!(false)),
+      ).rejects.toThrow('Invalid control')
+    },
+  )
+
+  test('first touch control', { tag: '@layout' }, async ({ page, baseURL }) => {
+    test.skip(
+      process.env.E2E_FIRST_TOUCH !== '1' ||
+        test.info().project.name !== 'mobile',
+    )
+    const casa = await ownCasa()
+    await loginAs(page, casa.bruno.email)
+    await using times = await timing(page, 'profile', baseURL!)
+    for (let turn = 0; turn < launches; turn++) {
+      for (const arm of firstTouchPair(turn)) {
+        const sample = await firstTouchLaunch(
+          {
+            ...times,
+            shared: async (by) => {
+              const options = await times.shared(by)
+              const line = {
+                ...options.line,
+                flow: arm,
+                round: options.line.round + '-' + turn,
+              }
+              return { ...options, line }
+            },
+          },
+          casa,
+          arm,
+        )
+        expect(sample.tap).toBe(arm === 'first-touch' ? 1 : 2)
+        expect(sample.sinceReady).toBeGreaterThanOrEqual(1500)
+        expect(sample.landed).not.toBeNull()
+      }
+    }
   })
 
   test('on the profiles', { tag: '@layout' }, async ({ page, baseURL }) => {

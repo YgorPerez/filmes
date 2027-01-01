@@ -181,3 +181,11 @@ function overlap(
     0,
   )
 }
+
+export type TouchArm = 'first-touch' | 'second-touch'
+
+export function firstTouchPair(turn: number): TouchArm[] {
+  return turn % 2 === 0
+    ? ['first-touch', 'second-touch']
+    : ['second-touch', 'first-touch']
+}
