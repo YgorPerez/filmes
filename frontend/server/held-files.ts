@@ -145,6 +145,8 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
         const next = advance?.(cursor)
         if (!next) {
           await ready
+          // The last cumulative snapshot also closes failed numberings.
+          list = cursor
           break
         }
         const later = await Promise.race([ready.then(() => undefined), next])

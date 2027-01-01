@@ -4756,3 +4756,79 @@ test.each([
     expect(download).not.toHaveBeenCalled()
   },
 )
+
+test.each([
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+] as const)(
+  'a failed racing numbering preserves HD inventory (catalog first: %s, cancelled: %s)',
+  async (catalog, cancelled) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon, calls } = delayedEpisodes()
+    const hd = catalog ? own('a') : mapped('a')
+    withTracks('a', [ja])
+    const client = key('failed-numbering-' + String(catalog))
+    const stop = new AbortController()
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    let lookup: AbortSignal | undefined
+    client.held = (signal) => {
+      lookup = signal
+      signal.addEventListener('abort', () => inventory.resolve(new Map()), {
+        once: true,
+      })
+      return inventory.promise
+    }
+    const episodeIdentity = {
+      kind: 'identified',
+      code: catalog ? '5:13' : '2:13',
+    } as const
+    const url = 'https://cdn.example/episode.mp4'
+    client.open = async () => ({ url, position: 0, episodeIdentity })
+    client.ready = async () => ({ link: url, position: 0, episodeIdentity })
+    const add = vi.spyOn(client, 'add')
+    const download = vi.spyOn(client, 'fetch')
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        play: 'failed-numbering-' + String(catalog),
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      authorize,
+      [addon],
+    )
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    const first = catalog ? primary : alternate
+    const other = catalog ? alternate : primary
+    first.answer(hd)
+    expect(await waits(playing)).toBe(true)
+    other.fail()
+    const pending = await waits(playing)
+    const abortedBeforeDecision = lookup?.aborted
+    if (cancelled) stop.abort()
+    else inventory.resolve(new Map([[hd.hash, 'ready']]))
+    const result = await playing
+    expect(result).toMatchObject(
+      cancelled
+        ? { error: 'provider_unavailable' }
+        : { url, resolution: 1080, audio: ['ja'], more: undefined },
+    )
+    expect({ pending, abortedBeforeDecision }).toEqual({
+      pending: true,
+      abortedBeforeDecision: false,
+    })
+    expect(lookup?.aborted).toBe(true)
+    expect(calls).toEqual(['5:13', '2:13'])
+    expect(authorize).toHaveBeenCalledTimes(cancelled ? 0 : 1)
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+  },
+)

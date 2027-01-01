@@ -2508,6 +2508,7 @@ async function rankedCandidates(
       },
     ),
   )
+  signal.throwIfAborted()
   const { list, keys } = holdings
   others = holdings.others
   if (list.streams.some((file) => !isDirect(file))) inventory = holdings.pending

@@ -561,7 +561,14 @@ export async function raceListings(
     available(provider).then((list) => ({ list, other: primary })),
   ])
   if (!winner.list || !usable(winner.list.streams)) return winner.other
-  return { ...winner.list, racing: true, remaining: () => winner.other }
+  // Once a usable listing exists, an unavailable sibling contributes no
+  // more files. Its failure must not cancel the winner's inventory lookup.
+  return {
+    ...winner.list,
+    racing: true,
+    remaining: async () =>
+      (await available(winner.other)) ?? { streams: [], waiting: 0 },
+  }
 }
 
 function finishProviders(
