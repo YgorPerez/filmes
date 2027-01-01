@@ -153,7 +153,17 @@ jobs:
       - name: NDK r27 and ccache
         if: steps.apk.outputs.build == 'true'
         run: |
-          ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
+          # The exact version Gradle asks for: with another 27.x on the image,
+          # Gradle downloads this one itself and does not try again (#6174).
+          version=27.1.12297006
+          for try in 1 2 3; do
+            if [ -f "$ANDROID_HOME/ndk/$version/source.properties" ]; then break; fi
+            # A broken archive must not be taken up again by the next try.
+            rm -rf "$ANDROID_HOME/.temp"
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$version" > /dev/null ||
+              echo "::warning::NDK $version: try $try failed."
+          done
+          [ -f "$ANDROID_HOME/ndk/$version/source.properties" ] || { echo "::error::No NDK $version after 3 tries."; exit 1; }
           sudo apt-get install -y --no-install-recommends ccache > /dev/null
       # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
       # the debug APK.

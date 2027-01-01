@@ -195,6 +195,7 @@ import {
   filesOf,
   setAsideFor,
   setAsideForAll,
+  setAsideWith,
   lacksAudio,
   listFiles,
   mayHaveMore,
@@ -320,7 +321,7 @@ import {
 } from './speech-sync'
 import { pause, readLocally } from './local-reading'
 import { spares } from './seek-thumbnails'
-import { unheardOn, whenVoicePlays } from './unheard-voices'
+import { unheardOn, voicePlayback, whenVoicePlays } from './unheard-voices'
 
 export type { SpeechReader } from './speech-sync'
 
@@ -611,7 +612,13 @@ function rememberVoice(
   const tracks = audioOf(video)
   const on = tracks.find((track) => track.enabled)
   const code = spoken ?? on?.language ?? ''
-  if (on !== selection.on) {
+  // A second tap can overtake the first before any sound comes. Keep the
+  // selection that the loader can actually return to.
+  const sounded = voicePlayback.get(video)?.sounded
+  if (
+    on !== selection.on &&
+    (sounded === undefined || selection.on?.id === String(sounded))
+  ) {
     const { hers, audio, recalled, exact } = selection
     selection.earlier = { hers, audio, recalled, exact }
   }
@@ -2813,6 +2820,14 @@ const SAME_PLACE =
 /** The same, while the disk does not take the film (#6047). */
 const DISK_REFUSES =
   'O Motor do filmes não conseguiu gravar o filme. Libere espaço em disco. Tentando de novo do mesmo ponto.'
+/** The same, while the engine of the Motor starts again (#6093). */
+const MOTOR_RETURNS =
+  'O Motor do filmes parou de responder. Tentando de novo do mesmo ponto.'
+const AGAIN_MESSAGES: Partial<Record<LostReason, string>> = {
+  not_written: DISK_REFUSES,
+  motor_gone: MOTOR_RETURNS,
+  session_gone: MOTOR_RETURNS,
+}
 
 /** While the film stands still and the Motor still works on what comes next. */
 const SLOW_LINK =
@@ -3452,13 +3467,39 @@ function useSource(
   )
   /** The search in her first language ended: it goes back to one of those. */
   const goesBack = useRef(false)
+  // A later play may retry an unknown file, but never a known dub of an
+  // original she asked for. A manual choice overrides the profile.
+  const needsOriginal = (original?: readonly string[]) =>
+    props.profile.preferredAudioLanguage === 'original' &&
+    Boolean((original ?? listed.current.originalAudio)?.length) &&
+    !selectedLanguage &&
+    !avoided.current &&
+    !exact.current?.anyAudio
   const backTo = () => {
     // Those are dubs, and only the original is looked for (#6109).
-    if (!goesBack.current || mustSpeak.current) return undefined
+    if (!goesBack.current || mustSpeak.current || needsOriginal())
+      return undefined
     const out = leftOut()
-    return [...leftVoices.current].find(
-      ([id, { hers }]) => hers && !out.includes(id) && !blocked.current.has(id),
-    )?.[0]
+    const mayPlay = (id: string) =>
+      !out.includes(id) && !blocked.current.has(id)
+    return (
+      [...leftVoices.current].find(
+        ([id, { hers }]) => hers && mayPlay(id),
+      )?.[0] ?? leftBefore().find(mayPlay)
+    )
+  }
+  /** Every language of her list, in order. */
+  const herLanguages = () =>
+    audioOrder(audioList(props.profile), listed.current.originalAudio)
+  /** The files that an earlier play read without the language it looked for, and
+   * with another of hers (#6165). Not for a film that stopped: its
+   * voices have their own turns. */
+  function leftBefore() {
+    if (keptVoices.current) return []
+    const having = setAsideWith(browserStorage(), herLanguages())
+    return filesOf(titleOf(props)).flatMap(({ fileId }) =>
+      having.has(fileId) ? [fileId] : [],
+    )
   }
   /** The files of the title known since an earlier play to lack the languages
    * this one needs (#4891). One she picked is hers, and so is what plays
@@ -3507,15 +3548,20 @@ function useSource(
     if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
     // What is kept with the link names no other file: only what this page
     // listed, all of it, shows that none has hers.
-    if (othersListed(kept.fileId) && !mayComeInHers(needed, kept.fileId))
+    if (
+      !needsOriginal(kept.originalAudio) &&
+      othersListed(kept.fileId) &&
+      !mayComeInHers(needed, kept.fileId)
+    )
       return false
     listFiles(titleOf(props), [{ fileId: kept.fileId, audio: kept.audio }])
     return true
   }
   /** The languages of `asked` that `shown` was to have, and that its tracks
    * lack, are kept for the next plays, and all of `hers` when it has none of
-   * them, as in the app (#4864). A video of another length says nothing of the
-   * film's. */
+   * them, as in the app (#4864). With one kept, so are
+   * those of her list that it has: a later play knows which file to go back to
+   * (#6165). A video of another length says nothing of the film's. */
   function keepAside(
     { fileId, audio, supplied }: Source,
     { tracks, duration }: FileTracks,
@@ -3532,7 +3578,10 @@ function useSource(
         lacks(code),
     )
     if (lacked.length && hers.every(lacks)) lacked.push(...hers)
-    keepLacking(browserStorage(), fileId, lacked)
+    const has = herLanguages().filter((code) =>
+      dialogueOf(tracks).some(({ language }) => speaks([language ?? ''], code)),
+    )
+    keepLacking(browserStorage(), fileId, lacked, has)
   }
   /** Whether `shown`, whose voices are all of other languages, gives its place
    * to another file before its picture (#6130). One she picked is hers, and one
@@ -3555,7 +3604,9 @@ function useSource(
     const original = shown.originalAudio ?? listed.current.originalAudio
     const lacks = (codes: readonly string[]) =>
       codes.length > 0 && codes.every((code) => lacksAudio(tracks, code))
-    const refused = lacks(audioOrder(onlyAudio(profile) ?? [], original))
+    const refused =
+      lacks(audioOrder(onlyAudio(profile) ?? [], original)) ||
+      (needsOriginal(original) && lacks(original ?? []))
     const hers = !lacks(audioOrder(audioList(profile), original))
     const needed = neededLanguages(props, {
       ...listed.current,
@@ -5869,14 +5920,14 @@ function useSource(
       const { url } = sourceNow.current ?? {}
       refusedByDisk.current = on && reason === 'not_written' ? url : undefined
       if (on) {
-        trace.note({ step: 'recovery', reason: 'same_file' })
+        trace.note({ step: 'recovery', reason: 'same_file', origin: reason })
         failsAgain(url)
-        return setRecovering(
-          reason === 'not_written' ? DISK_REFUSES : SAME_PLACE,
-        )
+        return setRecovering((reason && AGAIN_MESSAGES[reason]) ?? SAME_PLACE)
       }
       setRecovering((now) =>
-        [SAME_PLACE, DISK_REFUSES, SLOW_LINK].includes(now) ? '' : now,
+        [SAME_PLACE, DISK_REFUSES, MOTOR_RETURNS, SLOW_LINK].includes(now)
+          ? ''
+          : now,
       )
     },
     /** The film stands still, and the Motor still owes what comes next. */
@@ -6457,7 +6508,7 @@ function useSource(
         takenBack.current = back.length > 0
         return back.length > 0 && bringBack(new Set(back))
       }
-      if (!lackingOut.size || takenBack.current) return false
+      if (!lackingOut.size || takenBack.current || needsOriginal()) return false
       goesBack.current = true
       const back = backTo()
       // One that is not left out had its turn already.
@@ -10752,7 +10803,7 @@ export function usePlayer(
     const on = tracks.find((track) => track.enabled)
     const spoken = tracks.length
       ? on?.language
-      : (heard.current.get(fileId)?.language ?? audioHint(shown))
+      : heard.current.get(fileId)?.language
     if (!spoken || !speaks([spoken], pickedVoice)) return
     if (on?.id && unheardOn(video).has(on.id)) return
     savedVoice.current = video

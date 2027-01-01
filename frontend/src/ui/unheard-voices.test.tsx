@@ -517,13 +517,14 @@ it('a commentary in the original does not', async () => {
   await waitFor(() => expect(player.current.source?.next).toBe(2))
 })
 
-it('none of hers, and the default does not play: the next file, then the one that sounds', async () => {
+it('without a playable default, the original still gives way to no dub', async () => {
   const { player, lists } = await title([['ja'], ['ja']])
   const others = [voice('fre', true, true), voice('ger')]
   expect(await lists(...others)).toBeUndefined()
   await waitFor(() => expect(player.current.source?.next).toBe(2))
-  expect(await lists(...others)).toBe(1)
-  expect(player.current.failure).toBeUndefined()
+  expect(await lists(...others)).toBeUndefined()
+  await waitFor(() => expect(player.current.failure).toBeDefined())
+  expect(player.current.source?.next).toBe(2)
 })
 
 function series() {
@@ -535,7 +536,7 @@ function series() {
   }
 }
 
-it.each(['refused', 'cancelled', 'mismatched', 'accepted'])(
+it.each(['refused', 'cancelled', 'mismatched', 'advertised only', 'accepted'])(
   'an anime voice in another file is %s',
   async (outcome) => {
     const anime = series()
@@ -555,7 +556,7 @@ it.each(['refused', 'cancelled', 'mismatched', 'accepted'])(
         ),
       )
     expect(saved).toEqual([])
-    const changed = outcome === 'accepted' || outcome === 'mismatched'
+    const changed = outcome !== 'refused' && outcome !== 'cancelled'
     await waitFor(() =>
       expect(player.current.source?.next).toBe(changed ? 2 : 1),
     )
@@ -563,6 +564,8 @@ it.each(['refused', 'cancelled', 'mismatched', 'accepted'])(
       await act(async () => {
         if (outcome === 'mismatched')
           Object.assign(next, { audioTracks: new Voices('jpn') })
+        if (outcome === 'advertised only')
+          Object.assign(next, { audioTracks: new Voices() })
         player.current.attach(next)
         next.dispatchEvent(new Event('loadedmetadata'))
       })
@@ -629,6 +632,25 @@ it('a voice she picked and the page took back is not her pick', async () => {
   const next = new Voices('eng', 'fre', 'jpn')
   await goesTo(next)
   expect(next.on).toBe(2)
+})
+
+it('a rapid second pick that fails goes back to the last voice that sounded', async () => {
+  const listed = new Voices('jpn', 'fre', 'ger')
+  const { player, video, goesTo } = await title([['ja'], ['ja']], { listed })
+  const motor = turnsTo(1, 0, 'audio', video)
+  await act(async () => {
+    listed.turns(1)
+    player.current.audioChosen('fre')
+    motor.engine.audioTrack = 2
+    listed.turns(2)
+    player.current.audioChosen('ger')
+    motor.refuses()
+    listed.turns(motor.engine.audioTrack)
+  })
+  expect(listed.on).toBe(0)
+  const next = new Voices('fre', 'jpn', 'ger')
+  await goesTo(next)
+  expect(next.on).toBe(1)
 })
 
 it('the quality that plays, picked after it, asks for no file in that voice', async () => {
@@ -772,17 +794,13 @@ it.each([
   },
 )
 
-it('back in a dub, the original of its list that does not play opens no other dub', async () => {
+it('exhausting the files never brings a known dub back for the original', async () => {
   const { player, lists } = await title([['ja'], ['ja'], ['ja']])
   for (const next of [2, 3]) {
     await lists(...DUBS)
     await waitFor(() => expect(player.current.source?.next).toBe(next))
   }
-  await lists(voice('eng', false, true))
-  await waitFor(() => expect(player.current.source?.next).toBe(1))
-  await lists(...MARKED)
-  await waitFor(() =>
-    expect(player.current.failure?.message).toContain('voz original'),
-  )
-  expect(player.current.source?.next).toBe(1)
+  expect(await lists(voice('eng', false, true))).toBeUndefined()
+  await waitFor(() => expect(player.current.failure).toBeDefined())
+  expect(player.current.source?.next).toBe(3)
 })
