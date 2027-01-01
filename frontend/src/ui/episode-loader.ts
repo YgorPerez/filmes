@@ -126,10 +126,9 @@ const DECODES_MS = 10_000
 
 /** The Motor starts its engine again a second after it ends, or a few after one
  * that ends again (`engine.go`). For how long the page asks whether it is back,
- * and how often. Once back, it has as long to open the file as at the start. */
+ * and how often. A pending playlist shares the same deadline. */
 const ENGINE_BACK_MS = 15_000
 const ENGINE_ASK_MS = 1000
-const ENGINE_OPENS_MS = 30_000
 
 /** Why hls.js got no more of the film, by the status the Motor answered. */
 const LOST: Record<number, LostReason> = {
@@ -316,28 +315,35 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   ) => {
     const left = new AbortController()
     let timer: number
+    const deadline = gone + ENGINE_BACK_MS
+    const expire = () => {
+      left.abort()
+      window.clearTimeout(timer)
+      ends()
+    }
+    const limit = window.setTimeout(expire, deadline - performance.now())
     const ask = async () => {
-      timer = window.setTimeout(() => {
-        left.abort()
-        ends()
-      }, ENGINE_OPENS_MS)
+      if (performance.now() >= deadline) return expire()
       // No answer is the Motor closed, or this wait over: `left` tells which.
       const answer = await fetch(engine.url!, {
         cache: 'no-store',
         signal: left.signal,
       }).catch(() => undefined)
       if (left.signal.aborted) return
-      window.clearTimeout(timer)
-      if (answer?.ok) return engine.startLoad(video.currentTime)
+      if (performance.now() >= deadline) return expire()
+      if (answer?.ok) {
+        window.clearTimeout(limit)
+        return engine.startLoad(video.currentTime)
+      }
       const type = answer?.headers.get('content-type') ?? null
       if (answer && !engineDown(answer.status, type)) return ends(answer.status)
-      if (performance.now() - gone >= ENGINE_BACK_MS) return ends()
       timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
     }
     if (again) timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
     else void ask()
     return () => {
       left.abort()
+      window.clearTimeout(limit)
       window.clearTimeout(timer)
     }
   }
@@ -500,7 +506,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ),
         ),
         counts(video),
-        elsewhere(video),
+        // A seek changes currentTime. The pending playlist reads it on return
+        // without starting a fresh wait for the same engine.
         whenDry(video, () => owner.again(true, reason)),
       ]
       release = () => {

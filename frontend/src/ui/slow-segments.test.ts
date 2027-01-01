@@ -346,14 +346,27 @@ it('a voice she picks in the wait is the one that goes on', async () => {
   expect(opened[0]!.audioTrack).toBe(1)
 })
 
-it('an engine that is back and opens nothing ends at 30 seconds', async () => {
-  engine = () => new Promise(() => {})
+it.each([0, 14])(
+  'a playlist that stalls at second %i only has the remaining time',
+  async (stall) => {
+    engine = () =>
+      seconds(masters[0]!) < stall ? DOWN() : new Promise<Response>(() => {})
+    motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
+    const { ended } = await plays(true)
+    expect(masters).toHaveLength(stall + 1)
+    expect(ended).toMatchObject({ reason: 'motor_gone', at: 15 })
+  },
+)
+
+it('repeated seeks do not renew the 15 seconds of a single outage', async () => {
+  engine = DOWN
   motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
-  const { ended } = await plays(true)
-  expect(masters).toHaveLength(1)
-  expect(ended).toMatchObject({ reason: 'motor_gone' })
-  expect(ended!.at).toBeGreaterThanOrEqual(30)
-  expect(ended!.at).toBeLessThan(34)
+  const { ended } = await plays(true, (at, video) => {
+    if (![3, 8, 14].includes(at)) return
+    video.currentTime += 60
+    video.dispatchEvent(new Event('seeking'))
+  })
+  expect(ended).toMatchObject({ reason: 'motor_gone', at: 15 })
 })
 
 it.each([
@@ -373,7 +386,7 @@ it.each([
 it('another place she goes to in the wait is the one asked for', async () => {
   engine = () => (seconds(masters[0]!) < 6 ? DOWN() : new Response(TEXT))
   motor = (turn) =>
-    turn < 3 ? { status: 503, after: 1, type: JSON_TYPE } : 'never'
+    turn === 1 ? { status: 503, after: 1, type: JSON_TYPE } : 'never'
   const { ended, starts } = await plays(
     true,
     (at, video) => {
@@ -385,7 +398,7 @@ it('another place she goes to in the wait is the one asked for', async () => {
     30,
   )
   expect(ended).toBeUndefined()
-  expect(starts).toEqual([600, 600])
+  expect(starts).toEqual([600])
 })
 
 it('a film she pauses in the wait has its place asked for, and stays paused', async () => {

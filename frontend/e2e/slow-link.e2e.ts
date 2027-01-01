@@ -59,7 +59,7 @@ const listOf = (files: number, url: string, audio: string) => {
 async function playsTheOnlyFile(
   page: Page,
   second: (route: Route, cors: Record<string, string>) => unknown,
-  { files = 1, search = NOTHING, down = () => false } = {},
+  { files = 1, search = NOTHING, down = (): boolean => false } = {},
 ) {
   await serveWholeEpisode(page)
   await loginAsBruno(page)
