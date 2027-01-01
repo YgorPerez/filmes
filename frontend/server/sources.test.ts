@@ -3105,17 +3105,27 @@ test('preparation checks actual original dialogue and continues without subtitle
   expect(rd.log).not.toContain('torrents/addMagnet')
 })
 
-test('inventory reads overlap but only the first usable file is unrestricted', async () => {
-  const { rd, play } = readyInventory('eng')
-  const release = rd.hold('torrents/info/a')
-  const playing = play()
-  await rd.when(() => rd.log.includes('torrents/info/b'))
-  expect(rd.log).not.toContain('unrestrict/link')
-  release()
-  expect(await playing).toMatchObject({ next: 1 })
-  expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
-  expect(rd.reads).toEqual(['a'])
-})
+test.each(['a', 'b'] as const)(
+  'inventory reads overlap but only the first usable file (%s) is unrestricted',
+  async (first) => {
+    const { rd, play } = readyInventory('eng')
+    const release = {
+      a: rd.hold('torrents/info/a'),
+      b: rd.hold('torrents/info/b'),
+    }
+    const playing = play()
+    await rd.when(() =>
+      ['a', 'b'].every((id) => rd.log.includes('torrents/info/' + id)),
+    )
+    expect(rd.log).not.toContain('unrestrict/link')
+    release[first]()
+    await rd.when(() => rd.log.includes('unrestrict/link'))
+    release[first === 'a' ? 'b' : 'a']()
+    expect(await playing).toMatchObject({ next: first === 'a' ? 1 : 2 })
+    expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
+    expect(rd.reads).toEqual([first])
+  },
+)
 
 test('a definitive inventory refusal never adds the torrent again', async () => {
   const { rd, play } = readyInventory()

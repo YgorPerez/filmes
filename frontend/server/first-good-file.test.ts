@@ -4850,3 +4850,79 @@ test.each([
     expect(download).not.toHaveBeenCalled()
   },
 )
+
+test.each(['initial', 'late', 'opening', 'cancelled'])(
+  'only a ready inventory link takes the opening turn (%s) (#6242)',
+  async (mode) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const client = key('inventory-turn-' + mode, 'b', 'c')
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    const hd = withTracks('b', [ja])
+    const stop = new AbortController()
+    const release = Promise.withResolvers<void>()
+    const reading = vi.spyOn(client, 'state').mockImplementation(async (id) => {
+      if (id === 'c' && mode !== 'opening') await release.promise
+      return {
+        isNew: false,
+        file: () => ({
+          position: 0,
+          link: 'https://cdn.example/' + id + '.mp4',
+        }),
+      }
+    })
+    const opening = vi
+      .spyOn(client, 'open')
+      .mockImplementation(async (file) => {
+        if (mode === 'opening' || mode === 'cancelled') await release.promise
+        return { url: file.link!, position: 0 }
+      })
+    const add = vi.spyOn(client, 'add')
+    const download = vi.spyOn(client, 'fetch')
+    const authorize = vi.fn<typeof allow>(allow)
+    const initial = mode === 'initial'
+    quick.answer(uhd, ...(initial ? [hd] : []))
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'inventory-turn-' + mode,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      authorize,
+      initial ? [quick.addon] : [quick.addon, slow.addon],
+    )
+    if (!initial) {
+      await waits(playing)
+      slow.answer(hd)
+    }
+    const pending = await waits(playing)
+    const before = opening.mock.calls.map(([file]) => file.link)
+    if (mode === 'cancelled') stop.abort()
+    const aborted = reading.mock.calls[0]?.[1].aborted
+    release.resolve()
+    const result = await playing
+    expect(reading.mock.calls.map(([id]) => id)).toEqual(['c', 'b'])
+    expect(before).toEqual([
+      mode === 'opening'
+        ? 'https://cdn.example/c.mp4'
+        : 'https://cdn.example/b.mp4',
+    ])
+    expect(pending).toBe(mode === 'opening' || mode === 'cancelled')
+    expect(aborted).toBe(mode !== 'opening')
+    expect(result).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : {
+            url: before[0],
+            resolution: mode === 'opening' ? 2160 : 1080,
+            audio: ['ja'],
+          },
+    )
+    expect(opening).toHaveBeenCalledOnce()
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)

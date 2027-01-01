@@ -10,8 +10,6 @@ export type PreparationSample = {
 type Schedule<C> = {
   width: PreparationWidth
   next?: (waiting: C[], active: C[], canWaitForRefill: boolean) => C | undefined
-  /** Direct probes do not take an inventory opening turn. */
-  needsTurn?: (file: C) => boolean
   /** One in-flight continuation, only while a probe leaves room. */
   refill?: (signal: AbortSignal) => Promise<C[] | undefined>
   /** Take the next untried batch only after active preparations finish. */
@@ -32,7 +30,7 @@ export async function rankedRecovery<C, T>(
   probe: (
     candidate: C,
     signal: AbortSignal,
-    turn: Promise<void>,
+    turn: () => Promise<void>,
   ) => Promise<T | null>,
   kind: 'metadata' | 'link' | 'ready',
   {
@@ -40,7 +38,6 @@ export async function rankedRecovery<C, T>(
     next,
     observe,
     refill,
-    needsTurn,
     fallback,
     awaitMore,
     idleTimeoutMs,
@@ -59,8 +56,8 @@ export async function rankedRecovery<C, T>(
     number,
     Promise<{ index: number; result: T | null }>
   >()
-  // The next inventory read may run immediately. Claiming an entry and
-  // unrestricting its link must wait until it leads the remaining candidates.
+  // Queue only entries that have a usable link. Keep the opening turn
+  // through verification so a winner never opens a second link.
   const turns = new Map<number, PromiseWithResolvers<void>>()
   let started = 0
   let peak = 0
@@ -106,11 +103,18 @@ export async function rankedRecovery<C, T>(
         break
       waiting.splice(waiting.indexOf(file), 1)
       const index = files.indexOf(file)
-      const turn = Promise.withResolvers<void>()
-      turns.set(index, turn)
+      function turn() {
+        work.throwIfAborted()
+        const queued = turns.get(index)
+        if (queued) return queued.promise
+        const request = Promise.withResolvers<void>()
+        turns.set(index, request)
+        if (turns.size === 1) request.resolve()
+        return request.promise
+      }
       pending.set(
         index,
-        probe(file, work, turn.promise).then((result) => ({ index, result })),
+        probe(file, work, turn).then((result) => ({ index, result })),
       )
       started++
       peak = Math.max(peak, pending.size)
@@ -123,10 +127,6 @@ export async function rankedRecovery<C, T>(
       (refill && (idleExpired || waiting.length || awaitMore?.()))
     ) {
       const order = [...pending.keys()].sort((a, b) => a - b)
-      const lead = needsTurn
-        ? order.find((i) => needsTurn(files[i]!))
-        : order[0]
-      if (!best && lead !== undefined) turns.get(lead)!.resolve()
       const reads = order.map((i) => pending.get(i)!)
       if (refill && pending.size < width && !incoming)
         incoming = refill(work).then((additions) => ({ additions }))
@@ -171,7 +171,7 @@ export async function rankedRecovery<C, T>(
       }
       const { index, result } = answer
       pending.delete(index)
-      turns.delete(index)
+      const heldTurn = turns.delete(index)
       if (result === null) failed.push(files[index]!)
       else if (
         idleExpired &&
@@ -181,6 +181,7 @@ export async function rankedRecovery<C, T>(
         reserve ??= { index, result }
       } else if (!best || index < best.index) best = { index, result }
       if (!best) {
+        if (heldTurn) turns.values().next().value?.resolve()
         fill()
         continue
       }

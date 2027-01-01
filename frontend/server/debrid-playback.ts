@@ -3802,7 +3802,7 @@ async function prepareHeld(
   opening: Opening,
   signal: AbortSignal,
   attempted: Set<string>,
-  turn: Promise<void>,
+  turn: () => Promise<void>,
   read: ReturnType<typeof inventoryReader>,
 ) {
   const { now, later } = opening.waysOf(file)
@@ -3824,7 +3824,7 @@ async function prepareHeld(
           const ready = await read(client, file, id, signal)
           signal.throwIfAborted()
           if (!ready?.link) throw noSource()
-          await turn
+          await turn()
           signal.throwIfAborted()
           const held = await heldForPlay(ready, id)
           signal.throwIfAborted()
@@ -3947,7 +3947,7 @@ async function prepareFromIntent(
   async function prepare(
     file: Candidate,
     work: AbortSignal,
-    turn: Promise<void>,
+    turn: () => Promise<void>,
   ): Promise<OpenedRanked | null> {
     if (file === activeFallback?.file) {
       try {
@@ -4036,7 +4036,6 @@ async function prepareFromIntent(
         candidates.waiting
           ? undefined
           : Math.min(SILENCE_MS, opening.ends - Date.now()),
-      needsTurn: (file) => file !== activeFallback?.file && viaDebrid(file),
     },
   )
   if (result && candidates.deadline.aborted) options.signal?.throwIfAborted()
