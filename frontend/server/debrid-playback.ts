@@ -3671,6 +3671,12 @@ function directRoute(file: Candidate) {
   return [new URL(file.direct!.url).origin]
 }
 
+// A peer skips the HTTP probe, so the listing or known tracks must
+// establish original audio and the device must support the picture.
+function readyPeer(file: Candidate, languages: readonly string[]) {
+  return !file.unshown && speaksAny(statedOrHeard(file), languages)
+}
+
 async function prepareLinks(
   files: readonly Candidate[],
   options: SourceOptions,
@@ -3680,17 +3686,11 @@ async function prepareLinks(
   const routes = new Map<Candidate, string[]>()
   const seen = new Set<string>()
   const languages = askedLanguages(options) ?? []
-  // A peer skips the HTTP probe, so its listing must already establish
-  // original audio and must not require a decoder the device lacks.
   function eligible(batch: readonly Candidate[]) {
     return batch.filter((file) => {
       const id = playbackFile(file)
       if (seen.has(id)) return false
-      if (
-        !isDirect(file) &&
-        (file.unshown || !speaksAny(statedOrHeard(file), languages))
-      )
-        return false
+      if (!isDirect(file) && !readyPeer(file, languages)) return false
       seen.add(id)
       routes.set(file, isDirect(file) ? directRoute(file) : [])
       return true
@@ -3727,12 +3727,15 @@ async function prepareLinks(
   }
 }
 
-/** Only inventory entries participate. Preparing a loser must never add a
- * torrent, select files or initiate a provider download. */
-function preparedRoutes({ compatible, waysOf }: Opening) {
+/** Only confirmed inventory entries need a provider. A peer route is
+ * already authorized by ranking and needs no provider download. */
+function preparedRoutes({ compatible, waysOf, options }: Opening) {
+  const languages = askedLanguages(options) ?? []
   const routes = new Map<Candidate, string[]>()
   for (const file of compatible) {
     if (file.direct) routes.set(file, directRoute(file))
+    else if (file.route === 'torrent' && readyPeer(file, languages))
+      routes.set(file, [])
     else if (viaDebrid(file)) {
       const services = waysOf(file)
         .now.filter((way) => way.id)
@@ -3905,10 +3908,7 @@ async function prepareFromIntent(
     if ('advance' in opened) return opened
     if (
       'independent' in opened &&
-      !speaksAny(
-        statedOrHeard(opened.independent),
-        askedLanguages(options) ?? [],
-      )
+      !readyPeer(opened.independent, askedLanguages(options) ?? [])
     )
       throw new Tried(rejected.size + 1, false)
     if (
@@ -3946,6 +3946,8 @@ async function prepareFromIntent(
       const link = await prepareLink(file, options, work)
       return link && { direct: file, link, rejected, skipped: 0 }
     }
+    if (file.route === 'torrent')
+      return { independent: file, rejected, skipped: 0 }
     try {
       const batch = batches.get(file) ?? opening
       const opened = await timed('debrid-open', () =>
@@ -4008,7 +4010,7 @@ async function prepareFromIntent(
         candidates.waiting
           ? undefined
           : Math.min(SILENCE_MS, opening.ends - Date.now()),
-      needsTurn: (file) => !isDirect(file),
+      needsTurn: viaDebrid,
     },
   )
   if (result && candidates.deadline.aborted) options.signal?.throwIfAborted()

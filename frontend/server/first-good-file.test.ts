@@ -4432,3 +4432,126 @@ test.each([
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['initial', 'late', 'initial-404', 'late-404'])(
+  'with debrid an original HD peer takes a free slot beside UHD (%s) (#6242)',
+  async (mode) => {
+    const late = mode.startsWith('late')
+    const refused = mode.endsWith('404')
+    const quick = held('quick')
+    const slow = held('slow')
+    const peer = stream('b', { audio: ['ja'], index: 0 })
+    const client = key('peer-' + mode)
+    const add = vi.spyOn(client, 'add')
+    const download = vi.spyOn(client, 'fetch')
+    const authorize = vi.fn<typeof allow>(allow)
+    const head = Promise.withResolvers<Response>()
+    const heads: string[] = []
+    let probe: AbortSignal | undefined
+    const video = await (await japaneseVideo()).arrayBuffer()
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === 'HEAD') heads.push(String(url))
+      if (String(url).endsWith('/a.mkv')) {
+        probe = init.signal!
+        return head.promise
+      }
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    quick.answer(
+      originalLink('a', 2160),
+      ...(late ? [] : [peer]),
+      ...(refused ? [originalLink('c', 720)] : []),
+    )
+    const samples: unknown[] = []
+    if (refused) head.resolve(new Response(null, { status: 404 }))
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'peer-' + mode,
+        preparationWidth: 2,
+        torrents: true,
+        independent: () => true,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      authorize,
+      late ? [quick.addon, slow.addon] : [quick.addon],
+    )
+    if (late) {
+      await waits(playing)
+      slow.answer(peer)
+    }
+    const pending = await waits(playing)
+    const cancelled = probe?.aborted
+    head.resolve(new Response(null, { status: 404 }))
+    const result = await playing
+    expect(result).toMatchObject({
+      independent: {
+        hash: peer.hash,
+        route: 'torrent',
+        resolution: 1080,
+        audio: ['ja'],
+      },
+    })
+    expect(pending).toBe(false)
+    expect(heads).toEqual([originalLink('a').direct!.url])
+    expect(refused || cancelled).toBe(true)
+    expect(samples.at(-1)).toMatchObject({
+      ...(refused ? {} : { peak: 2, started: 2 }),
+      outcome: 'ready',
+    })
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
+
+test.each(['network', 'dub', 'unknown', 'serial', 'blocked'])(
+  'a peer cannot bypass %s constraints beside a pending UHD link with debrid (#6242)',
+  async (mode) => {
+    const quick = held('quick')
+    const client = key('limit-' + mode)
+    const adding = vi.spyOn(client, 'add')
+    const download = vi.spyOn(client, 'fetch')
+    const peer = stream('b', {
+      audio: mode === 'dub' ? ['pt-BR'] : mode === 'unknown' ? [] : ['ja'],
+      index: 0,
+    })
+    quick.answer(originalLink('a', 2160), peer)
+    const head = Promise.withResolvers<Response>()
+    let probe: AbortSignal | undefined
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      probe = init.signal!
+      return head.promise
+    })
+    const stop = new AbortController()
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'limit-' + mode,
+        preparationWidth: mode === 'serial' ? 1 : 2,
+        signal: stop.signal,
+        torrents: true,
+        independent: () => mode !== 'network',
+        blocked: new Set(mode === 'blocked' ? [playbackFile(peer)] : []),
+      },
+      authorize,
+      [quick.addon],
+    )
+    const pending = await waits(playing)
+    stop.abort()
+    head.resolve(new Response(null, { status: 404 }))
+    expect(await playing).toMatchObject({ error: 'provider_unavailable' })
+    expect(pending).toBe(true)
+    expect(probe?.aborted).toBe(true)
+    expect(adding).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
