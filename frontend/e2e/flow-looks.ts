@@ -175,7 +175,7 @@ export const profileLook = () => {
 export type ProfileLook = ReturnType<ReturnType<typeof profileLook>>
 
 /** The deck of a Presente's link (#4452). */
-export const voteLook = () => {
+export const voteLook = (posters?: string[]) => {
   const title = (one: Element | null | undefined) =>
     one?.querySelector('h2')?.textContent ?? ''
   /** Which of how many titles she is on. */
@@ -184,8 +184,13 @@ export const voteLook = () => {
     return { place: Number(said?.[1] ?? 0), total: Number(said?.[2] ?? 0) }
   }
   /** Whether the card's own picture is in place. */
-  const isWhole = (card: Element | null | undefined) => {
+  const isWhole = (card: Element | null | undefined, place: number) => {
     const picture = card?.querySelector('img')
+    if (
+      posters &&
+      !picture?.currentSrc.endsWith('/' + posters[place - 1] + '.jpg')
+    )
+      return false
     return !picture || (picture.complete && picture.naturalWidth > 0)
   }
   return () => {
@@ -193,13 +198,14 @@ export const voteLook = () => {
     const card = deck?.querySelector('article:not([aria-hidden])')
     const behind = deck?.querySelector('article[aria-hidden]')
     const transform = card ? getComputedStyle(card).transform : 'none'
+    const position = placeIn(deck)
     return {
-      ...placeIn(deck),
+      ...position,
       title: title(card),
       behind: title(behind),
       /** The question about a title she saw. */
       question: card ? '' : title(deck),
-      whole: isWhole(card),
+      whole: isWhole(card, position.place),
       transform,
       moving: `${transform} ${behind ? getComputedStyle(behind).transform : ''}`,
     }

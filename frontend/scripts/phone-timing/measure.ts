@@ -8,6 +8,7 @@
 //   node measure.mjs --only first-touch --next --out <same file>   one attempt per keeper check
 //   PHONE_BUILD=<sha> node measure.mjs --only play-first --next --expect-action auto --out <one file per build>
 //   node measure.mjs --only play-touch --next --out <separate file>   Play policy and tap order
+//   PHONE_BUILD=<sha> node measure.mjs --only vote-touch --next --out <one new log per series>
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
 // `servers.mjs` answers on this machine. The phone reaches it by `adb
@@ -34,6 +35,7 @@ import {
   firstTouchLaunch,
   settingsLaunch,
   voteLaunch,
+  voteTouchLaunch,
 } from '../../e2e/flow-baselines.e2e'
 import { nameOf, plan, ROUNDS, type Turn, type Flow } from './plan'
 import { benchmarkIndex, isProfile } from '../../e2e/flow-launch'
@@ -189,7 +191,13 @@ async function main() {
     network,
     cookies:
       accounts[
-        isProfile(flow) ? 'profile' : flow.startsWith('play-') ? 'player' : flow
+        flow.startsWith('vote-')
+          ? 'votes'
+          : isProfile(flow)
+            ? 'profile'
+            : flow.startsWith('play-')
+              ? 'player'
+              : flow
       ].cookies,
   })
   try {
@@ -360,6 +368,14 @@ async function main() {
           ).then<void>(() => undefined)
         case 'profile':
           return profileLaunch(times, accounts.profile.casa, 'touch')
+        case 'vote-auto':
+        case 'vote-manipulation':
+          // Both positive votes stay local. Same synthetic deck, fresh origin.
+          return voteTouchLaunch(
+            times,
+            new URL(accounts.votes.links![turn]!, origin),
+            flow === 'vote-manipulation',
+          ).then<void>(() => undefined)
         case 'votes': {
           // Each link's votes are given once: 8 slow, 4 fast, and as many again.
           const links = accounts.votes.links!
@@ -378,13 +394,23 @@ async function main() {
       for (const one of round) {
         const name = nameOf(one)
         for (let attempt = 0; attempt < attempts; attempt++) {
-          write({ name: 'begin', launch: name, attempt })
+          const voting = one.flow.startsWith('vote-')
+          // Keep each marker alongside its log. Even concurrent keepers
+          // that selected the same arm cannot both dispatch its first tap.
+          if (voting) writeFileSync(OUT + '.' + name, '', { flag: 'wx' })
+          write({
+            name: 'begin',
+            launch: name,
+            attempt,
+            ...(voting && identity),
+          })
           const from = Date.now()
           const limit = new AbortController()
           const error = await Promise.race([
             launch(one, attempt).then(
               () => null,
-              (error: Error) => error,
+              (error: Error) =>
+                voting ? new Error('Vote check failed') : error,
             ),
             sleep(LAUNCH_MS, new Error('took too long'), {
               signal: limit.signal,
@@ -399,7 +425,7 @@ async function main() {
             ...identity,
             took: Date.now() - from,
             troubles: troubles.splice(0),
-            requests: browser.requests,
+            requests: voting ? browser.requests.length : browser.requests,
             ...(error && { error: error.message.slice(0, 400) }),
           })
           say(

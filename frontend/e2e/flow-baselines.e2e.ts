@@ -41,6 +41,14 @@ import {
   tab,
   test,
 } from './support'
+import {
+  armVotes,
+  checkDeck,
+  deck,
+  voteEvents,
+  votePoint,
+  voteIds,
+} from './vote-touch'
 import { writePack } from './phone-pack'
 import { inputsOf, launchContext, timingStage } from './timing-launch'
 
@@ -1231,13 +1239,13 @@ export async function profileLaunch(
   await run.close()
 }
 
-const voteRun = async (times: Timing, by: Input) =>
+const voteRun = async (times: Timing, by: Input, posters?: string[]) =>
   openLaunch({
     ...(await times.shared(by)),
     reader: voteLook,
     rests: (now: VoteLook, before: VoteLook) =>
       now.whole && now.title === before.title && now.moving === before.moving,
-    arg: undefined,
+    arg: posters,
   })
 type VoteRun = Awaited<ReturnType<typeof voteRun>>
 
@@ -1375,6 +1383,86 @@ const drafts = (page: Page) =>
         .filter((vote) => vote !== 'no').length,
   )
 
+// Waiting for the preceding result must never set the pace of the next tap.
+export async function voteTouchLaunch(
+  times: Timing,
+  link: URL,
+  change: boolean,
+) {
+  const run = await voteRun(times, 'touch', voteIds)
+  const { page } = run
+  const action = change ? 'manipulation' : 'auto'
+  let stage = 'open'
+  try {
+    await run.open(
+      times.origin + link.pathname + link.search,
+      voteButton(page, 'Topo'),
+    )
+    await run.ready((now) => now.place === 1 && now.whole)
+    await checkDeck(page, 0)
+    stage = 'policy'
+    const ready = await page.evaluate(armVotes, change)
+    let first: number | null = null
+    const samples = []
+    for (const [index, label] of ['Topo', 'Quero'].entries()) {
+      stage = 'control-' + (index + 1)
+      const before = await run.look()
+      if (
+        before.place !== index + 1 ||
+        before.title !== deck[index] ||
+        before.behind !== deck[index + 1]
+      )
+        throw new Error('Unexpected vote order')
+      const due = first === null ? ready + 500 : first + 2000
+      const answer = await run.command('vote', nextCard, async () => {
+        const { x, y, now } = await page.evaluate(votePoint, { label, action })
+        if (now > due) throw new Error('Missed vote slot')
+        stage = 'gesture-' + (index + 1)
+        await sleep(due - now)
+        await run.pressAt(x, y)
+      })
+      const down = await voteEvents(page, label)
+      stage = 'result-' + (index + 1)
+      const late = down - due
+      if (
+        !answer ||
+        answer.taken === null ||
+        answer.landed === null ||
+        answer.strayed ||
+        answer.already ||
+        Math.abs(late) > 100
+      )
+        throw new Error('Invalid vote timing')
+      await checkDeck(page, index + 1)
+      const sample = {
+        action,
+        position: index + 1,
+        age: down,
+        sinceReady: down - ready,
+        interval: first === null ? null : down - first,
+        late,
+        taken: answer.taken,
+        landed: answer.landed,
+      }
+      run.note('vote-check', sample)
+      samples.push(sample)
+      first ??= down
+    }
+    stage = 'reload'
+    await page.reload()
+    await reactHydrated(voteButton(page, 'Topo'), LOAD_MS)
+    await run.ready((now) => now.place === 3 && now.whole)
+    await checkDeck(page, 2)
+    run.note('vote-reload', { kept: 2 })
+    return samples
+  } catch (error) {
+    run.note('vote-invalid', { stage })
+    throw error
+  } finally {
+    await run.close()
+  }
+}
+
 export async function voteLaunch(times: Timing, link: URL, by: Input) {
   const run = await voteRun(times, by)
   const { page } = run
@@ -1410,6 +1498,50 @@ test.describe('the time of a command', () => {
       Number(process.env.E2E_FLOW_LIMIT ?? 120_000 + launches * 240_000),
     )
   })
+
+  test(
+    'vote touch pairs keep both drafts and respect cancel and keyboard',
+    { tag: '@layout' },
+    async ({ page, baseURL }) => {
+      test.skip(
+        process.env.E2E_VOTE_TOUCH !== '1' ||
+          test.info().project.name !== 'mobile',
+      )
+      const host = await ownOwner('Votante')
+      await loginAs(page, host.email)
+      const link = await voteDeck(page, host, 'Voto')
+      for (const change of [false, true]) {
+        await using times = await timing(
+          page,
+          change ? 'vote-manipulation' : 'vote-auto',
+          baseURL!,
+        )
+        const samples = await voteTouchLaunch(times, link, change)
+        expect(samples.map((s) => s.position)).toEqual([1, 2])
+        const run = await voteRun(times, 'touch', voteIds)
+        await run.open(
+          times.origin + link.pathname + link.search,
+          voteButton(run.page, 'Topo'),
+        )
+        await run.ready((now) => now.place === 1 && now.whole)
+        await run.page.evaluate(armVotes, change)
+        for (const label of ['Topo', 'Quero']) {
+          const { x, y } = await run.page.evaluate(votePoint, {
+            label,
+            action: change ? 'manipulation' : 'auto',
+          })
+          await run.finger('touchStart', x, y)
+          await run.finger('touchCancel')
+          await voteEvents(run.page, label, true)
+          await checkDeck(run.page, 0)
+        }
+        await run.key('ArrowRight')
+        await run.ready((now) => now.place === 2 && now.whole)
+        await checkDeck(run.page, 1)
+        await run.close()
+      }
+    },
+  )
 
   test('on the settings', { tag: '@layout' }, async ({ page, baseURL }) => {
     const { email } = await ownOwner('Preferencia')

@@ -188,7 +188,12 @@ async function openFlow<Look extends BaseLook, Arg>({
   await before?.(page)
   await addFrameProbe(page, reader, rests, arg)
   await page.addInitScript(keepLooks, { key: PAST, heardIn: HEARD })
-  if (by === 'touch' && (isProfile(line.flow) || isPlayer(line.flow)))
+  if (
+    by === 'touch' &&
+    (line.flow.startsWith('vote-') ||
+      isProfile(line.flow) ||
+      isPlayer(line.flow))
+  )
     await page.addInitScript(countTouches)
   const cdp: CDPSession = await context.newCDPSession(page)
   const told = crosses ? await hearLooks<Look>(page, cdp) : null
@@ -418,8 +423,9 @@ async function giveCommands<Look extends BaseLook>(
     flow.by === 'touch' &&
     from === 'pointerdown' &&
     all.length === 1 &&
-    ((isProfile(about.flow) &&
-      (command === 'settings' || command === 'account')) ||
+    ((about.flow.startsWith('vote-') && command === 'vote') ||
+      (isProfile(about.flow) &&
+        (command === 'settings' || command === 'account')) ||
       (isPlayer(about.flow) && (command === 'start' || command === 'show')))
   if (tap) await page.evaluate(observeClick)
   await give()
@@ -450,6 +456,7 @@ async function giveCommands<Look extends BaseLook>(
     lines.push({
       ...about,
       name,
+      ...(about.flow.startsWith('vote-') && { position: flow.isFirst ? 1 : 2 }),
       ...(tap && {
         touch: touchPhases(heard, probe, answers[i]?.taken ?? null),
       }),
@@ -500,7 +507,7 @@ const savedSince = (page: Page, since: number) =>
 
 const finger = (
   cdp: CDPSession,
-  type: 'touchStart' | 'touchMove' | 'touchEnd',
+  type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
   x?: number,
   y?: number,
 ) =>

@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { tempFolder } from '../../../packages/engine/test/temp-folder'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
@@ -129,5 +129,51 @@ test('Play first requires a policy and a single attempt per renewal', () => {
     }
     expect(next().now).toEqual([])
     expect(() => plan(file, config, 'other')).toThrow('separate Play log')
+  }
+})
+
+test('each vote arm is spent at begin, including a failure or lost result', () => {
+  const file = join(tempFolder('vote-touch'), 'log.jsonl')
+  const options = { only: 'vote-touch', rounds: '2', next: true }
+  const next = () => plan(file, options, 'base')
+  expect(() => plan(file, options)).toThrow('PHONE_BUILD')
+  expect(() => plan(file, { ...options, next: false }, 'base')).toThrow(
+    '--next',
+  )
+  expect(() => plan(file, { ...options, fast: true }, 'base')).toThrow('slow')
+  for (const [turn, pair] of 'AB BA BA AB BA AB AB BA'.split(' ').entries()) {
+    for (const letter of pair) {
+      const step = next()
+      const launch =
+        'vote-' + (letter === 'A' ? 'auto' : 'manipulation') + '-slow-' + turn
+      expect(step.now.flat().map(nameOf)).toEqual([launch])
+      expect(step.attempts).toBe(1)
+      const record = (name: string) =>
+        appendFileSync(
+          file,
+          JSON.stringify({ name, launch, ...step.identity }) + '\n',
+        )
+      record('begin')
+      if (turn !== 1) record(turn === 0 ? 'failed' : 'done')
+    }
+  }
+  expect(next().now).toEqual([])
+  expect(() => plan(file, options, 'other')).toThrow('separate')
+  appendFileSync(file, '{"name":"begin"')
+  expect(next).toThrow('Incomplete')
+})
+
+test('vote logs reject orphaned results and out-of-order or repeated starts', () => {
+  const file = join(tempFolder('vote-history'), 'log.jsonl')
+  const next = () =>
+    plan(file, { only: 'vote-touch', next: true, rounds: '1' }, 'base')
+  const begin = { name: 'begin', launch: 'vote-auto-slow-0', build: 'base' }
+  for (const rows of [
+    [{ ...begin, name: 'done' }],
+    [{ ...begin, launch: 'vote-manipulation-slow-0' }],
+    [begin, begin],
+  ]) {
+    writeFileSync(file, rows.map((row) => JSON.stringify(row) + '\n').join(''))
+    expect(next).toThrow('ordered vote log')
   }
 })
