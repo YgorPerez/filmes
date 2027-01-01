@@ -3629,6 +3629,11 @@ function nextPreparation(routes: Map<Candidate, string[]>) {
   }
 }
 
+/** Ranking may assume English for an unnamed release. Only a listing
+ * that names the language or the file's tracks can establish original audio. */
+const statedOrHeard = (file: Candidate) =>
+  file.heard ?? (file.assumedAudio ? [] : file.audio)
+
 async function prepareLink(
   file: Candidate,
   options: SourceOptions,
@@ -3639,9 +3644,7 @@ async function prepareLink(
   if (!link) return null
   const audio = link.tracks
     ? heardIn(link.tracks)
-    : isUnclear(file)
-      ? []
-      : audioOf(file)
+    : (linkAudio(file) ?? (isUnclear(file) ? [] : statedOrHeard(file)))
   if (speaksAny(audio, askedLanguages(options) ?? [])) return link
   console.info('Finder resolver preparation unproven dialogue')
   return null
@@ -3668,7 +3671,7 @@ async function prepareLinks(
       if (seen.has(id)) return false
       if (
         !isDirect(file) &&
-        (file.unshown || !speaksAny(audioOf(file), languages))
+        (file.unshown || !speaksAny(statedOrHeard(file), languages))
       )
         return false
       seen.add(id)
@@ -3885,7 +3888,10 @@ async function prepareFromIntent(
     if ('advance' in opened) return opened
     if (
       'independent' in opened &&
-      !speaksAny(audioOf(opened.independent), askedLanguages(options) ?? [])
+      !speaksAny(
+        statedOrHeard(opened.independent),
+        askedLanguages(options) ?? [],
+      )
     )
       throw new Tried(rejected.size + 1, false)
     if (
