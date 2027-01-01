@@ -13,7 +13,7 @@ import {
   phonePlan,
   launchSettled,
   readFrameStats,
-  readTab,
+  confirmFirstTap,
   readThreads,
   readTouches,
   wordsGuard,
@@ -295,10 +295,48 @@ void test('an early run is the launch and one tap, at the time asked for (#5054)
     'mark trial 1 first explore',
     'down 324 2250',
   ])
-  // The bar that comes with the launch hides a lost tap: the tab is read.
-  assert.match(lines.at(-1) ?? '', /^exec uiautomator dump .*selected="true"/)
-  assert.equal(readTab('x 1\nends on explore\n'), 'explore')
-  assert.equal(readTab('ends on \n'), undefined)
+})
+
+const firstTap = {
+  kind: 'first',
+  target: 'explore',
+  verdict: 'answered',
+  answered: 85,
+  answeredEarliest: 70,
+}
+
+void test('launch pixels cannot confirm an early tap without a final tab', () => {
+  for (const text of ['', 'ends on \n']) {
+    const result = confirmFirstTap(firstTap, text, '0')
+    assert.equal(result.verdict, 'inconclusive')
+    assert.equal(result.reason, 'missing-final-tab')
+    assert.equal(result.answered, undefined)
+    assert.equal(result.answeredEarliest, undefined)
+  }
+})
+
+void test('a different final tab rules out both answer times', () => {
+  const result = confirmFirstTap(firstTap, 'ends on home\n', '1000')
+  assert.equal(result.verdict, 'ignored')
+  assert.equal(result.ends, 'home')
+  assert.equal(result.answered, undefined)
+  assert.equal(result.answeredEarliest, undefined)
+})
+
+void test('the requested final tab preserves the pixel verdict and times', () => {
+  assert.deepEqual(
+    confirmFirstTap(firstTap, 'x 1\nends on explore\n', '1000'),
+    {
+      ...firstTap,
+      ends: 'explore',
+    },
+  )
+})
+
+void test('ordinary runs and launch frames need no tab confirmation', () => {
+  assert.deepEqual(confirmFirstTap(firstTap, '', undefined), firstTap)
+  const launch = { kind: 'launch', settled: 300 }
+  assert.deepEqual(confirmFirstTap(launch, '', '1000'), launch)
 })
 
 void test('the first command is a tap on Explorar, then the tabs in turn', () => {
