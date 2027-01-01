@@ -183,6 +183,12 @@ export const BOXES: Record<string, Box[]> = {
   rail: [{ x: 16, y: 55, w: 128, h: 190 }],
   /** Everything right of the closed menu. */
   page: besideHomeBar({ x: 48, y: 14, w: EDGE - 48, h: 256 }),
+  /** Only Back to Buscar: the results bar faded at 469–471 in #4877.
+   * Leave two pixels on each side, keeping the same gap for Início's bar. */
+  searchReturn: [
+    { x: 48, y: 14, w: HOME_BAR.from - 48, h: 256 },
+    { x: 474, y: 14, w: EDGE - 474, h: 256 },
+  ],
   /** Início without the focused card, where a trailer may play. */
   home: [
     { x: 0, y: 14, w: 50, h: 256 },
