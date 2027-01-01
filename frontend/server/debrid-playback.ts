@@ -3206,8 +3206,9 @@ export async function directOrPeerFile(
 ) {
   observeFiles('eligible', files)
   options = preparationOptions(options)
+  const considered = [...files]
   const { file, link, failed } = options.preparationWidth
-    ? await prepareLinks(files, options, options.preparationWidth, refill)
+    ? await prepareLinks(considered, options, options.preparationWidth, refill)
     : await linkFirst(files, options)
   if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
@@ -3218,7 +3219,7 @@ export async function directOrPeerFile(
       link &&
       linkedFile({ link, direct: file, skipped: failed.length }, options),
     rejectedFiles: failed.length ? failed.map(playbackFile) : undefined,
-    left: files.filter((c) => !dead.has(c)),
+    left: considered.filter((c) => !dead.has(c)),
   }
 }
 
@@ -3565,7 +3566,7 @@ function directRoute(file: Candidate) {
 }
 
 async function prepareLinks(
-  files: readonly Candidate[],
+  files: Candidate[],
   options: SourceOptions,
   width: PreparationWidth,
   refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
@@ -3585,6 +3586,7 @@ async function prepareLinks(
   async function additional(work: AbortSignal) {
     const more = await refill?.(work)
     if (!more) return undefined
+    files.push(...more)
     return more.filter((file) => {
       const id = playbackFile(file)
       if (!isDirect(file) || seen.has(id)) return false
@@ -3700,11 +3702,24 @@ async function prepareFromIntent(
   const routes = preparedRoutes(opening)
   const batches = new Map<Candidate, Opening>()
   const seen = new Set([...routes.keys()].map(playbackFile))
+  const listed = new Set(candidates.allowed.map(playbackFile))
+  const eligible = new Set(candidates.compatible.map(playbackFile))
   async function refill(work: AbortSignal) {
-    const more = await opening.refill?.(work)
+    // A failed inventory refresh cannot invalidate a probe already in flight.
+    const more = await opening.refill?.(work).catch((error: unknown) => {
+      work.throwIfAborted()
+      console.warn('Finder resolver preparation discovery', reason(error))
+      return undefined
+    })
     if (!more) return undefined
     work.throwIfAborted()
     candidates.waiting = more.waiting
+    for (const file of more.allowed) {
+      const id = playbackFile(file)
+      if (listed.has(id)) continue
+      listed.add(id)
+      candidates.allowed.push(file)
+    }
     const batch = openingOf(more, opening)
     const fresh: Candidate[] = []
     for (const [file, route] of preparedRoutes(batch)) {
@@ -3714,10 +3729,7 @@ async function prepareFromIntent(
       routes.set(file, route)
       batches.set(file, batch)
       fresh.push(file)
-      if (!candidates.allowed.some((one) => playbackFile(one) === id))
-        candidates.allowed.push(file)
-      if (!candidates.compatible.some((one) => playbackFile(one) === id))
-        candidates.compatible.push(file)
+      if (!eligible.has(id)) candidates.compatible.push(file)
     }
     return fresh
   }

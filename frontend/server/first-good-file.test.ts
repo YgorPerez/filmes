@@ -3384,7 +3384,9 @@ test('a late direct HD cancels an unresolved UHD inventory open (#6242)', async 
   expect(opening).toHaveBeenCalledOnce()
   slow.answer(originalLink('b'))
   const pending = await waits(playing)
+  const cancelled = opening.mock.calls[0]![1].aborted
   hold.resolve()
+  expect(cancelled).toBe(true)
   expect(await playing).toMatchObject({
     link: { url: originalLink('b').direct!.url },
   })

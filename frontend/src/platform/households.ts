@@ -3847,17 +3847,19 @@ async function torrentAttempt(
     if (!current.more || !current.recover) return undefined
     const next = await current.recover()
     work.throwIfAborted()
-    if (next.error !== undefined) return undefined
+    if (next.error !== undefined) {
+      console.warn('Finder resolver preparation discovery', next.error)
+      return undefined
+    }
     current = next
     const fresh = choicesOf(next).filter(
       (file) => !listed.has(playbackFile(file)),
     )
     for (const file of fresh) listed.add(playbackFile(file))
     choices.push(...fresh)
-    return eligible(
-      fresh.filter((file) => mayOpen(file, options)),
-      next.minimum,
-    )
+    const available = fresh.filter((file) => mayOpen(file, options))
+    own.push(...available)
+    return eligible(available, next.minimum)
   }
   const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
     eligible(own, found.minimum),
