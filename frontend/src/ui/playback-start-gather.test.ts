@@ -236,6 +236,31 @@ it('reports only the first visible response time of this video request', async (
   expect(outcomes()[0]?.elapsed).toEqual({ firstByte: 60, wait: 150 })
 })
 
+it.each(['error', 'retry', 'failure', 'leave'])(
+  'keeps the response before any progress or metadata on %s',
+  async (reason) => {
+    const { video, run, starts, outcomes } = asked()
+    const at = performance.now()
+    Object.defineProperty(video, 'currentSrc', {
+      value: 'https://fixture.test/refused',
+    })
+    const entries = vi
+      .spyOn(performance, 'getEntriesByName')
+      .mockReturnValue([
+        { startTime: at, responseStart: at + 60, initiatorType: 'video' },
+      ] as PerformanceResourceTiming[])
+    await run(150)
+    if (reason === 'error') {
+      video.dispatchEvent(new Event('error'))
+      entries.mockReturnValue([])
+    }
+    if (reason === 'retry') starts.retry()
+    if (reason === 'failure') starts.fails('media')
+    starts.left()
+    expect(outcomes()[0]?.elapsed).toEqual({ firstByte: 60, wait: 150 })
+  },
+)
+
 it('observes ten steady seconds even after missing the eight second goal', async () => {
   const { video, run, outcomes } = asked()
   await run(9000)

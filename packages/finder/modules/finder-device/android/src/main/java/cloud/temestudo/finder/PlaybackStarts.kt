@@ -254,9 +254,10 @@ internal class PlaybackStarts(
 
     /** [player] is the title's from here on. */
     fun watch(player: ExoPlayer, playback: TitlePlayback) = guarded {
-        drop(keepStart = true)
-        val current = start?.takeUnless { it.over } ?: return
+        val current = start?.takeUnless { it.over } ?: return drop(keepStart = true)
+        // Retry reads the previous file's first byte before its listener goes away.
         if (current.files++ > 0) reopened() else current.openedAt = clock()
+        drop(keepStart = true)
         // A film that began goes on: it only stops if the new picture does not come in time.
         current.eye.jumped()
         watched = Watched(player, playback, current.eye)

@@ -397,6 +397,22 @@ class PlaybackStartsTest {
         assertEquals(1, outcome.retries)
     }
 
+    @Test fun aRetryKeepsThePreviousFilesFirstByte() {
+        screen
+        file()
+        val player = screen.window.decorView.allViews.filterIsInstance<PlayerView>().first { it.player != null }.player as ExoPlayer
+        val starts = ReflectionHelpers.getField<Lazy<PlaybackStarts>>(screen, "starts\$delegate").value
+        val first = android.os.SystemClock.elapsedRealtime()
+        openedPlayback!!.arrivals.onBytesTransferred(
+            androidx.media3.datasource.ByteArrayDataSource(ByteArray(1)),
+            androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY), true, 1,
+        )
+        starts.watch(player, TitlePlayback(null))
+        starts.left()
+        assertEquals(1, outcome().retries)
+        assertEquals(first, events(told.last()).filterIsInstance<StartEvent.FirstByte>().single().at)
+    }
+
     /** The film's own player goes on to a file that waited in its memory, as with one decoder (#5003). */
     private fun changesInItsPlayer(still: Long): StartOutcome {
         screen

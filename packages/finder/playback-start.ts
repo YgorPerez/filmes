@@ -233,7 +233,12 @@ function follow() {
   }
 
   function retry() {
-    if (outcome.waiting || outcome.verdict === 'undecided') outcome.retries++
+    if (
+      outcome.waiting ||
+      outcome.verdict === 'undecided' ||
+      outcome.observingLateStart
+    )
+      outcome.retries++
     if (!outcome.waiting) return
     // What the dropped file had is not of the next one.
     moving = false

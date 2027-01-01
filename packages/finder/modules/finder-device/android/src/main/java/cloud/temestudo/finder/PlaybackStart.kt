@@ -203,7 +203,8 @@ private class FollowedStart {
     }
 
     private fun retry() {
-        if (outcome.waiting || outcome.verdict == StartVerdict.UNDECIDED) outcome = outcome.copy(retries = outcome.retries + 1)
+        if (outcome.waiting || outcome.verdict == StartVerdict.UNDECIDED || outcome.observingLateStart)
+            outcome = outcome.copy(retries = outcome.retries + 1)
         if (!outcome.waiting) return
         // What the dropped file had is not of the next one.
         moving = false

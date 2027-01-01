@@ -110,6 +110,44 @@
       }
     },
     {
+      "name": "a retry during the ten seconds after a slow start counts once",
+      "events": [
+        {
+          "type": "started",
+          "at": 0,
+          "trigger": "play"
+        },
+        {
+          "type": "sound",
+          "at": 9000,
+          "state": "playing"
+        },
+        {
+          "type": "picture",
+          "at": 9000,
+          "moving": true
+        },
+        {
+          "type": "retry",
+          "at": 10000
+        },
+        {
+          "type": "seen",
+          "at": 19000
+        },
+        {
+          "type": "retry",
+          "at": 20000
+        }
+      ],
+      "outcome": {
+        "verdict": "missed",
+        "reason": "slow",
+        "startMs": 9000,
+        "retries": 1
+      }
+    },
+    {
       "name": "at 8,000 ms the wait is not yet a miss",
       "events": [
         {

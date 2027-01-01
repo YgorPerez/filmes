@@ -159,6 +159,7 @@ export function playbackStarts(
     document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
+    film?.end()
     admits()
     now('left')
     start?.teller.flush()
@@ -237,9 +238,10 @@ export function playbackStarts(
     /** The player asks her something before it goes on: the wait is hers, and
      * her answer is another start. */
     asks: guarded(() => now('lost')),
-    fails: guarded((why: StartFailure) =>
-      tell({ type: 'failed', why, at: startClock() }),
-    ),
+    fails: guarded((why: StartFailure) => {
+      film?.end()
+      tell({ type: 'failed', why, at: startClock() })
+    }),
     /** She left, or the page closes. */
     left: guarded(left),
     waits: () => measure(waits, breaks) ?? false,

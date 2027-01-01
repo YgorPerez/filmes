@@ -386,6 +386,7 @@ export function watchFilm(
   let decodedFrame = false
   const events: Record<string, () => void> = {
     progress: firstByte,
+    error: firstByte,
     loadedmetadata: firstByte,
     loadeddata() {
       firstByte()
@@ -425,7 +426,10 @@ export function watchFilm(
   const hidden = measuring(hides, broke)
   /** Each by itself: one that throws leaves none of the others behind. */
   function end() {
+    if (over) return
     over = true
+    // A failed request may finish without progress or metadata.
+    measure(firstByte, broke)
     for (const [name, hear] of listeners)
       measure(() => video.removeEventListener(name, hear), broke)
     measure(
