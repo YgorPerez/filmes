@@ -431,6 +431,27 @@ class EarlyUpgradeTest {
         assertEquals(before, viewing.beside.size)
     }
 
+    @Test @Config(sdk = [29], qualifiers = "w1920dp-h1080dp-land-mdpi")
+    fun aSplitWindowUsesTheWholeDisplayAsItsScaleReference() {
+        val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"de","subtitleLanguage":"pt","maxResolution":2160,
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, intent).get()
+        val stage = viewing.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        assertEquals(1920, requireNotNull(stage.display).mode.physicalWidth)
+        val metrics = viewing.resources.displayMetrics
+        val original = android.util.DisplayMetrics().apply { setTo(metrics) }
+        try {
+            // In split screen the activity resources describe only its own window.
+            metrics.widthPixels = 960
+            metrics.heightPixels = 540
+            stage.layout(0, 0, 960, 540)
+            assertEquals(960 to 540, viewing.outputSize())
+        } finally {
+            metrics.setTo(original)
+        }
+    }
+
     @Test fun automaticAlternativesFollowTheActiveOutput() {
         val path = "output-resolution-golden.json"
         val file = listOf("../../../$path", "packages/finder/$path").map { java.io.File(it) }.first { it.exists() }

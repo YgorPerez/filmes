@@ -1859,9 +1859,17 @@ open class ViewingActivity : Activity() {
         val bounds = if (Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds else null
         val width = if (stage.width > 0) stage.width - stage.paddingLeft - stage.paddingRight else bounds?.width() ?: metrics.widthPixels
         val height = if (stage.height > 0) stage.height - stage.paddingTop - stage.paddingBottom else bounds?.height() ?: metrics.heightPixels
-        val mode = stage.display?.mode ?: return width to height
-        val full = if (Build.VERSION.SDK_INT >= 30) windowManager.maximumWindowMetrics.bounds else null
-        val longSide = maxOf(full?.width() ?: metrics.widthPixels, full?.height() ?: metrics.heightPixels)
+        val display = stage.display ?: return width to height
+        val mode = display.mode
+        val longSide = if (Build.VERSION.SDK_INT >= 30) {
+            val full = windowManager.maximumWindowMetrics.bounds
+            maxOf(full.width(), full.height())
+        } else {
+            // Activity metrics can describe only the split window. Scale against the whole active display.
+            val full = android.graphics.Point()
+            display.getRealSize(full)
+            maxOf(full.x, full.y)
+        }
         val pixels = maxOf(mode.physicalWidth, mode.physicalHeight)
         if (longSide <= 0 || pixels <= 0) return width to height
         return (width.toLong() * pixels / longSide).toInt() to (height.toLong() * pixels / longSide).toInt()

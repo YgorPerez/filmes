@@ -499,6 +499,29 @@ test('automatic startup fits the video window without overriding a manual pick',
   }
 })
 
+test('automatic startup keeps the highest rendition fitting the window and profile', () => {
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080)
+  for (const ceiling of [2160, 720]) {
+    const levels = [360, 720, 1080, 2160].map((height) => ({ height }))
+    const media = document.createElement('video')
+    Object.defineProperties(media, {
+      clientWidth: { value: 1920 },
+      clientHeight: { value: 1080 },
+    })
+    const engine = {
+      media,
+      levels,
+      firstAutoLevel: 3,
+      removeLevel(index: number) {
+        levels.splice(index, 1)
+      },
+    }
+    expect(pinEpisode(engine, undefined, ceiling)).toBe(true)
+    expect(levels).toEqual([{ height: Math.min(1080, ceiling) }])
+  }
+})
+
 test('automatic startup keeps its first rendition', () => {
   const levels = [720, 1080, 2160].map((height) => ({ height }))
   const engine = {

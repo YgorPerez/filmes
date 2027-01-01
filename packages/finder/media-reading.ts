@@ -230,22 +230,25 @@ export function pinEpisode(
     picked === undefined
       ? engine.firstAutoLevel
       : levels.findIndex((level) => level.height === picked)
+  function highestFit(limit: number) {
+    let best = -1
+    for (const [index, level] of levels.entries()) {
+      if (level.height <= limit && level.height > (levels[best]?.height ?? 0))
+        best = index
+    }
+    return best
+  }
   let keep = first
   if (picked === undefined && engine.media) {
     const output = outputResolution(engine.media)
-    if (output && (levels[first]?.height ?? 0) > output) {
-      const fit = levels.findIndex(
-        (level) =>
-          level.height > 0 && level.height <= Math.min(ceiling, output),
-      )
+    if (output && (levels[first]?.height ?? 0) > Math.min(ceiling, output)) {
+      const fit = highestFit(Math.min(ceiling, output))
       if (fit >= 0) keep = fit
     }
   }
   if (!levels[keep]?.height || levels[keep]!.height > ceiling) {
     if (picked !== undefined) return false
-    keep = levels.findIndex(
-      (level) => level.height > 0 && level.height <= ceiling,
-    )
+    keep = highestFit(ceiling)
     if (keep < 0) return false
   }
   for (let index = levels.length - 1; index >= 0; index--)
