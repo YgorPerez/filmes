@@ -995,7 +995,11 @@ function PlayRow({
       >
         <Button
           size={fullWidth ? 'lg' : 'md'}
-          className={fullWidth ? 'w-full' : undefined}
+          className={cx(
+            fullWidth && 'w-full',
+            // Only Assistir filme gives up native double-tap zoom. Pan and pinch stay available.
+            !start && !episode && !anime && 'touch-manipulation',
+          )}
           {...pressed}
           onClick={play}
         >
