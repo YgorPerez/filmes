@@ -225,16 +225,16 @@ async function compare<T extends Trial>(
   capture: Collect<T>,
   originalOnly?: () => T | Promise<T>,
 ) {
+  const original = language(trial.intent?.requested?.original ?? null)
   const output = await collect(trial, 'primary', capture)
   const primary = inspect(output, recognize)
   const control =
-    primary.verdict === 'inconclusive' ? await originalOnly?.() : null
+    original && primary.verdict === 'inconclusive'
+      ? await originalOnly?.()
+      : null
   const sample = control ? await collect(control, 'control', capture) : null
   if (sample?.failure)
     return { primary, control: inspect(sample, recognize, true) }
-  const original =
-    output.requested.original ||
-    (output.failure ? sample?.requested.original : null)
   if (
     !sample ||
     sample.advertised.length !== 1 ||

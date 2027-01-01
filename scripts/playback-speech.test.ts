@@ -21,6 +21,10 @@ function fixture(
 ): Fixture {
   return {
     seconds: 10,
+    intent: {
+      requested: observations.requested,
+      advertised: observations.advertised,
+    },
     element: {
       evaluate(_capture, request) {
         return Promise.resolve({
@@ -252,6 +256,7 @@ it.each([undefined, -1, 1.5, NaN])(
     const trial = fixture(output)
     const invalid: Fixture = {
       seconds: 10,
+      intent: trial.intent,
       element: {
         async evaluate(fn, request) {
           const data = await trial.element.evaluate(fn, request)
@@ -279,6 +284,7 @@ it.each(['preparation-failed', 'locator-failed'] as const)(
     const trial = fixture({ ...output, pcm: null })
     const failed: Fixture = {
       seconds: 10,
+      intent: trial.intent,
       element: {
         async evaluate(fn, request) {
           const data = await trial.element.evaluate(fn, request)
@@ -360,5 +366,40 @@ it.each<[string, Record<string, unknown> | null]>([
       speech: null,
     })
     expect(result.control?.verdict).toBe('confirmed')
+  },
+)
+
+it.each([
+  { original: undefined, expected: null },
+  { original: '', expected: null },
+  { original: 'private', expected: null },
+  { original: 'cs', expected: null },
+  { original: 'en', expected: 'confirmed' },
+])(
+  'requires independent primary language $original for an English control',
+  async ({ original, expected }) => {
+    const trial: Fixture = {
+      seconds: 10,
+      intent:
+        original === undefined
+          ? undefined
+          : { requested: { ...path, original }, advertised: ['en'] },
+      element: {
+        evaluate(capture, request) {
+          return capture({} as Element, request)
+        },
+      },
+    }
+    const report = await simulateSpeech(
+      trial,
+      () => english,
+      () => fixture(single),
+    )
+    expect(report.primary).toMatchObject({
+      verdict: 'inconclusive',
+      reason: 'binding-failed',
+    })
+    expect(report.control?.verdict ?? null).toBe(expected)
+    expect(JSON.stringify(report)).not.toContain('private')
   },
 )
