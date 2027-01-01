@@ -4317,7 +4317,7 @@ test.each([
   },
 )
 
-test.each(['held', 'empty', 'silent', 'cancelled'])(
+test.each(['held', 'empty', 'silent', 'late', 'cancelled'])(
   'a failed HD link keeps 720p in reserve for pending HD inventory (%s) (#6242)',
   async (mode) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -4342,6 +4342,8 @@ test.each(['held', 'empty', 'silent', 'cancelled'])(
       if (init.method === 'HEAD') heads.push(String(url))
       if (String(url).endsWith('/a.mkv'))
         return new Response(null, { status: 404 })
+      if (mode === 'late' && init.method === 'HEAD')
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000))
       return new Response(init.method === 'HEAD' ? null : video, {
         headers: { 'content-type': 'video/x-matroska' },
       })
@@ -4362,12 +4364,16 @@ test.each(['held', 'empty', 'silent', 'cancelled'])(
     const waiting = await waits(playing)
     const early = [...heads]
     if (mode === 'cancelled') stop.abort()
-    else if (mode === 'silent') await vi.advanceTimersByTimeAsync(6000)
+    else if (mode === 'late') {
+      await vi.advanceTimersByTimeAsync(5100)
+      inventory.resolve(new Map([[hd.hash, 'ready']]))
+    } else if (mode === 'silent') await vi.advanceTimersByTimeAsync(6000)
     else
       inventory.resolve(
         mode === 'held' ? new Map([[hd.hash, 'ready']]) : new Map(),
       )
     const pending = await waits(playing)
+    if (mode === 'late') await vi.advanceTimersByTimeAsync(900)
     inventory.resolve(new Map())
     const result = await playing
     expect(early).toEqual([originalLink('a').direct!.url])
@@ -4375,9 +4381,9 @@ test.each(['held', 'empty', 'silent', 'cancelled'])(
     expect(result).toMatchObject(
       mode === 'cancelled'
         ? { error: 'provider_unavailable' }
-        : mode === 'held'
+        : mode === 'held' || mode === 'late'
           ? {
-              url: 'https://cdn.example/reserve-held.mp4',
+              url: 'https://cdn.example/reserve-' + mode + '.mp4',
               resolution: 1080,
               audio: ['ja'],
             }
@@ -4388,9 +4394,10 @@ test.each(['held', 'empty', 'silent', 'cancelled'])(
             },
     )
     expect(heads).toEqual(
-      (mode === 'empty' || mode === 'silent' ? ['a', 'c'] : ['a']).map(
-        (letter) => originalLink(letter).direct!.url,
-      ),
+      (mode === 'empty' || mode === 'silent' || mode === 'late'
+        ? ['a', 'c']
+        : ['a']
+      ).map((letter) => originalLink(letter).direct!.url),
     )
     expect(lookup?.aborted).toBe(true)
     expect(adding).not.toHaveBeenCalled()

@@ -3603,7 +3603,11 @@ function nextPreparation(
   routes: Map<Candidate, string[]>,
   reserveHD?: () => boolean,
 ) {
-  return (waiting: Candidate[], active: Candidate[], canRefill: boolean) => {
+  return (
+    waiting: Candidate[],
+    active: Candidate[],
+    canWaitForRefill: boolean,
+  ) => {
     const busy = active.flatMap((file) => routes.get(file)!)
     const room = (file: Candidate) =>
       isDirect(file) ||
@@ -3624,7 +3628,7 @@ function nextPreparation(
     )
     // A failed HD probe can leave only a lower resolution in this queue
     // while an inventory lookup can still promote an HD file.
-    if (height < 1080 && canRefill && reserveHD?.()) return undefined
+    if (height < 1080 && canWaitForRefill && reserveHD?.()) return undefined
     const first = available[0]
     if (!first || !active.length) return first
     return (

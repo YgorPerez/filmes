@@ -9,7 +9,7 @@ export type PreparationSample = {
 
 type Schedule<C> = {
   width: PreparationWidth
-  next?: (waiting: C[], active: C[], canRefill: boolean) => C | undefined
+  next?: (waiting: C[], active: C[], canWaitForRefill: boolean) => C | undefined
   /** Direct probes do not take an inventory opening turn. */
   needsTurn?: (file: C) => boolean
   /** One in-flight continuation, only while a probe leaves room. */
@@ -64,6 +64,7 @@ export async function rankedRecovery<C, T>(
   let best: { index: number; result: T } | undefined
   let grace: Promise<null> | undefined
   let idle: Promise<null> | undefined
+  let idleExpired = false
   let outcome: PreparationSample['outcome'] = 'failed'
   function fill() {
     if (!pending.size && !waiting.length && fallback) {
@@ -79,7 +80,7 @@ export async function rankedRecovery<C, T>(
         ? next(
             waiting,
             [...pending.keys()].map((i) => files[i]!),
-            !!refill,
+            !!refill && !idleExpired,
           )
         : waiting[0]
       if (file === undefined) break
@@ -123,8 +124,8 @@ export async function rankedRecovery<C, T>(
       if (!answer) {
         // The idle deadline releases lower-ranked files held for a refill.
         if (pending.size || !waiting.length) break
-        refill = undefined
-        incoming = undefined
+        // A late inventory reply can still win while that probe runs.
+        idleExpired = true
         fill()
         continue
       }
