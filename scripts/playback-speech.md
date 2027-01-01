@@ -73,16 +73,17 @@ Na conta local autorizada do laboratório, use o Agendador de Tarefas e uma past
 
 ### Linux
 
-A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node`. Instale o arquivo regular em `~/.config/systemd/user/finder-clip-cleanup.service` e mantenha o vínculo direto em `~/.config/systemd/user/default.target.wants/`. A verificação recusa qualquer complemento (drop-in), inclusive persistente, pois um complemento temporário pode mascarar o comando que voltará após o reinício. A unidade, a pasta do vínculo e o script precisam estar no mesmo sistema de arquivos da pasta pessoal, sem redirecionamentos. O `findmnt` precisa identificar ext3, ext4, XFS, Btrfs, F2FS ou ZFS. Em configurações diferentes, use o ensaio em memória. O executor consulta o vínculo com `default.target` e o `ExecStart` carregado pelo gerenciador via `busctl`, além de conferir o processo atual. Depois de atualizar a unidade, confira a configuração com `--check` após recarregar o gerenciador e reiniciar o serviço.
+Na conta autorizada, use o mesmo Node do ensaio para obter a definição completa da unidade de usuário.
 
-```ini
-[Service]
-ExecStart=/usr/bin/node %h/.local/lib/finder/playback-clips.ts --watch %h
-Restart=always
-
-[Install]
-WantedBy=default.target
+```sh
+node scripts/playback-clips.ts --print-unit
 ```
+
+O comando imprime o modelo e não altera o sistema. Instale a saída exata, inclusive a quebra de linha final, como arquivo regular em `~/.config/systemd/user/finder-clip-cleanup.service`. O executor compara o arquivo byte a byte com esse mesmo modelo. Qualquer alteração, inclusive condições, diretivas duplicadas, comentários e espaços adicionais, impede a gravação. O caminho absoluto do Node pode conter letras ASCII, números, barras, pontos, hífens, sublinhados e sinais de mais.
+
+A unidade precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Mantenha o vínculo direto em `~/.config/systemd/user/default.target.wants/`. A verificação recusa qualquer complemento (drop-in). A unidade, a pasta do vínculo e o script precisam estar no mesmo sistema de arquivos da pasta pessoal, sem redirecionamentos. O `findmnt` precisa identificar ext3, ext4, XFS, Btrfs, F2FS ou ZFS.
+
+O executor também confere o vínculo com `default.target`, o `ExecStart` carregado pelo gerenciador via `busctl` e o processo atual. Ao trocar o caminho do Node, gere a unidade novamente. Após atualizar a configuração, recarregue o gerenciador, reinicie o serviço e rode `node scripts/playback-clips.ts --check`. Sem confirmação, o ensaio continua em memória.
 
 ### Prazo e recuperação
 

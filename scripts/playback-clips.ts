@@ -373,6 +373,23 @@ function query(command: string, args: string[]) {
     .trim()
 }
 
+// The printed unit is also the complete allowlist. Effective properties
+// cannot reveal every boot-time condition or reset in a unit file.
+function linuxUnit() {
+  if (
+    process.platform !== 'linux' ||
+    !/^\/[a-zA-Z0-9_./+-]+$/.test(process.execPath)
+  )
+    return null
+  return `[Service]
+ExecStart=${process.execPath} %h/.local/lib/finder/playback-clips.ts --watch %h
+Restart=always
+
+[Install]
+WantedBy=default.target
+`
+}
+
 function bootCommand(home: string, script: string, state: Set<string>) {
   const unit = 'finder-clip-cleanup.service'
   // Runtime drop-ins disappear at reboot, even when the running process
@@ -389,7 +406,16 @@ function bootCommand(home: string, script: string, state: Set<string>) {
     if (fs.realpathSync(path) !== path || fs.statSync(path).dev !== device)
       return false
   }
-  if (!fs.statSync(fragment).isFile()) return false
+  const model = linuxUnit()
+  if (!model) return false
+  const stat = fs.statSync(fragment)
+  const expectedUnit = Buffer.from(model)
+  if (
+    !stat.isFile() ||
+    stat.size !== expectedUnit.length ||
+    !fs.readFileSync(fragment).equals(expectedUnit)
+  )
+    return false
   const filesystem = query('findmnt', [
     '--noheadings',
     '--raw',
@@ -468,7 +494,6 @@ export const cleanupService = {
             line.startsWith('WantedBy=') &&
             line.slice(9).split(' ').includes('default.target'),
         ) &&
-        bootCommand(home, script, state) &&
         query('loginctl', [
           'show-user',
           String(process.getuid?.()),
@@ -477,6 +502,7 @@ export const cleanupService = {
         ]) === 'Linger=yes' &&
         fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8') ===
           [process.execPath, script, '--watch', home, ''].join('\0') &&
+        bootCommand(home, script, state) &&
         fs
           .readFileSync(script)
           .equals(fs.readFileSync(new URL(import.meta.url)))
@@ -490,7 +516,14 @@ export const cleanupService = {
 
 if (import.meta.main) {
   const name = process.argv[2]
-  if (name === '--check') {
+  if (name === '--print-unit') {
+    const model = linuxUnit()
+    if (model) process.stdout.write(model)
+    else {
+      console.error('lab-clip', 'unsupported-unit')
+      process.exitCode = 1
+    }
+  } else if (name === '--check') {
     if (
       !(await verifiedCleanup(homedir()).catch((error) => {
         failure('probe', error)

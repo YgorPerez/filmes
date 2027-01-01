@@ -704,6 +704,11 @@ it
     'runtime-fragment',
     'volatile-mount',
     'indirect-link',
+    'runtime-condition',
+    'extra-directive',
+    'duplicate-directive',
+    'duplicate-section',
+    'same-size-change',
   ])(
   'checks the Linux boot configuration before writing PCM (%s)',
   async (scenario) => {
@@ -726,7 +731,26 @@ it
       scenario === 'runtime-fragment' ? runtime : config,
       unit,
     )
-    fs.writeFileSync(fragment, '[Service]')
+    const model = childProcess.execFileSync(
+      process.execPath,
+      [script, '--print-unit'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    )
+    let installed = model
+    if (scenario === 'runtime-condition')
+      installed = '[Unit]\nConditionPathExists=%t/finder-ready\n' + model
+    if (scenario === 'extra-directive')
+      installed = model.replace('[Service]', '[Service]\nProtectHome=read-only')
+    if (scenario === 'duplicate-directive')
+      installed = model.replace('Restart=always', 'Restart=no\nRestart=always')
+    if (scenario === 'duplicate-section')
+      installed = model + '[Install]\nWantedBy=other.target\n'
+    if (scenario === 'same-size-change')
+      installed = model.replace('default.target', 'another.target')
+    fs.writeFileSync(fragment, installed)
     fs.symlinkSync(fragment, join(runtime, 'alias'))
     fs.symlinkSync(
       scenario === 'indirect-link' ? join(runtime, 'alias') : fragment,
