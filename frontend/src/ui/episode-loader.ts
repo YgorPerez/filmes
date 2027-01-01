@@ -9,7 +9,12 @@ import {
   type Playlist,
 } from '@filmes/finder/media-reading'
 import { spares, type LostReason } from '@filmes/finder/web-player'
-import { setUnheard, unheardOn } from '@filmes/finder/unheard-voices'
+import {
+  setUnheard,
+  unheardOn,
+  voicePlayback,
+  type VoicePlayback,
+} from '@filmes/finder/unheard-voices'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import type { Source } from '@filmes/finder/web-player'
 
@@ -302,10 +307,18 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   }
   /** The last voice of which a segment came. What opens its segments has no
    * sound, and the Motor may give it for a voice that does not play. */
-  let sounded: number | undefined
-  const came = (kind: string, sn: number | 'initSegment') => {
+  const playback: VoicePlayback = {}
+  let attached: HTMLVideoElement | undefined
+  const came = (kind: string, track: number | undefined) => {
     diskTold = false
-    if (kind === 'audio' && sn !== 'initSegment') sounded = engine.audioTrack
+    if (track !== undefined && !over && track === engine.audioTrack) {
+      playback.sounded = track
+      if (playback.pending?.id === String(track)) {
+        const { save } = playback.pending
+        playback.pending = undefined
+        save()
+      }
+    }
     if (failing?.kind === kind) {
       failing = undefined
       release?.()
@@ -336,6 +349,14 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         })
       }
       filmFailed = false
+      if (frag.type === 'audio' && attached !== video) {
+        attached = video
+        voicePlayback.set(video, playback)
+      }
+      const track =
+        frag.type === 'audio' && frag.sn !== 'initSegment'
+          ? engine.audioTrack
+          : undefined
       fragmentLoading(video, frag)
       const done = askSegment(video, frag.type)
       this.leave = done
@@ -353,7 +374,7 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ...callbacks,
           onSuccess: (...data) => {
             done?.()
-            came(frag.type, frag.sn)
+            came(frag.type, track)
             callbacks.onSuccess(...data)
           },
           // It stays asked, until `onFatal` says what comes next. hls.js only
@@ -430,8 +451,10 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   /** What she turned to does not play here, and the list did not say so: the
    * voice before it, if one sounded, goes on (#6109). */
   const turnsBack = (video: HTMLVideoElement) => {
+    const { sounded } = playback
     if (sounded === undefined || sounded === engine.audioTrack) return false
     setUnheard(video, [...unheardOn(video), String(engine.audioTrack)])
+    playback.pending = undefined
     engine.audioTrack = sounded
     engine.startLoad(video.currentTime)
     return true
@@ -518,6 +541,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   engine.on(failed, onFatal)
   return () => {
     over = true
+    if (attached && voicePlayback.get(attached) === playback)
+      voicePlayback.delete(attached)
     release?.()
     engine.off(parsed, onPlace)
     engine.off(failed, onFatal)

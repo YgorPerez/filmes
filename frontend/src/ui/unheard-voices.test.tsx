@@ -83,12 +83,18 @@ it.each([
 
 type Heard = { fragment?: string; code?: number }
 /** A film at 12 s whose voice `now` was turned to after `before` sounded. */
-function turnsTo(now: number, before?: number, came = 'audio') {
-  const video = document.createElement('video')
-  Object.defineProperties(video, {
-    readyState: { get: () => 4 },
-    currentTime: { value: 12 },
-  })
+function turnsTo(
+  now: number,
+  before?: number,
+  came = 'audio',
+  element?: HTMLVideoElement,
+) {
+  const video = element ?? document.createElement('video')
+  if (!element)
+    Object.defineProperties(video, {
+      readyState: { get: () => 4 },
+      currentTime: { value: 12 },
+    })
   const heard = new Map<string, (name: string, data: object) => void>()
   let answer: { onSuccess: () => void } | undefined
   const engine = {
@@ -139,6 +145,7 @@ function turnsTo(now: number, before?: number, came = 'audio') {
     video,
     engine,
     lost,
+    sounds: () => comes('audio', 1),
     refuses: ({ fragment = 'audio', code = 415 }: Heard = {}) =>
       heard.get('hlsError')!('hlsError', {
         fatal: true,
@@ -243,16 +250,19 @@ async function title(
     manual = false,
     listed,
     marked = [],
+    anime,
   }: {
     profile?: Partial<FilmPlayerProps['profile']>
     manual?: boolean
     /** The voices the element lists of the first file, and those marked. */
     listed?: Voices
     marked?: string[]
+    anime?: FilmPlayerProps
   } = {},
 ) {
   const id = `tt90061${++titles}`
   const asked: Asked[] = []
+  const saved: string[] = []
   const sourceDetails = files.map((audio, n) => ({
     next: n + 1,
     fileId: String(n + 1).repeat(64),
@@ -260,6 +270,8 @@ async function title(
     audio,
   }))
   vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+    if (address.endsWith('audio-anime'))
+      saved.push(JSON.parse(init?.body as string).language)
     if (!address.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
     const body = JSON.parse(init?.body as string) as Asked
@@ -283,7 +295,7 @@ async function title(
   })
   const { result } = renderHook(() =>
     usePlayer(
-      {
+      anime ?? {
         ...film,
         film: id,
         profile: {
@@ -309,6 +321,7 @@ async function title(
   const detach = await opens(video)
   return {
     player: result,
+    saved,
     asked,
     video,
     /** The file breaks, and the next takes its place with these voices. */
@@ -474,6 +487,39 @@ it('none of hers, and the default does not play: the next file, then the one tha
   await waitFor(() => expect(player.current.source?.next).toBe(2))
   expect(await lists(...others)).toBe(1)
   expect(player.current.failure).toBeUndefined()
+})
+
+it('only a voice that sounds follows an anime to the next episode', async () => {
+  const anime = {
+    ...film,
+    details: { anime: true, title: 'Anime' },
+    profile: { ...film.profile, animeAudio: 'subtitled' },
+    episode: { season: 1, episode: 1, episodeId: 'tt1', code: 'S01E01' },
+  }
+  const listed = new Voices('jpn', 'fre', 'eng')
+  const { player, video, saved } = await title([['ja']], { listed, anime })
+  const motor = turnsTo(2, 0, 'audio', video)
+  await act(async () => {
+    listed.turns(2)
+    player.current.audioChosen('eng')
+    motor.sounds()
+  })
+  expect(saved).toEqual(['eng'])
+  await act(async () => {
+    motor.engine.audioTrack = 1
+    listed.turns(1)
+    player.current.audioChosen('fre')
+    motor.refuses()
+    listed.turns(motor.engine.audioTrack)
+  })
+  expect(saved).toEqual(['eng'])
+  const next = renderHook(() =>
+    usePlayer(
+      { ...anime, episode: { ...anime.episode, episode: 2, episodeId: 'tt2' } },
+      () => {},
+    ),
+  )
+  expect(next.result.current.viewing.audio).toBe('eng')
 })
 
 it('a voice she picked and the page took back is not her pick', async () => {

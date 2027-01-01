@@ -185,11 +185,10 @@ function dialogue<T extends VoiceTrack>(
   tracks: readonly T[],
   hers: readonly string[],
 ) {
-  const spoken = dialogueOf(tracks)
   return (
-    spoken.find(({ language }) =>
+    tracks.find(({ language }) =>
       hers.some((code) => code.toLowerCase() === language?.toLowerCase()),
-    ) ?? spoken[0]!
+    ) ?? tracks[0]!
   )
 }
 
@@ -250,7 +249,8 @@ export function voiceLines(voices: Voices) {
         audio?.some((tag) => baseOf(tag) === language),
       )?.next,
     }
-    const heard = own.filter(({ track }) => !track.unheard)
+    const spoken = dialogueOf(own.map(({ track }) => track))
+    const heard = spoken.filter((track) => !track.unheard)
     // Another file has it, in a voice that may play here (#6109).
     if (!heard.length && search.source !== undefined) {
       const [row] = voiceRows([{ position: 1, language }])
@@ -263,10 +263,7 @@ export function voiceLines(voices: Voices) {
     }
     const { value } =
       own.find(({ track }) => track.value === playing)?.track ??
-      dialogue(
-        (heard.length ? heard : own).map(({ track }) => track),
-        hers,
-      )
+      dialogue(heard.length ? heard : spoken, hers)
     const { row } = own.find(({ track }) => track.value === value)!
     return {
       ...row,

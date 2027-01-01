@@ -320,7 +320,7 @@ import {
 } from './speech-sync'
 import { pause, readLocally } from './local-reading'
 import { spares } from './seek-thumbnails'
-import { unheardOn } from './unheard-voices'
+import { unheardOn, whenVoicePlays } from './unheard-voices'
 
 export type { SpeechReader } from './speech-sync'
 
@@ -11260,9 +11260,12 @@ export function usePlayer(
     })
     if (failed) tell('wrong_audio', { audio: language })
     else {
-      keepVoice(language)
-      if (current.current)
-        rememberVoice(current.current, selection.current, language)
+      const video = current.current
+      if (video) rememberVoice(video, selection.current, language)
+      if (anime.key)
+        whenVoicePlays(video, selection.current.on?.id, () =>
+          keepVoice(language),
+        )
       heard.current.set(fileId, { language, hers: true })
       controls.holdVoice(language)
     }

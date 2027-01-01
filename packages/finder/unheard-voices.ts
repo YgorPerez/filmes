@@ -42,6 +42,27 @@ export function listedVoices(
   }))
 }
 
+// A playlist may still refuse a voice after its initialization segment.
+// Only the loader knows when a segment of that particular voice arrived.
+export type VoicePlayback = {
+  sounded?: number
+  pending?: { id: string; save: () => void }
+}
+
+export const voicePlayback = new WeakMap<HTMLVideoElement, VoicePlayback>()
+
+export function whenVoicePlays(
+  video: HTMLVideoElement | null,
+  id: string | undefined,
+  save: () => void,
+) {
+  const playback = video && voicePlayback.get(video)
+  if (playback) playback.pending = undefined
+  if (playback && id && id !== String(playback.sounded))
+    playback.pending = { id, save }
+  else save()
+}
+
 const unheard = new WeakMap<HTMLVideoElement, ReadonlySet<string>>()
 const NONE: ReadonlySet<string> = new Set()
 

@@ -140,7 +140,8 @@ void test('Voz: a voice that does not play here', () => {
       tracks: languages.map((tag, index) => ({
         value: String(index),
         position: index + 1,
-        language: tag.replace('!', ''),
+        language: tag.split(':')[0]!.replace('!', ''),
+        label: tag.split(':')[1] ?? '',
         unheard: tag.endsWith('!'),
       })),
       on: '0',
@@ -166,6 +167,13 @@ void test('Voz: a voice that does not play here', () => {
   assert.equal(elsewhere?.search, 'ja')
   assert.equal(elsewhere?.source, 6)
   assert.equal(elsewhere?.disabled, undefined)
+  for (const extra of ['jpn:Commentary', 'jpn:Audio Description']) {
+    const [, other] = lines([['ja']], 'por', 'jpn!', extra)
+    assert.equal(other?.search, 'ja')
+    assert.equal(other?.source, 5)
+    const [, here] = lines([], 'por', 'jpn!', extra)
+    assert.equal(here?.disabled, true)
+  }
   // Of two in one language, a tap turns on the one that plays.
   const [, two] = lines([], 'por', 'jpn!', 'jpn')
   assert.equal(two?.value, '2')
