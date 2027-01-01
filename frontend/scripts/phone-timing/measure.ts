@@ -4,6 +4,7 @@
 //
 //   node measure.mjs --out <file> [--rounds 2]      the next rounds not done yet
 //   node measure.mjs --only first-touch --out <separate file>   paired You to Settings
+//   node measure.mjs --only touch-policy --next --out <separate file>   native vs manipulation
 //   node measure.mjs --only first-touch --next --out <same file>   one attempt per keeper check
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
@@ -32,7 +33,7 @@ import {
   voteLaunch,
 } from '../../e2e/flow-baselines.e2e'
 import { nameOf, plan, ROUNDS, type Turn, type Flow } from './plan'
-import { benchmarkIndex } from '../../e2e/flow-launch'
+import { benchmarkIndex, isProfile } from '../../e2e/flow-launch'
 import { findAll, launch as searchLaunch } from '../../e2e/search-results.e2e'
 import {
   explore,
@@ -182,10 +183,7 @@ async function main() {
   const optionsOf = (flow: Flow, network: Network, origin: string) => ({
     origin,
     network,
-    cookies:
-      accounts[
-        flow === 'first-touch' || flow === 'second-touch' ? 'profile' : flow
-      ].cookies,
+    cookies: accounts[isProfile(flow) ? 'profile' : flow].cookies,
   })
   try {
     write({ name: 'phone', ...(await phone()) })
@@ -330,6 +328,8 @@ async function main() {
           return playerLaunch(times, 'touch')
         case 'first-touch':
         case 'second-touch':
+        case 'touch-auto':
+        case 'touch-manipulation':
           return firstTouchLaunch(
             times,
             accounts.profile.casa,

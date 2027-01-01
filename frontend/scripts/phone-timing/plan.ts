@@ -43,20 +43,21 @@ export function plan(
     next?: boolean
   },
 ) {
-  if (values.next && values.only !== 'first-touch')
-    throw new Error('--next requires --only first-touch')
+  const policy = values.only === 'touch-policy'
+  const paired = policy || values.only === 'first-touch'
+  if (values.next && !paired)
+    throw new Error('--next requires --only first-touch or --only touch-policy')
   const done = doneIn(file)
   const rounds: Turn[][] = []
   for (const network of ['slow', 'fast'] as const) {
     if (network === 'fast' && !values.fast) continue
     for (let turn = 0; turn < ROUNDS[network]; turn++) {
       // The diagnostic replaces the rotation only when selected alone.
-      const flows: Flow[] =
-        values.only === 'first-touch'
-          ? firstTouchPair(turn)
-          : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
-              (flow) => !values.only || values.only.split(',').includes(flow),
-            )
+      const flows: Flow[] = paired
+        ? firstTouchPair(turn, policy)
+        : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
+            (flow) => !values.only || values.only.split(',').includes(flow),
+          )
       rounds.push(
         flows
           .map((flow) => ({ flow, network, turn }))
