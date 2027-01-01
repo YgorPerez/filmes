@@ -411,12 +411,16 @@ async function numberedList(
   whole: boolean,
   remaining?: ReadMore,
 ) {
-  const numbers = sourceNumbers(options.play, !whole && begins(media, options))
+  // Continuations still carry from: 0 but share the first list’s numbers.
+  const numbers = sourceNumbers(
+    options.play,
+    !remaining && !whole && begins(media, options),
+  )
   const { blocked, preferredFile, expectedFile, manual } = options
   // A play that comes back looks for the last height until every addon answered.
   const resolution = options.resolution ?? options.lastHeight
   const limit = Number(resolution ?? media.quality ?? Infinity)
-  function enough(streams: Stream[], late: boolean) {
+  function enough(streams: Stream[], late: boolean, independentOnly = false) {
     const good = late ? goodEnoughLate : goodEnough
     const files = numbers
       .number(rank(numbers.files(streams), options))
@@ -430,6 +434,7 @@ async function numberedList(
       return false
     return files.some(
       (c) =>
+        (!independentOnly || isDirect(c) || independentPeer(c, options)) &&
         compatibleTorrent(c, media, { ...options, resolution }) &&
         (expectedFile !== undefined ||
           (manual ? numbers.sent(c) : good(c, options, limit))),
@@ -477,8 +482,7 @@ async function numberedList(
     streams: numbers.files(found.streams),
     waiting: found.waiting + (early && found.racing ? 1 : 0),
     independent: () =>
-      (options.preparationWidth ?? 1) > 1 &&
-      enough(found.streams.filter(isDirect), true),
+      (options.preparationWidth ?? 1) > 1 && enough(found.streams, true, true),
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
     /** Keeps the numbers of the files sent, while something may still move
      * them. */
@@ -3677,6 +3681,12 @@ function readyPeer(file: Candidate, languages: readonly string[]) {
   return !file.unshown && speaksAny(statedOrHeard(file), languages)
 }
 
+function independentPeer(file: Candidate, options: SourceOptions) {
+  return (
+    file.route === 'torrent' && readyPeer(file, askedLanguages(options) ?? [])
+  )
+}
+
 async function prepareLinks(
   files: readonly Candidate[],
   options: SourceOptions,
@@ -3730,12 +3740,10 @@ async function prepareLinks(
 /** Only confirmed inventory entries need a provider. A peer route is
  * already authorized by ranking and needs no provider download. */
 function preparedRoutes({ compatible, waysOf, options }: Opening) {
-  const languages = askedLanguages(options) ?? []
   const routes = new Map<Candidate, string[]>()
   for (const file of compatible) {
     if (file.direct) routes.set(file, directRoute(file))
-    else if (file.route === 'torrent' && readyPeer(file, languages))
-      routes.set(file, [])
+    else if (independentPeer(file, options)) routes.set(file, [])
     else if (viaDebrid(file)) {
       const services = waysOf(file)
         .now.filter((way) => way.id)
@@ -4086,6 +4094,7 @@ async function resolveCandidates(
   const asked = first && isAskedFor(first, options, playsNow)
   candidates.evaluate(asked)
   if (!first || !asked) return fail('no_source')
+  signal.throwIfAborted()
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()

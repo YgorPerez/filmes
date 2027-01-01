@@ -3404,9 +3404,14 @@ test('a late direct HD cancels an unresolved UHD inventory open (#6242)', async 
   expect(pending).toBe(false)
 })
 
-test.each([true, false])(
-  'a complete UHD list leaves the other numbering racing (catalog first: %s) (#6242)',
-  async (catalog) => {
+test.each([
+  [true, true],
+  [false, true],
+  [true, false],
+  [false, false],
+] as const)(
+  'a complete UHD list leaves the other numbering racing (catalog first: %s, peer: %s) (#6242)',
+  async (catalog, peer) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => {
       vi.useRealTimers()
@@ -3426,16 +3431,23 @@ test.each([true, false])(
       })
     })
     const samples: unknown[] = []
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const client = key('ready')
+    client.held = () => inventory.promise
+    const adding = vi.spyOn(client, 'add')
+    const authorize = vi.fn<typeof allow>(allow)
     const playing = resolveAddon(
       finalDeclaration,
-      [key('ready')],
+      [client],
       {
         ...japanese,
         play: 'racing-' + String(catalog),
         preparationWidth: 2,
+        torrents: true,
+        independent: () => peer,
         onPreparation: (sample) => samples.push(sample),
       },
-      allow,
+      authorize,
       [addon],
     )
     await vi.advanceTimersByTimeAsync(PATIENCE_MS)
@@ -3449,12 +3461,25 @@ test.each([true, false])(
     expect(silent).toBeDefined()
     other.answer({
       ...(catalog ? mapped('b') : own('b')),
-      ...originalLink('b'),
+      ...(peer ? {} : originalLink('b')),
     })
     const pending = await waits(playing)
     const cancelled = silent?.aborted
+    inventory.resolve(new Map())
     head.resolve(new Response(null, { status: 404 }))
-    expect(await playing).toMatchObject({ resolution: 1080, audio: ['ja'] })
+    const result = await playing
+    expect(result).toMatchObject({
+      next: 2,
+      choices: [
+        { hash: own('a').hash, next: 1 },
+        { hash: own('b').hash, next: 2 },
+      ],
+      ...(peer
+        ? { independent: { route: 'torrent', audio: ['ja'], resolution: 1080 } }
+        : { resolution: 1080, audio: ['ja'] }),
+    })
+    expect(adding).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
     expect({ pending, cancelled }).toEqual({ pending: false, cancelled: true })
     expect(calls).toEqual(['5:13', '2:13'])
     expect(samples).toMatchObject([{ peak: 2, started: 2, outcome: 'ready' }])
@@ -4553,5 +4578,99 @@ test.each(['network', 'dub', 'unknown', 'serial', 'blocked'])(
     expect(adding).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
     expect(authorize).toHaveBeenCalledOnce()
+  },
+)
+
+test.each([true, false])(
+  'a peer-only continuation keeps the first numbering without debrid (catalog first: %s)',
+  async (catalog) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon } = delayedEpisodes()
+    const listing = torrentSources(
+      finalDeclaration,
+      {
+        ...japanese,
+        torrents: true,
+        independent: () => true,
+        play: 'numbers-' + String(catalog),
+      },
+      [addon],
+    )
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    const first = catalog ? primary : alternate
+    const other = catalog ? alternate : primary
+    first.answer(catalog ? own('a', 2160) : mapped('a', { resolution: 2160 }))
+    const initial = await listing
+    expect(initial.choices).toMatchObject([{ hash: own('a').hash, next: 1 }])
+    const more = initial.recover!('refill')
+    other.answer(catalog ? mapped('b') : own('b'))
+    expect((await more).choices).toMatchObject([
+      { hash: own('b').hash, next: 2 },
+    ])
+  },
+)
+
+test.each(['initial', 'cumulative', 'network', 'dub'])(
+  'a silent inventory releases only eligible peer listings (%s) (#6242)',
+  async (mode) => {
+    const quick = held('quick')
+    const slow = held('slow')
+    const client = key('peer-inventory-' + mode)
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    let lookup: AbortSignal | undefined
+    client.held = (signal) => {
+      lookup = signal
+      return inventory.promise
+    }
+    const add = vi.spyOn(client, 'add')
+    const download = vi.spyOn(client, 'fetch')
+    const authorize = vi.fn<typeof allow>(allow)
+    const peer = stream('b', {
+      audio: [mode === 'dub' ? 'pt-BR' : 'ja'],
+      index: 0,
+    })
+    const stop = new AbortController()
+    const eligible = mode === 'initial' || mode === 'cumulative'
+    const initial = mode === 'initial'
+    quick.answer(
+      initial ? peer : stream('a', { resolution: 2160, audio: ['ja'] }),
+    )
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'peer-inventory-' + mode,
+        torrents: true,
+        preparationWidth: 2,
+        independent: (file) => mode !== 'network' && file.hash === peer.hash,
+        signal: stop.signal,
+      },
+      authorize,
+      initial ? [quick.addon] : [quick.addon, slow.addon],
+    )
+    if (!initial) {
+      await waits(playing)
+      slow.answer(peer)
+    }
+    const pending = await waits(playing)
+    const cancelled = lookup?.aborted
+    stop.abort()
+    inventory.resolve(new Map())
+    expect(await playing).toMatchObject(
+      eligible
+        ? { independent: { hash: peer.hash, route: 'torrent' } }
+        : { error: 'provider_unavailable' },
+    )
+    expect({ pending, cancelled }).toEqual({
+      pending: !eligible,
+      cancelled: eligible,
+    })
+    expect(authorize).toHaveBeenCalledTimes(eligible ? 1 : 0)
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
   },
 )
