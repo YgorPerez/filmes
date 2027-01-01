@@ -804,7 +804,18 @@ test.each<
 >([
   ['H.264 with one Japanese AAC track', true, [ja]],
   ['HEVC the browser decodes', true, [ja], { codec: 'hevc' }],
-  ['Japanese first and a dub second', true, [ja, en]],
+  [
+    'Japanese first and a non-default dub second',
+    true,
+    [ja, { ...en, default: false }],
+  ],
+  [
+    'a possible Japanese commentary default',
+    false,
+    [ja, { ...ja, role: 'commentary' }],
+  ],
+  ['an unknown second language and default', false, [ja, track(null)]],
+  ['a matching second dialogue with unknown default', true, [ja, ja]],
   ['one track that states no language', true, [track(null)]],
   ['H.264 in 10 bits', false, [ja], { deep: true }],
   ['a picture the browser lacks', false, [ja], { codec: 'vp9' }],
@@ -812,6 +823,11 @@ test.each<
   ['FLAC the browser did not name', false, [track('ja', 'flac')]],
   ['a dub first and Japanese second', false, [en, ja]],
   ['a first track with no language', false, [track(null), ja]],
+  [
+    'a second default in Japanese the browser cannot decode',
+    false,
+    [ja, { ...track('ja', 'ac3'), default: true }],
+  ],
   ['tracks nobody read', false, []],
   [
     'the second original first and the first one after it',
@@ -823,7 +839,7 @@ test.each<
   [
     'the second original alone in the file',
     true,
-    [en, track('fr')],
+    [en, { ...track('fr'), default: false }],
     {},
     { language: ['ja', 'en'] },
   ],
@@ -847,6 +863,31 @@ test.each<
     const only = held('only')
     only.answer(withTracks('a', audio, video))
     const found = await play([only.addon], { ...besideMotor, ...more })
+    expect(found).toMatchObject({ next: 1, native })
+    expect(found).toHaveProperty('selfSufficient', native || undefined)
+  },
+)
+
+test.each<[boolean | null, string | null, boolean | null, boolean]>([
+  [true, 'cs', true, false],
+  [null, 'cs', true, false],
+  [true, null, true, false],
+  [true, 'cs', false, true],
+  [true, 'en', true, true],
+])(
+  'beside the Motor, English default %s and %s default %s: native %s (#6014)',
+  async (first, language, second, native) => {
+    const only = held('only')
+    const audio = [
+      { ...en, default: first },
+      { ...track(language), default: second },
+    ]
+    only.answer(withTracks('a', audio, { codec: 'av1' }))
+    const found = await play([only.addon], {
+      ...besideMotor,
+      language: 'en',
+      capabilities: { ...besideMotor.capabilities, video: ['AV1'] },
+    })
     expect(found).toMatchObject({ next: 1, native })
     expect(found).toHaveProperty('selfSufficient', native || undefined)
   },

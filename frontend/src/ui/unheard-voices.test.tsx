@@ -388,6 +388,19 @@ async function title(
   }
 }
 
+it('the Motor starts in the original when both voices are defaults (#6014)', async () => {
+  const { player } = await title([['ja', 'cs']])
+  const { asked, voice } = await readsList(listOf('cs*', 'ja*'), {
+    choose: (voices) =>
+      player.current.playlistVoice(player.current.source!.fileId, voices),
+    startsAt: () => 18.25,
+  })
+  expect(voice).toBe(1)
+  expect(asked).toContain('audio1.m3u8')
+  expect(asked).toContain('seg3.ts')
+  expect(asked.filter((name) => /^(audio0|a0seg)/.test(name))).toEqual([])
+})
+
 it('another file with the original has its turn, and not the dub before it', async () => {
   const { player, asked, lists } = await title([
     ['ja', 'pt-BR'],
