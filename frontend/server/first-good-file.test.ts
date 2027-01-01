@@ -4070,3 +4070,205 @@ test.each(['initial', 'late', 'mapped', 'exhausted'])(
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['first', 'after-refusal', 'unstepped'])(
+  'a confirmed download stops new adds (%s) (#6242)',
+  async (mode) => {
+    const client = key('download-' + mode)
+    delete client.fetch
+    const quick = held('quick')
+    const downloading = stream('a', {
+      hash: 'a' + mode.length.toString(16) + 'a'.repeat(38),
+      audio: ['ja'],
+      resolution: 2160,
+    })
+    const other = stream('b', {
+      hash: 'b' + mode.length.toString(16) + 'b'.repeat(38),
+      audio: ['ja'],
+    })
+    const refused = stream('c', {
+      hash: 'c' + mode.length.toString(16) + 'c'.repeat(38),
+      audio: ['ja'],
+      resolution: 2160,
+      seeds: 100,
+    })
+    const before = mode === 'after-refusal' ? [refused] : []
+    quick.answer(...before, downloading, other)
+    const adding = vi.spyOn(client, 'add').mockImplementation(async (file) => {
+      throw new DebridFailure(
+        file.hash === downloading.hash ? 'file_not_ready' : 'file_refused',
+      )
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const result = await resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'download-' + mode,
+        preparationWidth: 2,
+        step: mode !== 'unstepped',
+      },
+      authorize,
+      [quick.addon],
+    )
+    expect(adding.mock.calls.map(([file]) => file.hash)).toEqual(
+      [...before, downloading].map((file) => file.hash),
+    )
+    expect(result).toMatchObject(
+      mode === 'unstepped'
+        ? { error: 'preparing' }
+        : {
+            advance: {
+              fileId: playbackFile(downloading),
+              reason: 'preparing',
+              remaining: 0,
+            },
+          },
+    )
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
+
+test.each(['download-first', 'probe-first', 'failed', 'cancelled', 'uncached'])(
+  'a confirmed download leaves the racing episode probe its turn (%s) (#6242)',
+  async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      closeFileTracks()
+    })
+    const { primary, alternate, addon, calls } = delayedEpisodes()
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const head = Promise.withResolvers<Response>()
+    const stop = new AbortController()
+    let probing: AbortSignal | undefined
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (String(url).endsWith('/a.mkv'))
+        return new Response(null, { status: 404 })
+      if (init.method === 'HEAD') {
+        probing = init.signal!
+        return head.promise
+      }
+      return new Response(video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const client = key('download-order-' + mode)
+    delete client.fetch
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const download = Promise.withResolvers<void>()
+    client.held = () => inventory.promise
+    const first = own('c', 2160)
+    const adding = vi.spyOn(client, 'add').mockImplementation(async (file) => {
+      if (file.hash !== first.hash) throw new DebridFailure('file_refused')
+      await download.promise
+      throw new DebridFailure('file_not_ready')
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        play: 'download-order-' + mode,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      authorize,
+      [addon],
+    )
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    primary.answer({ ...own('a'), ...originalLink('a') }, first, own('d'))
+    expect(await waits(playing)).toBe(true)
+    expect(adding).toHaveBeenCalledOnce()
+    const confirm = () => {
+      inventory.resolve(new Map())
+      download.resolve()
+    }
+    if (mode === 'download-first' || mode === 'uncached') confirm()
+    expect(await waits(playing)).toBe(true)
+    alternate.answer(
+      mode === 'uncached'
+        ? mapped('e')
+        : { ...mapped('b'), ...originalLink('b') },
+    )
+    await waits(playing)
+    expect(probing?.aborted).toBe(mode === 'uncached' ? undefined : false)
+    confirm()
+    const pending = await waits(playing)
+    expect(pending).toBe(mode !== 'uncached')
+    expect(probing?.aborted).toBe(mode === 'uncached' ? undefined : false)
+    if (mode === 'cancelled') stop.abort()
+    const cancelled = probing?.aborted
+    head.resolve(
+      new Response(null, {
+        status: mode === 'failed' ? 404 : 200,
+        headers: { 'content-type': 'video/x-matroska' },
+      }),
+    )
+    expect(await waits(playing)).toBe(false)
+    expect(await playing).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : mode === 'failed' || mode === 'uncached'
+          ? {
+              advance: {
+                fileId: playbackFile(first),
+                reason: 'preparing',
+                remaining: 0,
+              },
+            }
+          : {
+              link: { url: originalLink('b').direct!.url },
+              audio: ['ja'],
+              resolution: 1080,
+            },
+    )
+    expect(Boolean(cancelled)).toBe(mode === 'cancelled')
+    expect(adding).toHaveBeenCalledOnce()
+    expect(authorize).toHaveBeenCalledOnce()
+    expect(calls).toEqual(['5:13', '2:13'])
+  },
+)
+
+test('a confirmed inventory can open instead of a download without another add (#6242)', async () => {
+  const quick = held('quick')
+  const client = key('held-instead')
+  delete client.fetch
+  const inventory = Promise.withResolvers<Map<string, string>>()
+  client.held = () => inventory.promise
+  const ready = withTracks('b', [ja])
+  const first = { ...withTracks('c', [ja]), resolution: 2160 }
+  quick.answer(originalLink('a'), first, ready)
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+  const download = Promise.withResolvers<void>()
+  const adding = vi.spyOn(client, 'add').mockImplementation(async () => {
+    await download.promise
+    throw new DebridFailure('file_not_ready')
+  })
+  const authorize = vi.fn<typeof allow>(allow)
+  const playing = resolveAddon(
+    film,
+    [client],
+    { ...japanese, play: 'held-instead', preparationWidth: 2 },
+    authorize,
+    [quick.addon],
+  )
+  expect(await waits(playing)).toBe(true)
+  expect(adding).toHaveBeenCalledOnce()
+  inventory.resolve(new Map([[ready.hash, 'ready']]))
+  expect(await waits(playing)).toBe(true)
+  download.resolve()
+  const result = await playing
+  expect(result).toMatchObject({
+    url: 'https://cdn.example/held-instead.mp4',
+    audio: ['ja'],
+  })
+  expect(result).toMatchObject({
+    rejectedFiles: [playbackFile(originalLink('a'))],
+    remaining: 1,
+  })
+  expect(adding).toHaveBeenCalledOnce()
+  expect(authorize).toHaveBeenCalledOnce()
+})

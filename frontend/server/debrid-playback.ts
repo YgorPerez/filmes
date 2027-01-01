@@ -3846,9 +3846,13 @@ async function prepareFromIntent(
   const rejected = new Set<string>()
   let fallbackError: unknown
   let deferred: Advanced | undefined
+  let downloading: Candidate | undefined
   // Start the sequential fallback only after all prepared routes fail.
   // It owns one slot and the inventory turn while direct replies can race it.
   function fallback() {
+    // A confirmed download keeps its turn. Only direct probes and confirmed
+    // inventory entries may still replace it without starting another add.
+    if (downloading) return undefined
     const next = unprepared.values().next().value
     if (!next) return undefined
     // A step can advance after a single refusal. Consume only its file.
@@ -3891,6 +3895,7 @@ async function prepareFromIntent(
         if ('advance' in opened) {
           // Even the final listing can still have a probe in flight.
           // Only return the advance after every preparation has failed.
+          if (opened.advance.reason === 'preparing') downloading = file
           deferred = opened
           return null
         }
@@ -3898,6 +3903,7 @@ async function prepareFromIntent(
       } catch (error) {
         work.throwIfAborted()
         if (!fileFailed(error)) throw error
+        if (reason(error) === 'preparing') downloading = file
         fallbackError = error
         return null
       }
@@ -3952,7 +3958,12 @@ async function prepareFromIntent(
     },
   )
   signal.throwIfAborted()
-  for (const file of failed) rejected.add(playbackFile(file))
+  for (const file of failed) {
+    if (file === downloading) continue
+    const id = playbackFile(file)
+    rejected.add(id)
+    if (!result) candidates.consumed.add(id)
+  }
   if (result) {
     return {
       ...result,
@@ -3960,7 +3971,6 @@ async function prepareFromIntent(
       rejected: new Set([...result.rejected, ...rejected]),
     }
   }
-  for (const file of failed) candidates.consumed.add(playbackFile(file))
   if (deferred) return deferred
   if (fallbackError) throw fallbackError
   throw new Tried(rejected.size, restricted)
