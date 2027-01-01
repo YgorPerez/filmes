@@ -24,7 +24,13 @@ internal class NetworkSpeedWatch {
     var best = 0L
         private set
 
-    val measuring get() = best == 0L && looks.size >= 2 && looks.last().first - looks.first().first < WINDOW_MS
+    // Repeated empty reads move the first sample forward, but cannot reserve the network forever.
+    private var started: Long? = null
+    val measuring: Boolean get() {
+        if (best > 0 || looks.isEmpty()) return false
+        val since = if (looks.size == 1) checkNotNull(started) else looks.first().first
+        return looks.last().first - since < WINDOW_MS
+    }
 
     fun again() = looks.clear()
 
@@ -32,6 +38,7 @@ internal class NetworkSpeedWatch {
     fun look(now: Long, total: Long, counts: Boolean): Long? {
         if (!counts || looks.isNotEmpty() && total < looks.last().second) looks.clear()
         if (!counts) return null
+        if (started == null) started = now
         // The wait for the first bytes is the opening's.
         if (looks.size == 1 && total == looks.first().second) looks.clear()
         looks.addLast(now to total)

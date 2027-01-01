@@ -1443,6 +1443,27 @@ it('widens pending comparisons only while the buffer grows', async () => {
   expect(film.file()).toBe('c')
 })
 
+it('protects the first Wi-Fi sample after leaving Ethernet', async () => {
+  localStorage.clear()
+  const connection = { type: 'ethernet' }
+  vi.stubGlobal('navigator', { connection })
+  files.splice(1, 1)
+  files = files.map((file) => ({ ...file, size: 5.4e9 }))
+  const film = await playing()
+  await film.runs(27)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  const { url } = film.player().source!
+  Object.defineProperty(film.reel().video, 'currentSrc', { get: () => url })
+  connection.type = 'wifi'
+  await film.runs(7)
+  expect(expected()).not.toContain('a')
+  await film.runs(2)
+  expect(new NetworkSpeeds(localStorage).usual('wifi')).toBeGreaterThan(0)
+  await film.runs(25)
+  expect(film.file()).toBe('a')
+})
+
 it('restores automatic quality only after sustained headroom and keeps the film in place', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files.splice(1, 1)

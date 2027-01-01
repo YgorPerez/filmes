@@ -4,6 +4,7 @@
 // what a change does are the player's.
 
 import { namesLanguage } from './language-lists.ts'
+import { browserNetwork } from './network-speed.ts'
 import { isMetered, onWifi, watchConnection } from './playback-outcome.ts'
 import { speaks } from './playback-lifecycle.ts'
 import {
@@ -102,7 +103,8 @@ export class SlowFiles {
    * remaining slow change in case delivery falls again. */
   restore(now: number, film: FilmLook, automatic: boolean) {
     if (!automatic || this.attempted || !this.previous || !this.lowered) return
-    if (!comparisonsAllowed() || !this.watch.headroom(now, film)) return
+    const network = comparisonsAllowed() ? browserNetwork() : undefined
+    if (!this.watch.headroom(now, film, network)) return
     this.attempted = true
     return this.previous
   }

@@ -167,20 +167,21 @@ export class SlowFileWatch {
   private warned = false
   private ready = READY_MS
   private readonly constrained: boolean
-  private since?: number
+  private since?: { network: string; at: number }
 
   /** A whole extra window of surplus after the first full measurement.
    * A single burst followed by a flat buffer cannot earn a return. */
-  headroom(now: number, { held, left, speed }: FilmLook) {
+  headroom(now: number, { held, left, speed }: FilmLook, network?: string) {
     if (
+      !network ||
       !this.pace.surplus(now, speed) ||
       (left !== undefined && left <= held)
     ) {
       this.since = undefined
       return false
     }
-    this.since ??= now
-    return now - this.since >= WINDOW_MS && held >= READY_MS * speed
+    if (this.since?.network !== network) this.since = { network, at: now }
+    return now - this.since.at >= WINDOW_MS && held >= READY_MS * speed
   }
 
   /** The pace the file had when it was last found slow. */
