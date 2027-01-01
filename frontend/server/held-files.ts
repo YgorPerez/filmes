@@ -95,7 +95,9 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
     cancelled,
     listing,
     independent,
+    advance,
   }: {
+    advance?: (list: L) => Promise<L> | undefined
     independent?: (list: L) => boolean
     signal: AbortSignal
     cancelled?: AbortSignal
@@ -122,21 +124,40 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   })
   const all = Promise.all(asked)
   // A key that fails ends the wait for the list.
-  const list = await Promise.race([listing, all.then(() => listing)])
-  // An eligible direct probe may start while inventories are in flight.
-  const skip = independent?.(list)
-  if (alone && !skip) await all
-  else if (!skip) {
-    const lead = settledLead(
-      keys,
-      list.streams,
-      (known) => leadOf(list, known),
-      (look) => (answered = look),
-    )
+  let list = await Promise.race([listing, all.then(() => listing)])
+  // A later addon can supply a direct file before even the first inventory
+  // answers. Keep the original snapshot if inventory wins the race.
+  let skip = independent?.(list)
+  if (!skip) {
+    const initial = list
+    const lead = alone
+      ? undefined
+      : settledLead(
+          keys,
+          initial.streams,
+          (known) => leadOf(initial, known),
+          (look) => (answered = look),
+        )
+    const ready = lead ? Promise.race([all, lead.promise]) : all
     try {
-      await Promise.race([all, lead.promise])
+      let cursor = initial
+      while (true) {
+        const next = advance?.(cursor)
+        if (!next) {
+          await ready
+          break
+        }
+        const later = await Promise.race([ready.then(() => undefined), next])
+        if (!later) break
+        if (independent?.(later)) {
+          list = later
+          skip = true
+          break
+        }
+        cursor = later
+      }
     } finally {
-      lead.end()
+      lead?.end()
     }
   }
   const pending: Promise<void>[] = []

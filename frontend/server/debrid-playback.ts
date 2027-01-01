@@ -2333,14 +2333,16 @@ async function rankedCandidates(
     converts: clients.some((client) => client.converted !== undefined),
   }
   // The public listing can have other waiters. Only cancel this play’s private work.
-  const listing = numberedList(
-    media,
-    { ...options, debrid, keys: clients.map(asRanked) },
-    from,
-    deadline,
-    whole,
-    remaining,
-  )
+  const read = (more?: ReadMore) =>
+    numberedList(
+      media,
+      { ...options, debrid, keys: clients.map(asRanked) },
+      from,
+      deadline,
+      whole,
+      more,
+    )
+  const listing = read(remaining)
   let inventory: Promise<void>[] = []
   let others = async () => {}
   let hasFile: (file: Candidate) => boolean = () => true
@@ -2466,6 +2468,10 @@ async function rankedCandidates(
           ? AbortSignal.abort()
           : (time.done ?? options.signal),
         listing,
+        advance: ({ waiting, resume }) =>
+          (options.preparationWidth ?? 1) > 1 && waiting && resume
+            ? read(() => resume('refill'))
+            : undefined,
         independent: (list) =>
           list.streams.length > 0 &&
           (list.streams.every(isDirect) || list.independent()),

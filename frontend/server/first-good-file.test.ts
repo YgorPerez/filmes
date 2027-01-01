@@ -3555,3 +3555,68 @@ test('refilling a partial catalog list leaves an unrequested episode numbering c
   )
   expect(quick.calls).toEqual(['5:13'])
 })
+
+test.each(['direct', 'inventory'])(
+  'a late direct HD races inventory for the first UHD-only reply (%s wins) (#6242)',
+  async (winner) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const probe = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async (_url, init) =>
+        new Response(init.method === 'HEAD' ? null : video, {
+          headers: { 'content-type': 'video/x-matroska' },
+        }),
+    )
+    vi.stubGlobal('fetch', probe)
+    const client = key('pending', 'c')
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const first = Promise.withResolvers<string[]>()
+    let lookup: AbortSignal | undefined
+    client.held = async (signal, files) => {
+      lookup ??= signal
+      first.resolve((await files()).map((file) => file.hash))
+      return inventory.promise
+    }
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    quick.answer(uhd)
+    const authorize = vi.fn<typeof allow>(allow)
+    const samples: unknown[] = []
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        preparationWidth: 2,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    expect(await first.promise).toEqual([uhd.hash])
+    expect(await waits(playing)).toBe(true)
+    expect(probe).not.toHaveBeenCalled()
+    const ready = new Map([[uhd.hash, 'c']])
+    if (winner === 'direct') slow.answer(originalLink('b'))
+    else inventory.resolve(ready)
+    const pending = await waits(playing)
+    const cancelled = lookup?.aborted
+    if (winner === 'direct') inventory.resolve(ready)
+    else slow.answer(originalLink('b'))
+    const result = await playing
+    expect({ pending, cancelled }).toEqual({ pending: false, cancelled: true })
+    expect(result).toMatchObject(
+      winner === 'direct'
+        ? {
+            link: { url: originalLink('b').direct!.url },
+            resolution: 1080,
+            audio: ['ja'],
+          }
+        : { url: 'https://cdn.example/pending.mp4', resolution: 2160 },
+    )
+    expect(probe.mock.calls.length > 0).toBe(winner === 'direct')
+    expect(authorize).toHaveBeenCalledOnce()
+    expect(samples).toMatchObject([
+      { width: 2, peak: 1, started: 1, outcome: 'ready' },
+    ])
+  },
+)
