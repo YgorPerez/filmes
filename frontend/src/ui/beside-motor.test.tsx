@@ -151,14 +151,19 @@ it.each(['error', 'silent', 'stalled'] as const)(
   },
 )
 
-it.each(['en', undefined])(
-  'a file that the Motor does not show either goes on in the voice heard (reader: %s)',
-  async (reader) => {
-    localStorage.setItem(
-      'finder:quality:' +
-        JSON.stringify([film.household, film.person, film.film]),
-      '1080',
-    )
+it.each([
+  { reader: 'en', remembered: true },
+  { reader: undefined, remembered: true },
+  { reader: undefined, remembered: false },
+])(
+  'the Motor fails before a picture (reader $reader, remembered $remembered)',
+  async ({ reader, remembered }) => {
+    if (remembered)
+      localStorage.setItem(
+        'finder:quality:' +
+          JSON.stringify([film.household, film.person, film.film]),
+        '1080',
+      )
     // Another file in the voice heard, and before it the original.
     const heard = reader ?? 'de'
     const voices = [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
@@ -203,11 +208,15 @@ it.each(['en', undefined])(
     if (reader)
       await act(async () => player.current.fileStart().plays?.(reader))
     await act(async () => player.current.recovered())
-    await act(() => player.current.play(1, true, 'error'))
+    await act(() =>
+      player.current.play(1, true, remembered ? 'error' : 'stalled'),
+    )
     expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A })
     // No picture came of it.
     await act(() => player.current.play(1, true, 'error'))
-    await waitFor(() => expect(player.current.source?.fileId).toBe(ids[2]))
+    await waitFor(() =>
+      expect(player.current.source?.fileId).toBe(remembered ? ids[2] : B),
+    )
     expect(player.current.source?.missed).toBeUndefined()
   },
 )

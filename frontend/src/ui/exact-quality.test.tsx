@@ -1264,6 +1264,23 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
     },
   )
 
+  it('leaves a dub labelled as original even before the first picture', async () => {
+    const player = await stalls(
+      'original',
+      [{ audio: japanese }, { audio: japanese }],
+      undefined,
+      false,
+    )
+    expect(player.current.source?.fileId).toBe(id('b'))
+    const result = await act(async () =>
+      player.current.playlistVoice(id('b'), [
+        { language: 'ko', label: 'Korean', kind: 'main' },
+      ]),
+    )
+    expect(result.leaves).toBe(true)
+    expect(asked.map((body) => body.requestedAudio)).not.toContain('ko')
+  })
+
   async function watching(others: string[][]) {
     const player = await fallsBack(
       'original',
