@@ -306,7 +306,8 @@ export type PreviewPlace = {
 
 /** Verified cut identity and selected tracks only. Each timestamp carries
  * 8x6 luma and 32 mono 8 kHz signed 16-bit PCM samples as lowercase hex.
- * null explicitly means captions off. Times include the effective offset. */
+ * audioMs is the presentation time of the first PCM sample, null if unknown.
+ * A null captions field means captions off. Times include the effective offset. */
 export type PreviewEvidence = {
   edition: string
   language: string
@@ -315,7 +316,7 @@ export type PreviewEvidence = {
     language: string
     cues: { start: number; end: number; text: string }[]
   } | null
-  samples: { ms: number; luma: string; pcm: string }[]
+  samples: { ms: number; luma: string; audioMs: number | null; pcm: string }[]
 }
 
 // Exact, normalized decoded evidence only. A silent or static window cannot
@@ -335,15 +336,18 @@ function compareMedia(
   )
     return 'audio'
   const frames = film.samples
+  if (!frames?.length || frames.length !== candidate.samples?.length)
+    return 'scene'
+  // One frame of the 4 fps control on either side. Distant motion cannot prove this cut.
+  const at = frames.findIndex((frame) => frame.ms === place.atMs)
+  const before = frames[at - 1]
+  const after = frames[at + 1]
   if (
-    !frames?.length ||
-    !candidate.samples?.length ||
-    frames.length < 3 ||
-    frames.length !== candidate.samples.length ||
-    !frames.some((frame) => frame.ms === place.atMs) ||
-    !frames.some((frame) => frame.ms < place.atMs) ||
-    !frames.some((frame) => frame.ms > place.atMs) ||
-    !frames.some((frame) => frame.luma !== frames[0].luma)
+    !before ||
+    !after ||
+    place.atMs - before.ms > 250 ||
+    after.ms - place.atMs > 250 ||
+    (before.luma === frames[at].luma && after.luma === frames[at].luma)
   )
     return 'scene'
   for (const [i, frame] of film.samples.entries()) {
@@ -358,6 +362,8 @@ function compareMedia(
     )
       return 'scene'
     if (
+      frame.audioMs !== frame.ms ||
+      other.audioMs !== other.ms ||
       !/^[a-f0-9]{128}$/.test(frame.pcm) ||
       /^0+$/.test(frame.pcm) ||
       frame.pcm !== other.pcm

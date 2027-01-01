@@ -140,10 +140,17 @@ test('reports preview eligibility independently from playback success', () => {
     network: 'wired',
     extraBytes: 0,
   }
+  expect(media.shifted.samples.map((frame) => frame.pcm)).toEqual(
+    media.film.samples.map((frame) => frame.pcm),
+  )
+  expect(media.shifted.samples.map((frame) => frame.audioMs)).toEqual([
+    50, 300, 550, 800,
+  ])
   for (const [candidate, reason] of [
     [media.aligned, 'aligned'],
     [media.cut, 'scene'],
     [media.audio, 'audio'],
+    [media.shifted, 'audio'],
     [media.captions, 'captions'],
   ] as const) {
     expect(trial.preview(place, media.film, candidate)).toBe(reason)

@@ -198,7 +198,7 @@ private const val FRESH_MS = 500L
 
 /** Same decoded preview as slow-file.ts. Change revision on every seek or track change. */
 internal data class PreviewPlace(val atMs: Long, val revision: Long, val original: String, val network: String, val extraBytes: Long)
-internal data class PreviewSample(val ms: Long, val luma: String, val pcm: String)
+internal data class PreviewSample(val ms: Long, val audioMs: Long?, val luma: String, val pcm: String)
 internal data class PreviewCue(val start: Long, val end: Long, val text: String)
 internal data class PreviewCaptions(val language: String, val cues: List<PreviewCue>)
 internal data class PreviewEvidence(val edition: String, val language: String, val role: String,
@@ -212,13 +212,18 @@ private fun compareMedia(place: PreviewPlace, film: PreviewEvidence, candidate: 
     if (!Regex("[a-z]{2,3}").matches(place.original) || place.original in listOf("und", "mul", "zxx") ||
         listOf(film, candidate).any { it.language != place.original || it.role != "original" }) return "audio"
     val frames = film.samples
-    if (frames.size < 3 || frames.size != candidate.samples.size || frames.none { it.ms == place.atMs } ||
-        frames.none { it.ms < place.atMs } || frames.none { it.ms > place.atMs } ||
-        frames.none { it.luma != frames.first().luma }) return "scene"
+    // One frame of the 4 fps control on either side. Distant motion cannot prove this cut.
+    val at = frames.indexOfFirst { it.ms == place.atMs }
+    if (frames.size != candidate.samples.size || at <= 0 || at >= frames.lastIndex) return "scene"
+    val before = frames[at - 1]
+    val after = frames[at + 1]
+    if (place.atMs - before.ms !in 1L..250L || after.ms - place.atMs !in 1L..250L ||
+        (before.luma == frames[at].luma && after.luma == frames[at].luma)) return "scene"
     frames.forEachIndexed { i, frame ->
         val other = candidate.samples[i]
         if (frame.ms < 0 || (i > 0 && frame.ms <= frames[i - 1].ms) || frame.ms != other.ms ||
             !lumaHex.matches(frame.luma) || frame.luma != other.luma) return "scene"
+        if (frame.audioMs != frame.ms || other.audioMs != other.ms) return "audio"
         if (!pcmHex.matches(frame.pcm) || frame.pcm.all { it == '0' } || frame.pcm != other.pcm) return "audio"
     }
     val active = film.captions

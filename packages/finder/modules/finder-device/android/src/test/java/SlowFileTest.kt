@@ -23,7 +23,7 @@ class SlowFileTest {
         return PreviewEvidence(getString("edition"), getString("language"), getString("role"),
             PreviewCaptions(captions.getString("language"), captions.objects("cues").map {
                 PreviewCue(it.getLong("start"), it.getLong("end"), it.getString("text"))
-            }), objects("samples").map { PreviewSample(it.getLong("ms"), it.getString("luma"), it.getString("pcm")) })
+            }), objects("samples").map { PreviewSample(it.getLong("ms"), it.getLong("audioMs"), it.getString("luma"), it.getString("pcm")) })
     }
 
     @Test fun decodedPreview() {
@@ -33,8 +33,24 @@ class SlowFileTest {
         val pace = CandidatePace()
         val preview = pace.preview(place)
         val film = controls.getJSONObject("film").evidence()
-        for ((name, reason) in mapOf("aligned" to "aligned", "cut" to "scene", "audio" to "audio", "captions" to "captions")) {
+        for ((name, reason) in mapOf("aligned" to "aligned", "cut" to "scene", "audio" to "audio", "shifted" to "audio", "captions" to "captions")) {
             assertEquals(name, reason, preview(place, film, controls.getJSONObject(name).evidence()))
+        }
+        val shifted = controls.getJSONObject("shifted").evidence()
+        assertEquals(film.samples.map { it.pcm }, shifted.samples.map { it.pcm })
+        assertEquals("audio", preview(place, film, film.copy(samples = film.samples.map { it.copy(audioMs = null) })))
+        val here = place.copy(atMs = 10000)
+        val compare = pace.preview(here)
+        fun window(before: Long, after: Long): PreviewEvidence {
+            val times = listOf(10000 - before, 10000L, 10000 + after)
+            return film.copy(captions = null, samples = film.samples.take(3).mapIndexed { i, frame ->
+                frame.copy(ms = times[i], audioMs = times[i])
+            })
+        }
+        val local = window(250, 250)
+        assertEquals("aligned", compare(here, local, local))
+        for (remote in listOf(window(251, 250), window(250, 251), window(9000, 9000))) {
+            assertEquals("scene", compare(here, remote, remote))
         }
         val aligned = controls.getJSONObject("aligned").evidence()
         assertEquals("aligned", preview(place, aligned, film))

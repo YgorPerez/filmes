@@ -36,7 +36,9 @@ function decode(name: string) {
     '-af',
     name === 'audio'
       ? 'aloop=loop=1:size=8000,atrim=start=0.05:end=1.05,asetpts=PTS-STARTPTS'
-      : 'anull',
+      : name === 'shifted'
+        ? 'asetpts=PTS+0.05/TB'
+        : 'anull',
     '-c:v',
     'ffv1',
     '-c:a',
@@ -108,12 +110,32 @@ function decode(name: string) {
       '-select_streams',
       'a',
       '-show_streams',
+      '-show_frames',
       '-of',
       'json',
       file,
     ).toString(),
   ) as {
+    frames: { pts_time?: string; nb_samples: number }[]
     streams: { tags: { language: string }; disposition: { original: number } }[]
+  }
+  // Raw s16le drops timestamps. Map its sample offsets back to decoded
+  // audio frames, including any discontinuity within a 32-sample window.
+  function audioTime(offset: number) {
+    let first = 0
+    let start: number | null = null
+    for (const frame of track.frames) {
+      const end = first + frame.nb_samples
+      if (end > offset) {
+        if (!frame.pts_time) return null
+        const at = Math.round(Number(frame.pts_time) * 8000) + offset - first
+        if (start !== null && start !== at) return null
+        start = at
+        if (end >= offset + 32) return start / 8
+      }
+      first = end
+    }
+    return null
   }
   const edition = run(
     'ffprobe',
@@ -154,13 +176,14 @@ function decode(name: string) {
     samples: times.map((ms, i) => ({
       ms,
       luma: frames.subarray(i * 48, i * 48 + 48).toString('hex'),
+      audioMs: audioTime(ms * 8),
       pcm: pcm.subarray(ms * 16, ms * 16 + 64).toString('hex'),
     })),
   }
 }
 
 const controls = Object.fromEntries(
-  ['film', 'aligned', 'cut', 'audio', 'captions'].map((name) => [
+  ['film', 'aligned', 'cut', 'audio', 'shifted', 'captions'].map((name) => [
     name,
     decode(name),
   ]),
@@ -177,6 +200,7 @@ for (const [name, expected] of Object.entries({
   aligned: 'aligned',
   cut: 'scene',
   audio: 'audio',
+  shifted: 'audio',
   captions: 'captions',
 })) {
   const result = trial.preview(place, controls.film, controls[name])

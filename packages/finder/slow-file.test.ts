@@ -454,3 +454,28 @@ void test('missing evidence cannot confirm an edition or an original track', () 
     'audio',
   )
 })
+
+void test('preview needs timed sound and local motion on both sides of the switch', () => {
+  const here = { ...place, atMs: 10000 }
+  const preview = new CandidatePace().preview(here)
+  function window(before: number, after: number) {
+    const times = [10000 - before, 10000, 10000 + after]
+    return {
+      ...controls.film,
+      captions: null,
+      samples: controls.film.samples
+        .slice(0, 3)
+        .map((frame, i) => ({ ...frame, ms: times[i], audioMs: times[i] })),
+    }
+  }
+  const local = window(250, 250)
+  assert.equal(preview(here, local, local), 'aligned')
+  for (const file of [window(251, 250), window(250, 251), window(9000, 9000)]) {
+    assert.equal(preview(here, file, file), 'scene')
+  }
+  const unknown = {
+    ...local,
+    samples: local.samples.map((frame) => ({ ...frame, audioMs: null })),
+  }
+  assert.equal(preview(here, local, unknown), 'audio')
+})
