@@ -359,7 +359,40 @@ export function watchFilm(
     if (clock.since !== undefined && !video.paused && isElsewhere(video))
       tell({ type: 'lost', at: startClock() })
   }
+  // Resource Timing hides cross-origin responseStart without permission.
+  // Metadata, progress and a decoded frame alone cannot date the first byte.
+  const watching = performance.now()
+  let received = false
+  function firstByte() {
+    if (received || !video.currentSrc || !performance.getEntriesByName) return
+    const entries = performance.getEntriesByName(video.currentSrc, 'resource')
+    const now = performance.now()
+    for (const entry of entries) {
+      const { initiatorType, startTime, responseStart } =
+        entry as PerformanceResourceTiming
+      if (
+        initiatorType === 'video' &&
+        startTime >= watching &&
+        responseStart > 0 &&
+        responseStart >= startTime &&
+        responseStart <= now
+      ) {
+        received = true
+        tell({ type: 'firstByte', at: startClock() - (now - responseStart) })
+        return
+      }
+    }
+  }
+  let decodedFrame = false
   const events: Record<string, () => void> = {
+    progress: firstByte,
+    loadedmetadata: firstByte,
+    loadeddata() {
+      firstByte()
+      if (decodedFrame) return
+      decodedFrame = true
+      tell({ type: 'decoderReady', at: startClock() })
+    },
     playing() {
       asksFrame()
       const now = startClock()

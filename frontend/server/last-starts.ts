@@ -5,6 +5,7 @@
 import type { KeptStart } from '@filmes/engine'
 import {
   PLAYBACK_MODES,
+  START_ELAPSED,
   START_STAGES,
   STEADY_MS,
   type PlaybackMode,
@@ -19,6 +20,13 @@ const GOAL = 95
 type Median = { count: number; medianMs: number }
 
 type Summary = {
+  diagnostics: {
+    starts: number
+    retried: number
+    retries: number
+    spans: Record<string, Median>
+    elapsed: Record<string, Median>
+  }
   conclusive: number
   passed: number
   missed: number
@@ -97,11 +105,22 @@ function summaryOf(starts: readonly KeptStart[]): Summary {
   const before8s = gaveUp.filter((s) => s.reason === 'cancelled').length
   const start = median(conclusive.map((s) => s.startMs))
   const startAtMost = median(conclusive.map((s) => s.startByMs))
-  const stages = START_STAGES.flatMap((stage) => {
-    const times = median(conclusive.map((s) => s.stages[stage]))
-    return times ? [[stage, times] as const] : []
-  })
+  function timings(rows: readonly KeptStart[], keys: readonly string[]) {
+    return Object.fromEntries(
+      keys.flatMap((key) => {
+        const times = median(rows.map((s) => s.stages[key]))
+        return times ? [[key, times] as const] : []
+      }),
+    )
+  }
   return {
+    diagnostics: {
+      starts: within.length,
+      retried: within.filter((s) => s.retries > 0).length,
+      retries: within.reduce((sum, s) => sum + s.retries, 0),
+      spans: timings(within, START_STAGES),
+      elapsed: timings(within, START_ELAPSED),
+    },
     conclusive: conclusive.length,
     passed: conclusive.length - misses.length,
     missed: misses.length,
@@ -113,7 +132,7 @@ function summaryOf(starts: readonly KeptStart[]): Summary {
     ...(start && { start }),
     ...(startAtMost && { startAtMost }),
     neverStarted: conclusive.length - (start?.count ?? 0),
-    stages: Object.fromEntries(stages),
+    stages: timings(conclusive, START_STAGES),
     from: within[0]?.day,
     to: within.at(-1)?.day,
   }
@@ -153,5 +172,10 @@ export function lastStarts(starts: readonly KeptStart[]) {
     withoutStarts: PLAYBACK_MODES.filter((mode) => !real[mode]),
     ownCopy: modesOf('own-copy', asIs),
     controlled: modesOf('controlled', asIs),
+    controls: {
+      cold: modesOf('cold', asIs),
+      warm: modesOf('warm', asIs),
+      resumed: modesOf('resumed', asIs),
+    },
   }
 }

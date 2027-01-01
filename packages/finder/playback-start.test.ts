@@ -63,14 +63,19 @@ void test('the lists and limits are the ones both sides read', () => {
   assert.deepEqual([...START_SAMPLES], golden.samples)
 })
 
+// The shared golden file specifies the original score independently of diagnostics.
+function baseline({ elapsed: _elapsed, ...score }: StartOutcome) {
+  return score
+}
+
 for (const { name, events, outcome } of golden.examples)
   void test(name, () => {
-    assert.deepEqual(startOutcome(events), whole(outcome))
+    assert.deepEqual(baseline(startOutcome(events)), whole(outcome))
   })
 
 for (const { name, start, outcome } of golden.cast)
   void test('Cast: ' + name, () => {
-    assert.deepEqual(castStartOutcome(start), whole(outcome))
+    assert.deepEqual(baseline(castStartOutcome(start)), whole(outcome))
   })
 
 void test('what happens later never takes a miss back', () => {
@@ -88,4 +93,32 @@ void test('what happens later never takes a miss back', () => {
     const { verdict, reason } = startOutcome([...events, ...later])
     assert.deepEqual([verdict, reason], ['missed', outcome.reason], name)
   }
+})
+
+void test('observations keep the intent clock through a silent retry and overlapping work', () => {
+  const result = startOutcome([
+    { type: 'started', at: 100, trigger: 'resume' },
+    { type: 'stage', stage: 'list', from: 100, at: 100 },
+    { type: 'firstByte', at: 100 },
+    { type: 'stage', stage: 'preparation', from: 100, at: 600 },
+    { type: 'picture', at: 300, moving: true },
+    { type: 'retry', at: 400 },
+    { type: 'firstByte', at: 500 },
+    { type: 'stage', stage: 'preparation', from: 400, at: 700 },
+    { type: 'decoderReady', at: 700 },
+    { type: 'sound', state: 'playing', at: 800 },
+    { type: 'picture', moving: true, at: 900 },
+    { type: 'seen', at: 11_000 },
+  ])
+  assert.deepEqual(result.stages, { list: 0, preparation: 600 })
+  assert.deepEqual(result.elapsed, {
+    firstByte: 0,
+    motion: 200,
+    decoderReady: 600,
+    audio: 700,
+    wait: 800,
+    stable: 10_800,
+  })
+  assert.equal(result.retries, 1)
+  assert.equal(result.verdict, 'passed')
 })

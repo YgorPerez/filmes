@@ -45,6 +45,7 @@ class PlaybackStartTest {
         reason = if (said.has("reason")) StartReason.valueOf(said.getString("reason").uppercase().replace('-', '_')) else null,
         startMs = if (said.has("startMs")) said.getLong("startMs") else null,
         waiting = said.optBoolean("waiting"),
+        observingLateStart = said.optBoolean("observingLateStart"),
         cancelled = said.optBoolean("cancelled"),
         retries = said.optInt("retries"),
         stages = said.optJSONObject("stages")?.let { all ->

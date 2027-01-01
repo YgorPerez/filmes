@@ -22,7 +22,7 @@
     "buffering"
   ],
   "failures": ["no-source", "refused", "network", "connection", "media"],
-  "samples": ["real", "own-copy", "controlled"],
+  "samples": ["real", "own-copy", "controlled", "cold", "warm", "resumed"],
   "examples": [
     {
       "name": "8,000 ms passes with ten steady seconds",
@@ -397,6 +397,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8500
@@ -700,6 +701,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8100
@@ -834,6 +836,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 9000
@@ -892,6 +895,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8400
@@ -1076,6 +1080,7 @@
         }
       ],
       "outcome": {
+        "observingLateStart": true,
         "verdict": "missed",
         "reason": "slow",
         "startMs": 8001

@@ -7,6 +7,7 @@
 // `open`: a receiver opens its half.
 import { SLOW_START_MS } from './playback-outcome.ts'
 import {
+  START_CONTROLS,
   startOutcome,
   STEADY_MS,
   type StartEvent,
@@ -40,8 +41,8 @@ export type Intent = {
 }
 
 const isOver = (teller: StartTeller) => {
-  const { verdict, waiting } = teller.outcome()
-  return verdict !== 'undecided' && !waiting
+  const { verdict, waiting, observingLateStart } = teller.outcome()
+  return verdict !== 'undecided' && !waiting && !observingLateStart
 }
 
 export function playbackStarts(
@@ -150,7 +151,9 @@ export function playbackStarts(
     // Whatever was still under way is left for this one.
     if (start) left()
     if (element) staysPut(element)
-    const teller = tellStart(open(sample), send)
+    const report = open(sample)
+    const labeled = START_CONTROLS.some((kind) => kind === sample)
+    const teller = tellStart(labeled ? { ...report, sample } : report, send)
     start = { teller, at, sample, soonest: [] }
     timer = setInterval(guarded(look), LOOK_MS)
     document.addEventListener('visibilitychange', heardHidden)

@@ -206,3 +206,54 @@ it.each(['another file', 'another start'])(
     expect(outcomes().at(-1)).toMatchObject({ reason: 'sought' })
   },
 )
+
+it('keeps first decoder readiness across retries without inventing network timing', async () => {
+  const { video, run, starts, outcomes } = asked()
+  await run(250)
+  video.dispatchEvent(new Event('loadeddata'))
+  await run(100)
+  starts.retry()
+  starts.watch(video)
+  video.dispatchEvent(new Event('loadeddata'))
+  starts.left()
+  expect(outcomes()[0]?.elapsed).toEqual({ decoderReady: 250, wait: 350 })
+})
+
+it('reports only the first visible response time of this video request', async () => {
+  const { video, run, starts, outcomes } = asked()
+  const at = performance.now()
+  Object.defineProperty(video, 'currentSrc', {
+    value: 'https://fixture.test/movie',
+  })
+  vi.spyOn(performance, 'getEntriesByName').mockReturnValue([
+    { startTime: at - 100, responseStart: at + 10, initiatorType: 'video' },
+    { startTime: at, responseStart: 0, initiatorType: 'video' },
+    { startTime: at, responseStart: at + 60, initiatorType: 'video' },
+  ] as PerformanceResourceTiming[])
+  await run(150)
+  video.dispatchEvent(new Event('progress'))
+  starts.left()
+  expect(outcomes()[0]?.elapsed).toEqual({ firstByte: 60, wait: 150 })
+})
+
+it('observes ten steady seconds even after missing the eight second goal', async () => {
+  const { video, run, outcomes } = asked()
+  await run(9000)
+  await video.play()
+  await run(12_000)
+  const [result] = outcomes()
+  expect(result).toMatchObject({ verdict: 'missed', reason: 'slow' })
+  expect(result?.elapsed?.stable).toBe(result!.startMs! + 10_000)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('keeps the explicit cache control when automation marks every run controlled', () => {
+  const sent: StartReport[] = []
+  const starts = playbackStarts(
+    () => ({ id: 'test', mode: 'phone', sample: 'controlled', events: [] }),
+    (report) => sent.push(report),
+  )
+  starts.begin({ trigger: 'play', sample: 'cold' })
+  starts.left()
+  expect(sent.map((report) => report.sample)).toEqual(['cold', 'cold'])
+})
