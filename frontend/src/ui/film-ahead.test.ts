@@ -369,6 +369,35 @@ test('a high start can fall and recover only with fresh delivery after a seek', 
   release?.()
 })
 
+test('a nonfatal Motor timeout allows another attempt after recovery', () => {
+  const { engine, video, release, bufferTo } = episodeReader(true)
+  bufferTo(45)
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.onError('hlsError', {
+    details: 'fragLoadTimeOut',
+    fatal: false,
+    frag: { type: 'main', start: 32, end: 40, level: 1 },
+  })
+  bufferTo(45)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 4
+  bufferTo(49)
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
+test('one drain at the lowest level still requires four seconds of delivery', () => {
+  const { engine, video, release, bufferTo } = episodeReader(true)
+  bufferTo(19)
+  bufferTo(19)
+  bufferTo(42)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 4
+  bufferTo(46)
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
 test.each([403, 502])(
   'a failed Motor fragment is reconsidered only after a transient response (%i)',
   (code) => {

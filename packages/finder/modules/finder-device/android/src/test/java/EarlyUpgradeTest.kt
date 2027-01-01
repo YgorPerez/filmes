@@ -58,7 +58,9 @@ class EarlyUpgradeTest {
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
         @Implementation fun getCurrentTracks(): Tracks = episodeTracks ?: directlyOn(real, IMPL, "getCurrentTracks")
-        @Implementation fun getVideoFormat(): Format? = episodeTracks?.groups?.first()?.getTrackFormat(0) ?: directlyOn(real, IMPL, "getVideoFormat")
+        @Implementation fun getVideoFormat(): Format? = episodeTracks?.groups?.first()?.let { group ->
+            group.getTrackFormat((0 until group.length).first { group.isTrackSelected(it) })
+        } ?: directlyOn(real, IMPL, "getVideoFormat")
         @Implementation fun getTotalBufferedDuration(): Long = ahead
         // PausedTitle freezes the decoder clock. Both watch and stops simulate a viewer pressing play.
         @Implementation fun getPlayWhenReady() = wantsPlay
@@ -284,6 +286,21 @@ class EarlyUpgradeTest {
         viewing.watch(1)
         assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
         assertSame(player, viewing.player())
+    }
+
+    @Test fun aDrainOnAnOutputBelowEveryTrackRelievesUhdWithFullHd() {
+        val (viewing, video) = improvingEpisode()
+        val player = viewing.player()
+        val sound = checkNotNull(Waiting.episodeTracks).groups.last()
+        Waiting.episodeTracks = Tracks(listOf(Tracks.Group(video, true,
+            IntArray(video.length) { C.FORMAT_HANDLED }, BooleanArray(video.length) { it == 1 }), sound))
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        Waiting.ahead = 12_000
+        viewing.watch(1)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
     }
 
     @Test fun aLateResizeDropsFullHdAndAnExternalOutputRestoresUhdWithoutRestarting() {

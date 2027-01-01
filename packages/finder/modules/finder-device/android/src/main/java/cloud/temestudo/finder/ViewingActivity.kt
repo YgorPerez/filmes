@@ -3808,9 +3808,12 @@ open class ViewingActivity : Activity() {
         fun allowed(output: Int) = recovery.limit(output, lowest, player.currentPosition,
             player.totalBufferedDuration, player.duration - player.currentPosition)
         fun selection(limit: Int): TrackSelectionOverride {
+            // A small output may be below every rendition. Use the lowest
+            // compatible one without relaxing the profile ceiling.
+            val target = minOf(ceiling, maxOf(lowest, limit))
             val eligible = compatible.filter { i ->
                 val format = group.getTrackFormat(i)
-                pictureQuality(format.width, format.height) <= limit
+                pictureQuality(format.width, format.height) <= target
             }
             // If nothing fits, keep the picture already playing.
             val indices = eligible.ifEmpty {

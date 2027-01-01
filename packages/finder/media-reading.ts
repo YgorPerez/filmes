@@ -381,7 +381,7 @@ export function followEpisode(
   }
   function retreat(cap: number) {
     recovery = undefined
-    if (cap < engine.autoLevelCapping)
+    if (!delay || cap < engine.autoLevelCapping)
       delay = Math.min(READY_MS, delay ? delay * 2 : ENOUGH_MS)
     limit(cap)
   }
@@ -528,7 +528,10 @@ export function followEpisode(
           return
     }
     const code = data.response?.code
-    if (data.details === 'fragLoadError' && frag?.type === 'main') {
+    const failedFragment =
+      frag?.type === 'main' &&
+      (data.details === 'fragLoadError' || data.details === 'fragLoadTimeOut')
+    if (failedFragment) {
       if (frag.level !== undefined && frag.level > engine.autoLevelCapping)
         return
       if (code && [401, 403, 404, 410].includes(code)) {
@@ -539,8 +542,7 @@ export function followEpisode(
     }
     if (
       !data.fatal &&
-      (data.details === 'bufferStalledError' ||
-        (data.details === 'fragLoadError' && frag?.type === 'main'))
+      (data.details === 'bufferStalledError' || failedFragment)
     )
       return retreat(0)
     cancel()
