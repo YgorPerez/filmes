@@ -468,7 +468,7 @@ function cacheScope(props: FilmPlayerProps) {
 }
 
 function playbackKey(props: FilmPlayerProps) {
-  const { profile } = props
+  const profile = props.historyProfile ?? props.profile
   return (
     'finder:last:' +
     JSON.stringify([
@@ -1299,6 +1299,8 @@ export function styledDefault(
 }
 
 export type FilmPlayerProps = {
+  /** Episode history belongs to the profile before a series voice is inherited. */
+  historyProfile?: PlaybackProfile
   responseSession?: string
   resumeNow?: boolean
   /** A new request from the series header, even for the current episode. */
@@ -10163,7 +10165,7 @@ export function usePlayer(
     () => withAudio(base, show?.audio),
     [base, show?.audio],
   )
-  const given = { ...input, profile: showProfile }
+  const given = { ...input, profile: showProfile, historyProfile: base }
   function keepVoice(language?: string) {
     if (!anime.key || !language || language === 'und') return
     void post(given, 'audio-anime', { person: given.person, language }).catch(
@@ -10219,11 +10221,9 @@ export function usePlayer(
   const current = useRef<HTMLVideoElement | null>(null)
   const dials = useRef<Dials>(undefined)
   // Inheriting a voice changes track order, never the episode storage key.
-  const [initialTracks] = useState(() =>
-    previousPlay({ ...input, profile: base }),
-  )
+  const [initialTracks] = useState(() => previousPlay(given))
   const successful = useRef<HTMLVideoElement | null>(null)
-  const [key] = useState(() => playbackKey({ ...input, profile: base }))
+  const [key] = useState(() => playbackKey(given))
   /** It played when Ver na TV stopped it. */
   const held = useRef(false)
   /** Ver na TV waits for the TV's answer: over once the film stays here. */
@@ -10283,7 +10283,7 @@ export function usePlayer(
     },
     () => {
       keeps.current = false
-      browserStorage()?.removeItem(playbackKey(props))
+      browserStorage()?.removeItem(key)
       forgetLink(browserStorage(), key)
     },
     {

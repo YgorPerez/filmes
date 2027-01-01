@@ -380,7 +380,11 @@ class Start {
   private plays(track?: number) {
     if (track === undefined) return
     const playing = this.file?.tracks.find(({ id }) => id === track)
-    this.from().plays?.(playing?.language)
+    // A first-track fallback can be commentary. It gives no evidence of
+    // dialogue, even if the browser reports the same language.
+    const aside =
+      playing?.role === 'commentary' || playing?.role === 'description'
+    this.from().plays?.(aside ? 'und' : playing?.language)
   }
 
   private note(

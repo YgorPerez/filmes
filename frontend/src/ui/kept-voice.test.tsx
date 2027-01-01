@@ -2,10 +2,28 @@
 // The voice the next play starts from (#6130): the one she picked by hand, and
 // never one that the player chose.
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { startFile, leaveStart } from './file-start'
 import { film } from './film-props.fixture'
 
+vi.mock('./open-file', async (load) => ({
+  ...(await load<object>()),
+  openTracks: async (url: string) => ({
+    reader: 'page',
+    tracks: [
+      {
+        id: 1,
+        position: 1,
+        language: 'en',
+        role: url.endsWith('/main') ? 'main' : 'commentary',
+      },
+    ],
+    dispose: () => undefined,
+  }),
+}))
+
+const requests: object[] = []
 Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
 
 const ID = 'a'.repeat(64)
@@ -18,6 +36,7 @@ let said: string[] | undefined
 let other: string
 
 beforeEach(() => {
+  requests.length = 0
   localStorage.clear()
   original = ['de']
   said = undefined
@@ -25,6 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
+    requests.push(JSON.parse(init!.body as string) as object)
     const { from, requestedAudio } = JSON.parse(init!.body as string) as {
       from?: number
       requestedAudio?: string
@@ -329,6 +349,56 @@ const episode = (
 const ALL = ['ru', 'en', 'de']
 
 describe('the next episode (#6162)', () => {
+  it.each(['main', 'commentary'])(
+    'only dialogue confirms a first embedded track with role %s',
+    async (role) => {
+      const page = await plays(['de'], episode(1))
+      await page.asks('en')
+      await page.shows([])
+      const video = document.createElement('video')
+      const reader = page.reader()
+      const played = vi.fn<typeof reader.plays>(reader.plays)
+      await act(async () => {
+        startFile(video, 'https://link.example/' + role, () => ({
+          time: 0,
+          languages: ['en'],
+          plays: played,
+        }))
+        await waitFor(() => expect(played).toHaveBeenCalled())
+      })
+      await page.recover()
+      leaveStart(video)
+      await page.leave()
+      expect((await plays(ALL, episode(2))).on()).toBe(
+        role === 'main' ? 'en' : 'de',
+      )
+    },
+  )
+
+  it('reads and forgets a manual file under an inherited voice', async () => {
+    const first = await plays(ALL, episode(1))
+    await first.picks('en')
+    await first.leave()
+    const second = await plays(ALL, episode(2))
+    await second.asks()
+    await second.shows(['und'])
+    await second.leave()
+    const kept = () =>
+      Object.keys(localStorage).find(
+        (key) => key.startsWith('finder:last:') && key.includes('tt9000002'),
+      )
+    expect(kept()).toBeDefined()
+    requests.length = 0
+    const { result } = renderHook(() => usePlayer(episode(2), () => {}))
+    await act(() => result.current.play(0))
+
+    expect(requests).toContainEqual(
+      expect.objectContaining({ preferredFile: OTHER, handPicked: true }),
+    )
+    await act(() => result.current.chooseQuality(720))
+    expect(kept()).toBeUndefined()
+  })
+
   it('keeps each episode under her profile when the inherited voice changes', async () => {
     const tracks = [...ALL, 'fr', 'es']
     for (const [at, code] of ['en', 'fr', 'es'].entries()) {
