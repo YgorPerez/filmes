@@ -965,6 +965,106 @@ class ExactQualityTest {
         assertEquals(other.url, viewing.playsAfterAStall(film, mapOf(other to "ja"), picking = true))
     }
 
+    /** What plays once [film] stalls and she picks Inglês, before it ([early]) or while another file is looked for. [left] says
+     * what each other file has: a voice, none if it breaks, or [STALLS]. */
+    private fun LanguageOrderTest.Viewing.picksAfterAStall(film: File, left: Map<File, String?>, early: Boolean, another: Boolean = false): Pair<String?, List<String>> {
+        served = listOf(film) + left.keys
+        val opened = mutableListOf<String>()
+        ShadowToast.reset()
+        if (early) pickVoice("Inglês")
+        stops(film, Entry.STALL)
+        if (!early) pickVoice("Inglês")
+        assertEquals("en", asked.last().getString("requestedAudio"))
+        if (another) tap { it is Button && it.text == PlaybackRecovery.OTHER_LANGUAGE }
+        var answered = -1
+        for (step in 0 until 24) {
+            val now = shown()
+            if (now == film.url) break
+            if (now != null) {
+                opened += now
+                val (file, voice) = left.entries.first { it.key.url == now }
+                if (voice == STALLS) stops(file, Entry.STALL)
+                else voice?.let { PlayerEvents.listener.onTracksChanged(spokenIn(it)) } ?: fails()
+                idle()
+                if (shown() == now) break
+            } else if (beside.isNotEmpty()) beside.removeAt(0).let { (body, done) -> done(answers(body, film)) }
+            else if (asked.size == answered) break
+            else {
+                answered = asked.size
+                answer(answers(asked.last(), film))
+            }
+            idle()
+        }
+        return shown() to opened
+    }
+
+    /** A pick in Voz that finds nothing leaves the search as it was: the voices of the stall, and then the film (#6164). */
+    @Test fun aPickThatFindsNothingAfterAStallDoesNotLeaveTheFilmToADub() {
+        val japanese = File(2, 1080, "ja")
+        val french = File(3, 1080, "fr")
+        val english = File(4, 1080, "en")
+        val german = File(5, 1080, "de")
+        val wrong = mutableListOf<String>()
+        original = "ja"
+        for ((episode, quality) in listOf(0 to null, 0 to 1080, 2 to null, 2 to 1080)) for (early in listOf(false, true))
+            for ((name, asks, left, expected) in listOf(
+                Row("no English", "original", mapOf(japanese to null, french to "fr"), null),
+                Row("English breaks", "original", mapOf(japanese to null, french to "fr", english to null), null),
+                Row("English stalls", "original", mapOf(japanese to null, french to "fr", english to STALLS), null),
+                Row("English is French", "original", mapOf(japanese to null, french to "fr", english to "fr"), null),
+                Row("Japanese left", "original", mapOf(french to "fr", english to null, japanese to "ja"), japanese),
+                Row("English plays", "original", mapOf(japanese to "ja", french to "fr", english to "en"), english),
+                Row("the profile's", "de", mapOf(japanese to null, french to "fr", english to null, german to "de"), german))) {
+                // An episode looks only for the voice it had.
+                if (episode != 0 && name == "the profile's") continue
+                title = "tt90620${100 + cases++}"
+                val film = File(1, 1080, "ja")
+                val viewing = playsRemembered(film, listOf(film) + left.keys, asks, episode, quality)
+                viewing.store.setAside.forget()
+                val (shown, opened) = viewing.picksAfterAStall(film, left, early)
+                // With a quality remembered, only what was heard and the originals.
+                val plays = expected?.takeUnless { it === german && quality != null } ?: film
+                if (shown != plays.url)
+                    wrong += "$name, episode $episode, quality $quality, early $early: $shown after $opened"
+                ready()
+                val lost = plays !== english && ShadowToast.showedToast("Nenhuma fonte abriu em inglês. Tocando em ${if (plays === german) "alemão" else "japonês"}.")
+                if (lost == (plays === english)) wrong += "$name, episode $episode, quality $quality, early $early: told ${notice()}"
+                screens.close(viewing)
+            }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+    @Test fun watchingInAnotherLanguageReleasesTheVoicePickedAroundAStall() {
+        original = "ja"
+        val film = File(1, 1080, "ja")
+        val french = File(3, 1080, "fr")
+        val left = mapOf(File(2, 1080, "ja") to null, french to "fr")
+        for (episode in listOf(0, 2)) for (quality in listOf(null, 1080)) for (early in listOf(false, true)) {
+            title = "tt90621${100 + cases++}"
+            val viewing = playsRemembered(film, listOf(film) + left.keys, "original", episode, quality)
+            viewing.store.setAside.forget()
+            val (shown, opened) = viewing.picksAfterAStall(film, left, early, another = true)
+            assertEquals("episode $episode, quality $quality, early $early after $opened", french.url, shown)
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aRememberedQualityCannotBringBackAFileThatNeverShowedAPictureAfterAVoicePick() {
+        original = "ja"
+        val film = File(1, 1080, "ja")
+        val other = File(2, 1080, "en")
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, 1080)
+        val viewing = open(asks = "original")
+        viewing.store.setAside.forget()
+        viewing.answer(source(film, listOf(film, other)).known())
+        idle()
+        assertEquals(film.url, viewing.shown())
+        val (shown, _) = viewing.picksAfterAStall(film, mapOf(other to "fr"), early = false)
+        assertEquals(other.url, shown)
+    }
+
+    private val STALLS = "stalls"
+    private data class Row(val name: String, val asks: String, val left: Map<File, String?>, val expected: File?)
+
     /** It never showed a picture, so there is no film to come back to: a dub plays with nothing else left (#2703). */
     @Test fun aFileThatStallsAsItOpensLeavesTheTurnToADub() {
         original = "ja"
