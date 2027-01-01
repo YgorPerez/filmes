@@ -1705,3 +1705,92 @@ test.each([true, false])(
     ).toEqual([at('uhd.mkv'), at('hd.mkv')])
   },
 )
+
+test.each([
+  'original',
+  'other-audio',
+  'unsupported',
+  'serial',
+  'low',
+  'blocked',
+])(
+  'without debrid a late HD torrent races a silent UHD link (%s) (#6242)',
+  async (mode) => {
+    vi.stubEnv('FILMES_PREPARATION_WIDTH', mode === 'serial' ? '1' : '2')
+    const started = Promise.withResolvers<void>()
+    const silent = Promise.withResolvers<Response>()
+    let pending: AbortSignal | undefined
+    const { device, asked } = await casa(
+      useFixture(),
+      [
+        link('uhd.mkv', {
+          name: '2160p',
+          title: 'Filme Portuguese H264 AAC',
+          filename: 'uhd.mkv',
+        }),
+      ],
+      {
+        probe: ({ method }, signal) => {
+          if (method === 'HEAD') {
+            pending = signal
+            started.resolve()
+            return silent.promise
+          }
+          return new Response(
+            matroska([
+              videoTrack('V_MPEG4/ISO/AVC', 3840, 2160),
+              audioTrack({ codec: 'A_AAC', language: 'por' }),
+            ]),
+            { headers: { 'content-type': 'video/x-matroska' } },
+          )
+        },
+      },
+    )
+    const serve = fetch
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      if (new URL(input).host !== 'brazuca.test') return serve(input, init)
+      await started.promise
+      return Response.json({
+        streams: [
+          {
+            ...torrent('b', mode === 'low' ? '720p' : '1080p'),
+            title:
+              mode === 'other-audio'
+                ? 'Filme English H264 AAC'
+                : 'Filme Portuguese H264 AAC',
+          },
+        ],
+      })
+    })
+    const playing = device({
+      play: 'late-peer-' + mode,
+      failedFiles:
+        mode === 'blocked'
+          ? [playbackFile({ hash: hashOf('b'), index: 0 })]
+          : [],
+      torrents: mode !== 'unsupported',
+      audio: 'original',
+      capabilities: {
+        video: ['H.264'],
+        audio: ['AAC'],
+        nativeContainers: ['mkv'],
+      },
+    })
+    await started.promise
+    for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+    const cancelled = pending?.aborted
+    silent.resolve(
+      new Response(null, { headers: { 'content-type': 'video/x-matroska' } }),
+    )
+    const result = await playing
+    expect(cancelled).toBe(mode === 'original')
+    expect(result).toMatchObject(
+      mode === 'original'
+        ? { status: 200, torrent: { infoHash: hashOf('b') } }
+        : { url: at('uhd.mkv') },
+    )
+    expect(
+      asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
+    ).toEqual([at('uhd.mkv')])
+  },
+)

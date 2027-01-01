@@ -3657,11 +3657,9 @@ async function prepareLinks(
   width: PreparationWidth,
   refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
 ) {
-  const peer = files.find(
-    (file) =>
-      !isDirect(file) &&
-      speaksAny(audioOf(file), askedLanguages(options) ?? []),
-  )
+  const originalAudio = (file: Candidate) =>
+    speaksAny(audioOf(file), askedLanguages(options) ?? [])
+  const peer = files.find((file) => !isDirect(file) && originalAudio(file))
   const links = files
     .slice(0, peer ? files.indexOf(peer) : files.length)
     .filter(isDirect)
@@ -3675,16 +3673,23 @@ async function prepareLinks(
     files.push(...more)
     return more.filter((file) => {
       const id = playbackFile(file)
-      if (!isDirect(file) || seen.has(id)) return false
+      if (seen.has(id) || (!isDirect(file) && !originalAudio(file)))
+        return false
       seen.add(id)
-      routes.set(file, directRoute(file))
+      routes.set(file, isDirect(file) ? directRoute(file) : [])
       return true
     })
   }
   const { candidate, result, failed } = await rankedRecovery(
     links,
     searchTime(options.signal).signal,
-    (file, work) => prepareLink(file, options, work),
+    async (file, work) => {
+      // The caller already checked device support and playback constraints.
+      // A matching peer needs no HTTP probe or provider download.
+      if (!isDirect(file)) return { link: undefined }
+      const link = await prepareLink(file, options, work)
+      return link && { link }
+    },
     'ready',
     {
       width,
@@ -3693,7 +3698,7 @@ async function prepareLinks(
       refill: refill && !peer ? additional : undefined,
     },
   )
-  return { file: candidate ?? peer, link: result, failed }
+  return { file: candidate ?? peer, link: result?.link, failed }
 }
 
 /** Only inventory entries participate. Preparing a loser must never add a
