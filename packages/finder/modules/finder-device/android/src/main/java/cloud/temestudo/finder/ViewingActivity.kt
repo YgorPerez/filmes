@@ -3709,13 +3709,13 @@ open class ViewingActivity : Activity() {
     private fun playingHeight() = prepared?.let { playingResolution(it.data, it.next) }
 
     private var resizeEpisode: ((Int) -> Unit)? = null
-    private var cancelEpisodeUpgrade: (() -> Unit)? = null
+    private var pinEpisodeVideo: (() -> Unit)? = null
 
     private fun stopImproving() {
-        val cancel = cancelEpisodeUpgrade
+        val pin = pinEpisodeVideo
         resizeEpisode = null
-        cancelEpisodeUpgrade = null
-        cancel?.invoke()
+        pinEpisodeVideo = null
+        pin?.invoke()
         improvingFound = null
         betterFirst = null
         betterTrial?.cancel()
@@ -3803,7 +3803,7 @@ open class ViewingActivity : Activity() {
         }
         var adaptive = selection(highest)
         if (adaptive.trackIndices == listOf(index)) return
-        var previousLimit = highest
+        var previousLimit: Int? = highest
         resizeEpisode = { limit ->
             val now = player.trackSelectionParameters
             if (limit != previousLimit && player === shownMedia && now.overrides[group.mediaTrackGroup] == adaptive) {
@@ -3815,15 +3815,17 @@ open class ViewingActivity : Activity() {
                 }
             }
         }
-        cancelEpisodeUpgrade = {
+        pinEpisodeVideo = {
             if (player === shownMedia) {
                 val now = player.trackSelectionParameters
                 if (now.overrides[group.mediaTrackGroup] == adaptive) {
                     // Clearing the override would reopen every rendition to Media3.
                     val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
                     val safe = playing?.takeIf { it in adaptive.trackIndices } ?: adaptive.trackIndices.first()
-                    val pinned = TrackSelectionOverride(group.mediaTrackGroup, safe)
-                    player.trackSelectionParameters = now.buildUpon().addOverride(pinned).build()
+                    // A pause or seek keeps this override ours. Recheck even if the output stays the same.
+                    previousLimit = null
+                    adaptive = TrackSelectionOverride(group.mediaTrackGroup, safe)
+                    player.trackSelectionParameters = now.buildUpon().addOverride(adaptive).build()
                 }
             }
         }
@@ -8566,7 +8568,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
                 if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) {
-                    if (episode != null) stopImproving()
+                    if (episode != null) pinEpisodeVideo?.invoke()
                     resetStops()
                     ageRating?.leave()
                 }
@@ -8655,7 +8657,7 @@ open class ViewingActivity : Activity() {
                     thumbnails.jumped()
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-                    if (episode != null) stopImproving()
+                    if (episode != null) pinEpisodeVideo?.invoke()
                     playback.speechSync?.seek()
                     nextEpisode.clear()
                 }

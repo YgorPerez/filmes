@@ -285,18 +285,42 @@ class EarlyUpgradeTest {
     }
 
     @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
-        val (viewing, video) = improvingEpisode()
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
         val player = viewing.player()
-        assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
         Waiting.wantsPlay = false
         Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        Waiting.wantsPlay = true
+        Waiting.listener.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        viewing.watch(1)
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        assertEquals(listOf(4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
+        assertEquals(6000L, player.currentPosition)
+    }
+
+    @Test fun aSeekStillLetsTheEpisodeFollowASmallerWindow() {
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
+        val player = viewing.player()
+        viewing.jump(20_000L)
+        assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.output = 1280 to 720
+        viewing.watch(1)
+        assertEquals(listOf(4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
+        assertEquals(21_000L, player.currentPosition)
     }
 
     @Test fun resizingAndPausingLeaveANewerManualEpisodeSelectionAlone() {
-        val (viewing, video) = improvingEpisode()
+        val (viewing, video) = improvingEpisode(hdAvailable = true)
         val player = viewing.player()
-        assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        assertEquals(listOf(0, 1, 4), player.trackSelectionParameters.overrides[video]?.trackIndices)
+        viewing.jump(20_000L)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(video, 1)).build()
         viewing.output = 1280 to 720
