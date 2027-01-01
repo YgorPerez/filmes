@@ -1522,3 +1522,38 @@ test.each([
     })
   },
 )
+
+test('without debrid an HD reply during a failed probe beats 720p from the first list (#6242)', async () => {
+  const late = Promise.withResolvers<void>()
+  const original = (path: string, name: string) =>
+    link(path, { name, title: 'Filme Portuguese H264 AAC', filename: path })
+  const { device, asked } = await casa(
+    useFixture(),
+    [original('dead.mp4', '1080p'), original('low.mp4', '720p')],
+    {
+      probe: ({ url }) => {
+        if (url !== at('dead.mp4')) return video()
+        late.resolve()
+        return found({ status: 404 })
+      },
+    },
+  )
+  const serve = fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).host !== 'brazuca.test') return serve(input, init)
+    await late.promise
+    return Response.json({ streams: [original('hd.mp4', '1080p')] })
+  })
+  expect(
+    await device({
+      play: 'late-hd-original',
+      audio: 'original',
+      capabilities: {
+        video: ['H.264'],
+        audio: ['AAC'],
+        nativeContainers: ['mp4'],
+      },
+    }),
+  ).toMatchObject({ url: at('hd.mp4') })
+  expect(asked.map(({ url }) => url)).toEqual([at('dead.mp4'), at('hd.mp4')])
+})

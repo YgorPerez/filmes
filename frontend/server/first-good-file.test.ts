@@ -705,7 +705,7 @@ test('on the website, a file known to play by itself is enough, though the page 
 
 test('among the files that arrived, the one that plays by itself opens before a better good one', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
-  quick.answer(stream('b', { resolution: 2160 }), alone('a', 720))
+  quick.answer(stream('b', { resolution: 2160 }), alone('a', 1080))
   const found = await play([quick.addon, slow.addon], website)
   expect(numbers(found)).toEqual({ a: 1, b: 2 })
   expect(found).toMatchObject({ next: 1, selfSufficient: true, more: true })
@@ -2971,3 +2971,95 @@ test.each(arrivals)(
     expect(answer.best).toBeGreaterThanOrEqual(better || inTime ? 1080 : 720)
   },
 )
+
+test.each([true, false])(
+  'a refused HD link keeps 720p in reserve until the last reply (HD: %s) (#6242)',
+  async (hd) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const probe = vi.fn<() => Promise<Response>>(
+      async () => new Response(null, { status: 404 }),
+    )
+    vi.stubGlobal('fetch', probe)
+    quick.answer(
+      stream('d', {
+        audio: ['ja'],
+        direct: {
+          url: 'https://93.184.215.14/dead.mp4',
+          showsAddon: () => false,
+        },
+      }),
+      stream('a', { audio: ['ja'], resolution: 720 }),
+    )
+    const playing = resolveAddon(
+      film,
+      [key('ready', 'a', 'b')],
+      japanese,
+      allow,
+      [quick.addon, slow.addon],
+    )
+    const pending = await waits(playing)
+    expect(probe).toHaveBeenCalled()
+    slow.answer(...(hd ? [stream('b', { audio: ['ja'] })] : []))
+    expect(await playing).toMatchObject({ resolution: hd ? 1080 : 720 })
+    expect(pending).toBe(true)
+  },
+)
+
+test.each([true, false])(
+  'a complete 720p episode waits for the other numbering (HD: %s) (#6242)',
+  async (hd) => {
+    onTestFinished(closeFileTracks)
+    downloadedFile(
+      hd
+        ? alternateFile.filename!
+        : 'Black Clover S05E13 Final Declaration.mkv',
+    )
+    downloaded = ['a', 'b']
+    const { asked, from } = twoAddons(
+      { ms: 2000, files: hd ? [mapped('b')] : [] },
+      [],
+      {
+        quick: [own('a', 720)],
+        other: { ms: 4000 },
+      },
+    )
+    const result = await clocked(
+      play(
+        from,
+        { ...japanese, play: hd ? 'mapped-hd' : 'catalog-low' },
+        finalDeclaration,
+      ),
+    )
+    expect(result).toMatchObject({
+      took: 5000,
+      answer: { resolution: hd ? 1080 : 720, audio: ['ja'] },
+    })
+    expect(asked).toEqual(['quick 5', 'other 5', 'quick 2', 'other 2'])
+  },
+)
+
+test('mapped 720p waits for catalog HD even when the mapped list finishes first (#6242)', async () => {
+  onTestFinished(closeFileTracks)
+  downloadedFile('Black Clover S05E13 Final Declaration.mkv')
+  downloaded = ['c', 'f']
+  const { asked, from } = twoAddons(
+    { ms: 300 },
+    [mapped('c', { resolution: 720 })],
+    {
+      other: { ms: 5000, files: [own('f')] },
+    },
+  )
+  expect(
+    await clocked(
+      play(from, { ...japanese, play: 'catalog-hd' }, finalDeclaration),
+    ),
+  ).toMatchObject({
+    took: 5000,
+    answer: {
+      resolution: 1080,
+      audio: ['ja'],
+      file: { infoHash: 'f'.repeat(40) },
+    },
+  })
+  expect(asked).toHaveLength(4)
+})

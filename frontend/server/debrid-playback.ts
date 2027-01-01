@@ -89,12 +89,14 @@ import {
   type Ways,
 } from './key-pool'
 import {
+  atOpeningHeight,
   beatsPeers,
   canPlayIndependently,
   debridWays,
   discoverUntil,
   goodEnough,
   goodEnoughLate,
+  leastHeight,
   opensLink,
   playsAsItIs,
   playsHere,
@@ -423,21 +425,26 @@ async function numberedList(
           (manual ? numbers.sent(c) : good(c, options, limit))),
     )
   }
-  const found = await timed(
-    'lists',
-    (): Promise<Discovery> =>
-      remaining?.() ??
+  const usable = usableListing(media, options, numbers)
+  const early = mayStartEarly(options, whole)
+  const minimum =
+    early && !manual && !expectedFile
+      ? Math.min(leastHeight(options), limit)
+      : 0
+  const found = await timed('lists', async () => {
+    const list = await (remaining?.() ??
       discoverUntil(
         media,
         signal,
         from,
         options.refresh,
-        mayStartEarly(options, whole) ? enough : undefined,
+        early ? enough : undefined,
         options.signal,
-        usableListing(media, options, numbers),
+        usable,
         !whole && !manual && !expectedFile,
-      ),
-  )
+      ))
+    return minimum ? atOpeningHeight(list, minimum, usable) : list
+  })
   found.useListing?.()
   // Finish this numbering before falling back to the other one.
   const { next, remaining: alternate } = found
@@ -446,6 +453,7 @@ async function numberedList(
     : undefined
   return {
     next: more,
+    minimum: next ? minimum : 0,
     remaining: alternate,
     streams: numbers.files(found.streams),
     waiting: found.waiting,
@@ -491,6 +499,7 @@ export async function torrentSources(
       )
       return {
         choices,
+        minimum: list.minimum,
         more: list.waiting > 0 || undefined,
         toCome: toCome(list.waiting) || undefined,
         remaining: list.next ?? list.remaining,
@@ -2311,7 +2320,9 @@ async function rankedCandidates(
       return false
     })
     const matching = allowed.filter((file) => {
-      const loss = incompatibility(file, media, options)
+      const loss =
+        incompatibility(file, media, options) ??
+        ((file.resolution ?? 0) < list.minimum ? 'quality' : undefined)
       if (loss) losses.set(file, loss)
       return !loss
     })

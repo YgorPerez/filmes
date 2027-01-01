@@ -479,7 +479,7 @@ type Answer = {
   useListing?: ReturnType<typeof observeListing>
   next?: () => Promise<Answer>
 }
-type Listing = Answer & { remaining?: () => Promise<Answer> }
+type Listing = Answer & { remaining?: () => Promise<Listing> }
 
 // Provider failures are already recorded by discoverListing. A failed
 // numbering must not end the other search or swallow a viewer cancellation.
@@ -490,6 +490,34 @@ async function available(list: Promise<Answer>) {
     if (!(error instanceof AddonFailure)) throw error
     return undefined
   }
+}
+
+/** A failed probe must not release a lower file while another addon or
+ * episode numbering can still supply HD. Partial listings keep every reply
+ * in their next snapshot. A complete numbering needs its own fallback. */
+export async function atOpeningHeight(
+  list: Listing,
+  minimum: number,
+  usable: (streams: Stream[]) => boolean,
+): Promise<Listing> {
+  const meets = (file: Stream) => (file.resolution ?? 0) >= minimum
+  const { streams, remaining } = list
+  if (list.next) return list
+  if (!remaining || streams.every(meets)) return list
+  const lower = streams.filter((file) => !meets(file))
+  if (!usable(lower)) return list
+  const reserve = { ...list, streams: lower, remaining: undefined }
+  const compare = async (): Promise<Listing> => {
+    const other = await available(remaining())
+    if (!other || !usable(other.streams)) return reserve
+    if (usable(other.streams.filter(meets)))
+      return { ...other, remaining: async () => reserve }
+    return { ...reserve, remaining: async () => other }
+  }
+  const higher = streams.filter(meets)
+  return usable(higher)
+    ? { ...list, streams: higher, remaining: compare }
+    : compare()
 }
 
 /** Give the catalog numbering the same head start as a slow addon.
@@ -1636,7 +1664,11 @@ export function goodEnoughLate(s: Ranked, ranking: Ranking, limit = Infinity) {
 }
 
 /** The height that is all she asked for. */
-const leastHeight = ({ pickedQuality, exactQuality, cap = 2160 }: Ranking) => {
+export const leastHeight = ({
+  pickedQuality,
+  exactQuality,
+  cap = 2160,
+}: Ranking) => {
   if (exactQuality !== undefined) return exactQuality
   return pickedQuality ? cap : Math.min(1080, cap)
 }

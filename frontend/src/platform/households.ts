@@ -3814,7 +3814,7 @@ async function torrentAttempt(
   body: Record<string, unknown>,
   options: ReturnType<typeof sourceOptions>,
   title: string,
-  found: Pick<TorrentSources, 'choices' | 'more' | 'toCome'>,
+  found: Pick<TorrentSources, 'choices' | 'more' | 'toCome' | 'minimum'>,
   debrid?: string,
 ): Promise<{ answer?: Response; handoff?: Response }> {
   const choices = found.choices
@@ -3828,7 +3828,10 @@ async function torrentAttempt(
   if (!own.length) return {}
   const eligible = atLastHeight(
     own.filter(
-      (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
+      (c) =>
+        (c.resolution ?? 0) >= found.minimum &&
+        playsAlone(c, options) &&
+        compatibleTorrent(c, request, options),
     ),
     options,
   )
