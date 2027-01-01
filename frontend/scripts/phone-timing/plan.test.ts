@@ -97,3 +97,37 @@ test('Play balances both positions and resumes each of 32 fresh documents indepe
   }
   expect(next().now).toEqual([])
 })
+
+test('Play first requires a policy and a single attempt per renewal', () => {
+  const options = { only: 'play-first', rounds: '2', next: true }
+  expect(() => plan('', options)).toThrow('--expect-action')
+  expect(() => plan('', { ...options, 'expect-action': 'none' })).toThrow(
+    '--expect-action',
+  )
+  expect(() =>
+    plan('', { ...options, next: false, 'expect-action': 'auto' }),
+  ).toThrow('--next')
+  expect(() =>
+    plan('', { ...options, only: 'play-touch', 'expect-action': 'auto' }),
+  ).toThrow('--only play-first')
+  for (const action of ['auto', 'manipulation']) {
+    const file = join(tempFolder('play-first'), 'log.jsonl')
+    const config = { ...options, 'expect-action': action }
+    expect(() => plan(file, config)).toThrow('PHONE_BUILD')
+    const next = () => plan(file, config, 'base')
+    for (let turn = 0; turn < 8; turn++) {
+      const launch = `play-first-slow-${turn}`
+      for (const name of ['begin', 'failed', 'done']) {
+        const step = next()
+        expect(step.attempts).toBe(1)
+        expect(step.now.flat().map(nameOf)).toEqual([launch])
+        appendFileSync(
+          file,
+          JSON.stringify({ name, launch, ...step.identity }) + '\n',
+        )
+      }
+    }
+    expect(next().now).toEqual([])
+    expect(() => plan(file, config, 'other')).toThrow('separate Play log')
+  }
+})

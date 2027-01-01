@@ -931,8 +931,15 @@ async function controlTap(
 export async function playTouchLaunch(
   times: Timing,
   prior: boolean,
-  change: boolean,
+  policy: boolean | { expected: 'auto' | 'manipulation' },
 ) {
+  const change = policy === true
+  const action =
+    typeof policy === 'object'
+      ? policy.expected
+      : change
+        ? 'manipulation'
+        : 'auto'
   const run = await playerRun(times, 'touch')
   const { page } = run
   const start = page.getByRole('button', {
@@ -975,33 +982,35 @@ export async function playTouchLaunch(
       }),
   )
   await run.ready((now) => !now.open)
-  await start.evaluate((button, apply) => {
-    if (getComputedStyle(button).touchAction !== 'auto')
-      throw new Error('Expected native Play touch action')
-    if (apply && button instanceof HTMLElement)
-      button.style.touchAction = 'manipulation'
-    const probe = window as ControlWindow
-    probe.plays = 0
-    button.addEventListener(
-      'pointerdown',
-      (event) => {
-        probe.playDown =
-          event.isTrusted &&
-          event instanceof PointerEvent &&
-          event.pointerType === 'touch'
-      },
-      { once: true, capture: true, passive: true },
-    )
-    button.addEventListener(
-      'click',
-      () => {
-        probe.plays = (probe.plays ?? 0) + 1
-      },
-      { capture: true, passive: true },
-    )
-  }, change)
+  await start.evaluate(
+    (button, { apply, initial }) => {
+      if (getComputedStyle(button).touchAction !== initial)
+        throw new Error('Expected Play touch action ' + initial)
+      if (apply && button instanceof HTMLElement)
+        button.style.touchAction = 'manipulation'
+      const probe = window as ControlWindow
+      probe.plays = 0
+      button.addEventListener(
+        'pointerdown',
+        (event) => {
+          probe.playDown =
+            event.isTrusted &&
+            event instanceof PointerEvent &&
+            event.pointerType === 'touch'
+        },
+        { once: true, capture: true, passive: true },
+      )
+      button.addEventListener(
+        'click',
+        () => {
+          probe.plays = (probe.plays ?? 0) + 1
+        },
+        { capture: true, passive: true },
+      )
+    },
+    { apply: change, initial: change ? 'auto' : action },
+  )
   const { ready, neutral, waitTo } = await controlTap(run, prior)
-  const action = change ? 'manipulation' : 'auto'
   const answer = await run.command(
     'start',
     () => ({
@@ -1439,6 +1448,27 @@ test.describe('the time of a command', () => {
       await expect(
         page.evaluate(() => (window as ControlWindow).checkControl!(false)),
       ).rejects.toThrow('Invalid control')
+    },
+  )
+
+  test(
+    'Play first tap with the built policy',
+    { tag: '@layout' },
+    async ({ page, baseURL }) => {
+      const expected = process.env.E2E_PLAY_FIRST
+      test.skip(!expected || test.info().project.name !== 'mobile')
+      if (expected !== 'auto' && expected !== 'manipulation')
+        throw new Error('Expected E2E_PLAY_FIRST to be auto or manipulation')
+      await loginAsBruno(page)
+      await using times = await timing(page, 'play-first', baseURL!)
+      expect(await playTouchLaunch(times, false, { expected })).toMatchObject({
+        action: expected,
+        tap: 1,
+        clicks: 1,
+        neutral: null,
+        taken: expect.any(Number),
+        landed: expect.any(Number),
+      })
     },
   )
 
