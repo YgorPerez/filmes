@@ -375,10 +375,31 @@ function query(command: string, args: string[]) {
 
 function bootCommand(home: string, script: string, state: Set<string>) {
   const unit = 'finder-clip-cleanup.service'
-  // A running PID can predate daemon-reload. Check the persistent boot link
-  // and the manager's loaded command, including overrides, independently.
-  const wants = join(home, '.config/systemd/user/default.target.wants', unit)
-  if (!state.has('FragmentPath=' + fs.realpathSync(wants))) return false
+  // Runtime drop-ins disappear at reboot, even when the running process
+  // and loaded ExecStart agree. Require the standalone persistent unit.
+  const config = join(home, '.config/systemd/user')
+  const fragment = join(config, unit)
+  const wants = join(config, 'default.target.wants')
+  const link = join(wants, unit)
+  if (!state.has('DropInPaths=') || !state.has('FragmentPath=' + fragment))
+    return false
+  if (![fragment, '../' + unit].includes(fs.readlinkSync(link))) return false
+  const device = fs.statSync(home).dev
+  for (const path of [fragment, wants, script]) {
+    if (fs.realpathSync(path) !== path || fs.statSync(path).dev !== device)
+      return false
+  }
+  if (!fs.statSync(fragment).isFile()) return false
+  const filesystem = query('findmnt', [
+    '--noheadings',
+    '--raw',
+    '--output',
+    'FSTYPE',
+    '--target',
+    home,
+  ])
+  if (!['ext3', 'ext4', 'xfs', 'btrfs', 'f2fs', 'zfs'].includes(filesystem))
+    return false
   const start = JSON.parse(
     query('busctl', [
       '--user',
@@ -428,8 +449,9 @@ export const cleanupService = {
         query('systemctl', [
           '--user',
           'show',
+          '--all',
           'finder-clip-cleanup.service',
-          '--property=ActiveState,UnitFileState,Restart,MainPID,NeedDaemonReload,WantedBy,FragmentPath',
+          '--property=ActiveState,UnitFileState,Restart,MainPID,NeedDaemonReload,WantedBy,FragmentPath,DropInPaths',
         ]).split('\n'),
       )
       const pid = [...state]

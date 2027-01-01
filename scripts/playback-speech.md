@@ -73,7 +73,7 @@ Na conta local autorizada do laboratório, use o Agendador de Tarefas e uma past
 
 ### Linux
 
-A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node`. Mantenha o vínculo persistente em `~/.config/systemd/user/default.target.wants/`. O executor consulta o vínculo com `default.target` e o `ExecStart` carregado pelo gerenciador via `busctl`, além de conferir o processo atual. Depois de atualizar a unidade ou seus complementos, confira a configuração com `--check` após recarregar o gerenciador e reiniciar o serviço.
+A unidade de usuário `finder-clip-cleanup.service` precisa estar ativa e habilitada com `Linger=yes` para iniciar sem login. Use o caminho absoluto do mesmo Node do ensaio no lugar de `/usr/bin/node`. Instale o arquivo regular em `~/.config/systemd/user/finder-clip-cleanup.service` e mantenha o vínculo direto em `~/.config/systemd/user/default.target.wants/`. A verificação recusa qualquer complemento (drop-in), inclusive persistente, pois um complemento temporário pode mascarar o comando que voltará após o reinício. A unidade, a pasta do vínculo e o script precisam estar no mesmo sistema de arquivos da pasta pessoal, sem redirecionamentos. O `findmnt` precisa identificar ext3, ext4, XFS, Btrfs, F2FS ou ZFS. Em configurações diferentes, use o ensaio em memória. O executor consulta o vínculo com `default.target` e o `ExecStart` carregado pelo gerenciador via `busctl`, além de conferir o processo atual. Depois de atualizar a unidade, confira a configuração com `--check` após recarregar o gerenciador e reiniciar o serviço.
 
 ```ini
 [Service]

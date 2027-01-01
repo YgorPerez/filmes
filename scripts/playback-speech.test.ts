@@ -474,6 +474,7 @@ function authorizedWindow(ready = true) {
   })
   return {
     home,
+    wait,
     authorized: true as const,
     role: 'primary' as const,
     offsetMs: 1,
@@ -690,31 +691,74 @@ it('the independent service discovers clips created after it starts', async () =
   expect(readdirSync(folder)).toEqual([])
 })
 
-it.skipIf(process.platform !== 'linux')(
-  'requires an enabled boot service running the current cleanup script',
-  () => {
-    const home = homedir()
+it
+  .skipIf(process.platform !== 'linux')
+  .each([
+    'persistent',
+    'disabled',
+    'login-only',
+    'wrong-command',
+    'wrong-target',
+    'runtime-drop-in',
+    'missing-drop-ins',
+    'runtime-fragment',
+    'volatile-mount',
+    'indirect-link',
+  ])(
+  'checks the Linux boot configuration before writing PCM (%s)',
+  async (scenario) => {
+    const home = tempFolder('speech')
+    vi.stubEnv('HOME', home)
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    expect(homedir()).toBe(home)
     const script = join(home, '.local/lib/finder/playback-clips.ts')
+    const config = join(home, '.config/systemd/user')
+    const unit = 'finder-clip-cleanup.service'
+    const wants = join(config, 'default.target.wants')
+    const runtime = join(home, 'runtime')
+    fs.mkdirSync(wants, { recursive: true })
+    fs.mkdirSync(runtime)
+    fs.mkdirSync(join(home, '.local/lib/finder'), { recursive: true })
+    fs.copyFileSync(new URL('./playback-clips.ts', import.meta.url), script)
+    const fragment = join(
+      scenario === 'runtime-fragment' ? runtime : config,
+      unit,
+    )
+    fs.writeFileSync(fragment, '[Service]')
+    fs.symlinkSync(fragment, join(runtime, 'alias'))
+    fs.symlinkSync(
+      scenario === 'indirect-link' ? join(runtime, 'alias') : fragment,
+      join(wants, unit),
+    )
     const state = [
       'MainPID=456',
       'ActiveState=active',
-      'UnitFileState=enabled',
+      'UnitFileState=' + (scenario === 'disabled' ? 'disabled' : 'enabled'),
       'Restart=always',
       'NeedDaemonReload=no',
-      'WantedBy=default.target',
-      'FragmentPath=/fixture/finder-clip-cleanup.service',
-    ].join('\n')
-    const link = vi
-      .spyOn(fs, 'realpathSync')
-      .mockReturnValue('/fixture/finder-clip-cleanup.service')
-    let unit = state
-    let executable = process.execPath
-    let linger = 'Linger=yes'
+      'WantedBy=' +
+        (scenario === 'wrong-target' ? 'other.target' : 'default.target'),
+      'FragmentPath=' + fragment,
+    ]
+    if (scenario !== 'missing-drop-ins')
+      state.push(
+        'DropInPaths=' +
+          (scenario === 'runtime-drop-in'
+            ? '/run/user/123/systemd/user/finder-clip-cleanup.service.d/override.conf'
+            : ''),
+      )
+    const executable =
+      scenario === 'wrong-command' ? '/usr/bin/sleep' : process.execPath
     const query = vi
       .spyOn(childProcess, 'execFileSync')
       .mockImplementation((command) => {
-        if (command === 'loginctl') return linger
-        if (command === 'systemctl') return unit
+        if (command === 'loginctl')
+          return scenario === 'login-only' ? 'Linger=no' : 'Linger=yes'
+        if (command === 'systemctl') return state.join('\n')
+        if (command === 'findmnt')
+          return scenario === 'volatile-mount' ? 'tmpfs' : 'ext4'
         if (command === 'busctl')
           return JSON.stringify({
             type: 'a(sasbttttuii)',
@@ -735,30 +779,44 @@ it.skipIf(process.platform !== 'linux')(
           })
         throw new Error('unexpected-command')
       })
+    const wait = vi.spyOn(cleanupService, 'wait').mockImplementation(() => {
+      answerProbes(home)
+      return Promise.resolve()
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const read = vi
       .spyOn(fs, 'readFileSync')
       .mockReturnValueOnce(
         [process.execPath, script, '--watch', home, ''].join('\0'),
       )
-      .mockReturnValueOnce(Buffer.from('same'))
-      .mockReturnValueOnce(Buffer.from('same'))
     try {
-      executable = '/usr/bin/sleep'
-      expect(cleanupService.ready(home)).toBe(false)
-      executable = process.execPath
-      unit = state.replace('default.target', 'other.target')
-      expect(cleanupService.ready(home)).toBe(false)
-      unit = state.replace('enabled', 'disabled')
-      expect(cleanupService.ready(home)).toBe(false)
-      unit = state
-      linger = 'Linger=no'
-      expect(cleanupService.ready(home)).toBe(false)
-      linger = 'Linger=yes'
-      expect(cleanupService.ready(home)).toBe(true)
-      expect(read).toHaveBeenCalledWith('/proc/456/cmdline', 'utf8')
+      await simulateSpeech(fixture(output), () => null, undefined, {
+        home,
+        authorized: true,
+        role: 'primary',
+        offsetMs: 1,
+        durationMs: 2,
+      })
+      const folder = join(home, '.finder-lab-clips')
+      const files = fs.existsSync(folder) ? readdirSync(folder) : []
+      const persistent = scenario === 'persistent'
+      const clip = expect.stringMatching(/\.pcm$/)
+      expect(files).toEqual(persistent ? [clip] : [])
+      expect(log.mock.calls).toEqual(
+        persistent ? [] : [['lab-clip', 'cleanup-unavailable']],
+      )
+      expect(query).toHaveBeenCalledWith(
+        'systemctl',
+        expect.arrayContaining([
+          '--all',
+          expect.stringContaining('DropInPaths'),
+        ]),
+        expect.anything(),
+      )
     } finally {
-      link.mockRestore()
       read.mockRestore()
+      log.mockRestore()
+      wait.mockRestore()
       query.mockRestore()
     }
   },
@@ -862,10 +920,9 @@ it.each(['read-only', 'stale', 'silent'])(
         unlink.mockRestore()
       })
     }
-    if (condition === 'silent')
-      vi.mocked(cleanupService.wait).mockResolvedValue()
+    if (condition === 'silent') permit.wait.mockResolvedValue()
     if (condition === 'stale')
-      vi.mocked(cleanupService.wait).mockImplementation(() => {
+      permit.wait.mockImplementation(() => {
         answerProbes(permit.home)
         const ack = readdirSync(folder).find((name) => name.endsWith('.ack'))
         if (ack) fs.writeFileSync(join(folder, ack), 'old')
