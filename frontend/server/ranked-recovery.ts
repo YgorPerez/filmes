@@ -19,6 +19,8 @@ type Schedule<C> = {
   awaitMore?: () => boolean
   /** Bound the wait for a refill when no preparation is active. */
   idleTimeoutMs?: () => number | undefined
+  /** Keep a prepared lower resolution until preferred routes are exhausted. */
+  preference?: { preferred: (file: C) => boolean; deadline: AbortSignal }
   observe?: (sample: PreparationSample) => void
 }
 
@@ -42,6 +44,7 @@ export async function rankedRecovery<C, T>(
     fallback,
     awaitMore,
     idleTimeoutMs,
+    preference,
   }: Schedule<C> = { width: 2 },
 ) {
   const stop = new AbortController()
@@ -62,12 +65,13 @@ export async function rankedRecovery<C, T>(
   let started = 0
   let peak = 0
   let best: { index: number; result: T } | undefined
+  let reserve: { index: number; result: T } | undefined
   let grace: Promise<null> | undefined
   let idle: Promise<null> | undefined
   let idleExpired = false
   let outcome: PreparationSample['outcome'] = 'failed'
   function fill() {
-    if (!pending.size && !waiting.length && fallback) {
+    if (!reserve && !pending.size && !waiting.length && fallback) {
       const file = fallback()
       if (file !== undefined) {
         files.push(file)
@@ -84,6 +88,14 @@ export async function rankedRecovery<C, T>(
           )
         : waiting[0]
       if (file === undefined) break
+      // Keep a slot for HD and avoid waiting on redundant lower probes.
+      if (
+        idleExpired &&
+        preference &&
+        !preference.preferred(file) &&
+        (reserve || (refill && pending.size))
+      )
+        break
       waiting.splice(waiting.indexOf(file), 1)
       const index = files.indexOf(file)
       const turn = Promise.withResolvers<void>()
@@ -98,7 +110,10 @@ export async function rankedRecovery<C, T>(
   }
   try {
     fill()
-    while (pending.size || (refill && (waiting.length || awaitMore?.()))) {
+    while (
+      pending.size ||
+      (refill && (reserve || waiting.length || awaitMore?.()))
+    ) {
       const order = [...pending.keys()].sort((a, b) => a - b)
       const lead = needsTurn
         ? order.find((i) => needsTurn(files[i]!))
@@ -114,12 +129,17 @@ export async function rankedRecovery<C, T>(
         if (ms !== undefined) idle = clock.idle(ms)
       }
       const answer = await Promise.race([
-        ...(!pending.size && idle ? [idle] : []),
+        ...(!reserve && !pending.size && idle ? [idle] : []),
         ...(incoming ? [incoming] : []),
         ...reads,
         clock.cancelled,
         ...(grace ? [grace] : []),
-      ])
+      ]).catch((error: unknown) => {
+        if (reserve && preference?.deadline.aborted && signal.aborted)
+          return null
+        throw error
+      })
+      if (reserve && preference?.deadline.aborted) break
       signal.throwIfAborted()
       if (!answer) {
         // The idle deadline releases lower-ranked files held for a refill.
@@ -145,7 +165,13 @@ export async function rankedRecovery<C, T>(
       pending.delete(index)
       turns.delete(index)
       if (result === null) failed.push(files[index]!)
-      else if (!best || index < best.index) best = { index, result }
+      else if (
+        idleExpired &&
+        preference &&
+        !preference.preferred(files[index]!)
+      ) {
+        reserve ??= { index, result }
+      } else if (!best || index < best.index) best = { index, result }
       if (!best) {
         fill()
         continue
@@ -154,6 +180,7 @@ export async function rankedRecovery<C, T>(
         break
       grace ??= clock.grace()
     }
+    best ??= reserve
     outcome = best ? 'ready' : 'exhausted'
     if (!best) return { candidate: undefined, result: undefined, failed }
     return { candidate: files[best.index]!, result: best.result, failed }
@@ -166,7 +193,7 @@ export async function rankedRecovery<C, T>(
       peak,
       started,
       elapsedMs: performance.now() - began,
-      outcome: signal.aborted ? 'cancelled' : outcome,
+      outcome: signal.aborted && outcome !== 'ready' ? 'cancelled' : outcome,
     })
   }
 }

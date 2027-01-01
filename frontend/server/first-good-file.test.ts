@@ -4317,11 +4317,33 @@ test.each([
   },
 )
 
-test.each(['held', 'empty', 'silent', 'late', 'cancelled'])(
+test.each([
+  'held',
+  'empty',
+  'silent',
+  'late',
+  'fast',
+  'late-empty',
+  'late-cancel',
+  'cancelled',
+])(
   'a failed HD link keeps 720p in reserve for pending HD inventory (%s) (#6242)',
   async (mode) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    const deadlines = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation((ms) => {
+        if (ms !== 15000) return timeout(ms)
+        const deadline = new AbortController()
+        setTimeout(
+          () => deadline.abort(new DOMException('Timeout', 'TimeoutError')),
+          ms,
+        )
+        return deadline.signal
+      })
     onTestFinished(() => {
+      deadlines.mockRestore()
       vi.useRealTimers()
     })
     const stop = new AbortController()
@@ -4342,8 +4364,10 @@ test.each(['held', 'empty', 'silent', 'late', 'cancelled'])(
       if (init.method === 'HEAD') heads.push(String(url))
       if (String(url).endsWith('/a.mkv'))
         return new Response(null, { status: 404 })
-      if (mode === 'late' && init.method === 'HEAD')
-        await new Promise<void>((resolve) => setTimeout(resolve, 1000))
+      if (init.method === 'HEAD' && mode !== 'empty')
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, mode === 'late' ? 1000 : 50),
+        )
       return new Response(init.method === 'HEAD' ? null : video, {
         headers: { 'content-type': 'video/x-matroska' },
       })
@@ -4363,25 +4387,30 @@ test.each(['held', 'empty', 'silent', 'late', 'cancelled'])(
     )
     const waiting = await waits(playing)
     const early = [...heads]
-    if (mode === 'cancelled') stop.abort()
-    else if (mode === 'late') {
-      await vi.advanceTimersByTimeAsync(5100)
-      inventory.resolve(new Map([[hd.hash, 'ready']]))
-    } else if (mode === 'silent') await vi.advanceTimersByTimeAsync(6000)
+    const delayed = !['held', 'empty', 'cancelled'].includes(mode)
+    if (delayed)
+      await vi.advanceTimersByTimeAsync(mode === 'silent' ? 14999 : 5100)
+    const stillWaiting = await waits(playing)
+    const cancelled = mode === 'cancelled' || mode === 'late-cancel'
+    const confirmed = ['held', 'late', 'fast'].includes(mode)
+    if (cancelled) stop.abort()
+    else if (mode === 'silent') await vi.advanceTimersByTimeAsync(1)
     else
-      inventory.resolve(
-        mode === 'held' ? new Map([[hd.hash, 'ready']]) : new Map(),
-      )
+      inventory.resolve(confirmed ? new Map([[hd.hash, 'ready']]) : new Map())
     const pending = await waits(playing)
     if (mode === 'late') await vi.advanceTimersByTimeAsync(900)
     inventory.resolve(new Map())
     const result = await playing
     expect(early).toEqual([originalLink('a').direct!.url])
-    expect({ waiting, pending }).toEqual({ waiting: true, pending: false })
+    expect({ waiting, stillWaiting, pending }).toEqual({
+      waiting: true,
+      stillWaiting: true,
+      pending: false,
+    })
     expect(result).toMatchObject(
-      mode === 'cancelled'
+      cancelled
         ? { error: 'provider_unavailable' }
-        : mode === 'held' || mode === 'late'
+        : confirmed
           ? {
               url: 'https://cdn.example/reserve-' + mode + '.mp4',
               resolution: 1080,
@@ -4394,10 +4423,9 @@ test.each(['held', 'empty', 'silent', 'late', 'cancelled'])(
             },
     )
     expect(heads).toEqual(
-      (mode === 'empty' || mode === 'silent' || mode === 'late'
-        ? ['a', 'c']
-        : ['a']
-      ).map((letter) => originalLink(letter).direct!.url),
+      (mode === 'empty' || delayed ? ['a', 'c'] : ['a']).map(
+        (letter) => originalLink(letter).direct!.url,
+      ),
     )
     expect(lookup?.aborted).toBe(true)
     expect(adding).not.toHaveBeenCalled()

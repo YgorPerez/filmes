@@ -2440,6 +2440,7 @@ async function rankedCandidates(
       keys,
       signal,
       ends: time.ends,
+      deadline,
       resume: list.resume,
       consumed: new Set<string>(),
       inventory,
@@ -3989,6 +3990,10 @@ async function prepareFromIntent(
             ({ file }) => viaDebrid(file) && (file.resolution ?? 0) >= 1080,
           ),
       ),
+      preference: {
+        preferred: (file) => (file.resolution ?? 0) >= 1080,
+        deadline: candidates.deadline,
+      },
       observe: options.onPreparation,
       refill,
       fallback,
@@ -4006,7 +4011,8 @@ async function prepareFromIntent(
       needsTurn: (file) => !isDirect(file),
     },
   )
-  signal.throwIfAborted()
+  if (result && candidates.deadline.aborted) options.signal?.throwIfAborted()
+  else signal.throwIfAborted()
   for (const file of failed) {
     if (file === downloading) continue
     const id = playbackFile(file)
