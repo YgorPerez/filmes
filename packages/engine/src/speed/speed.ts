@@ -106,6 +106,21 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
         'cancelled',0,'retries',0,'stages',json('{}'))
       FROM playback_timelines t WHERE t.id=open_starts.id GROUP BY t.id
     ) WHERE day IS NOT NULL AND provisional IS NULL`,
+    // A v3 Cast without a timeline can outlive the three-day tombstone.
+    // Its last receipt was five minutes before the v3 quiet deadline.
+    // Never restart the clock on migration or replace better evidence.
+    `INSERT OR IGNORE INTO cast_markers (digest,day,control)
+      SELECT cast_digest(id),date(min(quiet_at)/1000-300,'unixepoch'),
+        max(CASE WHEN (CASE WHEN json_valid(report) THEN report ->> 'sample' END) IN ('real','own-copy')
+          THEN 0 ELSE 1 END)
+      FROM open_starts WHERE part IN ('sender','receiver') AND day IS NULL
+      GROUP BY id;`,
+    // Closed v3 rows have neither mode nor sample. Only a digest can be
+    // matched by a late Cast half. Keep unknown samples out of production.
+    `INSERT OR IGNORE INTO cast_markers (digest,day,control)
+      SELECT cast_digest(id),day,1 FROM closed_starts c
+      WHERE length(replace(id,'-',''))=32 AND id NOT GLOB '*[^0-9a-f-]*'
+        AND NOT EXISTS (SELECT 1 FROM playback_timelines t WHERE t.id=c.id);`,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,

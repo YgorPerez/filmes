@@ -360,6 +360,99 @@ test('a legacy sender without a timeline counts once with a delayed receiver', a
   ).toMatchObject([{ part: 'receiver' }])
 })
 
+const quietAt = Date.parse('2026-11-15T00:04:00Z')
+
+async function upgradeCast(f: Fixture, sample: string, state: string) {
+  const id = 'b'.repeat(32)
+  const file = join(f.root, 'cast-upgrade.sqlite')
+  writeFileSync(file, '')
+  const db = new DatabaseSync(file)
+  const vars = { FILMES_SPEED_DB: file, FILMES_HOJE: '2026-11-14' }
+  try {
+    // Keep the shared in-memory database alive across separate engine opens.
+    await f.ok(playbackStarts, vars)
+    expect(db.prepare('PRAGMA database_list').get()?.['file']).toBe('')
+    // Restore the spec's schema and migration checksums before seeding it.
+    db.exec(`
+      DROP TRIGGER count_expiring_start;
+      DROP TABLE cast_markers;
+      ALTER TABLE open_starts DROP COLUMN provisional;
+      ALTER TABLE open_starts DROP COLUMN day;
+      DELETE FROM schema_migrations WHERE version > 3;
+      PRAGMA user_version = 3;
+    `)
+    if (state === 'closed') {
+      db.prepare(`INSERT INTO playback_starts (day,mode,sample,verdict,cancelled,retries,stages)
+      VALUES ('2026-11-14','cast',?,'missed',0,0,'{}')`).run(sample)
+      db.prepare("INSERT INTO closed_starts VALUES (?, '2026-11-14')").run(id)
+    } else {
+      db.prepare(
+        "INSERT INTO open_starts VALUES (?, 'sender', 1, 0, ?, ?)",
+      ).run(
+        id,
+        quietAt,
+        JSON.stringify({
+          id,
+          mode: 'cast',
+          from: 'sender',
+          sample,
+          half: { events: [{ type: 'started', at: 0, trigger: 'play' }] },
+        }),
+      )
+    }
+
+    return { f, db, id, vars }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
+test.each([
+  ['real', 'pending'],
+  ['controlled', 'pending'],
+  ['real', 'closed'],
+])(
+  'a v3 %s %s Cast without a timeline counts once after the short tombstone expires',
+  async (sample, state) => {
+    const { f, db, id, vars } = await upgradeCast(useFixture(), sample, state)
+    try {
+      if (state === 'closed') vars.FILMES_HOJE = '2026-11-18'
+      const castJudge = () => ({ ...judge([]), mode: 'cast', sample })
+      expect(await f.ok(closePlaybackStarts(castJudge, quietAt), vars)).toBe(
+        state === 'pending' ? 1 : 0,
+      )
+      const late = { ...vars, FILMES_HOJE: '2026-11-18' }
+      const total = [
+        { day: '2026-11-14', mode: 'cast', sample, verdict: 'missed' },
+      ]
+      expect(await f.ok(playbackStarts, late)).toMatchObject(total)
+      expect(db.prepare('SELECT * FROM closed_starts').all()).toEqual([])
+      const markers = db.prepare('SELECT day FROM cast_markers').all()
+      const receiver = told({
+        id,
+        part: 'receiver',
+        timeline: snapshot('2026-11-14'),
+      })
+      expect(
+        await f.ok(keepPlaybackStart(receiver, quietAt, 4, castJudge), late),
+      ).toBe(true)
+      expect(await f.ok(closePlaybackStarts(castJudge, quietAt), late)).toBe(0)
+      expect(await f.ok(playbackStarts, late)).toMatchObject(total)
+      expect(markers).toEqual([{ day: '2026-11-14' }])
+      const control = state === 'closed' || sample === 'controlled'
+      expect(
+        await f.ok(playbackTimelineByCode(id, control), late),
+      ).toMatchObject([{ part: 'receiver' }])
+      await f.ok(playbackStarts, { ...vars, FILMES_HOJE: '2026-11-22' })
+      expect(db.prepare('SELECT * FROM cast_markers').all()).toEqual([])
+      expect(db.prepare('SELECT * FROM playback_timelines').all()).toEqual([])
+    } finally {
+      db.close()
+    }
+  },
+)
+
 test.each([
   ['controlled', 'closed'],
   ['real', 'closed'],
@@ -369,44 +462,9 @@ test.each([
   'upgrading a v3 %s %s Cast counts it once across the first UTC sweep',
   async (sample, state) => {
     const control = sample === 'controlled'
-    const f = useFixture()
-    const id = 'b'.repeat(32)
-    const file = join(f.root, 'cast-upgrade.sqlite')
-    writeFileSync(file, '')
-    const db = new DatabaseSync(file)
-    const vars = { FILMES_SPEED_DB: file, FILMES_HOJE: '2026-11-21' }
+    const { f, db, id, vars } = await upgradeCast(useFixture(), sample, state)
+    vars.FILMES_HOJE = '2026-11-21'
     try {
-      // Keep the shared in-memory database alive across separate engine opens.
-      await f.ok(playbackStarts, vars)
-      expect(db.prepare('PRAGMA database_list').get()?.['file']).toBe('')
-      // Restore the spec's schema and migration checksums before seeding it.
-      db.exec(`
-      DROP TRIGGER count_expiring_start;
-      DROP TABLE cast_markers;
-      ALTER TABLE open_starts DROP COLUMN provisional;
-      ALTER TABLE open_starts DROP COLUMN day;
-      DELETE FROM schema_migrations WHERE version > 3;
-      PRAGMA user_version = 3;
-    `)
-      if (state === 'closed') {
-        db.prepare(`INSERT INTO playback_starts (day,mode,sample,verdict,cancelled,retries,stages)
-      VALUES ('2026-11-14','cast',?,'missed',0,0,'{}')`).run(sample)
-        db.prepare("INSERT INTO closed_starts VALUES (?, '2026-11-14')").run(id)
-      } else {
-        db.prepare(
-          "INSERT INTO open_starts VALUES (?, 'sender', 1, 0, ?, ?)",
-        ).run(
-          id,
-          T + QUIET,
-          JSON.stringify({
-            id,
-            mode: 'cast',
-            from: 'sender',
-            sample,
-            half: { events: [{ type: 'started', at: 0, trigger: 'play' }] },
-          }),
-        )
-      }
       db.prepare(`INSERT INTO playback_timelines VALUES
       (?, 'sender','cast',?,?,'2026-11-14',1,'[]')`).run(
         id,
