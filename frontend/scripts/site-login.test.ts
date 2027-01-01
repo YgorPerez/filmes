@@ -3,6 +3,8 @@
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vite-plus/test'
+import { makeAdmin } from '../../packages/engine/test/data/accounts.ts'
+import { personalPlayback } from '../test/finder'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { App, ORIGIN } from '../test/mcp-app'
 import { deviceLogin, load } from './mcp-token.ts'
@@ -104,4 +106,106 @@ it('says how to use it, and that there is no login', async () => {
   expect(process.exitCode).toBe(2)
   expect((await run('link', file, '/')).err).toContain('no login')
   expect((await run('end', file)).err).toContain('no login')
+})
+
+const code = 'a'.repeat(32)
+const report = ORIGIN + '/api/pessoal/diagnostico'
+
+it('refuses a code on its own and a signed-in viewer claiming to be the investigator', async () => {
+  const { app, file, run } = terminal(new App(useFixture()))
+  const ask = (authorization?: string) =>
+    app.fetch(report, {
+      method: 'POST',
+      headers: authorization ? { authorization } : {},
+      body: JSON.stringify({ code, owner: { admin: true } }),
+    })
+  expect((await ask()).status).toBe(401)
+  await run('login', file)
+  const token = load(file)!.access_token
+  expect((await ask('Bearer ' + token)).status).toBe(403)
+  const denied = await run('timeline', file, code)
+  expect(denied.out).toBe('')
+  expect(denied.err).toContain('403')
+  expect(denied.err).not.toContain(code)
+})
+
+it('returns only anonymous ordered evidence for the chosen sample through an authorized machine login', async () => {
+  const fixture = useFixture()
+  makeAdmin(fixture, 'bruno')
+  const { app, file, run } = terminal(new App(fixture))
+  await run('login', file)
+  const { post } = personalPlayback(fixture)
+  const entries = [
+    { type: 'started', trigger: 'play', order: 1, at: 0 },
+    { type: 'gap', order: 4, at: 120 },
+    { type: 'ended', order: 5, at: 180 },
+  ]
+  const tell = (
+    id: string,
+    sample: string,
+    day: string,
+    events: object[] = entries,
+  ) =>
+    post('desfecho', {
+      start: {
+        id,
+        mode: 'phone',
+        sample,
+        events: [],
+        timeline: { day, entries: events },
+      },
+    })
+  const control = 'b'.repeat(32)
+  const expired = 'c'.repeat(32)
+  expect((await tell(code, 'real', '2026-11-14')).status).toBe(204)
+  expect((await tell(control, 'cold', '2026-11-20')).status).toBe(204)
+  expect((await tell(expired, 'real', '2026-11-13')).status).toBe(204)
+  const read = async (id: string, ...options: string[]) => {
+    const result = await run('timeline', file, id, ...options)
+    expect(result.err).toBe('')
+    return JSON.parse(result.out)
+  }
+  const privateCode = 'd'.repeat(32)
+  const contaminated = [
+    { ...entries[0], url: 'https://private.invalid', title: 'private' },
+  ]
+  expect(
+    (await tell(privateCode, 'real', '2026-11-20', contaminated)).status,
+  ).toBe(400)
+  expect(await read(privateCode)).toEqual({ parts: [] })
+  const real = await read(code)
+  expect(real.parts).toMatchObject([
+    {
+      sample: 'real',
+      part: 'whole',
+      mode: 'phone',
+      entries,
+      missing: expect.arrayContaining(['motion', 'sound']),
+    },
+  ])
+  expect(JSON.stringify(real)).not.toContain(code)
+  expect(await read(expired)).toEqual({ parts: [] })
+  expect(await read(control)).toEqual({ parts: [] })
+  expect((await read(control, '--controls')).parts).toMatchObject([
+    { sample: 'cold' },
+  ])
+  expect(await read(code, '--controls')).toEqual({ parts: [] })
+  const response = await app.fetch(report, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + load(file)!.access_token },
+    body: JSON.stringify({ code }),
+  })
+  expect(response.headers.get('cache-control')).toContain('no-store')
+  expect(await response.json()).toEqual(real)
+  const invalid = await run('timeline', file, 'private')
+  expect(invalid.err).toContain('400')
+  expect(invalid.err).not.toContain('private')
+  const token = load(file)!.access_token
+  await run('end', file)
+  const revoked = await app.fetch(report, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token },
+    body: JSON.stringify({ code }),
+  })
+  expect(revoked.status).toBe(401)
 })

@@ -521,3 +521,28 @@ test('a stale prompt cannot replace the answer or charge time spent deciding', a
   expect(await it.tell(start(prefix))).toBe(204)
   expect(await it.rows()).toMatchObject([ROW])
 })
+
+test('late delivery and replay cannot keep a timeline past midnight UTC on the seventh local day', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const tell = (entries: object[]) =>
+    it.tell(start(PASSED, { timeline: { day: '2026-11-14', entries } }))
+  const entries = [{ type: 'started', trigger: 'play', at: 0, order: 1 }]
+  expect(await tell(entries)).toBe(204)
+  vi.useFakeTimers({
+    toFake: ['Date'],
+    now: Date.parse('2026-11-20T23:59:59Z'),
+  })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const read = () =>
+    fixture.ok(playbackTimelineByCode(ID), { FILMES_HOJE: undefined })
+  expect(await read()).toHaveLength(1)
+  vi.setSystemTime(Date.parse('2026-11-21T00:00:00Z'))
+  expect(await read()).toEqual([])
+  expect(await tell([...entries, { type: 'ended', at: 50, order: 2 }])).toBe(
+    204,
+  )
+  expect(await read()).toEqual([])
+})

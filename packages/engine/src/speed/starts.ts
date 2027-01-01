@@ -1,4 +1,5 @@
-import { Effect } from 'effect'
+import { DateTime, Effect } from 'effect'
+import { Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { withSpeeds } from './speed.ts'
 
@@ -223,11 +224,16 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
   controls = false,
 ) {
   const { today } = yield* Run
+  // The shared sweep uses local days. Timeline snapshots change day at UTC
+  // midnight, up to three hours before the local sweep reaches that date.
+  const { fixedToday } = yield* Environment
+  const utc = fixedToday ?? DateTime.formatIsoDate(yield* DateTime.now)
   return yield* withSpeeds(today, (db) =>
     db
       .prepare(`SELECT part,mode,sample,entries FROM playback_timelines
-    WHERE id=? AND control=? AND ordinal>0 ORDER BY part DESC`)
-      .all(id, Number(controls))
+    WHERE id=? AND control=? AND ordinal>0
+      AND day > date(?, '-7 days') AND day <= ? ORDER BY part DESC`)
+      .all(id, Number(controls), utc, utc)
       .map((row, _, parts) => {
         const entries = JSON.parse(
           String(row['entries']),
