@@ -65,7 +65,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
     pending = { file, route: via }
     record({ type: 'requested', at: startClock(), file, route })
   }
-  function watch(video: HTMLVideoElement) {
+  function attach(video: HTMLVideoElement) {
     if (attached === video) return
     detach()
     attached = video
@@ -118,5 +118,5 @@ export function followPlay(record: (event: PlayEvent) => void) {
     }
     for (const name of names) video.addEventListener(name, hear)
   }
-  return { candidate, attempt, watch, detach: () => detach() }
+  return { candidate, attempt, attach, detach: () => detach() }
 }

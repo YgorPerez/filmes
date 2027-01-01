@@ -486,18 +486,54 @@ class PlaybackStartsTest {
         near(0, second.startMs)
     }
 
-    @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {
+    private fun timelineTypes(): List<String> {
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        return List(entries.length()) { entries.getJSONObject(it).getString("type") }
+    }
+
+    @Test fun bufferingForASeekIsNotAStall() {
         screen
+        begins()
+        run(12)
+        analytics { onIsPlayingChanged(time, true) }
+        ReflectionHelpers.getField<Lazy<PlaybackStarts>>(screen, "starts\$delegate").value.interrupted(StartInterruption.SEEK)
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
+        screen.finish()
+        assertEquals(listOf("seek", "stall", "recovered", "left"), timelineTypes().takeLast(4))
+    }
+
+    private fun question(): String {
+        screen
+        val saved = mutableListOf<String>()
+        StartOutbox(RuntimeEnvironment.getApplication()).send { saved += it.getJSONObject("start").getString("id"); 503 }
         screen.answer(JSONObject("""{"error":"no_source","status":404,"asks":{"message":"Em qual idioma?","languages":[{"code":"en","label":"Inglês"}]}}"""))
         idle(0)
         wait(20)
         assertEquals(emptyList<JSONObject>(), told)
+        return saved.single()
+    }
+
+    @Test fun leavingAQuestionClosesTheOriginalPlay() {
+        val original = question()
+        screen.finish()
+        assertEquals(listOf(original), ids())
+        assertEquals(listOf("question", "cancelled", "left"), timelineTypes().takeLast(3))
+        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+    }
+
+    @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {
+        val original = question()
         press("Inglês")
         wait(1)
         begins()
         run(12)
         near(1_000, outcome().startMs)
         assertEquals(StartTrigger.PLAY, trigger())
+        assertEquals(listOf(original), ids())
+        assertEquals(2, timelineTypes().count { it == "started" })
     }
 
     @Test fun thePlayerMadeAgainByAndroidGoesOnWithTheSameStart() {

@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The ordered, bounded snapshot shared with playback-timeline.ts. No player key leaves this object. */
-internal class PlaybackTimeline(private val origin: Long, now: Long, saved: JSONObject? = null) {
+internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? = null) {
     private val day = saved?.getString("day") ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }.format(Date(System.currentTimeMillis() - (now - origin).coerceAtLeast(0)))

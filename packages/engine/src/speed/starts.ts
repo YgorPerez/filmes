@@ -69,8 +69,9 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       db.prepare(`INSERT INTO playback_timelines
         SELECT ?, ?, ?, ?, ?, min(?, ?), ?, ? WHERE ? > date(?, '-7 days')
         ON CONFLICT(id,part) DO UPDATE SET
-          day=min(day,excluded.day), ordinal=excluded.ordinal, entries=excluded.entries
-        WHERE excluded.ordinal > ordinal AND mode=excluded.mode AND sample=excluded.sample`).run(
+          sample=excluded.sample, day=min(day,excluded.day), ordinal=excluded.ordinal, entries=excluded.entries
+        WHERE excluded.ordinal > ordinal AND mode=excluded.mode AND
+          (sample=excluded.sample OR (sample IN ('real','own-copy') AND excluded.sample IN ('real','own-copy')))`).run(
         id,
         part,
         mode,

@@ -11,6 +11,7 @@ import {
   receiveFailures,
   type FailureReceiver,
 } from '@filmes/finder/failure-report'
+import type { StartReport } from '@filmes/finder/playback-start'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -787,7 +788,26 @@ it.each([
       player.current.segments.lost(reason)
       void player.current.mediaFailed(video, 1)
     })
-    expect(told.filter((body) => body.includes('"failed"'))).toHaveLength(times)
+    const reports = told.map(
+      (body) =>
+        JSON.parse(body) as { deliveryResult?: string; start?: StartReport },
+    )
+    expect(
+      reports.filter((body) => body.deliveryResult === 'failed'),
+    ).toHaveLength(times)
+    const snapshots = reports.flatMap(({ start }) => (start ? [start] : []))
+    expect(
+      snapshots.filter(
+        ({ timeline }) => timeline?.entries.at(-1)?.type === 'failed',
+      ),
+    ).toHaveLength(1)
+    expect(
+      new Set(
+        snapshots.map(
+          ({ id, timeline }) => id + ':' + timeline?.entries.at(-1)?.order,
+        ),
+      ).size,
+    ).toBe(snapshots.length)
   },
 )
 

@@ -238,7 +238,7 @@ export function playbackStarts(
     if (video) watch(video)
   }
   function watch(video: HTMLVideoElement) {
-    play?.follow.watch(video)
+    play?.follow.attach(video)
     if (!start || (film && element === video)) return
     endFilm()
     element = video

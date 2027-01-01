@@ -2510,6 +2510,7 @@ export class Viewing {
     const { position } = opening
     const asked = Date.now()
     this._failure = undefined
+    this._attempt(file)
     const failure = await player.open(
       file.url,
       position,

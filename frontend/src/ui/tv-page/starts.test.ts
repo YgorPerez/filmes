@@ -34,7 +34,11 @@ const ok = (body: unknown): Answer => ({ status: 200, body })
 const RESOLVER_MS = 1000
 
 /** The TV with its own `<video>`, whose site takes a second to find a file. */
-function tv(resolver?: (body: Body) => Answer, measured = true) {
+function tv(
+  resolver?: (body: Body) => Answer,
+  measured = true,
+  casting = false,
+) {
   const casa = {
     household: 'casa-do-bruno',
     name: 'Casa do Bruno',
@@ -73,6 +77,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
   const machine = receiver(casa.household)
   const player = new VideoPlayer(screen.video, document.createElement('span'))
   const on = new Stage({
+    ...(casting && { kind: 'chromecast' as const }),
     readMessages,
     receiver: machine,
     say: () => undefined,
@@ -363,3 +368,55 @@ test('a stage given nothing to measure with tells of no start', async () => {
   expect(film.paused).toBe(false)
   expect(told.size).toBe(0)
 })
+
+test.each([true, false])(
+  'a switch records the requested and playing files (rollback %s)',
+  async (rollback) => {
+    const sourceDetails = [
+      { next: 1, resolution: 1080, codec: 'H.264' },
+      { next: 2, resolution: 720, codec: 'H.264' },
+    ]
+    const { send, on, run, told, video, film } = tv(
+      ({ from }) =>
+        ok({
+          url: 'https://link.example/' + String(from),
+          next: Number(from) + 1,
+          sourceDetails,
+          converts: false,
+        }),
+      true,
+      true,
+    )
+    await send()
+    await run(14000)
+    film.opens = !rollback
+    on.act({ do: 'source', value: 2 })
+    await run(2000)
+    if (rollback) {
+      film.opens = true
+      video.dispatchEvent(new Event('error'))
+      await run(2000)
+    }
+    // Replacing an already playing file need not toggle pause in the fixture.
+    video.dispatchEvent(new Event('playing'))
+    await run(4000)
+    on.key('stop')
+    await run(1000)
+    const entries = [...told.values()].at(-1)?.timeline?.entries
+    expect(
+      entries?.filter((e) =>
+        ['requested', 'effective', 'switch'].includes(e.type),
+      ),
+    ).toMatchObject([
+      { type: 'requested', file: 1 },
+      { type: 'effective', file: 1 },
+      { type: 'requested', file: 2 },
+      ...(rollback
+        ? [
+            { type: 'requested', file: 1 },
+            { type: 'effective', file: 1 },
+          ]
+        : [{ type: 'switch' }, { type: 'effective', file: 2 }]),
+    ])
+  },
+)

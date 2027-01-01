@@ -479,3 +479,20 @@ test('an older controlled Cast sender cannot put a newer TV in production', asyn
     { part: 'receiver', missing: expect.arrayContaining(['sender']) },
   ])
 })
+
+test.each([
+  ['real', 'own-copy'],
+  ['own-copy', 'real'],
+])('a play switching from %s to %s keeps its exit', async (before, after) => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const entries = [{ type: 'pause', at: 1, order: 1 }]
+  const tell = (sample: string) =>
+    it.tell(start(PASSED, { sample, timeline: { day: '2026-11-20', entries } }))
+  expect(await tell(before)).toBe(204)
+  entries.push({ type: 'left', at: 2, order: 2 })
+  expect(await tell(after)).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toMatchObject([
+    { sample: after, entries },
+  ])
+})

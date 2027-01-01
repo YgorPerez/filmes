@@ -102,8 +102,6 @@ internal class StartOutbox(private val folder: File) {
         }
     }
 
-    fun forget(id: String) = synchronized(lock) { file(id).delete() }
-
     /** Sends [id], or everything that waits, with [post], which answers the HTTP status. */
     fun send(id: String? = null, now: Long = System.currentTimeMillis(), post: (JSONObject) -> Int) {
         val waiting = synchronized(lock) { folder.listFiles { file -> file.extension == "json" } }.orEmpty()
