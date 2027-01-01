@@ -1264,12 +1264,29 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
     },
   )
 
-  it('stops when no file has the picked or original voice', async () => {
-    const player = await stalls(
+  async function watching(others: string[][]) {
+    const player = await fallsBack(
       'original',
-      [{ audio: japanese }, { audio: english }, { audio: korean }],
-      'en',
+      ['ja'],
+      [japanese, ...others].map((audio) => ({ audio, resolution: 1080 })),
+      undefined,
+      true,
+      undefined,
+      false,
     )
+    const { video } = filmingVideo()
+    await act(async () => {
+      player.current.attach(video)
+      player.current.loaded(video)
+      video.currentTime = 43
+      player.current.recovered()
+    })
+    return player
+  }
+  it('returns to the Japanese film at its position when the replacement has only Korean', async () => {
+    const player = await watching([english, korean])
+    act(() => player.current.audioChosen('en'))
+    await act(() => player.current.play(1, true, 'stalled'))
     expect(player.current.source?.fileId).toBe(id('b'))
     const result = await act(async () =>
       player.current.playlistVoice(id('b'), [
@@ -1277,11 +1294,44 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
       ]),
     )
     expect(result.leaves).toBe(true)
-    expect(player.current.failure?.mediaFailed).toBe(true)
-    expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
-      'ko',
-    )
+    expect(player.current.failure).toBeUndefined()
+    expect(player.current.source?.fileId).toBe(id('a'))
+    const { video } = filmingVideo()
+    await act(async () => {
+      player.current.attach(video)
+      player.current.loaded(video)
+    })
+    expect(video.currentTime).toBe(43)
+    expect(asked.map((body) => body.requestedAudio)).not.toContain('ko')
   })
+  it.each([
+    { others: [japanese, english], plays: 'c' },
+    { others: [japanese, korean], plays: 'b' },
+    { others: [korean], plays: 'a' },
+    { others: [english, korean], plays: 'a', contradicted: true },
+  ])(
+    'picking English during a stalled search with $others keeps the film and the remaining voices',
+    async ({ others, plays, contradicted }) => {
+      const player = await watching(others)
+      const gate = Promise.withResolvers<void>()
+      held = gate.promise
+      asked = []
+      act(() => void player.current.play(1, true, 'stalled'))
+      await act(async () => {})
+      expect(asked[0]?.requestedAudio).toBe('ja')
+      await act(async () => player.current.viewing.pickAudio('en'))
+      await act(async () => gate.resolve())
+      expect(asked.map((body) => body.requestedAudio)).toContain('en')
+      if (contradicted)
+        await act(async () =>
+          player.current.playlistVoice(id('b'), [
+            { language: 'ko', label: 'Korean', kind: 'main' },
+          ]),
+        )
+      expect(player.current.failure).toBeUndefined()
+      expect(player.current.source?.fileId).toBe(id(plays))
+    },
+  )
 
   it('keeps a voice picked before the first picture', async () => {
     const player = await stalls(

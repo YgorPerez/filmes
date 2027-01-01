@@ -2861,7 +2861,12 @@ const NOT_PLAYED = 'Não tocou neste navegador'
 
 /** The voices a play may still go on in, and the one that was heard when that
  * is told as lost. */
-type KeptVoices = { left: string[]; lost?: string }
+type KeptVoices = {
+  left: string[]
+  lost?: string
+  /** A film that had a picture before the stall, until a replacement shows one. */
+  film?: { source: Source; at: number }
+}
 type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 
 /** What the server's answers say of the title while a play looks for a source:
@@ -3617,7 +3622,8 @@ function useSource(
       originalAudio: original,
     })
     // The original of another file did not play here: none goes on in a dub.
-    const bound = lacks(mustSpeak.current ?? [])
+    const turns = keptVoices.current
+    const bound = lacks(mustSpeak.current ?? (turns?.film ? turns.left : []))
     if (
       !refused &&
       !bound &&
@@ -3779,6 +3785,30 @@ function useSource(
     error?: string,
     last?: unknown,
   ) {
+    const turns = keptVoices.current
+    const back = turns?.film
+    if (
+      back &&
+      (shown.url !== back.source.url || turns?.lost) &&
+      !mustSpeak.current &&
+      !chosen &&
+      !failure &&
+      (!last || (last instanceof NoSource && !refuses(last))) &&
+      !searched(back.source)
+    ) {
+      keptVoices.current = undefined
+      setPending(false)
+      setRecovering('')
+      if (shown.url !== back.source.url) {
+        show({
+          ...back.source,
+          missed: lostNote(turns, back.source) ?? back.source.missed,
+        })
+        checkpoint.retrySeek(back.at)
+      }
+      goesOnWith(back.source, shown.url === back.source.url)
+      return
+    }
     if (!shown.manual && !chosen) offerAutomatic(exact.current?.height)
     const refused = restrictions(shown)
     const left = {
@@ -3950,7 +3980,7 @@ function useSource(
     )
   }
   /** Goes on with `shown` from the same place: there is no other. */
-  function goesOnWith(shown: Source) {
+  function goesOnWith(shown: Source, attached = true) {
     onlyOne.current = shown.url
     if (shown.fileId) {
       setAside.current.delete(shown.fileId)
@@ -3962,7 +3992,7 @@ function useSource(
       lostFilm.current = undefined
       return goOn?.()
     }
-    if (stoppedOn.current)
+    if (attached && stoppedOn.current)
       awaitsFile(shown, stoppedOn.current, Boolean(elementError()))
   }
   const retriedOpening = useRef(false)
@@ -4605,7 +4635,14 @@ function useSource(
     )
     const left = new Map(turns)
     if (avoided.current) left.delete(language(avoided.current))
-    return left.size ? { left: [...left.values()] } : undefined
+    if (!left.size) return
+    return {
+      left: [...left.values()],
+      film:
+        pictured.current === playing.url && !searched(playing) && !exact.current
+          ? { source: playing, at: playbackResume(playing).position / 1000 }
+          : undefined,
+    }
   }
   /** The listed files that may still take the place of `playing`. */
   const othersLeft = (playing: Source) =>
@@ -5457,7 +5494,25 @@ function useSource(
   /** She picked another voice or quality while the title opened (#3466), so
    * the kept link does not answer it. What is known of the files stays. */
   const asksAnew = useRef(false)
-  function searchWith() {
+  function searchWith(audio?: string) {
+    const turns = keptVoices.current
+    if (audio && source && turns?.film && !mustSpeak.current) {
+      const picked =
+        audio === 'original' ? turns.film.source.originalAudio?.[0] : audio
+      if (picked) {
+        const left = [
+          picked,
+          ...turns.left.filter((code) => !speaks([code], picked)),
+        ]
+        void resolvePlay({
+          from: source.next,
+          mediaFailed: true,
+          trigger: 'stalled',
+          retarget: { ...turns, left, lost: picked },
+        })
+        return
+      }
+    }
     starts.begin({ trigger: 'play', at: tapTime() })
     asksAnew.current = true
     held.current = undefined
@@ -6073,6 +6128,7 @@ function useSource(
       links.current.push(source.linkId)
   }
   type PlayRequest = {
+    retarget?: KeptVoices
     from: number
     mediaFailed?: boolean
     trigger?: MediaTrigger
@@ -6316,7 +6372,7 @@ function useSource(
         manual && now ? { failure: now.failure, chosen: from + 1 } : undefined,
       )
     // One that broke during a pick was told as it broke.
-    if (mediaFailed && !stopped.current)
+    if (mediaFailed && !stopped.current && !request.retarget)
       mediaFailure(trigger, request.firstFrame)
     /** The film that goes on until the file she picked is ready. */
     const filmInPlay =
@@ -6424,7 +6480,8 @@ function useSource(
       !manual && exact.current !== undefined && !exact.current.anyAudio
     /** Those that may take over, when the file that stopped was playing. */
     const turns: KeptVoices | undefined =
-      mediaFailed && mustSpeak.current
+      request.retarget ??
+      (mediaFailed && mustSpeak.current
         ? { left: [...mustSpeak.current] }
         : mediaFailed &&
             source &&
@@ -6434,7 +6491,8 @@ function useSource(
               pictured.current === source.url)
           ? (voicesAfter(source) ??
             (trigger === 'stalled' ? voicesOfStall(source) : undefined))
-          : undefined
+          : undefined)
+
     keptVoices.current = turns
     const original =
       turns?.left[0] ??
@@ -11405,7 +11463,7 @@ export function usePlayer(
     }
     pick((now) => ({ ...now, audio }))
     holdVoice(pickedTracks.current.audio)
-    searchWith()
+    searchWith(audio)
   }
   /** Another subtitle while the title opens, or null for none: it waits for
    * the file's tracks, and nothing starts again. */
