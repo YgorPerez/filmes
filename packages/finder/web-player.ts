@@ -718,9 +718,11 @@ function rememberTracks(
   }
   const tracks = subtitleTracks(video.textTracks)
   if (!tracks.length) return
-  // Native change events can arrive after the player sets the modes or
-  // after a source switch has already captured the same selection.
-  const shown = showing(tracks)
+  // HLS can enable a second track before a queued change or a source switch.
+  // Only an exclusive selection (or Off) identifies a native pick.
+  const visible = tracks.filter((track) => track.mode === 'showing')
+  if (visible.length > 1) return
+  const shown = visible[0] ?? null
   if (shown !== selection.lastShown) {
     selection.manual = shown
     selection.manualFile = shown ? fileOf(video, shown) : undefined
@@ -817,6 +819,7 @@ function playbackTracks(
     .audioTracks
   const text = video.textTracks
   const recovery = new SubtitleRecovery()
+  let listed: TextTrack[] = []
   function files() {
     return new Map(
       Array.from(
@@ -869,6 +872,7 @@ function playbackTracks(
   }
   function subtitles() {
     const tracks = subtitleTracks(text)
+    listed = tracks
     const identities = files()
     const { manual, manualFile } = selection
     const choice =
@@ -925,24 +929,30 @@ function playbackTracks(
   video.addEventListener('loadedmetadata', select)
   audio?.addEventListener('addtrack', select)
   audio?.addEventListener('change', audioChanged)
-  function added() {
-    // A track can already be showing when its queued addtrack event fires.
-    // Preserve that explicit choice before applying the automatic default.
-    if (showing(subtitleTracks(text))) changed()
-    subtitles()
+  function textChanged(event: Event) {
+    const visible = subtitleTracks(text).filter(
+      (track) => track.mode === 'showing',
+    )
+    // A default can fire change before addtrack. Rank it without turning
+    // it into a manual pick, even if the preferred file has yet to arrive.
+    if (visible.length > 1 || visible.some((track) => !listed.includes(track)))
+      return subtitles()
+    // An exclusive pick on a listed track can precede a queued addtrack.
+    if (event.type === 'change' || visible.length) changed()
+    if (event.type === 'addtrack') subtitles()
   }
-  text.addEventListener('addtrack', added)
+  text.addEventListener('addtrack', textChanged)
   text.addEventListener('removetrack', subtitles)
   audio?.addEventListener('removetrack', subtitles)
-  text.addEventListener('change', changed)
+  text.addEventListener('change', textChanged)
   function detach() {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
     audio?.removeEventListener('change', audioChanged)
-    text.removeEventListener('addtrack', added)
+    text.removeEventListener('addtrack', textChanged)
     text.removeEventListener('removetrack', subtitles)
     audio?.removeEventListener('removetrack', subtitles)
-    text.removeEventListener('change', changed)
+    text.removeEventListener('change', textChanged)
   }
   return { detach, subtitles: show }
 }
