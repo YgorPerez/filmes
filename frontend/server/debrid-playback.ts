@@ -3467,6 +3467,8 @@ function episodeStartOf(
   return start.at
 }
 
+const INVENTORY_READS = 2
+
 /** Keep at most two inventory reads per service (#2499). Links can share
  * an origin but an independent origin wins a tie at the same height. */
 function nextPreparation(routes: Map<Candidate, string[]>) {
@@ -3476,7 +3478,10 @@ function nextPreparation(routes: Map<Candidate, string[]>) {
       isDirect(file) ||
       routes
         .get(file)!
-        .every((route) => busy.filter((one) => one === route).length < 2)
+        .every(
+          (route) =>
+            busy.filter((one) => one === route).length < INVENTORY_READS,
+        )
     const free = (file: Candidate) =>
       routes.get(file)!.every((route) => !busy.includes(route))
     const height = Math.min(
@@ -3560,23 +3565,57 @@ function preparedRoutes({ compatible, waysOf }: Opening) {
   return routes
 }
 
+/** Several preparations can fall through to the same late service. Count
+ * actual reads, releasing the slot before waiting for the opening turn. */
+function inventoryReader() {
+  const active = new Map<string, Set<Promise<void>>>()
+  return async (
+    client: DebridClient,
+    file: Candidate,
+    id: string | undefined,
+    signal: AbortSignal,
+  ) => {
+    const reads = active.get(client.service) ?? new Set<Promise<void>>()
+    active.set(client.service, reads)
+    while (reads.size >= INVENTORY_READS) await Promise.race(reads)
+    signal.throwIfAborted()
+    const done = Promise.withResolvers<void>()
+    reads.add(done.promise)
+    try {
+      observeCandidate(file, 'attempted')
+      return await inspectHeld(client, file, id, signal)
+    } finally {
+      reads.delete(done.promise)
+      done.resolve()
+    }
+  }
+}
+
 async function prepareHeld(
   file: Candidate,
   opening: Opening,
   signal: AbortSignal,
   attempted: Set<string>,
   turn: Promise<void>,
+  read: ReturnType<typeof inventoryReader>,
 ) {
-  const now = opening.waysOf(file).now.filter((way) => way.id)
+  const { now, later } = opening.waysOf(file)
+  const heldOnly = (ways: readonly Way[]) => ways.filter((way) => way.id)
   const { way, got } = await throughWays(
-    { now, later: async () => [] },
+    {
+      now: heldOnly(now),
+      later: async () => {
+        signal.throwIfAborted()
+        const more = await later()
+        signal.throwIfAborted()
+        return heldOnly(more)
+      },
+    },
     signal,
     ({ client, id }) =>
       opening.turn.through(client.account, () =>
         throughPreparation(opening, client, file, async () => {
-          signal.throwIfAborted()
-          observeCandidate(file, 'attempted')
-          const ready = await inspectHeld(client, file, id, signal)
+          const ready = await read(client, file, id, signal)
           signal.throwIfAborted()
           if (!ready?.link) throw noSource()
           await turn
@@ -3599,6 +3638,7 @@ async function prepareFromIntent(
 ) {
   const { options, compatible, signal } = opening
   const routes = preparedRoutes(opening)
+  const read = inventoryReader()
   const attempted = new Set(options.links)
   let restricted = false
   const rejected = new Set<string>()
@@ -3613,7 +3653,7 @@ async function prepareFromIntent(
     }
     try {
       const opened = await timed('debrid-open', () =>
-        prepareHeld(file, opening, work, attempted, turn),
+        prepareHeld(file, opening, work, attempted, turn, read),
       )
       work.throwIfAborted()
       const result = { ...opened, rejected, skipped: 0 }
