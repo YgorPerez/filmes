@@ -3521,7 +3521,6 @@ function useSource(
     props.profile.preferredAudioLanguage === 'original' &&
     Boolean((original ?? listed.current.originalAudio)?.length) &&
     !selectedLanguage &&
-    !voice &&
     !avoided.current &&
     !exact.current?.anyAudio
   const backTo = () => {
@@ -3643,7 +3642,10 @@ function useSource(
       shown.supplied ||
       shown.manual ||
       selectedLanguage ||
-      (voice && !lacksAudio(tracks, voice)) ||
+      (voice &&
+        dialogueOf(tracks).some(({ language }) =>
+          speaks([language ?? ''], voice),
+        )) ||
       avoided.current ||
       exact.current?.anyAudio ||
       pictured.current === shown.url ||
