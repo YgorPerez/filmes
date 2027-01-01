@@ -52,6 +52,7 @@ export function alignedPlayback(
   const start = film.currentTime
   const speed = film.playbackRate
   const urls = [film.currentSrc, video.currentSrc]
+  let rejected = false
   let mismatch = false
   let ready = false
   let promoted = false
@@ -128,7 +129,7 @@ export function alignedPlayback(
     video.play().catch(() => {
       if (work.signal.aborted) return
       console.warn('alignment_preview_play_failed')
-      mismatch = true
+      rejected = true
       stop()
     }),
     read(film, at, work.signal),
@@ -160,6 +161,9 @@ export function alignedPlayback(
   }
   return {
     stop,
+    get rejected() {
+      return rejected
+    },
     promote(current: Alignment) {
       if (film !== current.film || original !== current.original) return false
       if (mismatch) return 'mismatch'

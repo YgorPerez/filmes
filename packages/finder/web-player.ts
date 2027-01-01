@@ -5598,6 +5598,9 @@ function useSource(
             continuousAudio: true,
           }
         },
+        stalled() {
+          if (slowChange.current === mine) void play(from.next, true, 'stalled')
+        },
         won(found, since) {
           slow.current.watch.prepared(performance.now() - now)
           tells('changed')
@@ -5700,6 +5703,7 @@ function useSource(
       length,
       began: since,
       another,
+      discarded,
     } = mine.change.lose(checkpoint.position.current * 1000)
     const drops = (left: SourceDetail | undefined, others: boolean) => {
       for (const link of links)
@@ -5716,7 +5720,8 @@ function useSource(
       takeSlow(mine.from, opened, since!)
       return true
     }
-    drops(another, false)
+    if (discarded?.fileId) setAside.current.add(discarded.fileId)
+    drops(discarded ?? another, false)
     const going = links.filter(({ isGone }) => !isGone)
     if (going.length) {
       goingLinks.current = new GoingLinks(going)

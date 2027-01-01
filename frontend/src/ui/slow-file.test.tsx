@@ -364,15 +364,23 @@ it.each([
   'a file %s that takes over within the ten seconds of a start is no stop, nor another start',
   async (_, list) => {
     list()
-    const { runs, reel, file: current } = await playing(0.5, 5)
+    const { runs, reel, file: current } = await playing(0.5, 7)
     // The start counts from its sound.
-    reel().mute = 3
-    await runs(12.5)
+    reel().mute = 4
+    await runs(13.5)
     expect(current()).not.toBe('a')
     await runs(6)
     expect(outcome()).toMatchObject({ verdict: 'passed', retries: 1 })
   },
 )
+
+it('counts lost playback during startup as a stop even when a prepared copy recovers it', async () => {
+  const session = await playing(0.5, 5)
+  session.reel().mute = 3
+  await session.runs(18.5)
+  expect(session.file()).toBe('b')
+  expect(outcome().verdict).toBe('missed')
+})
 
 it('a recording never takes the place of the slow one (#4331)', async () => {
   const recordings = [file(2, 'b', 1080), file(3, 'c', 720)]
@@ -724,6 +732,61 @@ it('a film that breaks while a link that opened gets its picture goes on in it a
   expect(player().replacement).toBeUndefined()
   expect(slowSteps()).toEqual(['found', 'next_asked'])
 })
+
+it('does not hand off on an empty buffer but can recover after an actual stop', async () => {
+  files = [file(1, 'a', 1080), file(2, 'b', 720)]
+  const read = vi.spyOn(props, 'readAlignment')
+  const session = await playing()
+  await session.runs(14)
+  const first = session.reel().video
+  session.breaks()
+  await session.runs(0.5)
+  expect(read).not.toHaveBeenCalled()
+  expect(session.file()).toBe('a')
+  expect(first.muted).toBe(false)
+  expect(slowSteps()).not.toContain('changed')
+  await act(async () => void session.player().play(1, true, 'stalled'))
+  await session.runs(1)
+  expect(session.file()).toBe('b')
+  expect(expected()).toEqual(['b'])
+})
+
+it.each([0, 0.5, 1])(
+  'never transfers sound to a rejected preview when the film stops after %s seconds',
+  async (delay) => {
+    originalAudio = ['en']
+    files = [
+      file(1, 'a', 1080, ['en']),
+      file(2, 'b', 720, ['en']),
+      file(3, 'd', 720, ['pt-BR']),
+      file(4, 'c', 720, ['en']),
+    ]
+    const refusedPlay = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValue(new Error('rejected'))
+    const session = await playing(
+      0.5,
+      20,
+      false,
+      undefined,
+      ({ video }, letter) => {
+        if (letter === 'b') video.play = refusedPlay
+      },
+    )
+    for (let i = 0; i < 40 && !refusedPlay.mock.calls.length; i++)
+      await session.runs(0.5)
+    expect(refusedPlay).toHaveBeenCalledOnce()
+    const rejected = session.preview()!.video
+    session.breaks()
+    await session.runs(delay)
+    expect(session.file()).toBe('a')
+    expect(rejected.muted).toBe(true)
+    await act(async () => void session.player().play(1, true, 'stalled'))
+    await session.runs(3)
+    expect(rejected.muted).toBe(true)
+    expect(session.file()).toBe('c')
+  },
+)
 
 it('a film that breaks beside a file with a picture goes on in it', async () => {
   const { player, runs, rates, breaks, beside, file: current } = await playing()

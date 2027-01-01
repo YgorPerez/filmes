@@ -314,6 +314,8 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   /** Recheck the prepared stream immediately before either transfer. */
   refused: (opened: S, video: HTMLVideoElement) => Error | undefined
   alignment?: (opened: S, video: HTMLVideoElement) => Alignment | undefined
+  /** Two dry observations with lost playback time can trigger normal recovery. */
+  stalled?: () => void
   won: (opened: S, began: number) => void
   /** Neither a network change nor an inconclusive alignment exhausts the list. */
   interrupted?: (reason: 'network' | 'alignment') => void
@@ -411,14 +413,11 @@ export class SlowChange<F extends SourceDetail, S> {
       this.cancel()
       return { length, another: other ? trial?.file : undefined }
     }
-    trial.alignment?.stop()
-    if (trial.opened && trial.element && trial.alignment) {
-      const source = this.of.alignment?.(trial.opened, trial.element)
-      if (!source) {
-        this.cancel()
-        return { length }
-      }
-      trial.element.muted = source.film.muted
+    // An alignment preview has already started its own clock. Never reuse
+    // that element as a paused recovery source, even between observations.
+    if (trial.alignment) {
+      this.cancel()
+      return { length, discarded: trial.file }
     }
     if (trial.opened) {
       const error = trial.element
@@ -427,7 +426,7 @@ export class SlowChange<F extends SourceDetail, S> {
       if (error) {
         this.cancel()
         this.of.failed(trial.file, error, false)
-        return { length }
+        return { length, discarded: trial.file }
       }
     }
     this.finish()
@@ -462,6 +461,15 @@ export class SlowChange<F extends SourceDetail, S> {
       if (!this.comparison.surplus(now, film.speed))
         this.dropLinks((link) => link === this.ahead)
     }
+    const dry = stands && film.held === 0
+    // An empty range alone can be transient. Require the clock to have
+    // lost at least half a normal observation interval while dry.
+    const stalled =
+      dry &&
+      this.time.stands &&
+      this.film?.held === 0 &&
+      (now - this.now) * film.speed - (film.at - this.film.at) >=
+        250 * film.speed
     this.now = now
     this.film = film
     this.first.look(
@@ -475,6 +483,11 @@ export class SlowChange<F extends SourceDetail, S> {
     if (now - this.began >= LIMIT_MS) return this.goDown()
     const { trial } = this
     if (!trial) return this.waits === undefined ? this.tryNext() : this.wait()
+    if (trial.alignment?.rejected)
+      return this.passOver(
+        trial,
+        new PreviewError(trial.element?.error?.code ?? 0),
+      )
     if (trial.element?.error)
       return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
@@ -483,12 +496,16 @@ export class SlowChange<F extends SourceDetail, S> {
       trial.element &&
       (trial.alignment || this.keepsUp(now, trial, trial.element, film))
     ) {
-      return this.promoteTrial(
-        trial,
-        trial.element,
-        film.at,
-        stands && film.held === 0,
-      )
+      if (dry && this.of.alignment) {
+        const error = this.refusal(trial, trial.element, film.at)
+        if (error) return this.passOver(trial, error)
+        if (!stalled) return
+        if (trial.alignment) return this.mismatch(trial)
+        if (!this.of.alignment(trial.opened!, trial.element))
+          return this.end('alignment')
+        return this.of.stalled?.()
+      }
+      return this.promoteTrial(trial, trial.element, film.at)
     }
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
     else if (!trial.opened && now - trial.opens >= this.limit(trial))
@@ -706,7 +723,6 @@ export class SlowChange<F extends SourceDetail, S> {
     trial: Trial<F, S>,
     video: HTMLVideoElement,
     at: number,
-    stopped: boolean,
   ) {
     if (this.done || this.trial !== trial) return
     const error = this.refusal(trial, video, at)
@@ -714,52 +730,45 @@ export class SlowChange<F extends SourceDetail, S> {
     if (this.of.alignment) {
       const source = this.of.alignment(trial.opened!, video)
       if (!source) return this.end('alignment')
-      if (stopped) {
-        trial.alignment?.stop()
-        const muted = source.film.muted
-        source.film.muted = true
-        video.muted = muted
-      } else {
-        if (
-          !source.film.requestVideoFrameCallback ||
-          source.read.allowed?.(source.film, at) === false
+      if (
+        !source.film.requestVideoFrameCallback ||
+        source.read.allowed?.(source.film, at) === false
+      )
+        return this.end('alignment')
+      if (
+        !video.requestVideoFrameCallback ||
+        source.read.allowed?.(video, at) === false
+      )
+        return this.mismatch(trial)
+      if (!trial.alignment) {
+        trial.alignment = alignedPlayback(
+          source,
+          video,
+          trial.stop.signal,
+          () => {
+            const film = source.film
+            if (
+              film.paused ||
+              film.seeking ||
+              this.trial !== trial ||
+              this.done
+            )
+              return
+            const position = film.currentTime * 1000
+            if (
+              this.of.restoring &&
+              (!comparisonsAllowed() ||
+                heldTo(film) - position < READY_MS * film.playbackRate)
+            )
+              return this.end()
+            this.promoteTrial(trial, video, position)
+          },
         )
-          return this.end('alignment')
-        if (
-          !video.requestVideoFrameCallback ||
-          source.read.allowed?.(video, at) === false
-        )
-          return this.mismatch(trial)
-        if (!trial.alignment) {
-          trial.alignment = alignedPlayback(
-            source,
-            video,
-            trial.stop.signal,
-            () => {
-              const film = source.film
-              if (
-                film.paused ||
-                film.seeking ||
-                this.trial !== trial ||
-                this.done
-              )
-                return
-              const position = film.currentTime * 1000
-              if (
-                this.of.restoring &&
-                (!comparisonsAllowed() ||
-                  heldTo(film) - position < READY_MS * film.playbackRate)
-              )
-                return this.end()
-              this.promoteTrial(trial, video, position, false)
-            },
-          )
-        }
-        const aligned = trial.alignment.promote(source)
-        if (aligned === undefined) return
-        if (aligned === 'mismatch') return this.mismatch(trial)
-        if (!aligned) return this.end('alignment')
       }
+      const aligned = trial.alignment.promote(source)
+      if (aligned === undefined) return
+      if (aligned === 'mismatch') return this.mismatch(trial)
+      if (!aligned) return this.end('alignment')
     }
     this.finish()
     this.dropLinks()
