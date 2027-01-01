@@ -468,6 +468,7 @@ async function bring(target: Locator) {
     return true
   })
   if (moved) await sleep(300)
+  return moved
 }
 
 /** What the page's last save took on the network, from `since`. */

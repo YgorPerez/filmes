@@ -804,7 +804,7 @@ function profileWants({ bruno, teo }: Casa, by: Input) {
 
 type ControlWindow = Window & {
   touches?: number
-  checkControl?: () => number | null
+  checkControl?: (brought?: boolean) => number | null
 }
 
 /** Run in both documents. Never cancel events or add a hit target. */
@@ -831,16 +831,21 @@ function watchHeading(prior: boolean) {
       location.href,
       history.length,
       history.state,
-      scrollX,
-      scrollY,
       visualViewport?.scale,
       document.documentElement.dataset.profile,
     ])
   const initial = state()
+  const left = scrollX
+  const top = scrollY
+  let scrolled = false
   const events: string[] = []
   let down: number | null = null
   const controller = new AbortController()
   const observe = (event: Event) => {
+    if (event.type === 'scroll' && event.target === document) {
+      scrolled = true
+      return
+    }
     events.push(
       event.target === heading && event.isTrusted
         ? event.type
@@ -872,13 +877,17 @@ function watchHeading(prior: boolean) {
     characterData: true,
     subtree: true,
   })
-  probe.checkControl = () => {
-    controller.abort()
-    changes.disconnect()
-    delete probe.checkControl
+  // The first check precedes bring(). Keep watching until the press deadline.
+  probe.checkControl = (brought) => {
+    if (brought !== undefined) {
+      controller.abort()
+      changes.disconnect()
+      delete probe.checkControl
+    }
     if (
       events.join() !== (prior ? 'pointerdown,pointerup,click' : '') ||
       probe.touches !== Number(prior) ||
+      (!brought && (scrolled || scrollX !== left || scrollY !== top)) ||
       focus !== document.activeElement ||
       initial !== state()
     )
@@ -909,33 +918,32 @@ export async function firstTouchLaunch(
   if (prior) await run.pressAt(x, y)
   // Leave a full second for the neutral click, then room for bring().
   // Both deadlines use the page clock, even across a slow CDP connection.
-  const waitTo = (ms: number) =>
+  const waitTo = (ms: number, brought?: boolean) =>
     page.evaluate(
-      (deadline) =>
-        new Promise<void>((done) =>
+      async ({ deadline, moved }) => {
+        await new Promise<void>((done) =>
           setTimeout(
             done,
             deadline - performance.timeOrigin - performance.now(),
           ),
-        ),
-      ready + ms,
+        )
+        const check = (window as ControlWindow).checkControl
+        if (!check) throw new Error('Control document lost')
+        return check(moved)
+      },
+      { deadline: ready + ms, moved: brought },
     )
-  await waitTo(1000)
-  const neutral = await page.evaluate(() => {
-    const check = (window as ControlWindow).checkControl
-    if (!check) throw new Error('Control document lost')
-    return check()
-  })
+  const neutral = await waitTo(1000)
   const now = await run.look()
   if (now.path !== '/voce' || !wants.isOf(who)(now) || now.menu || now.picked)
     throw new Error('Profile changed before Settings')
   const target = page.locator('main a[href="/voce/ajustes"]:visible').first()
-  await run.bring(target)
+  const moved = await run.bring(target)
   const answer = await run.command(
     'settings',
     wants.opens('/voce/ajustes', who),
     async () => {
-      await waitTo(1500)
+      await waitTo(1500, moved)
       await run.pressOn(target)
     },
   )
@@ -1219,6 +1227,33 @@ test.describe('the time of a command', () => {
     await using times = await timing(page, 'player', baseURL!)
     await times.each((by) => playerLaunch(times, by))
   })
+
+  test(
+    'first touch control rejects late focus changes',
+    { tag: '@layout' },
+    async ({ page }) => {
+      test.skip(
+        process.env.E2E_FIRST_TOUCH !== '1' ||
+          test.info().project.name !== 'mobile',
+      )
+      await page.setContent(
+        '<main id="conteudo" tabindex="-1"><header><h1>You</h1></header><button>Settings</button></main>',
+      )
+      await page.evaluate(() => {
+        Object.assign(window, { touches: 0 })
+        document.querySelector('main')!.focus()
+      })
+      await page.evaluate(watchHeading, false)
+      await page.evaluate(() => (window as ControlWindow).checkControl!())
+      await page.evaluate(() => {
+        document.querySelector('button')!.focus()
+        document.querySelector('main')!.focus()
+      })
+      await expect(
+        page.evaluate(() => (window as ControlWindow).checkControl!(false)),
+      ).rejects.toThrow('Invalid control')
+    },
+  )
 
   test('first touch control', { tag: '@layout' }, async ({ page, baseURL }) => {
     test.skip(

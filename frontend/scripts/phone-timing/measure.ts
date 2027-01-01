@@ -4,6 +4,7 @@
 //
 //   node measure.mjs --out <file> [--rounds 2]      the next rounds not done yet
 //   node measure.mjs --only first-touch --out <separate file>   paired You to Settings
+//   node measure.mjs --only first-touch --next --out <same file>   one attempt per keeper check
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
 // `servers.mjs` answers on this machine. The phone reaches it by `adb
@@ -30,7 +31,7 @@ import {
   settingsLaunch,
   voteLaunch,
 } from '../../e2e/flow-baselines.e2e'
-import { firstTouchPair, type TouchArm } from '../flow-timing'
+import { nameOf, plan, ROUNDS, type Turn, type Flow } from './plan'
 import { benchmarkIndex } from '../../e2e/flow-launch'
 import { findAll, launch as searchLaunch } from '../../e2e/search-results.e2e'
 import {
@@ -48,6 +49,7 @@ const { values } = parseArgs({
     device: { type: 'string', default: 'redmi' },
     /** A computer's Chrome, to try the script: its DevTools' address. */
     devtools: { type: 'string' },
+    next: { type: 'boolean', default: false },
     only: { type: 'string' },
     fast: { type: 'boolean', default: false },
   },
@@ -55,18 +57,7 @@ const { values } = parseArgs({
 const PORTS = { flows: 18180, lists: 18181, clips: 18182, pictures: 18183 }
 const DEVTOOLS = 18189
 const CHROME = 'com.android.chrome'
-const ROUNDS = { slow: 8, fast: 4 }
 const LAUNCH_MS = 150_000
-const FLOWS = [
-  'settings',
-  'player',
-  'profile',
-  'votes',
-  'search',
-  'lists',
-] as const
-type Flow = (typeof FLOWS)[number] | TouchArm
-
 const run = promisify(execFile)
 /** One adb command, in the keeper's session of the phone. */
 async function adb(...args: string[]) {
@@ -173,59 +164,15 @@ async function connect() {
   throw new Error("Chrome's DevTools did not answer")
 }
 
-interface Turn {
-  readonly flow: Flow
-  readonly network: Network
-  readonly turn: number
-}
-const nameOf = ({ flow, network, turn }: Turn) => `${flow}-${network}-${turn}`
-
-/** What was done in this file already. */
-const doneIn = (file: string) =>
-  new Set(
-    existsSync(file)
-      ? readFileSync(file, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as { name: string; launch?: string })
-          .filter(({ name }) => name === 'done')
-          .map(({ launch }) => launch as string)
-      : [],
-  )
-
-function plan() {
-  const done = doneIn(OUT)
-  const rounds: Turn[][] = []
-  for (const network of ['slow', 'fast'] as const) {
-    if (network === 'fast' && !values.fast) continue
-    for (let turn = 0; turn < ROUNDS[network]; turn++) {
-      // The diagnostic replaces the rotation only when selected alone.
-      const flows: Flow[] =
-        values.only === 'first-touch'
-          ? firstTouchPair(turn)
-          : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
-              (flow) => !values.only || values.only.split(',').includes(flow),
-            )
-      rounds.push(
-        flows
-          .map((flow) => ({ flow, network, turn }))
-          .filter((one) => !done.has(nameOf(one))),
-      )
-    }
-  }
-  return rounds.filter((round) => round.length)
-}
-
 let tries = 0
 /** A site of its own for each launch, also when it is tried again. */
 const originOf = (name: string, port: number) =>
   `http://${name}-${process.pid}-${tries++}.localhost:${port}`
 
 async function main() {
-  await serversAnswer()
-  const rounds = plan()
-  const now = rounds.slice(0, Number(values.rounds))
+  const { now, attempts } = plan(OUT, values)
   if (!now.length) return say('nothing left to do')
+  await serversAnswer()
   const devtools = await connect()
   const browser = new PhoneBrowser({
     devtools,
@@ -383,7 +330,11 @@ async function main() {
           return playerLaunch(times, 'touch')
         case 'first-touch':
         case 'second-touch':
-          return firstTouchLaunch(times, accounts.profile.casa, flow)
+          return firstTouchLaunch(
+            times,
+            accounts.profile.casa,
+            flow,
+          ).then<void>(() => undefined)
         case 'profile':
           return profileLaunch(times, accounts.profile.casa, 'touch')
         case 'votes': {
@@ -403,7 +354,7 @@ async function main() {
     for (const round of now) {
       for (const one of round) {
         const name = nameOf(one)
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < attempts; attempt++) {
           write({ name: 'begin', launch: name, attempt })
           const from = Date.now()
           const limit = new AbortController()
@@ -435,7 +386,7 @@ async function main() {
       }
     }
     write({ name: 'phone', ...(await phone()) })
-    say(`rounds left: ${Math.max(0, plan().length)}`)
+    say(`rounds left: ${plan(OUT, values).remaining}`)
   } finally {
     try {
       await browser.sweep()
