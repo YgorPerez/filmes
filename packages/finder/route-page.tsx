@@ -9,7 +9,6 @@ import { use, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { PhonePage, Routes } from './phone-page'
 import { TAB_ROUTE_NAMES } from './routes'
-import { StackedPages } from './stacked-pages'
 
 /** Every page of the stack stays mounted and only the top one shows. The native
  * stack changed pages some frames after React had drawn: the title she had left
@@ -17,14 +16,17 @@ import { StackedPages } from './stacked-pages'
  * skeleton and the page she had opened (#3416). Nothing here animates and Back
  * is the app's, so the phone needs nothing else of it. */
 function Pages({ state, descriptors }: NavigatorContentProps<object>) {
-  return (
-    <StackedPages
-      pages={state.routes.map(({ key }) => ({
-        key,
-        page: descriptors[key]?.render(),
-      }))}
-    />
-  )
+  return state.routes.map(({ key }, i) => (
+    <View
+      key={key}
+      style={[
+        StyleSheet.absoluteFill,
+        i === state.index ? undefined : { display: 'none' },
+      ]}
+    >
+      {descriptors[key]?.render()}
+    </View>
+  ))
 }
 
 const PhoneStack = createStandardRouterNavigator(Pages, StackRouter)
