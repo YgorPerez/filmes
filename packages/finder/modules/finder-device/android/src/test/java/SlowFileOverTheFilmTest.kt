@@ -1444,7 +1444,12 @@ class SlowFileOverTheFilmTest {
         }
     }
 
-    @Test fun restorationWaitsForTheFirstMeasureOnTheNewWifi() {
+    @Test fun restorationWaitsForTheFirstMeasureOnTheNewWifi() = restorationAfterWifiChange(insideCache = false)
+
+    // Link properties change after the last network poll, just before the lower file earns a return.
+    @Test fun restorationRechecksWifiInsideTheNetworkCacheWindow() = restorationAfterWifiChange(insideCache = true)
+
+    private fun restorationAfterWifiChange(insideCache: Boolean) {
         val app = RuntimeEnvironment.getApplication()
         val network = app.getSystemService(android.net.ConnectivityManager::class.java)
         shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
@@ -1455,7 +1460,14 @@ class SlowFileOverTheFilmTest {
         slow(playing)
         good(lower)
         val viewing = watching()
-        viewing.goesOn(20_000)
+        if (insideCache) {
+            // Offset surplus from the two-second polling cadence so the next poll would come after the return.
+            viewing.goesOn(16_000)
+            slow(lower, 1.0)
+            viewing.goesOn(4_000)
+            good(lower)
+            viewing.goesOn(8_000)
+        } else viewing.goesOn(20_000)
         assertEquals(lower.url, viewing.player().url)
         good(playing)
         shadowOf(network).setLinkProperties(network.activeNetwork, android.net.LinkProperties().apply { domains = "new.test" })

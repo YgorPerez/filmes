@@ -26,8 +26,9 @@ internal class NetworkSpeedWatch {
 
     // Repeated empty reads move the first sample forward, but cannot reserve the network forever.
     private var started: Long? = null
+    val observing get() = looks.isNotEmpty()
     val measuring: Boolean get() {
-        if (best > 0 || looks.isEmpty()) return false
+        if (best > 0 || !observing) return false
         val since = if (looks.size == 1) checkNotNull(started) else looks.first().first
         return looks.last().first - since < WINDOW_MS
     }

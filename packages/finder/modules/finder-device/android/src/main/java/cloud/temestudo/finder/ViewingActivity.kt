@@ -3809,7 +3809,7 @@ open class ViewingActivity : Activity() {
         val player = titleView?.player ?: return stopImproving()
         if (!plentyAhead() || heldBy(player) < OTHER_READY_MS * player.playbackParameters.speed || !player.playWhenReady || player.playbackState == Player.STATE_BUFFERING ||
             picking != null || backupSearch != null || toTv?.going == true) return stopImproving()
-        if (improving == null && betterFirst == null && speedWatch.measuring) return
+        if (improving == null && betterFirst == null && waitsForNetwork()) return
         improvingFound?.let { waiting ->
             val work = improving
             if (work == null || work.cancelled) improvingFound = null
@@ -4858,7 +4858,7 @@ open class ViewingActivity : Activity() {
                 defer = speedWatch.almost(now, held))) return leaveSlow(source, player.duration.takeIf { it > 0 })
         val restore = restoreHeight ?: return
         if (counts && !stands && onWifi() && !triedRestore && exact == null &&
-            slowWatch.headroom(now, held, left, player.playbackParameters.speed) && !speedWatch.measuring) {
+            slowWatch.headroom(now, held, left, player.playbackParameters.speed) && !waitsForNetwork()) {
             triedRestore = true
             leaveSlow(source, player.duration.takeIf { it > 0 }, restore)
         }
@@ -6775,11 +6775,16 @@ open class ViewingActivity : Activity() {
         if (network != null) store.speeds.saw(network, speedPlay, speed)
     }
 
+    /** Before an optional comparison takes the network, recheck even a change of link properties on the same Wi-Fi.
+     * On a mismatch the next uncontended look starts the new network's first window. */
+    private fun waitsForNetwork() = speedWatch.measuring ||
+        (speedWatch.observing && networkNow(SystemClock.elapsedRealtime(), refresh = true) != watchedNetwork.first)
+
     private var networkSeen: String? = null
     private var networkSeenAt = -NETWORK_LOOK_MS
-    /** The device is asked for it once in [NETWORK_LOOK_MS]. */
-    private fun networkNow(now: Long): String? {
-        if (now - networkSeenAt >= NETWORK_LOOK_MS) {
+    /** Routine samples share the network key for [NETWORK_LOOK_MS]. */
+    private fun networkNow(now: Long, refresh: Boolean = false): String? {
+        if (refresh || now - networkSeenAt >= NETWORK_LOOK_MS) {
             networkSeenAt = now
             networkSeen = networkKey()
         }
