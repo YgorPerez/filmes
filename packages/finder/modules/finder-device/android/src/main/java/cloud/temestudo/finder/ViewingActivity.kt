@@ -4584,7 +4584,8 @@ open class ViewingActivity : Activity() {
             operation = "replacement"
             // Those above the one she chose in the list count too: the search starts from the top.
             val from = if (source.manual || back) 0 else source.next
-            raceFiles(titleId, source.data, source.next, { resolve(titleId, from) }, recoveryHeight = heldHeight(source))
+            // A remembered height still needs the resolver to try the original voice before a dub.
+            raceFiles(titleId, source.data, source.next, { resolve(titleId, from) }, recoveryHeight = pinnedHeight)
             recoveryActions()
         } else {
             stages.failed()
