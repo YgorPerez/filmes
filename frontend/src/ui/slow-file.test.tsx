@@ -1954,6 +1954,37 @@ it.each(['slow', 'timeout'])(
   },
 )
 
+it('does not repeat expired upgrade links until a new window of sustained recovery', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]
+  const session = await playing(2)
+  const delay = { b: 45, c: 45 }
+  linksTake(delay)
+  await session.runs(50)
+  expect(expected()).toEqual(['b', 'c'])
+  expect(slowSteps().filter((reason) => reason === 'late')).toHaveLength(2)
+  expect(slowSteps()).toContain('kept')
+  session.reel().rate = 1
+  delay.b = 0
+  await session.runs(40)
+  expect(expected()).toEqual(['b', 'c'])
+  expect(session.file()).toBe('a')
+  session.reel().rate = 2
+  await session.runs(40)
+  expect(expected()).toEqual(['b', 'c', 'b'])
+  expect(session.file()).toBe('b')
+})
+
+it('keeps the pending upgrade link eligible when its peer expires', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]
+  const session = await playing(2)
+  linksTake({ b: 45, c: 16 })
+  await session.runs(55)
+  expect(expected()).toEqual(['b', 'c'])
+  expect(session.file()).toBe('c')
+})
+
 it('wraps to a recovered peer after both 1080p openings timed out', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]

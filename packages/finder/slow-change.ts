@@ -349,8 +349,10 @@ export class SlowChange<F extends SourceDetail, S> {
   private tried = 0
   /** The quality below, once it has its turn: no other comes after it. */
   private down?: number
-  /** The provider or the account failed: nothing more is asked for. */
   private readonly mismatches = new Set<string | undefined>()
+  /** A pending peer may still win. Expired links only return in a new comparison. */
+  private readonly expired = new Set<string | undefined>()
+  /** The provider or the account failed: nothing more is asked for. */
   private refused = false
   /** Since when no file is on trial; none as the next look begins a turn. */
   private waits?: number
@@ -534,7 +536,10 @@ export class SlowChange<F extends SourceDetail, S> {
       ? files.slice(start).concat(files.slice(0, start))
       : files
     return ordered.find(
-      ({ fileId }) => !asked.includes(fileId) && !this.mismatches.has(fileId),
+      ({ fileId }) =>
+        !asked.includes(fileId) &&
+        !this.mismatches.has(fileId) &&
+        !this.expired.has(fileId),
     )
   }
 
@@ -875,12 +880,11 @@ export class SlowChange<F extends SourceDetail, S> {
     this.trial = undefined
     this.rememberTrial(left.file)
     this.links = this.links.filter((each) => each !== left)
-    if (
-      this.of.restoring &&
-      !(error instanceof TooSlow || error instanceof TooLate)
-    )
-      this.mismatches.add(left.file.fileId)
-    else if (!this.of.restoring || !this.links.length) this.tried++
+    if (!this.of.restoring) this.tried++
+    else if (error instanceof TooSlow || error instanceof TooLate) {
+      this.expired.add(left.file.fileId)
+      if (!this.links.length) this.tried++
+    } else this.mismatches.add(left.file.fileId)
     this.waits = undefined
     const goesOn = this.of.failed(left.file, error, false)
     left.stop.abort()
