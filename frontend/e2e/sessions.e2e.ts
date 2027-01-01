@@ -31,6 +31,7 @@ import {
 import {
   type Browser,
   type BrowserContext,
+  type CDPSession,
   type Locator,
   type Page,
   type TestInfo,
@@ -1802,6 +1803,116 @@ test('a Presente votes card by card and her no swaps the film', async ({
   )
 })
 
+async function checkVoteTarget(
+  target: Locator,
+  finger: CDPSession,
+  place: (at: number) => Promise<void>,
+) {
+  const page = target.page()
+  const undo = page.getByRole('button', { name: 'Desfazer', exact: true })
+  const { x, y } = await target.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const x = rect.x + rect.width / 2
+    const y = rect.y + rect.height / 2
+    if (document.elementFromPoint(x, y)?.closest('button') !== element)
+      throw new Error('Vote button covered')
+    return { x, y }
+  })
+  const touch = (
+    type: 'touchStart' | 'touchMove' | 'touchCancel' | 'touchEnd',
+    touchPoints: { x: number; y: number }[],
+  ) => finger.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', [{ x, y }])
+  await touch('touchCancel', [])
+  await touch('touchStart', [{ x, y }])
+  await touch('touchMove', [{ x, y: y - 100 }])
+  await touch('touchEnd', [])
+  await place(1)
+  await page.touchscreen.tap(x, y)
+  await place(2)
+  await undo.click()
+  await place(1)
+  // Even with auto, two quick taps here can vote on successive titles.
+  await page.touchscreen.tap(x, y)
+  await page.touchscreen.tap(x, y)
+  await place(3)
+  await undo.click()
+  await place(2)
+  await undo.click()
+  await place(1)
+}
+
+async function checkLinkTaps(page: Page) {
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true })
+  const place = (at: number) =>
+    expect(page.getByText(`Título ${at} de 3`, { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Votar nos títulos' }).click()
+  await expect(button('Pular')).toBeVisible()
+  for (const name of ['Topo', 'Quero'])
+    await expect(button(name)).toHaveCSS('touch-action', 'auto')
+  await pastTutorial(page)
+  await place(1)
+  await button('Mais sobre o título').click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  for (const name of ['Topo', 'Quero'])
+    await expect(sheet.getByRole('button', { name, exact: true })).toHaveCSS(
+      'touch-action',
+      'auto',
+    )
+  await sheet.getByRole('button', { name: 'Fechar' }).click()
+  await expect(sheet).toBeHidden()
+  for (const name of ['Não', 'Já vi'])
+    await expect(button(name)).toHaveCSS('touch-action', 'auto')
+  for (const name of ['Topo', 'Quero'])
+    await expect(button(name)).toHaveCSS('touch-action', 'manipulation')
+
+  const finger = await page.context().newCDPSession(page)
+  for (const name of ['Topo', 'Quero'])
+    await checkVoteTarget(button(name), finger, place)
+  await pinchVote(page, finger)
+  await finger.detach()
+  await page.keyboard.press('ArrowRight')
+  await place(2)
+  await button('Quero').tap()
+  await place(3)
+  await page.reload()
+  await place(3)
+}
+
+async function pinchVote(page: Page, finger: CDPSession) {
+  const want = page.getByRole('button', { name: 'Quero', exact: true })
+  const box = (await want.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  for (const dx of [20, 40, 60, 80])
+    await finger.send('Input.dispatchTouchEvent', {
+      type: dx === 20 ? 'touchStart' : 'touchMove',
+      touchPoints: [
+        { x: x - dx, y },
+        { x: x + dx, y },
+      ],
+    })
+  await finger.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  })
+  await expect
+    .poll(() => page.evaluate(() => window.visualViewport!.scale))
+    .toBeGreaterThan(1)
+  await expect(page.getByText('Título 1 de 3', { exact: true })).toBeVisible()
+  await finger.send('Emulation.resetPageScaleFactor')
+}
+
+test(
+  'link vote touch targets and consecutive taps (#4846)',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Needs a touch screen')
+    await asSharedGuest({ page, browser }, info, checkLinkTaps)
+  },
+)
+
 // The film her saved não brings can be dealt ahead of the ones she answered
 // (#4995): here the Dono's sim puts it first. A third Presente, who never
 // votes, keeps that sim from being a match.
@@ -2512,6 +2623,11 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await swipe.getByRole('button', { name: 'Votar por link' }).click()
   await pastTutorial(page)
   await expect(swipe.getByRole('heading', { name: first })).toBeVisible()
+  for (const name of ['Topo', 'Quero'])
+    await expect(swipe.getByRole('button', { name, exact: true })).toHaveCSS(
+      'touch-action',
+      'auto',
+    )
   await swipe.getByRole('button', { name: 'Topo', exact: true }).click()
   await expect(swipe.getByRole('heading', { name: second })).toBeVisible()
   await swipe.getByRole('button', { name: 'Não', exact: true }).click()

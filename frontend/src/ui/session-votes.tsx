@@ -94,6 +94,7 @@ import {
   type VoteRefusal,
   sessionPath,
 } from '#/content/paths'
+import { cx } from './ds/cx'
 import { Option } from './ds/option'
 import { FormButton, AppLink, BusyLabel } from './ds/button'
 import {
@@ -456,6 +457,7 @@ function deckParts(deck: VoteDeck, revote: boolean) {
 }
 
 type CardStepProps = {
+  skipDoubleTapZoom?: boolean
   busy?: boolean
   pass?: ReactNode
   stage: SharedStage
@@ -614,7 +616,11 @@ function VotingCard({
         viewer={step.people.find((p) => p.owner)?.slug ?? null}
         motion={motion}
       />
-      <DeckButtons motion={motion} quitting={quitting} />
+      <DeckButtons
+        motion={motion}
+        quitting={quitting}
+        skipDoubleTapZoom={step.skipDoubleTapZoom ?? false}
+      />
     </>
   )
 }
@@ -625,7 +631,9 @@ type CardMotion = Omit<ReturnType<typeof useCardStep>, 'state' | 'open'>
 function DeckButtons({
   motion: { answer, cue, swipe },
   quitting = false,
+  skipDoubleTapZoom = false,
 }: {
+  skipDoubleTapZoom?: boolean
   motion: CardMotion
   quitting?: boolean
 }) {
@@ -633,7 +641,13 @@ function DeckButtons({
     // Under the card, in the middle of the stage: no `mx-auto`, which starts
     // a wide window's column at its left edge (base.css).
     <div className="w-full max-w-page self-center px-4 pt-2 pb-sheet-foot">
-      <VoteButtons cast={answer} cue={cue} held={swipe.held} busy={quitting} />
+      <VoteButtons
+        cast={answer}
+        cue={cue}
+        held={swipe.held}
+        busy={quitting}
+        skipDoubleTapZoom={skipDoubleTapZoom}
+      />
     </div>
   )
 }
@@ -1245,7 +1259,7 @@ type DeckState = ReturnType<typeof useDeck>
 function DeckCard({
   film,
   state: { films, voting, rewatch },
-  options: { deck, exit, voter, status, tutorial },
+  options: { deck, exit, voter, status, tutorial, revote },
 }: {
   film: Film
   state: DeckState
@@ -1257,6 +1271,7 @@ function DeckCard({
   )
   return (
     <CardStep
+      skipDoubleTapZoom={!revote}
       film={film}
       next={films[votes.length + 1]}
       ahead={films[votes.length + 2]}
@@ -1315,7 +1330,9 @@ function VoteButtons({
   cue = null,
   held = false,
   busy = false,
+  skipDoubleTapZoom = false,
 }: {
+  skipDoubleTapZoom?: boolean
   cast: (vote: Vote) => void
   /** The answer a card on the deck goes toward: its button lights up. */
   cue?: Cue | null
@@ -1332,7 +1349,12 @@ function VoteButtons({
           type="button"
           disabled={!live || busy}
           onClick={() => cast(button.vote)}
-          className="flex w-16 cursor-pointer flex-col items-center gap-1.5 text-caption leading-tight text-fg disabled:cursor-default"
+          className={cx(
+            'flex w-16 cursor-pointer flex-col items-center gap-1.5 text-caption leading-tight text-fg disabled:cursor-default',
+            skipDoubleTapZoom &&
+              (button.vote === 'yes' || button.vote === 'like') &&
+              'touch-manipulation',
+          )}
         >
           <ButtonFace
             icon={button.icon}
