@@ -1516,7 +1516,7 @@ it('a commentary track cannot stand in for the original at promotion', () => {
 it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
   'keeps the foreground and releases an unsafe %s comparison',
   async (reason) => {
-    files.splice(2)
+    const previews: HTMLVideoElement[] = []
     const read = props.readAlignment!
     const signals: AbortSignal[] = []
     vi.spyOn(props, 'readAlignment').mockImplementation(
@@ -1524,6 +1524,7 @@ it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
         signals.push(signal)
         const evidence = (await read(video, at, signal))!
         if (!video.muted) return evidence
+        previews.push(video)
         if (reason === 'unknown') return null
         if (reason === 'edition') evidence.edition += '-other'
         if (reason === 'scene') evidence.samples[1]!.luma = 'ff'.repeat(48)
@@ -1535,13 +1536,25 @@ it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
       },
     )
     const session = await playing()
+    const foreground = session.reel().video
     await session.runs(18)
     expect(signals).toHaveLength(2)
     expect(signals.every((signal) => signal.aborted)).toBe(true)
-    expect(session.beside()).toBeUndefined()
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.beside()).toBe('c')
+    expect(session.preview()?.video).not.toBe(previews[0])
     expect(session.file()).toBe('a')
     expect(session.reel().video.muted).toBe(false)
     expect(session.reel().at).toBe(58)
+    await session.runs(9)
+    expect(signals).toHaveLength(4)
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+    expect(previews).toHaveLength(2)
+    expect(previews.every((video) => video.muted)).toBe(true)
+    expect(session.beside()).toBeUndefined()
+    expect(session.reel().video).toBe(foreground)
+    expect(foreground.muted).toBe(false)
+    expect(session.reel().at).toBe(67)
   },
 )
 
