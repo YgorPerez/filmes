@@ -1,3 +1,4 @@
+import media from '../../packages/finder/alignment-golden.json' with { type: 'json' }
 import { expect, test } from 'vite-plus/test'
 import { fixture, observe, report } from './player-pilot.ts'
 
@@ -128,4 +129,24 @@ test('ends a synthetic window at the startup deadline or after the full observed
   trial.sample(200, 2, 440)
   expect(trial.deadline(5199, 5)).toBe('running')
   expect(trial.deadline(5200, 5)).toBe('complete')
+})
+
+test('reports preview eligibility independently from playback success', () => {
+  const trial = observe()
+  const place = {
+    atMs: 250,
+    revision: 1,
+    original: 'jpn',
+    network: 'wired',
+    extraBytes: 0,
+  }
+  for (const [candidate, reason] of [
+    [media.aligned, 'aligned'],
+    [media.cut, 'scene'],
+    [media.audio, 'audio'],
+    [media.captions, 'captions'],
+  ] as const) {
+    expect(trial.preview(place, media.film, candidate)).toBe(reason)
+    expect(trial.result.start).toBeNull()
+  }
 })
