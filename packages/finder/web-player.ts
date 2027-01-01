@@ -4517,7 +4517,7 @@ function useSource(
     const heard =
       (said && namesLanguage(said) ? said : heardIn(playing)) ?? picked
     if (!heard && props.episode && !asksOriginal) return undefined
-    const mine = heard && heard !== picked ? [heard] : []
+    const mine = !asksOriginal && heard && heard !== picked ? [heard] : []
     const hers = [...known, ...mine].filter(
       (code) => avoided.current || acceptsAudio(profile, [code], known),
     )
@@ -4529,14 +4529,11 @@ function useSource(
   }
   /** The same for a film that stalls with no quality remembered (#6160), as in
    * the app: the voice she picked, the original and the profile's, but never one
-   * she left. One that only played may be a dub of the last resort. After them
-   * the film comes back; one that showed no picture has none to come back to, and
-   * any may play (#2703). */
+   * she left. One that only played may be a dub of the last resort. The same order applies before the first picture. */
   function voicesOfStall(playing: Source): KeptVoices | undefined {
     const [original] =
       playing.originalAudio ?? listed.current.originalAudio ?? []
-    if (props.episode || !original || pictured.current !== playing.url)
-      return undefined
+    if (props.episode || !original) return undefined
     const profiles = automaticLanguage(props, listed.current)
     const turns = [voice, original, profiles].flatMap((code) =>
       code ? [[language(code), code] as const] : [],
@@ -6315,9 +6312,6 @@ function useSource(
           (trigger === 'stalled' ? voicesOfStall(source) : undefined))
         : undefined
     keptVoices.current = turns
-    // It showed no picture, so it has none to come back to (#6160).
-    const anyMayPlay =
-      pictured.current !== source?.url && !onlyAudio(props.profile)
     const original =
       turns?.left[0] ??
       (switching
@@ -6331,7 +6325,7 @@ function useSource(
             onlyOriginal(onlyAudio(props.profile)))
             ? originals[0]
             : undefined))
-        : (mediaFailed && trigger === 'stalled' && !anyMayPlay) ||
+        : (mediaFailed && trigger === 'stalled') ||
             (!props.episode && (newQuality || (automatic && pinnedHeight())))
           ? originals?.[0]
           : undefined)

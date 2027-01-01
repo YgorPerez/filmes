@@ -1020,15 +1020,6 @@ it.each([
     waits: 'c',
     plays: 'c',
   },
-  {
-    name: 'stays in English with no original left',
-    asks: 'original',
-    answers: [
-      { audio: english, resolution: 1080 },
-      { audio: english, resolution: 1080 },
-    ],
-    plays: 'b',
-  },
 ])(
   'a remembered quality whose file stops $name',
   async ({ asks, answers, waits, plays, missed }) => {
@@ -1057,6 +1048,27 @@ it.each([
         })
         cleanup()
       }
+  },
+)
+
+it.each([true, false])(
+  'does not move to a second dub at the remembered quality (film %s)',
+  async (film) => {
+    for (const trigger of ['stalled', 'error'] as const) {
+      const dub = { audio: english, resolution: 1080 }
+      const next = await fallsBack(
+        'original',
+        ['ja'],
+        [dub, dub],
+        undefined,
+        film,
+      )
+      await act(async () => next.current.recovered())
+      await act(() => next.current.play(1, true, trigger))
+      expect(next.current.source?.fileId).toBe(id('a'))
+      expect(next.current.failure).toBeDefined()
+      cleanup()
+    }
   },
 )
 
@@ -1219,14 +1231,24 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
   it.each([
     { name: 'leaves its turn to no other dub', picture: true, plays: 'a' },
     {
-      name: 'leaves its turn to another dub before its first picture (#2703)',
+      name: 'leaves its turn to no other dub before its first picture',
       picture: false,
-      plays: 'b',
+      plays: 'a',
     },
   ])('a dub that played for lack of another $name', async (each) => {
     const answers = [{ audio: korean }, { audio: korean }]
     const player = await stalls('original', answers, undefined, each.picture)
     expect(player.current.source?.fileId).toBe(id(each.plays))
+  })
+
+  it('keeps a voice picked before the first picture', async () => {
+    const player = await stalls(
+      'original',
+      [{ audio: korean }, { audio: japanese }, { audio: english }],
+      'en',
+      false,
+    )
+    expect(player.current.source?.fileId).toBe(id('c'))
   })
 
   it('does not look for the language that she left', async () => {
