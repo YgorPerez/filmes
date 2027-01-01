@@ -3,6 +3,7 @@
 // `e2e/long-lists`, with their own timing code, on the phone's Chrome.
 //
 //   node measure.mjs --out <file> [--rounds 2]      the next rounds not done yet
+//   node measure.mjs --only first-touch --out <separate file>   paired You to Settings
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
 // `servers.mjs` answers on this machine. The phone reaches it by `adb
@@ -25,9 +26,11 @@ import { OUT } from './env'
 import {
   playerLaunch,
   profileLaunch,
+  firstTouchLaunch,
   settingsLaunch,
   voteLaunch,
 } from '../../e2e/flow-baselines.e2e'
+import { firstTouchPair, type TouchArm } from '../flow-timing'
 import { benchmarkIndex } from '../../e2e/flow-launch'
 import { findAll, launch as searchLaunch } from '../../e2e/search-results.e2e'
 import {
@@ -62,7 +65,7 @@ const FLOWS = [
   'search',
   'lists',
 ] as const
-type Flow = (typeof FLOWS)[number]
+type Flow = (typeof FLOWS)[number] | TouchArm
 
 const run = promisify(execFile)
 /** One adb command, in the keeper's session of the phone. */
@@ -196,13 +199,15 @@ function plan() {
   for (const network of ['slow', 'fast'] as const) {
     if (network === 'fast' && !values.fast) continue
     for (let turn = 0; turn < ROUNDS[network]; turn++) {
-      // Another flow is first each time: the phone warms up on the way.
-      const flows = FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!)
+      // The diagnostic replaces the rotation only when selected alone.
+      const flows: Flow[] =
+        values.only === 'first-touch'
+          ? firstTouchPair(turn)
+          : FLOWS.map((_, i) => FLOWS[(i + turn) % FLOWS.length]!).filter(
+              (flow) => !values.only || values.only.split(',').includes(flow),
+            )
       rounds.push(
         flows
-          .filter(
-            (flow) => !values.only || values.only.split(',').includes(flow),
-          )
           .map((flow) => ({ flow, network, turn }))
           .filter((one) => !done.has(nameOf(one))),
       )
@@ -230,7 +235,10 @@ async function main() {
   const optionsOf = (flow: Flow, network: Network, origin: string) => ({
     origin,
     network,
-    cookies: accounts[flow].cookies,
+    cookies:
+      accounts[
+        flow === 'first-touch' || flow === 'second-touch' ? 'profile' : flow
+      ].cookies,
   })
   try {
     write({ name: 'phone', ...(await phone()) })
@@ -373,6 +381,9 @@ async function main() {
           return settingsLaunch(times, 'touch')
         case 'player':
           return playerLaunch(times, 'touch')
+        case 'first-touch':
+        case 'second-touch':
+          return firstTouchLaunch(times, accounts.profile.casa, flow)
         case 'profile':
           return profileLaunch(times, accounts.profile.casa, 'touch')
         case 'votes': {
