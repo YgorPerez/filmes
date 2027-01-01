@@ -5377,7 +5377,9 @@ open class ViewingActivity : Activity() {
         // It played already, and there is no other.
         if (only != null) return false
         val slow = afterSlow?.takeIf { it.first == source.data.optString("fileId") }
-        val another = notAsLongAs(filmDuration(source), length) || slow != null && isOther(source, length, slow.second)
+        val duration = filmDuration(source)
+        val catalogMismatch = notAsLongAs(duration, length)
+        val another = catalogMismatch || slow != null && isOther(source, length, slow.second)
         // With a search to go on with, a file that has none of the voice she picked is no answer to her.
         val held = originalVoice ?: heldVoice ?: language.picked.takeIf { searchWaits }
         val wanted = held ?: requestedAudio
@@ -5397,7 +5399,14 @@ open class ViewingActivity : Activity() {
         lastMedia = "media_$reason" to null
         // The reason is of this file, not of one that broke before it.
         if (lastFailed != null) lastFailed = source.data
-        trace.note("recovery", reason)
+        // Temporary evidence for failure 164, before the replacement changes the playing file.
+        if (another) {
+            trace.note("recovery", reason,
+                "resolution" to playingResolution(source.data, source.next),
+                "videoMs" to length,
+                "catalogMs" to labelMinutes(duration)?.times(60_000L),
+                "previousMs" to slow?.second?.takeUnless { catalogMismatch })
+        } else trace.note("recovery", reason)
         fileStart.leave(LeftFile.WRONG_FILE, reason, audio = if (another) null
             else source.leftFor(if (refused && held == null) language.order else listOfNotNull(wanted), tracks))
         titleView?.player?.playWhenReady = false
