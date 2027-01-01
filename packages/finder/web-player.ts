@@ -388,6 +388,8 @@ type Selection = {
   guessed?: string[]
   /** She chose this file, or its language, by hand (#2705). */
   picked?: boolean
+  /** The request that opened this file, if she chose a voice instead of a file. */
+  pickedVoice?: string
   /** She chose this very file (#4323). */
   byHand?: boolean
 }
@@ -525,18 +527,20 @@ function previousPlay(props: FilmPlayerProps): Pick<
 /** Whether the voice `wanted` came: one that did not come plays in no file. */
 function voiceCameIn(
   video: HTMLVideoElement,
-  { hint, original }: Selection,
+  { original }: Selection,
   wanted: string,
   /** What the page itself plays of the file, which its label may not say. */
   read?: string,
 ) {
-  const spoken = spokenLanguage(
-    (video as { audioTracks?: Tracks }).audioTracks,
-    read ?? hint,
-  )
+  // A release label cannot confirm what played. Use the reader or the
+  // browser's active dialogue, never an unidentified track or commentary.
+  const active = audioOf(video).find((track) => track.enabled)
+  const spoken =
+    read ?? (active && !isAside(active) ? active.language : undefined)
+  if (!spoken || !namesLanguage(spoken)) return false
   if (wanted === 'original')
-    return Boolean(spoken && original?.some((code) => speaks([spoken], code)))
-  return !spoken || speaks([spoken], wanted)
+    return Boolean(original?.some((code) => speaks([spoken], code)))
+  return speaks([spoken], wanted)
 }
 function keepPlay(
   key: string,
@@ -550,7 +554,7 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { hers, aside, subtitles, picked, byHand } = selection
+    const { hers, aside, subtitles, picked, byHand, pickedVoice } = selection
     const came = hers && (aside || voiceCameIn(video, selection, hers, read))
     browserStorage()?.setItem(
       key,
@@ -558,7 +562,11 @@ function keepPlay(
         fileId,
         voice: came && !alone ? hers : undefined,
         subtitles,
-        picked: picked || undefined,
+        picked:
+          (picked &&
+            (!pickedVoice ||
+              voiceCameIn(video, selection, pickedVoice, read))) ||
+          undefined,
         byHand: byHand || undefined,
       }),
     )
@@ -10544,6 +10552,7 @@ export function usePlayer(
     selection.current.original = shown?.originalAudio
     selection.current.guessed = shown?.guessedOriginal
     const again = shown?.fileId === initialTracks.fileId
+    selection.current.pickedVoice = shown?.pickedVoice
     selection.current.picked = shown?.manual || (initialTracks.picked && again)
     selection.current.byHand = shown?.byHand || (initialTracks.byHand && again)
     if (!video || !shown) return

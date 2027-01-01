@@ -346,6 +346,50 @@ describe('the next episode (#6162)', () => {
     expect((await plays(ALL, episode(2))).on()).toBe('en')
   })
 
+  it.each([
+    { tracks: ['ru'], picked: false },
+    { tracks: ['und'], picked: false },
+    { tracks: [], picked: false },
+    { tracks: ['en Commentary'], picked: false },
+    { tracks: ['ru', 'en'], picked: true },
+  ])(
+    'keeps the file and its requested voice only when heard in $tracks',
+    async ({ tracks, picked }) => {
+      const first = await plays(['ru', 'de'], episode(1))
+      await first.asks('en')
+      expect(first.file()).toBe(OTHER)
+      await first.shows(tracks)
+      await first.leave()
+      const key = Object.keys(localStorage).find((k) =>
+        k.startsWith('finder:last'),
+      )!
+      const last = JSON.parse(localStorage.getItem(key)!) as {
+        fileId: string
+        picked?: boolean
+        voice?: string
+      }
+      expect(last.fileId).toBe(OTHER)
+      expect(last.picked).toBe(picked || undefined)
+      expect(last.voice).toBe(picked ? 'en' : undefined)
+      expect((await plays(ALL, episode(2))).on()).toBe(picked ? 'en' : 'de')
+    },
+  )
+
+  it('keeps an explicit file even with no identified voice', async () => {
+    const first = await plays(['ru', 'de'], episode(1))
+    await first.asks()
+    await first.shows(['und'])
+    await first.leave()
+    const key = Object.keys(localStorage).find((k) =>
+      k.startsWith('finder:last'),
+    )!
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+      fileId: OTHER,
+      picked: true,
+      byHand: true,
+    })
+  })
+
   it('starts in the voice another file brought', async () => {
     const first = await plays(['ru', 'de'], episode(1))
     await first.asks('en')
