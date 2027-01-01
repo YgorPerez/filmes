@@ -36,6 +36,7 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
       '8',
       '--flows',
       'app_start,play_to_picture',
+      '--fresh-fixture',
       '--controls',
       '--manage-session',
       '--relay',
@@ -50,6 +51,7 @@ describe('device-suite CLI parser and HTTP clip link-speed probe', () => {
     expect(parsed.requestId).toBe(42)
     expect(parsed.flows).toEqual(['app_start', 'play_to_picture'])
     expect(parsed.includeControls).toBe(true)
+    expect(parsed.freshFixture).toBe(true)
     expect(parsed.manageSession).toBe(true)
     expect(parsed.minLinkMBps).toBe(8)
     expect(parsed.relayPorts).toEqual([

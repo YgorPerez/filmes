@@ -25,6 +25,7 @@ import {
   buildSuiteRequest,
   createDevqSession,
   DEVQ_EXIT,
+  FIRE_TV_DEFAULT_RELAYS,
   runCommand,
   type CommandRunner,
 } from './devq.ts'
@@ -52,7 +53,11 @@ const LAST_RUN = '1h'
 const REAL_SOURCES_TURN = '1h'
 
 export type Apks = { readonly base: string; readonly candidate: string }
-export type Version = { readonly code: number; readonly name: string }
+export type Version = {
+  readonly code: number
+  readonly name: string
+  readonly sourceSha256?: string
+}
 
 /** A command that failed, by its exit code: what it said may be private. */
 class CommandError extends Error {
@@ -76,20 +81,27 @@ const answering =
     return stdout.trim()
   }
 
-/** A file that is there only while `task` runs. */
-async function withFile<A>(
+export async function withDailyFolder<A>(
+  task: (folder: string) => Promise<A>,
+): Promise<A> {
+  const folder = mkdtempSync(join(tmpdir(), 'device-suite-'))
+  try {
+    return await task(folder)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+function withFile<A>(
   name: string,
   text: string,
   task: (path: string) => Promise<A>,
 ): Promise<A> {
-  const folder = mkdtempSync(join(tmpdir(), 'device-suite-'))
-  try {
+  return withDailyFolder((folder) => {
     const path = join(folder, name)
     writeFileSync(path, text)
-    return await task(path)
-  } finally {
-    rmSync(folder, { recursive: true, force: true })
-  }
+    return task(path)
+  })
 }
 
 /** The report a keeper sent back, when it is of this target (a concrete device
@@ -123,9 +135,13 @@ export function readReport(
   return ours ? (value as SuiteReport) : null
 }
 
-function resultIn(output: string): unknown {
+function requestIn(output: string) {
   try {
-    return (JSON.parse(output) as { result?: unknown }).result
+    return JSON.parse(output) as {
+      result?: unknown
+      run?: { started_at?: string }
+      closed_at?: string
+    }
   } catch {
     // Not a request: the exit code says what became of it.
     return undefined
@@ -149,12 +165,14 @@ type QueuedRequest = {
   readonly requester?: unknown
   readonly suite?: unknown
   readonly purpose?: unknown
+  readonly submitted_at?: unknown
+  readonly progress?: unknown
   readonly created_at?: unknown
   readonly createdAt?: unknown
 }
 
 function requestDate(entry: QueuedRequest): string | null {
-  for (const field of [entry.created_at, entry.createdAt]) {
+  for (const field of [entry.submitted_at, entry.created_at, entry.createdAt]) {
     if (typeof field === 'string') {
       const match = /^(\d{4}-\d{2}-\d{2})(?:$|[^0-9])/.exec(field.trim())
       if (match) return match[1]!
@@ -298,7 +316,8 @@ export function devicesOver(
     minutes: number,
   ) => {
     const { candidateSha256 } = await ensureLabApks()
-    const request = buildSuiteRequest({
+    const { script, only_this_device, ...request } = buildSuiteRequest({
+      relayPorts: FIRE_TV_DEFAULT_RELAYS,
       device: target,
       onlyThisDevice: target !== 'tv',
       requester: DAILY_REQUESTER,
@@ -316,6 +335,12 @@ export function devicesOver(
     return send(
       {
         ...request,
+        ...(only_this_device ? { only_this_device } : {}),
+        steps: [
+          'Use a prepared filmes checkout of the candidate commit with frontend built. Set DEVQ_DEVICE and DEVQ_REQUEST_ID to the claimed device and request number. Run from the directory containing both attached APKs, with FILMES pointing to the checkout.',
+          `node "$FILMES"/${script} --fresh-fixture --request-id $DEVQ_REQUEST_ID --base-commit ${builds.base.commit} --candidate-commit ${builds.candidate.commit}`,
+          `Keep the session open for the script. Stop on human activity, when the queue asks you to yield, or after ${minutes} minutes including setup and restoration. Restore the device and return the report.`,
+        ],
         measure: [
           ...request.measure,
           'the JSON the script prints, whole and unchanged, as the result; the request is done also when it says regressed',
@@ -348,7 +373,7 @@ export function devicesOver(
         if (!isDailySuiteRequest(entry)) continue
         if (!isTargetDevice(entry.device, target)) continue
         const entryDate = requestDate(entry)
-        if (entryDate !== null && entryDate >= today) continue
+        if (entryDate === null || entryDate >= today) continue
         const id =
           typeof entry.id === 'number' || typeof entry.id === 'string'
             ? String(entry.id)
@@ -361,7 +386,7 @@ export function devicesOver(
           'superseded by the next daily run',
         ])
         cancelled.push(
-          exitCode === DEVQ_EXIT.OK
+          exitCode === DEVQ_EXIT.OK && entry.progress == null
             ? {
                 id,
                 device: target,
@@ -382,8 +407,15 @@ export function devicesOver(
       const id = await submit(target, builds, minutes)
       const ended = await endOf(id, TURN)
       if (ended === null) return { status: 'not_run', reason: 'no_idle_time' }
-      const report = readReport(resultIn(ended.stdout), target, builds)
-      if (report !== null) return { report }
+      const request = requestIn(ended.stdout)
+      const report = readReport(request?.result, target, builds)
+      if (report !== null) {
+        const started = Date.parse(request?.run?.started_at ?? '')
+        const closed = Date.parse(request?.closed_at ?? '')
+        return closed > started
+          ? { report, deviceMinutes: (closed - started) / 60_000 }
+          : { report }
+      }
       return (
         WITHOUT_REPORT.get(ended.exitCode) ?? {
           status: 'not_run',
@@ -403,7 +435,7 @@ export function devicesOver(
       const ended = await endOf(id, REAL_SOURCES_TURN)
       if (ended === null) return { status: 'not_run', reason: 'no_idle_time' }
       const { exitCode, stdout } = ended
-      if (exitCode === WAIT.DONE) return { result: resultIn(stdout) }
+      if (exitCode === WAIT.DONE) return { result: requestIn(stdout)?.result }
       const without = WITHOUT_RESULT.get(exitCode)
       if (without === undefined) throw new CommandError('devq wait', exitCode)
       return without
@@ -425,6 +457,7 @@ type Listed = {
 export function issuesOver(run: CommandRunner): RegressionIssues {
   const answer = answering(run)
   const gh = async (...args: string[]) => {
+    await answer('gh', ['auth', 'switch', '-u', OWNER])
     const token = await answer('gh', ['auth', 'token', '--user', OWNER])
     return answer('gh', [...args, '-R', REPO], {
       ...process.env,
@@ -545,7 +578,10 @@ export const commitsOver =
   }
 
 async function releasedNow(): Promise<Version> {
-  const answer = await fetch(RELEASED, { cache: 'no-store' })
+  const answer = await fetch(RELEASED, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30_000),
+  })
   if (!answer.ok) throw new Error(`the site answered ${answer.status}`)
   return ((await answer.json()) as Version[])[0]!
 }
@@ -559,6 +595,7 @@ export async function buildsFor(
   released: () => Promise<Version> = releasedNow,
 ): Promise<DailyBuilds> {
   const git = gitOver(run)
+  await answering(run)('gh', ['auth', 'switch', '-u', OWNER])
   await git('fetch', '-q', 'origin', 'master')
   const full = (commit: string) =>
     git('rev-parse', '--verify', '--end-of-options', `${commit}^{commit}`)
@@ -597,3 +634,56 @@ export const worldHere = (options: {
   commits: commitsOver(runCommand),
   issues: issuesOver(runCommand),
 })
+
+// The version number can span many commits. release.sh stamps the exact
+// revision in the published source archive, whose digest is in versions.json.
+async function publishedCommit(release: Version, run: CommandRunner) {
+  return withDailyFolder(async (folder) => {
+    const archive = join(folder, 'source.tar.gz')
+    const answer = answering(run)
+    await answer('curl', [
+      '--fail',
+      '--silent',
+      '--max-time',
+      '300',
+      '--output',
+      archive,
+      new URL('source.tar.gz', RELEASED).href,
+    ])
+    const digest = (await answer('sha256sum', [archive])).split(' ')[0]
+    if (!digest || digest !== release.sourceSha256)
+      throw Object.assign(new Error(), { code: 'source_digest_mismatch' })
+    const note = await answer('tar', ['-xOzf', archive, './ANDROID-RELEASE.md'])
+    const commit = /\b[0-9a-f]{40}\b/.exec(note)?.[0]
+    if (!commit)
+      throw Object.assign(new Error(), { code: 'missing_release_commit' })
+    return commit
+  })
+}
+
+export async function prepareDaily(
+  apks: Apks,
+  run: CommandRunner = runCommand,
+  released: () => Promise<Version> = releasedNow,
+) {
+  const release = await released()
+  const base = await publishedCommit(release, run)
+  const builds = await buildsFor(
+    base,
+    'origin/master',
+    run,
+    async () => release,
+  )
+  if (builds.base.commit !== builds.candidate.commit) {
+    for (const role of ['base', 'candidate'] as const) {
+      await answering(run)('bash', [
+        join(import.meta.dirname, 'build-lab.sh'),
+        builds[role].commit,
+        apks[role],
+      ])
+    }
+    if ((await released()).code !== release.code)
+      throw Object.assign(new Error(), { code: 'release_changed' })
+  }
+  return builds
+}
