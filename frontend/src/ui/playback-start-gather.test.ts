@@ -261,6 +261,34 @@ it.each(['error', 'retry', 'failure', 'leave'])(
   },
 )
 
+it('counts a retry before closing a slow start that was already playing', async () => {
+  const { video, run, starts, outcomes } = asked()
+  await run(8950)
+  await video.play()
+  await run(1050)
+  starts.retry()
+  expect(vi.getTimerCount()).toBe(0)
+  starts.left()
+  expect(outcomes()).toMatchObject([
+    { verdict: 'missed', reason: 'slow', startMs: 9000, retries: 1 },
+  ])
+})
+
+it('counts a continuous replacement without closing a slow start early', async () => {
+  const { video, run, starts, outcomes } = asked()
+  await run(8950)
+  await video.play()
+  await run(1050)
+  starts.replace()
+  const next = filmingVideo()
+  starts.watch(next.video)
+  await next.video.play()
+  await next.run(10_000)
+  expect(outcomes()).toMatchObject([
+    { reason: 'slow', retries: 1, elapsed: { stable: 19_000 } },
+  ])
+})
+
 it('observes ten steady seconds even after missing the eight second goal', async () => {
   const { video, run, outcomes } = asked()
   await run(9000)

@@ -169,11 +169,17 @@ export function playbackStarts(
   function retry() {
     admits(true)
     const moving = waits() ? undefined : film?.moving()
-    if (moving !== undefined)
-      tell({ type: 'picture', moving: false, at: moving })
     film?.end()
     film = shown = undefined
-    now('retry')
+    if (!start || moving === undefined) return now('retry')
+    // Replay sorts by time. Count the retry at the same boundary as the
+    // interruption, before the stopped picture closes the report.
+    const at = Math.max(
+      moving,
+      start.at + (start.teller.outcome().startMs ?? 0),
+    )
+    tell({ type: 'retry', at })
+    tell({ type: 'picture', moving: false, at })
   }
   /** One more file of the same start, and no stop: it only stops if the new
    * picture does not come in time. */
