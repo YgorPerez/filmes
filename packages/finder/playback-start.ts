@@ -408,7 +408,19 @@ export const PLAY_SIGNALS = [
   'pickCancelled',
   'recovering',
 ] as const
+/** Movement compares consecutive one-second observations. A reset or a
+ * missing counter gives no evidence. Subtitles means selection, never speech. */
+export type Conditions = {
+  type: 'conditions'
+  at: number
+  bytesPerSecond: number | null
+  reserveMs: number | null
+  audioAdvancing: boolean | null
+  videoAdvancing: boolean | null
+  subtitles: boolean | null
+}
 export type PlayEvent =
+  | Conditions
   | StartEvent
   | { at: number; type: (typeof PLAY_SIGNALS)[number] }
   | {

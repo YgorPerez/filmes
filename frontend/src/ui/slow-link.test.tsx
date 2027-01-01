@@ -669,11 +669,27 @@ it.each([0, 2])(
     video.dispatchEvent(new Event('ended'))
     const last = reports().at(-1)!
     expect(last.id).toBe(first.id)
-    const events = last.timeline?.entries.map(({ type }) => type)
-    expect(events).toContain('stall')
-    expect(events?.filter((type) => type === 'recovering')).toHaveLength(1)
-    expect(events?.filter((type) => type === 'retry')).toHaveLength(reloads)
-    expect(events?.slice(-5)).toEqual([
+    expect(new Set(reports().map((report) => report.id))).toEqual(
+      new Set([first.id]),
+    )
+    const events = last.timeline!.entries.map(({ type }) => type)
+    expect(
+      events.slice(events.indexOf('recovered') + 1, events.indexOf('pause')),
+    ).toEqual(['conditions', 'conditions', 'conditions'])
+    expect(events.filter((type) => type !== 'conditions')).toEqual([
+      'started',
+      'stage',
+      'stage',
+      'requested',
+      'stage',
+      'effective',
+      'playing',
+      'sound',
+      'picture',
+      'stage',
+      'stall',
+      'recovering',
+      ...Array.from({ length: reloads }, () => 'retry'),
       'recovered',
       'pause',
       'seek',

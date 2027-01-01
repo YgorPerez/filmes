@@ -262,6 +262,11 @@ it('passes ten seconds after the picture moves with its sound', async () => {
   expect(starts()).toMatchObject([
     { mode: 'computer', sample: 'real', verdict: 'passed', retries: 0 },
   ])
+  expect(
+    [...told.values()][0]?.timeline?.entries.some(
+      (e) => e.type === 'conditions',
+    ),
+  ).toBe(true)
   const [{ startMs, stages }] = starts() as [ReturnType<typeof starts>[0]]
   expect(startMs).toBeGreaterThanOrEqual(1000)
   expect(startMs).toBeLessThan(1500)

@@ -81,7 +81,11 @@ export type SendStart = (report: StartReport) => unknown
 
 /** Tells one start by `send`. `begun` has no events yet, or the ones another
  * page told. */
-export function tellStart(begun: StartReport, send: SendStart): StartTeller {
+export function tellStart(
+  begun: StartReport,
+  send: SendStart,
+  drainConditions?: () => void,
+): StartTeller {
   const half: CastHalf = begun.mode === 'cast' ? begun.half : begun
   let sample = begun.sample
   const events = [...half.events]
@@ -89,6 +93,9 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
     ? playbackTimeline(events[0].at, begun.timeline)
     : undefined
   function record(event: PlayEvent) {
+    // A deferred sample must precede any later event that gets an ordinal.
+    if (event.type !== 'conditions' && event.type !== 'seen')
+      drainConditions?.()
     timeline ??= playbackTimeline(event.at)
     timeline.record(event)
     untold = true

@@ -182,7 +182,11 @@ export function playbackStarts(
     if (element) staysPut(element)
     const report = open(sample)
     const labeled = START_CONTROLS.some((kind) => kind === sample)
-    const teller = tellStart(labeled ? { ...report, sample } : report, send)
+    const teller = tellStart(
+      labeled ? { ...report, sample } : report,
+      send,
+      () => follow.drain(),
+    )
     const follow = followPlay((event) => {
       if (play?.teller !== teller) return
       if (event.type !== 'ended') return teller.record(event)
@@ -201,6 +205,7 @@ export function playbackStarts(
     document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
+    play?.follow.finish()
     admits()
     if (play?.asked || waits())
       play?.teller.record({ type: 'cancelled', at: startClock() })
@@ -286,7 +291,11 @@ export function playbackStarts(
      * plays: the player's own change, and not hers. */
     replace: guarded(replace),
     /** She picked another file, voice or quality of the film that plays. */
-    change: guarded(() => (waits() ? again() : now('change'))),
+    change: guarded(() => {
+      play?.follow.detail()
+      if (waits()) again()
+      else now('change')
+    }),
     /** `video` shows the file of this start, or is about to. */
     watch: guarded(watch),
     candidate: guarded((key: string | number, route: PlayRoute) =>
@@ -296,9 +305,10 @@ export function playbackStarts(
       (key: string | number, route: PlayRoute, via?: PlayRoute) =>
         play?.follow.attempt(key, route, via),
     ),
-    decision: guarded((type: 'pickCancelled' | 'recovering') =>
-      play?.teller.record({ type, at: startClock() }),
-    ),
+    decision: guarded((type: 'pickCancelled' | 'recovering') => {
+      if (type === 'recovering') play?.follow.detail()
+      play?.teller.record({ type, at: startClock() })
+    }),
     /** `stage` is under way; gives how to say that it ended. One that outlives
      * its start says nothing. */
     stage(stage: StartStage, from = startClock()) {
@@ -320,6 +330,7 @@ export function playbackStarts(
       stop()
     }),
     fails: guarded((why: StartFailure) => {
+      play?.follow.detail()
       tell({ type: 'failed', why, at: startClock() })
       exit()
     }),
