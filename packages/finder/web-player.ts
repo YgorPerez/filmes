@@ -3401,8 +3401,16 @@ function useSource(
   )
   /** The search in her first language ended: it goes back to one of those. */
   const goesBack = useRef(false)
+  // A later play may retry an unknown file, but never a known dub of an
+  // original she asked for. A manual choice overrides the profile.
+  const needsOriginal = (original?: readonly string[]) =>
+    props.profile.preferredAudioLanguage === 'original' &&
+    Boolean((original ?? listed.current.originalAudio)?.length) &&
+    !selectedLanguage &&
+    !avoided.current &&
+    !exact.current?.anyAudio
   const backTo = () => {
-    if (!goesBack.current) return undefined
+    if (!goesBack.current || needsOriginal()) return undefined
     const out = leftOut()
     const mayPlay = (id: string) =>
       !out.includes(id) && !blocked.current.has(id)
@@ -3472,7 +3480,11 @@ function useSource(
     if (!aside.has(kept.fileId!) && !lacksAll(kept, needed)) return false
     // What is kept with the link names no other file: only what this page
     // listed, all of it, shows that none has hers.
-    if (othersListed(kept.fileId) && !mayComeInHers(needed, kept.fileId))
+    if (
+      !needsOriginal(kept.originalAudio) &&
+      othersListed(kept.fileId) &&
+      !mayComeInHers(needed, kept.fileId)
+    )
       return false
     listFiles(titleOf(props), [{ fileId: kept.fileId, audio: kept.audio }])
     return true
@@ -3524,7 +3536,9 @@ function useSource(
     const original = shown.originalAudio ?? listed.current.originalAudio
     const lacks = (codes: readonly string[]) =>
       codes.length > 0 && codes.every((code) => lacksAudio(tracks, code))
-    const refused = lacks(audioOrder(onlyAudio(profile) ?? [], original))
+    const refused =
+      lacks(audioOrder(onlyAudio(profile) ?? [], original)) ||
+      (needsOriginal(original) && lacks(original ?? []))
     const hers = !lacks(audioOrder(audioList(profile), original))
     const needed = neededLanguages(props, {
       ...listed.current,
@@ -6366,7 +6380,7 @@ function useSource(
      * has one of her other languages (#2703), and then all of them. Whether
      * there were any. */
     function takeBack() {
-      if (!lackingOut.size || takenBack.current) return false
+      if (!lackingOut.size || takenBack.current || needsOriginal()) return false
       goesBack.current = true
       const back = backTo()
       // One that is not left out had its turn already.
