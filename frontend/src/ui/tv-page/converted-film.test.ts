@@ -878,6 +878,7 @@ const DEVICES = [
   ['Chromecast', CAST_CAPABILITIES],
 ] satisfies [string, object][]
 type Listed = {
+  codec?: string
   /** What its name says. */
   says: string[]
   /** What the converter finds in it; without this it is not asked. */
@@ -894,18 +895,18 @@ function titleWith(
   files: Listed[],
   said: object,
   asked: { capabilities: object } & Record<string, unknown>,
-  judged: 'plays' | 'convert' = 'convert',
+  judged: 'plays' | 'convert' | 'ask' = 'convert',
 ) {
   const calls: { action: string; body: Record<string, unknown> }[] = []
   /** How long the converter had for the first film of each file. */
   const waits: (number | undefined)[] = []
   const sourceDetails = files.map(
-    ({ says, assumedAudio, resolution = 1080 }, index) => ({
+    ({ says, assumedAudio, resolution = 1080, codec = 'HEVC' }, index) => ({
       assumedAudio,
       next: index + 1,
       fileId: String(index),
       resolution,
-      codec: 'HEVC',
+      codec,
       audio: says,
     }),
   )
@@ -982,6 +983,25 @@ const RUSSIAN = { says: ['en'], has: ['rus', 'por'] }
 describe.each(DEVICES)('on %s', (_, capabilities) => {
   const on = { capabilities }
   const inEnglish = { originalAudio: ['en'] }
+
+  test('a converted file with only dubs cannot come back over its direct link', async () => {
+    const file = { ...RUSSIAN, codec: 'H.264' }
+    const { opened, told, converted } = titleWith([file], inEnglish, on, 'ask')
+    expect(await opened()).toBe('conversion')
+    expect(converted()).toEqual(['0'])
+    expect(told()).toContainEqual(['source', 'voice_unavailable'])
+  })
+
+  test('only the rejected file leaves the direct queue', async () => {
+    const file = { ...RUSSIAN, codec: 'H.264' }
+    const { opened } = titleWith(
+      [file, { codec: 'H.264', says: ['en'], has: [] }],
+      inEnglish,
+      on,
+      'ask',
+    )
+    expect(await opened()).toEqual(['file1', undefined])
+  })
 
   test('a file with only dubs gives way to one with the original', async () => {
     const files = [RUSSIAN, { says: ['en'], has: ['rus', 'eng'] }]

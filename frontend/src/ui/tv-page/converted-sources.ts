@@ -745,8 +745,10 @@ export function titleSources(
     trouble('source', { reason: 'voice_unavailable' })
     conversions.spare(file)
     // Its other way would bring the same voices.
-    const at = kept.findIndex(({ url }) => url === file.url)
-    if (at >= 0) kept.splice(at, 1)
+    for (const queue of [kept, unsaid]) {
+      const at = queue.findIndex(({ url }) => url === file.url)
+      if (at >= 0) queue.splice(at, 1)
+    }
   }
 
   /** Nobody knows what the title was made in: the log says what its voice was
