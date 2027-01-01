@@ -1,0 +1,159 @@
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+type Path = { route: number | null; file: number | null }
+export type Output = {
+  advertised: (string | null)[]
+  requested: Path & { original: string }
+  effective: Path & { track: number | null }
+  decodedBytes: number | null
+  startMs: number
+  // Mono signed 16-bit, 16 kHz, from the isolated output before zero gain.
+  pcm: Int16Array | null
+}
+
+type Speech = {
+  language: string
+  probability: number
+  segments: number
+  speechMs: number
+}
+type Recognize = (pcm: Int16Array) => Speech | null
+
+function continuity(requested: number | null, effective: number | null) {
+  if (requested === null || effective === null) return 'unknown'
+  return requested === effective ? 'same' : 'changed'
+}
+
+function language(code: string | null) {
+  return code && /^[a-z]{2,3}$/.test(code) ? code : null
+}
+
+function summary(result: Speech | null) {
+  if (!result) return null
+  const { probability, segments, speechMs } = result
+  return {
+    language: language(result.language),
+    probability,
+    segments,
+    speechMs,
+  }
+}
+
+function inspect(output: Output, recognize: Recognize, control = false) {
+  const { pcm, decodedBytes, startMs } = output
+  const durationMs = pcm ? pcm.length / 16 : 0
+  const silent = pcm && !pcm.some(Boolean)
+  const speech = pcm && !silent ? summary(recognize(pcm)) : null
+  const { requested, effective } = output
+  const route = continuity(requested.route, effective.route)
+  const file = continuity(requested.file, effective.file)
+  const evidence = {
+    advertised: output.advertised.map(language),
+    requested: {
+      route: requested.route,
+      file: requested.file,
+      original: language(requested.original),
+    },
+    effective: {
+      route: effective.route,
+      file: effective.file,
+      track: effective.track,
+    },
+    decodedBytes,
+    startMs,
+    durationMs,
+    speech,
+    route,
+    file,
+  }
+  if (
+    route !== 'same' ||
+    file === 'changed' ||
+    (!control && file === 'unknown')
+  ) {
+    return { ...evidence, verdict: 'inconclusive', reason: 'unverified-path' }
+  }
+  if (silent) return { ...evidence, verdict: 'inconclusive', reason: 'silence' }
+  if (!speech)
+    return {
+      ...evidence,
+      verdict: 'inconclusive',
+      reason: pcm ? 'recognition-unavailable' : 'unsupported-capture',
+    }
+  if (
+    !speech.language ||
+    !evidence.requested.original ||
+    !(
+      Number.isInteger(speech.segments) &&
+      speech.segments >= 2 &&
+      speech.speechMs >= 3000 &&
+      speech.speechMs <= durationMs &&
+      speech.probability >= 0.9 &&
+      speech.probability <= 1
+    )
+  ) {
+    return {
+      ...evidence,
+      verdict: 'inconclusive',
+      reason: 'insufficient-dialogue',
+    }
+  }
+  const verdict =
+    speech.language === output.requested.original ? 'confirmed' : 'mismatch'
+  return { ...evidence, verdict, reason: null }
+}
+
+export async function verifySpeech(
+  output: Output,
+  recognize: Recognize,
+  originalOnly?: () => Output | Promise<Output>,
+) {
+  const primary = inspect(output, recognize)
+  const sample =
+    primary.verdict === 'inconclusive' ? await originalOnly?.() : null
+  const original = output.requested.original
+  if (
+    !sample ||
+    sample.advertised.length !== 1 ||
+    sample.advertised[0] !== original ||
+    sample.requested.original !== original ||
+    sample.effective.track !== 0 ||
+    sample.requested.route === output.requested.route
+  ) {
+    return { primary, control: null }
+  }
+  return { primary, control: inspect(sample, recognize, true) }
+}
+
+// Run only in the isolated lab, after collecting the window. The worker never
+// receives the requested language, track labels or a path to the media.
+export function offlineWhisper(python: string, modelCache: string): Recognize {
+  const worker = fileURLToPath(new URL('./playback-speech.py', import.meta.url))
+  return (pcm) => {
+    const result = spawnSync(python, ['-B', worker, modelCache], {
+      input: pcm,
+      windowsHide: true,
+      timeout: 60000,
+      maxBuffer: 16384,
+      encoding: 'utf8',
+    })
+    if (result.status !== 0) {
+      console.error(
+        'speech-worker',
+        result.error?.name ?? result.signal ?? result.status,
+      )
+      return null
+    }
+    const [language, probability, segments, speechMs] = result.stdout
+      .trim()
+      .split(' ')
+    if (!/^[a-z]{2,3}$/.test(language)) return null
+    return {
+      language,
+      probability: Number(probability),
+      segments: Number(segments),
+      speechMs: Number(speechMs),
+    }
+  }
+}
