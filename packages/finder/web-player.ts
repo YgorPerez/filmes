@@ -10469,7 +10469,8 @@ export function usePlayer(
   /** The same for a voice looked for in another file, or picked while the title
    * opened, once it plays; and for the one of this episode's last play. */
   function carryVoice() {
-    const hers = selection.current.hers ?? openingVoice.current
+    // A new opening pick supersedes the same file's recalled dialogue only once heard.
+    const hers = openingVoice.current ?? selection.current.hers
     const video = current.current
     if (!show || !video || !hers) return
     const read = heard.current.get(fileId)?.language

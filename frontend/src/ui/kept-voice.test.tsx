@@ -89,9 +89,14 @@ const asksOriginal = (more: Partial<FilmPlayerProps['profile']> = {}) => ({
 })
 
 /** A page that plays a file with these voices, listed by the browser. */
-async function plays(said: string[], props: FilmPlayerProps = asksOriginal()) {
+async function plays(
+  said: string[],
+  props: FilmPlayerProps = asksOriginal(),
+  opening?: string,
+) {
   const { result, unmount } = renderHook(() => usePlayer(props, () => {}))
   await act(() => result.current.play(0))
+  if (opening) await act(async () => result.current.viewing.pickAudio(opening))
   let list: Voice[]
   let audioTracks: EventTarget & { length: number }
   let video: HTMLVideoElement
@@ -618,6 +623,24 @@ describe('the next episode (#6162)', () => {
     expect((await plays([...ALL, 'fr'], episode(1))).on()).toBe('en')
     expect((await plays([...ALL, 'fr'], episode(3))).on()).toBe('en')
   })
+
+  it.each([
+    { voices: [...ALL, 'fr'], expected: 'fr' },
+    { voices: ['de', 'en'], expected: 'en' },
+    { voices: ['und'], expected: 'en' },
+  ])(
+    'a new French pick while reopening the same file with $voices carries only confirmed dialogue',
+    async ({ voices, expected }) => {
+      const first = await plays(ALL, episode(1))
+      await first.picks('en')
+      await first.leave()
+      const again = await plays(voices, episode(1), 'fr')
+      expect(again.file()).toBe(ID)
+      expect(again.on()).toBe(voices.includes('fr') ? 'fr' : voices[0])
+      await again.leave()
+      expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe(expected)
+    },
+  )
 
   it.each([
     ['pickAudio', 'en', ALL, 'en'],
