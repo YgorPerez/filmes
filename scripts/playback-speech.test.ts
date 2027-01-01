@@ -26,6 +26,7 @@ function fixture(
         return Promise.resolve({
           ...observations,
           window: {
+            revision: 0,
             role: foreign === 'control' ? 'control' : request.role,
             run: foreign === 'stale' ? 'another-run' : request.run,
             pcm: pcm && Array.from(pcm),
@@ -228,3 +229,73 @@ it('rejects an evaluator replaying saved PCM with the fresh run identifier', asy
     verifySpeech(injected, { python: 'unused', modelCache: 'unused' }),
   ).rejects.toThrow('invalid-lab-trial')
 })
+
+it.each([undefined, -1, 1.5, NaN, Infinity, 'private'])(
+  'rejects matching invalid identifiers (%s)',
+  async (value) => {
+    for (const key of ['file', 'route']) {
+      const bad = {
+        ...output,
+        requested: { ...output.requested, [key]: value },
+        effective: { ...output.effective, [key]: value },
+      }
+      const report = await simulateSpeech(fixture(bad), () => english)
+      expect(report.primary.verdict).toBe('inconclusive')
+      expect(JSON.stringify(report)).not.toContain('private')
+    }
+  },
+)
+
+it.each([undefined, -1, 1.5, NaN])(
+  'requires a valid playback revision (%s)',
+  async (revision) => {
+    const trial = fixture(output)
+    const invalid: Fixture = {
+      seconds: 10,
+      element: {
+        async evaluate(fn, request) {
+          const data = await trial.element.evaluate(fn, request)
+          Object.assign(data.window, { revision })
+          return data
+        },
+      },
+    }
+    const result = await simulateSpeech(
+      invalid,
+      () => english,
+      () => fixture(single),
+    )
+    expect(result.primary).toMatchObject({
+      verdict: 'inconclusive',
+      speech: null,
+    })
+    expect(result.control?.verdict).toBe('confirmed')
+  },
+)
+
+it.each(['preparation-failed', 'locator-failed'] as const)(
+  'retains the request and tries a separate control on %s',
+  async (failure) => {
+    const trial = fixture({ ...output, pcm: null })
+    const failed: Fixture = {
+      seconds: 10,
+      element: {
+        async evaluate(fn, request) {
+          const data = await trial.element.evaluate(fn, request)
+          return { ...data, failure }
+        },
+      },
+    }
+    const report = await simulateSpeech(
+      failed,
+      () => english,
+      () => fixture(single),
+    )
+    expect(report.primary).toMatchObject({
+      verdict: 'inconclusive',
+      reason: failure,
+      requested: output.requested,
+    })
+    expect(report.control?.verdict).toBe('confirmed')
+  },
+)

@@ -12,8 +12,14 @@ export type Request = {
   seconds: number
 }
 export type Capture = Observations & {
+  failure?: 'preparation-failed' | 'locator-failed' | 'capture-failed'
   startMs: number
-  window: { role: Request['role']; run: string; pcm: number[] | null }
+  window: {
+    revision: number | null
+    role: Request['role']
+    run: string
+    pcm: number[] | null
+  }
 }
 
 // The isolated player installs one live record per element before playback.
@@ -43,15 +49,25 @@ export async function isolatedOutput(
       effective: { route: null, file: null, track: null },
       decodedBytes: null,
       startMs: 0,
-      window: { run: request.run, role: request.role, pcm: null },
+      window: {
+        revision: null,
+        run: request.run,
+        role: request.role,
+        pcm: null,
+      },
     }
   }
   state.used = true
   const { role, revision } = state
   const requested = { ...state.requested }
-  const advertised = [...state.advertised]
+  const advertised = Array.isArray(state.advertised)
+    ? [...state.advertised]
+    : []
   const startMs = Math.round(media.currentTime * 1000)
-  const result = await capture(media, request.seconds)
+  const result =
+    Number.isSafeInteger(revision) && revision >= 0
+      ? await capture(media, request.seconds)
+      : { reason: 'invalid-revision' }
   const continuous =
     state === media.labPlayback &&
     state.element === media &&
@@ -65,6 +81,7 @@ export async function isolatedOutput(
     decodedBytes: state.decodedBytes,
     startMs,
     window: {
+      revision: continuous ? revision : null,
       run: request.run,
       role,
       pcm: continuous && 'pcm' in result ? result.pcm : null,

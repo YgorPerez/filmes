@@ -2,14 +2,15 @@ import type { LabTrial } from '../frontend/scripts/playback-chromium.ts'
 import { randomUUID } from 'node:crypto'
 import {
   isolatedOutput,
-  type Observations,
   type Request,
   type Capture,
 } from './playback-output.ts'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-type Output = Observations & { startMs: number; pcm: Int16Array | null }
+type Output = Omit<Capture, 'window'> & {
+  pcm: Int16Array | null
+}
 export type Fixture = {
   seconds: number
   element: {
@@ -30,10 +31,50 @@ async function collect<T extends { seconds: number }>(
     role,
     seconds: trial.seconds,
   })
-  const bound = window.run === run && window.role === role
+  const bound =
+    window?.run === run &&
+    window.role === role &&
+    identifier(window.revision) !== null
+  const requested = observations.requested ?? {
+    route: null,
+    file: null,
+    original: '',
+  }
+  const effective = observations.effective ?? {
+    route: null,
+    file: null,
+    track: null,
+  }
+  const unknownFile =
+    role === 'control' && requested.file === null && effective.file === null
+  const validFile =
+    unknownFile ||
+    (identifier(requested.file) !== null && identifier(effective.file) !== null)
   return {
     ...observations,
-    pcm: bound && window.pcm ? Int16Array.from(window.pcm) : null,
+    advertised: Array.isArray(observations.advertised)
+      ? observations.advertised
+      : [],
+    requested: {
+      route: identifier(requested.route),
+      file: identifier(requested.file),
+      original: language(requested.original) ?? '',
+    },
+    effective: {
+      route: identifier(effective.route),
+      file: identifier(effective.file),
+      track: identifier(effective.track),
+    },
+    decodedBytes: identifier(observations.decodedBytes),
+    pcm:
+      !observations.failure &&
+      bound &&
+      validFile &&
+      identifier(requested.route) !== null &&
+      identifier(effective.route) !== null &&
+      window.pcm
+        ? Int16Array.from(window.pcm)
+        : null,
   }
 }
 
@@ -45,13 +86,19 @@ type Speech = {
 }
 type Recognize = (pcm: Int16Array) => Speech | null
 
+function identifier(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null
+}
+
 function continuity(requested: number | null, effective: number | null) {
   if (requested === null || effective === null) return 'unknown'
   return requested === effective ? 'same' : 'changed'
 }
 
 function language(code: string | null) {
-  return code && /^[a-z]{2,3}$/.test(code) ? code : null
+  return typeof code === 'string' && /^[a-z]{2,3}$/.test(code) ? code : null
 }
 
 function summary(result: Speech | null) {
@@ -92,6 +139,8 @@ function inspect(output: Output, recognize: Recognize, control = false) {
     route,
     file,
   }
+  if (output.failure)
+    return { ...evidence, verdict: 'inconclusive', reason: output.failure }
   if (
     route !== 'same' ||
     file === 'changed' ||
@@ -180,7 +229,11 @@ async function compare<T extends { seconds: number }>(
   const control =
     primary.verdict === 'inconclusive' ? await originalOnly?.() : null
   const sample = control ? await collect(control, 'control', capture) : null
-  const original = output.requested.original
+  if (sample?.failure)
+    return { primary, control: inspect(sample, recognize, true) }
+  const original =
+    output.requested.original ||
+    (output.failure ? sample?.requested.original : null)
   if (
     !sample ||
     sample.advertised.length !== 1 ||
