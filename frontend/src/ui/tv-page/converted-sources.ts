@@ -748,7 +748,8 @@ export function titleSources(
       (!selectedVoice(film) && !saysOriginal(file))
     )
       return file
-    if (!film.voices.languages?.some(namesLanguage)) unidentified.push(file)
+    if (!selectedVoice(film) && !film.voices.languages?.some(namesLanguage))
+      unidentified.push(file)
     trouble('source', { reason: 'voice_unavailable' })
     conversions.spare(file)
     // Its other way would bring the same voices.
