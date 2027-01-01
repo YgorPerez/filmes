@@ -56,8 +56,7 @@ function Launch({ last }: { last: LaunchShell | null }) {
       </View>
       {chrome && (
         <PhoneTabs
-          still={chrome === 'still'}
-          early={chrome === 'still'}
+          mode={chrome}
           current="today"
           items={launchTabs(came ? { face: ANA } : (last ?? {}))}
           origin={ORIGIN}
