@@ -6,6 +6,7 @@ import { isShortEpisode } from '@filmes/engine/episode-duration'
 import { languageBase } from './language-lists.ts'
 import { Delivery, unknownDelivery } from './delivery.ts'
 import { measure, measuring, notMeasured } from './playback-start-guard.ts'
+import { outputResolution } from './playback-lifecycle.ts'
 import { heldUntil } from './playback-recovery.ts'
 import type { FilmLook } from './slow-file.ts'
 
@@ -214,6 +215,7 @@ export function lookAt(
  * hls.js starts loading. Even error recovery cannot switch to another cut. */
 export function pinEpisode(
   engine: {
+    media?: HTMLMediaElement | null
     levels: readonly { height: number }[]
     firstAutoLevel: number
     removeLevel(index: number): void
@@ -229,7 +231,17 @@ export function pinEpisode(
       ? engine.firstAutoLevel
       : levels.findIndex((level) => level.height === picked)
   let keep = first
-  if (!levels[first]?.height || levels[first]!.height > ceiling) {
+  if (picked === undefined && engine.media) {
+    const output = outputResolution(engine.media)
+    if (output && (levels[first]?.height ?? 0) > output) {
+      const fit = levels.findIndex(
+        (level) =>
+          level.height > 0 && level.height <= Math.min(ceiling, output),
+      )
+      if (fit >= 0) keep = fit
+    }
+  }
+  if (!levels[keep]?.height || levels[keep]!.height > ceiling) {
     if (picked !== undefined) return false
     keep = levels.findIndex(
       (level) => level.height > 0 && level.height <= ceiling,
@@ -389,14 +401,17 @@ export function followEpisode(
     // The loopback rate includes encoding time. A solid-colour picture
     // can cost as much to decode but transfer almost no bytes. Both tiers
     // read the same input. Spend only the reserve already in the element.
+    const output = outputResolution(video) ?? ceiling
     if (base.local && engine.levels.length === 2) {
-      engine.autoLevelCapping = 1
-      engine.nextAutoLevel = 1
+      const cap = engine.levels[1]!.height <= output ? 1 : 0
+      engine.autoLevelCapping = cap
+      engine.nextAutoLevel = cap
       return
     }
     let cap = 0
     while (
       engine.levels[cap + 1] &&
+      engine.levels[cap + 1]!.height <= output &&
       engine.levels[cap + 1]!.bitrate * 1.25 <= engine.bandwidthEstimate
     )
       cap++

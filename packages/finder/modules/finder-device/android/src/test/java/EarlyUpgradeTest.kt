@@ -65,6 +65,9 @@ class EarlyUpgradeTest {
     }
 
     class Viewing : ViewingActivity() {
+        // The test window is independent of Robolectric's small default display.
+        var output = 3840 to 2160
+        override fun outputSize() = output
         override val requests by lazy { offline(store) }
         internal val readsByUrl = mutableMapOf<String, RaceCancel>()
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?, reads: RaceCancel?): FoundSubtitles {
@@ -162,6 +165,7 @@ class EarlyUpgradeTest {
         val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"$title",$item"household":"home",
             "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"$asks","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
+        if (!tv) viewing.output = 1920 to 1080
         val first = answer(listed[0])
         if (original != null) first.put("originalAudio", JSONArray().put(original))
         // Start in Full HD before the slower add-on lists a separate UHD file.
@@ -219,7 +223,7 @@ class EarlyUpgradeTest {
     private val fullHd = File(1, 1080)
     private val fourK = File(2, 2160)
 
-    private fun improvingEpisode(): Pair<Player, TrackGroup> {
+    private fun improvingEpisode(resize: Boolean = false): Pair<Player, TrackGroup> {
         val viewing = playing(fullHd, fourK, original = "de", episode = true)
         val player = viewing.player()
         fun picture(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc")
@@ -239,7 +243,21 @@ class EarlyUpgradeTest {
         assertEquals(fullHd.url, player.url)
         assertEquals(4000L, player.currentPosition)
         assertTrue(viewing.beside.isEmpty())
+        if (resize) {
+            viewing.output = 1280 to 720
+            viewing.watch(1)
+            assertEquals(listOf(0), player.trackSelectionParameters.overrides[video]?.trackIndices)
+            viewing.output = 2560 to 1440
+            viewing.watch(1)
+            assertEquals(listOf(0, 1), player.trackSelectionParameters.overrides[video]?.trackIndices)
+            assertSame(player, viewing.player())
+            assertEquals(6000L, player.currentPosition)
+        }
         return player to video
+    }
+
+    @Test fun anEpisodeFollowsTheWindowWithinTheSameVideoGroup() {
+        improvingEpisode(resize = true)
     }
 
     @Test fun anEpisodeCanImproveOnlyInsideItsAdaptiveVideoGroup() {
@@ -356,6 +374,36 @@ class EarlyUpgradeTest {
         viewing.watch(5)
         assertEquals(files[1].url, viewing.player().url)
         assertEquals(before, viewing.beside.size)
+    }
+
+    @Test fun automaticAlternativesFollowTheActiveOutput() {
+        val path = "output-resolution-golden.json"
+        val file = listOf("../../../$path", "packages/finder/$path").map { java.io.File(it) }.first { it.exists() }
+        val examples = JSONArray(file.readText())
+        val copies = listOf(480, 720, 1080, 2160).mapIndexed { index, height -> File(index + 2, height) }
+        val listed = JSONObject().put("sources", JSONArray(copies.map { it.n }))
+            .put("sourceDetails", JSONArray(copies.map { it.detail() }))
+        repeat(examples.length()) { index ->
+            val row = examples.getJSONArray(index)
+            val output = outputResolution(row.getInt(0), row.getInt(1))
+            val expected = row.getInt(2).takeIf { it > 0 } ?: 1080
+            val eligible = betterSources(listed, 1, 360, upgradeCeiling("phone", 2160, output), "de", emptySet(), null)
+            assertEquals(expected, eligible.first().getInt("resolution"))
+        }
+    }
+
+    @Test fun aPhoneOnALargerOutputCanImproveWithoutReopening() {
+        val viewing = playing(fullHd, fourK, tv = false, original = "de")
+        val player = viewing.player()
+        viewing.watch(1)
+        assertTrue(viewing.beside.isEmpty())
+        viewing.output = 2560 to 1440
+        viewing.watch(1)
+        assertEquals(setOf(fourK.id), viewing.beside.keys)
+        viewing.output = 1280 to 720
+        viewing.gotReady(fourK)
+        assertSame(player, viewing.player())
+        assertEquals(fullHd.url, player.url)
     }
 
     @Test fun aPhoneInFullHdStays() {

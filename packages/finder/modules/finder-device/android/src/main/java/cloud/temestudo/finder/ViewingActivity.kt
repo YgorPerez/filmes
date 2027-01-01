@@ -1850,6 +1850,31 @@ open class ViewingActivity : Activity() {
     private var toldLanguage: String? = null
     /** The most Ajustes and this device let a play ask for. */
     private val ceiling get() = store.quality().limit(session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0)
+
+    /** The active window before layout, then the room the controls leave for the video.
+     * Android TV can compose its UI at 1080p over a UHD video layer. Use the running
+     * display mode, never the largest mode advertised by a connected screen. */
+    internal open fun outputSize(): Pair<Int, Int> {
+        val metrics = resources.displayMetrics
+        val bounds = if (Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds else null
+        val width = if (stage.width > 0) stage.width - stage.paddingLeft - stage.paddingRight else bounds?.width() ?: metrics.widthPixels
+        val height = if (stage.height > 0) stage.height - stage.paddingTop - stage.paddingBottom else bounds?.height() ?: metrics.heightPixels
+        val mode = stage.display?.mode ?: return width to height
+        val full = if (Build.VERSION.SDK_INT >= 30) windowManager.maximumWindowMetrics.bounds else null
+        val longSide = maxOf(full?.width() ?: metrics.widthPixels, full?.height() ?: metrics.heightPixels)
+        val pixels = maxOf(mode.physicalWidth, mode.physicalHeight)
+        if (longSide <= 0 || pixels <= 0) return width to height
+        return (width.toLong() * pixels / longSide).toInt() to (height.toLong() * pixels / longSide).toInt()
+    }
+
+    private fun activeResolution(): Int? {
+        val (width, height) = outputSize()
+        val size = titleView?.player?.videoSize
+        val aspect = if (size != null && size.width > 0 && size.height > 0)
+            size.width.toDouble() * size.pixelWidthHeightRatio / size.height else 16.0 / 9
+        return outputResolution(width, height, aspect)
+    }
+
     /** The language the next automatic request is limited to: none while a quality she picked goes before it. */
     private val requestedAudio get() = language.requested.takeUnless { exact?.anyAudio == true || exact?.marked != null }
 
@@ -3683,10 +3708,12 @@ open class ViewingActivity : Activity() {
 
     private fun playingHeight() = prepared?.let { playingResolution(it.data, it.next) }
 
+    private var resizeEpisode: ((Int) -> Unit)? = null
     private var cancelEpisodeUpgrade: (() -> Unit)? = null
 
     private fun stopImproving() {
         val cancel = cancelEpisodeUpgrade
+        resizeEpisode = null
         cancelEpisodeUpgrade = null
         cancel?.invoke()
         improvingFound = null
@@ -3724,7 +3751,7 @@ open class ViewingActivity : Activity() {
             return emptyList()
         val height = playingResolution(source.data, source.next) ?: return emptyList()
         val audio = heard(source) ?: return emptyList()
-        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
+        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling, activeResolution())
         val length = titleView?.player?.duration ?: 0
         val best = media?.arrivals?.best ?: 0
         val (turns, large) = carried(betterSources(source.data, source.next, height, highest, audio,
@@ -3749,20 +3776,36 @@ open class ViewingActivity : Activity() {
         if (!namesLanguage(audio.language) || originals().none { language(it) == language(audio.language) }) return
         val group = tracks.groups.singleOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected } ?: return
         val settings = player.trackSelectionParameters
-        if (!group.isAdaptiveSupported || settings.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }) return
+        if (!group.isAdaptiveSupported) return
+        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling, activeResolution())
+        resizeEpisode?.let { return it(highest) }
+        if (settings.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }) return
         val current = player.videoFormat ?: return
         val index = group.mediaTrackGroup.indexOf(current)
         if (index < 0 || !group.isTrackSelected(index) || current.height <= 0 || current.width <= 0) return
-        val highest = upgradeCeiling(playbackContext().getString("device"), ceiling)
         val higher = (0 until group.length).filter { i ->
             val format = group.getTrackFormat(i)
             group.isTrackSupported(i) && format.sampleMimeType == current.sampleMimeType &&
                 format.codecs == current.codecs && format.colorInfo == current.colorInfo &&
                 format.width > current.width && format.height > current.height &&
-                pictureQuality(format.width, format.height) <= highest && format.bitrate > 0
+                format.bitrate > 0
         }
-        if (higher.isEmpty()) return
-        val adaptive = TrackSelectionOverride(group.mediaTrackGroup, listOf(index) + higher)
+        fun selection(limit: Int) = TrackSelectionOverride(group.mediaTrackGroup, listOf(index) + higher.filter { i ->
+            val format = group.getTrackFormat(i)
+            pictureQuality(format.width, format.height) <= limit
+        })
+        var adaptive = selection(highest)
+        if (adaptive.trackIndices.size == 1) return
+        resizeEpisode = { limit ->
+            val now = player.trackSelectionParameters
+            if (player === shownMedia && now.overrides[group.mediaTrackGroup] == adaptive) {
+                val next = selection(limit)
+                if (next != adaptive) {
+                    adaptive = next
+                    player.trackSelectionParameters = now.buildUpon().addOverride(next).build()
+                }
+            }
+        }
         cancelEpisodeUpgrade = {
             if (player === shownMedia) {
                 val now = player.trackSelectionParameters
@@ -6787,6 +6830,7 @@ open class ViewingActivity : Activity() {
         }
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", ceiling)
+        activeResolution()?.let { body.put("outputResolution", it) }
         // Said, or the server takes a phone for an old app that picked (#3359).
         body.put("pickedQuality", !manual && pinnedHeight != null).put("play", playId)
         exact?.let { body.put("exactQuality", it.height) }

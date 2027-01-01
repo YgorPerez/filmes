@@ -45,8 +45,20 @@ internal fun isHeavyTorrent(file: JSONObject) = file.has("torrent") && !file.opt
 internal fun torrentUpgradeReady(observation: TorrentObservation?) =
     (observation?.throughput ?: 0) >= UPGRADE_TORRENT_THROUGHPUT
 
-/** The highest picture a play is moved to by itself: 1080p on a phone, else the play's [limit]. */
-internal fun upgradeCeiling(device: String, limit: Int) = if (device == "phone") minOf(limit, 1080) else limit
+/** The same fitted picture as playback-lifecycle.ts. A missing size keeps the previous device fallback. */
+internal fun outputResolution(width: Int, height: Int, aspect: Double = 16.0 / 9): Int? {
+    if (width <= 0 || height <= 0) return null
+    val lines = minOf(width / aspect, height.toDouble()) * maxOf(1.0, aspect * 9 / 16)
+    return when {
+        lines <= 480 -> 480
+        lines <= 720 -> 720
+        lines <= 1080 -> 1080
+        else -> 2160
+    }
+}
+
+internal fun upgradeCeiling(device: String, limit: Int, output: Int?) =
+    minOf(limit, output ?: if (device == "phone") 1080 else limit)
 
 /**
  * The files of the resolver's [data] higher than [height], up to [ceiling], the highest first: those with
