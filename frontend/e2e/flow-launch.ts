@@ -188,7 +188,7 @@ async function openFlow<Look extends BaseLook, Arg>({
   await before?.(page)
   await addFrameProbe(page, reader, rests, arg)
   await page.addInitScript(keepLooks, { key: PAST, heardIn: HEARD })
-  if (by === 'touch' && (isProfile(line.flow) || line.flow === 'player'))
+  if (by === 'touch' && (isProfile(line.flow) || isPlayer(line.flow)))
     await page.addInitScript(countTouches)
   const cdp: CDPSession = await context.newCDPSession(page)
   const told = crosses ? await hearLooks<Look>(page, cdp) : null
@@ -317,6 +317,8 @@ type ClickProbe = {
   finishClick?: () => TapTiming
 }
 
+const isPlayer = (flow: string) => flow === 'player' || flow.startsWith('play-')
+
 export const isProfile = (flow: string): flow is 'profile' | TouchArm =>
   flow === 'profile' ||
   flow === 'first-touch' ||
@@ -418,7 +420,7 @@ async function giveCommands<Look extends BaseLook>(
     all.length === 1 &&
     ((isProfile(about.flow) &&
       (command === 'settings' || command === 'account')) ||
-      (about.flow === 'player' && (command === 'start' || command === 'show')))
+      (isPlayer(about.flow) && (command === 'start' || command === 'show')))
   if (tap) await page.evaluate(observeClick)
   await give()
   const came = watch(flow, all, from)

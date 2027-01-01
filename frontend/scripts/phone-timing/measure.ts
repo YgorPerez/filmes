@@ -6,6 +6,7 @@
 //   node measure.mjs --only first-touch --out <separate file>   paired You to Settings
 //   node measure.mjs --only touch-policy --next --out <separate file>   native vs manipulation
 //   node measure.mjs --only first-touch --next --out <same file>   one attempt per keeper check
+//   node measure.mjs --only play-touch --next --out <separate file>   Play policy and tap order
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
 // `servers.mjs` answers on this machine. The phone reaches it by `adb
@@ -27,6 +28,7 @@ import { troubles } from './support'
 import { OUT } from './env'
 import {
   playerLaunch,
+  playTouchLaunch,
   profileLaunch,
   firstTouchLaunch,
   settingsLaunch,
@@ -183,7 +185,10 @@ async function main() {
   const optionsOf = (flow: Flow, network: Network, origin: string) => ({
     origin,
     network,
-    cookies: accounts[isProfile(flow) ? 'profile' : flow].cookies,
+    cookies:
+      accounts[
+        isProfile(flow) ? 'profile' : flow.startsWith('play-') ? 'player' : flow
+      ].cookies,
   })
   try {
     write({ name: 'phone', ...(await phone()) })
@@ -324,6 +329,15 @@ async function main() {
       switch (flow) {
         case 'settings':
           return settingsLaunch(times, 'touch')
+        case 'play-auto-1':
+        case 'play-auto-2':
+        case 'play-manipulation-1':
+        case 'play-manipulation-2':
+          return playTouchLaunch(
+            times,
+            flow.endsWith('-2'),
+            flow.startsWith('play-manipulation'),
+          ).then<void>(() => undefined)
         case 'player':
           return playerLaunch(times, 'touch')
         case 'first-touch':
