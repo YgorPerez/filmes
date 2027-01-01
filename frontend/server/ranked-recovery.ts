@@ -71,7 +71,15 @@ export async function rankedRecovery<C, T>(
   let idleExpired = false
   let outcome: PreparationSample['outcome'] = 'failed'
   function fill() {
-    if (!reserve && !pending.size && !waiting.length && fallback) {
+    // A refused lower probe must not start a download for an HD file
+    // whose inventory lookup is still outstanding.
+    if (
+      !reserve &&
+      !(idleExpired && refill) &&
+      !pending.size &&
+      !waiting.length &&
+      fallback
+    ) {
       const file = fallback()
       if (file !== undefined) {
         files.push(file)
@@ -112,7 +120,7 @@ export async function rankedRecovery<C, T>(
     fill()
     while (
       pending.size ||
-      (refill && (reserve || waiting.length || awaitMore?.()))
+      (refill && (idleExpired || waiting.length || awaitMore?.()))
     ) {
       const order = [...pending.keys()].sort((a, b) => a - b)
       const lead = needsTurn
@@ -129,7 +137,7 @@ export async function rankedRecovery<C, T>(
         if (ms !== undefined) idle = clock.idle(ms)
       }
       const answer = await Promise.race([
-        ...(!reserve && !pending.size && idle ? [idle] : []),
+        ...(!idleExpired && !pending.size && idle ? [idle] : []),
         ...(incoming ? [incoming] : []),
         ...reads,
         clock.cancelled,
@@ -153,7 +161,7 @@ export async function rankedRecovery<C, T>(
         incoming = undefined
         if (!answer.additions) {
           refill = undefined
-          if (waiting.length) fill()
+          if (waiting.length || idleExpired) fill()
         } else {
           files.push(...answer.additions)
           waiting.push(...answer.additions)

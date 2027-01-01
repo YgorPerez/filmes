@@ -125,7 +125,7 @@ import {
   searchesFor,
   type SideSearch,
 } from './side-search'
-import { sourceNumbers } from './source-numbers'
+import { listedFile, sourceNumbers } from './source-numbers'
 import { mayOpen } from './cinema-recording'
 import { keyWorks } from './key-rests'
 import { listTime, type ListTime } from './list-time'
@@ -482,7 +482,10 @@ async function numberedList(
     streams: numbers.files(found.streams),
     waiting: found.waiting + (early && found.racing ? 1 : 0),
     independent: () =>
-      (options.preparationWidth ?? 1) > 1 && enough(found.streams, true, true),
+      found.streams.length > 0 &&
+      (found.streams.every(isDirect) ||
+        ((options.preparationWidth ?? 1) > 1 &&
+          enough(found.streams, true, true))),
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
     /** Keeps the numbers of the files sent, while something may still move
      * them. */
@@ -2464,6 +2467,24 @@ async function rankedCandidates(
       },
     }
   }
+  // Addon replies are cumulative within a numbering. The other episode
+  // numbering can answer with a disjoint list while inventory is pending.
+  function advance(list: List) {
+    const { waiting, resume } = list
+    if ((options.preparationWidth ?? 1) <= 1 || !waiting || !resume)
+      return undefined
+    return read(() => resume('refill')).then((later) => {
+      const known = new Set(later.streams.map(listedFile))
+      const previous = list.streams.filter(
+        (file) => !known.has(listedFile(file)),
+      )
+      if (!previous.length) return later
+      return {
+        ...later,
+        streams: [...previous, ...later.streams],
+      }
+    })
+  }
   const holdings = await timed('debrid-list', () =>
     heldByKeys(
       clients,
@@ -2474,13 +2495,8 @@ async function rankedCandidates(
           ? AbortSignal.abort()
           : (time.done ?? options.signal),
         listing,
-        advance: ({ waiting, resume }) =>
-          (options.preparationWidth ?? 1) > 1 && waiting && resume
-            ? read(() => resume('refill'))
-            : undefined,
-        independent: (list) =>
-          list.streams.length > 0 &&
-          (list.streams.every(isDirect) || list.independent()),
+        advance,
+        independent: (list) => list.independent(),
       },
       (list, known) => {
         const [first] = arrange(list.streams, known, list).compatible

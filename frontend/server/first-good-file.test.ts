@@ -4674,3 +4674,85 @@ test.each(['initial', 'cumulative', 'network', 'dub'])(
     expect(download).not.toHaveBeenCalled()
   },
 )
+
+test.each([
+  [true, 'ready'],
+  [false, 'ready'],
+  [true, '404'],
+  [false, '404'],
+  [true, 'empty'],
+  [false, 'empty'],
+] as const)(
+  'HD inventory survives a later 720p episode listing (catalog first: %s, %s)',
+  async (catalog, mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { primary, alternate, addon } = delayedEpisodes()
+    const hd = catalog ? own('a') : mapped('a')
+    withTracks('a', [ja])
+    const client = key('hd-inventory-' + String(catalog))
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    client.held = () => inventory.promise
+    const episodeIdentity = {
+      kind: 'identified',
+      code: catalog ? '5:13' : '2:13',
+    } as const
+    const url = 'https://cdn.example/episode.mp4'
+    client.open = async () => ({ url, position: 0, episodeIdentity })
+    client.ready = async () => ({ link: url, position: 0, episodeIdentity })
+    const add = vi.spyOn(client, 'add')
+    const download = vi.spyOn(client, 'fetch')
+    const authorize = vi.fn<typeof allow>(allow)
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const heads: string[] = []
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (init.method === 'HEAD') heads.push(String(input))
+      if (mode === '404' && String(input).endsWith('/b.mkv'))
+        return new Response(null, { status: 404 })
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const playing = resolveAddon(
+      finalDeclaration,
+      [client],
+      {
+        ...japanese,
+        play: 'hd-inventory-' + String(catalog),
+        preparationWidth: 2,
+      },
+      authorize,
+      [addon],
+    )
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    const first = catalog ? primary : alternate
+    const other = catalog ? alternate : primary
+    first.answer(hd)
+    expect(await waits(playing)).toBe(true)
+    other.answer({
+      ...(catalog ? mapped('b') : own('b')),
+      ...originalLink('b', 720),
+    })
+    await waits(playing)
+    const early = [...heads]
+    await vi.advanceTimersByTimeAsync(5100)
+    const pending = await waits(playing)
+    inventory.resolve(
+      mode === 'empty' ? new Map() : new Map([[hd.hash, 'ready']]),
+    )
+    const result = await playing
+    expect(result).toMatchObject(
+      mode === 'empty'
+        ? { resolution: 720, audio: ['ja'] }
+        : { url, resolution: 1080, audio: ['ja'] },
+    )
+    expect(heads).toContain(originalLink('b').direct!.url)
+    expect(early).toEqual([])
+    expect(pending).toBe(true)
+    expect(authorize).toHaveBeenCalledOnce()
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+  },
+)
