@@ -151,17 +151,25 @@ it.each(['error', 'silent', 'stalled'] as const)(
   },
 )
 
-it.each(['en', undefined])(
-  'a file that the Motor does not show either goes on in the voice heard (reader: %s)',
-  async (reader) => {
-    localStorage.setItem(
-      'finder:quality:' +
-        JSON.stringify([film.household, film.person, film.film]),
-      '1080',
-    )
+it.each([
+  { reader: 'en', remembered: true },
+  { reader: undefined, remembered: true },
+  { reader: undefined, remembered: false },
+  { reader: undefined, remembered: false, exhausted: true },
+])(
+  'the Motor fails before a picture (reader $reader, remembered $remembered, exhausted $exhausted)',
+  async ({ reader, remembered, exhausted }) => {
+    if (remembered)
+      localStorage.setItem(
+        'finder:quality:' +
+          JSON.stringify([film.household, film.person, film.film]),
+        '1080',
+      )
     // Another file in the voice heard, and before it the original.
     const heard = reader ?? 'de'
-    const voices = [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
+    const voices = exhausted
+      ? [['de'], ['ko'], ['ko']]
+      : [reader ? ['de', 'en'] : ['de'], ['ja'], [heard]]
     const ids = [A, B, 'c'.repeat(64)]
     const sourceDetails = voices.map((audio, at) => ({
       next: at + 1,
@@ -200,14 +208,36 @@ it.each(['en', undefined])(
     const { result: player } = renderHook(() => usePlayer(props, () => {}))
     await act(() => player.current.play(0))
     await waitFor(() => expect(player.current.source?.fileId).toBe(A))
+    if (exhausted) {
+      const { video } = filmingVideo()
+      await act(async () => {
+        player.current.attach(video)
+        player.current.loaded(video)
+        video.currentTime = 43
+      })
+    }
     if (reader)
       await act(async () => player.current.fileStart().plays?.(reader))
     await act(async () => player.current.recovered())
-    await act(() => player.current.play(1, true, 'error'))
+    await act(() =>
+      player.current.play(1, true, remembered ? 'error' : 'stalled'),
+    )
     expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A })
     // No picture came of it.
     await act(() => player.current.play(1, true, 'error'))
-    await waitFor(() => expect(player.current.source?.fileId).toBe(ids[2]))
+    async function expectResumedFilm() {
+      expect(player.current.source?.url).toBe(LINK)
+      const { video } = filmingVideo()
+      await act(async () => {
+        player.current.attach(video)
+        player.current.loaded(video)
+      })
+      expect(video.currentTime).toBe(43)
+    }
+    if (exhausted) return expectResumedFilm()
+    await waitFor(() =>
+      expect(player.current.source?.fileId).toBe(remembered ? ids[2] : B),
+    )
     expect(player.current.source?.missed).toBeUndefined()
   },
 )

@@ -3651,7 +3651,6 @@ function useSource(
         dialogueOf(tracks).some(({ language }) =>
           speaks([language ?? ''], voice),
         )) ||
-      avoided.current ||
       exact.current?.anyAudio ||
       pictured.current === shown.url ||
       isPicked(fileId)
@@ -3671,7 +3670,11 @@ function useSource(
     })
     // The original of another file did not play here: none goes on in a dub.
     const turns = keptVoices.current
-    const bound = lacks(mustSpeak.current ?? (turns?.film ? turns.left : []))
+    const bound = lacks(
+      mustSpeak.current ??
+        (turns && (turns.film || avoided.current) ? turns.left : []),
+    )
+    if (avoided.current && !bound) return false
     if (
       !refused &&
       !bound &&
@@ -6243,7 +6246,9 @@ function useSource(
     }
     const asked = why === 'subtitle' ? askedForSubtitle : leftAlone
     if (asked.current === file && !insists) return false
-    const voices = voicesAfter(alone)
+    const voices =
+      voicesAfter(alone) ??
+      (why === 'stalled' ? voicesOfStall(alone) : undefined)
     const video = live()
     // The Motor would read the same bytes over the same link.
     if (why === 'stalled' && video && starves(video)) return false
