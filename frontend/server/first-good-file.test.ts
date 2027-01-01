@@ -3310,7 +3310,7 @@ test.each([1, 2])(
   },
 )
 
-test.each(['link', 'inventory'])(
+test.each(['link', 'inventory', 'mixed'])(
   'late HD from %s takes a free preparation slot while UHD is silent (#6242)',
   async (source) => {
     const [quick, slow] = [held('quick'), held('slow')]
@@ -3326,11 +3326,19 @@ test.each(['link', 'inventory'])(
         headers: { 'content-type': 'video/x-matroska' },
       })
     })
-    quick.answer(originalLink('a', 2160))
+    const client = key('ready', 'b')
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    if (source === 'mixed') client.held = () => inventory.promise
+    quick.answer(
+      originalLink('a', 2160),
+      ...(source === 'mixed'
+        ? [stream('c', { audio: ['ja'], resolution: 720 })]
+        : []),
+    )
     const samples: unknown[] = []
     const playing = resolveAddon(
       film,
-      [key('ready', 'b')],
+      [client],
       {
         ...japanese,
         preparationWidth: 2,
@@ -3341,13 +3349,16 @@ test.each(['link', 'inventory'])(
     )
     expect(await waits(playing)).toBe(true)
     expect(silent).toBeDefined()
-    slow.answer(source === 'link' ? originalLink('b') : withTracks('b', [ja]))
+    slow.answer(
+      source !== 'inventory' ? originalLink('b') : withTracks('b', [ja]),
+    )
     const pending = await waits(playing)
     const cancelled = silent?.aborted
+    inventory.resolve(new Map())
     head.resolve(new Response(null, { status: 404 }))
     expect(await playing).toMatchObject({
       resolution: 1080,
-      ...(source === 'link'
+      ...(source !== 'inventory'
         ? { link: { url: originalLink('b').direct!.url } }
         : { url: 'https://cdn.example/ready.mp4' }),
     })
