@@ -1,8 +1,8 @@
-// A film that stops to load and goes on, and a picture that does not follow a film that plays (#4057): the player
-// never acts on either, so nothing else says they happened. The app's is StutterWatch.kt.
+// A film that stops to load and goes on, and a picture that does not follow a film that plays (#4057): including
+// a frozen native picture beside the Motor (#6218). The app's is StutterWatch.kt.
 
 import type { Stutter } from './failure-report'
-import { heldUntil } from './playback-recovery.ts'
+import { heldUntil, QUIET_MS } from './playback-recovery.ts'
 
 export type StutterCode = 'media_paused' | 'picture_stutter'
 
@@ -40,6 +40,7 @@ const TOLD_AFTER_MS = 300_000
 const JUMP_MS = 2000
 /** The most a look counts for, after the page was held up. */
 const LOOK_MS = 1000
+const SAMPLE_MS = 500
 /** How fast a file comes is of this long before the stop, and nobody knows it
  * from less than the least. */
 const PACE_MS = 10_000
@@ -307,6 +308,48 @@ function framesOf(video: HTMLVideoElement) {
   return { shown: total - dropped, dropped }
 }
 
+/** Only consecutive looks with a running clock and the same measured picture
+ * count. The audio clock cannot tell us it recovered while the Motor answered. */
+function frozenPicture(
+  video: HTMLVideoElement,
+  frozen: (still: () => boolean) => void,
+) {
+  let last: { shown: number; at: number; waited: number } | undefined
+  const reset = () => {
+    last = undefined
+  }
+  function look({ playing, at, frames }: Look) {
+    const shown = frames?.shown
+    if (!playing || shown === undefined || !Number.isFinite(shown) || shown < 2)
+      return reset()
+    if (
+      !last ||
+      shown !== last.shown ||
+      at <= last.at ||
+      at - last.at > JUMP_MS
+    ) {
+      last = { shown, at, waited: 0 }
+      return
+    }
+    last.at = at
+    last.waited += SAMPLE_MS
+    if (last.waited === QUIET_MS) {
+      const run = last
+      frozen(
+        () =>
+          last === run &&
+          !video.paused &&
+          !video.ended &&
+          !video.seeking &&
+          !video.error &&
+          video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+          framesOf(video)?.shown === shown,
+      )
+    }
+  }
+  return { look, reset }
+}
+
 /** What says that the film may have stopped, or gone on. */
 const TURNS = ['waiting', 'playing', 'canplay', 'play', 'pause'] as const
 
@@ -318,8 +361,10 @@ export function watchStutter(
   changed?: boolean,
   /** Whether the player, and not her, sends `video` to where it goes next. */
   isMovedByItself: (video: HTMLVideoElement) => boolean = () => false,
+  frozen?: (still: () => boolean) => void,
 ) {
   const watch = stutterWatch(trouble, changed)
+  const picture = frozen && frozenPicture(video, frozen)
   function film(): Turn {
     const { currentTime, seeking } = video
     const going = !video.paused && !video.ended && !video.error && !seeking
@@ -334,23 +379,31 @@ export function watchStutter(
   }
   const timer = window.setInterval(() => {
     const frames = framesOf(video)
-    watch.look(performance.now(), {
+    const look = {
       ...film(),
       itself: isMovedByItself(video),
       ...(frames && { frames }),
-    })
-  }, 500)
-  const turned = () => watch.turn(performance.now(), film())
-  const sent = ({ type }: Event) =>
+    }
+    watch.look(performance.now(), look)
+    picture?.look(look)
+  }, SAMPLE_MS)
+  const turned = ({ type }: Event) => {
+    if (type === 'pause' || type === 'waiting') picture?.reset()
+    watch.turn(performance.now(), film())
+  }
+  const sent = ({ type }: Event) => {
+    picture?.reset()
     watch.jumped(
       performance.now(),
       video.currentTime * 1000,
       type === 'emptied' ? 'change' : 'jump',
       type === 'seeking' && isMovedByItself(video),
     )
+  }
   for (const name of TURNS) video.addEventListener(name, turned)
   video.addEventListener('seeking', sent)
   video.addEventListener('emptied', sent)
+  if (picture) document.addEventListener('visibilitychange', picture.reset)
   const leave = () => watch.end(performance.now())
   window.addEventListener('pagehide', leave)
   return {
@@ -359,6 +412,10 @@ export function watchStutter(
     stalled: watch.stalled,
     end: () => {
       window.clearInterval(timer)
+      if (picture) {
+        picture.reset()
+        document.removeEventListener('visibilitychange', picture.reset)
+      }
       for (const name of TURNS) video.removeEventListener(name, turned)
       video.removeEventListener('seeking', sent)
       video.removeEventListener('emptied', sent)
