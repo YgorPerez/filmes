@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../test/playback-clock'
 // Transmitir by Finder's receiver (#4029), over a fake Cast API: from the tap
 // to the remote, and what a lost session leaves here.
 import { forgetFiles } from '@filmes/finder/forget-links'
@@ -27,7 +28,7 @@ let refuses: boolean
 beforeEach(() => {
   asked = []
   refuses = false
-  vi.useFakeTimers()
+  playbackClock()
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
     if (isStart(body)) return new Response(null, { status: 204 })
     asked.push(JSON.parse(body) as object)
@@ -127,10 +128,10 @@ it.each(['logout', 'new play', 'cancelled'] as const)(
     if (change === 'logout') forgetFiles(localStorage)
     if (change === 'new play')
       playbackCodes().rememberCode('b'.repeat(32), viewer.person)
-    const expected = latestCode(viewer.person)
+    const expected = await latestCode(viewer.person)
     boot.resolve()
     await pending
-    expect(latestCode(viewer.person)).toEqual(expected)
+    expect(await latestCode(viewer.person)).toEqual(expected)
   },
 )
 
@@ -143,7 +144,7 @@ it('an old sender opening the picker after logout cannot write into a new login'
   const fresh = 'c'.repeat(32)
   playbackCodes().rememberCode(fresh, viewer.person)
   expect(await sender.connect()).toEqual({ is: 'connected' })
-  expect(latestCode(viewer.person)?.code).toBe(fresh)
+  expect((await latestCode(viewer.person))?.code).toBe(fresh)
 })
 
 it('rejects a late Web Receiver launch after cancellation (#5590)', async () => {

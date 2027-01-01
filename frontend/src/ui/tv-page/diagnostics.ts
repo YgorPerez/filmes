@@ -76,9 +76,10 @@ export function diagnostics(
         (/^\d{4}$/.test(digits) &&
           (await site.unlock(person, digits)) === 'opened'))
     if (profile?.locked && allowed) await site.lock()
+    const latest =
+      allowed && (await latestCode(tvProfile(casa.household, person)))
     if (turn !== current) return
     close()
-    const latest = allowed && latestCode(tvProfile(casa.household, person))
     button.textContent = !allowed
       ? 'Perfil indisponível. Tente novamente.'
       : latest

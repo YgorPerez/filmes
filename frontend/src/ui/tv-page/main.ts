@@ -138,7 +138,7 @@ async function browses(page: Page) {
       await live(casa, page)
       continue
     }
-    forgetTvCodes()
+    await forgetTvCodes()
     if (confirmed) return show.forgetful()
     confirmed =
       (await pairing(

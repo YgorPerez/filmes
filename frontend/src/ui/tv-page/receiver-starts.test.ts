@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // A whole start on a Chromecast (#4328): the page that sends the title and the
 // receiver that plays it, each with its own clock and messages that take time
 // between them, joined as the server joins what the two told.
@@ -31,7 +32,7 @@ type Body = Record<string, unknown>
 type Told = Extract<StartReport, { mode: 'cast' }>
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   Object.defineProperty(navigator, 'webdriver', {
     value: false,
@@ -374,7 +375,7 @@ test('the next episode begins on the TV, which tells both halves exactly', async
   expect(first).toMatchObject({ trigger: 'tv-selected', verdict: 'passed' })
   expect(second).toMatchObject({ trigger: 'play', verdict: 'passed' })
   expect(second!.startByMs).toBe(second!.startMs)
-  expect(latestCode('bruno')?.code).toBe(told.at(-1)!.id)
+  expect((await latestCode('bruno'))?.code).toBe(told.at(-1)!.id)
 })
 
 test('with only cinema recordings left there is no source, and the one she picks is a start of the TV', async () => {

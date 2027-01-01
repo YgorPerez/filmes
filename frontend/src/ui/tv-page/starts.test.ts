@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // A start on the page of a TV (#4326), from the title that arrives to ten
 // steady seconds of film, as the server gets it.
 import { latestCode } from '@filmes/finder/playback-code'
@@ -18,7 +19,7 @@ import { tvStarts } from './starts'
 import { readMessages } from './words'
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   Object.defineProperty(navigator, 'webdriver', {
     value: false,
@@ -162,7 +163,7 @@ test('a silent frame callback leaves the advancing counter in charge', async () 
   video.requestVideoFrameCallback = () => 1
   await send()
   await run(17_000)
-  expect(latestCode(tvProfile('casa-do-bruno', 'bruno'))?.code).toBe(
+  expect((await latestCode(tvProfile('casa-do-bruno', 'bruno')))?.code).toBe(
     [...told.keys()][0],
   )
   expect(outcomes).toMatchObject([{ played: true }])

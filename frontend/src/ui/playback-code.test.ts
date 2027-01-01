@@ -1,107 +1,120 @@
-import { expect, test, vi } from 'vite-plus/test'
+// @vitest-environment happy-dom
+import { IDBFactory, IDBObjectStore as FakeStore } from 'fake-indexeddb'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { forgetFiles } from '@filmes/finder/forget-links'
 import { latestCode, playbackCodes } from '@filmes/finder/playback-code'
 
 const first = 'a'.repeat(32)
 const next = 'b'.repeat(32)
-
-test('a restart recovers only this profile’s latest play until logout or seven days', () => {
-  const disk = new Map<string, string>()
-  const mount = () =>
-    vi.stubGlobal('localStorage', {
-      get length() {
-        return disk.size
-      },
-      key: (index: number) => [...disk.keys()][index] ?? null,
-      getItem: (key: string) => disk.get(key) ?? null,
-      setItem: (key: string, value: string) => disk.set(key, value),
-      removeItem: (key: string) => disk.delete(key),
-    })
-  vi.useFakeTimers()
-  try {
-    mount()
-    const { rememberCode } = playbackCodes()
-    rememberCode(first, 'one')
-    mount()
-    expect(latestCode('one')?.code).toBe(first)
-    expect(latestCode('two')).toBeUndefined()
-    rememberCode(next, 'one')
-    expect([...disk.values()].join()).not.toContain(first)
-    vi.advanceTimersByTime(7 * 86400000 - 1)
-    rememberCode(first, 'two')
-    expect(latestCode('one')?.code).toBe(next)
-    vi.advanceTimersByTime(1)
-    expect(latestCode('one')).toBeUndefined()
-    expect(latestCode('two')?.code).toBe(first)
-    forgetFiles(localStorage)
-    expect(latestCode('two')).toBeUndefined()
-    playbackCodes().rememberCode('https://invalid.example/title', 'one')
-    expect(latestCode('one')).toBeUndefined()
-  } finally {
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
-  }
+const fresh = 'c'.repeat(32)
+beforeEach(() => {
+  localStorage.clear()
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  vi.useFakeTimers({ toFake: ['Date'] })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
-test.each([
-  ['write', true],
-  ['Cast update', true],
-  ['picker', true],
-  ['prune', true],
-  ['remove', true],
-  ['Cast update', false],
-  ['picker', false],
-  ['prune', false],
-  ['remove', false],
-] as const)(
-  'another tab starts a new play during a stale %s (logout %s)',
-  (action, logout) => {
-    const disk = new Map<string, string>()
-    let interrupt = () => {}
-    vi.stubGlobal('localStorage', {
-      get length() {
-        return disk.size
-      },
-      key: (index: number) => [...disk.keys()][index] ?? null,
-      getItem: (key: string) => disk.get(key) ?? null,
-      setItem(key: string, value: string) {
-        interrupt()
-        disk.set(key, value)
-      },
-      removeItem(key: string) {
-        if (action === 'remove' || action === 'prune') interrupt()
-        disk.delete(key)
-      },
-    })
-    vi.useFakeTimers()
-    try {
-      const { rememberCode, advanceCode, pendingChoice } = playbackCodes()
-      rememberCode(first, 'one')
-      vi.advanceTimersByTime(1)
-      if (action === 'prune') rememberCode('d'.repeat(32), 'two')
-      if (action === 'prune' || action === 'remove')
-        vi.advanceTimersByTime(7 * 86400000 - 1)
-      const confirm = action === 'picker' ? pendingChoice('one') : undefined
-      const fresh = 'c'.repeat(32)
-      interrupt = () => {
-        interrupt = () => {}
-        if (logout) forgetFiles(localStorage)
-        playbackCodes().rememberCode(fresh, 'one')
-      }
-      let recovered: ReturnType<typeof latestCode>
-      if (confirm) confirm(next)
-      else if (action === 'Cast update') advanceCode('one', first, next)
-      else if (action === 'write') rememberCode(next, 'one')
-      else recovered = latestCode('missing')
-      expect(recovered).toBeUndefined()
-      expect(latestCode('one')?.code).toBe(fresh)
-      expect(latestCode('two')?.code).toBe(
-        !logout && action === 'prune' ? 'd'.repeat(32) : undefined,
-      )
-      expect([...disk.values()].join()).not.toContain(next)
-    } finally {
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-    }
+test('a restart recovers only this profile’s latest play until logout or seven days', async () => {
+  const { rememberCode } = playbackCodes()
+  rememberCode(first, 'one')
+  expect((await latestCode('one'))?.code).toBe(first)
+  expect(await latestCode('two')).toBeUndefined()
+  rememberCode(next, 'one')
+  await latestCode('one')
+  vi.setSystemTime(Date.now() + 7 * 86400000 - 1)
+  rememberCode(first, 'two')
+  expect((await latestCode('one'))?.code).toBe(next)
+  vi.setSystemTime(Date.now() + 1)
+  expect(await latestCode('one')).toBeUndefined()
+  expect((await latestCode('two'))?.code).toBe(first)
+  await forgetFiles(localStorage)
+  expect(await latestCode('two')).toBeUndefined()
+  playbackCodes().rememberCode('https://invalid.example/title', 'one')
+  expect(await latestCode('one')).toBeUndefined()
+})
+
+test('a read for another profile cannot prune a play committed a millisecond later', async () => {
+  vi.resetModules()
+  const other = await import('@filmes/finder/playback-code')
+  const player = playbackCodes()
+  player.rememberCode(first, 'one')
+  const reading = latestCode('missing')
+  vi.setSystemTime(Date.now() + 1)
+  other.playbackCodes().rememberCode(next, 'two')
+  await other.latestCode('two')
+  expect(await reading).toBeUndefined()
+  expect((await latestCode('two'))?.code).toBe(next)
+  expect((await latestCode('one'))?.code).toBe(first)
+})
+
+test.each(['picker', 'Cast update', 'logout'] as const)(
+  'a delayed %s cannot replace the next play',
+  async (action) => {
+    const player = playbackCodes()
+    player.rememberCode(first, 'one')
+    const confirm = player.pendingChoice('one')
+    if (action === 'logout') await forgetFiles(localStorage)
+    playbackCodes().rememberCode(fresh, 'one')
+    if (action === 'picker') confirm(next)
+    else if (action === 'Cast update') player.advanceCode('one', first, next)
+    else player.rememberCode(next, 'one')
+    expect((await latestCode('one'))?.code).toBe(fresh)
   },
 )
+
+// Inspect committed data without triggering a diagnostic read or cleanup.
+async function disk() {
+  return new Promise<string>((resolve, reject) => {
+    const opening = indexedDB.open('finder:playback-code')
+    opening.onerror = () => reject(opening.error)
+    opening.onsuccess = () => {
+      const db = opening.result
+      const read = db.transaction('codes').objectStore('codes').getAll()
+      read.onsuccess = () =>
+        resolve(JSON.stringify(read.result) + JSON.stringify(localStorage))
+      read.onerror = () => reject(read.error)
+      db.close()
+    }
+  })
+}
+test('replacing a play leaves no previous code at commit, even if the tab closes immediately', async () => {
+  const player = playbackCodes()
+  player.rememberCode(first, 'one')
+  await latestCode('one')
+  const put = FakeStore.prototype.put
+  const committed = Promise.withResolvers<void>()
+  vi.spyOn(FakeStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    ...args
+  ) {
+    this.transaction.addEventListener('complete', () => committed.resolve())
+    return put.apply(this, args)
+  })
+  player.rememberCode(next, 'one')
+  await committed.promise
+  const stored = await disk()
+  expect(stored).toContain(next)
+  expect(stored).not.toContain(first)
+})
+
+test('logout during a write removes the code even without a subsequent read', async () => {
+  vi.resetModules()
+  const other = await import('@filmes/finder/forget-links')
+  const player = playbackCodes()
+  const put = FakeStore.prototype.put
+  const signedOut = Promise.withResolvers<void>()
+  vi.spyOn(FakeStore.prototype, 'put').mockImplementationOnce(function (
+    this: IDBObjectStore,
+    ...args
+  ) {
+    signedOut.resolve(other.forgetFiles(localStorage))
+    return put.apply(this, args)
+  })
+  player.rememberCode(first, 'one')
+  await signedOut.promise
+  expect(await disk()).not.toContain(first)
+})

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // What the page of a TV draws, hears from its keys and asks of the browser's
 // player (#4025).
 import {
@@ -656,7 +657,7 @@ test('a tall and large subtitle keeps its three lines in the picture, as in the 
 })
 
 test('the waiting TV checks the selected profile before showing a recovered code', async () => {
-  vi.useFakeTimers()
+  playbackClock()
   const code = 'a'.repeat(32)
   const casa = {
     household: 'home',
@@ -678,12 +679,14 @@ test('the waiting TV checks the selected profile before showing a recovered code
   button.click()
   button.click()
   await vi.advanceTimersByTimeAsync(0)
+  await latestCode(tvProfile('home', 'one'))
   expect(button.textContent).not.toContain(code)
   await vi.advanceTimersByTimeAsync(5000)
   button.click()
   document.querySelector('input')!.value = '1234'
   button.click()
   await vi.advanceTimersByTimeAsync(0)
+  await latestCode(tvProfile('home', 'one'))
   expect(lock).toHaveBeenCalledOnce()
   expect(button.textContent).toContain(code)
   await vi.advanceTimersByTimeAsync(30000)
@@ -692,7 +695,8 @@ test('the waiting TV checks the selected profile before showing a recovered code
   button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
   button.click()
   await vi.advanceTimersByTimeAsync(0)
+  await latestCode(tvProfile('home', 'one'))
   expect(button.textContent).toBe('Sem código recente')
-  forgetTvCodes()
-  expect(latestCode(tvProfile('home', 'one'))).toBeUndefined()
+  await forgetTvCodes()
+  expect(await latestCode(tvProfile('home', 'one'))).toBeUndefined()
 })

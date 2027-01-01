@@ -299,9 +299,9 @@ function Settings({
       ) : (
         <DeviceSettings
           person={chooser?.person}
-          signOut={() => {
+          signOut={async () => {
             forgetLastViewers()
-            forgetFiles(browserStorage())
+            await forgetFiles(browserStorage())
             client.clear()
           }}
         />

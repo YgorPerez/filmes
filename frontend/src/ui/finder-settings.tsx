@@ -185,7 +185,7 @@ export function DeviceSettings({
 }: {
   person?: string
   /** Before the form leaves: this browser forgets its last choice (#1950). */
-  signOut?: () => void
+  signOut?: () => Promise<void>
 }) {
   return (
     <section className={panel} aria-labelledby="ajustes-aparelho">
@@ -204,7 +204,16 @@ export function DeviceSettings({
         </p>
       </div>
       {signOut && (
-        <form method="post" action="/api/casa/sair" onSubmit={signOut}>
+        <form
+          method="post"
+          action="/api/casa/sair"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            await signOut()
+            form.submit()
+          }}
+        >
           <Button type="submit" variant="quiet">
             Sair da Casa neste navegador
           </Button>
@@ -336,18 +345,25 @@ function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
 export function PlaybackDiagnostic({ person }: { person: string }) {
   const [latest, setLatest] = useState<PlaybackCode>()
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    function read() {
-      clearTimeout(timer)
-      const current = latestCode(person)
+    const pending: { timer?: ReturnType<typeof setTimeout>; turn: number } = {
+      turn: 0,
+    }
+    async function read() {
+      const request = ++pending.turn
+      clearTimeout(pending.timer)
+      setLatest(undefined)
+      const current = await latestCode(person)
+      if (request !== pending.turn) return
       setLatest(current)
-      if (current) timer = setTimeout(read, current.expires - Date.now())
+      if (current)
+        pending.timer = setTimeout(read, current.expires - Date.now())
     }
     read()
     window.addEventListener('storage', read)
     window.addEventListener('pageshow', read)
     return () => {
-      clearTimeout(timer)
+      pending.turn++
+      clearTimeout(pending.timer)
       window.removeEventListener('storage', read)
       window.removeEventListener('pageshow', read)
     }
