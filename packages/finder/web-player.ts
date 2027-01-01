@@ -10789,6 +10789,16 @@ export function usePlayer(
       title.end()
     }
   }, [])
+  function observedVoice(video: HTMLVideoElement, wanted: string) {
+    const tracks = audioOf(video)
+    const on = tracks.find((track) => track.enabled)
+    const spoken = tracks.length
+      ? on?.language
+      : heard.current.get(fileId)?.language
+    if (!spoken || !speaks([spoken], wanted)) return
+    if (on?.id && unheardOn(video).has(on.id)) return
+    return { id: on?.id }
+  }
   const savedVoice = useRef<HTMLVideoElement>(undefined)
   // Only the winning file carries pickedVoice. A preview, a cancelled search
   // and the film still playing behind it cannot choose for the next episode.
@@ -10799,15 +10809,10 @@ export function usePlayer(
       savedVoice.current === video
     )
       return
-    const tracks = audioOf(video)
-    const on = tracks.find((track) => track.enabled)
-    const spoken = tracks.length
-      ? on?.language
-      : heard.current.get(fileId)?.language
-    if (!spoken || !speaks([spoken], pickedVoice)) return
-    if (on?.id && unheardOn(video).has(on.id)) return
+    const observed = observedVoice(video, pickedVoice)
+    if (!observed) return
     savedVoice.current = video
-    whenVoicePlays(video, on?.id, () => keepVoice(pickedVoice))
+    whenVoicePlays(video, observed.id, () => keepVoice(pickedVoice))
   }
   function recovered(picture = true) {
     if (current.current && rejectLength(current.current)) return
@@ -11323,6 +11328,11 @@ export function usePlayer(
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
   function audioChosen(language?: string, failed?: string, reader?: string) {
+    const video = current.current
+    if (anime.key && reader === 'hint') {
+      const observed = video && language && observedVoice(video, language)
+      if (!observed) return
+    }
     note({
       step: 'track',
       reason: failed ? 'audio_failed' : 'audio',
@@ -11332,7 +11342,6 @@ export function usePlayer(
     })
     if (failed) tell('wrong_audio', { audio: language })
     else {
-      const video = current.current
       if (video) rememberVoice(video, selection.current, language)
       if (anime.key)
         whenVoicePlays(video, selection.current.on?.id, () =>

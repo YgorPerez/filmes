@@ -510,8 +510,11 @@ function useAudioGroup(
     confirm(value) {
       if (embedded.switching !== undefined || isSearch(value)) return
       const on = file.tracks.find((track) => track.value === value)
-      const language = on ? on.language : (file.heard ?? audioHint(source))
-      if (language) player.audioChosen(language)
+      const language = on ? on.language : file.heard
+      if (language) return player.audioChosen(language)
+      // With no track, the checked line only repeats the source's claim.
+      const hint = !on && audioHint(source)
+      if (hint) player.audioChosen(hint, undefined, 'hint')
     },
     choose(value) {
       const other = lines.find((line) => line.value === value)
