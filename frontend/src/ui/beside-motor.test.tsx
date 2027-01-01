@@ -156,9 +156,10 @@ it.each([
   { reader: undefined, remembered: true },
   { reader: undefined, remembered: false },
   { reader: undefined, remembered: false, exhausted: true },
+  { reader: undefined, remembered: false, exhausted: true, subtitle: true },
 ])(
-  'the Motor fails before a picture (reader $reader, remembered $remembered, exhausted $exhausted)',
-  async ({ reader, remembered, exhausted }) => {
+  'the Motor fails before a picture (reader $reader, remembered $remembered, exhausted $exhausted, subtitle $subtitle)',
+  async ({ reader, remembered, exhausted, subtitle }) => {
     if (remembered)
       localStorage.setItem(
         'finder:quality:' +
@@ -208,20 +209,27 @@ it.each([
     const { result: player } = renderHook(() => usePlayer(props, () => {}))
     await act(() => player.current.play(0))
     await waitFor(() => expect(player.current.source?.fileId).toBe(A))
+    const { video: direct } = filmingVideo()
     if (exhausted) {
-      const { video } = filmingVideo()
       await act(async () => {
-        player.current.attach(video)
-        player.current.loaded(video)
-        video.currentTime = 43
+        player.current.attach(direct)
+        player.current.loaded(direct)
+        direct.currentTime = subtitle ? 21 : 43
       })
     }
     if (reader)
       await act(async () => player.current.fileStart().plays?.(reader))
     await act(async () => player.current.recovered())
+    const gate = Promise.withResolvers<void>()
+    if (subtitle) {
+      held = gate.promise
+      await act(async () => player.current.styledFailed('ass_index', ASS, true))
+      direct.currentTime = 43
+    }
     await act(() =>
       player.current.play(1, true, remembered ? 'error' : 'stalled'),
     )
+    await act(async () => gate.resolve())
     expect(player.current.source).toMatchObject({ ...motorPlays, fileId: A })
     // No picture came of it.
     await act(() => player.current.play(1, true, 'error'))
