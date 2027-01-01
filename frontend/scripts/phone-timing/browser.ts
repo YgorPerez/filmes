@@ -18,6 +18,7 @@ export const NETWORKS = {
 export type Network = keyof typeof NETWORKS
 
 interface Options {
+  readonly strictCleanup?: boolean
   /** Where the DevTools of the browser answer. */
   readonly devtools: string
   /** Where the pictures of the titles are. */
@@ -580,17 +581,23 @@ class Context {
     if (!page) return
     this.page = null
     this.browser.requests = page.requests
-    await page.tab
+    const cleared = await page.tab
       .raw('Storage.clearDataForOrigin', {
         origin: this.options.origin,
         storageTypes: 'all',
       })
-      .catch((error: Error) => console.error(`left data: ${error.message}`))
+      .then(
+        () => true,
+        () => false,
+      )
+    if (!cleared) console.error('Storage cleanup rejected')
     try {
       await closeTarget(this.browser.options.devtools, page.tab.id)
     } finally {
       page.tab.close()
     }
+    if (!cleared && this.browser.options.strictCleanup)
+      throw new Error('Gesture cleanup failed')
   }
 }
 

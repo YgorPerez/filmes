@@ -10,6 +10,8 @@ import {
   profileMenuMotion,
   type TouchArm,
 } from '../scripts/flow-timing'
+import { measureGesture } from './vote-gestures'
+import { gestures, verifyGesture } from '../scripts/phone-timing/gestures'
 import { seenOf } from './frame-probe'
 import { placeOf, type Input } from './command-launch'
 import { benchmarkIndex, openLaunch } from './flow-launch'
@@ -1391,6 +1393,31 @@ const drafts = (page: Page) =>
         .filter((vote) => vote !== 'no').length,
   )
 
+export async function gestureLaunch(
+  times: Timing,
+  link: URL,
+  action: 'auto' | 'manipulation',
+  signal?: AbortSignal,
+) {
+  for (const gesture of gestures) {
+    signal?.throwIfAborted()
+    const run = await voteRun(times, 'touch', voteIds)
+    try {
+      await run.open(
+        times.origin + link.pathname + link.search,
+        voteButton(run.page, 'Topo'),
+      )
+      await run.ready((now) => now.place === 1 && now.whole)
+      signal?.throwIfAborted()
+      const reading = await measureGesture(run.page, action, gesture)
+      run.note('gesture', { action, reading })
+      verifyGesture(reading, gesture)
+    } finally {
+      await run.close()
+    }
+  }
+}
+
 // Waiting for the preceding result must never set the pace of the next tap.
 export async function voteTouchLaunch(
   times: Timing,
@@ -1590,6 +1617,20 @@ test.describe('the time of a command', () => {
       await expect(arm('manipulation')).rejects.toThrow(
         'Unexpected neighboring vote policy',
       )
+    },
+  )
+
+  test(
+    'vote gesture evidence on a built policy',
+    { tag: '@layout' },
+    async ({ page, baseURL }) => {
+      const policy = process.env.E2E_VOTE_GESTURES
+      if (policy !== 'auto' && policy !== 'manipulation') return test.skip()
+      const host = await ownOwner('Votante')
+      await loginAs(page, host.email)
+      const link = await voteDeck(page, host, 'Voto')
+      await using times = await timing(page, 'vote-' + policy, baseURL!)
+      await gestureLaunch(times, link, policy)
     },
   )
 

@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { hostname } from 'node:os'
+import { builds, gestureHistory } from './gestures'
 import { nameOf, type Turn, voteTurns } from './plan'
 
 function requireEvidence(ok: unknown): asserts ok {
@@ -220,8 +221,17 @@ export function pairs(
   mode: 'start' | 'next' | 'clean',
   token?: string,
   current?: string,
+  gestures = false,
 ) {
+  const inspectLog = (text: string) =>
+    gestures ? gestureHistory(text) : history(text, build)
   const built = typeof build !== 'string'
+  if (gestures)
+    requireEvidence(
+      built &&
+        build.auto === builds.auto &&
+        build.manipulation === builds.manipulation,
+    )
   if (built) {
     const sha = /^[a-f0-9]{40}$/u
     requireEvidence(
@@ -235,7 +245,7 @@ export function pairs(
   writeFileSync(lock, '', { flag: 'wx' })
   try {
     const log = existsSync(file) ? readFileSync(file, 'utf8') : ''
-    const before = history(log, build)
+    const before = inspectLog(log)
     const markers = readdirSync(dirname(file)).filter((x) =>
       x.startsWith(basename(file) + '.vote-'),
     )
@@ -252,13 +262,13 @@ export function pairs(
       active: string | null = null,
     ) =>
       JSON.stringify({
-        version: built ? 2 : 1,
+        version: gestures ? 3 : built ? 2 : 1,
         machine: hostname(),
         build,
         sha256: digest(text),
         clean,
         active,
-        ...history(text, build),
+        ...inspectLog(text),
       })
     function save(text: string, clean: boolean, active: string | null = null) {
       const data = state(text, clean, active)
@@ -289,6 +299,7 @@ export function pairs(
     writeFileSync(file + '.' + nameOf(turn), '', { flag: 'wx' })
     return {
       turn,
+      identity: 'identity' in before ? before.identity : undefined,
       build: selected,
       policy: built ? policyOf(turn) : undefined,
       nonce: randomUUID().slice(0, 12),
@@ -299,7 +310,7 @@ export function pairs(
         const after = readFileSync(file, 'utf8')
         requireEvidence(
           after.startsWith(log) &&
-            history(after, build).arms.length === before.arms.length + 1,
+            inspectLog(after).arms.length === before.arms.length + 1,
         )
         save(after, false)
         return digest(after)
