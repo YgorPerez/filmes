@@ -2109,13 +2109,13 @@ test.each([
   },
 )
 
-function delayedEpisodes() {
+function delayedEpisodes(name = 'fake') {
   const primary = held('primary')
   const alternate = held('alternate')
   const calls: string[] = []
   const deadlines: AbortSignal[] = []
   const addon: Addon = {
-    name: 'fake',
+    name,
     streams(media, signal) {
       calls.push([media.season, media.episode].join(':'))
       deadlines.push(signal)
@@ -3062,4 +3062,121 @@ test('mapped 720p waits for catalog HD even when the mapped list finishes first 
     },
   })
   expect(asked).toHaveLength(4)
+})
+
+test.each([true, false])(
+  'after an episode 404 the other numbering opens before the last reply (catalog first: %s) (#6242)',
+  async (catalog) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      closeFileTracks()
+    })
+    const quick = delayedEpisodes('quick')
+    const slow = delayedEpisodes('slow')
+    const dead = catalog ? own('d') : mapped('d')
+    const ready = catalog ? mapped('b') : own('b')
+    await import('../test/matroska')
+    downloadedFile(ready.filename!)
+    downloaded = ['b']
+    const serve = fetch
+    const probe = vi.fn<() => Promise<Response>>(
+      async () => new Response(null, { status: 404 }),
+    )
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      String(url).endsWith('/dead.mp4') ? probe() : serve(url, init),
+    )
+    const playing = play(
+      [quick.addon, slow.addon],
+      { ...japanese, play: 'race-' + String(catalog) },
+      finalDeclaration,
+    )
+    if (!catalog) await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    const first = catalog ? quick.primary : quick.alternate
+    first.answer({
+      ...dead,
+      direct: {
+        url: 'https://93.184.215.14/dead.mp4',
+        showsAddon: () => false,
+      },
+    })
+    expect(await waits(playing)).toBe(true)
+    expect(probe).toHaveBeenCalled()
+    const other = catalog ? quick.alternate : quick.primary
+    other.answer(ready)
+    const pending = await waits(playing)
+    slow.primary.answer()
+    slow.alternate.answer()
+    expect(await playing).toMatchObject({
+      resolution: 1080,
+      file: { infoHash: ready.hash },
+    })
+    expect(pending).toBe(false)
+    for (const provider of [quick, slow])
+      expect(provider.calls).toEqual(['5:13', '2:13'])
+  },
+)
+
+async function recoveringEpisode() {
+  const quick = delayedEpisodes('quick')
+  const slow = delayedEpisodes('slow')
+  const viewer = new AbortController()
+  quick.primary.answer(own('a'))
+  const first = await torrentSources(
+    finalDeclaration,
+    { ...japanese, torrents: true, signal: viewer.signal },
+    [quick.addon, slow.addon],
+  )
+  expect(first.choices?.[0]?.hash).toBe(own('a').hash)
+  const recovery = first.recover!()
+  expect(await waits(recovery)).toBe(true)
+  onTestFinished(() => {
+    slow.primary.answer()
+    quick.alternate.answer()
+    slow.alternate.answer()
+  })
+  return { quick, slow, viewer, recovery }
+}
+
+test.each([true, false])(
+  'without debrid the losing episode request stays available for retry (catalog wins: %s) (#6242)',
+  async (catalog) => {
+    const { quick, slow, recovery } = await recoveringEpisode()
+    const primary = () => slow.primary.answer(own('c'))
+    const alternate = () => quick.alternate.answer(mapped('b'))
+    if (catalog) primary()
+    else alternate()
+    expect(await waits(recovery)).toBe(false)
+    const second = await recovery
+    expect(second.choices?.map((file) => file.hash)).toContain(
+      catalog ? own('c').hash : mapped('b').hash,
+    )
+    const retry = second.recover!()
+    if (catalog) alternate()
+    else primary()
+    expect(await waits(retry)).toBe(false)
+    expect((await retry).choices?.map((file) => file.hash)).toContain(
+      catalog ? mapped('b').hash : own('c').hash,
+    )
+    for (const provider of [quick, slow])
+      expect(provider.calls).toEqual(['5:13', '2:13'])
+  },
+)
+
+test('cancellation ends the race between episode continuations (#6242)', async () => {
+  const { viewer, recovery } = await recoveringEpisode()
+  viewer.abort()
+  expect(await waits(recovery)).toBe(false)
+  expect(await recovery).toHaveProperty('error')
+})
+
+test('a complete mapped 720p reply waits for the catalog continuation after a refusal (#6242)', async () => {
+  const { quick, slow, recovery } = await recoveringEpisode()
+  quick.alternate.answer(mapped('b', { resolution: 720 }))
+  slow.alternate.answer()
+  expect(await waits(recovery)).toBe(true)
+  slow.primary.answer(own('c'))
+  expect((await recovery).choices?.map((file) => file.hash)).toContain(
+    own('c').hash,
+  )
 })

@@ -487,7 +487,8 @@ async function available(list: Promise<Answer>) {
   try {
     return await list
   } catch (error) {
-    if (!(error instanceof AddonFailure)) throw error
+    if (!(error instanceof AddonFailure) || error instanceof AddonCancelled)
+      throw error
     return undefined
   }
 }
@@ -536,9 +537,18 @@ async function firstUsable(
       return { ...first, remaining: alternate }
     return alternate()
   }
-  const provider = alternate()
+  return raceListings(primary, alternate(), usable)
+}
+
+/** Both numberings can still answer after a failed offer. Keep the losing
+ * promise itself so another recovery never repeats an addon request. */
+export async function raceListings(
+  primary: Promise<Answer>,
+  provider: Promise<Answer>,
+  usable: (streams: Stream[]) => boolean,
+): Promise<Listing> {
   const winner = await Promise.race([
-    catalog.then((list) => ({ list, other: provider })),
+    available(primary).then((list) => ({ list, other: provider })),
     available(provider).then((list) => ({ list, other: primary })),
   ])
   if (!winner.list || !usable(winner.list.streams)) return winner.other

@@ -100,6 +100,7 @@ import {
   opensLink,
   playsAsItIs,
   playsHere,
+  raceListings,
   rank,
   refusedNow,
   type Ranking,
@@ -446,15 +447,14 @@ async function numberedList(
     return minimum ? atOpeningHeight(list, minimum, usable) : list
   })
   found.useListing?.()
-  // Finish this numbering before falling back to the other one.
   const { next, remaining: alternate } = found
-  const more: ReadMore | undefined = next
-    ? async () => ({ ...(await next()), remaining: alternate })
-    : undefined
+  const more: ReadMore | undefined =
+    next && alternate
+      ? () => raceListings(next(), alternate(), usable)
+      : (next ?? alternate)
   return {
-    next: more,
+    resume: more,
     minimum: next ? minimum : 0,
-    remaining: alternate,
     streams: numbers.files(found.streams),
     waiting: found.waiting,
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
@@ -499,10 +499,10 @@ export async function torrentSources(
       )
       return {
         choices,
-        minimum: list.minimum,
+        ...(list.minimum > 0 && { minimum: list.minimum }),
         more: list.waiting > 0 || undefined,
         toCome: toCome(list.waiting) || undefined,
-        remaining: list.next ?? list.remaining,
+        remaining: list.resume,
       }
     } catch (error) {
       return { error: reason(error) }
@@ -2402,8 +2402,7 @@ async function rankedCandidates(
       keys,
       signal,
       ends: time.ends,
-      next: list.next,
-      remaining: list.remaining,
+      resume: list.resume,
       search,
       waysOf,
       playsNow,
@@ -2467,7 +2466,10 @@ async function rankedCandidates(
   }
   const counted = arrange(await counting, keys, list)
   const [lead] = counted.compatible
-  if (list.next && waitForAddons(list.waiting, options, lead, counted.playsNow))
+  if (
+    list.resume &&
+    waitForAddons(list.waiting, options, lead, counted.playsNow)
+  )
     return rankedCandidates(
       media,
       clients,
@@ -2476,7 +2478,7 @@ async function rankedCandidates(
       whole,
       time,
       search,
-      list.next,
+      list.resume,
     )
   list.keep(counted.files, list.waiting > 0)
   return counted
@@ -3375,7 +3377,7 @@ async function resolveThrough(
         candidates,
       )
     } catch (error) {
-      more = candidates.next ?? candidates.remaining
+      more = candidates.resume
       if (
         !more ||
         options.manual ||

@@ -3829,7 +3829,7 @@ async function torrentAttempt(
   const eligible = atLastHeight(
     own.filter(
       (c) =>
-        (c.resolution ?? 0) >= found.minimum &&
+        (c.resolution ?? 0) >= (found.minimum ?? 0) &&
         playsAlone(c, options) &&
         compatibleTorrent(c, request, options),
     ),
