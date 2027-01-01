@@ -7446,8 +7446,11 @@ open class ViewingActivity : Activity() {
                 if (!current()) return@prepare
                 begins(d)
                 val own = search?.way(d.getString("fileId"))
-                if (own == null) prepareAlternative(id, d, stop, { current() && !stop.cancelled }, emptySet(), directVoice, done = ready)
-                else {
+                if (own == null) {
+                    // SourceRace leaves the winner running. The upgrade owns its reads until takeBetter hands them to playback.
+                    if (optional) cancel.onCancel(stop::cancel)
+                    prepareAlternative(id, d, stop, { current() && !stop.cancelled }, emptySet(), directVoice, done = ready)
+                } else {
                     own.taken(stop, onlyShared = !optional)
                     own.prepare(ready) { askBeside(d, own, search.turn, it, optional) }
                 }

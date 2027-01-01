@@ -81,12 +81,14 @@ class EarlyUpgradeTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        var holdPreview: (() -> Unit)? = null
         var previewAt: Long? = null
         var previewVoice: String? = "de"
         /** The languages after it, of a file read in memory: none of its tracks is selected yet. */
         var previewOthers = emptyList<String>()
         /** The better file keeps up at once: BetterFileOverTheFilmTest has how it gets ready (#5442). */
         override fun betterTrial(done: (Result<FileTrial.Ready>) -> Unit, start: () -> Trial): Trial? {
+            holdPreview?.let { it(); return null }
             val tracks = previewVoice?.let { first ->
                 val voices = listOf(first) + previewOthers
                 Tracks(voices.mapIndexed { index, voice ->
@@ -425,6 +427,57 @@ class EarlyUpgradeTest {
         idle()
         assertEquals(1, viewing.probes.size)
         assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun mobileSwitchCancelsTheWinningOpeningBeforeItsSizeIsKnown() {
+        okhttp3.mockwebserver.MockWebServer().use { host ->
+            host.enqueue(okhttp3.mockwebserver.MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            val url = host.url("/upgrade").toString()
+            val viewing = playing(fullHd, fourK)
+            viewing.watch(1)
+            var previewed = false
+            viewing.holdPreview = { previewed = true }
+            viewing.beside.getValue(fourK.id)(answer(fourK).put("url", url))
+            idle()
+            assertTrue(previewed)
+            assertNotNull(host.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
+            val opening = LinkSource.client.dispatcher.runningCalls().single { it.request().url.toString() == url }
+            connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+            viewing.watch(1)
+            assertTrue(opening.isCanceled())
+            assertTrue(viewing.readsByUrl.getValue(url).cancelled)
+            assertFalse(viewing.readsByUrl.getValue(fullHd.url).cancelled)
+            assertEquals(fullHd.url, viewing.player().url)
+        }
+    }
+
+    @Test fun mobileSwitchLeavesTheIndependentlyPreparedRescueAvailable() {
+        val viewing = playing(fullHd, fourK, File(3, 1080))
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        connected(NetworkCapabilities.TRANSPORT_WIFI)
+        viewing.gotReady(fourK)
+        var previewed = false
+        viewing.holdPreview = { previewed = true }
+        viewing.watch(1)
+        assertTrue(previewed)
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.watch(1)
+        assertFalse(viewing.readsByUrl.getValue(fourK.url).cancelled)
+        assertEquals(files[2].url, viewing.player().url)
+    }
+
+    @Test fun mobileSwitchAfterTakeoverKeepsReadingTheWinner() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(1)
+        viewing.gotReady(fourK)
+        plays()
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.watch(1)
+        assertFalse(viewing.readsByUrl.getValue(fourK.url).cancelled)
+        assertEquals(fourK.url, viewing.player().url)
     }
 
     @Test fun onMobileDataNothingIsLookedFor() {
