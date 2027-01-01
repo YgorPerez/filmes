@@ -8,7 +8,6 @@ import {
   speaks,
   guessedFirst,
   unnamedTrack,
-  VOICE_LEAVES,
 } from '@filmes/finder/playback-lifecycle'
 import { castDelivery, type SourceDetail } from '@filmes/finder/source-details'
 import {
@@ -487,13 +486,9 @@ export function titleSources(
   const kept: Found[] = []
   /** Those that `ask`, none of them opened as it is. */
   const unsaid: Found[] = []
-  /** Films with only dubs, for when no other file may have the original
-   * (#6140). */
-  const dubs: Found[] = []
-  /** How many files gave their turn for that. */
-  let left = 0
-  /** The files that had their turn. */
-  const seen = new Set<string | undefined>()
+  /** Unidentified voices can still be original. */
+  const unidentified: Found[] = []
+  let lastUnknown: Found | undefined
   let converting = false
   const ahead: (Found | NoSource)[] = []
   let never = false
@@ -735,65 +730,23 @@ export function titleSources(
   const breaksPromise = (file: Found) =>
     saysOriginal(file) && !originalVoice(file)
 
-  /** `file`, unless it only has dubs: another that may have the original goes
-   * first, and with none left the best of the dubs plays (#2703). */
+  /** A known dub cannot replace the original, even after the last file. */
   function originalFirst(file: Found) {
     const { film, converts, detail } = file
     if (
+      file === lastUnknown ||
       !asksOriginal ||
       !film ||
       (body.handPicked && detail.fileId === body.preferredFile) ||
       !(speaksOnlyOthers(film.voices, converts.original) || breaksPromise(file))
     )
       return file
-    dubs.push(file)
-    if (left >= VOICE_LEAVES || !mayComeInOriginal(file)) return bestDub()
-    left += 1
+    if (!film.voices.languages?.some(namesLanguage)) unidentified.push(file)
     trouble('source', { reason: 'voice_unavailable' })
     conversions.spare(file)
     // Its other way would bring the same voices.
     const at = kept.findIndex(({ url }) => url === file.url)
     if (at >= 0) kept.splice(at, 1)
-  }
-
-  /** One whose voices all name no language, for one may be the original; then
-   * the one in the first of her languages, or else the first that came. */
-  function bestDub() {
-    const unnamed = dubs.findIndex(
-      ({ film }) => !film!.voices.languages?.some(namesLanguage),
-    )
-    if (unnamed >= 0) return dubs.splice(unnamed, 1)[0]
-    const hers = body.acceptedAudio ?? [request.fallback]
-    const best = hers
-      .map((code) =>
-        dubs.findIndex(({ film }) => speaks([film!.voices.language()], code)),
-      )
-      .find((index) => index >= 0)
-    return dubs.splice(best ?? 0, 1)[0]
-  }
-
-  /** Whether a file still to come says that it has the original, or says
-   * nothing of its voices. */
-  function mayComeInOriginal({ listed: rows = [], converts, url }: Found) {
-    const mayHave = ({ audio, assumedAudio }: Partial<SourceDetail>) =>
-      assumedAudio ||
-      !audio?.some(namesLanguage) ||
-      converts.original.some((code) => speaks(audio, code))
-    const waiting = ahead
-      .filter((file): file is Found => !('error' in file))
-      .concat(conversions.isOut() ? [] : kept)
-      .filter((file) => file.url !== url)
-    return (
-      waiting.some((file) => mayHave(file.detail)) ||
-      (!end &&
-        rows.some(
-          (row) =>
-            !seen.has(row.fileId) &&
-            !restricted?.has(row.fileId ?? '') &&
-            eligibleChallenger(row, body.maxResolution) &&
-            mayHave(row),
-        ))
-    )
   }
 
   /** Nobody knows what the title was made in: the log says what its voice was
@@ -865,7 +818,10 @@ export function titleSources(
   }
 
   async function last(why: NoSource, cancel?: AbortController) {
-    if (dubs.length) return bestDub()
+    if (unidentified.length) {
+      lastUnknown = unidentified.shift()
+      return lastUnknown
+    }
     const file = unsaid.shift()
     if (file) return refused(file) ? undefined : file
     const result = whyNone(why, conversions.asked(), never)
@@ -919,7 +875,6 @@ export function titleSources(
     }
     if (!eligible(file) || refused(file)) return
     never ||= file.converts.never
-    seen.add(file.detail.fileId)
     const said = verdict(file)
     if (held) return inTurn(file, said, held, cancel)
     return openListed(file, said, cancel)
