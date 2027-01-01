@@ -3839,12 +3839,13 @@ async function prepareFromIntent(
     file: Candidate,
     work: AbortSignal,
     turn: Promise<void>,
-  ): Promise<OpenedRanked | Advanced | null> {
+  ): Promise<OpenedRanked | null> {
     if (file === rest[0]) {
       try {
         const opened = await openRest(work)
-        if ('advance' in opened && width > 1 && candidates.waiting) {
-          // An advance is not a playable result. Keep it if discovery runs dry.
+        if ('advance' in opened) {
+          // Even the final listing can still have a probe in flight.
+          // Only return the advance after every preparation has failed.
           deferred = opened
           return null
         }
@@ -3907,7 +3908,6 @@ async function prepareFromIntent(
   signal.throwIfAborted()
   for (const file of failed) rejected.add(playbackFile(file))
   if (result) {
-    if ('advance' in result) return result
     return {
       ...result,
       skipped: result.skipped + rejected.size,

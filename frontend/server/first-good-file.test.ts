@@ -3711,3 +3711,92 @@ test.each(['pending', 'failed', 'ready', 'exhausted'])(
     expect(adding).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['ready', 'exhausted', 'cancelled'])(
+  'a late torrent refusal waits for the final HD probe (%s) (#6242)',
+  async (outcome) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const stop = new AbortController()
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const head = Promise.withResolvers<Response>()
+    const heads: string[] = []
+    let probing: AbortSignal | undefined
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === 'HEAD') {
+        heads.push(String(url))
+        if (String(url).endsWith('/a.mkv'))
+          return new Response(null, { status: 404 })
+        probing = init.signal!
+        return head.promise
+      }
+      return new Response(video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const client = key('late-refusal-' + outcome)
+    delete client.fetch
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    client.held = () => inventory.promise
+    const add = Promise.withResolvers<{ id: string }>()
+    const adding = vi.spyOn(client, 'add').mockImplementation(() => add.promise)
+    quick.answer(originalLink('a'), {
+      ...withTracks(
+        outcome === 'ready' ? 'f' : outcome === 'exhausted' ? '8' : '9',
+        [ja],
+      ),
+      resolution: 2160,
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const samples: unknown[] = []
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        step: true,
+        preparationWidth: 2,
+        signal: stop.signal,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(adding).toHaveBeenCalledOnce()
+    slow.answer(originalLink('b'))
+    expect(await waits(playing)).toBe(true)
+    expect(probing?.aborted).toBe(false)
+    inventory.resolve(new Map())
+    add.reject(new DebridFailure('file_refused'))
+    const waiting = await waits(playing)
+    const aborted = probing?.aborted
+    if (outcome === 'cancelled') stop.abort()
+    const cancelled = probing?.aborted
+    head.resolve(
+      new Response(null, {
+        status: outcome === 'ready' ? 200 : 404,
+        headers: { 'content-type': 'video/x-matroska' },
+      }),
+    )
+    const result = await playing
+    expect({ waiting, aborted }).toEqual({ waiting: true, aborted: false })
+    expect(cancelled).toBe(outcome === 'cancelled')
+    expect(result).toMatchObject(
+      outcome === 'ready'
+        ? {
+            resolution: 1080,
+            audio: ['ja'],
+            link: { url: originalLink('b').direct!.url },
+          }
+        : outcome === 'exhausted'
+          ? { advance: { reason: 'file_restricted' } }
+          : { error: 'provider_unavailable' },
+    )
+    expect(samples).toMatchObject([{ width: 2, peak: 2, started: 3, outcome }])
+    expect(heads).toEqual(
+      ['a', 'b'].map((letter) => originalLink(letter).direct!.url),
+    )
+    expect(adding).toHaveBeenCalledOnce()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
