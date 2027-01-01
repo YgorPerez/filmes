@@ -2132,6 +2132,40 @@ it.each([undefined, nextEpisode])(
   },
 )
 
+it('a stall without remembered quality does not request the declined original', async () => {
+  originalAudio = ['ja']
+  files = [
+    file(1, 'b', 1080, ['ja']),
+    file(2, 'a', 1080, ['en']),
+    file(3, 'c', 1080, ['en']),
+  ]
+  listsLate = true
+  const {
+    player,
+    runs,
+    file: current,
+  } = await playing(
+    0.5,
+    20,
+    false,
+    undefined,
+    undefined,
+    false,
+    'original',
+    true,
+  )
+  listsLate = false
+  expect(sent.at(-1)).toMatchObject({ avoidAudio: 'ja' })
+  expect(current()).toBe('a')
+  const before = sent.length
+  await act(() => player().play(2, true, 'stalled'))
+  await runs(1)
+  expect(sent.slice(before).map((body) => body.requestedAudio)).not.toContain(
+    'ja',
+  )
+  expect(current()).toBe('c')
+})
+
 it('the turns stay with a file that showed no picture', async () => {
   files = [
     file(1, 'a', 1080, ['de']),

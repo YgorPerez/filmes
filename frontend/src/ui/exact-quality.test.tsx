@@ -1249,6 +1249,36 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
       false,
     )
     expect(player.current.source?.fileId).toBe(id('c'))
+    const result = await act(async () =>
+      player.current.playlistVoice(id('c'), [
+        { language: 'en', label: 'English', kind: 'main' },
+      ]),
+    )
+    expect(result.leaves).not.toBe(true)
+    expect(result.voice?.language).toBe('en')
+  })
+
+  it('never requests the original again once she accepts another language', async () => {
+    const player = await fallsBack(
+      'original',
+      ['ja'],
+      [{ audio: english }, { audio: english }].map((answer) => ({
+        resolution: 1080,
+        ...answer,
+      })),
+      undefined,
+      true,
+      undefined,
+      false,
+    )
+    await act(async () => player.current.acceptLanguage())
+    await act(async () => player.current.recovered())
+    asked = []
+    await act(() => player.current.play(1, true, 'stalled'))
+    expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+      'ja',
+    )
+    expect(player.current.source?.fileId).toBe(id('b'))
   })
 
   it('does not look for the language that she left', async () => {
