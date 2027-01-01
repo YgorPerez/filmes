@@ -12,13 +12,20 @@ const FLOWS = [
   'lists',
 ] as const
 export type PlayArm = `play-${'auto' | 'manipulation'}-${1 | 2}`
-export type Flow = (typeof FLOWS)[number] | TouchArm | PlayArm | 'play-first'
+export type VoteArm = 'vote-auto' | 'vote-manipulation'
+const order = 'ABBABAAB'
+
+export type Flow =
+  | VoteArm
+  | (typeof FLOWS)[number]
+  | TouchArm
+  | PlayArm
+  | 'play-first'
 
 /** Each policy leads twice at each parity. Each press gets a fresh page. */
 function playTurn(turn: number): PlayArm[] {
   const auto: PlayArm[] = ['play-auto-1', 'play-auto-2']
   const changed: PlayArm[] = ['play-manipulation-1', 'play-manipulation-2']
-  const order = 'ABBABAAB'
   const arms = order[turn] === 'A' ? [auto, changed] : [changed, auto]
   return arms.flatMap((pair) => (turn % 2 ? pair.reverse() : pair))
 }
@@ -63,6 +70,46 @@ const doneIn = (file: string, first?: { build: string; action: string }) =>
       : [],
   )
 
+// A begin consumes the arm even if the process disappears before the first
+// result. A truncated record or a mixed log must stop the run.
+function votePlan(file: string, build: string) {
+  const turns: Turn[][] = Array.from(order, (lead, turn) => {
+    const arms: VoteArm[] = ['vote-auto', 'vote-manipulation']
+    if (lead === 'B') arms.reverse()
+    return arms.map<Turn>((flow) => ({ flow, turn, network: 'slow' }))
+  })
+  const sequence = turns.flat().map(nameOf)
+  let used = 0
+  let active: string | undefined
+  const log = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  if (log && !log.endsWith('\n')) throw new Error('Incomplete vote log')
+  for (const line of log.split('\n').filter(Boolean)) {
+    const row = JSON.parse(line) as {
+      name: string
+      launch?: string
+      build?: string
+    }
+    if (!['begin', 'done', 'failed'].includes(row.name)) continue
+    if (
+      !row.launch ||
+      row.build !== build ||
+      row.launch !== (row.name === 'begin' ? sequence[used] : active)
+    )
+      throw new Error('Use a separate ordered vote log per build')
+    if (row.name === 'begin') {
+      active = row.launch
+      used++
+    } else active = undefined
+  }
+  const next = turns.flat()[used]
+  return {
+    identity: { build },
+    remaining: turns.length - Math.floor(used / 2),
+    now: next ? [[next]] : [],
+    attempts: 1,
+  }
+}
+
 export function plan(
   file: string,
   values: {
@@ -87,6 +134,11 @@ export function plan(
     )
   if (!first && expected !== undefined)
     throw new Error('--expect-action requires --only play-first')
+  if (values.only === 'vote-touch') {
+    if (!values.next || values.fast || !build)
+      throw new Error('vote-touch requires PHONE_BUILD and --next on slow only')
+    return votePlan(file, build)
+  }
   const paired = first || play || policy || values.only === 'first-touch'
   if (values.next && !paired)
     throw new Error(
