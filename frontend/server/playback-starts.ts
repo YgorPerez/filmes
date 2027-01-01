@@ -235,20 +235,25 @@ const toldBy = (report: StartReport): CastHalf =>
 function toldOf(report: StartReport): ToldStart {
   const told = toldBy(report)
   const { timeline, ...legacy } = report
+  const control = report.sample !== 'real' && report.sample !== 'own-copy'
+  // A legacy Cast half can still identify a test. Keep the label alone
+  // (ordinal zero) so the other device cannot become a production play.
+  const labelOnly =
+    control && report.mode === 'cast' && /^[a-f0-9]{32}$/.test(report.id)
   return {
     id: report.id,
     part: report.mode === 'cast' ? report.from : 'whole',
     events: told.events.length + (told.got?.length ?? 0),
     last: lastOf(told),
     report: JSON.stringify(legacy),
-    ...(timeline && {
+    ...((timeline || labelOnly) && {
       timeline: {
-        day: timeline.day,
+        day: timeline?.day,
         mode: report.mode,
         sample: report.sample,
-        control: report.sample !== 'real' && report.sample !== 'own-copy',
-        ordinal: timeline.entries.at(-1)!.order,
-        entries: JSON.stringify(timeline.entries),
+        control,
+        ordinal: timeline?.entries.at(-1)?.order ?? 0,
+        entries: JSON.stringify(timeline?.entries ?? []),
       },
     }),
   }

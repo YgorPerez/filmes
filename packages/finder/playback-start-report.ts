@@ -142,8 +142,9 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
     // The last `seen` vouches for the ones before it.
     const last = events[events.length - 1]
     if (event.type === 'seen' && last?.type === 'seen') events.pop()
-    if (useless(event)) return
+    // The media listener already records these, including after judgment.
     if (!['pause', 'seek', 'ended'].includes(event.type)) record(event)
+    if (useless(event)) return
     const first = events.length === 0
     const before = outcome
     events.push(event)

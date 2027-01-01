@@ -18,7 +18,7 @@ export interface ToldStart {
   readonly last: number
   readonly report: string
   readonly timeline?: {
-    day: string
+    day: string | undefined
     mode: string
     sample: string
     control: boolean
@@ -63,7 +63,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       .get(id) as { closed: number; waits: number; open: number }
     if (!closed && !waits && open >= most) return false
     if (timeline) {
-      const { day, mode, sample, control, ordinal, entries } = timeline
+      const { day = today, mode, sample, control, ordinal, entries } = timeline
       // Offline delivery never resets the clock. A control on either Cast
       // device labels the entire play, even when reports arrive out of order.
       db.prepare(`INSERT INTO playback_timelines
@@ -227,7 +227,7 @@ export const playbackTimelineByCode = Effect.fnUntraced(function* (
   return yield* withSpeeds(today, (db) =>
     db
       .prepare(`SELECT part,mode,sample,entries FROM playback_timelines
-    WHERE id=? AND control=? ORDER BY part DESC`)
+    WHERE id=? AND control=? AND ordinal>0 ORDER BY part DESC`)
       .all(id, Number(controls))
       .map((row, _, parts) => {
         const entries = JSON.parse(

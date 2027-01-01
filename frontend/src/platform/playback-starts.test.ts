@@ -457,3 +457,25 @@ test('both clocks of a Cast stay separate and a test sender excludes the receive
     'termination',
   ])
 })
+
+test('an older controlled Cast sender cannot put a newer TV in production', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  expect(
+    await it.tell(
+      half('sender', { events: [STARTED] }, { sample: 'controlled' }),
+    ),
+  ).toBe(204)
+  await it.rows()
+  const timeline = {
+    day: '2026-11-20',
+    entries: [{ type: 'playing', at: 15, order: 1 }],
+  }
+  expect(
+    await it.tell(half('receiver', { events: film(1000, 20) }, { timeline })),
+  ).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toEqual([])
+  expect(await fixture.ok(playbackTimelineByCode(ID, true))).toMatchObject([
+    { part: 'receiver', missing: expect.arrayContaining(['sender']) },
+  ])
+})

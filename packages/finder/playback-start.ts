@@ -411,9 +411,8 @@ export type PlaybackTimeline = {
   entries: readonly (PlayEvent & { order: number })[]
 }
 
-/** What a player tells of a start. `id` is made at the intent and only finds
- * the same start told twice, or the other half of a Cast: it is never kept
- * with the outcome. Cast tells each half by itself. */
+/** The random play code joins snapshots and Cast halves until detail expires.
+ * The outcome row never contains it. Older players omit the timeline. */
 export type StartReport = {
   readonly timeline?: PlaybackTimeline
   readonly id: string
