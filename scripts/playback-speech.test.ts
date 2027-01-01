@@ -729,6 +729,10 @@ const bootPermissions = new Map<
   ['root-user', { volume: 'root', options: 'user', retain: false }],
 ])
 
+// Every fixture uses the same executable and the unit contains %h, so
+// printing the template once avoids starting Node for every mount case.
+let printedUnit: string | undefined
+
 it
   .skipIf(process.platform !== 'linux')
   .each([
@@ -742,6 +746,19 @@ it
     'missing-drop-ins',
     'runtime-fragment',
     'volatile-mount',
+    'future-clips-ro',
+    'future-clips-rw',
+    'future-missing-clips',
+    'future-node',
+    'future-script-parent',
+    'future-config',
+    'future-wants',
+    'future-link',
+    'future-unit',
+    'future-home',
+    'future-neighbor',
+    'future-duplicate',
+    'future-unknown',
     'node-tmpfs',
     'script-tmpfs',
     'unit-tmpfs',
@@ -778,7 +795,8 @@ it
     const runtime = join(home, 'runtime')
     const clips = join(home, '.finder-lab-clips')
     const permissions = bootPermissions.get(scenario)
-    if (permissions?.volume !== 'parent') fs.mkdirSync(clips, { mode: 0o700 })
+    if (permissions?.volume !== 'parent' && scenario !== 'future-missing-clips')
+      fs.mkdirSync(clips, { mode: 0o700 })
     fs.mkdirSync(wants, { recursive: true })
     fs.mkdirSync(runtime)
     fs.mkdirSync(join(home, '.local/lib/finder'), { recursive: true })
@@ -787,7 +805,7 @@ it
       scenario === 'runtime-fragment' ? runtime : config,
       unit,
     )
-    const model = childProcess.execFileSync(
+    printedUnit ??= childProcess.execFileSync(
       process.execPath,
       [script, '--print-unit'],
       {
@@ -795,6 +813,7 @@ it
         windowsHide: true,
       },
     )
+    const model = printedUnit
     let installed = model
     if (scenario === 'runtime-condition')
       installed = '[Unit]\nConditionPathExists=%t/finder-ready\n' + model
@@ -831,6 +850,29 @@ it
       )
     const executable =
       scenario === 'wrong-command' ? '/usr/bin/sleep' : process.execPath
+    const future = new Map([
+      ['future-clips-ro', clips],
+      ['future-clips-rw', clips],
+      ['future-missing-clips', clips],
+      ['future-node', join(process.execPath, '..')],
+      ['future-script-parent', join(home, '.local')],
+      ['future-config', config],
+      ['future-wants', wants],
+      ['future-link', join(wants, unit)],
+      ['future-unit', fragment],
+      ['future-home', home],
+      ['future-neighbor', clips + '-other'],
+      ['future-duplicate', '/'],
+    ]).get(scenario)
+    let separate: string | undefined
+    if (permissions?.volume === 'clips') separate = clips
+    if (permissions?.volume === 'parent') separate = home
+    if (permissions?.volume === 'node' || scenario.endsWith('separate-node'))
+      separate = join(process.execPath, '..')
+    if (
+      ['manual-script-mount', 'persistent-separate-script'].includes(scenario)
+    )
+      separate = join(script, '..')
     const query = vi
       .spyOn(childProcess, 'execFileSync')
       .mockImplementation((command, args) => {
@@ -849,6 +891,28 @@ it
             ['clips-tmpfs', clips],
           ]).get(scenario)
           const fstype = path === temporary ? 'tmpfs' : 'ext4'
+          if (args.includes('--fstab') && args.includes('--list')) {
+            if (scenario === 'future-unknown') return '{}'
+            const filesystems = [
+              { target: '/', fstype: 'ext4' },
+              { target: 'none', fstype: 'swap' },
+            ]
+            if (future) filesystems.push({ target: future, fstype: 'ext4' })
+            if (separate && scenario !== 'temporary-separate-node')
+              filesystems.push({ target: separate, fstype: 'xfs' })
+            return JSON.stringify({ filesystems })
+          }
+          if (args.includes('--fstab') && path === future && future !== '/')
+            return JSON.stringify({
+              filesystems: [
+                {
+                  target: future,
+                  source: '/dev/test3',
+                  fstype: 'ext4',
+                  options: scenario === 'future-clips-ro' ? 'ro' : 'rw',
+                },
+              ],
+            })
           if (args.includes('--fstab') && path === '/')
             return JSON.stringify({
               filesystems: [
@@ -889,21 +953,11 @@ it
             })
           if (scenario === 'unknown-node-mount' && path === process.execPath)
             return '{"filesystems":[]}'
-          const separate =
-            (permissions?.volume === 'clips' && path === clips) ||
-            (permissions?.volume === 'parent' && path === home) ||
-            (permissions?.volume === 'node' && path === process.execPath) ||
-            (scenario.endsWith('separate-node') && path === process.execPath) ||
-            (['manual-script-mount', 'persistent-separate-script'].includes(
-              scenario,
-            ) &&
-              path === script)
           return JSON.stringify({
             filesystems: [
-              separate
+              separate && (path === separate || path.startsWith(separate + '/'))
                 ? {
-                    target:
-                      path === clips || path === home ? path : join(path, '..'),
+                    target: separate,
                     source: '/dev/test2',
                     fstype: 'xfs',
                     fsroot: '/',
@@ -958,6 +1012,7 @@ it
           'persistent',
           'persistent-separate-node',
           'persistent-separate-script',
+          'future-neighbor',
         ].includes(scenario)
       const clip = expect.stringMatching(/\.pcm$/)
       expect(files).toEqual(persistent ? [clip] : [])

@@ -2,7 +2,7 @@ import childProcess from 'node:child_process'
 import { randomUUID, createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import fs from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 export type ClipPermit = {
   authorized: boolean
@@ -390,6 +390,42 @@ WantedBy=default.target
 `
 }
 
+// --mountpoint only returns exact matches. A more specific, currently
+// inactive fstab entry could hide the clips or the watcher after reboot.
+function plannedMounts() {
+  const table = JSON.parse(
+    query('findmnt', [
+      '--json',
+      '--list',
+      '--fstab',
+      '--canonicalize',
+      '--output',
+      'TARGET,FSTYPE',
+    ]),
+  )
+  if (!Array.isArray(table?.filesystems)) return null
+  const targets = new Set<string>()
+  for (const row of table.filesystems) {
+    if (row?.fstype === 'swap') continue
+    if (typeof row?.target !== 'string' || !row.target.startsWith('/'))
+      return null
+    const target = resolve(row.target)
+    if (targets.has(target)) return null
+    targets.add(target)
+  }
+  return targets
+}
+
+function plannedTarget(targets: Set<string>, path: string) {
+  let candidate = path
+  while (!targets.has(candidate)) {
+    const parent = dirname(candidate)
+    if (parent === candidate) return null
+    candidate = parent
+  }
+  return candidate
+}
+
 function mountFor(path: string, boot: boolean) {
   const args = boot
     ? [
@@ -444,12 +480,18 @@ function allowsAtBoot(options: string, use: MountUse) {
 
 // A persistent home says nothing about a nested mount or a runtime-installed
 // Node. Check the boot configuration for each path, including the root mount.
-function persistentPath(path: string, use: MountUse) {
+function persistentPath(
+  path: string,
+  use: MountUse,
+  targets: Set<string>,
+  destination = path,
+) {
   const real = fs.realpathSync(path)
   if (real !== path) return false
   const mount = mountFor(real, false)
   if (
     mount?.fsroot !== '/' ||
+    plannedTarget(targets, destination) !== mount.target ||
     typeof mount.target !== 'string' ||
     !mount.target.startsWith('/') ||
     typeof mount.source !== 'string' ||
@@ -488,11 +530,14 @@ function bootCommand(home: string, script: string, state: Set<string>) {
   const storage = fs.lstatSync(folder, { throwIfNoEntry: false })
     ? folder
     : home
+  const targets = plannedMounts()
   if (
-    !persistentPath(storage, 'delete') ||
-    !persistentPath(process.execPath, 'execute') ||
+    !targets ||
+    targets.has(link) ||
+    !persistentPath(storage, 'delete', targets, folder) ||
+    !persistentPath(process.execPath, 'execute', targets) ||
     ![home, script, config, fragment, wants].every((path) =>
-      persistentPath(path, 'read'),
+      persistentPath(path, 'read', targets),
     )
   )
     return false
