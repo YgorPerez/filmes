@@ -6,7 +6,13 @@ export const deck = ['Dia de Feira', 'Sessão Maldita', 'Quermesse']
 export const voteIds = ['tt9001101', 'tt9001106', 'tt9001109']
 
 type VoteWindow = Window & {
-  voteEvents?: { type: string; button: string; at: number; valid: boolean }[]
+  voteEvents?: {
+    type: string
+    button: string
+    at: number
+    capture: number
+    valid: boolean
+  }[]
 }
 
 export function armVotes(change: boolean) {
@@ -29,6 +35,7 @@ export function armVotes(change: boolean) {
     addEventListener(
       type,
       (event) => {
+        const capture = performance.now()
         const button =
           event.target instanceof Element
             ? event.target.closest('button')
@@ -37,6 +44,7 @@ export function armVotes(change: boolean) {
           type,
           button: button?.textContent?.trim() ?? '',
           at: event.timeStamp,
+          capture,
           valid:
             event.isTrusted &&
             event instanceof PointerEvent &&
@@ -113,10 +121,16 @@ export async function checkDeck(page: Page, count: number) {
   if (!ok) throw new Error('Unexpected vote title, focus, image or draft')
 }
 
-export async function voteEvents(page: Page, label: string, cancel = false) {
+export async function voteEvents(
+  page: Page,
+  label: string,
+  cancel = false,
+  observe?: (events: NonNullable<VoteWindow['voteEvents']>) => void,
+) {
   const events = await page.evaluate(
     () => (window as VoteWindow).voteEvents?.splice(0) ?? [],
   )
+  observe?.(events)
   const expected = cancel
     ? 'pointerdown pointercancel'
     : 'pointerdown pointerup click'

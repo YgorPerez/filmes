@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { voteClock, voteTimes, voteFailure } from '../vote-timing'
 import { PhoneBrowser } from './browser'
 
 afterEach(() => {
@@ -9,6 +10,7 @@ afterEach(() => {
 function fixture(failure = '') {
   const devtools = 'http://127.0.0.1:18189'
   const endpoint = 'ws://127.0.0.1:18189/devtools/browser'
+  const fifo: Array<() => void> = []
   const sockets: string[] = []
   const closed: string[] = []
   let marker = ''
@@ -55,6 +57,12 @@ function fixture(failure = '') {
           marker = params.url
           if (failure === 'timeout' || failure === 'ambiguous') return
         }
+        if (failure === 'fifo' && method === 'Input.dispatchTouchEvent') {
+          fifo.push(() =>
+            this.onmessage({ data: JSON.stringify({ id, result: {} }) }),
+          )
+          return
+        }
         const reply =
           method === failure
             ? { error: { code: -32000, message: 'private detail' } }
@@ -79,7 +87,7 @@ function fixture(failure = '') {
         network: 'slow',
       })
     ).newPage()
-  return { browser, open, sockets, closed, marker: () => marker }
+  return { fifo, browser, open, sockets, closed, marker: () => marker }
 }
 
 test('opens a distinct loopback target and closes only its id', async () => {
@@ -128,4 +136,68 @@ test('a rejected creation never borrows an existing tab', async () => {
   await expect(open()).rejects.toThrow('DevTools command rejected (-32000)')
   expect(closed).toEqual([])
   expect(sockets).toHaveLength(1)
+})
+
+const answer = { taken: 416, landed: 416, strayed: 0, already: false }
+
+test('queued vote commands keep their host spacing even when delivered together', async () => {
+  const { fifo, open, browser } = fixture('fifo')
+  const { tab } = await open()
+  vi.useFakeTimers()
+  const clock = voteClock()
+  tab.voteClock = clock
+  clock.point()
+  await tab.send('Input.dispatchTouchEvent', { type: 'touchStart' })
+  vi.advanceTimersByTime(50)
+  await tab.send('Input.dispatchTouchEvent', { type: 'touchEnd' })
+  expect(fifo).toHaveLength(2)
+  const pending = clock.snapshot()
+  vi.advanceTimersByTime(55)
+  fifo.shift()!()
+  vi.advanceTimersByTime(3)
+  fifo.shift()!()
+  expect(pending.down.ack).toBeNull()
+  expect(pending.up.ack).toBeNull()
+  expect(clock.snapshot()).toMatchObject({
+    down: { sent: 0, ack: 105 },
+    up: { sent: 50, ack: 108 },
+  })
+  const times = voteTimes(
+    [
+      { type: 'pointerdown', at: 10292.1, capture: 10300 },
+      { type: 'pointerup', at: 10295.2, capture: 10323.4 },
+    ],
+    7675.7,
+    8187.5,
+  )
+  expect(times.hold).toBeCloseTo(3.1)
+  expect(times.late).toBeCloseTo(104.6)
+  expect(times.interval).toBeCloseTo(2104.6)
+  expect(times.clickCapture).toBeNull()
+  const check = vi.fn<() => Promise<void>>(async () => {})
+  expect(await voteFailure(answer, times.late!, check)).toBe('cadence')
+  expect(check).not.toHaveBeenCalled()
+  expect(fifo).toHaveLength(0)
+  await browser.sweep()
+})
+
+test('the vote window includes both limits and distinguishes a bad deck', async () => {
+  const check = vi.fn<() => Promise<void>>(async () => {})
+  for (const late of [-100, 100])
+    expect(await voteFailure(answer, late, check)).toBeNull()
+  for (const late of [-100.1, 100.1])
+    expect(await voteFailure(answer, late, check)).toBe('cadence')
+  expect(check).toHaveBeenCalledTimes(2)
+  expect(
+    await voteFailure(answer, 0, async () => {
+      throw new Error('private detail')
+    }),
+  ).toBe('deck')
+  expect(voteTimes([], 70, null)).toMatchObject({
+    due: 570,
+    down: null,
+    late: null,
+    interval: null,
+    hold: null,
+  })
 })

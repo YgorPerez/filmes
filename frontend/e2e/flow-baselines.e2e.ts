@@ -49,6 +49,14 @@ import {
   votePoint,
   voteIds,
 } from './vote-touch'
+import {
+  voteClock,
+  voteDue,
+  voteFailure,
+  voteTimes,
+  type VoteClock,
+  type VoteReason,
+} from '../scripts/vote-timing'
 import { writePack } from './phone-pack'
 import { inputsOf, launchContext, timingStage } from './timing-launch'
 
@@ -1392,19 +1400,32 @@ export async function voteTouchLaunch(
   const run = await voteRun(times, 'touch', voteIds)
   const { page } = run
   const action = change ? 'manipulation' : 'auto'
+  const { tab } = page as Page & { tab?: { voteClock?: VoteClock } }
   let stage = 'open'
+  let reason: VoteReason = 'open'
+  let documentTimes: ReturnType<typeof voteTimes> | null = null
+  let clock: VoteClock | undefined
+  const diagnostics = () => ({
+    document: documentTimes,
+    host: clock?.snapshot() ?? null,
+  })
   try {
     await run.open(
       times.origin + link.pathname + link.search,
       voteButton(page, 'Topo'),
     )
     await run.ready((now) => now.place === 1 && now.whole)
+    reason = 'deck'
     await checkDeck(page, 0)
+    reason = 'policy'
     stage = 'policy'
     const ready = await page.evaluate(armVotes, change)
     let first: number | null = null
     const samples = []
     for (const [index, label] of ['Topo', 'Quero'].entries()) {
+      documentTimes = null
+      clock = undefined
+      reason = 'control'
       stage = 'control-' + (index + 1)
       const before = await run.look()
       if (
@@ -1413,27 +1434,33 @@ export async function voteTouchLaunch(
         before.behind !== deck[index + 1]
       )
         throw new Error('Unexpected vote order')
-      const due = first === null ? ready + 500 : first + 2000
+      const due = voteDue(ready, first)
       const answer = await run.command('vote', nextCard, async () => {
+        if (tab) {
+          clock = voteClock()
+          tab.voteClock = clock
+        }
         const { x, y, now } = await page.evaluate(votePoint, { label, action })
+        clock?.point()
+        reason = 'missed-slot'
         if (now > due) throw new Error('Missed vote slot')
+        reason = 'gesture'
         stage = 'gesture-' + (index + 1)
         await sleep(due - now)
         await run.pressAt(x, y)
       })
-      const down = await voteEvents(page, label)
+      const down = await voteEvents(page, label, false, (events) => {
+        documentTimes = voteTimes(events, ready, first)
+      })
       stage = 'result-' + (index + 1)
       const late = down - due
-      if (
-        !answer ||
-        answer.taken === null ||
-        answer.landed === null ||
-        answer.strayed ||
-        answer.already ||
-        Math.abs(late) > 100
+      const failure = await voteFailure(answer, late, () =>
+        checkDeck(page, index + 1),
       )
-        throw new Error('Invalid vote timing')
-      await checkDeck(page, index + 1)
+      if (failure || !answer) {
+        reason = failure ?? 'missing-answer'
+        throw new Error('Invalid vote result')
+      }
       const sample = {
         action,
         position: index + 1,
@@ -1444,19 +1471,23 @@ export async function voteTouchLaunch(
         taken: answer.taken,
         landed: answer.landed,
       }
-      run.note('vote-check', sample)
+      run.note('vote-check', { ...sample, ...diagnostics() })
       samples.push(sample)
       first ??= down
     }
+    documentTimes = null
+    clock = undefined
+    reason = 'reload'
     stage = 'reload'
     await page.reload()
     await reactHydrated(voteButton(page, 'Topo'), LOAD_MS)
     await run.ready((now) => now.place === 3 && now.whole)
+    reason = 'deck'
     await checkDeck(page, 2)
     run.note('vote-reload', { kept: 2 })
     return samples
   } catch (error) {
-    run.note('vote-invalid', { stage })
+    run.note('vote-invalid', { stage, reason, ...diagnostics() })
     throw error
   } finally {
     await run.close()

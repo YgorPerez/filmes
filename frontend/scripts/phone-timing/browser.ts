@@ -5,6 +5,8 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
+import type { VoteClock } from '../vote-timing'
+
 type Json = Record<string, unknown>
 type Handler = (event: any) => void
 
@@ -54,6 +56,7 @@ const validId = (id: unknown): id is string =>
 
 /** One tab's protocol. */
 class Tab {
+  voteClock?: VoteClock
   private next = 1
   private readonly waiting = new Map<
     number,
@@ -175,12 +178,18 @@ class Tab {
         },
         method === 'Runtime.evaluate' ? 45_000 : TIMEOUT,
       )
+      const reply =
+        method === 'Input.dispatchTouchEvent'
+          ? this.voteClock?.send(params.type)
+          : undefined
       this.waiting.set(id, {
         done(value) {
+          reply?.(true)
           clearTimeout(timer)
           done(value)
         },
         fail(error) {
+          reply?.(false)
           clearTimeout(timer)
           fail(error)
         },
