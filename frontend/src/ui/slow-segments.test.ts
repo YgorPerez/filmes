@@ -35,6 +35,7 @@ const seconds = (since: number) => (performance.now() - since) / 1000
 let opened: Hls[]
 /** What the element says of the film it holds. */
 let readyState: number
+let paused: boolean
 /** The file broke for 10 minutes already. */
 let tried: boolean
 
@@ -103,6 +104,7 @@ beforeEach(() => {
   opened = []
   tried = false
   readyState = 2
+  paused = false
   vi.useFakeTimers()
   vi.stubGlobal('XMLHttpRequest', Request)
   vi.stubGlobal('MediaSource', Buffers)
@@ -136,7 +138,7 @@ async function plays(
   const video = document.createElement('video')
   Object.defineProperties(video, {
     readyState: { get: () => readyState },
-    paused: { value: false },
+    paused: { get: () => paused },
     currentTime: { value: 12, writable: true },
   })
   const hls = new Hls({ enableWorker: false })
@@ -222,7 +224,8 @@ it('a segment the Motor gave up on is asked again 2 seconds later, and ends at 4
 it.each([
   [0, 'motor_gone'],
   [503, 'refused'],
-])('a Motor that is gone ends at once (%i)', async (status, reason) => {
+  [415, 'refused'],
+])('a closed Motor or a refusal ends at once (%i)', async (status, reason) => {
   motor = () => ({ status, after: 1, type: 'text/plain' })
   const { ended, requests } = await plays(true)
   expect(ended).toMatchObject({ reason, goOn: false })
@@ -353,13 +356,19 @@ it('an engine that is back and opens nothing ends at 30 seconds', async () => {
   expect(ended!.at).toBeLessThan(34)
 })
 
-it('a source that refuses the engine that is back ends with its own reason', async () => {
-  engine = () => new Response('', { status: 502 })
-  motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
-  const { ended } = await plays(true)
-  expect(masters).toHaveLength(1)
-  expect(ended).toMatchObject({ reason: 'source_failed', goOn: false })
-})
+it.each([
+  [502, 'source_failed'],
+  [415, 'refused'],
+] as const)(
+  'a refusal after the engine returns keeps its own reason (%i)',
+  async (status, reason) => {
+    engine = () => new Response('', { status })
+    motor = () => ({ status: 503, after: 1, type: JSON_TYPE })
+    const { ended } = await plays(true)
+    expect(masters).toHaveLength(1)
+    expect(ended).toMatchObject({ reason, goOn: false })
+  },
+)
 
 it('another place she goes to in the wait is the one asked for', async () => {
   engine = () => (seconds(masters[0]!) < 6 ? DOWN() : new Response(TEXT))
@@ -377,6 +386,26 @@ it('another place she goes to in the wait is the one asked for', async () => {
   )
   expect(ended).toBeUndefined()
   expect(starts).toEqual([600, 600])
+})
+
+it('a film she pauses in the wait has its place asked for, and stays paused', async () => {
+  engine = () => (seconds(masters[0]!) < 6 ? DOWN() : new Response(TEXT))
+  motor = (turn) =>
+    turn === 1 ? { status: 503, after: 1, type: JSON_TYPE } : 'never'
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play')
+  const { ended, starts } = await plays(
+    true,
+    (at, video) => {
+      if (at !== 3) return
+      paused = true
+      video.dispatchEvent(new Event('pause'))
+    },
+    false,
+    30,
+  )
+  expect(ended).toBeUndefined()
+  expect(starts).toEqual([12])
+  expect(play).not.toHaveBeenCalled()
 })
 
 it('a film that is left in the wait asks for nothing more', async () => {

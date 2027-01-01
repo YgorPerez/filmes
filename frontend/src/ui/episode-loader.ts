@@ -492,7 +492,12 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       // Another file would meet the same Motor.
       const stops = [
         awaitEngine(video, gone, before !== undefined, (now) =>
-          givesUp(video, LOST[now ?? -1] ?? reason, now ?? status, false),
+          givesUp(
+            video,
+            now === undefined ? reason : (LOST[now] ?? 'refused'),
+            now ?? status,
+            false,
+          ),
         ),
         counts(video),
         elsewhere(video),
