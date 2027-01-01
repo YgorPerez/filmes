@@ -18,6 +18,11 @@ import {
   type Fixture,
 } from './playback-speech.ts'
 
+const unusedWorker = {
+  executable: 'unused',
+  model: 'unused',
+  vadModel: 'unused',
+}
 const path = { route: 1, file: 1 }
 type Output = {
   advertised: (string | null)[]
@@ -242,9 +247,9 @@ it('rejects an evaluator replaying saved PCM with the fresh run identifier', asy
   expect(simulated.source).toBe('synthetic')
   expect(simulated.primary.verdict).toBe('confirmed')
   const injected = { ...replay, input: '', prepare: () => Promise.resolve() }
-  await expect(
-    verifySpeech(injected, { python: 'unused', modelCache: 'unused' }),
-  ).rejects.toThrow('invalid-lab-trial')
+  await expect(verifySpeech(injected, unusedWorker)).rejects.toThrow(
+    'invalid-lab-trial',
+  )
 })
 
 it.each([undefined, -1, 1.5, NaN, Infinity, 'private'])(
@@ -608,9 +613,9 @@ it('blocks the real lab before preparation in production', async () => {
     input: '',
     prepare: () => Promise.resolve(),
   }
-  await expect(
-    verifySpeech(trial, { python: 'unused', modelCache: 'unused' }),
-  ).rejects.toThrow('production-capture-disabled')
+  await expect(verifySpeech(trial, unusedWorker)).rejects.toThrow(
+    'production-capture-disabled',
+  )
 })
 
 it('retries expired clips after an inaccessible directory without renewing the deadline', async () => {

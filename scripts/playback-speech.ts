@@ -8,7 +8,6 @@ import {
   type Capture,
 } from './playback-output.ts'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 
 type Output = Omit<Capture, 'window'> & {
   pcm: Int16Array | null
@@ -214,7 +213,7 @@ async function observe(trial: LabTrial, request: Request) {
 
 export async function verifySpeech(
   trial: LabTrial,
-  worker: { python: string; modelCache: string },
+  worker: SpeechWorker,
   originalOnly?: () => LabTrial | Promise<LabTrial>,
   permit?: ClipPermit,
 ) {
@@ -222,7 +221,7 @@ export async function verifySpeech(
     throw new Error('production-capture-disabled')
   const report = await compare(
     trial,
-    offlineWhisper(worker.python, worker.modelCache),
+    offlineWhisper(worker),
     observe,
     originalOnly,
     permit,
@@ -280,27 +279,34 @@ async function compare<T extends Trial>(
 
 // Run only in the isolated lab, after collecting the window. The worker never
 // receives the requested language, track labels or a path to the media.
-function offlineWhisper(python: string, modelCache: string): Recognize {
-  const worker = fileURLToPath(new URL('./playback-speech.py', import.meta.url))
+type SpeechWorker = { executable: string; model: string; vadModel: string }
+
+function offlineWhisper({
+  executable,
+  model,
+  vadModel,
+}: SpeechWorker): Recognize {
   return (pcm) => {
-    const result = spawnSync(python, ['-B', worker, modelCache], {
+    const result = spawnSync(executable, [model, vadModel], {
       input: pcm,
       windowsHide: true,
       timeout: 60000,
       maxBuffer: 16384,
       encoding: 'utf8',
     })
-    if (result.status !== 0) {
+    if (result.error || result.status !== 0) {
       console.error(
         'speech-worker',
         result.error?.name ?? result.signal ?? result.status,
       )
       return null
     }
-    const [language, probability, segments, speechMs] = result.stdout
-      .trim()
-      .split(' ')
-    if (!/^[a-z]{2,3}$/.test(language)) return null
+    const line = result.stdout.trim()
+    if (!/^[a-z]{2,3} (?:0(?:\.\d+)?|1) \d+ \d+$/.test(line)) {
+      console.error('speech-worker', 'invalid-summary')
+      return null
+    }
+    const [language, probability, segments, speechMs] = line.split(' ')
     return {
       language,
       probability: Number(probability),
