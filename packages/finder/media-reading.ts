@@ -529,16 +529,18 @@ export function followEpisode(
     }
     const code = data.response?.code
     const failedFragment =
-      frag?.type === 'main' &&
+      (frag?.type === 'main' || frag?.type === 'audio') &&
       (data.details === 'fragLoadError' || data.details === 'fragLoadTimeOut')
     if (failedFragment) {
-      if (frag.level !== undefined && frag.level > engine.autoLevelCapping)
-        return
+      // Audio indices are independent of the video ladder. A smaller cap
+      // does not invalidate a refusal from a fragment already in flight.
+      const level = frag.type === 'main' ? frag.level : undefined
       if (code && [401, 403, 404, 410].includes(code)) {
         cancel()
-        if (frag.level !== undefined && frag.level > 0) limit(0)
+        if (level !== undefined && level > 0) limit(0)
         return
       }
+      if (level !== undefined && level > engine.autoLevelCapping) return
     }
     if (
       !data.fatal &&

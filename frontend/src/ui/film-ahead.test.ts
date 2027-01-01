@@ -369,22 +369,25 @@ test('a high start can fall and recover only with fresh delivery after a seek', 
   release?.()
 })
 
-test('a nonfatal Motor timeout allows another attempt after recovery', () => {
-  const { engine, video, release, bufferTo } = episodeReader(true)
-  bufferTo(45)
-  expect(engine.nextAutoLevel).toBe(1)
-  release?.onError('hlsError', {
-    details: 'fragLoadTimeOut',
-    fatal: false,
-    frag: { type: 'main', start: 32, end: 40, level: 1 },
-  })
-  bufferTo(45)
-  expect(engine.nextAutoLevel).toBe(0)
-  video.currentTime += 4
-  bufferTo(49)
-  expect(engine.nextAutoLevel).toBe(1)
-  release?.()
-})
+test.each(['main', 'audio'])(
+  'a nonfatal Motor %s timeout allows another attempt after recovery',
+  (type) => {
+    const { engine, video, release, bufferTo } = episodeReader(true)
+    bufferTo(45)
+    expect(engine.nextAutoLevel).toBe(1)
+    release?.onError('hlsError', {
+      details: 'fragLoadTimeOut',
+      fatal: false,
+      frag: { type, start: 32, end: 40, level: type === 'audio' ? 2 : 1 },
+    })
+    bufferTo(45)
+    expect(engine.nextAutoLevel).toBe(0)
+    video.currentTime += 4
+    bufferTo(49)
+    expect(engine.nextAutoLevel).toBe(1)
+    release?.()
+  },
+)
 
 test('one drain at the lowest level still requires four seconds of delivery', () => {
   const { engine, video, release, bufferTo } = episodeReader(true)
@@ -416,6 +419,41 @@ test.each([403, 502])(
     bufferTo(49)
     expect(engine.nextAutoLevel).toBe(code === 502 ? 1 : 0)
     release?.()
+  },
+)
+
+test.each(['drain', 'seek', 'replacement'])(
+  'a late UHD refusal applies only to the same playback attempt after %s',
+  (event) => {
+    const reader = episodeReader(true)
+    reader.bufferTo(45)
+    expect(reader.engine.nextAutoLevel).toBe(1)
+    reader.bufferTo(19)
+    expect(reader.engine.nextAutoLevel).toBe(0)
+    if (event === 'seek') {
+      reader.video.dispatchEvent(new Event('seeking'))
+      reader.video.currentTime = 2
+      reader.video.dispatchEvent(new Event('seeked'))
+    }
+    if (event === 'replacement') reader.release?.()
+    const active = event === 'replacement' ? episodeReader(true) : reader
+    reader.release?.onError('hlsError', {
+      details: 'fragLoadError',
+      fatal: false,
+      response: { code: 403 },
+      frag: {
+        type: 'main',
+        level: 1,
+        start: 32,
+        end: 40,
+        stats: { loading: { start: 0 } },
+      },
+    })
+    active.bufferTo(45)
+    active.video.currentTime += 4
+    active.bufferTo(49)
+    expect(active.engine.nextAutoLevel).toBe(event === 'drain' ? 0 : 1)
+    active.release?.()
   },
 )
 
