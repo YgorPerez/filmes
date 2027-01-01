@@ -457,6 +457,55 @@ test.each(['drain', 'seek', 'replacement'])(
   },
 )
 
+test.each(['paused', 'resumed'])(
+  'a UHD refusal while %s still belongs to the same scene',
+  (when) => {
+    const { video, engine, bufferTo, release } = episodeReader(true)
+    bufferTo(45)
+    expect(engine.nextAutoLevel).toBe(1)
+    video.dispatchEvent(new Event('pause'))
+    if (when === 'resumed') video.dispatchEvent(new Event('playing'))
+    release?.onError('hlsError', {
+      details: 'fragLoadError',
+      fatal: false,
+      response: { code: 403 },
+      frag: {
+        type: 'main',
+        level: 1,
+        start: 32,
+        end: 40,
+        stats: { loading: { start: 0 } },
+      },
+    })
+    if (when === 'paused') video.dispatchEvent(new Event('playing'))
+    bufferTo(45)
+    video.currentTime += 4
+    bufferTo(49)
+    expect(engine.nextAutoLevel).toBe(0)
+    release?.()
+  },
+)
+
+test('a pause discards partial recovery and ignores delivery while paused', () => {
+  const { video, engine, bufferTo, release } = episodeReader(true)
+  bufferTo(45)
+  bufferTo(19)
+  bufferTo(42)
+  video.currentTime += 3
+  video.dispatchEvent(new Event('pause'))
+  bufferTo(55)
+  release?.loaded()
+  video.dispatchEvent(new Event('playing'))
+  bufferTo(55)
+  video.currentTime++
+  bufferTo(56)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 3
+  bufferTo(59)
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
 test('a delayed response from before a seek cannot lower the new scene', () => {
   const { video, engine, release, bufferTo } = episodeReader(true)
   bufferTo(45)

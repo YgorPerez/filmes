@@ -388,10 +388,13 @@ export function followEpisode(
   const events = ['error', 'emptied', 'ended']
   let stopped = false
   let suspended = false
-  let interruptedAt = -1
+  let soughtAt = -1
+  function seek() {
+    soughtAt = performance.now()
+    suspend()
+  }
   function suspend() {
     suspended = true
-    interruptedAt = performance.now()
     recovery = undefined
     if (engine.media === video) {
       limit(Math.min(engine.autoLevelCapping, Math.max(0, engine.currentLevel)))
@@ -406,7 +409,7 @@ export function followEpisode(
     stopped = true
     video?.removeEventListener('timeupdate', check)
     video?.removeEventListener('pause', suspend)
-    video?.removeEventListener('seeking', suspend)
+    video?.removeEventListener('seeking', seek)
     video?.removeEventListener('playing', resume)
     video?.removeEventListener('seeked', resume)
     for (const event of events) video?.removeEventListener(event, cancel)
@@ -479,7 +482,7 @@ export function followEpisode(
   }
   for (const event of events) video.addEventListener(event, cancel)
   video.addEventListener('pause', suspend)
-  video.addEventListener('seeking', suspend)
+  video.addEventListener('seeking', seek)
   video.addEventListener('playing', resume)
   video.addEventListener('seeked', resume)
   video.addEventListener('timeupdate', check)
@@ -500,33 +503,14 @@ export function followEpisode(
       }
     },
   ) {
-    if (stopped || suspended || !video || engine.media !== video) return
+    if (stopped || !video || video.seeking || engine.media !== video) return
     const frag = data.frag
     if (
       frag &&
       (frag.end <= video.currentTime ||
-        (frag.stats && frag.stats.loading.start < interruptedAt))
+        (frag.stats && frag.stats.loading.start < soughtAt))
     )
       return
-    if (
-      base?.local &&
-      !video.error &&
-      !video.paused &&
-      !video.seeking &&
-      data.details === 'bufferAppendNoProgress' &&
-      data.fatal === false &&
-      frag?.type === 'main' &&
-      frag.start >= video.currentTime &&
-      frag.end > frag.start
-    ) {
-      const ranges = video.buffered
-      for (let i = 0; i < ranges.length; i++)
-        if (
-          ranges.start(i) <= video.currentTime &&
-          ranges.end(i) + 0.001 >= frag.end
-        )
-          return
-    }
     const code = data.response?.code
     const failedFragment =
       (frag?.type === 'main' || frag?.type === 'audio') &&
@@ -541,6 +525,26 @@ export function followEpisode(
         return
       }
       if (level !== undefined && level > engine.autoLevelCapping) return
+    }
+    // Pausing keeps the same requests alive, but their timing cannot
+    // establish delivery or a stall until playback resumes.
+    if (suspended || video.paused) return
+    if (
+      base?.local &&
+      !video.error &&
+      data.details === 'bufferAppendNoProgress' &&
+      data.fatal === false &&
+      frag?.type === 'main' &&
+      frag.start >= video.currentTime &&
+      frag.end > frag.start
+    ) {
+      const ranges = video.buffered
+      for (let i = 0; i < ranges.length; i++)
+        if (
+          ranges.start(i) <= video.currentTime &&
+          ranges.end(i) + 0.001 >= frag.end
+        )
+          return
     }
     if (
       !data.fatal &&
