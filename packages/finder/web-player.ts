@@ -10331,6 +10331,16 @@ function showVoice(props: FilmPlayerProps) {
       try {
         if (voice) browserStorage()?.setItem(key, voice)
         else browserStorage()?.removeItem(key)
+        // The episode's previous voice takes precedence over the show's.
+        // A confirmed pick can change it without saving a new file or link.
+        const episodeKey = playbackKey(props)
+        const storage = browserStorage()
+        const prior = storage?.getItem(episodeKey)
+        if (prior && voice) {
+          const record = JSON.parse(prior) as Record<string, unknown>
+          if (record.voice && record.voice !== voice)
+            storage?.setItem(episodeKey, JSON.stringify({ ...record, voice }))
+        }
       } catch {
         /* Playback also works without browser storage. */
       }
@@ -10538,20 +10548,6 @@ export function usePlayer(
       openingVoice.current = undefined
     }
     show.keep(hers)
-    // An opening pick keeps no new file or link. Update only the voice of
-    // the previous episode record, which takes precedence over the series.
-    if (picked.audio && !marked.current && initialTracks.hers) {
-      try {
-        const storage = browserStorage()
-        const prior = storage?.getItem(key)
-        if (prior) {
-          const record = JSON.parse(prior) as Record<string, unknown>
-          storage?.setItem(key, JSON.stringify({ ...record, voice: hers }))
-        }
-      } catch {
-        /* Playback also works without browser storage. */
-      }
-    }
   }
   /** The next time starts from what plays now. */
   function keepFilm() {

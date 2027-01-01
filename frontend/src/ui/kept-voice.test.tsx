@@ -543,6 +543,17 @@ describe('the next episode (#6162)', () => {
     },
   )
 
+  it('reopens in the last native choice after a confirmed opening pick', async () => {
+    const first = await plays(ALL, episode(1))
+    await first.picks('en')
+    await first.leave()
+    const again = await plays([...ALL, 'fr'], episode(1), 'fr')
+    expect(again.on()).toBe('fr')
+    await again.picks('en')
+    await again.leave()
+    expect((await plays([...ALL, 'fr'], episode(1))).on()).toBe('en')
+  })
+
   it('starts in the voice another file brought', async () => {
     const first = await plays(['ru', 'de'], episode(1))
     await first.asks('en')
