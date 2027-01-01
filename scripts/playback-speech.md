@@ -13,7 +13,13 @@ cmake --build /lab/build --config Release --target playback-speech
 
 Passe os caminhos locais completos em `executable` (o binário `playback-speech`, no Visual Studio em `Release/playback-speech.exe`), `model` (`ggml-base.bin` multilíngue) e `vadModel` (`ggml-silero-v5.1.2.bin`). O programa lê até 30 s de PCM mono s16le a 16 kHz pela entrada padrão. Só devolve código do idioma, probabilidade, número de segmentos e duração em ms. O código 2 indica entrada inválida, 3 falha no modelo multilíngue, 4 falha na detecção de voz ou no reconhecimento e 5 falha na confirmação do idioma.
 
-A CLI usa a API do whisper.cpp para exigir, em cada segmento, probabilidade de ausência de fala abaixo de 0,4 e média do logaritmo das probabilidades dos tokens acima de −1. Conta só o intervalo dentro da captura, sem sobreposição. Sem segmentos válidos, devolve `und 0 0 0`. Os valores de confiança de implementações diferentes não são diretamente comparáveis.
+A CLI usa a API do whisper.cpp para exigir, em cada segmento, probabilidade de ausência de fala abaixo de 0,4 e média do logaritmo das probabilidades dos tokens acima de −1. Antes do reconhecimento, junta em memória os intervalos de voz do Silero, sem margens, pausas ou sobreposição. Limita cada segmento ao áudio restante nessa linha do tempo compactada. Sem segmentos válidos, devolve `und 0 0 0`. Os valores de confiança de implementações diferentes não são diretamente comparáveis.
+
+Para conferir o binário real sem navegador, use a amostra pública do mesmo checkout. No Windows, use o executável da configuração Release e caminhos de modelos com acentos. O programa de verificação termina com código zero quando passam os controles de fala, pausa longa, silêncio, entrada inválida e modelos ausentes. Nas falhas da CLI, confere os códigos e exige que as duas saídas fiquem vazias.
+
+```sh
+node scripts/check-playback-speech.ts /lab/build/playback-speech /lab/ggml-base.bin /lab/ggml-silero-v5.1.2.bin /lab/whisper.cpp
+```
 
 ## Repetir no Windows
 
@@ -58,7 +64,7 @@ Confie apenas em preparação e player locais revisados, na origem da mídia, no
 - **E05, relato do laboratório Windows ligado ao #5353.** Na rota natural o Chrome não identificou a faixa ativa. Houve decodificação. A janela HLS de 0 a 34 s teve fala insuficiente. Resultado inconclusivo.
 - **Metadados e controle separado do E05.** Duas faixas, codec da primeira desconhecido e segunda AAC em inglês. No controle isolado da segunda faixa, de 600 a 629 s, o Whisper base identificou inglês com 0,972 em três segmentos e 5,5 s após VAD. Sem prova de identidade binária com a rota natural. Essa medição foi comunicada pelo laboratório e não foi repetida neste ramo.
 - **Controle sintético anterior (#6263).** No Chromium headless 159.0.8154.6, 18 s de voz sintética em inglês do Windows passaram pelo elemento, pelo Web Audio e pelo reconhecedor local. Quatro segmentos, 16,24 s e probabilidade 0,99970. Sem legendas. Nenhum arquivo de mídia gravado.
-- **Controle da CLI nativa (#6290).** No Linux, o Chromium headless mudo reproduziu em memória a amostra pública `samples/jfk.wav` do whisper.cpp v1.8.2. Com 10 s de captura, idioma anunciado `pt` e original pedido `en`, a CLI identificou `en` com probabilidade 0,9718, dois segmentos e 9,67 s. Essa prova não mede o E05.
+- **Controle da CLI nativa (#6290).** No Linux, o Chromium headless mudo reproduziu em memória a amostra pública `samples/jfk.wav` do whisper.cpp v1.8.2. Com 10 s de captura, idioma anunciado `pt` e original pedido `en`, a CLI identificou `en` com probabilidade 0,9807, dois segmentos e 6,58 s. No controle direto da CLI com dois trechos de 1 s separados por 5 s de silêncio, a duração de fala caiu de 6,71 s para 1,30 s ao excluir as pausas. Essas provas não medem o E05.
 
 ## Recorte local autorizado (#6264)
 
