@@ -2470,10 +2470,10 @@ async function rankedCandidates(
   }
   // Addon replies are cumulative within a numbering. The other episode
   // numbering can answer with a disjoint list while inventory is pending.
+  const parallel = (options.preparationWidth ?? 1) > 1
   function advance(list: List) {
     const { waiting, resume } = list
-    if ((options.preparationWidth ?? 1) <= 1 || !waiting || !resume)
-      return undefined
+    if (!parallel || !waiting || !resume) return undefined
     return read(() => resume('refill')).then((later) => {
       const known = new Set(later.streams.map(listedFile))
       const previous = list.streams.filter(
@@ -2496,6 +2496,7 @@ async function rankedCandidates(
           ? AbortSignal.abort()
           : (time.done ?? options.signal),
         listing,
+        parallel,
         advance,
         independent: (list) => list.independent(),
       },

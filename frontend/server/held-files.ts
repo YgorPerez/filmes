@@ -56,6 +56,7 @@ function settledLead(
   files: readonly DebridSource[],
   leadOf: (keys: readonly PlayKey[]) => Lead | undefined,
   watch: (look: () => void) => void,
+  parallel: boolean,
 ) {
   const { promise, resolve } = Promise.withResolvers<void>()
   let grace: ReturnType<typeof setTimeout> | undefined
@@ -67,7 +68,10 @@ function settledLead(
     const best = leadOf(
       keys.map((key) => (key.held ? key : { ...key, cached: all })),
     )
-    if (best?.file === lead.file && best.client === lead.client) resolve()
+    // Parallel preparation can use the confirmed copy immediately when
+    // only the account order could change. Keep listening to the other keys.
+    if (best?.file === lead.file && (parallel || best.client === lead.client))
+      resolve()
     else grace ??= setTimeout(resolve, GRACE_MS)
   }
   watch(look)
@@ -95,8 +99,10 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
     cancelled,
     listing,
     independent,
+    parallel,
     advance,
   }: {
+    parallel: boolean
     advance?: (list: L) => Promise<L> | undefined
     independent?: (list: L) => boolean
     signal: AbortSignal
@@ -137,6 +143,7 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
           initial.streams,
           (known) => leadOf(initial, known),
           (look) => (answered = look),
+          parallel,
         )
     const ready = lead ? Promise.race([all, lead.promise]) : all
     try {
@@ -168,7 +175,9 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
       const settled = one.catch((error: unknown) => {
         restLate(error, cancelled)
       })
-      if (skip && !keys[index]!.held) pending.push(settled)
+      // A settled lead can start preparation while other keys still have
+      // inventory to contribute, just like an independent listing.
+      if ((skip || parallel) && !keys[index]!.held) pending.push(settled)
     }
   return {
     list,

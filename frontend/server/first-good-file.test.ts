@@ -5031,3 +5031,104 @@ test.each(['queued', 'late', 'late-key', 'retry', 'cancelled'])(
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['late', 'reversed', 'direct', 'empty', 'low', 'exhausted', 'first'])(
+  'a late inventory refills beside a pending UHD state (%s) (#6242)',
+  async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const quick = held('quick')
+    const uhd = { ...withTracks('c', [ja]), resolution: 2160 }
+    const hd = {
+      ...withTracks('b', [ja]),
+      resolution: mode === 'low' ? 720 : 1080,
+    }
+    const direct = mode === 'direct'
+    quick.answer(uhd, hd, ...(direct ? [originalLink('a')] : []))
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+    const fast = key('fast-' + mode, 'c')
+    const slow = { ...key('slow-' + mode), service: 'real-debrid' as const }
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const release = Promise.withResolvers<void>()
+    const firstRead = vi.spyOn(fast, 'state').mockImplementation(async () => {
+      await release.promise
+      return {
+        isNew: false,
+        file: () =>
+          mode === 'exhausted'
+            ? undefined
+            : { position: 0, link: 'https://cdn.example/uhd.mp4' },
+      }
+    })
+    if (mode === 'exhausted')
+      slow.state = async () => ({ isNew: false, file: () => undefined })
+    const secondRead = vi.spyOn(slow, 'state')
+    const lookup = vi
+      .spyOn(slow, 'held')
+      .mockImplementation(() => inventory.promise)
+    const known = vi.spyOn(fast, 'held')
+    const firstOpen = vi.spyOn(fast, 'open')
+    const secondOpen = vi.spyOn(slow, 'open')
+    const add = vi.fn<DebridClient['add']>(async () => ({ id: 'unexpected' }))
+    const download = vi.fn<NonNullable<DebridClient['fetch']>>(
+      async () => 'unexpected',
+    )
+    for (const client of [fast, slow]) {
+      client.add = add
+      client.fetch = download
+    }
+    const samples: unknown[] = []
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      film,
+      mode === 'reversed' ? [slow, fast] : [fast, slow],
+      {
+        ...japanese,
+        play: 'late-key-' + mode,
+        preparationWidth: 2,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      authorize,
+      [quick.addon],
+    )
+    await waits(playing)
+    const started = firstRead.mock.calls.length
+    if (mode === 'first') release.resolve()
+    await waits(playing)
+    const early = lookup.mock.calls[0]?.[0].aborted
+    inventory.resolve(mode === 'empty' ? new Map() : new Map([[hd.hash, 'b']]))
+    const pending = await waits(playing)
+    const cancelled = firstRead.mock.calls[0]?.[1].aborted
+    release.resolve()
+    const result = await playing
+    const firstWins = mode === 'empty' || mode === 'low' || mode === 'first'
+    const exhausted = mode === 'exhausted'
+    expect(started).toBe(1)
+    expect(early).toBe(mode === 'first')
+    expect(pending).toBe(mode === 'empty' || mode === 'low' || exhausted)
+    expect(cancelled).toBe(!pending)
+    expect(result).toMatchObject(
+      exhausted
+        ? { error: 'no_source' }
+        : { resolution: firstWins ? 2160 : 1080, audio: ['ja'] },
+    )
+    expect(samples).toMatchObject([
+      {
+        peak: firstWins ? 1 : 2,
+        started: firstWins ? 1 : direct ? 3 : 2,
+        outcome: exhausted ? 'exhausted' : 'ready',
+      },
+    ])
+    expect(known).toHaveBeenCalledOnce()
+    expect(lookup).toHaveBeenCalledOnce()
+    expect(firstRead).toHaveBeenCalledOnce()
+    expect(secondRead).toHaveBeenCalledTimes(firstWins ? 0 : 1)
+    expect(firstOpen).toHaveBeenCalledTimes(firstWins ? 1 : 0)
+    expect(secondOpen).toHaveBeenCalledTimes(firstWins || exhausted ? 0 : 1)
+    expect(add).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)
