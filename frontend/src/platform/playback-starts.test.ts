@@ -375,7 +375,17 @@ test('anonymous detail outlives judgment, with overlapping spans and an explicit
     { type: 'stage', stage: 'list', from: 10, at: 200, order: 2 },
     { type: 'stage', stage: 'preparation', from: 50, at: 300, order: 3 },
     { type: 'gap', at: 500, order: 6 },
-    { type: 'failed', why: 'media', at: 600, order: 7 },
+    {
+      type: 'conditions',
+      at: 550,
+      order: 7,
+      bytesPerSecond: null,
+      reserveMs: 0,
+      audioAdvancing: false,
+      videoAdvancing: null,
+      subtitles: true,
+    },
+    { type: 'failed', why: 'media', at: 600, order: 8 },
   ]
   const tell = (events: object[], sample = 'real') =>
     it.tell(
@@ -386,6 +396,15 @@ test('anonymous detail outlives judgment, with overlapping spans and an explicit
     )
   expect(await tell(entries.slice(0, 2))).toBe(204)
   expect(await it.rows()).toHaveLength(1)
+  for (const extra of [
+    { track: 'private' },
+    { reserveMs: -1 },
+    { audioAdvancing: 0 },
+    { bytesPerSecond: '0' },
+  ])
+    expect(
+      await tell([...entries.slice(0, 4), { ...entries[4], ...extra }]),
+    ).toBe(400)
   expect(await tell(entries)).toBe(204)
   expect(await tell(entries.slice(0, 2))).toBe(204)
   const read = (day: string) =>
