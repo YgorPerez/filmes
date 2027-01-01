@@ -550,6 +550,7 @@ export class Viewing {
     this._proof.spoil()
     this._life.replace()
     this._starts?.replace()
+    this._attempt(file)
     this._delivery(this._found, 'stalled')
     this._player.promote!(probe)
     // Not hers: the start would take it for a jump.
@@ -1317,14 +1318,19 @@ export class Viewing {
         return this._matchesChallenger(file, original) ? [file] : null
       },
       key: (file: Found) => file.detail.fileId ?? file.detail.next!,
-      prepare: (file: Found, signal: AbortSignal) =>
-        this._probe(
+      prepare: (file: Found, signal: AbortSignal) => {
+        this._starts?.candidate(
+          file.detail.fileId ?? file.detail.next ?? file.url,
+          'link',
+        )
+        return this._probe(
           file,
           position ?? this.now().position,
           signal,
           deadline,
           original ? this.now().duration : undefined,
-        ),
+        )
+      },
       rejected: (_: Found, error: unknown) => {
         files.trouble('source', { reason: errorCode((error as Error).name) })
         return true
@@ -1352,7 +1358,16 @@ export class Viewing {
     return races ? this._episodeTap : undefined
   }
 
+  private _attempt(file: Found) {
+    this._starts?.attempt(
+      file.detail.fileId ?? file.detail.next ?? file.url,
+      'link',
+      file.film || file.adapted ? 'conversion' : 'link',
+    )
+  }
+
   private async _startFile(first: Found, position: number, mine: number) {
+    this._attempt(first)
     const files = this._files!
     const asked = Date.now()
     let why: string | undefined
@@ -1378,6 +1393,7 @@ export class Viewing {
           finished()
           files.take?.(file)
           this._starts?.retry()
+          this._attempt(file)
           this._player.promote!(probe)
           this._tell(file, began)
           if (!awaitingMotion) return resolve(file)
@@ -1463,6 +1479,7 @@ export class Viewing {
         this._slow!.rescued(first, file, original)
         this._failedFile(first, 'media_stalled')
         files.take?.(file)
+        this._attempt(file)
         this._player.promote!(probe)
         this._tell(file, began)
         this._useFile(file, ++this._turn)

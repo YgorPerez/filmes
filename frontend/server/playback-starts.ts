@@ -19,6 +19,8 @@ import {
 import {
   castStartOutcome,
   PLAYBACK_MODES,
+  PLAY_ROUTES,
+  PLAY_SIGNALS,
   START_CONTROLS,
   START_FAILURES,
   START_SAMPLES,
@@ -128,6 +130,60 @@ const HALVES: Readonly<Record<keyof CastStart, Check>> = {
   receiver: (value) => has(value, { events }, { got }),
 }
 
+const integer =
+  (min: number, max: number): Check =>
+  (value) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+const elapsed = integer(0, 7 * 86400000)
+const localFile = integer(1, 65535)
+const isDay: Check = (value) =>
+  typeof value === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString().slice(0, 10) === value
+const isTimeline: Check = (value) =>
+  has(value, {
+    day: isDay,
+    entries: (entries) => {
+      if (!Array.isArray(entries) || !entries.length || entries.length > 180)
+        return false
+      let previous = 0
+      for (const entry of entries) {
+        if (!isFields(entry)) return false
+        const { order, ...event } = entry
+        if (
+          typeof order !== 'number' ||
+          !integer(1, 10000000)(order) ||
+          order <= previous ||
+          (order !== previous + 1 && event.type !== 'gap') ||
+          !elapsed(event.at)
+        )
+          return false
+        previous = order
+        if (isEvent(event)) {
+          if (
+            event.type === 'stage' &&
+            (!elapsed(event.from) || Number(event.from) > Number(event.at))
+          )
+            return false
+        } else if (
+          !has(event, { type: oneOf(PLAY_SIGNALS), at: elapsed }) &&
+          !has(event, {
+            type: oneOf(['requested', 'effective', 'candidate']),
+            file: localFile,
+            route: oneOf(PLAY_ROUTES),
+            at: elapsed,
+          })
+        )
+          return false
+      }
+      return true
+    },
+  })
+
 const HEAD = {
   id: (value: unknown) =>
     typeof value === 'string' && /^[\w-]{16,64}$/.test(value),
@@ -135,24 +191,37 @@ const HEAD = {
 }
 const isSide = oneOf(Object.keys(HALVES))
 const isWhole: Check = (value) =>
-  has(value, {
-    ...HEAD,
-    mode: (mode) => mode !== 'cast' && oneOf(PLAYBACK_MODES)(mode),
-    events,
-  })
+  has(
+    value,
+    {
+      ...HEAD,
+      mode: (mode) => mode !== 'cast' && oneOf(PLAYBACK_MODES)(mode),
+      events,
+    },
+    { timeline: isTimeline },
+  )
 const isHalf: Check = (value) =>
   isFields(value) &&
   isSide(value.from) &&
-  has(value, {
-    ...HEAD,
-    mode: (mode) => mode === 'cast',
-    from: isSide,
-    half: HALVES[value.from as keyof CastStart],
-  })
+  has(
+    value,
+    {
+      ...HEAD,
+      mode: (mode) => mode === 'cast',
+      from: isSide,
+      half: HALVES[value.from as keyof CastStart],
+    },
+    { timeline: isTimeline },
+  )
 /** A report with every field it should have and no other: none could say who,
  * what or where. */
 const isReport = (value: unknown): value is StartReport =>
-  isWhole(value) || isHalf(value)
+  (isWhole(value) || isHalf(value)) &&
+  isFields(value) &&
+  (!value.timeline ||
+    /^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.test(
+      String(value.id),
+    ))
 
 const lastOf = ({ events, got = [] }: CastHalf) =>
   [...events.map(({ at }) => at), ...got.map((m) => m.received)].reduce(
@@ -165,12 +234,23 @@ const toldBy = (report: StartReport): CastHalf =>
 
 function toldOf(report: StartReport): ToldStart {
   const told = toldBy(report)
+  const { timeline, ...legacy } = report
   return {
     id: report.id,
     part: report.mode === 'cast' ? report.from : 'whole',
     events: told.events.length + (told.got?.length ?? 0),
     last: lastOf(told),
-    report: JSON.stringify(report),
+    report: JSON.stringify(legacy),
+    ...(timeline && {
+      timeline: {
+        day: timeline.day,
+        mode: report.mode,
+        sample: report.sample,
+        control: report.sample !== 'real' && report.sample !== 'own-copy',
+        ordinal: timeline.entries.at(-1)!.order,
+        entries: JSON.stringify(timeline.entries),
+      },
+    }),
   }
 }
 
@@ -286,7 +366,7 @@ export async function keepStart(
 ) {
   if (!has(body, { start: isReport })) return 'invalid'
   const told = toldOf(body.start as StartReport)
-  if (told.report.length > MOST_BYTES) return 'invalid'
+  if (JSON.stringify(body).length > MOST_BYTES) return 'invalid'
   if (!mayTell(engine, source, told.id, now)) return 'busy'
   const kept = await engine.run(
     keepPlaybackStart(told, now + QUIET_MS, MOST_OPEN),

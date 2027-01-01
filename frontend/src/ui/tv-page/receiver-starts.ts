@@ -53,8 +53,19 @@ export function receiverStarts(got: Got | undefined, send: SendStart) {
       if (!own.has(report.id) || !intent) return send(report)
       const here = { sent: intent.at, received: intent.at }
       const both = await Promise.all([
-        send(half(report, 'sender', [intent], here)),
-        send(half(report, 'receiver', events, here)),
+        send({
+          ...half(report, 'sender', [intent], here),
+          ...(report.timeline && {
+            timeline: {
+              day: report.timeline.day,
+              entries: [{ ...intent, at: 0, order: 1 }],
+            },
+          }),
+        }),
+        send({
+          ...half(report, 'receiver', events, here),
+          ...(report.timeline && { timeline: report.timeline }),
+        }),
       ])
       return !both.includes(false)
     },

@@ -37,3 +37,19 @@ export const STARTS_SCHEMA = `
     stages TEXT NOT NULL
   ) STRICT;
 `
+
+// A separate lifetime from both the short deduplication window and totals.
+export const TIMELINE_SCHEMA = `
+  CREATE TABLE playback_timelines (
+    id TEXT NOT NULL,
+    part TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    sample TEXT NOT NULL,
+    control INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    ordinal INTEGER NOT NULL,
+    entries TEXT NOT NULL,
+    PRIMARY KEY (id, part)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX timeline_day ON playback_timelines(day);
+`

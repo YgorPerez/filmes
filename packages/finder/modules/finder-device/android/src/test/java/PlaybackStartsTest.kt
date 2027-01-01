@@ -186,12 +186,20 @@ class PlaybackStartsTest {
         assertEquals("controlled", told.last().getString("sample"))
         val said = told.toString()
         for (secret in listOf("tt9000101", "bruno", "fixture", "link")) assertFalse(secret, secret in said)
-        // Judged, it listens to nothing more.
+        // Frame collection stops. Lightweight player events continue until exit.
         assertNull(Played.frames)
-        val before = told.size
         run(5)
+        analytics { onPlayWhenReadyChanged(time, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onPlayWhenReadyChanged(time, true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        analytics { onPlaybackStateChanged(time, Player.STATE_BUFFERING) }
+        analytics { onIsPlayingChanged(time, true) }
         screen.finish()
-        assertEquals(before, told.size)
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val types = List(entries.length()) { entries.getJSONObject(it).getString("type") }
+        assertEquals(1, entries.getJSONObject(types.indexOf("requested")).getInt("file"))
+        assertEquals("debrid", entries.getJSONObject(types.indexOf("effective")).getString("route"))
+        assertEquals(listOf("pause", "resumed", "stall", "recovered", "left"), types.takeLast(5))
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
     }
 
     @Test fun onAPhone() = passes("phone")

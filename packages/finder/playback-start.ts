@@ -374,10 +374,48 @@ export type CastStart = {
   readonly receiver?: CastHalf
 }
 
+export const PLAY_ROUTES = [
+  'debrid',
+  'torrent',
+  'link',
+  'relay',
+  'local',
+  'conversion',
+  'unknown',
+] as const
+export type PlayRoute = (typeof PLAY_ROUTES)[number]
+export const PLAY_SIGNALS = [
+  'stall',
+  'recovered',
+  'resumed',
+  'switch',
+  'cancelled',
+  'gap',
+  'mediaError',
+  'playing',
+  'question',
+  'pickCancelled',
+  'recovering',
+] as const
+export type PlayEvent =
+  | StartEvent
+  | { at: number; type: (typeof PLAY_SIGNALS)[number] }
+  | {
+      at: number
+      type: 'requested' | 'effective' | 'candidate'
+      file: number
+      route: PlayRoute
+    }
+export type PlaybackTimeline = {
+  day: string
+  entries: readonly (PlayEvent & { order: number })[]
+}
+
 /** What a player tells of a start. `id` is made at the intent and only finds
  * the same start told twice, or the other half of a Cast: it is never kept
  * with the outcome. Cast tells each half by itself. */
 export type StartReport = {
+  readonly timeline?: PlaybackTimeline
   readonly id: string
   readonly sample: StartSample
 } & (

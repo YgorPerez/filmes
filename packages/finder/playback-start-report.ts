@@ -14,12 +14,14 @@
 import {
   startOutcome,
   type CastHalf,
+  type PlayEvent,
   type StartEvent,
   type StartMessage,
   type StartOutcome,
   type StartReport,
 } from './playback-start.ts'
 import { notMeasured } from './playback-start-guard.ts'
+import { playbackTimeline } from './playback-timeline.ts'
 import { siteFetch } from './web-profile.ts'
 
 /** The most events, and the most messages, the server takes of a start. */
@@ -55,6 +57,7 @@ function outcomeOf(report: StartReport, events: readonly StartEvent[]) {
 }
 
 export type StartTeller = {
+  record: (event: PlayEvent) => void
   /** What happened, by the rules of `StartEvent`. A wait that passes eight
    * seconds is told with a `seen` as it does. */
   tell: (event: StartEvent) => void
@@ -78,6 +81,14 @@ export type SendStart = (report: StartReport) => unknown
 export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   const half: CastHalf = begun.mode === 'cast' ? begun.half : begun
   const events = [...half.events]
+  let timeline = events[0]
+    ? playbackTimeline(events[0].at, begun.timeline)
+    : undefined
+  function record(event: PlayEvent) {
+    timeline ??= playbackTimeline(event.at)
+    timeline.record(event)
+    untold = true
+  }
   const got = [...(half.got ?? [])]
   let outcome = outcomeOf(begun, events)
   let untold = false
@@ -86,13 +97,15 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   let again: ReturnType<typeof setTimeout> | undefined
 
   function report(): StartReport {
-    if (begun.mode !== 'cast') return { ...begun, events: [...events] }
+    const detail = timeline ? { timeline: timeline.snapshot() } : {}
+    if (begun.mode !== 'cast')
+      return { ...begun, ...detail, events: [...events] }
     const told = {
       ...begun.half,
       events: [...events],
       ...(got.length > 0 && { got: [...got] }),
     }
-    return { ...begun, half: told }
+    return { ...begun, ...detail, half: told }
   }
   /** Nothing waits for this, the film least of all. */
   async function deliver(tries = 0) {
@@ -130,6 +143,7 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
     const last = events[events.length - 1]
     if (event.type === 'seen' && last?.type === 'seen') events.pop()
     if (useless(event)) return
+    if (!['pause', 'seek', 'ended'].includes(event.type)) record(event)
     const first = events.length === 0
     const before = outcome
     events.push(event)
@@ -145,6 +159,7 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   }
   return {
     tell,
+    record,
     got(message) {
       if (got.length >= MOST_TOLD) return
       got.push(message)

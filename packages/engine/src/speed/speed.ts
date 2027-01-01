@@ -4,7 +4,7 @@ import { requireAdmin } from '../households/playback-gate.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { expiringFile } from '../sqlite/expiring.ts'
-import { CLOSED_DAYS, STARTS_SCHEMA } from './starts-schema.ts'
+import { CLOSED_DAYS, STARTS_SCHEMA, TIMELINE_SCHEMA } from './starts-schema.ts'
 
 // How fast the site's pages are for real people (#3484, spec #3469 D20): four facts of each page a browser loaded,
 // and nothing else. A database of its own (`FILMES_SPEED_DB`; ADR 0010, "Page speeds"), with no row per visit: only how
@@ -59,9 +59,10 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     ) STRICT, WITHOUT ROWID;
     `,
     STARTS_SCHEMA,
+    TIMELINE_SCHEMA,
   ],
-  tables: ['speeds', 'playback_starts', 'closed_starts'],
-  sooner: { closed_starts: CLOSED_DAYS },
+  tables: ['speeds', 'playback_starts', 'closed_starts', 'playback_timelines'],
+  sooner: { closed_starts: CLOSED_DAYS, playback_timelines: 7 },
 })
 export { speedExpiryLayer, withSpeeds }
 

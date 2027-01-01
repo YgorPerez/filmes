@@ -4221,6 +4221,7 @@ function useSource(
   /** She keeps what plays: the file on its way changes nothing, nor the
    * quality, unless she picked the one that plays. */
   function cancelPick(playing: Source, picksPlaying = false) {
+    starts.decision('pickCancelled')
     controller.current?.abort()
     revision.current++
     engine.activate(playing.url)
@@ -4279,6 +4280,18 @@ function useSource(
     setPicked(undefined)
     stopped.current = undefined
     starts.selected(chosen.proxy)
+    const route = chosen.local
+      ? 'torrent'
+      : chosen.linkId || chosen.debridRef
+        ? 'debrid'
+        : chosen.supplied
+          ? 'local'
+          : 'link'
+    starts.attempt(
+      chosen.fileId ?? chosen.next,
+      route,
+      chosen.converted ? 'conversion' : chosen.proxy ? 'relay' : route,
+    )
     trace.mute(Boolean(chosen.supplied))
     trace.note({
       step: 'source',
@@ -5099,6 +5112,7 @@ function useSource(
     original?: string,
   ) {
     const { fileId, resolution } = detail
+    starts.candidate(fileId ?? detail.next, 'unknown')
     const ready = retained.current
     retained.current = undefined
     const own = mine.links?.get(fileId!)
@@ -6216,6 +6230,7 @@ function useSource(
   /** The player goes on after a failure, until a file plays. */
   const recoveringFrom = useRef(false)
   function recover(how: string) {
+    starts.decision('recovering')
     recoveringFrom.current = true
     trace.note({ step: 'recovery', reason: how })
   }

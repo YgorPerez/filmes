@@ -46,7 +46,10 @@ internal class PlaybackStarts(
     private val forget: (id: String) -> Unit,
     private val newStart: () -> Unit,
 ) {
-    private inner class Start(val id: String, var title: String, val events: MutableList<StartEvent>) {
+    private inner class Start(val id: String, var title: String, val events: MutableList<StartEvent>, saved: JSONObject? = null) {
+        val timeline = PlaybackTimeline(events.first().at, clock(), saved).also {
+            if (saved == null) events.forEach(it::record)
+        }
         var outcome = startOutcome(events)
         /** A copy on the device waits for no server. */
         var own = false
@@ -56,24 +59,32 @@ internal class PlaybackStarts(
         val intent get() = events.first() as StartEvent.Started
         val over get() = outcome.verdict != StartVerdict.UNDECIDED && !outcome.waiting && !outcome.observingLateStart
         fun report() = startReport(id, if (controlled()) "controlled" else if (own) "own-copy" else "real", mode(), events)
+            .put("timeline", timeline.snapshot())
 
         fun tell(event: StartEvent) {
-            if (over) return
+            if (timeline.finished) return
+            if (over || events.size >= MOST_TOLD) {
+                timeline.record(event)
+                if (timeline.finished) keep(report(), !own)
+                return
+            }
             // The last one vouches for those before it.
             if (event is StartEvent.Seen && events.last() is StartEvent.Seen) events.removeAt(events.lastIndex)
             val often = event is StartEvent.Seen || event is StartEvent.Stage || event is StartEvent.Retry
-            if (events.size >= MOST_TOLD - if (often) SPARE else 0) return
+            if (often && events.size >= MOST_TOLD - SPARE) return timeline.record(event)
             if (events.size < MOST_TOLD - SPARE) {
                 val at = watched?.playback?.arrivals?.firstByteAt
                 if (at != null && at >= intent.at && events.none { it is StartEvent.FirstByte })
-                    events += StartEvent.FirstByte(at)
+                    events += StartEvent.FirstByte(at).also(timeline::record)
             }
+            timeline.record(event)
+            if (event is StartEvent.Picture && event.moving) timeline.playing(event.at)
             val before = outcome
             events += event
             outcome = startOutcome(events)
             if (before.waiting && !outcome.waiting) opened(clock())
             // A download plays with no request of its own: the app's next opening sends it.
-            if (outcome.verdict != before.verdict || outcome.waiting != before.waiting ||
+            if (timeline.finished || outcome.verdict != before.verdict || outcome.waiting != before.waiting ||
                 outcome.observingLateStart != before.observingLateStart) keep(report(), !own)
         }
 
@@ -81,7 +92,7 @@ internal class PlaybackStarts(
         fun opened(at: Long) {
             val from = openedAt ?: return
             openedAt = null
-            events += StartEvent.Stage(at, from, StartStage.BUFFERING)
+            events += StartEvent.Stage(at, from, StartStage.BUFFERING).also(timeline::record)
             outcome = startOutcome(events)
         }
     }
@@ -174,6 +185,7 @@ internal class PlaybackStarts(
         val next = Start(StartOutbox.newId(), title, mutableListOf(StartEvent.Started(at, intent.trigger)))
         next.own = own
         asked = null
+        stalled = false
         start = next
         newStart()
         if (now > at) next.tell(StartEvent.Stage(now, at, StartStage.PLAYER))
@@ -205,7 +217,7 @@ internal class PlaybackStarts(
         val current = start ?: return
         val now = clock()
         // At its end the picture stands still by right.
-        if (how != StartInterruption.ENDED) current.eye.settle(now)
+        if (!current.over && how != StartInterruption.ENDED) current.eye.settle(now)
         current.tell(StartEvent.Interrupted(now, how))
         rest()
     }
@@ -216,10 +228,15 @@ internal class PlaybackStarts(
     }
 
     fun left() = guarded {
-        start?.eye?.settle(clock())
+        start?.takeUnless { it.over }?.eye?.settle(clock())
+        start?.takeIf { it.outcome.waiting }?.timeline?.signal("cancelled", clock())
         start?.tell(StartEvent.Left(clock()))
         rest()
         asked = null
+    }
+
+    fun request(key: String, route: String, via: String? = route) = guarded {
+        start?.timeline?.request(key, route, via, clock())
     }
 
     /** The file on its way is a copy of the device, or not. */
@@ -233,7 +250,7 @@ internal class PlaybackStarts(
         main.post {
             guarded {
                 // What an earlier title still waited for is not of this one.
-                start?.takeIf { it.outcome.waiting && it.intent.at <= from }?.tell(StartEvent.Stage(at, from, stage))
+                start?.takeIf { it.intent.at <= from }?.tell(StartEvent.Stage(at, from, stage))
             }
         }
     }
@@ -247,20 +264,23 @@ internal class PlaybackStarts(
             current.opened(now)
             current.openedAt = now
         }
+        if (stalled) current.timeline.signal("recovering", now)
         current.tell(StartEvent.Retry(now))
     }
 
     private var watched: Watched? = null
+    private var stalled = false
 
     /** [player] is the title's from here on. */
     fun watch(player: ExoPlayer, playback: TitlePlayback) = guarded {
-        val current = start?.takeUnless { it.over } ?: return drop(keepStart = true)
+        val current = start?.takeUnless { it.timeline.finished } ?: return drop(keepStart = true)
         // Retry reads the previous file's first byte before its listener goes away.
         if (current.files++ > 0) reopened() else current.openedAt = clock()
         drop(keepStart = true)
         // A film that began goes on: it only stops if the new picture does not come in time.
         current.eye.jumped()
         watched = Watched(player, playback, current.eye)
+        rest()
     }
 
     /** Twice a second. */
@@ -279,9 +299,10 @@ internal class PlaybackStarts(
         rest()
     }
 
-    /** Nothing listens to a player whose start is judged. */
+    /** Keep lightweight state callbacks through exit, never the frame listener. */
     private fun rest() {
-        if (start?.over != false) drop(keepStart = true)
+        if (start?.timeline?.finished != false) drop(keepStart = true)
+        else if (start?.over == true) watched?.stopFrames()
     }
 
     private fun drop(keepStart: Boolean = false) {
@@ -294,7 +315,7 @@ internal class PlaybackStarts(
     /** For the player Android makes in the place of this one, and for the app's next opening if it does not. */
     fun save(): String? = StartGuard.measure(::broke) {
         val saved = JSONObject()
-        start?.takeUnless { it.over }?.let {
+        start?.takeUnless { it.timeline.finished }?.let {
             keep(it.report(), false)
             saved.put("report", it.report()).put("title", it.title).put("files", it.files).put("frame", it.eye.lastFrame)
         }
@@ -311,7 +332,7 @@ internal class PlaybackStarts(
         val told = report.getJSONArray("events").let { all -> List(all.length()) { startEvent(all.getJSONObject(it)) } }
         // The device started again: its clock is another one.
         if (told.maxOf { it.at } > clock() + HELD_MS) return
-        start = Start(report.getString("id"), said.getString("title"), told.toMutableList()).also {
+        start = Start(report.getString("id"), said.getString("title"), told.toMutableList(), report.optJSONObject("timeline")).also {
             it.own = report.getString("sample") == "own-copy"
             it.files = said.getInt("files")
             if (!it.outcome.waiting) it.eye.goOn(said.getLong("frame"))
@@ -336,9 +357,19 @@ internal class PlaybackStarts(
         }
 
         /** Each by itself: one that throws leaves the other behind no more. */
+        private var frames = true
+        private var paused = false
+        private var playing = false
+
+        fun stopFrames() {
+            if (!frames) return
+            frames = false
+            StartGuard.measure { player.clearVideoFrameMetadataListener(this) }
+        }
+
         fun stop() {
             StartGuard.measure { player.removeAnalyticsListener(this) }
-            StartGuard.measure { player.clearVideoFrameMetadataListener(this) }
+            stopFrames()
         }
 
         private fun look() {
@@ -368,7 +399,15 @@ internal class PlaybackStarts(
         }
 
         override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady) stopped(StartInterruption.PAUSE)
+            if (watched !== this) return
+            if (!playWhenReady && !paused) {
+                paused = true
+                stalled = false
+                stopped(StartInterruption.PAUSE)
+            } else if (playWhenReady && paused) guarded {
+                paused = false
+                start?.timeline?.signal("resumed", clock())
+            }
         }
 
         /** Another app has the sound for a moment. */
@@ -384,6 +423,24 @@ internal class PlaybackStarts(
 
         override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
             if (state == Player.STATE_ENDED) stopped(StartInterruption.ENDED)
+            if (watched === this && state == Player.STATE_BUFFERING && !paused && !stalled &&
+                (playing || start?.outcome?.startMs != null)) guarded {
+                stalled = true
+                start?.timeline?.signal("stall", clock())
+            }
+        }
+
+        override fun onIsPlayingChanged(eventTime: AnalyticsListener.EventTime, isPlaying: Boolean) = guarded {
+            if (watched !== this || !isPlaying) return
+            playing = true
+            start?.timeline?.playing(clock())
+            if (stalled) start?.timeline?.signal("recovered", clock())
+            stalled = false
+        }
+
+        override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: androidx.media3.common.PlaybackException) = guarded {
+            if (watched === this) start?.timeline?.signal("mediaError", clock())
+            Unit
         }
 
         private fun stopped(how: StartInterruption) {
@@ -417,10 +474,15 @@ internal class PlaybackStarts(
         }
 
         /** The Termos asked her before the player opened: the film she asked for did not start. */
-        fun refused(context: Context, intent: StartIntent): JSONObject = startReport(StartOutbox.newId(),
-            if (context.controlledStarts()) "controlled" else "real", context.startMode(),
-            listOf(StartEvent.Started(intent.at, intent.trigger),
-                StartEvent.Failed(maxOf(intent.at, SystemClock.elapsedRealtime()), StartFailure.REFUSED)))
+        fun refused(context: Context, intent: StartIntent): JSONObject {
+            val now = maxOf(intent.at, SystemClock.elapsedRealtime())
+            val events = listOf(StartEvent.Started(intent.at, intent.trigger), StartEvent.Failed(now, StartFailure.REFUSED))
+            val timeline = PlaybackTimeline(intent.at, now)
+            events.forEach(timeline::record)
+            return startReport(StartOutbox.newId(),
+                if (context.controlledStarts()) "controlled" else "real", context.startMode(), events)
+                .put("timeline", timeline.snapshot())
+        }
     }
 }
 

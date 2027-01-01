@@ -263,6 +263,8 @@ class CastStarts {
   ) {
     const start = this.#start
     if (!start) return
+    if (end.type === 'left' && !start.taken)
+      start.told.record({ type: 'cancelled', at })
     start.told.tell({ ...end, at })
     this.#reveal(start)
     this.#over()
