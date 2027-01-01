@@ -265,11 +265,11 @@ test('only the requested episode rendition remains available to the reader', () 
   expect(pinEpisode(engine, 1080, 2160)).toBe(false)
 })
 
-function episodeReader(local: boolean) {
+function episodeReader(local: boolean, first = 0) {
   const video = document.createElement('video')
   let bufferedEnd = 45
   Object.defineProperties(video, {
-    currentTime: { value: 7 },
+    currentTime: { value: 7, writable: true },
     duration: { value: local ? 89.999999 : 90 },
     paused: { value: false },
     readyState: { value: 4 },
@@ -288,8 +288,8 @@ function episodeReader(local: boolean) {
   const engine = {
     media: video,
     levels,
-    firstAutoLevel: 0,
-    currentLevel: 0,
+    firstAutoLevel: first,
+    currentLevel: first,
     autoLevelCapping: -1,
     bandwidthEstimate: local ? 1000 : 5_000_000,
     nextAutoLevel: 0,
@@ -321,6 +321,97 @@ function episodeReader(local: boolean) {
     },
   }
 }
+
+test.each([false, true])(
+  'repeated drains require sustained recovery on the same timeline (local %s)',
+  (local) => {
+    const { engine, video, release, bufferTo } = episodeReader(local)
+    bufferTo(45)
+    for (const seconds of [4, 8, 16]) {
+      expect(engine.autoLevelCapping).toBe(1)
+      engine.currentLevel = 1
+      bufferTo(video.currentTime + 12)
+      expect(engine.autoLevelCapping).toBe(0)
+      engine.currentLevel = 0
+      bufferTo(video.currentTime + 35)
+      for (let i = 0; i < seconds; i++) {
+        release?.loaded()
+        expect(engine.autoLevelCapping).toBe(0)
+        video.currentTime++
+        bufferTo(video.currentTime + 35)
+      }
+    }
+    expect(engine.autoLevelCapping).toBe(1)
+    expect(engine.media).toBe(video)
+    release?.()
+  },
+)
+
+test('a high start can fall and recover only with fresh delivery after a seek', () => {
+  const { engine, video, release, bufferTo } = episodeReader(false, 1)
+  expect(engine.levels.map((l) => l.height)).toEqual([720, 1080])
+  engine.bandwidthEstimate = 900_000
+  bufferTo(45)
+  expect(engine.autoLevelCapping).toBe(0)
+  engine.currentLevel = 0
+  engine.bandwidthEstimate = 5_000_000
+  bufferTo(45)
+  video.dispatchEvent(new Event('seeking'))
+  video.currentTime = 30
+  release?.loaded()
+  video.dispatchEvent(new Event('seeked'))
+  bufferTo(65)
+  video.currentTime += 4
+  bufferTo(65)
+  expect(engine.autoLevelCapping).toBe(0)
+  bufferTo(69)
+  expect(engine.autoLevelCapping).toBe(1)
+  release?.()
+})
+
+test.each([403, 502])(
+  'a failed Motor fragment is reconsidered only after a transient response (%i)',
+  (code) => {
+    const { engine, video, release, bufferTo } = episodeReader(true)
+    bufferTo(45)
+    const failure = {
+      details: 'fragLoadError',
+      fatal: false,
+      response: { code },
+      frag: { type: 'main', start: 32, end: 40, level: 1 },
+    }
+    release?.onError('hlsError', failure)
+    expect(engine.nextAutoLevel).toBe(0)
+    bufferTo(45)
+    video.currentTime += 4
+    bufferTo(49)
+    expect(engine.nextAutoLevel).toBe(code === 502 ? 1 : 0)
+    release?.()
+  },
+)
+
+test('a delayed response from before a seek cannot lower the new scene', () => {
+  const { video, engine, release, bufferTo } = episodeReader(true)
+  bufferTo(45)
+  video.dispatchEvent(new Event('seeking'))
+  video.currentTime = 42
+  video.dispatchEvent(new Event('seeked'))
+  bufferTo(80)
+  release?.onError('hlsError', {
+    details: 'fragLoadError',
+    fatal: false,
+    frag: { type: 'main', level: 1, start: 32, end: 40 },
+  })
+  expect(engine.nextAutoLevel).toBe(1)
+  release?.()
+})
+
+test('a commentary with the same language cannot authorize adaptation', () => {
+  const { engine, bufferTo } = episodeReader(false)
+  Object.assign(engine.audioTracks[0]!, { name: 'Director commentary' })
+  bufferTo(45)
+  expect(engine.autoLevelCapping).toBe(0)
+})
 
 test('a resize changes future episode fragments without reopening the video', () => {
   vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920)
@@ -403,7 +494,7 @@ test('late Motor callbacks leave a subsequent manual choice alone', () => {
 })
 
 test('the Motor sustains a covered switch but releases low reserve and incomplete appends', () => {
-  const { engine, release, bufferTo } = episodeReader(true)
+  const { video, engine, release, bufferTo } = episodeReader(true)
   bufferTo(45)
   expect(engine.nextAutoLevel).toBe(1)
   engine.nextAutoLevel = -1
@@ -412,6 +503,9 @@ test('the Motor sustains a covered switch but releases low reserve and incomplet
   bufferTo(26)
   expect(engine.nextAutoLevel).toBe(0)
   expect(engine.autoLevelCapping).toBe(0)
+  bufferTo(41)
+  expect(engine.nextAutoLevel).toBe(0)
+  video.currentTime += 4
   bufferTo(45)
   expect(engine.nextAutoLevel).toBe(1)
   const warning = {
