@@ -180,6 +180,24 @@ export function withProgress<F extends { id: string }>(
   )
 }
 
+/** Back from a title, the compiler can reuse its poster and caption only if
+ * the grid passes the same film. Keep each overlay for one progress snapshot,
+ * by object so a fresh mark or other edit on the same id still reaches it. */
+export function gridProgress(unfinished: ShelfData['unfinished']) {
+  if (!unfinished?.length) return (film: Film) => film
+  const points = firstById(unfinished)
+  const cards = new WeakMap<Film, Film>()
+  return (film: Film) => {
+    const point = points.get(film.id)
+    if (!point) return film
+    const kept = cards.get(film)
+    if (kept) return kept
+    const card = progressOf(film, point)
+    cards.set(film, card)
+    return card
+  }
+}
+
 function progressOf<F extends { id: string }>(film: F, point?: CardProgress) {
   return point
     ? {

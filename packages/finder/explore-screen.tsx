@@ -1,5 +1,5 @@
 // Explorar and Buscar: the search, the chips and the results.
-import { Fragment, memo, useCallback, type ReactNode } from 'react'
+import { Fragment, memo, useCallback, useMemo, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { button } from './app-buttons'
@@ -26,7 +26,7 @@ import { viewerFilters } from './filter-fields'
 import { GridRating } from './grid-rating'
 import { HeldGrid, MoreTitles } from './held-grid'
 import { SORT_FACET } from './filter-facets'
-import { restoreCard, cardLabel, withProgress } from './home'
+import { restoreCard, cardLabel, gridProgress, withProgress } from './home'
 import { NotOpened } from './not-opened'
 import { savedOn, pageKey } from './page-cache'
 import { ResultsSkeleton } from './page-skeleton'
@@ -75,6 +75,10 @@ function Explore({
   } = app
   const posters = posterGrid(width, device.television, posterSize)
   const { shelf } = screen
+  const gridFilm = useMemo(
+    () => gridProgress(shelf.unfinished),
+    [shelf.unfinished],
+  )
   const { viewers, attendees, chooser, films, unfinished, view } = shelfPlay(
     app,
     screen,
@@ -314,7 +318,7 @@ function Explore({
       },
     })
   const resultCard = (item: Film) => {
-    const film = withProgress(item, shelf.unfinished ?? [])
+    const film = gridFilm(item)
     const card = (hold?: Hold) => (
       <Choice
         {...hold}

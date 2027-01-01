@@ -38,6 +38,7 @@ import {
   cardActions,
   cardInfo,
   cardLabel,
+  gridProgress,
   homeHero,
   homeFeature,
   heroRow,
@@ -149,6 +150,23 @@ const film = (id: string) => ({
   title: id,
   ...(id === 'z' && { position: 10, lengthMs: 100 }),
 })
+
+void test('Explorar reuses a card until its film or progress changes', () => {
+  const item = film('a')
+  const other = film('b')
+  const point = { ...item, position: 10, lengthMs: 100 }
+  const grid = gridProgress([point, { ...point, position: 20 }])
+  const card = grid(item)
+  assert.equal(card.position, 10)
+  assert.equal(grid(item), card)
+  assert.equal(grid(other), other)
+  const edited = grid({ ...item, title: 'New title' })
+  assert.equal(edited.title, 'New title')
+  assert.equal(edited.position, 10)
+  assert.equal(gridProgress([{ ...point, position: 30 }])(item).position, 30)
+  assert.equal(gridProgress([])(item), item)
+})
+
 const shelves = [
   { slug: 'para-voce', title: 'Para você', films: [film('a'), film('b')] },
   { slug: 'leve', title: 'Leve', films: [film('c')] },
