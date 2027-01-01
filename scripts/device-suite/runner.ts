@@ -131,6 +131,7 @@ export type SuiteRunOptions = {
   readonly launchSettleMs?: number
   /** How long the first opening of a slot has to sign in, after a clear. */
   readonly signInSettleMs?: number
+  readonly resetFixture?: () => Promise<void>
   /** Told the player's log lines when a flow ends without its measure. */
   readonly onMissed?: (flow: DeviceFlow, lines: readonly string[]) => void
   readonly profileSettleMs?: number
@@ -1060,6 +1061,7 @@ export async function runDeviceSuite(
             cleared = false
             return
           }
+          await options.resetFixture?.()
           // The first opening signs in to the lab Casa. No flow measures it.
           await options.session.shell(`am start -W -n ${LAB_ACTIVITY}`)
           await clock.sleep(signInSettleMs)

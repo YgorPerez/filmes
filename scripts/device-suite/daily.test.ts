@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
+import { runScheduled } from './schedule.ts'
 import { expect, it } from 'vite-plus/test'
 import {
   dailyExitCode,
@@ -678,4 +682,59 @@ it('does not close an issue because real sources started', async () => {
   })
   await runDaily(world, FIXED)
   expect(setup.issues).toMatchObject([{ state: 'open', released: false }])
+})
+
+it('claims one UTC day before preparing builds, leaving the choice of TV to devq', async () => {
+  const folder = tempFolder('daily')
+  const { world, measured, cancelledTargets } = lab()
+  let prepared = 0
+  const trigger = () =>
+    runScheduled(
+      folder,
+      {
+        ...world,
+        realSources: async () => {
+          throw new Error('requires a signed-in account')
+        },
+      },
+      async () => {
+        prepared++
+        return BUILDS
+      },
+    )
+  await Promise.all([trigger(), trigger()])
+  expect(prepared).toBe(1)
+  expect(measured.map((m) => m.device)).toEqual(['tv', 'redmi'])
+  expect(cancelledTargets.map((m) => m.target)).toEqual(['tv', 'redmi'])
+  const day = JSON.parse(readFileSync(join(folder, '2026-12-31.json'), 'utf8'))
+  expect(day.runs.map((r: { outcome: string }) => r.outcome)).toEqual([
+    'passed',
+    'passed',
+  ])
+  expect(day).not.toHaveProperty('realSources')
+})
+
+it('withdraws stale work even if building fails and records no private error text', async () => {
+  const folder = tempFolder('daily')
+  const { world, measured, cancelledTargets } = lab()
+  expect(
+    await runScheduled(folder, world, async () => {
+      throw Object.assign(new Error('private'), { code: 'LAB_BUILD_FAILED' })
+    }),
+  ).toBe(2)
+  expect(measured).toEqual([])
+  expect(cancelledTargets).toHaveLength(2)
+  const saved = readFileSync(join(folder, '2026-12-31.json'), 'utf8')
+  expect(saved).not.toContain('private')
+  expect(JSON.parse(saved).runs).toMatchObject([
+    { outcome: 'not_run', reason: 'prepare_LAB_BUILD_FAILED' },
+    { outcome: 'not_run', reason: 'prepare_LAB_BUILD_FAILED' },
+  ])
+})
+
+it('charges keeper time against the repeat budget', async () => {
+  const first = { ...ran('redmi', { seek_time: 300 }), deviceMinutes: 21 }
+  const { world, minutes } = lab({ runs: { redmi: [first, ran('redmi')] } })
+  await runDaily(world, BUILDS)
+  expect(minutes).toEqual([15, 15, 9])
 })

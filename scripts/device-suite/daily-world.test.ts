@@ -9,6 +9,7 @@ import {
   DAILY_REQUESTER,
   devicesOver,
   issuesOver,
+  prepareDaily,
 } from './daily-world.ts'
 import type { CommandRunner } from './devq.ts'
 import type { ApkInspector } from './preflight.ts'
@@ -111,9 +112,9 @@ it('sends one marked request with both APKs and reads the report of its result',
     build: { apk_sha256: 'b'.repeat(64) },
   })
   expect(request).not.toHaveProperty('ticket')
-  expect(request.script).toContain('--base-apk release.apk')
-  expect(request.script).toContain('--candidate-apk master.apk')
-  expect(request.script).toContain('--max-minutes 15')
+  expect(request.steps.join(' ')).toContain('--base-apk release.apk')
+  expect(request.steps.join(' ')).toContain('--candidate-apk master.apk')
+  expect(request.steps.join(' ')).toContain('--max-minutes 15')
   expect(existsSync(calls[0]!.split(' ')[2]!)).toBe(false)
 })
 
@@ -200,7 +201,7 @@ it('runs lab APK validation before devq submit and refuses invalid or unverified
   expect(calls).toEqual([])
 })
 
-it('submits TV pool idle requests with only_this_device: false and accepts a concrete TV report (#5898)', async () => {
+it('submits TV pool idle requests without only_this_device and accepts a concrete TV report (#5898)', async () => {
   const sent = report('tcl')
   const { run, files } = shell({
     'devq submit': '701\n',
@@ -211,7 +212,6 @@ it('submits TV pool idle requests with only_this_device: false and accepts a con
   const request = JSON.parse(files[0]!)
   expect(request).toMatchObject({
     device: 'tv',
-    only_this_device: false,
     suite: true,
     emulation: false,
     urgency: 'idle',
@@ -308,6 +308,7 @@ it('reads who holds the release from the state, the reason and the label', async
     ...more,
   })
   const { run, calls, envs } = shell({
+    'gh auth switch -u YgorPerez': '',
     'gh auth token --user YgorPerez': 'a-token',
     'gh issue list --label device-regression': JSON.stringify([
       issue(1, {}),
@@ -337,6 +338,7 @@ it('reads who holds the release from the state, the reason and the label', async
 
 it('opens the issue with its label and closes it as fixed', async () => {
   const { run, calls, files } = shell({
+    'gh auth switch -u YgorPerez': '',
     'gh auth token': 'a-token',
     'gh label create device-regression --force': '',
     'gh issue create': 'https://github.com/YgorPerez/filmes/issues/6100\n',
@@ -357,6 +359,7 @@ it('compares the version estavel has with a later commit of master, and nothing 
     shell({
       ...more,
       'git fetch': '',
+      'gh auth switch -u YgorPerez': '',
       'git rev-parse --verify --end-of-options 62f': RELEASE,
       'git rev-parse --verify --end-of-options 9a8': MASTER,
       'git merge-base': 0,
@@ -448,4 +451,83 @@ it('names how the starts with real sources ended without a result', async () => 
   await expect(
     devicesOver(broken.run, OPTIONS).realSources!('redmi', 4),
   ).rejects.toMatchObject({ code: 1 })
+})
+
+it('gives the keeper an executable lab run on the claimed TV and the phone without an unattached script', async () => {
+  for (const target of ['tv', 'redmi'] as const) {
+    const { run, files } = shell({ 'devq submit': '701', 'devq wait': 11 })
+    await devicesOver(run, OPTIONS).measure(target, BUILDS, 15)
+    const request = JSON.parse(files[0]!)
+    expect(request).not.toHaveProperty('script')
+    expect(request.steps.join(' ')).toContain('--fresh-fixture')
+    expect(request.steps.join(' ')).toContain('--relay 5182:5182,5181:5181')
+    expect(request.steps.join(' ')).toContain('--request-id $DEVQ_REQUEST_ID')
+    expect(request.only_this_device).toBe(target === 'tv' ? undefined : true)
+  }
+})
+
+it('reports a paused request as interrupted even when withdrawal succeeds', async () => {
+  const { run } = shell({
+    'devq list': JSON.stringify([
+      {
+        id: 42,
+        requester: DAILY_REQUESTER,
+        device: 'redmi',
+        submitted_at: '2026-12-30T23:00:00Z',
+        progress: { slots: 1 },
+      },
+      {
+        id: 43,
+        requester: DAILY_REQUESTER,
+        device: 'redmi',
+        submitted_at: '2026-12-31T01:00:00Z',
+      },
+    ]),
+    'devq cancel': 0,
+  })
+  expect(
+    await devicesOver(run, OPTIONS).cancelPrevious!('redmi', '2026-12-31'),
+  ).toMatchObject([{ id: '42', status: 'interrupted' }])
+})
+
+it('builds lab APKs from the exact published commit and the fetched master tip', async () => {
+  const { run, calls } = shell({
+    'gh auth switch -u YgorPerez': '',
+    'git fetch': '',
+    'git rev-parse --verify --end-of-options 62f': RELEASE,
+    'git rev-parse --verify --end-of-options origin/master': MASTER,
+    'git merge-base': 0,
+    'git show': '{"code":1166}',
+    curl: 0,
+    sha256sum: 'a'.repeat(64) + '  source.tar.gz',
+    'tar -xOzf': 'Commit: ' + RELEASE,
+    bash: 0,
+  })
+  const release = {
+    code: 1166,
+    name: '1.2.0-beta.66',
+    sourceSha256: 'a'.repeat(64),
+  }
+  expect(await prepareDaily(OPTIONS.apks, run, async () => release)).toEqual(
+    BUILDS,
+  )
+  expect(calls.filter((c) => c.startsWith('bash'))).toEqual([
+    expect.stringContaining(RELEASE + ' /lab/release.apk'),
+    expect.stringContaining(MASTER + ' /lab/master.apk'),
+  ])
+})
+
+it('includes time from the keeper claim to closure even when the suite reports less', async () => {
+  const result = report('redmi')
+  const { run } = shell({
+    'devq submit': '123',
+    'devq wait': JSON.stringify({
+      run: { started_at: '2026-12-31T00:00:00Z' },
+      closed_at: '2026-12-31T00:12:28Z',
+      result,
+    }),
+  })
+  expect(
+    await devicesOver(run, OPTIONS).measure('redmi', BUILDS, 15),
+  ).toMatchObject({ deviceMinutes: 748 / 60 })
 })

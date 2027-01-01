@@ -1675,3 +1675,20 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(lastMetricsIdx).toBeGreaterThan(backIdx)
   })
 })
+
+it('starts every build with fresh fixture progress even without a reinstall', async () => {
+  const { baseOptions, commands } = createFakeHarness()
+  await runDeviceSuite({
+    ...baseOptions,
+    resetFixture: async () => {
+      commands.push('fresh Casa')
+    },
+  })
+  expect(
+    commands.filter(
+      (line) => line === 'fresh Casa' || line.startsWith('devq:begin:'),
+    ),
+  ).toEqual(
+    [1, 2, 3, 4, 5, 6].flatMap((n) => ['fresh Casa', 'devq:begin:' + n]),
+  )
+})

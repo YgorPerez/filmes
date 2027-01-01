@@ -22,6 +22,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { labServer } from './lab-server.ts'
 import { inspectLabApk } from '../lab-apk-check.ts'
 import {
   getDeviceProfile,
@@ -44,6 +45,7 @@ import {
 } from './schema.ts'
 
 export type CliArgs = {
+  readonly freshFixture: boolean
   readonly printRequest: boolean
   readonly device: DeviceId
   readonly requestId?: number
@@ -111,6 +113,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     }
     const key = arg.slice(2)
     if (
+      key === 'fresh-fixture' ||
       key === 'controls' ||
       key === 'manage-session' ||
       key === 'print-request'
@@ -209,6 +212,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
 
   return {
+    freshFixture: flags.has('fresh-fixture'),
     printRequest: flags.has('print-request'),
     device: profile.id,
     ...(requestId !== undefined ? { requestId } : {}),
@@ -404,36 +408,48 @@ if (import.meta.main) {
       const noiseCalibration = args.noiseProfilePath
         ? loadNoiseCalibration(args.noiseProfilePath)
         : undefined
-      const report = await runDeviceSuite({
-        session,
-        ...(noiseCalibration ? { noiseCalibration } : {}),
-        apkInspector: async (filePath) => inspectLabApk(filePath),
-        mediaProbe: createDeviceMediaProbe(session, {
-          fallback: createHttpMediaProbe(),
-        }),
-        baseApkPath: resolve(args.baseApkPath),
-        candidateApkPath: resolve(args.candidateApkPath),
-        builds: { base: args.base, candidate: args.candidate },
-        clipUrl: args.clipUrl,
-        flows: args.flows,
-        includeControls: args.includeControls,
-        minLinkMBps: args.minLinkMBps,
-        minStorageMiB: args.minStorageMiB,
-        manageSession: args.manageSession,
-        relayPorts: args.relayPorts,
-        ...(args.maxMinutes !== undefined
-          ? { maxMinutes: args.maxMinutes }
-          : {}),
-        signal: abort.signal,
-        onMissed: (flow, lines) => {
-          console.error([`device-suite: ${flow} missed`, ...lines].join('\n'))
-        },
-      })
+      const fixture = args.freshFixture ? labServer() : undefined
+      try {
+        await fixture?.start()
+        // The preflight clip probe has not played anything in the Casa.
+        let first = true
+        const report = await runDeviceSuite({
+          resetFixture: async () => {
+            if (!first) await fixture?.start()
+            first = false
+          },
+          session,
+          ...(noiseCalibration ? { noiseCalibration } : {}),
+          apkInspector: async (filePath) => inspectLabApk(filePath),
+          mediaProbe: createDeviceMediaProbe(session, {
+            fallback: createHttpMediaProbe(),
+          }),
+          baseApkPath: resolve(args.baseApkPath),
+          candidateApkPath: resolve(args.candidateApkPath),
+          builds: { base: args.base, candidate: args.candidate },
+          clipUrl: args.clipUrl,
+          flows: args.flows,
+          includeControls: args.includeControls,
+          minLinkMBps: args.minLinkMBps,
+          minStorageMiB: args.minStorageMiB,
+          manageSession: args.manageSession,
+          relayPorts: args.relayPorts,
+          ...(args.maxMinutes !== undefined
+            ? { maxMinutes: args.maxMinutes }
+            : {}),
+          signal: abort.signal,
+          onMissed: (flow, lines) => {
+            console.error([`device-suite: ${flow} missed`, ...lines].join('\n'))
+          },
+        })
 
-      const json = JSON.stringify(report, null, 2)
-      if (args.outPath) writeFileSync(resolve(args.outPath), `${json}\n`)
-      console.log(json)
-      process.exitCode = resolveCliExitCode(report)
+        const json = JSON.stringify(report, null, 2)
+        if (args.outPath) writeFileSync(resolve(args.outPath), `${json}\n`)
+        console.log(json)
+        process.exitCode = resolveCliExitCode(report)
+      } finally {
+        await fixture?.stop()
+      }
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
