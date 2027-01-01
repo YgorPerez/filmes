@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto'
+
+export const castDigest = (id: string) =>
+  createHash('sha256').update(id).digest('hex')
+
 // The tables of the playback starts in `speed.sqlite` (`starts.ts`; ADR 0010, "Playback starts").
 
 /** How many days the id of a start is known, the day it was closed included:

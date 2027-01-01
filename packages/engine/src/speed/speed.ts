@@ -5,6 +5,7 @@ import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { expiringFile } from '../sqlite/expiring.ts'
 import {
+  castDigest,
   CLOSED_DAYS,
   PENDING_SCHEMA,
   STARTS_SCHEMA,
@@ -57,6 +58,11 @@ const playbackTables = [
 const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
   path: 'speed',
   what: 'page speeds',
+  registerFunctions(db) {
+    db.function('cast_digest', { deterministic: true }, (id) =>
+      castDigest(String(id)),
+    )
+  },
   // `WITHOUT ROWID`: a row's number would say which came first.
   migrations: [
     `
@@ -77,6 +83,13 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     PENDING_SCHEMA,
     // Older digests have no sample evidence. Keep them out of production.
     'ALTER TABLE cast_markers ADD COLUMN control INTEGER NOT NULL DEFAULT 1;',
+    // The first sweep may already be on the day the sender expires. Seed
+    // from both halves before that sweep, never from the upgrade date.
+    `INSERT INTO cast_markers (digest,day,control)
+      SELECT cast_digest(id),min(day),max(control) FROM playback_timelines
+      WHERE mode='cast' GROUP BY id
+      ON CONFLICT(digest) DO UPDATE SET
+        day=min(day,excluded.day), control=max(control,excluded.control)`,
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,

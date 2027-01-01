@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { createHash } from 'node:crypto'
 import { Effect } from 'effect'
 import { Run } from '../runtime/Run.ts'
+import { castDigest } from './starts-schema.ts'
 import { withSpeeds } from './speed.ts'
 
 // The last playback starts of real people (#4329, spec #4323), which "95 of the last 100 in each mode" is read from. It
@@ -92,8 +92,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         Date.parse(today) - Date.parse(occurrence) >= 7 * 86400000)
     )
       return 'expired' as const
-    const digest =
-      part === 'whole' ? null : createHash('sha256').update(id).digest('hex')
+    const digest = part === 'whole' ? null : castDigest(id)
     // Once the short legacy tombstone is gone, a retained snapshot with
     // no pending judgment still proves the play has already been counted.
     const { closed, waits, open, known } = db

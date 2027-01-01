@@ -19,6 +19,7 @@ export function expiringFile({
   path: name,
   what,
   migrations,
+  registerFunctions,
   tables,
   sooner = {},
   utcTables = [],
@@ -27,6 +28,7 @@ export function expiringFile({
   /** What it holds, for the log. */
   readonly what: string
   readonly migrations: readonly string[]
+  readonly registerFunctions?: (db: DatabaseSync) => void
   /** The ones that expire, by their `day`. */
   readonly tables: readonly string[]
   /** Tables whose occurrence day rolls over at UTC midnight. */
@@ -38,6 +40,7 @@ export function expiringFile({
     const db = new DatabaseSync(path, { timeout: 5000 })
     try {
       db.exec('PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL')
+      registerFunctions?.(db)
       migrate(db, `${name}.sqlite`, migrations)
     } catch (error) {
       db.close()
