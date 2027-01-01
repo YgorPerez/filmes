@@ -349,9 +349,13 @@ export function shelfPlay(
     return item?.places?.[episode.episode] ?? 0
   }
   const view = (...play: Parameters<typeof played>) => {
+    const watchAt = process.env.EXPO_PUBLIC_FINDER_LAB
+      ? device.labWatch()
+      : undefined
     const [id, episode, , , startOver] = play
     const from = startOver ? 0 : stopped(id, episode)
-    watch(JSON.stringify(askedNow(played(...play), startOrResume(from))))
+    const viewing = askedNow(played(...play), startOrResume(from))
+    watch(JSON.stringify({ ...viewing, start: { ...viewing.start, watchAt } }))
   }
   return {
     primary,

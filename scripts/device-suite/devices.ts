@@ -100,7 +100,9 @@ const FIRE_TV_FLOW_METRICS: Readonly<
   app_start: ['app_start_usable'],
   navigation: ['key_response', 'late_frames', 'late_frame_rate'],
   play_to_picture: [
-    'play_to_picture',
+    'watch_to_frame',
+    'watch_to_ready',
+    'watch_to_motion',
     'stalls',
     'stall_time',
     'dropped_frames',
@@ -117,7 +119,9 @@ const REDMI_FLOW_METRICS: Readonly<
   app_start: ['app_start_usable'],
   navigation: ['touch_response', 'late_frames', 'late_frame_rate'],
   play_to_picture: [
-    'play_to_picture',
+    'watch_to_frame',
+    'watch_to_ready',
+    'watch_to_motion',
     'stalls',
     'stall_time',
     'dropped_frames',
@@ -132,7 +136,14 @@ const TCL_FLOW_METRICS: Readonly<Record<DeviceFlow, readonly DeviceMetric[]>> =
   {
     app_start: [],
     navigation: [],
-    play_to_picture: ['play_to_picture', 'stalls', 'stall_time', 'memory'],
+    play_to_picture: [
+      'watch_to_frame',
+      'watch_to_ready',
+      'watch_to_motion',
+      'stalls',
+      'stall_time',
+      'memory',
+    ],
     seek: ['seek_time'],
     source_switch: ['switch_time'],
     back: [],
@@ -232,7 +243,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     provisionalNoiseFloors: [
       { flow: 'app_start', metric: 'app_start_usable', floorMs: 100 },
       { flow: 'navigation', metric: 'touch_response', floorMs: 100 },
-      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1100 },
+      { flow: 'play_to_picture', metric: 'watch_to_frame', floorMs: 1100 },
     ],
     noiseCalibration: UNCALIBRATED_DEFAULT,
   },
@@ -254,7 +265,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceId, DeviceProfile>> = {
     flowMetrics: TCL_FLOW_METRICS,
     unsupportedMetrics: TCL_UNSUPPORTED,
     provisionalNoiseFloors: [
-      { flow: 'play_to_picture', metric: 'play_to_picture', floorMs: 1300 },
+      { flow: 'play_to_picture', metric: 'watch_to_frame', floorMs: 1300 },
     ],
     noiseCalibration: UNCALIBRATED_DEFAULT,
   },
@@ -332,6 +343,9 @@ const METRIC_FLOWS: Readonly<Record<DeviceMetric, readonly DeviceFlow[]>> = {
   late_frames: ['navigation'],
   late_frame_rate: ['navigation'],
   play_to_picture: ['play_to_picture'],
+  watch_to_frame: ['play_to_picture'],
+  watch_to_ready: ['play_to_picture'],
+  watch_to_motion: ['play_to_picture'],
   stalls: ['play_to_picture'],
   stall_time: ['play_to_picture'],
   dropped_frames: ['play_to_picture'],
@@ -350,6 +364,12 @@ function parityCellFor(deviceId: DeviceId, metric: DeviceMetric): ParityCell {
       reason: unsupportedReason,
     }
   }
+  if (metric === 'play_to_picture')
+    return {
+      supported: false,
+      mode: 'unsupported',
+      reason: 'Historical readiness or codec estimate only (#6209).',
+    }
   if (metric === 'key_response') {
     return {
       supported: true,
@@ -365,7 +385,9 @@ function parityCellFor(deviceId: DeviceId, metric: DeviceMetric): ParityCell {
     }
   }
   if (
-    metric === 'play_to_picture' ||
+    metric === 'watch_to_frame' ||
+    metric === 'watch_to_ready' ||
+    metric === 'watch_to_motion' ||
     metric === 'stalls' ||
     metric === 'stall_time' ||
     metric === 'dropped_frames' ||

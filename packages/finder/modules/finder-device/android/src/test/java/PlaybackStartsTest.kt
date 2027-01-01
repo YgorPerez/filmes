@@ -194,6 +194,40 @@ class PlaybackStartsTest {
         assertEquals(before, told.size)
     }
 
+    @Test fun labWaitStartsAtWatchAndEndsAtTheFirstRenderEvenIfReadyComesLater() {
+        val lines = mutableListOf<String>()
+        val lab = LabPlayback(10_000L, lines::add)
+        lab.rendered(9_999)
+        lab.rendered(10_820)
+        lab.rendered(10_950)
+        lab.ready(11_000)
+        lab.moving(11_220)
+        assertEquals(listOf("frame 10000 820", "ready 10000 1000", "moving 10000 1220"), lines)
+    }
+
+    @Test fun onlyTheCurrentPlayerCanRenderAndItsClockIncludesSetup() {
+        val lines = mutableListOf<String>()
+        var now = 20_600L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { _, _ -> }, {}, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        val playback = TitlePlayback(null)
+        starts.begin("tt9000101", StartIntent(StartTrigger.PLAY, 20_000, LabPlayback(20_000, lines::add)))
+        starts.watch(player, playback)
+        val old = Played.analytics.toList()
+        now = 20_700
+        starts.watch(player, playback)
+        now = 21_300
+        old.forEach { it.onRenderedFirstFrame(time, player, 20_750) }
+        analytics { onRenderedFirstFrame(time, player, 20_650) }
+        assertTrue(lines.isEmpty())
+        analytics { onRenderedFirstFrame(time, player, 20_940) }
+        analytics { onRenderedFirstFrame(time, player, 21_010) }
+        assertEquals(listOf("frame 20000 940"), lines)
+        starts.left()
+        player.release()
+    }
+
     @Test fun onAPhone() = passes("phone")
     @Test @Config(qualifiers = "sw800dp-w1280dp-h800dp-land") fun aTabletIsAPhone() = passes("phone")
     @Test fun onAFireTv() {

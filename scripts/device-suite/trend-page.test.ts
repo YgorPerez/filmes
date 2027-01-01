@@ -454,6 +454,25 @@ describe('device identity, calibration and targets in the trend', () => {
     )
   }
 
+  it('identifies legacy estimates separately from Watch to rendered frame', () => {
+    const dir = tempFolder('device-trend-render')
+    for (const metric of ['play_to_picture', 'watch_to_frame'] as const) {
+      appendHistoryResult(
+        dir,
+        makeResult({ flow: 'play_to_picture', metric }),
+        {
+          date: '2026-12-28',
+          runId: 'lab-01',
+        },
+      )
+    }
+    const report = buildHistoryReport(loadHistory(dir))
+    expect(report.models[0]?.series.map((s) => s.totalSamples)).toEqual([3, 3])
+    const html = renderHistoryReportHtml(report)
+    expect(html).toContain('Estimativa histórica de prontidão ou do codec')
+    expect(html).toContain('Assistir até o primeiro quadro renderizado')
+  })
+
   it('draws one line per stick when both report the same hardware model', () => {
     const dir = tempFolder('device-trend-same-hardware')
     for (const id of ['firestick', 'firestick2'] as const) {

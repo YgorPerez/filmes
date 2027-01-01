@@ -29,6 +29,7 @@ import {
   parseMediaMetrics,
   parseMemInfoMiB,
   parsePlaybackLogs,
+  watchTimes,
   parseTemperatureC,
 } from './parsers.ts'
 import {
@@ -592,8 +593,8 @@ async function runFlowOnDevice(
     // A picture later than the window is the loss to catch, not a missing one.
     for (let attempt = 0; attempt < timings.picturePollAttempts; attempt++) {
       const res = await session.shell('logcat -d -v monotonic')
-      const seen = parsePlaybackLogs(res.exitCode === 0 ? res.stdout : '')
-      if (seen.playToPictureMs !== null) {
+      const seen = watchTimes(res.exitCode === 0 ? res.stdout : '')
+      if (seen.frame !== null) {
         if (attempt > 0) await clock.sleep(timings.playbackWindowMs)
         break
       }
@@ -620,13 +621,15 @@ async function runFlowOnDevice(
       mediaMetrics.droppedFrames !== null ||
       mediaMetrics.freezeCount !== null
     const memory = parseMemInfoMiB(memRes.exitCode === 0 ? memRes.stdout : '')
-    const playToPictureMs = logs.playToPictureMs ?? mediaMetrics.playToPictureMs
+    const watch = watchTimes(logRes.exitCode === 0 ? logRes.stdout : '')
     const { stalls, stall_time: stallTimeMs } = slotState.playLogsHadStalls
       ? { stalls: logs.stalls, stall_time: logs.stallTimeMs }
-      : freezes(mediaMetrics, playToPictureMs)
+      : freezes(mediaMetrics, watch.frame)
     const droppedFrames = logs.droppedFrames ?? mediaMetrics.droppedFrames
     return {
-      play_to_picture: asSampleList(playToPictureMs),
+      watch_to_frame: asSampleList(watch.frame),
+      watch_to_ready: asSampleList(watch.ready),
+      watch_to_motion: asSampleList(watch.moving),
       stalls: asSampleList(stalls),
       stall_time: asSampleList(stallTimeMs),
       dropped_frames: asSampleList(droppedFrames),
@@ -1208,14 +1211,6 @@ export async function runDeviceSuite(
                 },
               )
               const playMetrics = new Set(profile.flowMetrics.play_to_picture)
-              const playKey = metricKey('play_to_picture', 'play_to_picture')
-              if (
-                playMetrics.has('play_to_picture') &&
-                (collected.get(playKey)?.length ?? 0) === 0 &&
-                postMetrics.playToPictureMs !== null
-              ) {
-                collected.set(playKey, [postMetrics.playToPictureMs])
-              }
               const droppedKey = metricKey('play_to_picture', 'dropped_frames')
               if (
                 playMetrics.has('dropped_frames') &&

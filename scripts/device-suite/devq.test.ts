@@ -201,7 +201,9 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(tclReq.device).toBe('tcl')
     expect(tclReq.setup).toContain('player-only')
     expect(tclReq.measure).toEqual([
-      'play_to_picture',
+      'watch_to_frame',
+      'watch_to_ready',
+      'watch_to_motion',
       'stalls',
       'stall_time',
       'memory',
