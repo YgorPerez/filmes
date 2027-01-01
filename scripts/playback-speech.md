@@ -6,21 +6,26 @@ Na raiz, `pnpm exec vp test run scripts/playback-speech.test.ts` verifica os ver
 
 1. Abra um contexto descartável, sem gravação, trace, cache persistente ou rede externa. Use `--mute-audio` desde o lançamento. Nunca conecte o teste a uma instância compartilhada. Prepare um elemento novo, pausado, com a fonte autorizada em memória já carregada. Preserve a seleção original do player e prossiga sem PT-BR. Se a seleção só oferecer dublagem, pare.
 2. Anote os idiomas anunciados em ordem, o original pedido (código do Whisper, como `en`), o índice ativo a partir de zero se observável e o avanço do contador de bytes de áudio. Use `null` para desconhecido. Atribua números locais à rota e ao arquivo. Acompanhe as trocas durante toda a janela, inclusive dentro de um manifesto. Quando perder a continuidade, troque o número ou marque desconhecido. A URL do elemento sozinha não prova identidade.
-3. Na mesma rota, espere o seek terminar. Em E05 tente uma janela de 29 s aos 600 s, quando disponível. Use o trecho abaixo no executor do laboratório com `video` como Locator e `observations()` lendo os campos acima. O elemento precisa alimentar o Web Audio. O ganho final fica em zero. Registre apenas o código de falha quando a coleta falhar.
+3. Na mesma rota, espere o seek terminar. Em E05 tente uma janela de 29 s aos 600 s, quando disponível. No executor isolado, crie o registro no evento de abertura do player. Vincule os eventos de rota, arquivo e decodificador ao mesmo elemento. Atualize `effective` e `decodedBytes` nesse registro. Incremente `revision` a cada troca, mesmo que o player volte ao arquivo anterior. Em outra abertura crie outro registro. Cada registro vale para uma coleta. Use um ElementHandle fixo para evitar que uma nova busca encontre outro elemento.
 
 ```ts
-import { isolatedOutput } from './scripts/playback-output.ts'
 import { offlineWhisper, verifySpeech } from './scripts/playback-speech.ts'
 
-const window = await video.evaluate(isolatedOutput, 29)
-if ('reason' in window) console.error(window.reason)
-const trial = {
-  ...observations(),
-  startMs: 'startMs' in window ? window.startMs : 600000,
-  pcm: 'pcm' in window ? Int16Array.from(window.pcm) : null,
+// No player de teste, ao abrir a fonte autorizada
+video.labPlayback = {
+  element: video,
+  role: 'primary',
+  revision: 0,
+  advertised,
+  requested,
+  effective,
+  decodedBytes: null,
 }
+
+// No executor, depois do seek
+const element = await page.locator('video').elementHandle()
 const report = await verifySpeech(
-  trial,
+  { element, seconds: 29 },
   offlineWhisper(python, cache),
   originalOnly,
 )

@@ -1,15 +1,32 @@
+import { randomUUID } from 'node:crypto'
+import {
+  isolatedOutput,
+  type Observations,
+  type Request,
+  type Capture,
+} from './playback-output.ts'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-type Path = { route: number | null; file: number | null }
-export type Output = {
-  advertised: (string | null)[]
-  requested: Path & { original: string }
-  effective: Path & { track: number | null }
-  decodedBytes: number | null
-  startMs: number
-  // Mono signed 16-bit, 16 kHz, from the isolated output before zero gain.
-  pcm: Int16Array | null
+type Output = Observations & { startMs: number; pcm: Int16Array | null }
+export type Trial = {
+  seconds: number
+  element: {
+    evaluate(fn: typeof isolatedOutput, request: Request): Promise<Capture>
+  }
+}
+
+async function collect(trial: Trial, role: Request['role']): Promise<Output> {
+  const run = randomUUID()
+  const { window, ...observations } = await trial.element.evaluate(
+    isolatedOutput,
+    { run, role, seconds: trial.seconds },
+  )
+  const bound = window.run === run && window.role === role
+  return {
+    ...observations,
+    pcm: bound && window.pcm ? Int16Array.from(window.pcm) : null,
+  }
 }
 
 type Speech = {
@@ -105,13 +122,18 @@ function inspect(output: Output, recognize: Recognize, control = false) {
 }
 
 export async function verifySpeech(
-  output: Output,
+  trial: Trial,
   recognize: Recognize,
-  originalOnly?: () => Output | Promise<Output>,
+  originalOnly?: () => Trial | Promise<Trial>,
 ) {
+  const output = await collect(trial, 'primary')
   const primary = inspect(output, recognize)
-  const sample =
+  const control =
     primary.verdict === 'inconclusive' ? await originalOnly?.() : null
+  const sample =
+    control && control.element !== trial.element
+      ? await collect(control, 'control')
+      : null
   const original = output.requested.original
   if (
     !sample ||
@@ -119,7 +141,9 @@ export async function verifySpeech(
     sample.advertised[0] !== original ||
     sample.requested.original !== original ||
     sample.effective.track !== 0 ||
-    sample.requested.route === output.requested.route
+    sample.requested.route !== sample.effective.route ||
+    sample.requested.route === output.requested.route ||
+    sample.requested.route === output.effective.route
   ) {
     return { primary, control: null }
   }

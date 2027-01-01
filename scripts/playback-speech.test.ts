@@ -1,7 +1,37 @@
 import { expect, it } from 'vite-plus/test'
-import { verifySpeech, type Output } from './playback-speech.ts'
+import { verifySpeech, type Trial } from './playback-speech.ts'
 
 const path = { route: 1, file: 1 }
+type Output = {
+  advertised: (string | null)[]
+  requested: { route: number; file: number | null; original: string }
+  effective: { route: number; file: number | null; track: number | null }
+  decodedBytes: number
+  startMs: number
+  pcm: Int16Array | null
+}
+
+function fixture(
+  { pcm, ...observations }: Output,
+  foreign?: 'control' | 'stale',
+): Trial {
+  return {
+    seconds: 10,
+    element: {
+      evaluate(_capture, request) {
+        return Promise.resolve({
+          ...observations,
+          window: {
+            role: foreign === 'control' ? 'control' : request.role,
+            run: foreign === 'stale' ? 'another-run' : request.run,
+            pcm: pcm && Array.from(pcm),
+          },
+        })
+      },
+    },
+  }
+}
+
 const output: Output = {
   advertised: [null, 'en'],
   requested: { ...path, original: 'en' },
@@ -19,7 +49,7 @@ const english = {
 
 it('reports conflicting speech even when tags and the selected track agree', async () => {
   const result = await verifySpeech(
-    { ...output, effective: { ...path, track: 1 } },
+    fixture({ ...output, effective: { ...path, track: 1 } }),
     () => ({ ...english, language: 'cs' }),
   )
   expect(result.primary).toMatchObject({
@@ -43,9 +73,9 @@ it.each([
 ])(
   'requires sufficient dialogue on the measured output (%j)',
   async (speech) => {
-    expect((await verifySpeech(output, () => speech)).primary.verdict).toBe(
-      'inconclusive',
-    )
+    expect(
+      (await verifySpeech(fixture(output), () => speech)).primary.verdict,
+    ).toBe('inconclusive')
   },
 )
 
@@ -58,9 +88,9 @@ const single = {
 
 it('keeps the E05 control separate when Chrome cannot capture the requested route', async () => {
   const result = await verifySpeech(
-    { ...output, pcm: null },
+    fixture({ ...output, pcm: null }),
     () => english,
-    () => Promise.resolve(single),
+    () => Promise.resolve(fixture(single)),
   )
   expect(result.primary).toMatchObject({
     verdict: 'inconclusive',
@@ -79,7 +109,7 @@ it('keeps the E05 control separate when Chrome cannot capture the requested rout
 
 it('checks output first and never replaces a mismatch with a control', async () => {
   const result = await verifySpeech(
-    output,
+    fixture(output),
     () => ({ ...english, language: 'cs' }),
     () => {
       throw new Error('unexpected control')
@@ -97,9 +127,9 @@ it.each([
   expect(
     (
       await verifySpeech(
-        { ...output, pcm: null },
+        fixture({ ...output, pcm: null }),
         () => english,
-        () => control,
+        () => fixture(control),
       )
     ).control,
   ).toBeNull()
@@ -109,19 +139,21 @@ it.each(['route', 'file'] as const)(
   'does not credit a changed %s to the original path',
   async (key) => {
     const switched = { ...output, effective: { ...output.effective, [key]: 2 } }
-    expect((await verifySpeech(switched, () => english)).primary).toMatchObject(
-      {
-        [key]: 'changed',
-        verdict: 'inconclusive',
-        speech: english,
-      },
-    )
+    expect(
+      (await verifySpeech(fixture(switched), () => english)).primary,
+    ).toMatchObject({
+      [key]: 'changed',
+      verdict: 'inconclusive',
+      speech: english,
+    })
   },
 )
 
 it('treats silence as missing dialogue even with a confident language guess', async () => {
   const silent = { ...output, pcm: new Int16Array(160000) }
-  expect((await verifySpeech(silent, () => english)).primary).toMatchObject({
+  expect(
+    (await verifySpeech(fixture(silent), () => english)).primary,
+  ).toMatchObject({
     verdict: 'inconclusive',
     reason: 'silence',
     speech: null,
@@ -129,7 +161,9 @@ it('treats silence as missing dialogue even with a confident language guess', as
 })
 
 it('keeps the track unknown when the output establishes English', async () => {
-  expect((await verifySpeech(output, () => english)).primary).toMatchObject({
+  expect(
+    (await verifySpeech(fixture(output), () => english)).primary,
+  ).toMatchObject({
     verdict: 'confirmed',
     effective: { track: null },
     durationMs: 10000,
@@ -142,9 +176,40 @@ it('exports only the diagnostic fields even when the harness holds private data'
     url: 'private',
     effective: { ...output.effective, name: 'private' },
   }
-  const result = await verifySpeech(trial, () => ({
+  const result = await verifySpeech(fixture(trial), () => ({
     ...english,
     transcript: 'private',
   }))
   expect(JSON.stringify(result)).not.toContain('private')
+})
+it('rejects a control on the effective route after a switch', async () => {
+  const switched = { ...output, effective: { ...output.effective, route: 2 } }
+  const result = await verifySpeech(
+    fixture(switched),
+    () => english,
+    () => fixture(single),
+  )
+  expect(result.control).toBeNull()
+})
+
+it.each(['control', 'stale'] as const)(
+  'rejects %s PCM paired with natural observations',
+  async (foreign) => {
+    const result = await verifySpeech(fixture(output, foreign), () => english)
+    expect(result.primary).toMatchObject({
+      verdict: 'inconclusive',
+      speech: null,
+    })
+  },
+)
+
+it('allows a third route after a switch', async () => {
+  const switched = { ...output, effective: { ...output.effective, route: 3 } }
+  const result = await verifySpeech(
+    fixture(switched),
+    () => english,
+    () => fixture(single),
+  )
+  expect(result.primary.verdict).toBe('inconclusive')
+  expect(result.control?.verdict).toBe('confirmed')
 })
