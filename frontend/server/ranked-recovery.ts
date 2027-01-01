@@ -93,11 +93,8 @@ export async function rankedRecovery<C, T>(
       grace ??= clock.grace()
     }
     outcome = best ? 'ready' : 'exhausted'
-    return {
-      candidate: best && candidates[best.index],
-      result: best?.result,
-      failed,
-    }
+    if (!best) return { candidate: undefined, result: undefined, failed }
+    return { candidate: candidates[best.index]!, result: best.result, failed }
   } finally {
     clock.dispose()
     stop.abort()
