@@ -83,6 +83,11 @@ const visit = (key: 'down' | 'up'): Step[] => [
   { kind: 'open-menu', key: 'left', ...rail },
 ]
 
+const searchReturn = {
+  ...page,
+  response: 'searchReturn',
+  ready: 'searchReturn',
+}
 const letters = { response: 'letters', ready: 'letters' }
 const type = {
   kind: 'type',
@@ -215,7 +220,7 @@ export const ROUTES: Record<string, Step[]> = {
     { ...type, kind: 'clear' },
     { kind: 'to-results', key: 'right', response: 'results', ready: 'results' },
     { kind: 'open-title', key: 'select', ...page },
-    { kind: 'back', key: 'back', ...page },
+    { kind: 'back', key: 'back', ...searchReturn },
   ],
   'search-rapid': [
     ...toPage(4),
@@ -246,7 +251,7 @@ export const ROUTES: Record<string, Step[]> = {
         ready: 'results',
       },
       { kind: 'open-title', key: 'select', ...page },
-      { kind: 'back', key: 'back', ...page },
+      { kind: 'back', key: 'back', ...searchReturn },
       { setup: ['left'] },
     ]).flat(),
   ],

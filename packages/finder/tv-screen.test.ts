@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ROUTES } from './tv-routes.ts'
 import {
   commandDistance,
   frameBudget,
@@ -131,6 +132,27 @@ void test("Início's scroll bar, inside the screen's edge, is not the page chang
   for (const beside of [page([440, 29, 20, 94]), page([468, 29, 6, 94])])
     for (const region of ['screen', 'page', 'home'])
       assert.ok(regionDistance(page(), beside, region) > 3, region)
+})
+
+void test('only Back to Buscar ignores the results scroll bar', () => {
+  const bar = page([469, 26, 3, 88])
+  for (const route of ['search', 'search-results']) {
+    const steps = ROUTES[route]!.filter(
+      (step) => 'kind' in step && step.kind === 'back',
+    )
+    assert.equal(steps.length, route === 'search' ? 1 : 3)
+    for (const step of steps) {
+      assert.ok('kind' in step)
+      for (const region of [step.response, step.ready]) {
+        assert.ok(region)
+        assert.equal(regionDistance(page(), bar, region), 0)
+        for (const x of [193, 462, 474])
+          assert.ok(regionDistance(page(), page([x, 30, 1, 80]), region) > 3)
+      }
+    }
+  }
+  for (const region of ['page', 'screen', 'results'])
+    assert.ok(regionDistance(page(), bar, region) > 3)
 })
 
 void test('controls that hide are answered when their button leaves, whatever the film shows under it', () => {
