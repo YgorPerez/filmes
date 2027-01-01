@@ -4316,3 +4316,84 @@ test.each([
     expect(authorize).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['held', 'empty', 'silent', 'cancelled'])(
+  'a failed HD link keeps 720p in reserve for pending HD inventory (%s) (#6242)',
+  async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const stop = new AbortController()
+    const quick = held('quick')
+    const client = key('reserve-' + mode)
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    let lookup: AbortSignal | undefined
+    client.held = (signal) => {
+      lookup = signal
+      return inventory.promise
+    }
+    const adding = vi.spyOn(client, 'add')
+    const hd = withTracks('b', [ja])
+    quick.answer(originalLink('a'), originalLink('c', 720), hd)
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const heads: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === 'HEAD') heads.push(String(url))
+      if (String(url).endsWith('/a.mkv'))
+        return new Response(null, { status: 404 })
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        play: 'reserve-' + mode,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      authorize,
+      [quick.addon],
+    )
+    const waiting = await waits(playing)
+    const early = [...heads]
+    if (mode === 'cancelled') stop.abort()
+    else if (mode === 'silent') await vi.advanceTimersByTimeAsync(6000)
+    else
+      inventory.resolve(
+        mode === 'held' ? new Map([[hd.hash, 'ready']]) : new Map(),
+      )
+    const pending = await waits(playing)
+    inventory.resolve(new Map())
+    const result = await playing
+    expect(early).toEqual([originalLink('a').direct!.url])
+    expect({ waiting, pending }).toEqual({ waiting: true, pending: false })
+    expect(result).toMatchObject(
+      mode === 'cancelled'
+        ? { error: 'provider_unavailable' }
+        : mode === 'held'
+          ? {
+              url: 'https://cdn.example/reserve-held.mp4',
+              resolution: 1080,
+              audio: ['ja'],
+            }
+          : {
+              link: { url: originalLink('c').direct!.url },
+              resolution: 720,
+              audio: ['ja'],
+            },
+    )
+    expect(heads).toEqual(
+      (mode === 'empty' || mode === 'silent' ? ['a', 'c'] : ['a']).map(
+        (letter) => originalLink(letter).direct!.url,
+      ),
+    )
+    expect(lookup?.aborted).toBe(true)
+    expect(adding).not.toHaveBeenCalled()
+    expect(authorize).toHaveBeenCalledOnce()
+  },
+)

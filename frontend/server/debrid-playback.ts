@@ -3599,8 +3599,11 @@ const INVENTORY_READS = 2
 
 /** Keep at most two inventory reads per service (#2499). Links can share
  * an origin but an independent origin wins a tie at the same height. */
-function nextPreparation(routes: Map<Candidate, string[]>) {
-  return (waiting: Candidate[], active: Candidate[]) => {
+function nextPreparation(
+  routes: Map<Candidate, string[]>,
+  reserveHD?: () => boolean,
+) {
+  return (waiting: Candidate[], active: Candidate[], canRefill: boolean) => {
     const busy = active.flatMap((file) => routes.get(file)!)
     const room = (file: Candidate) =>
       isDirect(file) ||
@@ -3619,6 +3622,9 @@ function nextPreparation(routes: Map<Candidate, string[]>) {
     const available = waiting.filter(
       (file) => (file.resolution ?? 0) >= height && room(file),
     )
+    // A failed HD probe can leave only a lower resolution in this queue
+    // while an inventory lookup can still promote an HD file.
+    if (height < 1080 && canRefill && reserveHD?.()) return undefined
     const first = available[0]
     if (!first || !active.length) return first
     return (
@@ -3971,7 +3977,14 @@ async function prepareFromIntent(
     'ready',
     {
       width,
-      next: nextPreparation(routes),
+      next: nextPreparation(
+        routes,
+        () =>
+          width > 1 &&
+          Array.from(unprepared.values()).some(
+            ({ file }) => viaDebrid(file) && (file.resolution ?? 0) >= 1080,
+          ),
+      ),
       observe: options.onPreparation,
       refill,
       fallback,

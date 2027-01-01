@@ -9,7 +9,7 @@ export type PreparationSample = {
 
 type Schedule<C> = {
   width: PreparationWidth
-  next?: (waiting: C[], active: C[]) => C | undefined
+  next?: (waiting: C[], active: C[], canRefill: boolean) => C | undefined
   /** Direct probes do not take an inventory opening turn. */
   needsTurn?: (file: C) => boolean
   /** One in-flight continuation, only while a probe leaves room. */
@@ -79,6 +79,7 @@ export async function rankedRecovery<C, T>(
         ? next(
             waiting,
             [...pending.keys()].map((i) => files[i]!),
+            !!refill,
           )
         : waiting[0]
       if (file === undefined) break
@@ -96,7 +97,7 @@ export async function rankedRecovery<C, T>(
   }
   try {
     fill()
-    while (pending.size || (refill && awaitMore?.())) {
+    while (pending.size || (refill && (waiting.length || awaitMore?.()))) {
       const order = [...pending.keys()].sort((a, b) => a - b)
       const lead = needsTurn
         ? order.find((i) => needsTurn(files[i]!))
@@ -119,11 +120,20 @@ export async function rankedRecovery<C, T>(
         ...(grace ? [grace] : []),
       ])
       signal.throwIfAborted()
-      if (!answer) break
+      if (!answer) {
+        // The idle deadline releases lower-ranked files held for a refill.
+        if (pending.size || !waiting.length) break
+        refill = undefined
+        incoming = undefined
+        fill()
+        continue
+      }
       if ('additions' in answer) {
         incoming = undefined
-        if (!answer.additions) refill = undefined
-        else {
+        if (!answer.additions) {
+          refill = undefined
+          if (waiting.length) fill()
+        } else {
           files.push(...answer.additions)
           waiting.push(...answer.additions)
           fill()
