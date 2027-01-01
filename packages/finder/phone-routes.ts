@@ -3,8 +3,15 @@
 // recording, starts from a stopped app and names its targets by what the
 // screen says, which a rehearsal turns into places. None votes, creates or
 // deletes a Sessão, enters another profile or leaves this one.
-import { MAIN } from './phone-latency.ts'
-import type { Act, Find, PhoneStep, Point } from './phone-screen.ts'
+import { MAIN, frontGuard, profileGuard } from './phone-latency.ts'
+import {
+  listScreen,
+  phoneScreenPlan,
+  type Act,
+  type Find,
+  type PhoneStep,
+  type Point,
+} from './phone-screen.ts'
 import { PLAYBACK_LABELS } from './settings.ts'
 
 type Route = {
@@ -20,10 +27,13 @@ const words = (text: string, more: { nth?: number; under?: number } = {}) =>
 const times = <T>(count: number, make: (at: number) => T[]) =>
   Array.from({ length: count }, (_, at) => make(at)).flat()
 
-/** From a stopped app to Início, its shelves in place. Not measured. */
-const toHome = (app: string): PhoneStep[] => [
+const coldStart = (app: string): PhoneStep[] => [
   { shell: `am force-stop ${app}; input keyevent HOME`, pause: 1500 },
   { shell: `am start -n ${app}/${MAIN}`, pause: 7000 },
+]
+/** From a stopped app to Início, its shelves in place. Not measured. */
+const toHome = (app: string): PhoneStep[] => [
+  ...coldStart(app),
   { guard: 'profile', pause: 1000 },
 ]
 /** A tab starts over when it is tapped while lit (#3686). */
@@ -501,4 +511,109 @@ export const PHONE_ROUTES: Record<string, Route> = {
       { do: [BACK], pause: 2000 },
     ],
   },
+}
+
+// Unlike lists, page replacement needs live targets even during recording.
+// Compare like endpoints: the footer and visible cards after Back on each page.
+function walkLists(
+  app: string,
+  io: {
+    run: (steps: PhoneStep[]) => string
+    dump: (title?: boolean) => string
+  },
+) {
+  const screen = () => listScreen(io.dump(), app)
+  const bottom = () => {
+    for (let batch = 0; batch <= 3; batch++) {
+      const grid = screen().grid()
+      if (grid) return grid
+      if (batch < 3) io.run([scroll(-16 * WHEEL_PX)])
+    }
+    throw new Error('list footer beyond wheel limit')
+  }
+  io.run(coldStart(app))
+  io.run([{ do: [tap(screen().explore())], pause: 3500 }])
+  const seen = new Set<string>()
+  for (let pageNumber = 1; pageNumber <= 3; pageNumber++) {
+    const grid = bottom()
+    for (const card of grid.cards) {
+      if (seen.has(card.key))
+        throw new Error('list page repeated or overlapped')
+      seen.add(card.key)
+    }
+    io.run([{ kind: 'open-title', do: [tap(grid.cards[0]!.point)], ...page }])
+    listScreen(io.dump(true), app).title()
+    io.run([{ kind: 'return', do: [BACK], ...page, response: 'grid' }])
+    const returned = screen().grid()
+    if (JSON.stringify(returned) !== JSON.stringify(grid))
+      throw new Error('list cards or position changed on return')
+    const sample = io.run([memory(app)])
+    for (const field of ['TOTAL PSS', 'Native Heap', 'Graphics'])
+      if (!new RegExp(field + ':\\s*\\d+').test(sample))
+        throw new Error('incomplete list memory reading')
+    if (pageNumber < 3) {
+      // Recheck the footer after the memory reading, immediately before tapping.
+      const ready = screen().grid()
+      if (!ready || JSON.stringify(ready) !== JSON.stringify(grid))
+        throw new Error('list moved before paging')
+      io.run([
+        {
+          kind: 'more',
+          do: [tap(ready.more)],
+          response: 'grid',
+          ready: 'grid',
+          window: 3500,
+        },
+      ])
+    }
+  }
+}
+
+/** Run one guarded segment at a time. No XML or profile goes into the log. */
+export function listsMore(
+  app: string,
+  name: string | undefined,
+  shell: (command: string, input?: string) => string,
+  readScreen: string,
+  play: string,
+) {
+  let pid = ''
+  let index = 0
+  let log = ''
+  const check = () => {
+    const current = shell(`pidof ${app}`).trim()
+    if (!/^\d+$/.test(current) || (pid && pid !== current))
+      throw new Error('list process changed')
+    pid = current
+  }
+  const profilePattern = new RegExp(profileGuard(app, name).pattern)
+
+  walkLists(app, {
+    dump(title) {
+      const xml = shell(readScreen)
+      if (!title && !profilePattern.test(xml))
+        throw new Error('list profile mismatch')
+      return xml
+    },
+    run(steps) {
+      const launch = !pid
+      if (!launch) check()
+      const plan = phoneScreenPlan(steps, [], app).replace(
+        /^mark trial \d+/gm,
+        () => `mark trial ${index++}`,
+      )
+      const guard = launch ? '' : `front ${app}\n${frontGuard(app)}\n`
+      const script = guard + plan + `mark trial ${index++} setup - -\n`
+      const part = shell(play, script)
+      if (
+        /^guard [1-9]/m.test(part) ||
+        !part.includes(`mark trial ${index - 1} setup`)
+      )
+        throw new Error('list guard failed or script interrupted')
+      check()
+      log += part
+      return part
+    },
+  })
+  return log
 }

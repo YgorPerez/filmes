@@ -132,6 +132,8 @@ const REGIONS = {
   top: { x: 0, y: 80, w: BODY, h: 260 },
   /** Explorar's search field. */
   field: { x: 44, y: 124, w: 632, h: 124 },
+  /** The replacement page, below Explore's controls down to the tabs. */
+  grid: { x: 0, y: 400, w: BODY, h: 1760 },
   /** What the keyboard leaves in sight under the search field. */
   results: { x: 0, y: 340, w: BODY, h: 1060 },
   /** What an open sheet or the middle of a page shows. */
@@ -359,3 +361,110 @@ export const planSeconds = (script: string) =>
       return sum + (line.includes('uiautomator') ? GUARD_MS : EXEC_MS)
     return line.startsWith('exec ') ? sum + EXEC_MS : sum
   }, 0) / 1000
+
+// Only for lists-more. Keep the dump and the title/year keys in memory.
+// A unique target must own its centre, including against overlapping controls.
+export function listScreen(dump: string, app: string) {
+  const nodes = [...dump.matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
+    const field = (name: string) =>
+      plain(new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? '')
+    const [l, t, r, b] = (field('bounds').match(/-?\d+/g) ?? []).map(Number)
+    if (
+      l === undefined ||
+      t === undefined ||
+      r === undefined ||
+      b === undefined ||
+      l >= r ||
+      t >= b ||
+      field('package') !== app
+    )
+      return []
+    return [
+      {
+        l,
+        t,
+        r,
+        b,
+        id: field('resource-id'),
+        label: field('content-desc') || field('text'),
+        active: field('enabled') === 'true',
+        clickable: field('clickable') === 'true',
+        selected: field('selected') === 'true',
+      },
+    ]
+  })
+  type Node = (typeof nodes)[number]
+  const one = (id: string) => {
+    const matches = nodes.filter((n) => n.id === id)
+    if (matches.length > 1) throw new Error('ambiguous list control')
+    return matches[0]
+  }
+  const centre = (node: Node) => {
+    const { l, t, r, b } = node
+    const x = Math.round((l + r) / 2)
+    const y = Math.round((t + b) / 2)
+    if (
+      !node.active ||
+      !node.clickable ||
+      l < 0 ||
+      r > WIDTH ||
+      t < 80 ||
+      b > (node.id === 'menu/explore' ? 2400 : TABS_TOP) ||
+      nodes.some(
+        (n) =>
+          n !== node &&
+          n.clickable &&
+          n.l <= x &&
+          n.r >= x &&
+          n.t <= y &&
+          n.b >= y,
+      )
+    )
+      throw new Error('unsafe list target')
+    return { x, y }
+  }
+  return {
+    explore() {
+      const tab = one('menu/explore')
+      if (!tab || tab.label !== 'Explorar' || tab.t < TABS_TOP)
+        throw new Error('missing Explore tab')
+      return centre(tab)
+    },
+    title() {
+      if (!one('title-header') || one('grid/more'))
+        throw new Error('title did not open')
+    },
+    grid() {
+      if (!one('menu/explore')?.selected || one('title-header'))
+        throw new Error('outside Explore')
+      const cards = nodes.flatMap((n) => {
+        // cardLabel starts with the title and year. Ignore changing metadata.
+        const key = /^.+? \(\d{4}\)(?=,|$)/.exec(n.label)?.[0]
+        if (
+          !key ||
+          !n.clickable ||
+          n.t < 340 ||
+          n.b > TABS_TOP ||
+          n.b - n.t < 300 ||
+          n.r - n.l > WIDTH / 2 ||
+          n.label.endsWith('no TMDB')
+        )
+          return []
+        return [{ key, point: centre(n) }]
+      })
+      if (
+        cards.length < 2 ||
+        new Set(cards.map((c) => c.key)).size !== cards.length
+      )
+        throw new Error('missing or ambiguous list cards')
+      const more = one('grid/more')
+      if (!more || more.b > TABS_TOP || more.b - more.t < 60) return undefined
+      if (
+        more.label !== 'Mais resultados' ||
+        cards.some((c) => c.point.y >= more.t)
+      )
+        throw new Error('unexpected list footer')
+      return { cards, more: centre(more) }
+    },
+  }
+}
