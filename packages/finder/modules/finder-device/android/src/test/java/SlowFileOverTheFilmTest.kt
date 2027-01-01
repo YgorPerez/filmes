@@ -1599,6 +1599,42 @@ class SlowFileOverTheFilmTest {
         assertEquals(1, PacedPlayer.concurrent)
     }
 
+    @Test fun restoreRotatesPastAnIncompatibleEdition() = restoreCopies("edition", "aligned")
+    @Test fun restoreRotatesPastAnIncompleteWindow() = restoreCopies("unknown", "aligned")
+    @Test fun restoreRotatesBackAfterEveryCopyWasInconclusive() = restoreCopies("unknown", "unknown", "aligned")
+    @Test fun restoreRotatesWithoutReopeningAnIncompatibleEdition() = restoreCopies("edition", "unknown", "aligned")
+    @Test fun restoreRotatesOnlyOnceWhenBothEditionsDiffer() = restoreCopies("edition", "edition")
+
+    private fun restoreCopies(vararg outcomes: String) {
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching() as SimulatedViewing
+        // The lower file's answer lists two copies of the original quality.
+        files = listOf(playing, second, lower)
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing, second)
+        val requests = mutableListOf<String>()
+        val times = mutableListOf<Int>()
+        repeat(320) { tick ->
+            pass(500)
+            for ((body, _) in viewing.opening()) {
+                assertEquals(lower.url, viewing.player().url)
+                times += tick * 500
+                viewing.pending = outcomes.getOrNull(requests.size) ?: error("Unexpected extra restore")
+                requests += body.getString("expectedFile")
+            }
+            viewing.gives()
+        }
+        val thirdTurn = if (outcomes.first() == "edition") second else playing
+        val expected = listOf(playing, second, thirdTurn).take(outcomes.size)
+        assertEquals(expected.map { it.id }, requests)
+        times.zipWithNext().forEachIndexed { i, (a, b) -> assertTrue(b - a >= (2 + i) * SLOW_WINDOW_MS) }
+        assertEquals(if (outcomes.last() == "aligned") expected.last().url else lower.url, viewing.player().url)
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
         val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
         shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()

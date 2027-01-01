@@ -4939,6 +4939,7 @@ open class ViewingActivity : Activity() {
     private var lowered: Int? = null
     private var restoreHeight: Int? = null
     private var triedRestore = false
+    private val restoreAttempts = mutableMapOf<String, Int>()
     private val deferredUpgrades = mutableSetOf<String>()
     /** The files known to be above it. */
     private val higherFiles = mutableSetOf<String>()
@@ -4965,6 +4966,7 @@ open class ViewingActivity : Activity() {
     private fun mayRise() {
         lowered = null
         restoreHeight = null
+        restoreAttempts.clear()
         higherFiles.clear()
     }
 
@@ -5205,8 +5207,12 @@ open class ViewingActivity : Activity() {
     /** Those that may have the next turn, of [SLOW_FILES_TRIED] in a quality, as on the site: the first one of those asked for
      * to come, and others while there are fewer of them than turns. */
     private fun slowOnes(slow: SlowSearch): List<JSONObject> {
-        if (slow.restore != null && slow.tried.isNotEmpty()) return emptyList()
-        val turns = (if (slow.restore != null) SourceRace.BESIDE else SLOW_FILES_TRIED) - slow.tried.size
+        if (slow.restore != null) {
+            // One comparison per recovery window. Break ties in delivery order.
+            if (slow.tried.isNotEmpty()) return emptyList()
+            return listOfNotNull(ofItsQuality(slow).minByOrNull { restoreAttempts[it.getString("fileId")] ?: 0 })
+        }
+        val turns = SLOW_FILES_TRIED - slow.tried.size
         if (turns <= 0) return emptyList()
         val files = ofItsQuality(slow).filter { it.getString("fileId") !in slow.tried }
         var left = turns - files.count { asked(slow, it.getString("fileId")) }
@@ -5384,10 +5390,6 @@ open class ViewingActivity : Activity() {
             // One that only did not keep up says so in the step above: nothing kept its picture from her (#5013).
             if (error is SlowTrial.TooSlow || transientWindow(reason)) {
                 if (error is SlowTrial.TooSlow) slowFiles.add(file)
-                if (slow.restore != null) {
-                    triedRestore = false
-                    slowWatch.delayedReturn()
-                }
             } else trace.left(if (missing || error == null) LeftFile.WRONG_FILE else LeftFile.by(error, came = false), source.route, had, reason,
                 mediaStatus(error), audio = opened.getOrNull()?.tracks?.takeIf { missing }?.let { source.leftFor(listOfNotNull(voice), it) })
             dropSlowTry(now, source, reason)
@@ -5407,7 +5409,10 @@ open class ViewingActivity : Activity() {
         val file = source.data.optString("fileId")
         // One whose time was over, or whose connection dropped, did not fail (#4669).
         if (transientWindow(reason)) now.slow?.incomplete = true
-        else (if (lostMedia(reason)) setAside else failedFiles).add(file)
+        else {
+            if (now.slow?.restore != null && reason != "slow") slowFiles.remove(file)
+            (if (lostMedia(reason)) setAside else failedFiles).add(file)
+        }
         endTrial(now)
         now.slow?.ways?.remove(file)?.stop?.cancel()
         race?.drop { it.getString("fileId") == file }
@@ -5420,7 +5425,16 @@ open class ViewingActivity : Activity() {
         val from = slow.from
         trace.note("slow", "kept", "route" to from.route)
         dropPick()
-        if (slow.restore == null && !slow.incomplete) keepSlow(from)
+        if (slow.restore == null) {
+            if (!slow.incomplete) keepSlow(from)
+            return
+        }
+        if (slow.tried.isEmpty()) return
+        for (file in slow.tried) restoreAttempts[file] = (restoreAttempts[file] ?: 0) + 1
+        if (ofItsQuality(slow).isNotEmpty()) {
+            triedRestore = false
+            slowWatch.delayedReturn()
+        }
     }
 
     /** One list-only check per play. Only an alternative already in this list can become eligible.
@@ -5507,6 +5521,7 @@ open class ViewingActivity : Activity() {
         fellBack = false
         val height = pictureHeight ?: playingResolution(source.data, source.next)
         if (slow.below != null) {
+            restoreAttempts.clear()
             restoreHeight = slow.height
             lowered = slow.below
             seeHigher(source.data)
