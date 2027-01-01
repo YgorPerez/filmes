@@ -1899,6 +1899,30 @@ it.each(['slow', 'no common frame'])(
   },
 )
 
+it.each(['link', 'opening'])(
+  'retries 720p after %s timeout and keeps a definitive 1080p refusal excluded',
+  async (stage) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+    const session = await playing(2)
+    refused.c = { error: 'no_source' }
+    const delay = { b: stage === 'link' ? 45 : 0 }
+    linksTake(delay)
+    if (stage === 'opening') session.rates.b = 0
+    await session.runs(22)
+    expect(session.beside()).toBe(stage === 'opening' ? 'b' : undefined)
+    await session.runs(18)
+    expect(slowSteps()).toContain('late')
+    expect(session.file()).toBe('a')
+    expect(session.beside()).toBeUndefined()
+    delay.b = 0
+    session.rates.b = 2
+    await session.runs(140)
+    expect(expected()).toEqual(['b', 'c', 'b'])
+    expect(session.file()).toBe('b')
+  },
+)
+
 it('revalidates a slow 720p file after an unsuccessful 1080p trial', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]

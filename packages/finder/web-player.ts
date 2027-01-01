@@ -5075,6 +5075,7 @@ function useSource(
     detail: SourceDetail,
     error: unknown,
     early = false,
+    restoring = false,
   ) {
     if (notOfAFile(error)) return false
     // The one that gets ready then is another.
@@ -5085,8 +5086,10 @@ function useSource(
     const id = detail.fileId!
     // Neither says anything of the file: it did not fail (#4669).
     if (error instanceof TooSlow || error instanceof TooLate) {
-      const { files } = slow.current
-      ;(error instanceof TooSlow ? files : setAside.current).add(id)
+      // An upgrade that missed its deadline may recover after backoff.
+      // Keep it out of ordinary fallback searches until then.
+      if (restoring || error instanceof TooSlow) slow.current.files.add(id)
+      else setAside.current.add(id)
       return true
     }
     const result = fileFailure(error)
@@ -5534,7 +5537,7 @@ function useSource(
         },
         failed(file, error, early) {
           tells(besideFailure(error))
-          return rejectBeside(from, file, error, early)
+          return rejectBeside(from, file, error, early, !!restore)
         },
         refused(found, video) {
           return handoffFailure(
