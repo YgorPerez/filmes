@@ -34,7 +34,12 @@ const ok = (body: unknown): Answer => ({ status: 200, body })
 const RESOLVER_MS = 1000
 
 /** The TV with its own `<video>`, whose site takes a second to find a file. */
-function tv(resolver?: (body: Body) => Answer, measured = true) {
+function tv(
+  resolver?: (body: Body) => Answer,
+  measured = true,
+  casting = false,
+  adapted = false,
+) {
   const casa = {
     household: 'casa-do-bruno',
     name: 'Casa do Bruno',
@@ -73,6 +78,7 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
   const machine = receiver(casa.household)
   const player = new VideoPlayer(screen.video, document.createElement('span'))
   const on = new Stage({
+    ...(casting && { kind: 'chromecast' as const }),
     readMessages,
     receiver: machine,
     say: () => undefined,
@@ -84,8 +90,31 @@ function tv(resolver?: (body: Body) => Answer, measured = true) {
     },
     player,
     capabilities: async () => ({}),
-    sources: (ask, body) =>
-      titleSources(ask, body, async () => () => undefined),
+    sources: (ask, body) => {
+      const files = titleSources(ask, body, async () => () => undefined)
+      if (!adapted) return files
+      return {
+        ...files,
+        async next(...args: Parameters<typeof files.next>) {
+          const file = await files.next(...args)
+          if ('error' in file) return file
+          return {
+            ...file,
+            adapted: true,
+            film: {
+              start: (video: HTMLVideoElement) => video.load(),
+              stop: () => {},
+              voices: {
+                names: ['Original'],
+                on: () => 0,
+                language: () => 'en',
+                hear: () => {},
+              },
+            },
+          }
+        },
+      }
+    },
     ...(measured && { starts: tvStarts(asking) }),
     changed: () => undefined,
   })
@@ -267,10 +296,7 @@ test('her answer to a question before the film is the start', async () => {
   accepted = true
   on.act({ do: 'choose', value: 'Assistir em inglês' })
   await run(13_000)
-  expect(starts()).toMatchObject([
-    { verdict: 'inconclusive', reason: 'unmeasured' },
-    { verdict: 'passed' },
-  ])
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
 })
 
 test('has no source with only cinema recordings left, and the one she picks is another start', async () => {
@@ -298,6 +324,26 @@ test('has no source with only cinema recordings left, and the one she picks is a
   ])
 })
 
+test.each([
+  ['ended', 3000],
+  ['ended', 14000],
+  ['left', 14000],
+] as const)('the stage records only %s after %i ms', async (terminal, ms) => {
+  const { send, run, on, video, film, told } = tv()
+  await send()
+  await run(ms)
+  if (terminal === 'ended') {
+    film.paused = true
+    video.dispatchEvent(new Event('ended'))
+  } else on.key('stop')
+  await run(1000)
+  const entries = [...told.values()].at(-1)!.timeline!.entries
+  expect(entries.at(-1)?.type).toBe(terminal)
+  expect(
+    entries.filter((e) => e.type === 'ended' || e.type === 'left'),
+  ).toHaveLength(1)
+})
+
 const EPISODE = {
   film: 'tt2',
   episodeId: 'tt21',
@@ -308,7 +354,7 @@ test.each([
   ['countdown-ended', false],
   ['wait-skipped', true],
 ])('says %s of the next episode', async (trigger, presses) => {
-  const { send, run, on, video, film, starts } = tv(({ episode }) =>
+  const { send, run, on, video, film, starts, told } = tv(({ episode }) =>
     ok({
       url: `https://link.example/${String(episode)}`,
       next: 1,
@@ -324,6 +370,9 @@ test.each([
   await run(3000)
   if (presses) on.key('ok')
   await run(presses ? 13_000 : 20_000)
+  const [first, second] = [...told.values()]
+  expect(first?.timeline?.entries.at(-1)?.type).toBe('ended')
+  expect(second?.timeline?.entries.some((e) => e.type === 'ended')).toBe(false)
   expect(starts()).toMatchObject([
     { trigger: 'play', verdict: 'passed' },
     { trigger, verdict: 'passed' },
@@ -362,4 +411,126 @@ test('a stage given nothing to measure with tells of no start', async () => {
   await run(5000)
   expect(film.paused).toBe(false)
   expect(told.size).toBe(0)
+})
+
+test('a converted debrid file keeps its request route and reports the delivered conversion', async () => {
+  const { send, run, told } = tv(
+    () => ok({ url: 'https://link.example/1', next: 1, debridRef: 'fixture' }),
+    true,
+    false,
+    true,
+  )
+  await send()
+  await run(14000)
+  const entries = [...told.values()].at(-1)?.timeline?.entries
+  expect(
+    entries?.filter((e) => e.type === 'requested' || e.type === 'effective'),
+  ).toMatchObject([
+    { type: 'requested', file: 1, route: 'debrid' },
+    { type: 'effective', file: 1, route: 'conversion' },
+  ])
+})
+
+test.each([true, false])(
+  'a switch records the requested and playing files (rollback %s)',
+  async (rollback) => {
+    const sourceDetails = [
+      { next: 1, resolution: 1080, codec: 'H.264' },
+      { next: 2, resolution: 720, codec: 'H.264' },
+    ]
+    const { send, on, run, told, video, film } = tv(
+      ({ from }) =>
+        ok({
+          url: 'https://link.example/' + String(from),
+          next: Number(from) + 1,
+          sourceDetails,
+          debridRef: Number(from) ? undefined : 'fixture',
+          converts: false,
+        }),
+      true,
+      true,
+    )
+    await send()
+    await run(14000)
+    film.opens = !rollback
+    on.act({ do: 'source', value: 2 })
+    await run(2000)
+    if (rollback) {
+      film.opens = true
+      video.dispatchEvent(new Event('error'))
+      await run(2000)
+    }
+    // Replacing an already playing file need not toggle pause in the fixture.
+    video.dispatchEvent(new Event('playing'))
+    await run(4000)
+    on.key('stop')
+    await run(1000)
+    const entries = [...told.values()].at(-1)?.timeline?.entries
+    expect(
+      entries?.filter((e) =>
+        ['requested', 'effective', 'switch'].includes(e.type),
+      ),
+    ).toMatchObject([
+      { type: 'requested', file: 1, route: 'debrid' },
+      { type: 'effective', file: 1, route: 'debrid' },
+      { type: 'requested', file: 2, route: 'link' },
+      ...(rollback
+        ? [
+            { type: 'requested', file: 1, route: 'debrid' },
+            { type: 'effective', file: 1, route: 'debrid' },
+          ]
+        : [{ type: 'switch' }, { type: 'effective', file: 2, route: 'link' }]),
+    ])
+  },
+)
+
+async function repeatedPrompt() {
+  let pending = true
+  const { send, on, run, told, starts } = tv(() =>
+    pending
+      ? {
+          status: 409,
+          body: { error: 'preparing', fileId: 'de', unknown: true },
+        }
+      : ok({ url: 'https://link.example/1', next: 1 }),
+  )
+  await send()
+  await run(12000)
+  on.act({ do: 'choose', value: 'Tentar novamente' })
+  await run(12000)
+  return {
+    on,
+    run,
+    told,
+    starts,
+    ready: () => {
+      pending = false
+    },
+  }
+}
+
+test('leaving a repeated preparation prompt cancels the same play', async () => {
+  const { on, run, told, starts } = await repeatedPrompt()
+  on.key('stop')
+  await run(1000)
+  expect(starts()).toMatchObject([
+    { verdict: 'inconclusive', reason: 'unmeasured' },
+  ])
+  expect(
+    [...told.values()][0]?.timeline?.entries.slice(-2).map((e) => e.type),
+  ).toEqual(['cancelled', 'left'])
+})
+test('answering a repeated preparation prompt restarts only the clock', async () => {
+  const { on, run, told, starts, ready } = await repeatedPrompt()
+  ready()
+  on.act({ do: 'choose', value: 'Tentar novamente' })
+  await run(14000)
+  on.key('stop')
+  await run(1000)
+  expect(starts()).toMatchObject([{ verdict: 'passed' }])
+  expect(starts()[0]!.startMs).toBeLessThan(2000)
+  const types = [...told.values()][0]?.timeline?.entries.map((e) => e.type)
+  expect(
+    types?.filter((t) => ['question', 'started', 'left'].includes(t)),
+  ).toEqual(['started', 'question', 'started', 'question', 'started', 'left'])
 })

@@ -14,12 +14,15 @@
 import {
   startOutcome,
   type CastHalf,
+  type PlayEvent,
   type StartEvent,
   type StartMessage,
   type StartOutcome,
   type StartReport,
+  type StartSample,
 } from './playback-start.ts'
 import { notMeasured } from './playback-start-guard.ts'
+import { playbackTimeline } from './playback-timeline.ts'
 import { siteFetch } from './web-profile.ts'
 
 /** The most events, and the most messages, the server takes of a start. */
@@ -55,6 +58,9 @@ function outcomeOf(report: StartReport, events: readonly StartEvent[]) {
 }
 
 export type StartTeller = {
+  /** The answer can change where the film comes from. A test remains a test. */
+  answered: (sample: StartSample) => void
+  record: (event: PlayEvent) => void
   /** What happened, by the rules of `StartEvent`. A wait that passes eight
    * seconds is told with a `seen` as it does. */
   tell: (event: StartEvent) => void
@@ -77,7 +83,16 @@ export type SendStart = (report: StartReport) => unknown
  * page told. */
 export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   const half: CastHalf = begun.mode === 'cast' ? begun.half : begun
+  let sample = begun.sample
   const events = [...half.events]
+  let timeline = events[0]
+    ? playbackTimeline(events[0].at, begun.timeline)
+    : undefined
+  function record(event: PlayEvent) {
+    timeline ??= playbackTimeline(event.at)
+    timeline.record(event)
+    untold = true
+  }
   const got = [...(half.got ?? [])]
   let outcome = outcomeOf(begun, events)
   let untold = false
@@ -86,13 +101,15 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   let again: ReturnType<typeof setTimeout> | undefined
 
   function report(): StartReport {
-    if (begun.mode !== 'cast') return { ...begun, events: [...events] }
+    const detail = timeline ? { timeline: timeline.snapshot() } : {}
+    if (begun.mode !== 'cast')
+      return { ...begun, sample, ...detail, events: [...events] }
     const told = {
       ...begun.half,
       events: [...events],
       ...(got.length > 0 && { got: [...got] }),
     }
-    return { ...begun, half: told }
+    return { ...begun, sample, ...detail, half: told }
   }
   /** Nothing waits for this, the film least of all. */
   async function deliver(tries = 0) {
@@ -121,7 +138,7 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
       outcome.verdict !== 'undecided' &&
       !outcome.waiting &&
       !outcome.observingLateStart
-    if (events.length > 0 && over) return true
+    if (events.length > 0 && over && type !== 'started') return true
     const often = type === 'stage' || type === 'retry' || type === 'seen'
     return events.length >= MOST_TOLD - (often ? SPARE : 0)
   }
@@ -129,6 +146,8 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
     // The last `seen` vouches for the ones before it.
     const last = events[events.length - 1]
     if (event.type === 'seen' && last?.type === 'seen') events.pop()
+    // The media listener already records these, including after judgment.
+    if (!['pause', 'seek', 'ended'].includes(event.type)) record(event)
     if (useless(event)) return
     const first = events.length === 0
     const before = outcome
@@ -144,7 +163,11 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
       flush()
   }
   return {
+    answered(next) {
+      if (sample === 'real' || sample === 'own-copy') sample = next
+    },
     tell,
+    record,
     got(message) {
       if (got.length >= MOST_TOLD) return
       got.push(message)

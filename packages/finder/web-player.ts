@@ -3150,7 +3150,7 @@ function measuredStarts(
     selected(path?: string) {
       proxyPath = path
     },
-    retry: () => follow(start.retry),
+    retry: (video?: HTMLVideoElement) => follow(() => start.retry(video)),
     replace: () => follow(start.replace),
   }
 }
@@ -4097,7 +4097,7 @@ function useSource(
     setAwaited({ url: shown.url, at, video, since, broke })
     setRecovering(SAME_PLACE)
     recover('same_file')
-    starts.retry()
+    starts.watch(video)
   }
   /** Counts the time from `last`, and gives whether the file is well again. */
   const tryGoesOn = useEffectEvent((url: string, ms: number, from?: number) => {
@@ -4221,6 +4221,7 @@ function useSource(
   /** She keeps what plays: the file on its way changes nothing, nor the
    * quality, unless she picked the one that plays. */
   function cancelPick(playing: Source, picksPlaying = false) {
+    starts.decision('pickCancelled')
     controller.current?.abort()
     revision.current++
     engine.activate(playing.url)
@@ -4279,6 +4280,18 @@ function useSource(
     setPicked(undefined)
     stopped.current = undefined
     starts.selected(chosen.proxy)
+    const route = chosen.local
+      ? 'torrent'
+      : chosen.linkId || chosen.debridRef
+        ? 'debrid'
+        : chosen.supplied
+          ? 'local'
+          : 'link'
+    starts.attempt(
+      chosen.fileId ?? chosen.next,
+      route,
+      chosen.converted ? 'conversion' : chosen.proxy ? 'relay' : route,
+    )
     trace.mute(Boolean(chosen.supplied))
     trace.note({
       step: 'source',
@@ -5099,6 +5112,7 @@ function useSource(
     original?: string,
   ) {
     const { fileId, resolution } = detail
+    starts.candidate(fileId ?? detail.next, 'unknown')
     const ready = retained.current
     retained.current = undefined
     const own = mine.links?.get(fileId!)
@@ -6216,6 +6230,7 @@ function useSource(
   /** The player goes on after a failure, until a file plays. */
   const recoveringFrom = useRef(false)
   function recover(how: string) {
+    starts.decision('recovering')
     recoveringFrom.current = true
     trace.note({ step: 'recovery', reason: how })
   }
@@ -8644,6 +8659,7 @@ function useSource(
     setRecovering((now) => (now === SAME_PLACE ? '' : now)),
   )
   const opensAgain = useEffectEvent((video: HTMLVideoElement) => {
+    starts.retry(video)
     video.dispatchEvent(new Event(STREAM_CHANGES))
     video.load()
     starts.watch(video)

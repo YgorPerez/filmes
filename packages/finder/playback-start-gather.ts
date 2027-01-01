@@ -11,6 +11,7 @@ import {
   startOutcome,
   STEADY_MS,
   type StartEvent,
+  type PlayRoute,
   type StartFailure,
   type StartOutcome,
   type StartReport,
@@ -31,6 +32,7 @@ import {
   UNTOLD_MS,
   watchFilm,
 } from './playback-start-watch.ts'
+import { followPlay } from './playback-timeline.ts'
 import { startClock } from './start-intent.ts'
 
 export type Intent = {
@@ -51,6 +53,19 @@ export function playbackStarts(
   send: SendStart,
   observe?: (event: StartEvent, outcome: StartOutcome) => void,
 ) {
+  let play:
+    | {
+        teller: StartTeller
+        follow: ReturnType<typeof followPlay>
+        asked?: boolean
+      }
+    | undefined
+  function exit() {
+    const current = play
+    play = undefined
+    current?.follow.detach()
+    current?.teller.flush()
+  }
   let start:
     | {
         teller: StartTeller
@@ -83,6 +98,7 @@ export function playbackStarts(
     const { teller } = start ?? {}
     measure(() => teller?.tell({ type: 'lost', at: startClock() }))
     measure(() => teller?.flush())
+    measure(exit)
     stop()
   }
   const guarded = <Asked extends unknown[]>(what: (...asked: Asked) => void) =>
@@ -105,7 +121,10 @@ export function playbackStarts(
     record(event, earliest)
   }
   function record(event: StartEvent, earliest = event.at) {
-    if (!start) return
+    if (!start) {
+      play?.teller.record(event)
+      return
+    }
     const begins = event.type === 'started' || waits()
     if (begins && event.type !== 'seen' && event.type !== 'stage')
       start.soonest.push({ ...event, at: earliest })
@@ -159,19 +178,34 @@ export function playbackStarts(
   }
   function begins(sample: StartSample, at: number) {
     // Whatever was still under way is left for this one.
-    if (start) left()
+    if (play) left()
     if (element) staysPut(element)
     const report = open(sample)
     const labeled = START_CONTROLS.some((kind) => kind === sample)
     const teller = tellStart(labeled ? { ...report, sample } : report, send)
+    const follow = followPlay((event) => {
+      if (play?.teller !== teller) return
+      if (event.type !== 'ended') return teller.record(event)
+      collectFirstByte()
+      teller.record(event)
+      if (start) record(event)
+      exit()
+      stop()
+    })
+    play = { teller, follow }
+    measureStart(teller, sample, at)
+  }
+  function measureStart(teller: StartTeller, sample: StartSample, at: number) {
     start = { teller, at, sample, soonest: [] }
     timer = setInterval(guarded(look), LOOK_MS)
     document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
     admits()
+    if (play?.asked || waits())
+      play?.teller.record({ type: 'cancelled', at: startClock() })
     now('left')
-    start?.teller.flush()
+    exit()
     stop()
   }
 
@@ -180,7 +214,10 @@ export function playbackStarts(
     film?.end()
     film = undefined
   }
-  function retry() {
+  function retry(continuing?: HTMLVideoElement) {
+    // The same file can resume before the player ever reloads it.
+    if (continuing) play?.follow.attach(continuing)
+    else play?.follow.detach()
     admits(true)
     const moving = waits() ? undefined : film?.moving()
     endFilm()
@@ -198,6 +235,7 @@ export function playbackStarts(
   /** One more file of the same start, and no stop: it only stops if the new
    * picture does not come in time. */
   function replace() {
+    play?.follow.detach()
     const before = film?.shown()
     if (waits() || !before) return retry()
     endFilm()
@@ -211,6 +249,7 @@ export function playbackStarts(
     if (video) watch(video)
   }
   function watch(video: HTMLVideoElement) {
+    play?.follow.attach(video)
     if (!start || (film && element === video)) return
     endFilm()
     element = video
@@ -224,7 +263,12 @@ export function playbackStarts(
     begin: guarded(
       ({ trigger, at = startClock(), sample = 'real' }: Intent) => {
         if (waits() && start?.sample === sample) return again()
-        begins(sample, at)
+        if (play?.asked) {
+          // Retain the file references, clock and code, including the sender's Cast code.
+          play = { teller: play.teller, follow: play.follow }
+          play.teller.answered(sample)
+          measureStart(play.teller, sample, at)
+        } else begins(sample, at)
         tell({ type: 'started', trigger, at })
         hides()
       },
@@ -245,21 +289,40 @@ export function playbackStarts(
     change: guarded(() => (waits() ? again() : now('change'))),
     /** `video` shows the file of this start, or is about to. */
     watch: guarded(watch),
+    candidate: guarded((key: string | number, route: PlayRoute) =>
+      play?.follow.candidate(key, route),
+    ),
+    attempt: guarded(
+      (key: string | number, route: PlayRoute, via?: PlayRoute) =>
+        play?.follow.attempt(key, route, via),
+    ),
+    decision: guarded((type: 'pickCancelled' | 'recovering') =>
+      play?.teller.record({ type, at: startClock() }),
+    ),
     /** `stage` is under way; gives how to say that it ended. One that outlives
      * its start says nothing. */
     stage(stage: StartStage, from = startClock()) {
-      const mine = start
+      const mine = play
       return guarded(() => {
-        if (mine && mine === start)
+        if (mine && mine === play)
           tell({ type: 'stage', stage, from, at: startClock() })
       })
     },
     /** The player asks her something before it goes on: the wait is hers, and
      * her answer is another start. */
-    asks: guarded(() => now('lost')),
-    fails: guarded((why: StartFailure) =>
-      tell({ type: 'failed', why, at: startClock() }),
-    ),
+    asks: guarded(() => {
+      if (!play || play.asked) return
+      play.asked = true
+      play.follow.detach()
+      play.teller.record({ type: 'question', at: startClock() })
+      now('lost')
+      play.teller.flush()
+      stop()
+    }),
+    fails: guarded((why: StartFailure) => {
+      tell({ type: 'failed', why, at: startClock() })
+      exit()
+    }),
     /** She left, or the page closes. */
     left: guarded(left),
     waits: () => measure(waits, breaks) ?? false,

@@ -17,6 +17,14 @@ export interface ToldStart {
   readonly events: number
   readonly last: number
   readonly report: string
+  readonly timeline?: {
+    day: string | undefined
+    mode: string
+    sample: string
+    control: boolean
+    ordinal: number
+    entries: string
+  }
 }
 
 /** What is kept of a start. */
@@ -40,7 +48,7 @@ export interface KeptStart extends ClosedStart {
  * already closed stays as it was. False when `most` others wait already, and
  * this one did not: nothing is kept of it. */
 export const keepPlaybackStart = Effect.fnUntraced(function* (
-  { id, part, events, last, report }: ToldStart,
+  { id, part, events, last, report, timeline }: ToldStart,
   quietAt: number,
   most: number,
 ) {
@@ -53,8 +61,37 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
            (SELECT count(DISTINCT id) FROM open_starts) AS open`,
       )
       .get(id) as { closed: number; waits: number; open: number }
+    if (!closed && !waits && open >= most) return false
+    if (timeline) {
+      const { day = today, mode, sample, control, ordinal, entries } = timeline
+      // Offline delivery never resets the clock. A control on either Cast
+      // device labels the entire play, even when reports arrive out of order.
+      db.prepare(`INSERT INTO playback_timelines
+        SELECT ?, ?, ?, ?, ?, min(?, ?), ?, ? WHERE ? > date(?, '-7 days')
+        ON CONFLICT(id,part) DO UPDATE SET
+          sample=excluded.sample, day=min(day,excluded.day), ordinal=excluded.ordinal, entries=excluded.entries
+        WHERE excluded.ordinal > ordinal AND mode=excluded.mode AND
+          (sample=excluded.sample OR (sample IN ('real','own-copy') AND excluded.sample IN ('real','own-copy')))`).run(
+        id,
+        part,
+        mode,
+        sample,
+        Number(control),
+        day,
+        today,
+        ordinal,
+        entries,
+        day,
+        today,
+      )
+      db.prepare(`UPDATE playback_timelines SET control=1 WHERE id=? AND
+        (? OR EXISTS (SELECT 1 FROM playback_timelines WHERE id=? AND control=1))`).run(
+        id,
+        Number(control),
+        id,
+      )
+    }
     if (closed) return true
-    if (!waits && open >= most) return false
     db.prepare(
       `INSERT INTO open_starts (id, part, events, last, quiet_at, report)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -140,5 +177,69 @@ export const playbackStarts = Effect.gen(function* () {
         retries: Number(row['retries']),
         stages: JSON.parse(String(row['stages'])) as Record<string, number>,
       })),
+  )
+})
+
+type Observation = {
+  type: string
+  at: number
+  order: number
+  moving?: boolean
+  state?: string
+}
+
+function missingObservations(
+  entries: readonly Observation[],
+  part: string,
+  alone: boolean,
+) {
+  const types = new Set(entries.map((event) => event.type))
+  const missing: string[] = []
+  if (alone && part !== 'whole')
+    missing.push(part === 'sender' ? 'receiver' : 'sender')
+  if (!types.has('started')) missing.push('intent')
+  if (part !== 'sender') {
+    for (const type of ['firstByte', 'decoderReady'])
+      if (!types.has(type)) missing.push(type)
+    if (!entries.some((event) => event.type === 'picture' && event.moving))
+      missing.push('motion')
+    if (
+      !entries.some(
+        (event) => event.type === 'sound' && event.state !== 'unknown',
+      )
+    )
+      missing.push('sound')
+    if (!types.has('effective')) missing.push('effective')
+    if (!['left', 'ended', 'failed'].some((type) => types.has(type)))
+      missing.push('termination')
+  }
+  return missing
+}
+
+// Internal investigation only. A code is never an authentication credential.
+// Sender and receiver use independent monotonic clocks. Never sort across them.
+export const playbackTimelineByCode = Effect.fnUntraced(function* (
+  id: string,
+  controls = false,
+) {
+  const { today } = yield* Run
+  return yield* withSpeeds(today, (db) =>
+    db
+      .prepare(`SELECT part,mode,sample,entries FROM playback_timelines
+    WHERE id=? AND control=? AND ordinal>0 ORDER BY part DESC`)
+      .all(id, Number(controls))
+      .map((row, _, parts) => {
+        const entries = JSON.parse(
+          String(row['entries']),
+        ) as readonly Observation[]
+        const part = String(row['part'])
+        return {
+          part,
+          mode: String(row['mode']),
+          sample: String(row['sample']),
+          entries,
+          missing: missingObservations(entries, part, parts.length === 1),
+        }
+      }),
   )
 })

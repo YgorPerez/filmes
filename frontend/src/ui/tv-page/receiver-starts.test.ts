@@ -326,6 +326,29 @@ test('stopping the TV while it waits is one cancellation, told before the grant 
   expect(asked.lastIndexOf('inicio')).toBeLessThan(asked.indexOf('sair'))
 })
 
+test.each(['ended', 'left'])(
+  'the Cast receiver reports %s once before closing the stage',
+  async (terminal) => {
+    const { send, run, video, film, told, on } = casts()
+    send()
+    await run(14000)
+    if (terminal === 'ended') {
+      film.paused = true
+      video.dispatchEvent(new Event('ended'))
+    } else on.event('shutdown')
+    await run(1000)
+    const endings = told
+      .filter((r) => r.from === 'receiver')
+      .flatMap(
+        (r) =>
+          r.timeline?.entries.filter(
+            (e) => e.type === 'ended' || e.type === 'left',
+          ) ?? [],
+      )
+    expect(endings.map((e) => e.type)).toEqual([terminal])
+  },
+)
+
 test('the next episode begins on the TV, which tells both halves exactly', async () => {
   const { send, run, starts, on, last } = casts({
     resolver: ({ from, episode }) => ({
@@ -396,4 +419,29 @@ test('a title from a page of before is told by the TV alone, and never judged', 
   on.hears({ type: 'title', code: 'one-time', film: 'tt9000101', position: 0 })
   await run(13_000)
   expect(starts()).toMatchObject([{ sender: false, receiver: true }])
+})
+
+test('a preparation retry keeps the sender code and starts timing at the receiver answer', async () => {
+  let pending = true
+  const { send, on, run, told, starts } = casts({
+    resolver: () =>
+      pending
+        ? {
+            status: 409,
+            body: { error: 'preparing', fileId: 'de', unknown: true },
+          }
+        : { status: 200, body: { url: 'https://link.example/1', next: 1 } },
+  })
+  send()
+  await run(12000)
+  pending = false
+  on.hears({ type: 'choose', value: 'Tentar novamente' })
+  await run(14000)
+  expect(starts()).toMatchObject([
+    { sender: true, receiver: true, verdict: 'passed' },
+  ])
+  expect(starts()[0]!.startMs).toBeLessThan(2000)
+  expect(starts()[0]!.startByMs).toBe(starts()[0]!.startMs)
+  const entries = told.findLast((r) => r.from === 'receiver')?.timeline?.entries
+  expect(entries?.filter((e) => e.type === 'started')).toHaveLength(2)
 })

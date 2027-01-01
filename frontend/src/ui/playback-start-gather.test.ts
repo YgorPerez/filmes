@@ -274,7 +274,7 @@ it.each([
     starts.left()
     expect(outcomes()).toMatchObject([{ verdict, elapsed: { firstByte: 60 } }])
     expect(outcomes()[0]?.reason).toBe(reason)
-    expect(reports).toHaveLength(before + 1)
+    expect(reports).toHaveLength(before + (end === 'ended' ? 1 : 2))
     const last = reports.at(-1)!
     expect(
       'events' in last && last.events.filter((e) => e.type === 'firstByte'),
@@ -355,4 +355,114 @@ it('keeps the explicit cache control when automation marks every run controlled'
   starts.begin({ trigger: 'play', sample: 'cold' })
   starts.left()
   expect(sent.map((report) => report.sample)).toEqual(['cold', 'cold'])
+})
+
+it('keeps observing the same play after a pass until exit', async () => {
+  const { video, run, starts, reports, outcomes } = asked()
+  starts.attempt('private-file', 'debrid')
+  await video.play()
+  await run(13_000)
+  video.pause()
+  video.dispatchEvent(new Event('seeking'))
+  await video.play()
+  video.dispatchEvent(new Event('waiting'))
+  await run(1000)
+  video.dispatchEvent(new Event('playing'))
+  starts.left()
+  const report = reports.at(-1)!
+  expect(report.id).toBe(reports[0]!.id)
+  expect(JSON.stringify(report)).not.toContain('private-file')
+  const events = report.timeline!.entries
+  expect(
+    events
+      .filter((e) =>
+        [
+          'requested',
+          'effective',
+          'pause',
+          'seek',
+          'stall',
+          'recovered',
+          'left',
+        ].includes(e.type),
+      )
+      .map((e) => e.type),
+  ).toEqual([
+    'requested',
+    'effective',
+    'pause',
+    'seek',
+    'stall',
+    'recovered',
+    'left',
+  ])
+  expect(events.at(-1)).toMatchObject({ order: events.length, at: 14000 })
+  expect(outcomes()).toMatchObject([{ verdict: 'passed' }])
+})
+
+it('keeps a parallel candidate distinct from the selected file and records late recovery', async () => {
+  const { starts, video, reports, run } = asked()
+  starts.attempt('one', 'debrid', 'relay')
+  starts.candidate('two', 'torrent')
+  await video.play()
+  await run(13_000)
+  video.dispatchEvent(new Event('waiting'))
+  starts.replace()
+  starts.attempt('two', 'torrent')
+  const next = filmingVideo()
+  starts.watch(next.video)
+  await next.video.play()
+  next.video.dispatchEvent(new Event('ended'))
+  const events = reports.at(-1)!.timeline!.entries
+  expect(events.filter((e) => 'file' in e)).toMatchObject([
+    { type: 'requested', file: 1, route: 'debrid' },
+    { type: 'candidate', file: 2, route: 'torrent' },
+    { type: 'effective', file: 1, route: 'relay' },
+    { type: 'requested', file: 2, route: 'torrent' },
+    { type: 'effective', file: 2, route: 'torrent' },
+  ])
+  expect(events.filter((e) => e.type === 'switch')).toHaveLength(1)
+  expect(events.slice(-2).map((e) => e.type)).toEqual(['recovered', 'ended'])
+})
+
+it('marks eviction, retains intent and ends a cancelled wait with the same code', () => {
+  const { starts, reports } = asked()
+  for (let i = 0; i < 220; i++) starts.candidate(i, 'link')
+  starts.left()
+  const entries = reports.at(-1)!.timeline!.entries
+  expect(entries.length).toBeLessThanOrEqual(180)
+  expect(entries.slice(0, 2)).toMatchObject([
+    { type: 'started', order: 1 },
+    { type: 'gap' },
+  ])
+  expect(entries.slice(-2)).toMatchObject([
+    { type: 'cancelled' },
+    { type: 'left' },
+  ])
+})
+
+it.each(['leave', 'refused'])('closes the pending question on %s', (how) => {
+  const { starts, reports, outcomes } = asked()
+  starts.asks()
+  if (how === 'leave') starts.left()
+  else starts.fails('refused')
+  starts.left()
+  expect(outcomes()).toMatchObject([UNMEASURED])
+  const types = reports.at(-1)?.timeline?.entries.map((event) => event.type)
+  expect(types?.slice(2)).toEqual(
+    how === 'leave' ? ['lost', 'cancelled', 'left'] : ['lost', 'failed'],
+  )
+})
+
+it('never moves a cache control into real plays when she answers', () => {
+  const sent: StartReport[] = []
+  const starts = playbackStarts(
+    (sample) => ({ id: 'test', mode: 'phone', sample, events: [] }),
+    (report) => sent.push(report),
+  )
+  starts.begin({ trigger: 'play', sample: 'cold' })
+  starts.asks()
+  starts.begin({ trigger: 'file-confirmed', sample: 'own-copy' })
+  starts.left()
+  expect(new Set(sent.map((r) => r.sample))).toEqual(new Set(['cold']))
 })

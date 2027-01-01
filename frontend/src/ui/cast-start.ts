@@ -37,6 +37,7 @@ type Start = {
    * film, and then the start is her answer. */
   held: boolean
   reported: boolean
+  asked?: boolean
   /** The title is on its way, or there. */
   sent: boolean
   /** The TV opens it. */
@@ -47,7 +48,7 @@ type Start = {
   greeting: boolean
   /** When what it waits for now began. */
   since: number
-  late: ReturnType<typeof setTimeout>
+  late?: ReturnType<typeof setTimeout>
 }
 
 class CastStarts {
@@ -90,15 +91,18 @@ class CastStarts {
       there: false,
       greeting: false,
       since: at,
-      late: setTimeout(
-        measuring(() => this.#waits(start), this.breaks),
-        SLOW_START_MS + 1,
-      ),
     }
     this.#start = start
+    this.#arm(start)
     addEventListener('pagehide', this.#hidden)
     if (trigger) start.told.tell({ type: 'started', at, trigger })
     return start
+  }
+  #arm(start: Start) {
+    start.late = setTimeout(
+      measuring(() => this.#waits(start), this.breaks),
+      SLOW_START_MS + 1,
+    )
   }
   /** Sends what is known, held until now. */
   #reveal(start: Start) {
@@ -189,7 +193,15 @@ class CastStarts {
   /** Something is on there, and she is asked whether to replace it: the start
    * will be her answer. */
   asked() {
-    this.#over()
+    const start = this.#start
+    if (!start || start.asked) return
+    clearTimeout(start.late)
+    start.asked = true
+    start.sent = false
+    start.there = false
+    const at = startClock()
+    start.told.record({ type: 'question', at })
+    start.told.tell({ type: 'lost', at })
   }
   /** The receiver is asked what it has on. */
   greets() {
@@ -204,7 +216,13 @@ class CastStarts {
   /** A title goes there; `answered`, by her yes to replacing what is on. Gives
    * what makes its stamp as it leaves. */
   title(answered: boolean): () => StartStamp {
-    if (answered || !this.#start || this.#start.sent)
+    if (answered && this.#start?.asked) {
+      const start = this.#start
+      start.asked = false
+      start.since = tapTime()
+      this.#arm(start)
+      start.told.tell({ type: 'started', trigger: 'play', at: start.since })
+    } else if (answered || !this.#start || this.#start.sent)
       this.#begin(tapTime(), 'play')
     const start = this.#start!
     return () => {
@@ -263,6 +281,8 @@ class CastStarts {
   ) {
     const start = this.#start
     if (!start) return
+    if (end.type === 'left' && !start.taken)
+      start.told.record({ type: 'cancelled', at })
     start.told.tell({ ...end, at })
     this.#reveal(start)
     this.#over()

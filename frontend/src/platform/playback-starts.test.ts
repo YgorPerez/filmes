@@ -1,5 +1,9 @@
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { playbackStarts, type Engine } from '@filmes/engine'
+import {
+  playbackStarts,
+  playbackTimelineByCode,
+  type Engine,
+} from '@filmes/engine'
 import type { StartEvent } from '@filmes/finder/playback-start'
 import {
   useFixture,
@@ -361,4 +365,159 @@ test('only a controlled resume leaves the unclassified test group', async () => 
     { sample: 'resumed', stages: { wait: 300 } },
     { sample: 'real', stages: { wait: 300 } },
   ])
+})
+
+test('anonymous detail outlives judgment, with overlapping spans and an explicit gap', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const entries = [
+    { type: 'started', trigger: 'play', at: 0, order: 1 },
+    { type: 'stage', stage: 'list', from: 10, at: 200, order: 2 },
+    { type: 'stage', stage: 'preparation', from: 50, at: 300, order: 3 },
+    { type: 'gap', at: 500, order: 6 },
+    { type: 'failed', why: 'media', at: 600, order: 7 },
+  ]
+  const tell = (events: object[], sample = 'real') =>
+    it.tell(
+      start(PASSED, {
+        sample,
+        timeline: { day: '2026-11-19', entries: events },
+      }),
+    )
+  expect(await tell(entries.slice(0, 2))).toBe(204)
+  expect(await it.rows()).toHaveLength(1)
+  expect(await tell(entries)).toBe(204)
+  expect(await tell(entries.slice(0, 2))).toBe(204)
+  const read = (day: string) =>
+    fixture.ok(playbackTimelineByCode(ID), { FILMES_HOJE: day })
+  expect(await read('2026-11-25')).toEqual([
+    {
+      part: 'whole',
+      mode: 'phone',
+      sample: 'real',
+      entries,
+      missing: ['firstByte', 'decoderReady', 'motion', 'sound', 'effective'],
+    },
+  ])
+  expect(await read('2026-11-26')).toEqual([])
+})
+
+test('timeline rejects private and unordered fields and keeps controlled plays separate', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const event = {
+    type: 'requested',
+    at: 0,
+    order: 1,
+    file: 1,
+    route: 'torrent',
+  }
+  const tell = (entries: object[], sample = 'real') =>
+    it.tell(start(PASSED, { sample, timeline: { day: '2026-11-20', entries } }))
+  for (const extra of [
+    { url: 'private' },
+    { route: 'private' },
+    { file: 'private' },
+    { order: 3 },
+    { at: -1 },
+    { type: 'private' },
+  ])
+    expect(await tell([{ ...event, ...extra }])).toBe(400)
+  expect(await tell([event], 'cold')).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toEqual([])
+  expect(await fixture.ok(playbackTimelineByCode(ID, true))).toMatchObject([
+    { sample: 'cold', entries: [event] },
+  ])
+})
+
+test('both clocks of a Cast stay separate and a test sender excludes the receiver from real plays', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const timeline = {
+    day: '2026-11-20',
+    entries: [{ type: 'started', trigger: 'play', at: 0, order: 1 }],
+  }
+  expect(
+    await it.tell(
+      half('sender', { events: [STARTED] }, { sample: 'controlled', timeline }),
+    ),
+  ).toBe(204)
+  expect(
+    await it.tell(half('receiver', { events: film(1000, 20) }, { timeline })),
+  ).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toEqual([])
+  const parts = await fixture.ok(playbackTimelineByCode(ID, true))
+  expect(parts.map((p) => p.part)).toEqual(['sender', 'receiver'])
+  expect(parts[1]!.missing).toEqual([
+    'firstByte',
+    'decoderReady',
+    'motion',
+    'sound',
+    'effective',
+    'termination',
+  ])
+})
+
+test('an older controlled Cast sender cannot put a newer TV in production', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  expect(
+    await it.tell(
+      half('sender', { events: [STARTED] }, { sample: 'controlled' }),
+    ),
+  ).toBe(204)
+  await it.rows()
+  const timeline = {
+    day: '2026-11-20',
+    entries: [{ type: 'playing', at: 15, order: 1 }],
+  }
+  expect(
+    await it.tell(half('receiver', { events: film(1000, 20) }, { timeline })),
+  ).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toEqual([])
+  expect(await fixture.ok(playbackTimelineByCode(ID, true))).toMatchObject([
+    { part: 'receiver', missing: expect.arrayContaining(['sender']) },
+  ])
+})
+
+test.each([
+  ['real', 'own-copy'],
+  ['own-copy', 'real'],
+])('a play switching from %s to %s keeps its exit', async (before, after) => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const entries = [{ type: 'pause', at: 1, order: 1 }]
+  const tell = (sample: string) =>
+    it.tell(start(PASSED, { sample, timeline: { day: '2026-11-20', entries } }))
+  expect(await tell(before)).toBe(204)
+  entries.push({ type: 'left', at: 2, order: 2 })
+  expect(await tell(after)).toBe(204)
+  expect(await fixture.ok(playbackTimelineByCode(ID))).toMatchObject([
+    { sample: after, entries },
+  ])
+})
+
+test('a pending question leaves termination missing', async () => {
+  const fixture = useFixture()
+  const it = telling(fixture)
+  const entries = [{ type: 'question', order: 1, at: 0 }]
+  expect(
+    await it.tell(
+      start([STARTED], { timeline: { day: '2026-11-20', entries } }),
+    ),
+  ).toBe(204)
+  expect((await fixture.ok(playbackTimelineByCode(ID)))[0]?.missing).toContain(
+    'termination',
+  )
+})
+
+test('a stale prompt cannot replace the answer or charge time spent deciding', async () => {
+  const it = telling(useFixture())
+  const prefix: StartEvent[] = [
+    { type: 'started', trigger: 'play', at: T0 - 30000 },
+    { type: 'lost', at: T0 - 29000 },
+  ]
+  expect(await it.tell(start([...prefix, ...PASSED]))).toBe(204)
+  expect(await it.tell(start(prefix))).toBe(204)
+  expect(await it.rows()).toMatchObject([ROW])
 })

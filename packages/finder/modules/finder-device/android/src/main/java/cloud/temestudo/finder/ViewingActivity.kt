@@ -913,6 +913,7 @@ open class ViewingActivity : Activity() {
         val player = view.createTitlePlayer(playback)
         starts.begin(current.id, startedBy ?: StartIntent(nextEpisode.trigger, SystemClock.elapsedRealtime()), own = true)
         startedBy = null
+        starts.request("download", "local")
         starts.watch(player, playback)
         attach(view)
         offlineTracks = LiveTracks(player)
@@ -7487,6 +7488,7 @@ open class ViewingActivity : Activity() {
         filmFirst: () -> Boolean = { false },
     ) {
         val file = detail.getString("fileId")
+        starts.request(file, if (detail.has("torrent")) "torrent" else "unknown", via = null)
         val body = resolverBody(id, detail.getInt("next") - 1, null, true, excluded).put("expectedFile", file)
         if (directVoice != null) {
             body.put("requestedAudio", directVoice)
@@ -7658,6 +7660,9 @@ open class ViewingActivity : Activity() {
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
         starts.local(source.local)
+        val requestedRoute = if (source.local) "local" else source.route
+        starts.request(source.data.optString("fileId").ifBlank { source.next.toString() }, requestedRoute,
+            if (source.data.has("relay")) "relay" else requestedRoute)
         if (source.local) {
             stages.drop()
             slowStart.drop()

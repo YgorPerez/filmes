@@ -114,10 +114,17 @@ internal data class StartOutcome(
 /** How long the film must go on without a stop once it began. */
 internal const val STEADY_MS = 10_000L
 
+/** The same boundary as answerIndex in playback-start.ts. Earlier waits stay in the report. */
+internal fun List<StartEvent>.afterQuestion(): List<StartEvent> {
+    for (i in lastIndex downTo 1)
+        if (this[i] is StartEvent.Started && this[i - 1] is StartEvent.Lost) return subList(i, size)
+    return this
+}
+
 /** What the [events] of one start say of it so far, whatever the order they were told in. */
 internal fun startOutcome(events: List<StartEvent>): StartOutcome {
     // `sortedBy` keeps the order of equals.
-    val ordered = events.sortedBy { it.at }
+    val ordered = events.afterQuestion().sortedBy { it.at }
     val intent = ordered.firstOrNull { it is StartEvent.Started }?.at
         ?: return StartOutcome(StartVerdict.INCONCLUSIVE, StartReason.UNMEASURED)
     val start = FollowedStart()
