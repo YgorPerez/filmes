@@ -157,13 +157,15 @@ internal object VideoCache {
     private fun kept(cache: Cache) = CacheDataSource.Factory().setCache(cache)
         .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache).setFragmentSize(FRAGMENT))
 
+    @Synchronized fun committed(key: String) = current?.getCachedBytes(key, 0, Long.MAX_VALUE) ?: 0L
+
     /** No upstream and no writer. A cache hole ends a comparison. */
     @Synchronized fun preview(key: String): DataSource.Factory? = current?.let { disk ->
         CacheDataSource.Factory().setCache(CheckedRanges(disk)).setCacheKeyFactory { key }
             .setCacheWriteDataSinkFactory(null)
     }
 
-    private fun checked(app: Context, bytes: Long, key: String) =
+    internal fun checked(app: Context, bytes: Long, key: String) =
         kept(CheckedRanges(shared(app, bytes)))
             .setCacheKeyFactory { key }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)

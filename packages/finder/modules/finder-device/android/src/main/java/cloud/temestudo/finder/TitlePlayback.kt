@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -762,6 +763,12 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         if (own >= 0) out[own] = object : MediaCodecVideoRenderer(Builder(context).setCodecAdapterFactory(codecAdapterFactory).setMediaCodecSelector(selector)
             .setAllowedJoiningTimeMs(allowedJoiningTimeMs).setEnableDecoderFallback(enableDecoderFallback).setEventHandler(handler)
             .setEventListener(listener).setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)) {
+            override fun getDecoderInfos(selector: MediaCodecSelector, format: Format, secure: Boolean): List<MediaCodecInfo> {
+                val infos = super.getDecoderInfos(selector, format, secure)
+                val gate = backstage?.uhd?.takeUnless { live } ?: return infos
+                return infos.filter { gate.allows(it, format) }
+            }
+
             override fun canReuseCodec(info: MediaCodecInfo, old: Format, new: Format) =
                 if (old.width == new.width && old.height == new.height) super.canReuseCodec(info, old, new)
                 else DecoderReuseEvaluation(info.name, old, new, DecoderReuseEvaluation.REUSE_RESULT_NO, DecoderReuseEvaluation.DISCARD_REASON_APP_OVERRIDE)
@@ -1021,6 +1028,7 @@ internal fun titleSources(context: Context, ahead: FilmAhead?, styled: StyledFil
 
 /** What of a title's player belongs to the file it plays, and changes when it goes on with another (#5003). */
 internal class PlayerFile(val control: VideoAhead, @Volatile private var sources: DefaultMediaSourceFactory, styled: StyledFile?) : MediaSource.Factory {
+    var decoder: String? = null
     var styled = styled
         private set
 
@@ -1062,6 +1070,15 @@ internal fun PlayerView.createTitlePlayer(playback: TitlePlayback?, url: String,
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     this.player = media
+    media.addAnalyticsListener(object : AnalyticsListener {
+        override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
+                                                initializedTimestampMs: Long, initializationDurationMs: Long) {
+            player.decoder = decoderName
+        }
+        override fun onVideoDecoderReleased(eventTime: AnalyticsListener.EventTime, decoderName: String) {
+            if (player.decoder == decoderName) player.decoder = null
+        }
+    })
     backstage.told {
         if (playback != null) StyledOverlay(this, media, playback, player).attach()
         playback?.volume?.attach(media)

@@ -8,6 +8,10 @@ internal class RenderedChange(private val place: PreviewPlace, film: PreviewEvid
     private val frame = place.copy(atMs = film?.samples?.firstOrNull { it.ms >= place.atMs }?.ms ?: place.atMs)
     private val verdict = CandidatePace().preview(frame)(frame, film, candidate)
 
+    fun present(now: PreviewPair, ceiling: Int, ready: Boolean, filmMs: Long, candidateMs: Long) =
+        check(now.place, now.film.height, now.candidate.height, ceiling, ready && candidateMs == place.atMs &&
+            filmMs in (candidateMs - 16)..(candidateMs + 16))
+
     fun check(now: PreviewPlace, from: Int, to: Int, ceiling: Int, ready: Boolean): String = when {
         !ready -> "renderer"
         now.network !in listOf("wifi", "wired") -> "network"

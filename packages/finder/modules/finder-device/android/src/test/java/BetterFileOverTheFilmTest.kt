@@ -85,7 +85,8 @@ class BetterFileOverTheFilmTest {
 
     // The throughput trials need a UHD output for both 2160p alternatives to be eligible.
     class UhdViewing : PickOverTheFilmTest.Searching() {
-        internal override fun renderedChange(ready: FileTrial.Ready) = SimulatedWindow().check(true)
+        var pending: String? = null
+        internal override fun renderedChange(ready: FileTrial.Ready) = pending?.also { pending = null } ?: SimulatedWindow().check(true)
         override fun outputSize() = 3840 to 2160
     }
 
@@ -137,6 +138,28 @@ class BetterFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
         assertEquals(0, PacedPlayer.stood)
         assertEquals(listOf("slow"), said())
+    }
+
+    @Test fun aLateCacheWriteDoesNotBlacklistTheBetterFile() {
+        PacedPlayer.rates[fourK.url] = 4.0
+        val viewing = watching() as UhdViewing
+        viewing.pending = "unknown"
+        repeat(48) { if (said().isEmpty()) viewing.goesOn(500) }
+        assertEquals(listOf("unknown"), said())
+        viewing.goesOn(4_000)
+        assertEquals(playing.url, viewing.player().url)
+        viewing.goesOn(35_000)
+        assertEquals(listOf("unknown", "better_picture"), said())
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
+    @Test fun aDifferentEditionIsStillRefusedAfterRecovery() {
+        PacedPlayer.rates[fourK.url] = 4.0
+        val viewing = watching() as UhdViewing
+        viewing.pending = "edition"
+        viewing.goesOn(55_000)
+        assertEquals(listOf("edition"), said())
+        assertEquals(playing.url, viewing.player().url)
     }
 
     @Test fun aSlowUpgradeCanReturnOnlyAfterSustainedRecovery() {

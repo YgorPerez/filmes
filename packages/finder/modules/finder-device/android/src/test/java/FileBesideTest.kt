@@ -321,6 +321,26 @@ class FileBesideTest {
         own.release()
     }
 
+    @Test fun uhdNeedsCapacityForBothFormatsInEitherDirection() {
+        fun format(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/hevc")
+            .setWidth(width).setHeight(height).setFrameRate(30f).build()
+        val hd = format(1920, 1080)
+        val uhd = format(3840, 2160)
+        fun fits(a: Format, b: Format, instances: Int = 2, free: Long = 2048L shl 20, fps: Int = 60) =
+            SecondPicture.pair(a, b, instances, free) { w, h, rate -> w == 3840 && h == 2160 && rate <= fps }
+        assertTrue(fits(hd, uhd))
+        assertTrue(fits(uhd, hd))
+        assertFalse(fits(hd, uhd, instances = 1))
+        assertFalse(fits(uhd, hd, free = 128L shl 20))
+        assertFalse(fits(hd, uhd, fps = 30))
+        assertFalse(fits(hd, uhd.buildUpon().setFrameRate(-1f).build()))
+        assertFalse(fits(uhd, hd.buildUpon().setSampleMimeType("video/avc").build()))
+        assertNull(SecondPicture.uhd(activity, hd, null, 2160))
+        assertNull(SecondPicture.uhd(activity, hd, "chip", 1080))
+        org.robolectric.shadows.ShadowBuild.setManufacturer("TCL")
+        assertNull(SecondPicture.uhd(activity, hd, "chip", 2160))
+    }
+
     @Test fun onlySmallPicturesOfAChipThatReadsTwoFit() {
         fun of(width: Int, height: Int) = Format.Builder().setSampleMimeType("video/avc").setWidth(width).setHeight(height).build()
         assertTrue(SecondPicture.fits(activity, of(1920, 1080)))
@@ -397,8 +417,10 @@ class FileBesideTest {
         opens()
         val aim = view.player!!.currentPosition
         assertNotNull(preview)
-        film = FilmPlace(aim, moving = true)
+        val began = now()
+        plays = { FilmPlace(1_000 + now() - began, moving = true) }
         val ready = answer()
+        assertTrue(plays()!!.at in aim..aim + 16)
         assertSame(preview, ready.player)
         assertEquals("aligned", ready.player!!.proof?.invoke())
         assertFalse(ready.player!!.player.playWhenReady)

@@ -24,7 +24,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 /** What a player that gets ready beside the film would tell the title's [TitlePlayback], which is the film's until this is [live]. */
-internal class Backstage(context: Context, private val slow: SlowTrial? = null) {
+internal class Backstage(context: Context, private val slow: SlowTrial? = null, val uhd: SecondPicture.Uhd? = null) {
     /** Half of what the film may hold, so the two stay within half of the app's memory. */
     private val most = maxOf(HELD_BYTES, memoryAhead(context) / 2)
     /** What of its player belongs to the file. */
@@ -117,6 +117,39 @@ internal object SecondPicture {
             .any { it.hardwareAccelerated && it.maxSupportedInstances >= 2 }
     }
 
+    /** A published performance point must cover even the larger frame at the sum of both rates.
+     * Reserve 32 four-byte surfaces per stream above the system's low-memory threshold. */
+    fun pair(a: Format, b: Format, instances: Int, free: Long, covers: (Int, Int, Int) -> Boolean): Boolean {
+        if (instances < 2 || a.sampleMimeType == null || a.sampleMimeType != b.sampleMimeType) return false
+        if (listOf(a, b).any { it.width !in 1..3840 || it.height !in 1..2160 || it.frameRate !in 1f..120f ||
+                it.drmInitData != null }) return false
+        if (free < 128L * (a.width * a.height + b.width * b.height)) return false
+        return covers(maxOf(a.width, b.width), maxOf(a.height, b.height), kotlin.math.ceil(a.frameRate + b.frameRate).toInt())
+    }
+
+    /** Check the foreground chip before Media3 is allowed to allocate the second instance. */
+    class Uhd(private val context: Context, private val film: Format, private val decoder: String) {
+        fun allows(info: androidx.media3.exoplayer.mediacodec.MediaCodecInfo, other: Format): Boolean {
+            if (refused || android.os.Build.VERSION.SDK_INT < 29 || info.name != decoder || !info.hardwareAccelerated ||
+                info.mimeType != film.sampleMimeType || !info.isFormatSupported(film) || !info.isFormatSupported(other)) return false
+            val memory = context.getSystemService(ActivityManager::class.java)
+            val state = ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
+            if (memory.isLowRamDevice || state.lowMemory) return false
+            val points = info.capabilities?.videoCapabilities?.supportedPerformancePoints ?: return false
+            return pair(film, other, info.maxSupportedInstances, state.availMem - state.threshold) { width, height, rate ->
+                val load = android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(width, height, rate)
+                points.any { it.covers(load) }
+            }
+        }
+    }
+
+    fun uhd(context: Context, film: Format, decoder: String?, output: Int): Uhd? {
+        if (refused || decoder == null || output < 2160 || android.os.Build.VERSION.SDK_INT < 29 ||
+            listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL).any { it.contains("TCL", true) } ||
+            shortOfMemory(context)) return null
+        return Uhd(context, film, decoder)
+    }
+
     /** One of [tracks] is a picture, and none is small enough. */
     fun tooLarge(tracks: Tracks): Boolean {
         val pictures = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
@@ -142,6 +175,7 @@ internal class FileBeside(
     silentMs: Long = limitMs,
     /** The film's file is slow: this one takes over only if it keeps up (#4999). */
     private val slow: SlowTrial? = null,
+    private val uhd: SecondPicture.Uhd? = null,
     private val done: (Result<FileTrial.Ready>) -> Unit,
 ) : Trial {
     /** The device has no room for a second picture, or not for this one. What the file already [held] outlives its decoder. */
@@ -173,7 +207,7 @@ internal class FileBeside(
     private var preview: Shown? = null
 
     private val main = Handler(Looper.getMainLooper())
-    private val backstage = Backstage(view.context, slow)
+    private val backstage = Backstage(view.context, slow, uhd)
     private val player = view.createTitlePlayer(playback, url, video, switching = false, backstage = backstage)
     // As the title's own, it is tried again as Media3 does.
     private val source = KeptSource(backstage.file!!.setLoadErrorHandlingPolicy(OnceIfRefused { !backstage.live })
@@ -215,7 +249,8 @@ internal class FileBeside(
     init {
         // A picture too large is not even begun: its decoder could take the film's.
         (player.trackSelector as? DefaultTrackSelector)?.let {
-            it.setParameters(it.buildUponParameters().setMaxVideoSize(SecondPicture.WIDTH, SecondPicture.HEIGHT)
+            val size = if (uhd == null) SecondPicture.WIDTH to SecondPicture.HEIGHT else 3840 to 2160
+            it.setParameters(it.buildUponParameters().setMaxVideoSize(size.first, size.second)
                 .setExceedVideoConstraintsIfNecessary(false))
         }
         // Any other shape would round one side of so small a view to nothing.
@@ -230,7 +265,7 @@ internal class FileBeside(
                 this@FileBeside.tracks = tracks
                 if (slow?.isOther(player.duration) == true) return end(Result.failure(SlowTrial.WrongLength()))
                 // Whether the file has a picture this device shows at all is the other trial's to say.
-                if (SecondPicture.tooLarge(tracks) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
+                if ((uhd == null && SecondPicture.tooLarge(tracks)) || noPicture(tracks) != null) return end(Result.failure(NoRoom()))
                 playback.selectBeside(player, tracks, said)
             }
             override fun onRenderedFirstFrame() {

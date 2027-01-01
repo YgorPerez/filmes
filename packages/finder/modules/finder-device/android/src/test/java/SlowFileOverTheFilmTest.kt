@@ -1535,6 +1535,48 @@ class SlowFileOverTheFilmTest {
         assertEquals(lower.url, viewing.player().url)
     }
 
+    @Test fun aPausedRestoreCanBeMeasuredAgainAfterRecovery() {
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing)
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        assertEquals(playing.id, viewing.opening().single().first.getString("expectedFile"))
+        viewing.player().playWhenReady = false
+        pass(1_000)
+        viewing.gives()
+        viewing.player().playWhenReady = true
+        assertEquals(listOf(lower.url), viewing.plays(4_000))
+        assertEquals(listOf(lower.url, playing.url), viewing.plays(55_000))
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
+    @Test fun aStaleRestoreWindowCanBeMeasuredAgainAfterRecovery() {
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        viewing as SimulatedViewing
+        viewing.pending = "stale"
+        good(playing)
+        repeat(80) { if (viewing.pending != null) viewing.goesOn(500) }
+        assertNull(viewing.pending)
+        assertEquals(listOf(lower.url), viewing.plays(4_000))
+        assertEquals(listOf(lower.url, playing.url), viewing.plays(55_000))
+        assertEquals(1, PacedPlayer.concurrent)
+    }
+
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
         val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
         shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
@@ -2639,5 +2681,6 @@ class SlowFileOverTheFilmTest {
 
 open class SimulatedViewing : PickOverTheFilmTest.Searching() {
     internal val window = SimulatedWindow()
-    internal override fun renderedChange(ready: FileTrial.Ready) = window.check(false)
+    var pending: String? = null
+    internal override fun renderedChange(ready: FileTrial.Ready) = pending?.also { pending = null } ?: window.check(false)
 }
