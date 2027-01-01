@@ -2,20 +2,31 @@
 // Voz and Legenda in the player that is on the screen (#3938): what the lines
 // say of the source that plays, and what a tap on one asks for. Which lines
 // there are is language-lines.test.ts in packages/finder.
-import type { FilmPlayerProps, Source } from '@filmes/finder/web-player'
 import {
+  usePlayer,
+  type FilmPlayerProps,
+  type Source,
+} from '@filmes/finder/web-player'
+import {
+  act,
   cleanup,
+  renderHook,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+import { filmingVideo } from './filming-video.fixture'
 import FinderPlayer from './finder-player'
 import type { OpenPanel } from './player-loading'
 import { profile, storyPlayer } from './player.fixture'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const files = [['pt-BR', 'en'], ['de'], ['fr'], ['de']].map((audio, index) => ({
   next: index + 1,
@@ -25,7 +36,7 @@ const files = [['pt-BR', 'en'], ['de'], ['fr'], ['de']].map((audio, index) => ({
 
 function open(
   kind: OpenPanel['kind'],
-  player: Partial<typeof storyPlayer> & { pending?: boolean } = {},
+  player: Partial<ReturnType<typeof usePlayer>> = {},
   lists: Partial<FilmPlayerProps['profile']> = {},
   source: Partial<Source> = {},
 ) {
@@ -43,7 +54,7 @@ function open(
         leave: () => undefined,
       }}
       source={{
-        url: 'https://link.example/film.mp4',
+        url: 'data:video/mp4;base64,AAAA',
         next: 1,
         sources: [1, 2, 3, 4],
         sourceDetails: files,
@@ -113,14 +124,82 @@ it('the line she tapped is on while its file opens, and says which', () => {
   expect(lines()).toContainEqual(['Alemão (original)Abrindo Fonte 4', true])
 })
 
-it('a tap on a source label alone cannot confirm the voice', () => {
+it.each(
+  ['click', 'Enter', ' '].flatMap((key) =>
+    [true, false].map((anime) => ({ key, anime })),
+  ),
+)(
+  'confirming the current row with $key saves only an observed voice (anime $anime)',
+  async ({ key, anime: isAnime }) => {
+    const saved: unknown[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.endsWith('audio-anime'))
+        saved.push(JSON.parse(init.body as string))
+      if (url.endsWith('resolver'))
+        return Response.json({
+          ...files[2],
+          url: 'data:video/mp4;base64,AAAA',
+          originalAudio: ['fr'],
+          sourceDetails: files,
+          sources: [1, 2, 3, 4],
+        })
+      return Response.json({ position: 0, revisions: [1] })
+    })
+    const anime = {
+      ...film,
+      film: 'tt900010' + ['click', 'Enter', ' '].indexOf(key),
+      profile: {
+        ...film.profile,
+        preferredAudioLanguage: 'original',
+        animeAudio: 'subtitled',
+      },
+      details: { title: 'Show', anime: isAnime },
+      episode: { season: 1, episode: 1, episodeId: 'tt1', code: 'S01E01' },
+    }
+    const { result } = renderHook(() => usePlayer(anime, () => {}))
+    await act(() => result.current.play(0, false, 'error', false))
+    expect(result.current.source?.next).toBe(3)
+    const { video } = filmingVideo()
+    const tracks = Object.assign(new EventTarget(), { length: 0 })
+    Object.assign(video, { audioTracks: tracks })
+    await act(async () => {
+      result.current.attach(video)
+    })
+    open('voice', { audioChosen: result.current.audioChosen }, {}, { next: 3 })
+    const on = screen.getByRole('radio', { checked: true })
+    const confirm = () =>
+      key === 'click' ? fireEvent.click(on) : fireEvent.keyDown(on, { key })
+    const next = () =>
+      renderHook(() =>
+        usePlayer(
+          {
+            ...anime,
+            episode: { ...anime.episode, episode: 2, episodeId: 'tt2' },
+          },
+          () => {},
+        ),
+      ).result.current.viewing.audio
+    confirm()
+    expect(saved).toEqual([])
+    expect(next()).toBe('original')
+    // A native track without an HLS id now confirms what the file advertised.
+    Object.assign(tracks, { 0: { language: 'fr', enabled: true }, length: 1 })
+    act(() => {
+      confirm()
+    })
+    expect(saved).toMatchObject(isAnime ? [{ language: 'fr' }] : [])
+    expect(next()).toBe('fr')
+  },
+)
+
+it('the line that is on, pressed again, is a voice she picked', () => {
   const audioChosen = vi.fn<typeof storyPlayer.audioChosen>()
   const source = { sourceDetails: [{ ...files[2]!, next: 1 }] }
   open('voice', { audioChosen }, {}, source)
   const [on] = screen.getAllByRole('radio', { checked: true })
   expect(audioChosen).not.toHaveBeenCalled()
   fireEvent.click(on!)
-  expect(audioChosen).not.toHaveBeenCalled()
+  expect(audioChosen).toHaveBeenCalledExactlyOnceWith('fr', undefined, 'hint')
 })
 
 it.each([' ', 'Enter'])(
@@ -133,6 +212,6 @@ it.each([' ', 'Enter'])(
     fireEvent.keyDown(on, { key, repeat: true })
     const off = screen.getAllByRole('radio', { checked: false })[0]!
     fireEvent.keyDown(off, { key })
-    expect(audioChosen).not.toHaveBeenCalled()
+    expect(audioChosen.mock.calls).toEqual([['fr', undefined, 'hint']])
   },
 )

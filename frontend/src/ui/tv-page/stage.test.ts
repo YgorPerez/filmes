@@ -1048,8 +1048,8 @@ const closed = {
       : { status: 404, body: { error: 'no_source' } },
 }
 /** Plays in English or German, and changes as asked. */
-function twoLanguages() {
-  let at = 0
+function twoLanguages(start: 'en' | 'de' = 'en') {
+  let at = start === 'de' ? 1 : 0
   const asked: string[][] = []
   const film: ToFilm = (_, { languages }) => {
     asked.push(languages)
@@ -1067,8 +1067,18 @@ function twoLanguages() {
   return { film, asked }
 }
 
+test('a known dub without a track list stays out after the last conversion', async () => {
+  const { video, of } = await playing({
+    opens: () => 'media_error',
+    film: twoLanguages().film,
+    site: { ...closed, conversao: () => ok({}) },
+  })
+  expect(of('conversao')).toHaveLength(2)
+  expect(video.playing).toBe(false)
+})
+
 test('once no file opens, the converted version of the best one plays', async () => {
-  const { film, asked } = twoLanguages()
+  const { film, asked } = twoLanguages('de')
   const { video, of } = await playing({
     opens: () => 'media_error',
     film,
@@ -1112,7 +1122,7 @@ test('the remote changes the language, and the subtitle follows it', async () =>
   const { hears, last, video } = await playing({
     opens: () => 'media_error',
     film: twoLanguages().film,
-    tastes: { subtitleLanguage: 'de' },
+    tastes: { preferredAudioLanguage: 'en', subtitleLanguage: 'de' },
     site: {
       ...closed,
       conversao: () => ok({}),

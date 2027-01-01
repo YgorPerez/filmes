@@ -1,6 +1,11 @@
 // The voice a playlist starts in (#6130). hls.js starts in the playlist's own
 // default, which may be a dub, and the `<video>` lists none of its voices.
 import { PlaylistVoices } from '@filmes/finder/playlist-voices'
+import {
+  listedVoices,
+  setUnheard,
+  type ListedVoice,
+} from '@filmes/finder/unheard-voices'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import {
   useCallback,
@@ -14,11 +19,10 @@ type Engine = NonNullable<HlsJsAdapter['engine']>
 type PlaylistTrack = Engine['audioTracks'][number]
 type Attach = (video: HTMLVideoElement | null) => (() => void) | undefined
 
-/** The voice of a playlist, as the player chooses among those of a file. */
-type PlaylistVoice = { kind: string; language: string; label: string }
-type Choose = (tracks: readonly PlaylistVoice[]) => {
-  voice?: PlaylistVoice
+type Choose = (tracks: readonly ListedVoice[]) => {
+  voice?: ListedVoice
   leaves?: boolean
+  fails?: boolean
 }
 
 /** Marks the voice at `first` as the playlist's only default, which hls.js starts
@@ -39,8 +43,10 @@ function startsWith(voices: PlaylistTrack[], first: number) {
 }
 
 /** Starts the playlist of `media` in the voice `choose` gives, from its first
- * segment. `leaves`: no segment is asked for, another file comes. */
+ * segment. `leaves`: no segment is asked for, another file comes. `fails`: the
+ * element says so too, as of a file that broke. */
 export function startInVoice(
+  video: HTMLVideoElement,
   media: HlsJsAdapter,
   voices: PlaylistVoices,
   choose: Choose,
@@ -57,18 +63,19 @@ export function startInVoice(
     if (!engine) return
     const read: Parameters<typeof engine.on<typeof parsed>>[1] = (
       _,
-      { audioTracks },
+      { audioTracks, sessionData },
     ) => {
-      const listed = audioTracks.map((track) => ({
-        kind: track.default ? 'main' : 'alternative',
-        language: track.lang ?? '',
-        label: track.name,
-      }))
-      const { voice, leaves } = choose(listed)
+      const listed = listedVoices(audioTracks, sessionData)
+      setUnheard(
+        video,
+        listed.flatMap(({ unheard }, at) => (unheard ? [String(at)] : [])),
+      )
+      const { voice, leaves, fails } = choose(listed)
       if (leaves) {
         engine.detachMedia()
         // hls.js starts to load once every listener heard the playlist.
         queueMicrotask(() => engine.stopLoad())
+        if (fails) video.dispatchEvent(new Event('error'))
       } else if (voice) startsWith(audioTracks, listed.indexOf(voice))
     }
     engine.on(parsed, read)
@@ -106,6 +113,7 @@ function attachVoiced(
     const media = playing.current?.reader.current
     if (media && !over)
       stop = startInVoice(
+        video,
         media,
         voices,
         (tracks) => playing.current?.choose(tracks) ?? {},

@@ -165,6 +165,7 @@ import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import { EPISODE_METADATA_MS } from '@filmes/finder/playback-recovery'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
+import { unheardOn } from '@filmes/finder/unheard-voices'
 import { voiceName } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
@@ -372,6 +373,7 @@ type FileAudio = Pick<Voices, 'tracks' | 'on' | 'heard'> & { playing?: string }
 function browserAudio(
   { options, value: on }: NonNullable<AudioOptions>,
   listed: ListedAudio,
+  unheard: ReadonlySet<string>,
 ): FileAudio {
   const tracks = options.map(({ value }, index) => {
     const track = listed.find((t) => t.id === value)
@@ -380,6 +382,7 @@ function browserAudio(
       position: index + 1,
       language: track?.language,
       label: track?.label,
+      unheard: unheard.has(value),
     }
   })
   const playing = tracks.find(({ value }) => value === on)
@@ -390,8 +393,10 @@ function fileAudio(
   audio: AudioOptions,
   listed: ListedAudio,
   embedded: EmbeddedAudio,
+  unheard: ReadonlySet<string>,
 ): FileAudio {
-  if (audio && audio.options.length > 1) return browserAudio(audio, listed)
+  if (audio && audio.options.length > 1)
+    return browserAudio(audio, listed, unheard)
   if (!listsEmbedded(embedded))
     return { tracks: [], heard: listed[0]?.language }
   const { tracks, switching, playing } = embedded
@@ -475,7 +480,7 @@ function useAudioGroup(
   useEffect(() => {
     if (!native) request()
   }, [native, request])
-  const file = fileAudio(audio, listed, embedded)
+  const file = fileAudio(audio, listed, embedded, unheardOn(video))
   const { selectedLanguage } = player
   const voices = voiceLines({
     ...file,
@@ -507,7 +512,11 @@ function useAudioGroup(
       if (embedded.switching !== undefined || isSearch(value)) return
       const on = file.tracks.find((track) => track.value === value)
       const language = on ? on.language : file.heard
-      if (!language) return
+      if (!language) {
+        const hint = !on && audioHint(source)
+        if (hint) player.audioChosen(hint, undefined, 'hint')
+        return
+      }
       if (on && isAside(on))
         player.audioChosen(language, undefined, undefined, true)
       else player.audioChosen(language)

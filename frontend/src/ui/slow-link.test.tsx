@@ -7,6 +7,10 @@ import {
   playlistReading,
   readBy,
 } from '@filmes/finder/media-reading'
+import {
+  receiveFailures,
+  type FailureReceiver,
+} from '@filmes/finder/failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -740,6 +744,33 @@ it.each([0, 3])(
     // Asked for again, the file is not among those that failed.
     await act(() => player.current.play(0))
     expect(asked.at(-1)).toMatchObject({ from: 0, failedFiles: [] })
+  },
+)
+
+it.each(['motor_gone', 'session_gone'] as const)(
+  'an engine of the Motor that starts again is said until the film goes on (%s)',
+  async (reason) => {
+    const send = vi.fn<FailureReceiver['send']>()
+    const stop = receiveFailures({ leaves: async () => true, send })
+    const { player, video, asked, dry } = await plays(3, undefined, true)
+    dry()
+    await act(async () => player.current.segments.again(true, reason))
+    expect(player.current.recovering).toBe(
+      'O Motor do filmes parou de responder. Tentando de novo do mesmo ponto.',
+    )
+    await act(async () => player.current.segments.again(false))
+    expect(player.current.recovering).toBe('')
+    expect(player.current.failure).toBeUndefined()
+    expect(asked).toHaveLength(1)
+    // What the page recovered from is in the report of a later failure.
+    await act(async () => {
+      player.current.segments.lost('not_written', 500)
+      void player.current.mediaFailed(video, 1)
+    })
+    stop()
+    expect(send.mock.lastCall![0].steps).toContainEqual(
+      expect.objectContaining({ step: 'recovery', origin: reason }),
+    )
   },
 )
 

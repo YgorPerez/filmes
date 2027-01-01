@@ -41,6 +41,8 @@ export type PanelChoice = {
   spoken?: string
   /** The versions of a language, behind the arrow of its line (#3938). */
   versions?: readonly PanelChoice[]
+  /** It is there to say why it cannot be chosen. */
+  disabled?: boolean
 }
 
 export type PanelGroup = {
@@ -93,7 +95,7 @@ function ChoiceRow({
   versions?: () => void
 }) {
   const row = (
-    <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg">
+    <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-disabled:cursor-default has-disabled:text-fg-2 has-disabled:hover:bg-transparent has-focus-visible:outline-2 has-focus-visible:outline-fg">
       <input
         type="radio"
         name={name}
@@ -103,6 +105,7 @@ function ChoiceRow({
           [choice.spoken, choice.note].filter(Boolean).join(', ')
         }
         checked={choice.value === group.value}
+        disabled={choice.disabled}
         data-line={versions && choice.label}
         onChange={() => group.choose(choice.value)}
         // A radio that is on says nothing of another press.
@@ -117,7 +120,7 @@ function ChoiceRow({
           if (presses && !event.repeat && choice.value === group.value)
             group.confirm?.(choice.value)
         }}
-        className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+        className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default"
       />
       <InlineIcon
         name="check"

@@ -2,6 +2,7 @@
 // film in `fixture-list` is a picture and a tone, the same in every segment.
 import { readFileSync } from 'node:fs'
 import { speaks } from '@filmes/finder/playback-lifecycle'
+import { NO_DECODER } from '@filmes/finder/unheard-voices'
 import { isolateEpisodePosition } from './playback-steps'
 import { browseSeason, serveWholeEpisode } from './playback-support'
 import { expect, loginAsBruno, reactHydrated } from './support'
@@ -27,14 +28,21 @@ const segments = (init: string, name: string) =>
     '',
   ].join('\n')
 
-type Voice = { language: string; main?: true }
+type Voice = {
+  language: string
+  main?: true
+  /** Marked as one that does not play here, or only refused when asked for. */
+  unheard?: true
+  refused?: true
+}
 const master = (voices: Voice[]) =>
   [
     '#EXTM3U',
     '#EXT-X-VERSION:7',
-    ...voices.map(({ language, main }, k) => {
+    ...voices.map(({ language, main, unheard }, k) => {
+      const mark = unheard ? `,CHARACTERISTICS="${NO_DECODER}"` : ''
       const own = main ? 'YES' : 'NO'
-      return `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="${language}",NAME="${language}",DEFAULT=${own},AUTOSELECT=${own},URI="audio${k}.m3u8"`
+      return `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="${language}",NAME="${language}",DEFAULT=${own},AUTOSELECT=${own}${mark},URI="audio${k}.m3u8"`
     }),
     '#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.42c00c,mp4a.40.2",AUDIO="aud"',
     'video.m3u8',
@@ -94,6 +102,13 @@ export async function opensByMotor(
     if (!n) return route.fulfill({ headers: cors, status: 404 })
     numbers.push(Number(n))
     parts.push(`${file}:${k ? voices[Number(k)]!.language : 'picture'}`)
+    const { unheard, refused } = voices[Number(k ?? 0)]!
+    if (k && (unheard || refused))
+      return route.fulfill({
+        headers: cors,
+        status: 415,
+        contentType: 'text/plain',
+      })
     return route.fulfill({
       headers: cors,
       body: part(k ? 'voice.m4s' : 'video.m4s'),

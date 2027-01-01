@@ -9,6 +9,12 @@ import {
   type Playlist,
 } from '@filmes/finder/media-reading'
 import { spares, type LostReason } from '@filmes/finder/web-player'
+import {
+  setUnheard,
+  unheardOn,
+  voicePlayback,
+  type VoicePlayback,
+} from '@filmes/finder/unheard-voices'
 import type { HlsJsAdapter } from '@videojs/react/media/hlsjs-video'
 import type { Source } from '@filmes/finder/web-player'
 
@@ -124,10 +130,18 @@ const againGap = (turn: number) => Math.min(8000, 2000 * 2 ** turn)
 /** How long a browser has to begin to play what it holds. */
 const DECODES_MS = 10_000
 
+/** The Motor starts its engine again a second after it ends, or a few after one
+ * that ends again (`engine.go`). For how long the page asks whether it is back,
+ * and how often. A pending playlist shares the same deadline. */
+const ENGINE_BACK_MS = 15_000
+const ENGINE_ASK_MS = 1000
+
 /** Why hls.js got no more of the film, by the status the Motor answered. */
 const LOST: Record<number, LostReason> = {
   0: 'motor_gone',
   404: 'session_gone',
+  // Of the voice, whatever the segment (#6109).
+  415: 'no_decoder',
   // The Motor keeps the segment, and gives it once the disk takes it (#6047).
   500: 'not_written',
   502: 'source_failed',
@@ -136,15 +150,17 @@ const LOST: Record<number, LostReason> = {
 /** The Motor's own gate answers in JSON when the engine behind it is down
  * (`gate.go`): 502 to the request under way as it ends, and 503 until it starts
  * again. The engine says in plain text that its source failed. */
-const engineDown = (status: number, request: unknown) =>
-  (status === 502 || status === 503) &&
-  request instanceof XMLHttpRequest &&
-  /json/.test(request.getResponseHeader('content-type') ?? '')
+const engineDown = (status: number, type: string | null) =>
+  (status === 502 || status === 503) && /json/.test(type ?? '')
+const typeOf = (request: unknown) =>
+  request instanceof XMLHttpRequest
+    ? request.getResponseHeader('content-type')
+    : null
 /** What hls.js says of a request it gave up. */
 type Failed = {
   fatal: boolean
   details: string
-  frag?: { type: string }
+  frag?: { type: string; url?: string }
   response?: { code?: number }
   networkDetails?: unknown
 }
@@ -152,9 +168,17 @@ function reasonOf({ details, response, networkDetails }: Failed): LostReason {
   const status = response?.code
   if (status === undefined)
     return details === 'fragLoadTimeOut' ? 'motor_silent' : 'unreadable'
-  if (engineDown(status, networkDetails)) return 'motor_gone'
+  if (engineDown(status, typeOf(networkDetails))) return 'motor_gone'
   return LOST[status] ?? 'refused'
 }
+/** Whether the next engine can go on with this play (#6093): asked for the same
+ * playlist, it opens the file again under the same addresses. An episode in
+ * several qualities (`episode.go`) reads the engine that ended, and is over. */
+const engineMayReturn = (reason: LostReason, { frag, response }: Failed) =>
+  (reason === 'session_gone' ||
+    // With no answer at all, the Motor itself closed.
+    (reason === 'motor_gone' && Boolean(response?.code))) &&
+  /\/hlsv2\//.test(frag?.url ?? '')
 /** With these the Motor still works, and what failed may come back. */
 const MAY_COME_BACK = new Set<LostReason>([
   'source_failed',
@@ -197,6 +221,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         /** Counted until here, and whether it stands still since. */
         counted: number
         stands: boolean
+        /** Since when the engine of the Motor is gone. */
+        gone?: number
       }
     | undefined
   let over = false
@@ -285,6 +311,50 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     }
     return stop
   }
+  /** Asks the Motor for the playlist again until its engine is back, and then
+   * for the place where the film is by then. `ends` hears that it is not. One
+   * that is back and fails `again` is not asked at once: it may do so at each
+   * request. */
+  const awaitEngine = (
+    video: HTMLVideoElement,
+    gone: number,
+    again: boolean,
+    ends: (status?: number) => void,
+  ) => {
+    const left = new AbortController()
+    let timer: number
+    const deadline = gone + ENGINE_BACK_MS
+    const expire = () => {
+      left.abort()
+      window.clearTimeout(timer)
+      ends()
+    }
+    const limit = window.setTimeout(expire, deadline - performance.now())
+    const ask = async () => {
+      if (performance.now() >= deadline) return expire()
+      // No answer is the Motor closed, or this wait over: `left` tells which.
+      const answer = await fetch(engine.url!, {
+        cache: 'no-store',
+        signal: left.signal,
+      }).catch(() => undefined)
+      if (left.signal.aborted) return
+      if (performance.now() >= deadline) return expire()
+      if (answer?.ok) {
+        window.clearTimeout(limit)
+        return engine.startLoad(video.currentTime)
+      }
+      const type = answer?.headers.get('content-type') ?? null
+      if (answer && !engineDown(answer.status, type)) return ends(answer.status)
+      timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
+    }
+    if (again) timer = window.setTimeout(() => void ask(), ENGINE_ASK_MS)
+    else void ask()
+    return () => {
+      left.abort()
+      window.clearTimeout(limit)
+      window.clearTimeout(timer)
+    }
+  }
   /** Another place she goes to is asked for at once, with a time of its own. */
   const elsewhere = (video: HTMLVideoElement) => {
     const goes = () => {
@@ -297,8 +367,25 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     video.addEventListener('seeking', goes)
     return () => video.removeEventListener('seeking', goes)
   }
-  const came = (kind: string) => {
+  /** The last voice of which a segment came. What opens its segments has no
+   * sound, and the Motor may give it for a voice that does not play. */
+  const playback: VoicePlayback = {}
+  // hls.js reports the very fragment passed to load. A later pick or a new
+  // playlist may already own the same element when its error arrives.
+  let audioRequest:
+    | { frag: object; track: number; video: HTMLVideoElement }
+    | undefined
+  let attached: HTMLVideoElement | undefined
+  const came = (kind: string, track: number | undefined) => {
     diskTold = false
+    if (track !== undefined && !over && track === engine.audioTrack) {
+      playback.sounded = track
+      if (playback.pending?.id === String(track)) {
+        const { save } = playback.pending
+        playback.pending = undefined
+        save()
+      }
+    }
     if (failing?.kind === kind) {
       failing = undefined
       release?.()
@@ -329,6 +416,20 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         })
       }
       filmFailed = false
+      if (frag.type === 'audio' && attached !== video) {
+        attached = video
+        voicePlayback.set(video, playback)
+      }
+      const request =
+        frag.type === 'audio'
+          ? { frag, track: engine.audioTrack, video }
+          : undefined
+      if (request) audioRequest = request
+      const stale = () =>
+        over ||
+        video !== film() ||
+        (request &&
+          (request !== audioRequest || request.track !== engine.audioTrack))
       fragmentLoading(video, frag)
       const done = askSegment(video, frag.type)
       this.leave = done
@@ -346,13 +447,21 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ...callbacks,
           onSuccess: (...data) => {
             done?.()
-            came(frag.type)
+            if (!stale())
+              came(
+                frag.type,
+                frag.sn === 'initSegment' ? undefined : request?.track,
+              )
             callbacks.onSuccess(...data)
           },
           // It stays asked, until `onFatal` says what comes next. hls.js only
           // decides after this returns, so the mark holds until the next one.
           onError: (...data) => {
             this.leave = undefined
+            if (request && data[0].code === 415 && stale()) {
+              done?.()
+              return callbacks.onAbort?.(data[3], data[1], data[2])
+            }
             filmFailed = video.readyState > 0
             // hls.js asks for an opening again by itself, and says nothing.
             if (!filmFailed && !diskTold && data[0].code === 500) {
@@ -403,7 +512,15 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   >
   const onFatal = (_: typeof failed, data: Failed) => {
     const video = film()
-    if (!data.fatal || !data.frag || !video) return
+    if (over || !data.fatal || !data.frag || !video) return
+    if (
+      data.frag.type === 'audio' &&
+      data.response?.code === 415 &&
+      (audioRequest?.frag !== data.frag ||
+        audioRequest.video !== video ||
+        audioRequest.track !== engine.audioTrack)
+    )
+      return
     const status = data.response?.code
     const reason = reasonOf(data)
     // hls.js had its tries, and nothing else tells the player.
@@ -412,7 +529,24 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
       video.dispatchEvent(new Event('error'))
       return
     }
-    breaks(video, data.frag.type, reason, status)
+    if (
+      reason === 'no_decoder' &&
+      data.frag.type === 'audio' &&
+      turnsBack(video)
+    )
+      return
+    breaks(video, data.frag.type, reason, status, engineMayReturn(reason, data))
+  }
+  /** What she turned to does not play here, and the list did not say so: the
+   * voice before it, if one sounded, goes on (#6109). */
+  const turnsBack = (video: HTMLVideoElement) => {
+    const { sounded } = playback
+    if (sounded === undefined || sounded === engine.audioTrack) return false
+    setUnheard(video, [...unheardOn(video), String(engine.audioTrack)])
+    playback.pending = undefined
+    engine.audioTrack = sounded
+    engine.startLoad(video.currentTime)
+    return true
   }
   /** A segment of a film that opened does not come. */
   const breaks = (
@@ -420,10 +554,39 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
     kind: string,
     reason: LostReason,
     status: number | undefined,
+    engineReturns: boolean,
   ) => {
     release?.()
     count()
     failing ??= fails(kind)
+    const before = failing.gone
+    const gone = engineReturns ? (before ?? performance.now()) : undefined
+    failing.gone = gone
+    if (
+      gone !== undefined &&
+      performance.now() - gone < ENGINE_BACK_MS &&
+      !owner.hadItsTime()
+    ) {
+      // Another file would meet the same Motor.
+      const stops = [
+        awaitEngine(video, gone, before !== undefined, (now) =>
+          givesUp(
+            video,
+            now === undefined ? reason : (LOST[now] ?? 'refused'),
+            now ?? status,
+            false,
+          ),
+        ),
+        counts(video),
+        // A seek changes currentTime. The pending playlist reads it on return
+        // without starting a fresh wait for the same engine.
+        whenDry(video, () => owner.again(true, reason)),
+      ]
+      release = () => {
+        for (const stop of stops) stop()
+      }
+      return
+    }
     const mayComeBack = MAY_COME_BACK.has(reason) && !owner.hadItsTime()
     // Another file through the same Motor meets the same disk.
     const isOnly = () => reason === 'not_written' || owner.only()
@@ -487,6 +650,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   >
   /** hls.js reads the setting right after this event, for this list alone. */
   const onPlace = () => {
+    audioRequest = undefined
+    playback.sounded = undefined
+    playback.pending = undefined
     config.startPosition = owner.startsAt() || -1
     queueMicrotask(() => {
       config.startPosition = -1
@@ -496,6 +662,8 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   engine.on(failed, onFatal)
   return () => {
     over = true
+    if (attached && voicePlayback.get(attached) === playback)
+      voicePlayback.delete(attached)
     release?.()
     engine.off(parsed, onPlace)
     engine.off(failed, onFatal)
