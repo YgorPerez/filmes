@@ -365,6 +365,8 @@ type Selection = {
    * next play starts from. Any other voice was the player's choice, and it
    * chooses again (#6130). */
   hers?: string
+  /** Last confirmed dialogue, kept apart from a request still opening. */
+  confirmed?: string
   /** What plays is a commentary she picked: `hers` is as it was before it. */
   aside?: boolean
   /** The very track she picked, for when the same file opens again. */
@@ -527,11 +529,12 @@ function previousPlay(props: FilmPlayerProps): Pick<
 /** Whether the voice `wanted` came: one that did not come plays in no file. */
 function voiceCameIn(
   video: HTMLVideoElement,
-  { original }: Selection,
+  { original, aside }: Selection,
   wanted: string,
   /** What the page itself plays of the file, which its label may not say. */
   read?: string,
 ) {
+  if (aside) return false
   // A release label cannot confirm what played. Use the reader or the
   // browser's active dialogue, never an unidentified track or commentary.
   const active = audioOf(video).find((track) => track.enabled)
@@ -554,13 +557,14 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { hers, aside, subtitles, picked, byHand, pickedVoice } = selection
-    const came = hers && (aside || voiceCameIn(video, selection, hers, read))
+    const { hers, subtitles, picked, byHand, pickedVoice } = selection
+    if (hers && voiceCameIn(video, selection, hers, read))
+      selection.confirmed = hers
     browserStorage()?.setItem(
       key,
       JSON.stringify({
         fileId,
-        voice: came && !alone ? hers : undefined,
+        voice: alone ? undefined : selection.confirmed,
         subtitles,
         picked:
           (picked &&
@@ -635,7 +639,10 @@ function rememberVoice(
   // The page may play the voice itself, beside what the browser lists.
   selection.aside =
     aside ?? (on && language(on.language) === language(code) && isAside(on))
-  if (!selection.aside) selection.hers = selection.audio
+  if (!selection.aside) {
+    selection.hers = selection.audio
+    selection.confirmed = selection.audio
+  }
   selection.recalled = undefined
   // The page may play the voice itself, which the browser does not list.
   selection.exact =
@@ -10203,9 +10210,12 @@ export function usePlayer(
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
   const dials = useRef<Dials>(undefined)
-  const [initialTracks] = useState(() => previousPlay(given))
+  // Inheriting a voice changes track order, never the episode storage key.
+  const [initialTracks] = useState(() =>
+    previousPlay({ ...input, profile: base }),
+  )
   const successful = useRef<HTMLVideoElement | null>(null)
-  const [key] = useState(() => playbackKey(given))
+  const [key] = useState(() => playbackKey({ ...input, profile: base }))
   /** It played when Ver na TV stopped it. */
   const held = useRef(false)
   /** Ver na TV waits for the TV's answer: over once the film stays here. */
@@ -11016,6 +11026,7 @@ export function usePlayer(
                   recalled: initialTracks.audio,
                 }
               : {}
+      if (!successful.current) selection.current.confirmed = initialTracks.hers
       if (!successful.current && hers && hers !== initialTracks.hers)
         Object.assign(selection.current, {
           hers,

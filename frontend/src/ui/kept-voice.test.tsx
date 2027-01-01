@@ -329,6 +329,38 @@ const episode = (
 const ALL = ['ru', 'en', 'de']
 
 describe('the next episode (#6162)', () => {
+  it('keeps each episode under her profile when the inherited voice changes', async () => {
+    const tracks = [...ALL, 'fr', 'es']
+    for (const [at, code] of ['en', 'fr', 'es'].entries()) {
+      const page = await plays(tracks, episode(at + 1))
+      await page.picks(code)
+      await page.leave()
+    }
+    expect((await plays(tracks, episode(2))).on()).toBe('fr')
+  })
+
+  it.each([undefined, 'fr'])(
+    'commentary cannot confirm a missing voice after a previous pick of %s',
+    async (prior) => {
+      const page = await plays(['ru', 'de', 'fr'], episode(1))
+      if (prior) await page.picks(prior)
+      await page.asks('en')
+      await page.shows(['ru', 'en Commentary'])
+      await page.picks('en Commentary')
+      await page.leave()
+      const key = Object.keys(localStorage).find((k) =>
+        k.startsWith('finder:last:'),
+      )!
+      const last = JSON.parse(localStorage.getItem(key)!) as {
+        voice?: string
+        picked?: boolean
+      }
+      expect(last.voice).toBe(prior)
+      expect(last.picked).toBeUndefined()
+      expect((await plays([...ALL, 'fr'], episode(2))).on()).toBe(prior ?? 'de')
+    },
+  )
+
   it.each(['before', 'after'])(
     'a read %s the old player detached cannot confirm a reopened file',
     async (when) => {
