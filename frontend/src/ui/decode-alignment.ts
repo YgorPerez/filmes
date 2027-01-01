@@ -51,6 +51,7 @@ async function pictures(track: InputVideoTrack, start: number) {
 // unsupported sample rates must never turn into zero-filled matching PCM.
 async function samplesOf(track: InputAudioTrack, start: number) {
   const points = new Map<number, number>()
+  let nextTime: number | undefined
   for await (const sample of new AudioSampleSink(track).samples(
     start,
     start + 2.5,
@@ -65,6 +66,12 @@ async function samplesOf(track: InputAudioTrack, start: number) {
       // AAC packets have 1024 frames. Keep phase across packet boundaries
       // when the packet length is not a multiple of the decimation step.
       const first = Math.round(sample.timestamp * sample.sampleRate)
+      if (
+        nextTime !== undefined &&
+        first !== Math.round(nextTime * sample.sampleRate)
+      )
+        return
+      nextTime = (first + sample.numberOfFrames) / sample.sampleRate
       for (
         let i = ((-first % step) + step) % step;
         i < sample.numberOfFrames;
@@ -113,22 +120,41 @@ export async function decodeWindow(
   if (picturesAt.length < 3) return null
   const points = await samplesOf(audio, Math.max(0, start - 0.25))
   if (!points) return null
-  const samples: PreviewEvidence['samples'] = []
-  for (const { ms, luma } of picturesAt) {
-    const pcm = new Int16Array(32)
-    for (let i = 0; i < pcm.length; i++) {
-      const point = points.get(ms * 8 + i)
-      if (point === undefined) return null
-      pcm[i] = point
-    }
-    samples.push({
+  const decoded = decodedSamples(picturesAt, points)
+  return decoded
+    ? { edition, language, role: 'original', captions: null, ...decoded }
+    : null
+}
+
+export function decodedSamples(
+  picturesAt: { ms: number; luma: string }[],
+  points: ReadonlyMap<number, number>,
+) {
+  // The shared 4 ms probes remain available to older readers. Verify every
+  // intervening 8 kHz sample too, including the final probe. A missing point
+  // is unknown even when both files lack it at exactly the same time.
+  const first = picturesAt[0]?.ms
+  const last = picturesAt.at(-1)?.ms
+  if (first === undefined || last === undefined) return null
+  const length = (last - first) * 8 + 32
+  if (length < 32 || length > points.size) return null
+  const pcm = new Int16Array(length)
+  for (let i = 0; i < length; i++) {
+    const point = points.get(first * 8 + i)
+    if (point === undefined) return null
+    pcm[i] = point
+  }
+  const continuousPcm = hex(new Uint8Array(pcm.buffer))
+  const samples = picturesAt.map(({ ms, luma }) => {
+    const offset = (ms - first) * 8 * 4
+    return {
       ms,
       luma,
-      pcm: hex(new Uint8Array(pcm.buffer)),
       audioMs: ms,
-    })
-  }
-  return { edition, language, role: 'original', captions: null, samples }
+      pcm: continuousPcm.slice(offset, offset + 128),
+    }
+  })
+  return { samples, continuousPcm }
 }
 
 export const decodeAlignment: ReadAlignment = async (video, at, signal) => {

@@ -102,6 +102,7 @@ export class SlowFiles {
   private previous?: number
   private delay = 0
   private retryAt = 0
+  private afterMismatch = 0
 
   restore(
     now: number,
@@ -117,17 +118,22 @@ export class SlowFiles {
     const higher = eligible
       .map((file) => file.resolution ?? 0)
       .filter((value) => value > height)
+    // After exhausting an incompatible tier, give the next eligible one
+    // a turn. Wrap after the highest so a temporary failure can recover.
+    const remaining = higher.filter((value) => value > this.afterMismatch)
+    if (remaining.length) return Math.min(...remaining)
     if (higher.length) return Math.min(...higher)
   }
 
-  restoreFailed(now: number) {
+  restoreFailed(now: number, exhausted = 0) {
+    this.afterMismatch = exhausted
     this.delay = recoveryDelay(this.delay)
     this.retryAt = now + WINDOW_MS * 2 + this.delay
     this.watch.again()
   }
 
   restored(file?: string) {
-    this.delay = this.retryAt = 0
+    this.afterMismatch = this.delay = this.retryAt = 0
     this.kept = undefined
     if (file) this.files.delete(file)
     this.lowered = undefined
@@ -135,6 +141,7 @@ export class SlowFiles {
   }
 
   picked() {
+    this.afterMismatch = 0
     this.kept = undefined
     this.previous = undefined
     this.watch.again()
@@ -148,7 +155,7 @@ export class SlowFiles {
     this.cancelCheck()
     this.check = undefined
     this.previous = undefined
-    this.delay = this.retryAt = 0
+    this.afterMismatch = this.delay = this.retryAt = 0
     this.watch.clear()
     this.files.clear()
     this.kept = undefined
@@ -654,6 +661,10 @@ export class SlowChange<F extends SourceDetail, S> {
     )
       return new TooLate()
     return this.of.refused(trial.opened!, video)
+  }
+
+  get incompatibleHeight() {
+    return this.of.restoring && this.mismatches.size ? this.height : undefined
   }
 
   private mismatch(trial: Trial<F, S>) {

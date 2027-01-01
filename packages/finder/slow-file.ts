@@ -321,6 +321,8 @@ export type PreviewEvidence = {
     language: string
     cues: { start: number; end: number; text: string }[]
   } | null
+  /** Browser PCM from the first picture through the last 4 ms probe. */
+  continuousPcm?: string
   samples: { ms: number; luma: string; audioMs: number | null; pcm: string }[]
 }
 
@@ -343,6 +345,15 @@ function compareMedia(
   const frames = film.samples
   if (!frames?.length || frames.length !== candidate.samples?.length)
     return 'scene'
+  if (film.continuousPcm !== candidate.continuousPcm) return 'audio'
+  if (film.continuousPcm !== undefined) {
+    const length = (frames[frames.length - 1].ms - frames[0].ms) * 8 + 32
+    if (
+      film.continuousPcm.length !== length * 4 ||
+      !/^[a-f0-9]+$/.test(film.continuousPcm)
+    )
+      return 'audio'
+  }
   // One frame of the 4 fps control on either side. Distant motion cannot prove this cut.
   const at = frames.findIndex((frame) => frame.ms === place.atMs)
   const before = frames[at - 1]
@@ -366,7 +377,10 @@ function compareMedia(
       frame.ms !== other.ms
     )
       return 'scene'
+    const offset = (frame.ms - frames[0].ms) * 8 * 4
     if (
+      (film.continuousPcm !== undefined &&
+        film.continuousPcm.slice(offset, offset + 128) !== frame.pcm) ||
       frame.audioMs !== frame.ms ||
       other.audioMs !== other.ms ||
       !/^[a-f0-9]{128}$/.test(frame.pcm) ||

@@ -20,6 +20,7 @@ export type Alignment = {
   film: HTMLVideoElement
   original: string
   read: ReadAlignment
+  continuousAudio?: boolean
   track?: (element: HTMLVideoElement) => TextTrack | undefined
 }
 
@@ -175,7 +176,8 @@ export function alignedPlayback(
       const check = new CandidatePace().preview(place)
       const pair = elements.map((element, index) => {
         const file = evidence[index]
-        if (!file) return null
+        if (!file || (current.continuousAudio && !file.continuousPcm))
+          return null
         const track = selected(element)
         if (track === null || tracks[index] !== track) return null
         if (!track) return file

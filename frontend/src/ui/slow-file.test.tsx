@@ -143,6 +143,11 @@ const props: FilmPlayerProps = {
     return {
       ...file,
       language: originalAudio![0]!.split('-')[0]!,
+      continuousPcm: file.samples
+        .map(({ pcm }, i) =>
+          i === file.samples.length - 1 ? pcm : pcm.padEnd(250 * 8 * 4, '0'),
+        )
+        .join(''),
       samples: file.samples.map(({ ms, ...sample }) => ({
         ...sample,
         ms: at + ms,
@@ -603,6 +608,19 @@ it('a file on its way goes when she picks another', async () => {
   expect(current()).toBe('c')
   expect(told.some((body) => body.deliveryAttempt)).toBe(false)
   expect(player().source?.told).toBe('Tocando em 720p.')
+})
+
+it('does not upgrade a manually selected 480p file with sustained headroom', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 1080), file(2, 'b', 480), file(3, 'c', 720)]
+  const session = await playing(2)
+  await act(async () => void session.player().chooseSource(2))
+  await session.runs(3)
+  expect(session.player().source?.manual).toBe(true)
+  asked = []
+  await session.runs(90)
+  expect(expected()).toEqual([])
+  expect(session.file()).toBe('b')
 })
 
 it('holds a manual file while it still plays', async () => {
@@ -1508,6 +1526,44 @@ it.each(['cellular', 'unknown', 'saveData', 'memory', 'buffer', 'cancelled'])(
   },
 )
 
+it.each([
+  'matching',
+  'gap',
+  'sparse',
+  'both missing',
+  'silence',
+  'changed',
+  'shared zero',
+])('compares continuous PCM between frames with %s audio', async (kind) => {
+  const { decodedSamples } = await import('./decode-alignment')
+  const read = props.readAlignment!
+  vi.spyOn(props, 'readAlignment').mockImplementation(
+    async (video, at, signal) => {
+      const evidence = (await read(video, at, signal))!
+      if (kind === 'sparse') return { ...evidence, continuousPcm: undefined }
+      const points = new Map<number, number>()
+      for (let i = 0; i < 8000; i++) points.set(at * 8 + i, 17)
+      if (kind === 'both missing') points.delete((at + 20) * 8)
+      if (kind === 'shared zero') points.set((at + 20) * 8, 0)
+      if (video.muted) {
+        // 20 ms after a frame, outside the old 4 ms probe.
+        const index = (at + 20) * 8
+        if (kind === 'gap') points.delete(index)
+        if (kind === 'silence') points.set(index, 0)
+        if (kind === 'changed') points.set(index, 18)
+      }
+      const decoded = decodedSamples(evidence.samples, points)
+      if (!decoded) return null
+      return { ...evidence, ...decoded }
+    },
+  )
+  const session = await playing()
+  await session.runs(18)
+  expect(session.file()).toBe(
+    kind === 'matching' || kind === 'shared zero' ? 'b' : 'a',
+  )
+})
+
 it('a commentary track cannot stand in for the original at promotion', () => {
   const video = Object.assign(document.createElement('video'), {
     audioTracks: [{ enabled: true, language: 'en', label: 'Commentary' }],
@@ -2285,9 +2341,7 @@ function playingFallback(target = '2160') {
   })
 }
 
-it('accepts an intermediate recovery below an explicitly selected ceiling', async () => {
-  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
-  files = [file(1, 'a', 1080), file(2, 'b', 720), file(3, 'c', 1440)]
+async function explicitlyReduced() {
   const session = await playingFallback('1080')
   await act(async () => session.player().chooseQuality(1080))
   // Model the result of #6253 without deciding when to downgrade here.
@@ -2297,6 +2351,51 @@ it('accepts an intermediate recovery below an explicitly selected ceiling', asyn
     current.sourceDetails!.find((d) => d.fileId === current.fileId)!,
     { resolution: 480 },
   )
+  return session
+}
+
+it.each(['automatic', 'explicit'])(
+  'skips an incompatible 720p edition on the next recovery from 480p in %s mode',
+  async (mode) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [
+      file(1, 'a', 1080),
+      file(2, 'b', 720),
+      file(3, 'c', 1080),
+      file(4, 'd', 1440),
+    ]
+    if (mode === 'automatic') {
+      files.pop()
+      files[0]!.resolution = 480
+    }
+    const compared: string[] = []
+    const read = props.readAlignment!
+    vi.spyOn(props, 'readAlignment').mockImplementation(
+      async (video, at, signal) => {
+        const evidence = (await read(video, at, signal))!
+        if (video.muted) compared.push(expected().at(-1)!)
+        if (video.muted && expected().at(-1) === 'b')
+          evidence.edition += '-different'
+        return evidence
+      },
+    )
+    const session =
+      mode === 'automatic' ? await playing(2) : await explicitlyReduced()
+    session.reel().rate = 2
+    await session.runs(100)
+    expect(compared).toEqual(['b', 'c'])
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.file()).toBe('c')
+    expect(session.player().pickedQuality).toBe(
+      mode === 'explicit' ? 1080 : undefined,
+    )
+  },
+)
+
+it('accepts an intermediate recovery below an explicitly selected ceiling', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 1080), file(2, 'b', 720), file(3, 'c', 1440)]
+  const session = await explicitlyReduced()
   session.reel().rate = 2
   await session.runs(75)
   expect(expected()).toEqual(['b'])

@@ -5586,7 +5586,12 @@ function useSource(
           )
             return
           applyDelay(video.textTracks, delayFor(found))
-          return { film, original: language(wanted), read }
+          return {
+            film,
+            original: language(wanted),
+            read,
+            continuousAudio: true,
+          }
         },
         won(found, since) {
           slow.current.watch.prepared(performance.now() - now)
@@ -5600,7 +5605,11 @@ function useSource(
         },
         over() {
           tells('kept')
-          if (restore) slow.current.restoreFailed(performance.now())
+          if (restore)
+            slow.current.restoreFailed(
+              performance.now(),
+              mine.change.incompatibleHeight,
+            )
           else slow.current.keeps(from)
           dropSlow()
           if (!restore) void recheckPreparing(from)
