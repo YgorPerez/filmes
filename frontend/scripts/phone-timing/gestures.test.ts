@@ -6,6 +6,7 @@ import type { Reading } from '../../e2e/vote-gestures'
 import {
   builds,
   comparable,
+  divergences,
   gestureHistory,
   gestures,
   verifyGesture,
@@ -19,6 +20,7 @@ function example(g: Gesture, votes = 1, late = 0): Reading {
   const starts = (g.gap === null ? [100] : [100, 100 + (interval ?? 0)]).map(
     (at, i) => ({
       at,
+      id: g.gap === 'pinch' ? i : 0,
       x: 100 + (g.gap === 'pinch' ? (i ? 12 : -12) : 0),
       y: 200,
       target: true,
@@ -31,8 +33,12 @@ function example(g: Gesture, votes = 1, late = 0): Reading {
     x: 100,
     y: 200,
     starts,
-    ends: starts.map((s) => s.at + 50),
-    clicks: Array.from({ length: votes }, (_, i) => starts[i]!.at + 50),
+    ends: starts.map((s) => ({ id: s.id, at: s.at + 50, type: 'touchend' })),
+    pointers: [],
+    clicks: Array.from({ length: votes }, (_, i) => ({
+      at: starts[i]!.at + 50,
+      target: true,
+    })),
     advanced: votes,
     votes,
     before: 1,
@@ -56,9 +62,15 @@ test('outcomes are observations, only document cadence and geometry decide compa
   expect(comparable(zero, example(g, 2, 31))).toBe(false)
   expect(comparable(example(g, 1, -16), example(g, 1, 16))).toBe(false)
   expect(comparable(zero, { ...zero, x: 103 })).toBe(false)
-  expect(comparable(zero, { ...zero, ends: [181, 300] })).toBe(false)
+  expect(
+    comparable(zero, {
+      ...zero,
+      ends: zero.ends.map((e, i) => ({ ...e, at: i ? 300 : 181 })),
+    }),
+  ).toBe(false)
   for (const change of [
     { interval: 149 },
+    { peak: 1, after: 2 },
     { before: 2 },
     { x: 110 },
     { undo: [{ advanced: 1, votes: 1 }] },
@@ -67,6 +79,100 @@ test('outcomes are observations, only document cadence and geometry decide compa
     { clicks: [-1] },
   ]) {
     expect(() => verifyGesture({ ...zero, ...change }, g)).toThrow(
+      'Invalid gesture evidence',
+    )
+  }
+})
+
+test('changed targets and divergent effects stay visible independently of cadence', () => {
+  const g = gestures[1]!
+  const sample = example(g, 2)
+  const mismatch = {
+    ...sample,
+    advanced: 1,
+    clicks: [],
+    starts: [sample.starts[0], { ...sample.starts[1], target: false }],
+  }
+  verifyGesture(mismatch, g)
+  expect(comparable(sample, mismatch)).toBe(true)
+  expect(divergences(mismatch)).toEqual([
+    'advance-vote-mismatch',
+    'click-vote-mismatch',
+    'second-target-changed',
+  ])
+  const moved = {
+    ...sample,
+    clicks: sample.clicks.map((c) => ({ ...c, target: false })),
+  }
+  verifyGesture(moved, g)
+  expect(divergences(moved)).toEqual(['click-target-changed'])
+  const history = gestureHistory(
+    arm(0) + arm(1).replace('"advanced":0', '"advanced":1'),
+  )
+  expect(history.arms[1]!.divergences[0]!.flags).toEqual([
+    'advance-vote-mismatch',
+  ])
+})
+
+test('touch cancellation is evidence but cannot supply a hold. Pointer cancellation alone does not end a touch', () => {
+  const g = gestures[1]!
+  const full = example(g, 2)
+  const pointer = {
+    ...full,
+    pointers: [
+      { id: 8, type: 'pointerdown', at: 250 },
+      { id: 8, type: 'pointercancel', at: 270 },
+    ],
+  }
+  verifyGesture(pointer, g)
+  expect(comparable(full, pointer)).toBe(true)
+  const cancelled = {
+    ...pointer,
+    ends: [full.ends[0], { id: 0, type: 'touchcancel', at: 270 }],
+    after: 2,
+    peak: 2,
+  }
+  verifyGesture(cancelled, g)
+  expect(comparable(full, cancelled)).toBe(false)
+  expect(comparable(cancelled, full)).toBe(false)
+  for (const invalid of [
+    { ...pointer, ends: full.ends.slice(0, 1) },
+    { ...pointer, pointers: pointer.pointers.slice(1) },
+    {
+      ...pointer,
+      pointers: [{ id: 8, type: 'pointerdown', at: 120 }, pointer.pointers[1]],
+    },
+    { ...pointer, pointers: pointer.pointers.slice(0, 1) },
+    { ...pointer, ends: [full.ends[0], pointer.pointers[1]] },
+    {
+      ...cancelled,
+      ends: [full.ends[0], { id: 1, type: 'touchcancel', at: 270 }],
+    },
+    {
+      ...cancelled,
+      ends: [full.ends[0], { id: 0, type: 'touchcancel', at: 240 }],
+    },
+  ])
+    expect(() => verifyGesture(invalid, g)).toThrow('Invalid gesture evidence')
+})
+
+test('pinch requires one terminal event for each distinct touch, in either end order', () => {
+  const g = gestures[3]!
+  const full = example(g, 0)
+  const cancelled = {
+    ...full,
+    ends: [{ id: 1, type: 'touchcancel', at: 120 }, full.ends[0]],
+  }
+  verifyGesture(cancelled, g)
+  expect(comparable(cancelled, full)).toBe(false)
+  for (const ends of [
+    [],
+    [full.ends[0]],
+    [full.ends[0], full.ends[0]],
+    [...full.ends, full.ends[1]],
+    [full.ends[0], { id: 1, type: 'touchcancel', at: 99 }],
+  ]) {
+    expect(() => verifyGesture({ ...full, ends }, g)).toThrow(
       'Invalid gesture evidence',
     )
   }
@@ -146,8 +252,23 @@ test('AB then BA consumes misses and requires matching cleanup receipts, with no
   ])
 })
 
+test('an explicit cancellation keeps both arms and reports a descriptive result', () => {
+  const history = gestureHistory(
+    arm(0).replace('"touchend"', '"touchcancel"') + arm(1),
+  )
+  expect(history.outcomes).toEqual(['touchcancel'])
+  expect(history.comparisons[0]?.[0]).toMatchObject({
+    comparable: false,
+    reason: 'touchcancel',
+  })
+  expect(history.next).toEqual(voteTurns()[1]![0])
+})
+
 test('mixed identities, policy, order, build, missing readings or cleanup stop the series', () => {
   for (const log of [
+    'null\n',
+    '[]\n',
+    arm(0).replace('"starts":[', '"starts":null,"other":['),
     arm(0) + arm(1, 'e'.repeat(64)),
     arm(1),
     arm(0) + arm(0),

@@ -3,11 +3,16 @@ import type { CDPSession, Page } from '@playwright/test'
 import { armVotes, checkDeck, deck, voteIds, votePoint } from './vote-touch'
 import type { Gesture } from '../scripts/phone-timing/gestures'
 
-type Contact = { at: number; x: number; y: number; target: boolean }
+type Contact = { id: number; at: number; x: number; y: number; target: boolean }
 type Trace = {
   starts: Contact[]
-  ends: number[]
-  clicks: number[]
+  ends: { id: number; at: number; type: 'touchend' | 'touchcancel' }[]
+  pointers: {
+    id: number
+    at: number
+    type: 'pointerdown' | 'pointerup' | 'pointercancel'
+  }[]
+  clicks: { at: number; target: boolean }[]
   peak: number
 }
 type Observed = Window & { gesture?: Trace }
@@ -16,6 +21,7 @@ function observe(label: string) {
   const trace: Trace = {
     starts: [],
     ends: [],
+    pointers: [],
     clicks: [],
     peak: visualViewport!.scale,
   }
@@ -33,6 +39,7 @@ function observe(label: string) {
       if (event.isTrusted)
         for (const touch of Array.from(event.changedTouches))
           trace.starts.push({
+            id: touch.identifier,
             at: event.timeStamp,
             x: touch.clientX,
             y: touch.clientY,
@@ -41,20 +48,36 @@ function observe(label: string) {
     },
     options,
   )
-  addEventListener(
-    'touchend',
-    (event) => {
-      if (event.isTrusted)
-        for (const _touch of Array.from(event.changedTouches))
-          trace.ends.push(event.timeStamp)
-    },
-    options,
-  )
+  for (const type of ['touchend', 'touchcancel'] as const)
+    addEventListener(
+      type,
+      (event) => {
+        if (event.isTrusted)
+          for (const touch of Array.from(event.changedTouches))
+            trace.ends.push({ id: touch.identifier, at: event.timeStamp, type })
+      },
+      options,
+    )
+  // Pointer IDs and Touch identifiers have separate namespaces. Chrome may
+  // cancel pointer delivery during zoom and still deliver a normal touchend.
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel'] as const)
+    addEventListener(
+      type,
+      (event) => {
+        if (event.isTrusted && event.pointerType === 'touch')
+          trace.pointers.push({
+            id: event.pointerId,
+            at: event.timeStamp,
+            type,
+          })
+      },
+      options,
+    )
   addEventListener(
     'click',
     (event) => {
       if (event.isTrusted)
-        trace.clicks.push(target(event.target) ? event.timeStamp : -1)
+        trace.clicks.push({ at: event.timeStamp, target: target(event.target) })
     },
     options,
   )
@@ -70,18 +93,18 @@ async function state(page: Page) {
       const entries = Object.entries(localStorage).filter(([key]) =>
         key.startsWith('filmes-votos:'),
       )
-      const draft = JSON.parse(entries[0]?.[1] ?? '{}') as Record<
-        string,
-        unknown
-      >
-      const votes = Object.keys(draft).length
+      const draft: unknown = JSON.parse(entries[0]?.[1] ?? '{}')
+      if (!draft || typeof draft !== 'object' || Array.isArray(draft))
+        throw new Error('Invalid vote draft')
+      const answers = new Map(Object.entries(draft))
+      const votes = answers.size
       const undo = Array.from(
         document.querySelectorAll('dialog[open] button'),
       ).filter((b) => b.textContent?.trim() === 'Desfazer')
       if (
         entries.length > 1 ||
         votes > 2 ||
-        !voteIds.slice(0, votes).every((id) => draft[id] === 'yes') ||
+        !voteIds.slice(0, votes).every((id) => answers.get(id) === 'yes') ||
         dialog?.querySelector('article:not([aria-hidden]) h2')?.textContent !==
           deck[advanced] ||
         undo.length !== 1 ||
@@ -174,10 +197,11 @@ export async function measureGesture(
   await dispatch(cdp, { x, y }, gap)
   // Include delayed clicks and the end of Chrome's zoom animation.
   await sleep(1000)
-  const trace = await page.evaluate(() => ({
-    ...(window as Observed).gesture!,
-    after: visualViewport!.scale,
-  }))
+  const trace = await page.evaluate(() => {
+    const observed = (window as Observed).gesture!
+    const after = visualViewport!.scale
+    return { ...observed, after, peak: Math.max(observed.peak, after) }
+  })
   const result = await state(page)
   const undo = []
   for (let left = result.votes; left > 0; left--) {

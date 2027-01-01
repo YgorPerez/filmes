@@ -1,6 +1,6 @@
 import type { Reading } from '../../e2e/vote-gestures'
 
-import { nameOf, voteTurns } from './plan'
+import { nameOf, voteTurns, type Turn } from './plan'
 
 export const builds = {
   auto: '304ad32f753f6640ebe61431a320ab0452b1c577',
@@ -15,7 +15,73 @@ function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Invalid gesture evidence')
 }
 
-export function verifyGesture(r: Reading, g: Gesture) {
+type Row = Record<string, unknown>
+function record(value: unknown): asserts value is Row {
+  check(value !== null && typeof value === 'object' && !Array.isArray(value))
+}
+function finite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+function contact(
+  value: unknown,
+): asserts value is Row & { at: number; id: number } {
+  record(value)
+  check(
+    finite(value.at) &&
+      value.at >= 0 &&
+      finite(value.id) &&
+      Number.isSafeInteger(value.id) &&
+      value.id >= 0,
+  )
+}
+function verifyPointers(events: unknown[], starts: unknown[]) {
+  const active = new Map<number, number>()
+  const available = starts.map((start) => {
+    contact(start)
+    return start.at
+  })
+  for (const event of events) {
+    contact(event)
+    if (event.type === 'pointerdown') {
+      check(!active.has(event.id))
+      active.set(event.id, event.at)
+      const index = available.findIndex((at) => Math.abs(at - event.at) <= 2)
+      check(index >= 0)
+      available.splice(index, 1)
+    } else {
+      const start = active.get(event.id)
+      check(
+        (event.type === 'pointerup' || event.type === 'pointercancel') &&
+          start !== undefined &&
+          event.at >= start,
+      )
+      active.delete(event.id)
+    }
+  }
+  check(active.size === 0)
+}
+export function verifyGesture(r: unknown, g: Gesture): asserts r is Reading {
+  record(r)
+  check(
+    Array.isArray(r.starts) &&
+      Array.isArray(r.ends) &&
+      Array.isArray(r.pointers) &&
+      Array.isArray(r.clicks) &&
+      Array.isArray(r.undo),
+  )
+  check(
+    finite(r.x) &&
+      finite(r.y) &&
+      finite(r.after) &&
+      finite(r.peak) &&
+      finite(r.advanced) &&
+      finite(r.votes),
+  )
+  const votes = r.votes
+  const starts: unknown[] = r.starts
+  const ends: unknown[] = r.ends
+  const first = starts[0]
+  contact(first)
   const pinch = g.gap === 'pinch'
   const count = g.gap === null ? 1 : 2
   check(
@@ -24,50 +90,83 @@ export function verifyGesture(r: Reading, g: Gesture) {
       r.before === 1 &&
       r.after > 0 &&
       r.peak >= 1 &&
-      [r.x, r.y, r.after, r.peak].every(Number.isFinite) &&
+      r.peak >= r.after &&
       r.x > 0 &&
       r.y > 0 &&
       r.starts.length === count &&
-      r.starts[0]?.target === true &&
-      r.clicks.every((t) => Number.isFinite(t) && t >= r.starts[0]!.at) &&
+      first.target === true &&
+      r.clicks.every((click: unknown) => {
+        record(click)
+        return (
+          finite(click.at) &&
+          click.at >= first.at &&
+          typeof click.target === 'boolean'
+        )
+      }) &&
       [0, 1, 2].includes(r.advanced) &&
       [0, 1, 2].includes(r.votes) &&
       r.undo.length === r.votes &&
-      r.undo.every(
-        ({ advanced, votes }, i) =>
-          advanced === votes && votes === r.votes - i - 1,
-      ),
+      r.undo.every((step: unknown, i) => {
+        record(step)
+        return step.advanced === step.votes && step.votes === votes - i - 1
+      }),
   )
-  for (const [i, s] of r.starts.entries()) {
+  verifyPointers(r.pointers, starts)
+  check(ends.length === count)
+  for (const end of ends) {
+    contact(end)
+    check(end.type === 'touchend' || end.type === 'touchcancel')
+  }
+  let previousEnd = -1
+  let interval: number | null = null
+  for (const [i, s] of starts.entries()) {
+    contact(s)
+    check(finite(s.x) && finite(s.y))
+    const end = pinch
+      ? ends.find((e) => {
+          contact(e)
+          return e.id === s.id
+        })
+      : ends[i]
+    contact(end)
+    check(end.id === s.id && end.at >= s.at)
+    if (pinch) {
+      check(
+        end.at >= first.at &&
+          (i === 0 ||
+            (s.id !== first.id &&
+              Math.abs(s.at - first.at) <= 2 &&
+              s.at <= previousEnd)),
+      )
+    } else {
+      check(s.at > previousEnd)
+      if (i === 1) interval = s.at - first.at
+    }
+    previousEnd = end.at
     const dx = pinch ? (i === 0 ? -12 : 12) : 0
     check(
-      [s.x, s.y, s.at].every(Number.isFinite) &&
-        s.at >= 0 &&
-        Math.abs(s.x - r.x - dx) <= 2 &&
+      Math.abs(s.x - r.x - dx) <= 2 &&
         Math.abs(s.y - r.y) <= 2 &&
         typeof s.target === 'boolean' &&
         (!pinch || s.target),
     )
   }
-  check(
-    r.interval ===
-      (typeof g.gap === 'number' ? r.starts[1]!.at - r.starts[0]!.at : null),
-  )
-  if (pinch)
-    check(
-      Math.abs(r.starts[0]!.at - r.starts[1]!.at) <= 2 &&
-        r.ends.every((t) => Number.isFinite(t) && t >= r.starts[0]!.at),
-    )
-  else
-    check(
-      r.ends.length === count &&
-        r.ends.every(
-          (t, i) =>
-            Number.isFinite(t) &&
-            t >= r.starts[i]!.at &&
-            (i === 0 || r.starts[i]!.at > r.ends[i - 1]!),
-        ),
-    )
+  check(r.interval === interval)
+}
+
+// These are observed differences, independent of whether both arms received
+// comparable input. A second contact stays at the original coordinates even
+// when the deck or viewport moves underneath it.
+export function divergences(r: Reading) {
+  const flags: string[] = []
+  if (r.advanced !== r.votes) flags.push('advance-vote-mismatch')
+  if (r.clicks.length !== r.votes) flags.push('click-vote-mismatch')
+  if (r.starts[1]?.target === false) flags.push('second-target-changed')
+  if (r.clicks.some((c) => !c.target)) flags.push('click-target-changed')
+  return flags
+}
+function cancelled(r: Reading) {
+  return r.ends.some((e) => e.type === 'touchcancel')
 }
 
 // Only document timestamps enter these differences. Host time schedules CDP.
@@ -78,10 +177,12 @@ export function comparable(a: Reading, b: Reading) {
     a.gap === b.gap &&
     Math.abs(a.x - b.x) <= 2 &&
     Math.abs(a.y - b.y) <= 2 &&
+    !cancelled(a) &&
+    !cancelled(b) &&
     (a.gap === 'pinch' ||
       a.starts.every((s, i) => {
-        const hold = a.ends[i]! - s.at
-        const other = b.ends[i]! - b.starts[i]!.at
+        const hold = a.ends[i]!.at - s.at
+        const other = b.ends[i]!.at - b.starts[i]!.at
         return near(hold, 50) && near(other, 50) && near(hold, other)
       })) &&
     (typeof a.gap !== 'number' ||
@@ -91,14 +192,17 @@ export function comparable(a: Reading, b: Reading) {
   )
 }
 
-type Row = Record<string, unknown>
 export function gestureHistory(log: string) {
   check(!log || log.endsWith('\n'))
   const rows: Row[] = log
     ? log
         .trimEnd()
         .split('\n')
-        .map((line) => JSON.parse(line))
+        .map((line) => {
+          const row: unknown = JSON.parse(line)
+          record(row)
+          return row
+        })
     : []
   const sequence = voteTurns().slice(0, 2).flat()
   const arms = []
@@ -113,11 +217,12 @@ export function gestureHistory(log: string) {
     return row
   }
   while (rows.length) {
-    const turn = sequence[arms.length]
+    const turn: Turn | undefined = sequence[arms.length]
     check(turn)
     const launch = nameOf(turn)
-    const action = turn.flow === 'vote-auto' ? 'auto' : 'manipulation'
-    const build = builds[action]
+    const action: keyof typeof builds =
+      turn.flow === 'vote-auto' ? 'auto' : 'manipulation'
+    const build: string = builds[action]
     const phone = take('phone')
     const screen = take('screen')
     check(
@@ -146,7 +251,7 @@ export function gestureHistory(log: string) {
             sample.project === 'mobile',
         )
       check(row.action === action)
-      const reading = row.reading as Reading
+      const reading: unknown = row.reading
       verifyGesture(reading, g)
       return reading
     })
@@ -161,12 +266,19 @@ export function gestureHistory(log: string) {
       const matched = current.map((r, i) => ({
         ...gestures[i],
         comparable: comparable(previous[i]!, r),
+        ...((cancelled(previous[i]!) || cancelled(r)) && {
+          reason: 'touchcancel',
+        }),
       }))
       comparisons.push(matched)
       outcomes.push(
         matched.every((r) => r.comparable)
-          ? 'complete'
-          : 'timing-or-position-mismatch',
+          ? [...current, ...previous].some((r) => divergences(r).length)
+            ? 'behavior-divergence'
+            : 'complete'
+          : matched.some((r) => r.reason)
+            ? 'touchcancel'
+            : 'timing-or-position-mismatch',
       )
     }
     previous = current
@@ -174,6 +286,10 @@ export function gestureHistory(log: string) {
       launch,
       build,
       pair: turn.turn,
+      divergences: current.flatMap((r, i) => {
+        const flags = divergences(r)
+        return flags.length ? [{ ...gestures[i], flags }] : []
+      }),
       status: 'complete',
       skip: null,
     })
