@@ -1,7 +1,7 @@
 import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './ds/cx'
 import { type ReactNode, type ComponentProps } from 'react'
-import { JOIN_PATH } from '#/content/paths'
+import { AUDIO_PROFILE_PATH, JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
 import { Page } from './lost-page-frame'
@@ -60,11 +60,14 @@ export function AppLink({ preload, ...props }: Props) {
       {...to}
       preload={preload}
       activeProps={{}}
-      // The router reads the page of a link 50 ms after the mouse reaches it,
-      // and whoever presses before that would wait for the click (#4814).
+      // Only reopening Reprodução benefited without delaying the first sign (#4814).
       onMouseDown={(event) => {
         onMouseDown?.(event)
-        if (preload !== false && plainClick(event))
+        if (
+          url.pathname === AUDIO_PROFILE_PATH &&
+          preload !== false &&
+          plainClick(event)
+        )
           // One that fails is read again by the click, which says why.
           void router.preloadRoute(to).catch(() => undefined)
       }}
