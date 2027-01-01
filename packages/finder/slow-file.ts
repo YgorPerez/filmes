@@ -295,8 +295,153 @@ export class FilmTime {
 // Observe at least one web interval after the opening, even on faster polling players.
 const FRESH_MS = 500
 
+/** Increment revision on every seek or effective track change, including undo. */
+export type PreviewPlace = {
+  atMs: number
+  revision: number
+  original: string
+  network: string
+  extraBytes: number
+}
+
+/** Verified cut identity and selected tracks only. Each timestamp carries
+ * 8x6 luma and 32 mono 8 kHz signed 16-bit PCM samples as lowercase hex.
+ * audioMs is the presentation time of the first PCM sample, null if unknown.
+ * A null captions field means captions off. Times include the effective offset. */
+export type PreviewEvidence = {
+  edition: string
+  language: string
+  role: string
+  captions: {
+    language: string
+    cues: { start: number; end: number; text: string }[]
+  } | null
+  samples: { ms: number; luma: string; audioMs: number | null; pcm: string }[]
+}
+
+// Exact, normalized decoded evidence only. A silent or static window cannot
+// establish sync. No tolerance for lossy copies until calibrated (#6254).
+function compareMedia(
+  place: PreviewPlace,
+  film: PreviewEvidence,
+  candidate: PreviewEvidence,
+) {
+  if (
+    !place.original.trim() ||
+    !/^[a-z]{2,3}$/.test(place.original) ||
+    ['und', 'mul', 'zxx'].includes(place.original) ||
+    [film, candidate].some(
+      (file) => file.language !== place.original || file.role !== 'original',
+    )
+  )
+    return 'audio'
+  const frames = film.samples
+  if (!frames?.length || frames.length !== candidate.samples?.length)
+    return 'scene'
+  // One frame of the 4 fps control on either side. Distant motion cannot prove this cut.
+  const at = frames.findIndex((frame) => frame.ms === place.atMs)
+  const before = frames[at - 1]
+  const after = frames[at + 1]
+  if (
+    !before ||
+    !after ||
+    place.atMs - before.ms > 250 ||
+    after.ms - place.atMs > 250 ||
+    (before.luma === frames[at].luma && after.luma === frames[at].luma)
+  )
+    return 'scene'
+  for (const [i, frame] of film.samples.entries()) {
+    const other = candidate.samples[i]
+    if (
+      !Number.isSafeInteger(frame.ms) ||
+      frame.ms < 0 ||
+      (i > 0 && frame.ms <= frames[i - 1].ms) ||
+      !/^[a-f0-9]{96}$/.test(frame.luma) ||
+      frame.luma !== other?.luma ||
+      frame.ms !== other.ms
+    )
+      return 'scene'
+    if (
+      frame.audioMs !== frame.ms ||
+      other.audioMs !== other.ms ||
+      !/^[a-f0-9]{128}$/.test(frame.pcm) ||
+      /^0+$/.test(frame.pcm) ||
+      frame.pcm !== other.pcm
+    )
+      return 'audio'
+  }
+  return compareCaptions(place.atMs, film.captions, candidate.captions)
+}
+
+function compareCaptions(
+  atMs: number,
+  active: PreviewEvidence['captions'],
+  next: PreviewEvidence['captions'],
+) {
+  if (active === null && next === null) return 'aligned'
+  if (
+    !active?.language.trim() ||
+    !active.cues.length ||
+    !active.cues.some((cue) => cue.start <= atMs && cue.end > atMs) ||
+    active.language !== next?.language ||
+    active.cues.length !== next?.cues.length ||
+    active.cues.some(({ start, end, text }, i) => {
+      const cue = next?.cues[i]
+      return (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < 0 ||
+        end <= start ||
+        !text.trim() ||
+        start !== cue?.start ||
+        end !== cue.end ||
+        text !== cue.text
+      )
+    })
+  )
+    return 'captions'
+  return 'aligned'
+}
+
 /** Whether the file got ready beside the film would keep up in its place. */
 export class CandidatePace {
+  private generation = 0
+
+  /** Check before requesting bytes and again when the evidence arrives. */
+  canPreview({ network, extraBytes }: PreviewPlace) {
+    return (
+      Number.isSafeInteger(extraBytes) &&
+      extraBytes >= 0 &&
+      (extraBytes === 0 || network === 'wifi' || network === 'wired')
+    )
+  }
+
+  preview(place: PreviewPlace) {
+    const { generation } = this
+    const allowed = this.canPreview(place)
+    const { atMs, revision, original } = place
+    return (
+      now: PreviewPlace,
+      film: PreviewEvidence | null,
+      candidate: PreviewEvidence | null,
+    ) => {
+      if (!allowed || !this.canPreview(now)) return 'network'
+      if (
+        !Number.isSafeInteger(revision) ||
+        revision < 0 ||
+        generation !== this.generation ||
+        revision !== now.revision ||
+        atMs !== now.atMs ||
+        original !== now.original
+      )
+        return 'stale'
+      if (!film || !candidate) return 'unknown'
+      if (!film.edition.trim() || film.edition !== candidate.edition)
+        return 'edition'
+      return compareMedia(now, film, candidate)
+    }
+  }
+
   private readonly restoring: boolean
 
   constructor(restoring = false) {
@@ -348,6 +493,7 @@ export class CandidatePace {
 
   /** It reads from another place now. */
   sent() {
+    this.generation++
     this.last = undefined
     this.keeps = undefined
     this.arrived = this.took = this.sustained = this.rested = 0

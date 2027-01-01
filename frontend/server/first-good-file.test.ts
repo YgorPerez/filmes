@@ -7,7 +7,7 @@ import {
   type Addon,
   type Stream,
 } from './addons/stremio'
-import type { DebridClient } from './debrid-client'
+import { DebridFailure, type DebridClient } from './debrid-client'
 import { closeFileTracks, recordTracks, type FileTracks } from './file-tracks'
 import { forgetDirectLinks } from './direct-probe'
 import { playbackFile } from './playback-file'
@@ -3179,4 +3179,89 @@ test('a complete mapped 720p reply waits for the catalog continuation after a re
   expect((await recovery).choices?.map((file) => file.hash)).toContain(
     own('c').hash,
   )
+})
+
+test.each([false, true])(
+  'a second service reports the same inventory file during the first refusal, cancelled = %s',
+  async (cancelled) => {
+    const { addon, answer } = held('only')
+    answer(withTracks('d', [ja]))
+    const first = key(cancelled ? 'cancel-inventory' : 'first-inventory', 'd')
+    const second = { ...key('late-inventory'), service: 'real-debrid' as const }
+    const late = Promise.withResolvers<Map<string, string>>()
+    second.held = () => late.promise
+    const stop = new AbortController()
+    const inspect = vi.spyOn(first, 'state').mockImplementation(async () => {
+      late.resolve(new Map([['d'.repeat(40), 'late-entry']]))
+      await late.promise
+      if (cancelled) stop.abort()
+      throw new DebridFailure('file_refused')
+    })
+    const read = vi.spyOn(second, 'state')
+    const opened = vi.spyOn(second, 'open')
+    const adds = [vi.spyOn(first, 'add'), vi.spyOn(second, 'add')]
+    const result = await resolveAddon(
+      film,
+      [first, second],
+      {
+        language: 'ja',
+        original: ['ja'],
+        pressed: true,
+        preparationWidth: 2,
+        signal: stop.signal,
+      },
+      allow,
+      [addon],
+    )
+    expect(inspect).toHaveBeenCalledOnce()
+    for (const add of adds) expect(add).not.toHaveBeenCalled()
+    expect(read.mock.calls.map(([id]) => id)).toEqual(
+      cancelled ? [] : ['late-entry'],
+    )
+    expect(opened).toHaveBeenCalledTimes(cancelled ? 0 : 1)
+    expect(result).toMatchObject(
+      cancelled
+        ? { error: 'provider_unavailable' }
+        : { url: 'https://cdn.example/late-inventory.mp4' },
+    )
+  },
+)
+
+test('a late inventory route shares the two reads of its service across keys', async () => {
+  const { addon, answer } = held('inventory')
+  answer(...['a', 'b', 'c'].map((letter) => withTracks(letter, [ja])))
+  const first = { ...key('lead', 'a'), service: 'real-debrid' as const }
+  const busy = key('busy', 'b', 'c')
+  const second = key('additional')
+  const late = Promise.withResolvers<Map<string, string>>()
+  second.held = () => late.promise
+  const release = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<void>()
+  let reads = 0
+  busy.state = async () => {
+    if (++reads === 2) started.resolve()
+    await release.promise
+    return { isNew: false, file: () => undefined }
+  }
+  first.state = async () => {
+    await started.promise
+    late.resolve(new Map([['a'.repeat(40), 'late-entry']]))
+    throw new DebridFailure('file_refused')
+  }
+  const read = vi.spyOn(second, 'state')
+  const play = resolveAddon(
+    film,
+    [first, busy, second],
+    { language: 'ja', original: ['ja'], pressed: true, preparationWidth: 3 },
+    allow,
+    [addon],
+  )
+  expect(await waits(play)).toBe(true)
+  expect(reads).toBe(2)
+  expect(read).not.toHaveBeenCalled()
+  release.resolve()
+  expect(await play).toMatchObject({
+    url: 'https://cdn.example/additional.mp4',
+  })
+  expect(read).toHaveBeenCalledOnce()
 })
