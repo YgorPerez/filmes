@@ -21,7 +21,7 @@ const ALL_FLOWS = [
 
 function planned(files: readonly string[], options?: ShortRunOptions) {
   const plan = planShortRun(files, options)
-  if (!plan.required) throw new Error(`no device run: ${plan.reason}`)
+  if (!plan.suggested) throw new Error(`no device run: ${plan.reason}`)
   return plan
 }
 
@@ -58,11 +58,11 @@ describe('changes no device run is needed for (#5897)', () => {
     `${NATIVE}/src/cast/test/NativeCastConnectTest.kt`,
   ])('%s', (file) => {
     expectInTree(file)
-    expect(planShortRun([file])).toMatchObject({ required: false })
+    expect(planShortRun([file])).toMatchObject({ suggested: false })
   })
 
   it('an empty diff', () => {
-    expect(planShortRun([])).toMatchObject({ required: false })
+    expect(planShortRun([])).toMatchObject({ suggested: false })
   })
 })
 
@@ -214,66 +214,29 @@ describe('a fix for a bug only a device shows (#5897)', () => {
   it('needs a device even when it changes nothing of the app', () => {
     expect(
       planned(['frontend/src/ui/shadcn/button.tsx'], {
-        deviceOnlyBugFix: true,
+        reason: 'device_only_bug',
       }),
     ).toMatchObject({
-      deviceOnlyBugFix: true,
+      reason: 'device_only_bug',
       target: 'tv',
       flows: ALL_FLOWS,
     })
   })
 })
 
-describe('the device-minute budget (#5897)', () => {
-  it('fits the whole suite in 10 minutes by default', () => {
-    const plan = planned([`${FINDER}/package.json`])
-    expect(plan.budgetMinutes).toBe(10)
-    expect(plan.estimatedMinutes).toBeLessThanOrEqual(10)
-    expect(plan.omitted).toEqual([])
-  })
-
-  it('drops flows over the budget and says which', () => {
-    const plan = planned([`${FINDER}/package.json`], {
-      budget: { setupMinutes: 5, flowMinutes: { play_to_picture: 3 } },
-    })
-    // 5 of setup, 3 to play, 1 to start and 1 to navigate.
-    expect(plan.flows).toEqual(['app_start', 'navigation', 'play_to_picture'])
-    expect(plan.estimatedMinutes).toBe(10)
-    expect(plan.omitted).toEqual([
-      { flow: 'seek', target: 'tv', reason: 'over_budget' },
-      { flow: 'source_switch', target: 'tv', reason: 'over_budget' },
-      { flow: 'back', target: 'tv', reason: 'over_budget' },
-    ])
-  })
-
-  it('counts the play that a flow needs before it', () => {
-    const plan = planned([`${FINDER}/back.ts`], {
-      budget: { minutes: 5, setupMinutes: 4 },
-    })
-    expect(plan.flows).toEqual([])
-    expect(plan.estimatedMinutes).toBe(0)
-    expect(plan.omitted).toEqual([
-      { flow: 'back', target: 'tv', reason: 'over_budget' },
-    ])
-  })
-
-  it("takes the pilot's number in place of the 10 minutes", () => {
-    const costs = { setupMinutes: 9 }
-    const file = `${KOTLIN}/ViewingActivity.kt`
-    expect(planned([file], { budget: costs }).flows).toEqual([
-      'play_to_picture',
-    ])
-    expect(
-      planned([file], { budget: { ...costs, minutes: 12 } }),
-    ).toMatchObject({ budgetMinutes: 12, estimatedMinutes: 12, omitted: [] })
-  })
-
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-    'refuses a budget of %s minutes',
-    (minutes) => {
-      expect(() =>
-        planShortRun([`${FINDER}/back.ts`], { budget: { minutes } }),
-      ).toThrow(RangeError)
-    },
-  )
+it('caps both the request and the runner at ten minutes without predicting individual flow times', () => {
+  const plan = planned([`${FINDER}/phone-tabs.tsx`])
+  expect(plan.runnerArgs).toEqual([
+    '--device',
+    'redmi',
+    '--minutes',
+    '10',
+    '--max-minutes',
+    '10',
+    '--flows',
+    'navigation,play_to_picture,back',
+  ])
+  expect(
+    planned([`${FINDER}/tv-focus.ts`], { model: 'tcl' }).runnerArgs,
+  ).toEqual([])
 })

@@ -13,6 +13,20 @@ Leia antes de escrever ou mudar um teste, de mexer no CI e quando um check do PR
 - **Saída do motor.** Verifique o comportamento por `makeEngine` com a fixture, usando exemplos curtos de ordem, Evidência e Força. Ao mexer no cálculo do `fato_id`, confira os IDs conhecidos e a estabilidade entre reconstruções (#1748).
 - **Fixture.** `tests/fixture/catalogo/<tabela>.csv` vai direto para a tabela de mesmo nome; coluna `fato_id` ausente é calculada do conteúdo da linha. O `LEIAME.md` da fixture diz quem deu Nota a quê; acrescente filmes com IDs novos em vez de mudar os existentes.
 
+## Execução curta de um PR
+
+Com o motivo do teste escrito no PR (`AGENTS.md`, “Verificar”), consulte a sugestão offline. Troque `origin/master` pela base do PR. Se o defeito só aparece em um modelo, acrescente o nome dele ao fim do comando (`tcl`, `firestick`, `firestick2` ou `redmi`).
+
+```sh
+git diff --name-only -z origin/master...HEAD | node scripts/device-suite/pr-plan.ts
+```
+
+- Use `runnerArgs` no `pnpm device-suite --print-request` com os APKs de laboratório da base e do ramo e o clipe fixo. Leia `devq help request` antes de enviar. Escolha só um aparelho de `devices`. Para trocar por outro da lista, substitua o valor de `--device`.
+- Se `suggested` for falso ou `runnerArgs` vier vazio, a suíte não cobre o caso. Para um bug que só o aparelho mostra, verifique a reprodução específica. Registre no PR o que ficou sem verificar, inclusive os fluxos em `omitted`.
+- Sem resultado, tente mais uma vez no mesmo aparelho ou num equivalente. Se o bug só aparece no aparelho, cabe um terceiro pedido. Conte a hora de espera desde o primeiro pedido. Se for só desempenho, o PR já pode entrar com a medida pendente. Corrija qualquer defeito constatado antes do merge.
+
+O orçamento de 10 minutos inclui o preparo. `--minutes` informa a fila e `--max-minutes` evita iniciar outra etapa que o executor estima que não cabe. Confira o tempo do início ao fechamento do pedido. O piloto (#5895) ainda não demonstrou que a execução completa cabe nesse intervalo.
+
 ## Contas de verdade
 
 Um teste que escreve numa conta de um serviço conectado (Trakt, Simkl, AniList, MAL, Kitsu) mexe na lista de alguém (#4225):

@@ -1,6 +1,4 @@
-// What a PR's short run measures (#5891, #5897): the changed paths give the
-// affected flows and the one device that measures them, within the budget of
-// device minutes. Nothing calls it yet: it waits for the pilot (#5895).
+// Offline suggestion only (#5897). Read repository paths from git diff --name-only -z.
 //
 // The Android app's player is Kotlin. The playback rules in TypeScript
 // (`playback-recovery.ts`, `slow-file.ts`) run on the site, and
@@ -10,72 +8,48 @@
 // Plain `node` runs files that import this, so only erasable TypeScript syntax
 // is used.
 
-import { DEVICE_PROFILES } from './devices.ts'
+import { readFileSync } from 'node:fs'
+import { DEVICE_PROFILES, isDeviceId } from './devices.ts'
 import { DEVICE_IDS, FLOWS, type DeviceFlow, type DeviceId } from './schema.ts'
 
 /** `tv` is any TV that measures the planned flows. */
 export type ShortRunTarget = 'tv' | DeviceId
 
-export type ShortRunBudget = {
-  /** Device minutes one PR may take. */
-  readonly minutes: number
-  /** Checking, installing both builds and restoring the device. */
-  readonly setupMinutes: number
-  /** Each flow, over the six builds of the three pairs. */
-  readonly flowMinutes: Readonly<Record<DeviceFlow, number>>
-}
-
-/** The Owner's 10 minutes (#5891). The costs are estimates until the pilot
- * (#5895) measures them. */
-export const DEFAULT_SHORT_RUN_BUDGET: ShortRunBudget = {
-  minutes: 10,
-  setupMinutes: 4,
-  flowMinutes: {
-    app_start: 1,
-    navigation: 1,
-    play_to_picture: 1,
-    seek: 1,
-    source_switch: 1,
-    back: 1,
-  },
-}
+// The pilot measured whole runs, not costs per flow.
+const SHORT_RUN_MINUTES = 10
 
 export type ShortRunOptions = {
-  readonly budget?: Partial<Omit<ShortRunBudget, 'flowMinutes'>> & {
-    readonly flowMinutes?: Partial<ShortRunBudget['flowMinutes']>
-  }
   /** The one model the change is about, when its paths do not say so. */
   readonly model?: DeviceId
-  /** The PR fixes a bug that only a device shows, so it needs a device
-   * whatever it changes. */
-  readonly deviceOnlyBugFix?: boolean
+  /** The reason documented in the PR, independent of the changed paths. */
+  readonly reason?: 'device_only_bug' | 'functional' | 'performance'
 }
 
 /** An affected flow this run does not measure. */
 export type OmittedFlow = {
   readonly flow: DeviceFlow
   readonly target: ShortRunTarget
-  readonly reason: 'one_device' | 'unsupported' | 'over_budget'
+  readonly reason: 'one_device' | 'unsupported'
 }
 
-export type RequiredShortRun = {
-  readonly required: true
-  readonly deviceOnlyBugFix: boolean
+export type SuggestedShortRun = {
+  readonly suggested: true
+  readonly reason: ShortRunOptions['reason']
   readonly target: ShortRunTarget
   /** The devices that serve, any of them. One result is enough. */
   readonly devices: readonly DeviceId[]
   readonly affectedFlows: readonly DeviceFlow[]
-  /** What the runner gets: the affected flows that fit, and the play that some
+  /** What the runner gets: the supported flows, and the play that some
    * of them need before them. Empty when the suite can measure none. */
   readonly flows: readonly DeviceFlow[]
   readonly omitted: readonly OmittedFlow[]
-  readonly estimatedMinutes: number
+  readonly runnerArgs: readonly string[]
   readonly budgetMinutes: number
 }
 
 export type ShortRunPlan =
-  | { readonly required: false; readonly reason: string }
-  | RequiredShortRun
+  | { readonly suggested: false; readonly reason: string }
+  | SuggestedShortRun
 
 type Reach = 'any' | ShortRunTarget
 type Rule = {
@@ -251,16 +225,6 @@ const NEEDS_PLAY: ReadonlySet<DeviceFlow> = new Set([
   'back',
 ])
 
-/** What stays when the budget does not fit everything, first to last. */
-const PRIORITY: readonly DeviceFlow[] = [
-  'play_to_picture',
-  'app_start',
-  'navigation',
-  'source_switch',
-  'seek',
-  'back',
-]
-
 const inOrder = (flows: ReadonlySet<DeviceFlow>) =>
   FLOWS.filter((flow) => flows.has(flow))
 
@@ -308,56 +272,17 @@ function pickTarget(
 const covers = (target: ShortRunTarget, reach: ShortRunTarget) =>
   reach === target || (reach === 'tv' && target !== 'tv' && isTv(target))
 
-function readBudget(budget: ShortRunOptions['budget']): ShortRunBudget {
-  const read = {
-    ...DEFAULT_SHORT_RUN_BUDGET,
-    ...budget,
-    flowMinutes: {
-      ...DEFAULT_SHORT_RUN_BUDGET.flowMinutes,
-      ...budget?.flowMinutes,
-    },
-  }
-  if (!Number.isFinite(read.minutes) || read.minutes <= 0) {
-    throw new RangeError(`Invalid device-minute budget: ${read.minutes}`)
-  }
-  const costs = [read.setupMinutes, ...Object.values(read.flowMinutes)]
-  if (costs.some((cost) => !Number.isFinite(cost) || cost < 0)) {
-    throw new RangeError('Invalid device-minute cost')
-  }
-  return read
-}
-
-/** The flows that fit, with the play some need, and the minutes they take. */
-function fitBudget(wanted: ReadonlySet<DeviceFlow>, budget: ShortRunBudget) {
-  const flows = new Set<DeviceFlow>()
-  let minutes = budget.setupMinutes
-  for (const flow of PRIORITY) {
-    if (!wanted.has(flow)) continue
-    const added = new Set<DeviceFlow>([flow])
-    if (NEEDS_PLAY.has(flow) && !flows.has('play_to_picture')) {
-      added.add('play_to_picture')
-    }
-    let cost = 0
-    for (const each of added) cost += budget.flowMinutes[each]
-    if (minutes + cost > budget.minutes) continue
-    minutes += cost
-    for (const each of added) flows.add(each)
-  }
-  return { flows, minutes: flows.size > 0 ? minutes : 0 }
-}
-
 /** The short run for a PR, from the files it changed, with paths from the repo
  * root. */
 export function planShortRun(
   files: readonly string[],
   options: ShortRunOptions = {},
 ): ShortRunPlan {
-  const budget = readBudget(options.budget)
-  const deviceOnlyBugFix = options.deviceOnlyBugFix ?? false
+  const { reason } = options
   const reached = readPaths(files)
   if (reached.size === 0) {
-    if (!deviceOnlyBugFix) {
-      return { required: false, reason: 'no_device_dependent_path' }
+    if (reason !== 'device_only_bug') {
+      return { suggested: false, reason: 'no_device_dependent_path' }
     }
     reached.set('any', new Set(FLOWS))
   }
@@ -381,27 +306,50 @@ export function planShortRun(
       candidates.some((device) => measures(device, flow)),
     ),
   )
-  const fit = fitBudget(measured, budget)
   for (const flow of inOrder(affected)) {
-    if (!measured.has(flow)) {
+    if (!measured.has(flow))
       omitted.push({ flow, target, reason: 'unsupported' })
-    } else if (!fit.flows.has(flow)) {
-      omitted.push({ flow, target, reason: 'over_budget' })
-    }
   }
 
-  const flows = inOrder(fit.flows)
+  if ([...measured].some((flow) => NEEDS_PLAY.has(flow))) {
+    measured.add('play_to_picture')
+  }
+  const flows = inOrder(measured)
+  const devices = candidates.filter((device) =>
+    flows.every((flow) => measures(device, flow)),
+  )
+  const [first] = devices
+  const minutes = String(SHORT_RUN_MINUTES)
   return {
-    required: true,
-    deviceOnlyBugFix,
+    suggested: true,
+    reason,
     target,
-    devices: candidates.filter((device) =>
-      flows.every((flow) => measures(device, flow)),
-    ),
+    devices,
     affectedFlows: inOrder(affected),
     flows,
     omitted,
-    estimatedMinutes: fit.minutes,
-    budgetMinutes: budget.minutes,
+    budgetMinutes: SHORT_RUN_MINUTES,
+    runnerArgs:
+      !first || flows.length === 0
+        ? []
+        : [
+            '--device',
+            first,
+            '--minutes',
+            minutes,
+            '--max-minutes',
+            minutes,
+            '--flows',
+            flows.join(','),
+          ],
   }
+}
+
+if (import.meta.main) {
+  const model = process.argv[2]
+  if (model !== undefined && !isDeviceId(model))
+    throw new Error('Invalid device model')
+  const files = readFileSync(0, 'utf8').split('\0')
+  const plan = planShortRun(files, model ? { model } : {})
+  console.log(JSON.stringify(plan, null, 2))
 }
