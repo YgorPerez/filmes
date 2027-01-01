@@ -7,6 +7,23 @@ import { expect, loginAs, tab, test, youTab } from './support'
 
 const loginAsVera = (page: Page) => loginAs(page, 'vera@example.org')
 
+test(
+  'only Ajustes skips double-tap zoom and still opens on tap or Enter',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    await loginAsVera(page)
+    const you = await youTab(page)
+    const settings = you.getByRole('link', { name: 'Ajustes' })
+    await expect(settings).toHaveCSS('touch-action', 'manipulation')
+    const casa = you.getByRole('link', { name: 'Casa', exact: true })
+    await expect(casa).toHaveCSS('touch-action', 'auto')
+    if (isMobile) await settings.tap()
+    else await settings.press('Enter')
+    await expect(page).toHaveURL(/\/voce\/ajustes$/)
+    await expect(page.getByRole('link', { name: 'Conta' })).toBeVisible()
+  },
+)
+
 test('a Dono who is not admin neither sees nor reaches Operações', async ({
   page,
 }) => {
