@@ -403,7 +403,10 @@ const toggled = (i: 0 | 1) => (before: SettingsLook) => ({
   taken: (now: SettingsLook) =>
     now.on[i] !== before.on[i] && now.drawn[i] !== before.drawn[i],
   landed: (now: SettingsLook) =>
-    now.on[i] !== before.on[i] && now.status === SAVED,
+    before.whole &&
+    now.whole &&
+    now.on[i] !== before.on[i] &&
+    now.status === SAVED,
 })
 
 /** The page called `title` opens, and is `whole`. */
@@ -444,12 +447,63 @@ async function changeQuality(run: SettingsRun) {
   }
 }
 
+const showsSwitches =
+  (expected: boolean[]) =>
+  ({ whole, on }: SettingsLook) =>
+    whole && on[0] === expected[0] && on[1] === expected[1]
+
+const settingsReopen = (was: boolean[]) =>
+  settingsOpen('Reprodução', showsSwitches(was.map((value) => !value)))
+
+test('reopening playback needs both visible switches with explicit values', async ({
+  page,
+}) => {
+  const { email } = await ownOwner('Preferencia')
+  await loginAs(page, email)
+  await page.goto('/reproducao')
+  await reactHydrated(switchOf(page, NEXT))
+  const read = () =>
+    page.evaluate<SettingsLook>(
+      `(${String(settingsLook)})(${JSON.stringify([NEXT, SKIP])})()`,
+    )
+  const before = await read()
+  expect(before.on).toEqual([true, false])
+  const reopen = settingsReopen(before.on)({ ...before, page: 'Ajustes' })
+  const next = switchOf(page, NEXT)
+  const skip = switchOf(page, SKIP)
+  await skip.evaluate((box) => box.removeAttribute('aria-checked'))
+  expect(showsSwitches(before.on)(await read())).toBe(false)
+  await next.evaluate((box) => box.setAttribute('aria-checked', 'false'))
+  await skip.evaluate((box) => box.setAttribute('aria-checked', 'true'))
+  expect(reopen.landed(await read())).toBe(true)
+  await next.evaluate((box) => box.setAttribute('aria-checked', 'mixed'))
+  expect(reopen.landed(await read())).toBe(false)
+  await next.evaluate((box) => box.removeAttribute('aria-checked'))
+  expect(reopen.landed(await read())).toBe(false)
+  await next.evaluate((box) => {
+    box.setAttribute('aria-checked', 'false')
+    box.setAttribute('style', 'opacity: 0')
+  })
+  expect(reopen.landed(await read())).toBe(false)
+  await next.evaluate((box) => box.remove())
+  const missing = await read()
+  expect(reopen.taken(missing)).toBe(true)
+  expect(reopen.landed(missing)).toBe(false)
+  expect(showsSwitches([false, true])(missing)).toBe(false)
+  expect(toggled(0)(before).landed({ ...missing, status: SAVED })).toBe(false)
+})
+
 export async function settingsLaunch(times: Timing, by: Input) {
   const run = await settingsRun(times, by)
   const { page } = run
   await run.open(`${times.origin}/reproducao`, switchOf(page, NEXT))
-  await run.ready((now) => now.page === 'Reprodução' && !now.busy)
-  const was = (await run.look()).on
+  const ready = (now: SettingsLook) =>
+    now.page === 'Reprodução' && !now.busy && now.whole
+  await run.ready(ready)
+  const initial = await run.look()
+  if (!ready(initial))
+    throw new Error('Playback switches unavailable after settling')
+  const was = initial.on
   await flipAndSave(run, NEXT, 0)
   await flipAndSave(run, SKIP, 1)
   if (by === 'keyboard') await changeQuality(run)
@@ -459,14 +513,7 @@ export async function settingsLaunch(times: Timing, by: Input) {
   // What she changed is what she finds.
   const again = page.locator('main a[href="/reproducao"]').first()
   await run.bring(again)
-  await run.command(
-    'reopen',
-    settingsOpen(
-      'Reprodução',
-      ({ on }) => on[0] !== was[0] && on[1] !== was[1],
-    ),
-    () => run.pressOn(again),
-  )
+  await run.command('reopen', settingsReopen(was), () => run.pressOn(again))
   await run.bring(switchOf(page, NEXT))
   await run.commands(
     (now) => [
@@ -479,7 +526,7 @@ export async function settingsLaunch(times: Timing, by: Input) {
       await flip(run, SKIP)
     },
   )
-  run.note('restored', { ok: (await run.look()).on.join() === was.join() })
+  run.note('restored', { ok: showsSwitches(was)(await run.look()) })
   await run.close()
 }
 

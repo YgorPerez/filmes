@@ -12,6 +12,7 @@ export const settingsLook = (names: readonly string[]) => {
         .find((label) => label.textContent?.includes(name))
         ?.querySelector('[data-slot=checkbox]'),
     )
+    const checked = boxes.map((box) => box?.getAttribute('aria-checked'))
     const drawn = boxes.map((box) =>
       box ? getComputedStyle(box).backgroundColor : '',
     )
@@ -23,7 +24,15 @@ export const settingsLook = (names: readonly string[]) => {
       page:
         [...document.querySelectorAll('h1')].find(visible)?.textContent ?? '',
       busy: document.querySelector('main[aria-busy=true]') !== null,
-      on: boxes.map((box) => box?.getAttribute('aria-checked') === 'true'),
+      whole: checked.every(
+        (value, i) =>
+          (value === 'true' || value === 'false') &&
+          boxes[i]?.checkVisibility({
+            opacityProperty: true,
+            visibilityProperty: true,
+          }),
+      ),
+      on: checked.map((value) => value === 'true'),
       drawn,
       quality:
         document.querySelector<HTMLSelectElement>('select[name=qualidade]')
