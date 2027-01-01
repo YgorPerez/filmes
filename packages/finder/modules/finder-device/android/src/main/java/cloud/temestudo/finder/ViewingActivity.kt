@@ -3764,9 +3764,9 @@ open class ViewingActivity : Activity() {
 
     /** Let Media3 adapt only the video of the current period. It schedules the
      * next samples on the same timeline, with the existing audio and cue streams.
-     * Keep the current format in the selection so a slow download can back off. */
+     * Output changes can arrive long after the early file upgrade window. */
     private fun improveEpisode(source: Source) {
-        if (pictureStays || exact != null || watched.ms >= UPGRADE_MS || replacing || source.manual ||
+        if (pictureStays || exact != null || replacing || source.manual ||
             picking != null || !onWifi() || !plentyAhead()) return
         val player = shownMedia as? androidx.media3.exoplayer.ExoPlayer ?: return
         if (!player.playWhenReady || player.playbackState != Player.STATE_READY || player.playerError != null ||
@@ -3783,22 +3783,31 @@ open class ViewingActivity : Activity() {
         val current = player.videoFormat ?: return
         val index = group.mediaTrackGroup.indexOf(current)
         if (index < 0 || !group.isTrackSelected(index) || current.height <= 0 || current.width <= 0) return
-        val higher = (0 until group.length).filter { i ->
+        val compatible = (0 until group.length).filter { i ->
             val format = group.getTrackFormat(i)
-            group.isTrackSupported(i) && format.sampleMimeType == current.sampleMimeType &&
+            i == index || (group.isTrackSupported(i) && format.sampleMimeType == current.sampleMimeType &&
                 format.codecs == current.codecs && format.colorInfo == current.colorInfo &&
-                format.width > current.width && format.height > current.height &&
-                format.bitrate > 0
+                format.width > 0 && format.height > 0 && format.bitrate > 0)
         }
-        fun selection(limit: Int) = TrackSelectionOverride(group.mediaTrackGroup, listOf(index) + higher.filter { i ->
-            val format = group.getTrackFormat(i)
-            pictureQuality(format.width, format.height) <= limit
-        })
+        fun selection(limit: Int): TrackSelectionOverride {
+            val eligible = compatible.filter { i ->
+                val format = group.getTrackFormat(i)
+                pictureQuality(format.width, format.height) <= limit
+            }
+            // If nothing fits, keep the picture already playing.
+            val indices = eligible.ifEmpty {
+                val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
+                listOf(playing?.takeIf { it in compatible } ?: index)
+            }
+            return TrackSelectionOverride(group.mediaTrackGroup, indices)
+        }
         var adaptive = selection(highest)
-        if (adaptive.trackIndices.size == 1) return
+        if (adaptive.trackIndices == listOf(index)) return
+        var previousLimit = highest
         resizeEpisode = { limit ->
             val now = player.trackSelectionParameters
-            if (player === shownMedia && now.overrides[group.mediaTrackGroup] == adaptive) {
+            if (limit != previousLimit && player === shownMedia && now.overrides[group.mediaTrackGroup] == adaptive) {
+                previousLimit = limit
                 val next = selection(limit)
                 if (next != adaptive) {
                     adaptive = next
@@ -3812,7 +3821,7 @@ open class ViewingActivity : Activity() {
                 if (now.overrides[group.mediaTrackGroup] == adaptive) {
                     // Clearing the override would reopen every rendition to Media3.
                     val playing = player.videoFormat?.let { group.mediaTrackGroup.indexOf(it) }
-                    val safe = playing?.takeIf { it in adaptive.trackIndices } ?: index
+                    val safe = playing?.takeIf { it in adaptive.trackIndices } ?: adaptive.trackIndices.first()
                     val pinned = TrackSelectionOverride(group.mediaTrackGroup, safe)
                     player.trackSelectionParameters = now.buildUpon().addOverride(pinned).build()
                 }
