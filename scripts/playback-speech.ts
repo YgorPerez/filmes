@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url'
 type Output = Omit<Capture, 'window'> & {
   pcm: Int16Array | null
 }
-export type Fixture = {
-  seconds: number
+type Trial = Pick<LabTrial, 'seconds' | 'intent'>
+export type Fixture = Trial & {
   element: {
     evaluate(fn: typeof isolatedOutput, request: Request): Promise<Capture>
   }
@@ -20,7 +20,7 @@ export type Fixture = {
 
 type Collect<T> = (trial: T, request: Request) => Promise<Capture>
 
-async function collect<T extends { seconds: number }>(
+async function collect<T extends Trial>(
   trial: T,
   role: Request['role'],
   capture: Collect<T>,
@@ -30,6 +30,7 @@ async function collect<T extends { seconds: number }>(
     run,
     role,
     seconds: trial.seconds,
+    intent: structuredClone(trial.intent),
   })
   const bound =
     window?.run === run &&
@@ -218,7 +219,7 @@ export async function verifySpeech(
   return { source: 'chromium' as const, ...report }
 }
 
-async function compare<T extends { seconds: number }>(
+async function compare<T extends Trial>(
   trial: T,
   recognize: Recognize,
   capture: Collect<T>,

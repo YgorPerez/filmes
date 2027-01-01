@@ -7,12 +7,17 @@ export type Observations = {
 }
 
 export type Request = {
+  intent?: Pick<Observations, 'requested' | 'advertised'>
   run: string
   role: 'primary' | 'control'
   seconds: number
 }
 export type Capture = Observations & {
-  failure?: 'preparation-failed' | 'locator-failed' | 'capture-failed'
+  failure?:
+    | 'binding-failed'
+    | 'preparation-failed'
+    | 'locator-failed'
+    | 'capture-failed'
   startMs: number
   window: {
     revision: number | null
@@ -37,15 +42,43 @@ export async function isolatedOutput(
 ): Promise<Capture> {
   const media = element as HTMLMediaElement & { labPlayback?: Playback }
   const state = media.labPlayback
+  const intent = request.intent
+  const expected = intent?.requested
+  function validId(value: number | null) {
+    return value !== null && Number.isSafeInteger(value) && value >= 0
+  }
+  function matches(
+    actual: Observations['requested'],
+    target: Observations['requested'],
+  ) {
+    return (
+      actual?.route === target.route &&
+      actual.file === target.file &&
+      actual.original === target.original
+    )
+  }
   if (
     !state ||
     state.element !== media ||
     state.role !== request.role ||
-    state.used
+    state.used ||
+    !validId(state.revision) ||
+    !state.requested ||
+    !validId(state.requested.route) ||
+    !(
+      validId(state.requested.file) ||
+      (request.role === 'control' && state.requested.file === null)
+    ) ||
+    typeof state.requested.original !== 'string' ||
+    !/^[a-z]{2,3}$/.test(state.requested.original) ||
+    (expected
+      ? !matches(state.requested, expected)
+      : request.role === 'primary' || intent !== undefined)
   ) {
     return {
-      advertised: [],
-      requested: { route: null, file: null, original: '' },
+      failure: 'binding-failed',
+      advertised: intent?.advertised ?? [],
+      requested: expected ?? { route: null, file: null, original: '' },
       effective: { route: null, file: null, track: null },
       decodedBytes: null,
       startMs: 0,
@@ -64,17 +97,16 @@ export async function isolatedOutput(
     ? [...state.advertised]
     : []
   const startMs = Math.round(media.currentTime * 1000)
-  const result =
-    Number.isSafeInteger(revision) && revision >= 0
-      ? await capture(media, request.seconds)
-      : { reason: 'invalid-revision' }
+  const result = await capture(media, request.seconds)
   const continuous =
     state === media.labPlayback &&
     state.element === media &&
     state.revision === revision &&
+    matches(state.requested, requested) &&
     state.role === role
   if ('reason' in result) console.error(result.reason)
   return {
+    ...(!continuous && { failure: 'binding-failed' as const }),
     requested,
     advertised,
     effective: { ...state.effective },

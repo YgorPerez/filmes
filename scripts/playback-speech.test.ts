@@ -299,3 +299,66 @@ it.each(['preparation-failed', 'locator-failed'] as const)(
     expect(report.control?.verdict).toBe('confirmed')
   },
 )
+
+it.each<[string, Record<string, unknown> | null]>([
+  ['missing', null],
+  ['wrong role', { role: 'control' }],
+  ['used', { used: true }],
+  ['other element', { element: {} }],
+  ['missing revision', { revision: undefined }],
+  ['missing request', { requested: undefined }],
+  [
+    'different route and file',
+    {
+      requested: { route: 3, file: 3, original: 'en' },
+      effective: { route: 3, file: 3, track: 0 },
+    },
+  ],
+  ['different file', { requested: { ...output.requested, file: 3 } }],
+  ['different route', { requested: { ...output.requested, route: 3 } }],
+  [
+    'different language',
+    { requested: { ...output.requested, original: 'cs' } },
+  ],
+  [
+    'malformed language',
+    { requested: { ...output.requested, original: ['en'] } },
+  ],
+])(
+  'preserves intent and runs the control for a %s binding',
+  async (_, changes) => {
+    const media = {} as Element
+    if (changes)
+      Object.assign(media, {
+        labPlayback: {
+          ...output,
+          element: media,
+          role: 'primary',
+          revision: 0,
+          ...changes,
+        },
+      })
+    const trial: Fixture = {
+      seconds: 10,
+      intent: { requested: output.requested, advertised: output.advertised },
+      element: {
+        evaluate(capture, request) {
+          return capture(media, request)
+        },
+      },
+    }
+    const result = await simulateSpeech(
+      trial,
+      () => english,
+      () => fixture(single),
+    )
+    expect(result.primary).toMatchObject({
+      requested: output.requested,
+      advertised: output.advertised,
+      reason: 'binding-failed',
+      verdict: 'inconclusive',
+      speech: null,
+    })
+    expect(result.control?.verdict).toBe('confirmed')
+  },
+)

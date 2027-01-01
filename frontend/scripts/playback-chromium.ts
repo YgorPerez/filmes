@@ -3,11 +3,10 @@ import {
   isolatedOutput,
   type Request,
   type Capture,
-  type Observations,
 } from '../../scripts/playback-output.ts'
 
 export type LabTrial = {
-  intent?: Pick<Observations, 'requested' | 'advertised'>
+  intent?: Request['intent']
   seconds: number
   prepare: (input: string) => Promise<void>
   input: string
@@ -55,8 +54,8 @@ export async function chromiumOutput(
     // Browser errors can contain media URLs or input. Report only the failed stage.
     return {
       failure,
-      advertised: trial.intent?.advertised ?? [],
-      requested: trial.intent?.requested ?? {
+      advertised: request.intent?.advertised ?? [],
+      requested: request.intent?.requested ?? {
         route: null,
         file: null,
         original: '',
