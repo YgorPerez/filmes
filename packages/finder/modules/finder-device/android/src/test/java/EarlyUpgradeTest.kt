@@ -416,6 +416,17 @@ class EarlyUpgradeTest {
         assertEquals(fullHd.url, viewing.player().url)
     }
 
+    @Test fun mobileSwitchBeforeTheFailurePreventsDispatchingTheNextComparison() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(1)
+        val pending = viewing.beside.getValue(fourK.id)
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        pending(JSONObject().put("error", "no_source"))
+        idle()
+        assertEquals(1, viewing.probes.size)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
     @Test fun onMobileDataNothingIsLookedFor() {
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(fullHd, fourK)

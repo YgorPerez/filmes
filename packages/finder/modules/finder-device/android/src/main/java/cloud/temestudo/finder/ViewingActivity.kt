@@ -3690,6 +3690,13 @@ open class ViewingActivity : Activity() {
     private var recoveringReserve = false
     private var resizeComparison: ((Int) -> Unit)? = null
 
+    /** A resolver or trial can answer before the posted network callback runs. */
+    private fun comparisonAllowed(): Boolean {
+        if (onWifi()) return true
+        stopComparisons()
+        return false
+    }
+
     private fun stopComparisons() {
         stopImproving()
         if (picking?.slow?.restore != null) dropSlow()
@@ -3932,7 +3939,7 @@ open class ViewingActivity : Activity() {
         val timed = SlowTrial(first, { isOther(source, it, length) }) { media?.speed ?: 1f }
         betterFirst = first
         fun opened(opened: Result<FileTrial.Ready>) {
-            if (ended || replacing || betterFirst !== first) return leave(opened)
+            if (ended || replacing || betterFirst !== first || !comparisonAllowed()) return leave(opened)
             val tried = betterTrial
             betterTrial = null
             val error = opened.exceptionOrNull()
@@ -4974,10 +4981,12 @@ open class ViewingActivity : Activity() {
 
     /** Asks for the link of [next], and for its first bytes. They hold on to the [turn] and not to the search, which has what
      * came of the other files. */
-    private fun askBeside(next: JSONObject, way: OnItsWay, turn: Turn, done: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit) {
+    private fun askBeside(next: JSONObject, way: OnItsWay, turn: Turn, done: (Result<Pair<JSONObject, VideoCache.Phone?>>) -> Unit,
+                          optional: Boolean = false) {
         val file = next.getString("fileId")
         val listed = next.has("torrent")
-        prepareAlternative(titleId, next, way.stop, { !ended && !way.stop.cancelled }, emptySet(), peers = {
+        fun wanted() = !ended && !way.stop.cancelled && (!optional || comparisonAllowed())
+        prepareAlternative(titleId, next, way.stop, ::wanted, emptySet(), peers = {
             (listed || turn.isOf(file)).also { if (it) way.shared = true }
         }, done = { ready ->
             // The engine relays it from here on, until somebody plays it.
@@ -5142,6 +5151,7 @@ open class ViewingActivity : Activity() {
 
     /** [source] gets ready beside the film, and takes over if it keeps up. One the race holds stays the race's. */
     private fun trySlow(now: Picking, slow: SlowSearch, source: Source, raced: Boolean) {
+        if (slow.restore != null && !comparisonAllowed()) return
         val file = source.data.optString("fileId")
         slow.tried += file
         now.trying = file
@@ -5163,7 +5173,7 @@ open class ViewingActivity : Activity() {
         val began = SystemClock.elapsedRealtime()
         fun opened(opened: Result<FileTrial.Ready>) {
             val shown = opened.getOrNull()?.player
-            if (ended || replacing || picking !== now) return leave(opened)
+            if (ended || replacing || picking !== now || (slow.restore != null && !comparisonAllowed())) return leave(opened)
             val tried = now.trial
             now.trial = null
             val error = opened.exceptionOrNull()
@@ -7429,16 +7439,17 @@ open class ViewingActivity : Activity() {
         failed: (String) -> Unit = {},
         done: (Pair<JSONObject, VideoCache.Phone?>?) -> Unit,
     ): ((JSONObject) -> Boolean) -> Boolean {
-        fun current() = !ended && !cancel.cancelled
+        fun current() = !ended && !cancel.cancelled && (!optional || comparisonAllowed())
         val race = SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>(
             candidates,
-            prepare = { d, stop, ready ->
+            prepare = prepare@{ d, stop, ready ->
+                if (!current()) return@prepare
                 begins(d)
                 val own = search?.way(d.getString("fileId"))
                 if (own == null) prepareAlternative(id, d, stop, { current() && !stop.cancelled }, emptySet(), directVoice, done = ready)
                 else {
                     own.taken(stop, onlyShared = !optional)
-                    own.prepare(ready) { askBeside(d, own, search.turn, it) }
+                    own.prepare(ready) { askBeside(d, own, search.turn, it, optional) }
                 }
             },
             sameLanguage = { _, _ -> true },
@@ -7451,6 +7462,7 @@ open class ViewingActivity : Activity() {
             },
             finished = { result -> done(result.getOrNull()?.second) },
             check = SourceRace.Check({ it.has("torrent") }) { d, stop, answer ->
+                if (!current()) return@Check
                 begins(d)
                 val own = search?.way(d.getString("fileId"))
                 if (own == null) checkTorrent(d, stop, ::current, answer)
@@ -7458,7 +7470,7 @@ open class ViewingActivity : Activity() {
                     own.shared = true
                     own.taken(stop, onlyShared = !optional)
                     own.torrent = d.getJSONObject("torrent").getString("infoHash").lowercase()
-                    own.check(answer) { checkTorrent(d, own.stop, { !ended }, it) }
+                    own.check(answer) { checkTorrent(d, own.stop, { !ended && (!optional || current()) }, it) }
                 }
             },
             checkedAtOnce = LanguageSearch.CHECKED_BESIDE,

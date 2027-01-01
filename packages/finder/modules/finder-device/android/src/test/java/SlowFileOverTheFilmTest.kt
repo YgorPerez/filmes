@@ -1483,6 +1483,29 @@ class SlowFileOverTheFilmTest {
         assertEquals(playing.url, viewing.player().url)
     }
 
+    @Test fun mobileSwitchBeforeTheRestoreAnswerPreventsOpeningTheTrial() {
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        fun connect(transport: Int) = shadowOf(network).setNetworkCapabilities(network.activeNetwork,
+            org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(transport) })
+        connect(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching()
+        viewing.goesOn(16_000)
+        assertEquals(lower.url, viewing.player().url)
+        good(playing)
+        repeat(60) { if (viewing.opening().isEmpty()) pass(500) }
+        assertEquals(playing.id, viewing.opening().single().first.getString("expectedFile"))
+        fun attempts() = PacedPlayer.players.count { it.opened == playing.url }
+        val before = attempts()
+        connect(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.gives()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(before, attempts())
+        assertEquals(lower.url, viewing.player().url)
+    }
+
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
         val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
         shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
