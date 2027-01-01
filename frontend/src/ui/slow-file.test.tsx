@@ -1380,7 +1380,71 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
 
+it.each(['cellular', 'unknown'])(
+  'keeps risk recovery but skips optional downloads on %s',
+  async (type) => {
+    vi.stubGlobal('navigator', { connection: { type } })
+    files.splice(1, 1)
+    const film = await playing()
+    await film.runs(16)
+    expect(film.file()).toBe('c')
+    film.rates.a = 2
+    await film.runs(40)
+    expect(expected()).not.toContain('a')
+    expect(film.file()).toBe('c')
+  },
+)
+
+it.each(['cellular', 'pause', 'seek', 'end'])(
+  'cancels an active quality comparison on %s',
+  async (action) => {
+    const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+    vi.stubGlobal('navigator', { connection })
+    files.splice(1, 1)
+    const film = await playing()
+    await film.runs(16)
+    film.rates.a = 2
+    for (let i = 0; i < 60 && !film.beside(); i++) await film.runs(0.5)
+    expect(film.beside()).toBe('a')
+    const { video } = film.reel()
+    await act(async () => {
+      if (action === 'cellular') {
+        connection.type = 'cellular'
+        connection.dispatchEvent(new Event('change'))
+      } else if (action === 'seek') film.player().seeking(video)
+      else if (action === 'end') film.player().end(video)
+      else {
+        film.reel().paused = true
+        film.player().save(video)
+      }
+    })
+    expect(film.beside()).toBeUndefined()
+    expect(film.file()).toBe('c')
+  },
+)
+
+it('widens pending comparisons only while the buffer grows', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'ethernet' } })
+  const film = await playing()
+  film.rates.b = 0.5
+  await film.runs(26)
+  expect(film.file()).toBe('c')
+  const release = holdsOnce()
+  const before = asked.length
+  for (let i = 0; i < 60 && asked.length === before; i++) await film.runs(0.5)
+  expect(expected().slice(before)).toEqual(['a'])
+  await film.runs(10)
+  expect(expected().slice(before)).toEqual(['a', 'b'])
+  film.reel().rate = 0.5
+  await film.runs(1)
+  await act(async () => release())
+  await film.runs(10)
+  expect(film.beside()).toBeUndefined()
+  expect(film.file()).toBe('c')
+})
+
 it('restores automatic quality only after sustained headroom and keeps the film in place', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files.splice(1, 1)
   const film = await playing()
   await film.runs(16)
@@ -1399,6 +1463,7 @@ it('restores automatic quality only after sustained headroom and keeps the film 
 })
 
 it('choosing automatic again permits a descent and a single return trial', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files.splice(1, 1)
   const film = await playing()
   await act(async () => void film.player().chooseQuality(1080))
@@ -1412,6 +1477,7 @@ it('choosing automatic again permits a descent and a single return trial', async
 })
 
 it('keeps the selected voice and captions through both automatic changes', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files = [
     file(1, 'a', 1080, ['en', 'pt-BR']),
     file(2, 'b', 720, ['pt-BR']),
@@ -1430,6 +1496,7 @@ it('keeps the selected voice and captions through both automatic changes', async
 })
 
 it('losing the film cannot promote an unfinished return trial over a healthy lower copy', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files = [file(1, 'a', 1080), file(2, 'c', 720), file(3, 'd', 720)]
   const film = await playing()
   await film.runs(16)

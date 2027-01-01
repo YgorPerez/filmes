@@ -99,12 +99,14 @@ class EarlyUpgradeTest {
         }
         /** What is got ready beside the video, by file, and its answer. */
         val beside = linkedMapOf<String, (JSONObject) -> Unit>()
+        internal val stops = mutableListOf<RaceCancel>()
         val probes = mutableListOf<JSONObject>()
         /** What is asked of the list alone, and its answer. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
             else {
+                cancel?.let { stops += it }
                 probes += body
                 beside[body.getString("expectedFile")] = done
             }
@@ -349,7 +351,10 @@ class EarlyUpgradeTest {
 
     @Test fun itMovesOnlyOnce() {
         val viewing = playing(hd, File(2, 1080), File(3, 2160))
-        viewing.watch(1)
+        repeat(10) {
+            Waiting.ahead += 1000
+            viewing.watch(1)
+        }
         viewing.gotReady(files[1])
         plays()
         val before = viewing.beside.size
@@ -373,6 +378,44 @@ class EarlyUpgradeTest {
         assertEquals(files[2].url, viewing.player().url)
     }
 
+    @Test fun aSecondComparisonNeedsSustainedDeliveryAndBothYieldToAFallingReserve() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(1)
+        assertEquals(setOf(fourK.id), viewing.beside.keys)
+        repeat(10) {
+            Waiting.ahead += 1000
+            viewing.watch(1)
+        }
+        assertEquals(2, viewing.beside.size)
+        Waiting.ahead -= 2000
+        viewing.watch(1)
+        assertEquals(2, viewing.stops.count { it.cancelled })
+        viewing.gotReady(fourK)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun anUnknownNetworkDoesNotStartComparisons() {
+        connected(NetworkCapabilities.TRANSPORT_BLUETOOTH)
+        val viewing = playing(hd, File(2, 1080), tv = false)
+        viewing.watch(2)
+        assertTrue(viewing.probes.isEmpty())
+    }
+
+    @Test fun aSeekAndAPauseRetirePendingComparisons() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(2)
+        val old = viewing.beside.getValue(fourK.id)
+        viewing.jump(40_000)
+        assertTrue(viewing.stops.single().cancelled)
+        viewing.watch(2)
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertTrue(viewing.stops.last().cancelled)
+        old(answer(fourK))
+        viewing.gotReady(fourK)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
     @Test fun onMobileDataNothingIsLookedFor() {
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(fullHd, fourK)
@@ -385,6 +428,8 @@ class EarlyUpgradeTest {
         val viewing = playing(fullHd, fourK)
         viewing.watch(1)
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.watch(1)
+        assertTrue(viewing.stops.single().cancelled)
         viewing.gotReady(fourK)
         viewing.watch(2)
         assertEquals(fullHd.url, viewing.player().url)

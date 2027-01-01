@@ -2211,6 +2211,7 @@ open class ViewingActivity : Activity() {
     private fun dropPick(notice: String? = null) {
         val now = picking ?: return
         picking = null
+        if (now.slow?.restore != null) resizeComparison = null
         now.slow?.drop()
         // It would hold what this one had in memory until its time is over.
         now.clock?.hold()
@@ -3685,7 +3686,18 @@ open class ViewingActivity : Activity() {
 
     private var cancelEpisodeUpgrade: (() -> Unit)? = null
 
+    private val comparisons = ComparisonBudget()
+    private var recoveringReserve = false
+    private var resizeComparison: ((Int) -> Unit)? = null
+
+    private fun stopComparisons() {
+        stopImproving()
+        if (picking?.slow?.restore != null) dropSlow()
+    }
+
     private fun stopImproving() {
+        comparisons.reset()
+        resizeComparison = null
         val cancel = cancelEpisodeUpgrade
         cancelEpisodeUpgrade = null
         cancel?.invoke()
@@ -3787,13 +3799,17 @@ open class ViewingActivity : Activity() {
      */
     private fun improve(request: Int) {
         val source = prepared ?: return
+        if (picking?.slow?.restore != null || recoveringReserve) return
         if (episode != null) {
             if (request == resolution) improveEpisode(source)
             return
         }
         val better = if (request == resolution) betterThan(source) else emptyList()
         if (better.isEmpty()) return stopImproving()
-        if (!plentyAhead() || titleView?.player?.playbackState == Player.STATE_BUFFERING) return
+        val player = titleView?.player ?: return stopImproving()
+        if (!plentyAhead() || heldBy(player) < OTHER_READY_MS * player.playbackParameters.speed || !player.playWhenReady || player.playbackState == Player.STATE_BUFFERING ||
+            picking != null || backupSearch != null || toTv?.going == true) return stopImproving()
+        if (improving == null && betterFirst == null && speedWatch.measuring) return
         improvingFound?.let { waiting ->
             val work = improving
             if (work == null || work.cancelled) improvingFound = null
@@ -3807,7 +3823,7 @@ open class ViewingActivity : Activity() {
         if (beside.isNotEmpty()) return
         val work = RaceCancel()
         improving = work
-        raceBeside(titleId, better, work, preparedAtOnce = SourceRace.BESIDE, first = true) { found ->
+        raceBeside(titleId, better, work, first = true, optional = true) { found ->
             if (work.cancelled) return@raceBeside
             if (found == null) {
                 refused += files
@@ -3952,6 +3968,8 @@ open class ViewingActivity : Activity() {
 
     /** The better file is ready: its picture comes in a moment, with no loading screen over the film. */
     private fun takeBetter(from: Source, source: Source, ready: FileTrial.Ready) {
+        comparisons.reset()
+        resizeComparison = null
         betterFirst = null
         improving = null
         pictureStays = true
@@ -4796,7 +4814,19 @@ open class ViewingActivity : Activity() {
 
     /** Each look at the film: a file that arrives slower than it plays gives way before the film stops (#4999). */
     private fun followSlow(source: Source, player: Player, now: Long, stands: Boolean) {
-        val held = player.totalBufferedDuration + (media?.ahead?.heldMs(player.duration) ?: 0)
+        val held = heldBy(player)
+        if (recoveringReserve || improving != null || betterFirst != null || picking?.slow?.restore != null) {
+            val slots = comparisons.look(now, player.currentPosition, held, player.playbackParameters.speed)
+            when {
+                stands || !player.playWhenReady || !onWifi() -> stopComparisons()
+                recoveringReserve -> if (slots == 2) recoveringReserve = false
+                slots == 0 -> {
+                    recoveringReserve = improving != null || betterFirst != null
+                    stopComparisons()
+                }
+                else -> resizeComparison?.invoke(slots)
+            }
+        }
         betterFirst?.look(now, player.currentPosition, held, stands)
         val spared = stallWatch.spares(now, 0, others = false)
         picking?.let { change ->
@@ -4827,7 +4857,7 @@ open class ViewingActivity : Activity() {
         if (slowWatch.slow(now, player.currentPosition, held, left, player.playbackParameters.speed, counts,
                 defer = speedWatch.almost(now, held))) return leaveSlow(source, player.duration.takeIf { it > 0 })
         val restore = restoreHeight ?: return
-        if (counts && !triedRestore && exact == null && slowWatch.headroom(now, held, left, player.playbackParameters.speed)) {
+        if (counts && !stands && onWifi() && !triedRestore && exact == null && slowWatch.headroom(now, held, left, player.playbackParameters.speed)) {
             triedRestore = true
             leaveSlow(source, player.duration.takeIf { it > 0 }, restore)
         }
@@ -4854,7 +4884,7 @@ open class ViewingActivity : Activity() {
     /** The file on trial of a slow change, at each look (#5304): the film that stands does not wait for one that is no help, and
      * the next one is asked for while this one falls behind. */
     private fun followTrial(now: Picking, slow: SlowSearch, at: Long) {
-        if (now.late) return
+        if (now.late || slow.restore != null) return
         val timed = slow.timed ?: return followLinks(now, slow, at)
         // One that arrives well is there sooner than any other.
         if (timed.fast) return
@@ -4993,7 +5023,8 @@ open class ViewingActivity : Activity() {
     /** Those that may have the next turn, of [SLOW_FILES_TRIED] in a quality, as on the site: the first one of those asked for
      * to come, and others while there are fewer of them than turns. */
     private fun slowOnes(slow: SlowSearch): List<JSONObject> {
-        val turns = (if (slow.restore != null) 1 else SLOW_FILES_TRIED) - slow.tried.size
+        if (slow.restore != null && slow.tried.isNotEmpty()) return emptyList()
+        val turns = (if (slow.restore != null) SourceRace.BESIDE else SLOW_FILES_TRIED) - slow.tried.size
         if (turns <= 0) return emptyList()
         val files = ofItsQuality(slow).filter { it.getString("fileId") !in slow.tried }
         var left = turns - files.count { asked(slow, it.getString("fileId")) }
@@ -5089,7 +5120,7 @@ open class ViewingActivity : Activity() {
             turns(slowOnes(slow).map { it.getString("fileId") }.find { slow.ways[it]?.going == true })
             if (goesDown(slow) || slow.tried.size >= SLOW_FILES_TRIED) goDown(now)
         }
-        val widen = raceBeside(titleId, others, cancel, begins = ::begins, search = slow, failed = ::failed) { found ->
+        val widen = raceBeside(titleId, others, cancel, begins = ::begins, search = slow, failed = ::failed, optional = slow.restore != null) { found ->
             if (ended || picking !== now || now.beside !== cancel) return@raceBeside
             now.beside = null
             slow.widen = null
@@ -5482,7 +5513,12 @@ open class ViewingActivity : Activity() {
 
     /** Off Wi-Fi, a search that runs by itself stops (#2704). */
     private fun connectionChanged() {
-        main.post { if (languageSearch?.automatic == true && !onWifi()) stopLanguageSearch() }
+        main.post {
+            if (!onWifi()) {
+                if (languageSearch?.automatic == true) stopLanguageSearch()
+                stopComparisons()
+            }
+        }
     }
 
     private fun postPosition(sample: JSONObject) =
@@ -6709,7 +6745,7 @@ open class ViewingActivity : Activity() {
     private fun measureNetwork(source: Source, player: Player, now: Long) {
         val arrivals = media?.arrivals ?: return
         val alone = controls.prepared != null && !replacing && !source.local && source.route == "debrid" &&
-            picking == null && betterFirst == null && toTv?.going != true
+            picking == null && improving == null && betterFirst == null && toTv?.going != true
         // What the disk holds already comes faster than the network, or not from it.
         val reads = asksForMore(player)
         val phase = when {
@@ -7379,6 +7415,7 @@ open class ViewingActivity : Activity() {
     private fun raceBeside(
         id: String, candidates: List<JSONObject>, cancel: RaceCancel, preparedAtOnce: Int = 1, first: Boolean = false,
         directVoice: String? = null,
+        optional: Boolean = false,
         begins: (JSONObject) -> Unit = {},
         /** Whose files they are, on their way before this race and after it. */
         search: SlowSearch? = null,
@@ -7394,7 +7431,7 @@ open class ViewingActivity : Activity() {
                 val own = search?.way(d.getString("fileId"))
                 if (own == null) prepareAlternative(id, d, stop, { current() && !stop.cancelled }, emptySet(), directVoice, done = ready)
                 else {
-                    own.taken(stop, onlyShared = true)
+                    own.taken(stop, onlyShared = !optional)
                     own.prepare(ready) { askBeside(d, own, search.turn, it) }
                 }
             },
@@ -7413,7 +7450,7 @@ open class ViewingActivity : Activity() {
                 if (own == null) checkTorrent(d, stop, ::current, answer)
                 else {
                     own.shared = true
-                    own.taken(stop, onlyShared = true)
+                    own.taken(stop, onlyShared = !optional)
                     own.torrent = d.getJSONObject("torrent").getString("infoHash").lowercase()
                     own.check(answer) { checkTorrent(d, own.stop, { !ended }, it) }
                 }
@@ -7424,7 +7461,14 @@ open class ViewingActivity : Activity() {
             heavy = { exact == null && isHeavyTorrent(it) },
         )
         cancel.onCancel { race.cancel() }
-        race.start()
+        if (optional) {
+            comparisons.reset()
+            titleView?.player?.let { player ->
+                comparisons.look(SystemClock.elapsedRealtime(), player.currentPosition, heldBy(player), player.playbackParameters.speed)
+            }
+            resizeComparison = race::compare
+            race.compare(1)
+        } else race.start()
         return race::widen
     }
 
@@ -8391,6 +8435,7 @@ open class ViewingActivity : Activity() {
         fallback: () -> Unit, first: Boolean, rendered: () -> Unit
     ) {
         stallWatch = StallWatch()
+        recoveringReserve = false
         slowWatch.again()
         stops = Stops()
         arrivedAt = 0
@@ -8452,7 +8497,7 @@ open class ViewingActivity : Activity() {
         val picture = PictureWatch()
         val from = playback.positionMs
         fun broken(error: PlaybackException) {
-            if (episode != null) stopImproving()
+            stopComparisons()
             broke = error
             whole.failed()
             remember()
@@ -8513,7 +8558,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
                 if (titleView === view) filmTurned(media)
                 if (titleView === view && !playing) {
-                    if (episode != null) stopImproving()
+                    stopComparisons()
                     resetStops()
                     ageRating?.leave()
                 }
@@ -8602,7 +8647,7 @@ open class ViewingActivity : Activity() {
                     thumbnails.jumped()
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-                    if (episode != null) stopImproving()
+                    stopComparisons()
                     playback.speechSync?.seek()
                     nextEpisode.clear()
                 }

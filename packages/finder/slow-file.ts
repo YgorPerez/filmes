@@ -111,7 +111,7 @@ export class KeptFile {
 
 /** How fast a film arrives, by where what is held of it ends: ms of film a
  * ms. */
-class FilmPace {
+export class FilmPace {
   private looks: { now: number; end: number }[] = []
 
   private readonly window: number
@@ -131,6 +131,13 @@ class FilmPace {
     if (last && end < last.end) looks.length = 0
     looks.push({ now, end })
     while (looks.length > 1 && looks[1]!.now <= now - this.window) looks.shift()
+  }
+
+  surplus(now: number, speed: number) {
+    return (
+      (this.rate(now) ?? 0) >= speed * 1.25 &&
+      (this.rate(now, this.window / 2) ?? 0) >= speed * 1.25
+    )
   }
 
   /** Since `ago`, or none before the whole window was seen. */
@@ -165,11 +172,8 @@ export class SlowFileWatch {
   /** A whole extra window of surplus after the first full measurement.
    * A single burst followed by a flat buffer cannot earn a return. */
   headroom(now: number, { held, left, speed }: FilmLook) {
-    const rate = this.pace.rate(now)
     if (
-      rate === undefined ||
-      rate < speed * 1.25 ||
-      this.pace.rate(now, WINDOW_MS / 2)! < speed * 1.25 ||
+      !this.pace.surplus(now, speed) ||
       (left !== undefined && left <= held)
     ) {
       this.since = undefined

@@ -811,7 +811,26 @@ test('the search for another file waits for the measure to be whole (#5560)', as
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
 
+test('the TV browser drops a return trial when Wi-Fi is lost', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.on()).toBe('c')
+  const first = reels.a
+  rates.a = 2
+  for (let i = 0; i < 60 && reels.a === first; i++) await film.runs(0.5)
+  expect(reels.a).not.toBe(first)
+  connection.type = 'cellular'
+  connection.dispatchEvent(new Event('change'))
+  await film.runs(15)
+  expect(film.on()).toBe('c')
+  expect(reels.a!.heard).toBe(0)
+})
+
 test('a TV browser restores the previous quality after sustained headroom', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
   files.splice(1, 1)
   const film = await playing()
   await film.runs(16)

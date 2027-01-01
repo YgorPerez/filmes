@@ -24,6 +24,8 @@ internal class NetworkSpeedWatch {
     var best = 0L
         private set
 
+    val measuring get() = best == 0L && looks.size >= 2 && looks.last().first - looks.first().first < WINDOW_MS
+
     fun again() = looks.clear()
 
     /** [total]: all the bytes that came. [counts]: the player reads all it can. The new best, when it is worth writing. */

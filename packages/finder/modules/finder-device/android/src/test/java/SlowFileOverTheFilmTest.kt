@@ -1428,6 +1428,9 @@ class SlowFileOverTheFilmTest {
     }
 
     @Test fun sustainedHeadroomRestoresThePreviousQualityOnce() {
+        val network = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
         files = listOf(playing, lower)
         slow(playing)
         good(lower)

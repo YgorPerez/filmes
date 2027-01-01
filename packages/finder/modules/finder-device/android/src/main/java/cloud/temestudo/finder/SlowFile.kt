@@ -82,11 +82,39 @@ private class FilmPace(private val windowMs: Long) {
         while (looks.size > 1 && looks[1].first <= now - windowMs) looks.removeFirst()
     }
 
+    fun surplus(now: Long, speed: Float) =
+        (rate(now) ?: 0.0) >= speed * UPGRADE_SPARE && (rate(now, windowMs / 2) ?: 0.0) >= speed * UPGRADE_SPARE
+
     /** Since [ago], or none before the whole window was seen. */
     fun rate(now: Long, ago: Long = windowMs): Double? {
         if (looks.isEmpty() || now - looks.first().first < windowMs) return null
         val from = looks.last { it.first <= now - ago }
         return (looks.last().second - from.second).toDouble() / (now - from.first)
+    }
+}
+
+/** A second link must earn its place while the first is in flight. */
+internal class ComparisonBudget {
+    private val pace = FilmPace(SLOW_WINDOW_MS)
+    private var previous: Long? = null
+    private var last: Long? = null
+
+    fun reset() {
+        pace.clear()
+        previous = null
+        last = null
+    }
+
+    fun look(now: Long, at: Long, held: Long, speed: Float): Int {
+        val falling = held < (previous ?: held)
+        if (falling || held < OTHER_READY_MS * speed || last?.let { now - it > SLOW_WINDOW_MS / 2 } == true) {
+            reset()
+            return 0
+        }
+        previous = held
+        last = now
+        pace.look(now, at + held)
+        return if (pace.surplus(now, speed)) 2 else 1
     }
 }
 
@@ -117,9 +145,7 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
 
     /** Same two-window return threshold as SlowFileWatch on the site. */
     fun headroom(now: Long, held: Long, left: Long?, speed: Float): Boolean {
-        val whole = pace.rate(now)
-        if (whole == null || whole < speed * 1.25 || checkNotNull(pace.rate(now, SLOW_WINDOW_MS / 2)) < speed * 1.25 ||
-            left != null && left <= held) {
+        if (!pace.surplus(now, speed) || left != null && left <= held) {
             since = null
             return false
         }
