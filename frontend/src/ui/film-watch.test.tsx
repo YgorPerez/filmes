@@ -2552,20 +2552,27 @@ async function searchedFilm(
     turn: number,
     initial: boolean,
   ) => Promise<Response>,
+  align?: () => Response,
 ) {
   let searches = 0
+  let file = 0
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     if (path.endsWith('resolver'))
       return Response.json({
-        url: 'https://fixture.test/movie.mp4',
-        fileId: 'b'.repeat(64),
-        next: 1,
-        sources: [1],
-        remaining: 0,
+        url: 'https://fixture.test/movie-' + ++file + '.mp4',
+        fileId: (file === 1 ? 'b' : 'c').repeat(64),
+        fileLines: 'e'.repeat(32),
+        next: file,
+        sources: align ? [1, 2] : [1],
+        remaining: align && file === 1 ? 1 : 0,
       })
     if (path.endsWith('legendas')) {
       if (typeof init?.body !== 'string') throw new Error('Expected JSON')
-      const body = JSON.parse(init.body) as { initialSubtitles?: boolean }
+      const body = JSON.parse(init.body) as {
+        initialSubtitles?: boolean
+        alignment?: object
+      }
+      if (body.alignment && align) return align()
       return search(init.signal!, ++searches, body.initialSubtitles === true)
     }
     return Response.json({ position: 0, revisions: [0] })
@@ -2573,6 +2580,10 @@ async function searchedFilm(
   const { result } = renderHook(() => usePlayer(film, () => {}))
   await act(() => result.current.play(0))
   return {
+    async changeFile() {
+      await act(() => result.current.play(1, true))
+      return result.current.source?.fileId
+    },
     sync: () => result.current.subtitleSync,
     searches: () => searches,
     async show() {
@@ -2620,6 +2631,66 @@ it('keeps a search that found no subtitles, whatever element plays the film (#60
   const video = await film.show()
   expect(film.searches()).toBe(1)
   expect(video.querySelectorAll('track')).toHaveLength(0)
+})
+
+it('keeps the current cue correction when more subtitles arrive but drops it for another file', async () => {
+  const later = Promise.withResolvers<Response>()
+  const first = {
+    language: 'pt-BR',
+    match: 'imdb',
+    url: '/api/legendas/' + 'a'.repeat(32) + '.vtt',
+  }
+  const align = vi
+    .fn<() => Response>(() => Response.json({ answer: 'unsure' }))
+    .mockReturnValueOnce(
+      Response.json({
+        answer: 'fitted',
+        alignment: { ratio: 1, offset: -3000 },
+      }),
+    )
+  const playing = await searchedFilm(async (_, turn) => {
+    if (turn === 1) return Response.json({ subtitles: [first], more: true })
+    if (turn === 2) return later.promise
+    return Response.json({ subtitles: [] })
+  }, align)
+  const video = await playing.show()
+  const cue = { startTime: 10, endTime: 12, text: 'Hello' }
+  const track = Object.assign(new EventTarget(), {
+    id: 'finder-imdb-0',
+    kind: 'subtitles',
+    mode: 'showing',
+    language: 'pt-BR',
+    label: 'PT',
+    cues: [cue],
+  })
+  Object.assign(video.textTracks, { 0: track, length: 1 })
+  Object.defineProperty(video, 'buffered', {
+    value: { length: 1, start: () => 0, end: () => 60 },
+  })
+  Object.defineProperty(video, 'duration', { value: 120 })
+  const connection = Object.getOwnPropertyDescriptor(navigator, 'connection')
+  Object.defineProperty(navigator, 'connection', {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { saveData: true }),
+  })
+  onTestFinished(() => {
+    if (connection) Object.defineProperty(navigator, 'connection', connection)
+    else Reflect.deleteProperty(navigator, 'connection')
+  })
+  await act(async () => {
+    video.textTracks.dispatchEvent(new Event('change'))
+  })
+  expect(playing.sync().state(track.id)).toBe('synced')
+  expect(cue.startTime).toBe(7)
+  await act(async () =>
+    later.resolve(
+      Response.json({ subtitles: [{ ...first, url: '/api/legendas/b.vtt' }] }),
+    ),
+  )
+  expect(cue).toMatchObject({ startTime: 7, endTime: 9 })
+  expect(align).toHaveBeenCalledTimes(1)
+  expect(await playing.changeFile()).toBe('c'.repeat(64))
+  expect(cue).toMatchObject({ startTime: 10, endTime: 12 })
 })
 
 it('appends later subtitle files without replacing a selected track or duplicating its raw file', async () => {

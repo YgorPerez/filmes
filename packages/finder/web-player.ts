@@ -1212,6 +1212,7 @@ function undoneTracks(source?: Source): Record<string, boolean> {
  * source starts aligned, but for what she undid in it before. */
 function useSubtitleSync(
   props: FilmPlayerProps,
+  mounted: Source | undefined,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
   swap: Parameters<typeof useSpeechSync>[4],
@@ -1223,11 +1224,12 @@ function useSubtitleSync(
     raw: Record<string, boolean>
   }>({ raw: {} })
   const before = useMemo(() => undoneTracks(shown), [shown])
-  const raw = changed.source === shown ? changed.raw : before
+  const changes = changed.source === mounted ? changed.raw : undefined
+  const raw = changes ? { ...before, ...changes } : before
   const { fit, status, replaced, notice } = useSpeechSync(
     video,
-    props.profile.subtitleAutosync !== false ? shown : undefined,
-    raw,
+    props.profile.subtitleAutosync !== false ? mounted : undefined,
+    { listed: shown, raw, changes },
     async (alignment) => {
       const response = await post(props, 'legendas', {
         language: props.profile.subtitleLanguage,
@@ -1250,7 +1252,9 @@ function useSubtitleSync(
     said,
   )
   return {
-    ...syncControls(shown, video, { fit, status }, raw, setChanged),
+    ...syncControls(shown, video, { fit, status }, raw, (next) =>
+      setChanged({ source: mounted, raw: next }),
+    ),
     /** What there is to tell of the subtitle, said once (#5462). */
     notice,
     /** Brings back the one that `track` took the place of. */
@@ -1273,10 +1277,7 @@ function syncControls(
   video: HTMLVideoElement | null,
   { fit, status }: Pick<ReturnType<typeof useSpeechSync>, 'fit' | 'status'>,
   raw: Record<string, boolean>,
-  setChanged: (change: {
-    source?: Source
-    raw: Record<string, boolean>
-  }) => void,
+  setChanged: (next: Record<string, boolean>) => void,
 ) {
   const subtitleOf = (track: string) => {
     const subtitle = subtitleFor(shown, track)
@@ -1289,7 +1290,7 @@ function syncControls(
       )
       if (element) element.src = url
     }
-    setChanged({ source: shown, raw: { ...raw, [track]: undone } })
+    setChanged({ ...raw, [track]: undone })
     const key = undoneKey(subtitleFor(shown, track), track)
     keepUndone(browserStorage(), shown?.fileId, key, undone)
   }
@@ -10637,6 +10638,7 @@ export function usePlayer(
   }
   const { fit, ...subtitleSync } = useSubtitleSync(
     reading,
+    shown,
     expanded && expanded.source === shown ? expanded.listed : shown,
     video,
     {
