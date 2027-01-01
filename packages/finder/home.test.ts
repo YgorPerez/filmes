@@ -151,6 +151,25 @@ const film = (id: string) => ({
   ...(id === 'z' && { position: 10, lengthMs: 100 }),
 })
 
+void test('Explorar reads progress only when the grid needs a card', () => {
+  let reads = 0
+  const grid = gridProgress([
+    {
+      get id() {
+        reads++
+        return 'a'
+      },
+      title: 'A',
+      position: 10,
+    },
+  ])
+  assert.equal(reads, 0)
+  assert.equal(grid(film('a')).position, 10)
+  const indexed = reads
+  grid(film('b'))
+  assert.equal(reads, indexed)
+})
+
 void test('Explorar reuses a card until its film or progress changes', () => {
   const item = film('a')
   const other = film('b')

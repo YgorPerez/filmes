@@ -185,9 +185,11 @@ export function withProgress<F extends { id: string }>(
  * by object so a fresh mark or other edit on the same id still reaches it. */
 export function gridProgress(unfinished: ShelfData['unfinished']) {
   if (!unfinished?.length) return (film: Film) => film
-  const points = firstById(unfinished)
+  // Calendar and TV search leave Explore before it draws any grid cards.
+  let points: Map<string, Film> | undefined
   const cards = new WeakMap<Film, Film>()
   return (film: Film) => {
+    points ??= firstById(unfinished)
     const point = points.get(film.id)
     if (!point) return film
     const kept = cards.get(film)
