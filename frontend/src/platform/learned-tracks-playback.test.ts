@@ -345,23 +345,24 @@ test('cancelling during silent inspection cannot return the original', async () 
   expect(answer).not.toHaveProperty('asks')
 })
 
+const besideMotor = {
+  browser: undefined,
+  motor: true,
+  remux: true,
+  torrents: true,
+  capabilities: {
+    video: ['H.264'],
+    audio: ['AC-3', 'E-AC-3', 'DTS'],
+    nativeContainers: ['mp4', 'webm'],
+    opensMkv: true,
+    extension: false,
+    skipUnplayable: true,
+  },
+}
+
 test('beside the Motor, a file is converted until its tracks are known, and then plays as it is (#6014)', async () => {
   const { page } = await casa(useFixture(), mislabelled.slice(1))
-  const motor = {
-    ...german,
-    browser: undefined,
-    motor: true,
-    remux: true,
-    torrents: true,
-    capabilities: {
-      video: ['H.264'],
-      audio: ['AC-3', 'E-AC-3', 'DTS'],
-      nativeContainers: ['mp4', 'webm'],
-      opensMkv: true,
-      extension: false,
-      skipUnplayable: true,
-    },
-  }
+  const motor = { ...german, ...besideMotor }
   const first = await page(motor)
   expect(first).toMatchObject({ url: linkOf('b'), remux: true })
   expect(first).not.toHaveProperty('selfSufficient')
@@ -374,4 +375,21 @@ test('beside the Motor, a file is converted until its tracks are known, and then
   expect(await page({ ...motor, capabilities: older })).toMatchObject({
     remux: true,
   })
+})
+
+test('two implicit MKV defaults leave the original to the Motor (#6014)', async () => {
+  const { page } = await casa(useFixture(), [
+    ['b', { name: 'English MULTI', language: 'eng', second: 'ces' }],
+  ])
+  const answer = await page({ ...onlyOriginal, ...besideMotor })
+  expect(known('b')?.audio).toMatchObject([
+    { language: 'en', default: true },
+    { language: 'cs', default: true },
+  ])
+  expect(answer).toMatchObject({
+    url: linkOf('b'),
+    originalAudio: ['en'],
+    remux: true,
+  })
+  expect(answer).not.toHaveProperty('selfSufficient')
 })

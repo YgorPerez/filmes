@@ -277,7 +277,18 @@ export function playsBesideMotor(
   const best = languages.find((wanted) =>
     audio.some(({ language }) => language && sameLanguage(language, wanted)),
   )
+  // Matroska defaults to true when FlagDefault is absent. A browser can
+  // choose any marked track, even when the first one is marked too.
+  const safeDefaults = audio
+    .slice(1)
+    .every(
+      (track) =>
+        !track.default ||
+        (heardFirst([track], best ?? []) &&
+          decodesAudio(AUDIO[track.codec ?? ''], capabilities)),
+    )
   return (
+    safeDefaults &&
     (audio.length === 1 || heardFirst(audio, best ?? [])) &&
     !(video?.codec === 'h264' && video.deep) &&
     opensAlone(tracks, stated, { ...capabilities, nativeContainers: ['mkv'] })

@@ -812,6 +812,11 @@ test.each<
   ['FLAC the browser did not name', false, [track('ja', 'flac')]],
   ['a dub first and Japanese second', false, [en, ja]],
   ['a first track with no language', false, [track(null), ja]],
+  [
+    'a second default in Japanese the browser cannot decode',
+    false,
+    [ja, { ...track('ja', 'ac3'), default: true }],
+  ],
   ['tracks nobody read', false, []],
   [
     'the second original first and the first one after it',
@@ -847,6 +852,31 @@ test.each<
     const only = held('only')
     only.answer(withTracks('a', audio, video))
     const found = await play([only.addon], { ...besideMotor, ...more })
+    expect(found).toMatchObject({ next: 1, native })
+    expect(found).toHaveProperty('selfSufficient', native || undefined)
+  },
+)
+
+test.each<[boolean | null, string | null, boolean | null, boolean]>([
+  [true, 'cs', true, false],
+  [null, 'cs', true, false],
+  [true, null, true, false],
+  [true, 'cs', false, true],
+  [true, 'en', true, true],
+])(
+  'beside the Motor, English default %s and %s default %s: native %s (#6014)',
+  async (first, language, second, native) => {
+    const only = held('only')
+    const audio = [
+      { ...en, default: first },
+      { ...track(language), default: second },
+    ]
+    only.answer(withTracks('a', audio, { codec: 'av1' }))
+    const found = await play([only.addon], {
+      ...besideMotor,
+      language: 'en',
+      capabilities: { ...besideMotor.capabilities, video: ['AV1'] },
+    })
     expect(found).toMatchObject({ next: 1, native })
     expect(found).toHaveProperty('selfSufficient', native || undefined)
   },
