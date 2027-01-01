@@ -358,7 +358,7 @@ export function PlaybackDiagnostic({ person }: { person: string }) {
       if (current)
         pending.timer = setTimeout(read, current.expires - Date.now())
     }
-    read()
+    void read()
     window.addEventListener('storage', read)
     window.addEventListener('pageshow', read)
     return () => {

@@ -1,5 +1,3 @@
-import { forgetTvCodes } from '@filmes/finder/playback-code'
-import { diagnostics, tvProfile } from './diagnostics'
 import { receiver } from '@filmes/finder/receiver'
 import { capabilities } from './capabilities'
 import type { CastReceiver } from './cast'
@@ -14,6 +12,10 @@ import { tvStarts } from './starts'
 import { tvKind } from './tv-kind'
 import { pageMessages } from './words'
 import { wait } from './wait'
+// Load the player before diagnostics. Otherwise Rolldown extracts the shared
+// playback guard and player into a third chunk fetched at startup.
+import { forgetTvCodes } from '@filmes/finder/playback-code'
+import { diagnostics, tvProfile } from './diagnostics'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
 // It is in a Casa and plays what a phone sends (#4025), or it shows the code

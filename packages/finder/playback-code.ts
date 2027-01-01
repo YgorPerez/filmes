@@ -51,6 +51,7 @@ function update(
                 const saved: Entry[] = request.result ?? []
                 const entries = saved.filter(
                   (entry) =>
+                    active !== '' &&
                     entry.generation === active &&
                     isPlaybackCode(entry.code) &&
                     Number.isSafeInteger(entry.expires) &&
@@ -86,7 +87,7 @@ export async function forgetCodes(storage: CodeStorage, base = webKey) {
   if (typeof indexedDB === 'undefined') return
   try {
     storage.removeItem(base + ':changed')
-    storage.setItem(base + ':generation', nonce())
+    storage.removeItem(base + ':generation')
     if (base === webKey) measure(() => storage.removeItem(picker))
     await update(base, () => {}, storage)
   } catch (error) {
@@ -123,7 +124,15 @@ export async function latestCode(
 /** Bind once when the player opens. An old tab cannot adopt a new login. */
 export function playbackCodes(tv = false) {
   const base = tv ? tvKey : webKey
-  const slot = measure(() => generation(base))
+  const slot = measure(() => {
+    if (typeof indexedDB === 'undefined') return
+    const current = generation(base)
+    if (current) return current
+    // Allocate on opening so logout only removes a key, even at quota.
+    const fresh = nonce()
+    localStorage.setItem(base + ':generation', fresh)
+    return fresh
+  })
   function rememberCode(
     code: string,
     profile: string,

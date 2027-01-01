@@ -727,6 +727,22 @@ class PersonalAccountTest {
         store.selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
     }
 
+    @Test fun reselectingTheSameProfileKeepsTheRefusalUntilSignOut() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        phone.store.refusedCode(StartOutbox.newId())()
+        val refusal = StartOutbox.newId()
+        val delayed = phone.store.refusedCode(refusal)
+        phone.choose("bruno", pin = false)
+        delayed()
+        assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
+        val afterLogout = phone.store.refusedCode(StartOutbox.newId())
+        phone.account.signOut()
+        phone.choose("bruno", pin = false)
+        afterLogout()
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
     @Test fun delayedRefusalCannotReplaceALaterPlayOnAnotherWorker() {
         val phone = SharedPhone(lockedPerson = null)
         phone.choose("bruno", pin = false)
@@ -777,7 +793,11 @@ class PersonalAccountTest {
         phone.choose("bruno", pin = false)
         assertEquals(next, phone.store.latestCode("bruno").getString("code"))
         time += 7 * 86400000L
-        assertEquals(0, phone.store.latestCode("bruno").length())
+        val reopened = FinderStore(app, now = { time }, key = { key })
+        reopened.rememberLocks(phone.token, reopened.bearer(phone.token), JSONObject(phone.roster(null)))
+        reopened.selectViewers(JSONObject("""{"household":"home","people":["bruno"],"chooser":"bruno"}"""))
+        assertEquals(0, reopened.latestCode("bruno").length())
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
         phone.store.playCode(phone.token, "bruno", first)()
         phone.store.signOut()
         phone.store.playCode(phone.token, "bruno", next)()

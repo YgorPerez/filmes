@@ -85,14 +85,14 @@ test('replacing a play leaves no previous code at commit, even if the tab closes
   const player = playbackCodes()
   player.rememberCode(first, 'one')
   await latestCode('one')
-  const put = FakeStore.prototype.put
   const committed = Promise.withResolvers<void>()
-  vi.spyOn(FakeStore.prototype, 'put').mockImplementation(function (
+  const spy = vi.spyOn(FakeStore.prototype, 'put').mockImplementation(function (
     this: IDBObjectStore,
     ...args
   ) {
     this.transaction.addEventListener('complete', () => committed.resolve())
-    return put.apply(this, args)
+    spy.mockRestore()
+    return this.put(...args)
   })
   player.rememberCode(next, 'one')
   await committed.promise
@@ -105,16 +105,48 @@ test('logout during a write removes the code even without a subsequent read', as
   vi.resetModules()
   const other = await import('@filmes/finder/forget-links')
   const player = playbackCodes()
-  const put = FakeStore.prototype.put
   const signedOut = Promise.withResolvers<void>()
-  vi.spyOn(FakeStore.prototype, 'put').mockImplementationOnce(function (
-    this: IDBObjectStore,
-    ...args
-  ) {
-    signedOut.resolve(other.forgetFiles(localStorage))
-    return put.apply(this, args)
-  })
+  const spy = vi
+    .spyOn(FakeStore.prototype, 'put')
+    .mockImplementationOnce(function (this: IDBObjectStore, ...args) {
+      signedOut.resolve(other.forgetFiles(localStorage))
+      spy.mockRestore()
+      return this.put(...args)
+    })
   player.rememberCode(first, 'one')
   await signedOut.promise
+  expect(await disk()).not.toContain(first)
+})
+
+test('a full localStorage cannot preserve a code or let a delayed write restore it after logout', async () => {
+  const old = playbackCodes()
+  old.rememberCode(first, 'one')
+  expect((await latestCode('one'))?.code).toBe(first)
+  const real = localStorage
+  const quota = vi.fn<Storage['setItem']>(() => {
+    throw new DOMException('', 'QuotaExceededError')
+  })
+  vi.stubGlobal('localStorage', {
+    getItem: real.getItem.bind(real),
+    removeItem: real.removeItem.bind(real),
+    setItem: quota,
+  })
+  await forgetFiles(localStorage)
+  expect(await disk()).not.toContain(first)
+  old.rememberCode(next, 'one')
+  expect(await latestCode('one')).toBeUndefined()
+  vi.stubGlobal('localStorage', real)
+  playbackCodes().rememberCode(fresh, 'one')
+  old.rememberCode(next, 'one')
+  expect((await latestCode('one'))?.code).toBe(fresh)
+})
+
+test('reopening after seven days removes the expired entry from disk', async () => {
+  playbackCodes().rememberCode(first, 'one')
+  expect((await latestCode('one'))?.code).toBe(first)
+  vi.setSystemTime(Date.now() + 7 * 86400000)
+  vi.resetModules()
+  const reopened = await import('@filmes/finder/playback-code')
+  expect(await reopened.latestCode('one')).toBeUndefined()
   expect(await disk()).not.toContain(first)
 })

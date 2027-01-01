@@ -4605,7 +4605,7 @@ function useSource(
     stopSeeking()
     revision.current++
     forgetLink(browserStorage(), key)
-    forgetFiles(browserStorage())
+    void forgetFiles(browserStorage())
     setPending(false)
     setRecovering('')
     setSource(undefined)

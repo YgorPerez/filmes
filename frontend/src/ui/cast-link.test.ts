@@ -116,7 +116,7 @@ async function playing(cast = fakeCast()) {
 it.each(['logout', 'new play', 'cancelled'] as const)(
   'a delayed Cast selection cannot restore a code after %s',
   async (change) => {
-    forgetFiles(localStorage)
+    await forgetFiles(localStorage)
     onTestFinished(() => forgetFiles(localStorage))
     const cast = fakeCast()
     const boot = Promise.withResolvers<void>()
@@ -125,7 +125,7 @@ it.each(['logout', 'new play', 'cancelled'] as const)(
     onTestFinished(sender.connection.watch())
     const pending = sender.connect()
     if (change === 'cancelled') sender.gaveUp()
-    if (change === 'logout') forgetFiles(localStorage)
+    if (change === 'logout') await forgetFiles(localStorage)
     if (change === 'new play')
       playbackCodes().rememberCode('b'.repeat(32), viewer.person)
     const expected = await latestCode(viewer.person)
@@ -139,7 +139,7 @@ it('an old sender opening the picker after logout cannot write into a new login'
   const cast = fakeCast()
   const sender = castLink(viewer, cast.context, () => undefined)
   onTestFinished(sender.connection.watch())
-  forgetFiles(localStorage)
+  await forgetFiles(localStorage)
   onTestFinished(() => forgetFiles(localStorage))
   const fresh = 'c'.repeat(32)
   playbackCodes().rememberCode(fresh, viewer.person)
