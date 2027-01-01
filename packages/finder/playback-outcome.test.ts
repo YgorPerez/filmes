@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
+  isMetered,
   outcomeAttempt,
   playbackContext,
   playTimer,
@@ -34,6 +35,22 @@ void test('the device says only a coarse class and network type', () => {
     { device: 'desktop', network: 'unknown' },
   )
   assert.equal(playbackContext(phone, { type: 'bluetooth' }).network, 'unknown')
+})
+
+void test('only a network known to be counted, or data saving, holds back what she did not ask for', (t) => {
+  const says = (connection?: { type?: string; saveData?: boolean }) => {
+    t.mock.getter(
+      globalThis,
+      'navigator',
+      () => ({ connection }) as unknown as Navigator,
+    )
+    return isMetered()
+  }
+  assert.equal(says({ type: 'cellular' }), true)
+  assert.equal(says({ type: 'wifi', saveData: true }), true)
+  assert.equal(says({ type: 'wifi' }), false)
+  // An iPhone has no `connection`.
+  assert.equal(says(), false)
 })
 
 const details = [

@@ -254,6 +254,10 @@ private fun timePage(media: Player, playback: TitlePlayback, opened: String?, pi
                 playback.syncAgain(media, id)
                 picked()
             }.takeIf { sync != null },
+            PanelChoice("Voltar à legenda anterior", false) {
+                playback.backToBefore(media)
+                picked()
+            }.takeIf { playback.tookPlace(id) },
             PanelChoice("Voltar ao tempo original", false) {
                 if (playback.subtitleDelayMs != 0L) playback.shiftSubtitles(-playback.subtitleDelayMs)
                 if (playback.syncControls(id).let { it != null && it != SyncState.RAW }) playback.undoSync(media, id)

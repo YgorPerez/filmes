@@ -81,7 +81,7 @@ const WEIGHTS: Record<keyof Parts, number> = {
 
 /** How much of `subtitle`'s release the file's `release` shares: the group
  * counts most, then the service, the kind of source and the resolution. */
-export function releaseScore(release: string, subtitle?: string) {
+function releaseScore(release: string, subtitle?: string) {
   if (!subtitle) return 0
   const file = partsOf(release)
   const other = partsOf(subtitle)
@@ -145,4 +145,32 @@ export function byRelease<
         a.index - b.index,
     )
     .map(({ offer }) => offer)
+}
+
+/** Words of a name that say it is another cut, or a file with its own start. */
+const EDITIONS =
+  /^(?:extended|unrated|uncut|theatrical|directors?|final|remastered|imax|special|ultimate|open|korsub|hc)$/
+
+const editionOf = (name: string) =>
+  [...new Set(name.toLowerCase().split(/[^a-z0-9]+/))]
+    .filter((word) => EDITIONS.test(word))
+    .sort()
+    .join()
+
+/** Whether a subtitle can say when the lines of the file are (#5461): made for
+ * the same group or service, or only for the same kind of source. Null for
+ * another cut or kind of source: a DVD's or a cinema recording's says nothing
+ * of another file, nor of one that does not say what it is. */
+export function referenceFor(
+  release: string,
+  subtitle?: string,
+): 'release' | 'source' | null {
+  if (!subtitle || editionOf(release) !== editionOf(subtitle)) return null
+  const file = partsOf(release)
+  const other = partsOf(subtitle)
+  const apart = other.medium === 'dvd' || other.medium === 'cam'
+  if (other.medium !== file.medium && (apart || (other.medium && file.medium)))
+    return null
+  if (sameRelease(release, subtitle)) return 'release'
+  return file.medium && other.medium && !apart ? 'source' : null
 }

@@ -1,8 +1,8 @@
 import { nextAirDate, titleLine } from '@filmes/finder/title-card'
-import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
-import { SHOW_PROGRESS } from './import-status'
+import { SHOW_PROGRESS } from './show-progress'
+import { ShowDoneStatus } from './show-done'
 import type { WatchingShow, ShowEntry, ShowsView } from '#/platform/film-page'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { InlineIcon } from './ds/icons'
@@ -14,7 +14,6 @@ import { BusyLabel, AppLink } from './ds/button'
 import { SessionCover } from './session-frame'
 import { titlePath } from '#/content/paths'
 import { Panel } from './ds/panel'
-import { Alert, Notice } from './ds/notice'
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its cover, the next episode ("T2E5 a seguir")
 // and its title, a "Vi" that marks it, and a sheet that marks every episode up to the one picked. Her page also lists
@@ -195,76 +194,6 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
         </span>
       </div>
     </li>
-  )
-}
-
-/** The form that takes back what the last marking did: in the notice, and
- * in the sheet of the episode she marked up to (#2977). */
-export function UndoMarked({
-  done,
-  target,
-  children,
-}: {
-  done: Extract<ShowDone, { kind: 'marked' }>
-  target: ShowFormTarget
-  children: (busy: boolean) => ReactNode
-}) {
-  return (
-    <ValidatedForm
-      submit={target.household ? householdShowsSubmit : showActionSubmit}
-      values={{
-        ...target.fields,
-        serie: done.show,
-        acao: 'desfazer',
-        episodio: done.episodes,
-        ...(done.receipt && { operacao: done.receipt }),
-      }}
-      action={target.action}
-    >
-      {children}
-    </ValidatedForm>
-  )
-}
-
-/** What the last form did, with the undo of a marking. The title page
- * (#529) says it too. */
-export function ShowDoneStatus({
-  done,
-  title,
-  target,
-}: {
-  done: ShowDone
-  title: string
-  target: ShowFormTarget
-}) {
-  if (done.kind === 'refused')
-    return <Alert>{SHOW_PROGRESS.refused(title)}</Alert>
-  return (
-    // A success, so the ds Notice `ok` with its check, not a grey box (#1366).
-    <Notice tone="ok" as="div">
-      <div className="flex flex-wrap items-center gap-x-2">
-        <span>
-          {done.kind === 'marked'
-            ? SHOW_PROGRESS.marked(title, done.episodes.length)
-            : SHOW_PROGRESS[done.kind](title)}
-        </span>
-        {done.kind === 'marked' && done.episodes.length > 0 && (
-          <UndoMarked done={done} target={target}>
-            {(busy) => (
-              <SessionButton
-                type="submit"
-                disabled={busy}
-                aria-label={SHOW_PROGRESS.undoLabel(title)}
-                variant="link"
-                className="-ml-2"
-              >
-                {SHOW_PROGRESS.undo}
-              </SessionButton>
-            )}
-          </UndoMarked>
-        )}
-      </div>
-    </Notice>
   )
 }
 

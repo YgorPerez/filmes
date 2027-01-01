@@ -43,6 +43,8 @@ private fun open(real: TitlePlayback, media: Player, url: String, subtitles: Lis
     openedSubtitles = subtitles
     openedPlayback = real
     openedAt = real.positionMs
+    // As the real one does: the playback goes on with this file.
+    real.adopt(url, subtitles)
     val minuteUs = 60_000_000L
     val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
     // Tests can send READY before the playback thread publishes the silence's seekable timeline.

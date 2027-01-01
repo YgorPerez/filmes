@@ -1,0 +1,37 @@
+// The lab app (#5892): the official release build, optimized and not
+// debuggable, beside the official app and over the local server of
+// `frontend/e2e/finder-lab.ts`. `pnpm run apk:lab` passes it to Gradle with
+// `--init-script`. It is not in `plugins/finder-app.gradle` because the runtime
+// version hashes that folder (`fingerprint.config.cjs`): a change there cuts
+// the installed APKs off from the JavaScript updates.
+if (!System.getenv('EXPO_PUBLIC_FINDER_LAB')) {
+    throw new GradleException('The lab app needs EXPO_PUBLIC_FINDER_LAB: build it with `pnpm run apk:lab`')
+}
+
+// Beside this file. The key is public, and signs only the lab app: with one
+// for every machine, a build of any of them replaces another's.
+def key = new File(buildscript.sourceFile.parentFile, 'lab.keystore')
+
+allprojects {
+    // As `-PfinderFixture`: the module calls the site at `localhost:5182`.
+    ext.finderFixture = true
+    // The device suite reads each key's response from this log.
+    ext.finderRingTiming = 'true'
+    plugins.withId('com.android.application') {
+        androidComponents.finalizeDsl { android ->
+            // Android refuses a lower code over a higher one in an app that
+            // cannot be debugged, so every lab build has the same.
+            android.defaultConfig.versionCode = 1
+            android.signingConfigs.getByName('release') {
+                storeFile = key
+                storePassword = 'finder-lab'
+                keyAlias = 'lab'
+                keyPassword = 'finder-lab'
+            }
+            android.buildTypes.getByName('release') {
+                applicationIdSuffix = '.lab'
+                manifestPlaceholders.put('networkSecurity', '@xml/network_security_fixture')
+            }
+        }
+    }
+}

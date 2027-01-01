@@ -70,7 +70,7 @@ internal class FileInMemory(
     @Volatile private var taken = false
     private val ahead = if (kept != null) null else (video ?: runCatching { VideoCache.factory(view.context, url) }.onFailure { playback.unread(it) }.getOrNull())
         ?.let { filmAhead(it, url, playback) }
-    private val styled = StyledFile()
+    private val styled = StyledFile(url) { playback.speechSync?.grew() }
     private val sources = titleSources(view.context, ahead, styled).setLoadErrorHandlingPolicy(OnceIfRefused { !taken })
     private val source = kept?.source ?: KeptSource(sources.createMediaSource(playback.itemOf(url, subtitles)))
     private val meter = playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(view.context)) { taken }

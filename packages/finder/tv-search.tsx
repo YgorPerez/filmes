@@ -1,8 +1,10 @@
 import { titleWord } from '@filmes/engine/title-word'
 import {
   Fragment,
+  use,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useState,
   useRef,
   type ReactNode,
@@ -16,17 +18,22 @@ import {
   TVFocusGuideView,
   View,
 } from 'react-native'
-import { Modal } from './page-modal'
+import { LeavingContext, Modal } from './page-modal'
 import { Choice, label } from './access'
 import type { Hold } from './card-menu'
 import { TitleCard } from './cinema'
 import { pageFrame } from './page-frame'
+import { focusedSpot } from './question'
 import { focusFoot, focusRoom, PageFrameContext } from './use-landing'
 import { cn } from './cn'
-import { cardInfo, cardLabel } from './home'
+import { cardInfo, cardLabel, restoreCard } from './home'
 import { Stars } from './star-scale'
 import type { Film } from './screens'
-import { pressSearchKey, type TitleSearchField } from './title-search'
+import {
+  keyboardField,
+  pressSearchKey,
+  type TitleSearchField,
+} from './title-search'
 import { suggestedSearches, type TvSuggestion } from './tv-title-search'
 import type { Filters } from './discovery'
 import type { ViewNode } from './native-refs'
@@ -111,12 +118,14 @@ function FinderKeyboard({
   choose,
 }: Suggestions & {
   field: TitleSearchField
-  restore: boolean
+  restore?: 'poster' | 'keyboard'
   width: number
 }) {
   const submit = useRef<ViewNode>(null)
   const [editing, setEditing] = useState(false)
   const [initial, setInitial] = useState(restore ? '' : 'A')
+  // A kept keyboard must not ask for its first key again over the poster.
+  if (restore && initial) setInitial('')
   // Android can dismiss the IME with Back without blurring the field.
   useEffect(() => {
     if (!editing) return
@@ -125,11 +134,17 @@ function FinderKeyboard({
     )
     return () => listener.remove()
   }, [editing])
+  // Keep the rows stable. Between commits each press starts with the text
+  // left by the previous one. A committed field owns the next batch.
+  const lastField = useRef(field)
+  useLayoutEffect(() => {
+    lastField.current = keyboardField(field)
+  }, [field])
   // What she types on the phone's remote with the focus on these keys (#3036).
   const typed = useEffectEvent((data: string) => {
     const said = JSON.parse(data) as { value: string } | { submit: true }
-    if ('value' in said) field.change(said.value)
-    else field.search(field.value)
+    if ('value' in said) lastField.current.change(said.value)
+    else lastField.current.search()
   })
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -138,6 +153,40 @@ function FinderKeyboard({
     )
     return () => listener.remove()
   }, [])
+  const keys = rows.map((row) => (
+    <View key={row[0]} className="flex-row gap-1.5">
+      {row.map((key, index) => (
+        <Button
+          key={key}
+          ref={key === 'submit' ? submit : undefined}
+          variant="quiet"
+          focusable
+          testID={
+            index === row.length - 1
+              ? 'keyboard/edge/' + key
+              : 'keyboard/' + key
+          }
+          hasTVPreferredFocus={(restore === 'keyboard' ? 'A' : initial) === key}
+          onPress={() => {
+            if (key === deviceKey) {
+              setInitial(deviceKey)
+              setEditing(true)
+            } else pressSearchKey(lastField.current, key)
+          }}
+          className={cn(
+            'm-0 h-9 min-h-0 min-w-0 flex-1 items-center bg-sunken p-0 focus:bg-brand active:bg-brand active:opacity-82',
+            // Its words are the longest.
+            key === deviceKey && 'flex-[1.6]',
+          )}
+        >
+          {/* The key keeps its size, so its words stop growing. */}
+          <Text maxFontSizeMultiplier={1.3} className={label}>
+            {labels[key] ?? key}
+          </Text>
+        </Button>
+      ))}
+    </View>
+  ))
   return (
     <View className="gap-1.5" style={{ width }}>
       {editing ? (
@@ -148,11 +197,11 @@ function FinderKeyboard({
                 autoFocus
                 accessibilityLabel={field.label}
                 value={field.value}
-                onChangeText={field.change}
+                onChangeText={(text) => lastField.current.change(text)}
                 maxLength={120}
                 returnKeyType="search"
                 onSubmitEditing={(event) => {
-                  field.search(event.nativeEvent.text)
+                  lastField.current.search(event.nativeEvent.text)
                   setEditing(false)
                 }}
                 onBlur={() => setEditing(false)}
@@ -182,45 +231,13 @@ function FinderKeyboard({
               {field.value || field.placeholder}
             </Text>
           </View>
-          {rows.map((row) => (
-            <View key={row[0]} className="flex-row gap-1.5">
-              {row.map((key, index) => (
-                <Button
-                  key={key}
-                  ref={key === 'submit' ? submit : undefined}
-                  variant="quiet"
-                  focusable
-                  testID={
-                    index === row.length - 1
-                      ? 'keyboard/edge/' + key
-                      : 'keyboard/' + key
-                  }
-                  hasTVPreferredFocus={initial === key}
-                  onPress={() => {
-                    if (key === deviceKey) {
-                      setInitial(deviceKey)
-                      setEditing(true)
-                    } else pressSearchKey(field, key)
-                  }}
-                  className={cn(
-                    'm-0 h-9 min-h-0 min-w-0 flex-1 items-center bg-sunken p-0 focus:bg-brand active:bg-brand active:opacity-82',
-                    // Its words are the longest.
-                    key === deviceKey && 'flex-[1.6]',
-                  )}
-                >
-                  {/* The key keeps its size, so its words stop growing. */}
-                  <Text maxFontSizeMultiplier={1.3} className={label}>
-                    {labels[key] ?? key}
-                  </Text>
-                </Button>
-              ))}
-            </View>
-          ))}
+          {keys}
           <SuggestedSearches
             query={field.value}
             films={films}
             suggestions={suggestions}
             choose={(text, filters) => {
+              lastField.current = keyboardField(field, text)
               landFocus(Platform.isTV, submit.current)
               choose(text, filters)
             }}
@@ -328,24 +345,45 @@ export function TvSearch({
   scope: string
   open: (film: Film) => void
   /** The result with its sheet (`CardMenu`). */
-  menu: (film: Film, result: (hold: Hold) => ReactNode) => ReactNode
+  menu: (
+    film: Film,
+    result: (hold: Hold) => ReactNode,
+    select: () => void,
+  ) => ReactNode
   children: ReactNode
 }) {
   const [restore, setRestore] = useState(
     () => films.find((film) => film.id === selected)?.id,
   )
   const [focused, setFocused] = useState(restore)
-  const [frame] = useState(pageFrame)
+  // Opening from the sheet and pressing the poster need the same return id.
+  const activate = (film: Film) => {
+    setRestore(film.id)
+    open(film)
+  }
+  // Dissolve retries focus on the shell frame once the page has a layout.
+  const shell = use(PageFrameContext)
+  const [frame] = useState(() => shell ?? pageFrame())
   const { fontScale, width } = useViewport()
   const larger = fontScale > 1
   const { attach, scrolled } = frame
   const grid = searchGrid(pageWidth(width, true))
+  // While dissolving, the retained page is still mounted over the detail.
+  const left = use(LeavingContext)
+  const target = !left && restore ? restoreCard(films, restore) : undefined
   const shown = films.find((film) => film.id === focused)
+  const returning = !!selected && selected === focused
+  const fallback = !left && restore && !target
   return (
     <View
       className="flex-1 flex-row py-6"
       style={{ gap: grid.gap, paddingHorizontal: grid.margin }}
-      onFocus={() => setRestore(undefined)}
+      onFocus={() => {
+        // A later retry must follow a move to another result or the keys.
+        const spot = focusedSpot()
+        if (spot) frame.rest(spot)
+        setRestore(undefined)
+      }}
     >
       {/* Up and Down stay in the keys and in the results: only Left and
           Right cross. */}
@@ -353,7 +391,7 @@ export function TvSearch({
         <View onFocus={() => setFocused(undefined)}>
           <FinderKeyboard
             field={field}
-            restore={!!restore}
+            restore={fallback ? 'keyboard' : returning ? 'poster' : undefined}
             width={grid.keyboard}
             films={films}
             suggestions={suggestions}
@@ -399,24 +437,32 @@ export function TvSearch({
                   >
                     {line.map((film, column) => (
                       <Fragment key={film.id}>
-                        {menu(film, (hold) => (
-                          <Choice
-                            {...hold}
-                            card
-                            width={grid.cardWidth}
-                            testID={resultKey(
-                              film,
-                              row * grid.columns + column,
-                              grid.columns,
-                            )}
-                            preferred={restore === film.id}
-                            onFocus={() => setFocused(film.id)}
-                            onPress={() => open(film)}
-                            accessibilityLabel={cardLabel(film)}
-                          >
-                            <TitleCard film={film} caption={false} lettering />
-                          </Choice>
-                        ))}
+                        {menu(
+                          film,
+                          (hold) => (
+                            <Choice
+                              {...hold}
+                              card
+                              width={grid.cardWidth}
+                              testID={resultKey(
+                                film,
+                                row * grid.columns + column,
+                                grid.columns,
+                              )}
+                              preferred={target?.id === film.id}
+                              onFocus={() => setFocused(film.id)}
+                              onPress={() => activate(film)}
+                              accessibilityLabel={cardLabel(film)}
+                            >
+                              <TitleCard
+                                film={film}
+                                caption={false}
+                                lettering
+                              />
+                            </Choice>
+                          ),
+                          () => activate(film),
+                        )}
                       </Fragment>
                     ))}
                   </TVFocusGuideView>

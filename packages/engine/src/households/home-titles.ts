@@ -75,7 +75,7 @@ const HOME = 'homeTitles'
 
 /** How long rows made without the answer of a source serve before they are
  * made again (#2686). */
-const INCOMPLETE_MS = 5 * 60_000
+export const INCOMPLETE_MS = 5 * 60_000
 
 /** What her rows are computed from. Of the Sessions, only those she is or was
  * in count: a Voto in one of strangers leaves her rows alone. Nor does a
@@ -260,7 +260,7 @@ const makeUntilCurrent = Effect.fnUntraced(function* (
   if (yield* settled(person, limit)) yield* makeOneBehind(person, limit)
 })
 
-const kindOf = (cause: Cause.Cause<unknown>) => {
+export const failureKind = (cause: Cause.Cause<unknown>) => {
   const error = Cause.squash(cause)
   if (typeof error === 'object' && error !== null && '_tag' in error)
     return { ...error, _tag: String(error._tag) }
@@ -278,7 +278,7 @@ const startBehind = Effect.fnUntraced(function* (person: string, limit: Limit) {
         // The engine closed, or it took too long, which is told of there.
         Cause.hasInterruptsOnly(cause)
           ? Effect.interrupt
-          : Effect.as(notMade('one behind the last', kindOf(cause)), {
+          : Effect.as(notMade('one behind the last', failureKind(cause)), {
               value: undefined,
               complete: false,
             }),

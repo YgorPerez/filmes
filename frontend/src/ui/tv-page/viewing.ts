@@ -49,6 +49,13 @@ import {
   watchWaits,
   recoveryFallback,
 } from '@filmes/finder/playback-recovery'
+import { ownTime, SubtitleFits } from './subtitle-fit'
+import {
+  AnotherSubtitle,
+  type AnotherFound,
+} from '@filmes/finder/another-subtitle'
+import { subtitleId } from '@filmes/finder/file-reference'
+import { switchNotice } from '@filmes/finder/play-labels'
 import { appearanceOf, steppedScale } from '@filmes/finder/subtitle-appearance'
 import { steppedDelay, subtitleDelayKey } from '@filmes/finder/subtitle-delay'
 import type { TestedTvKind } from '@filmes/engine/tv-kinds'
@@ -155,6 +162,15 @@ const lookAt = (looks: Looks, next: Found | NoSource) =>
     ? looks.after(next.preparing, isPassing(next.error))
     : undefined
 type Answers = { label: string; code?: string }[]
+const NOTICE_MS = 6000
+const SYNCED = 'Legenda sincronizada automaticamente'
+const BY_KEY = '. Para desfazer, aperte a seta para baixo.'
+const OWN_TIME = 'Legenda no tempo original'
+const REPLACED = 'A legenda estava fora de tempo e foi trocada por outra'
+const BEFORE = 'Legenda anterior de volta'
+/** The page of a TV has no control of the delay. */
+const OFF_TIME = 'Ainda não deu para acertar o tempo da legenda.'
+
 export type View = { name?: string; pick?: string } & Now
 /** The title as its sender names it, and which episode. */
 export type Named = { title: string; code?: string }
@@ -358,7 +374,12 @@ export class Viewing {
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   private _subtitleRequest = 0
   private _recovery = new SubtitleRecovery()
+  private _fits = new SubtitleFits()
   private _listed: ExternalSubtitle[] = []
+  private _another = this._watchesTime()
+  /** The one that took the place of another by itself, by its own address, and
+   * the one before (#5462). */
+  private _replaced?: { own: string; before: string }
   private readonly _casting: boolean
   subtitleScale?: number
   private _delay = 0
@@ -366,7 +387,7 @@ export class Viewing {
   private _selectedSubtitles = 0
   private _subtitleFailed = false
   /** Undefined follows the profile, null is explicitly off. */
-  private _choice: Pick<ExternalSubtitle, 'language' | 'id'> | null | undefined
+  private _choice: ExternalSubtitle | null | undefined
   private _spoken: string | undefined
   private _life = new PlaybackLifecycle()
   /** Past the end already saved, so that it is not said each time. */
@@ -440,7 +461,7 @@ export class Viewing {
     this._notice > Date.now() ? { ...this._view, pick: this._pick } : this._view
   private _notify(message: string) {
     this._pick = message
-    this._notice = Date.now() + 6000
+    this._notice = Date.now() + NOTICE_MS
     this._changed()
   }
   now = () => this._opening ?? this._player.now()
@@ -472,6 +493,7 @@ export class Viewing {
   }
   private _tick() {
     if (this._view.at !== 'playing' || !this.now().playing) return
+    this._another.reaches(this.now().position / 1000)
     const late = Date.now() - this._savedAt >= SAVES_MS
     if (late || (!this._crossed && this._completed())) void this.save()
   }
@@ -559,7 +581,10 @@ export class Viewing {
     if (told) this._view = { ...this._view, name: nameOf(told) }
     this._changed()
   }
-  private async _subtitles({ release, detail }: Found, mine: number) {
+  private async _subtitles(
+    { release, fileLines, detail }: Found,
+    mine: number,
+  ) {
     const tastes = this._tastes
     const { subtitleLanguage, subtitleFallbacks } = tastes
     const answer = await this._given.ask('legendas', {
@@ -570,13 +595,15 @@ export class Viewing {
       autosync: tastes.subtitleAutosync,
       release,
       inline: detail.inline,
+      fileLines,
     })
     if (mine !== this._turn) return
     if (!isRead(answer))
       return this._files!.trouble('subtitle', requestFailure(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
-    this._listed = subtitles.filter(({ language }) =>
-      acceptsSubtitle(tastes, language),
+    this._listed = this._fits.list(
+      subtitles.filter(({ language }) => acceptsSubtitle(tastes, language)),
+      detail.fileId,
     )
     this._subtitle()
   }
@@ -588,24 +615,218 @@ export class Viewing {
   private _subtitle() {
     this._invalidateChoices()
     this._spoken = this._language()
-    const track = subtitleTrack(
+    const choice = this._choice
+    const found = subtitleTrack(
       this._choice === undefined
         ? this._listed.filter((item) =>
             this._recovery.allows(item.raw ?? item.url),
           )
         : this._listed,
-      this._choice,
+      // Aligned to this file, hers may come with another id.
+      (choice && this._listed.find((it) => ownTime(it) === ownTime(choice))) ??
+        choice,
       this._spoken,
       // Only a title known to be an anime follows that preference (#4207).
       { ...this._tastes, animeAudio: undefined },
-      ({ language, match, release, synced }) => ({
-        language,
-        synced,
-        origin: match,
-        label: release,
+      (item) => ({
+        language: item.language,
+        // No other is chosen for its time instead of one she undid.
+        synced: item.synced || this._fits.isUndone(item),
+        origin: item.match,
+        label: item.release,
       }),
     )
+    const track = this._goingOn(found) ?? found
     this._applySubtitle(track ? this._listed.indexOf(track) + 1 : 0)
+  }
+  /** The one that took the place of another goes on instead of `found`, also
+   * in the next file: there only its lines do, and one that has its time in
+   * that file comes first. */
+  private _goingOn(found?: ExternalSubtitle) {
+    const own = this._replaced?.own
+    if (!own || !found || this._choice !== undefined) return
+    if (this._fits.timed(found) || found.kept) return
+    return this._listed.find(
+      (it) =>
+        ownTime(it) === own &&
+        it.language === found.language &&
+        this._recovery.allows(own),
+    )
+  }
+  /** Asks for the one on in the time of the file, while the film plays. */
+  private async _fitSubtitle(track: ExternalSubtitle, request: number) {
+    if (!this._tastes.subtitleAutosync) return
+    const file = this._found!
+    const on = () =>
+      this._found === file &&
+      !this._opening &&
+      request === this._subtitleRequest
+    const fitted = await this._fits.of(track, file.fileLines, this._askTime, on)
+    if (fitted) this._retime(track, fitted, SYNCED)
+  }
+  private _watchesTime() {
+    return new AnotherSubtitle({
+      now: () => this._offTime(),
+      ask: async (alignment) => {
+        const answer = await this._askTime(alignment)
+        return answer ?? { status: 0 }
+      },
+      change: (found) => this._replaceSubtitle(found),
+      helpless: () =>
+        this._tellSubtitle(
+          this._casting
+            ? switchNotice({ kind: 'subtitle-off-time' })
+            : OFF_TIME,
+        ),
+    })
+  }
+  /** The file gives way: its times, and what was asked of them, are of no
+   * other one. */
+  private _leaveTimes() {
+    this._subtitleRequest++
+    this._another.end()
+    this._fits.leave()
+    this._undoes = 0
+  }
+  private _askTime = (alignment: object) =>
+    this._given.ask('legendas', {
+      ...this._who,
+      ...this._named(),
+      language: this._tastes.subtitleLanguage,
+      autosync: true,
+      release: this._found!.release,
+      alignment,
+    })
+  private _shown = () => this._listed[this._selectedSubtitles - 1]
+  /** What there is to ask about the one on; none when it has its time, or
+   * while the only <video> tries another file. */
+  private _offTime() {
+    if (this._opening) return
+    const track = this._shown()
+    if (!track || !this._tastes.subtitleAutosync || this._fits.timed(track))
+      return
+    const others = this._listed
+      .filter(
+        (it) =>
+          it !== track &&
+          it.language === track.language &&
+          it.match === 'imdb' &&
+          !this._fits.isUndone(it) &&
+          !signs({ label: it.release }),
+      )
+      .map((it) => subtitleId(it.url)!)
+      .filter(Boolean)
+    const { fileLines } = this._found!
+    return {
+      others,
+      picked: Boolean(this._choice),
+      known: fileLines ? { fileLines } : {},
+    }
+  }
+  /** Another one of the language takes its place, already in time. */
+  private _replaceSubtitle({ subtitle, url, sure }: AnotherFound) {
+    const before = this._shown()
+    const other = this._listed.find((it) => subtitleId(it.url) === subtitle)
+    if (!before || !other) return
+    const own = ownTime(other)
+    const synced = sure ? (true as const) : undefined
+    const after = { ...other, url, raw: own, synced }
+    this._retime(other, after, REPLACED, () => {
+      this._replaced = { own, before: ownTime(before) }
+    })
+  }
+  /** Whether the one on took the place of another by itself. */
+  private _isReplaced() {
+    const track = this._shown()
+    const { own, before } = this._replaced ?? {}
+    return (
+      Boolean(track) &&
+      own === ownTime(track!) &&
+      this._listed.some((it) => ownTime(it) === before)
+    )
+  }
+  /** The same subtitle in another time, between two lines. The one on stays
+   * when it does not come. */
+  private _retime(
+    before: ExternalSubtitle,
+    after: ExternalSubtitle,
+    told: string,
+    then?: () => void,
+  ) {
+    const at = this._listed.indexOf(before)
+    const file = this._found
+    const request = ++this._subtitleRequest
+    let applied = false
+    this._player.subtitles(
+      after.url,
+      (ok, reason) => {
+        if (file !== this._found || request !== this._subtitleRequest) return
+        if (applied) return this._subtitleLost(at + 1, after, undefined, reason)
+        if (!ok) return this._subtitleTrouble(reason)
+        applied = true
+        this._listed = this._listed.map((it) => (it === before ? after : it))
+        then?.()
+        this._subtitleApplied(true, at + 1, undefined)
+        this._tellSubtitle(told)
+      },
+      this._choice === undefined && !signs({ label: after.release }),
+      true,
+    )
+  }
+  /** Desfazer: the one before it, for as long as this title plays, or the time
+   * it came with, also when the file is opened again. */
+  undoSubtitle = () => {
+    const track = this._shown()
+    const before =
+      this._isReplaced() &&
+      this._listed.findIndex((it) => ownTime(it) === this._replaced!.before) + 1
+    if (before) {
+      this._replaced = undefined
+      // By her own hand: it is not changed again.
+      this._applySubtitle(before, true)
+      return this._tellSubtitle(BEFORE)
+    }
+    const own = this._fits.undo(track)
+    if (own) this._retime(track!, own, OWN_TIME)
+    else this._changed()
+  }
+  /** Until when the key that undoes does it. */
+  private _undoes = 0
+  private _undoByKey = () => {
+    if (this._undoes > Date.now()) this.undoSubtitle()
+  }
+  private _tellSubtitle(told: string) {
+    const undoes = (told === SYNCED || told === REPLACED) && !this._casting
+    const notice =
+      told === REPLACED && !undoes
+        ? switchNotice({ kind: 'another-subtitle' })
+        : told
+    this._notify(undoes ? told + BY_KEY : notice)
+    this._undoes = undoes ? this._notice : 0
+    // A remote would go on saying it.
+    const message = this._pick
+    setTimeout(() => {
+      if (this._pick !== message) return
+      this._pick = undefined
+      this._changed()
+    }, NOTICE_MS)
+  }
+  private _subtitleTrouble(reason = 'media_error') {
+    this._files!.trouble('subtitle', { reason })
+  }
+  /** It did not load, or its lines do not show. */
+  private _subtitleLost(
+    value: number,
+    track: ExternalSubtitle | undefined,
+    choice: ExternalSubtitle | null | undefined,
+    reason?: string,
+  ) {
+    this._subtitleTrouble(reason)
+    // One that she chose is not changed for another.
+    const automatic = choice === undefined && this._choice === undefined
+    if (automatic && track && this._recovery.reject(track.raw ?? track.url))
+      return this._subtitle()
+    this._subtitleApplied(false, value, choice)
   }
   private _subtitleApplied(
     ok: boolean,
@@ -617,6 +838,9 @@ export class Viewing {
       this._selectedSubtitles = value
       if (value && this._delay) this._player.delaySubtitles(this._delay)
       if (choice !== undefined) this._choice = choice
+      const id = subtitleId(this._shown()?.url ?? '')
+      if (id) this._another.begin(id)
+      else this._another.end()
     }
     this._changed()
   }
@@ -624,23 +848,18 @@ export class Viewing {
     const track = this._listed[value - 1]
     const mine = this._turn
     const request = ++this._subtitleRequest
-    const automatic = () => !explicit && this._choice === undefined
     const choice = explicit ? (track ?? null) : undefined
-    const watch = automatic() && !signs({ label: track?.release })
+    const watch =
+      !explicit &&
+      this._choice === undefined &&
+      !signs({ label: track?.release })
     this._player.subtitles(
       track?.url,
       (ok, reason) => {
         if (mine !== this._turn || request !== this._subtitleRequest) return
-        if (!ok) {
-          this._files!.trouble('subtitle', { reason: reason ?? 'media_error' })
-          if (
-            automatic() &&
-            track &&
-            this._recovery.reject(track.raw ?? track.url)
-          )
-            return this._subtitle()
-        }
+        if (!ok) return this._subtitleLost(value, track, choice, reason)
         this._subtitleApplied(ok, value, choice)
+        if (track) void this._fitSubtitle(track, request)
       },
       watch,
     )
@@ -688,8 +907,15 @@ export class Viewing {
       subtitles: this._listed.map((_, index) => index + 1),
       subtitleNames: this._listed.map(({ language }) => languageName(language)),
       selectedSubtitles: this._selectedSubtitles,
-      ...(this._casting &&
-        this._selectedSubtitles && { subtitleSettings: this._settings() }),
+      ...(this._selectedSubtitles && {
+        subtitleSettings: {
+          ...this._settings(),
+          ...((this._isReplaced() || this._fits.undoes(this._shown())) && {
+            synced: true as const,
+          }),
+          ...(this._isReplaced() && { replaced: true as const }),
+        },
+      }),
       ...(this._subtitleFailed && {
         pick: 'Não foi possível carregar a legenda.',
       }),
@@ -894,6 +1120,7 @@ export class Viewing {
     const mine = ++this._turn
     this._slow!.cancel()
     this._life.replace()
+    this._leaveTimes()
     this._found = undefined
     this._abortPick()
     this._pick = undefined
@@ -1608,6 +1835,11 @@ export class Viewing {
     this._spare = this._chosen = undefined
     this._held = this._told = this._voice = this._search = undefined
     this._broken.clear()
+    this._leaveTimes()
+    // What she undid, was told or had no time for is of the episode that ends.
+    this._fits = new SubtitleFits()
+    this._another = this._watchesTime()
+    this._replaced = undefined
     const mine = ++this._turn
     this._life.replace()
     this._player.pause()
@@ -2231,6 +2463,7 @@ export class Viewing {
   private _useFile(file: Found, turn: number) {
     if (file === this._found && this._listed.length) return this._subtitle()
     this._invalidateChoices()
+    this._leaveTimes()
     this._found = file
     this._delay =
       this._delays.get(subtitleDelayKey(file.detail.fileId, file.url)) ?? 0
@@ -2368,6 +2601,7 @@ export class Viewing {
     rewind: this._back,
     right: this._forth,
     forward: this._forth,
+    down: this._undoByKey,
   }
   /** A key while it plays, of the TV or of the phone. */
   key(key: TvKey) {

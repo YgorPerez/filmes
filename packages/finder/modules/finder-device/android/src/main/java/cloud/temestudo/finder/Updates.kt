@@ -94,11 +94,13 @@ internal class AppUpdates(
             answer.mapCatching { installer(activity, update, it) }
                 .onFailure { promise.reject("offline", "Unable to download the update") }
                 .onSuccess { intent ->
+                    val profiled = ProfiledInstall.prepare(activity, intent, downloaded(activity, intent), update.code)
                     activity.runOnUiThread {
                         if (safe() && channel() == asked && !activity.isFinishing) {
-                            activity.startActivity(intent)
+                            if (profiled?.commit() != true) activity.startActivity(intent)
                             promise.resolve("{}")
                         } else {
+                            profiled?.abandon()
                             activity.contentResolver.delete(requireNotNull(intent.data), null, null)
                             promise.reject("busy", "Finder is in use")
                         }

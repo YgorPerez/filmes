@@ -16,13 +16,14 @@ test('observed dialogue can contradict file timing without uploading any text', 
     for (const [i, cue] of cues.entries())
       expect(
         Math.abs(cue[0]! * fit!.ratio + fit!.offset - speech[i]![0]!),
-      ).toBeLessThan(150)
+        // 3 min cannot tell 24 over 25 from 23.976 over 25: the usual one stays.
+      ).toBeLessThan(250)
   }
 })
 
 test('preserves accurate, sparse and opted-out dialogue and rejects conflicting inputs', () => {
   const late = speech.map((pair) => pair.map((ms) => ms + 3200))
-  expect(liveAlignment({ speech, cues: speech }, true)).toEqual({
+  expect(liveAlignment({ speech, cues: speech }, true)).toMatchObject({
     alignment: null,
   })
   expect(liveAlignment({ speech, cues: late.slice(0, 4) }, true)).toEqual({
@@ -59,7 +60,7 @@ test('rechecks a plausible early frame rate against longer dialogue and retains 
       },
       true,
     )?.alignment
-  const early = fit(20)!
+  const early = fit(40)!
   const error = (result: typeof early) =>
     Math.abs((3600000 * scale + 1700) * result.ratio + result.offset - 3600000)
   expect(error(early)).toBeGreaterThan(3000)

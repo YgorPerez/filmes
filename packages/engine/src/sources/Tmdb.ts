@@ -21,7 +21,16 @@ import {
   type WatchProviders,
 } from './watch-providers.ts'
 import { createHash } from 'node:crypto'
-import { Clock, Context, Effect, Fiber, Layer, Option } from 'effect'
+import {
+  Clock,
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+} from 'effect'
 import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
 import {
   type EngineError,
@@ -2188,10 +2197,29 @@ export class Tmdb extends Context.Service<
         return page.englishLater
       })
       const search = searchWith(ask)
-      const find = (tconst: string) =>
-        TCONST.test(tconst)
-          ? ask(POSTERS, ...findRequest(tconst))
-          : Effect.undefined
+      const finding = new Map<string, Deferred.Deferred<void>>()
+      /** Which title it is on TMDB, asked once by the reads that need it at
+       * the same time: the others wait and find the answer in the cache, or
+       * ask for themselves when the first got none. */
+      const find = Effect.fnUntraced(function* (tconst: string) {
+        if (!TCONST.test(tconst)) return undefined
+        const asked = ask(POSTERS, ...findRequest(tconst))
+        if (yield* KeptAnswersOnly) return yield* asked
+        return yield* Effect.uninterruptibleMask((restore) => {
+          const running = finding.get(tconst)
+          if (running)
+            return restore(Effect.andThen(Deferred.await(running), asked))
+          const done = Deferred.makeUnsafe<void>()
+          finding.set(tconst, done)
+          return Effect.ensuring(
+            restore(asked),
+            Effect.sync(() => {
+              finding.delete(tconst)
+              Deferred.doneUnsafe(done, Exit.void)
+            }),
+          )
+        })
+      })
 
       const findTvdb = (tvdbId: string) =>
         ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {

@@ -1,6 +1,6 @@
 # Como voltar ao app depois de uma atualização na TV ([#4993](https://github.com/YgorPerez/filmes/issues/4993))
 
-**Recomendamos manter o instalador atual por `ACTION_VIEW`.** Na TCL, ele ofereceu **Abrir** depois da atualização. Com o perfil de compilação (`.dm`), a TV voltou à tela inicial do sistema. Em nenhuma das duas TVs o app de teste voltou sozinho em cinco segundos, com ou sem perfil.
+**Recomendamos manter o instalador atual por `ACTION_VIEW`, menos na TV com Android 9 (Fire OS 7), que tem [um caminho próprio](#fire-os-7-o-app-se-reabre-e-usa-o-perfil).** Na TCL, ele ofereceu **Abrir** depois da atualização. Com o perfil de compilação (`.dm`), a TV voltou à tela inicial do sistema. Em nenhuma das duas TVs o app de teste voltou sozinho em cinco segundos, com ou sem perfil.
 
 A TCL confirmou a compilação na instalação com o perfil. Ainda falta demonstrar que o ganho na primeira interação do Finder compensa perder o botão **Abrir**. A [medição anterior das setas no Finder](2026-12-28-tv-baseline-profile.md) explica por que testar a compilação antecipada.
 
@@ -53,3 +53,15 @@ O experimento e o app de teste declaram o mesmo receptor privado. É dentro dele
 Os pedidos 26 e 27 usaram outro app de teste, com um marcador simples. Nenhum modo reabriu sozinho. Na TCL (27), `Displayed` foi de 234 ms com perfil e 243 ms sem ele. Os caminhos de abertura manual diferiram entre os modos. No Fire Stick (26), foram 565 e 470 ms, respectivamente. A ordem se inverteu no pedido 83 e o primeiro OK demorou mais com perfil. As amostras não demonstram ganho repetível.
 
 No Redmi (29), o Play Protect exigiu o envio do app para análise. O teste parou sem envio e sem troca de versão. A confirmação, a recuperação da sessão e o retorno no celular continuam sem validação completa.
+
+## Fire OS 7: o app se reabre e usa o perfil
+
+Medido em 30/12/2026 no Fire Stick AFTSS (Fire OS 7.7.1.8), com um app de teste sem internet e o `ProfiledInstall.kt` do Finder. Só o Android 9 aceita o `.dm` e ainda deixa o app substituído abrir uma tela: o 7.1 recusa o `.dm`, e o 10 restringe a abertura em segundo plano.
+
+- **Reabertura (devq 521).** O sucesso da sessão continua descartado, mas a versão nova recebe `MY_PACKAGE_REPLACED` e se abre. Foram duas atualizações, com uma aprovação cada: 3.994 e 3.801 ms até a versão 2 ficar na frente, com os dados salvos. O cancelamento manteve a versão 1, sem segunda pergunta.
+- **Compilação (devq 522).** A mesma sessão, duas vezes com o `.dm` e duas sem. O `base.odex` teve 133.028 bytes com ele e 21.156 sem, iguais nas duas vezes, e o `dex2oat` recebeu o `.dm` só nas duas primeiras.
+- **O estado do ART não serve de prova neste Stick.** Ele diz `speed-profile` com motivo `install` com e sem perfil. Compare o tamanho do `base.odex`.
+- **O `.dm` sai do próprio APK.** O `primary.prof` que o Gradle escreve para o Android 9 a 11 é igual, byte a byte, ao `assets/dexopt/baseline.prof`.
+- **Espaço.** Com menos de 524 MB livres, o Fire OS recusou a instalação (status 6). Os dois pedidos baixaram esse limite só durante o teste.
+
+Falta medir a primeira abertura do Finder depois de uma atualização, com e sem o perfil.

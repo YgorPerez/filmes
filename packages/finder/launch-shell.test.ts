@@ -24,11 +24,22 @@ function files() {
 const start = { kind: 'start' }
 const none = { screen: start, shell: false, tab: false }
 
-void test('the shell stands still from the first frame of a launch like the last one, and lives once it is known whose it is', () => {
-  assert.equal(phoneShell({ ...none, launching: {} }), 'still')
+void test('tabs queue a choice at launch and open pages once the profile is known', () => {
+  assert.equal(phoneShell({ ...none, launching: {} }), 'launch')
   assert.equal(
     phoneShell({ screen: start, shell: true, tab: true, launching: {} }),
     'live',
+  )
+})
+
+void test('a profile change blocks tabs even with a remembered launch', () => {
+  assert.equal(
+    phoneShell({
+      ...none,
+      screen: { ...start, entering: true },
+      launching: {},
+    }),
+    'still',
   )
 })
 

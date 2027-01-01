@@ -1517,3 +1517,57 @@ it("a silent film names its file's audio codec, as read or as listed (#5287)", a
   })
   resolver = listed
 })
+
+it('keeps preparation evidence on the request that received it', async () => {
+  using _ = reporting()
+  let next = 0
+  resolver = () => {
+    next++
+    const advance = {
+      fileId: String(next).repeat(64),
+      next,
+      remaining: 3 - next,
+      reason: next === 2 ? 'preparing' : 'file_restricted',
+    }
+    return Response.json({ advance }, { status: 202 })
+  }
+  const { player } = open()
+  await act(() => player().play(0))
+  await settled()
+  const steps = inReport().steps.filter((s) => s.step === 'start')
+  expect(steps).toMatchObject([
+    { remaining: 2 },
+    { remaining: 1, waitConfirmed: false },
+    { remaining: 0 },
+  ])
+  expect(steps[2]).not.toHaveProperty('waitConfirmed')
+})
+
+it('distinguishes a confirmed download from an inconclusive check', async () => {
+  using _ = reporting()
+  let calls = 0
+  resolver = () => {
+    if (++calls > 2) return none()
+    const advance = {
+      fileId: 'a'.repeat(64),
+      next: 1,
+      remaining: 0,
+      reason: 'preparing',
+      unsure: calls === 2 || undefined,
+    }
+    return Response.json({ advance }, { status: 202 })
+  }
+  vi.useFakeTimers()
+  try {
+    const { player } = open()
+    await act(async () => void player().play(0))
+    await act(() => vi.advanceTimersByTimeAsync(21_000))
+    expect(inReport().steps.filter((s) => s.step === 'start')).toMatchObject([
+      { remaining: 0, waitConfirmed: true },
+      { remaining: 0, waitConfirmed: false },
+      { status: 404 },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
