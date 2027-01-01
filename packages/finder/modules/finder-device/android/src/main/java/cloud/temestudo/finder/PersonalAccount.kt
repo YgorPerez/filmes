@@ -336,7 +336,7 @@ internal class PersonalAccount(
         reader = null
         pending = null
         records.write(DeviceRecord.RETURN, null)
-        records.write(DeviceRecord.PLAYBACK_CODES, null)
+        forgetPlaybackCodes(records)
         val tokens = records.read(DeviceRecord.PERSONAL)?.let(::JSONObject)
         records.write(DeviceRecord.PERSONAL, null)
         // Her reports that wait here go with her (#2935).

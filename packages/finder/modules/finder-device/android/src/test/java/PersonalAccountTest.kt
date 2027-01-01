@@ -748,6 +748,21 @@ class PersonalAccountTest {
         assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
     }
 
+    @Test fun signingOutOfTheAccountInvalidatesPendingCodesWhileTheCasaStaysPaired() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        val player = FinderStore(app, key = { key })
+        player.playCode(phone.token, "bruno", StartOutbox.newId())()
+        assertTrue(records.read(DeviceRecord.PLAYBACK_CODES) != null)
+        val delayed = player.playCode(phone.token, "bruno", StartOutbox.newId())
+
+        phone.account.signOut()
+        assertEquals(phone.token, phone.store.deviceToken())
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+        delayed()
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
     @Test fun onlyTheOpenProfileRecoversItsLatestCode() {
         var time = 1000L
         val phone = SharedPhone(lockedPerson = null, now = { time })

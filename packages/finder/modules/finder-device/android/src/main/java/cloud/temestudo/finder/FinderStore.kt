@@ -13,6 +13,15 @@ import org.json.JSONObject
 
 const val ORIGIN = BuildConfig.ORIGIN
 
+// The bridge and each player have separate stores and disk queues.
+private val pendingCodes = mutableMapOf<String, Any>()
+
+/** A personal sign-out leaves the Casa paired, so queued writes still have a valid grant. */
+internal fun forgetPlaybackCodes(records: DeviceRecords) = synchronized(DownloadStore.lock) {
+    pendingCodes.clear()
+    records.write(DeviceRecord.PLAYBACK_CODES, null)
+}
+
 class FinderStore internal constructor(
     context: Context, private val now: () -> Long = System::currentTimeMillis, private val tvKeys: TvKeys,
     key: ((String) -> SecretKey)? = null,
@@ -50,8 +59,6 @@ class FinderStore internal constructor(
         private const val VOICE = "voice:"
         private const val SHOW_TORRENT = "torrent:"
         const val LAST_FILES_KEPT = 200
-        // The bridge and each player have separate stores and disk queues.
-        val pendingCodes = java.util.concurrent.ConcurrentHashMap<String, Any>()
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -294,7 +301,7 @@ class FinderStore internal constructor(
     /** Reserve the write at intent time, before either worker gets to run. */
     private fun pendingCode(person: String, code: String, allowed: () -> Boolean): () -> Unit {
         val ticket = Any()
-        pendingCodes[person] = ticket
+        synchronized(DownloadStore.lock) { pendingCodes[person] = ticket }
         val expires = now() + 7 * 86400000L
         return {
             synchronized(DownloadStore.lock) {
@@ -412,8 +419,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
-            pendingCodes.clear()
-            preferences.write(DeviceRecord.PLAYBACK_CODES, null)
+            forgetPlaybackCodes(preferences)
             qualities.forget()
             setAside.forget()
             undone.forget()
