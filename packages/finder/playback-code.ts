@@ -3,16 +3,20 @@ import { measure, notMeasured } from './playback-start-guard.ts'
 const lifetime = 7 * 86400000
 const webKey = 'finder:playback-code'
 const tvKey = webKey + ':tv'
-const picker = 'finder:playback-picker'
 export type PlaybackCode = { code: string; expires: number }
-type Entry = PlaybackCode & {
+type Start = {
   profile: string
   generation: string
-  order: number
+  expires: number
+  at: number
+  tab: string
 }
+type Entry = Start & { code: string | null }
+type History = { entries: Entry[]; picker?: Start & { marker: string } }
 type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const nonce = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4))).join('.')
+let tab: string | undefined
 
 function isPlaybackCode(value: unknown): value is string {
   return (
@@ -25,75 +29,99 @@ function generation(base: string, storage: CodeStorage = localStorage) {
   return storage.getItem(base + ':generation') ?? ''
 }
 
-// Order calls in this tab even while opening the database. Across tabs the
-// readwrite transaction serializes pruning, replacement and sign-out.
-let tail = Promise.resolve()
+function start(profile: string, slot: string): Start {
+  return {
+    profile,
+    generation: slot,
+    expires: Date.now() + lifetime,
+    at: performance.timeOrigin + performance.now() || Date.now(),
+    tab: (tab ??= nonce()),
+  }
+}
+
+function compare(a: Start, b: Start) {
+  return a.expires - b.expires || a.at - b.at
+}
+
+// Enqueue the open at intent time, before any asynchronous work in this tab.
+// The same readwrite transaction reserves a picker, replaces a code or prunes
+// stale records. No cross-tab read/modify/write goes through localStorage.
 function update(
   base: string,
-  change: (entries: Entry[], active: string, now: number) => void,
+  change: (history: History, active: string, now: number) => void,
   storage: CodeStorage = localStorage,
 ) {
-  const done = tail.then(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open(webKey)
-        opening.onupgradeneeded = () =>
-          opening.result.createObjectStore('codes')
-        opening.onerror = () => reject(opening.error)
-        opening.onsuccess = () => {
-          const db = opening.result
+  return new Promise<void>((resolve, reject) => {
+    const opening = indexedDB.open(webKey)
+    opening.onupgradeneeded = () => opening.result.createObjectStore('codes')
+    opening.onerror = () => reject(opening.error)
+    opening.onsuccess = () => {
+      const db = opening.result
+      try {
+        const tx = db.transaction('codes', 'readwrite')
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+        const store = tx.objectStore('codes')
+        const request = store.get(base)
+        request.onsuccess = () => {
           try {
-            const tx = db.transaction('codes', 'readwrite')
-            tx.oncomplete = () => resolve()
-            tx.onabort = () => reject(tx.error)
-            const store = tx.objectStore('codes')
-            const request = store.get(base)
-            request.onsuccess = () => {
-              try {
-                const active = generation(base, storage)
-                const now = Date.now()
-                const saved: Entry[] = request.result ?? []
-                const entries = saved.filter(
-                  (entry) =>
-                    active !== '' &&
-                    entry.generation === active &&
-                    isPlaybackCode(entry.code) &&
-                    Number.isSafeInteger(entry.expires) &&
-                    entry.expires > now &&
-                    entry.expires <= now + lifetime,
-                )
-                change(entries, active, now)
-                if (
-                  saved.length === entries.length &&
-                  entries.every((entry, index) => entry === saved[index])
-                )
-                  return
-                if (entries.length) store.put(entries, base)
-                else if (saved.length) store.delete(base)
-              } catch (error) {
-                notMeasured(error)
-                tx.abort()
-              }
+            const active = generation(base, storage)
+            const now = Date.now()
+            const saved: History = Array.isArray(request.result)
+              ? {
+                  entries: request.result.map((entry: Entry) => ({
+                    ...entry,
+                    at: 0,
+                    tab: '',
+                  })),
+                }
+              : (request.result ?? { entries: [] })
+            const valid = (item: Start) =>
+              active !== '' &&
+              item.generation === active &&
+              Number.isSafeInteger(item.expires) &&
+              item.expires > now &&
+              item.expires <= now + lifetime
+            const history: History = {
+              entries: (saved.entries ?? []).filter(
+                (entry) =>
+                  valid(entry) &&
+                  (entry.code === null || isPlaybackCode(entry.code)),
+              ),
             }
+            if (saved.picker && valid(saved.picker))
+              history.picker = saved.picker
+            change(history, active, now)
+            if (
+              saved.picker === history.picker &&
+              saved.entries?.length === history.entries.length &&
+              history.entries.every(
+                (entry, index) => entry === saved.entries[index],
+              )
+            )
+              return
+            if (history.entries.length || history.picker)
+              store.put(history, base)
+            else store.delete(base)
           } catch (error) {
-            reject(error)
-          } finally {
-            db.close()
+            notMeasured(error)
+            tx.abort()
           }
         }
-      }),
-  )
-  tail = done.catch(notMeasured)
-  return done
+      } catch (error) {
+        reject(error)
+      } finally {
+        db.close()
+      }
+    }
+  })
 }
 
 export async function forgetCodes(storage: CodeStorage, base = webKey) {
   if (typeof indexedDB === 'undefined') return
   try {
-    storage.removeItem(base + ':changed')
     storage.removeItem(base + ':generation')
-    storage.removeItem(base + ':order')
-    if (base === webKey) measure(() => storage.removeItem(picker))
+    storage.removeItem(base + ':changed')
     await update(base, () => {}, storage)
   } catch (error) {
     notMeasured(error)
@@ -111,11 +139,11 @@ export async function latestCode(
   try {
     const slot = generation(base)
     let found: Entry | undefined
-    await update(base, (entries) => {
+    await update(base, ({ entries }) => {
       found = entries.find((entry) => entry.profile === profile)
     })
     if (
-      found &&
+      found?.code &&
       found.generation === slot &&
       generation(base) === slot &&
       found.expires > Date.now()
@@ -141,49 +169,44 @@ export function playbackCodes(tv = false) {
   function rememberCode(
     code: string,
     profile: string,
-    condition?: { previous: string | undefined },
+    condition?: { previous: string } | { marker: string },
   ) {
-    if (
-      slot === undefined ||
-      !profile ||
-      !isPlaybackCode(code) ||
-      typeof indexedDB === 'undefined'
-    )
-      return code
+    if (!slot || !profile || !isPlaybackCode(code)) return code
     measure(() => {
-      if (generation(base) !== slot) return
-      const started = Date.now()
-      const expires = started + lifetime
-      // Reserve before joining this tab's queue. A shared counter breaks
-      // ties between independent starts in the same millisecond.
-      const order =
-        measure(() => {
-          const key = base + ':order'
-          const last = Number(localStorage.getItem(key))
-          const value = Number.isSafeInteger(last) ? last + 1 : 1
-          localStorage.setItem(key, String(value))
-          return value
-        }) ?? 0
+      const intent = start(profile, slot)
       let changed = false
-      void update(base, (entries, active, now) => {
-        if (active !== slot || expires <= now) return
+      void update(base, (history, active, now) => {
+        if (active !== slot || intent.expires <= now) return
+        const { entries, picker } = history
         const index = entries.findIndex((entry) => entry.profile === profile)
         const current = entries[index]
         if (
-          current &&
-          (current.expires > expires ||
-            (current.expires === expires && current.order > order))
+          condition &&
+          ('marker' in condition
+            ? picker?.marker !== condition.marker
+            : current?.code !== condition.previous)
         )
           return
-        const prior = current?.code
-        if (prior === code || (condition && condition.previous !== prior))
+        if (current?.code === code || (current && compare(current, intent) > 0))
           return
+        if (picker?.profile === profile && compare(picker, intent) <= 0)
+          delete history.picker
+        // Clocks can be coarsened. Keep the boundary but neither code if
+        // two tabs cannot establish which play came first.
+        const ambiguous =
+          current &&
+          compare(current, intent) === 0 &&
+          (current.tab !== intent.tab || current.code === null)
         if (index >= 0) entries.splice(index, 1)
-        entries.push({ profile, code, expires, generation: slot, order })
+        entries.push({ ...intent, code: ambiguous ? null : code })
         changed = true
       }).then(() => {
         if (changed)
-          measure(() => localStorage.setItem(base + ':changed', nonce()))
+          measure(() => {
+            const key = base + ':changed'
+            localStorage.removeItem(key)
+            localStorage.setItem(key, nonce())
+          })
       }, notMeasured)
     })
     return code
@@ -192,24 +215,32 @@ export function playbackCodes(tv = false) {
     if (isPlaybackCode(previous)) rememberCode(code, profile, { previous })
   }
   function pendingChoice(profile: string) {
-    const marker = measure(() => {
-      if (slot !== generation(base) || typeof indexedDB === 'undefined') return
-      const value = nonce()
-      localStorage.setItem(picker, value)
-      return value
-    })
-    const condition: { previous: string | undefined } = { previous: undefined }
-    if (marker)
-      void update(base, (entries) => {
-        condition.previous = entries.find(
-          (entry) => entry.profile === profile,
-        )?.code
+    const choice = measure(() => {
+      if (!slot || !profile) return
+      const intent = { ...start(profile, slot), marker: nonce() }
+      void update(base, (history, active, now) => {
+        if (active !== slot || intent.expires <= now) return
+        if (history.picker && compare(history.picker, intent) > 0) return
+        if (
+          history.entries.some(
+            (entry) => entry.profile === profile && compare(entry, intent) > 0,
+          )
+        )
+          return
+        history.picker = intent
       }).catch(notMeasured)
+      return intent
+    })
+    let done = false
     return (code?: string) =>
       measure(() => {
-        if (!marker || localStorage.getItem(picker) !== marker) return
-        localStorage.removeItem(picker)
-        if (code) rememberCode(code, profile, condition)
+        if (!choice || done) return
+        done = true
+        if (code) rememberCode(code, profile, { marker: choice.marker })
+        else
+          void update(base, (history) => {
+            if (history.picker?.marker === choice.marker) delete history.picker
+          }).catch(notMeasured)
       })
   }
   return { rememberCode, advanceCode, pendingChoice }
