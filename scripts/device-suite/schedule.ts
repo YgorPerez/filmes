@@ -52,12 +52,13 @@ export async function runScheduled(
     const builds = await prepare()
     phase = 'measure'
     // A requester cannot probe a keeper's device. Both reservations wait for
-    // idle time. Real-source starts need a separate, signed-in account.
+    // idle time. Only the separate keeper request uses the signed-in Finder.
     const report = await runDaily(
       {
         now: () => now,
         unavailable: world.unavailable,
         measure: world.measure,
+        realSources: world.realSources,
         commits: world.commits,
         issues: world.issues,
       },

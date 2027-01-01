@@ -291,6 +291,8 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
     session,
     noiseCalibration: {
       status: 'calibrated',
+      deviceId: 'firestick2',
+      model: 'AFTMM',
       floors: {
         app_start_usable: 0,
         key_response: 0,
@@ -576,6 +578,10 @@ describe('Fire Stick device suite runner (#5894)', () => {
     const report = await runDeviceSuite({
       ...baseOptions,
       session: { ...baseOptions.session, device: 'firestick' },
+      noiseCalibration: {
+        ...baseOptions.noiseCalibration!,
+        deviceId: 'firestick',
+      },
       flows: ['app_start'],
     })
 
@@ -672,9 +678,7 @@ describe('Fire Stick device suite runner (#5894)', () => {
     })
 
     expect(report.restoration.verified).toBe(false)
-    expect(report.restoration.errors).toContain(
-      'stopSample: sampler socket reset',
-    )
+    expect(report.restoration.errors).toContain('stopSample: Error')
   })
 
   it('allows busy in-use inside an already-open keeper session (manageSession: false) while failing when manageSession: true', async () => {
@@ -829,7 +833,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     const report = await runDeviceSuite({
       ...baseOptions,
       session: redmiSession(baseOptions),
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'redmi',
+        model: '2201116TG',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -910,7 +918,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
             : baseOptions.session.shell(command)
         },
       },
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'redmi',
+        model: '2201116TG',
+      },
       onMissed: (flow, lines) => missed.push(`${flow}: ${lines.join()}`),
     })
 
@@ -967,7 +979,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
           },
         },
         flows: ['navigation'],
-        noiseCalibration: calibratedFloors,
+        noiseCalibration: {
+          ...calibratedFloors,
+          deviceId: 'redmi',
+          model: '2201116TG',
+        },
       })
       const samples = (metric: string) =>
         report.results.find((r) => r.metric === metric)!.pairs[0]!.base!.samples
@@ -1005,7 +1021,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: FLOWS,
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -1079,12 +1099,15 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...h1.baseOptions,
       session: firstStickSession,
       flows: ['app_start'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'firestick',
+        model: 'AFTSS',
+      },
     })
     const r2 = await runDeviceSuite({
       ...h2.baseOptions,
       flows: ['app_start'],
-      noiseCalibration: calibratedFloors,
     })
 
     expect(r1.provisionalNoiseFloors).toEqual([])
@@ -1177,7 +1200,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: ['navigation', 'back'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -1239,7 +1266,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: ['play_to_picture', 'source_switch'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -1305,7 +1336,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       session,
       flows: ['source_switch'],
       onMissed: (flow, lines) => missed.push({ flow, lines }),
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     const switched = report.results.find((r) => r.metric === 'switch_time')!
@@ -1337,7 +1372,6 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     await runDeviceSuite({
       ...baseOptions,
       flows: ['source_switch'],
-      noiseCalibration: calibratedFloors,
     })
 
     const slots = [1, 2, 3, 4, 5, 6].map((slot) => {
@@ -1406,7 +1440,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         },
       },
       flows: ['play_to_picture'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
     const opened = report.results.find((r) => r.metric === 'play_to_picture')!
     expect(opened.pairs.map((pair) => pair.candidate?.samples)).toEqual([
@@ -1486,7 +1524,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
           },
         },
         flows: ['seek'],
-        noiseCalibration: calibratedFloors,
+        noiseCalibration: {
+          ...calibratedFloors,
+          deviceId: device,
+          model: device === 'tcl' ? 'BeyondTV6' : 'AFTMM',
+        },
       })
     }
 
@@ -1561,7 +1603,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       session,
       clock,
       flows: ['seek'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     const seekResult = report.results.find((r) => r.metric === 'seek_time')!
@@ -1604,7 +1650,6 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       session: trackedSession,
       clock,
       flows: ['app_start', 'navigation'],
-      noiseCalibration: calibratedFloors,
     })
 
     expect(report.overallVerdict).toBe('passed')
@@ -1692,7 +1737,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: ['play_to_picture', 'seek', 'source_switch'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -1732,4 +1781,86 @@ it('starts every build with fresh fixture progress even without a reinstall', as
   ).toEqual(
     [1, 2, 3, 4, 5, 6].flatMap((n) => ['fresh Casa', 'devq:begin:' + n]),
   )
+})
+
+it('refuses unbound or mismatched calibration before installing either build', async () => {
+  for (const identity of [
+    {},
+    { deviceId: 'firestick', model: 'AFTMM' },
+    { deviceId: 'firestick2', model: 'AFTSS' },
+  ] as const) {
+    const { baseOptions, installs } = createFakeHarness()
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      noiseCalibration: {
+        status: 'calibrated',
+        floors: { app_start_usable: 0 },
+        note: 'test',
+        ...identity,
+      },
+    })
+    expect(report.preflight.ok).toBe(false)
+    expect(report.gating).toBe(false)
+    expect(installs).toEqual([])
+  }
+})
+
+it('does not measure slots after quick failed readiness commands', async () => {
+  const { baseOptions, commands } = createFakeHarness()
+  const report = await runDeviceSuite({
+    ...baseOptions,
+    flows: ['app_start'],
+    session: {
+      ...baseOptions.session,
+      async shell(command) {
+        return command === 'true'
+          ? { exitCode: 7, stdout: '', stderr: 'private' }
+          : baseOptions.session.shell(command)
+      },
+    },
+  })
+  expect(commands.some((command) => command.startsWith('devq:begin'))).toBe(
+    false,
+  )
+  expect(report.results[0]?.pairs[0]?.base?.missingReason).toBe(
+    'device_not_settled_exit_7',
+  )
+})
+
+it('reports an unavailable optional sampler without exposing command output', async () => {
+  const { baseOptions, commands } = createFakeHarness()
+  const report = await runDeviceSuite({
+    ...baseOptions,
+    flows: ['app_start'],
+    session: {
+      ...baseOptions.session,
+      async startSample() {
+        return { exitCode: 8, stdout: '', stderr: 'private' }
+      },
+    },
+  })
+  expect(report.schedule[0]).toMatchObject({ samplingError: 'start_exit_8' })
+  expect(commands).not.toContain('devq:sample:stop')
+  expect(report.overallVerdict).toBe('passed')
+})
+
+it('cannot calibrate an unknown model even when the profile repeats it', async () => {
+  const { baseOptions, installs } = createFakeHarness()
+  const report = await runDeviceSuite({
+    ...baseOptions,
+    session: {
+      ...baseOptions.session,
+      async shell(command) {
+        if (command.includes('ro.product.model'))
+          return okShell('model=unknown\nrelease=7.1.2\nsdk=25\n')
+        return baseOptions.session.shell(command)
+      },
+    },
+    noiseCalibration: { ...baseOptions.noiseCalibration!, model: 'unknown' },
+  })
+  expect(report.preflight.issues.map((issue) => issue.check)).toContain(
+    'noise_calibration',
+  )
+  expect(report.gating).toBe(false)
+  expect(installs).toEqual([])
 })

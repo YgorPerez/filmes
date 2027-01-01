@@ -24,6 +24,7 @@ export type PreflightCheckName =
   | 'screen'
   | 'hdmi_cec'
   | 'storage'
+  | 'noise_calibration'
 
 export type PreflightIssue = {
   readonly check: PreflightCheckName
@@ -295,14 +296,17 @@ export async function runPreflight(
     (inUse.state === 'busy' && !options.sessionAlreadyOpen)
 
   if (inUseBlocked) {
+    const reason = /^exit_-?[0-9]+$/.test(inUse.reason)
+      ? inUse.reason
+      : inUse.state
     issues.push({
       check: 'connection',
       message:
         inUse.state === 'human'
-          ? `device is in use by a person (${inUse.reason})`
+          ? `device is in use by a person (${reason})`
           : inUse.state === 'busy'
-            ? `device is busy with another session (${inUse.reason})`
-            : `device is unreachable (${inUse.reason})`,
+            ? `device is busy with another session (${reason})`
+            : `device is unreachable (${reason})`,
     })
   } else {
     const propsRes = await options.session.shell(DEVICE_PROPS_CMD)

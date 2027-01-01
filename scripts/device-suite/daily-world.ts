@@ -129,6 +129,8 @@ export function readReport(
       read.ok &&
       read.value.device.id === reportedDevice &&
       read.value.builds.base.id === base.id &&
+      read.value.builds.base.commit === base.commit &&
+      read.value.builds.candidate.commit === candidate.commit &&
       read.value.builds.candidate.id === candidate.id
     )
   })

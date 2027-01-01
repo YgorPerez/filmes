@@ -19,6 +19,7 @@
 //     --base-id finder-1.4.0 --candidate-id finder-1.4.1 \
 //     --clip-url http://192.168.1.10:5181/clip.mp4 [--ticket filmes#5896]
 
+import { failureKind } from './failure-kind.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
@@ -26,6 +27,7 @@ import { labServer } from './lab-server.ts'
 import { inspectLabApk } from '../lab-apk-check.ts'
 import {
   getDeviceProfile,
+  isDeviceId,
   type DeviceId,
   type DeviceNoiseCalibration,
 } from './devices.ts'
@@ -276,8 +278,21 @@ export function loadNoiseCalibration(filePath: string): DeviceNoiseCalibration {
     }
     floors[metric as DeviceMetric] = value
   }
+  const deviceId = record['deviceId']
+  const model = record['model']
+  const identity =
+    typeof deviceId === 'string' &&
+    isDeviceId(deviceId) &&
+    typeof model === 'string' &&
+    model.trim() &&
+    model.trim().toLowerCase() !== 'unknown'
+      ? { deviceId, model: model.trim() }
+      : undefined
+  if (status === 'calibrated' && !identity)
+    throw new Error('Missing calibration identity')
   return {
     status,
+    ...identity,
     floors,
     ...(typeof record['calibratedAt'] === 'string'
       ? { calibratedAt: record['calibratedAt'] }
@@ -304,6 +319,7 @@ export function resolveCliExitCode(
 }
 
 export type HttpMediaProbeOptions = {
+  readonly fetch?: typeof fetch
   readonly maxProbeBytes?: number
   readonly timeoutMs?: number
 }
@@ -320,7 +336,7 @@ export function createHttpMediaProbe(
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     const startedAt = performance.now()
     try {
-      const response = await fetch(clipUrl, {
+      const response = await (options.fetch ?? fetch)(clipUrl, {
         headers: { range: `bytes=0-${maxProbeBytes - 1}` },
         signal: controller.signal,
       })
@@ -357,7 +373,7 @@ export function createHttpMediaProbe(
       return {
         reachable: false,
         speedMBps: null,
-        error: error instanceof Error ? error.message : 'probe failed',
+        error: failureKind(error),
       }
     } finally {
       clearTimeout(timer)
@@ -438,8 +454,8 @@ if (import.meta.main) {
             ? { maxMinutes: args.maxMinutes }
             : {}),
           signal: abort.signal,
-          onMissed: (flow, lines) => {
-            console.error([`device-suite: ${flow} missed`, ...lines].join('\n'))
+          onMissed: (flow) => {
+            console.error(`device-suite: ${flow} missed`)
           },
         })
 
@@ -452,7 +468,7 @@ if (import.meta.main) {
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite: ${message}`)
     process.exitCode = 2
   }
