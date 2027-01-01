@@ -368,7 +368,7 @@ const mayStartEarly = (
 ) => play !== undefined && !refresh && !whole && !everyAddon
 
 type Discovery = Awaited<ReturnType<typeof discoverUntil>>
-type ReadMore = () => Promise<Discovery>
+type ReadMore = (purpose?: 'refill') => Promise<Discovery>
 
 function usableListing(
   media: Media,
@@ -457,17 +457,28 @@ async function numberedList(
   })
   found.useListing?.()
   const { next, remaining: alternate } = found
-  const more: ReadMore | undefined =
-    next && alternate
-      ? () => raceListings(next(), alternate(), usable)
-      : (next ?? alternate)
-  // A refill and a later retry share the same provider continuation.
+  // A probe may use a numbering already in flight. Only recovery from a
+  // failed offer starts the cold alternative. Both share the next snapshot.
+  let snapshot: Promise<Discovery> | undefined
   let resumed: Promise<Discovery> | undefined
+  const continuation = next ?? alternate
+  const resume: ReadMore | undefined =
+    continuation &&
+    ((purpose) => {
+      if (!next || !alternate) return (resumed ??= continuation())
+      snapshot ??= next()
+      if (purpose === 'refill' && !found.racing)
+        return snapshot.then((answer) => ({ ...answer, remaining: alternate }))
+      return (resumed ??= raceListings(snapshot, alternate(), usable))
+    })
   return {
-    resume: more ? () => (resumed ??= more()) : undefined,
+    resume,
     minimum: next ? minimum : 0,
     streams: numbers.files(found.streams),
-    waiting: found.waiting,
+    waiting: found.waiting + (early && found.racing ? 1 : 0),
+    independent: () =>
+      (options.preparationWidth ?? 1) > 1 &&
+      enough(found.streams.filter(isDirect), true),
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
     /** Keeps the numbers of the files sent, while something may still move
      * them. */
@@ -520,7 +531,7 @@ export async function torrentSources(
     }
   }
   type Result = Whole<Awaited<ReturnType<typeof read>>> & {
-    recover?: () => Promise<Result>
+    recover?: (purpose?: 'refill') => Promise<Result>
   }
   async function attempt(more?: ReadMore): Promise<Result> {
     const result = await read(more)
@@ -529,7 +540,13 @@ export async function torrentSources(
     if (!remaining || whole || options.manual || options.expectedFile)
       return result
     let retry: Promise<Result> | undefined
-    return { ...result, recover: () => (retry ??= attempt(remaining)) }
+    return {
+      ...result,
+      recover: (purpose) =>
+        purpose === 'refill'
+          ? attempt(() => remaining(purpose))
+          : (retry ??= attempt(remaining)),
+    }
   }
   return attempt()
 }
@@ -2324,6 +2341,7 @@ async function rankedCandidates(
     whole,
     remaining,
   )
+  let inventory: Promise<void>[] = []
   let others = async () => {}
   let hasFile: (file: Candidate) => boolean = () => true
   function arrange(streams: Stream[], keys: readonly PlayKey[], list: List) {
@@ -2421,6 +2439,7 @@ async function rankedCandidates(
       signal,
       ends: time.ends,
       resume: list.resume,
+      inventory,
       search,
       waysOf,
       playsNow,
@@ -2448,7 +2467,8 @@ async function rankedCandidates(
           : (time.done ?? options.signal),
         listing,
         independent: (list) =>
-          list.streams.length > 0 && list.streams.every(isDirect),
+          list.streams.length > 0 &&
+          (list.streams.every(isDirect) || list.independent()),
       },
       (list, known) => {
         const [first] = arrange(list.streams, known, list).compatible
@@ -2462,6 +2482,7 @@ async function rankedCandidates(
   )
   const { list, keys } = holdings
   others = holdings.others
+  if (list.streams.some((file) => !isDirect(file))) inventory = holdings.pending
   if (options.lastHeight !== undefined)
     hasFile = await heldFiles<Candidate>(
       (holds) => {
@@ -2488,6 +2509,7 @@ async function rankedCandidates(
   const [lead] = counted.compatible
   if (
     list.resume &&
+    !inventory.length &&
     waitForAddons(list.waiting, options, lead, counted.playsNow)
   )
     return rankedCandidates(
@@ -3447,22 +3469,47 @@ async function resolveThrough(
       search,
       more,
     )
+    // Pending inventories and addon replies share the same free slots. A
+    // completed inventory updates its own keys without restarting discovery.
     let current = candidates
+    const pending = new Map<Promise<void>, RankedCandidates>()
+    function watch(batch: RankedCandidates) {
+      for (const read of batch.inventory) pending.set(read, batch)
+    }
+    watch(current)
+    let incoming: Promise<RankedCandidates> | undefined
     const refill = async (work: AbortSignal) => {
-      if (!current.waiting || !current.resume) return undefined
-      const list = await current.resume()
+      if (!incoming && current.waiting && current.resume)
+        incoming = current.resume('refill').then((list) => {
+          work.throwIfAborted()
+          return rankedCandidates(
+            media,
+            clients,
+            options,
+            from,
+            false,
+            time,
+            search,
+            async () => list,
+          )
+        })
+      if (!incoming && !pending.size) return undefined
+      const update = await Promise.race([
+        ...Array.from(pending, ([read, batch]) =>
+          read.then(() => ({ read, batch })),
+        ),
+        ...(incoming
+          ? [incoming.then((batch) => ({ read: undefined, batch }))]
+          : []),
+      ])
       work.throwIfAborted()
-      current = await rankedCandidates(
-        media,
-        clients,
-        options,
-        from,
-        false,
-        time,
-        search,
-        async () => list,
-      )
-      work.throwIfAborted()
+      if (update.read) {
+        pending.delete(update.read)
+        return { ...update.batch, waiting: current.waiting }
+      }
+      incoming = undefined
+      current = update.batch
+      watch(current)
       return current
     }
     try {

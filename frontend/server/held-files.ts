@@ -123,7 +123,7 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   const all = Promise.all(asked)
   // A key that fails ends the wait for the list.
   const list = await Promise.race([listing, all.then(() => listing)])
-  // No inventory can improve a list made entirely of direct links.
+  // An eligible direct probe may start while inventories are in flight.
   const skip = independent?.(list)
   if (alone && !skip) await all
   else if (!skip) {
@@ -139,11 +139,17 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
       lead.end()
     }
   }
+  const pending: Promise<void>[] = []
   if (!alone || skip)
-    for (const one of asked)
-      void one.catch((error: unknown) => restLate(error, cancelled))
+    for (const [index, one] of asked.entries()) {
+      const settled = one.catch((error: unknown) => {
+        restLate(error, cancelled)
+      })
+      if (skip && !keys[index]!.held) pending.push(settled)
+    }
   return {
     list,
+    pending,
     /** Filled in as the ones left behind answer. */
     keys: keys as readonly PlayKey[],
     /** Whether a key said more, or did in a moment, once all else failed. */

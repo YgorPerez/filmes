@@ -479,7 +479,11 @@ type Answer = {
   useListing?: ReturnType<typeof observeListing>
   next?: () => Promise<Answer>
 }
-type Listing = Answer & { remaining?: () => Promise<Listing> }
+type Listing = Answer & {
+  remaining?: () => Promise<Listing>
+  /** The other numbering has already started, unlike a cold fallback. */
+  racing?: true
+}
 
 // Provider failures are already recorded by discoverListing. A failed
 // numbering must not end the other search or swallow a viewer cancellation.
@@ -507,7 +511,12 @@ export async function atOpeningHeight(
   if (!remaining || streams.every(meets)) return list
   const lower = streams.filter((file) => !meets(file))
   if (!usable(lower)) return list
-  const reserve = { ...list, streams: lower, remaining: undefined }
+  const reserve = {
+    ...list,
+    streams: lower,
+    remaining: undefined,
+    racing: undefined,
+  }
   const compare = async (): Promise<Listing> => {
     const other = await available(remaining())
     if (!other || !usable(other.streams)) return reserve
@@ -552,7 +561,7 @@ export async function raceListings(
     available(provider).then((list) => ({ list, other: primary })),
   ])
   if (!winner.list || !usable(winner.list.streams)) return winner.other
-  return { ...winner.list, remaining: () => winner.other }
+  return { ...winner.list, racing: true, remaining: () => winner.other }
 }
 
 function finishProviders(

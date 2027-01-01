@@ -3392,3 +3392,155 @@ test('a late direct HD cancels an unresolved UHD inventory open (#6242)', async 
   })
   expect(pending).toBe(false)
 })
+
+test.each([true, false])(
+  'a complete UHD list leaves the other numbering racing (catalog first: %s) (#6242)',
+  async (catalog) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      closeFileTracks()
+    })
+    const { primary, alternate, addon, calls } = delayedEpisodes()
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const head = Promise.withResolvers<Response>()
+    let silent: AbortSignal | undefined
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (String(input).endsWith('/a.mkv')) {
+        silent = init.signal!
+        return head.promise
+      }
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const samples: unknown[] = []
+    const playing = resolveAddon(
+      finalDeclaration,
+      [key('ready')],
+      {
+        ...japanese,
+        play: 'racing-' + String(catalog),
+        preparationWidth: 2,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      allow,
+      [addon],
+    )
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    const first = catalog ? primary : alternate
+    const other = catalog ? alternate : primary
+    first.answer({
+      ...(catalog ? own('a') : mapped('a')),
+      ...originalLink('a', 2160),
+    })
+    expect(await waits(playing)).toBe(true)
+    expect(silent).toBeDefined()
+    other.answer({
+      ...(catalog ? mapped('b') : own('b')),
+      ...originalLink('b'),
+    })
+    const pending = await waits(playing)
+    const cancelled = silent?.aborted
+    head.resolve(new Response(null, { status: 404 }))
+    expect(await playing).toMatchObject({ resolution: 1080, audio: ['ja'] })
+    expect({ pending, cancelled }).toEqual({ pending: false, cancelled: true })
+    expect(calls).toEqual(['5:13', '2:13'])
+    expect(samples).toMatchObject([{ peak: 2, started: 2, outcome: 'ready' }])
+  },
+)
+
+test.each(['mixed', 'cumulative', 'denied'])(
+  'direct HD in a %s listing does not depend on inventory (#6242)',
+  async (mode) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const client = key('waiting')
+    client.held = () => inventory.promise
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const probe = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async (_url, init) =>
+        new Response(init.method === 'HEAD' ? null : video, {
+          headers: { 'content-type': 'video/x-matroska' },
+        }),
+    )
+    vi.stubGlobal('fetch', probe)
+    const grant = Promise.withResolvers<Response | null>()
+    const authorize = vi.fn<() => Promise<Response | null>>(() => grant.promise)
+    quick.answer(
+      stream('c', { resolution: 720, audio: ['ja'] }),
+      ...(mode === 'cumulative' ? [] : [originalLink('a')]),
+    )
+    const playing = resolveAddon(
+      film,
+      [client],
+      { ...japanese, preparationWidth: 2 },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    await waits(playing)
+    slow.answer(...(mode === 'cumulative' ? [originalLink('a')] : []))
+    await waits(playing)
+    expect(probe).not.toHaveBeenCalled()
+    const denied = new Response(null, { status: 403 })
+    grant.resolve(mode === 'denied' ? denied : null)
+    const pending = await waits(playing)
+    inventory.resolve(new Map())
+    expect(await playing).toMatchObject(
+      mode === 'denied' ? { status: 403 } : { resolution: 1080 },
+    )
+    expect(authorize).toHaveBeenCalledOnce()
+    expect(probe.mock.calls.length > 0).toBe(mode !== 'denied')
+    expect(pending).toBe(false)
+  },
+)
+
+test('an inventory that answers during a mixed direct probe can still win (#6242)', async () => {
+  const quick = held('quick')
+  const inventory = Promise.withResolvers<Map<string, string>>()
+  const client = key('late')
+  client.held = () => inventory.promise
+  const video = withTracks('b', [ja])
+  quick.answer(originalLink('a', 2160), video)
+  const head = Promise.withResolvers<Response>()
+  let silent: AbortSignal | undefined
+  vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+    silent = init.signal!
+    return head.promise
+  })
+  const playing = resolveAddon(
+    film,
+    [client],
+    { ...japanese, preparationWidth: 2 },
+    allow,
+    [quick.addon],
+  )
+  await waits(playing)
+  expect(silent).toBeDefined()
+  inventory.resolve(new Map([[video.hash, 'b']]))
+  const pending = await waits(playing)
+  const cancelled = silent?.aborted
+  head.resolve(new Response(null, { status: 404 }))
+  expect(await playing).toMatchObject({ url: 'https://cdn.example/late.mp4' })
+  expect({ pending, cancelled }).toEqual({ pending: false, cancelled: true })
+})
+
+test('refilling a partial catalog list leaves an unrequested episode numbering cold (#6242)', async () => {
+  const quick = delayedEpisodes('quick')
+  const slow = delayedEpisodes('slow')
+  quick.primary.answer(own('a'))
+  const first = await torrentSources(
+    finalDeclaration,
+    { ...japanese, torrents: true },
+    [quick.addon, slow.addon],
+  )
+  const refill = first.recover!('refill')
+  expect(await waits(refill)).toBe(true)
+  expect(quick.calls).toEqual(['5:13'])
+  expect(slow.calls).toEqual(['5:13'])
+  slow.primary.answer(own('b'))
+  expect((await refill).choices?.map((file) => file.hash)).toContain(
+    own('b').hash,
+  )
+  expect(quick.calls).toEqual(['5:13'])
+})

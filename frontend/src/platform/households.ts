@@ -3845,7 +3845,7 @@ async function torrentAttempt(
   const listed = new Set(choices.map(playbackFile))
   async function refill(work: AbortSignal) {
     if (!current.more || !current.recover) return undefined
-    const next = await current.recover()
+    const next = await current.recover('refill')
     work.throwIfAborted()
     if (next.error !== undefined) {
       console.warn('Finder resolver preparation discovery', next.error)

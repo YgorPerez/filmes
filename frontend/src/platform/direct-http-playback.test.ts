@@ -19,7 +19,7 @@ import {
   cdn,
   lower,
 } from '../../test/direct-http'
-import { expect, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -29,7 +29,7 @@ import { firstAnswering, forgetDirectLinks } from '../../server/direct-probe'
 import { matchedFiles } from '../../server/episode-mapping'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
-import { forgetAddonAnswers } from '../../server/sources'
+import { forgetAddonAnswers, PATIENCE_MS } from '../../server/sources'
 import { tvOrigin, tvOwner } from '../../test/finder'
 import * as owners from './owners'
 import { serveVideo } from './video-proxy'
@@ -1612,3 +1612,96 @@ test('without debrid a late original HD link cancels a silent UHD probe (#6242)'
     asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
   ).toEqual([at('uhd.mkv'), at('hd.mkv')])
 })
+
+test.each([true, false])(
+  'without debrid a complete UHD listing still races the other numbering (catalog first: %s) (#6242)',
+  async (catalog) => {
+    vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
+    const fixture = useFixture()
+    using db = new DatabaseSync(fixture.database)
+    db.exec(`
+    INSERT INTO filmes (id,titulo,ano,kind,chave_titulo) VALUES ('tt7441658','Black Clover',2017,'show','black clover');
+    INSERT INTO episodios VALUES ('tt54016008','tt7441658',5,13,'Final Declaration',2026,24);
+    INSERT INTO idiomas_originais VALUES ('original-ja','tt7441658','Q5287','ja','japonês','Wikidata','2026-11-20');
+  `)
+    const silent = Promise.withResolvers<Response>()
+    let pending: AbortSignal | undefined
+    const { device, asked } = await casa(fixture, [], {
+      probe: ({ url, method }, signal) => {
+        if (url === at('uhd.mkv')) {
+          pending = signal
+          return silent.promise
+        }
+        return new Response(
+          method === 'HEAD'
+            ? null
+            : matroska([
+                videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                audioTrack({ codec: 'A_AAC', language: 'ja' }),
+              ]),
+          { headers: { 'content-type': 'video/x-matroska' } },
+        )
+      },
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const primary = Promise.withResolvers<Response>()
+    const alternate = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<void>()
+    const serve = fetch
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(input)
+      if (url.host !== 'torrentio.test') return serve(input, init)
+      started.resolve()
+      return decodeURIComponent(url.pathname).includes(':5:13')
+        ? primary.promise
+        : alternate.promise
+    })
+    const answer = (canonical: boolean, hd: boolean) => {
+      const name = canonical
+        ? 'Black Clover S05E13 Final Declaration.mkv'
+        : 'Black Clover S02E13 Final Declaration 183.mkv'
+      const provider = canonical ? primary : alternate
+      provider.resolve(
+        Response.json({
+          streams: [
+            link(hd ? 'hd.mkv' : 'uhd.mkv', {
+              name: hd ? '1080p Japanese' : '2160p Japanese',
+              title: name,
+              filename: name,
+            }),
+          ],
+        }),
+      )
+    }
+    const playing = device({
+      film: 'tt7441658',
+      season: 5,
+      episode: 13,
+      play: 'episode-width-' + String(catalog),
+      requestedAudio: 'ja',
+      audio: 'original',
+      capabilities: {
+        video: ['H.264'],
+        audio: ['AAC'],
+        nativeContainers: ['mkv'],
+      },
+    })
+    await started.promise
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+    answer(catalog, false)
+    for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+    expect(pending).toBeDefined()
+    answer(!catalog, true)
+    for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+    const cancelled = pending?.aborted
+    silent.resolve(found({ status: 404 }))
+    expect(await playing).toMatchObject({ url: at('hd.mkv') })
+    expect(cancelled).toBe(true)
+    expect(
+      asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
+    ).toEqual([at('uhd.mkv'), at('hd.mkv')])
+  },
+)
