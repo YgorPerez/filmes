@@ -48,7 +48,7 @@ import {
   phoneOverlay,
   phonePlan,
   readFrameStats,
-  readTab,
+  confirmFirstTap,
   readThreads,
   readTouches,
   REGIONS,
@@ -602,7 +602,12 @@ function analyze(folder: string) {
   const threads = readThreads(text)
   const setupFile = JSON.parse(
     readFileSync(join(folder, 'setup.json'), 'utf8'),
-  ) as { launch: 'cold' | 'warm'; video: boolean; profile?: Profile }
+  ) as {
+    launch: 'cold' | 'warm'
+    video: boolean
+    profile?: Profile
+    early?: string
+  }
   const marks = run.marks.map((mark, at) => {
     const [, number, kind = '', target = '-'] = mark.name.split(' ')
     return {
@@ -755,15 +760,7 @@ function analyze(folder: string) {
     rmSync(grayFile)
   }
   // The bar that comes with the launch looks like an answer (#5054).
-  const ends = readTab(text)
-  if (ends)
-    judged = judged.map((trial) =>
-      trial.kind !== 'first'
-        ? trial
-        : trial.target === ends
-          ? { ...trial, ends }
-          : { ...trial, ends, verdict: 'ignored', answered: undefined },
-    )
+  judged = judged.map((trial) => confirmFirstTap(trial, text, setupFile.early))
   const results = {
     setup: setupFile,
     totalTime,
@@ -827,7 +824,11 @@ function report(folders: string[]) {
       ),
     )
     for (const kind of ['first', 'tap', 'back']) {
-      const taps = trials(recorded, launch, (t) => t.kind === kind)
+      const taps = trials(
+        recorded,
+        launch,
+        (t) => t.kind === kind && t.verdict !== 'inconclusive',
+      )
       if (taps.length === 0) continue
       lines.push(
         row(
@@ -896,6 +897,11 @@ function report(folders: string[]) {
   }
   lines.push(
     '',
+    `Inconclusive inputs (missing final tab): ${
+      all
+        .flatMap((each) => each.trials)
+        .filter((t) => t.reason === 'missing-final-tab').length
+    }.`,
     `Unanswered inputs: ${
       all
         .flatMap((each) =>

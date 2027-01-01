@@ -371,7 +371,25 @@ const tellTab =
   `exec uiautomator dump ${SEEN} >/dev/null 2>&1; echo "ends on` +
   ` $(grep -oE 'resource-id="menu/[a-z]+"[^>]*selected="true"' ${SEEN}` +
   ` | sed 's/.*menu.//;s/".*//')"; rm -f ${SEEN}`
-export const readTab = (text: string) => /^ends on ([a-z]+)$/m.exec(text)?.[1]
+const readTab = (text: string) => /^ends on ([a-z]+)$/m.exec(text)?.[1]
+
+export function confirmFirstTap(
+  trial: Record<string, unknown>,
+  text: string,
+  early: string | undefined,
+): Record<string, unknown> {
+  if (early === undefined || trial.kind !== 'first') return trial
+  const ends = readTab(text)
+  if (ends && trial.target === ends) return { ...trial, ends }
+  return {
+    ...trial,
+    ...(ends
+      ? { ends, verdict: 'ignored' }
+      : { verdict: 'inconclusive', reason: 'missing-final-tab' }),
+    answered: undefined,
+    answeredEarliest: undefined,
+  }
+}
 
 /** What has to be on the screen before a script touches `point` for `words`:
  * that text or description, in `app`, with the point inside it. A page that
