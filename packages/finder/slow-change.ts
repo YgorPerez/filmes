@@ -3,6 +3,8 @@
 // its place. `slow-file.ts` has the rule. What a file is, how it opens and
 // what a change does are the player's.
 
+import { alignedPlayback, type Alignment } from './aligned-playback.ts'
+export type { ReadAlignment } from './aligned-playback.ts'
 import { namesLanguage } from './language-lists.ts'
 import { browserNetwork } from './network-speed.ts'
 import { isMetered, onWifi, watchConnection } from './playback-outcome.ts'
@@ -244,6 +246,7 @@ type Trial<F, S> = {
   /** When its turn began, and when its link came and it began to open. */
   began: number
   opens: number
+  alignment?: ReturnType<typeof alignedPlayback>
   pace: CandidatePace
   opened?: S
   element?: HTMLVideoElement
@@ -282,6 +285,7 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   failed: (file: F, error: unknown, early: boolean) => boolean
   /** Recheck the prepared stream immediately before either transfer. */
   refused: (opened: S, video: HTMLVideoElement) => Error | undefined
+  alignment?: (opened: S, video: HTMLVideoElement) => Alignment | undefined
   won: (opened: S, began: number) => void
   /** None keeps up: the film stays on its file. */
   over: () => void
@@ -366,6 +370,7 @@ export class SlowChange<F extends SourceDetail, S> {
       this.cancel()
       return { length, another: other ? trial?.file : undefined }
     }
+    trial.alignment?.stop()
     if (trial.opened) {
       const error = trial.element
         ? this.refusal(trial, trial.element, position)
@@ -425,9 +430,26 @@ export class SlowChange<F extends SourceDetail, S> {
       return this.passOver(trial, new PreviewError(trial.element.error.code))
     if (trial.element && this.isOther(trial.element, film))
       return this.passOver(trial, new WrongLength())
-    if (trial.element && this.keepsUp(now, trial, trial.element, film)) {
+    if (
+      trial.element &&
+      (trial.alignment || this.keepsUp(now, trial, trial.element, film))
+    ) {
       const error = this.refusal(trial, trial.element, film.at)
       if (error) return this.passOver(trial, error)
+      if (this.of.alignment) {
+        const video = trial.element
+        const source = this.of.alignment(trial.opened!, video)
+        if (
+          !source ||
+          !source.film.requestVideoFrameCallback ||
+          !video.requestVideoFrameCallback
+        )
+          return this.end()
+        trial.alignment ??= alignedPlayback(source, video, trial.stop.signal)
+        const aligned = trial.alignment.take()
+        if (aligned === undefined) return
+        if (!aligned) return this.end()
+      }
       this.disconnect?.()
       this.done = true
       this.dropLinks()
@@ -617,7 +639,7 @@ export class SlowChange<F extends SourceDetail, S> {
       video.ended ||
       video.seeking ||
       video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
-      video.currentTime * 1000 > at ||
+      (!trial.alignment && video.currentTime * 1000 > at) ||
       heldTo(video) <= at
     )
       return new TooLate()
