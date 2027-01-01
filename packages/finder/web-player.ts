@@ -4097,7 +4097,7 @@ function useSource(
     setAwaited({ url: shown.url, at, video, since, broke })
     setRecovering(SAME_PLACE)
     recover('same_file')
-    starts.retry(video)
+    starts.watch(video)
   }
   /** Counts the time from `last`, and gives whether the file is well again. */
   const tryGoesOn = useEffectEvent((url: string, ms: number, from?: number) => {
@@ -8659,6 +8659,7 @@ function useSource(
     setRecovering((now) => (now === SAME_PLACE ? '' : now)),
   )
   const opensAgain = useEffectEvent((video: HTMLVideoElement) => {
+    starts.retry(video)
     video.dispatchEvent(new Event(STREAM_CHANGES))
     video.load()
     starts.watch(video)

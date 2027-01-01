@@ -671,6 +671,8 @@ it.each([0, 2])(
     expect(last.id).toBe(first.id)
     const events = last.timeline?.entries.map(({ type }) => type)
     expect(events).toContain('stall')
+    expect(events?.filter((type) => type === 'recovering')).toHaveLength(1)
+    expect(events?.filter((type) => type === 'retry')).toHaveLength(reloads)
     expect(events?.slice(-5)).toEqual([
       'recovered',
       'pause',
