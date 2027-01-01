@@ -913,6 +913,16 @@ export async function firstTouchLaunch(
     document.getElementById('conteudo')?.focus({ preventScroll: true }),
   )
   await run.ready(wants.isOf(who))
+  const target = page.locator('main a[href="/voce/ajustes"]:visible').first()
+  const policy = arm === 'touch-auto' || arm === 'touch-manipulation'
+  // Install before watchHeading starts the clock and watches mutations.
+  if (policy)
+    await target.evaluate((link, change) => {
+      if (getComputedStyle(link).touchAction !== 'auto')
+        throw new Error('Expected native Settings touch action')
+      if (change && link instanceof HTMLElement)
+        link.style.touchAction = 'manipulation'
+    }, arm === 'touch-manipulation')
   const prior = arm === 'second-touch'
   const { x, y, ready } = await page.evaluate(watchHeading, prior)
   if (prior) await run.pressAt(x, y)
@@ -937,8 +947,31 @@ export async function firstTouchLaunch(
   const now = await run.look()
   if (now.path !== '/voce' || !wants.isOf(who)(now) || now.menu || now.picked)
     throw new Error('Profile changed before Settings')
-  const target = page.locator('main a[href="/voce/ajustes"]:visible').first()
   const moved = await run.bring(target)
+  const action = policy
+    ? await target.evaluate(
+        (link, expected) => {
+          const box = link.getBoundingClientRect()
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          )
+          if (hit?.closest('a') !== link)
+            throw new Error('Settings is not the tap target')
+          for (
+            let node: Element | null = hit;
+            node;
+            node = node.parentElement
+          ) {
+            const wanted = node === link ? expected : 'auto'
+            if (getComputedStyle(node).touchAction !== wanted)
+              throw new Error('Unexpected touch action on ' + node.tagName)
+          }
+          return getComputedStyle(link).touchAction
+        },
+        arm === 'touch-auto' ? 'auto' : 'manipulation',
+      )
+    : undefined
   const answer = await run.command(
     'settings',
     wants.opens('/voce/ajustes', who),
@@ -949,9 +982,10 @@ export async function firstTouchLaunch(
   )
   const tap = await page.evaluate(() => (window as ControlWindow).touches)
   const sinceReady = answer ? answer.at - ready : null
-  run.note('control', { neutral, sinceReady, tap, ready })
+  if (policy && tap !== 1) throw new Error('Expected a single Settings tap')
+  run.note('control', { neutral, sinceReady, tap, ready, action })
   await run.close()
-  return { tap, sinceReady, landed: answer?.landed ?? null }
+  return { tap, sinceReady, action, landed: answer?.landed ?? null }
 }
 
 export async function profileLaunch(
@@ -1256,15 +1290,16 @@ test.describe('the time of a command', () => {
   )
 
   test('first touch control', { tag: '@layout' }, async ({ page, baseURL }) => {
+    const policy = process.env.E2E_FIRST_TOUCH === 'policy'
     test.skip(
-      process.env.E2E_FIRST_TOUCH !== '1' ||
+      (!policy && process.env.E2E_FIRST_TOUCH !== '1') ||
         test.info().project.name !== 'mobile',
     )
     const casa = await ownCasa()
     await loginAs(page, casa.bruno.email)
     await using times = await timing(page, 'profile', baseURL!)
     for (let turn = 0; turn < launches; turn++) {
-      for (const arm of firstTouchPair(turn)) {
+      for (const arm of firstTouchPair(turn, policy)) {
         const sample = await firstTouchLaunch(
           {
             ...times,
@@ -1281,7 +1316,11 @@ test.describe('the time of a command', () => {
           casa,
           arm,
         )
-        expect(sample.tap).toBe(arm === 'first-touch' ? 1 : 2)
+        expect(sample.tap).toBe(arm === 'second-touch' ? 2 : 1)
+        if (policy)
+          expect(sample.action).toBe(
+            arm === 'touch-auto' ? 'auto' : 'manipulation',
+          )
         expect(sample.sinceReady).toBeGreaterThanOrEqual(1500)
         expect(sample.landed).not.toBeNull()
       }

@@ -21,6 +21,7 @@ import {
   type FlowSample,
   type FlowWanted,
   type TapTiming,
+  type TouchArm,
 } from '../scripts/flow-timing'
 import {
   CATEGORIES,
@@ -316,8 +317,12 @@ type ClickProbe = {
   finishClick?: () => TapTiming
 }
 
-const isProfile = (flow: string) =>
-  flow === 'profile' || flow === 'first-touch' || flow === 'second-touch'
+export const isProfile = (flow: string): flow is 'profile' | TouchArm =>
+  flow === 'profile' ||
+  flow === 'first-touch' ||
+  flow === 'second-touch' ||
+  flow === 'touch-auto' ||
+  flow === 'touch-manipulation'
 
 function countTouches() {
   const probe = window as ClickProbe

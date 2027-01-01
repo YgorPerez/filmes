@@ -53,3 +53,18 @@ test('rounds still select complete pairs or the normal rotation', () => {
     plan(file, { rounds: '1', next: true, only: 'profile' }),
   ).toThrow('--only first-touch')
 })
+
+test('touch policy alternates fresh first taps and resumes one arm at a time', () => {
+  const file = join(tempFolder('touch-policy'), 'log.jsonl')
+  const options = { only: 'touch-policy', rounds: '2' }
+  expect(plan(file, options).now.flat().map(nameOf)).toEqual([
+    'touch-auto-slow-0',
+    'touch-manipulation-slow-0',
+    'touch-manipulation-slow-1',
+    'touch-auto-slow-1',
+  ])
+  appendFileSync(file, '{"name":"done","launch":"touch-auto-slow-0"}')
+  const next = plan(file, { ...options, next: true })
+  expect(next.attempts).toBe(1)
+  expect(next.now.flat().map(nameOf)).toEqual(['touch-manipulation-slow-0'])
+})
