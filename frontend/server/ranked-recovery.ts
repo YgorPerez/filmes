@@ -14,6 +14,8 @@ type Schedule<C> = {
   needsTurn?: (file: C) => boolean
   /** One in-flight continuation, only while a probe leaves room. */
   refill?: (signal: AbortSignal) => Promise<C[] | undefined>
+  fallback?: () => C | undefined
+  awaitMore?: () => boolean
   observe?: (sample: PreparationSample) => void
 }
 
@@ -28,7 +30,15 @@ export async function rankedRecovery<C, T>(
     turn: Promise<void>,
   ) => Promise<T | null>,
   kind: 'metadata' | 'link' | 'ready',
-  { width, next, observe, refill, needsTurn }: Schedule<C> = { width: 2 },
+  {
+    width,
+    next,
+    observe,
+    refill,
+    needsTurn,
+    fallback,
+    awaitMore,
+  }: Schedule<C> = { width: 2 },
 ) {
   const stop = new AbortController()
   const work = AbortSignal.any([signal, stop.signal])
@@ -51,6 +61,14 @@ export async function rankedRecovery<C, T>(
   let grace: Promise<null> | undefined
   let outcome: PreparationSample['outcome'] = 'failed'
   function fill() {
+    if (!pending.size && !waiting.length && fallback) {
+      const file = fallback()
+      fallback = undefined
+      if (file !== undefined) {
+        files.push(file)
+        waiting.push(file)
+      }
+    }
     while (pending.size < width && waiting.length) {
       work.throwIfAborted()
       const file = next
@@ -74,7 +92,7 @@ export async function rankedRecovery<C, T>(
   }
   try {
     fill()
-    while (pending.size) {
+    while (pending.size || (refill && awaitMore?.())) {
       const order = [...pending.keys()].sort((a, b) => a - b)
       const lead = needsTurn
         ? order.find((i) => needsTurn(files[i]!))

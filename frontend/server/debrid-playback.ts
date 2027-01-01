@@ -3511,7 +3511,11 @@ async function resolveThrough(
       work.throwIfAborted()
       if (update.read) {
         pending.delete(update.read)
-        return { ...update.batch, waiting: current.waiting }
+        return {
+          ...update.batch,
+          waiting: current.waiting,
+          resume: current.resume,
+        }
       }
       incoming = undefined
       current = update.batch
@@ -3784,17 +3788,74 @@ async function prepareFromIntent(
       fresh.push(file)
       if (!eligible.has(id)) candidates.compatible.push(file)
     }
+    // Only consume a snapshot when no unprepared file still needs the
+    // ordinary recovery path after the mixed fallback.
+    if (
+      rest.length &&
+      more.compatible.every((file) => seen.has(playbackFile(file)))
+    )
+      candidates.resume = more.resume
     return fresh
   }
   const read = inventoryReader()
   const attempted = new Set(options.links)
   let restricted = false
   const rejected = new Set<string>()
+  let rest: Candidate[] = []
+  let fallbackError: unknown
+  let deferred: Advanced | undefined
+  // Start the sequential fallback only after all prepared routes fail.
+  // It owns one slot and the inventory turn while direct replies can race it.
+  function fallback() {
+    rest = compatible.filter((file) => !seen.has(playbackFile(file)))
+    const first = rest[0]
+    if (!first) return undefined
+    for (const file of rest) seen.add(playbackFile(file))
+    routes.set(first, [])
+    return first
+  }
+  async function openRest(work: AbortSignal) {
+    const active = {
+      ...opening,
+      signal: work,
+      options: { ...options, signal: work },
+    }
+    const opened = await openInLanguage(media, active, rest)
+    if ('advance' in opened) return opened
+    if (
+      'independent' in opened &&
+      !speaksAny(audioOf(opened.independent), askedLanguages(options) ?? [])
+    )
+      throw new Tried(rejected.size + 1, false)
+    if (
+      'selected' in opened &&
+      (!opening.languages.serves(opened.selected) ||
+        wrongEpisode(media, opened))
+    )
+      throw new Tried(rejected.size + 1, false)
+    return opened
+  }
   async function prepare(
     file: Candidate,
     work: AbortSignal,
     turn: Promise<void>,
-  ): Promise<OpenedRanked | null> {
+  ): Promise<OpenedRanked | Advanced | null> {
+    if (file === rest[0]) {
+      try {
+        const opened = await openRest(work)
+        if ('advance' in opened && width > 1 && candidates.waiting) {
+          // An advance is not a playable result. Keep it if discovery runs dry.
+          deferred = opened
+          return null
+        }
+        return opened
+      } catch (error) {
+        work.throwIfAborted()
+        if (!fileFailed(error)) throw error
+        fallbackError = error
+        return null
+      }
+    }
     if (isDirect(file)) {
       const link = await prepareLink(file, options, work)
       return link && { direct: file, link, rejected, skipped: 0 }
@@ -3838,31 +3899,24 @@ async function prepareFromIntent(
       next: nextPreparation(routes),
       observe: options.onPreparation,
       refill,
+      fallback,
+      awaitMore: () => width > 1 && rest.length > 0 && candidates.waiting > 0,
       needsTurn: (file) => !isDirect(file),
     },
   )
   signal.throwIfAborted()
   for (const file of failed) rejected.add(playbackFile(file))
-  if (result) return { ...result, skipped: rejected.size }
-  const rest = compatible.filter((file) => !routes.has(file))
-  if (!rest.length) throw new Tried(rejected.size, restricted)
-  const opened = await openInLanguage(media, opening, rest)
-  if ('advance' in opened) return opened
-  if (
-    'independent' in opened &&
-    !speaksAny(audioOf(opened.independent), askedLanguages(options) ?? [])
-  )
-    throw new Tried(rejected.size + 1, false)
-  if (
-    'selected' in opened &&
-    (!opening.languages.serves(opened.selected) || wrongEpisode(media, opened))
-  )
-    throw new Tried(rejected.size + 1, false)
-  return {
-    ...opened,
-    skipped: opened.skipped + rejected.size,
-    rejected: new Set([...rejected, ...opened.rejected]),
+  if (result) {
+    if ('advance' in result) return result
+    return {
+      ...result,
+      skipped: result.skipped + rejected.size,
+      rejected: new Set([...result.rejected, ...rejected]),
+    }
   }
+  if (deferred) return deferred
+  if (fallbackError) throw fallbackError
+  throw new Tried(rejected.size, restricted)
 }
 
 /** What the play opens, from the `first` of its candidates on; the search beside it

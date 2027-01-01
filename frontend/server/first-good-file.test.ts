@@ -3620,3 +3620,94 @@ test.each(['direct', 'inventory'])(
     ])
   },
 )
+
+test.each(['pending', 'failed', 'ready', 'exhausted'])(
+  'after a mixed 404, discovery follows the torrent fallback (%s) (#6242)',
+  async (mode) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const heads: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === 'HEAD') heads.push(String(url))
+      if (String(url).endsWith('/a.mkv'))
+        return new Response(null, { status: 404 })
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    const failed = mode === 'failed' || mode === 'exhausted'
+    const client = key('mixed-' + mode)
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const add = Promise.withResolvers<{ id: string }>()
+    delete client.fetch
+    client.held = () => inventory.promise
+    const adding = vi.spyOn(client, 'add').mockImplementation(async () => {
+      if (failed) {
+        inventory.resolve(new Map())
+        throw new DebridFailure('file_refused')
+      }
+      return add.promise
+    })
+    quick.answer(originalLink('a'), {
+      ...withTracks(
+        mode === 'failed' ? 'd' : mode === 'exhausted' ? 'e' : 'c',
+        [ja],
+      ),
+      resolution: 2160,
+    })
+    const authorize = vi.fn<typeof allow>(allow)
+    const samples: unknown[] = []
+    const playing = resolveAddon(
+      film,
+      [client],
+      {
+        ...japanese,
+        preparationWidth: 2,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      authorize,
+      [quick.addon, slow.addon],
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(heads).toEqual([originalLink('a').direct!.url])
+    const torrent = mode === 'ready'
+    if (torrent) add.resolve({ id: 'added' })
+    else if (mode === 'exhausted') slow.answer()
+    else slow.answer(originalLink('b'))
+    const pending = await waits(playing)
+    const cancelled = adding.mock.calls[0]?.[1].aborted
+    if (torrent) slow.answer(originalLink('b'))
+    else add.resolve({ id: 'added' })
+    inventory.resolve(new Map())
+    const result = await playing
+    expect(pending).toBe(false)
+    expect(mode !== 'pending' || cancelled).toBe(true)
+    const exhausted = mode === 'exhausted'
+    expect(result).toMatchObject(
+      exhausted
+        ? { advance: { reason: 'file_restricted' } }
+        : torrent
+          ? { resolution: 2160, url: 'https://cdn.example/mixed-ready.mp4' }
+          : {
+              resolution: 1080,
+              audio: ['ja'],
+              link: { url: originalLink('b').direct!.url },
+            },
+    )
+    expect(heads).toEqual(
+      (torrent || exhausted ? ['a'] : ['a', 'b']).map(
+        (letter) => originalLink(letter).direct!.url,
+      ),
+    )
+    expect(samples).toMatchObject([
+      {
+        width: 2,
+        peak: mode === 'pending' ? 2 : 1,
+        started: torrent || exhausted ? 2 : 3,
+        outcome: exhausted ? 'exhausted' : 'ready',
+      },
+    ])
+    expect(authorize).toHaveBeenCalledOnce()
+    expect(adding).toHaveBeenCalledOnce()
+  },
+)
