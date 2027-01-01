@@ -127,6 +127,7 @@ export const storyPlayer = {
   note: idle,
   tracksRead: () => false,
   playlistVoice: () => ({}),
+  leavesUnheard: () => false,
   audioChosen: idle,
   voice: undefined,
   changes: idle,

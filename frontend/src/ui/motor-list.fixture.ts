@@ -1,19 +1,25 @@
 // The Motor's lists as the real hls.js reads them, with no network. The test
 // restores the timers and the globals (`vi.useRealTimers`, `unstubAllGlobals`).
 import { playlistReading, readBy } from '@filmes/finder/media-reading'
+import { PlaylistVoices } from '@filmes/finder/playlist-voices'
+import { NO_DECODER } from '@filmes/finder/unheard-voices'
 import { Hls } from '@videojs/hlsjs-video'
 import { vi } from 'vite-plus/test'
 import { guardPlaylist, type SegmentOwner } from './episode-loader'
+import { startInVoice } from './playlist-voice'
 
-/** The Motor's list of voices, `*` for the default. */
+type Choose = Parameters<typeof startInVoice>[3]
+
+/** The Motor's list of voices, `*` for the default and `!` for one it marks. */
 export const listOf = (...voices: string[]) =>
   [
     '#EXTM3U',
     '#EXT-X-VERSION:4',
     ...voices.map((voice, k) => {
-      const lang = voice.replace('*', '')
+      const lang = voice.replace(/[*!]/g, '')
       const main = voice.includes('*') ? 'YES' : 'NO'
-      return `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="${lang}",NAME="${lang}",DEFAULT=${main},AUTOSELECT=${main},URI="audio${k}.m3u8"`
+      const mark = voice.includes('!') ? `,CHARACTERISTICS="${NO_DECODER}"` : ''
+      return `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",LANGUAGE="${lang}",NAME="${lang}",DEFAULT=${main},AUTOSELECT=${main}${mark},URI="audio${k}.m3u8"`
     }),
     '#EXT-X-STREAM-INF:BANDWIDTH=4000000,CODECS="avc1.640029,mp4a.40.2",AUDIO="aud"',
     'video.m3u8',
@@ -30,7 +36,10 @@ const SEGMENTS = (prefix: string) =>
 /** The master playlist `master` read by hls.js; what it asked for since. */
 export async function readsList(
   master: string,
-  answers: Partial<SegmentOwner> = {},
+  {
+    choose = () => ({}),
+    ...answers
+  }: Partial<SegmentOwner> & { choose?: Choose } = {},
 ) {
   vi.useFakeTimers()
   const asked: string[] = []
@@ -80,6 +89,8 @@ export async function readsList(
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:film')
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
   const video = document.createElement('video')
+  const broke = vi.fn<() => void>()
+  video.addEventListener('error', broke)
   const hls = new Hls({ enableWorker: false })
   readBy(
     video,
@@ -94,10 +105,19 @@ export async function readsList(
     startsAt: () => 0,
     ...answers,
   })
+  const chooses = vi.fn<Choose>(choose)
+  const stop = startInVoice(
+    video,
+    media as never,
+    new PlaylistVoices(),
+    chooses,
+  )
   hls.attachMedia(video)
   hls.loadSource('http://127.0.0.1:11471/hlsv2/a1/master.m3u8')
   await vi.advanceTimersByTimeAsync(3000)
+  const voice = hls.audioTrack
+  stop()
   release()
   hls.destroy()
-  return asked
+  return { asked, voice, broke, chooses, video }
 }

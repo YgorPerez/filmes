@@ -4,11 +4,13 @@
 // default played, which may be a dub.
 import { PlaylistVoices } from '@filmes/finder/playlist-voices'
 import { expect, test, vi } from 'vite-plus/test'
-import { startInVoice } from './playlist-voice'
+import { startInVoice as startsOn } from './playlist-voice'
 
 type Track = { id: string; kind: string; language: string; enabled: boolean }
-type Media = Parameters<typeof startInVoice>[0]
-type Choose = Parameters<typeof startInVoice>[2]
+type Media = Parameters<typeof startsOn>[1]
+type Choose = Parameters<typeof startsOn>[3]
+const startInVoice = (media: Media, voices: PlaylistVoices, choose: Choose) =>
+  startsOn(document.createElement('video'), media, voices, choose)
 
 class List extends EventTarget {
   readonly tracks: Track[]

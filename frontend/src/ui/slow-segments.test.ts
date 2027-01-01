@@ -224,7 +224,7 @@ it('a segment the Motor gave up on is asked again 2 seconds later, and ends at 4
 it.each([
   [0, 'motor_gone'],
   [503, 'refused'],
-  [415, 'refused'],
+  [415, 'no_decoder'],
 ])('a closed Motor or a refusal ends at once (%i)', async (status, reason) => {
   motor = () => ({ status, after: 1, type: 'text/plain' })
   const { ended, requests } = await plays(true)
@@ -371,7 +371,7 @@ it('repeated seeks do not renew the 15 seconds of a single outage', async () => 
 
 it.each([
   [502, 'source_failed'],
-  [415, 'refused'],
+  [415, 'no_decoder'],
 ] as const)(
   'a refusal after the engine returns keeps its own reason (%i)',
   async (status, reason) => {

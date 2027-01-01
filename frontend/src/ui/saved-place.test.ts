@@ -17,7 +17,7 @@ const ONE_VOICE = [
 ].join('\n')
 /** The segments asked for: 20 of 6 seconds. */
 const segments = async (master: string, place: number) => {
-  const asked = await readsList(master, { startsAt: () => place })
+  const { asked } = await readsList(master, { startsAt: () => place })
   return new Set(asked.filter((name) => name.endsWith('.ts')))
 }
 
