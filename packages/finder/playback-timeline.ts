@@ -114,9 +114,12 @@ export function followPlay(record: (event: PlayEvent) => void) {
     const names = ['playing', 'waiting', 'pause', 'seeking', 'error', 'ended']
     detach = () => {
       attached = undefined
-      for (const name of names) video.removeEventListener(name, hear)
+      for (const name of names)
+        video.removeEventListener(name, hear, name === 'ended')
     }
-    for (const name of names) video.addEventListener(name, hear)
+    // The TV stage closes the player synchronously in its own ended listener.
+    for (const name of names)
+      video.addEventListener(name, hear, name === 'ended')
   }
   return { candidate, attempt, attach, detach: () => detach() }
 }

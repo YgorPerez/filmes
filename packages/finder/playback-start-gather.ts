@@ -184,12 +184,13 @@ export function playbackStarts(
     const labeled = START_CONTROLS.some((kind) => kind === sample)
     const teller = tellStart(labeled ? { ...report, sample } : report, send)
     const follow = followPlay((event) => {
+      if (play?.teller !== teller) return
+      if (event.type !== 'ended') return teller.record(event)
+      collectFirstByte()
       teller.record(event)
-      if (event.type === 'ended') {
-        if (!start) teller.flush()
-        follow.detach()
-        if (play?.teller === teller) play = undefined
-      }
+      if (start) record(event)
+      exit()
+      stop()
     })
     play = { teller, follow }
     measureStart(teller, sample, at)

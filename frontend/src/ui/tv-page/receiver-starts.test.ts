@@ -326,6 +326,29 @@ test('stopping the TV while it waits is one cancellation, told before the grant 
   expect(asked.lastIndexOf('inicio')).toBeLessThan(asked.indexOf('sair'))
 })
 
+test.each(['ended', 'left'])(
+  'the Cast receiver reports %s once before closing the stage',
+  async (terminal) => {
+    const { send, run, video, film, told, on } = casts()
+    send()
+    await run(14000)
+    if (terminal === 'ended') {
+      film.paused = true
+      video.dispatchEvent(new Event('ended'))
+    } else on.event('shutdown')
+    await run(1000)
+    const endings = told
+      .filter((r) => r.from === 'receiver')
+      .flatMap(
+        (r) =>
+          r.timeline?.entries.filter(
+            (e) => e.type === 'ended' || e.type === 'left',
+          ) ?? [],
+      )
+    expect(endings.map((e) => e.type)).toEqual([terminal])
+  },
+)
+
 test('the next episode begins on the TV, which tells both halves exactly', async () => {
   const { send, run, starts, on, last } = casts({
     resolver: ({ from, episode }) => ({

@@ -413,7 +413,6 @@ export function watchFilm(
       sound.before = sound.bytes = decoded() ?? 0
       if (!isMovedByItself(video)) tell({ type: 'seek', at: startClock() })
     },
-    ended: () => tell({ type: 'ended', at: startClock() }),
     // Another file, or the same one again: nothing seen is of it.
     emptied() {
       picture.last = picture.shown = undefined

@@ -324,6 +324,26 @@ test('has no source with only cinema recordings left, and the one she picks is a
   ])
 })
 
+test.each([
+  ['ended', 3000],
+  ['ended', 14000],
+  ['left', 14000],
+] as const)('the stage records only %s after %i ms', async (terminal, ms) => {
+  const { send, run, on, video, film, told } = tv()
+  await send()
+  await run(ms)
+  if (terminal === 'ended') {
+    film.paused = true
+    video.dispatchEvent(new Event('ended'))
+  } else on.key('stop')
+  await run(1000)
+  const entries = [...told.values()].at(-1)!.timeline!.entries
+  expect(entries.at(-1)?.type).toBe(terminal)
+  expect(
+    entries.filter((e) => e.type === 'ended' || e.type === 'left'),
+  ).toHaveLength(1)
+})
+
 const EPISODE = {
   film: 'tt2',
   episodeId: 'tt21',
@@ -334,7 +354,7 @@ test.each([
   ['countdown-ended', false],
   ['wait-skipped', true],
 ])('says %s of the next episode', async (trigger, presses) => {
-  const { send, run, on, video, film, starts } = tv(({ episode }) =>
+  const { send, run, on, video, film, starts, told } = tv(({ episode }) =>
     ok({
       url: `https://link.example/${String(episode)}`,
       next: 1,
@@ -350,6 +370,9 @@ test.each([
   await run(3000)
   if (presses) on.key('ok')
   await run(presses ? 13_000 : 20_000)
+  const [first, second] = [...told.values()]
+  expect(first?.timeline?.entries.at(-1)?.type).toBe('ended')
+  expect(second?.timeline?.entries.some((e) => e.type === 'ended')).toBe(false)
   expect(starts()).toMatchObject([
     { trigger: 'play', verdict: 'passed' },
     { trigger, verdict: 'passed' },
