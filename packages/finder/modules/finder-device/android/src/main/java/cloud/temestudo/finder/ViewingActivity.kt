@@ -3531,7 +3531,7 @@ open class ViewingActivity : Activity() {
         cancelOpening()
         pressed = true
         language.avoid()
-        keptVoices = null
+        endVoiceSearch()
         // What was refused for not being hers may play now.
         forgetVoices()
         missedLanguage = null
@@ -4096,7 +4096,14 @@ open class ViewingActivity : Activity() {
     private val picksVoice get() = picking?.pick?.kind == PickKind.VOICE || beforePick?.inSearch == true
 
     /** It took the place of a search after a file that stopped, which goes on if it finds nothing. */
-    private val searchWaits get() = picksVoice && (keptVoices != null || stallVoices.isNotEmpty())
+    private val searchWaits get() = picksVoice && (keptVoices != null || stallVoices.isNotEmpty()) &&
+        (controls.prepared != null || behind != null || only != null)
+
+    private fun endVoiceSearch() {
+        keptVoices = null
+        stallVoices = emptyList()
+        beforePick?.inSearch = false
+    }
 
     /** The first of these voices that a listed file still has. */
     private fun List<String>.listed(playing: Source) =
@@ -7751,9 +7758,7 @@ open class ViewingActivity : Activity() {
             prepared = shown
             behind = null
             lostBy = null
-            keptVoices = null
-            stallVoices = emptyList()
-            beforePick?.inSearch = false
+            endVoiceSearch()
             if (originals().any(shown::promises)) originalPlayed = true
             linkPlayed(shown)
             comeBack = emptySet()

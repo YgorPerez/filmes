@@ -967,7 +967,7 @@ class ExactQualityTest {
 
     /** What plays once [film] stalls and she picks Inglês, before it ([early]) or while another file is looked for. [left] says
      * what each other file has: a voice, none if it breaks, or [STALLS]. */
-    private fun LanguageOrderTest.Viewing.picksAfterAStall(film: File, left: Map<File, String?>, early: Boolean): Pair<String?, List<String>> {
+    private fun LanguageOrderTest.Viewing.picksAfterAStall(film: File, left: Map<File, String?>, early: Boolean, another: Boolean = false): Pair<String?, List<String>> {
         served = listOf(film) + left.keys
         val opened = mutableListOf<String>()
         ShadowToast.reset()
@@ -975,6 +975,7 @@ class ExactQualityTest {
         stops(film, Entry.STALL)
         if (!early) pickVoice("Inglês")
         assertEquals("en", asked.last().getString("requestedAudio"))
+        if (another) tap { it is Button && it.text == PlaybackRecovery.OTHER_LANGUAGE }
         var answered = -1
         for (step in 0 until 24) {
             val now = shown()
@@ -1032,6 +1033,35 @@ class ExactQualityTest {
             }
         assertEquals("", wrong.joinToString("\n"))
     }
+    @Test fun watchingInAnotherLanguageReleasesTheVoicePickedAroundAStall() {
+        original = "ja"
+        val film = File(1, 1080, "ja")
+        val french = File(3, 1080, "fr")
+        val left = mapOf(File(2, 1080, "ja") to null, french to "fr")
+        for (episode in listOf(0, 2)) for (quality in listOf(null, 1080)) for (early in listOf(false, true)) {
+            title = "tt90621${100 + cases++}"
+            val viewing = playsRemembered(film, listOf(film) + left.keys, "original", episode, quality)
+            viewing.store.setAside.forget()
+            val (shown, opened) = viewing.picksAfterAStall(film, left, early, another = true)
+            assertEquals("episode $episode, quality $quality, early $early after $opened", french.url, shown)
+            screens.close(viewing)
+        }
+    }
+
+    @Test fun aRememberedQualityCannotBringBackAFileThatNeverShowedAPictureAfterAVoicePick() {
+        original = "ja"
+        val film = File(1, 1080, "ja")
+        val other = File(2, 1080, "en")
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", title, 1080)
+        val viewing = open(asks = "original")
+        viewing.store.setAside.forget()
+        viewing.answer(source(film, listOf(film, other)).known())
+        idle()
+        assertEquals(film.url, viewing.shown())
+        val (shown, _) = viewing.picksAfterAStall(film, mapOf(other to "fr"), early = false)
+        assertEquals(other.url, shown)
+    }
+
     private val STALLS = "stalls"
     private data class Row(val name: String, val asks: String, val left: Map<File, String?>, val expected: File?)
 
