@@ -453,3 +453,16 @@ it.each(['leave', 'refused'])('closes the pending question on %s', (how) => {
     how === 'leave' ? ['lost', 'cancelled', 'left'] : ['lost', 'failed'],
   )
 })
+
+it('never moves a cache control into real plays when she answers', () => {
+  const sent: StartReport[] = []
+  const starts = playbackStarts(
+    (sample) => ({ id: 'test', mode: 'phone', sample, events: [] }),
+    (report) => sent.push(report),
+  )
+  starts.begin({ trigger: 'play', sample: 'cold' })
+  starts.asks()
+  starts.begin({ trigger: 'file-confirmed', sample: 'own-copy' })
+  starts.left()
+  expect(new Set(sent.map((r) => r.sample))).toEqual(new Set(['cold']))
+})

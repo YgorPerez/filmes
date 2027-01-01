@@ -505,14 +505,15 @@ class PlaybackStartsTest {
         assertEquals(listOf("seek", "stall", "recovered", "left"), timelineTypes().takeLast(4))
     }
 
-    private fun question(): String {
+    private fun question(delay: Int = 0): String {
         screen
         val saved = mutableListOf<String>()
         StartOutbox(RuntimeEnvironment.getApplication()).send { saved += it.getJSONObject("start").getString("id"); 503 }
+        wait(delay)
         screen.answer(JSONObject("""{"error":"no_source","status":404,"asks":{"message":"Em qual idioma?","languages":[{"code":"en","label":"Inglês"}]}}"""))
         idle(0)
         wait(20)
-        assertEquals(emptyList<JSONObject>(), told)
+        if (delay == 0) assertEquals(emptyList<JSONObject>(), told)
         return saved.single()
     }
 
@@ -536,6 +537,28 @@ class PlaybackStartsTest {
         assertEquals(listOf(original), ids())
         assertEquals(listOf("question", "cancelled", "left"), timelineTypes().takeLast(3))
         assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+    }
+
+    @Test fun aLateQuestionKeepsTheSlowWaitAndTimesTheFilmFromTheAnswer() {
+        val original = question(9)
+        assertEquals(StartReason.SLOW, outcome().reason)
+        press("Inglês")
+        wait(1)
+        begins()
+        run(12)
+        screen.finish()
+        assertEquals(listOf(original), ids())
+        assertEquals(StartVerdict.PASSED, outcome().verdict)
+        near(1_000, outcome().startMs)
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val types = timelineTypes()
+        val originalWait = events(told.last()).takeWhile { it !is StartEvent.Lost }
+        assertEquals(StartReason.SLOW, startOutcome(originalWait).reason)
+        val question = entries.getJSONObject(types.indexOf("question")).getLong("at")
+        val answer = entries.getJSONObject(types.lastIndexOf("started")).getLong("at")
+        assertTrue(question > SlowStartWatch.SLOW_START_MS)
+        near(20_000, answer - question)
+        assertEquals("left", types.last())
     }
 
     @Test fun aQuestionBeforeTheFilmCountsFromHerAnswer() {

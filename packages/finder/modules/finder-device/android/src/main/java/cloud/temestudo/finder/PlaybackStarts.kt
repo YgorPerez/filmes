@@ -54,7 +54,7 @@ internal class PlaybackStarts(
         var files = 0
         var openedAt: Long? = null
         val eye = FilmEye(::tell)
-        val intent get() = events.first() as StartEvent.Started
+        val intent = events.afterQuestion().first() as StartEvent.Started
         val over get() = outcome.verdict != StartVerdict.UNDECIDED && !outcome.waiting && !outcome.observingLateStart
         fun report() = startReport(id, if (controlled()) "controlled" else if (own) "own-copy" else "real", mode(), events)
             .put("timeline", timeline.snapshot())
@@ -72,7 +72,7 @@ internal class PlaybackStarts(
             if (often && events.size >= MOST_TOLD - SPARE) return timeline.record(event)
             if (events.size < MOST_TOLD - SPARE) {
                 val at = watched?.playback?.arrivals?.firstByteAt
-                if (at != null && at >= intent.at && events.none { it is StartEvent.FirstByte })
+                if (at != null && at >= intent.at && events.afterQuestion().none { it is StartEvent.FirstByte })
                     events += StartEvent.FirstByte(at).also(timeline::record)
             }
             timeline.record(event)
@@ -120,13 +120,13 @@ internal class PlaybackStarts(
         val result = current.outcome
         val movingAudio = result.startMs?.takeIf { ms ->
             val until = current.intent.at + ms
-            val last = current.events.sortedBy { it.at }.lastOrNull {
+            val last = current.events.afterQuestion().sortedBy { it.at }.lastOrNull {
                 it.at <= until && (it is StartEvent.Sound || it is StartEvent.Retry)
             }
             last is StartEvent.Sound && last.state == StartSound.PLAYING
         }
         JSONObject().put("id", trace.id).put("movingAudioMs", movingAudio)
-            .put("delivery", delivery(current.events))
+            .put("delivery", delivery(current.events.afterQuestion()))
             .put("movingAudio", if (movingAudio == null) "unavailable" else "observed")
             .put("retries", result.retries).put("cancelled", result.cancelled)
             .put("captions", when (captions) { null -> "unavailable"; "off" -> "off"; else -> "selected" })
@@ -183,7 +183,10 @@ internal class PlaybackStarts(
         val at = minOf(intent.at, now)
         val first = StartEvent.Started(at, intent.trigger)
         pending?.timeline?.record(first)
-        val next = Start(pending?.id ?: StartOutbox.newId(), title, mutableListOf(first), pending?.timeline)
+        // Keep the slow verdict reproducible even when the answer takes less work than the original request.
+        val events = pending?.events?.takeIf { it.size < MOST_TOLD - SPARE } ?: mutableListOf()
+        events += first
+        val next = Start(pending?.id ?: StartOutbox.newId(), title, events, pending?.timeline)
         next.own = own
         asked = null
         stalled = false
@@ -203,13 +206,13 @@ internal class PlaybackStarts(
     /** She picked another file, voice or quality, with the film [playing] or not. */
     fun picked(playing: Boolean) = if (playing) interrupted(StartInterruption.CHANGE) else again(StartTrigger.FILE_CONFIRMED)
 
-    /** She is asked before the film can play. A wait that already missed goes on. */
+    /** She is asked before the film can play. A slow wait ends here too. */
     fun asked() = guarded {
         val current = start ?: return
-        if (!current.outcome.waiting || current.outcome.verdict != StartVerdict.UNDECIDED) return
+        if (!current.outcome.waiting || current.timeline.finished) return
         // Discard the startup clock, but keep the play on disk while the prompt is open.
         val lost = StartEvent.Lost(clock())
-        current.events += lost
+        if (current.events.size < MOST_TOLD) current.events += lost
         current.timeline.signal("question", lost.at)
         current.outcome = startOutcome(current.events)
         asked = current
@@ -413,7 +416,7 @@ internal class PlaybackStarts(
                                                 initializedTimestampMs: Long, initializationDurationMs: Long) = guarded {
             val current = start ?: return
             if (watched === this && initializedTimestampMs >= current.intent.at &&
-                current.events.none { it is StartEvent.DecoderReady }) current.tell(StartEvent.DecoderReady(initializedTimestampMs))
+                current.events.afterQuestion().none { it is StartEvent.DecoderReady }) current.tell(StartEvent.DecoderReady(initializedTimestampMs))
         }
 
         override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) {

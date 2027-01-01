@@ -19,6 +19,7 @@ import {
   type StartMessage,
   type StartOutcome,
   type StartReport,
+  type StartSample,
 } from './playback-start.ts'
 import { notMeasured } from './playback-start-guard.ts'
 import { playbackTimeline } from './playback-timeline.ts'
@@ -57,6 +58,8 @@ function outcomeOf(report: StartReport, events: readonly StartEvent[]) {
 }
 
 export type StartTeller = {
+  /** The answer can change where the film comes from. A test remains a test. */
+  answered: (sample: StartSample) => void
   record: (event: PlayEvent) => void
   /** What happened, by the rules of `StartEvent`. A wait that passes eight
    * seconds is told with a `seen` as it does. */
@@ -80,6 +83,7 @@ export type SendStart = (report: StartReport) => unknown
  * page told. */
 export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   const half: CastHalf = begun.mode === 'cast' ? begun.half : begun
+  let sample = begun.sample
   const events = [...half.events]
   let timeline = events[0]
     ? playbackTimeline(events[0].at, begun.timeline)
@@ -99,13 +103,13 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
   function report(): StartReport {
     const detail = timeline ? { timeline: timeline.snapshot() } : {}
     if (begun.mode !== 'cast')
-      return { ...begun, ...detail, events: [...events] }
+      return { ...begun, sample, ...detail, events: [...events] }
     const told = {
       ...begun.half,
       events: [...events],
       ...(got.length > 0 && { got: [...got] }),
     }
-    return { ...begun, ...detail, half: told }
+    return { ...begun, sample, ...detail, half: told }
   }
   /** Nothing waits for this, the film least of all. */
   async function deliver(tries = 0) {
@@ -159,6 +163,9 @@ export function tellStart(begun: StartReport, send: SendStart): StartTeller {
       flush()
   }
   return {
+    answered(next) {
+      if (sample === 'real' || sample === 'own-copy') sample = next
+    },
     tell,
     record,
     got(message) {

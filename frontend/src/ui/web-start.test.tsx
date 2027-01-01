@@ -955,3 +955,30 @@ it('attributes waits on a retained video to the retry and detaches safely', asyn
   })
   expect(() => trace.watchDelivery(video)()).not.toThrow()
 })
+
+it.each([false, true])(
+  'supplying a local file after a prompt keeps one play (controlled %s)',
+  async (controlled) => {
+    driven(controlled)
+    resolver = () =>
+      Response.json(
+        { error: 'no_source', notAired: { message: 'Ainda não estreou' } },
+        { status: 404 },
+      )
+    const { play, player, show, run, leave } = open()
+    await play()
+    await pass(1000)
+    const [id] = told.keys()
+    expect(starts()).toMatchObject([
+      { sample: controlled ? 'controlled' : 'real', reason: 'unmeasured' },
+    ])
+    await act(async () => player().supply('blob:http://localhost/casa'))
+    await show()
+    await run(11000)
+    await leave()
+    expect([...told.keys()]).toEqual([id])
+    expect(starts()).toMatchObject([
+      { sample: controlled ? 'controlled' : 'own-copy', verdict: 'passed' },
+    ])
+  },
+)

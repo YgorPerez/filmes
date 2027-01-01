@@ -263,6 +263,7 @@ export function playbackStarts(
         if (play?.asked) {
           // Retain the file references, clock and code, including the sender's Cast code.
           play = { teller: play.teller, follow: play.follow }
+          play.teller.answered(sample)
           measureStart(play.teller, sample, at)
         } else begins(sample, at)
         tell({ type: 'started', trigger, at })
