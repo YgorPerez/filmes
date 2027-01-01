@@ -1946,9 +1946,9 @@ test('without debrid, a failed link can yield to another addon before the last r
 test('an uncached UHD offer does not hold a ready HD answer for the last addon (#6242)', async () => {
   const [quick, next, slow] = [held('quick'), held('next'), held('slow')]
   const client = key('ready', 'b')
-  const fetch = vi.fn<NonNullable<DebridClient['fetch']>>(client.fetch!)
+  const fetch = vi.spyOn(client, 'fetch')
   quick.answer(stream('a', { audio: ['ja'], resolution: 2160 }))
-  const playing = resolveAddon(film, [{ ...client, fetch }], japanese, allow, [
+  const playing = resolveAddon(film, [client], japanese, allow, [
     quick.addon,
     next.addon,
     slow.addon,
