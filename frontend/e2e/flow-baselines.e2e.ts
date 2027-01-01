@@ -1396,6 +1396,7 @@ export async function voteTouchLaunch(
   times: Timing,
   link: URL,
   change: boolean,
+  pairs = false,
 ) {
   const run = await voteRun(times, 'touch', voteIds)
   const { page } = run
@@ -1405,6 +1406,16 @@ export async function voteTouchLaunch(
   let reason: VoteReason = 'open'
   let documentTimes: ReturnType<typeof voteTimes> | null = null
   let clock: VoteClock | undefined
+  async function verifyReload(count: number) {
+    reason = 'reload'
+    stage = 'reload'
+    await page.reload()
+    await reactHydrated(voteButton(page, 'Topo'), LOAD_MS)
+    await run.ready((now) => now.place === count + 1 && now.whole)
+    reason = 'deck'
+    await checkDeck(page, count)
+    run.note('vote-reload', { kept: count })
+  }
   const diagnostics = () => ({
     document: documentTimes,
     host: clock?.snapshot() ?? null,
@@ -1437,7 +1448,7 @@ export async function voteTouchLaunch(
       const due = voteDue(ready, first)
       const answer = await run.command('vote', nextCard, async () => {
         if (tab) {
-          clock = voteClock()
+          clock = voteClock(pairs)
           tab.voteClock = clock
         }
         const { x, y, now } = await page.evaluate(votePoint, { label, action })
@@ -1446,18 +1457,28 @@ export async function voteTouchLaunch(
         if (now > due) throw new Error('Missed vote slot')
         reason = 'gesture'
         stage = 'gesture-' + (index + 1)
-        await sleep(due - now)
-        await run.pressAt(x, y)
+        const delay = due - now
+        const woke = clock?.timer('down', delay)
+        await sleep(delay)
+        woke?.()
+        await run.pressAt(x, y, (ms) => clock?.timer('up', ms))
       })
       const down = await voteEvents(page, label, false, (events) => {
         documentTimes = voteTimes(events, ready, first)
       })
       stage = 'result-' + (index + 1)
       const late = down - due
-      const failure = await voteFailure(answer, late, () =>
-        checkDeck(page, index + 1),
+      const failure = await voteFailure(
+        answer,
+        late,
+        () => checkDeck(page, index + 1),
+        pairs,
       )
       if (failure || !answer) {
+        if (pairs && failure === 'cadence') {
+          await verifyReload(index + 1)
+          stage = 'result-' + (index + 1)
+        }
         reason = failure ?? 'missing-answer'
         throw new Error('Invalid vote result')
       }
@@ -1477,17 +1498,15 @@ export async function voteTouchLaunch(
     }
     documentTimes = null
     clock = undefined
-    reason = 'reload'
-    stage = 'reload'
-    await page.reload()
-    await reactHydrated(voteButton(page, 'Topo'), LOAD_MS)
-    await run.ready((now) => now.place === 3 && now.whole)
-    reason = 'deck'
-    await checkDeck(page, 2)
-    run.note('vote-reload', { kept: 2 })
+    await verifyReload(2)
     return samples
   } catch (error) {
-    run.note('vote-invalid', { stage, reason, ...diagnostics() })
+    run.note('vote-invalid', {
+      stage,
+      reason,
+      ...(pairs && reason === 'cadence' && { deckVerified: true, action }),
+      ...diagnostics(),
+    })
     throw error
   } finally {
     await run.close()

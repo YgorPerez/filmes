@@ -201,3 +201,34 @@ test('the vote window includes both limits and distinguishes a bad deck', async 
     hold: null,
   })
 })
+
+test('pair mode checks the deck even on a cadence miss', async () => {
+  expect(
+    await voteFailure(
+      answer,
+      101,
+      async () => {
+        throw new Error('wrong draft')
+      },
+      true,
+    ),
+  ).toBe('deck')
+  expect(await voteFailure(answer, -101, async () => {}, true)).toBe('cadence')
+  expect(await voteFailure(answer, 100, async () => {}, true)).toBeNull()
+})
+
+test('host deadlines and wake times use the same monotonic origin as sends', () => {
+  vi.useFakeTimers()
+  const clock = voteClock(true)
+  const wake = clock.timer('down', 500)!
+  vi.advanceTimersByTime(521)
+  wake()
+  vi.advanceTimersByTime(2)
+  clock.send('touchStart')
+  expect(clock.snapshot().down).toMatchObject({
+    start: 0,
+    deadline: 500,
+    wake: 521,
+    sent: 523,
+  })
+})

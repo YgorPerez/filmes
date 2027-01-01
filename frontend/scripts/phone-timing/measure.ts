@@ -9,6 +9,19 @@
 //   PHONE_BUILD=<sha> node measure.mjs --only play-first --next --expect-action auto --out <one file per build>
 //   node measure.mjs --only play-touch --next --out <separate file>   Play policy and tap order
 //   PHONE_BUILD=<sha> node measure.mjs --only vote-touch --next --out <one new log per series>
+// Independent pairs on slow, eight turns, one invocation per arm.
+// Keep PHONE_BUILD, host, driver and a private absolute OUT fixed. Start in an
+// empty directory. Never import earlier logs or replay a failed attempt.
+//   node measure.mjs --only vote-pairs --out OUT --pair-start
+// After each arm, including the last, keep OUT, OUT.pairs, markers and cache.
+// The keeper must verify the tab closed, ports restored and private servers
+// stopped. Only after successful cleanup, confirm the printed log digest.
+//   node measure.mjs --only vote-pairs --out OUT --pair-clean SHA256
+// This offline step dispatches nothing. Pause here. Before another arm check
+// clean=true, active=null and next in OUT.pairs, renew the lease and restart
+// the fixture. Stop on any mismatch, missing receipt or uncertain cleanup.
+//   node measure.mjs --only vote-pairs --out OUT --next
+// A cadence miss consumes the whole pair. Report every invalid pair and skip.
 //   node measure.mjs --out <file> --undo            only takes the ports back
 //
 // `servers.mjs` answers on this machine. The phone reaches it by `adb
@@ -22,11 +35,12 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
 import { PhoneBrowser, type Network } from './browser'
 import { troubles } from './support'
+import { pairs } from './vote-pairs'
 import { OUT } from './env'
 import {
   playerLaunch,
@@ -55,6 +69,8 @@ const { values } = parseArgs({
     device: { type: 'string', default: 'redmi' },
     /** A computer's Chrome, to try the script: its DevTools' address. */
     devtools: { type: 'string' },
+    'pair-start': { type: 'boolean' },
+    'pair-clean': { type: 'string' },
     next: { type: 'boolean', default: false },
     only: { type: 'string' },
     'expect-action': { type: 'string' },
@@ -176,8 +192,14 @@ let tries = 0
 const originOf = (name: string, port: number) =>
   `http://${name}-${process.pid}-${tries++}.localhost:${port}`
 
-async function main() {
-  const { now, attempts, identity } = plan(OUT, values, process.env.PHONE_BUILD)
+async function main(pair?: NonNullable<ReturnType<typeof pairs>>) {
+  const { now, attempts, identity } = pair
+    ? {
+        now: [[pair.turn]],
+        attempts: 1,
+        identity: { build: process.env.PHONE_BUILD },
+      }
+    : plan(OUT, values, process.env.PHONE_BUILD)
   if (!now.length) return say('nothing left to do')
   await serversAnswer()
   const devtools = await connect()
@@ -312,7 +334,7 @@ async function main() {
 
     const launch = ({ flow, network, turn }: Turn, attempt: number) => {
       const origin = originOf(
-        `${flow}-${network}-${turn}`,
+        `${flow}-${network}-${turn}` + (pair ? `-${pair.nonce}` : ''),
         flow === 'lists' ? PORTS.lists : PORTS.flows,
       )
       const line = {
@@ -375,6 +397,7 @@ async function main() {
             times,
             new URL(accounts.votes.links![turn]!, origin),
             flow === 'vote-manipulation',
+            !!pair,
           ).then<void>(() => undefined)
         case 'votes': {
           // Each link's votes are given once: 8 slow, 4 fast, and as many again.
@@ -397,7 +420,8 @@ async function main() {
           const voting = one.flow.startsWith('vote-')
           // Keep each marker alongside its log. Even concurrent keepers
           // that selected the same arm cannot both dispatch its first tap.
-          if (voting) writeFileSync(OUT + '.' + name, '', { flag: 'wx' })
+          if (voting && !pair)
+            writeFileSync(OUT + '.' + name, '', { flag: 'wx' })
           write({
             name: 'begin',
             launch: name,
@@ -436,7 +460,10 @@ async function main() {
       }
     }
     write({ name: 'phone', ...(await phone()) })
-    say(`rounds left: ${plan(OUT, values, process.env.PHONE_BUILD).remaining}`)
+    if (!pair)
+      say(
+        `rounds left: ${plan(OUT, values, process.env.PHONE_BUILD).remaining}`,
+      )
   } finally {
     try {
       await browser.sweep()
@@ -447,6 +474,33 @@ async function main() {
 }
 
 if (values.undo) await undoPorts()
+else if (values.only === 'vote-pairs') {
+  const build = process.env.PHONE_BUILD
+  const token = values['pair-clean']
+  if (
+    !build ||
+    !values.out ||
+    resolve(values.out) !== OUT ||
+    values.fast ||
+    values['expect-action'] !== undefined ||
+    [values['pair-start'], values.next, token !== undefined].filter(Boolean)
+      .length !== 1
+  )
+    throw new Error(
+      'Use PHONE_BUILD, --out and exactly one of --pair-start, --next or --pair-clean SHA256',
+    )
+  const pair = pairs(
+    OUT,
+    build,
+    values.next ? 'next' : values['pair-start'] ? 'start' : 'clean',
+    token,
+  )
+  if (pair) {
+    await main(pair)
+    say('Verify cleanup before --pair-clean ' + pair.finish())
+  }
+} else if (values['pair-start'] || values['pair-clean'] !== undefined)
+  throw new Error('Expected --only vote-pairs')
 else await main()
 // No `process.exit`: on Windows, Node 24 fails an assertion when it ends right
 // after a `fetch`, and a good run would look like a failed one.
