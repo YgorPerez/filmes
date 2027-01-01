@@ -506,7 +506,7 @@ function useAudioGroup(
     confirm(value) {
       if (embedded.switching !== undefined || isSearch(value)) return
       const on = file.tracks.find((track) => track.value === value)
-      const language = on ? on.language : (file.heard ?? audioHint(source))
+      const language = on ? on.language : file.heard
       if (!language) return
       if (on && isAside(on))
         player.audioChosen(language, undefined, undefined, true)

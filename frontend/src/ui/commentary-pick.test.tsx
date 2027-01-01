@@ -67,4 +67,12 @@ it('is told as a commentary when she turns to it, and when she presses it again'
       false,
     ),
   )
+  const dialogue = screen.getByRole('radio', { checked: true })
+  audioChosen.mockClear()
+  fireEvent.click(dialogue)
+  for (const key of [' ', 'Enter']) {
+    fireEvent.keyDown(dialogue, { key })
+    fireEvent.keyDown(dialogue, { key, repeat: true })
+  }
+  expect(audioChosen.mock.calls).toEqual([['de'], ['de'], ['de']])
 })

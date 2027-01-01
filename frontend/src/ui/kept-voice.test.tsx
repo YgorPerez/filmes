@@ -116,6 +116,8 @@ async function plays(said: string[], props: FilmPlayerProps = asksOriginal()) {
   return {
     on,
     metadata,
+    reader: () => result.current.fileStart(),
+    recover: () => act(async () => result.current.recovered()),
     /** Picks one in the browser's own list, which tells nobody else. */
     turnTo,
     shows,
@@ -327,6 +329,22 @@ const episode = (
 const ALL = ['ru', 'en', 'de']
 
 describe('the next episode (#6162)', () => {
+  it.each(['before', 'after'])(
+    'a read %s the old player detached cannot confirm a reopened file',
+    async (when) => {
+      const first = await plays(['ru', 'de'], episode(1))
+      await first.asks('en')
+      await first.shows([])
+      const old = first.reader()
+      if (when === 'before') old.plays?.('en')
+      await first.shows(['und'])
+      if (when === 'after') old.plays?.('en')
+      await first.recover()
+      await first.leave()
+      expect((await plays(ALL, episode(2))).on()).toBe('de')
+    },
+  )
+
   it.each(['picks', 'turnTo', 'reads'] as const)(
     'starts in the voice she %s, before the one before it is gone, and so does the one after',
     async (way) => {

@@ -4525,7 +4525,12 @@ function useSource(
     const heard =
       (said && namesLanguage(said) ? said : heardIn(playing)) ?? picked
     if (!heard && props.episode && !asksOriginal) return undefined
-    const mine = !asksOriginal && heard && heard !== picked ? [heard] : []
+    // After "Assistir em outro idioma" she accepted the replacement.
+    // Keep that voice on a stall, even with an original-first profile.
+    const mine =
+      (!asksOriginal || avoided.current) && heard && heard !== picked
+        ? [heard]
+        : []
     const hers = [...known, ...mine].filter(
       (code) => avoided.current || acceptsAudio(profile, [code], known),
     )
@@ -11090,6 +11095,7 @@ export function usePlayer(
         detach()
         forget()
         if (current.current !== video) return
+        heard.current.delete(fileId)
         setOpened()
         life.replace()
         current.current = null
@@ -11169,6 +11175,7 @@ export function usePlayer(
    * (#2764): the one on the screen, or `file`, prepared beside it. */
   const fileStart = useCallback(
     (file = fileId) => {
+      const owner = file === fileId ? current.current : undefined
       const wanted = wantedTrack(selection.current, profile)
       const languages = audioOrder(
         wanted === undefined
@@ -11192,6 +11199,7 @@ export function usePlayer(
         },
         read: (read: FileTracks) => fileRead(file, read),
         plays: (language?: string) => {
+          if (owner && owner !== current.current) return
           heard.current.set(file, { language })
         },
         converting: (on: boolean) => {
