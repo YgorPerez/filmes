@@ -299,6 +299,10 @@ export class SlowSource {
           this._change = undefined
           this._won(film, ready, voice)
         },
+        interrupted: () => {
+          this._slow.watch.again()
+          this.cancel()
+        },
         over: () => {
           this._change = undefined
           if (restore) return

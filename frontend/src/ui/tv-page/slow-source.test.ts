@@ -840,6 +840,10 @@ test('the TV browser drops a return trial when Wi-Fi is lost', async () => {
   await film.runs(15)
   expect(film.on()).toBe('c')
   expect(reels.a!.heard).toBe(0)
+  connection.type = 'wifi'
+  connection.dispatchEvent(new Event('change'))
+  await film.runs(40)
+  expect(film.on()).toBe('a')
 })
 
 test('protects the first Wi-Fi sample after leaving Ethernet', async () => {

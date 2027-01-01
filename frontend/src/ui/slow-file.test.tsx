@@ -1431,6 +1431,32 @@ it.each(['cellular', 'unknown'])(
   },
 )
 
+it('retries the same descent on a second drain after Wi-Fi returns', async () => {
+  const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+  vi.stubGlobal('navigator', { connection })
+  files = [file(1, 'a', 1080), file(2, 'b', 720)]
+  const session = await playing()
+  await session.runs(12)
+  expect(session.beside()).toBe('b')
+  const changeNetwork = (type: string) =>
+    act(async () => {
+      connection.type = type
+      connection.dispatchEvent(new Event('change'))
+    })
+  await changeNetwork('cellular')
+  expect(session.beside()).toBeUndefined()
+  expect(session.file()).toBe('a')
+  session.reel().rate = 2
+  await session.runs(2)
+  await changeNetwork('wifi')
+  await session.runs(10)
+  expect(expected()).toEqual(['b'])
+  session.reel().rate = 0.5
+  await session.runs(38)
+  expect(expected()).toEqual(['b', 'b'])
+  expect(session.file()).toBe('b')
+})
+
 it.each(['cellular', 'pause', 'seek', 'end'])(
   'cancels an active quality comparison on %s',
   async (action) => {

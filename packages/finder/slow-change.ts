@@ -309,6 +309,8 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   refused: (opened: S, video: HTMLVideoElement) => Error | undefined
   alignment?: (opened: S, video: HTMLVideoElement) => Alignment | undefined
   won: (opened: S, began: number) => void
+  /** A network transition cancelled the trial before it could judge the files. */
+  interrupted?: () => void
   /** None keeps up: the film stays on its file. */
   over: () => void
 }
@@ -362,7 +364,7 @@ export class SlowChange<F extends SourceDetail, S> {
     this.began = this.now = now
     if (of.restoring || (of.alignment && comparisonsAllowed()))
       this.disconnect = watchConnection(() => {
-        if (!comparisonsAllowed()) this.end()
+        if (!comparisonsAllowed()) this.end('network')
       })
   }
 
@@ -883,9 +885,11 @@ export class SlowChange<F extends SourceDetail, S> {
     this.tryNext()
   }
 
-  private end() {
+  private end(reason?: 'network') {
     if (this.done) return
     this.cancel()
+    if (reason === 'network' && this.of.interrupted)
+      return this.of.interrupted()
     this.of.over()
   }
 }

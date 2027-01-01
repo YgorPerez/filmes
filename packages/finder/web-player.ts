@@ -5606,6 +5606,10 @@ function useSource(
           slowChange.current = undefined
           takeSlow(from, { ...found, restoredHeight: restore }, since)
         },
+        interrupted() {
+          slow.current.watch.again()
+          dropSlow()
+        },
         over() {
           tells('kept')
           if (restore) slow.current.restoreFailed(performance.now())
