@@ -23,6 +23,8 @@ internal class Arrivals : TransferListener {
     }
 
     private val bytes = AtomicLong()
+    private val first = AtomicLong(-1)
+    val firstByteAt get() = first.get().takeIf { it >= 0 }
     /** All that came. */
     val total get() = bytes.get()
     /** The most that came in a second, by bytes a second (#5442): a player that holds enough stops reading, so the rest says less. */
@@ -83,6 +85,7 @@ internal class Arrivals : TransferListener {
         if (network) {
             bytes.addAndGet(count.toLong())
             val now = SystemClock.elapsedRealtime()
+            if (count > 0 && first.get() < 0) first.compareAndSet(-1, now)
             reader.arrived(source, count, now)
             measure(count, now)
         }

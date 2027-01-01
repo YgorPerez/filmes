@@ -16,6 +16,9 @@ internal sealed interface StartEvent {
     /** A stage that ended at [at], told whole. */
     data class Stage(override val at: Long, val from: Long, val stage: StartStage) : StartEvent
 
+    data class FirstByte(override val at: Long) : StartEvent
+    data class DecoderReady(override val at: Long) : StartEvent
+
     /** The same file again, or another one. */
     data class Retry(override val at: Long) : StartEvent
 
@@ -100,6 +103,7 @@ internal data class StartOutcome(
     val startMs: Long? = null,
     /** No film yet and still trying, whatever the verdict. */
     val waiting: Boolean = false,
+    val observingLateStart: Boolean = false,
     /** She gave up the wait, whatever the reason of the miss. */
     val cancelled: Boolean = false,
     val retries: Int = 0,
@@ -130,6 +134,7 @@ private fun stageTimes(stages: List<StartEvent.Stage>, until: Long): Map<StartSt
     for ((at, from, stage) in stages.sortedBy { it.from }) {
         val began = maxOf(from, told[stage] ?: 0)
         val ended = minOf(at, until)
+        if (at == from && from in 0..until) times.putIfAbsent(stage, 0L)
         if (ended <= began) continue
         times[stage] = (times[stage] ?: 0) + ended - began
         told[stage] = ended
@@ -147,7 +152,7 @@ private class FollowedStart {
 
     fun tell(event: StartEvent, at: Long) {
         val over = !outcome.waiting && outcome.startMs == null
-        if (over) return
+        if (over || event is StartEvent.FirstByte || event is StartEvent.DecoderReady) return
         if (outcome.waiting && at > SlowStartWatch.SLOW_START_MS) decide(StartVerdict.MISSED, StartReason.SLOW)
         if (steady(event, at)) return
         when (event) {
@@ -164,12 +169,13 @@ private class FollowedStart {
             is StartEvent.Left -> left()
             is StartEvent.Failed -> end(StartVerdict.MISSED, event.why.reason)
             is StartEvent.Lost -> end(StartVerdict.INCONCLUSIVE, StartReason.UNMEASURED)
-            is StartEvent.Started, is StartEvent.Stage, is StartEvent.Seen -> Unit
+            is StartEvent.FirstByte, is StartEvent.DecoderReady, is StartEvent.Started, is StartEvent.Stage, is StartEvent.Seen -> Unit
         }
     }
 
     /** The first verdict stays. */
     private fun decide(verdict: StartVerdict, reason: StartReason? = null) {
+        if (outcome.observingLateStart) outcome = outcome.copy(observingLateStart = false)
         if (outcome.verdict == StartVerdict.UNDECIDED) outcome = outcome.copy(verdict = verdict, reason = reason)
     }
 
@@ -191,13 +197,14 @@ private class FollowedStart {
     private fun shown(at: Long) {
         val playing = moving && sound != StartSound.STOPPED
         if (playing && outcome.waiting) {
-            outcome = outcome.copy(startMs = at, waiting = false)
+            outcome = outcome.copy(startMs = at, waiting = false, observingLateStart = outcome.reason == StartReason.SLOW)
             unsure = sound == StartSound.UNKNOWN
         } else if (!playing && !outcome.waiting) decide(StartVerdict.MISSED, StartReason.STALLED)
     }
 
     private fun retry() {
-        if (outcome.waiting || outcome.verdict == StartVerdict.UNDECIDED) outcome = outcome.copy(retries = outcome.retries + 1)
+        if (outcome.waiting || outcome.verdict == StartVerdict.UNDECIDED || outcome.observingLateStart)
+            outcome = outcome.copy(retries = outcome.retries + 1)
         if (!outcome.waiting) return
         // What the dropped file had is not of the next one.
         moving = false

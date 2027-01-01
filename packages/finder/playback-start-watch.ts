@@ -359,7 +359,44 @@ export function watchFilm(
     if (clock.since !== undefined && !video.paused && isElsewhere(video))
       tell({ type: 'lost', at: startClock() })
   }
+  // Resource Timing hides cross-origin responseStart without permission.
+  // Metadata, progress and a decoded frame alone cannot date the first byte.
+  const watching = performance.now()
+  let received = false
+  function takeFirstByte(): StartEvent | undefined {
+    if (received || !video.currentSrc || !performance.getEntriesByName) return
+    const entries = performance.getEntriesByName(video.currentSrc, 'resource')
+    const now = performance.now()
+    for (const entry of entries) {
+      const { initiatorType, startTime, responseStart } =
+        entry as PerformanceResourceTiming
+      if (
+        initiatorType === 'video' &&
+        startTime >= watching &&
+        responseStart > 0 &&
+        responseStart >= startTime &&
+        responseStart <= now
+      ) {
+        received = true
+        return { type: 'firstByte', at: startClock() - (now - responseStart) }
+      }
+    }
+  }
+  function firstByte() {
+    const event = takeFirstByte()
+    if (event) tell(event)
+  }
+  let decodedFrame = false
   const events: Record<string, () => void> = {
+    progress: firstByte,
+    error: firstByte,
+    loadedmetadata: firstByte,
+    loadeddata() {
+      firstByte()
+      if (decodedFrame) return
+      decodedFrame = true
+      tell({ type: 'decoderReady', at: startClock() })
+    },
     playing() {
       asksFrame()
       const now = startClock()
@@ -392,6 +429,7 @@ export function watchFilm(
   const hidden = measuring(hides, broke)
   /** Each by itself: one that throws leaves none of the others behind. */
   function end() {
+    if (over) return
     over = true
     for (const [name, hear] of listeners)
       measure(() => video.removeEventListener(name, hear), broke)
@@ -446,6 +484,7 @@ export function watchFilm(
       picture.moving
         ? { at: picture.at, sound: sound.state, heardAt: sound.at }
         : undefined,
+    takeFirstByte,
     end,
   }
 }
