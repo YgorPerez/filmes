@@ -358,14 +358,14 @@ const place = {
   extraBytes: 0,
 }
 
-test('a second file is aligned at the same scene with original sound and captions', () => {
+void test('a second file is aligned at the same scene with original sound and captions', () => {
   const pace = new CandidatePace()
   const preview = pace.preview(place)
   assert.equal(preview(place, controls.film, controls.aligned), 'aligned')
   assert.equal(preview(place, controls.aligned, controls.film), 'aligned')
 })
 
-test('the same edition and duration can hide a different scene, sound or subtitle clock', () => {
+void test('the same edition and duration can hide a different scene, sound or subtitle clock', () => {
   const preview = new CandidatePace().preview(place)
   for (const [file, reason] of [
     [controls.cut, 'scene'],
@@ -376,7 +376,7 @@ test('the same edition and duration can hide a different scene, sound or subtitl
   }
 })
 
-test('only verified moving scenes, original samples and active cues qualify', () => {
+void test('only verified moving scenes, original samples and active cues qualify', () => {
   const preview = new CandidatePace().preview(place)
   const { film, aligned } = controls
   for (const change of [
@@ -413,7 +413,7 @@ test('only verified moving scenes, original samples and active cues qualify', ()
   )
 })
 
-test('a seek or track change invalidates an outstanding preview, even back at the same time', () => {
+void test('a seek or track change invalidates an outstanding preview, even back at the same time', () => {
   const pace = new CandidatePace()
   const preview = pace.preview(place)
   assert.equal(
@@ -424,7 +424,7 @@ test('a seek or track change invalidates an outstanding preview, even back at th
   assert.equal(preview(place, controls.film, controls.aligned), 'stale')
 })
 
-test('a mobile comparison can use only bytes already held', () => {
+void test('a mobile comparison can use only bytes already held', () => {
   const pace = new CandidatePace()
   const mobile = { ...place, network: 'cellular' }
   assert.equal(
@@ -443,7 +443,7 @@ test('a mobile comparison can use only bytes already held', () => {
   )
 })
 
-test('missing evidence cannot confirm an edition or an original track', () => {
+void test('missing evidence cannot confirm an edition or an original track', () => {
   const preview = new CandidatePace().preview(place)
   assert.equal(preview(place, controls.film, null), 'unknown')
   assert.equal(preview(place, null, controls.aligned), 'unknown')
