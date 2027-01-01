@@ -249,6 +249,40 @@ const GUARDED = [
   'Intl.DisplayNames',
 ]
 
+// Only the optional WebCodecs chunk uses Mediabunny. Its own methods
+// share browser names, its disposal helpers check the symbols and supply
+// a fallback error, and the canvas read hint is an optional dictionary key.
+// Keep the full list local to that chunk. The entry may only check
+// the two constructors before the dynamic import. Neither Cast nor
+// conversion can acquire an unguarded dependency on WebCodecs.
+const DECODER_CHECKS = ['OffscreenCanvas', 'VideoDecoder']
+const DECODER_METHODS = [
+  ...DECODER_CHECKS,
+  '.allocationSize()',
+  '.configure()',
+  '.flatMap()',
+  '.getType()',
+  'AudioData',
+  'AudioDecoder',
+  'AudioDecoder.isConfigSupported',
+  'EncodedAudioChunk',
+  'EncodedVideoChunk',
+  'FinalizationRegistry',
+  'Object.fromEntries',
+  'OffscreenCanvasRenderingContext2D',
+  'VideoDecoder.isConfigSupported',
+  'VideoFrame',
+  'Worker({ name })',
+  'queueMicrotask',
+  '.dispose()',
+  '.draw()',
+  '.getName()',
+  '.getContext({ willReadFrequently })',
+  'SuppressedError',
+  'Symbol.asyncDispose',
+  'Symbol.dispose',
+]
+
 test('what came after a browser is found by its data, whoever has it', () => {
   const found = (code: string) => newerThan(68, code)
   expect(
@@ -283,7 +317,7 @@ test('what came after a browser is found by its data, whoever has it', () => {
   ).toEqual([])
 })
 
-test('the build is one script Chromium 68 reads, the parts of a converted film and of a Chromecast, and one plain CSS file', async () => {
+test('the build is one script Chromium 68 reads, lazy conversion, Chromecast and alignment parts, and one plain CSS file', async () => {
   vi.useRealTimers()
   const folder = tempFolder('tv-page-')
   await build({
@@ -296,29 +330,52 @@ test('the build is one script Chromium 68 reads, the parts of a converted film a
   const { script, style, parts } = JSON.parse(
     readFileSync(join(folder, 'server/tv-page.json'), 'utf8'),
   ) as { script: string; style: string; parts: string[] }
-  expect(parts).toHaveLength(2)
+  expect(parts).toHaveLength(3)
+  for (const part of ['converted-film', 'cast', 'decode-alignment'])
+    expect(parts).toContainEqual(
+      expect.stringContaining('tv-page-' + part + '-'),
+    )
   expect(readdirSync(assets).map((file) => '/assets/' + file)).toEqual(
     expect.arrayContaining([script, style, ...parts]),
   )
-  expect(readdirSync(assets)).toHaveLength(4)
+  expect(readdirSync(assets)).toHaveLength(5)
   const code = (file: string) =>
     readFileSync(join(folder, 'public', file), 'utf8')
   expect(code(script)).not.toContain('MediaSource')
+  expect(code(script)).toMatch(
+    /\bimport\(["'`][^"'`]*tv-page-decode-alignment-/,
+  )
   // The Cast receiver's (#4029), which a TV's browser never loads.
   expect(code(script)).not.toContain('urn:x-cast')
   for (const file of [script, ...parts]) {
     // ES2019 is all of Chromium 68's syntax: `?.` and `??` came with 80. It
     // has `import()` too, which ES2020 brought.
+    // Chromium 67 also reads BigInt literals. Normalize only those and
+    // import() for Acorn's ES2019 grammar, retaining all other checks.
+    const decoder = file.includes('tv-page-decode-alignment-')
     const read = () =>
-      parse(code(file).replaceAll(/\bimport\(/g, 'load('), {
-        ecmaVersion: 2019,
-        sourceType: 'module',
-      })
+      parse(
+        code(file)
+          .replaceAll(/\bimport\(/g, 'load(')
+          .replaceAll(/\b(\d+|0x[\da-f]+)n\b/gi, '$1'),
+        {
+          ecmaVersion: 2019,
+          sourceType: 'module',
+        },
+      )
     expect(read).not.toThrow()
     // Nor does the build add what came after it.
+    // Only typeof checks are safe before the optional import.
+    const checked =
+      file === script
+        ? code(file).replaceAll(
+            /\btypeof (VideoDecoder|OffscreenCanvas)\b/g,
+            'typeof capability',
+          )
+        : code(file)
     expect(
-      newerThan(68, code(file)).filter((name) => !GUARDED.includes(name)),
-    ).toEqual([])
+      newerThan(68, checked).filter((name) => !GUARDED.includes(name)),
+    ).toEqual(decoder ? [...DECODER_METHODS].sort() : [])
     expect(code(file)).not.toContain('import.meta')
     // Only the TV browser gets a probe, in its document.
     expect(code(file)).not.toContain(MKV_PROBE)

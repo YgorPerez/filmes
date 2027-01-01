@@ -159,7 +159,10 @@ export class SlowSource {
     const cancel = new AbortController()
     this._late = cancel
     const list = await this._of.files().availability?.(cancel)
-    if (cancel.signal.aborted || !list?.sourceDetails) return
+    if (cancel.signal.aborted) return
+    this._late = undefined
+    film.more = false
+    if (!list?.sourceDetails) return
     const additions = list.sourceDetails.filter(
       (detail) =>
         list.sources.includes(detail.next) &&
@@ -247,6 +250,7 @@ export class SlowSource {
 
   cancel() {
     this._late?.abort()
+    this._late = undefined
     this._slow.watch.again()
     this._slow.cancelCheck()
     if (this._change) this._change.change.cancel()

@@ -656,7 +656,7 @@ test('the receiver counts every wait without rounding to the next sample', async
   expect(resolving).toHaveLength(2)
 })
 
-test('short stops on the receiver promote one prepared original at the saved position', async () => {
+test('the receiver keeps playing when the short stops end before the preview is ready', async () => {
   const { video, probes, link, resolving } = await baseline(false, 'stops')
   await advance(1500)
   for (let i = 0; i < 4; i++) {
@@ -665,6 +665,21 @@ test('short stops on the receiver promote one prepared original at the saved pos
     Object.defineProperty(video, 'readyState', { value: 4 })
     await advance(1000)
   }
+  expect(probes).toHaveLength(1)
+  expect(probes[0]!.hasAttribute('src')).toBe(false)
+  expect(link.state().frame).toMatchObject({
+    source: 1,
+    playing: true,
+    position: 60_000,
+  })
+  expect(resolving).toHaveLength(2)
+})
+
+test('a receiver still stalled when the original is ready resumes at the saved position', async () => {
+  const { video, probes, link, resolving } = await baseline(false, 'stops')
+  await advance(1500)
+  Object.defineProperty(video, 'readyState', { value: 2 })
+  await advance(9000)
   expect(probes).toHaveLength(1)
   expect(link.state().frame).toMatchObject({
     source: 2,

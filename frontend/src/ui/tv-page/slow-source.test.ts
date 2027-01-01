@@ -12,6 +12,7 @@ import { discoverUntil, forgetAddonAnswers } from '../../../server/sources'
 import controls from '../../../../packages/finder/alignment-golden.json' with { type: 'json' }
 import type { ReadAlignment } from '@filmes/finder/slow-change'
 import { Reel } from '../reel.fixture'
+import { CAST_CAPABILITIES, castPlays } from './cast-files'
 import { titleSources } from './converted-sources'
 import { Openings } from './openings'
 import { type Playing, videoPlayer } from './player'
@@ -26,6 +27,7 @@ const file = (next: number, letter: string, resolution: number) => ({
   fileId: letter.repeat(64),
   resolution,
   audio: ['pt-BR'],
+  release: `${letter}.H264.AAC.mp4`,
   audioEvidence: 'confirmed' as const,
 })
 type Body = Record<string, unknown>
@@ -52,7 +54,7 @@ let started: Map<string, StartReport>
 /** A file whose picture this TV does not decode. */
 let blind: string | undefined
 let candidate: keyof typeof controls | undefined
-let read: ReadAlignment
+let read: ReadAlignment | undefined
 let captionsOn: boolean
 let behind: boolean
 let late: ReturnType<typeof file>[] | undefined
@@ -240,6 +242,14 @@ async function playing(
   kind?: 'chromecast',
   pack?: { fileId: string; answer: Answer },
 ) {
+  if (kind) {
+    for (const detail of late ?? files)
+      Object.assign(detail, {
+        codec: 'H.264',
+        channels: '2.0',
+        audioCodec: 'AAC',
+      })
+  }
   const { player, video, line } = videoPlayer()
   document.body.append(video)
   viewing = new Viewing({
@@ -248,7 +258,12 @@ async function playing(
     ask: async (action, body) => {
       asked.push([action, body as Body])
       const { expectedFile } = body as Body
-      const wait = takes[(expectedFile as string | undefined)?.[0] ?? '']
+      const wait =
+        takes[
+          (body as Body).list
+            ? 'list'
+            : ((expectedFile as string | undefined)?.[0] ?? action)
+        ]
       if (wait) await new Promise((done) => setTimeout(done, wait))
       if (
         pack &&
@@ -279,9 +294,14 @@ async function playing(
     ),
     player,
     readAlignment: read,
-    capabilities: async () => ({}),
+    capabilities: async () => (kind ? CAST_CAPABILITIES : {}),
     sources: (ask, body) =>
-      titleSources(ask, body, async () => () => undefined),
+      titleSources(
+        ask,
+        body,
+        async () => () => undefined,
+        kind ? castPlays : undefined,
+      ),
     kind,
     named: { title: 'Filme' },
     changed: () => undefined,
@@ -1043,6 +1063,103 @@ test.each([undefined, 'chromecast'] as const)(
       expect(film.reel().at).toBe(40 + 66 * (cycle + 1))
     }
     expect(picked()).toEqual(['c', 'a', 'c', 'a'])
+  },
+)
+
+test('a legacy receiver without WebCodecs never opens the optional decoder or preview', async () => {
+  read = undefined
+  vi.stubGlobal('VideoDecoder', undefined)
+  const film = await playing(20, 'chromecast')
+  Object.defineProperty(film.reel().video, 'currentSrc', {
+    value: 'https://example.invalid/a.mp4',
+  })
+  await film.runs(20)
+  expect(film.on()).toBe('a')
+  expect(picked()).toEqual([])
+})
+
+test('Cast refuses Matroska before opening a preview even with matching evidence', async () => {
+  files = files.slice(0, 2)
+  files[1]!.release = 'b.H264.AAC.mkv'
+  const film = await playing(20, 'chromecast')
+  await film.runs(22)
+  expect(picked()).toEqual(['b'])
+  expect(reels.b).toBeUndefined()
+  expect(film.on()).toBe('a')
+})
+
+test('resumes interrupted discovery once and ignores the cancelled response', async () => {
+  files = [file(1, 'a', 720)]
+  late = [...files, file(2, 'b', 1080)]
+  rates.a = 2
+  takes.list = 10000
+  const film = await playing(20, 'chromecast')
+  await film.runs(2)
+  expect(asked.filter(([, body]) => body.list)).toHaveLength(1)
+  film.viewing.pause()
+  takes.list = 0
+  film.viewing.play()
+  await film.runs(40)
+  expect(asked.filter(([, body]) => body.list)).toHaveLength(2)
+  expect(film.on()).toBe('b')
+})
+
+test('restarts pending subtitle discovery on the promoted copy', async () => {
+  captionsOn = true
+  takes.legendas = 20000
+  const film = await playing(20, 'chromecast')
+  takes.legendas = 0
+  await film.runs(16)
+  expect(film.on()).toBe('b')
+  expect(
+    asked
+      .filter(([action]) => action === 'legendas')
+      .map(([, body]) => body.release),
+  ).toEqual([files[0]!.release, files[1]!.release])
+  expect(film.line.textContent).toBe('Aqui')
+  await film.runs(6)
+  expect(film.line.textContent).toBe('Aqui')
+})
+
+test.each([undefined, 'chromecast'] as const)(
+  'tries another higher copy after missing evidence on %s',
+  async (kind) => {
+    files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]
+    rates.a = 2
+    read = async (video, at, signal) =>
+      video.getAttribute('src') === 'b' ? null : evidence(video, at, signal)
+    const film = await playing(20, kind)
+    await film.runs(90)
+    expect(picked()).toEqual(['b', 'c'])
+    expect(film.on()).toBe('c')
+  },
+)
+
+test('a receiver that runs out of buffer during preparation resumes the paused copy', async () => {
+  const film = await playing(20, 'chromecast')
+  await film.runs(12)
+  const at = film.reel().at
+  film.reel().breaks()
+  await film.runs(6)
+  expect(film.on()).toBe('b')
+  expect(film.reel().paused).toBe(false)
+  expect(film.reel().at).toBeGreaterThan(at)
+})
+
+test.each([undefined, 'chromecast'] as const)(
+  'tries the lower copy after a mismatched same-height preview on %s',
+  async (kind) => {
+    read = async (video, at, signal) => {
+      const window = await evidence(video, at, signal)
+      return window && video.getAttribute('src') === 'b'
+        ? { ...window, edition: 'different' }
+        : window
+    }
+    const film = await playing(20, kind)
+    await film.runs(32)
+    expect(picked()).toEqual(['b', 'c'])
+    expect(film.on()).toBe('c')
+    expect(film.reel().at).toBe(72)
   },
 )
 

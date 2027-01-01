@@ -379,6 +379,7 @@ export class Viewing {
   private _failure?: string
   /** The subtitles for it, and the language it was heard in as one was chosen. */
   private _subtitleRequest = 0
+  private _discoveringSubtitles?: number
   private _recovery = new SubtitleRecovery()
   private _fits = new SubtitleFits()
   private _listed: ExternalSubtitle[] = []
@@ -542,7 +543,7 @@ export class Viewing {
       (!!this._given.readAlignment ||
         (/^https?:/.test(video.currentSrc) &&
           typeof VideoDecoder !== 'undefined' &&
-          typeof AudioDecoder !== 'undefined' &&
+          'AudioDecoder' in globalThis &&
           typeof OffscreenCanvas !== 'undefined')) &&
       (hardwareConcurrency === undefined || hardwareConcurrency >= 2) &&
       onWifi() &&
@@ -589,6 +590,7 @@ export class Viewing {
   }
   /** Another file takes the place of a slow one, at the same point. */
   private _takeOver({ file, probe }: SlowReady, told: string) {
+    const pending = this._discoveringSubtitles === this._turn
     this._turn++
     this._proof.spoil()
     this._life.replace()
@@ -597,14 +599,18 @@ export class Viewing {
       (file.detail.resolution ?? 0) > (this._found?.detail.resolution ?? 0)
     if (!restoring) this._delivery(this._found, 'stalled')
     this._files!.take?.(file)
+    // Only an actual stop can hand us a paused preview. A moving one
+    // already owns the foreground timestamp and must never seek again.
+    const paused = probe.video().paused
+    if (paused) probe.seek(this.now().position)
     this._player.promote!(probe)
-    // The promoted frame already owns this timestamp and the active cues.
     this._invalidateChoices()
     this._leaveTimes()
     this._found = file
     this._spoken = this._language()
     this._watchStops(file)
     this._pictured()
+    if (pending && !this._shown()) void this._subtitles(file, this._turn)
     if (!restoring)
       void this._given.ask('desfecho', {
         client: 'site',
@@ -613,6 +619,7 @@ export class Viewing {
         stages: { slow: Math.round(performance.now() - this._beganAt) },
       })
     this._notify(told)
+    if (paused) void this._begin()
   }
 
   private async _name(mine: number) {
@@ -636,6 +643,7 @@ export class Viewing {
   ) {
     const tastes = this._tastes
     const { subtitleLanguage, subtitleFallbacks } = tastes
+    this._discoveringSubtitles = mine
     const answer = await this._given.ask('legendas', {
       ...this._who,
       ...this._named(),
@@ -647,6 +655,7 @@ export class Viewing {
       fileLines,
     })
     if (mine !== this._turn) return
+    this._discoveringSubtitles = undefined
     if (!isRead(answer))
       return this._files!.trouble('subtitle', requestFailure(answer))
     const { subtitles } = answer.body as { subtitles: ExternalSubtitle[] }
