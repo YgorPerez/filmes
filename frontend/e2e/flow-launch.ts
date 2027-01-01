@@ -517,14 +517,18 @@ const finger = (
   })
 
 /** The finger or the mouse on a place of the page. */
+type ReleaseTimer = (delay: number) => (() => void) | undefined
 async function pressPlace<Look>(
   { page, cdp, by }: Flow<Look>,
   x: number,
   y: number,
+  release?: ReleaseTimer,
 ) {
   if (by !== 'touch') return page.mouse.click(x, y, { delay: HOLD_MS })
   await finger(cdp, 'touchStart', x, y)
+  const woke = release?.(HOLD_MS)
   await sleep(HOLD_MS)
+  woke?.()
   await finger(cdp, 'touchEnd')
 }
 
@@ -589,7 +593,8 @@ export async function openLaunch<Look extends BaseLook, Arg>(
     commands,
     /** Presses `target` the way of this launch. */
     pressOn: (target: Locator) => press(page, cdp, target, by),
-    pressAt: (x: number, y: number) => pressPlace(flow, x, y),
+    pressAt: (x: number, y: number, release?: ReleaseTimer) =>
+      pressPlace(flow, x, y, release),
     finger: (type: Parameters<typeof finger>[1], x?: number, y?: number) =>
       finger(cdp, type, x, y),
     key: (name: string) => page.keyboard.press(name, { delay: HOLD_MS }),

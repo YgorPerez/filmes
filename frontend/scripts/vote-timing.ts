@@ -1,9 +1,15 @@
 // Host deltas start at the point lookup. CDP replies may still be pending
 // when the document check ends. Never wait for one to schedule a release.
-export function voteClock() {
+export function voteClock(pairs = false) {
   const start = performance.now()
   const elapsed = () => performance.now() - start
   const command = () => ({
+    ...(pairs
+      ? ({ start: null, deadline: null, wake: null } as Record<
+          'start' | 'deadline' | 'wake',
+          number | null
+        >)
+      : {}),
     sent: null as number | null,
     ack: null as number | null,
     rejected: null as number | null,
@@ -12,6 +18,15 @@ export function voteClock() {
   const down = command()
   const up = command()
   return {
+    timer(edge: 'down' | 'up', delay: number) {
+      if (!pairs) return undefined
+      const entry = edge === 'down' ? down : up
+      entry.start = elapsed()
+      entry.deadline = entry.start + delay
+      return () => {
+        entry.wake = elapsed()
+      }
+    },
     point() {
       pointReturned = elapsed()
     },
@@ -70,20 +85,22 @@ export async function voteFailure(
   answer: Answer | null,
   late: number,
   checkDeck: () => Promise<void>,
+  pairs = false,
 ): Promise<VoteReason | null> {
   if (!answer) return 'missing-answer'
   if (answer.taken === null) return 'missing-sign'
   if (answer.landed === null) return 'missing-image'
   if (answer.strayed) return 'strayed'
   if (answer.already) return 'already'
-  if (Math.abs(late) > 100) return 'cadence'
+  const missed = Math.abs(late) > 100
+  if (missed && !pairs) return 'cadence'
   try {
     await checkDeck()
   } catch {
     // Report only the failed check, never page text or draft data.
     return 'deck'
   }
-  return null
+  return missed ? 'cadence' : null
 }
 
 export type VoteReason =

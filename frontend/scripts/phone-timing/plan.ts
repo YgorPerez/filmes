@@ -70,14 +70,19 @@ const doneIn = (file: string, first?: { build: string; action: string }) =>
       : [],
   )
 
-// A begin consumes the arm even if the process disappears before the first
-// result. A truncated record or a mixed log must stop the run.
-function votePlan(file: string, build: string) {
+export function voteTurns() {
   const turns: Turn[][] = Array.from(order, (lead, turn) => {
     const arms: VoteArm[] = ['vote-auto', 'vote-manipulation']
     if (lead === 'B') arms.reverse()
     return arms.map<Turn>((flow) => ({ flow, turn, network: 'slow' }))
   })
+  return turns
+}
+
+// A begin consumes the arm even if the process disappears before the first
+// result. A truncated record or a mixed log must stop the run.
+function votePlan(file: string, build: string) {
+  const turns = voteTurns()
   const sequence = turns.flat().map(nameOf)
   let used = 0
   let active: string | undefined
@@ -121,6 +126,8 @@ export function plan(
   },
   build?: string,
 ) {
+  if (existsSync(file + '.pairs'))
+    throw new Error('Use only vote-pairs with this log')
   const policy = values.only === 'touch-policy'
   const play = values.only === 'play-touch'
   const first = values.only === 'play-first'
