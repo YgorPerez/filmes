@@ -86,11 +86,13 @@ interface Account {
   readonly cookies: { name: string; value: string }[]
 }
 const read = (name: string) =>
-  JSON.parse(readFileSync(join(import.meta.dirname, name), 'utf8'))
-const accounts: Record<Flow, Account & { links?: string[]; casa?: any }> = {
+  JSON.parse(readFileSync(join(import.meta.dirname, name), 'utf8')) as Partial<
+    Record<Flow, Account>
+  >
+const accounts = {
   ...read('accounts-flows.json'),
   ...read('accounts-lists.json'),
-}
+} as Record<Flow, Account & { links?: string[]; casa?: any }>
 
 async function serversAnswer() {
   for (const port of [PORTS.flows, PORTS.lists]) {
@@ -182,7 +184,7 @@ const doneIn = (file: string) =>
       ? readFileSync(file, 'utf8')
           .split('\n')
           .filter(Boolean)
-          .map((line) => JSON.parse(line))
+          .map((line) => JSON.parse(line) as { name: string; launch?: string })
           .filter(({ name }) => name === 'done')
           .map(({ launch }) => launch as string)
       : [],
@@ -292,7 +294,14 @@ async function main() {
     // Read once for all the rounds of a file, on the same screen.
     const cache = `${OUT}.${screen.width}x${screen.height}.json`
     const kept = existsSync(cache)
-      ? JSON.parse(readFileSync(cache, 'utf8'))
+      ? (JSON.parse(readFileSync(cache, 'utf8')) as {
+          titles?: Awaited<ReturnType<typeof wholeList>>
+          found?: {
+            lists: [string, string[]][]
+            names: [string, string][]
+            files: Record<string, string>
+          }
+        })
       : {}
     let found: Awaited<ReturnType<typeof findAll>> | null = kept.found
       ? {
@@ -417,8 +426,11 @@ async function main() {
     write({ name: 'phone', ...(await phone()) })
     say(`rounds left: ${Math.max(0, plan().length)}`)
   } finally {
-    await browser.sweep().catch(() => {})
-    if (!values.devtools) await undoPorts()
+    try {
+      await browser.sweep()
+    } finally {
+      if (!values.devtools) await undoPorts()
+    }
   }
 }
 

@@ -2,6 +2,7 @@
 // protocol of one tab: Playwright itself would attach to every tab of the
 // phone's Chrome, and these runs touch only the tabs they open.
 
+import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 type Json = Record<string, unknown>
@@ -23,6 +24,34 @@ interface Options {
   readonly emulate: boolean
 }
 
+class CommandRejected extends Error {}
+
+const TIMEOUT = 10_000
+
+async function request(devtools: string, path: string) {
+  const response = await fetch(devtools + path, {
+    signal: AbortSignal.timeout(TIMEOUT),
+    redirect: 'error',
+  }).catch(() => {
+    throw new Error('DevTools unavailable or timed out')
+  })
+  if (!response.ok) throw new Error(`DevTools HTTP ${response.status}`)
+  return response
+}
+
+async function metadata(devtools: string, path: string) {
+  return (await request(devtools, path)).json().catch(() => {
+    throw new Error('invalid DevTools response')
+  })
+}
+
+async function closeTarget(devtools: string, id: string) {
+  await request(devtools, '/json/close/' + id)
+}
+
+const validId = (id: unknown): id is string =>
+  typeof id === 'string' && /^[a-zA-Z0-9_-]+$/u.test(id)
+
 /** One tab's protocol. */
 class Tab {
   private next = 1
@@ -38,14 +67,27 @@ class Tab {
     readonly id: string,
   ) {
     socket.onmessage = ({ data }) => {
-      const { id, result, error, method, params } = JSON.parse(String(data))
+      const { id, result, error, method, params } = JSON.parse(
+        String(data),
+      ) as {
+        id: number
+        result?: unknown
+        error?: { code: number }
+        method?: string
+        params?: Json
+      }
       if (method) {
         for (const handle of this.handlers.get(method) ?? []) handle(params)
         return
       }
       const one = this.waiting.get(id)
       this.waiting.delete(id)
-      if (error) one?.fail(new Error(error.message))
+      if (error)
+        one?.fail(
+          new CommandRejected(
+            `DevTools command rejected (${Number(error.code)})`,
+          ),
+        )
       else one?.done(result)
     }
     socket.onclose = () => {
@@ -55,32 +97,96 @@ class Tab {
     }
   }
 
-  static async open(devtools: string) {
-    const answer = await fetch(`${devtools}/json/new?about:blank`, {
-      method: 'PUT',
-    })
-    if (!answer.ok) throw new Error(`no new tab: ${answer.status}`)
-    const { id, webSocketDebuggerUrl } = (await answer.json()) as {
-      id: string
-      webSocketDebuggerUrl: string
+  private static async connect(url: string, id: string) {
+    const socket = new WebSocket(url)
+    try {
+      await new Promise<void>((done, fail) => {
+        const timer = setTimeout(
+          () => fail(new Error('DevTools socket timed out')),
+          TIMEOUT,
+        )
+        socket.onopen = () => {
+          clearTimeout(timer)
+          done()
+        }
+        socket.onerror = socket.onclose = () => {
+          clearTimeout(timer)
+          fail(new Error('DevTools socket unavailable'))
+        }
+      })
+      return new Tab(socket, id)
+    } catch (error) {
+      socket.close()
+      throw error
     }
-    const socket = new WebSocket(webSocketDebuggerUrl)
-    await new Promise<void>((done, fail) => {
-      socket.onopen = () => done()
-      socket.onerror = () => fail(new Error('the tab did not answer'))
-    })
-    return new Tab(socket, id)
+  }
+
+  static async open(devtools: string) {
+    // Android implements Target.createTarget separately from HTTP /json/new.
+    const version = (await metadata(devtools, '/json/version')) as Json
+    const webSocketDebuggerUrl = version?.webSocketDebuggerUrl
+    const base = new URL(devtools)
+    base.protocol = 'ws:'
+    if (
+      typeof webSocketDebuggerUrl !== 'string' ||
+      !webSocketDebuggerUrl.startsWith(base.origin + '/devtools/browser')
+    )
+      throw new Error('invalid browser socket')
+    const browser = await Tab.connect(webSocketDebuggerUrl, '')
+    const url = 'http://127.0.0.1:18180/saude?probe=' + randomUUID()
+    let id: string | undefined
+    try {
+      const result = await browser.raw('Target.createTarget', { url })
+      if (!validId(result?.targetId)) throw new Error('missing new target id')
+      const targetId: string = result.targetId
+      id = targetId
+      return await Tab.connect(
+        base.origin + '/devtools/page/' + targetId,
+        targetId,
+      )
+    } catch (error) {
+      // A lost reply can leave a new tab without giving us its id. Only
+      // recover an exact, unique match for this call's random marker.
+      if (!id && !(error instanceof CommandRejected)) {
+        const targets = await metadata(devtools, '/json/list')
+        if (!Array.isArray(targets)) throw new Error('invalid target list')
+        const matches = (targets as Json[]).filter(
+          (target: Json) => target?.type === 'page' && target.url === url,
+        )
+        const match = matches[0]?.id
+        if (matches.length === 1 && validId(match)) id = match
+      }
+      if (id) await closeTarget(devtools, id)
+      throw error
+    } finally {
+      browser.close()
+    }
   }
 
   raw(method: string, params: Json = {}): Promise<any> {
     if (this.socket.readyState !== WebSocket.OPEN)
       return Promise.reject(new Error('the tab closed'))
     const id = this.next++
-    const answer = new Promise((done, fail) =>
-      this.waiting.set(id, { done, fail }),
-    )
-    this.socket.send(JSON.stringify({ id, method, params }))
-    return answer
+    return new Promise((done, fail) => {
+      const timer = setTimeout(
+        () => {
+          this.waiting.delete(id)
+          fail(new Error(`DevTools timeout: ${method}`))
+        },
+        method === 'Runtime.evaluate' ? 45_000 : TIMEOUT,
+      )
+      this.waiting.set(id, {
+        done(value) {
+          clearTimeout(timer)
+          done(value)
+        },
+        fail(error) {
+          clearTimeout(timer)
+          fail(error)
+        },
+      })
+      this.socket.send(JSON.stringify({ id, method, params }))
+    })
   }
 
   /** As the timings send it, but for what a real phone has of its own: its
@@ -376,15 +482,27 @@ interface ContextOptions {
  * keeps is another launch's, and nothing of the phone's owner is touched. */
 class Context {
   private page: Page | null = null
+  private opening?: Promise<Tab>
   constructor(
     private readonly browser: PhoneBrowser,
     private readonly options: ContextOptions,
   ) {}
 
   async newPage(): Promise<Page> {
-    const { emulate, devtools, pictures } = this.browser.options
+    if (this.opening) throw new Error('one page per context')
+    this.opening = Tab.open(this.browser.options.devtools)
+    const tab = await this.opening
+    try {
+      return await this.prepare(tab)
+    } catch (error) {
+      await this.close()
+      throw error
+    }
+  }
+
+  private async prepare(tab: Tab) {
+    const { emulate, pictures } = this.browser.options
     const { origin, cookies, network } = this.options
-    const tab = await Tab.open(devtools)
     tab.network = network
     const page = new Page(tab, this)
     this.page = page
@@ -447,6 +565,8 @@ class Context {
   newCDPSession = (page: Page) => Promise.resolve(page.tab)
 
   async close() {
+    // A launch timeout can race a target that is still being created.
+    if (!this.page) await this.opening?.catch(() => undefined)
     const { page } = this
     if (!page) return
     this.page = null
@@ -457,8 +577,11 @@ class Context {
         storageTypes: 'all',
       })
       .catch((error: Error) => console.error(`left data: ${error.message}`))
-    await fetch(`${this.browser.options.devtools}/json/close/${page.tab.id}`)
-    page.tab.close()
+    try {
+      await closeTarget(this.browser.options.devtools, page.tab.id)
+    } finally {
+      page.tab.close()
+    }
   }
 }
 
@@ -474,6 +597,10 @@ export class PhoneBrowser {
   }
   /** Closes what a launch that failed left open. */
   async sweep() {
-    for (const context of this.contexts.splice(0)) await context.close()
+    const results = await Promise.allSettled(
+      this.contexts.splice(0).map((context) => context.close()),
+    )
+    const failure = results.find((result) => result.status === 'rejected')
+    if (failure) throw failure.reason
   }
 }
