@@ -111,3 +111,37 @@ export function profileMenuMotion(
     gaps: motion.slice(1).map(({ at }, i) => at - motion[i]!.at),
   }
 }
+
+export interface ClickTiming {
+  at: number
+  capture: number
+  processingStart: number | null
+  processingEnd: number | null
+}
+
+/** Milliseconds from pointerdown unless the field names both endpoints.
+ * Taken is the existing frame sample, not a physical presentation time. */
+export function touchPhases(
+  heard: readonly { type: string; at: number }[],
+  timing: ClickTiming | null,
+  taken: number | null,
+) {
+  const down = heard.find(({ type }) => type === 'pointerdown')?.at
+  const up = heard.find(({ type }) => type === 'pointerup')?.at
+  const offset = (at?: number | null) =>
+    down === undefined || at === null || at === undefined ? null : at - down
+  const untilSign = (from: number | null) =>
+    taken === null || from === null ? null : taken - from
+  const click = offset(timing?.at)
+  const processingEnd = offset(timing?.processingEnd)
+  return {
+    hold: offset(up),
+    upToClick: up === undefined || !timing ? null : timing.at - up,
+    click,
+    capture: offset(timing?.capture),
+    processingStart: offset(timing?.processingStart),
+    processingEnd,
+    endToTaken: untilSign(processingEnd),
+    clickToTaken: untilSign(click),
+  }
+}
