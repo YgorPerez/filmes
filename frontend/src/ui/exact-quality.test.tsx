@@ -1281,9 +1281,13 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
     expect(asked.map((body) => body.requestedAudio)).not.toContain('ko')
   })
 
-  async function watching(others: string[][]) {
+  async function watching(
+    others: string[][],
+    preferred = 'original',
+    picture = true,
+  ) {
     const player = await fallsBack(
-      'original',
+      preferred,
       ['ja'],
       [japanese, ...others].map((audio) => ({ audio, resolution: 1080 })),
       undefined,
@@ -1296,7 +1300,7 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
       player.current.attach(video)
       player.current.loaded(video)
       video.currentTime = 43
-      player.current.recovered()
+      if (picture) player.current.recovered()
     })
     return player
   }
@@ -1347,6 +1351,56 @@ describe('a film that stalls with no quality remembered (#6160)', () => {
         )
       expect(player.current.failure).toBeUndefined()
       expect(player.current.source?.fileId).toBe(id(plays))
+    },
+  )
+
+  async function originalDuringRecovery(others: string[][], picture: boolean) {
+    const player = await watching(others, 'de', picture)
+    const gate = Promise.withResolvers<void>()
+    held = gate.promise
+    asked = []
+    act(() => void player.current.play(1, true, 'stalled'))
+    await act(async () => {})
+    await act(async () => player.current.viewing.pickAudio('original'))
+    await act(async () => gate.resolve())
+    return player
+  }
+
+  it.each([true, false])(
+    'choosing Original during recovery excludes the profile dub (picture %s)',
+    async (picture) => {
+      const player = await originalDuringRecovery([german], picture)
+      expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+        'de',
+      )
+      expect(player.current.source?.fileId).toBe(id('a'))
+    },
+  )
+
+  it.each([true, false])(
+    'an Original replacement failing before its picture never starts the profile dub (picture %s)',
+    async (picture) => {
+      const player = await originalDuringRecovery([japanese, german], picture)
+      expect(player.current.source?.fileId).toBe(id('b'))
+      await act(() => player.current.play(2, true, 'error'))
+      expect(asked.map(({ requestedAudio }) => requestedAudio)).not.toContain(
+        'de',
+      )
+      expect(player.current.source?.fileId).not.toBe(id('c'))
+    },
+  )
+
+  it.each([true, false])(
+    'Original rejects a playlist containing only the profile dub (picture %s)',
+    async (picture) => {
+      const player = await originalDuringRecovery([japanese, german], picture)
+      const result = await act(async () =>
+        player.current.playlistVoice(id('b'), [
+          { language: 'de', label: 'German', kind: 'main' },
+        ]),
+      )
+      expect(result.leaves).toBe(true)
+      expect(player.current.source?.fileId).not.toBe(id('c'))
     },
   )
 

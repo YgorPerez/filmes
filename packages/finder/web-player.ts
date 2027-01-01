@@ -5549,14 +5549,23 @@ function useSource(
   const asksAnew = useRef(false)
   function searchWith(audio?: string) {
     const turns = keptVoices.current
-    if (audio && source && turns?.film && !mustSpeak.current) {
-      const picked =
-        audio === 'original' ? turns.film.source.originalAudio?.[0] : audio
+    if (
+      audio &&
+      source &&
+      turns &&
+      !mustSpeak.current &&
+      (turns.film || (audio === 'original' && !props.episode && !exact.current))
+    ) {
+      // An explicit Original replaces the old list, including the profile dub.
+      const originals =
+        (turns.film?.source ?? source).originalAudio ??
+        listed.current.originalAudio
+      const left =
+        audio === 'original'
+          ? [...(originals ?? [])]
+          : [audio, ...turns.left.filter((code) => !speaks([code], audio))]
+      const picked = left[0]
       if (picked) {
-        const left = [
-          picked,
-          ...turns.left.filter((code) => !speaks([code], picked)),
-        ]
         void resolvePlay({
           from: source.next,
           mediaFailed: true,
@@ -6228,6 +6237,7 @@ function useSource(
   const takingOver = useRef<{
     file: Source['throughMotor']
     why: GoesWhy
+    voices?: KeptVoices
     at: number
   }>(undefined)
   /** Beside the Motor, a file the browser does not play as it is, or whose
@@ -6239,24 +6249,32 @@ function useSource(
     const alone = source
     const file = alone?.throughMotor
     if (!alone || !file || pending || failure) return false
+    const recoveryVoices = () =>
+      voicesAfter(alone) ??
+      (why === 'stalled' ? voicesOfStall(alone) : undefined)
     const going = takingOver.current
     if (going?.file === file) {
       // It fails again while the Motor is asked: the Motor still comes.
       if (why !== 'subtitle') going.at = live()?.currentTime ?? 0
-      if (going.why === 'subtitle') going.why = why
+      if (going.why === 'subtitle' && why !== 'subtitle') {
+        going.why = why
+        going.voices = recoveryVoices()
+      }
       return true
     }
     const asked = why === 'subtitle' ? askedForSubtitle : leftAlone
     if (asked.current === file && !insists) return false
-    const voices =
-      voicesAfter(alone) ??
-      (why === 'stalled' ? voicesOfStall(alone) : undefined)
     const video = live()
     // The Motor would read the same bytes over the same link.
     if (why === 'stalled' && video && starves(video)) return false
     if (why === 'error' && mediaError() === 2) return false
     asked.current = file
-    const mine = { file, why, at: video?.currentTime ?? 0 }
+    const mine = {
+      file,
+      why,
+      voices: recoveryVoices(),
+      at: video?.currentTime ?? 0,
+    }
     takingOver.current = mine
     dropBeside()
     const code = why === 'error' ? mediaError() : undefined
@@ -6306,7 +6324,7 @@ function useSource(
         }
         setRecovering(THROUGH_MOTOR)
         // It is the same file, which may fail before its picture there.
-        keptVoices.current = voices
+        keptVoices.current = mine.voices
         show({ ...found, inspected: alone.inspected, note: THROUGH_MOTOR })
       })
     return true
