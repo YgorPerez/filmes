@@ -74,7 +74,8 @@ export function followPlay(record: (event: PlayEvent) => void) {
     attached = video
     const hear = measuring((event: Event) => {
       const at = startClock()
-      if (event.type !== 'ended') conditions?.detail()
+      if (event.type === 'ended') conditions?.finish()
+      else conditions?.detail()
       switch (event.type) {
         case 'playing':
           began = true
@@ -133,6 +134,7 @@ export function followPlay(record: (event: PlayEvent) => void) {
     attempt,
     attach,
     detail: () => conditions?.detail(),
+    finish: () => conditions?.finish(),
     detach: () => detach(),
   }
 }

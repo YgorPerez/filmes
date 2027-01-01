@@ -479,7 +479,7 @@ it('samples through judgment, relaxes when safe and returns to seconds at risk a
     },
   })
   await video.play()
-  await run(16000)
+  await run(15000)
   ahead = 0
   await run(2000)
   video.dispatchEvent(new Event('waiting'))
@@ -491,10 +491,10 @@ it('samples through judgment, relaxes when safe and returns to seconds at risk a
     .at(-1)!
     .timeline!.entries.filter((e) => e.type === 'conditions')
   expect(samples.map((e) => e.at)).toEqual([
-    1000, 2000, 3000, 4000, 5000, 15000, 16000, 17000, 18000, 19000, 20000,
-    21000, 22000, 23000,
+    1000, 2000, 3000, 4000, 5000, 11000, 12000, 13000, 14000, 15000, 16000,
+    17000, 18000, 19000, 20000, 21000, 22000,
   ])
-  expect(samples[7]).toMatchObject({
+  expect(samples[10]).toMatchObject({
     reserveMs: 0,
     bytesPerSecond: null,
     audioAdvancing: null,
@@ -502,6 +502,25 @@ it('samples through judgment, relaxes when safe and returns to seconds at risk a
   })
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it.each(['ended', 'left'])(
+  'keeps a pending quiet summary exactly once before %s',
+  async (end) => {
+    const { video, run, starts, reports } = asked()
+    Object.defineProperty(video, 'buffered', {
+      value: { length: 1, start: () => 0, end: () => 100 },
+    })
+    await video.play()
+    await run(16000)
+    if (end === 'ended') video.dispatchEvent(new Event('ended'))
+    starts.left()
+    const entries = reports.at(-1)!.timeline!.entries
+    expect(
+      entries.filter((e) => e.type === 'conditions').map((e) => e.at),
+    ).toEqual([1000, 2000, 3000, 4000, 5000, 15000])
+    expect(entries.at(-1)?.type).toBe(end)
+  },
+)
 
 it('bounds the lead-up, preserves stopped counters and never reads subtitle contents', async () => {
   const { video, film, reports, starts } = asked()

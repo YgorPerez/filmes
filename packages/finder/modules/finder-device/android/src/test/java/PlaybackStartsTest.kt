@@ -503,6 +503,25 @@ class PlaybackStartsTest {
         return List(entries.length()) { entries.getJSONObject(it).getString("type") }
     }
 
+    @Test fun riskJustAfterASummaryKeepsTheFourEarlierSecondsInOrder() {
+        var now = 0L
+        val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),
+            { now }, { report, _ -> told += report }, {})
+        val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        Played.reserve = 30_000L
+        starts.begin("fixture", StartIntent(StartTrigger.PLAY, now))
+        starts.watch(player, TitlePlayback(null))
+        repeat(15) { now += 1_000; starts.look() }
+        Played.reserve = 0
+        now += 1_000
+        starts.look()
+        starts.left()
+        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
+        val samples = List(entries.length()) { entries.getJSONObject(it) }.filter { it.getString("type") == "conditions" }
+        assertEquals(listOf(1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16), samples.map { it.getInt("at") / 1000 })
+        assertEquals(0, samples.last().getInt("reserveMs"))
+    }
+
     @Test fun voiceChangeIncludesQuietLeadUpAndAnUnlabelledSubtitle() {
         var now = 0L
         val starts = PlaybackStarts({ "phone" }, { true }, android.os.Handler(Looper.getMainLooper()),

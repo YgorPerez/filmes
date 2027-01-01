@@ -227,7 +227,8 @@ internal class PlaybackStarts(
     fun interrupted(how: StartInterruption) = guarded {
         val current = start ?: return
         val now = clock()
-        if (how != StartInterruption.ENDED) watched?.detail(current.timeline, now)
+        if (how == StartInterruption.ENDED) watched?.finish(current.timeline)
+        else watched?.detail(current.timeline, now)
         if (how == StartInterruption.PAUSE) current.stall = null
         if (how == StartInterruption.SEEK) watched?.seeking = true
         // At its end the picture stands still by right.
@@ -237,12 +238,14 @@ internal class PlaybackStarts(
     }
 
     fun failed(why: StartFailure) = guarded {
+        start?.let { watched?.detail(it.timeline, clock()) }
         (start ?: asked)?.tell(StartEvent.Failed(clock(), why))
         asked = null
         rest()
     }
 
     fun left() = guarded {
+        start?.let { watched?.finish(it.timeline) }
         asked?.let {
             it.timeline.signal("cancelled", clock())
             it.tell(StartEvent.Left(clock()))
@@ -343,6 +346,7 @@ internal class PlaybackStarts(
     fun save(): String? = StartGuard.measure(::broke) {
         val saved = JSONObject()
         (start ?: asked)?.takeUnless { it.timeline.finished }?.let {
+            watched?.finish(it.timeline)
             saved.put("asked", asked != null).put("origin", it.timeline.origin)
             keep(it.report(), false)
             saved.put("report", it.report()).put("title", it.title).put("files", it.files).put("frame", it.eye.lastFrame)
@@ -400,6 +404,8 @@ internal class PlaybackStarts(
         // window, including after the startup frame listener has been removed.
         private var checkedAt = since
         private val conditions = PlaybackConditions(since)
+
+        fun finish(timeline: PlaybackTimeline) = conditions.finish(timeline)
 
         fun detail(timeline: PlaybackTimeline, now: Long) = conditions.detail(timeline, now)
 

@@ -63,8 +63,8 @@ function atRisk(
   )
 }
 
-// Same cadence as PlaybackConditions in PlaybackTimeline.kt. Keep four quiet ticks until risk or the next summary.
-// The timeline owns the bounded lead-up, including the quiet ten-second samples.
+// As in PlaybackTimeline.kt, defer the summary while earlier ticks could still
+// precede it. Once an ordinal is reported it cannot be moved or reused.
 export function observeConditions(
   video: HTMLVideoElement & { webkitAudioDecodedByteCount?: number },
   record: (event: Conditions) => void,
@@ -74,7 +74,14 @@ export function observeConditions(
   let last = -Infinity
   let detailedUntil = startClock() + 5000
   const recent: Conditions[] = []
+  let summary: Conditions | undefined
+  const finish = () => {
+    if (summary) record(summary)
+    summary = undefined
+    recent.length = 0
+  }
   const detail = () => {
+    summary = undefined
     for (const sample of recent) record(sample)
     recent.length = 0
     detailedUntil = startClock() + 5000
@@ -103,15 +110,32 @@ export function observeConditions(
       bytesPerSecond: measure(() => throughput(video)) ?? null,
       subtitles: measure(() => selected(video)) ?? null,
     }
-    if (at > detailedUntil && at - last < 10000) {
-      if (recent.length === 4) recent.shift()
-      recent.push(sample)
+    if (at <= detailedUntil) {
+      record(sample)
+      last = at
       return
     }
-    recent.length = 0
-    record(sample)
-    last = at
+    if (at - last >= 10000) {
+      // A throttled timer may skip a whole interval.
+      if (summary) finish()
+      summary = sample
+      last = at
+    }
+    recent.push(sample)
+    if (recent.length > (summary ? 5 : 4)) recent.shift()
+    if (summary && recent[0] === summary) {
+      record(summary)
+      recent.shift()
+      summary = undefined
+    }
   })
   const timer = setInterval(tick, 1000)
-  return { detail, stop: () => clearInterval(timer) }
+  return {
+    detail,
+    finish,
+    stop: () => {
+      clearInterval(timer)
+      finish()
+    },
+  }
 }

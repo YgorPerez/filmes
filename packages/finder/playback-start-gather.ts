@@ -201,6 +201,7 @@ export function playbackStarts(
     document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
+    play?.follow.finish()
     admits()
     if (play?.asked || waits())
       play?.teller.record({ type: 'cancelled', at: startClock() })
@@ -326,6 +327,7 @@ export function playbackStarts(
       stop()
     }),
     fails: guarded((why: StartFailure) => {
+      play?.follow.detail()
       tell({ type: 'failed', why, at: startClock() })
       exit()
     }),

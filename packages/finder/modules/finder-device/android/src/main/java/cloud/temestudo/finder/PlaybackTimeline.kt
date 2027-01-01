@@ -79,7 +79,7 @@ internal class PlaybackTimeline(val origin: Long, now: Long, saved: JSONObject? 
     }
 }
 
-/** Hold the last four quiet ticks until risk or the next summary, as on the web. */
+/** Keep four quiet ticks and defer a summary until no earlier tick can precede it. */
 internal class PlaybackConditions(since: Long) {
     private var recordedAt = since
     private var detailedUntil = since + 5_000
@@ -92,7 +92,16 @@ internal class PlaybackConditions(since: Long) {
     }
     private val recent = ArrayDeque<Sample>()
 
+    private var summary: Sample? = null
+
+    fun finish(timeline: PlaybackTimeline) {
+        summary?.record(timeline)
+        summary = null
+        recent.clear()
+    }
+
     fun detail(timeline: PlaybackTimeline, now: Long) {
+        summary = null
         for (sample in recent) sample.record(timeline)
         recent.clear()
         detailedUntil = now + 5_000
@@ -110,13 +119,22 @@ internal class PlaybackConditions(since: Long) {
         video = frames
         if (!paused && (buffering || (reserve != null && reserve < 3_000) || videoAdvancing == false)) detail(timeline, now)
         val sample = Sample(now, rate?.takeIf { it in 0..10_000_000_000L }, reserve, audioAdvancing, videoAdvancing, subtitles)
-        if (now > detailedUntil && now - recordedAt < 10_000) {
-            if (recent.size == 4) recent.removeFirst()
-            recent.addLast(sample)
+        if (now <= detailedUntil) {
+            sample.record(timeline)
+            recordedAt = now
             return
         }
-        recent.clear()
-        recordedAt = now
-        sample.record(timeline)
+        if (now - recordedAt >= 10_000) {
+            if (summary != null) finish(timeline)
+            summary = sample
+            recordedAt = now
+        }
+        recent.addLast(sample)
+        val limit = if (summary == null) 4 else 5
+        if (recent.size > limit) recent.removeFirst()
+        if (recent.first() === summary) {
+            recent.removeFirst().record(timeline)
+            summary = null
+        }
     }
 }
