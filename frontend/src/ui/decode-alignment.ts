@@ -2,6 +2,7 @@ import {
   AudioSampleSink,
   Input,
   MATROSKA,
+  MP4,
   UrlSource,
   VideoSampleSink,
   WEBM,
@@ -61,9 +62,15 @@ async function samplesOf(track: InputAudioTrack, start: number) {
         sample.numberOfFrames * sample.numberOfChannels,
       )
       sample.copyTo(data, { format: 's16', planeIndex: 0 })
-      const first = Math.round(sample.timestamp * 8000)
-      for (let i = 0; i < sample.numberOfFrames; i += step) {
-        const index = first + i / step
+      // AAC packets have 1024 frames. Keep phase across packet boundaries
+      // when the packet length is not a multiple of the decimation step.
+      const first = Math.round(sample.timestamp * sample.sampleRate)
+      for (
+        let i = ((-first % step) + step) % step;
+        i < sample.numberOfFrames;
+        i += step
+      ) {
+        const index = (first + i) / step
         if (points.has(index)) return
         let sum = 0
         for (let ch = 0; ch < sample.numberOfChannels; ch++)
@@ -81,7 +88,8 @@ export async function decodeWindow(
   input: Input,
   at: number,
 ): Promise<PreviewEvidence | null> {
-  const edition = (await input.getMetadataTags()).raw?.EDITION
+  const tags = (await input.getMetadataTags()).raw
+  const edition = tags?.EDITION
   if (typeof edition !== 'string' || !edition.trim()) return null
   const tracks = await input.getAudioTracks()
   const videos = await input.getVideoTracks()
@@ -92,10 +100,13 @@ export async function decodeWindow(
   const disposition = await audio.getDisposition()
   const language = languageBase(await audio.getLanguageCode())
   const name = await audio.getName()
-  if (
-    !disposition.original ||
-    audioRole({ language, disposition, name }) !== 'main'
-  )
+  // ISO BMFF has no Matroska FlagOriginal. An explicit mdta declaration
+  // can identify the dialogue only when the file has exactly one audio track.
+  const original =
+    (await input.getFormat()) === MP4
+      ? tags?.AUDIO_ROLE === 'original'
+      : disposition.original
+  if (!original || audioRole({ language, disposition, name }) !== 'main')
     return null
   const start = at / 1000
   const picturesAt = await pictures(video, start)
@@ -123,7 +134,7 @@ export async function decodeWindow(
 export const decodeAlignment: ReadAlignment = async (video, at, signal) => {
   if (signal.aborted || !onWifi() || isMetered()) return null
   const input = new Input({
-    formats: [MATROSKA, WEBM],
+    formats: [MATROSKA, WEBM, MP4],
     source: new UrlSource(video.currentSrc, {
       maxCacheSize: 4 * 1024 * 1024,
       parallelism: 1,

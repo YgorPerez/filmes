@@ -110,7 +110,10 @@ export function alignedPlayback(
   void Promise.all([
     video.play(),
     read(film, at, work.signal),
-    read(video, at, work.signal),
+    read(video, at, work.signal).catch(() => {
+      if (!work.signal.aborted) console.warn('alignment_candidate_unreadable')
+      return null
+    }),
   ]).then(
     ([, first, next]) => {
       if (work.signal.aborted) return

@@ -652,6 +652,13 @@ export class SlowChange<F extends SourceDetail, S> {
     return this.of.refused(trial.opened!, video)
   }
 
+  private mismatch(trial: Trial<F, S>) {
+    this.mismatches.add(trial.file.fileId)
+    this.trial = undefined
+    trial.stop.abort()
+    this.waits = undefined
+  }
+
   private promoteTrial(
     trial: Trial<F, S>,
     video: HTMLVideoElement,
@@ -672,12 +679,14 @@ export class SlowChange<F extends SourceDetail, S> {
       } else {
         if (
           !source.film.requestVideoFrameCallback ||
-          !video.requestVideoFrameCallback ||
-          (source.read.allowed &&
-            (!source.read.allowed(source.film, at) ||
-              !source.read.allowed(video, at)))
+          source.read.allowed?.(source.film, at) === false
         )
           return this.end()
+        if (
+          !video.requestVideoFrameCallback ||
+          source.read.allowed?.(video, at) === false
+        )
+          return this.mismatch(trial)
         if (!trial.alignment) {
           trial.alignment = alignedPlayback(
             source,
@@ -705,13 +714,7 @@ export class SlowChange<F extends SourceDetail, S> {
         }
         const aligned = trial.alignment.promote(source)
         if (aligned === undefined) return
-        if (aligned === 'mismatch') {
-          this.mismatches.add(trial.file.fileId)
-          this.trial = undefined
-          trial.stop.abort()
-          this.waits = undefined
-          return
-        }
+        if (aligned === 'mismatch') return this.mismatch(trial)
         if (!aligned) return this.end()
       }
     }

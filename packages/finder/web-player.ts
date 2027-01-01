@@ -257,6 +257,7 @@ import {
   type DeliveryPath,
   type DeliveryResult,
   onWifi,
+  isMetered,
   outcomeAttempt,
   playTimer,
   slowStartMs,
@@ -1203,6 +1204,21 @@ export async function saveSubtitleAppearance(
   )
 }
 
+const previewTracks = new WeakMap<HTMLVideoElement, () => void>()
+
+function useSubtitleMoves() {
+  const [moved, setMoved] = useState(() => new Map<string, number>())
+  return {
+    delay(source: Source) {
+      const key = subtitleDelayKey(source.fileId, source.file || source.url)
+      return moved.get(key) ?? source.subtitleDelay ?? 0
+    },
+    save(key: string, next: number) {
+      setMoved((previous) => new Map(previous).set(key, next))
+    },
+  }
+}
+
 /** The subtitle delay of what plays (#1943): the one saved for the file
  * once the server says it, moved by the panel's − and + and by the nudge in
  * the controls (#2642), a `step` of 0,5 s. Each press is saved
@@ -1213,11 +1229,10 @@ function useSubtitleDelay(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
   fit: ReturnType<typeof useSpeechSync>['fit'],
+  moves: ReturnType<typeof useSubtitleMoves>,
 ) {
   const key = shown && subtitleDelayKey(shown.fileId, shown.file || shown.url)
-  const [moved, setMoved] = useState(() => new Map<string, number>())
-  const manual = key ? moved.get(key) : undefined
-  const delay = manual ?? shown?.subtitleDelay ?? 0
+  const delay = shown ? moves.delay(shown) : 0
   useEffect(() => {
     if (!video) return
     const tracks = video.textTracks
@@ -1237,7 +1252,7 @@ function useSubtitleDelay(
   function shift(by: -1 | 1, step?: number) {
     const next = steppedDelay(delay, by, step)
     if (!shown || !key) return
-    setMoved((previous) => new Map(previous).set(key, next))
+    moves.save(key, next)
     saving.current = saving.current.then(() =>
       saveSubtitleDelay(props, shown, next),
     )
@@ -3185,6 +3200,7 @@ function useSource(
   /** The film on the screen: the language it speaks, when it is known, and
    * the next play starts from it again. */
   film: {
+    delay: (source: Source) => number
     speaks: () => string | undefined
     keep: () => void
     /** The film stays here: until then a TV may take it (#3768). */
@@ -5080,6 +5096,7 @@ function useSource(
     { next, fileId }: SourceDetail,
     signal: AbortSignal,
     original?: string,
+    alignmentPreview = false,
   ): GoingLink =>
     new GoingLink(
       fileId!,
@@ -5087,6 +5104,7 @@ function useSource(
         prepares(
           engine.resolve(next - 1, maxResolution, {
             ...besideRecovery(going),
+            alignmentPreview,
             ...(original && { requestedAudio: original }),
             failedFiles: [...failedFiles.current],
             expectedFile: fileId,
@@ -5403,6 +5421,7 @@ function useSource(
     // The film is in its original voice: another file has to confirm it.
     const original =
       wanted && from.originalAudio?.includes(wanted) ? wanted : undefined
+    const delayFor = film.delay
     const route = outcomeAttempt(from)?.route
     const tells = (reason: string) =>
       trace.note({ step: 'slow', reason, route: route ?? 'link' })
@@ -5416,7 +5435,7 @@ function useSource(
         voice: wanted,
         files: () => besidesSlow(from, wanted, restore),
         ask(file, signal, early) {
-          const link = linkBeside(file, signal, original)
+          const link = linkBeside(file, signal, original, true)
           mine.links.set(file.fileId!, link)
           if (early) tells('next_asked')
           return link.found
@@ -5428,27 +5447,57 @@ function useSource(
             setReplacement(undefined)
             engine.activate(from.url)
           })
+          let preview: HTMLVideoElement | undefined
           return openBeside(
             mine,
             file,
             wanted,
             signal,
             (video) => {
-              const current = live()
-              const active =
-                current && showing(subtitleTracks(current.textTracks))
-              if (active) {
-                const same = subtitleTracks(video.textTracks).filter(
-                  (track) =>
-                    track.language === active.language &&
-                    track.kind === active.kind,
-                )
-                if (same.length === 1) same[0]!.mode = 'showing'
-              }
+              preview = video
               placed(video)
             },
             original,
-          )
+          ).then(async (found) => {
+            const current = live()
+            const active =
+              current && showing(subtitleTracks(current.textTracks))
+            if (!current || !active || !preview || signal.aborted) return found
+            const video = preview
+            if (fileOf(current, active)) {
+              if (!onWifi() || isMetered()) return found
+              if (!found.subtitles) {
+                const listed = await externalSubtitles(
+                  props,
+                  found,
+                  () => tells('subtitle_unread'),
+                  signal,
+                )
+                signal.throwIfAborted()
+                found = { ...found, ...listed }
+              }
+              const remove = addSubtitles(
+                video,
+                found.subtitles ?? [],
+                undoneIn(browserStorage(), found.fileId),
+              )
+              previewTracks.set(video, remove)
+              signal.addEventListener(
+                'abort',
+                () => {
+                  if (previewTracks.delete(video)) remove()
+                },
+                { once: true },
+              )
+            }
+            const same = subtitleTracks(video.textTracks).filter(
+              (track) =>
+                track.language === active.language &&
+                track.kind === active.kind,
+            )
+            if (same.length === 1) same[0]!.mode = 'showing'
+            return found
+          })
         },
         failed(file, error, early) {
           tells(besideFailure(error))
@@ -5499,6 +5548,7 @@ function useSource(
             )
           )
             return
+          applyDelay(video.textTracks, delayFor(found))
           return { film, original: language(wanted), read }
         },
         won(found, since) {
@@ -9344,6 +9394,7 @@ type SaidOfFailure = Pick<
 >
 
 type RecoveryOptions = {
+  alignmentPreview?: boolean
   verifyOriginal?: boolean
   retainTorrent?: (link: GoingLink) => void
   episodeTap?: number
@@ -10164,7 +10215,7 @@ function useLocalEngine(
         !chosen.container &&
         !chosen.converted &&
         !recovery.preparingOnly() &&
-        !recovery.manual &&
+        (!recovery.manual || recovery.alignmentPreview) &&
         !recovery.pickedOver &&
         !chosen.manual &&
         chosen.debridRef &&
@@ -10808,6 +10859,7 @@ export function usePlayer(
         track && track.language === lastShown?.language ? track.url : undefined,
     }
   }
+  const moves = useSubtitleMoves()
   const controls = useSource(
     props,
     playbackResume,
@@ -10841,6 +10893,7 @@ export function usePlayer(
       forgetLink(browserStorage(), key)
     },
     {
+      delay: moves.delay,
       speaks: () =>
         heard.current.get(fileId)?.language ??
         (spokenLanguage(
@@ -11075,7 +11128,7 @@ export function usePlayer(
         duration,
       }),
   )
-  const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
+  const subtitleDelay = useSubtitleDelay(reading, shown, video, fit, moves)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     // A search left halfway comes back empty, and says nothing of the file:
     // stored, it would never be asked again (#6039).
@@ -11160,13 +11213,16 @@ export function usePlayer(
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
+    const prepared = previewTracks.get(video)
+    previewTracks.delete(video)
     const remove =
-      shown.subtitles &&
-      addSubtitles(
-        video,
-        shown.subtitles,
-        undoneIn(browserStorage(), shown.fileId),
-      )
+      prepared ??
+      (shown.subtitles &&
+        addSubtitles(
+          video,
+          shown.subtitles,
+          undoneIn(browserStorage(), shown.fileId),
+        ))
     if (remove || video.readyState) ready()
     else
       video.addEventListener('loadedmetadata', ready, {

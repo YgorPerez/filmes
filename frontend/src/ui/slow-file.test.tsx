@@ -469,7 +469,7 @@ const many = () =>
 
 it('uses further alternatives throughout a play without recycling slow files', async () => {
   files = many()
-  expect(await eachSlow(await playing())).toEqual([...'abcdef'])
+  expect(await eachSlow(await playing())).toEqual('abcdef'.split(''))
 })
 
 it('a slow conversion start still permits later file changes', async () => {
@@ -480,7 +480,7 @@ it('a slow conversion start still permits later file changes', async () => {
   await film.runs(2.5)
   expect(film.file()).toBe('b')
   expect(film.player().source?.previous).not.toBe('slow')
-  expect(await eachSlow(film)).toEqual([...'bcdef'])
+  expect(await eachSlow(film)).toEqual('bcdef'.split(''))
 })
 
 it.each<
@@ -1516,6 +1516,7 @@ it('a commentary track cannot stand in for the original at promotion', () => {
 it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
   'keeps the foreground and releases an unsafe %s comparison',
   async (reason) => {
+    files.splice(2)
     const read = props.readAlignment!
     const signals: AbortSignal[] = []
     vi.spyOn(props, 'readAlignment').mockImplementation(
@@ -1606,6 +1607,137 @@ it('never opens a definitively refused upgrade again after recovery', async () =
   expect(session.file()).toBe('a')
   expect(expected()).toEqual(['b'])
 })
+
+it.each([0, 1200])(
+  'compares an external VTT at the candidate delay of %i ms',
+  async (delay) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    originalAudio = ['en']
+    files = [file(1, 'a', 1080, ['en']), file(2, 'b', 1080, ['en'])]
+    const server = fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const response = await server(url, init)
+      if (!url.endsWith('resolver')) return response
+      const body = (await response.json()) as { next: number }
+      return Response.json({
+        ...body,
+        subtitleDelay: body.next === 1 ? 0 : delay,
+        subtitles: [
+          { id: 'one', match: 'hash', language: 'pt-BR', url: '/one.vtt' },
+        ],
+      })
+    })
+    const made = new WeakMap<Element, TextTrack>()
+    vi.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(
+      function (this: HTMLTrackElement) {
+        if (!made.has(this))
+          made.set(
+            this,
+            Object.assign(new EventTarget(), {
+              id: this.id,
+              kind: 'subtitles',
+              language: this.srclang,
+              label: this.label,
+              mode: 'disabled',
+              cues: [{ startTime: 40, endTime: 70, text: 'Aqui' }],
+            }) as unknown as TextTrack,
+          )
+        return made.get(this)!
+      },
+    )
+    const session = await playing(0.5, 20, false, undefined, ({ video }) => {
+      const list = video.textTracks
+      const tracks = () =>
+        Array.from(video.querySelectorAll('track'), (item) => item.track)
+      Object.defineProperties(list, {
+        length: { get: () => tracks().length },
+        [Symbol.iterator]: { value: () => tracks().values() },
+      })
+    })
+    const current = session.reel().video
+    const active = current.querySelector('track')!.track
+    active.mode = 'showing'
+    await act(
+      async () => void current.textTracks.dispatchEvent(new Event('change')),
+    )
+    expect(active.mode).toBe('showing')
+    await session.runs(18)
+    expect(session.file()).toBe(delay ? 'a' : 'b')
+    expect(session.reel().video.querySelectorAll('track')).toHaveLength(1)
+    expect(session.reel().video.querySelector('track')!.track.mode).toBe(
+      'showing',
+    )
+  },
+)
+
+it('gets a native Motor range view for both opaque Matroska files', async () => {
+  localStorage.setItem('finder-motor-remux', '1')
+  localStorage.setItem('finder-motor', '1')
+  const server = fetch
+  const base = 'http://127.0.0.1:11471/filmes'
+  const views: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === base)
+      return Response.json({
+        service: 'filmes-motor',
+        ready: true,
+        remux: true,
+        matroska: true,
+      })
+    if (url === base + '/matroska') {
+      views.push((JSON.parse(String(init?.body)) as { url: string }).url)
+      return new Response((views.length === 1 ? 'A' : 'B').repeat(26))
+    }
+    const response = await server(url, init)
+    if (!url.endsWith('resolver')) return response
+    const body = (await response.json()) as { url: string }
+    return Response.json({
+      ...body,
+      url: body.url + '.mkv',
+      debridRef: 'opaque',
+    })
+  })
+  const session = await playing()
+  expect(session.player().source?.nativePlayback).toBe(
+    base + '/matroska/' + 'A'.repeat(26),
+  )
+  await session.runs(12)
+  expect(session.player().replacement?.source.nativePlayback).toBe(
+    base + '/matroska/' + 'B'.repeat(26),
+  )
+  expect(views).toEqual([
+    'https://link.example/a.mkv',
+    'https://link.example/b.mkv',
+  ])
+})
+
+it.each(['upgrade', 'downgrade'])(
+  'rotates past a missing edition during %s',
+  async (direction) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    const up = direction === 'upgrade'
+    files = [
+      file(1, 'a', up ? 720 : 1080),
+      file(2, 'b', 1080),
+      file(3, 'c', up ? 1080 : 720),
+    ]
+    const read = props.readAlignment!
+    let first = true
+    vi.spyOn(props, 'readAlignment').mockImplementation(
+      async (video, at, signal) => {
+        if (first && video.muted) {
+          first = false
+          return null
+        }
+        return read(video, at, signal)
+      },
+    )
+    const session = await playing(up ? 2 : 0.5)
+    await session.runs(up ? 45 : 25)
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.file()).toBe('c')
+  },
+)
 
 it('rises from a low start and retries a slow file after sustained recovery', async () => {
   vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
