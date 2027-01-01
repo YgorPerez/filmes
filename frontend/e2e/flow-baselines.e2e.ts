@@ -1395,12 +1395,13 @@ const drafts = (page: Page) =>
 export async function voteTouchLaunch(
   times: Timing,
   link: URL,
-  change: boolean,
+  change: Parameters<typeof armVotes>[0],
   pairs = false,
 ) {
   const run = await voteRun(times, 'touch', voteIds)
   const { page } = run
-  const action = change ? 'manipulation' : 'auto'
+  const action =
+    typeof change === 'string' ? change : change ? 'manipulation' : 'auto'
   const { tab } = page as Page & { tab?: { voteClock?: VoteClock } }
   let stage = 'open'
   let reason: VoteReason = 'open'
@@ -1550,23 +1551,68 @@ test.describe('the time of a command', () => {
   })
 
   test(
+    'built vote policies are read without changing any button',
+    { tag: '@layout' },
+    async ({ page }) => {
+      const arm = (policy: 'auto' | 'manipulation') =>
+        page.evaluate(armVotes, policy)
+      for (const action of ['auto', 'manipulation'] as const) {
+        await page.setContent(
+          '<style>.positive { touch-action: ' +
+            action +
+            ' }</style>' +
+            '<dialog open><button>Não</button><button>Já vi</button>' +
+            '<button class="positive">Topo</button><button class="positive">Quero</button></dialog>',
+        )
+        await page.evaluate(() => {
+          const observer = new MutationObserver((records) => {
+            if (records.length) document.title = 'mutated'
+          })
+          observer.observe(document, { attributes: true, subtree: true })
+        })
+        await arm(action)
+        await expect(
+          arm(action === 'auto' ? 'manipulation' : 'auto'),
+        ).rejects.toThrow('Unexpected vote control')
+        expect(await page.title()).toBe('')
+      }
+      await page
+        .locator('button')
+        .last()
+        .evaluate((b) => b.removeAttribute('class'))
+      await expect(arm('manipulation')).rejects.toThrow(
+        'Unexpected vote control',
+      )
+      await page
+        .locator('button')
+        .first()
+        .evaluate((b) => b.classList.add('positive'))
+      await expect(arm('manipulation')).rejects.toThrow(
+        'Unexpected neighboring vote policy',
+      )
+    },
+  )
+
+  test(
     'vote touch pairs keep both drafts and respect cancel and keyboard',
     { tag: '@layout' },
     async ({ page, baseURL }) => {
+      const policy = process.env.E2E_VOTE_TOUCH
+      const built = policy === 'auto' || policy === 'manipulation'
       test.skip(
-        process.env.E2E_VOTE_TOUCH !== '1' ||
-          test.info().project.name !== 'mobile',
+        (!built && policy !== '1') || test.info().project.name !== 'mobile',
       )
       const host = await ownOwner('Votante')
       await loginAs(page, host.email)
       const link = await voteDeck(page, host, 'Voto')
-      for (const change of [false, true]) {
-        await using times = await timing(
-          page,
-          change ? 'vote-manipulation' : 'vote-auto',
-          baseURL!,
-        )
-        const samples = await voteTouchLaunch(times, link, change)
+      const policies: Parameters<typeof armVotes>[0][] = built
+        ? [policy]
+        : [false, true]
+      for (const change of policies) {
+        const action =
+          change === true || change === 'manipulation' ? 'manipulation' : 'auto'
+        await using times = await timing(page, `vote-${action}`, baseURL!)
+        const samples = await voteTouchLaunch(times, link, change, built)
         expect(samples.map((s) => s.position)).toEqual([1, 2])
         const run = await voteRun(times, 'touch', voteIds)
         await run.open(
@@ -1578,7 +1624,7 @@ test.describe('the time of a command', () => {
         for (const label of ['Topo', 'Quero']) {
           const { x, y } = await run.page.evaluate(votePoint, {
             label,
-            action: change ? 'manipulation' : 'auto',
+            action,
           })
           await run.finger('touchStart', x, y)
           await run.finger('touchCancel')

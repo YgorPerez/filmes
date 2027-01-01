@@ -169,7 +169,20 @@ function inspect(rows: Row[], turn: Turn, build: string) {
 
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 const sequence = voteTurns().flat()
-function history(log: string, build: string) {
+type Builds = string | { auto: string; manipulation: string }
+
+function policyOf(turn: Turn) {
+  return turn.flow === 'vote-auto'
+    ? ('auto' as const)
+    : ('manipulation' as const)
+}
+
+function expectedBuild(builds: Builds, turn: Turn) {
+  if (typeof builds === 'string') return builds
+  return builds[policyOf(turn)]
+}
+
+function history(log: string, build: Builds) {
   requireEvidence(!log || log.endsWith('\n'))
   const rows: Row[] = log ? log.slice(0, -1).split('\n').map(parseRow) : []
   const arms = []
@@ -178,7 +191,8 @@ function history(log: string, build: string) {
   while (rows.length) {
     const turn = sequence[cursor++]
     requireEvidence(turn)
-    const { used, invalid } = inspect(rows, turn, build)
+    const selected = expectedBuild(build, turn)
+    const { used, invalid } = inspect(rows, turn, selected)
     rows.splice(0, used)
     const skip =
       invalid && cursor % 2 === 1 ? nameOf(sequence[cursor++]!) : null
@@ -189,6 +203,7 @@ function history(log: string, build: string) {
         : 'complete'
     arms.push({
       launch: nameOf(turn),
+      ...(typeof build !== 'string' && { build: selected }),
       pair: turn.turn,
       status: invalid ? 'invalid' : 'complete',
       skip,
@@ -201,10 +216,20 @@ function history(log: string, build: string) {
 // The keeper confirms cleanup separately, bound to this exact log digest.
 export function pairs(
   file: string,
-  build: string,
+  build: Builds,
   mode: 'start' | 'next' | 'clean',
   token?: string,
+  current?: string,
 ) {
+  const built = typeof build !== 'string'
+  if (built) {
+    const sha = /^[a-f0-9]{40}$/u
+    requireEvidence(
+      sha.test(build.auto) &&
+        sha.test(build.manipulation) &&
+        build.auto !== build.manipulation,
+    )
+  }
   const checkpoint = file + '.pairs'
   const lock = checkpoint + '.lock'
   writeFileSync(lock, '', { flag: 'wx' })
@@ -227,7 +252,7 @@ export function pairs(
       active: string | null = null,
     ) =>
       JSON.stringify({
-        version: 1,
+        version: built ? 2 : 1,
         machine: hostname(),
         build,
         sha256: digest(text),
@@ -243,23 +268,29 @@ export function pairs(
     }
     if (mode === 'start') {
       requireEvidence(!existsSync(file) && !existsSync(checkpoint))
-      writeFileSync(file, '', { flag: 'wx' })
     } else {
       requireEvidence(
         log && readFileSync(checkpoint, 'utf8') === state(log, mode === 'next'),
       )
     }
     if (mode === 'clean') {
+      if (built)
+        requireEvidence(current && current === before.arms.at(-1)?.build)
       requireEvidence(token === digest(log))
       save(log, true)
       return null
     }
     const turn = before.next
     requireEvidence(turn)
+    const selected = expectedBuild(build, turn)
+    if (built) requireEvidence(current === selected)
+    if (mode === 'start') writeFileSync(file, '', { flag: 'wx' })
     save(log, false, nameOf(turn))
     writeFileSync(file + '.' + nameOf(turn), '', { flag: 'wx' })
     return {
       turn,
+      build: selected,
+      policy: built ? policyOf(turn) : undefined,
       nonce: randomUUID().slice(0, 12),
       finish() {
         requireEvidence(

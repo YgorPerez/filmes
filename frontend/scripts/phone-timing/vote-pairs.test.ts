@@ -13,9 +13,9 @@ import { pairs } from './vote-pairs'
 
 const invalidHistory = 'Incomplete or inconsistent vote pair evidence'
 const fresh = () => join(tempFolder('pairs'), 'votes.jsonl')
-function record(file: string, turn: Turn, miss = 0) {
-  const key = { launch: nameOf(turn), attempt: 0, build: 'test' }
-  const about = { build: 'test', flow: turn.flow, round: 'slow-' + turn.turn }
+function record(file: string, turn: Turn, miss = 0, build = 'test') {
+  const key = { launch: nameOf(turn), attempt: 0, build }
+  const about = { build, flow: turn.flow, round: 'slow-' + turn.turn }
   const rows: object[] = [
     { name: 'phone' },
     { name: 'screen' },
@@ -92,6 +92,7 @@ test('eight fixed pairs with cleanup between arms and no replacements', () => {
   const order = []
   for (let i = 0; i < 16; i++) {
     const run = pairs(file, 'test', i ? 'next' : 'start')!
+    expect(run.policy).toBeUndefined()
     order.push((run.turn.flow === 'vote-auto' ? 'A' : 'B') + run.turn.turn)
     record(file, run.turn, i === 3 ? 2 : 0)
     const token = run.finish()
@@ -189,3 +190,67 @@ test('even a well-formed prefix with a truncated last record cannot advance', ()
   expect(() => first.finish()).toThrow(invalidHistory)
   expect(() => pairs(file, 'test', 'next')).toThrow(invalidHistory)
 })
+
+const auto = 'a'.repeat(40)
+const manipulation = 'b'.repeat(40)
+const builds = { auto, manipulation }
+
+test('built pairs pin both revisions before the first tap and resume in AB then BA order', () => {
+  const file = fresh()
+  for (const candidate of ['', 'abc', auto]) {
+    expect(() =>
+      pairs(file, { auto, manipulation: candidate }, 'start', undefined, auto),
+    ).toThrow(invalidHistory)
+  }
+  expect(() => pairs(file, builds, 'start', undefined, manipulation)).toThrow(
+    invalidHistory,
+  )
+  const first = pairs(file, builds, 'start', undefined, auto)!
+  expect(first.policy).toBe('auto')
+  record(file, first.turn, 0, auto)
+  const receipt = first.finish()
+  expect(() => pairs(file, builds, 'clean', receipt, manipulation)).toThrow(
+    invalidHistory,
+  )
+  pairs(file, builds, 'clean', receipt, auto)
+  expect(() => pairs(file, auto, 'next')).toThrow(invalidHistory)
+  expect(() => pairs(file, builds, 'next', undefined, auto)).toThrow(
+    invalidHistory,
+  )
+  const other = 'c'.repeat(40)
+  expect(() =>
+    pairs(file, { auto, manipulation: other }, 'next', undefined, other),
+  ).toThrow(invalidHistory)
+  for (const turn of [0, 1]) {
+    const b = pairs(file, builds, 'next', undefined, manipulation)!
+    expect(b.build).toBe(manipulation)
+    expect(b.policy).toBe('manipulation')
+    expect(nameOf(b.turn)).toBe('vote-manipulation-slow-' + turn)
+    record(file, b.turn, turn, manipulation)
+    pairs(file, builds, 'clean', b.finish(), manipulation)
+  }
+  expect(
+    nameOf(pairs(file, builds, 'next', undefined, manipulation)!.turn),
+  ).toBe('vote-manipulation-slow-2')
+})
+
+test.each(['vote', 'vote-check', 'vote-reload', 'launch', 'done'])(
+  'mixed build in %s blocks completion and replay',
+  (name) => {
+    const file = fresh()
+    const run = pairs(file, builds, 'start', undefined, auto)!
+    record(file, run.turn, 0, auto)
+    const log = readFileSync(file, 'utf8')
+      .split('\n')
+      .map((line) =>
+        line.includes('"name":"' + name + '"')
+          ? line.replace(auto, manipulation)
+          : line,
+      )
+    writeFileSync(file, log.join('\n'))
+    expect(() => run.finish()).toThrow(invalidHistory)
+    expect(() => pairs(file, builds, 'next', undefined, auto)).toThrow(
+      invalidHistory,
+    )
+  },
+)

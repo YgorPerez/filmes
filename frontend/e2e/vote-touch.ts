@@ -15,19 +15,34 @@ type VoteWindow = Window & {
   }[]
 }
 
-export function armVotes(change: boolean) {
+export function armVotes(change: boolean | 'auto' | 'manipulation') {
   const buttons = Array.from(document.querySelectorAll('dialog[open] button'))
-  for (const label of ['Topo', 'Quero']) {
+  const targets = ['Topo', 'Quero']
+  const expected = typeof change === 'string' ? change : 'auto'
+  if (typeof change === 'string') {
+    const neighbors = buttons.filter(
+      (b) => !targets.includes(b.textContent?.trim() ?? ''),
+    )
+    if (
+      ['Não', 'Já vi'].some(
+        (label) =>
+          neighbors.filter((b) => b.textContent?.trim() === label).length !== 1,
+      ) ||
+      neighbors.some((b) => getComputedStyle(b).touchAction !== 'auto')
+    )
+      throw new Error('Unexpected neighboring vote policy')
+  }
+  for (const label of targets) {
     const matches = buttons.filter((b) => b.textContent?.trim() === label)
     const button = matches[0]
     if (
       matches.length !== 1 ||
       !(button instanceof HTMLButtonElement) ||
       button.disabled ||
-      getComputedStyle(button).touchAction !== 'auto'
+      getComputedStyle(button).touchAction !== expected
     )
       throw new Error('Unexpected vote control')
-    if (change) button.style.touchAction = 'manipulation'
+    if (change === true) button.style.touchAction = 'manipulation'
   }
   const events: NonNullable<VoteWindow['voteEvents']> = []
   ;(window as VoteWindow).voteEvents = events
