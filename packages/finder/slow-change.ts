@@ -3,6 +3,7 @@
 // its place. `slow-file.ts` has the rule. What a file is, how it opens and
 // what a change does are the player's.
 
+import { isAside } from './audio-role.ts'
 import { alignedPlayback, type Alignment } from './aligned-playback.ts'
 export type { ReadAlignment } from './aligned-playback.ts'
 import { namesLanguage } from './language-lists.ts'
@@ -54,10 +55,12 @@ export function handoffVoice(
   originals: readonly string[] | undefined,
   confirmed?: string | null,
 ) {
-  type Track = { enabled: boolean; language: string }
+  type Track = { enabled: boolean; language: string; label?: string }
   const tracks = (video as { audioTracks?: ArrayLike<Track> }).audioTracks
-  const track = Array.from(tracks ?? []).find(({ enabled }) => enabled)
-  if (tracks?.length && !track) return false
+  const enabled = Array.from(tracks ?? []).filter((track) => track.enabled)
+  const [track] = enabled
+  if (tracks?.length && (enabled.length !== 1 || !track || isAside(track)))
+    return false
   const film = names(wanted) ? wanted : undefined
   const expected = film ? [film] : (originals ?? [])
   if (!expected.length) return true
@@ -119,7 +122,7 @@ export class SlowFiles {
 
   restoreFailed(now: number) {
     this.delay = recoveryDelay(this.delay)
-    this.retryAt = now + this.delay
+    this.retryAt = now + WINDOW_MS * 2 + this.delay
     this.watch.again()
   }
 
@@ -379,6 +382,14 @@ export class SlowChange<F extends SourceDetail, S> {
       return { length, another: other ? trial?.file : undefined }
     }
     trial.alignment?.stop()
+    if (trial.opened && trial.element && trial.alignment) {
+      const source = this.of.alignment?.(trial.opened, trial.element)
+      if (!source) {
+        this.cancel()
+        return { length }
+      }
+      trial.element.muted = source.film.muted
+    }
     if (trial.opened) {
       const error = trial.element
         ? this.refusal(trial, trial.element, position)
@@ -442,26 +453,12 @@ export class SlowChange<F extends SourceDetail, S> {
       trial.element &&
       (trial.alignment || this.keepsUp(now, trial, trial.element, film))
     ) {
-      const error = this.refusal(trial, trial.element, film.at)
-      if (error) return this.passOver(trial, error)
-      if (this.of.alignment) {
-        const video = trial.element
-        const source = this.of.alignment(trial.opened!, video)
-        if (
-          !source ||
-          !source.film.requestVideoFrameCallback ||
-          !video.requestVideoFrameCallback
-        )
-          return this.end()
-        trial.alignment ??= alignedPlayback(source, video, trial.stop.signal)
-        const aligned = trial.alignment.take()
-        if (aligned === undefined) return
-        if (!aligned) return this.end()
-      }
-      this.disconnect?.()
-      this.done = true
-      this.dropLinks()
-      return this.of.won(trial.opened!, trial.began)
+      return this.transfer(
+        trial,
+        trial.element,
+        film.at,
+        stands && film.held === 0,
+      )
     }
     if (trial.pace.keeps === false) this.passOver(trial, new TooSlow())
     else if (!trial.opened && now - trial.opens >= this.limit(trial))
@@ -652,6 +649,68 @@ export class SlowChange<F extends SourceDetail, S> {
     )
       return new TooLate()
     return this.of.refused(trial.opened!, video)
+  }
+
+  private transfer(
+    trial: Trial<F, S>,
+    video: HTMLVideoElement,
+    at: number,
+    stopped: boolean,
+  ) {
+    if (this.done || this.trial !== trial) return
+    const error = this.refusal(trial, video, at)
+    if (error) return this.passOver(trial, error)
+    if (this.of.alignment) {
+      const source = this.of.alignment(trial.opened!, video)
+      if (!source) return this.end()
+      if (stopped) {
+        trial.alignment?.stop()
+        const muted = source.film.muted
+        source.film.muted = true
+        video.muted = muted
+      } else {
+        if (
+          !source.film.requestVideoFrameCallback ||
+          !video.requestVideoFrameCallback ||
+          (source.read.allowed &&
+            (!source.read.allowed(source.film, at) ||
+              !source.read.allowed(video, at)))
+        )
+          return this.end()
+        if (!trial.alignment) {
+          trial.alignment = alignedPlayback(
+            source,
+            video,
+            trial.stop.signal,
+            () => {
+              const film = source.film
+              if (
+                film.paused ||
+                film.seeking ||
+                this.trial !== trial ||
+                this.done
+              )
+                return
+              const position = film.currentTime * 1000
+              if (
+                this.of.restoring &&
+                (!comparisonsAllowed() ||
+                  heldTo(film) - position < READY_MS * film.playbackRate)
+              )
+                return this.end()
+              this.transfer(trial, video, position, false)
+            },
+          )
+        }
+        const aligned = trial.alignment.take(source)
+        if (aligned === undefined) return
+        if (!aligned) return this.end()
+      }
+    }
+    this.disconnect?.()
+    this.done = true
+    this.dropLinks()
+    return this.of.won(trial.opened!, trial.began)
   }
 
   /** Whether the file, which said its length as it opened, is not the film. */

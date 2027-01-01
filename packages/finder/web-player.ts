@@ -36,9 +36,11 @@ import {
   lookAt,
   readsAlone,
 } from './media-reading'
+import { continuesPlaying } from './aligned-playback'
 import { MOVES_KEEPS_MS, networkStep, PlayNetwork } from './network-speed'
 import {
   handoffVoice,
+  type ReadAlignment,
   PreviewError,
   SlowChange,
   SlowFiles,
@@ -1473,6 +1475,7 @@ export function styledDefault(
 }
 
 export type FilmPlayerProps = {
+  readAlignment?: ReadAlignment
   /** Episode history belongs to the profile before a series voice is inherited. */
   historyProfile?: PlaybackProfile
   responseSession?: string
@@ -5239,15 +5242,47 @@ function useSource(
       reads &&
       source !== undefined &&
       !source.supplied &&
+      !source.byHand &&
+      !source.manual &&
       !pending &&
       !failure &&
       // A slow start has its own rule (#3242).
       pictured.current === source.url &&
-      converting !== source.fileId &&
-      slow.current.mayLeave(source)
-    if (slow.current.watch.slow(now, film, counts, network().almost(now, film)))
+      converting !== source.fileId
+    const measuring = network().almost(now, film)
+    if (
+      slow.current.watch.slow(
+        now,
+        film,
+        counts,
+        measuring || !source || !slow.current.mayLeave(source),
+      )
+    )
       return leaveSlow(source!, now)
-    const restore = slow.current.restore(now, film, counts && !exact.current)
+    if (measuring || !counts || !source || exact.current || heldHeight(source))
+      return
+    const voice = spokenNow() ?? wantedAudio()
+    if (
+      !voice ||
+      !speaks(source.originalAudio ?? listed.current.originalAudio, voice)
+    )
+      return
+    const video = live()
+    if (
+      !video ||
+      !props.readAlignment ||
+      props.readAlignment.allowed?.(video, film.at) === false
+    )
+      return
+    const restore = slow.current.restore(
+      now,
+      film,
+      true,
+      heightOf(source),
+      besidesSlow(source, voice, 'higher').filter((file) =>
+        speaks(file.audio, voice),
+      ),
+    )
     if (restore) leaveSlow(source!, now, restore)
   }
   /** What the network brings, by a film that the browser reads by itself from
@@ -5333,7 +5368,7 @@ function useSource(
   function besidesSlow(
     from: Source,
     voice: string | undefined,
-    restore?: number,
+    restore?: number | 'higher',
     turn?: string,
   ) {
     const cap = capOf(maxResolution)
@@ -5351,7 +5386,8 @@ function useSource(
           d.fileId !== from.fileId &&
           from.sources.includes(d.next) &&
           !out.some((files) => files.current.has(d.fileId!)) &&
-          (restore ? d.resolution === restore : !slow.current.passes(d)) &&
+          (restore === 'higher' ||
+            (restore ? d.resolution === restore : !slow.current.passes(d))) &&
           !aside.has(d.fileId) &&
           accepts(d, turn),
       )
@@ -5392,7 +5428,27 @@ function useSource(
             setReplacement(undefined)
             engine.activate(from.url)
           })
-          return openBeside(mine, file, wanted, signal, placed, original)
+          return openBeside(
+            mine,
+            file,
+            wanted,
+            signal,
+            (video) => {
+              const current = live()
+              const active =
+                current && showing(subtitleTracks(current.textTracks))
+              if (active) {
+                const same = subtitleTracks(video.textTracks).filter(
+                  (track) =>
+                    track.language === active.language &&
+                    track.kind === active.kind,
+                )
+                if (same.length === 1) same[0]!.mode = 'showing'
+              }
+              placed(video)
+            },
+            original,
+          )
         },
         failed(file, error, early) {
           tells(besideFailure(error))
@@ -5406,17 +5462,59 @@ function useSource(
             from.originalAudio ?? listed.current.originalAudio,
           )
         },
+        alignment(found, video) {
+          const film = live()
+          const read = props.readAlignment
+          const originals = from.originalAudio ?? listed.current.originalAudio
+          if (
+            !film ||
+            !read ||
+            !wanted ||
+            !speaks(originals, wanted) ||
+            film.dataset.styledLanguage ||
+            !handoffVoice(film, wanted, originals, audioHint(from))
+          )
+            return
+          const detail = detailOf(found)
+          if (
+            !detail ||
+            !eligibleChallenger(
+              detail,
+              capOf(maxResolution),
+              heldHeight(from),
+              output(),
+            )
+          )
+            return
+          if (
+            video.videoHeight &&
+            detail.resolution &&
+            !matchesQuality(
+              detail.resolution,
+              pictureHeight(
+                video.videoWidth,
+                video.videoHeight,
+                detail.resolution,
+              ),
+            )
+          )
+            return
+          return { film, original: language(wanted), read }
+        },
         won(found, since) {
           slow.current.watch.prepared(performance.now() - now)
           tells('changed')
-          tellDelivery(from, 'stalled')
-          tellSlow(route)
+          if (!restore) {
+            tellDelivery(from, 'stalled')
+            tellSlow(route)
+          }
           slowChange.current = undefined
           takeSlow(from, found, since)
         },
         over() {
           tells('kept')
-          if (!restore) slow.current.keeps(from)
+          if (restore) slow.current.restoreFailed(performance.now())
+          else slow.current.keeps(from)
           dropSlow()
           if (!restore) void recheckPreparing(from)
         },
@@ -12128,7 +12226,7 @@ export function usePlayer(
       controls.opensAtLast()
       jumped.current = playedSeconds(video)
       setOpened(video)
-      if (sought > MOMENT) rememberPosition(video)
+      if (continuesPlaying(video) || sought > MOMENT) rememberPosition(video)
       if (video.currentTime !== position.current) {
         resuming.current = position.current
         sent.current = true
