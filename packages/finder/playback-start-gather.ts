@@ -7,6 +7,7 @@
 // `open`: a receiver opens its half.
 import { SLOW_START_MS } from './playback-outcome.ts'
 import {
+  START_CONTROLS,
   startOutcome,
   STEADY_MS,
   type StartEvent,
@@ -40,8 +41,8 @@ export type Intent = {
 }
 
 const isOver = (teller: StartTeller) => {
-  const { verdict, waiting } = teller.outcome()
-  return verdict !== 'undecided' && !waiting
+  const { verdict, waiting, observingLateStart } = teller.outcome()
+  return verdict !== 'undecided' && !waiting && !observingLateStart
 }
 
 export function playbackStarts(
@@ -93,7 +94,17 @@ export function playbackStarts(
     const { startMs = Infinity } = startOutcome(start.soonest)
     return startMs <= SLOW_START_MS
   }
+  // Resource Timing may become visible after the last media event. Read it
+  // before a verdict can flush the report, without calling back into tell.
+  function collectFirstByte() {
+    const byte = film?.takeFirstByte()
+    if (byte) record(byte)
+  }
   function tell(event: StartEvent, earliest = event.at) {
+    if (event.type !== 'firstByte') collectFirstByte()
+    record(event, earliest)
+  }
+  function record(event: StartEvent, earliest = event.at) {
     if (!start) return
     const begins = event.type === 'started' || waits()
     if (begins && event.type !== 'seen' && event.type !== 'stage')
@@ -150,7 +161,9 @@ export function playbackStarts(
     // Whatever was still under way is left for this one.
     if (start) left()
     if (element) staysPut(element)
-    const teller = tellStart(open(sample), send)
+    const report = open(sample)
+    const labeled = START_CONTROLS.some((kind) => kind === sample)
+    const teller = tellStart(labeled ? { ...report, sample } : report, send)
     start = { teller, at, sample, soonest: [] }
     timer = setInterval(guarded(look), LOOK_MS)
     document.addEventListener('visibilitychange', heardHidden)
@@ -162,22 +175,32 @@ export function playbackStarts(
     stop()
   }
 
+  function endFilm() {
+    collectFirstByte()
+    film?.end()
+    film = undefined
+  }
   function retry() {
     admits(true)
     const moving = waits() ? undefined : film?.moving()
-    if (moving !== undefined)
-      tell({ type: 'picture', moving: false, at: moving })
-    film?.end()
-    film = shown = undefined
-    now('retry')
+    endFilm()
+    shown = undefined
+    if (!start || moving === undefined) return now('retry')
+    // Replay sorts by time. Count the retry at the same boundary as the
+    // interruption, before the stopped picture closes the report.
+    const at = Math.max(
+      moving,
+      start.at + (start.teller.outcome().startMs ?? 0),
+    )
+    tell({ type: 'retry', at })
+    tell({ type: 'picture', moving: false, at })
   }
   /** One more file of the same start, and no stop: it only stops if the new
    * picture does not come in time. */
   function replace() {
     const before = film?.shown()
     if (waits() || !before) return retry()
-    film?.end()
-    film = undefined
+    endFilm()
     shown = before
     now('retry')
   }
@@ -189,7 +212,7 @@ export function playbackStarts(
   }
   function watch(video: HTMLVideoElement) {
     if (!start || (film && element === video)) return
-    film?.end()
+    endFilm()
     element = video
     film = watchFilm(video, tell, heard, breaks, shown)
     shown = undefined

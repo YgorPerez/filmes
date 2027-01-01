@@ -54,7 +54,7 @@ internal class PlaybackStarts(
         var openedAt: Long? = null
         val eye = FilmEye(::tell)
         val intent get() = events.first() as StartEvent.Started
-        val over get() = outcome.verdict != StartVerdict.UNDECIDED && !outcome.waiting
+        val over get() = outcome.verdict != StartVerdict.UNDECIDED && !outcome.waiting && !outcome.observingLateStart
         fun report() = startReport(id, if (controlled()) "controlled" else if (own) "own-copy" else "real", mode(), events)
 
         fun tell(event: StartEvent) {
@@ -63,12 +63,18 @@ internal class PlaybackStarts(
             if (event is StartEvent.Seen && events.last() is StartEvent.Seen) events.removeAt(events.lastIndex)
             val often = event is StartEvent.Seen || event is StartEvent.Stage || event is StartEvent.Retry
             if (events.size >= MOST_TOLD - if (often) SPARE else 0) return
+            if (events.size < MOST_TOLD - SPARE) {
+                val at = watched?.playback?.arrivals?.firstByteAt
+                if (at != null && at >= intent.at && events.none { it is StartEvent.FirstByte })
+                    events += StartEvent.FirstByte(at)
+            }
             val before = outcome
             events += event
             outcome = startOutcome(events)
             if (before.waiting && !outcome.waiting) opened(clock())
             // A download plays with no request of its own: the app's next opening sends it.
-            if (outcome.verdict != before.verdict || outcome.waiting != before.waiting) keep(report(), !own)
+            if (outcome.verdict != before.verdict || outcome.waiting != before.waiting ||
+                outcome.observingLateStart != before.observingLateStart) keep(report(), !own)
         }
 
         /** The file on its way got to the film, or gave way to another. */
@@ -248,9 +254,10 @@ internal class PlaybackStarts(
 
     /** [player] is the title's from here on. */
     fun watch(player: ExoPlayer, playback: TitlePlayback) = guarded {
-        drop(keepStart = true)
-        val current = start?.takeUnless { it.over } ?: return
+        val current = start?.takeUnless { it.over } ?: return drop(keepStart = true)
+        // Retry reads the previous file's first byte before its listener goes away.
         if (current.files++ > 0) reopened() else current.openedAt = clock()
+        drop(keepStart = true)
         // A film that began goes on: it only stops if the new picture does not come in time.
         current.eye.jumped()
         watched = Watched(player, playback, current.eye)
@@ -351,6 +358,13 @@ internal class PlaybackStarts(
             val ago = (System.currentTimeMillis() - playoutStartSystemTimeMs).coerceIn(0, HELD_MS)
             eye.playing(maxOf(clock() - ago, since))
             look()
+        }
+
+        override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
+                                                initializedTimestampMs: Long, initializationDurationMs: Long) = guarded {
+            val current = start ?: return
+            if (watched === this && initializedTimestampMs >= current.intent.at &&
+                current.events.none { it is StartEvent.DecoderReady }) current.tell(StartEvent.DecoderReady(initializedTimestampMs))
         }
 
         override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) {

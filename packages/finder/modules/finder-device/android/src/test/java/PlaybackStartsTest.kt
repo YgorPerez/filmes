@@ -254,7 +254,42 @@ class PlaybackStartsTest {
         begins()
         run(12)
         near(10_000, outcome().startMs)
+        val events = events(told.last())
+        val began = events.first().at + outcome().startMs!!
+        assertTrue(events.any { it is StartEvent.Seen && it.at >= began + STEADY_MS })
         assertEquals(StartVerdict.MISSED, outcome().verdict)
+    }
+
+    @Test fun firstPositiveNetworkReadUsesTheIntentClock() {
+        screen
+        file()
+        val source = androidx.media3.datasource.ByteArrayDataSource(ByteArray(1))
+        val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
+        val arrivals = openedPlayback!!.arrivals
+        arrivals.onBytesTransferred(source, spec, true, 0)
+        wait(1)
+        val first = android.os.SystemClock.elapsedRealtime()
+        arrivals.onBytesTransferred(source, spec, true, 1)
+        wait(1)
+        arrivals.onBytesTransferred(source, spec, true, 1)
+        frame()
+        speaker()
+        run(12)
+        assertEquals(first, events(told.last()).filterIsInstance<StartEvent.FirstByte>().single().at)
+    }
+
+    @Test fun decoderReadinessIsReportedOnceWithoutANameOrInventedBytes() {
+        screen
+        file()
+        repeat(2) { analytics { onVideoDecoderInitialized(time, "private-decoder", android.os.SystemClock.elapsedRealtime(), 2L) } }
+        frame()
+        speaker()
+        run(12)
+        val observations = told.last().getJSONArray("events")
+        val types = List(observations.length()) { observations.getJSONObject(it).getString("type") }
+        assertEquals(1, types.count { it == "decoderReady" })
+        assertFalse("firstByte" in types)
+        assertFalse("private-decoder" in told.toString())
     }
 
     @Test fun aFirstFrameThatFreezesIsNoStart() {
@@ -360,6 +395,22 @@ class PlaybackStartsTest {
         assertEquals(StartVerdict.PASSED, outcome.verdict)
         assertEquals(original, screen.trace.id)
         assertEquals(1, outcome.retries)
+    }
+
+    @Test fun aRetryKeepsThePreviousFilesFirstByte() {
+        screen
+        file()
+        val player = screen.window.decorView.allViews.filterIsInstance<PlayerView>().first { it.player != null }.player as ExoPlayer
+        val starts = ReflectionHelpers.getField<Lazy<PlaybackStarts>>(screen, "starts\$delegate").value
+        val first = android.os.SystemClock.elapsedRealtime()
+        openedPlayback!!.arrivals.onBytesTransferred(
+            androidx.media3.datasource.ByteArrayDataSource(ByteArray(1)),
+            androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY), true, 1,
+        )
+        starts.watch(player, TitlePlayback(null))
+        starts.left()
+        assertEquals(1, outcome().retries)
+        assertEquals(first, events(told.last()).filterIsInstance<StartEvent.FirstByte>().single().at)
     }
 
     /** The film's own player goes on to a file that waited in its memory, as with one decoder (#5003). */

@@ -209,3 +209,30 @@ test('a Cast says the least and the most its starts took', () => {
     startAtMost: { count: 1, medianMs: 4600 },
   })
 })
+
+test('diagnostics include every outcome once and separate known controls', () => {
+  const report = lastStarts([
+    start({ stages: { motion: 300, stable: 13_000 }, retries: 2 }),
+    missed('media', { stages: { firstByte: 0, wait: 700 }, retries: 1 }),
+    missed('cancelled', { cancelled: true, stages: { wait: 200 } }),
+    { ...lost, stages: { list: 0, firstByte: 600 } },
+    start({ sample: 'cold' }),
+    start({ sample: 'warm' }),
+    start({ sample: 'resumed' }),
+  ])
+  expect(report.real.phone?.diagnostics).toEqual({
+    starts: 4,
+    retried: 2,
+    retries: 3,
+    spans: { list: { count: 1, medianMs: 0 } },
+    elapsed: {
+      motion: { count: 1, medianMs: 300 },
+      stable: { count: 1, medianMs: 13_000 },
+      firstByte: { count: 2, medianMs: 0 },
+      wait: { count: 2, medianMs: 200 },
+    },
+  })
+  expect(report.real.phone?.conclusive).toBe(3)
+  for (const kind of ['cold', 'warm', 'resumed'] as const)
+    expect(report.controls[kind].phone?.conclusive).toBe(1)
+})

@@ -80,7 +80,13 @@ export type StartFailure = (typeof START_FAILURES)[number]
 /** Only `real` starts are counted among the last 100. `own-copy`, a Download or
  * a file of her own, waits for no server and would lift the score;
  * `controlled` is a test run. */
-export const START_SAMPLES = ['real', 'own-copy', 'controlled'] as const
+export const START_CONTROLS = ['cold', 'warm', 'resumed'] as const
+export const START_SAMPLES = [
+  'real',
+  'own-copy',
+  'controlled',
+  ...START_CONTROLS,
+] as const
 export type StartSample = (typeof START_SAMPLES)[number]
 
 /** How long the film must go on without a stop once it began. */
@@ -94,6 +100,7 @@ export type StartEvent = { readonly at: number } & (
       readonly stage: StartStage
       readonly from: number
     }
+  | { readonly type: 'firstByte' | 'decoderReady' }
   /** The same file again, or another one. */
   | { readonly type: 'retry' }
   /** Moving is two frames of different moments of the film on the screen, not
@@ -132,7 +139,21 @@ export type StartReason =
   | 'ended'
   | 'unmeasured'
 
+export const START_ELAPSED = [
+  'firstByte',
+  'decoderReady',
+  'motion',
+  'audio',
+  'wait',
+  'stable',
+] as const
+
 export type StartOutcome = {
+  /** A slow start has missed already but its stability is still unknown. */
+  observingLateStart?: true
+  /** First observations since intent, including attempts that gave way.
+   * Cast times are lower bounds. Only a vouched window proves stability. */
+  elapsed?: Partial<Record<(typeof START_ELAPSED)[number], number>>
   verdict: 'undecided' | 'passed' | 'missed' | 'inconclusive'
   /** Of a miss or an inconclusive: the first one, and the only one. */
   reason?: StartReason
@@ -186,12 +207,15 @@ function follow() {
     waiting: true,
   }
   delete outcome.reason
+  const elapsed: NonNullable<StartOutcome['elapsed']> = {}
+  outcome.elapsed = elapsed
   let moving = false
   let sound: 'playing' | 'stopped' | 'none' | 'unknown' = 'stopped'
   let unsure = false
 
   /** The first verdict stays. */
   function decide(verdict: StartOutcome['verdict'], reason?: StartReason) {
+    delete outcome.observingLateStart
     if (outcome.verdict !== 'undecided') return
     outcome.verdict = verdict
     if (reason) outcome.reason = reason
@@ -200,14 +224,21 @@ function follow() {
   function shown(at: number) {
     const playing = moving && sound !== 'stopped'
     if (playing && outcome.waiting) {
+      elapsed.wait = at
       outcome.startMs = at
       outcome.waiting = false
       unsure = sound === 'unknown'
+      if (outcome.reason === 'slow') outcome.observingLateStart = true
     } else if (!playing && !outcome.waiting) decide('missed', 'stalled')
   }
 
   function retry() {
-    if (outcome.waiting || outcome.verdict === 'undecided') outcome.retries++
+    if (
+      outcome.waiting ||
+      outcome.verdict === 'undecided' ||
+      outcome.observingLateStart
+    )
+      outcome.retries++
     if (!outcome.waiting) return
     // What the dropped file had is not of the next one.
     moving = false
@@ -228,7 +259,10 @@ function follow() {
     if (startMs === undefined || !(at - startMs >= STEADY_MS)) return false
     if (type === 'seen') {
       if (unsure) decide('inconclusive', 'unmeasured')
-      else decide('passed')
+      else if (outcome.verdict === 'undecided' || outcome.observingLateStart) {
+        elapsed.stable = startMs + STEADY_MS
+        decide('passed')
+      }
     }
     return type !== 'lost'
   }
@@ -236,20 +270,28 @@ function follow() {
   function tell(event: StartEvent) {
     const over = !outcome.waiting && outcome.startMs === undefined
     if (over) return
+    if (event.type === 'firstByte' || event.type === 'decoderReady') {
+      elapsed[event.type] ??= event.at
+      return
+    }
     if (outcome.waiting && event.at > SLOW_START_MS) decide('missed', 'slow')
     if (steady(event)) return
     switch (event.type) {
       case 'picture':
+        if (event.moving) elapsed.motion ??= event.at
         moving = event.moving
         return shown(event.at)
       case 'sound':
+        if (event.state === 'playing') elapsed.audio ??= event.at
         sound = event.state
         return shown(event.at)
       case 'retry':
         return retry()
       case 'left':
+        elapsed.wait ??= event.at
         return left()
       case 'failed':
+        elapsed.wait ??= event.at
         decide('missed', event.why)
         outcome.waiting = false
         return
@@ -279,6 +321,7 @@ function stageTimes(stages: readonly Stage[], until = Infinity) {
   )) {
     const began = Math.max(from, told[stage] ?? 0)
     const ended = Math.min(at, until)
+    if (at === from && from >= 0 && at <= until) times[stage] ??= 0
     if (ended <= began) continue
     times[stage] = (times[stage] ?? 0) + ended - began
     told[stage] = ended
@@ -301,7 +344,7 @@ export function startOutcome(events: readonly StartEvent[]): StartOutcome {
       stages.push({ ...event, at, from: event.from - intent.at })
     else if (at >= 0) tell({ ...event, at })
   }
-  outcome.stages = stageTimes(stages, outcome.startMs)
+  outcome.stages = stageTimes(stages, outcome.elapsed?.wait)
   return outcome
 }
 
