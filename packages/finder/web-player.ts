@@ -3150,7 +3150,7 @@ function measuredStarts(
     selected(path?: string) {
       proxyPath = path
     },
-    retry: () => follow(start.retry),
+    retry: (video?: HTMLVideoElement) => follow(() => start.retry(video)),
     replace: () => follow(start.replace),
   }
 }
@@ -4097,7 +4097,7 @@ function useSource(
     setAwaited({ url: shown.url, at, video, since, broke })
     setRecovering(SAME_PLACE)
     recover('same_file')
-    starts.retry()
+    starts.retry(video)
   }
   /** Counts the time from `last`, and gives whether the file is well again. */
   const tryGoesOn = useEffectEvent((url: string, ms: number, from?: number) => {

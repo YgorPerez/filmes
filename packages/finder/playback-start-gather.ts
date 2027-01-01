@@ -213,8 +213,10 @@ export function playbackStarts(
     film?.end()
     film = undefined
   }
-  function retry() {
-    play?.follow.detach()
+  function retry(continuing?: HTMLVideoElement) {
+    // The same file can resume before the player ever reloads it.
+    if (continuing) play?.follow.attach(continuing)
+    else play?.follow.detach()
     admits(true)
     const moving = waits() ? undefined : film?.moving()
     endFilm()
