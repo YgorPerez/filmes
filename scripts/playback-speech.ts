@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { cleanClips, retainClip, type ClipPermit } from './playback-clips.ts'
 import type { LabTrial } from '../frontend/scripts/playback-chromium.ts'
 import { randomUUID } from 'node:crypto'
 import {
@@ -183,12 +185,16 @@ export async function simulateSpeech(
   trial: Fixture,
   recognize: Recognize,
   originalOnly?: () => Fixture | Promise<Fixture>,
+  permit?: ClipPermit & { home: string },
 ) {
+  if (permit) cleanClips(permit.home)
   const report = await compare(
     trial,
     recognize,
     (input, request) => input.element.evaluate(isolatedOutput, request),
     originalOnly,
+    permit,
+    permit?.home,
   )
   return { source: 'synthetic' as const, ...report }
 }
@@ -200,6 +206,7 @@ async function observe(trial: LabTrial, request: Request) {
     typeof trial.prepare !== 'function'
   )
     throw new Error('invalid-lab-trial')
+  if (request.role === 'primary') cleanClips()
   const { chromiumOutput } =
     await import('../frontend/scripts/playback-chromium.ts')
   return chromiumOutput(trial, request)
@@ -209,12 +216,16 @@ export async function verifySpeech(
   trial: LabTrial,
   worker: { python: string; modelCache: string },
   originalOnly?: () => LabTrial | Promise<LabTrial>,
+  permit?: ClipPermit,
 ) {
+  if (process.env.NODE_ENV === 'production')
+    throw new Error('production-capture-disabled')
   const report = await compare(
     trial,
     offlineWhisper(worker.python, worker.modelCache),
     observe,
     originalOnly,
+    permit,
   )
   return { source: 'chromium' as const, ...report }
 }
@@ -224,10 +235,14 @@ async function compare<T extends Trial>(
   recognize: Recognize,
   capture: Collect<T>,
   originalOnly?: () => T | Promise<T>,
+  permit?: ClipPermit,
+  home = homedir(),
 ) {
   const original = language(trial.intent?.requested?.original ?? null)
   const output = await collect(trial, 'primary', capture)
   const primary = inspect(output, recognize)
+  if (original && primary.route === 'same' && primary.file === 'same')
+    retainClip(home, permit, 'primary', primary.verdict, output.pcm)
   if (!original || primary.verdict !== 'inconclusive' || !originalOnly)
     return { primary, control: null }
   try {
@@ -246,7 +261,10 @@ async function compare<T extends Trial>(
     ) {
       return { primary, control: null }
     }
-    return { primary, control: inspect(sample, recognize, true) }
+    const result = inspect(sample, recognize, true)
+    if (result.file !== 'changed')
+      retainClip(home, permit, 'control', result.verdict, sample.pcm)
+    return { primary, control: result }
   } catch {
     // Extraction and capture errors can contain private media paths or URLs.
     return {

@@ -1,4 +1,8 @@
-import { expect, it } from 'vite-plus/test'
+import { cleanClips, resolveClip } from './playback-clips.ts'
+import fs, { readdirSync, readFileSync } from 'node:fs'
+import { tempFolder } from '../packages/engine/test/temp-folder.ts'
+import { join } from 'node:path'
+import { onTestFinished, vi, expect, it } from 'vite-plus/test'
 import {
   simulateSpeech,
   verifySpeech,
@@ -433,3 +437,163 @@ it.each(['throw', 'reject', 'capture', 'recognition'])(
     expect(JSON.stringify(report)).not.toContain('private-sentinel')
   },
 )
+
+function authorizedWindow() {
+  const home = tempFolder('speech')
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  return {
+    home,
+    authorized: true as const,
+    role: 'primary' as const,
+    offsetMs: 1,
+    durationMs: 2,
+  }
+}
+
+it('retains only the authorized failed interval outside the report', async () => {
+  const permit = authorizedWindow()
+  const pcm = new Int16Array(160000).fill(200).fill(42, 16, 48)
+  const report = await simulateSpeech(
+    fixture({ ...output, pcm }),
+    () => ({ ...english, language: 'cs' }),
+    undefined,
+    permit,
+  )
+  const folder = join(permit.home, '.finder-lab-clips')
+  const files = readdirSync(folder)
+  expect(files).toHaveLength(1)
+  expect(readFileSync(join(folder, files[0]))).toEqual(
+    Buffer.from(pcm.slice(16, 48).buffer),
+  )
+  expect(JSON.stringify(report)).not.toContain(files[0])
+})
+
+async function inconclusive() {
+  const permit = authorizedWindow()
+  await simulateSpeech(fixture(output), () => null, undefined, permit)
+  const folder = join(permit.home, '.finder-lab-clips')
+  const [name] = readdirSync(folder)
+  return { folder, name, home: permit.home }
+}
+
+it('resumes the original 72 hour deadline after restart', async () => {
+  const { folder, home } = await inconclusive()
+  vi.clearAllTimers()
+  vi.advanceTimersByTime(72 * 3600000 - 1)
+  cleanClips(home)
+  expect(readdirSync(folder)).toHaveLength(1)
+  vi.advanceTimersByTime(1)
+  expect(readdirSync(folder)).toEqual([])
+})
+
+it('removes an expired interval on startup', async () => {
+  const { folder, home } = await inconclusive()
+  vi.clearAllTimers()
+  vi.advanceTimersByTime(72 * 3600000)
+  cleanClips(home)
+  expect(readdirSync(folder)).toEqual([])
+})
+
+it('resolves a single local clip without accepting paths', async () => {
+  const { folder, home, name } = await inconclusive()
+  expect(resolveClip('../' + name, home)).toBe(false)
+  expect(readdirSync(folder)).toEqual([name])
+  expect(resolveClip(name, home)).toBe(true)
+  expect(readdirSync(folder)).toEqual([])
+})
+
+it('remembers resolution through a failed delete and restart without leaking paths', async () => {
+  const { folder, home, name } = await inconclusive()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const remove = vi.spyOn(fs, 'unlinkSync').mockImplementationOnce(() => {
+    throw Object.assign(new Error('private-sentinel'), { code: 'EBUSY' })
+  })
+  onTestFinished(() => {
+    remove.mockRestore()
+    log.mockRestore()
+  })
+  expect(resolveClip(name, home)).toBe(false)
+  expect(log.mock.calls).toEqual([['lab-clip', 'delete', 'EBUSY']])
+  vi.clearAllTimers()
+  cleanClips(home)
+  expect(readdirSync(folder)).toEqual([])
+})
+
+it('skips successful, unauthorized, unbound and out-of-window samples', async () => {
+  const permit = authorizedWindow()
+  const trial = fixture(output)
+  await simulateSpeech(trial, () => english, undefined, permit)
+  await simulateSpeech(trial, () => null, undefined, {
+    ...permit,
+    authorized: false,
+  })
+  await simulateSpeech(
+    fixture({ ...output, effective: { ...output.effective, route: 2 } }),
+    () => null,
+    undefined,
+    permit,
+  )
+  await simulateSpeech(fixture(output, 'stale'), () => null, undefined, permit)
+  await simulateSpeech(trial, () => null, undefined, {
+    ...permit,
+    offsetMs: 9999,
+  })
+  expect(readdirSync(permit.home)).toEqual([])
+})
+
+it('keeps only the separately authorized original control when it fails', async () => {
+  const permit = authorizedWindow()
+  const control = () => fixture(single)
+  const trial = fixture({ ...output, pcm: null })
+  const window = { ...permit, role: 'control' as const }
+  await simulateSpeech(trial, () => english, control, window)
+  expect(readdirSync(permit.home)).toEqual([])
+  await simulateSpeech(trial, () => null, control, window)
+  expect(readdirSync(join(permit.home, '.finder-lab-clips'))).toHaveLength(1)
+})
+
+it('refuses retention in production even with a lab permit', async () => {
+  const permit = authorizedWindow()
+  vi.stubEnv('NODE_ENV', 'production')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  await simulateSpeech(fixture(output), () => null, undefined, permit)
+  expect(readdirSync(permit.home)).toEqual([])
+})
+
+it('blocks the real lab before preparation in production', async () => {
+  vi.stubEnv('NODE_ENV', 'production')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const trial = {
+    ...fixture(output),
+    input: '',
+    prepare: () => Promise.resolve(),
+  }
+  await expect(
+    verifySpeech(trial, { python: 'unused', modelCache: 'unused' }),
+  ).rejects.toThrow('production-capture-disabled')
+})
+
+it('retries expired clips after an inaccessible directory without renewing the deadline', async () => {
+  const { folder, home } = await inconclusive()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const scan = vi.spyOn(fs, 'readdirSync').mockImplementationOnce(() => {
+    throw Object.assign(new Error('private-sentinel'), { code: 'EACCES' })
+  })
+  onTestFinished(() => {
+    scan.mockRestore()
+    log.mockRestore()
+  })
+  vi.advanceTimersByTime(72 * 3600000)
+  expect(log.mock.calls).toEqual([['lab-clip', 'scan', 'EACCES']])
+  expect(readdirSync(folder)).toHaveLength(1)
+  vi.advanceTimersByTime(60000)
+  expect(readdirSync(folder)).toEqual([])
+  expect(cleanClips(home)).toBe(true)
+})

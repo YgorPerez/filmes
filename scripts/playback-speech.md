@@ -45,3 +45,11 @@ Confie apenas em preparação e player locais revisados, na origem da mídia, no
 - **E05, relato do laboratório Windows ligado ao #5353.** Na rota natural o Chrome não identificou a faixa ativa. Houve decodificação. A janela HLS de 0 a 34 s teve fala insuficiente. Resultado inconclusivo.
 - **Metadados e controle separado do E05.** Duas faixas, codec da primeira desconhecido e segunda AAC em inglês. No controle isolado da segunda faixa, de 600 a 629 s, o Whisper base identificou inglês com 0,972 em três segmentos e 5,5 s após VAD. Sem prova de identidade binária com a rota natural. Essa medição foi comunicada pelo laboratório e não foi repetida neste ramo.
 - **Controle sintético deste ramo.** No Chromium headless 159.0.8154.6, 18 s de voz sintética em inglês do Windows passaram pelo elemento, pelo Web Audio e pelo reconhecedor local. Quatro segmentos, 16,24 s e probabilidade 0,99970. Sem legendas. Nenhum arquivo de mídia gravado.
+
+## Recorte local autorizado (#6264)
+
+Por padrão, descarte todas as amostras. Só no laboratório isolado, se houver autorização para guardar um intervalo necessário à investigação, passe a `verifySpeech` um quarto argumento como `{ authorized: true, role: 'control', offsetMs: 2000, durationMs: 3000 }`. Escolha uma única tentativa (`primary` ou `control`) e conte os milissegundos a partir do início da janela medida. Só uma divergência ou um resultado inconclusivo com amostras vinculadas à tentativa pode gerar o recorte.
+
+Use uma conta com pasta pessoal local, privada e fora de sincronização e backup. O PCM mono de 16 kHz e 16 bits fica em `~/.finder-lab-clips`. Nunca anexe nem envie o arquivo. Quando resolver o caso, execute `node scripts/playback-clips.ts <nome-do-arquivo.pcm>` para cada recorte dele, sem o caminho. Confira a exclusão.
+
+A limpeza mantém o processo ativo até o vencimento em 72 horas. Se o processo cair, execute `node scripts/playback-clips.ts` na retomada do laboratório. Cada nova execução de `verifySpeech` também recolhe pendências antes de abrir o navegador e retoma o prazo original. Uma falha de exclusão registra só o código e dispara nova tentativa em até um minuto.
