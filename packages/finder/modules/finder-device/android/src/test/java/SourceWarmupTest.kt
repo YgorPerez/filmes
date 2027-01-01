@@ -262,6 +262,21 @@ class SourceWarmupTest {
         assertFalse(body.has("requestedAudio"))
     }
 
+    /** The next episode goes on in the voice of this one, whatever was picked in it before (#6167). */
+    @Test fun theLookAsksForTheVoiceTheViewingGoesOnIn() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        device.saveLastFile("bruno", "tt9000102", "a".repeat(64), true, voice = "it")
+        list = answer(file('a', 1, "fr", torrent = false))
+        val lists = mutableListOf<JSONObject>()
+        SourceWarmup(engine, device, { jobs += it }, { JSONObject() }, { wifi }) { lists += it; list }.prepare(viewing().put("voice", "fr"))
+        run()
+        assertEquals("fr", lists.first().getString("requestedAudio"))
+    }
+
     /** Anime with a voice of its own, and a play the browser hands over, do not start in it, nor does what gets ready. */
     @Test fun whereThePlayRecallsNoVoiceNeitherDoesTheLook() {
         val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
