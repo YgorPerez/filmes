@@ -94,7 +94,17 @@ export function playbackStarts(
     const { startMs = Infinity } = startOutcome(start.soonest)
     return startMs <= SLOW_START_MS
   }
+  // Resource Timing may become visible after the last media event. Read it
+  // before a verdict can flush the report, without calling back into tell.
+  function collectFirstByte() {
+    const byte = film?.takeFirstByte()
+    if (byte) record(byte)
+  }
   function tell(event: StartEvent, earliest = event.at) {
+    if (event.type !== 'firstByte') collectFirstByte()
+    record(event, earliest)
+  }
+  function record(event: StartEvent, earliest = event.at) {
     if (!start) return
     const begins = event.type === 'started' || waits()
     if (begins && event.type !== 'seen' && event.type !== 'stage')
@@ -159,18 +169,22 @@ export function playbackStarts(
     document.addEventListener('visibilitychange', heardHidden)
   }
   function left() {
-    film?.end()
     admits()
     now('left')
     start?.teller.flush()
     stop()
   }
 
+  function endFilm() {
+    collectFirstByte()
+    film?.end()
+    film = undefined
+  }
   function retry() {
     admits(true)
     const moving = waits() ? undefined : film?.moving()
-    film?.end()
-    film = shown = undefined
+    endFilm()
+    shown = undefined
     if (!start || moving === undefined) return now('retry')
     // Replay sorts by time. Count the retry at the same boundary as the
     // interruption, before the stopped picture closes the report.
@@ -186,8 +200,7 @@ export function playbackStarts(
   function replace() {
     const before = film?.shown()
     if (waits() || !before) return retry()
-    film?.end()
-    film = undefined
+    endFilm()
     shown = before
     now('retry')
   }
@@ -199,7 +212,7 @@ export function playbackStarts(
   }
   function watch(video: HTMLVideoElement) {
     if (!start || (film && element === video)) return
-    film?.end()
+    endFilm()
     element = video
     film = watchFilm(video, tell, heard, breaks, shown)
     shown = undefined
@@ -244,10 +257,9 @@ export function playbackStarts(
     /** The player asks her something before it goes on: the wait is hers, and
      * her answer is another start. */
     asks: guarded(() => now('lost')),
-    fails: guarded((why: StartFailure) => {
-      film?.end()
-      tell({ type: 'failed', why, at: startClock() })
-    }),
+    fails: guarded((why: StartFailure) =>
+      tell({ type: 'failed', why, at: startClock() }),
+    ),
     /** She left, or the page closes. */
     left: guarded(left),
     waits: () => measure(waits, breaks) ?? false,

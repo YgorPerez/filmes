@@ -26,10 +26,14 @@ function hide(value: boolean) {
 /** She asks for a film, `ago` before the watcher first looks at it. */
 function asked(says?: Says, ago = 0) {
   const told = new Map<string, StartReport>()
+  const reports: StartReport[] = []
   let ids = 0
   const starts = playbackStarts(
     (sample) => ({ id: String(++ids), mode: 'computer', sample, events: [] }),
-    (report) => void told.set(report.id, report),
+    (report) => {
+      reports.push(report)
+      told.set(report.id, report)
+    },
   )
   const screen = filmingVideo(says)
   const begin = () => starts.begin({ trigger: 'play', at: startClock() - ago })
@@ -37,6 +41,7 @@ function asked(says?: Says, ago = 0) {
   starts.watch(screen.video)
   return {
     ...screen,
+    reports,
     starts,
     begin,
     outcomes: () =>
@@ -235,6 +240,47 @@ it('reports only the first visible response time of this video request', async (
   starts.left()
   expect(outcomes()[0]?.elapsed).toEqual({ firstByte: 60, wait: 150 })
 })
+
+it.each([
+  ['stable', 'passed', undefined],
+  ['pause', 'inconclusive', 'paused'],
+  ['seek', 'inconclusive', 'sought'],
+  ['ended', 'inconclusive', 'ended'],
+] as const)(
+  'collects a late response once before %s',
+  async (end, verdict, reason) => {
+    const { video, run, starts, reports, outcomes } = asked()
+    const at = performance.now()
+    Object.defineProperty(video, 'currentSrc', {
+      value: 'https://fixture.test/late',
+    })
+    const entries = vi
+      .spyOn(performance, 'getEntriesByName')
+      .mockReturnValue([])
+    await run(150)
+    video.dispatchEvent(new Event('progress'))
+    video.dispatchEvent(new Event('loadeddata'))
+    await video.play()
+    await run(1000)
+    entries.mockReturnValue([
+      { startTime: at, responseStart: at + 60, initiatorType: 'video' },
+    ] as PerformanceResourceTiming[])
+    const before = reports.length
+    if (end === 'stable') await run(10_000)
+    if (end === 'pause') video.pause()
+    if (end === 'seek') video.currentTime = 42
+    if (end === 'ended') video.dispatchEvent(new Event('ended'))
+    expect(vi.getTimerCount()).toBe(0)
+    starts.left()
+    expect(outcomes()).toMatchObject([{ verdict, elapsed: { firstByte: 60 } }])
+    expect(outcomes()[0]?.reason).toBe(reason)
+    expect(reports).toHaveLength(before + 1)
+    const last = reports.at(-1)!
+    expect(
+      'events' in last && last.events.filter((e) => e.type === 'firstByte'),
+    ).toHaveLength(1)
+  },
+)
 
 it.each(['error', 'retry', 'failure', 'leave'])(
   'keeps the response before any progress or metadata on %s',

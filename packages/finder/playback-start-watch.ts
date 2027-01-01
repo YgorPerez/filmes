@@ -363,7 +363,7 @@ export function watchFilm(
   // Metadata, progress and a decoded frame alone cannot date the first byte.
   const watching = performance.now()
   let received = false
-  function firstByte() {
+  function takeFirstByte(): StartEvent | undefined {
     if (received || !video.currentSrc || !performance.getEntriesByName) return
     const entries = performance.getEntriesByName(video.currentSrc, 'resource')
     const now = performance.now()
@@ -378,10 +378,13 @@ export function watchFilm(
         responseStart <= now
       ) {
         received = true
-        tell({ type: 'firstByte', at: startClock() - (now - responseStart) })
-        return
+        return { type: 'firstByte', at: startClock() - (now - responseStart) }
       }
     }
+  }
+  function firstByte() {
+    const event = takeFirstByte()
+    if (event) tell(event)
   }
   let decodedFrame = false
   const events: Record<string, () => void> = {
@@ -428,8 +431,6 @@ export function watchFilm(
   function end() {
     if (over) return
     over = true
-    // A failed request may finish without progress or metadata.
-    measure(firstByte, broke)
     for (const [name, hear] of listeners)
       measure(() => video.removeEventListener(name, hear), broke)
     measure(
@@ -483,6 +484,7 @@ export function watchFilm(
       picture.moving
         ? { at: picture.at, sound: sound.state, heardAt: sound.at }
         : undefined,
+    takeFirstByte,
     end,
   }
 }
