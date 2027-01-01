@@ -3,7 +3,11 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { closeFileTracks, knownTracks } from '../../server/file-tracks'
+import {
+  closeFileTracks,
+  knownTracks,
+  recordTracks,
+} from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
@@ -386,6 +390,32 @@ test('two implicit MKV defaults leave the original to the Motor (#6014)', async 
     { language: 'en', default: true },
     { language: 'cs', default: true },
   ])
+  expect(answer).toMatchObject({
+    url: linkOf('b'),
+    originalAudio: ['en'],
+    remux: true,
+  })
+  expect(answer).not.toHaveProperty('selfSufficient')
+})
+
+test('unknown provider defaults leave English and Czech to the Motor (#6014)', async () => {
+  const { page, rd } = await casa(useFixture(), [
+    ['b', { name: 'English MULTI', language: 'eng', second: 'ces' }],
+  ])
+  rd.hooks.set('read', () => new Response(null, { status: 503 }))
+  recordTracks(idOf('b'), {
+    source: 'provider',
+    video: { codec: 'h264', width: 1920, height: 1080 },
+    audio: ['en', 'cs'].map((language) => ({
+      language,
+      codec: 'aac',
+      channels: 2,
+      role: null,
+      default: null,
+    })),
+  })
+  const answer = await page({ ...onlyOriginal, ...besideMotor })
+  expect(known('b')?.source).toBe('provider')
   expect(answer).toMatchObject({
     url: linkOf('b'),
     originalAudio: ['en'],

@@ -804,7 +804,18 @@ test.each<
 >([
   ['H.264 with one Japanese AAC track', true, [ja]],
   ['HEVC the browser decodes', true, [ja], { codec: 'hevc' }],
-  ['Japanese first and a dub second', true, [ja, en]],
+  [
+    'Japanese first and a non-default dub second',
+    true,
+    [ja, { ...en, default: false }],
+  ],
+  [
+    'a possible Japanese commentary default',
+    false,
+    [ja, { ...ja, role: 'commentary' }],
+  ],
+  ['an unknown second language and default', false, [ja, track(null)]],
+  ['a matching second dialogue with unknown default', true, [ja, ja]],
   ['one track that states no language', true, [track(null)]],
   ['H.264 in 10 bits', false, [ja], { deep: true }],
   ['a picture the browser lacks', false, [ja], { codec: 'vp9' }],
@@ -828,7 +839,7 @@ test.each<
   [
     'the second original alone in the file',
     true,
-    [en, track('fr')],
+    [en, { ...track('fr'), default: false }],
     {},
     { language: ['ja', 'en'] },
   ],
