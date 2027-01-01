@@ -102,6 +102,8 @@ export class SlowFiles {
   private previous?: number
   private delay = 0
   private retryAt = 0
+  /** Last unsuccessful upgrade candidate per height, across recovery windows. */
+  readonly lastTrial = new Map<number, string>()
   private attemptedHeight = 0
   private afterFailure = 0
 
@@ -135,6 +137,7 @@ export class SlowFiles {
   }
 
   restored(file?: string) {
+    this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
     this.delay = this.retryAt = 0
     this.kept = undefined
@@ -144,6 +147,7 @@ export class SlowFiles {
   }
 
   picked() {
+    this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
     this.kept = undefined
     this.previous = undefined
@@ -158,6 +162,7 @@ export class SlowFiles {
     this.cancelCheck()
     this.check = undefined
     this.previous = undefined
+    this.lastTrial.clear()
     this.attemptedHeight = this.afterFailure = 0
     this.delay = this.retryAt = 0
     this.watch.clear()
@@ -286,6 +291,7 @@ export type SlowChangeOf<F extends SourceDetail, S> = {
   runtime?: number | null
   /** The quality of the film, and the language another file has to have. */
   restoring?: boolean
+  lastTrial?: Map<number, string>
   fixed?: boolean
   height?: number
   voice?: string
@@ -362,10 +368,14 @@ export class SlowChange<F extends SourceDetail, S> {
     this.first = new FilmFirst(rate)
     this.time = new FilmTime(rate)
     this.began = this.now = now
-    if (of.restoring || (of.alignment && comparisonsAllowed()))
+    if (of.restoring || of.alignment || of.interrupted)
       this.disconnect = watchConnection(() => {
         if (!comparisonsAllowed()) this.end('network')
       })
+  }
+
+  private networkBlocked() {
+    return this.of.restoring ? !comparisonsAllowed() : isMetered()
   }
 
   private finish() {
@@ -436,11 +446,11 @@ export class SlowChange<F extends SourceDetail, S> {
   /** Each look at the film, which may `stand` still. */
   look(now: number, film: FilmLook, stands: boolean) {
     if (this.done) return
+    if (this.networkBlocked()) return this.end('network')
     if (
       this.of.restoring &&
       (stands ||
         now - this.now > WINDOW_MS / 2 ||
-        !comparisonsAllowed() ||
         film.held < READY_MS * film.speed ||
         (this.film && film.held < this.film.held))
     )
@@ -516,7 +526,14 @@ export class SlowChange<F extends SourceDetail, S> {
   private next(height?: number) {
     if (this.refused) return
     const asked = [this.trial, ...this.links].map((each) => each?.file.fileId)
-    return ofQuality(this.of.files(), height, this.of.voice).find(
+    const files = ofQuality(this.of.files(), height, this.of.voice)
+    const last =
+      this.of.restoring && height ? this.of.lastTrial?.get(height) : undefined
+    const start = last ? files.findIndex((file) => file.fileId === last) + 1 : 0
+    const ordered = start
+      ? files.slice(start).concat(files.slice(0, start))
+      : files
+    return ordered.find(
       ({ fileId }) => !asked.includes(fileId) && !this.mismatches.has(fileId),
     )
   }
@@ -569,7 +586,7 @@ export class SlowChange<F extends SourceDetail, S> {
    * (#5304). */
   private hears(link: Link<F>) {
     if (!this.links.includes(link)) return
-    if (this.of.restoring && !comparisonsAllowed()) return this.end()
+    if (this.networkBlocked()) return this.end('network')
     const turn = this.line.includes(link)
     if (!this.trial && turn) return this.takeTurn()
     if (!link.broke) return
@@ -856,6 +873,7 @@ export class SlowChange<F extends SourceDetail, S> {
   /** The next look tries another, or now the one that was asked for. */
   private passOver(left: Trial<F, S> | Link<F>, error: unknown) {
     this.trial = undefined
+    this.rememberTrial(left.file)
     this.links = this.links.filter((each) => each !== left)
     if (
       this.of.restoring &&
@@ -885,8 +903,14 @@ export class SlowChange<F extends SourceDetail, S> {
     this.tryNext()
   }
 
+  private rememberTrial(file: F) {
+    if (this.of.restoring && file.resolution && file.fileId)
+      this.of.lastTrial?.set(file.resolution, file.fileId)
+  }
+
   private end(reason?: 'network') {
     if (this.done) return
+    if (!reason && this.trial) this.rememberTrial(this.trial.file)
     this.cancel()
     if (reason === 'network' && this.of.interrupted)
       return this.of.interrupted()

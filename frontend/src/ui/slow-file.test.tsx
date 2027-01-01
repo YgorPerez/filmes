@@ -1416,20 +1416,30 @@ it('the search for another file waits for the measure to be whole (#5560)', asyn
   expect(new NetworkSpeeds(localStorage).usual('unknown')).toBe(500_000)
 })
 
-it.each(['cellular', 'unknown'])(
-  'keeps risk recovery but skips optional downloads on %s',
-  async (type) => {
-    vi.stubGlobal('navigator', { connection: { type } })
+it.each([{ type: 'cellular' }, { type: 'wifi', saveData: true }])(
+  'does not start an extra preview on a metered connection $type',
+  async (connection) => {
+    vi.stubGlobal('navigator', { connection })
     files.splice(1, 1)
-    const film = await playing()
-    await film.runs(16)
-    expect(film.file()).toBe('c')
-    film.rates.a = 2
-    await film.runs(40)
-    expect(expected()).not.toContain('a')
-    expect(film.file()).toBe('c')
+    const session = await playing()
+    await session.runs(24)
+    expect(expected()).toEqual([])
+    expect(session.beside()).toBeUndefined()
+    expect(session.file()).toBe('a')
   },
 )
+
+it('keeps risk recovery but skips optional upgrades on an unknown network', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'unknown' } })
+  files.splice(1, 1)
+  const film = await playing()
+  await film.runs(16)
+  expect(film.file()).toBe('c')
+  film.rates.a = 2
+  await film.runs(40)
+  expect(expected()).not.toContain('a')
+  expect(film.file()).toBe('c')
+})
 
 it('retries the same descent on a second drain after Wi-Fi returns', async () => {
   const connection = Object.assign(new EventTarget(), { type: 'wifi' })
@@ -1446,13 +1456,17 @@ it('retries the same descent on a second drain after Wi-Fi returns', async () =>
   await changeNetwork('cellular')
   expect(session.beside()).toBeUndefined()
   expect(session.file()).toBe('a')
+  await session.runs(12)
+  expect(expected()).toEqual(['b'])
+  expect(session.beside()).toBeUndefined()
+  expect(session.file()).toBe('a')
   session.reel().rate = 2
   await session.runs(2)
   await changeNetwork('wifi')
   await session.runs(10)
   expect(expected()).toEqual(['b'])
   session.reel().rate = 0.5
-  await session.runs(38)
+  for (let i = 0; i < 76 && session.file() === 'a'; i++) await session.runs(0.5)
   expect(expected()).toEqual(['b', 'b'])
   expect(session.file()).toBe('b')
 })
@@ -1924,6 +1938,34 @@ it.each(['slow', 'no common frame'])(
     expect(session.file()).toBe('c')
   },
 )
+
+it.each(['slow', 'timeout'])(
+  'rechecks headroom and rotates to a healthy peer after a %s 1080p opening',
+  async (reason) => {
+    vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+    files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]
+    const session = await playing(2)
+    session.rates.b = reason === 'slow' ? 0.25 : 0
+    await session.runs(22)
+    expect(expected()).toEqual(['b'])
+    await session.runs(100)
+    expect(expected()).toEqual(['b', 'c'])
+    expect(session.file()).toBe('c')
+  },
+)
+
+it('wraps to a recovered peer after both 1080p openings timed out', async () => {
+  vi.stubGlobal('navigator', { connection: { type: 'wifi' } })
+  files = [file(1, 'a', 720), file(2, 'b', 1080), file(3, 'c', 1080)]
+  const session = await playing(2)
+  session.rates.b = session.rates.c = 0
+  await session.runs(65)
+  expect(expected()).toEqual(['b', 'c'])
+  session.rates.b = 2
+  await session.runs(85)
+  expect(expected()).toEqual(['b', 'c', 'b'])
+  expect(session.file()).toBe('b')
+})
 
 it.each(['link', 'opening'])(
   'retries 720p after %s timeout and keeps a definitive 1080p refusal excluded',

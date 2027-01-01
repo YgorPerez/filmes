@@ -5276,6 +5276,7 @@ function useSource(
     }
     const counts =
       goes &&
+      !isMetered() &&
       !beside.current &&
       !rescue.current &&
       reads &&
@@ -5466,6 +5467,7 @@ function useSource(
         length: props.episode ? undefined : props.details?.duration,
         runtime: props.episode?.runtime,
         restoring: !!restore,
+        lastTrial: slow.current.lastTrial,
         fixed: heldHeight(from) !== undefined,
         height: restore ?? heightOf(from),
         voice: wanted,

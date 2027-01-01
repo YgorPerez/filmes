@@ -271,6 +271,7 @@ export class SlowSource {
     const change = new SlowChange<SourceDetail, SlowReady>(
       {
         restoring: !!restore,
+        lastTrial: this._slow.lastTrial,
         height: restore ?? film.detail.resolution,
         fixed: !!this._of.fixed?.(),
         voice,
