@@ -3265,3 +3265,128 @@ test('a late inventory route shares the two reads of its service across keys', a
   })
   expect(read).toHaveBeenCalledOnce()
 })
+
+const originalLink = (letter: string, resolution = 1080) =>
+  stream(letter, {
+    resolution,
+    audio: ['ja'],
+    direct: {
+      url: 'https://93.184.215.14/' + letter + '.mkv',
+      showsAddon: () => false,
+    },
+  })
+
+test.each([1, 2])(
+  'direct HD does not wait for %i pending inventories (#6242)',
+  async (count) => {
+    const quick = held('quick')
+    quick.answer(originalLink('a'))
+    const inventory = Promise.withResolvers<Map<string, string>>()
+    const clients = Array.from({ length: count }, (_, i) => ({
+      ...key(String(i)),
+      held: () => inventory.promise,
+    }))
+    const video = await (await japaneseVideo()).arrayBuffer()
+    vi.stubGlobal(
+      'fetch',
+      async (_url: string, init: RequestInit) =>
+        new Response(init.method === 'HEAD' ? null : video, {
+          headers: { 'content-type': 'video/x-matroska' },
+        }),
+    )
+    const playing = resolveAddon(
+      film,
+      clients,
+      { ...japanese, preparationWidth: 2 },
+      allow,
+      [quick.addon],
+    )
+    const pending = await waits(playing)
+    inventory.resolve(new Map())
+    expect(await playing).toMatchObject({
+      link: { url: originalLink('a').direct!.url },
+    })
+    expect(pending).toBe(false)
+  },
+)
+
+test.each(['link', 'inventory'])(
+  'late HD from %s takes a free preparation slot while UHD is silent (#6242)',
+  async (source) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const video = await (await japaneseVideo()).arrayBuffer()
+    const head = Promise.withResolvers<Response>()
+    let silent: AbortSignal | undefined
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (String(url).endsWith('/a.mkv')) {
+        silent = init.signal!
+        return head.promise
+      }
+      return new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      })
+    })
+    quick.answer(originalLink('a', 2160))
+    const samples: unknown[] = []
+    const playing = resolveAddon(
+      film,
+      [key('ready', 'b')],
+      {
+        ...japanese,
+        preparationWidth: 2,
+        onPreparation: (sample) => samples.push(sample),
+      },
+      allow,
+      [quick.addon, slow.addon],
+    )
+    expect(await waits(playing)).toBe(true)
+    expect(silent).toBeDefined()
+    slow.answer(source === 'link' ? originalLink('b') : withTracks('b', [ja]))
+    const pending = await waits(playing)
+    const cancelled = silent?.aborted
+    head.resolve(new Response(null, { status: 404 }))
+    expect(await playing).toMatchObject({
+      resolution: 1080,
+      ...(source === 'link'
+        ? { link: { url: originalLink('b').direct!.url } }
+        : { url: 'https://cdn.example/ready.mp4' }),
+    })
+    expect({ pending, cancelled }).toEqual({ pending: false, cancelled: true })
+    expect(samples).toMatchObject([{ peak: 2, started: 2, outcome: 'ready' }])
+  },
+)
+
+test('a late direct HD cancels an unresolved UHD inventory open (#6242)', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const video = await (await japaneseVideo()).arrayBuffer()
+  vi.stubGlobal(
+    'fetch',
+    async (_url: string, init: RequestInit) =>
+      new Response(init.method === 'HEAD' ? null : video, {
+        headers: { 'content-type': 'video/x-matroska' },
+      }),
+  )
+  const client = key('unresolved', 'c')
+  const hold = Promise.withResolvers<void>()
+  const opening = vi.spyOn(client, 'open').mockImplementation(async () => {
+    await hold.promise
+    return { url: 'https://cdn.example/unresolved.mp4', position: 0 }
+  })
+  quick.answer({ ...withTracks('c', [ja]), resolution: 2160 })
+  const playing = resolveAddon(
+    film,
+    [client],
+    { ...japanese, preparationWidth: 2 },
+    allow,
+    [quick.addon, slow.addon],
+  )
+  expect(await waits(playing)).toBe(true)
+  expect(opening).toHaveBeenCalledOnce()
+  slow.answer(originalLink('b'))
+  const pending = await waits(playing)
+  hold.resolve()
+  expect(await playing).toMatchObject({
+    link: { url: originalLink('b').direct!.url },
+  })
+  expect(pending).toBe(false)
+})

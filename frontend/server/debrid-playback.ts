@@ -461,8 +461,10 @@ async function numberedList(
     next && alternate
       ? () => raceListings(next(), alternate(), usable)
       : (next ?? alternate)
+  // A refill and a later retry share the same provider continuation.
+  let resumed: Promise<Discovery> | undefined
   return {
-    resume: more,
+    resume: more ? () => (resumed ??= more()) : undefined,
     minimum: next ? minimum : 0,
     streams: numbers.files(found.streams),
     waiting: found.waiting,
@@ -517,15 +519,17 @@ export async function torrentSources(
       return { error: reason(error) }
     }
   }
-  type Result = Awaited<ReturnType<typeof read>> & {
+  type Result = Whole<Awaited<ReturnType<typeof read>>> & {
     recover?: () => Promise<Result>
   }
   async function attempt(more?: ReadMore): Promise<Result> {
     const result = await read(more)
+    if (result.error !== undefined) return result
     const { remaining } = result
     if (!remaining || whole || options.manual || options.expectedFile)
       return result
-    return { ...result, recover: () => attempt(remaining) }
+    let retry: Promise<Result> | undefined
+    return { ...result, recover: () => (retry ??= attempt(remaining)) }
   }
   return attempt()
 }
@@ -578,6 +582,7 @@ type Candidate = ReturnType<typeof rank>[number] & { next: number }
 
 /** How a play opens files: through which keys each one, and until when. */
 type Opening = {
+  refill?: (signal: AbortSignal) => Promise<RankedCandidates | undefined>
   episodeStart?: number
   clients: readonly DebridClient[]
   waysOf: (file: Candidate) => Ways
@@ -2442,6 +2447,8 @@ async function rankedCandidates(
           ? AbortSignal.abort()
           : (time.done ?? options.signal),
         listing,
+        independent: (list) =>
+          list.streams.length > 0 && list.streams.every(isDirect),
       },
       (list, known) => {
         const [first] = arrange(list.streams, known, list).compatible
@@ -3195,11 +3202,12 @@ const linkedFile = (
 export async function directOrPeerFile(
   files: readonly Candidate[],
   options: SourceOptions,
+  refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
 ) {
   observeFiles('eligible', files)
   options = preparationOptions(options)
   const { file, link, failed } = options.preparationWidth
-    ? await prepareLinks(files, options, options.preparationWidth)
+    ? await prepareLinks(files, options, options.preparationWidth, refill)
     : await linkFirst(files, options)
   if (file) observeFiles('selected', [file])
   const dead = new Set(failed)
@@ -3438,6 +3446,24 @@ async function resolveThrough(
       search,
       more,
     )
+    let current = candidates
+    const refill = async (work: AbortSignal) => {
+      if (!current.waiting || !current.resume) return undefined
+      const list = await current.resume()
+      work.throwIfAborted()
+      current = await rankedCandidates(
+        media,
+        clients,
+        options,
+        from,
+        false,
+        time,
+        search,
+        async () => list,
+      )
+      work.throwIfAborted()
+      return current
+    }
     try {
       return await resolveCandidates(
         media,
@@ -3445,6 +3471,7 @@ async function resolveThrough(
         { options, turn, lists },
         authorize,
         candidates,
+        refill,
       )
     } catch (error) {
       more = candidates.resume
@@ -3541,6 +3568,7 @@ async function prepareLinks(
   files: readonly Candidate[],
   options: SourceOptions,
   width: PreparationWidth,
+  refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
 ) {
   const peer = files.find(
     (file) =>
@@ -3553,12 +3581,29 @@ async function prepareLinks(
   const routes = new Map(
     links.map((file) => [file, directRoute(file)] as const),
   )
+  const seen = new Set(links.map(playbackFile))
+  async function additional(work: AbortSignal) {
+    const more = await refill?.(work)
+    if (!more) return undefined
+    return more.filter((file) => {
+      const id = playbackFile(file)
+      if (!isDirect(file) || seen.has(id)) return false
+      seen.add(id)
+      routes.set(file, directRoute(file))
+      return true
+    })
+  }
   const { candidate, result, failed } = await rankedRecovery(
     links,
     searchTime(options.signal).signal,
     (file, work) => prepareLink(file, options, work),
     'ready',
-    { width, next: nextPreparation(routes), observe: options.onPreparation },
+    {
+      width,
+      next: nextPreparation(routes),
+      observe: options.onPreparation,
+      refill: refill && !peer ? additional : undefined,
+    },
   )
   return { file: candidate ?? peer, link: result, failed }
 }
@@ -3649,9 +3694,33 @@ async function prepareFromIntent(
   media: Media,
   opening: Opening,
   width: PreparationWidth,
+  candidates: RankedCandidates,
 ) {
   const { options, compatible, signal } = opening
   const routes = preparedRoutes(opening)
+  const batches = new Map<Candidate, Opening>()
+  const seen = new Set([...routes.keys()].map(playbackFile))
+  async function refill(work: AbortSignal) {
+    const more = await opening.refill?.(work)
+    if (!more) return undefined
+    work.throwIfAborted()
+    candidates.waiting = more.waiting
+    const batch = openingOf(more, opening)
+    const fresh: Candidate[] = []
+    for (const [file, route] of preparedRoutes(batch)) {
+      const id = playbackFile(file)
+      if (seen.has(id)) continue
+      seen.add(id)
+      routes.set(file, route)
+      batches.set(file, batch)
+      fresh.push(file)
+      if (!candidates.allowed.some((one) => playbackFile(one) === id))
+        candidates.allowed.push(file)
+      if (!candidates.compatible.some((one) => playbackFile(one) === id))
+        candidates.compatible.push(file)
+    }
+    return fresh
+  }
   const read = inventoryReader()
   const attempted = new Set(options.links)
   let restricted = false
@@ -3666,14 +3735,15 @@ async function prepareFromIntent(
       return link && { direct: file, link, rejected, skipped: 0 }
     }
     try {
+      const batch = batches.get(file) ?? opening
       const opened = await timed('debrid-open', () =>
-        prepareHeld(file, opening, work, attempted, turn, read),
+        prepareHeld(file, batch, work, attempted, turn, read),
       )
       work.throwIfAborted()
       const result = { ...opened, rejected, skipped: 0 }
       if (
         !opened.url ||
-        !opening.languages.serves(file) ||
+        !batch.languages.serves(file) ||
         wrongEpisode(media, result)
       ) {
         console.info('Finder resolver preparation unverified file')
@@ -3698,7 +3768,13 @@ async function prepareFromIntent(
     signal,
     prepare,
     'ready',
-    { width, next: nextPreparation(routes), observe: options.onPreparation },
+    {
+      width,
+      next: nextPreparation(routes),
+      observe: options.onPreparation,
+      refill,
+      needsTurn: (file) => !isDirect(file),
+    },
   )
   signal.throwIfAborted()
   for (const file of failed) rejected.add(playbackFile(file))
@@ -3740,7 +3816,12 @@ function openCandidates(
     options.readyDebrid
       ? openBeside(opening, first)
       : options.preparationWidth
-        ? prepareFromIntent(media, opening, options.preparationWidth)
+        ? prepareFromIntent(
+            media,
+            opening,
+            options.preparationWidth,
+            candidates,
+          )
         : openInLanguage(media, opening, compatible),
   )
     .catch((error: unknown) => {
@@ -3763,6 +3844,7 @@ async function resolveCandidates(
   { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
   authorize: Authorize,
   candidates: RankedCandidates,
+  refill: Opening['refill'],
 ) {
   const { compatible, signal, playsNow } = candidates
   observeCandidates(candidates)
@@ -3776,6 +3858,7 @@ async function resolveCandidates(
   signal.throwIfAborted()
   options.resume?.weigh(new Set(compatible.map(playbackFile)))
   const opening = openingOf(candidates, { clients, options, turn, lists })
+  opening.refill = refill
   if (countsStart(media, options))
     opening.episodeStart = episodeStartOf(options, opening)
   const opened = await openCandidates(

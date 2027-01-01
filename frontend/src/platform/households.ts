@@ -3814,35 +3814,59 @@ async function torrentAttempt(
   body: Record<string, unknown>,
   options: ReturnType<typeof sourceOptions>,
   title: string,
-  found: Pick<TorrentSources, 'choices' | 'more' | 'toCome' | 'minimum'>,
+  found: TorrentSources,
   debrid?: string,
 ): Promise<{ answer?: Response; handoff?: Response }> {
-  const choices = found.choices
-    .filter((c) => !options.blocked?.has(playbackFile(c)))
-    .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
+  const choicesOf = (list: TorrentSources) =>
+    list.choices
+      .filter((c) => !options.blocked?.has(playbackFile(c)))
+      .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
+  const choices = choicesOf(found)
   if (listing(body)) {
     const list = playbackOptions(choices, request.household, body, undefined)
     return { answer: response(list) }
   }
   const own = choices.filter((c) => mayOpen(c, options))
   if (!own.length) return {}
-  const eligible = atLastHeight(
-    own.filter(
-      (c) =>
-        (c.resolution ?? 0) >= (found.minimum ?? 0) &&
-        playsAlone(c, options) &&
-        compatibleTorrent(c, request, options),
-    ),
-    options,
-  )
-  preferLastFile(eligible, options)
+  const eligible = (files: typeof own, minimum = 0) => {
+    const allowed = atLastHeight(
+      files.filter(
+        (c) =>
+          (c.resolution ?? 0) >= minimum &&
+          playsAlone(c, options) &&
+          compatibleTorrent(c, request, options),
+      ),
+      options,
+    )
+    preferLastFile(allowed, options)
+    return allowed
+  }
+  let current = found
+  const listed = new Set(choices.map(playbackFile))
+  async function refill(work: AbortSignal) {
+    if (!current.more || !current.recover) return undefined
+    const next = await current.recover()
+    work.throwIfAborted()
+    if (next.error !== undefined) return undefined
+    current = next
+    const fresh = choicesOf(next).filter(
+      (file) => !listed.has(playbackFile(file)),
+    )
+    for (const file of fresh) listed.add(playbackFile(file))
+    choices.push(...fresh)
+    return eligible(
+      fresh.filter((file) => mayOpen(file, options)),
+      next.minimum,
+    )
+  }
   const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
-    eligible,
+    eligible(own, found.minimum),
     options,
+    refill,
   )
   const step = {
-    remaining: filesToTry(options, found, options.step ? left : own),
-    more: found.more,
+    remaining: filesToTry(options, current, options.step ? left : own),
+    more: current.more,
     rejectedFiles,
   }
   if (linked) {

@@ -1557,3 +1557,58 @@ test('without debrid an HD reply during a failed probe beats 720p from the first
   ).toMatchObject({ url: at('hd.mp4') })
   expect(asked.map(({ url }) => url)).toEqual([at('dead.mp4'), at('hd.mp4')])
 })
+
+test('without debrid a late original HD link cancels a silent UHD probe (#6242)', async () => {
+  vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
+  const started = Promise.withResolvers<void>()
+  const silent = Promise.withResolvers<Response>()
+  let pending: AbortSignal | undefined
+  const original = (path: string, name: string) =>
+    link(path, { name, title: 'Filme Portuguese H264 AAC', filename: path })
+  const { device, asked } = await casa(
+    useFixture(),
+    [original('uhd.mkv', '2160p')],
+    {
+      probe: ({ url, method }, signal) => {
+        if (url === at('uhd.mkv')) {
+          pending = signal
+          started.resolve()
+          return silent.promise
+        }
+        return new Response(
+          method === 'HEAD'
+            ? null
+            : matroska([
+                videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                audioTrack({ codec: 'A_AAC', language: 'por' }),
+              ]),
+          { headers: { 'content-type': 'video/x-matroska' } },
+        )
+      },
+    },
+  )
+  const serve = fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).host !== 'brazuca.test') return serve(input, init)
+    await started.promise
+    return Response.json({ streams: [original('hd.mkv', '1080p')] })
+  })
+  const playing = device({
+    play: 'late-hd-width-two',
+    audio: 'original',
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AAC'],
+      nativeContainers: ['mkv'],
+    },
+  })
+  await started.promise
+  for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate)
+  const cancelled = pending?.aborted
+  silent.resolve(found({ status: 404 }))
+  expect(await playing).toMatchObject({ url: at('hd.mkv') })
+  expect(cancelled).toBe(true)
+  expect(
+    asked.filter(({ method }) => method === 'HEAD').map(({ url }) => url),
+  ).toEqual([at('uhd.mkv'), at('hd.mkv')])
+})

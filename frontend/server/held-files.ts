@@ -94,7 +94,13 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
     signal,
     cancelled,
     listing,
-  }: { signal: AbortSignal; cancelled?: AbortSignal; listing: Promise<L> },
+    independent,
+  }: {
+    independent?: (list: L) => boolean
+    signal: AbortSignal
+    cancelled?: AbortSignal
+    listing: Promise<L>
+  },
   leadOf: (list: L, keys: readonly PlayKey[]) => Lead | undefined,
 ) {
   const keys = clients.map(asRanked)
@@ -117,8 +123,10 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   const all = Promise.all(asked)
   // A key that fails ends the wait for the list.
   const list = await Promise.race([listing, all.then(() => listing)])
-  if (alone) await all
-  else {
+  // No inventory can improve a list made entirely of direct links.
+  const skip = independent?.(list)
+  if (alone && !skip) await all
+  else if (!skip) {
     const lead = settledLead(
       keys,
       list.streams,
@@ -130,9 +138,10 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
     } finally {
       lead.end()
     }
+  }
+  if (!alone || skip)
     for (const one of asked)
       void one.catch((error: unknown) => restLate(error, cancelled))
-  }
   return {
     list,
     /** Filled in as the ones left behind answer. */

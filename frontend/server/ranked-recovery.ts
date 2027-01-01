@@ -10,6 +10,10 @@ export type PreparationSample = {
 type Schedule<C> = {
   width: PreparationWidth
   next?: (waiting: C[], active: C[]) => C | undefined
+  /** Direct probes do not take an inventory opening turn. */
+  needsTurn?: (file: C) => boolean
+  /** One in-flight continuation, only while a probe leaves room. */
+  refill?: (signal: AbortSignal) => Promise<C[] | undefined>
   observe?: (sample: PreparationSample) => void
 }
 
@@ -24,14 +28,16 @@ export async function rankedRecovery<C, T>(
     turn: Promise<void>,
   ) => Promise<T | null>,
   kind: 'metadata' | 'link' | 'ready',
-  { width, next, observe }: Schedule<C> = { width: 2 },
+  { width, next, observe, refill, needsTurn }: Schedule<C> = { width: 2 },
 ) {
   const stop = new AbortController()
   const work = AbortSignal.any([signal, stop.signal])
   const failed: C[] = []
   const clock = recoveryClock(signal, kind)
   const began = performance.now()
-  const waiting = [...candidates]
+  const files = [...candidates]
+  const waiting = [...files]
+  let incoming: Promise<{ additions: C[] | undefined }> | undefined
   const pending = new Map<
     number,
     Promise<{ index: number; result: T | null }>
@@ -50,12 +56,12 @@ export async function rankedRecovery<C, T>(
       const file = next
         ? next(
             waiting,
-            [...pending.keys()].map((i) => candidates[i]!),
+            [...pending.keys()].map((i) => files[i]!),
           )
         : waiting[0]
       if (file === undefined) break
       waiting.splice(waiting.indexOf(file), 1)
-      const index = candidates.indexOf(file)
+      const index = files.indexOf(file)
       const turn = Promise.withResolvers<void>()
       turns.set(index, turn)
       pending.set(
@@ -70,19 +76,35 @@ export async function rankedRecovery<C, T>(
     fill()
     while (pending.size) {
       const order = [...pending.keys()].sort((a, b) => a - b)
-      if (!best) turns.get(order[0]!)!.resolve()
+      const lead = needsTurn
+        ? order.find((i) => needsTurn(files[i]!))
+        : order[0]
+      if (!best && lead !== undefined) turns.get(lead)!.resolve()
       const reads = order.map((i) => pending.get(i)!)
+      if (refill && pending.size < width && !incoming)
+        incoming = refill(work).then((additions) => ({ additions }))
       const answer = await Promise.race([
+        ...(incoming ? [incoming] : []),
         ...reads,
         clock.cancelled,
         ...(grace ? [grace] : []),
       ])
       signal.throwIfAborted()
       if (!answer) break
+      if ('additions' in answer) {
+        incoming = undefined
+        if (!answer.additions) refill = undefined
+        else {
+          files.push(...answer.additions)
+          waiting.push(...answer.additions)
+          fill()
+        }
+        continue
+      }
       const { index, result } = answer
       pending.delete(index)
       turns.delete(index)
-      if (result === null) failed.push(candidates[index]!)
+      if (result === null) failed.push(files[index]!)
       else if (!best || index < best.index) best = { index, result }
       if (!best) {
         fill()
@@ -94,7 +116,7 @@ export async function rankedRecovery<C, T>(
     }
     outcome = best ? 'ready' : 'exhausted'
     if (!best) return { candidate: undefined, result: undefined, failed }
-    return { candidate: candidates[best.index]!, result: best.result, failed }
+    return { candidate: files[best.index]!, result: best.result, failed }
   } finally {
     clock.dispose()
     stop.abort()
