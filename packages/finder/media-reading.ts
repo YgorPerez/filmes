@@ -345,28 +345,35 @@ export function followEpisode(
       engine.removeLevel(i)
   }
   engine.autoLevelCapping = 0
-  const events = ['pause', 'seeking', 'error', 'emptied', 'ended']
+  const events = ['error', 'emptied', 'ended']
   let stopped = false
-  function cancel() {
-    if (stopped) return
-    stopped = true
-    video?.removeEventListener('timeupdate', check)
-    for (const event of events) video?.removeEventListener(event, cancel)
+  let suspended = false
+  function suspend() {
+    suspended = true
     if (engine.media === video) {
       engine.autoLevelCapping = Math.max(0, engine.currentLevel)
       if (base?.local) engine.nextAutoLevel = engine.autoLevelCapping
     }
   }
+  function resume() {
+    // The manifest stays attached. Only a fresh playback sample can widen the cap.
+    if (!video?.paused && !video?.seeking) suspended = false
+  }
+  function cancel() {
+    if (stopped) return
+    stopped = true
+    video?.removeEventListener('timeupdate', check)
+    video?.removeEventListener('pause', suspend)
+    video?.removeEventListener('seeking', suspend)
+    video?.removeEventListener('playing', resume)
+    video?.removeEventListener('seeked', resume)
+    for (const event of events) video?.removeEventListener(event, cancel)
+    suspend()
+  }
   function check() {
-    if (
-      !video ||
-      engine.media !== video ||
-      video.error ||
-      video.seeking ||
-      video.ended ||
-      video.paused
-    )
+    if (!video || engine.media !== video || video.error || video.ended)
       return cancel()
+    if (suspended || video.seeking || video.paused) return
     const reserve = heldTo(video) - video.currentTime * 1000
     if (
       base?.local &&
@@ -418,6 +425,10 @@ export function followEpisode(
     engine.autoLevelCapping = cap
   }
   for (const event of events) video.addEventListener(event, cancel)
+  video.addEventListener('pause', suspend)
+  video.addEventListener('seeking', suspend)
+  video.addEventListener('playing', resume)
+  video.addEventListener('seeked', resume)
   video.addEventListener('timeupdate', check)
   // hls.js can report no growth on a level switch after MSE already
   // holds the entire fragment. Require continuous A/V up to its end.
@@ -429,6 +440,7 @@ export function followEpisode(
       frag?: { type: string; start: number; end: number }
     },
   ) {
+    if (stopped) return
     const frag = data.frag
     if (
       base?.local &&
