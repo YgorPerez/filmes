@@ -128,12 +128,17 @@ function turnsTo(
     lost,
     startsAt: () => 0,
   })
-  const comes = (type: string, sn: number | 'initSegment') => {
+  const ask = (type: string, sn: number | 'initSegment') => {
+    const frag = { type, sn }
     new engine.config.loader().load(
-      { frag: { type, sn } },
+      { frag },
       { loadPolicy: {} },
       { onSuccess: () => {} },
     )
+    return frag
+  }
+  const comes = (type: string, sn: number | 'initSegment') => {
+    ask(type, sn)
     answer!.onSuccess()
   }
   if (before !== undefined) {
@@ -146,11 +151,16 @@ function turnsTo(
     engine,
     lost,
     sounds: () => comes('audio', 1),
-    refuses: ({ fragment = 'audio', code = 415 }: Heard = {}) =>
+    restart: () => heard.get('hlsManifestParsed')!('hlsManifestParsed', {}),
+    ask,
+    refuses: (
+      { fragment = 'audio', code = 415 }: Heard = {},
+      frag = ask(fragment, 2),
+    ) =>
       heard.get('hlsError')!('hlsError', {
         fatal: true,
         details: 'fragLoadError',
-        frag: { type: fragment },
+        frag,
         response: { code },
       }),
   }
@@ -164,6 +174,33 @@ it('a voice that turns out not to play gives way to the one before', () => {
   expect(engine.startLoad).toHaveBeenCalledWith(12)
   expect([...unheardOn(video)]).toEqual(['2', '1'])
   expect(lost).not.toHaveBeenCalled()
+})
+
+it('a late refusal of B leaves C playing after A', () => {
+  const { engine, video, ask, refuses, lost } = turnsTo(1, 0)
+  const second = ask('audio', 2)
+  engine.audioTrack = 2
+  const third = ask('audio', 3)
+  refuses({}, second)
+  expect(engine.audioTrack).toBe(2)
+  expect([...unheardOn(video)]).toEqual([])
+  expect(lost).not.toHaveBeenCalled()
+  expect(engine.startLoad).not.toHaveBeenCalled()
+  refuses({}, third)
+  expect(engine.audioTrack).toBe(0)
+  expect([...unheardOn(video)]).toEqual(['2'])
+})
+
+it('a previous playlist cannot refuse the same track in a new session', () => {
+  const { engine, video, ask, refuses, restart, lost } = turnsTo(1, 0)
+  const old = ask('audio', 2)
+  restart()
+  refuses({}, old)
+  expect(lost).not.toHaveBeenCalled()
+  expect(engine.audioTrack).toBe(1)
+  expect([...unheardOn(video)]).toEqual([])
+  refuses()
+  expect(lost.mock.calls[0]?.[0]).toBe('no_decoder')
 })
 
 it('a session that is gone is still told as such', () => {
@@ -262,7 +299,7 @@ async function title(
 ) {
   const id = `tt90061${++titles}`
   const asked: Asked[] = []
-  const saved: string[] = []
+  const saved: unknown[] = []
   const sourceDetails = files.map((audio, n) => ({
     next: n + 1,
     fileId: String(n + 1).repeat(64),
@@ -271,7 +308,7 @@ async function title(
   }))
   vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
     if (address.endsWith('audio-anime'))
-      saved.push(JSON.parse(init?.body as string).language)
+      saved.push(JSON.parse(init?.body as string))
     if (!address.endsWith('resolver'))
       return Response.json({ position: 0, revisions: [1] })
     const body = JSON.parse(init?.body as string) as Asked
@@ -489,13 +526,69 @@ it('none of hers, and the default does not play: the next file, then the one tha
   expect(player.current.failure).toBeUndefined()
 })
 
-it('only a voice that sounds follows an anime to the next episode', async () => {
-  const anime = {
+function series() {
+  return {
     ...film,
     details: { anime: true, title: 'Anime' },
     profile: { ...film.profile, animeAudio: 'subtitled' },
     episode: { season: 1, episode: 1, episodeId: 'tt1', code: 'S01E01' },
   }
+}
+
+it.each(['refused', 'cancelled', 'mismatched', 'accepted'])(
+  'an anime voice in another file is %s',
+  async (outcome) => {
+    const anime = series()
+    const { player, saved } = await title([['ja'], ['fr']], { anime })
+    await act(async () => void player.current.chooseSource(2, 'fr'))
+    await waitFor(() => expect(player.current.replacement).toBeDefined())
+    expect(saved).toEqual([])
+    const next = Object.assign(filmingVideo().video, {
+      audioTracks: new Voices('fre'),
+    })
+    if (outcome === 'cancelled')
+      await act(async () => player.current.stopRecovery(false))
+    else
+      await act(async () =>
+        player.current.replacement?.check(
+          outcome === 'refused' ? undefined : next,
+        ),
+      )
+    expect(saved).toEqual([])
+    const changed = outcome === 'accepted' || outcome === 'mismatched'
+    await waitFor(() =>
+      expect(player.current.source?.next).toBe(changed ? 2 : 1),
+    )
+    if (changed) {
+      await act(async () => {
+        if (outcome === 'mismatched')
+          Object.assign(next, { audioTracks: new Voices('jpn') })
+        player.current.attach(next)
+        next.dispatchEvent(new Event('loadedmetadata'))
+      })
+      await act(async () => player.current.recovered())
+      await act(async () => player.current.recovered())
+    }
+    expect(saved).toMatchObject(
+      outcome === 'accepted' ? [{ language: 'fr' }] : [],
+    )
+    const later = renderHook(() =>
+      usePlayer(
+        {
+          ...anime,
+          episode: { ...anime.episode, episode: 2, episodeId: 'tt2' },
+        },
+        () => {},
+      ),
+    )
+    expect(later.result.current.viewing.audio).toBe(
+      outcome === 'accepted' ? 'fr' : 'original',
+    )
+  },
+)
+
+it('only a voice that sounds follows an anime to the next episode', async () => {
+  const anime = series()
   const listed = new Voices('jpn', 'fre', 'eng')
   const { player, video, saved } = await title([['ja']], { listed, anime })
   const motor = turnsTo(2, 0, 'audio', video)
@@ -504,7 +597,7 @@ it('only a voice that sounds follows an anime to the next episode', async () => 
     player.current.audioChosen('eng')
     motor.sounds()
   })
-  expect(saved).toEqual(['eng'])
+  expect(saved).toMatchObject([{ language: 'eng' }])
   await act(async () => {
     motor.engine.audioTrack = 1
     listed.turns(1)
@@ -512,7 +605,7 @@ it('only a voice that sounds follows an anime to the next episode', async () => 
     motor.refuses()
     listed.turns(motor.engine.audioTrack)
   })
-  expect(saved).toEqual(['eng'])
+  expect(saved).toMatchObject([{ language: 'eng' }])
   const next = renderHook(() =>
     usePlayer(
       { ...anime, episode: { ...anime.episode, episode: 2, episodeId: 'tt2' } },

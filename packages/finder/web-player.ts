@@ -10738,9 +10738,30 @@ export function usePlayer(
       title.end()
     }
   }, [])
+  const savedVoice = useRef<HTMLVideoElement>(undefined)
+  // Only the winning file carries pickedVoice. A preview, a cancelled search
+  // and the film still playing behind it cannot choose for the next episode.
+  function savePlayingVoice(video: HTMLVideoElement) {
+    if (!anime.key || !pickedVoice || !ownsVideo(video)) return
+    if (
+      attachedAttempt.current !== deliveryAttempt ||
+      savedVoice.current === video
+    )
+      return
+    const tracks = audioOf(video)
+    const on = tracks.find((track) => track.enabled)
+    const spoken = tracks.length
+      ? on?.language
+      : (heard.current.get(fileId)?.language ?? audioHint(shown))
+    if (!spoken || !speaks([spoken], pickedVoice)) return
+    if (on?.id && unheardOn(video).has(on.id)) return
+    savedVoice.current = video
+    whenVoicePlays(video, on?.id, () => keepVoice(pickedVoice))
+  }
   function recovered(picture = true) {
     if (current.current && rejectLength(current.current)) return
     if (!ownsPlayback() || shared.recovered(picture) === false) return
+    if (picture && current.current) savePlayingVoice(current.current)
     if (picture) checkpoint.shown()
     playback.started()
     successful.current = current.current
@@ -11332,10 +11353,6 @@ export function usePlayer(
     // checkpoint and writer when it attaches after the companion exits.
     motorProgress: (seconds: number) => {
       if (!current.current) return checkpoint.motorProgress(seconds)
-    },
-    chooseSource: (...args: Parameters<typeof shared.chooseSource>) => {
-      keepVoice(args[1])
-      return shared.chooseSource(...args)
     },
     restart: () => restart(),
     recovered,

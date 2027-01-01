@@ -308,6 +308,11 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   /** The last voice of which a segment came. What opens its segments has no
    * sound, and the Motor may give it for a voice that does not play. */
   const playback: VoicePlayback = {}
+  // hls.js reports the very fragment passed to load. A later pick or a new
+  // playlist may already own the same element when its error arrives.
+  let audioRequest:
+    | { frag: object; track: number; video: HTMLVideoElement }
+    | undefined
   let attached: HTMLVideoElement | undefined
   const came = (kind: string, track: number | undefined) => {
     diskTold = false
@@ -353,10 +358,16 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
         attached = video
         voicePlayback.set(video, playback)
       }
-      const track =
-        frag.type === 'audio' && frag.sn !== 'initSegment'
-          ? engine.audioTrack
+      const request =
+        frag.type === 'audio'
+          ? { frag, track: engine.audioTrack, video }
           : undefined
+      if (request) audioRequest = request
+      const stale = () =>
+        over ||
+        video !== film() ||
+        (request &&
+          (request !== audioRequest || request.track !== engine.audioTrack))
       fragmentLoading(video, frag)
       const done = askSegment(video, frag.type)
       this.leave = done
@@ -374,13 +385,21 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
           ...callbacks,
           onSuccess: (...data) => {
             done?.()
-            came(frag.type, track)
+            if (!stale())
+              came(
+                frag.type,
+                frag.sn === 'initSegment' ? undefined : request?.track,
+              )
             callbacks.onSuccess(...data)
           },
           // It stays asked, until `onFatal` says what comes next. hls.js only
           // decides after this returns, so the mark holds until the next one.
           onError: (...data) => {
             this.leave = undefined
+            if (request && data[0].code === 415 && stale()) {
+              done?.()
+              return callbacks.onAbort?.(data[3], data[1], data[2])
+            }
             filmFailed = video.readyState > 0
             // hls.js asks for an opening again by itself, and says nothing.
             if (!filmFailed && !diskTold && data[0].code === 500) {
@@ -431,7 +450,15 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   >
   const onFatal = (_: typeof failed, data: Failed) => {
     const video = film()
-    if (!data.fatal || !data.frag || !video) return
+    if (over || !data.fatal || !data.frag || !video) return
+    if (
+      data.frag.type === 'audio' &&
+      data.response?.code === 415 &&
+      (audioRequest?.frag !== data.frag ||
+        audioRequest.video !== video ||
+        audioRequest.track !== engine.audioTrack)
+    )
+      return
     const status = data.response?.code
     const reason = reasonOf(data)
     // hls.js had its tries, and nothing else tells the player.
@@ -532,6 +559,9 @@ export function guardSegments(engine: Engine, owner: SegmentOwner) {
   >
   /** hls.js reads the setting right after this event, for this list alone. */
   const onPlace = () => {
+    audioRequest = undefined
+    playback.sounded = undefined
+    playback.pending = undefined
     config.startPosition = owner.startsAt() || -1
     queueMicrotask(() => {
       config.startPosition = -1
