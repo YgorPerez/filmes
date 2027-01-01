@@ -75,7 +75,7 @@ class EarlyUpgradeTest {
             return FoundSubtitles(emptyList())
         }
         override val torrentEngine by lazy { if (torrents) TorrentEngine(engine, OkHttpClient()) else null }
-        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override var torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val asked = mutableListOf<JSONObject>()
@@ -84,12 +84,14 @@ class EarlyUpgradeTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        var holdPreview: (() -> Unit)? = null
         var previewAt: Long? = null
         var previewVoice: String? = "de"
         /** The languages after it, of a file read in memory: none of its tracks is selected yet. */
         var previewOthers = emptyList<String>()
         /** The better file keeps up at once: BetterFileOverTheFilmTest has how it gets ready (#5442). */
         override fun betterTrial(done: (Result<FileTrial.Ready>) -> Unit, start: () -> Trial): Trial? {
+            holdPreview?.let { it(); return null }
             val tracks = previewVoice?.let { first ->
                 val voices = listOf(first) + previewOthers
                 Tracks(voices.mapIndexed { index, voice ->
@@ -102,12 +104,14 @@ class EarlyUpgradeTest {
         }
         /** What is got ready beside the video, by file, and its answer. */
         val beside = linkedMapOf<String, (JSONObject) -> Unit>()
+        internal val stops = mutableListOf<RaceCancel>()
         val probes = mutableListOf<JSONObject>()
         /** What is asked of the list alone, and its answer. */
         val lists = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
         override fun requestAlternative(body: JSONObject, cancel: RaceCancel?, done: (JSONObject) -> Unit) {
             if (body.optBoolean("list")) lists += JSONObject(body.toString()) to done
             else {
+                cancel?.let { stops += it }
                 probes += body
                 beside[body.getString("expectedFile")] = done
             }
@@ -422,7 +426,10 @@ class EarlyUpgradeTest {
 
     @Test fun itMovesOnlyOnce() {
         val viewing = playing(hd, File(2, 1080), File(3, 2160))
-        viewing.watch(1)
+        repeat(10) {
+            Waiting.ahead += 1000
+            viewing.watch(1)
+        }
         viewing.gotReady(files[1])
         plays()
         val before = viewing.beside.size
@@ -497,6 +504,106 @@ class EarlyUpgradeTest {
         assertEquals(files[2].url, viewing.player().url)
     }
 
+    @Test fun aSecondComparisonNeedsSustainedDeliveryAndBothYieldToAFallingReserve() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(1)
+        assertEquals(setOf(fourK.id), viewing.beside.keys)
+        repeat(10) {
+            Waiting.ahead += 1000
+            viewing.watch(1)
+        }
+        assertEquals(2, viewing.beside.size)
+        Waiting.ahead -= 2000
+        viewing.watch(1)
+        assertEquals(2, viewing.stops.count { it.cancelled })
+        viewing.gotReady(fourK)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun anUnknownNetworkDoesNotStartComparisons() {
+        connected(NetworkCapabilities.TRANSPORT_BLUETOOTH)
+        val viewing = playing(hd, File(2, 1080), tv = false)
+        viewing.watch(2)
+        assertTrue(viewing.probes.isEmpty())
+    }
+
+    @Test fun aSeekAndAPauseRetirePendingComparisons() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(2)
+        val old = viewing.beside.getValue(fourK.id)
+        viewing.jump(40_000)
+        assertTrue(viewing.stops.single().cancelled)
+        viewing.watch(2)
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertTrue(viewing.stops.last().cancelled)
+        old(answer(fourK))
+        viewing.gotReady(fourK)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun mobileSwitchBeforeTheFailurePreventsDispatchingTheNextComparison() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(1)
+        val pending = viewing.beside.getValue(fourK.id)
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        pending(JSONObject().put("error", "no_source"))
+        idle()
+        assertEquals(1, viewing.probes.size)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun mobileSwitchCancelsTheWinningOpeningBeforeItsSizeIsKnown() {
+        okhttp3.mockwebserver.MockWebServer().use { host ->
+            host.enqueue(okhttp3.mockwebserver.MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            val url = host.url("/upgrade").toString()
+            val viewing = playing(fullHd, fourK)
+            viewing.watch(1)
+            var previewed = false
+            viewing.holdPreview = { previewed = true }
+            viewing.beside.getValue(fourK.id)(answer(fourK).put("url", url))
+            idle()
+            assertTrue(previewed)
+            assertNotNull(host.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
+            val opening = LinkSource.client.dispatcher.runningCalls().single { it.request().url.toString() == url }
+            connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+            viewing.watch(1)
+            assertTrue(opening.isCanceled())
+            assertTrue(viewing.readsByUrl.getValue(url).cancelled)
+            assertFalse(viewing.readsByUrl.getValue(fullHd.url).cancelled)
+            assertEquals(fullHd.url, viewing.player().url)
+        }
+    }
+
+    @Test fun mobileSwitchLeavesTheIndependentlyPreparedRescueAvailable() {
+        val viewing = playing(fullHd, fourK, File(3, 1080))
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        connected(NetworkCapabilities.TRANSPORT_WIFI)
+        viewing.gotReady(fourK)
+        var previewed = false
+        viewing.holdPreview = { previewed = true }
+        viewing.watch(1)
+        assertTrue(previewed)
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.watch(1)
+        assertFalse(viewing.readsByUrl.getValue(fourK.url).cancelled)
+        assertEquals(files[2].url, viewing.player().url)
+    }
+
+    @Test fun mobileSwitchAfterTakeoverKeepsReadingTheWinner() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(1)
+        viewing.gotReady(fourK)
+        plays()
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.watch(1)
+        assertFalse(viewing.readsByUrl.getValue(fourK.url).cancelled)
+        assertEquals(fourK.url, viewing.player().url)
+    }
+
     @Test fun onMobileDataNothingIsLookedFor() {
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(fullHd, fourK)
@@ -509,6 +616,8 @@ class EarlyUpgradeTest {
         val viewing = playing(fullHd, fourK)
         viewing.watch(1)
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.watch(1)
+        assertTrue(viewing.stops.single().cancelled)
         viewing.gotReady(fourK)
         viewing.watch(2)
         assertEquals(fullHd.url, viewing.player().url)
@@ -1338,8 +1447,43 @@ class EarlyUpgradeTest {
         assertEquals(before, viewing.player().url)
     }
 
+    @Test fun pausingDiscardsThePendingTorrentSpeedWithoutLosingTheRescue() = interruptedSpeedCheck {
+        Waiting.wantsPlay = false
+        Waiting.listener.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+    }
+
+    @Test fun seekingDiscardsThePendingTorrentSpeedWithoutLosingTheRescue() = interruptedSpeedCheck { jump(10_000) }
+
+    private fun interruptedSpeedCheck(interrupt: Viewing.() -> Unit) {
+        val viewing = readyTorrentBesideWinner()
+        val before = viewing.player().url
+        Waiting.ahead = UPGRADE_AHEAD_MS
+        val pending = mutableListOf<Runnable>()
+        val worker = viewing.torrentWorker
+        viewing.torrentWorker = java.util.concurrent.Executor { pending.add(it) }
+        viewing.watch(2)
+        assertTrue(pending.isNotEmpty())
+        viewing.interrupt()
+        viewing.torrentWorker = worker
+        pending.forEach { it.run() }
+        idle()
+        val upgrade = engine.url("/" + "2".repeat(40) + "/2").toString()
+        assertEquals(before, viewing.player().url)
+        assertFalse(engine.paths().contains("/${"2".repeat(40)}/remove"))
+        Waiting.wantsPlay = true
+        viewing.watch(2)
+        assertEquals(upgrade, viewing.player().url)
+    }
+
     /** #4051: a 4K P2P torrent already ready in the background race takes over on wired/Wi-Fi once >= 16 Mbps. */
     @Test fun aFastFourKTorrentBesideTheWinnerTakesOverOnWired() {
+        val viewing = readyTorrentBesideWinner()
+        viewing.watch(2)
+        idle()
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+    }
+
+    private fun readyTorrentBesideWinner(): Viewing {
         torrents = true
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(File(1, 1080), fourK.copy(torrent = true), File(3, 1080))
@@ -1351,9 +1495,7 @@ class EarlyUpgradeTest {
         viewing.gotReady(files[1])
         engine.stats = """{"peers":12,"downloadSpeed":2000000,"unique":30}"""
         connected(NetworkCapabilities.TRANSPORT_ETHERNET)
-        viewing.watch(2)
-        idle()
-        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+        return viewing
     }
 
     @Test fun betterSourcesIncludesFourKTorrentsOnlyWhenAllowed() {

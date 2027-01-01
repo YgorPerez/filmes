@@ -24,12 +24,22 @@ internal class NetworkSpeedWatch {
     var best = 0L
         private set
 
+    // Repeated empty reads move the first sample forward, but cannot reserve the network forever.
+    private var started: Long? = null
+    val observing get() = looks.isNotEmpty()
+    val measuring: Boolean get() {
+        if (best > 0 || !observing) return false
+        val since = if (looks.size == 1) checkNotNull(started) else looks.first().first
+        return looks.last().first - since < WINDOW_MS
+    }
+
     fun again() = looks.clear()
 
     /** [total]: all the bytes that came. [counts]: the player reads all it can. The new best, when it is worth writing. */
     fun look(now: Long, total: Long, counts: Boolean): Long? {
         if (!counts || looks.isNotEmpty() && total < looks.last().second) looks.clear()
         if (!counts) return null
+        if (started == null) started = now
         // The wait for the first bytes is the opening's.
         if (looks.size == 1 && total == looks.first().second) looks.clear()
         looks.addLast(now to total)
