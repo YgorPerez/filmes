@@ -35,6 +35,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
@@ -4726,6 +4727,486 @@ test('Cast bounds the preview, reports it on reconnect and restores the profile 
   expect(settings()).toEqual({ scale: 125, delay: 0 })
   expect(video).toMatchObject({ playing: true, position: 60000 })
   expect(of('resolver')).toHaveLength(1)
+})
+
+const OWN = `/api/legendas/${'a'.repeat(32)}.vtt`
+const FITTED = `/api/legendas/${'f'.repeat(32)}.vtt`
+/** A Chromecast whose subtitle was found by the title alone, and what the
+ * server says of its time. */
+function offTime(
+  fits: (body: Body) => object | number,
+  autosync = true,
+  more: object[] = [],
+  /** What the server knows of it as the file opens. */
+  known: object = {},
+  fileId = '9'.repeat(64),
+) {
+  const mistimed = {
+    id: 'a',
+    url: OWN,
+    language: 'pt-BR',
+    match: 'imdb',
+    ...known,
+  }
+  return chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: autosync },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...(defaults.resolver!(body) as object),
+      sourceDetails: [{ next: 1, resolution: 1080, codec: 'H.264', fileId }],
+      fileLines: 'opened',
+    }),
+    legendas: (body) =>
+      body.alignment ? fits(body) : { subtitles: [mistimed, ...more] },
+  })
+}
+
+test('a subtitle in the time of another release is changed for the corrected one, and the film goes on (#5449)', async () => {
+  const { on, last, video, of } = offTime(() => ({
+    answer: 'fitted',
+    url: FITTED,
+  }))
+  on.hears(title)
+  await settle()
+  expect(of('legendas')[1]).toMatchObject({
+    film: 'tt9000101',
+    alignment: { subtitle: 'a'.repeat(32), fileLines: 'opened' },
+  })
+  expect(video).toMatchObject({
+    subtitles: FITTED,
+    playing: true,
+    position: 60_000,
+  })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 1,
+    pick: 'Legenda sincronizada automaticamente',
+    subtitleSettings: { synced: true },
+  })
+  // Said once, and not for as long as the film plays.
+  await vi.advanceTimersByTimeAsync(20_000)
+  on.event('senderconnected')
+  expect(last('state')).not.toHaveProperty('pick')
+  expect(of('legendas')).toHaveLength(2)
+})
+
+test('the delay she set stays on the corrected subtitle, and Desfazer brings the first time back for good (#5449)', async () => {
+  const answer = Promise.withResolvers<object>()
+  const { on, last, video, of } = offTime(() => answer.promise)
+  on.hears(title)
+  await settle()
+  const says = (type: string, value?: number) =>
+    on.hears({ ...last('state'), type, value })
+  says('subtitleDelay', 1)
+  video.delay = 0
+  answer.resolve({ answer: 'fitted', url: FITTED })
+  await settle()
+  expect(video).toMatchObject({ subtitles: FITTED, delay: 100 })
+  says('subtitleUndo')
+  await settle()
+  expect(video).toMatchObject({ subtitles: OWN, delay: 100, playing: true })
+  expect(last('state')!.subtitleSettings).toEqual({ scale: 125, delay: 100 })
+  says('subtitles', 0)
+  says('subtitles', 1)
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(of('legendas')).toHaveLength(2)
+})
+
+test('opened again, the file has the subtitle as she put it back, for 7 days (#5828)', async () => {
+  const fitted = () => ({ answer: 'fitted', url: FITTED })
+  const first = offTime(fitted)
+  first.on.hears(title)
+  await settle()
+  first.on.hears({ ...first.last('state'), type: 'subtitleUndo' })
+  await settle()
+  expect(first.video.subtitles).toBe(OWN)
+  // The server has its time by now, and that of another one.
+  const settled = { url: FITTED, raw: OWN, synced: true, kept: true }
+  const other = {
+    id: 'b',
+    url: OTHER_FITTED,
+    raw: OTHER,
+    language: 'pt-BR',
+    match: 'imdb',
+    synced: true,
+  }
+  for (const known of [{}, settled]) {
+    const { on, last, video, of } = offTime(fitted, true, [other], known)
+    on.hears(title)
+    await settle()
+    expect(video.subtitles).toBe(OWN)
+    await goesOn(video, 200)
+    expect(video.subtitles).toBe(OWN)
+    expect(last('state')).not.toHaveProperty('pick')
+    expect(of('legendas')).toHaveLength(1)
+  }
+  const another = offTime(fitted, true, [], {}, '8'.repeat(64))
+  another.on.hears(title)
+  await settle()
+  expect(another.video.subtitles).toBe(FITTED)
+  vi.setSystemTime(Date.now() + 7 * 24 * 3_600_000)
+  const later = offTime(fitted)
+  later.on.hears(title)
+  await settle()
+  expect(later.video.subtitles).toBe(FITTED)
+})
+
+test('a subtitle already right, or that nothing tells the time of, stays as it is (#5449)', async () => {
+  for (const said of [
+    { answer: 'right' },
+    { answer: 'unsure', why: 'no index' },
+  ]) {
+    const { on, last, video, of } = offTime(() => said)
+    on.hears(title)
+    await settle()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(video.subtitles).toBe(OWN)
+    expect(last('state')).not.toHaveProperty('pick')
+    expect(of('legendas')).toHaveLength(2)
+  }
+})
+
+test('a server that could not read the file is asked again, three times at most (#5449)', async () => {
+  let asked = 0
+  const { on, video, of } = offTime(() =>
+    ++asked < 3
+      ? { answer: 'unsure', why: 'unread' }
+      : { answer: 'fitted', url: FITTED },
+  )
+  on.hears(title)
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  await vi.advanceTimersByTimeAsync(61_000)
+  expect(video.subtitles).toBe(FITTED)
+  const other = offTime(() => 503)
+  other.on.hears(title)
+  await settle()
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(other.of('legendas')).toHaveLength(4)
+  expect(of('legendas')).toHaveLength(4)
+})
+
+const OTHER = `/api/legendas/${'b'.repeat(32)}.vtt`
+const OTHER_FITTED = `/api/legendas/${'d'.repeat(32)}.vtt`
+/** Two of the language, and one of another: the first fits nothing. */
+const another = (answer: object, autosync = true) =>
+  offTime(
+    ({ alignment }) =>
+      'others' in (alignment as object)
+        ? answer
+        : (alignment as { subtitle: string }).subtitle === 'a'.repeat(32)
+          ? { answer: 'unsure', why: 'no clear fit' }
+          : { answer: 'right' },
+    autosync,
+    [
+      { id: 'b', url: OTHER, language: 'pt-BR', match: 'imdb' },
+      {
+        id: 'e',
+        url: `/api/legendas/${'e'.repeat(32)}.vtt`,
+        language: 'en',
+        match: 'imdb',
+      },
+    ],
+  )
+/** The film goes on, as its clock and the page's see it. */
+async function goesOn(video: { position: number }, seconds: number) {
+  for (let i = 0; i < seconds; i += 5) {
+    video.position += 5000
+    await vi.advanceTimersByTimeAsync(5000)
+  }
+}
+
+test('after two minutes with no time another subtitle of the language takes its place, and the sender brings the first one back (#5462)', async () => {
+  const { on, last, video, of } = another({
+    answer: 'another',
+    subtitle: 'b'.repeat(32),
+    url: OTHER_FITTED,
+    sure: true,
+  })
+  on.hears(title)
+  await settle()
+  await goesOn(video, 115)
+  expect(video.subtitles).toBe(OWN)
+  await goesOn(video, 10)
+  expect(of('legendas').at(-1)).toMatchObject({
+    film: 'tt9000101',
+    alignment: {
+      subtitle: 'a'.repeat(32),
+      others: ['b'.repeat(32)],
+      fileLines: 'opened',
+    },
+  })
+  expect(video).toMatchObject({ subtitles: OTHER_FITTED, playing: true })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 2,
+    pick: 'A legenda estava fora de tempo e foi trocada por outra. Para voltar, abra Legenda.',
+    subtitleSettings: { synced: true, replaced: true },
+  })
+  const asked = of('legendas').length
+  await goesOn(video, 300)
+  expect(of('legendas')).toHaveLength(asked)
+  on.hears({ ...last('state'), type: 'subtitleUndo' })
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(last('state')).toMatchObject({ selectedSubtitles: 1 })
+  expect(last('state')!.subtitleSettings).not.toHaveProperty('replaced')
+  // Brought back by her: it stays, and nothing more is told.
+  await goesOn(video, 400)
+  expect(video.subtitles).toBe(OWN)
+  expect(last('state')).not.toHaveProperty('pick')
+})
+
+test('with none better it is told once, and one picked on the sender is never changed (#5462)', async () => {
+  const off =
+    'Ainda não deu para acertar o tempo da legenda. Você pode ajustar em Legenda.'
+  for (const picks of [false, true]) {
+    const { on, last, video, of } = another({ answer: 'none' })
+    on.hears(title)
+    await settle()
+    if (picks) {
+      on.hears({ ...last('state'), type: 'subtitles', value: 1 })
+      await settle()
+    }
+    const said: unknown[] = []
+    for (let i = 0; i < 60; i++) {
+      await goesOn(video, 10)
+      const { pick } = last('state') as { pick?: string }
+      if (pick && pick !== said.at(-1)) said.push(pick)
+    }
+    expect(said).toEqual([off])
+    expect(video.subtitles).toBe(OWN)
+    const { others } = of('legendas').at(-1)!.alignment as { others: string[] }
+    expect(others).toEqual(picks ? [] : ['b'.repeat(32)])
+  }
+  const { on, video, of } = another({ answer: 'none' }, false)
+  on.hears(title)
+  await settle()
+  await goesOn(video, 300)
+  expect(of('legendas')).toHaveLength(1)
+})
+
+/** Two files of an episode, and the one after it. Each list has the same two
+ * subtitles, whose fit to the file `fits` says. */
+function severalFiles(
+  fits: (alignment: Body) => object | Promise<object>,
+  subtitles = (): object[] =>
+    [OWN, OTHER].map((url) => ({
+      id: url,
+      url,
+      language: 'pt-BR',
+      match: 'imdb',
+    })),
+) {
+  const fileOf = ({ episode, from }: Body) =>
+    `${String(episode)}-${Number(from) + 1}`
+  const cast = chromecast({
+    receber: () => ({
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      playback: true,
+      profiles: [
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          playbackProfile: { ...tastes, subtitleAutosync: true },
+        },
+      ],
+    }),
+    resolver: (body) => ({
+      ...listed(body),
+      sourceDetails: files.slice(0, 2),
+      fileLines: fileOf(body),
+      ...(body.episode === 1 && {
+        nextEpisode: { episode: 'tt9000602', season: 1, number: 2 },
+      }),
+    }),
+    legendas: ({ alignment }) =>
+      alignment ? fits(alignment as Body) : { subtitles: subtitles() },
+  })
+  const questions = () =>
+    cast
+      .of('legendas')
+      .filter(({ alignment }) => alignment && 'others' in (alignment as Body))
+  return { ...cast, questions }
+}
+const FIRST_EPISODE = {
+  ...title,
+  film: 'tt9000600',
+  episodeId: 'tt9000601',
+  season: 1,
+  episode: 1,
+}
+const FOUND = {
+  answer: 'another',
+  subtitle: 'b'.repeat(32),
+  url: OTHER_FITTED,
+  sure: true,
+}
+
+test.each(['the next episode', 'the next file'])(
+  '%s begins with none of the times of the one before (#5457, #5345)',
+  async (next) => {
+    const late = Promise.withResolvers<object>()
+    const swap = Promise.withResolvers<object>()
+    const { on, last, video, player, questions } = severalFiles(
+      ({ fileLines, others }) => {
+        if (fileLines !== '1-1') return { answer: 'unsure', why: 'no index' }
+        return others ? swap.promise : late.promise
+      },
+    )
+    on.hears(FIRST_EPISODE)
+    await settle()
+    await goesOn(video, 125)
+    expect(questions()).toHaveLength(1)
+    if (next === 'the next episode')
+      on.hears({ ...last('state'), type: 'next' })
+    else player.heard({ failed: 'media_error' })
+    await settle()
+    // What was asked of the file before is answered only now.
+    late.resolve({ answer: 'fitted', url: FITTED })
+    swap.resolve(FOUND)
+    await settle()
+    expect(video).toMatchObject({ subtitles: OWN, playing: true })
+    expect(last('state')!.subtitleSettings).not.toHaveProperty('synced')
+    // And the two minutes are of this one alone.
+    await goesOn(video, 115)
+    expect(questions()).toHaveLength(1)
+    await goesOn(video, 10)
+    expect(questions()).toHaveLength(2)
+    expect(questions()[1]).toMatchObject(
+      next === 'the next episode'
+        ? { episode: 2, alignment: { fileLines: '2-1' } }
+        : { episode: 1, alignment: { fileLines: '1-2' } },
+    )
+  },
+)
+
+test('a subtitle that was right for a file is looked after again in the next one (#5457, #5345)', async () => {
+  const { on, video, player, questions } = severalFiles(
+    ({ fileLines, others }) => {
+      if (others) return FOUND
+      return fileLines === '1-1'
+        ? { answer: 'right' }
+        : { answer: 'unsure', why: 'no clear fit' }
+    },
+  )
+  on.hears(FIRST_EPISODE)
+  await settle()
+  await goesOn(video, 200)
+  expect(questions()).toHaveLength(0)
+  player.heard({ failed: 'media_error' })
+  await settle()
+  await goesOn(video, 125)
+  expect(questions()).toHaveLength(1)
+  expect(video.subtitles).toBe(OTHER_FITTED)
+})
+
+test('the subtitle that took the place of another goes on in the next file, in a time of its own there, and she can go back (#5462, #5607)', async () => {
+  const { on, last, video, player, questions } = severalFiles(
+    ({ fileLines, others }) =>
+      others && fileLines === '1-1'
+        ? FOUND
+        : others
+          ? { answer: 'none' }
+          : { answer: 'unsure', why: 'no clear fit' },
+  )
+  on.hears(FIRST_EPISODE)
+  await settle()
+  await goesOn(video, 125)
+  expect(video.subtitles).toBe(OTHER_FITTED)
+  on.hears({ ...last('state'), type: 'subtitleDelay', value: 1 })
+  player.heard({ failed: 'media_error' })
+  await settle()
+  expect(video).toMatchObject({ subtitles: OTHER, delay: 0 })
+  expect(last('state')).toMatchObject({
+    selectedSubtitles: 2,
+    subtitleSettings: { replaced: true, delay: 0 },
+  })
+  expect(last('state')!.pick ?? '').not.toMatch(/foi trocada/)
+  await goesOn(video, 115)
+  expect(questions()).toHaveLength(1)
+  await goesOn(video, 10)
+  expect(questions()[1]).toMatchObject({
+    alignment: { subtitle: 'b'.repeat(32), others: [], fileLines: '1-2' },
+  })
+  on.hears({ ...last('state'), type: 'subtitleUndo' })
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(last('state')!.subtitleSettings).not.toHaveProperty('replaced')
+})
+
+test('one that has its time in the next file comes before the one that took its place, and her own pick before both (#5462, #5607)', async () => {
+  for (const [picks, time] of [
+    [false, { synced: true }],
+    // One Casa confirmed it for that file, and it is still checked.
+    [false, { kept: true }],
+    [true, { synced: true }],
+  ] as const) {
+    let aligned = false
+    // The next file lists the first one in its time, under another id.
+    const { on, last, video, player } = severalFiles(
+      ({ others }) =>
+        others ? FOUND : { answer: 'unsure', why: 'no clear fit' },
+      () => [
+        {
+          id: aligned ? 'aligned' : 'a',
+          url: aligned ? FITTED : OWN,
+          ...(aligned && { raw: OWN, ...time }),
+          language: 'pt-BR',
+          match: 'imdb',
+        },
+        {
+          id: aligned ? 'renamed' : 'b',
+          url: OTHER,
+          language: 'pt-BR',
+          match: 'imdb',
+        },
+      ],
+    )
+    on.hears(FIRST_EPISODE)
+    await settle()
+    if (picks) on.hears({ ...last('state'), type: 'subtitles', value: 2 })
+    else await goesOn(video, 125)
+    await settle()
+    expect(video.subtitles).toBe(picks ? OTHER : OTHER_FITTED)
+    aligned = true
+    player.heard({ failed: 'media_error' })
+    await settle()
+    expect(video.subtitles).toBe(picks ? OTHER : FITTED)
+    expect(last('state')!.subtitleSettings).not.toHaveProperty('replaced')
+  }
+})
+
+test('each episode tells once that no subtitle has a time (#5457, #5345)', async () => {
+  const { on, last, video } = severalFiles(({ others }) =>
+    others ? { answer: 'none' } : { answer: 'unsure', why: 'no clear fit' },
+  )
+  on.hears(FIRST_EPISODE)
+  await settle()
+  for (let episode = 1; episode <= 2; episode++) {
+    await goesOn(video, 125)
+    expect(last('state')!.pick).toMatch(/^Ainda não deu para acertar/)
+    if (episode === 1) on.hears({ ...last('state'), type: 'next' })
+    await settle()
+  }
+})
+
+test('with Sincronização automática off nothing is asked or moved (#5449)', async () => {
+  const { on, video, of } = offTime(() => ({ url: FITTED }), false)
+  on.hears(title)
+  await settle()
+  expect(video.subtitles).toBe(OWN)
+  expect(of('legendas')).toHaveLength(1)
 })
 
 test('a late subtitle command cannot change the next grant, even at the same sample', async () => {

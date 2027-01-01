@@ -23,6 +23,7 @@ import { cx } from './cx'
 import { Button } from './button'
 import { FinderCardSkeleton } from './finder-card-skeleton'
 import { holdPlace, takePlace } from './grid-place'
+import { useLeftGrid, type LeftGrid } from './grid-return'
 import { SkeletonText } from './skeleton'
 
 // A long list in a grid that scrolls with the page (#894, map #887): only the rows near the screen are on the page,
@@ -107,8 +108,11 @@ function useColumns(columns: GridColumns) {
  * above it may have grown. First before the list is on the screen (#4914):
  * without the gaps, a list she comes back to is shorter for a frame, and the
  * page moves under her. */
-function useListPlace(list: RefObject<HTMLElement | null>) {
-  const [place, setPlace] = useState({ top: 0, gap: 0 })
+function useListPlace(
+  list: RefObject<HTMLElement | null>,
+  was: LeftGrid | undefined,
+) {
+  const [place, setPlace] = useState({ top: was?.top ?? 0, gap: was?.gap ?? 0 })
   useLayoutEffect(() => {
     const element = list.current
     if (!element) return
@@ -172,10 +176,19 @@ class WindowRows {
     (range: Range) => Array<number>
   >()
   private readonly list: RefObject<HTMLElement | null>
+  private columns: number
+  /** The grid as she left it, on the page she comes back to. */
+  private readonly was: LeftGrid | undefined
   readonly virtualizer: Virtualizer<Window, HTMLLIElement>
 
-  constructor(options: RowOptions, list: RefObject<HTMLElement | null>) {
+  constructor(
+    options: RowOptions,
+    list: RefObject<HTMLElement | null>,
+    was: LeftGrid | undefined,
+  ) {
     this.list = list
+    this.columns = options.columns
+    this.was = was?.columns === options.columns ? was : undefined
     this.virtualizer = new Virtualizer<Window, HTMLLIElement>(
       this.optionsOf(options),
     )
@@ -215,7 +228,14 @@ class WindowRows {
       observeElementRect: observeWindowRect,
       observeElementOffset: observeWindowOffset,
       scrollToFn: windowScroll,
-      initialOffset: () => window.scrollY,
+      initialOffset: () => this.was?.offset ?? window.scrollY,
+      initialMeasurementsCache: this.was?.measured ?? [],
+      // The window's size before the observer says it: without it the first
+      // draw has no rows by the screen, and is the whole list (#4914).
+      initialRect:
+        typeof window === 'undefined'
+          ? { width: 0, height: 0 }
+          : { width: window.innerWidth, height: window.innerHeight },
       onChange: () => {
         for (const changed of this.listeners) changed()
       },
@@ -224,7 +244,21 @@ class WindowRows {
 
   /** The options of this render: how many rows, where the list is. */
   readonly update = (options: RowOptions) => {
+    this.columns = options.columns
     this.virtualizer.setOptions(this.optionsOf(options))
+  }
+
+  /** The grid as it is; null before it knows where the page is. */
+  readonly leave = (): LeftGrid | null => {
+    const { scrollOffset, options } = this.virtualizer
+    if (scrollOffset === null) return null
+    return {
+      offset: scrollOffset,
+      top: options.scrollMargin,
+      gap: options.gap,
+      columns: this.columns,
+      measured: this.virtualizer.takeSnapshot(),
+    }
   }
 
   readonly subscribe = (changed: () => void) => {
@@ -258,10 +292,17 @@ const serverRows = () => NO_ROWS
 function useWindowRows(
   list: RefObject<HTMLElement | null>,
   options: RowOptions,
+  { was, keep }: ReturnType<typeof useLeftGrid>,
 ) {
-  const [store] = useState(() => new WindowRows(options, list))
+  const [store] = useState(() => new WindowRows(options, list, was))
   store.update(options)
-  useLayoutEffect(() => store.virtualizer._didMount(), [store])
+  useLayoutEffect(() => {
+    const unmount = store.virtualizer._didMount()
+    return () => {
+      keep(store.leave)
+      unmount()
+    }
+  }, [store, keep])
   useLayoutEffect(() => store.virtualizer._willUpdate())
   const rows = useSyncExternalStore(store.subscribe, store.read, serverRows)
   /** Where a row starts on the page, measured or estimated. */
@@ -356,30 +397,39 @@ function useDrawnItems(
     columns,
     estimateRow,
     onEnd,
-  }: Pick<VirtualGridProps<never>, 'columns' | 'estimateRow' | 'onEnd'>,
+    label,
+  }: Pick<
+    VirtualGridProps<never>,
+    'columns' | 'estimateRow' | 'onEnd' | 'label'
+  >,
 ) {
   const hydrated = useHydrated()
   const count = useColumns(columns)
-  const place = useListPlace(list)
+  const left = useLeftGrid(label)
+  const place = useListPlace(list, left.was)
   const rows = Math.ceil(length / count)
   const {
     rows: read,
     measure,
     startOf,
-  } = useWindowRows(list, {
-    count: rows,
-    // On the server no row is measured, nor estimated.
-    estimateRow:
-      typeof estimateRow === 'number'
-        ? estimateRow
-        : hydrated
-          ? estimateRow()
-          : 0,
-    scrollMargin: place.top,
-    gap: place.gap,
-    columns: count,
-    enabled: hydrated,
-  })
+  } = useWindowRows(
+    list,
+    {
+      count: rows,
+      // On the server no row is measured, nor estimated.
+      estimateRow:
+        typeof estimateRow === 'number'
+          ? estimateRow
+          : hydrated
+            ? estimateRow()
+            : 0,
+      scrollMargin: place.top,
+      gap: place.gap,
+      columns: count,
+      enabled: hydrated,
+    },
+    left,
+  )
   useHeldRow(list, count, startOf)
   const virtual = hydrated ? read : NO_ROWS
   const { drawn, seen } = virtual
@@ -425,7 +475,7 @@ export function VirtualGrid<T>({
   const { count, runs, padding, isNear, measure } = useDrawnItems(
     list,
     items.length,
-    { columns, estimateRow, onEnd },
+    { columns, estimateRow, onEnd, label },
   )
   const List = ordered ? 'ol' : 'ul'
   return (

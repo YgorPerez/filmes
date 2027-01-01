@@ -114,7 +114,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     presets: [reactCompilerPreset()],
     exclude: [
       /[/\\]node_modules[/\\]/,
-      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|stale-sessions|operations(?:-(?:playback|speed))?|failure-report-screen|report-facts)\.tsx$/,
+      /[/\\]ui[/\\](?:stats(?:-(?:compare|group|years|rows))?|legal-page|privacy-policy|terms|third-party-notices|tv-guide-page|title-reasons|year-in-review-card|show-done|stale-sessions|operations(?:-(?:playback|speed))?|failure-report-screen|report-facts)\.tsx$/,
     ],
   }),
 ]
@@ -247,11 +247,18 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Film, series and credit pages share the same title UI
-                  // and route shell. Compress their thin wrappers together,
-                  // with the one line of a preview only they read.
+                  // Film and series pages share the same title UI and route
+                  // shell. Compress their thin wrappers together.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?|\/ui\/name-preview\.ts$/,
+                  test: /\/routes\/(?:filme\/\$id\/index|serie\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The page of a name reads the profiles, 325 kB: in the files of the title pages, every title
+                // and every title's sheet loaded them too, as with the lists a title is in (#4914).
+                {
+                  name: 'name-pages',
+                  test: /\/routes\/nome\/\$id\.tsx\?|\/ui\/name-(?:preview\.ts|screen\.tsx)$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -304,10 +311,10 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Owner lists, public lists and watched films all use film-list.
-                  // Keep their route wrappers with the UI to share imports.
+                  // Owner lists, public lists, the lists a title is in and watched films all use
+                  // film-list. Keep their route wrappers with the UI to share imports.
                   name: 'film-list',
-                  test: /\/(?:routes\/(?:_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
+                  test: /\/(?:routes\/(?:filme\/\$id\/listas|serie\/\$id_\.listas|_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -334,7 +341,7 @@ export default defineConfig({
                 // and each extra file adds a reference to the entry for every route that uses it.
                 {
                   name: 'reads',
-                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|seat-checks|gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|reason-card|ds\/film-header)|finder\/(?:reason-images|cinema-schedules))\.tsx?$/,
+                  test: /\/(?:evidence\/star-wording|content\/(?:cinemas|seat-checks|gallery|film-page|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|session-link|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|title-reasons|reason-card|ds\/film-header)|finder\/(?:reason-images|cinema-schedules))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both ask her face before a page opens (#3678).
@@ -371,7 +378,7 @@ export default defineConfig({
                 // Reprodução, which reads the lists of languages and the paced save (#3937, #3944).
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|prizes|rating|reasons|releases|sagas|screen|seasons|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|ficha-pictures|carousel-start|preview-section|review-(?:card|section)|country-grid|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|film-sections|film-releases-query|full-crew-query|other-titles-query|other-videos-query|outside-reviews-query|title-news-query|take-focus|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:crawler|film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-covers)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|(?:country|language)-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|prizes|preview-words|review-card|video-stills|crew-list|portrait|ficha|country-search|news-headlines|writeup-pages|outside-reviews|review-translation|use-(?:translation|episode-synopsis)|release-dates|sagas|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/(?:language-flags|seals)\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/(?:(?:country|language)-flag|person-portrait|star-row|studio-logo))\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:fold-read|other-titles|videos|about|about-tab|actions|cast|crew|details|evidence|form|grid|head|more|own-part|prizes|rating|reasons|releases|sagas|screen|seasons|similar|social|tabs|trailer|view|watch)|title-link-card|share-button|(?:send|hand|use-hand)-to-tv|show-on-tv|reaction-line|trailer-player|title-(?:news|writeups)|outside-reviews|ficha-pictures|carousel-start|preview-section|review-(?:card|section)|country-grid|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|player-failure|failure-options|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:tv-sends|cast-(?:device|sender)|browser-translator|episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|use-play-now|film-sections|film-releases-query|full-crew-query|other-titles-query|other-videos-query|outside-reviews-query|title-news-query|take-focus|page-client|similar-titles|failure-ways)\.ts|ds\/hint\.tsx)$|\/content\/(?:crawler|film-releases|full-crew|other-titles|other-videos|player-details|title-(?:news|writeups)|outside-reviews|name-covers)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|(?:country|language)-flags|player-pick|quality-list|source-details|episode-ranges|play-labels|local-service|subtitles|season-window|prizes|preview-words|review-card|video-stills|crew-list|portrait|ficha|country-search|news-headlines|writeup-pages|outside-reviews|review-translation|use-(?:translation|episode-synopsis)|release-dates|sagas|full-crew|other-titles|other-videos|paired-download|playback-(?:recovery|trace|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-(?:delay|fit)|file-reference|another-subtitle|heard-speech|local-reading|seek-thumbnails|speech-sync|supplied-media|stutter-watch|missed-preference|decoded-codecs|live)\.tsx?$|\/finder\/(?:language-flags|seals)\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$|\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape|whole)|page-place|paced-save)\.ts$|\/ui\/(?:next-episode-card|whole-player|source-card-face|ds\/(?:(?:country|language)-flag|person-portrait|star-row|studio-logo))\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/(?:seek-drag|from-tv)\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   priority: 7,
                 },
                 // The connection to the Casa's TVs and to a Chromecast (#3768, #4023, #4029), which a title's page and
@@ -426,6 +433,15 @@ export default defineConfig({
                 {
                   name: 'film-labels',
                   test: /\/(?:ui\/(?:film-(?:declared|loaders|marks)|(?:ficha|list|name)-words|watch-labels)|content\/name-grid|finder\/(?:settings|subtitle-appearance|kept-links|handoff|facet-page|name-page|watch-form|language-lists|title-page))\.ts$/,
+                  priority: 7,
+                },
+                // What a title's page and its sheet read of the files that most screens share. In `shared`, these few
+                // lines made every title load the Sessões, the profiles and Base UI's sheets with them, 290 kB (#4914).
+                // So nothing here may import `shared`: `platform` brings what it reads of react-native-web.
+                {
+                  name: 'title-parts',
+                  test: /\/(?:ui\/(?:source-text|title-queries|evidence-words|show-(?:done|form|progress)|share|buzz|session-(?:actions|button)|shadcn\/textarea|ds\/(?:use-broken-image|fold-row|modal|text-area|panel))|content\/(?:show-(?:action|done)|lists)|finder\/(?:watch-offers|screens|platform|show-parts|episode-marks|social-views|title-reasons))\.tsx?$|\/react-native-web\/dist\/(?:exports\/UIManager|modules\/(?:getBoundingClientRect|setValueForStyles|unitlessNumbers))\/\w+\.js$/,
+                  minSize: 0,
                   priority: 7,
                 },
                 // The credits page, the libraries' notices it leads to and the frame they share, a few kilobytes in all.

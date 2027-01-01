@@ -1788,7 +1788,8 @@ export const warmHomesDaily = (report: (ready: number) => void) =>
       yield* sleepWithoutHolding(next + WARM_MARGIN_MS)
       yield* warmTastes.pipe(
         Effect.andThen(Effect.flatMap(recentTaste, warmHomesOf)),
-        Effect.provide(Run.layer),
+        // Shared with the caller otherwise, whose day is the app's start.
+        Effect.provide(Run.layer, { local: true }),
         Effect.map(report),
         Effect.catchCause((cause) =>
           Effect.logError('home: the daily warm-up failed', cause),

@@ -134,7 +134,7 @@ export function playbackContext(
   return { device, network }
 }
 
-type Connection = EventTarget & { type?: string }
+type Connection = EventTarget & { type?: string; saveData?: boolean }
 const connected = () =>
   (navigator as { connection?: Partial<Connection> }).connection
 
@@ -142,6 +142,13 @@ const connected = () =>
  * say nothing. */
 export const onWifi = () =>
   ['wifi', 'wired'].includes(NETWORKS[connected()?.type ?? ''] ?? '')
+
+/** Whether this browser says that what it downloads is counted: mobile data, or
+ * data saving on. One that says nothing, as an iPhone, counts as free (Owner,
+ * 2026-12-29, #5457): `secondsAhead`, of the film itself, is more careful. */
+export const isMetered = () =>
+  connected()?.saveData === true ||
+  NETWORKS[connected()?.type ?? ''] === 'cellular'
 
 /** Seconds of film the page holds ahead of what plays, where it is the page
  * that decides: about two minutes on Wi-Fi or a cable, as the app (#3722), and

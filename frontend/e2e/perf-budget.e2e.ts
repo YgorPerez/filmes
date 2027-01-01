@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { type Page, type Response } from '@playwright/test'
+import { type Page, type Request, type Response } from '@playwright/test'
 import { expect, loginAsBruno, reactHydrated, tab, test } from './support'
 
 type RouteMetrics = {
@@ -50,6 +50,10 @@ function createRecorder(page: Page, origin: string) {
     serverFns: 0,
   }
   let pending: Promise<void>[] = []
+  /** What the page asked for and has not had yet. */
+  const waiting = new Set<Request>()
+  const onRequest = (request: Request) => void waiting.add(request)
+  const onEnd = (request: Request) => void waiting.delete(request)
 
   const onResponse = (response: Response) => {
     const url = response.url()
@@ -96,6 +100,9 @@ function createRecorder(page: Page, origin: string) {
     )
   }
 
+  page.on('request', onRequest)
+  page.on('requestfinished', onEnd)
+  page.on('requestfailed', onEnd)
   page.on('response', onResponse)
 
   return {
@@ -109,14 +116,34 @@ function createRecorder(page: Page, origin: string) {
       }
       pending = []
     },
+    isQuiet: () => waiting.size === 0,
     async snapshot(): Promise<RouteMetrics> {
       await Promise.all(pending)
       return { ...metrics }
     },
     stop() {
+      page.off('request', onRequest)
+      page.off('requestfinished', onEnd)
+      page.off('requestfailed', onEnd)
       page.off('response', onResponse)
     },
   }
+}
+
+/** Waits for the files of a title's sheet, which a list asks for once it
+ * stands still (#4914): all of them at once, so none is left to ask for when
+ * its own file comes. */
+async function sheetCame(
+  sheet: Promise<Response | null>,
+  isQuiet: () => boolean,
+) {
+  expect(
+    (await sheet)?.ok(),
+    "Explorar stood still and the file of a title's sheet (assets/title-sheet-*.js) did not come: its bytes would go unmeasured.",
+  ).toBe(true)
+  await expect
+    .poll(isQuiet, { message: "The sheet's files are still coming" })
+    .toBe(true)
 }
 
 function judgeNetworkBudget(
@@ -205,12 +232,19 @@ test('network request, transfer-byte, and server-fn budgets hold on cold load an
 
   // 4. Client navigation -> /explorar.
   recorder.reset()
+  const sheet = page
+    .waitForResponse(
+      (response) => /\/assets\/title-sheet-[^/]+\.js$/u.test(response.url()),
+      { timeout: 15_000 },
+    )
+    // No file in time: `sheetCame` says so.
+    .catch(() => null)
   await tab(page, 'Explorar').click()
   await expect(page).toHaveURL(/\/explorar$/u)
   await expect(
     page.getByRole('heading', { level: 1, name: 'Explorar' }),
   ).toBeVisible()
-  await page.waitForLoadState('networkidle')
+  await sheetCame(sheet, recorder.isQuiet)
   const navExplorar = await recorder.snapshot()
 
   recorder.stop()

@@ -18,7 +18,9 @@ type AudioEpisode = { show: string; season: number; episode: number }
 
 /** The file key: the torrent, or the NZB by its MD5, and its file
  * (`<infoHash>/<index>`), or the path of a direct link. */
-export function fileKey(file: { infoHash: string; fileIdx: number } | string) {
+export function audioFileKey(
+  file: { infoHash: string; fileIdx: number } | string,
+) {
   if (typeof file !== 'string')
     return `${file.infoHash.toLowerCase()}/${file.fileIdx}`
   try {

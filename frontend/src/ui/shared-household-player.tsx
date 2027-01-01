@@ -19,7 +19,6 @@ import {
   titleActions,
   type TitlePage,
 } from '@filmes/finder/title-page'
-import { useEarlySources } from '@filmes/finder/web-player'
 import { useRouter } from '@tanstack/react-router'
 import {
   useState,
@@ -35,7 +34,7 @@ import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Stars } from './ds/stars'
-import { FilmPlayer } from './film-watch'
+import { FilmPlayer, useEarlyPlay } from './film-watch'
 import { SendToTv, SendsAs } from './send-to-tv'
 import { ShowOnTv } from './show-on-tv'
 import { MoreMenu } from './film-more'
@@ -337,14 +336,14 @@ export function RemoveFromContinue({
   )
 }
 
-/** Looks for the sources of the episode the main button plays (#3241), until
+/** Gets ready to play the episode of the main button (#3241), until
  * one plays. */
 function useMainEpisode(
   playback: ComponentProps<typeof CasaEpisodes>['playback'],
   main: CasaEpisode | undefined,
   playing: boolean,
 ) {
-  useEarlySources(
+  useEarlyPlay(
     main && { ...playback, episode: played(main), position: 0 },
     playing,
   )

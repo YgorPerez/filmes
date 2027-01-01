@@ -817,6 +817,12 @@ export {
   type KeptStart,
   type ToldStart,
 } from './speed/starts.ts'
+export {
+  groupJob,
+  groupRecommendation,
+  prepareGroupRecommendation,
+  type GroupRecommendationRequest,
+} from './households/group-recommendation.ts'
 export * from './households/history.ts'
 export { refreshFollowedShows } from './households/new-episodes.ts'
 export {
@@ -944,13 +950,12 @@ export type { HighlightWatch, YearHighlights } from './stats/highlights.ts'
 export {
   type EngineServices,
   engineLayer,
-  type ErrorOutput,
-  type Outcome,
   errorOutcome,
   type RunOptions,
   type Engine,
   makeEngine,
 } from './runtime/Engine.ts'
+export type { ErrorOutput, Outcome } from './runtime/outcome.ts'
 export type { OpeningTimes } from './runtime/OpeningClock.ts'
 export {
   ACCESS_REVOKED,

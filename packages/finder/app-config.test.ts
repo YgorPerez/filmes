@@ -121,6 +121,15 @@ await test('the app takes signed updates from the site, and none without the cer
   assert.equal(config.updates?.enabled, existsSync('certs/updates.pem'))
 })
 
+await test('the lab app takes no update, with the certificate too (#5892)', () => {
+  process.env.EXPO_PUBLIC_FINDER_LAB = '1'
+  try {
+    assert.deepEqual(updatesFor(true), { enabled: false })
+  } finally {
+    delete process.env.EXPO_PUBLIC_FINDER_LAB
+  }
+})
+
 const run = promisify(execFile)
 const MODULE = 'modules/finder-device/android'
 

@@ -42,6 +42,13 @@ const memory = (app: string): PhoneStep => ({
   pause: 500,
 })
 
+/** From a stopped app to Entrar, on an install nobody is signed in on. */
+const toLogin = (app: string): PhoneStep[] => [
+  { shell: `am force-stop ${app}; input keyevent HOME`, pause: 1500 },
+  { shell: `am start -n ${app}/${MAIN}`, pause: 5000 },
+  // Only Entrar has it before anyone is in: with a profile open, the run ends.
+  { guard: { words: 'Sobre o Finder' }, pause: 1000 },
+]
 const page = { response: 'top', ready: 'page', window: 2500 } as const
 const motion = { response: 'page', ready: 'page', answer: 'change' } as const
 /** A throw of the page: about half a screen in 100 ms. */
@@ -143,6 +150,16 @@ export const PHONE_ROUTES: Record<string, Route> = {
           do: [{ drag: { x: 200, y: 1300 }, by: [700, 0], ms: 100 }],
           ...motion,
         },
+      ]),
+    ],
+  },
+  // Signed out (#5054): Sobre o Finder names itself, and Back is Entrar.
+  about: {
+    steps: (app) => [
+      ...toLogin(app),
+      ...times(10, (): PhoneStep[] => [
+        { kind: 'open-about', do: [words('Sobre o Finder')], ...page },
+        { kind: 'back-login', do: [BACK], ...page },
       ]),
     ],
   },

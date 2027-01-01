@@ -318,7 +318,7 @@ export function phoneScreenPlan(
               ? playGuard(app, guard.play)
               : wordsGuard(app, guard.words, at(guard))
         lines.push(`guard ${command}`)
-        if (guard === 'profile') lines.push(`front ${app}`)
+        if (!lines.includes(`front ${app}`)) lines.push(`front ${app}`)
       }
       for (const each of 'do' in step ? step.do : []) {
         act(each)

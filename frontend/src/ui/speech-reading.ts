@@ -176,6 +176,8 @@ type Request = Parameters<SpeechReader>[0]
 class Listener {
   private spans?: Spans
   private resampler?: Resampler
+  /** Until where in the film it heard, in s. */
+  to = 0
 
   constructor(private readonly vad: VadModule) {}
 
@@ -188,6 +190,7 @@ class Listener {
         this.resampler = new Resampler((value) => spans.push(value))
       }
       this.resampler.feed(sample)
+      this.to = at + sample.duration
     } finally {
       sample.close()
     }
@@ -288,7 +291,7 @@ async function readConverted(
     listener.finish()
   }
   return reached > Math.floor(from)
-    ? { speech: listener.finish() }
+    ? { speech: listener.finish(), to: listener.to }
     : ({ unreadable: true } as const)
 }
 
@@ -344,7 +347,7 @@ const readFile: SpeechReader = async (request) => {
       listener.finish()
     }
     if (signal.aborted) throw new Error('Speech reading cancelled')
-    return { speech: listener.finish() }
+    return { speech: listener.finish(), to: listener.to }
   } finally {
     signal.removeEventListener('abort', dispose)
     input.dispose()

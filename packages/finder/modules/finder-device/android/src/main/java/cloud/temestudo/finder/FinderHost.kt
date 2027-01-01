@@ -115,7 +115,7 @@ internal class FinderActivity : ReactActivityLifecycleListener {
         window.callback = object : Window.Callback by callback {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 timing?.keyDown(event, root.findFocus())
-                return rail.dispatchKeyEvent(event) || callback.dispatchKeyEvent(event)
+                return rail.dispatch(event, callback::dispatchKeyEvent)
             }
         }
     }
@@ -163,12 +163,14 @@ internal class RailFocus(
     /** Where the card was, from side to side, that she left for the button under its grid (#4878). */
     private var column: IntRange? = null
     private val slide = RowSlide(root)
+    private val gridScroll = GridScroll(root.context)
 
     init {
         root.viewTreeObserver.addOnGlobalFocusChangeListener(::moved)
         // A page that comes with its focus already in it takes it from the menu with no event: the next frame
         // tells, or the menu stayed open over the page (#3327).
         root.viewTreeObserver.addOnPreDrawListener {
+            gridScroll.frame()
             keepInMenu()
             val current = root.findFocus()
             if (current != null && current !== last) moved(last, current)
@@ -229,6 +231,17 @@ internal class RailFocus(
         tell(current, current.tag as? String ?: "")
     }
 
+    /** Give Android the key once. Only the time to scroll to its chosen row changes (#4878). */
+    fun dispatch(event: KeyEvent, pass: (KeyEvent) -> Boolean): Boolean {
+        if (dispatchKeyEvent(event)) return true
+        if (event.action != KeyEvent.ACTION_DOWN || !walking) return pass(event)
+        val card = root.findFocus() ?: return pass(event)
+        val grid = card.gridAround() ?: return pass(event)
+        val page = generateSequence(grid.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
+        if (page?.tag != "explore" || !page.isSmoothScrollingEnabled) return pass(event)
+        return gridScroll.step(page, held) { pass(event) }
+    }
+
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         keepInMenu()
         val ok = event.keyCode in OK
@@ -250,6 +263,7 @@ internal class RailFocus(
             repeats = event.repeatCount > 0
             held = repeats || event.eventTime - arrowAt < REST_MS
             arrowAt = event.eventTime
+            gridScroll.end()
             settle(root.findFocus())
             slide.end()
             if (event.repeatCount == 0) pressed()

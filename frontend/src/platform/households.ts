@@ -141,6 +141,17 @@ import {
   liveAlignment,
   withLocalReading,
 } from '../../server/subtitles/local'
+import {
+  anotherSubtitle,
+  isForAnother,
+} from '../../server/subtitles/another-subtitle'
+import { keepConfirmed } from '../../server/subtitles/confirmed-times'
+import {
+  isByOpenedFile,
+  isByReference,
+  openedAlignment,
+  referenceAlignment,
+} from '../../server/subtitles/file-reference'
 import { subtitleProviders } from '../../server/subtitles/sources'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
@@ -167,6 +178,7 @@ import {
   selectedOffers,
   moreLanguages,
   type ForHousehold,
+  type SubtitleQuery,
 } from '../../server/subtitles'
 import {
   inlineToken,
@@ -175,13 +187,14 @@ import {
 } from '../../server/subtitles/inline'
 import { deeplStatus, deeplTarget } from '../../server/subtitles/deepl'
 import { keptServed, subtitleAnswer } from '../../server/subtitles/sync'
+import { openedEnds, rememberOpened } from '../../server/subtitles/opened-files'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { aniSkipTimes, hasAniSkip } from '../../server/aniskip'
 import { episodeMarkers, type EpisodeMarkers } from '../../server/introdb'
 import {
   audioMarkers,
   decodePoints,
-  fileKey,
+  audioFileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
@@ -321,7 +334,8 @@ import {
   markEpisodes,
   requestToday,
   tvSession,
-  recommend,
+  groupRecommendation,
+  prepareGroupRecommendation,
   searchFilterItems,
   searchCatalog,
   titlesOverLimit,
@@ -2493,6 +2507,7 @@ async function openDeviceGroup(
   const chooser = reader ?? attendees[0]
   if (opened.exitCode === 0 && chooser !== undefined)
     remakeBehind(engine, token, { attendees, chooser })
+  if (opened.exitCode === 0) void prepareGroupExplore(engine, token, attendees)
   return groupShelf(engine, reader, opened)
 }
 
@@ -2507,6 +2522,30 @@ const remakeBehind = (
   void engine
     .run(remakeTvHomes(access, group))
     .then((outcome) => valueOrCode('remakeTvHomes', outcome))
+
+/** The first page of a group's Explorar, made before she opens it (Falha 134).
+ * Only for a group whose PINs were checked. */
+async function prepareGroupExplore(
+  engine: Engine,
+  token: string,
+  [person = '', ...group]: readonly string[],
+  signal?: AbortSignal,
+) {
+  const casa = valueOrCode('tvProfiles', await engine.run(tvProfiles(token)))
+  if (!casa) return
+  const search = await childSearch(
+    engine,
+    [person, ...group],
+    discoverySearch({}),
+  )
+  const made = await engine.run(
+    prepareGroupRecommendation(
+      groupRequest(person, group, casa.household, search, true),
+    ),
+    { signal },
+  )
+  if (!signal?.aborted) valueOrCode('prepareGroupRecommendation', made)
+}
 
 const askedAhead = (asked: unknown) =>
   object(asked) && strings(asked.attendees) && typeof asked.chooser === 'string'
@@ -2548,7 +2587,11 @@ function prepareGroupHome(
       },
     )
     // One given up is no failure.
-    if (!stop.signal.aborted) valueOrCode('prepareTvHome', made)
+    if (stop.signal.aborted) return
+    const ready = valueOrCode('prepareTvHome', made)
+    // The site's Casa lists a group from its Sessão.
+    if (ready !== null && typeof access === 'string')
+      await prepareGroupExplore(engine, access, attendees, stop.signal)
   }
   const mine = { group, stop, ended: make() }
   makingAhead.set(asker, mine)
@@ -3227,9 +3270,14 @@ async function addonPlayback(
     proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
+    // What it may ask `legendas` by, to have the file's own times (#5449).
+    fileLines:
+      body.browser === true
+        ? rememberOpened(request.household, { url, ours: true })
+        : undefined,
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
-    ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
+    ...audioExtras(extras, request, audioFileKey(resolved.file ?? url)),
   })
 }
 
@@ -3282,7 +3330,7 @@ async function torrentAnswer(
     ...audioExtras(
       extras,
       request,
-      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+      audioFileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
     ...playbackOptions(choices, request.household, body, selected.resolution),
   })
@@ -3361,7 +3409,7 @@ const linkKey = ({ url, serverOnly }: VideoLink, account: string | undefined) =>
         .update(account ?? '')
         .update(url)
         .digest('hex')
-    : fileKey(url)
+    : audioFileKey(url)
 
 /** A link of an addon that answered the server (#3602), and who watches
  * checked again before the answer, with the headers the app sends with it. A
@@ -3412,6 +3460,17 @@ async function linkAnswer(
     ...addonSource({ ...step, choices, skipped, native }, request, body),
     ...(inPage && { remux: undefined, file: place.url, container: 'direct' }),
     selfSufficient: (body.browser === true && native) || undefined,
+    // A Casa-wide handle cannot enforce a private link's per-read policy.
+    fileLines:
+      body.browser === true &&
+      !link.serverOnly &&
+      !account &&
+      !link.allowRequest
+        ? rememberOpened(request.household, {
+            url: link.url,
+            headers: link.headers,
+          })
+        : undefined,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, linkKey(link, account)),
   })
@@ -5121,6 +5180,24 @@ function subtitleListing(
   }
 }
 
+/** How long the subtitles wait for the file's hash. */
+const ENDS_MS = 2500
+
+/** What a page that cannot read its file asks for, with the hash that the
+ * server reads in its place (#5449). */
+async function knownFile<T extends { query: SubtitleQuery }>(
+  wanted: T,
+  household: string,
+  fileLines: unknown,
+): Promise<T> {
+  if (fileLines === undefined || wanted.query.hash) return wanted
+  const ends = await openedEnds(household, fileLines, ENDS_MS)
+  return ends ? { ...wanted, query: { ...wanted.query, ...ends } } : wanted
+}
+
+/** What to look for at the subtitle providers, which may number the episode
+ * that plays in another way (#5345). For a question that looks for subtitles:
+ * one about the time of a subtitle names it, and the file by its hash. */
 async function providerSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
@@ -5160,7 +5237,7 @@ async function listedBeside(
  * and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
-  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
   signal: AbortSignal,
@@ -5169,23 +5246,60 @@ async function translatedSubtitles(
   // Sincronização automática (#2048): on unless the player turns it off.
   const autosync = body.autosync ?? true
   if (typeof autosync !== 'boolean') return invalid()
-  if (body.alignment !== undefined) {
-    const result = liveAlignment(body.alignment, autosync, keptServed)
-    return result ? response(result) : invalid()
-  }
-  return foundSubtitles(engine, requested, household, body, signal, reader)
+  if (body.alignment !== undefined)
+    return alignmentAnswer(engine, title, household, body.alignment, autosync)
+  const known = await knownFile(title, household, body.fileLines)
+  const wanted = await providerSubtitles(engine, known)
+  return listedSubtitles(
+    engine,
+    wanted,
+    household,
+    body,
+    autosync,
+    signal,
+    reader,
+  )
 }
 
-async function foundSubtitles(
+/** The answer of `translatedSubtitles` when a player asks for the time of a
+ * subtitle, or for another one that has it. */
+async function alignmentAnswer(
   engine: Engine,
-  requested: NonNullable<ReturnType<typeof subtitleQuery>>,
+  title: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+  alignment: unknown,
+  autosync: boolean,
+) {
+  if (isForAnother(alignment)) {
+    const { fileLines } = alignment as { fileLines?: unknown }
+    const known = await knownFile(title, household, fileLines)
+    // Those of the same release are looked for under the numbers of the list.
+    const { query } = await providerSubtitles(engine, known)
+    const answer = await anotherSubtitle(query, alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  if (isByOpenedFile(alignment)) {
+    const answer = await openedAlignment(alignment, household, autosync)
+    return answer ? response(answer) : invalid()
+  }
+  const result = isByReference(alignment)
+    ? await referenceAlignment(alignment, autosync, keptServed)
+    : liveAlignment(alignment, autosync, keptServed)
+  if (!result) return invalid()
+  await keepConfirmed(title.query, alignment, result, { household })
+  return response(result)
+}
+
+/** The answer of `translatedSubtitles` when it is asked for the list. */
+async function listedSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
   body: Record<string, unknown>,
+  autosync: boolean,
   signal: AbortSignal,
   reader?: InlineReader,
 ) {
-  const autosync = body.autosync !== false
-  const wanted = await providerSubtitles(engine, requested)
   // What the device's local server read from the file (#1945) comes first:
   // its embedded track is a reference and a translation source.
   if (!keepReading(wanted.query, body)) return invalid()
@@ -5337,7 +5451,7 @@ async function curatedPlayback(
     skipped: selected.rejectedFiles?.length,
     fileId: failedFiles && selected.fileId,
     title,
-    ...audioExtras(extras, request, fileKey(url)),
+    ...audioExtras(extras, request, audioFileKey(url)),
     ...playbackOptions(choices, request.household, body, selected.resolution),
   })
 }
@@ -8813,11 +8927,13 @@ async function discoveryResults(
       cursor: discoveryCursor(filters.cursor),
       app: true,
     })
-  const kind = GROUP_KINDS[groupKind(search)]
   const unseen = filters.visto !== 'todos'
   const results = stored
     ? groupResults(stored)
-    : await groupFilms(engine, person, group, household, search, kind, unseen)
+    : await groupFilms(
+        engine,
+        groupRequest(person, group, household, search, unseen),
+      )
   if (!results) return null
   const rows = await groupCards(engine, person, results.films)
   const films = groupTitles(rows, search.q)
@@ -8945,24 +9061,26 @@ function discoveryTotal(search: GallerySearch, total: number) {
 
 async function groupFilms(
   engine: Engine,
-  person: string,
-  group: string[],
-  household: string,
-  search: GallerySearch,
-  kind: 'film' | 'show',
-  unseen: boolean,
+  request: ReturnType<typeof groupRequest>,
 ) {
-  const ranked = await engine.run(
-    recommend({
-      attendees: [person, ...group],
-      household,
-      kind,
-      ...groupOptions(search, person, unseen),
-    }),
-  )
+  const ranked = await engine.run(groupRecommendation(request))
   if (ranked.exitCode !== 0) return null
   return groupResults(ranked.output)
 }
+
+/** What a group's Explorar asks of the engine. */
+const groupRequest = (
+  person: string,
+  group: readonly string[],
+  household: string,
+  search: GallerySearch,
+  unseen: boolean,
+) => ({
+  attendees: [person, ...group],
+  household,
+  kind: GROUP_KINDS[groupKind(search)],
+  ...groupOptions(search, person, unseen),
+})
 
 /** One side of the filters under the group's kind, which the Recomendação
  * takes apart (#3172), as it takes Anime alone (#3190): of the kinds, only

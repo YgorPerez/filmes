@@ -37,8 +37,8 @@ export function cardsNear(
     step,
     count,
     held = -1,
-    restoring = false,
-  }: Shelf & { offset: number; held?: number; restoring?: boolean },
+    opening = false,
+  }: Shelf & { offset: number; held?: number; opening?: boolean },
   was?: Cards,
   room = ROOM,
 ): Cards {
@@ -54,9 +54,10 @@ export function cardsNear(
   const needed = within(room.left)
   if (was && was.from <= needed.from && was.to >= needed.to && was.to <= count)
     return was
-  // Back mounts just enough for the first layout to keep both arrow targets.
-  // The first scroll to another card gets the usual spare room (#4828).
-  return restoring ? needed : within(room.spare)
+  // The TV's page opens with just enough for the first layout to keep both
+  // arrow targets (#4828, #4874). The first scroll to another card gets the
+  // usual spare room.
+  return opening ? needed : within(room.spare)
 }
 
 /** A row this long is drawn whole while the TV's remote rests on it: an arrow
@@ -84,6 +85,13 @@ export const cardsKept = (was: Cards, shelf: Shelf, room = ROOM) =>
     was,
     room,
   )
+
+/** Whether a shelf has its cards in the page's first drawing. The TV draws the
+ * one the remote lands on, and the next right after it: she gets the focus
+ * before the cards she is not on (#4874). Back in the middle of the page it
+ * draws the one over it too: with no card there, Up is lost, or goes past it. */
+export const opensWithCards = (number: number, from: number, tv: boolean) =>
+  number === from || number === from - 1 || (!tv && number === from + 1)
 
 /** Whether a shelf `y` down the page has its cards, with the page at `offset`:
  * from one screen away, and until it is two away. */
