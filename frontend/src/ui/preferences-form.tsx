@@ -118,6 +118,7 @@ function usePreferenceSave(saves: Saves, person: string) {
   const form = useRef<HTMLFormElement>(null)
   const [revision, setRevision] = useState(0)
   const moving = useRef(false)
+  const watching = useRef(false)
   const status = useSaveStatus({ form: saves, person })
   /** `slides`: more values may follow this one at once, and only the one she
    * stops at is saved. */
@@ -131,7 +132,10 @@ function usePreferenceSave(saves: Saves, person: string) {
     const slides = moving.current
     // As it is before the save goes: the answer may find her elsewhere.
     const page = pageOnScreen(router)
-    if (page) forgetOnLeaving(router, page)
+    if (page && !watching.current) {
+      watching.current = true
+      forgetOnLeaving(router, page)
+    }
     queueSave(
       { form: saves, person },
       page,

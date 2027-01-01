@@ -16,6 +16,7 @@ import {
   reactHydrated,
   openVia,
   ownCasa,
+  ownOwner,
   snap,
   test,
   engineRun,
@@ -174,6 +175,42 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.reload()
   await expect(audioItems(page).last()).toContainText('Italiano')
+})
+
+test('Ajustes preloads Reprodução and keeps a failed edit for retry', async ({
+  page,
+}) => {
+  const { email } = await ownOwner('Retorno')
+  await loginAs(page, email)
+  await page.goto('/reproducao')
+  const quality = page.locator('select[name=qualidade]')
+  await reactHydrated(quality)
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await gate.promise
+    await route.abort()
+  })
+  await quality.selectOption('720')
+  await expect(page.getByText('Salvando…')).toBeVisible()
+  await page.locator('main a[href="/voce/ajustes"]').first().click()
+  await expect(page.getByRole('heading', { name: 'Ajustes' })).toBeVisible()
+  const ahead = page.waitForResponse(
+    async (response) =>
+      response.url().includes('/_serverFn/') &&
+      response.request().method() === 'GET' &&
+      (await response.text()).includes('maxResolution'),
+    { timeout: 5000 },
+  )
+  gate.resolve()
+  await ahead
+  await page.unroute('**/_serverFn/**')
+  await page.locator('main a[href="/reproducao"]').first().click()
+  await expect(quality).toHaveValue('720')
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.reload()
+  await expect(quality).toHaveValue('720')
 })
 
 async function chooseLanguages(page: Page) {
