@@ -4,6 +4,8 @@
 // what a change does are the player's.
 
 import { namesLanguage } from './language-lists.ts'
+import { browserNetwork } from './network-speed.ts'
+import { isMetered, onWifi, watchConnection } from './playback-outcome.ts'
 import { speaks } from './playback-lifecycle.ts'
 import {
   episodeLength,
@@ -22,6 +24,7 @@ import {
   ENOUGH_MS,
   FILES,
   FilmFirst,
+  FilmPace,
   FilmTime,
   type FilmLook,
   KeptFile,
@@ -77,6 +80,8 @@ function constrainedDevice() {
   return device.connection?.saveData || (device.deviceMemory ?? 0) < 4
 }
 
+const comparisonsAllowed = () => onWifi() && !isMetered()
+
 /** What a play knows of its slow files. */
 export class SlowFiles {
   readonly watch: SlowFileWatch
@@ -98,7 +103,8 @@ export class SlowFiles {
    * remaining slow change in case delivery falls again. */
   restore(now: number, film: FilmLook, automatic: boolean) {
     if (!automatic || this.attempted || !this.previous || !this.lowered) return
-    if (!this.watch.headroom(now, film)) return
+    const network = comparisonsAllowed() ? browserNetwork() : undefined
+    if (!this.watch.headroom(now, film, network)) return
     this.attempted = true
     return this.previous
   }
@@ -318,6 +324,8 @@ export class SlowChange<F extends SourceDetail, S> {
   /** The last look: when it was, and at what. */
   private now: number
   private film?: FilmLook
+  private readonly comparison = new FilmPace(WINDOW_MS)
+  private readonly disconnect?: () => void
 
   /** `rate`: the film's pace alone. */
   constructor(of: SlowChangeOf<F, S>, rate: number, now: number) {
@@ -325,9 +333,14 @@ export class SlowChange<F extends SourceDetail, S> {
     this.first = new FilmFirst(rate)
     this.time = new FilmTime(rate)
     this.began = this.now = now
+    if (of.restoring)
+      this.disconnect = watchConnection(() => {
+        if (!comparisonsAllowed()) this.end()
+      })
   }
 
   cancel() {
+    this.disconnect?.()
     this.done = true
     this.trial?.stop.abort()
     this.trial = undefined
@@ -381,10 +394,22 @@ export class SlowChange<F extends SourceDetail, S> {
   /** Each look at the film, which may `stand` still. */
   look(now: number, film: FilmLook, stands: boolean) {
     if (this.done) return
+    if (
+      this.of.restoring &&
+      (stands ||
+        now - this.now > WINDOW_MS / 2 ||
+        !comparisonsAllowed() ||
+        film.held < READY_MS * film.speed ||
+        (this.film && film.held < this.film.held))
+    )
+      return this.end()
+    if (this.of.restoring) {
+      this.comparison.look(now, film.at + film.held)
+      if (!this.comparison.surplus(now, film.speed))
+        this.dropLinks((link) => link === this.ahead)
+    }
     this.now = now
     this.film = film
-    if (this.of.restoring && (stands || film.held < ENOUGH_MS * film.speed))
-      return this.end()
     this.first.look(
       now,
       film.at,
@@ -403,6 +428,7 @@ export class SlowChange<F extends SourceDetail, S> {
     if (trial.element && this.keepsUp(now, trial, trial.element, film)) {
       const error = this.refusal(trial, trial.element, film.at)
       if (error) return this.passOver(trial, error)
+      this.disconnect?.()
       this.done = true
       this.dropLinks()
       return this.of.won(trial.opened!, trial.began)
@@ -498,19 +524,24 @@ export class SlowChange<F extends SourceDetail, S> {
    * (#5304). */
   private hears(link: Link<F>) {
     if (!this.links.includes(link)) return
+    if (this.of.restoring && !comparisonsAllowed()) return this.end()
     const turn = this.line.includes(link)
     if (!this.trial && turn) return this.takeTurn()
     if (!link.broke) return
     this.links = this.links.filter((each) => each !== link)
     if (this.ahead === link) this.ahead = undefined
-    if (turn) this.tried++
+    if (turn && !this.of.restoring) this.tried++
     if (!this.of.failed(link.file, link.broke.error, true)) this.refused = true
     link.stop.abort()
   }
 
   /** How many more files of the quality may have a turn. */
   private get turns() {
-    return (this.of.restoring ? 1 : FILES) - this.tried - (this.trial ? 1 : 0)
+    if (!this.of.restoring) return FILES - this.tried - (this.trial ? 1 : 0)
+    if (this.trial || this.tried) return 0
+    return this.film && this.comparison.surplus(this.now, this.film.speed)
+      ? 2
+      : 1
   }
 
   /** The links that wait for the turn of their quality, which it is now: none
@@ -573,8 +604,10 @@ export class SlowChange<F extends SourceDetail, S> {
     } else if (
       same !== undefined &&
       line.every(({ asked }) => now - asked >= WINDOW_MS)
-    )
-      this.ask(same, true)
+    ) {
+      const next = this.ask(same, true)
+      if (this.of.restoring) this.ahead = next
+    }
   }
 
   private refusal(trial: Trial<F, S>, video: HTMLVideoElement, at: number) {
@@ -682,6 +715,7 @@ export class SlowChange<F extends SourceDetail, S> {
       from: 0,
     }
     this.trial = trial
+    if (this.of.restoring) this.dropLinks()
     void this.of
       .open(file, stop.signal, (element) => {
         if (this.trial !== trial) return
@@ -703,7 +737,7 @@ export class SlowChange<F extends SourceDetail, S> {
   private passOver(left: Trial<F, S> | Link<F>, error: unknown) {
     this.trial = undefined
     this.links = this.links.filter((each) => each !== left)
-    this.tried++
+    if (!this.of.restoring || !this.links.length) this.tried++
     this.waits = undefined
     const goesOn = this.of.failed(left.file, error, false)
     left.stop.abort()
