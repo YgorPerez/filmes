@@ -49,7 +49,7 @@ import {
 } from './playback-trace'
 import {
   describePlaying,
-  errorCode,
+  kindOf,
   reportFailure,
   reportsLeave,
   type Failure as PlayFailure,
@@ -288,7 +288,9 @@ export {
   type ListedTrack,
 } from './subtitles'
 import { applyDelay, steppedDelay, subtitleDelayKey } from './subtitle-delay'
+import { keepUndone, undoneIn, undoneKey } from './undone-subtitles'
 import {
+  ownFile,
   subtitleFor,
   useSpeechSync,
   type SpeechReader,
@@ -337,7 +339,12 @@ type Selection = {
   audio?: string
   subtitles?: string | null
   manual?: TextTrack
+  /** The server's file of that one, which the next source may list too. */
+  manualFile?: string
   lastShown?: TextTrack | null
+  /** The one the player put in the place of another of its language (#5462). */
+  instead?: TextTrack
+  insteadFile?: string
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
   /** The languages the source says it has, when nobody guessed them. */
@@ -551,6 +558,14 @@ function nativeTracks(
   return { tracks: Array.from(audioTracks), duration: video.duration }
 }
 
+/** The server's file behind `track`, in whatever time it shows. */
+function fileOf(video: HTMLVideoElement, track: TextTrack) {
+  const element = Array.from(video.querySelectorAll('track')).find(
+    (each) => each.track === track,
+  )
+  return element && subtitleFiles.get(element)
+}
+
 function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
@@ -566,6 +581,7 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const shown = showing(tracks)
   if (shown !== selection.lastShown) {
     selection.manual = shown ?? undefined
+    selection.manualFile = shown ? fileOf(video, shown) : undefined
     selection.subtitles = shown?.language ?? null
     selection.lastShown = shown
   }
@@ -580,6 +596,11 @@ const wantedTrack = (
   audio && recalled === audio && !acceptsAudio(profile, [audio], original)
     ? undefined
     : audio
+
+function showOnly(video: HTMLVideoElement, track: TextTrack) {
+  for (const other of subtitleTracks(video.textTracks))
+    other.mode = other === track ? 'showing' : 'disabled'
+}
 
 function playbackTracks(
   video: HTMLVideoElement,
@@ -608,18 +629,51 @@ function playbackTracks(
       !subtitleTracks(text).includes(track)
     )
       return
+    if (
+      selection.instead === track ||
+      (selection.insteadFile && files().get(track) === selection.insteadFile)
+    )
+      selection.instead = selection.insteadFile = undefined
     if (recovery.reject(files().get(track) || track)) subtitles()
+  }
+  /** The track of the file `picked` had, in a source that came after it. */
+  function sameFile(
+    tracks: TextTrack[],
+    identities: Map<TextTrack, string>,
+    file?: string,
+  ) {
+    return file && tracks.find((track) => identities.get(track) === file)
+  }
+  /** The one that took the place of another goes on in place of `found`, also
+   * in the next source: there only its lines do, and one that has its time in
+   * that source comes first. */
+  function goingOn(
+    tracks: TextTrack[],
+    identities: Map<TextTrack, string>,
+    found?: TextTrack,
+  ) {
+    const { instead, insteadFile, manual } = selection
+    if (manual || !found) return
+    if (instead && tracks.includes(instead))
+      return instead.language === found.language ? instead : undefined
+    if (subtitleCandidate(found).origin !== 'imdb' || timedTracks.has(found))
+      return
+    const next = sameFile(tracks, identities, insteadFile)
+    return next && next.language === found.language ? next : undefined
   }
   function subtitles() {
     const tracks = subtitleTracks(text)
+    const identities = files()
+    const { manual, manualFile } = selection
     const choice =
       selection.subtitles == null
         ? selection.subtitles
-        : selection.manual && tracks.includes(selection.manual)
-          ? selection.manual
-          : { language: selection.subtitles }
-    const identities = files()
-    const match = subtitleTrack(
+        : manual && tracks.includes(manual)
+          ? manual
+          : sameFile(tracks, identities, manualFile) || {
+              language: selection.subtitles,
+            }
+    const found = subtitleTrack(
       choice === undefined
         ? tracks.filter((track) =>
             recovery.allows(identities.get(track) || track),
@@ -633,6 +687,7 @@ function playbackTracks(
         synced: alignedTracks.has(track),
       }),
     )
+    const match = goingOn(tracks, identities, found) ?? found
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
@@ -716,12 +771,17 @@ export function subtitleCandidate(track: {
 /** Retiming a track changes its src but keeps the same underlying file. */
 const subtitleFiles = new WeakMap<HTMLTrackElement, string>()
 const alignedTracks = new WeakSet<TextTrack>()
+/** Those, the ones in a time kept for the file, which is still checked, and the
+ * ones she undid. */
+const timedTracks = new WeakSet<TextTrack>()
 
 /** Puts the server's subtitles in the element as `<track>`s; the choice
  * above starts the right one when each arrives. */
 export function addSubtitles(
   video: HTMLVideoElement,
   subtitles: readonly ExternalSubtitle[],
+  /** The ones she wants in the time they came with (#5828). */
+  undone: ReadonlySet<string> = new Set(),
 ) {
   const added = subtitles.map((subtitle, index) => {
     const track = document.createElement('track')
@@ -729,9 +789,14 @@ export function addSubtitles(
     track.kind = 'subtitles'
     track.srclang = subtitle.language
     track.label = externalLabel(subtitle)
-    track.src = subtitle.url
-    subtitleFiles.set(track, subtitle.raw ?? subtitle.url)
-    if (subtitle.synced && track.track) alignedTracks.add(track.track)
+    const own = subtitle.raw ?? subtitle.url
+    const isUndone = undone.has(undoneKey(subtitle))
+    track.src = isUndone ? own : subtitle.url
+    subtitleFiles.set(track, own)
+    // No other is chosen for its time instead of one she undid.
+    const aligned = subtitle.synced || isUndone
+    if (aligned && track.track) alignedTracks.add(track.track)
+    if ((aligned || subtitle.kept) && track.track) timedTracks.add(track.track)
     video.append(track)
     return track
   })
@@ -771,7 +836,11 @@ export async function externalSubtitles(
           inspect,
         )
   ).catch(() => undefined)
-  const listed = listedSubtitles(props, file, releaseOf(source))
+  const listed = listedSubtitles(props, file, {
+    ...releaseOf(source),
+    // The server reads the hash that the page could not (#5487).
+    ...(!file && { fileLines: source.fileLines }),
+  })
   if (!ends || !file) return listed
   const { assTracks, readChapters } = await import('./ass-track')
   const chapters = props.episode
@@ -933,30 +1002,45 @@ function useSubtitleDelay(
   return { value: delay, shift }
 }
 
-/** How the chosen subtitle shows: aligned by the server (#2048) or by the
- * audio (`speech`, #2641), with the timing it came with after Desfazer
- * (`raw`), or while the audio is read and when it could not be. */
+/** How the chosen subtitle shows: aligned by the server (#2048) or to the
+ * file's own lines (#5464), by the audio (`speech`, #2641), with the timing it
+ * came with after Desfazer (`raw`), or what the sync is doing meanwhile. */
 export type SyncState = 'synced' | 'speech' | 'raw' | SpeechStatus
 
-const original: Record<string, boolean> = {}
+/** The tracks of `source` she undid in an earlier play of its file (#5828). */
+function undoneTracks(source?: Source): Record<string, boolean> {
+  const undone = undoneIn(browserStorage(), source?.fileId)
+  const ofFile = [...undone]
+    .filter((key) => key.startsWith('track:'))
+    .map((key) => decodeURIComponent(key.slice('track:'.length)))
+  const found = (source?.subtitles ?? []).flatMap((subtitle, index) =>
+    undone.has(undoneKey(subtitle))
+      ? [`finder-${subtitle.match}-${index}`]
+      : [],
+  )
+  return Object.fromEntries([...ofFile, ...found].map((id) => [id, true]))
+}
 
 /** Sincronização automática of what plays (#2048): for each `<track>` the
  * server aligned, Desfazer puts back the timing it came with, and Sincronizar
  * de novo aligns it again around the second the film is at. Both swap the
  * track's file, so its cues reload and the delay moves them again; a new
- * source starts aligned. */
+ * source starts aligned, but for what she undid in it before. */
 function useSubtitleSync(
   props: FilmPlayerProps,
   shown: Source | undefined,
   video: HTMLVideoElement | null,
+  swap: Parameters<typeof useSpeechSync>[4],
   readSpeech?: SpeechReader,
+  said?: (outcome: string, ms: number) => void,
 ) {
   const [changed, setChanged] = useState<{
     source?: Source
     raw: Record<string, boolean>
   }>({ raw: {} })
-  const raw = changed.source === shown ? changed.raw : original
-  const { fit, status } = useSpeechSync(
+  const before = useMemo(() => undoneTracks(shown), [shown])
+  const raw = changed.source === shown ? changed.raw : before
+  const { fit, status, replaced, notice } = useSpeechSync(
     video,
     props.profile.subtitleAutosync !== false ? shown : undefined,
     raw,
@@ -964,24 +1048,46 @@ function useSubtitleSync(
       const response = await post(props, 'legendas', {
         language: props.profile.subtitleLanguage,
         ...shown?.subtitleFile,
+        ...(shown && releaseOf(shown)),
         autosync: true,
         alignment,
+      }).catch((error: unknown) => {
+        // `post` throws the status of an answer that is no answer. A server
+        // from before the question refuses it, and always will.
+        const status = error instanceof Error ? Number(error.cause) : 0
+        if (status >= 400 && status < 500) return { status }
+        throw error
       })
-      if (!response.ok) return null
-      const result = (await response.json()) as {
-        alignment: { ratio: number; offset: number } | null
-      }
-      return result.alignment
+      if (!('json' in response)) return { status: response.status }
+      return { status: 200, body: (await response.json()) as unknown }
     },
+    swap,
     readSpeech,
+    said,
   )
-  return syncControls(shown, video, { fit, status }, raw, setChanged)
+  return {
+    ...syncControls(shown, video, { fit, status }, raw, setChanged),
+    /** What there is to tell of the subtitle, said once (#5462). */
+    notice,
+    /** Brings back the one that `track` took the place of. */
+    before(track: string) {
+      const on = subtitleFor(shown, track)
+      if (!video || !on || !replaced || replaced.own !== ownFile(on)) return
+      // A source that came later may list it in another place, or not at all.
+      const from = Array.from(video.textTracks).find((each) => {
+        const listed = subtitleFor(shown, each.id)
+        return listed && ownFile(listed) === replaced.before
+      })
+      // As if she picked it in the list: it is not changed again.
+      return from && (() => showOnly(video, from))
+    },
+  }
 }
 
 function syncControls(
   shown: Source | undefined,
   video: HTMLVideoElement | null,
-  { fit, status }: ReturnType<typeof useSpeechSync>,
+  { fit, status }: Pick<ReturnType<typeof useSpeechSync>, 'fit' | 'status'>,
   raw: Record<string, boolean>,
   setChanged: (change: {
     source?: Source
@@ -1000,24 +1106,33 @@ function syncControls(
       if (element) element.src = url
     }
     setChanged({ source: shown, raw: { ...raw, [track]: undone } })
+    const key = undoneKey(subtitleFor(shown, track), track)
+    keepUndone(browserStorage(), shown?.fileId, key, undone)
   }
   return {
     fit,
     subtitle: (track: string) => subtitleFor(shown, track),
     state(track: string): SyncState | undefined {
-      if (fit?.key === track) return 'speech'
+      if (fit?.key === track) return fit.by === 'file' ? 'synced' : 'speech'
       if (raw[track]) return 'raw'
-      if (subtitleOf(track)) return 'synced'
-      return status?.key === track ? status.state : undefined
+      // One that was settled is checked again while she waits (#5457).
+      if (status?.key === track) return status.state
+      return subtitleOf(track) ? 'synced' : undefined
     },
     undo(track: string) {
-      const subtitle = subtitleOf(track)
-      retime(track, subtitle?.raw ?? '', true)
+      retime(track, subtitleFor(shown, track)?.raw ?? '', true)
     },
     again(track: string, seconds: number) {
-      const subtitle = subtitleOf(track)
+      const subtitle = subtitleFor(shown, track)
       const from = Math.max(0, Math.floor(seconds))
-      retime(track, subtitle ? `${subtitle.url}?desde=${from}` : '', false)
+      // One with `raw` alone was moved by a guess (#5461), which has no place
+      // to be aligned from. A kept time (#5463) stays as it is until the page
+      // finds a better one from here.
+      const url =
+        subtitle?.synced && !subtitle.kept
+          ? `${subtitle.url}?desde=${from}`
+          : subtitle?.url
+      retime(track, (subtitle?.raw && url) || '', false)
     },
   }
 }
@@ -1227,6 +1342,9 @@ export type Source = {
   /** The Finder's own path to the file, for what the page reads of it when its
    * host lets no page read it (#3619). */
   proxy?: string
+  /** The server's name for the file it opened, to ask it for the file's own
+   * times when this page cannot read them (#5487). */
+  fileLines?: string
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
@@ -1970,15 +2088,6 @@ function checkpointWriter(
         : (why ?? 'not_saved')
     },
   }
-}
-
-/** The kind of `error`, the one thing told of it: `post` keeps the status of
- * a refusal as its cause. */
-function kindOf(error: unknown) {
-  const { name, cause } = error as Error
-  return typeof cause === 'number'
-    ? (`http_${cause}` as const)
-    : errorCode(name)
 }
 
 type Reason = 'no_handoff' | ReturnType<typeof kindOf>
@@ -6948,8 +7057,8 @@ function around(answer: Source, playing: string | undefined): Partial<Source> {
     originalAudio,
   }
   if (answer.fileId !== playing) return title
-  const { audioFile, styledSubtitles, linkId } = answer
-  return { ...title, audioFile, styledSubtitles, linkId }
+  const { audioFile, styledSubtitles, linkId, fileLines } = answer
+  return { ...title, audioFile, styledSubtitles, linkId, fileLines }
 }
 
 /** A torrent this computer plays, by the Motor or by the page itself. */
@@ -8438,7 +8547,26 @@ export function usePlayer(
     reading,
     shown,
     video,
+    {
+      picked: () => Boolean(selection.current.manual),
+      show(track) {
+        if (!video) return
+        // The player's own choice: the change that follows is not hers.
+        Object.assign(selection.current, {
+          instead: track,
+          insteadFile: fileOf(video, track),
+          lastShown: track,
+        })
+        showOnly(video, track)
+      },
+    },
     readSpeech,
+    (outcome, duration) =>
+      note({
+        step: 'track',
+        reason: 'subtitle_' + outcome.replaceAll(' ', '_'),
+        duration,
+      }),
   )
   const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
@@ -8473,7 +8601,13 @@ export function usePlayer(
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
-    const remove = shown.subtitles && addSubtitles(video, shown.subtitles)
+    const remove =
+      shown.subtitles &&
+      addSubtitles(
+        video,
+        shown.subtitles,
+        undoneIn(browserStorage(), shown.fileId),
+      )
     if (remove || video.readyState) ready()
     else
       video.addEventListener('loadedmetadata', ready, {
@@ -8847,7 +8981,11 @@ export function usePlayer(
   function pickSubtitles(subtitles: string | null) {
     pickedTracks.current = { ...pickedTracks.current, subtitles }
     pick((now) => ({ ...now, subtitles }))
-    Object.assign(selection.current, { subtitles, manual: undefined })
+    Object.assign(selection.current, {
+      subtitles,
+      manual: undefined,
+      manualFile: undefined,
+    })
     showSubtitles.current?.()
     // The server is asked again, with this one ahead.
     if (shown && subtitles) found(shown, { subtitles: undefined })

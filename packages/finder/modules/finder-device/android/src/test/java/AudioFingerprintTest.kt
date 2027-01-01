@@ -124,8 +124,7 @@ class AudioFingerprintTest {
     }
 
     @Test fun speechFollowsBufferTimestampsAcrossAGapWithoutAFlush() {
-        var start = -1L
-        val heard = HeardSpeech(JSONObject()) { _, _, spans -> start = spans.first()[0] }
+        val heard = FilmSpeech {}
         val sink = HeardAudioSink(Speaker().sink) { heard }
         val offset = 1_000_000_000_000L
         sink.setOutputStreamOffsetUs(offset)
@@ -139,7 +138,7 @@ class AudioFingerprintTest {
         }
         play(0)
         repeat(20) { play(267_000L + it * 1400) }
-        assertEquals(267_500L, start)
+        assertEquals(267_500L, heard.evidence().single().spans.first()[0])
     }
 
     /** A mix of [channels] at 8 kHz, cycling every 12 s: lines spoken where [lines] says, music
@@ -175,7 +174,7 @@ class AudioFingerprintTest {
 
     /** What [HeardSpeech] heard of the 11th of 16 cycles of a [channels] mix, in ms within it. */
     private fun speechOf(channels: Int, voice: Set<Int>, music: Set<Int>): List<Pair<Long, Long>> {
-        val heard = HeardSpeech(JSONObject())
+        val heard = HeardSpeech()
         val sink = HeardAudioSink(Speaker().sink) { heard }
         sink.configure(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
             .setChannelCount(channels).setSampleRate(8000).build(), 0, null)

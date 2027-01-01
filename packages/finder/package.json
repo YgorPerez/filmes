@@ -93,6 +93,10 @@
     "./live": "./live.ts",
     "./receiver": "./receiver.ts",
     "./matroska": "./matroska.ts",
+    "./file-lines": "./file-lines.ts",
+    "./file-reference": "./file-reference.ts",
+    "./another-subtitle": "./another-subtitle.ts",
+    "./subtitle-fit": "./subtitle-fit.ts",
     "./subtitles": "./subtitles.ts",
     "./paired-download": "./paired-download.tsx",
     "./clock": "./clock.ts",
@@ -228,6 +232,7 @@
     "./stars": "./stars.ts",
     "./taste-words": "./taste-words.ts",
     "./filter-navigation": "./filter-navigation.ts",
+    "./undone-subtitles": "./undone-subtitles.ts",
     "./you-words": "./you-words.ts"
   },
   "scripts": {

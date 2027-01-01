@@ -1759,6 +1759,173 @@ it('keeps PT-BR without trusting a track number reused by another edition', asyn
   expect(text[1]!.mode).toBe('showing')
 })
 
+/** Files whose subtitles come from the server, as `<track>`s, and what is asked
+ * of their time. */
+async function withServerSubtitles() {
+  files = [file(1, 'a', 720, ['en']), file(2, 'b', 720, ['en'])].map((f) => ({
+    ...f,
+    fileLines: 'opened',
+  }))
+  const at = (letter: string) => `/api/legendas/${letter.repeat(32)}.vtt`
+  const listed = (letter: string, more = {}) => ({
+    url: at(letter),
+    language: 'pt-BR',
+    match: 'imdb',
+    ...more,
+  })
+  const server = {
+    subtitles: [listed('a'), listed('b')] as object[],
+    questions: [] as { subtitle: string; others: string[] }[],
+  }
+  const others = fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.endsWith('legendas')) return others(url, init)
+    const { alignment } = JSON.parse(init!.body as string) as {
+      alignment?: (typeof server.questions)[number]
+    }
+    if (!alignment) return Response.json({ subtitles: server.subtitles })
+    if (!alignment.others)
+      return Response.json({ answer: 'unsure', alignment: null })
+    server.questions.push(alignment)
+    return Response.json(
+      alignment.others.includes('b'.repeat(32))
+        ? {
+            answer: 'another',
+            subtitle: 'b'.repeat(32),
+            url: at('d'),
+            alignment: { ratio: 1, offset: -3000 },
+            sure: true,
+          }
+        : { answer: 'none' },
+    )
+  })
+  const made = new WeakMap<Element, object>()
+  vi.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(
+    function (this: HTMLTrackElement) {
+      if (!made.has(this)) {
+        const { id, srclang: language, label } = this
+        const cues = [{ startTime: 1000, endTime: 1001 }]
+        const kind = 'subtitles'
+        const own = { id, language, label, kind, cues, mode: 'disabled' }
+        made.set(this, Object.assign(new EventTarget(), own))
+      }
+      return made.get(this) as TextTrack
+    },
+  )
+  function screen() {
+    const text = new EventTarget()
+    const video = element(40, false, { textTracks: { value: text } })
+    const now = () =>
+      Array.from(video.querySelectorAll('track'), ({ track }) => track)
+    Object.defineProperties(text, {
+      length: { get: () => now().length },
+      [Symbol.iterator]: { value: () => now().values() },
+    })
+    return {
+      video,
+      lists: () =>
+        act(async () => void text.dispatchEvent(new Event('addtrack'))),
+      on: () => now().find(({ mode }) => mode === 'showing'),
+      /** The file of the one on, and where its first line shows. */
+      shows() {
+        const on = now().find(({ mode }) => mode === 'showing')
+        const { src } = Array.from(video.querySelectorAll('track')).find(
+          ({ track }) => track === on,
+        )!
+        return [/([a-z])\1+\.vtt/.exec(src)![1], on!.cues![0]!.startTime]
+      },
+      async picks(index: number) {
+        now().forEach((track, i) => {
+          track.mode = i === index ? 'showing' : 'disabled'
+        })
+        await act(async () => void text.dispatchEvent(new Event('change')))
+      },
+      async goesOn(seconds: number) {
+        for (let i = 0; i < seconds; i += 5) {
+          video.currentTime += 5
+          await act(
+            async () => void video.dispatchEvent(new Event('timeupdate')),
+          )
+        }
+      },
+    }
+  }
+  const { player, source, opens } = await playing()
+  const shown = async (next: ReturnType<typeof screen>) => {
+    await act(async () => void player().attach(next.video))
+    await act(async () => player().loaded(next.video))
+    await waitFor(async () => {
+      await next.lists()
+      expect(next.on()).toBeDefined()
+    })
+    return next
+  }
+  return {
+    server,
+    listed,
+    first: await shown(screen()),
+    /** What brings back the one before, for the one on. */
+    back: (view: ReturnType<typeof screen>) =>
+      player().subtitleSync.before(view.on()!.id),
+    delay: () => player().subtitleDelay,
+    next: async (n: number) => {
+      await source(n)
+      await opens()
+      return shown(screen())
+    },
+  }
+}
+
+it('the subtitle that took the place of another goes on in the next file, without its time there, and she can go back (#5462, #5607)', async () => {
+  const { server, first, next, ...film } = await withServerSubtitles()
+  expect(first.shows()).toEqual(['a', 1000])
+  await first.goesOn(130)
+  expect(first.shows()).toEqual(['b', 997])
+  act(() => film.delay().shift(1, 1200))
+  const second = await next(2)
+  expect(second.shows()).toEqual(['b', 1000])
+  // The two minutes are of each file.
+  await second.goesOn(110)
+  expect(server.questions).toHaveLength(1)
+  await second.goesOn(20)
+  expect(server.questions[1]).toMatchObject({
+    subtitle: 'b'.repeat(32),
+    others: [],
+  })
+  await act(async () => film.back(second)!())
+  await second.picks(0)
+  expect(second.shows()).toEqual(['a', 1000])
+  expect(film.back(second)).toBeUndefined()
+  // Brought back by her, it is hers in every file, with the delay she set there.
+  const third = await next(1)
+  expect(third.shows()).toEqual(['a', 1001.2])
+  await third.goesOn(130)
+  expect(third.shows()).toEqual(['a', 1001.2])
+})
+
+it('one that has its time in the next file comes first, but never before the one she picked (#5462, #5607)', async () => {
+  for (const [picks, time, later] of [
+    [false, { synced: true }, 'c'],
+    // One Casa confirmed it for that file: with nothing to bear it out in two
+    // minutes, it gives its place as any other.
+    [false, { kept: true }, 'b'],
+    [true, { synced: true }, 'b'],
+  ] as const) {
+    const { server, listed, first, next, back } = await withServerSubtitles()
+    if (picks) await first.picks(1)
+    else await first.goesOn(130)
+    expect(first.shows()[0]).toBe('b')
+    const raw = `/api/legendas/${'a'.repeat(32)}.vtt`
+    server.subtitles = [listed('c', { raw, ...time }), listed('b')]
+    const second = await next(2)
+    expect(second.shows()).toEqual([picks ? 'b' : 'c', 1000])
+    expect(back(second)).toBeUndefined()
+    await second.goesOn(130)
+    expect(second.shows()[0]).toBe(later)
+    cleanup()
+  }
+})
+
 it.each([
   ['playing', false],
   ['paused', true],

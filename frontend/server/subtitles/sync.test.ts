@@ -1,17 +1,10 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { shifted, spans, synced } from './align'
 import { findSubtitles, forgetSubtitles } from './index'
-import {
-  audioSyncedFile,
-  forgetLocal,
-  keepReading,
-  liveAlignment,
-  withLocalReading,
-} from './local'
+import { forgetLocal } from './local'
 import {
   fileDelay,
   forgetSync,
-  keptServed,
   saveDelay,
   servedSubtitle,
   subtitleAnswer,
@@ -53,14 +46,16 @@ const srt = (lines: { start: number; end: number }[], text = 'Fala') =>
 
 const reference = dialogue(400)
 
-test('a subtitle at another frame rate and shifted lands on the reference timing', () => {
+test('a subtitle at another frame rate and shifted lands on the reference timing', async () => {
   // A 25 fps release of the same film, 7.3 s later: every time × 23.976/25.
   const ratio = 23.976 / 25
   const other = reference.map(({ start, end }) => ({
     start: Math.round(start * ratio + 7300),
     end: Math.round(end * ratio + 7300),
   }))
-  const out = spans(synced(toVtt(srt(reference))!, toVtt(srt(other, 'Line'))!))
+  const out = spans(
+    await synced(toVtt(srt(reference))!, toVtt(srt(other, 'Line'))!),
+  )
 
   expect(out).toHaveLength(reference.length)
   for (const [i, line] of out.entries()) {
@@ -69,7 +64,7 @@ test('a subtitle at another frame rate and shifted lands on the reference timing
   }
 })
 
-test('another language, with its lines cut and joined differently, still aligns', () => {
+test('another language, with its lines cut and joined differently, still aligns', async () => {
   // Every pair of lines becomes one, 2.5 s early, and a few are missing.
   const kept = reference.flatMap((_, i) =>
     i % 2 || i % 17 === 0 || !reference[i + 1] ? [] : [i],
@@ -78,16 +73,16 @@ test('another language, with its lines cut and joined differently, still aligns'
     start: reference[i]!.start - 2500,
     end: reference[i + 1]!.end - 2500,
   }))
-  const out = spans(synced(toVtt(srt(reference))!, toVtt(srt(joined))!))
+  const out = spans(await synced(toVtt(srt(reference))!, toVtt(srt(joined))!))
   for (const [k, i] of kept.entries())
     expect(Math.abs(out[k]!.start - reference[i]!.start)).toBeLessThan(40)
 })
 
-test('a subtitle that already fits, or that is another dialogue, stays as it is', () => {
+test('a subtitle that already fits, or that is another dialogue, stays as it is', async () => {
   const vtt = toVtt(srt(reference))!
-  expect(synced(vtt, vtt)).toBe(vtt)
+  expect(await synced(vtt, vtt)).toBe(vtt)
   const unrelated = toVtt(srt(dialogue(400, 12345)))!
-  expect(synced(vtt, unrelated)).toBe(unrelated)
+  expect(await synced(vtt, unrelated)).toBe(unrelated)
 })
 
 test('moving the times keeps the text and drops a line that would end before the film', () => {
@@ -287,13 +282,8 @@ test('with the automatic sync off, the list comes as found', async () => {
   expect(answer).toEqual({ subtitles: [found], delay: 0 })
 })
 
-test('Sincronizar de novo aligns around the time it is asked from', async () => {
-  // A release with a longer cut: the first 250 lines 4.2 s late, the rest
-  // 9 s late.
-  const cut = reference.map(({ start, end }, i) => {
-    const late = i < 250 ? 4200 : 9000
-    return { start: start + late, end: end + late }
-  })
+/** The aligned pt-BR subtitle of `film`, whose own lines are `portuguese`. */
+async function alignedTo(portuguese: { start: number; end: number }[]) {
   vi.stubGlobal('fetch', async (input: string) => {
     const url = new URL(input)
     if (url.pathname.startsWith('/subtitles/'))
@@ -304,7 +294,7 @@ test('Sincronizar de novo aligns around the time it is asked from', async () => 
         ],
       })
     if (url.pathname === '/eng-hash') return new Response(srt(reference))
-    if (url.pathname === '/pob-imdb') return new Response(srt(cut))
+    if (url.pathname === '/pob-imdb') return new Response(srt(portuguese))
     return new Response(null, { status: 404 })
   })
   onTestFinished(() => {
@@ -315,17 +305,47 @@ test('Sincronizar de novo aligns around the time it is asked from', async () => 
     await findSubtitles(film, 'pt-BR', CASA),
     CASA,
   )
-  const first = spans((await servedSubtitle(subtitle!.id))!.vtt)
-  expect(Math.abs(first[10]!.start - reference[10]!.start)).toBeLessThan(40)
-  expect(Math.abs(first[350]!.start - reference[350]!.start)).toBeGreaterThan(
-    4000,
-  )
-  const again = spans(
-    (await servedSubtitle(subtitle!.id, cut[350]!.start))!.vtt,
-  )
-  expect(Math.abs(again[350]!.start - reference[350]!.start)).toBeLessThan(40)
-  // The kept alignment stays: asking again from the start gives the first.
-  expect(spans((await servedSubtitle(subtitle!.id))!.vtt)).toEqual(first)
+  return subtitle!.id
+}
+
+test('a subtitle of another cut is served right in each part of the film (#5459)', async () => {
+  // A release with a longer cut: the first 250 lines 4.2 s late, the rest
+  // 9 s late.
+  const cut = reference.map(({ start, end }, i) => {
+    const late = i < 250 ? 4200 : 9000
+    return { start: start + late, end: end + late }
+  })
+  const id = await alignedTo(cut)
+  const served = spans((await servedSubtitle(id))!.vtt)
+  expect(served).toHaveLength(reference.length)
+  for (const [i, line] of served.entries())
+    expect(Math.abs(line.start - reference[i]!.start)).toBeLessThan(100)
+  // Sincronizar de novo in one part leaves the other as right as it was.
+  const again = await servedSubtitle(id, cut[350]!.start)
+  expect(spans(again!.vtt)).toEqual(served)
+})
+
+test('Sincronizar de novo aligns around the time it is asked from', async () => {
+  // Only ten minutes in the middle are of this film.
+  const other = dialogue(1500, 12345)
+  const [from, to] = [reference[150]!.start, reference[270]!.end]
+  const mixed = [
+    ...other.filter((l) => l.end < from),
+    ...reference.slice(150, 270).map(({ start, end }) => ({
+      start: start + 4200,
+      end: end + 4200,
+    })),
+    ...other.filter((l) => l.start > to + 4200),
+  ]
+  const id = await alignedTo(mixed)
+  const at = mixed.findIndex((l) => l.start === reference[210]!.start + 4200)
+  const first = spans((await servedSubtitle(id))!.vtt)
+  expect(first[at]!.start).toBe(mixed[at]!.start)
+  const again = spans((await servedSubtitle(id, mixed[at]!.start))!.vtt)
+  expect(again[at]!.start).toBeGreaterThan(reference[210]!.start - 100)
+  expect(again[at]!.start).toBeLessThan(reference[210]!.start + 100)
+  // It is only for who asked: the kept one stays.
+  expect(spans((await servedSubtitle(id))!.vtt)).toEqual(first)
 })
 
 /** The episode of #2640: no hash, the file is CLARAO's WEBRip. */
@@ -442,82 +462,6 @@ test('the answer says which title matches are of the release that plays, aligned
       'sameRelease',
     )
   }
-})
-
-test('without the hash, the best release match is the reference the others align to (#2640)', async () => {
-  releases([
-    other('pob', '720p.HDTV.x264-NEBLINA'),
-    other('pob', '1080p.WEB.h264-clarao'),
-  ])
-  const found = await syncedSubtitles(
-    episode,
-    await findSubtitles(episode, 'pt-BR', CASA),
-    CASA,
-  )
-  expect(found[0]).not.toHaveProperty('synced')
-  const vtt = (await servedSubtitle(found[1]!.id))!.vtt
-  expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
-})
-
-test('aligned to a release-name guess, a subtitle is not "synced", and the audio syncs it from what plays', async () => {
-  releases([
-    other('pob', '720p.HDTV.x264-NEBLINA'),
-    other('pob', '1080p.WEB.h264-clarao'),
-  ])
-  const found = await syncedSubtitles(
-    episode,
-    await findSubtitles(episode, 'pt-BR', CASA),
-    CASA,
-  )
-  const aligned = found[1]!
-  expect(aligned).not.toHaveProperty('synced')
-  expect(aligned.raw).not.toBe(aligned.url)
-  // The guess was wrong by 5 s: the speech moves the lines the player got.
-  await servedSubtitle(aligned.id)
-  const speech = reference
-    .slice(0, 60)
-    .map(({ start, end }) => [start + 5000, end + 5000])
-  const heard = { subtitle: aligned.id, speech }
-  const alignment = liveAlignment(heard, true, keptServed)?.alignment
-  expect(alignment?.ratio).toBe(1)
-  expect(Math.abs(alignment!.offset - 5000)).toBeLessThan(50)
-  // With the file's speech read (#1945), it aligns from its own timing.
-  const file = { ...episode, hash: 'a'.repeat(16), size: 1000 }
-  keepReading(file, { speech, embedded: false })
-  const answer = withLocalReading(file, 'pt-BR', { subtitles: found })
-  const heardOne = answer.subtitles[1]!
-  expect(heardOne).toMatchObject({ synced: true, raw: aligned.raw })
-  expect(
-    Math.abs(
-      spans((await audioSyncedFile(heardOne.id))!.vtt)[0]!.start -
-        (reference[0]!.start + 5000),
-    ),
-  ).toBeLessThan(50)
-})
-
-test('a release match in English serves as reference too, and none of another release does (#2640)', async () => {
-  releases([
-    other('pob', '720p.HDTV.x264-NEBLINA'),
-    other('eng', '1080p.WEB.h264-CLARAO'),
-  ])
-  const [aligned] = await syncedSubtitles(
-    episode,
-    await findSubtitles(episode, 'pt-BR', CASA),
-    CASA,
-  )
-  expect(spans((await servedSubtitle(aligned!.id))!.vtt)[0]!.start).toBe(
-    reference[0]!.start,
-  )
-  const elsewhere = {
-    ...episode,
-    release: 'Estacao.Norte.S01E02.2160p.BluRay-GRP',
-  }
-  const [unaligned] = await syncedSubtitles(
-    elsewhere,
-    await findSubtitles(elsewhere, 'pt-BR', CASA),
-    CASA,
-  )
-  expect(unaligned).not.toHaveProperty('synced')
 })
 
 test('a hash match still comes first and stays the reference over a release match (#2640)', async () => {

@@ -155,6 +155,13 @@ video,
   border-radius: 0.75rem;
   background: rgba(19, 12, 16, 0.85);
 }
+/* Away from the subtitles, which would cover what it says. */
+.notice {
+  margin-bottom: auto;
+}
+.high-cues .notice {
+  margin-bottom: 0;
+}
 .line {
   height: 0.4rem;
   margin: 1rem 0 0.5rem;

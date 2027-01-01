@@ -2,7 +2,12 @@
 // login pairs by a phone's confirmation, waits, plays what is sent to it, and
 // is told by the server when it is out. What its cookie must not open is in `platform/web-tv.test.ts` and
 // `server/live.test.ts`; here the browser itself sends it.
-import { type Browser, devices, type Page } from '@playwright/test'
+import {
+  type Browser,
+  devices,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 import { filmPage, openOptions, startFilm } from './playback-steps'
 import { keepPositionsInPage } from './playback-support'
 import { GOOGLE_PORT } from './servers'
@@ -394,7 +399,13 @@ test("a TV's browser that opens no file plays the converted version, with its la
       const json = (await answer.json()) as object
       const file = converts ? { download: 'E2EDOWNLOAD1' } : { converts: false }
       return route.fulfill({
-        json: { ...json, ...file, url: '/nada.mp4', originalAudio: ['de'] },
+        json: {
+          ...json,
+          ...file,
+          url: '/nada.mp4',
+          originalAudio: ['de'],
+          fileLines: 'e'.repeat(32),
+        },
       })
     })
     await tv.route('**/api/tv/conversao', (route) =>
@@ -410,26 +421,55 @@ test("a TV's browser that opens no file plays the converted version, with its la
         },
       }),
     )
-    await tv.route('**/api/tv/legendas', (route) =>
-      route.fulfill({
+    // Found by the title: the server says its time while the film plays (#5449).
+    const fitted = Promise.withResolvers<void>()
+    const [found, moved] = ['a', 'b'].map((id) => id.repeat(32)) as [
+      string,
+      string,
+    ]
+    await tv.route('**/api/tv/legendas', async (route) => {
+      const { alignment } = route.request().postDataJSON() as {
+        alignment?: object
+      }
+      if (alignment) {
+        expect(alignment).toEqual({
+          subtitle: found,
+          fileLines: 'e'.repeat(32),
+        })
+        await fitted.promise
+        return route.fulfill({
+          json: { answer: 'fitted', url: `/api/legendas/${moved}.vtt` },
+        })
+      }
+      return route.fulfill({
         json: {
           subtitles: [
             {
-              id: 'a',
-              url: '/api/legendas/a.vtt',
+              id: found,
+              url: `/api/legendas/${found}.vtt`,
               language: 'pt-BR',
-              match: 'hash',
+              match: 'imdb',
             },
           ],
         },
-      }),
-    )
-    await tv.route('**/api/legendas/a.vtt', (route) =>
-      route.fulfill({
-        contentType: 'text/vtt',
-        body: 'WEBVTT\n\n00:00.000 --> 00:39.000\nO farol apagou.\n',
-      }),
-    )
+      })
+    })
+    const lines = (text: string) =>
+      Array.from({ length: 39 }, (_, i) => {
+        const at = (second: number) =>
+          `00:${String(second).padStart(2, '0')}.000`
+        return `${at(i)} --> ${at(i + 1)}\n${text}\n`
+      }).join('\n')
+    for (const [id, text] of [
+      [found, 'O farol apagou.'],
+      [moved, 'O farol acendeu.'],
+    ] as const)
+      await tv.route(`**/api/legendas/${id}.vtt`, (route) =>
+        route.fulfill({
+          contentType: 'text/vtt',
+          body: 'WEBVTT\n\n' + lines(text),
+        }),
+      )
     const asked: string[] = []
     tv.on('request', (request) => {
       const { pathname, search } = new URL(request.url())
@@ -452,6 +492,24 @@ test("a TV's browser that opens no file plays the converted version, with its la
     for (const _ of [1, 2]) await tv.keyboard.press('ArrowRight')
     await expect.poll(at).toBeGreaterThan(20.5)
     await snap(tv, info, 'tv-page-converted')
+
+    // The corrected one takes its place with the film on, and down undoes it.
+    const before = await at()
+    fitted.resolve()
+    const says = tv.locator('.cues span')
+    await expect(says).toHaveText('O farol acendeu.')
+    await expect(
+      tv.getByText('Legenda sincronizada automaticamente'),
+    ).toBeVisible()
+    // Her subtitles do not cover what it says.
+    const box = async (part: Locator) => (await part.boundingBox())!
+    const notice = await box(tv.locator('.notice'))
+    expect(notice.y + notice.height).toBeLessThan((await box(says)).y)
+    await snap(tv, info, 'tv-page-subtitle-fitted')
+    await tv.keyboard.press('ArrowDown')
+    await expect(says).toHaveText('O farol apagou.')
+    expect(await at()).toBeGreaterThan(before)
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
 
     // Voz, on the site's remote.
     await page.getByRole('button', { name: 'Voz' }).click()

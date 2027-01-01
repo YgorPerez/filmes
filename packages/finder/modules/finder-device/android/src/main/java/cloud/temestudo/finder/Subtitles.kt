@@ -39,8 +39,17 @@ internal fun Caption.rank(requested: String): Int {
 data class ExternalSubtitle(
     val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null,
     val provider: String? = null, val release: String? = null, val hearingImpaired: Boolean = false,
-    val synced: Boolean = false, val raw: String? = null, val fps: Double? = null, val sameRelease: Boolean = false
+    val synced: Boolean = false, val raw: String? = null, val fps: Double? = null, val sameRelease: Boolean = false,
+    /** Its time was confirmed for this file in another viewing (#5463). */ val kept: Boolean = false,
+    /** The time this device confirmed for the lines at [url] in another play of the file (#5463). */
+    val fit: SpeechFit? = null
 ) {
+    /** Where it is as it was found, whatever moved it. */
+    val found get() = raw ?: url
+
+    /** More than one said so: there is nothing left to check. */
+    val settled get() = kept && synced
+
     /** What it is (#2047), the web's `externalLabel` (packages/finder/subtitles.ts): "do título · Subdl · Film.720p". */
     val label: String get() {
         if (provider == "embedded") return "embutida"
@@ -63,7 +72,8 @@ data class ExternalSubtitle(
     fun json(): JSONObject = JSONObject().put("url", url.removePrefix(ORIGIN)).put("language", language)
         .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
         .put("hearingImpaired", hearingImpaired).put("fps", fps).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
-        .put("sameRelease", sameRelease)
+        .put("sameRelease", sameRelease).put("kept", kept)
+        .putOpt("fit", fit?.json())
 
     companion object {
         private const val ASKED = "-asked"
@@ -84,7 +94,8 @@ data class ExternalSubtitle(
             ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin,
                 text("note"), text("provider"), text("release"), item.optBoolean("hearingImpaired"),
                 item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it },
-                item.optDouble("fps").takeIf { it.isFinite() && it > 0 }, item.optBoolean("sameRelease"))
+                item.optDouble("fps").takeIf { it.isFinite() && it > 0 }, item.optBoolean("sameRelease"),
+                item.optBoolean("kept"), runCatching { SpeechFit.of(item.optJSONObject("fit")) }.getOrNull())
         }
 
         /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */

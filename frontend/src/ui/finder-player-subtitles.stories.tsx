@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
+import {
+  expect,
+  fireEvent,
+  fn,
+  userEvent,
+  waitFor,
+  within,
+} from 'storybook/test'
 import { subtitleLines } from '@filmes/finder/language-lines'
 import { PADRAO } from '@filmes/finder/subtitle-appearance'
 import FinderPlayer from './finder-player'
@@ -41,12 +48,14 @@ function Legenda({
   sync,
   none = false,
   only = false,
+  before,
 }: {
   on?: string
   sync?: SubtitleTime['sync']
   none?: boolean
   /** "Só estes". */
   only?: boolean
+  before?: SubtitleTime['before']
 }) {
   const [value, choose] = useState(on)
   const [appearance, change] = useState(PADRAO)
@@ -80,6 +89,7 @@ function Legenda({
         more: () => setDelay(delay + 1),
         original: () => setDelay(0),
         sync,
+        before,
         again: still,
       }}
       look={{ appearance, change, preview: still }}
@@ -169,6 +179,18 @@ export const Time: Story = {
   },
 }
 
+/** It took the place of another by itself, which may come back (#5462). */
+export const TimeReplaced: Story = {
+  args: { sync: 'synced', before: fn() },
+  play: async ({ args }) => {
+    const page = await openPage(/^Legenda fora/, 'Legenda fora de tempo?')
+    await userEvent.click(
+      within(page).getByRole('button', { name: 'Voltar à legenda anterior' }),
+    )
+    await expect(args.before).toHaveBeenCalledOnce()
+  },
+}
+
 /** The audio of another site, which this page cannot read (#2641). */
 export const TimeUnreadable: Story = {
   args: { sync: 'unreadable' },
@@ -176,6 +198,20 @@ export const TimeUnreadable: Story = {
     const page = await openPage(/^Legenda fora/, 'Legenda fora de tempo?')
     await expect(
       within(page).getByText(/^Não deu para ler o áudio/),
+    ).toBeVisible()
+  },
+}
+
+/** On mobile data nothing is read until she asks (#5464). */
+export const TimeMetered: Story = {
+  args: { sync: 'metered' },
+  play: async () => {
+    const page = await openPage(/^Legenda fora/, 'Legenda fora de tempo?')
+    await expect(
+      within(page).getByText(/^Para poupar seus dados móveis/),
+    ).toBeVisible()
+    await expect(
+      within(page).getByRole('button', { name: 'Sincronizar automaticamente' }),
     ).toBeVisible()
   },
 }

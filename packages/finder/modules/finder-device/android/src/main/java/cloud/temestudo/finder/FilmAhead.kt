@@ -37,6 +37,32 @@ internal fun memoryAhead(context: Context): Int {
     return minOf(third, DefaultLoadControl.DEFAULT_MUXED_BUFFER_SIZE)
 }
 
+/**
+ * Whether the film holds enough ahead of her to leave the network to another reading of its file (#5438). It is an
+ * amount, and not that nothing loads at this instant: on a fast network the film tops itself up all the time. It opens
+ * with a minute held and closes well before the film would miss it, so that the two do not take turns every second. A
+ * film that holds [all] it can may never get to a minute: a heavy one in a small memory, or one near its end.
+ */
+internal class Plenty {
+    private var closesAt = 0L
+    /** Asked from the reading's thread. */
+    @Volatile var yes = false
+        private set
+
+    fun holds(heldMs: Long, all: Boolean) {
+        if (yes) yes = heldMs >= closesAt
+        else if (heldMs >= OPENS_MS || all && heldMs >= LEAST_MS) {
+            closesAt = minOf(heldMs, OPENS_MS) * 2 / 3
+            yes = true
+        }
+    }
+
+    private companion object {
+        const val OPENS_MS = 60_000L
+        const val LEAST_MS = 20_000L
+    }
+}
+
 /** Both the trial and its replacement need a lead. The latter may open another connection (#4549). */
 internal const val SWITCH_BUFFER_MS = 4_000
 
