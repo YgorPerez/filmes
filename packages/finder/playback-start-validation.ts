@@ -171,15 +171,16 @@ const isHalf: Check = (value) =>
     },
     { timeline: isTimeline },
   )
+export const isPlaybackCode = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.test(value)
+
 /** A report with every field it should have and no other: none could say who,
  * what or where. */
 export const isReport = (value: unknown): value is StartReport =>
   (isWhole(value) || isHalf(value)) &&
   isFields(value) &&
-  (!value.timeline ||
-    /^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.test(
-      String(value.id),
-    ))
+  (!value.timeline || isPlaybackCode(value.id))
 
 export const isStartBody = (body: unknown): body is { start: StartReport } =>
   has(body, { start: isReport })

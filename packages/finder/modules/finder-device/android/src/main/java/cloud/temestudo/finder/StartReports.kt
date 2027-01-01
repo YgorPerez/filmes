@@ -4,9 +4,10 @@ import android.content.Context
 import android.provider.Settings
 import java.io.File
 import java.io.IOException
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -145,9 +146,12 @@ internal class StartOutbox(private val folder: File) {
         }
         val day = report.optJSONObject("timeline")?.optString("day")
         val expired = if (day == null) now - file.lastModified() > KEPT_MS else {
-            val today = Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC).toLocalDate()
-            val start = attempt { LocalDate.parse(day) }
-            start == null || start > today || start <= today.minusDays(7)
+            // API 24 and 25 have no java.time. Compare the seven canonical UTC
+            // dates so malformed or future dates cannot enter the retry loop.
+            val utc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            (0L..6L).none { utc.format(Date(now - it * 86_400_000L)) == day }
         }
         if (expired) {
             forget()

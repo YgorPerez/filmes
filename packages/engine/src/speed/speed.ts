@@ -75,10 +75,12 @@ const { use: withSpeeds, expiryLayer: speedExpiryLayer } = expiringFile({
     `ALTER TABLE open_starts ADD COLUMN day TEXT;
      UPDATE open_starts SET day=(SELECT min(day) FROM playback_timelines t WHERE t.id=open_starts.id);`,
     PENDING_SCHEMA,
+    // Older digests have no sample evidence. Keep them out of production.
+    'ALTER TABLE cast_markers ADD COLUMN control INTEGER NOT NULL DEFAULT 1;',
   ],
   tables: ['speeds', ...playbackTables],
   utcTables: playbackTables,
-  // Cast clocks can straddle midnight. Only a digest survives the extra day.
+  // Cast clocks can straddle midnight. Only a digest and control flag survive the extra day.
   sooner: {
     cast_markers: 8,
     open_starts: 7,

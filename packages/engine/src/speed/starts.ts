@@ -50,7 +50,6 @@ function prepareForExpiry(
   db: DatabaseSync,
   id: string,
   occurrence: string | null,
-  digest: string | null,
   judge: (reports: readonly string[]) => ClosedStart,
 ) {
   // Both halves must expire together from the pending judgment. Their
@@ -72,12 +71,6 @@ function prepareForExpiry(
       JSON.stringify(provisional),
       id,
     )
-    if (digest)
-      db.prepare(`INSERT INTO cast_markers VALUES (?, ?)
-        ON CONFLICT(digest) DO UPDATE SET day=min(day,excluded.day)`).run(
-        digest,
-        day,
-      )
   }
 }
 
@@ -117,8 +110,26 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       open: number
     }
     if (!closed && !known && !waits && open >= most) return false
+    // Even legacy Cast halves without detail need a marker. Without an
+    // occurrence day the first receipt is the only available upper bound.
+    // A late control must label both parts even after judgment.
+    const marker =
+      digest === null
+        ? undefined
+        : db
+            .prepare(`INSERT INTO cast_markers (digest,day,control)
+      VALUES (?, ?, ?)
+      ON CONFLICT(digest) DO UPDATE SET
+        day=min(day,excluded.day), control=max(control,excluded.control)
+      RETURNING control`)
+            .get(
+              digest,
+              occurrence ?? today,
+              Number(timeline?.control ?? false),
+            )
     if (timeline) {
       const { day = today, mode, sample, control, ordinal, entries } = timeline
+      const controlled = Number(control || marker?.['control'] === 1)
       // Offline delivery never resets the clock. A control on either Cast
       // device labels the entire play, even when reports arrive out of order.
       db.prepare(`INSERT INTO playback_timelines
@@ -131,7 +142,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
         part,
         mode,
         sample,
-        Number(control),
+        controlled,
         day,
         ordinal,
         entries,
@@ -139,7 +150,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
       db.prepare(`UPDATE playback_timelines SET control=1 WHERE id=? AND
         (? OR EXISTS (SELECT 1 FROM playback_timelines WHERE id=? AND control=1))`).run(
         id,
-        Number(control),
+        controlled,
         id,
       )
     }
@@ -151,7 +162,7 @@ export const keepPlaybackStart = Effect.fnUntraced(function* (
          quiet_at = excluded.quiet_at, report = excluded.report
        WHERE (excluded.events, excluded.last) > (events, last) OR ((excluded.events, excluded.last) = (events, last) AND excluded.report <> report)`,
     ).run(id, part, events, last, quietAt, report, occurrence)
-    prepareForExpiry(db, id, occurrence, digest, judge)
+    prepareForExpiry(db, id, occurrence, judge)
     return true
   })
 })

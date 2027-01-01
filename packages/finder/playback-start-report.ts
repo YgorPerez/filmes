@@ -27,7 +27,11 @@ import { MOST_TOLD } from './playback-start-validation.ts'
 import { siteFetch } from './web-profile.ts'
 
 export { startOutbox, MOST_TOLD }
-export { FURTHEST, isStartBody } from './playback-start-validation.ts'
+export {
+  FURTHEST,
+  isPlaybackCode,
+  isStartBody,
+} from './playback-start-validation.ts'
 
 /** Kept for how the start ends. */
 const SPARE = 40

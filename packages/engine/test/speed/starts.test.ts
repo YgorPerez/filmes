@@ -297,3 +297,49 @@ test('Cast across UTC midnight counts once even after sender detail expired', as
   await reasons(f, '2026-11-22')
   expect(onDisk(f)).not.toContain(id)
 })
+
+test('a controlled Cast stays separate after only the sender expires', async () => {
+  const f = useFixture()
+  const id = 'e'.repeat(32)
+  const timeline = {
+    ...snapshot('2026-11-14'),
+    sample: 'controlled',
+    control: true,
+  }
+  await keep(f, { id, part: 'sender', timeline }, T, timeline.day)
+  await close(f, T + QUIET, timeline.day)
+  const day = '2026-11-21'
+  await keep(
+    f,
+    { id, part: 'receiver', timeline: snapshot('2026-11-15') },
+    T,
+    day,
+  )
+  expect(await f.ok(playbackTimelineByCode(id), { FILMES_HOJE: day })).toEqual(
+    [],
+  )
+  expect(
+    await f.ok(playbackTimelineByCode(id, true), { FILMES_HOJE: day }),
+  ).toMatchObject([{ part: 'receiver' }])
+  await close(f, T + QUIET, day)
+  expect(await reasons(f, day)).toEqual(['first'])
+})
+
+test('a legacy sender without a timeline counts once with a delayed receiver', async () => {
+  const f = useFixture()
+  const id = 'f'.repeat(32)
+  await keep(f, { id, part: 'sender' }, T, '2026-11-14')
+  await close(f, T + QUIET, '2026-11-14')
+  const day = '2026-11-18'
+  await keep(
+    f,
+    { id, part: 'receiver', timeline: snapshot('2026-11-14'), report: 'later' },
+    T,
+    day,
+  )
+  await close(f, T + QUIET, day)
+  expect(await reasons(f, day)).toEqual(['first'])
+  expect(
+    await f.ok(playbackTimelineByCode(id), { FILMES_HOJE: day }),
+  ).toMatchObject([{ part: 'receiver' }])
+})

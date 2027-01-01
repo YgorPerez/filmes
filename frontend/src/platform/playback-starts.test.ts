@@ -12,6 +12,7 @@ import {
 import native from '../../../packages/finder/playback-start-native.json'
 import {
   closeStarts,
+  isPlaybackCode,
   keepStart,
   MOST_BYTES,
   MOST_OPEN_EACH,
@@ -85,6 +86,13 @@ const ROW = {
   retries: 0,
   stages: { list: 1300, motion: 3100, audio: 3100, wait: 3100, stable: 13_100 },
 }
+
+test('the report accepts the same playback codes as timeline ingestion', () => {
+  expect(isPlaybackCode(ID)).toBe(true)
+  expect(isPlaybackCode(native.start.id)).toBe(true)
+  expect(isPlaybackCode('a'.repeat(31))).toBe(false)
+  expect(isPlaybackCode([ID])).toBe(false)
+})
 
 test('a start told as it goes is one row, with nothing of who, what or when', async () => {
   const it = telling(useFixture())

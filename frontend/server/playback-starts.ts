@@ -25,7 +25,13 @@ import {
   type CastStartOutcome,
   type StartReport,
 } from '@filmes/finder/playback-start'
-import { FURTHEST, isStartBody } from '@filmes/finder/playback-start-report'
+import {
+  FURTHEST,
+  isPlaybackCode,
+  isStartBody,
+} from '@filmes/finder/playback-start-report'
+
+export { isPlaybackCode }
 
 /** Longer than a TV takes to open its player, and than a debrid takes to
  * prepare a file. */
@@ -64,7 +70,7 @@ function toldOf(report: StartReport): ToldStart {
   // A legacy Cast half can still identify a test. Keep the label alone
   // (ordinal zero) so the other device cannot become a production play.
   const labelOnly =
-    control && report.mode === 'cast' && /^[a-f0-9]{32}$/.test(report.id)
+    control && report.mode === 'cast' && isPlaybackCode(report.id)
   return {
     id: report.id,
     part: report.mode === 'cast' ? report.from : 'whole',
