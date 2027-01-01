@@ -3642,6 +3642,12 @@ async function prepareLink(
   const { link } = await linkFirst([file], { ...options, signal })
   signal.throwIfAborted()
   if (!link) return null
+  // Each probe sees just one link. Other preparations may still supply a
+  // picture the device can decode, even when this isolated probe succeeded.
+  if (lacksDecoder(withTrackCodecs(file, link.tracks), options.capabilities)) {
+    console.info('Finder resolver preparation no decoder')
+    return null
+  }
   const audio = link.tracks
     ? heardIn(link.tracks)
     : (linkAudio(file) ?? (isUnclear(file) ? [] : statedOrHeard(file)))

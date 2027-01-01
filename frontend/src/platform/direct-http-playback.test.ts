@@ -1,5 +1,10 @@
 import { DatabaseSync } from 'node:sqlite'
-import { audioTrack, matroska, videoTrack } from '../../test/matroska'
+import {
+  audioTrack,
+  hevcSetup,
+  matroska,
+  videoTrack,
+} from '../../test/matroska'
 import {
   names,
   link,
@@ -1821,16 +1826,22 @@ for (const initial of [true, false])
       'link-original',
       'link-dub',
       'link-unknown',
+      'link-deep',
+      'link-deep-supported',
+      'link-deep-8bit',
+      'link-hidden-deep',
     ])(
-      `English original requires evidence (%s, initial ${initial}, acceptedAudio ${only}) (#6242)`,
+      `an English original needs matching audio and a decoder (%s, initial ${initial}, acceptedAudio ${only}) (#6242)`,
       async (mode) => {
         vi.stubEnv('FILMES_PREPARATION_WIDTH', '2')
         const started = Promise.withResolvers<void>()
         const silent = Promise.withResolvers<Response>()
         let pending: AbortSignal | undefined
         const direct = mode.startsWith('link-')
-        const title =
-          mode === 'named' || mode === 'wrong-track'
+        const deep = mode.includes('deep')
+        const title = mode.startsWith('link-deep')
+          ? 'Film English x265 10bit AAC'
+          : mode === 'named' || mode === 'wrong-track'
             ? 'Film English H264 AAC'
             : 'Film H264 AAC'
         const other = direct
@@ -1862,7 +1873,7 @@ for (const initial of [true, false])
                 return silent.promise
               }
               const language =
-                url === at('uhd.mkv') || mode === 'link-original'
+                url === at('uhd.mkv') || mode === 'link-original' || deep
                   ? 'eng'
                   : 'spa'
               return new Response(
@@ -1871,7 +1882,14 @@ for (const initial of [true, false])
                   : mode === 'link-unknown' && url === at('hd.mkv')
                     ? new Uint8Array()
                     : matroska([
-                        videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+                        deep && url === at('hd.mkv')
+                          ? videoTrack(
+                              'V_MPEGH/ISO/HEVC',
+                              1920,
+                              1080,
+                              hevcSetup(mode === 'link-deep-8bit' ? 8 : 10),
+                            )
+                          : videoTrack('V_MPEG4/ISO/AVC', 3840, 2160),
                         audioTrack({ codec: 'A_AAC', language }),
                       ]),
                 { headers: { 'content-type': 'video/x-matroska' } },
@@ -1910,7 +1928,9 @@ for (const initial of [true, false])
           play: 'evidence-' + mode + String(initial) + String(only),
           ...(only ? { acceptedAudio: ['original'] } : {}),
           capabilities: {
-            video: ['H.264'],
+            video: ['H.264', 'HEVC'],
+            tenBits: mode === 'link-deep-supported' ? ['HEVC'] : [],
+            skipUnplayable: only,
             audio: ['AAC'],
             nativeContainers: ['mkv'],
           },
@@ -1928,13 +1948,22 @@ for (const initial of [true, false])
           }),
         )
         const result = await playing
-        const wins = ['named', 'heard', 'link-original'].includes(mode)
+        const wins = [
+          'named',
+          'heard',
+          'link-original',
+          'link-deep-supported',
+          'link-deep-8bit',
+        ].includes(mode)
         expect(finished).toBe(wins)
         expect(aborted).toBe(pending ? wins : undefined)
         expect(result).toMatchObject(
           wins && !direct
             ? { torrent: { infoHash: hashOf('b') } }
-            : { url: at(wins ? 'hd.mkv' : 'uhd.mkv') },
+            : {
+                url: at(wins ? 'hd.mkv' : 'uhd.mkv'),
+                ...(deep && !wins ? { remaining: 0 } : {}),
+              },
         )
       },
     )
