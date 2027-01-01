@@ -277,6 +277,12 @@ it.each([
     expect(outcomes()[0]?.reason).toBe(reason)
     expect(reports).toHaveLength(before + (end === 'ended' ? 1 : 2))
     const last = reports.at(-1)!
+    const timeline = last.timeline!.entries
+    const byte = timeline.find((e) => e.type === 'firstByte')!
+    expect(byte.at).toBe(60)
+    expect(byte.order).toBeGreaterThan(
+      timeline.find((e) => e.type === 'conditions')!.order,
+    )
     expect(
       'events' in last && last.events.filter((e) => e.type === 'firstByte'),
     ).toHaveLength(1)
@@ -659,5 +665,47 @@ it.each(['candidate', 'pickCancelled', 'stage'] as const)(
     expect(entries.map((e) => e.order)).toEqual(
       entries.map((_, i) => entries[0]!.order + i),
     )
+  },
+)
+
+it.each(['retry', 'replace', 'question', 'new element'] as const)(
+  'keeps the quiet lead-up when detaching for %s',
+  async (reason) => {
+    const { video, run, starts, reports } = asked()
+    Object.defineProperty(video, 'buffered', {
+      value: { length: 1, start: () => 0, end: () => 100 },
+    })
+    await video.play()
+    await run(15500)
+    if (reason === 'retry') starts.retry()
+    if (reason === 'replace') starts.replace()
+    if (reason === 'question') starts.asks()
+    if (reason === 'new element') {
+      starts.watch(filmingVideo().video)
+      starts.attempt('next', 'link')
+    }
+    await run(1000)
+    starts.left()
+    const entries = reports
+      .at(-1)!
+      .timeline!.entries.filter((e) => e.at >= 11000)
+    const event =
+      reason === 'new element'
+        ? 'requested'
+        : reason === 'question'
+          ? 'question'
+          : 'retry'
+    expect(entries.slice(0, 6).map((e) => [e.type, e.at])).toEqual([
+      ['conditions', 11000],
+      ['conditions', 12000],
+      ['conditions', 13000],
+      ['conditions', 14000],
+      ['conditions', 15000],
+      [event, 15500],
+    ])
+    expect(
+      entries.filter((e) => e.type === 'conditions' && e.at > 15500),
+    ).toHaveLength(reason === 'new element' ? 1 : 0)
+    expect(vi.getTimerCount()).toBe(0)
   },
 )

@@ -240,7 +240,6 @@ export function playbackStarts(
   /** One more file of the same start, and no stop: it only stops if the new
    * picture does not come in time. */
   function replace() {
-    play?.follow.detail()
     play?.follow.detach()
     const before = film?.shown()
     if (waits() || !before) return retry()

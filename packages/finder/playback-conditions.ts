@@ -139,7 +139,9 @@ export function observeConditions(
     finish,
     stop: () => {
       clearInterval(timer)
-      finish()
+      // Detaching can interrupt a continuing play. Normal exits already
+      // committed just the summary via finish() before their terminal event.
+      drain()
     },
   }
 }
