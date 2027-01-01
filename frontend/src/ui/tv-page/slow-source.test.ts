@@ -1135,6 +1135,25 @@ test.each([undefined, 'chromecast'] as const)(
   },
 )
 
+test.each([undefined, 'chromecast'] as const)(
+  'skips an incompatible 720p edition and restores 1080p on %s',
+  async (kind) => {
+    files = [file(1, 'a', 480), file(2, 'b', 720), file(3, 'c', 1080)]
+    rates.a = 2
+    read = async (video, at, signal) => {
+      const window = await evidence(video, at, signal)
+      return window && video.getAttribute('src') === 'b'
+        ? { ...window, edition: 'different' }
+        : window
+    }
+    const film = await playing(20, kind)
+    await film.runs(90)
+    expect(picked()).toEqual(['b', 'c'])
+    expect(film.on()).toBe('c')
+    expect(film.reel().at).toBe(130)
+  },
+)
+
 test('a receiver that runs out of buffer during preparation resumes the paused copy', async () => {
   const film = await playing(20, 'chromecast')
   await film.runs(12)
