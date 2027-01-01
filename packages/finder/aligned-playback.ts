@@ -1,4 +1,3 @@
-import { watchConnection } from './playback-outcome.ts'
 import {
   CandidatePace,
   compareCaptions,
@@ -67,11 +66,9 @@ export function alignedPlayback(
     return visible.length > 1 ? null : visible[0]
   }
   const tracks = elements.map(selected)
-  const disconnect = watchConnection(stop)
   const timer = setTimeout(stop, 2500)
   work.signal.addEventListener('abort', () => {
     clearTimeout(timer)
-    disconnect()
     signal.removeEventListener('abort', stop)
     if (!promoted) {
       video.pause()

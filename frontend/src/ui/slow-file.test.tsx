@@ -1656,6 +1656,55 @@ it.each(['edition', 'scene', 'speech', 'captions', 'unknown', 'commentary'])(
   },
 )
 
+it.each([
+  ['wifi', 'ethernet'],
+  ['ethernet', 'wifi'],
+])(
+  'retries the same descent after a pending alignment moves from %s to %s',
+  async (from, to) => {
+    const connection = Object.assign(new EventTarget(), { type: from })
+    vi.stubGlobal('navigator', { connection })
+    files = [file(1, 'a', 1080), file(2, 'b', 720)]
+    const gate = Promise.withResolvers<void>()
+    const signals: AbortSignal[] = []
+    const read = props.readAlignment!
+    vi.spyOn(props, 'readAlignment').mockImplementation(async (...args) => {
+      signals.push(args[2])
+      await gate.promise
+      return read(...args)
+    })
+    const session = await playing()
+    await session.runs(15)
+    expect(signals).toHaveLength(2)
+    const foreground = session.reel().video
+    const cancelled = session.preview()!.video
+    await act(async () => {
+      connection.type = to
+      connection.dispatchEvent(new Event('change'))
+    })
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+    expect(session.beside()).toBeUndefined()
+    await act(async () => gate.resolve())
+    session.reel().rate = 2
+    await session.runs(12)
+    expect(session.reel().video).toBe(foreground)
+    expect(foreground.muted).toBe(false)
+    expect(cancelled.muted).toBe(true)
+    expect(expected()).toEqual(['b'])
+    session.reel().rate = 0.5
+    for (let i = 0; i < 90 && session.file() === 'a'; i++)
+      await session.runs(0.5)
+    expect(expected()).toEqual(['b', 'b'])
+    expect(signals).toHaveLength(4)
+    await session.runs(1)
+    expect(session.file()).toBe('b')
+    expect(session.reel().video).not.toBe(foreground)
+    expect(session.reel().video.muted).toBe(false)
+    expect(session.reel().video).not.toBe(cancelled)
+    expect(cancelled.muted).toBe(true)
+  },
+)
+
 it.each(['pause', 'seek', 'unmount', 'network'])(
   'discards the decoded window after %s even if the reader answers late',
   async (reason) => {

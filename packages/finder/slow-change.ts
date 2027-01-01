@@ -370,10 +370,10 @@ export class SlowChange<F extends SourceDetail, S> {
     this.first = new FilmFirst(rate)
     this.time = new FilmTime(rate)
     this.began = this.now = now
+    // A connection change invalidates the measurements and pending alignment,
+    // even between two unmetered networks. It says nothing about the files.
     if (of.restoring || of.alignment || of.interrupted)
-      this.disconnect = watchConnection(() => {
-        if (!comparisonsAllowed()) this.end('network')
-      })
+      this.disconnect = watchConnection(() => this.end('network'))
   }
 
   private networkBlocked() {
