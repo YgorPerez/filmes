@@ -874,6 +874,63 @@ test('a link in one language whose sound the browser cannot play goes to the Fin
   )
 })
 
+test.each([
+  ['device', ranged],
+  ['proxy', cors],
+] as const)(
+  'the %s supplies original audio when the converter gives neither playback nor tracks',
+  async (reader, host) => {
+    mediaSource()
+    linkHosts(ranged, host)
+    const video = document.createElement('video')
+    const plays = vi.fn<(language?: string) => void>()
+    const start = vi
+      .fn<EmbeddedFile['start']>()
+      .mockResolvedValue({ stop: vi.fn<() => void>() })
+    const from: ReturnType<FileStart> = {
+      time: 1,
+      languages: ['en'],
+      plays,
+      read(file) {
+        // Exercise real track discovery up to the browser's codec boundary.
+        vi.spyOn(file as EmbeddedFile, 'start').mockImplementation(start)
+        return false
+      },
+    }
+    startFile(video, LINK, () => from, {
+      converted: { ...converter(false), oneLanguage: true },
+      proxy: PROXY,
+    })
+    await soon(() => expect(plays).toHaveBeenCalledWith('eng'))
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      video,
+      1,
+      1,
+      expect.any(Function),
+    )
+    expect(asked.includes(own)).toBe(reader === 'proxy')
+  },
+)
+
+test.each([503, 451])(
+  'a proxy answering %i during the track check ends recovery without another attempt',
+  async (status) => {
+    mediaSource()
+    linkHosts(() => new Response(null, { status }))
+    const video = document.createElement('video')
+    const note = vi.fn<NonNullable<ReturnType<FileStart>['note']>>()
+    startFile(video, LINK, () => ({ time: 1, languages: ['en'], note }), {
+      converted: { ...converter(false), oneLanguage: true },
+      proxy: PROXY,
+    })
+    await soon(() =>
+      expect(note).toHaveBeenCalledWith(expect.objectContaining({ status })),
+    )
+    expect(asked).toEqual(['converter', 'converter', LINK, own])
+    expect(video.getAttribute('src')).toBe(status === 451 ? null : LINK)
+  },
+)
+
 /** A minimal MP4 box: 4-byte big-endian size followed by 4-byte ASCII type. */
 function mp4Box(name: string, payload = 0) {
   const bytes = new Uint8Array(8 + payload)
