@@ -30,10 +30,8 @@ internal const val SLOW_BELOW_ASKED = 5
 /** With no byte for this long, a file on trial gives way to another of its quality whose host already answered. */
 internal const val SLOW_SILENT_MS = 4_000L
 internal const val SLOW_LIMIT_MS = 60_000L
-/** How many times a link that does not open is asked for to go back up, in each descent: no periodic search. */
-internal const val RESTORE_OPENINGS = 3
-/** A copy whose scene proved nothing is opened again beside the film after this long, then twice as long, and this many times
- * in all: each opening takes the network from the film. */
+/** A copy that did not take over is opened again beside the film after this long, then twice as long, and this many times
+ * in all: each opening takes the network from the film, and nothing is searched for on a timer (#6240). */
 internal const val COMPARE_AGAIN_MS = 30_000L
 internal const val COMPARISONS = 3
 /** The link of a copy kept for the stop is asked for anew after this long: one that nobody reads is good for half an hour. */
@@ -205,8 +203,21 @@ internal class SlowFileWatch(private val constrained: Boolean = false) {
     }
 }
 
+/** For how long the film has played, whatever the clock says: a pause, a stop or a gap between two looks adds nothing. */
+internal class PlayTime {
+    private var last: Long? = null
+    var ms = 0L
+        private set
+
+    fun look(now: Long, plays: Boolean): Long {
+        last?.let { if (plays && now - it in 0..SLOW_WINDOW_MS / 2) ms += now - it }
+        last = now.takeIf { plays }
+        return ms
+    }
+}
+
 /** When the play may go back up (SlowFiles in packages/finder/slow-change.ts): one that fell counts as a failed trial, and
- * as more than one, since she saw both changes. Going down never waits. */
+ * as more than one, since she saw both changes. Going down never waits. Every time is of [PlayTime]. */
 internal class SlowReturns {
     private var risenAt: Long? = null
     private var height = 0
@@ -235,13 +246,14 @@ internal class SlowReturns {
     fun waits(now: Long) = now < until
 }
 
-/** Until when the copies beside the film of [from] are not opened again, since none could prove its scene. */
-internal class ComparisonWait(val from: Any) {
-    private var turns = 0
+/** Until when what did not take over is not opened again: [COMPARISONS] times in all. */
+internal open class Retries {
+    var turns = 0
+        private set
     private var until = 0L
 
-    /** [again]: a later moment may still prove one of them. */
-    fun unproven(now: Long, again: Boolean) {
+    /** [again]: a later moment may still do. */
+    fun failed(now: Long, again: Boolean = true) {
         turns++
         until = if (again && turns < COMPARISONS) now + (COMPARE_AGAIN_MS shl (turns - 1)) else Long.MAX_VALUE
     }
@@ -250,6 +262,52 @@ internal class ComparisonWait(val from: Any) {
     fun renew() { until = 0 }
 
     fun waits(now: Long) = now < until
+}
+
+/** Of the copies beside the film of [from], since none could prove its scene. */
+internal class ComparisonWait(val from: Any) : Retries()
+
+/** Of each copy with a better picture than the film, to improve it or to go back up, by [PlayTime]. What failed is forgotten
+ * with the title, with what she picks, and on another network: a good moment of the same one is no news. */
+internal class RiseRetries {
+    private val files = mutableMapOf<String, Retries>()
+    private var failures = 0
+    private var until = 0L
+    private var network: String? = null
+
+    fun failed(file: String, now: Long) {
+        files.getOrPut(file, ::Retries).failed(now)
+        failures++
+        // A few copies have their first turn at once. However many there are, the next ones come ever more apart.
+        if (failures >= SLOW_FILES_TRIED)
+            until = maxOf(until, now + (COMPARE_AGAIN_MS shl minOf(failures - SLOW_FILES_TRIED, 5)).coerceAtMost(RETURN_STEADY_MS))
+    }
+
+    /** With no second decoder no copy ever proves that it is the film. */
+    fun neverProves() { until = Long.MAX_VALUE }
+
+    /** It took over: what it failed before counts no more. */
+    fun rose(file: String) { files -= file }
+
+    fun turns(file: String) = files[file]?.turns ?: 0
+
+    /** No copy may have a turn. */
+    fun rests(now: Long) = now < until
+
+    fun waits(file: String, now: Long) = rests(now) || files[file]?.waits(now) == true
+
+    fun forget() {
+        files.clear()
+        failures = 0
+        until = 0
+    }
+
+    /** On [network], the Wi-Fi it plays by: copies are only opened there, so time away from it says nothing. */
+    fun on(network: String?) {
+        if (network == null || network == this.network) return
+        if (this.network != null) forget()
+        this.network = network
+    }
 }
 
 /** How long the film goes on by itself while others are tried in its place (#5304). [before] is its pace alone. */

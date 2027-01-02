@@ -98,6 +98,7 @@ class PacedPlayer {
             shared = 1.0
             others = { false }
             pictured = false
+            silenceUs = 60_000_000
         }
     }
     @RealObject lateinit var real: ExoPlayer
@@ -989,6 +990,7 @@ class SlowFileOverTheFilmTest {
     /** With a second decoder the comparison says [scene]. One decoder proves nothing, as in the app. */
     class Compared : PickOverTheFilmTest.Searching() {
         var scene: String? = null
+        override fun outputSize() = 1920 to 1080
         private val fake = FakeEngine()
         private val engine by lazy { TorrentEngine(fake, okhttp3.OkHttpClient()) }
         var torrents = false
@@ -1011,7 +1013,7 @@ class SlowFileOverTheFilmTest {
     private data class Came(val changed: Long?, val still: Long, val dry: Long?, val opened: Int, val asked: Int)
 
     private fun follow(two: Boolean, scene: String? = null, voice: String = "de", tag: String = voice, torrent: Boolean = false,
-                       ms: Long = 120_000, held: Long = 12_000, shared: Double = 1.0): Came {
+                       ms: Long = 120_000, held: Long = 12_000, shared: Double = 1.0, each: (Long) -> Unit = {}): Came {
         PacedPlayer.spoken = voice
         PacedPlayer.shared = shared
         val film = File(1, 1080, voice)
@@ -1035,6 +1037,7 @@ class SlowFileOverTheFilmTest {
         var asked = 0
         for (i in 1..ms / 500) {
             pass(500)
+            each(i * 500)
             val now = viewing.opening()
             asked += now.size
             if (torrent) {
@@ -1198,6 +1201,217 @@ class SlowFileOverTheFilmTest {
     @Test fun theFilmGoesDownAfterEveryReturn() {
         assertEquals(5, swings(30_000, 1_900_000))
         assertEquals("It never stays in the slow one", 0, PacedPlayer.stood)
+    }
+
+    private val connections get() = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+    /** The system tells of the network in use, which may be the same with another estimate. */
+    private fun tells(transport: Int, kbps: Int = 20_000) {
+        val now = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(now).addTransportType(transport)
+        ReflectionHelpers.callInstanceMethod<Any>(now, "setLinkDownstreamBandwidthKbps",
+            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, kbps))
+        val network = checkNotNull(connections.activeNetwork)
+        shadowOf(connections).setNetworkCapabilities(network, now)
+        shadowOf(connections).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(network, now) }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+    /** Another Wi-Fi, by its way out. */
+    private fun joins(server: String) {
+        val link = android.net.LinkProperties()
+        link.setDnsServers(listOf(java.net.InetAddress.getByName(server)))
+        shadowOf(connections).setLinkProperties(connections.activeNetwork, link)
+        tells(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    /** How often the better copy was opened beside a film that goes well, and when it took over, in ms. */
+    private data class Climb(val opened: Int, val at: Long?)
+
+    /** The film plays well in 720p for [ms]: from the start, or after the 1080p one was slow ([returns]). */
+    private fun climbs(two: Boolean, returns: Boolean, ms: Long, scene: String? = null, copies: Int = 1, each: (Long) -> Unit = {}): Climb {
+        silenceUs = 7_200_000_000
+        if (two) {
+            decoders.have(true, 1920, 1080, "video/avc" to android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+            PacedPlayer.pictured = true
+        }
+        val high = listOf(playing, second, third, fourth, fifth).take(copies)
+        files = high + lower
+        good(*high.toTypedArray(), lower)
+        if (returns) high.forEach { slow(it) }
+        val viewing = watching(held = 12_000, player = Compared::class.java) {
+            answer(source(if (returns) playing else lower).put("originalAudio", JSONArray().put("de")))
+        } as Compared
+        if (returns) {
+            repeat(160) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
+            assertEquals(lower.url, viewing.player().url)
+            good(*high.toTypedArray())
+        }
+        viewing.scene = scene
+        fun opened() = PacedPlayer.players.count { player -> high.any { it.url == player.opened } }
+        val before = opened()
+        for (i in 1..ms / 500) {
+            viewing.goesOn(500)
+            each(i * 500)
+            if (viewing.player().url != lower.url) return Climb(opened() - before, i * 500)
+        }
+        return Climb(opened() - before, null)
+    }
+    private fun neverProved(two: Boolean, returns: Boolean, ms: Long, copies: Int = 1) {
+        val came = climbs(two, returns, ms, copies = copies)
+        assertNull(came.at)
+        assertTrue("$came", came.opened in 1..if (!two) 1 else if (copies == 1) COMPARISONS else 7)
+    }
+    @Test fun withOneDecoderABetterCopyIsOpenedOnceInTenMinutes() = neverProved(two = false, returns = false, ms = 600_000)
+    @Test fun withTwoDecodersABetterCopyIsOpenedAFewTimesInTenMinutes() = neverProved(two = true, returns = false, ms = 600_000)
+    @Test fun withOneDecoderABetterCopyIsOpenedOnceInFifteenMinutes() = neverProved(two = false, returns = false, ms = 900_000)
+    @Test fun withTwoDecodersABetterCopyIsOpenedAFewTimesInFifteenMinutes() = neverProved(two = true, returns = false, ms = 900_000)
+    @Test fun withOneDecoderAReturnIsTriedOnceInTenMinutes() = neverProved(two = false, returns = true, ms = 600_000)
+    @Test fun withTwoDecodersAReturnIsTriedAFewTimesInTenMinutes() = neverProved(two = true, returns = true, ms = 600_000)
+    @Test fun withOneDecoderAReturnIsTriedOnceInFifteenMinutes() = neverProved(two = false, returns = true, ms = 900_000)
+    @Test fun withTwoDecodersAReturnIsTriedAFewTimesInFifteenMinutes() = neverProved(two = true, returns = true, ms = 900_000)
+    @Test fun withOneDecoderNoOtherBetterCopyIsOpened() = neverProved(two = false, returns = false, ms = 600_000, copies = 5)
+    @Test fun withTwoDecodersManyBetterCopiesShareTheTurns() = neverProved(two = true, returns = false, ms = 900_000, copies = 5)
+    @Test fun withTwoDecodersManyReturnsShareTheTurns() = neverProved(two = true, returns = true, ms = 900_000, copies = 5)
+
+    private fun proved(returns: Boolean) {
+        val came = climbs(two = true, returns = returns, ms = 120_000, scene = "aligned")
+        assertEquals("$came", 1, came.opened)
+        assertTrue("$came", checkNotNull(came.at) <= 60_000)
+        assertEquals(1, PacedPlayer.concurrent)
+        assertTrue("It stood ${PacedPlayer.still}", returns || PacedPlayer.still < 500)
+    }
+    @Test fun withTwoDecodersAProvenReturnTakesOver() = proved(returns = true)
+    @Test fun withTwoDecodersAProvenBetterCopyTakesOver() = proved(returns = false)
+
+    /** The same network with another estimate is no news. Another one is. */
+    @Test fun anotherEstimateOfTheSameNetworkOpensNoBetterCopyAgain() {
+        joins("10.0.0.1")
+        val came = climbs(two = false, returns = false, ms = 300_000) { if (it % 5_000 == 0L) tells(android.net.NetworkCapabilities.TRANSPORT_WIFI, it.toInt()) }
+        assertEquals(Climb(1, null), came)
+    }
+    @Test fun anotherNetworkGivesTheBetterCopyAnotherTurn() {
+        joins("10.0.0.1")
+        val came = climbs(two = false, returns = false, ms = 300_000) { if (it == 150_000L) joins("10.0.0.2") }
+        assertEquals(Climb(2, null), came)
+    }
+
+    /** What the system says of the network does not take the copy kept for the stop. */
+    private fun keptWhile(two: Boolean, tells: (Long) -> Unit) {
+        joins("10.0.0.1")
+        val came = follow(two, each = tells)
+        assertNotNull("$came", came.changed)
+        assertTrue("$came", came.still <= if (two) 3_000 else 4_000)
+        assertEquals("One link $came", 1, came.asked)
+    }
+    private val estimates = { ms: Long -> tells(android.net.NetworkCapabilities.TRANSPORT_WIFI, ms.toInt()) }
+    private val another = { ms: Long -> if (ms == 15_000L) joins("10.0.0.2") }
+    private val mobile = { ms: Long -> if (ms == 15_000L) tells(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) }
+    @Test fun withOneDecoderAnotherEstimateKeepsTheCopy() = keptWhile(false, estimates)
+    @Test fun withTwoDecodersAnotherEstimateKeepsTheCopy() = keptWhile(true, estimates)
+    @Test fun withOneDecoderAnotherWifiKeepsTheCopy() = keptWhile(false, another)
+    @Test fun withTwoDecodersAnotherWifiKeepsTheCopy() = keptWhile(true, another)
+    @Test fun withOneDecoderMobileDataKeepsTheSmallerCopyForTheStop() = keptWhile(false, mobile)
+    @Test fun withTwoDecodersMobileDataKeepsTheSmallerCopyForTheStop() = keptWhile(true, mobile)
+
+    /** On mobile data nothing opens beside a film that moves. Once it stopped, a smaller copy does, and never a larger one. */
+    private fun onMobile(two: Boolean) {
+        tells(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        val came = follow(two)
+        assertEquals("Nothing before the stop", 0, came.opened)
+        assertNotNull("$came", came.changed)
+        assertTrue("$came", came.still <= 6_000)
+    }
+    @Test fun withOneDecoderMobileDataOpensTheSmallerCopyAtTheStop() = onMobile(false)
+    @Test fun withTwoDecodersMobileDataOpensTheSmallerCopyAtTheStop() = onMobile(true)
+
+    @Test fun mobileDataNeverRises() {
+        tells(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        assertEquals(Climb(0, null), climbs(two = true, returns = true, ms = 300_000, scene = "aligned"))
+    }
+    @Test fun mobileDataOpensNoOtherCopyOfTheSameQuality() {
+        tells(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        slow(playing)
+        good(second)
+        val viewing = compared(two = false, held = 6_000, second)
+        repeat(60) { if (!viewing.stands()) viewing.goesOn(500) }
+        viewing.goesOn(2_500)
+        assertEquals(listOf(playing.url), tried)
+    }
+
+    /** The only copy kept for the stop has an old link: it is asked for anew, once. */
+    private fun oldLink(two: Boolean, refusals: Int) {
+        slow(playing)
+        good(lower)
+        val viewing = compared(two, held = 12_000)
+        viewing.untilItStands()
+        val from = PacedPlayer.players.size
+        PacedPlayer.rates -= lower.url
+        var refused = 0
+        var asked = 0
+        var ms = 0L
+        while (viewing.player().url != lower.url && ms < 30_000) {
+            pass(500)
+            ms += 500
+            asked += viewing.opening().size
+            viewing.gives()
+            PacedPlayer.players.drop(from).filter { it.opened == lower.url && !it.gone }.forEach {
+                if (refused < refusals) {
+                    refused++
+                    it.answers(403)
+                } else good(lower)
+            }
+        }
+        assertEquals("One new link", 1, asked)
+        if (refusals > 1) return assertEquals(playing.url, viewing.player().url)
+        assertEquals(lower.url, viewing.player().url)
+        assertTrue("After $ms", ms <= 8_000)
+    }
+    @Test fun withOneDecoderTheOnlyKeptLinkIsAskedForAnewWhenRefused() = oldLink(false, 1)
+    @Test fun withTwoDecodersTheOnlyKeptLinkIsAskedForAnewWhenRefused() = oldLink(true, 1)
+    @Test fun aRefusedKeptLinkIsAskedForAnewOnlyOnce() = oldLink(false, 9)
+
+    /** The copies of the quality below send nothing while the film stands: the next one down has its turn. */
+    private fun mute(two: Boolean, held: Long, wasWell: Boolean = false) {
+        slow(playing)
+        slow(lower, 0.0)
+        if (wasWell) good(lower)
+        good(lowest)
+        val viewing = compared(two, held, lower, lowest)
+        viewing.untilItStands()
+        slow(lower, 0.0)
+        var ms = 0L
+        while (viewing.player().url != lowest.url && ms < 60_000) viewing.goesOn(500).also { ms += 500 }
+        viewing.goesOn(3_000)
+        assertEquals(lowest.url, viewing.player().url)
+        assertTrue("It stood ${PacedPlayer.still}", PacedPlayer.still <= 12_000)
+    }
+    @Test fun withOneDecoderAMuteCopyGivesWayToTheNextQualityDown() = mute(false, 12_000)
+    @Test fun withTwoDecodersAMuteCopyGivesWayToTheNextQualityDown() = mute(true, 12_000)
+    @Test fun withOneDecoderAMuteCopyGivesWayWhenTheFilmStopsEarly() = mute(false, 5_000)
+    @Test fun withTwoDecodersAMuteCopyGivesWayWhenTheFilmStopsEarly() = mute(true, 5_000)
+    @Test fun withOneDecoderAKeptCopyThatGoesMuteGivesWay() = mute(false, 12_000, wasWell = true)
+    @Test fun withTwoDecodersAKeptCopyThatGoesMuteGivesWay() = mute(true, 12_000, wasWell = true)
+
+    /** Ten minutes of pause do not make a return steady: one that falls as it plays on failed, and the next one waits. */
+    @Test fun aPauseIsNoSteadyTimeForAReturn() {
+        files = listOf(playing, lower)
+        slow(playing)
+        good(lower)
+        val viewing = watching(held = 12_000)
+        repeat(80) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
+        good(playing)
+        repeat(200) { if (viewing.player().url != playing.url) viewing.goesOn(500) }
+        assertEquals(playing.url, viewing.player().url)
+        viewing.goesOn(5_000)
+        viewing.player().playWhenReady = false
+        viewing.goesOn(RETURN_STEADY_MS + 60_000)
+        viewing.player().playWhenReady = true
+        viewing.film().held = 12_000.0
+        slow(playing)
+        repeat(200) { if (viewing.player().url != lower.url) viewing.goesOn(500) }
+        assertEquals(lower.url, viewing.player().url)
+        good(playing)
+        val played = viewing.plays(300_000)
+        assertEquals(listOf(lower.url), played)
     }
 
     private val replacement = File(3, 720, "en")

@@ -39,13 +39,16 @@ var openedPlayback: TitlePlayback? = null
 /** Where its player was told to start. */
 var openedAt: Long? = null
 
-/** A minute of silence that says it is [url]. */
+/** How long the silence of a file is: a second decoder reads no further than it. */
+internal var silenceUs = 60_000_000L
+
+/** A minute of silence, or [silenceUs], that says it is [url]. */
 internal fun silent(url: String): androidx.media3.exoplayer.source.MediaSource {
-    val minuteUs = 60_000_000L
-    val silence = SilenceMediaSource.Factory().setDurationUs(minuteUs).setTag(url).createMediaSource()
+    val lastsUs = silenceUs
+    val silence = SilenceMediaSource.Factory().setDurationUs(lastsUs).setTag(url).createMediaSource()
     // Tests can send READY before the playback thread publishes the silence's seekable timeline.
     return object : WrappingMediaSource(silence) {
-        override fun getInitialTimeline() = SinglePeriodTimeline(minuteUs, true, false, false, null, silence.mediaItem)
+        override fun getInitialTimeline() = SinglePeriodTimeline(lastsUs, true, false, false, null, silence.mediaItem)
     }
 }
 
