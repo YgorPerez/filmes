@@ -452,6 +452,24 @@ test('says that the source was slow when the quality is the same', async () => {
   )
 })
 
+test('the copy that takes over is recorded as the one in use, at once', async () => {
+  const { on, runs } = await playing()
+  await runs(16)
+  expect(on()).toBe('b')
+  await viewing!.close()
+  const { entries } = [...started.values()].at(-1)!.timeline!
+  const types = entries.map(({ type }) => type)
+  expect(entries.filter(({ type }) => type === 'effective')).toMatchObject([
+    { file: 1 },
+    { file: 2 },
+  ])
+  expect(types.filter((type) => type === 'switch')).toHaveLength(1)
+  const [asks, enters] = ['requested', 'effective'].map(
+    (type) => entries[types.lastIndexOf(type as (typeof types)[number])]!.at,
+  )
+  expect(enters! - asks!).toBeLessThan(100)
+})
+
 test('a recording never takes the place of the slow one (#4331)', async () => {
   const recordings = [file(2, 'b', 1080), file(3, 'c', 720)]
   files = [

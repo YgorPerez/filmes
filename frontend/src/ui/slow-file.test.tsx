@@ -351,6 +351,27 @@ it('another file of the same quality takes over where the film is, before it sto
   )
 })
 
+it('the copy that takes over is recorded as the one in use, at once', async () => {
+  const { runs, file, reel } = await playing()
+  // The fixture's first film plays without saying so.
+  reel().video.dispatchEvent(new Event('playing'))
+  await runs(16)
+  expect(file()).toBe('b')
+  cleanup()
+  const { entries } = told.flatMap(({ start }) => start ?? []).at(-1)!.timeline!
+  expect(entries.filter(({ type }) => type === 'effective')).toMatchObject([
+    { file: 1 },
+    { file: 2 },
+  ])
+  const types = entries.map(({ type }) => type)
+  expect(types.filter((type) => type === 'switch')).toHaveLength(1)
+  const [asks, enters] = ['requested', 'effective'].map(
+    (type) => entries[types.lastIndexOf(type as (typeof types)[number])]!.at,
+  )
+  // `runs` mounts the new element one step after it is asked for.
+  expect(enters! - asks!).toBeLessThanOrEqual(500)
+})
+
 it('only the current video can complete its delivery after a switch', async () => {
   const { player, runs, reel, file } = await playing()
   const previous = reel().video
