@@ -4694,7 +4694,7 @@ function useSource(
   /** She paused or jumped: what is on its way is looked for anew, and a file that
    * is ready stays. */
   function holdRescue() {
-    if (!slowChange.current?.change.holds) dropSlow()
+    if (!slowChange.current?.change.holds) interruptSlow()
     stopRescue()
   }
   function stopRescue() {
@@ -5113,7 +5113,9 @@ function useSource(
       awaitCopy(id)
     else if (error instanceof PreviewFailure && error.lost)
       setAside.current.add(id)
-    else failFile(id)
+    else if (error instanceof PreviewError && error.isExpired) {
+      if (!slow.current.renews(id)) setAside.current.add(id)
+    } else failFile(id)
     return true
   }
   /** The server gets a file ready. */
@@ -5285,13 +5287,14 @@ function useSource(
     }: { goes: boolean; reads: boolean; stands: boolean; paused: boolean },
   ) {
     if (isNotTheFilm(film)) return
+    slow.current.sees(film)
     const { current } = slowChange
     if (current) {
       // She paused, jumped or turned to another voice: it is looked at anew. A
       // file that is ready stays, but for another voice.
       if (current.voice !== spokenNow()) return dropSlow()
       const { change } = current
-      if (!goes && !change.holds) return dropSlow()
+      if (!goes && !change.holds) return interruptSlow()
       change.look(now, film, stands && !paused, paused)
       // With the film well again, only a better file takes the place of the
       // ready one.
@@ -5472,7 +5475,7 @@ function useSource(
     const aside = voice ? setAsideFor(browserStorage(), voice) : new Set()
     const out = [failedFiles, preparing, setAside, blocked, passedOver]
     const visible = output()
-    return (from.sourceDetails ?? [])
+    const files = (from.sourceDetails ?? [])
       .filter(
         (d) =>
           eligibleChallenger(
@@ -5494,11 +5497,15 @@ function useSource(
           (restore === 'higher' ||
             (restore ? d.resolution === restore : !slow.current.passes(d))) &&
           (!restore || slow.current.mayProve(from.fileId, d.fileId)) &&
-          slow.current.mayOpen(d.fileId) &&
           !aside.has(d.fileId) &&
           accepts(d, turn),
       )
-      .sort((a, b) => a.next - b.next)
+      .sort(
+        (a, b) =>
+          Number(slow.current.isRenewed(a.fileId)) -
+            Number(slow.current.isRenewed(b.fileId)) || a.next - b.next,
+      )
+    return slow.current.openable(files)
   }
   /** `from` does not keep up: others get ready beside it. */
   function leaveSlow(from: Source, now: number, restore?: number) {
@@ -5729,6 +5736,12 @@ function useSource(
       )
   }
 
+  /** She paused or jumped before the file beside the film was ready. */
+  function interruptSlow() {
+    const file = slowChange.current?.change.opening?.fileId
+    if (file) slow.current.interrupts(file)
+    dropSlow()
+  }
   /** What she does comes before a change of the player's own. */
   function dropSlow() {
     slow.current.cancelCheck()
