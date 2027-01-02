@@ -25,6 +25,7 @@ import {
   LIMIT_MS,
   nextDown,
   ofQuality,
+  PLENTY_MS,
   WINDOW_MS,
 } from '@filmes/finder/slow-file'
 import { type SourceDetail, sourceLabel } from '@filmes/finder/source-details'
@@ -357,7 +358,9 @@ export class SlowSource {
     if (now - this._turns.last >= WINDOW_MS)
       this._best = Math.max(this._best, rate)
     if (!comparisonsAllowed()) this._slow.forgetRises()
-    if (goes && reads && !measures) this._rise(film, voice, now, look)
+    // A player that holds all it may reads no more.
+    const arrives = reads || look.held >= PLENTY_MS * look.speed
+    if (goes && arrives && !measures) this._rise(film, voice, now, look)
   }
 
   /** Back to a better quality, when the film arrives with room for it and the
@@ -829,6 +832,7 @@ export class SlowSource {
       {
         restoring: !!restore,
         hers: !!restore && !!this._target(film),
+        picked: !restore && this._isPicked(film.detail),
         lastTrial: this._slow.lastTrial,
         height: restore ?? film.detail.resolution,
         voice,

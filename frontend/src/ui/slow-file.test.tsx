@@ -432,18 +432,64 @@ it('one quality down is said once, stays down, and is not her choice', async () 
   expect(current()).toBe('d')
 })
 
-it('a fixed quality never asks below, even if every copy is slow', async () => {
-  const { player, runs, rates, file: current } = await playing(0.5, 40)
+it('a picked quality is left for a lower one only as the film stops, and stays her choice (#6253)', async () => {
+  const { player, runs, rates, reel, file: current } = await playing(0.5, 40)
   rates.b = 0.4
   await act(async () => void player().chooseQuality(1080))
-  await runs(75)
-  expect(current()).toBe('a')
-  expect(player().replacement).toBeUndefined()
+  let left: number | undefined
+  for (let i = 0; i < 200 && current() === 'a'; i++) {
+    left = reel().end - reel().at
+    await runs(0.5)
+  }
+  expect(current()).toBe('c')
+  expect(left).toBeLessThan(0.5)
   expect(player().qualityOffer).toBeUndefined()
-  expect(asked.some((body) => body.expectedFile === id('c'))).toBe(false)
   expect(player().pickedQuality).toBe(1080)
   expect(kept()).toBe('1080')
 })
+
+it('a fall below the file that she picked is not kept as her choice (#6253)', async () => {
+  const keeps = () =>
+    Object.values(localStorage).filter((value: string) =>
+      value.includes('"byHand":true'),
+    )
+  const first = await playing(0.5, 20)
+  first.rates.b = 0.5
+  await act(async () => void first.player().chooseSource(2))
+  await first.runs(1)
+  expect(first.file()).toBe('b')
+  first.reel().rate = 0.3
+  for (let i = 0; i < 300 && first.file() === 'b'; i++) await first.runs(0.5)
+  expect(first.file()).not.toBe('b')
+  await act(async () => first.player().save(first.reel().video))
+  expect(keeps()).toEqual([expect.stringContaining(id('b'))])
+  first.unmount()
+  const again = await playing()
+  expect(again.file()).toBe('b')
+})
+
+it.each([
+  ['comes back to it', 5400, ['b'], 'b'],
+  ['is not opened again once it is another film', 3000, ['b'], 'a'],
+])(
+  'a file that she picked and went silent gives way without asking her, and %s (#6253)',
+  async (_, lasts, returns, ends) => {
+    vi.stubGlobal('navigator', { connection: { type: 'ethernet' } })
+    const film = await playing(2, 20)
+    await act(async () => void film.player().chooseSource(2))
+    await film.runs(1)
+    film.breaks()
+    await film.runs(1)
+    await act(() => film.player().play(2, true, 'stalled'))
+    expect(film.player().failure).toBeUndefined()
+    expect(film.file()).toBe('a')
+    film.lasts.b = lasts
+    asked = []
+    await film.runs(120)
+    expect(expected()).toEqual(returns)
+    expect(film.file()).toBe(ends)
+  },
+)
 
 it('checks delivery after the opening burst and again after takeover', async () => {
   files = many()
@@ -2471,6 +2517,9 @@ async function plan(given: Scenario) {
   const unproved: number[] = []
   /** What the slow change took, and not the search after a stop. */
   const taken: string[] = []
+  /** What came below her quality over a film that had not stopped. */
+  const early: string[] = []
+  let stoodInIt = 0
   let stood = 0
   let now = 0
   let changes = 0
@@ -2539,8 +2588,12 @@ async function plan(given: Scenario) {
     // A slow one that goes on bit by bit is not at a standstill.
     dryFor = moved > 0.01 ? 0 : dryFor + missing
     stood += missing
+    stoodInIt += missing
     if (current !== on) {
       changes++
+      const height = copyOf(current)?.height ?? 1080
+      if (given.fixed && height < 1080 && !stoodInIt) early.push(current)
+      stoodInIt = 0
       // None for one that gave way before it was shown.
       const left = reels.get(on)
       if (refusal !== 'none' && left && left.end - left.at > 0.1 * speed)
@@ -2575,6 +2628,7 @@ async function plan(given: Scenario) {
     unproved,
     heard,
     taken,
+    early,
     lost,
     steps,
     told,
@@ -2667,7 +2721,6 @@ const STANDS_LONGER = [
   '265: 0 s, now 15.0 s, no valid copy left',
   '326: 0 s, now 23.5 s, no valid copy left',
   '342: 0 s, now 15.3 s, no valid copy left',
-  '457: 0 s, now 68.5 s, no valid copy left',
   '471: 0 s, now 24.0 s, no valid copy left',
   '472: 0 s, now 1.4 s, with a valid copy',
   '483: 0 s, now 15.5 s, no valid copy left',
@@ -2697,11 +2750,8 @@ it.each(COST_BEFORE)(
       const stoodBefore = STOOD_BEFORE.get(seed) ?? 0
       // Whether one is left that the ordinary recovery accepts.
       const left = given.copies.some(
-        ({ wrong, rate, height }, i) =>
-          !wrong &&
-          rate >= 1 &&
-          now.lost[LETTERS[i]!] === undefined &&
-          (!given.fixed || height === 1080),
+        ({ wrong, rate }, i) =>
+          !wrong && rate >= 1 && now.lost[LETTERS[i]!] === undefined,
       )
       if (now.stood > stoodBefore + CONFIRMS)
         longer.push(
@@ -2710,13 +2760,13 @@ it.each(COST_BEFORE)(
       if (!now.told) says('has no way out')
       if (now.unproved.length) says('changed with no proof')
       if (now.heard.length) says('two are heard')
+      if (now.early.length) says('leaves her pick before it stops')
       if (now.changes > Number(CHANGES_BEFORE[seed - 1]) + 2) says('swings')
       for (const letter of now.taken) {
         const copy = given.copies[LETTERS.indexOf(letter)]
         // None for the file that the film began in.
         if (!copy && letter !== 'a') says('is over the ceiling')
         if (copy?.wrong) says('takes the wrong one')
-        if (copy && given.fixed && copy.height !== 1080) says('leaves her pick')
       }
     }
     expect(wrong).toEqual([])
@@ -2725,10 +2775,12 @@ it.each(COST_BEFORE)(
       return seed >= first && seed <= last
     })
     expect(longer).toEqual(listed)
-    expect(cost.opened).toBeLessThanOrEqual(before.opened * 1.15)
+    // A quality that she picked prepares those below as well, for when the film
+    // stops (#6253).
+    expect(cost.opened).toBeLessThanOrEqual(before.opened * 1.4)
     // One more where the link of a ready copy expires.
-    expect(cost.links).toBeLessThanOrEqual(before.links * 1.07)
-    expect(cost.beside).toBeLessThanOrEqual(before.beside * 1.6)
+    expect(cost.links).toBeLessThanOrEqual(before.links * 1.25)
+    expect(cost.beside).toBeLessThanOrEqual(before.beside * 2.25)
   },
   60_000,
 )
@@ -4149,18 +4201,18 @@ it.each([
   },
 )
 
-it('a rescue in 1080p leaves the German of 720p to the search, before the original', async () => {
+it('a rescue in 1080p goes to the German of 720p, before the original', async () => {
   files = [
     file(1, 'a', 1080, ['de']),
     file(2, 'b', 1080, ['ja']),
     file(3, 'c', 720, ['de']),
   ]
-  const { player, breaks, file: current } = await playingRemembered('de')
+  const { player, runs, breaks, file: current } = await playingRemembered('de')
   breaks()
   let began: boolean | undefined
   await act(async () => void (began = player().rescueVideo(id('a'))))
-  expect(began).toBe(false)
-  await act(() => player().play(1, true, 'stalled'))
+  expect(began).toBe(true)
+  await runs(2)
   expect(current()).toBe('c')
 })
 
@@ -4810,7 +4862,7 @@ async function startSession(mode: string, control: boolean) {
     file(3, 'c', 1080, ['en']),
     file(4, 'd', 720, ['en']),
   ]
-  if (control) files.splice(1, 2)
+  if (control) files.splice(1)
   const trace = arrivals.slow.find((row) =>
     row.name.startsWith('one warning through a brief burst'),
   )!

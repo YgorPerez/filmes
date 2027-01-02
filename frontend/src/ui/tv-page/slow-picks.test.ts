@@ -33,22 +33,17 @@ const STOOD: Partial<Record<Device, number[]>> = {
 }
 /** Plays that end on what she picked. Before: 45 and 56. */
 const HERS: Partial<Record<Device, number>> = {
-  'Chromecast, two decoders': 59,
+  'Chromecast, two decoders': 61,
   'Chromecast, one decoder': 54,
 }
-/** The plays seen for a while in another file than hers, or above her quality. */
-const OVER: Partial<Record<Device, number[]>> = {
-  'Chromecast, two decoders': [],
-  'Chromecast, one decoder': [15, 79],
-}
 /** Openings in one play. Before: up to 11. */
-const MOST = 10
+const MOST = 12
 /** In seconds. Only the plays of `LONGER` stand longer than before by more. */
 const LONGER_S = 5
 /** Each went back to what she picked, or kept it until the stop, and the network
  * fell again under that heavier file. */
 const LONGER: Partial<Record<Device, number[]>> = {
-  'Chromecast, two decoders': [2, 9, 14, 48, 65],
+  'Chromecast, two decoders': [14, 16, 25, 33, 48, 64, 72, 75],
   'Chromecast, one decoder': [],
 }
 
@@ -81,9 +76,7 @@ describe.each(ALL)('%s', (device) => {
     expect(sum(all.map(({ stood }) => stood))).toBeLessThan(sum(before) * 1.05)
     expect(all.every(({ hers }) => hers !== undefined)).toBe(true)
     // With proof at hand too, it stays until the film stops.
-    expect(all.flatMap(({ over }, i) => (over ? [i + 1] : []))).toEqual(
-      OVER[device],
-    )
+    expect(sum(all.map(({ over }) => over))).toBe(0)
     const kept = all.filter(({ hers }) => hers).length
     expect(kept).toBeGreaterThanOrEqual(HERS[device]!)
     expect(

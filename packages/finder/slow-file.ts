@@ -143,10 +143,6 @@ export class FilmPace {
     )
   }
 
-  keeps(now: number, speed: number) {
-    return (this.rate(now) ?? 0) >= speed * 0.95
-  }
-
   /** Since `ago`, or none before the whole window was seen. */
   rate(now: number, ago = this.window) {
     const { looks } = this
@@ -167,8 +163,44 @@ export type FilmLook = {
   speed: number
 }
 
+/** Whether a film holds all that its player reads ahead. The player then reads
+ * in bursts, or rests, and its pace says nothing: the most it held in a window
+ * is compared with the most it held in the one before. */
+class FullFilm {
+  private looks: { now: number; held: number }[] = []
+
+  look(now: number, { held, left, speed }: FilmLook) {
+    const { looks } = this
+    const last = looks[looks.length - 1]
+    if (
+      held < PLENTY_MS * speed ||
+      (left !== undefined && left <= held + WINDOW_MS) ||
+      (last && (now < last.now || now - last.now > WINDOW_MS / 2))
+    )
+      looks.length = 0
+    if (held < PLENTY_MS * speed) return false
+    looks.push({ now, held })
+    while (looks.length > 1 && looks[1]!.now <= now - 2 * WINDOW_MS)
+      looks.shift()
+    if (now - looks[0]!.now < 2 * WINDOW_MS) return false
+    const most = (from: number, to: number) =>
+      Math.max(
+        ...looks
+          .filter((each) => each.now >= from && each.now <= to)
+          .map((each) => each.held),
+      )
+    const half = now - WINDOW_MS
+    return most(half, now) >= most(looks[0]!.now, half) - 1000 * speed
+  }
+
+  clear() {
+    this.looks = []
+  }
+}
+
 /** Looked at twice a second while a film plays. */
 export class SlowFileWatch {
+  private readonly full = new FullFilm()
   private readonly pace = new FilmPace(WINDOW_MS)
   private last?: number
   private warned = false
@@ -178,17 +210,12 @@ export class SlowFileWatch {
 
   /** A whole extra window of surplus after the first full measurement.
    * A single burst followed by a flat buffer cannot earn a return. */
-  headroom(
-    now: number,
-    { held, left, speed }: FilmLook,
-    network?: string,
-    full = false,
-  ) {
-    const rests =
-      full && held >= PLENTY_MS * speed && this.pace.keeps(now, speed)
+  headroom(now: number, film: FilmLook, network?: string, full = false) {
+    const { held, left, speed } = film
+    if (full && this.full.look(now, film) && network) return true
     if (
       !network ||
-      !(rests || this.pace.surplus(now, speed)) ||
+      !this.pace.surplus(now, speed) ||
       (left !== undefined && left <= held)
     ) {
       this.since = undefined
@@ -216,6 +243,7 @@ export class SlowFileWatch {
   /** Another title begins. */
   clear() {
     this.again()
+    this.full.clear()
     this.ready = READY_MS
     this.rate = 0
   }

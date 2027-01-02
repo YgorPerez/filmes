@@ -601,8 +601,8 @@ export async function plays(given: Session, device: Device): Promise<Result> {
         )
           result.over += moved
       }
-      if (reached && moved < STEP_S / 2 && now >= pausedUntil)
-        stoodSince += STEP_S
+      // A film that comes in bits stands too.
+      if (reached && moved < STEP_S && now >= pausedUntil) stoodSince += STEP_S
       if (film && moved > 0 && film.letter !== on.at(-1)) on += film.letter
       await vi.advanceTimersByTimeAsync(STEP_S * 1000)
     }
