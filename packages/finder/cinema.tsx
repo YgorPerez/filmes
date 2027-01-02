@@ -428,8 +428,10 @@ export function Artwork({
         (fills ? 'h-full' : wide ? 'aspect-[16/9]' : 'aspect-[2/3]') +
         (wide || square ? '' : ' rounded-sm')
       }
-      // The dark room's, in the light theme too.
-      style={{ backgroundColor: surface }}
+      // The dark room's, in the light theme too. Her finger lands on what holds
+      // it: a picture that failed under it left the page, and took with it the
+      // tap that had started there (#4872).
+      style={{ backgroundColor: surface, pointerEvents: 'none' }}
     >
       <PosterArt
         src={url}
