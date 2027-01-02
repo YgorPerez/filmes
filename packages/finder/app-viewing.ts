@@ -10,7 +10,7 @@ import {
   type ToWatchScreen,
 } from './app-screens'
 import { lastShelves, newerHome } from './app-shelves'
-import { askedNow, startOrResume } from './app-start-intent'
+import { askedNow, startOrResume, watchBody } from './app-start-intent'
 import type { StatedShelves } from './card-marks'
 import {
   discoveryViewers,
@@ -349,9 +349,15 @@ export function shelfPlay(
     return item?.places?.[episode.episode] ?? 0
   }
   const view = (...play: Parameters<typeof played>) => {
-    const [id, episode, , , startOver] = play
-    const from = startOver ? 0 : stopped(id, episode)
-    watch(JSON.stringify(askedNow(played(...play), startOrResume(from))))
+    const body = watchBody(
+      () => {
+        const [id, episode, , , startOver] = play
+        const from = startOver ? 0 : stopped(id, episode)
+        return askedNow(played(...play), startOrResume(from))
+      },
+      process.env.EXPO_PUBLIC_FINDER_LAB ? () => device.labWatch() : undefined,
+    )
+    watch(body)
   }
   return {
     primary,

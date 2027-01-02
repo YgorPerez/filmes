@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { resolveCliExitCode } from './run.ts'
 import { LAB_PACKAGE } from '../lab-apk-check.ts'
 import type { DeviceSession, ShellResult } from './devq.ts'
 import type { ApkInspector, MediaProbe } from './preflight.ts'
@@ -48,6 +49,27 @@ type FakeDeviceBehavior = {
   readonly screenOffInitially?: boolean
   readonly hdmiCecOn?: boolean
 }
+
+const node = (words: string, bounds: string, more = '') =>
+  `<node text="${words}" content-desc="" ${more} bounds="${bounds}" />`
+
+/** What the phone shows on each screen, all at once. */
+const PHONE_SCREEN = [
+  node('Bruno', '[939,2190][1005,2256]'),
+  node('Bruno', '[354,443][728,900]', 'clickable="true"'),
+  node('Continuar assistindo', '[44,1748][576,1798]'),
+  node('Continuar de 18:17', '[91,1287][989,1429]', 'clickable="true"'),
+  // As request 588 read them, but the row of all the sources.
+  `<node text="1080p" content-desc="Qualidade: 1080p" clickable="true" bounds="[937,920][1069,1052]" />`,
+  node('Ver todas as fontes (2), abre outra página', '[1500,800][2300,900]'),
+  node('96p', '[1575,198][2345,306]'),
+  node('96p', '[1575,312][2345,444]', 'clickable="true"'),
+  node(
+    '48p, recomendada, em reprodução',
+    '[1575,558][2345,690]',
+    'clickable="true" selected="true"',
+  ),
+].join('')
 
 function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
   const { clock, advance } = createFakeClock()
@@ -154,6 +176,7 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
       if (command.includes('ro.product.model')) {
         return okShell('model=AFTMM\nrelease=7.1.2\nsdk=25\nfireos=6.7.0.2\n')
       }
+      if (command.includes('uiautomator dump')) return okShell(PHONE_SCREEN)
       if (command.includes('dumpsys power')) {
         return okShell(
           behavior.screenOffInitially
@@ -225,6 +248,11 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
           [
             '01-01 12:00:00.100  1000  1000 I RingTiming: key 1 1000000000 22',
             `01-01 12:00:00.150  1000  1000 I RingTiming: draw 1 ${drawNs} 0`,
+            'I SUITE_MARK: play_start',
+            'I FinderLab: watch 5000',
+            `I FinderLab: ready 5000 ${openMs - 12}`,
+            `I FinderLab: frame 5000 ${openMs}`,
+            `I FinderLab: moving 5000 ${openMs + 100}`,
             `01-01 12:00:01.000  1000  1000 I FinderOpening: step link, opened, duration ${openMs}`,
             `01-01 12:00:06.000  1000  1000 I FinderOpening: step seek, landed, position 120, duration ${seekMs}`,
             `01-01 12:00:09.000  1000  1000 I FinderOpening: step file_change, manual, route direct, duration ${switchMs}`,
@@ -268,13 +296,17 @@ function createFakeHarness(behavior: FakeDeviceBehavior = {}) {
     session,
     noiseCalibration: {
       status: 'calibrated',
+      deviceId: 'firestick2',
+      model: 'AFTMM',
       floors: {
         app_start_usable: 0,
         key_response: 0,
         touch_response: 0,
         late_frames: 0,
         late_frame_rate: 0,
-        play_to_picture: 0,
+        watch_to_frame: 0,
+        watch_to_ready: 0,
+        watch_to_motion: 0,
         stalls: 0,
         stall_time: 0,
         dropped_frames: 0,
@@ -427,7 +459,9 @@ describe('Fire Stick device suite runner (#5894)', () => {
         'key_response',
         'late_frames',
         'late_frame_rate',
-        'play_to_picture',
+        'watch_to_frame',
+        'watch_to_ready',
+        'watch_to_motion',
         'stalls',
         'stall_time',
         'dropped_frames',
@@ -476,7 +510,7 @@ describe('Fire Stick device suite runner (#5894)', () => {
 
     expect(report.overallVerdict).toBe('regressed')
     const appStart = report.results.find((r) => r.metric === 'app_start_usable')
-    const play = report.results.find((r) => r.metric === 'play_to_picture')
+    const play = report.results.find((r) => r.metric === 'watch_to_frame')
     expect(appStart?.verdict).toBe('regressed')
     expect(play?.verdict).toBe('regressed')
   })
@@ -552,6 +586,11 @@ describe('Fire Stick device suite runner (#5894)', () => {
 
     const report = await runDeviceSuite({
       ...baseOptions,
+      session: { ...baseOptions.session, device: 'firestick' },
+      noiseCalibration: {
+        ...baseOptions.noiseCalibration!,
+        deviceId: 'firestick',
+      },
       flows: ['app_start'],
     })
 
@@ -648,9 +687,7 @@ describe('Fire Stick device suite runner (#5894)', () => {
     })
 
     expect(report.restoration.verified).toBe(false)
-    expect(report.restoration.errors).toContain(
-      'stopSample: sampler socket reset',
-    )
+    expect(report.restoration.errors).toContain('stopSample: Error')
   })
 
   it('allows busy in-use inside an already-open keeper session (manageSession: false) while failing when manageSession: true', async () => {
@@ -767,7 +804,9 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       touch_response: 0,
       late_frames: 0,
       late_frame_rate: 0,
-      play_to_picture: 0,
+      watch_to_frame: 0,
+      watch_to_ready: 0,
+      watch_to_motion: 0,
       stalls: 0,
       stall_time: 0,
       dropped_frames: 0,
@@ -779,9 +818,8 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     note: 'Test calibration fixture',
   }
 
-  it('drives redmi by touch, records touch_response instead of key_response, and skips TV HDMI-CEC preflight', async () => {
-    const { baseOptions, commands } = createFakeHarness()
-    const redmiSession: DeviceSession = {
+  function redmiSession(baseOptions: SuiteRunOptions): DeviceSession {
+    return {
       ...baseOptions.session,
       device: 'redmi',
       async shell(command: string) {
@@ -799,11 +837,18 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
         return baseOptions.session.shell(command)
       },
     }
+  }
 
+  it('drives redmi by touch, records touch_response instead of key_response, and skips TV HDMI-CEC preflight', async () => {
+    const { baseOptions, commands } = createFakeHarness()
     const report = await runDeviceSuite({
       ...baseOptions,
-      session: redmiSession,
-      noiseCalibration: calibratedFloors,
+      session: redmiSession(baseOptions),
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'redmi',
+        model: '2201116TG',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -839,9 +884,70 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     ).toBe(false)
     expect(shellCmds.some((c) => c.includes('hdmi_control'))).toBe(false)
 
+    // The profile and not the tab, the button and not the shelf, the other
+    // source and not the heading nor the one in play.
+    for (const tap of [
+      '541 672',
+      '540 1358',
+      '1003 986',
+      '1900 850',
+      '1960 378',
+    ])
+      expect(shellCmds).toContain(`shell:input tap ${tap}`)
+    // The time to read the screen stays out of what is measured.
+    for (const [mark, tap] of [
+      ['play_start', '540 1358'],
+      ['switch_start', '1960 378'],
+    ]) {
+      const at = shellCmds.indexOf(`shell:log -t SUITE_MARK ${mark}`)
+      expect(shellCmds[at + 1]).toBe(`shell:input tap ${tap}`)
+    }
+    // The film plays again before the pick, and only after the last read.
+    const pick = shellCmds.indexOf('shell:log -t SUITE_MARK switch_start')
+    expect(shellCmds[pick - 1]).toBe('shell:input keyevent 126')
+    expect(shellCmds[pick - 2]).toContain('uiautomator dump')
+
     for (const result of report.results) {
       expect(parseDeviceResult(JSON.stringify(result))).toEqual(result)
     }
+  })
+
+  it('stops a build when a screen is not the expected one, and keeps what came before (#5895)', async () => {
+    const { baseOptions, commands } = createFakeHarness()
+    const missed: string[] = []
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      session: {
+        ...baseOptions.session,
+        device: 'redmi',
+        async shell(command: string) {
+          if (command.includes('ro.product.model')) {
+            return okShell('model=2201116TG\nrelease=16\nsdk=36\nfireos=\n')
+          }
+          return command.includes('uiautomator dump')
+            ? okShell(node('Tenho um código de Sessão', '[44,1002][1036,1174]'))
+            : baseOptions.session.shell(command)
+        },
+      },
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'redmi',
+        model: '2201116TG',
+      },
+      onMissed: (flow, lines) => missed.push(`${flow}: ${lines.join()}`),
+    })
+
+    expect(missed[0]).toBe('navigation: not on the screen: profile')
+    expect(commands.some((c) => c.includes('input tap'))).toBe(false)
+    const reasons = (flow: string) =>
+      report.results
+        .filter((r) => r.flow === flow)
+        .flatMap((r) => r.pairs.map((pair) => pair.base?.missingReason))
+    expect(new Set(reasons('app_start'))).toEqual(new Set([undefined]))
+    expect(new Set(reasons('play_to_picture'))).toEqual(
+      new Set(['screen_not_found']),
+    )
+    expect(report.overallVerdict).toBe('inconclusive')
   })
 
   it('sees one slow frame per tap among the frames of an animation, and late frames of every step (#5895)', async () => {
@@ -884,7 +990,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
           },
         },
         flows: ['navigation'],
-        noiseCalibration: calibratedFloors,
+        noiseCalibration: {
+          ...calibratedFloors,
+          deviceId: 'redmi',
+          model: '2201116TG',
+        },
       })
       const samples = (metric: string) =>
         report.results.find((r) => r.metric === metric)!.pairs[0]!.base!.samples
@@ -922,12 +1032,19 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: FLOWS,
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
     expect(report.device.id).toBe('tcl')
     expect(report.device.historyKey).toBe('tcl/BeyondTV6')
+    expect(report.provisionalNoiseFloors).toEqual([
+      { flow: 'play_to_picture', metric: 'watch_to_frame', floorMs: 1300 },
+    ])
     expect(report.overallVerdict).toBe('passed')
 
     const coveredFlows = new Set(report.results.map((r) => r.flow))
@@ -937,7 +1054,9 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     const coveredMetrics = new Set(report.results.map((r) => r.metric))
     expect(coveredMetrics).toEqual(
       new Set([
-        'play_to_picture',
+        'watch_to_frame',
+        'watch_to_ready',
+        'watch_to_motion',
         'stalls',
         'stall_time',
         'memory',
@@ -993,14 +1112,18 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...h1.baseOptions,
       session: firstStickSession,
       flows: ['app_start'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'firestick',
+        model: 'AFTSS',
+      },
     })
     const r2 = await runDeviceSuite({
       ...h2.baseOptions,
       flows: ['app_start'],
-      noiseCalibration: calibratedFloors,
     })
 
+    expect(r1.provisionalNoiseFloors).toEqual([])
     expect(r1.device.id).toBe('firestick')
     expect(r1.device.model).toBe('AFTSS')
     expect(r1.device.historyKey).toBe('firestick/AFTSS')
@@ -1014,6 +1137,29 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(r2.results[0]?.device.historyKey).toBe('firestick2/AFTMM')
   })
 
+  it('reports Redmi pilot floors only for selected flows, even when Back measures touch too', async () => {
+    const run = async (flows: NonNullable<SuiteRunOptions['flows']>) => {
+      const { baseOptions } = createFakeHarness({ candidateSlowdownMs: 3500 })
+      return runDeviceSuite({
+        ...baseOptions,
+        session: redmiSession(baseOptions),
+        noiseCalibration: undefined,
+        flows,
+      })
+    }
+
+    const report = await run(FLOWS)
+    expect(report.provisionalNoiseFloors).toEqual([
+      { flow: 'app_start', metric: 'app_start_usable', floorMs: 100 },
+      { flow: 'navigation', metric: 'touch_response', floorMs: 100 },
+      { flow: 'play_to_picture', metric: 'watch_to_frame', floorMs: 1100 },
+    ])
+    expect(report.noiseCalibration.floors).toEqual({})
+    expect(report.gating).toBe(false)
+    expect(resolveCliExitCode(report)).toBe(0)
+    expect((await run(['back'])).provisionalNoiseFloors).toEqual([])
+  })
+
   it('prevents an uncalibrated device from failing/gating even when candidate has a large slowdown', async () => {
     const { baseOptions } = createFakeHarness({ candidateSlowdownMs: 500 })
 
@@ -1024,6 +1170,17 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       flows: ['app_start', 'play_to_picture'],
     })
 
+    expect(report.provisionalNoiseFloors).toEqual([
+      {
+        flow: 'app_start',
+        metric: 'app_start_usable',
+        floorMs: 50,
+        exploratory: true,
+        sameBuildMaxMs: 43,
+      },
+    ])
+    expect(report.noiseCalibration.floors).toEqual({})
+    expect(resolveCliExitCode(report)).toBe(0)
     expect(report.gating).toBe(false)
     expect(report.noiseCalibration.status).toBe('uncalibrated')
     expect(report.overallVerdict).toBe('inconclusive')
@@ -1056,7 +1213,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: ['navigation', 'back'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
@@ -1118,13 +1279,17 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: ['play_to_picture', 'source_switch'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
     const byMetric = new Map(report.results.map((r) => [r.metric, r]))
-    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
-      1212,
+    expect(byMetric.get('watch_to_frame')?.pairs[0]?.base?.samples).toEqual([
+      null,
     ])
     expect(byMetric.has('dropped_frames')).toBe(false)
     expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([0])
@@ -1184,7 +1349,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       session,
       flows: ['source_switch'],
       onMissed: (flow, lines) => missed.push({ flow, lines }),
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     const switched = report.results.find((r) => r.metric === 'switch_time')!
@@ -1216,7 +1385,6 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     await runDeviceSuite({
       ...baseOptions,
       flows: ['source_switch'],
-      noiseCalibration: calibratedFloors,
     })
 
     const slots = [1, 2, 3, 4, 5, 6].map((slot) => {
@@ -1260,12 +1428,112 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     }
   })
 
+  it.each([
+    [
+      'missing render',
+      ['watch 2000', 'ready 2000 100', 'moving 2000 300'],
+      null,
+    ],
+    ['missing intent', ['frame 2000 340'], null],
+    ['stale render', ['watch 2000', 'frame 1000 520'], null],
+    [
+      'conflicting duplicates',
+      ['watch 2000', 'frame 2000 310', 'frame 2000 520'],
+      null,
+    ],
+    ['two intents', ['watch 2000', 'watch 3000', 'frame 2000 520'], null],
+    [
+      'reordered duplicates',
+      ['frame 2000 520', 'watch 2000', 'frame 2000 520'],
+      520,
+    ],
+  ] as const)(
+    'keeps the first frame evidence isolated for %s',
+    async (_, events, expected) => {
+      const { baseOptions } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          async shell(command) {
+            if (!command.startsWith('logcat -d'))
+              return baseOptions.session.shell(command)
+            return okShell(
+              [
+                'I FinderLab: watch 1000',
+                'I FinderLab: frame 1000 777',
+                'I SUITE_MARK: play_start',
+                'I FinderOpening: step link, opened, duration 280',
+                ...events.map((event) => `I FinderLab: ${event}`),
+              ].join('\n'),
+            )
+          },
+        },
+        flows: ['play_to_picture'],
+      })
+      const frame = report.results.find((r) => r.metric === 'watch_to_frame')
+      expect(frame?.pairs[0]?.base?.samples).toEqual([expected])
+      expect(frame?.verdict).toBe(expected === null ? 'inconclusive' : 'passed')
+    },
+  )
+
+  it.each(['none', 'clear', 'marker', 'launch', 'poll', 'read'])(
+    'accepts a complete Watch log only from a successful capture (failed step: %s)',
+    async (failed) => {
+      let marked = false
+      let reads = 0
+      const { baseOptions } = createFakeHarness()
+      const report = await runDeviceSuite({
+        ...baseOptions,
+        session: {
+          ...baseOptions.session,
+          async shell(command) {
+            const launch = marked
+            marked = command === 'log -t SUITE_MARK play_start'
+            if (marked) reads = 0
+            if (
+              (failed === 'clear' && command === 'logcat -c') ||
+              (failed === 'marker' && marked) ||
+              (failed === 'launch' && launch)
+            )
+              return { exitCode: 1, stdout: '', stderr: 'failed' }
+            if (!command.startsWith('logcat -d'))
+              return baseOptions.session.shell(command)
+            reads++
+            const step = reads === 1 ? 'poll' : 'read'
+            const complete = okShell(
+              [
+                'I SUITE_MARK: play_start',
+                'I FinderLab: watch 2000',
+                'I FinderLab: ready 2000 310',
+                'I FinderLab: frame 2000 520',
+                'I FinderLab: moving 2000 870',
+              ].join('\n'),
+            )
+            return step === failed ? { ...complete, exitCode: 1 } : complete
+          },
+        },
+        flows: ['play_to_picture'],
+      })
+      expect(
+        Object.fromEntries(
+          report.results.map((r) => [r.metric, r.pairs[0]?.base?.samples]),
+        ),
+      ).toMatchObject({
+        watch_to_frame: [failed === 'none' ? 520 : null],
+        watch_to_ready: [failed === 'none' ? 310 : null],
+        watch_to_motion: [failed === 'none' ? 870 : null],
+      })
+    },
+  )
+
   it('measures a picture that comes after the playback window (#5895)', async () => {
     const { baseOptions } = createFakeHarness()
     const late = [
       '   100.000  4321  4321 I SUITE_MARK: play_start',
       '   100.100  4321  4321 I FinderOpening: step source, automatic, format direct',
-      '   108.500  4321  4321 I FinderOpening: step link, opened',
+      'I FinderLab: watch 5000',
+      'I FinderLab: frame 5000 8500',
     ]
     let reads = 0
     const report = await runDeviceSuite({
@@ -1279,15 +1547,19 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
           }
           if (command.includes('SUITE_MARK play_start')) reads = 0
           if (command.startsWith('logcat -d')) {
-            return okShell(late.slice(0, ++reads < 5 ? 2 : 3).join('\n'))
+            return okShell(late.slice(0, ++reads < 5 ? 3 : 4).join('\n'))
           }
           return baseOptions.session.shell(command)
         },
       },
       flows: ['play_to_picture'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
-    const opened = report.results.find((r) => r.metric === 'play_to_picture')!
+    const opened = report.results.find((r) => r.metric === 'watch_to_frame')!
     expect(opened.pairs.map((pair) => pair.candidate?.samples)).toEqual([
       [8_500],
       [8_500],
@@ -1348,8 +1620,8 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(commands.some((c) => c.startsWith('devq:begin'))).toBe(false)
   })
 
-  it('judges tcl without a temperature but still requires one on the other devices (#5895)', async () => {
-    const judged = async (device: 'tcl' | 'firestick2') => {
+  it('judges tcl without a temperature but still requires one on a device that gives it (#5895)', async () => {
+    const judged = async (device: 'tcl' | 'firestick') => {
       const { baseOptions } = createFakeHarness()
       return runDeviceSuite({
         ...baseOptions,
@@ -1365,7 +1637,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
           },
         },
         flows: ['seek'],
-        noiseCalibration: calibratedFloors,
+        noiseCalibration: {
+          ...calibratedFloors,
+          deviceId: device,
+          model: device === 'tcl' ? 'BeyondTV6' : 'AFTMM',
+        },
       })
     }
 
@@ -1376,7 +1652,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       tcl.results[0],
     )
 
-    const stick = await judged('firestick2')
+    const stick = await judged('firestick')
     expect(stick.results[0]?.reason).toBe('missing_temperature')
   })
 
@@ -1440,7 +1716,11 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       session,
       clock,
       flows: ['seek'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     const seekResult = report.results.find((r) => r.metric === 'seek_time')!
@@ -1483,7 +1763,6 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       session: trackedSession,
       clock,
       flows: ['app_start', 'navigation'],
-      noiseCalibration: calibratedFloors,
     })
 
     expect(report.overallVerdict).toBe('passed')
@@ -1502,7 +1781,7 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(afterProfile.every((s) => s.ms === 1_500)).toBe(true)
   })
 
-  it('closes the player and backfills media.metrics (stalls, stall_time, play_to_picture) after playback flows when mid-playback metrics are empty (#5895)', async () => {
+  it('closes the player and backfills media.metrics (stalls, stall_time only) after playback flows when mid-playback metrics are empty (#5895)', async () => {
     const { baseOptions, commands } = createFakeHarness()
     let playerClosedInSlot = false
     let flowPhase: 'play' | 'seek' | 'switch' = 'play'
@@ -1571,13 +1850,17 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
       ...baseOptions,
       session: tclSession,
       flows: ['play_to_picture', 'seek', 'source_switch'],
-      noiseCalibration: calibratedFloors,
+      noiseCalibration: {
+        ...calibratedFloors,
+        deviceId: 'tcl',
+        model: 'BeyondTV6',
+      },
     })
 
     expect(report.preflight.ok).toBe(true)
     const byMetric = new Map(report.results.map((r) => [r.metric, r]))
-    expect(byMetric.get('play_to_picture')?.pairs[0]?.base?.samples).toEqual([
-      1212,
+    expect(byMetric.get('watch_to_frame')?.pairs[0]?.base?.samples).toEqual([
+      null,
     ])
     expect(byMetric.has('dropped_frames')).toBe(false)
     expect(byMetric.get('stalls')?.pairs[0]?.base?.samples).toEqual([1])
@@ -1594,4 +1877,103 @@ describe('multi-device suite: Redmi touch, TCL player-only, Fire Stick separatio
     expect(backIdx).toBeGreaterThan(-1)
     expect(lastMetricsIdx).toBeGreaterThan(backIdx)
   })
+})
+
+it('starts every build with fresh fixture progress even without a reinstall', async () => {
+  const { baseOptions, commands } = createFakeHarness()
+  await runDeviceSuite({
+    ...baseOptions,
+    resetFixture: async () => {
+      commands.push('fresh Casa')
+    },
+  })
+  expect(
+    commands.filter(
+      (line) => line === 'fresh Casa' || line.startsWith('devq:begin:'),
+    ),
+  ).toEqual(
+    [1, 2, 3, 4, 5, 6].flatMap((n) => ['fresh Casa', 'devq:begin:' + n]),
+  )
+})
+
+it('refuses unbound or mismatched calibration before installing either build', async () => {
+  for (const identity of [
+    {},
+    { deviceId: 'firestick', model: 'AFTMM' },
+    { deviceId: 'firestick2', model: 'AFTSS' },
+  ] as const) {
+    const { baseOptions, installs } = createFakeHarness()
+    const report = await runDeviceSuite({
+      ...baseOptions,
+      noiseCalibration: {
+        status: 'calibrated',
+        floors: { app_start_usable: 0 },
+        note: 'test',
+        ...identity,
+      },
+    })
+    expect(report.preflight.ok).toBe(false)
+    expect(report.gating).toBe(false)
+    expect(installs).toEqual([])
+  }
+})
+
+it('does not measure slots after quick failed readiness commands', async () => {
+  const { baseOptions, commands } = createFakeHarness()
+  const report = await runDeviceSuite({
+    ...baseOptions,
+    flows: ['app_start'],
+    session: {
+      ...baseOptions.session,
+      async shell(command) {
+        return command === 'true'
+          ? { exitCode: 7, stdout: '', stderr: 'private' }
+          : baseOptions.session.shell(command)
+      },
+    },
+  })
+  expect(commands.some((command) => command.startsWith('devq:begin'))).toBe(
+    false,
+  )
+  expect(report.results[0]?.pairs[0]?.base?.missingReason).toBe(
+    'device_not_settled_exit_7',
+  )
+})
+
+it('reports an unavailable optional sampler without exposing command output', async () => {
+  const { baseOptions, commands } = createFakeHarness()
+  const report = await runDeviceSuite({
+    ...baseOptions,
+    flows: ['app_start'],
+    session: {
+      ...baseOptions.session,
+      async startSample() {
+        return { exitCode: 8, stdout: '', stderr: 'private' }
+      },
+    },
+  })
+  expect(report.schedule[0]).toMatchObject({ samplingError: 'start_exit_8' })
+  expect(commands).not.toContain('devq:sample:stop')
+  expect(report.overallVerdict).toBe('passed')
+})
+
+it('cannot calibrate an unknown model even when the profile repeats it', async () => {
+  const { baseOptions, installs } = createFakeHarness()
+  const report = await runDeviceSuite({
+    ...baseOptions,
+    session: {
+      ...baseOptions.session,
+      async shell(command) {
+        if (command.includes('ro.product.model'))
+          return okShell('model=unknown\nrelease=7.1.2\nsdk=25\n')
+        return baseOptions.session.shell(command)
+      },
+    },
+    noiseCalibration: { ...baseOptions.noiseCalibration!, model: 'unknown' },
+  })
+  expect(report.preflight.issues.map((issue) => issue.check)).toContain(
+    'noise_calibration',
+  )
+  expect(report.gating).toBe(false)
+  expect(installs).toEqual([])
 })

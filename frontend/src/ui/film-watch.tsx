@@ -972,6 +972,11 @@ type PlayRowProps = {
   onRemove?: () => Promise<boolean>
 }
 
+/** Only Assistir filme gives up native double-tap zoom. Pan and pinch stay
+ * available. */
+const playsFilm = (start: number, episode?: string, anime?: boolean) =>
+  !start && !episode && !anime
+
 /** Play, from where she stopped when she did, and beside it the removal. */
 function PlayRow({
   fullWidth,
@@ -997,8 +1002,7 @@ function PlayRow({
           size={fullWidth ? 'lg' : 'md'}
           className={cx(
             fullWidth && 'w-full',
-            // Only Assistir filme gives up native double-tap zoom. Pan and pinch stay available.
-            !start && !episode && !anime && 'touch-manipulation',
+            playsFilm(start, episode, anime) && 'touch-manipulation',
           )}
           {...pressed}
           onClick={play}

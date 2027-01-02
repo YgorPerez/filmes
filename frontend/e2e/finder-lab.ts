@@ -14,5 +14,6 @@ if (isMainThread) {
     FILMES_DADOS: DATA_REPO_PATH,
     FILMES_BANCO: FILMES_DATABASE,
   })
+  process.send?.('lab-ready')
   console.log('fixture: the lab app enters by itself')
 }

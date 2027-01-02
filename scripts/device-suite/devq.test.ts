@@ -121,12 +121,12 @@ describe('devq fixed-suite request mark and session adapter', () => {
 
     expect(await session.checkInUse()).toEqual({
       state: 'human',
-      reason: 'remote',
+      reason: 'exit_5',
     })
     expect(await session.begin()).toEqual({
       ok: false,
       cause: 'spoiled',
-      reason: 'spoiled by foreground app',
+      reason: 'exit_8',
     })
     await session.shell(`am start -W -n ${LAB_ACTIVITY}`)
     await session.installApk('/tmp/lab.apk')
@@ -201,7 +201,9 @@ describe('devq fixed-suite request mark and session adapter', () => {
     expect(tclReq.device).toBe('tcl')
     expect(tclReq.setup).toContain('player-only')
     expect(tclReq.measure).toEqual([
-      'play_to_picture',
+      'watch_to_frame',
+      'watch_to_ready',
+      'watch_to_motion',
       'stalls',
       'stall_time',
       'memory',
@@ -326,9 +328,7 @@ describe('devq fixed-suite request mark and session adapter', () => {
       runCommand: run,
     })
 
-    await expect(session.relay?.(5181, 5181)).rejects.toThrow(
-      /relay limit reached.*adb: error: closed/,
-    )
+    await expect(session.relay?.(5181, 5181)).rejects.toThrow(/exit 1.*exit 1/)
 
     await session.close?.()
     expect(calls).toEqual([
@@ -347,4 +347,21 @@ describe('devq fixed-suite request mark and session adapter', () => {
       ['devq', 'session', 'close', 'firestick2'],
     ])
   })
+})
+
+it('returns only exit codes for private queue output and failed sample stops', async () => {
+  const session = createDevqSession({
+    device: 'redmi',
+    requestId: 42,
+    runCommand: async () => ({
+      exitCode: 7,
+      stdout: 'private text',
+      stderr: '',
+    }),
+  })
+  expect(await session.checkInUse()).toEqual({
+    state: 'unreachable',
+    reason: 'exit_7',
+  })
+  await expect(session.stopSample!()).rejects.toMatchObject({ code: 7 })
 })

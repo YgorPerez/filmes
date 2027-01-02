@@ -11,6 +11,7 @@
 //     --date 2026-12-31 \
 //     --run-id daily-01
 
+import { failureKind } from './failure-kind.ts'
 import {
   existsSync,
   mkdirSync,
@@ -460,9 +461,7 @@ export function loadHistory(
       if (error instanceof DeviceResultValidationError) {
         issues.push(`${rel}: ${error.issues.join(', ')}`)
       } else {
-        issues.push(
-          `${rel}: ${error instanceof Error ? error.message : 'invalid JSON'}`,
-        )
+        issues.push(`${rel}: ${failureKind(error)}`)
       }
       continue
     }
@@ -595,7 +594,7 @@ if (import.meta.main) {
       ),
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite history: ${message}`)
     process.exitCode = 2
   }

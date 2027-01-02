@@ -145,6 +145,9 @@ export function watchOpenings({
       read?: OpeningRead & { redirect?: number },
     ) {
       leave()
+      // Navigation starts a new page. A list, in contrast, may register
+      // just after its own read has started.
+      reads.clear()
       begin(key, at, already, read)
       paged = true
     },
@@ -164,21 +167,27 @@ export function watchOpenings({
       reads.set(read, clock)
       const over = () => {
         moved()
-        const answer = clock - (reads.get(read) ?? clock)
+        const left = reads.get(read)
+        if (left === undefined) return undefined
         reads.delete(read)
-        return answer
+        return clock - left
       }
       return {
         came() {
+          const answer = over()
+          if (answer === undefined) return () => {}
           const known: NonNullable<typeof slowest> = {
-            answer: over(),
+            answer,
             at: spent,
           }
           slower(known)
           return (server, serverWait) =>
             void Object.assign(known, { server, serverWait })
         },
-        gone: () => slower({ answer: over() }),
+        gone() {
+          const answer = over()
+          if (answer !== undefined) slower({ answer })
+        },
       }
     },
     /** What `key` waited for came, or failed (`came` false). */

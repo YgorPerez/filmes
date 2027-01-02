@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
+import { runScheduled } from './schedule.ts'
 import { expect, it } from 'vite-plus/test'
 import {
   dailyExitCode,
@@ -60,7 +64,7 @@ function ran(
       })),
     }),
   )
-  return { report: { results } }
+  return { report: { results }, deviceMinutes: 10 }
 }
 
 type Setup = {
@@ -145,8 +149,7 @@ it('measures one free TV and the Redmi, the last release against master, within 
     { device: 'firestick2', base: RELEASE, candidate: MASTER },
     { device: 'redmi', base: RELEASE, candidate: MASTER },
   ])
-  // A regression has one repeat: both fit in the 30 minutes.
-  for (const limit of minutes) expect(limit * 2).toBeLessThanOrEqual(30)
+  expect(minutes).toEqual([30, 30])
   expect(report.runs).toMatchObject([
     { kind: 'tv', device: 'firestick2', outcome: 'passed' },
     { kind: 'phone', device: 'redmi', outcome: 'passed' },
@@ -551,7 +554,7 @@ function took(minutes: number, measured: Measured): Measured {
   if (!('report' in measured)) return measured
   const ms = minutes * 60_000
   const timings = { prepareMs: 0, measureMs: ms, restoreMs: 0, totalMs: ms }
-  return { report: { ...measured.report, timings } }
+  return { report: { ...measured.report, timings }, deviceMinutes: minutes }
 }
 
 /** A day whose starts with real sources all give `run`. */
@@ -625,7 +628,7 @@ it('counts the time on the device of the run and of its repeat', async () => {
   expect(await after(13, 13)).toEqual([1, null])
   expect(await after(13, 13.5)).toEqual([0, 'budget_exhausted'])
   // A time that makes no sense counts as the whole of its run.
-  expect(await after(-20, Number.NaN)).toEqual([0, 'budget_exhausted'])
+  expect(await after(-20, Number.NaN)).toEqual([0, 'fixed_suite_not_completed'])
 })
 
 it('does not start real sources where the fixed suite did not end, nor without a fixed suite', async () => {
@@ -678,4 +681,84 @@ it('does not close an issue because real sources started', async () => {
   })
   await runDaily(world, FIXED)
   expect(setup.issues).toMatchObject([{ state: 'open', released: false }])
+})
+
+it('claims one UTC day before preparing builds, leaving the choice of TV to devq', async () => {
+  const folder = tempFolder('daily')
+  const { world, measured, cancelledTargets, started } = withRealSources(
+    { runs: { tv: [took(26, ran('tcl'))], redmi: [took(26.1, ran('redmi'))] } },
+    ALL_FAILED,
+  )
+  let prepared = 0
+  const trigger = () =>
+    runScheduled(folder, world, async () => {
+      prepared++
+      return BUILDS
+    })
+  await Promise.all([trigger(), trigger()])
+  expect(prepared).toBe(1)
+  expect(measured.map((m) => m.device)).toEqual(['tv', 'redmi'])
+  expect(cancelledTargets.map((m) => m.target)).toEqual(['tv', 'redmi'])
+  const day = JSON.parse(readFileSync(join(folder, '2026-12-31.json'), 'utf8'))
+  expect(day.runs.map((r: { outcome: string }) => r.outcome)).toEqual([
+    'passed',
+    'passed',
+  ])
+  expect(started).toEqual([{ device: 'tcl', minutes: 4, measured: 2 }])
+  expect(day.realSources[1].reason).toBe('budget_exhausted')
+})
+
+it('withdraws stale work even if building fails and records no private error text', async () => {
+  const folder = tempFolder('daily')
+  const { world, measured, cancelledTargets } = lab()
+  expect(
+    await runScheduled(folder, world, async () => {
+      throw Object.assign(new Error('private'), { code: 'LAB_BUILD_FAILED' })
+    }),
+  ).toBe(2)
+  expect(measured).toEqual([])
+  expect(cancelledTargets).toHaveLength(2)
+  const saved = readFileSync(join(folder, '2026-12-31.json'), 'utf8')
+  expect(saved).not.toContain('private')
+  expect(JSON.parse(saved).runs).toMatchObject([
+    { outcome: 'not_run', reason: 'prepare_LAB_BUILD_FAILED' },
+    { outcome: 'not_run', reason: 'prepare_LAB_BUILD_FAILED' },
+  ])
+})
+
+it('charges keeper time against the repeat budget', async () => {
+  const first = { ...ran('redmi', { seek_time: 300 }), deviceMinutes: 21.2 }
+  const { world, minutes } = lab({ runs: { redmi: [first, ran('redmi')] } })
+  await runDaily(world, BUILDS)
+  expect(minutes).toEqual([30, 30, 8])
+})
+
+it('cannot confirm without a whole minute left or known keeper time', async () => {
+  const loss = ran('redmi', { seek_time: 300 })
+  if (!('report' in loss)) throw new Error('expected measurements')
+  for (const deviceMinutes of [undefined, 29.1, NaN, -1]) {
+    const first = { report: loss.report, deviceMinutes }
+    const { world, minutes, issues } = lab({
+      taken: TVS_TAKEN,
+      runs: { redmi: [first] },
+    })
+    const day = await runDaily(world, BUILDS)
+    expect(minutes).toEqual([30])
+    expect(day.runs[1]?.outcome).toBe('unconfirmed')
+    expect(issues).toEqual([])
+  }
+})
+
+it('uses the longer clock and never substitutes runner time for missing keeper time', async () => {
+  const loss = took(17.5, ran('redmi', { seek_time: 300 }))
+  if (!('report' in loss)) throw new Error('expected measurements')
+  for (const deviceMinutes of [undefined, 12]) {
+    const first = { report: loss.report, deviceMinutes }
+    const { world, minutes } = lab({
+      taken: TVS_TAKEN,
+      runs: { redmi: [first, ran('redmi')] },
+    })
+    await runDaily(world, BUILDS)
+    expect(minutes).toEqual(deviceMinutes === undefined ? [30] : [30, 12])
+  }
 })

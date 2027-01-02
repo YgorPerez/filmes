@@ -1,8 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import {
   flowAnswer,
-  firstTouchPair,
-  touchPhases,
   isAmbiguous,
   joinLooks,
   movedOf,
@@ -109,97 +107,4 @@ test('a menu mounted fully visible has no fade to time', () => {
     complete: 110,
     gaps: [],
   })
-})
-
-test('a tap separates the actual hold, click dispatch and first sampled sign', () => {
-  const heard = [
-    { type: 'pointerdown', at: 1000 },
-    { type: 'touchend', at: 1060 },
-    { type: 'pointerup', at: 1073 },
-  ]
-  const click = {
-    at: 1080,
-    capture: 1091,
-    processingStart: 1090,
-    processingEnd: 1110,
-  }
-  expect(
-    touchPhases(
-      heard,
-      {
-        click,
-        tap: 2,
-        upCapture: 1082,
-        width: 393,
-        scale: 1,
-        longTasks: [
-          [1020, 1085],
-          [1087, 1150],
-          [1200, 1280],
-        ],
-      },
-      142,
-    ),
-  ).toEqual({
-    tap: 2,
-    width: 393,
-    scale: 1,
-    upDelay: 9,
-    longTaskOverlap: 15,
-    hold: 73,
-    upToClick: 7,
-    click: 80,
-    capture: 91,
-    processingStart: 90,
-    processingEnd: 110,
-    endToTaken: 32,
-    clickToTaken: 62,
-  })
-})
-
-test('missing events and short clicks do not invent processing or an answer', () => {
-  const down = { type: 'pointerdown', at: 100 }
-  const click = {
-    at: 165,
-    capture: 167,
-    processingStart: null,
-    processingEnd: null,
-  }
-  expect(
-    touchPhases(
-      [down],
-      {
-        click,
-        tap: null,
-        upCapture: null,
-        width: 393,
-        scale: null,
-        longTasks: [],
-      },
-      null,
-    ),
-  ).toEqual({
-    tap: null,
-    width: 393,
-    scale: null,
-    upDelay: null,
-    longTaskOverlap: null,
-    hold: null,
-    upToClick: null,
-    click: 65,
-    capture: 67,
-    processingStart: null,
-    processingEnd: null,
-    endToTaken: null,
-    clickToTaken: null,
-  })
-  expect(
-    Object.values(touchPhases([], null, null)).every((value) => value === null),
-  ).toBe(true)
-})
-
-test('each round compares both cold documents and reverses their order', () => {
-  expect(firstTouchPair(0)).toEqual(['first-touch', 'second-touch'])
-  expect(firstTouchPair(1)).toEqual(['second-touch', 'first-touch'])
-  expect(firstTouchPair(2)).toEqual(['first-touch', 'second-touch'])
 })

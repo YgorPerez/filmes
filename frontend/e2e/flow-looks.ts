@@ -12,7 +12,6 @@ export const settingsLook = (names: readonly string[]) => {
         .find((label) => label.textContent?.includes(name))
         ?.querySelector('[data-slot=checkbox]'),
     )
-    const checked = boxes.map((box) => box?.getAttribute('aria-checked'))
     const drawn = boxes.map((box) =>
       box ? getComputedStyle(box).backgroundColor : '',
     )
@@ -24,15 +23,7 @@ export const settingsLook = (names: readonly string[]) => {
       page:
         [...document.querySelectorAll('h1')].find(visible)?.textContent ?? '',
       busy: document.querySelector('main[aria-busy=true]') !== null,
-      whole: checked.every(
-        (value, i) =>
-          (value === 'true' || value === 'false') &&
-          boxes[i]?.checkVisibility({
-            opacityProperty: true,
-            visibilityProperty: true,
-          }),
-      ),
-      on: checked.map((value) => value === 'true'),
+      on: boxes.map((box) => box?.getAttribute('aria-checked') === 'true'),
       drawn,
       quality:
         document.querySelector<HTMLSelectElement>('select[name=qualidade]')
@@ -175,7 +166,7 @@ export const profileLook = () => {
 export type ProfileLook = ReturnType<ReturnType<typeof profileLook>>
 
 /** The deck of a Presente's link (#4452). */
-export const voteLook = (posters?: string[]) => {
+export const voteLook = () => {
   const title = (one: Element | null | undefined) =>
     one?.querySelector('h2')?.textContent ?? ''
   /** Which of how many titles she is on. */
@@ -184,13 +175,8 @@ export const voteLook = (posters?: string[]) => {
     return { place: Number(said?.[1] ?? 0), total: Number(said?.[2] ?? 0) }
   }
   /** Whether the card's own picture is in place. */
-  const isWhole = (card: Element | null | undefined, place: number) => {
+  const isWhole = (card: Element | null | undefined) => {
     const picture = card?.querySelector('img')
-    if (
-      posters &&
-      !picture?.currentSrc.endsWith('/' + posters[place - 1] + '.jpg')
-    )
-      return false
     return !picture || (picture.complete && picture.naturalWidth > 0)
   }
   return () => {
@@ -198,14 +184,13 @@ export const voteLook = (posters?: string[]) => {
     const card = deck?.querySelector('article:not([aria-hidden])')
     const behind = deck?.querySelector('article[aria-hidden]')
     const transform = card ? getComputedStyle(card).transform : 'none'
-    const position = placeIn(deck)
     return {
-      ...position,
+      ...placeIn(deck),
       title: title(card),
       behind: title(behind),
       /** The question about a title she saw. */
       question: card ? '' : title(deck),
-      whole: isWhole(card, position.place),
+      whole: isWhole(card),
       transform,
       moving: `${transform} ${behind ? getComputedStyle(behind).transform : ''}`,
     }

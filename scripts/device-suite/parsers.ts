@@ -163,6 +163,10 @@ export function parseStorageFreeMiB(dfOutput: string): number | null {
   return null
 }
 
+/** No device at work in a room is this cold. `firestick2`, which has no
+ * battery, answers 2.5 (#5895). */
+const COLDEST_C = 10
+
 /** Parse Celsius temperature from thermal zone sysfs output or `dumpsys battery`.
  * Returns `null` rather than faking `0` when no valid sensor reading exists. */
 export function parseTemperatureC(
@@ -175,15 +179,13 @@ export function parseTemperatureC(
     const raw = Number.parseInt(trimmed, 10)
     if (raw === 0) continue
     const celsius = Math.abs(raw) >= 1000 ? raw / 1000 : raw
-    if (celsius > -20 && celsius <= 150) return round2(celsius)
+    if (celsius >= COLDEST_C && celsius <= 150) return round2(celsius)
   }
   const battery = /temperature:\s*(-?\d+)/i.exec(batteryOutput)?.[1]
   if (battery) {
     const tenths = Number.parseInt(battery, 10)
-    if (tenths > 0) {
-      const celsius = tenths / 10
-      if (celsius <= 150) return round2(celsius)
-    }
+    const celsius = tenths / 10
+    if (celsius >= COLDEST_C && celsius <= 150) return round2(celsius)
   }
   return null
 }
@@ -251,6 +253,9 @@ export function parseGfxInfo(
     const intended = readNs('IntendedVsync')
     const completed = readNs('FrameCompleted')
     const syncStart = readNs('SyncStart')
+    // Since Android 12 a frame has its own deadline, more than one refresh
+    // after it began: over one refresh, 98% of the phone's were late (#5895).
+    const deadline = readNs('FrameDeadline')
     if (
       !Number.isFinite(flags) ||
       !Number.isFinite(intended) ||
@@ -263,7 +268,10 @@ export function parseGfxInfo(
     if (flags !== 0) continue
     frames.push({
       intendedNs: intended,
-      late: (completed - intended) / 1e6 > frameBudgetMs,
+      late:
+        deadline > intended
+          ? completed > deadline
+          : (completed - intended) / 1e6 > frameBudgetMs,
       responseMs: tookInput(readNs)
         ? round2((completed - intended) / 1e6)
         : null,
@@ -596,5 +604,41 @@ export function parsePlaybackLogs(
     switchTimesMs,
     keyResponsesMs,
     touchResponsesMs,
+  }
+}
+
+// The shell mark bounds the slot. Only elapsedRealtime readings inside the
+// app contribute to the interval, even when logcat delivers callbacks late.
+export function watchTimes(log: string) {
+  const slots = log.split(/SUITE_MARK\s*:\s*play_start\b/)
+  const lines = slots.length === 2 ? (slots[1] ?? '') : ''
+  const intents = new Set(
+    Array.from(
+      lines.matchAll(/FinderLab\s*:\s*watch (\d+)\s*$/gm),
+      (match) => match[1],
+    ),
+  )
+  const watch = intents.size === 1 ? [...intents][0] : undefined
+  const samples = new Map<string, number | null>()
+  for (const [, event, id, value] of lines.matchAll(
+    /FinderLab\s*:\s*(ready|moving|frame) (\d+) (\d+)\s*$/gm,
+  )) {
+    if (!watch || id !== watch || !event) continue
+    const duration = Number(value)
+    const previous = samples.get(event)
+    // Identical repeats are harmless. Conflicting first callbacks cannot
+    // be resolved from the order of delivery.
+    samples.set(
+      event,
+      Number.isSafeInteger(duration) &&
+        (previous === undefined || previous === duration)
+        ? duration
+        : null,
+    )
+  }
+  return {
+    frame: samples.get('frame') ?? null,
+    ready: samples.get('ready') ?? null,
+    moving: samples.get('moving') ?? null,
   }
 }

@@ -34,7 +34,7 @@ function sendCopy(request: IncomingMessage, response: ServerResponse) {
 
 // The fixture serves raw assets. Mirror the production Nginx compression
 // for these reads without Playwright routing, which disables HTTP caching.
-export async function compressedSite(origin: string, port = 0) {
+export async function compressedSite(origin: string) {
   const server = createServer((request, response) => {
     if (sendCopy(request, response)) return
     const upstream = ask(
@@ -66,7 +66,7 @@ export async function compressedSite(origin: string, port = 0) {
     upstream.on('error', () => response.destroy())
     response.on('close', () => upstream.destroy())
   })
-  server.listen(port, '127.0.0.1')
+  server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = server.address()
   if (!address || typeof address === 'string')

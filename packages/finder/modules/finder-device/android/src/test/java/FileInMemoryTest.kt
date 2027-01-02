@@ -17,9 +17,12 @@ import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
@@ -112,6 +115,46 @@ class FileInMemoryTest {
         held.memory!!.take(waiting = false)
         until("it goes on") { held.player.playbackState == Player.STATE_READY }
         return held.player.totalBufferedDuration.toInt()
+    }
+
+    /** The torrent engine, whose piece comes [afterMs] from now: until then each read ends as Media3's own client ends it, with no byte in 8 s. */
+    private fun pieceComes(afterMs: Long): DataSource.Factory {
+        val comes = SystemClock.elapsedRealtime() + afterMs
+        return DataSource.Factory {
+            val bytes = ByteArrayDataSource(subtitleInTheIndex())
+            object : DataSource by bytes {
+                override fun open(spec: DataSpec): Long {
+                    val until = SystemClock.elapsedRealtime() + 8_000
+                    while (SystemClock.elapsedRealtime() < comes) {
+                        if (SystemClock.elapsedRealtime() >= until) throw HttpDataSource.HttpDataSourceException.createForIOException(
+                            SocketTimeoutException(), spec, HttpDataSource.HttpDataSourceException.TYPE_READ)
+                        try { Thread.sleep(2) } catch (_: InterruptedException) { throw InterruptedIOException() }
+                    }
+                    return bytes.open(spec)
+                }
+            }
+        }
+    }
+    private val torrent = "http://127.0.0.1:40000/${"c".repeat(40)}/0"
+
+    /** Reported failure 1924: a torrent picked by hand was left before its minute, for a piece still on its way. */
+    @Test fun aTorrentWhosePieceIsOnItsWayHasItsWholeTime() {
+        open(torrent, from = pieceComes(50_000))
+        assertNotNull(answer().player)
+    }
+
+    @Test fun aTorrentThatSendsNothingIsLeftAsItsTimeEnds() {
+        val began = SystemClock.elapsedRealtime()
+        open(torrent, from = pieceComes(200_000))
+        ends()
+        assertTrue("$said", said?.exceptionOrNull() is FileTrial.Stuck)
+        assertTrue(SystemClock.elapsedRealtime() - began in 60_000..62_000)
+    }
+
+    @Test fun aLinkWhoseHostIsSilentIsTriedAsManyTimesAsBefore() {
+        open(from = pieceComes(50_000))
+        ends()
+        assertEquals(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, (said?.exceptionOrNull() as? PlaybackException)?.errorCode)
     }
 
     @Test fun aPlayingFilmWaitsForOriginalAudioOnTheNextFile() {

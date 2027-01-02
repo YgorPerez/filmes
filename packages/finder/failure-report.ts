@@ -8,6 +8,9 @@ import type { ErrorCode, FailureCode } from '@filmes/engine/failure-codes'
 
 /** One of the last steps before the failure, oldest first. */
 export type FailureStep = {
+  remaining?: number
+  /** The resolver confirmed the download on this look, even if the player skips it. */
+  waitConfirmed?: boolean
   discovery?: NonNullable<FailureReport['steps']>[number]['discovery']
   step: string
   /** Milliseconds before the failure. */
@@ -114,6 +117,7 @@ type FailedPlay = {
   audio?: string
   /** `off` for no subtitle. */
   subtitle?: string
+  opening?: FailureReport['opening']
   playbackStart?: FailureReport['playbackStart']
   steps?: FailureStep[]
   stutter?: Stutter

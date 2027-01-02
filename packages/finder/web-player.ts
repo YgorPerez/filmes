@@ -2867,6 +2867,7 @@ function useSource(
         audioCodecs.current,
       ),
       playbackStart: trace.playbackStart(subtitles, source?.proxy),
+      ...(code === 'slow_start' && { opening: trace.opening() }),
       steps: trace.steps(),
       ...said,
     }
@@ -7602,7 +7603,7 @@ function useLocalEngine(
     )
     if (value.advance)
       for (const _ of Object.keys(value.failures ?? {})) skipped()
-    finish(response, value.advance?.reason, true)
+    finish(response, value.advance?.reason, true, undefined, value.advance)
     const lacks = (id = '') =>
       !manual && !failedFiles.includes(id) && aside?.().includes(id) === true
     // Nor is one waited for while the debrid downloads it.

@@ -13,6 +13,7 @@
 //   3. Open `<queue-repo>/history-report.html` locally in a browser. No public
 //      server or external network requests are used.
 
+import { failureKind } from './failure-kind.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { loadHistory, type HistoryEntry } from './history.ts'
@@ -800,6 +801,13 @@ function renderInformativeTargetCell(point: VersionMetricPoint): string {
     .join('')
 }
 
+const playbackLabels: Partial<Record<DeviceMetric, string>> = {
+  play_to_picture: 'Estimativa histórica de prontidão ou do codec',
+  watch_to_frame: 'Assistir até o primeiro quadro renderizado',
+  watch_to_ready: 'Assistir até o player ficar pronto',
+  watch_to_motion: 'Assistir até a imagem se mover',
+}
+
 function renderSeriesCard(series: MetricSeries): string {
   const missingDatesHtml =
     series.missingDates.length > 0
@@ -836,7 +844,7 @@ function renderSeriesCard(series: MetricSeries): string {
   return (
     `<article class="series-card" data-history-key="${escapeHtml(series.historyKey)}" data-flow="${escapeHtml(series.flow)}" data-metric="${escapeHtml(series.metric)}">` +
     `<header class="series-header">` +
-    `<div><h3>${escapeHtml(series.flow)} / ${escapeHtml(series.metric)} <span class="unit">(${escapeHtml(series.unit)})</span></h3>` +
+    `<div><h3>${escapeHtml(series.flow)} / ${escapeHtml(playbackLabels[series.metric] ?? series.metric)} <span class="unit">(${escapeHtml(series.unit)})</span></h3>` +
     `<p class="muted">Aparelho: ${escapeHtml(series.historyKey)} · ${series.totalSamples} amostras · ${series.regressionCount} pioras · ${series.missingRunCount} rodadas incompletas</p></div>` +
     `</header>` +
     renderSeriesSvg(series) +
@@ -1095,7 +1103,7 @@ if (import.meta.main) {
       ),
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = failureKind(error)
     console.error(`device-suite trend-page: ${message}`)
     process.exitCode = 2
   }
