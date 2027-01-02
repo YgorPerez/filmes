@@ -207,7 +207,7 @@ test('the steps that the players write are all known', async () => {
   const players = await git(
     'grep',
     '-hoE',
-    `step: '[a-z_]+'|(trace|journey)\\.note\\("[a-z_]+"`,
+    `step: '[a-z_]+'|(trace|journey)[?]?\\.note\\("[a-z_]+"`,
     'HEAD',
     '--',
     'packages/finder/play-watch.ts',
@@ -221,6 +221,8 @@ test('the steps that the players write are all known', async () => {
     ...new Set([...written].map(([, step]) => step!)),
     'motor_tvs',
     'motor_ask',
+    // `PlaybackTrace.changed` writes it by a bare `note`.
+    'file_change',
   ]
   expect(steps.length).toBeGreaterThan(10)
   const { report } = await evidenceOf(
@@ -241,6 +243,21 @@ test.each([
   ['better', 'media_too_far'],
   ['picture', 'missed_quality'],
   ['episode_remux', 'episode_unavailable'],
+  ['better', 'edition'],
+  ['better', 'scene'],
+  ['better', 'captions'],
+  ['better', 'renderer'],
+  ['slow', 'stale'],
+  ['slow', 'output'],
+  ['slow', 'rescued'],
+  ['preview', 'illegal_state_exception'],
+  ['preview', 'illegal_argument_exception'],
+  ['preview', 'codec_exception'],
+  ['track', 'file_unread'],
+  ['pick', 'kept_link'],
+  ['track', 'sound_restarted'],
+  ['recovery', 'incompatible_backup'],
+  ['recovery', 'same_file_unopened'],
 ])('a step keeps why it happened: %s %s (#5802)', async (step, reason) => {
   const steps = [{ step, reason }]
   const { report } = await evidenceOf({ ...REAL, steps }, git, 'HEAD')
