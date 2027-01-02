@@ -318,58 +318,67 @@ test('an entry that nobody tells of in time is taken for what the list says, and
  * her pick, and holds as it did. */
 const older = { pickedQuality: undefined, maxResolution: 1080 }
 
-test.each<[string, Record<string, File>, object, string]>([
+// The others stay behind the last height, for when it does not play (#6242).
+test.each<[string, Record<string, File>, object, string, number]>([
   [
     'her language has the height',
     { a: en(1080, ready), b: pt(1080, ready), c: pt(480, ready) },
     { preferredFile: idOf('c') },
     'c',
+    2,
   ],
   [
     'her language has the height, and the last file was English',
     { a: en(480, ready), b: pt(1080, ready), c: pt(480, ready) },
     afterEnglish,
     'c',
+    2,
   ],
   [
     'none in her language is ready at any height',
     { a: en(480, ready), b: pt(1080), c: pt(480) },
     afterEnglish,
     'c',
+    0,
   ],
   [
     'the title has none in her language',
     { a: en(1080, ready), b: en(480, ready) },
     { preferredFile: idOf('b') },
     'b',
+    1,
   ],
   [
     'she picked the file by hand',
     { a: en(480, ready), b: pt(1080, ready) },
     { ...afterEnglish, pickedFile: true },
     'a',
+    0,
   ],
   [
     'she picked the voice by hand',
     { a: en(480, ready), b: pt(1080, ready), c: en(1080, ready) },
     { requestedAudio: 'en' },
     'a',
+    1,
   ],
   [
     'she asked for any other language',
     { a: en(480, ready), b: pt(1080, ready) },
     { avoidAudio: 'pt-BR' },
     'a',
+    1,
   ],
   [
     'her last file names no language',
     { a: unread(480, ready), b: pt(1080, ready) },
     afterEnglish,
     'a',
+    1,
   ],
 ])(
   'the last height leads as before when %s',
-  async (_, files, body, letter) => {
+  async (_, files, body, letter, remaining) => {
     const { asks } = await casa(useFixture(), files)
     const answer = await asks({ ...body, maxResolution: 1080 })
     const waited = 'advance' in answer
@@ -378,7 +387,7 @@ test.each<[string, Record<string, File>, object, string]>([
     const deliveryAttempt = expect.stringMatching(/^[a-f0-9]{32}$/)
     const expected = { ...legacy, ...(!waited && { deliveryAttempt }) }
     expect(legacy).toEqual(expected)
-    expect(answer).toEqual(expected)
+    expect(answer).toEqual(waited ? expected : { ...expected, remaining })
   },
 )
 

@@ -32,13 +32,13 @@ import {
   waitsFor,
   type Waiter,
 } from './preparation'
-import { atLastHeight, heldFiles } from './last-height'
+import { heldFiles, lastHeightFirst } from './last-height'
 import {
   rankedRecovery,
-  type OpeningTurn,
   type PreparationSample,
   type PreparationWidth,
 } from './ranked-recovery'
+import { Latecomers, raceOffers, type Offer } from './preparation-race'
 import {
   definiteFile,
   preferLastFile,
@@ -86,15 +86,23 @@ import {
   withoutDeleted,
   type LookedAt,
 } from './debrid-files'
-import { asRanked, heldByKeys, type PlayKey } from './held-files'
+import {
+  GRACE_MS,
+  asRanked,
+  heldByKeys,
+  keysAsTheyAnswer,
+  type PlayKey,
+} from './held-files'
 import {
   KeyFailed,
+  throughClient,
   throughPool,
   throughWays,
   type Way,
   type Ways,
 } from './key-pool'
 import {
+  aborted,
   atOpeningHeight,
   beatsPeers,
   canPlayIndependently,
@@ -126,7 +134,7 @@ import {
   searchesFor,
   type SideSearch,
 } from './side-search'
-import { listedFile, sourceNumbers } from './source-numbers'
+import { sourceNumbers } from './source-numbers'
 import { mayOpen } from './cinema-recording'
 import { keyWorks } from './key-rests'
 import { listTime, type ListTime } from './list-time'
@@ -150,7 +158,8 @@ const SEARCH_MS = 15_000
 // Only an elapsed duration crosses devices. playOf scopes the clock to the
 // household, attendees, title and play across stepped responses.
 const episodeStarts = playMemory<{ at?: number }>(() => ({}))
-/** The time of one request, from now. */
+/** The time of one request, from now. `release`: when a file below 1080p stops waiting for a better one. What is left
+ * of the time is for it to open. */
 function searchTime(cancelled?: AbortSignal, done?: AbortSignal) {
   const deadline = AbortSignal.timeout(SEARCH_MS)
   const signal = cancelled ? AbortSignal.any([deadline, cancelled]) : deadline
@@ -158,8 +167,11 @@ function searchTime(cancelled?: AbortSignal, done?: AbortSignal) {
     deadline,
     signal,
     ends: Date.now() + SEARCH_MS,
+    release: AbortSignal.timeout(SEARCH_MS - SILENCE_MS),
     inventory: done ? AbortSignal.any([signal, done]) : signal,
     done,
+    /** Ends what only informs the play, once it has its answer. */
+    over: new AbortController(),
   }
 }
 
@@ -411,6 +423,7 @@ async function numberedList(
   signal: AbortSignal,
   whole: boolean,
   remaining?: ReadMore,
+  release: AbortSignal = AbortSignal.timeout(SEARCH_MS - SILENCE_MS),
 ) {
   // Continuations still carry from: 0 but share the first list’s numbers.
   const numbers = sourceNumbers(
@@ -418,10 +431,21 @@ async function numberedList(
     !remaining && !whole && begins(media, options),
   )
   const { blocked, preferredFile, expectedFile, manual } = options
-  // A play that comes back looks for the last height until every addon answered.
-  const resolution = options.resolution ?? options.lastHeight
-  const limit = Number(resolution ?? media.quality ?? Infinity)
-  function enough(streams: Stream[], late: boolean, independentOnly = false) {
+  // Nobody picked the last height: a lower one is enough, and a higher one is not
+  // waited for (#6242).
+  const limit = Number(
+    options.resolution ?? options.lastHeight ?? media.quality ?? Infinity,
+  )
+  const early = mayStartEarly(options, whole)
+  /** Prepares whatever is there, and hears the rest meanwhile. */
+  const progressive = early && preparesAll(options)
+  /** Keeps a lower file for when no better one may come. */
+  const leaves = early && !manual && !expectedFile
+  const usable = usableListing(media, options, numbers)
+  const opensAt = Math.min(leastHeight(options), limit)
+  const opensAlone = ({ resolution = 0 }: Stream) => resolution >= opensAt
+  function enough(streams: Stream[], late: boolean) {
+    if (progressive || (release.aborted && leaves)) return usable(streams)
     const good = late ? goodEnoughLate : goodEnough
     const files = numbers
       .number(rank(numbers.files(streams), options))
@@ -433,20 +457,18 @@ async function numberedList(
       !files.some((c) => playbackFile(c) === preferredFile)
     )
       return false
-    return files.some(
-      (c) =>
-        (!independentOnly || isDirect(c) || independentPeer(c, options)) &&
-        compatibleTorrent(c, media, { ...options, resolution }) &&
-        (expectedFile !== undefined ||
-          (manual ? numbers.sent(c) : good(c, options, limit))),
+    return (
+      files.some(
+        (c) =>
+          compatibleTorrent(c, media, options) &&
+          (expectedFile !== undefined ||
+            (manual ? numbers.sent(c) : good(c, options, limit))),
+      ) ||
+      // A language that the ranking assumed is read in the file itself.
+      (late && leaves && usable(streams.filter(opensAlone)))
     )
   }
-  const usable = usableListing(media, options, numbers)
-  const early = mayStartEarly(options, whole)
-  const minimum =
-    early && !manual && !expectedFile
-      ? Math.min(leastHeight(options), limit)
-      : 0
+  const minimum = leaves && !progressive ? opensAt : 0
   const found = await timed('lists', async () => {
     const list = await (remaining?.() ??
       discoverUntil(
@@ -458,8 +480,9 @@ async function numberedList(
         options.signal,
         usable,
         !whole && !manual && !expectedFile,
+        minimum ? release : undefined,
       ))
-    return minimum ? atOpeningHeight(list, minimum, usable) : list
+    return minimum ? atOpeningHeight(list, minimum, usable, release) : list
   })
   found.useListing?.()
   const { next, remaining: alternate } = found
@@ -479,16 +502,12 @@ async function numberedList(
     })
   return {
     resume,
-    minimum: next ? minimum : 0,
-    /** The height a file needs to start while a better one may come. */
-    opensAt: Math.min(leastHeight(options), limit),
+    /** Nothing lower opens while a better one may come. */
+    minimum: next && !release.aborted ? minimum : 0,
+    /** The height a file starts at without waiting for a better one. */
+    opensAt,
     streams: numbers.files(found.streams),
     waiting: found.waiting + (early && found.racing ? 1 : 0),
-    independent: () =>
-      found.streams.length > 0 &&
-      (found.streams.every(isDirect) ||
-        ((options.preparationWidth ?? 1) > 1 &&
-          enough(found.streams, true, true))),
     choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
     /** Keeps the numbers of the files sent, while something may still move
      * them. */
@@ -532,6 +551,7 @@ export async function torrentSources(
       return {
         choices,
         ...(list.minimum > 0 && { minimum: list.minimum }),
+        ...(preparesAll(options) && { opensAt: list.opensAt }),
         more: list.waiting > 0 || undefined,
         toCome: toCome(list.waiting) || undefined,
         remaining: list.resume,
@@ -609,7 +629,14 @@ type Candidate = ReturnType<typeof rank>[number] & { next: number }
 
 /** How a play opens files: through which keys each one, and until when. */
 type Opening = {
-  refill?: (signal: AbortSignal) => Promise<RankedCandidates | undefined>
+  /** The files that did not open, for the next list to leave out. */
+  consumed?: Set<string>
+  /** The same for the ones that turned out to lack the language asked for. */
+  lacking?: Set<string>
+  /** Those of `consumed` that a service downloads: none of them was refused. */
+  coming?: Set<string>
+  /** Told of each file that begins to open; what it answers, once it ended. */
+  takes?: (file: string) => () => void
   episodeStart?: number
   clients: readonly DebridClient[]
   waysOf: (file: Candidate) => Ways
@@ -621,6 +648,11 @@ type Opening = {
   options: SourceOptions
   /** The keys open only what is cached: they are Chaves do Finder. */
   cachedOnly: boolean
+  /** Whether something ready, or a list that still comes, has its turn after
+   * `selected`. */
+  goesOn?: (selected?: Candidate) => boolean
+  /** A service already downloads a file for the play: none is added to it. */
+  readyOnly?: boolean
   /** Which accounts a check leaves alone meanwhile. */
   turn: PlayTurn
   /** What the tracks reveal about language and compatibility. */
@@ -1196,6 +1228,16 @@ function episodeFailure(error: unknown) {
   return error
 }
 
+/** The share of a file when it is not half of a long time: with too little left to
+ * tell a service that is down, what comes after it still has the other half, and
+ * beside a download no file is waited for longer than that (#6242). */
+function lastShare({ ends, goesOn, readyOnly }: Opening) {
+  if (!goesOn) return undefined
+  const share = Math.max(0, ends - Date.now()) / 2
+  if (readyOnly) return Math.min(share, SILENCE_MS)
+  return share < SILENCE_MS ? share : undefined
+}
+
 /** What `open` gets of the file through the first of `ways` that has it, each
  * with its share of the time (`stalled-file.ts`). `rest` are the files that
  * are left after it. */
@@ -1245,7 +1287,7 @@ const throughShares = <A>(
             ends: opening.ends,
             alternativeMs:
               opening.episodeStart === undefined
-                ? undefined
+                ? lastShare(opening)
                 : Math.max(
                     0,
                     opening.episodeStart + EPISODE_IDLE_MS - Date.now(),
@@ -1260,7 +1302,11 @@ const throughShares = <A>(
               !opening.options.ahead &&
               !opening.lists.reading(client.account) &&
               !fetches &&
-              (otherKey() || givesWay(selected, rest(), opening, answered)),
+              (otherKey() ||
+                givesWay(selected, rest(), opening, answered) ||
+                // Beside a download, the play goes back to it.
+                (opening.goesOn !== undefined && opening.readyOnly) ||
+                opening.goesOn?.(selected) === true),
             keeps:
               keeps &&
               ((late) => {
@@ -1504,6 +1550,7 @@ async function openThrough(
   opening: Opening,
   open: Open,
 ): Promise<OpenedThrough> {
+  const ended = opening.takes?.(playbackFile(selected))
   try {
     return (
       opening.languages.opened(selected) ??
@@ -1517,8 +1564,14 @@ async function openThrough(
       (await openAnew(selected, through, opening, open))
     )
   } catch (error) {
+    if (opening.languages.leftOut(selected))
+      opening.lacking?.add(playbackFile(selected))
+    if (isPreparing(error)) opening.coming?.add(playbackFile(selected))
     if (error instanceof ReconsiderFile) error.file = selected
+    else opening.consumed?.add(playbackFile(selected))
     throw error
+  } finally {
+    ended?.()
   }
 }
 
@@ -2251,6 +2304,7 @@ async function firstOpening(
             ahead: options.ahead,
             pressed: opening.covers(selected),
             lists: opening.lists,
+            ...(opening.readyOnly && { readyOnly: true }),
           }),
       )
       return { ...opened, skipped, rejected }
@@ -2260,6 +2314,15 @@ async function firstOpening(
       if (slow === 'next') continue
       if (slow) return slow
       failure = candidateFailure(error, selected, rejected, failure)
+      // What is ready plays meanwhile, from this list or from the next one.
+      if (
+        failure === 'preparing' &&
+        !forPeers(error, selected, options) &&
+        opening.goesOn?.(selected)
+      )
+        return options.step
+          ? advanceFile(selected, failure, attempted, 0)
+          : noneOpened(failure, skipped + 1)
       const { fetching, other } = await whileFetching(
         error,
         selected,
@@ -2351,10 +2414,11 @@ async function rankedCandidates(
       deadline,
       whole,
       more,
+      time.release,
     )
   const listing = read(remaining)
-  let inventory: Promise<void>[] = []
   let others = async () => {}
+  let nextAccount: () => Promise<unknown> | undefined = () => undefined
   let hasFile: (file: Candidate) => boolean = () => true
   function arrange(streams: Stream[], keys: readonly PlayKey[], list: List) {
     const ranking = { ...options, debrid, keys }
@@ -2368,13 +2432,11 @@ async function rankedCandidates(
       return false
     })
     const matching = allowed.filter((file) => {
-      const loss =
-        incompatibility(file, media, options) ??
-        ((file.resolution ?? 0) < list.minimum ? 'quality' : undefined)
+      const loss = incompatibility(file, media, options)
       if (loss) losses.set(file, loss)
       return !loss
     })
-    const compatible = atLastHeight(
+    const compatible = lastHeightFirst(
       matching,
       options,
       (file) => keys.some(({ held }) => held?.has(file.hash)) && hasFile(file),
@@ -2435,25 +2497,51 @@ async function rankedCandidates(
             options.independent?.(file) === true)))
     if (mayLead(options.preferredFile, compatible, playsNow))
       preferLastFile(compatible, options)
+    /** Those of `some` that may open now: a lower one waits while a better one may
+     * come (#6242). */
+    function leadsOf(some: readonly Candidate[]) {
+      if (!list.minimum || time.release.aborted) return [...some]
+      const isReady = (file: Candidate) =>
+        isDirect(file) ||
+        keys.some(({ held, cached }) =>
+          [held, cached].some((files) => files?.has(file.hash)),
+        )
+      const high = some.filter((file) => (file.resolution ?? 0) >= list.minimum)
+      // Only a link ended the wait for the list: one whose language was assumed
+      // gives way to it, and to what still comes.
+      const isNamed = (file: Candidate) => file.heard || !file.ambiguousAudio
+      const links = high.filter(isDirect)
+      if (
+        links.length &&
+        askedLanguages(options) !== undefined &&
+        !high.some((file) => !isDirect(file) && isNamed(file))
+      )
+        return links
+      // An account that did not answer may hold what the others would download.
+      const ready = high.filter(isReady)
+      return keys.every(({ held }) => held) || !ready.length ? high : ready
+    }
     const { waiting } = list
     return {
       ranking,
       evaluate(asked: boolean | undefined) {
-        const kept = new Set(compatible)
-        for (const file of matching)
-          if (!kept.has(file)) losses.set(file, 'lastHeight')
         observeEvaluation(losses, compatible, asked)
       },
       files,
       allowed,
       compatible,
+      leads: leadsOf(compatible),
+      leadsOf,
+      opensAt: list.opensAt,
       keys,
       signal,
       ends: time.ends,
       deadline,
       resume: list.resume,
+      /** The next answer of an account that said nothing yet. */
+      account: nextAccount,
+      /** What this list tried. It is not asked for again in the next one. */
       consumed: new Set<string>(),
-      inventory,
       search,
       waysOf,
       playsNow,
@@ -2470,44 +2558,36 @@ async function rankedCandidates(
       },
     }
   }
-  // Addon replies are cumulative within a numbering. The other episode
-  // numbering can answer with a disjoint list while inventory is pending.
-  const parallel = (options.preparationWidth ?? 1) > 1
-  const languages = askedLanguages(options) ?? []
-  /** What an account said it holds of files in the asked language. A listing
-   * that names no language counts: preparation reads the tracks. */
-  function confirmedOf(
-    files: readonly Candidate[],
-    known: readonly PlayKey[],
-    { opensAt }: List,
-  ) {
-    const ready = files.filter(
-      (file) =>
-        viaDebrid(file) &&
-        !file.unshown &&
-        mayHaveOneOf(file, languages) &&
-        debridWays(file, { ...options, debrid }, known)[0]?.cached?.has(
-          file.hash,
-        ) === true,
-    )
-    if (ready.some((file) => (file.resolution ?? 0) >= opensAt)) return 'enough'
-    // Above 1080p she picked the quality, and nothing lower stands in for it.
-    return ready.length && opensAt <= 1080 ? 'reserve' : undefined
-  }
-  function advance(list: List) {
-    const { waiting, resume } = list
-    if (!parallel || !waiting || !resume) return undefined
-    return read(() => resume('refill')).then((later) => {
-      const known = new Set(later.streams.map(listedFile))
-      const previous = list.streams.filter(
-        (file) => !known.has(listedFile(file)),
-      )
-      if (!previous.length) return later
-      return {
-        ...later,
-        streams: [...previous, ...later.streams],
-      }
+  const isPeer = (s: Stream) =>
+    !isDirect(s) && options.independent?.(s) === true
+  // A file is prepared as soon as it is known, and the rest is heard meanwhile.
+  if (mayStartEarly(options, whole) && preparesAll(options)) {
+    const asked = keysAsTheyAnswer(clients, {
+      signal: time.inventory,
+      cancelled: time.done ?? options.signal,
+      listing,
     })
+    const list = await listing
+    signal.throwIfAborted()
+    let { streams } = list
+    let counting = streams.some(isPeer)
+    const counted = withLiveSeeds(streams, isPeer).then((live) => {
+      streams = live
+      counting = false
+    })
+    const again = () => {
+      const now = arrange(streams, asked.keys, list)
+      list.keep(now.files, true)
+      return now
+    }
+    return {
+      ...again(),
+      /** The same list, with what is known now. */
+      again,
+      accounts: streams.every(isDirect) ? [] : asked.pending,
+      counted: counting ? counted : undefined,
+      isCounted: () => !counting,
+    }
   }
   const holdings = await timed('debrid-list', () =>
     heldByKeys(
@@ -2519,70 +2599,58 @@ async function rankedCandidates(
           ? AbortSignal.abort()
           : (time.done ?? options.signal),
         listing,
-        parallel,
-        advance,
-        independent: (list) => list.independent(),
+        release: time.release,
+        more: (list) => (list.minimum ? list.resume?.() : undefined),
       },
       (list, known) => {
-        const files = arrange(list.streams, known, list).compatible
-        const confirmed = parallel ? confirmedOf(files, known, list) : undefined
-        const [first] = files
-        if (!first || !viaDebrid(first)) return { confirmed }
-        const [way] = debridWays(first, { ...options, debrid }, known)
-        return {
-          confirmed,
-          lead: way?.cached?.has(first.hash)
-            ? { file: playbackFile(first), client: way.client }
-            : undefined,
+        const { leads, compatible } = arrange(list.streams, known, list)
+        const readyAs = (file: Candidate | undefined) => {
+          if (!file) return undefined
+          if (isDirect(file)) return { file: playbackFile(file) }
+          if (!viaDebrid(file)) return undefined
+          const [way] = debridWays(file, { ...options, debrid }, known)
+          return way?.cached?.has(file.hash)
+            ? { file: playbackFile(file), client: way.client }
+            : undefined
         }
+        const lead = readyAs(leads[0])
+        return lead ?? (list.minimum ? readyAs(compatible[0]) : undefined)
       },
     ),
   )
   signal.throwIfAborted()
   const { list, keys } = holdings
   others = holdings.others
-  if (list.streams.some((file) => !isDirect(file))) inventory = holdings.pending
+  nextAccount = holdings.next
   if (options.lastHeight !== undefined)
     hasFile = await heldFiles<Candidate>(
       (holds) => {
         hasFile = holds
         arrange(list.streams, keys, list)
       },
-      (file) => entryHasFile(keys, file, signal),
+      (file) =>
+        entryHasFile(keys, file, AbortSignal.any([signal, time.over.signal])),
     )
   const holds = ({ hash }: Stream) => keys.some(({ held }) => held?.has(hash))
   // Seeds only matter for what the device plays as a torrent, and never for
   // what the debrid already holds (#2814).
-  const counting = withLiveSeeds(
-    list.streams,
-    (s) => !isDirect(s) && !holds(s) && options.independent?.(s) === true,
-  )
-  if (mayStartEarly(options, whole)) {
+  const counting = withLiveSeeds(list.streams, (s) => isPeer(s) && !holds(s))
+  if (mayStartEarly(options, whole) && !holdings.isOld) {
     const now = arrange(list.streams, keys, list)
     // Counts only order the peers: a file that may start does not wait for them.
-    if (
-      leadsAnyway(now.compatible, holds, options, now.playsNow) ||
-      (parallel &&
-        (confirmedOf(now.compatible, keys, list) === 'enough' ||
-          now.compatible.some(
-            (file) =>
-              isDirect(file) &&
-              mayHaveOneOf(file, languages) &&
-              (file.resolution ?? 0) >= list.opensAt,
-          )))
-    ) {
+    if (leadsAnyway(now.leads, holds, options, now.playsNow)) {
       list.keep(now.files, true)
       return now
     }
   }
   const counted = arrange(await counting, keys, list)
-  const [lead] = counted.compatible
+  const [lead] = counted.leads
   if (
     list.resume &&
-    !inventory.length &&
-    waitForAddons(list.waiting, options, lead, counted.playsNow)
-  )
-    return rankedCandidates(
+    (holdings.isOld ||
+      waitForAddons(list.waiting, options, lead, counted.playsNow))
+  ) {
+    const next: Promise<typeof counted> = rankedCandidates(
       media,
       clients,
       options,
@@ -2592,10 +2660,38 @@ async function rankedCandidates(
       search,
       list.resume,
     )
+    return unlessSooner(next, nextAccount, () => {
+      const now = arrange(list.streams, keys, list)
+      const [first] = now.leads
+      if (!first || !isReadyIn(now, first) || !now.playsNow(first))
+        return undefined
+      list.keep(now.files, true)
+      return now
+    })
+  }
   list.keep(counted.files, list.waiting > 0)
   return counted
 }
 type List = Awaited<ReturnType<typeof numberedList>>
+
+/** The `next` list, unless an account that answers meanwhile has a file of this
+ * one `ready` (#6242). */
+async function unlessSooner<A extends object>(
+  next: Promise<A>,
+  nextAccount: () => Promise<unknown> | undefined,
+  ready: () => A | undefined,
+): Promise<A> {
+  const ended = next.then(
+    () => true,
+    () => true,
+  )
+  for (let more = nextAccount(); more; more = nextAccount()) {
+    if (await Promise.race([ended, more.then(() => false)])) break
+    const now = ready()
+    if (now) return now
+  }
+  return next
+}
 
 /** Whether an entry of one of the accounts has the file itself. A service that
  * tells its cache has every file of the torrent. */
@@ -2737,13 +2833,17 @@ async function openInLanguage(
   media: Media,
   opening: Opening,
   compatible: Candidate[],
+  /** With the ones that wait for a better file, and may still play in the place of
+   * one that the service would have to download. */
+  all: Candidate[] = compatible,
 ): Promise<OpenedRanked | Advanced> {
+  const leads = new Set(compatible)
   const failed = new Set<Candidate>()
   const rejected = new Set<string>()
   const progress = new Set<string>()
   for (;;) {
-    const files = opening.languages.arrange(
-      compatible.filter(
+    const left = opening.languages.arrange(
+      all.filter(
         (c) =>
           !failed.has(c) &&
           !opening.stalled.has(c) &&
@@ -2751,6 +2851,7 @@ async function openInLanguage(
           !(opening.options.step && failedBeside(opening.beside, c)),
       ),
     )
+    const files = left.filter((file) => leads.has(file))
     if (!files.length) {
       const preparing = leftPreparing(opening, compatible)
       if (!preparing) {
@@ -2761,7 +2862,7 @@ async function openInLanguage(
       continue
     }
     try {
-      const opened = await openRanked(media, opening, files)
+      const opened = await openRanked(media, opening, files, left)
       if ('advance' in opened) return opened
       return {
         ...opened,
@@ -2784,22 +2885,30 @@ async function openRanked(
   media: Media,
   opening: Opening,
   compatible: Candidate[],
+  all: Candidate[],
 ): Promise<OpenedRanked | Advanced> {
   const first = compatible[0]!
-  if (isDirect(first)) return openAfterLinks(media, opening, compatible)
+  if (isDirect(first)) return openAfterLinks(media, opening, compatible, all)
   if (!viaDebrid(first))
     return { independent: first, skipped: 0, rejected: new Set<string>() }
   const link = compatible.findIndex(isDirect)
-  if (link < 0) return openWithDebrid(media, opening, compatible, compatible)
+  if (link < 0) return openWithDebrid(media, opening, compatible, all)
   const files = compatible.slice(0, link)
   try {
-    const opened = await openWithDebrid(media, opening, files, compatible)
+    const opened = await openWithDebrid(media, opening, files, all)
     return 'independent' in opened && opened.independent
       ? await linkBeforePeers(opened, opening, compatible)
       : opened
   } catch (error) {
     if (!fileFailed(error)) throw error
-    return openRanked(media, opening, compatible.slice(link))
+    // What is ready comes next, whatever its place.
+    if (reason(error) === 'preparing' && opening.goesOn?.()) throw error
+    return openRanked(
+      media,
+      opening,
+      compatible.slice(link),
+      all.filter((file) => !files.includes(file)),
+    )
   }
 }
 
@@ -2843,17 +2952,24 @@ async function openAfterLinks(
   media: Media,
   opening: Opening,
   compatible: Candidate[],
+  all: Candidate[],
 ): Promise<OpenedRanked | Advanced> {
   const { file, link, failed, behind } = await linkFirst(compatible, {
     ...opening.options,
     enough: opening.search.enough,
   })
+  for (const dead of failed) opening.consumed?.add(playbackFile(dead))
   if (!file) throw new Tried(failed.length, false)
   const rejected = new Set(failed.map(playbackFile))
   const skipped = failed.length
   if (link) return { link, direct: file, skipped, rejected }
   const rest = [...compatible.slice(compatible.indexOf(file)), ...behind]
-  const opened = await openRanked(media, opening, rest)
+  const opened = await openRanked(
+    media,
+    opening,
+    rest,
+    all.filter((other) => !failed.includes(other)),
+  )
   if ('advance' in opened) return opened
   return {
     ...opened,
@@ -3050,6 +3166,11 @@ async function throughPreparation<A>(
   }
 }
 
+/** Whether the play prepares its files side by side. One that only takes what is
+ * ready opens in the order of the list. */
+const preparesAll = (options: SourceOptions) =>
+  preparationOptions(options).preparationWidth !== undefined
+
 function preparationOptions(options: SourceOptions): SourceOptions {
   const configured = Number(process.env.FILMES_PREPARATION_WIDTH)
   const width = options.preparationWidth ?? configured
@@ -3061,6 +3182,7 @@ function preparationOptions(options: SourceOptions): SourceOptions {
     options.pickedFile ||
     options.expectedFile ||
     options.readyDebrid ||
+    options.onlyReady ||
     options.preparingOnly ||
     options.preferredFile ||
     options.refresh ||
@@ -3098,7 +3220,7 @@ export async function resolveAddon(
   const played = await throughPool(
     clientsOf(access),
     options.signal,
-    (clients) => {
+    (clients, leave) => {
       // What a key that failed said of a file is not said by the others.
       options.failures?.clear()
       // All of them are asked what they hold.
@@ -3111,6 +3233,7 @@ export async function resolveAddon(
         authorize,
         from,
         done.signal,
+        leave,
       ).finally(() => done.abort())
     },
     Boolean(options.ahead),
@@ -3294,12 +3417,12 @@ const linkedFile = (
 export async function directOrPeerFile(
   files: readonly Candidate[],
   options: SourceOptions,
-  refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
+  more: MoreFiles = { opensAt: 0, more: () => undefined },
 ) {
   observeFiles('eligible', files)
   options = preparationOptions(options)
   const prepared = options.preparationWidth
-    ? await prepareLinks(files, options, options.preparationWidth, refill)
+    ? await prepareLinks(files, options, options.preparationWidth, more)
     : undefined
   const { file, link, failed } = prepared ?? (await linkFirst(files, options))
   if (file) observeFiles('selected', [file])
@@ -3363,7 +3486,11 @@ async function openedFirst(
 ): Promise<OpenedRanked | Advanced> {
   const { late, stalled } = opening
   const opened = await late
-    .beside(work, (slow, it) => goesBefore(slow, it, opening))
+    .beside(
+      work,
+      (slow, it) => goesBefore(slow, it, opening),
+      (it) => (!it || 'advance' in it) && opening.goesOn?.() === true,
+    )
     .catch((error: unknown) => inPlace(opening, error))
   if ('advance' in opened && opened.advance.slow)
     return inPlace(opening).catch(() => opened)
@@ -3439,6 +3566,20 @@ function goesBeforeNext(
 }
 
 type RankedCandidates = Awaited<ReturnType<typeof rankedCandidates>>
+/** What each list of a play gets from it. */
+type ListOpening = Pick<Opening, 'options' | 'turn' | 'lists'> &
+  Partial<
+    Pick<
+      Opening,
+      | 'readyOnly'
+      | 'late'
+      | 'stalled'
+      | 'goesOn'
+      | 'lacking'
+      | 'coming'
+      | 'takes'
+    >
+  >
 
 /** How a play opens its `candidates`, with the search beside it. */
 function openingOf(
@@ -3448,11 +3589,12 @@ function openingOf(
     options,
     turn,
     lists,
-  }: Pick<Opening, 'clients' | 'options' | 'turn' | 'lists'>,
+    ...play
+  }: ListOpening & Pick<Opening, 'clients'>,
 ): Opening {
   const { ranking, compatible, signal, ends, search } = candidates
   const { waysOf, playsNow } = candidates
-  const late = lateFiles<Candidate, OpenedThrough>()
+  const late = play.late ?? lateFiles<Candidate, OpenedThrough>()
   // Cancel the remaining attempts once a slow file wins.
   const until = (end?: AbortSignal) =>
     end ? AbortSignal.any([end, late.over]) : late.over
@@ -3466,8 +3608,13 @@ function openingOf(
     search,
     options: { ...options, signal: until(options.signal) },
     cachedOnly: clients.every((client) => client.cachedOnly),
+    readyOnly: play.readyOnly,
+    goesOn: play.goesOn,
+    lacking: play.lacking,
+    coming: play.coming,
+    takes: play.takes,
     turn,
-    stalled: new Set<Candidate>(),
+    stalled: play.stalled ?? new Set<Candidate>(),
     covers: pressedOn(options),
     lists,
     languages: new FileTrackChecks(
@@ -3510,132 +3657,608 @@ function episodeOptions(
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
-  {
-    options: requested,
-    turn,
-    lists,
-  }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  play: Pick<Opening, 'options' | 'turn' | 'lists'>,
   authorize: Authorize,
   from: readonly Addon[],
   done: AbortSignal,
+  leave: (failed: KeyFailed) => void,
 ) {
-  const mapped = episodeOptions(media, requested)
-  let options = mapped ?? requested
+  let options = episodeOptions(media, play.options) ?? play.options
   const time = searchTime(options.signal, done)
   const search = unstatedSearch(
     options.ahead ? { ...options, play: undefined } : options,
   )
   let more: ReadMore | undefined
-  let deferred: Awaited<ReturnType<typeof resolveCandidates>> | undefined
+  let next: RankedCandidates | undefined
+  /** The latest list that had something to open. */
+  let opened: RankedCandidates | undefined
+  /** What the play answers if no list after this one plays either. */
+  let last: Unopened | undefined
+  /** The links that go on beside a file that turned out to be ready. */
+  let links: Promise<Resolved> | undefined
+  const rejected = new Set<string>()
+  const serial = passesDownloads(options)
+  /** The slow files go on beside every list that comes after theirs. */
+  const late = lateFiles<Candidate, OpenedThrough>()
+  const stalled = new Set<Candidate>()
+  const lacking = new Set<string>()
+  const coming = new Set<string>()
   let authorization: ReturnType<Authorize> | undefined
   const authorizePlay = () => (authorization ??= authorize())
-  // A listing may look eligible until the file's actual tracks are read.
-  // Every list spends the same search budget and none outlives this play.
-  while (true) {
-    const candidates = await rankedCandidates(
-      media,
-      clients,
-      options,
-      from,
-      false,
-      time,
-      search,
-      more,
-    )
-    // Pending inventories and addon replies share the same free slots. A
-    // completed inventory updates its own keys without restarting discovery.
-    let current = candidates
-    const pending = new Map<Promise<void>, RankedCandidates>()
-    function watch(batch: RankedCandidates) {
-      for (const read of batch.inventory) pending.set(read, batch)
-    }
-    watch(current)
-    let incoming: Promise<RankedCandidates> | undefined
-    const refill = async (work: AbortSignal) => {
-      if (!incoming && current.waiting && current.resume)
-        incoming = current.resume('refill').then((list) => {
-          work.throwIfAborted()
-          return rankedCandidates(
-            media,
-            clients,
-            options,
-            from,
-            false,
-            time,
-            search,
-            async () => list,
-          )
-        })
-      if (!incoming && !pending.size) return undefined
-      const update = await Promise.race([
-        ...Array.from(pending, ([read, batch]) =>
-          read.then(() => ({ read, batch })),
-        ),
-        ...(incoming
-          ? [incoming.then((batch) => ({ read: undefined, batch }))]
-          : []),
+  const ranked = (list?: ReadMore) =>
+    rankedCandidates(media, clients, options, from, false, time, search, list)
+  /** The next list, or none once what is there already answers. A slow file that
+   * opens meanwhile plays from the list before. */
+  async function nextList() {
+    const before = opened
+    if (!serial || !before) return ranked(more)
+    const isFetching = last?.why === 'preparing'
+    const list = ranked(more).catch((error: unknown) => {
+      if (isFetching && !options.signal?.aborted) return undefined
+      throw error
+    })
+    // What an addon just brought still has a moment to be told ready.
+    const released = aborted(time.release).then(async () => {
+      await aborted(AbortSignal.timeout(GRACE_MS))
+      return 'aborted'
+    })
+    for (;;) {
+      const account = before.account()
+      const came = await Promise.race([
+        list.then((next) => ({ next })),
+        late.came.then(() => ({ next: before })),
+        ...(account ? [account.then(() => 'account')] : []),
+        ...(isFetching ? [released] : []),
       ])
-      work.throwIfAborted()
-      if (update.read) {
-        pending.delete(update.read)
-        return {
-          ...update.batch,
-          waiting: current.waiting,
-          resume: current.resume,
+      if (typeof came === 'object') return came.next
+      // The same files, by what is known or may play by now.
+      const tried = new Set([...before.consumed, ...lacking])
+      const left = withoutTried(before, tried)
+      const next = left && isFetching ? readyOf(left, options) : left
+      if (next?.leads.length) return next
+      if (came === 'aborted') return undefined
+    }
+  }
+  const branches = new Branches()
+  const reserve = serial ? new Reserve(time, ranked, openLow) : undefined
+  /** Opens one of the lower files of `list`, apart from what goes on. */
+  function openLow(list: RankedCandidates, low: Candidate) {
+    const given = {
+      ...list,
+      compatible: [low],
+      leads: [low],
+      consumed: new Set<string>(),
+    }
+    return branches.run(
+      given,
+      { ...options, step: undefined },
+      (given, options) =>
+        resolveCandidates(
+          media,
+          clients,
+          { ...play, options, readyOnly: true },
+          authorizePlay,
+          given,
+          hearLater(given, ranked, leave),
+        ),
+    )
+  }
+  const answer = async ({ answer }: Unopened) =>
+    branches.won((await reserve?.ends()) ?? answer())
+  try {
+    // A listing may look eligible until the file's actual tracks are read.
+    // Every list spends the same search budget and none outlives this play.
+    while (true) {
+      const fetching = last?.why === 'preparing'
+      const found = next ?? (await nextList())
+      if (!found) return await answer(last!)
+      const isReadyOnly = fetching && !late.isHere()
+      const candidates = isReadyOnly ? readyOf(found, options) : found
+      if (candidates.leads.length) opened = candidates
+      reserve?.hears(found)
+      next = undefined
+      const later = hearLater(candidates, ranked, leave)
+      const { consumed } = candidates
+      const left = () => {
+        const files = withoutTried(found, new Set([...consumed, ...lacking]))
+        const now = files && isReadyOnly ? readyOf(files, options) : files
+        return now?.leads.length ? now : undefined
+      }
+      const leavesReady = (selected?: Candidate) => {
+        const files = withoutTried(
+          found,
+          new Set([
+            ...consumed,
+            ...lacking,
+            ...(selected ? [playbackFile(selected)] : []),
+          ]),
+        )
+        return files !== undefined && readyOf(files, options).leads.length > 0
+      }
+      const open = (
+        given: RankedCandidates,
+        asked: SourceOptions,
+        more?: Partial<ListOpening>,
+      ) =>
+        resolveCandidates(
+          media,
+          clients,
+          { ...play, ...more, options: asked },
+          authorizePlay,
+          given,
+          later,
+        )
+      const resolve = (given: RankedCandidates, asked: SourceOptions) =>
+        serial
+          ? branches.run(given, asked, (given, asked) =>
+              open(given, asked, {
+                readyOnly: fetching,
+                // The links end apart from the file that goes before them.
+                ...(!given.leads.every(isDirect) && { late }),
+                stalled,
+                lacking,
+                coming,
+                takes: reserve?.takes,
+                goesOn: (selected) =>
+                  !time.signal.aborted &&
+                  (later.resume !== undefined || leavesReady(selected)),
+              }),
+            ).work
+          : open(given, asked)
+      const before = consumed.size
+      const work = options.preparationWidth
+        ? resolve(candidates, options)
+        : unlessReady(candidates, options, ranked, resolve)
+      const end = await endOf(orPlays(work, [links, reserve?.plays.promise]))
+      if ('result' in end) {
+        const { result } = end
+        if ('ready' in result) {
+          next = result.ready
+          links = result.links
+          continue
         }
+        branches.won(result)
+        if (!rejected.size || !('rejectedFiles' in result)) return result
+        const all = new Set([...rejected, ...(result.rejectedFiles ?? [])])
+        return { ...result, rejectedFiles: [...all] }
       }
-      incoming = undefined
-      current = update.batch
-      watch(current)
-      return current
-    }
-    try {
-      const result = await resolveCandidates(
-        media,
-        clients,
-        { options, turn, lists },
-        authorizePlay,
-        candidates,
-        refill,
-      )
-      // A completed catalog can still have a cold episode numbering. The
-      // player stops on an exhausted advance, so finish this authorized
-      // search before reporting the refusal.
-      if (
-        !options.preparationWidth ||
-        !current.resume ||
-        current.waiting ||
-        !('advance' in result) ||
-        result.advance.reason === 'preparing'
-      )
-        return result
-      deferred = result
-      more = current.resume
-      time.signal.throwIfAborted()
-    } catch (error) {
-      more = candidates.resume
-      if (!more && deferred && reason(error) === 'no_source') {
-        time.signal.throwIfAborted()
-        return deferred
-      }
-      if (
-        !more ||
-        options.manual ||
-        options.expectedFile ||
-        reason(error) !== 'no_source'
-      )
-        throw error
-      time.signal.throwIfAborted()
-    }
-    // Another numbering can repeat the same file. Only exclude attempts
-    // that actually failed, both from opening and the player's count.
-    if (candidates.consumed.size)
+      options.signal?.throwIfAborted()
+      const isDownload = end.why === 'preparing'
+      // A stepped player asks for the next file itself. What it stops on, a
+      // download or an exhausted advance, first finishes this search: another
+      // numbering, or a file that is ready.
+      const goesOn =
+        !options.manual &&
+        !options.expectedFile &&
+        (options.preparationWidth
+          ? !isDownload && (!end.advanced || !later.waiting)
+          : isDownload || fetching
+            ? serial
+            : !end.advanced)
+      if (!goesOn) return await answer(end)
+      if (end.advanced) consumed.add(end.advanced)
+      if (!last || weightOf(end) >= weightOf(last)) last = end
+      // Another numbering can repeat the same file. Only exclude attempts
+      // that actually failed, both from opening and the player's count. One that
+      // is slow still opens, and may be what plays.
+      const slow = new Set([...stalled].map(playbackFile))
+      const failed = [...consumed].filter((id) => !slow.has(id))
       options = {
         ...options,
-        blocked: new Set([...(options.blocked ?? []), ...candidates.consumed]),
+        ...(failed.length && {
+          blocked: new Set([...(options.blocked ?? []), ...failed]),
+        }),
+        ...(slow.size + lacking.size && {
+          passed: new Set([...(options.passed ?? []), ...slow, ...lacking]),
+        }),
       }
+      for (const id of failed) if (!coming.has(id)) rejected.add(id)
+      more = later.resume
+      const isOver = time.signal.aborted
+      // What is there already goes before what an addon may still bring.
+      if (serial && !isOver && consumed.size > before) next = left()
+      if (next) continue
+      const isFetching = last.why === 'preparing'
+      if (more && !isOver) continue
+      links = undefined
+      if (!isOver && !isFetching && late.pending()) {
+        await Promise.race([late.settled(), aborted(time.signal)])
+        if (late.isHere()) {
+          next = opened
+          continue
+        }
+      }
+      const low = await reserve?.ends()
+      if (low) return branches.won(low)
+      // The time ended before they answered: nothing says that they do not play.
+      const isSilent = slow.size > 0 && !failed.length
+      const isOpen = more !== undefined || late.pending() || isSilent
+      if (isOpen && !isFetching && !last.advanced) time.signal.throwIfAborted()
+      return last.answer()
+    }
+  } finally {
+    late.stop()
+    reserve?.stop()
+    branches.end()
+    time.over.abort(gaveWay())
   }
 }
+
+/** What a play has under way at once: once it has its answer, all but the one
+ * that gave it ends. */
+class Branches {
+  #answers = new Map<AbortController, unknown>()
+  #winner: unknown
+  /** Runs `open` until it is stopped, or another one wins. */
+  run<A>(
+    given: RankedCandidates,
+    options: SourceOptions,
+    open: (given: RankedCandidates, options: SourceOptions) => Promise<A>,
+  ) {
+    const stop = new AbortController()
+    const until = (signal?: AbortSignal) =>
+      signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
+    this.#answers.set(stop, undefined)
+    const work = open(
+      { ...given, signal: until(given.signal) },
+      { ...options, signal: until(options.signal) },
+    ).then((answer) => {
+      this.#answers.set(stop, answer)
+      return answer
+    })
+    // Who stops it hears no more of it.
+    work.catch(() => undefined)
+    return { work, stop: () => stop.abort(gaveWay()) }
+  }
+  won<A>(answer: A) {
+    this.#winner = answer
+    return answer
+  }
+  end() {
+    for (const [stop, answer] of this.#answers)
+      if (answer === undefined || answer !== this.#winner) stop.abort(gaveWay())
+  }
+}
+const gaveWay = () => new DOMException('Gave its place', 'AbortError')
+
+/** The files below the height a play starts at, for when the time of a search is
+ * nearly over (#6240). They open beside what goes on, and one that opened plays
+ * at the end of the search, or as soon as nothing else is left. */
+class Reserve {
+  /** What plays once the search is over. */
+  plays = Promise.withResolvers<Resolved>()
+  #looks: Promise<Resolved | undefined> | undefined
+  /** The file that is opening now, or that opened. */
+  #trying: Promise<Resolved | undefined> | undefined
+  #tried = new Set<string>()
+  #opening: { file: string; stop: () => void } | undefined
+  /** What the play itself is opening now. */
+  #busy = new Set<string>()
+  #list: RankedCandidates | undefined
+  #isOver = false
+  constructor(
+    private time: ReturnType<typeof searchTime>,
+    private ranked: (list: ReadMore) => Promise<RankedCandidates>,
+    private open: (
+      list: RankedCandidates,
+      low: Candidate,
+    ) => { work: Promise<Resolved>; stop: () => void },
+  ) {
+    void aborted(time.release).then(async () => {
+      this.#looks = this.#look()
+      const opened = await this.#looks
+      if (!opened) return
+      await aborted(time.deadline)
+      this.plays.resolve(opened)
+    })
+  }
+  /** The latest list of the play. */
+  hears(list: RankedCandidates) {
+    this.#list = list
+  }
+  stop() {
+    this.#isOver = true
+  }
+  /** The play opens `file` itself: nobody asks for it twice at a time. */
+  takes = (file: string) => {
+    this.#busy.add(file)
+    if (this.#opening?.file === file) this.#opening.stop()
+    return () => void this.#busy.delete(file)
+  }
+  /** The file that opened, once nothing else plays. What is opening ends first, and
+   * a list that is nearly there has a moment. */
+  async ends() {
+    const moment = aborted(AbortSignal.timeout(GRACE_MS))
+    await Promise.race([this.#looks, moment])
+    return this.#trying
+  }
+  async #look() {
+    for (let list = this.#list; list && !this.#isOver;) {
+      this.#trying = this.#first(list)
+      const opened = await this.#trying
+      if (opened) return opened
+      list = await this.#after(list)
+    }
+    return undefined
+  }
+  async #after({ resume }: RankedCandidates) {
+    if (!resume || this.time.signal.aborted) return undefined
+    return this.ranked(resume).catch((error: unknown) => {
+      // The play hears of it as well.
+      console.warn('Finder resolver reserve', reason(error))
+      return undefined
+    })
+  }
+  async #first(list: RankedCandidates) {
+    for (const low of list.compatible) {
+      const file = playbackFile(low)
+      const isIts =
+        (low.resolution ?? 0) < list.opensAt &&
+        !list.consumed.has(file) &&
+        !this.#tried.has(file) &&
+        !this.#busy.has(file) &&
+        isReadyIn(list, low)
+      if (!isIts) continue
+      if (this.#isOver) return undefined
+      this.#tried.add(file)
+      const { work, stop } = this.open(list, low)
+      this.#opening = { file, stop }
+      const opened = await work.catch((error: unknown) => {
+        console.warn('Finder resolver reserve', reason(error))
+        return undefined
+      })
+      this.#opening = undefined
+      if (opened && 'url' in opened) return opened
+      if (opened && 'link' in opened) return opened
+    }
+    return undefined
+  }
+}
+
+/** Whether the file needs no download. */
+const isReadyIn = (
+  { waysOf }: { waysOf: (file: Candidate) => Ways },
+  file: Candidate,
+): boolean =>
+  isDirect(file) ||
+  (viaDebrid(file) && waysOf(file).now.some(({ id }) => id !== undefined))
+
+type Resolved = Awaited<ReturnType<typeof resolveCandidates>>
+/** A list none of which played: why, and the answer that says so. */
+type Unopened = {
+  why: string
+  /** The file that the player would ask to go on from. */
+  advanced?: string
+  answer: () => Exclude<Resolved, { ready: unknown }>
+}
+
+/** What a play answers once several lists failed: a download that began says more
+ * than a file to go on from, and that more than a refusal. */
+const weightOf = ({ why, advanced }: Unopened) => {
+  if (why === 'preparing') return 3
+  if (advanced !== undefined) return 2
+  return why === 'file_restricted' ? 1 : 0
+}
+
+/** How one list ended. Any failure that is not of its files goes to who asked. */
+async function endOf<A extends object>(
+  work: Promise<A | Resolved>,
+): Promise<{ result: A | Resolved } | Unopened> {
+  try {
+    const result = await work
+    if (!('advance' in result)) return { result }
+    const { reason: why, fileId } = (result as Advanced).advance
+    return { why, advanced: fileId, answer: () => result as Resolved }
+  } catch (error) {
+    if (!fileFailed(error)) throw error
+    return {
+      why: reason(error),
+      answer: () => {
+        throw error
+      },
+    }
+  }
+}
+
+/** Whether a file that is ready plays in the place of one that the service began
+ * to download: not in a play that asks for one file, nor for a quality. */
+const passesDownloads = (options: SourceOptions) =>
+  options.preparationWidth === undefined &&
+  mayStartEarly(options, false) &&
+  !options.manual &&
+  !options.expectedFile &&
+  !options.pickedFile &&
+  !options.ahead &&
+  !options.readyDebrid &&
+  !options.preparingOnly &&
+  !picksQuality(options)
+
+/** The files of the list that need no download, in a language she asked for. */
+function readyOf(candidates: RankedCandidates, options: SourceOptions) {
+  const languages = askedLanguages(options)
+  const compatible = candidates.compatible.filter(
+    (file) =>
+      (!languages || mayHaveOneOf(file, languages)) &&
+      isReadyIn(candidates, file),
+  )
+  return { ...candidates, compatible, leads: candidates.leadsOf(compatible) }
+}
+
+/** The same list without the files that were `tried`, or none when nothing of it
+ * may open now. */
+function withoutTried(
+  candidates: RankedCandidates,
+  tried: ReadonlySet<string>,
+) {
+  const compatible = candidates.compatible.filter(
+    (file) => !tried.has(playbackFile(file)),
+  )
+  const leads = candidates.leadsOf(compatible)
+  return leads.length ? { ...candidates, compatible, leads } : undefined
+}
+
+type Later = ReturnType<typeof hearLater>
+
+/** What a play that already prepares its files still hears (#6242): an account, an
+ * addon or a count of seeds that comes late moves the files. Nothing asks
+ * twice. */
+function hearLater(
+  first: RankedCandidates,
+  ranked: (list: ReadMore) => Promise<RankedCandidates>,
+  leave: (failed: KeyFailed) => void,
+) {
+  const answers = new Latecomers<'accounts' | 'addons' | 'counts'>()
+  const batches: RankedCandidates[] = []
+  const failed = new Map<DebridClient, KeyFailed>()
+  let views: readonly RankedCandidates[] | undefined
+  let resume: ReadMore | undefined
+  let waiting = 0
+  function add(batch: RankedCandidates) {
+    batches.unshift(batch)
+    views = batches.length === 1 ? batches : undefined
+    resume = batch.resume
+    waiting = batch.waiting
+    if (!('again' in batch)) return
+    for (const account of batch.accounts)
+      answers.add(
+        'accounts',
+        account.then((error) => {
+          if (error) failed.set(error.client, error)
+          views = undefined
+        }),
+      )
+    if (batch.counted)
+      answers.add(
+        'counts',
+        batch.counted.then(() => (views = undefined)),
+      )
+    if (waiting && resume) ask(resume, 'refill')
+  }
+  function ask(asked: ReadMore, purpose?: 'refill') {
+    resume = undefined
+    answers.add(
+      'addons',
+      asked(purpose)
+        .then((list) => ranked(async () => list))
+        .then(add, (error: unknown) => {
+          // It cannot invalidate what is being prepared already.
+          console.warn('Finder resolver preparation discovery', reason(error))
+          waiting = 0
+        }),
+    )
+  }
+  add(first)
+  return {
+    answers,
+    failed,
+    /** The lists so far, the latest first, each with what is known now. */
+    views: () =>
+      (views ??= batches.map((batch) =>
+        'again' in batch ? { ...batch, ...batch.again() } : batch,
+      )),
+    fail(error: KeyFailed) {
+      failed.set(error.client, error)
+      leave(error)
+    },
+    /** Asks the other numbering of an episode, which nobody began yet. */
+    widen() {
+      if (waiting || !resume || !('again' in first)) return false
+      ask(resume)
+      return true
+    },
+    get resume() {
+      return resume
+    },
+    get waiting() {
+      return waiting
+    },
+  }
+}
+
+/** What `resolve` answers, unless only links are asked meanwhile and a file that
+ * an account holds turns up: a link that did not answer yet holds back none that
+ * is ready (#6242). */
+async function unlessReady<A extends object>(
+  candidates: RankedCandidates,
+  options: SourceOptions,
+  ranked: (list: ReadMore) => Promise<RankedCandidates>,
+  resolve: (given: RankedCandidates, options: SourceOptions) => Promise<A>,
+): Promise<A | { ready: RankedCandidates; links: Promise<A> }> {
+  const { leads, waiting, resume } = candidates
+  if (options.manual || !leads.every(isDirect))
+    return resolve(candidates, options)
+  let isOver = false
+  const never = new Promise<never>(() => {})
+  /** The files of a list with those that are ready first, once some are. */
+  function readyIn(later: RankedCandidates): RankedCandidates | undefined {
+    const isReady = (file: Candidate) =>
+      viaDebrid(file) &&
+      later.playsNow(file) &&
+      (file.resolution ?? 0) >= later.opensAt &&
+      later.waysOf(file).now[0]?.id !== undefined
+    const all = later.leadsOf(later.compatible)
+    const held = later.compatible.filter(isReady)
+    if (!held.length) return undefined
+    const leads = [...held, ...all.filter((file) => !isReady(file))]
+    return { ...later, leads, compatible: leadingWith(held, later) }
+  }
+  async function byAddons(more = resume): Promise<RankedCandidates> {
+    if (!more) return never
+    const list = await more('refill')
+    if (isOver) return never
+    const later = await ranked(async () => list)
+    return readyIn(later) ?? (later.waiting ? byAddons(later.resume) : never)
+  }
+  async function byAccounts(): Promise<RankedCandidates> {
+    const account = candidates.account()
+    if (!account) return never
+    await account
+    return readyIn(candidates) ?? byAccounts()
+  }
+  const unheard = (error: unknown) => {
+    // The links go on without it.
+    if (!isOver)
+      console.warn('Finder resolver preparation discovery', reason(error))
+    return never
+  }
+  const links = resolve(candidates, options)
+  // Once another file took its place, nobody hears how it ended.
+  links.catch(() => undefined)
+  try {
+    return await Promise.race([
+      links,
+      Promise.race([
+        waiting ? byAddons().catch(unheard) : never,
+        byAccounts().catch(unheard),
+      ]).then((ready) => ({ ready, links })),
+    ])
+  } finally {
+    isOver = true
+  }
+}
+
+/** What `work` answers, unless one of the `others` plays before it. */
+function orPlays<A extends object>(
+  work: Promise<A>,
+  others: readonly (Promise<Resolved> | undefined)[],
+): Promise<A | Resolved> {
+  const never = new Promise<never>(() => {})
+  const plays = others.map((other) =>
+    other
+      ? other.then(
+          (answer) => ('advance' in answer ? never : answer),
+          // The list that it is from said so already.
+          () => never,
+        )
+      : never,
+  )
+  return Promise.race([work, ...plays])
+}
+
+const leadingWith = (
+  held: readonly Candidate[],
+  { compatible }: RankedCandidates,
+) => [...held, ...compatible.filter((file) => !held.includes(file))]
 
 /** Whether the time an episode has to start counts for this request: she asked for
  * it to play, and for no file or quality of it. */
@@ -3656,50 +4279,6 @@ function episodeStartOf(
   const start: { at?: number } = episodeStarts.of(play) ?? {}
   start.at ??= ends - SEARCH_MS - Math.min(startupMs, SLOW_START_MS)
   return start.at
-}
-
-const INVENTORY_READS = 2
-
-/** Keep at most two inventory reads per service (#2499). Links can share
- * an origin but an independent origin wins a tie at the same height. */
-function nextPreparation(
-  routes: Map<Candidate, string[]>,
-  reserveHD?: () => boolean,
-) {
-  return (
-    waiting: Candidate[],
-    active: Candidate[],
-    canWaitForRefill: boolean,
-  ) => {
-    const busy = active.flatMap((file) => routes.get(file)!)
-    const room = (file: Candidate) =>
-      isDirect(file) ||
-      routes
-        .get(file)!
-        .every(
-          (route) =>
-            busy.filter((one) => one === route).length < INVENTORY_READS,
-        )
-    const free = (file: Candidate) =>
-      routes.get(file)!.every((route) => !busy.includes(route))
-    const height = Math.min(
-      1080,
-      Math.max(...active.concat(waiting).map((file) => file.resolution ?? 0)),
-    )
-    const available = waiting.filter(
-      (file) => (file.resolution ?? 0) >= height && room(file),
-    )
-    // A failed HD probe can leave only a lower resolution in this queue
-    // while an inventory lookup can still promote an HD file.
-    if (height < 1080 && canWaitForRefill && reserveHD?.()) return undefined
-    const first = available[0]
-    if (!first || !active.length) return first
-    return (
-      available.find(
-        (file) => file.resolution === first.resolution && free(file),
-      ) ?? first
-    )
-  }
 }
 
 /** Ranking may assume English for an unnamed release. Only a listing
@@ -3729,9 +4308,7 @@ async function prepareLink(
   return null
 }
 
-function directRoute(file: Candidate) {
-  return [new URL(file.direct!.url).origin]
-}
+const directRoute = (file: Candidate) => [new URL(file.direct!.url).origin]
 
 // A peer skips the HTTP probe, so the listing or known tracks must
 // establish original audio and the device must support the picture.
@@ -3739,147 +4316,181 @@ function readyPeer(file: Candidate, languages: readonly string[]) {
   return !file.unshown && speaksAny(statedOrHeard(file), languages)
 }
 
-function independentPeer(file: Candidate, options: SourceOptions) {
-  return (
-    file.route === 'torrent' && readyPeer(file, askedLanguages(options) ?? [])
-  )
+/** What a Casa without a debrid still hears while it prepares its links. */
+export type MoreFiles = {
+  /** The height a file starts at without waiting for a better one. */
+  opensAt: number
+  /** The next files, or none when nothing is left to ask. `cold` asks the other
+   * numbering of an episode, which nobody began yet. */
+  more: (cold: boolean) => Promise<Candidate[] | undefined> | undefined
 }
 
 async function prepareLinks(
   files: readonly Candidate[],
   options: SourceOptions,
   width: PreparationWidth,
-  refill?: (signal: AbortSignal) => Promise<Candidate[] | undefined>,
+  { opensAt, more }: MoreFiles,
 ) {
-  const routes = new Map<Candidate, string[]>()
-  const seen = new Set<string>()
   const languages = askedLanguages(options) ?? []
-  function eligible(batch: readonly Candidate[]) {
-    return batch.filter((file) => {
+  const offers = new Map<string, Offer<Candidate>>()
+  const failed: Candidate[] = []
+  const answers = new Latecomers<'addons'>()
+  function add(batch: readonly Candidate[]) {
+    for (const file of batch) {
       const id = playbackFile(file)
-      if (seen.has(id)) return false
-      if (!isDirect(file) && !readyPeer(file, languages)) return false
-      seen.add(id)
-      routes.set(file, isDirect(file) ? directRoute(file) : [])
-      return true
-    })
+      if (offers.has(id)) continue
+      const link = isDirect(file)
+      if (!link && !readyPeer(file, languages)) continue
+      offers.set(id, {
+        key: id,
+        id,
+        file,
+        // A matching peer needs no HTTP probe or provider download.
+        kind: link ? 'link' : 'ready',
+        high: (file.resolution ?? 0) >= opensAt,
+        routes: link ? directRoute(file) : [],
+      })
+    }
   }
-  async function additional(work: AbortSignal) {
-    const more = await refill?.(work)
-    if (!more) return undefined
-    return eligible(more)
+  function ask(cold: boolean) {
+    const next = more(cold)
+    if (!next) return false
+    answers.add(
+      'addons',
+      next.then((batch) => {
+        if (!batch) return
+        add(batch)
+        ask(false)
+      }),
+    )
+    return true
   }
-  const { candidate, result, failed } = await rankedRecovery(
-    eligible(files),
-    searchTime(options.signal).signal,
-    async (file, work) => {
-      // The caller already checked device support and playback constraints.
-      // A matching peer needs no HTTP probe or provider download.
-      if (!isDirect(file)) return { link: undefined }
+  add(files)
+  ask(false)
+  const { deadline, signal } = searchTime(options.signal)
+  const won = await raceOffers<Candidate, { link?: OpenLink }>({
+    width,
+    signal,
+    deadline,
+    offers: () => [...offers.values()],
+    async prepare({ file, kind }, work) {
+      if (kind === 'ready') return {}
       const link = await prepareLink(file, options, work)
+      if (!link) failed.push(file)
       return link && { link }
     },
-    'ready',
-    {
-      width,
-      next: nextPreparation(routes),
-      observe: options.onPreparation,
-      refill: refill ? additional : undefined,
-    },
-  )
+    pending: () => ({
+      high: answers.awaits('addons'),
+      accounts: false,
+      addons: answers.awaits('addons'),
+    }),
+    news: () => answers.next(),
+    widen: () => ask(true),
+    observe: options.onPreparation,
+  })
+  if (!won) signal.throwIfAborted()
   return {
-    file: candidate,
-    link: result?.link,
+    file: won?.file,
+    link: won?.result.link,
     failed,
-    considered: [...routes.keys()],
+    considered: [...offers.values()].map(({ file }) => file),
   }
 }
 
-/** Only confirmed inventory entries need a provider. A peer route is
- * already authorized by ranking and needs no provider download. */
-function preparedRoutes({ compatible, waysOf, options }: Opening) {
-  const routes = new Map<Candidate, string[]>()
-  for (const file of compatible) {
-    if (file.direct) routes.set(file, directRoute(file))
-    else if (independentPeer(file, options)) routes.set(file, [])
-    else if (viaDebrid(file)) {
-      const services = waysOf(file)
-        .now.filter((way) => way.id)
-        .map(({ client }) => client.service)
-      if (services.length) routes.set(file, [...new Set(services)])
-    }
-  }
-  return routes
-}
-
-/** Several preparations can fall through to the same late service. Count
- * actual reads, releasing the slot before waiting for the opening turn. */
-function inventoryReader() {
-  const active = new Map<string, Set<Promise<void>>>()
-  return async (
-    client: DebridClient,
-    file: Candidate,
-    id: string | undefined,
-    signal: AbortSignal,
-  ) => {
-    const reads = active.get(client.service) ?? new Set<Promise<void>>()
-    active.set(client.service, reads)
-    while (reads.size >= INVENTORY_READS) await Promise.race(reads)
-    signal.throwIfAborted()
-    const done = Promise.withResolvers<void>()
-    reads.add(done.promise)
-    try {
-      observeCandidate(file, 'attempted')
-      return await inspectHeld(client, file, id, signal)
-    } finally {
-      reads.delete(done.promise)
-      done.resolve()
-    }
-  }
-}
-
+/** Opens what an account holds of the file, through that account alone. */
 async function prepareHeld(
   file: Candidate,
+  way: Way & { id: string },
   opening: Opening,
-  signal: AbortSignal,
   attempted: Set<string>,
-  turn: OpeningTurn,
-  read: ReturnType<typeof inventoryReader>,
+  read: () => void,
 ) {
-  const { now, later } = opening.waysOf(file)
-  const heldOnly = (ways: readonly Way[]) => ways.filter((way) => way.id)
-  const { way, got } = await throughWays(
-    {
-      now: heldOnly(now),
-      later: async () => {
+  const { signal } = opening
+  const { client, id } = way
+  const got = await throughClient(client, signal, () =>
+    opening.turn.through(client.account, () =>
+      throughPreparation(opening, client, file, async () => {
+        observeCandidate(file, 'attempted')
+        const ready = await inspectHeld(client, file, id, signal)
         signal.throwIfAborted()
-        // Another copy can use the slot while this one waits for an account.
-        const more = await turn.leaveSlot(later)
+        if (!ready?.link) throw noSource()
+        const held = await heldForPlay(ready, id)
         signal.throwIfAborted()
-        return heldOnly(more)
-      },
-    },
-    signal,
-    ({ client, id }) =>
-      opening.turn.through(client.account, () =>
-        throughPreparation(opening, client, file, async () => {
-          const ready = await read(client, file, id, signal)
-          signal.throwIfAborted()
-          if (!ready?.link) throw noSource()
-          await turn.acquire()
-          signal.throwIfAborted()
-          const held = await heldForPlay(ready, id)
-          signal.throwIfAborted()
-          if (!held) throw noSource()
-          return openReady(client, signal, held, attempted)
-        }),
-      ),
-    // Release before waiting for later keys or reading another service.
-    // A successful opening keeps its turn through track verification.
-    turn.release,
+        if (!held) throw noSource()
+        read()
+        return openReady(client, signal, held, attempted)
+      }),
+    ),
   )
   signal.throwIfAborted()
-  return readied(file, way.client, got, { ...opening, signal }, signal)
+  return readied(file, client, got, opening, signal)
+}
+
+/** One file of the play, with the lists that have it. */
+type Listed = { file: Candidate; batch: Opening; all: readonly Opening[] }
+
+/** The files of every list so far, in the order of the latest one. */
+class PreparationBoard {
+  readonly #openings = new Map<RankedCandidates, Opening>()
+  #views: readonly RankedCandidates[] = []
+  #files: readonly Listed[] = []
+
+  constructor(
+    private readonly first: RankedCandidates,
+    private readonly opening: Opening,
+    private readonly later: Later,
+  ) {
+    this.#openings.set(first, opening)
+  }
+
+  #openingOf(view: RankedCandidates) {
+    const known = this.#openings.get(view)
+    if (known) return known
+    const opening = openingOf(view, this.opening)
+    this.#openings.set(view, opening)
+    return opening
+  }
+
+  files() {
+    const views = this.later.views()
+    if (views === this.#views) return this.#files
+    this.#views = views
+    const openings = views.map((view) => this.#openingOf(view))
+    const files = new Map<string, Listed>()
+    for (const batch of openings)
+      for (const file of batch.compatible) {
+        const id = playbackFile(file)
+        if (!files.has(id)) files.set(id, { file, batch, all: openings })
+      }
+    // The answer counts and names the files of every list.
+    const allowed = new Map<string, Candidate>()
+    for (const view of views)
+      for (const file of view.allowed) {
+        const id = playbackFile(file)
+        if (!allowed.has(id)) allowed.set(id, file)
+      }
+    this.first.allowed = [...allowed.values()]
+    this.first.compatible = [...files.values()].map(({ file }) => file)
+    this.#files = [...files.values()]
+    return this.#files
+  }
+
+  /** The accounts known to hold the file, whichever list said so. */
+  held({ file, all }: Listed) {
+    const ways = new Map<string, Way & { id: string }>()
+    for (const { waysOf } of all)
+      for (const way of waysOf(file).now) {
+        const { client, id } = way
+        if (id === undefined || this.later.failed.has(client)) continue
+        if (!ways.has(client.account)) ways.set(client.account, { ...way, id })
+      }
+    return [...ways.values()]
+  }
+
+  /** Whether the seeds of the peers are counted, which order them. */
+  isCounted() {
+    return this.#views.every((view) => !('again' in view) || view.isCounted())
+  }
 }
 
 async function prepareFromIntent(
@@ -3887,244 +4498,207 @@ async function prepareFromIntent(
   opening: Opening,
   width: PreparationWidth,
   candidates: RankedCandidates,
+  later: Later,
 ) {
   const { options, signal } = opening
-  const routes = preparedRoutes(opening)
-  const batches = new Map<Candidate, Opening>()
-  const seen = new Set([...routes.keys()].map(playbackFile))
-  const listed = new Set(candidates.allowed.map(playbackFile))
-  const eligible = new Set(candidates.compatible.map(playbackFile))
-  type Offer = { file: Candidate; batch: Opening }
-  const unprepared = new Map<string, Offer>()
-  let activeFallback: Offer | undefined
-  // Keep the first rank of each file across cumulative replies. A later
-  // inventory can promote a queued file to a prepared route.
-  function enqueue(batch: Opening) {
-    for (const file of batch.compatible) {
-      const id = playbackFile(file)
-      if (!eligible.has(id)) {
-        eligible.add(id)
-        candidates.compatible.push(file)
-      }
-      if (!seen.has(id) && !unprepared.has(id))
-        unprepared.set(id, { file, batch })
-    }
-  }
-  enqueue(opening)
-  const inventories = [...candidates.inventory]
-  let silence: Promise<void> | undefined
-  /** An account that did not answer yet may have the file ready: none is made to
-   * add it before that, for as long as an account may say nothing. */
-  async function heardAccounts({ file, batch }: Offer, work: AbortSignal) {
-    if (width === 1 || opening.clients.length === 1 || !viaDebrid(file)) return
-    const { promise, resolve } = Promise.withResolvers<void>()
-    const isHeld = () =>
-      batch.waysOf(file).now.some(({ id }) => id !== undefined)
-    if (isHeld()) return
-    silence ??= new Promise((end) => {
-      const timer = setTimeout(end, SILENCE_MS)
-      timer.unref?.()
-    })
-    for (const read of inventories)
-      void read.then(() => {
-        if (isHeld()) resolve()
-      })
-    work.addEventListener('abort', () => resolve(), { once: true })
-    await Promise.race([promise, silence, Promise.all(inventories)])
-    work.throwIfAborted()
-  }
-  let latestResume = candidates.resume
-  async function refill(work: AbortSignal) {
-    // A failed inventory refresh cannot invalidate a probe already in flight.
-    const more = await opening.refill?.(work).catch((error: unknown) => {
-      work.throwIfAborted()
-      console.warn('Finder resolver preparation discovery', reason(error))
-      return undefined
-    })
-    if (!more) return undefined
-    work.throwIfAborted()
-    candidates.waiting = more.waiting
-    for (const file of more.allowed) {
-      const id = playbackFile(file)
-      if (listed.has(id)) continue
-      listed.add(id)
-      candidates.allowed.push(file)
-    }
-    inventories.push(...more.inventory)
-    const batch = openingOf(more, opening)
-    const fresh: Candidate[] = []
-    for (const [file, route] of preparedRoutes(batch)) {
-      const id = playbackFile(file)
-      if (seen.has(id)) continue
-      seen.add(id)
-      unprepared.delete(id)
-      routes.set(file, route)
-      batches.set(file, batch)
-      fresh.push(file)
-    }
-    enqueue(batch)
-    latestResume = more.resume
-    if (activeFallback) candidates.resume = latestResume
-    return fresh
-  }
-  const read = inventoryReader()
+  const { opensAt } = candidates
+  const { answers } = later
+  const languages = askedLanguages(options) ?? []
+  const board = new PreparationBoard(candidates, opening, later)
+  const ways = new Map<string, Listed & { way?: Way & { id: string } }>()
   const attempted = new Set(options.links)
-  let restricted = false
   const rejected = new Set<string>()
-  let fallbackError: unknown
+  /** Every file that did not open, for whatever reason. */
+  const failed = new Set<string>()
+  /** Of those, the ones that an account lists and no longer has: it is asked
+   * for them as for any file it does not hold. */
+  const gone = new Set<string>()
+  /** The offers that ended. */
+  const tried = new Set<string>()
+  let restricted = false
+  let addError: unknown
   let deferred: Advanced | undefined
-  let downloading: Candidate | undefined
-  // Start the sequential fallback only after all prepared routes fail.
-  // The fallback occupies a slot but never awaits the inventory turn.
-  // A confirmed entry can open beside it without a second add.
-  function fallback() {
-    // A confirmed download stops further adds. Only direct probes and confirmed
-    // inventory entries may still replace it.
-    if (downloading) return undefined
-    const next = unprepared.values().next().value
-    if (!next) return undefined
-    // A step can advance after a single refusal. Consume only its file.
-    activeFallback = next
-    const id = playbackFile(next.file)
-    unprepared.delete(id)
-    seen.add(id)
-    candidates.resume = latestResume
-    routes.set(next.file, [])
-    return next.file
+  /** The one the service began to download: it is made to fetch no other. */
+  let downloading: string | undefined
+
+  function offersOf(listed: Listed): Offer<Candidate>[] {
+    const { file, batch } = listed
+    const id = playbackFile(file)
+    const high = (file.resolution ?? 0) >= opensAt
+    const offer = { id, file, high, routes: [] }
+    if (isDirect(file))
+      return [{ ...offer, key: id, kind: 'link', routes: directRoute(file) }]
+    if (file.route === 'torrent')
+      return board.isCounted() && readyPeer(file, languages)
+        ? [{ ...offer, key: id, kind: 'ready' }]
+        : []
+    const ids = board.held(listed)
+    const isGone = gone.has(id)
+    const held = ids.map((way): Offer<Candidate> => {
+      const key = [id, way.client.account].join(' ')
+      ways.set(key, { ...listed, way })
+      const routes = [way.client.service]
+      return { ...offer, key, kind: 'ready', routes }
+    })
+    if (held.some(({ key }) => !tried.has(key)) || (held.length && !isGone))
+      return held
+    const now = batch.waysOf(file)
+    const [way] = now.now
+    const isOut = failed.has(id) && !isGone
+    if (downloading || isOut || !way || later.failed.has(way.client)) return []
+    const key = id + ' add'
+    ways.set(key, listed)
+    return [{ ...offer, key, kind: 'add', fetches: isGone || mustFetch(now) }]
   }
-  async function openRest({ file, batch }: Offer, work: AbortSignal) {
-    await heardAccounts({ file, batch }, work)
+
+  async function addFile({ file, batch }: Listed, work: AbortSignal) {
     const active = {
       ...batch,
       signal: work,
       options: { ...options, signal: work },
     }
-    const opened = await openInLanguage(media, active, [file])
-    if ('advance' in opened) return opened
-    if (
-      'independent' in opened &&
-      !readyPeer(opened.independent, askedLanguages(options) ?? [])
-    )
-      throw new Tried(rejected.size + 1, false)
-    if (
-      'selected' in opened &&
-      (!batch.languages.serves(opened.selected) || wrongEpisode(media, opened))
-    )
-      throw new Tried(rejected.size + 1, false)
-    return opened
-  }
-  async function prepare(
-    file: Candidate,
-    work: AbortSignal,
-    turn: OpeningTurn,
-  ): Promise<OpenedRanked | null> {
-    if (file === activeFallback?.file) {
-      try {
-        const opened = await openRest(activeFallback, work)
-        if ('advance' in opened) {
-          // Even the final listing can still have a probe in flight.
-          // Only return the advance after every preparation has failed.
-          if (opened.advance.reason === 'preparing') downloading = file
-          deferred = opened
-          return null
-        }
-        return opened
-      } catch (error) {
-        work.throwIfAborted()
-        if (!fileFailed(error)) throw error
-        if (reason(error) === 'preparing') downloading = file
-        fallbackError = error
+    try {
+      const opened = await openInLanguage(media, active, [file])
+      work.throwIfAborted()
+      if ('advance' in opened) {
+        // Another file may still play: the answer waits for all of them.
+        if (opened.advance.reason === 'preparing')
+          downloading = playbackFile(file)
+        deferred = opened
         return null
       }
+      const plays =
+        'independent' in opened
+          ? readyPeer(opened.independent, languages)
+          : !('selected' in opened) ||
+            (batch.languages.serves(opened.selected) &&
+              !wrongEpisode(media, opened))
+      return plays ? opened : null
+    } catch (error) {
+      work.throwIfAborted()
+      if (error instanceof KeyFailed) throw error
+      if (!fileFailed(error)) throw error
+      if (reason(error) === 'preparing') downloading = playbackFile(file)
+      addError = error
+      return null
     }
-    if (isDirect(file)) {
-      const link = await prepareLink(file, options, work)
-      return link && { direct: file, link, rejected, skipped: 0 }
-    }
-    if (file.route === 'torrent')
-      return { independent: file, rejected, skipped: 0 }
+  }
+
+  async function openHeld(
+    { file, batch }: Listed,
+    way: Way & { id: string },
+    work: AbortSignal,
+    read: () => void,
+  ) {
+    // One that gives its place may open the same link again.
+    const links = new Set(attempted)
     try {
-      const batch = batches.get(file) ?? opening
       const opened = await timed('debrid-open', () =>
-        prepareHeld(file, batch, work, attempted, turn, read),
+        prepareHeld(file, way, { ...batch, signal: work }, links, read),
       )
       work.throwIfAborted()
       const result = { ...opened, rejected, skipped: 0 }
       if (
-        !opened.url ||
-        !batch.languages.serves(file) ||
-        wrongEpisode(media, result)
-      ) {
-        console.info('Finder resolver preparation unverified file')
-        return null
-      }
-      return result
+        opened.url &&
+        batch.languages.serves(file) &&
+        !wrongEpisode(media, result)
+      )
+        return result
+      console.info('Finder resolver preparation unverified file')
     } catch (error) {
       work.throwIfAborted()
-      if (!(error instanceof ReconsiderFile) && !fileFailed(error)) throw error
+      if (error instanceof KeyFailed) throw error
+      const isOfFile = error instanceof ReconsiderFile || fileFailed(error)
+      if (!isOfFile) throw error
       const why =
         error instanceof ReconsiderFile
           ? 'no_source'
           : candidateFailure(error, file, rejected, 'no_source')
       if (why === 'file_restricted') restricted = true
+      else if (error instanceof DebridFailure) gone.add(playbackFile(file))
       console.info('Finder resolver preparation', why)
       options.failures?.set(playbackFile(file), why)
+    }
+    for (const link of links) attempted.add(link)
+    return null
+  }
+
+  async function prepare(
+    { key, file, kind }: Offer<Candidate>,
+    work: AbortSignal,
+    read: () => void,
+  ): Promise<OpenedRanked | null> {
+    if (kind === 'link') {
+      const link = await prepareLink(file, options, work)
+      return link && { direct: file, link, rejected, skipped: 0 }
+    }
+    if (file.route === 'torrent')
+      return { independent: file, rejected, skipped: 0 }
+    const listed = ways.get(key)!
+    try {
+      return await (listed.way
+        ? openHeld(listed, listed.way, work, read)
+        : addFile(listed, work))
+    } catch (error) {
+      if (!(error instanceof KeyFailed) || work.aborted) throw error
+      // The other accounts and links go on without it.
+      later.fail(error)
       return null
     }
   }
-  const { result, failed } = await rankedRecovery(
-    [...routes.keys()],
+
+  const won = await raceOffers<Candidate, OpenedRanked>({
+    width,
     signal,
-    prepare,
-    'ready',
-    {
-      width,
-      next: nextPreparation(
-        routes,
-        () =>
-          width > 1 &&
-          Array.from(unprepared.values()).some(
-            ({ file }) => viaDebrid(file) && (file.resolution ?? 0) >= 1080,
-          ),
-      ),
-      preference: {
-        preferred: (file) => (file.resolution ?? 0) >= 1080,
-        deadline: candidates.deadline,
-      },
-      observe: options.onPreparation,
-      refill,
-      fallback,
-      awaitMore: () =>
-        width > 1 &&
-        activeFallback !== undefined &&
-        (candidates.waiting > 0 ||
-          (downloading !== undefined && unprepared.size > 0)),
-      // After the final addon, an outstanding inventory can still promote
-      // a queued file. With no such lookup, refill returns immediately.
-      idleTimeoutMs: () =>
-        candidates.waiting
-          ? undefined
-          : Math.min(SILENCE_MS, opening.ends - Date.now()),
+    deadline: candidates.deadline,
+    offers: () => board.files().flatMap(offersOf),
+    async prepare(offer, work, read) {
+      const opened = await prepare(offer, work, read)
+      work.throwIfAborted()
+      tried.add(offer.key)
+      if (!opened && offer.id !== downloading) failed.add(offer.id)
+      return opened
     },
-  )
-  if (result && candidates.deadline.aborted) options.signal?.throwIfAborted()
-  else signal.throwIfAborted()
-  for (const file of failed) {
-    if (file === downloading) continue
-    const id = playbackFile(file)
-    rejected.add(id)
-    if (!result) candidates.consumed.add(id)
-  }
-  if (result) {
+    pending: () => ({
+      // An account can only raise a file that one of the lists has.
+      high:
+        answers.awaits('addons', 'counts') ||
+        (answers.awaits('accounts') &&
+          board
+            .files()
+            .some(
+              (listed) =>
+                viaDebrid(listed.file) &&
+                (listed.file.resolution ?? 0) >= opensAt &&
+                !board.held(listed).length,
+            )),
+      accounts: answers.awaits('accounts', 'counts'),
+      addons: answers.awaits('addons'),
+    }),
+    news: () => answers.next(),
+    widen: () => later.widen(),
+    observe: options.onPreparation,
+  })
+  board.files()
+  candidates.waiting = later.waiting
+  options.signal?.throwIfAborted()
+  if (won) {
+    const { file, result } = won
+    failed.delete(playbackFile(file))
     return {
       ...result,
-      skipped: result.skipped + rejected.size,
-      rejected: new Set([...result.rejected, ...rejected]),
+      skipped: result.skipped + failed.size,
+      rejected: new Set([...result.rejected, ...failed]),
     }
   }
+  for (const id of failed) candidates.consumed.add(id)
   if (deferred) return deferred
-  if (fallbackError) throw fallbackError
-  throw new Tried(rejected.size, restricted)
+  if (reason(addError) === 'preparing') throw addError
+  signal.throwIfAborted()
+  const [failure] = later.failed.values()
+  if (failure) throw failure
+  if (addError) throw addError
+  throw new Tried(failed.size, restricted)
 }
 
 /** What the play opens, from the `first` of its candidates on; the search beside it
@@ -4135,22 +4709,20 @@ function openCandidates(
   opening: Opening,
   candidates: RankedCandidates,
   options: SourceOptions,
+  later: Later,
 ) {
-  const { compatible } = candidates
+  const { compatible, leads } = candidates
   const { beside } = opening
-  return openedFirst(
-    opening,
-    options.readyDebrid
-      ? openBeside(opening, first)
-      : options.preparationWidth
-        ? prepareFromIntent(
-            media,
-            opening,
-            options.preparationWidth,
-            candidates,
-          )
-        : openInLanguage(media, opening, compatible),
-  )
+  function work(): Promise<OpenedRanked | Advanced> {
+    // A slow file of an earlier list opened: nothing else is asked for.
+    if (opening.late.isHere()) return new Promise(() => {})
+    if (options.readyDebrid) return openBeside(opening, first)
+    const width = options.preparationWidth
+    return width
+      ? prepareFromIntent(media, opening, width, candidates, later)
+      : openInLanguage(media, opening, leads, compatible)
+  }
+  return openedFirst(opening, work())
     .catch((error: unknown) => {
       // Who asked is gone, and nobody waits for the search.
       if (options.signal?.aborted) beside?.doneBy(opening.search)
@@ -4168,15 +4740,16 @@ function openCandidates(
 async function resolveCandidates(
   media: Media,
   clients: readonly DebridClient[],
-  { options, turn, lists }: Pick<Opening, 'options' | 'turn' | 'lists'>,
+  play: ListOpening,
   authorize: Authorize,
   candidates: RankedCandidates,
-  refill: Opening['refill'],
+  later: Later,
 ) {
-  const { compatible, signal, playsNow } = candidates
+  const { options } = play
+  const { compatible, leads, signal, playsNow } = candidates
   observeCandidates(candidates)
   observeFiles('eligible', compatible)
-  const [first] = compatible
+  const [first] = leads
   const asked = first && isAskedFor(first, options, playsNow)
   candidates.evaluate(asked)
   if (!first || !asked) return fail('no_source')
@@ -4185,8 +4758,8 @@ async function resolveCandidates(
   if (denied) return denied
   signal.throwIfAborted()
   options.resume?.weigh(new Set(compatible.map(playbackFile)))
-  const opening = openingOf(candidates, { clients, options, turn, lists })
-  opening.refill = refill
+  const opening = openingOf(candidates, { ...play, clients })
+  opening.consumed = candidates.consumed
   if (countsStart(media, options))
     opening.episodeStart = episodeStartOf(options, opening)
   const opened = await openCandidates(
@@ -4195,6 +4768,7 @@ async function resolveCandidates(
     opening,
     candidates,
     options,
+    later,
   )
   return answerWith(media, opened, opening, candidates, options)
 }

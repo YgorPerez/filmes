@@ -1731,7 +1731,9 @@ test.each([
     const silent = Promise.withResolvers<Response>()
     let pending: AbortSignal | undefined
     const initial = mode.startsWith('initial')
-    const wins = ['original', 'initial', 'supported-deep'].includes(mode)
+    const wins = ['original', 'initial', 'serial', 'supported-deep'].includes(
+      mode,
+    )
     const peer = {
       ...torrent('b', mode === 'low' ? '720p' : '1080p'),
       title:

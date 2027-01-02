@@ -3106,7 +3106,7 @@ test('preparation checks actual original dialogue and continues without subtitle
 })
 
 test.each(['a', 'b'] as const)(
-  'inventory reads overlap but only the first usable file (%s) is unrestricted',
+  'inventory reads overlap and the first file that is ready (%s) plays',
   async (first) => {
     const { rd, play } = readyInventory('eng')
     const release = {
@@ -3122,8 +3122,9 @@ test.each(['a', 'b'] as const)(
     await rd.when(() => rd.log.includes('unrestrict/link'))
     release[first === 'a' ? 'b' : 'a']()
     expect(await playing).toMatchObject({ next: first === 'a' ? 1 : 2 })
-    expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(1)
-    expect(rd.reads).toEqual([first])
+    // Two open at most: none holds the turn of the other.
+    expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(2)
+    expect(rd.reads[0]).toBe(first)
   },
 )
 

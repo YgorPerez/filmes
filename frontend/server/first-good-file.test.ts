@@ -27,6 +27,7 @@ import { forgetNumbers } from './source-numbers'
 import { forgetKeptLists } from './kept-list'
 import { discoverUntil, forgetAddonAnswers, PATIENCE_MS } from './sources'
 import { checkTracks } from './track-check'
+import { raceClock } from '../test/play-races'
 
 const film = { film: 'tt0063350', from: 0 }
 const allow = async () => null
@@ -2148,7 +2149,7 @@ test('only automatic recovery uses the same discovery deadline', async () => {
 })
 
 test('a warm mapped episode opens without waiting for a cold primary', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   onTestFinished(() => {
     vi.useRealTimers()
   })
@@ -2170,7 +2171,7 @@ test('a warm mapped episode opens without waiting for a cold primary', async () 
 test.each([true, false])(
   'a pending primary shares its deadline with one alternate (primary wins %s)',
   async (first) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -2192,7 +2193,7 @@ test.each([true, false])(
 test.each([0, PATIENCE_MS])(
   'cancellation stops discovery after %i ms',
   async (delay) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -2401,7 +2402,7 @@ test('the alternate cannot restart an exhausted inspection budget', async () => 
 test.each(['empty', 'dub', 'failure'])(
   'a late original survives an alternate %s',
   async (answer) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -2422,7 +2423,7 @@ test.each(['empty', 'dub', 'failure'])(
 test.each([true, false])(
   'selection stays with the winning listing while opening (canonical wins %s)',
   async (canonical) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -3068,7 +3069,7 @@ test('mapped 720p waits for catalog HD even when the mapped list finishes first 
 test.each([true, false])(
   'after an episode 404 the other numbering opens before the last reply (catalog first: %s) (#6242)',
   async (catalog) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
       closeFileTracks()
@@ -3413,7 +3414,7 @@ test.each([
 ] as const)(
   'a complete UHD list leaves the other numbering racing (catalog first: %s, peer: %s) (#6242)',
   async (catalog, peer) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
       closeFileTracks()
@@ -3471,9 +3472,10 @@ test.each([
     const result = await playing
     expect(result).toMatchObject({
       next: 2,
+      // The latest list comes first: each file keeps its number.
       choices: [
-        { hash: own('a').hash, next: 1 },
         { hash: own('b').hash, next: 2 },
+        { hash: own('a').hash, next: 1 },
       ],
       ...(peer
         ? { independent: { route: 'torrent', audio: ['ja'], resolution: 1080 } }
@@ -3650,6 +3652,10 @@ test.each(['direct', 'inventory'])(
 test.each(['pending', 'failed', 'ready', 'exhausted'])(
   'after a mixed 404, discovery follows the torrent fallback (%s) (#6242)',
   async (mode) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const [quick, slow] = [held('quick'), held('slow')]
     const video = await (await japaneseVideo()).arrayBuffer()
     const heads: string[] = []
@@ -3695,6 +3701,8 @@ test.each(['pending', 'failed', 'ready', 'exhausted'])(
       [quick.addon, slow.addon],
     )
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(heads).toEqual([originalLink('a').direct!.url])
     const torrent = mode === 'ready'
     if (torrent) add.resolve({ id: 'added' })
@@ -3741,6 +3749,10 @@ test.each(['pending', 'failed', 'ready', 'exhausted'])(
 test.each(['ready', 'exhausted', 'cancelled'])(
   'a late torrent refusal waits for the final HD probe (%s) (#6242)',
   async (outcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const [quick, slow] = [held('quick'), held('slow')]
     const stop = new AbortController()
     const video = await (await japaneseVideo()).arrayBuffer()
@@ -3788,6 +3800,8 @@ test.each(['ready', 'exhausted', 'cancelled'])(
       [quick.addon, slow.addon],
     )
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(adding).toHaveBeenCalledOnce()
     slow.answer(originalLink('b'))
     expect(await waits(playing)).toBe(true)
@@ -3830,7 +3844,7 @@ test.each(['ready', 'exhausted', 'cancelled'])(
 test.each([true, false])(
   'a mixed refusal checks the cold episode numbering before advancing (HD available: %s) (#6242)',
   async (available) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
       closeFileTracks()
@@ -3873,6 +3887,8 @@ test.each([true, false])(
       own(available ? '6' : '7', 2160),
     )
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(adding).toHaveBeenCalledOnce()
     expect(quick.calls).toEqual(['5:13'])
     quick.alternate.answer(
@@ -3906,7 +3922,7 @@ test.each([true, false])(
 test.each(['ready', 'cancelled', 'second'])(
   'a late uncached HD gets its turn before cold episode recovery (%s) (#6242)',
   async (mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
       closeFileTracks()
@@ -3963,6 +3979,8 @@ test.each(['ready', 'cancelled', 'second'])(
     )
     quick.primary.answer({ ...own('a'), ...originalLink('a') }, refused)
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(adding).toHaveBeenCalledOnce()
     quick.alternate.answer()
     slow.alternate.answer()
@@ -3996,7 +4014,7 @@ test.each(['ready', 'cancelled', 'second'])(
 test.each(['initial', 'late', 'mapped', 'exhausted'])(
   'interleaved refusals preserve each untried episode offer (%s) (#6242)',
   async (mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
       closeFileTracks()
@@ -4055,6 +4073,8 @@ test.each(['initial', 'late', 'mapped', 'exhausted'])(
     )
     quick.primary.answer({ ...own('a'), ...originalLink('a') }, first, initial)
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(adding).toHaveBeenCalledOnce()
     quick.alternate.answer(
       { ...mapped('a'), ...originalLink('a') },
@@ -4159,7 +4179,7 @@ test.each(['first', 'after-refusal', 'unstepped'])(
 test.each(['download-first', 'probe-first', 'failed', 'cancelled', 'uncached'])(
   'a confirmed download leaves the racing episode probe its turn (%s) (#6242)',
   async (mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
       closeFileTracks()
@@ -4207,6 +4227,8 @@ test.each(['download-first', 'probe-first', 'failed', 'cancelled', 'uncached'])(
     await vi.advanceTimersByTimeAsync(PATIENCE_MS)
     primary.answer({ ...own('a'), ...originalLink('a') }, first, own('d'))
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(adding).toHaveBeenCalledOnce()
     const confirm = () => {
       inventory.resolve(new Map())
@@ -4268,10 +4290,7 @@ test.each([
 ])(
   'a confirmed inventory can open instead of a download without another add (%s) (#6242)',
   async (mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    onTestFinished(() => {
-      vi.useRealTimers()
-    })
+    onTestFinished(raceClock())
     const stop = new AbortController()
     let lookup: AbortSignal | undefined
     const quick = held('quick')
@@ -4309,6 +4328,8 @@ test.each([
       [quick.addon],
     )
     expect(await waits(playing)).toBe(true)
+    // The account may hold it: it has a moment to say so.
+    await vi.advanceTimersByTimeAsync(5000)
     expect(adding).toHaveBeenCalledOnce()
     const heldHD = new Map([[ready.hash, 'ready']])
     const inventoryFirst = mode === 'inventory-first'
@@ -4373,7 +4394,7 @@ test.each([
 ])(
   'a failed HD link keeps 720p in reserve for pending HD inventory (%s) (#6242)',
   async (mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const timeout = AbortSignal.timeout.bind(AbortSignal)
     const deadlines = vi
       .spyOn(AbortSignal, 'timeout')
@@ -4553,7 +4574,7 @@ test.each(['initial', 'late', 'initial-404', 'late-404'])(
   },
 )
 
-test.each(['network', 'dub', 'unknown', 'serial', 'blocked'])(
+test.each(['network', 'dub', 'unknown', 'blocked'])(
   'a peer cannot bypass %s constraints beside a pending UHD link with debrid (#6242)',
   async (mode) => {
     const quick = held('quick')
@@ -4579,7 +4600,7 @@ test.each(['network', 'dub', 'unknown', 'serial', 'blocked'])(
       {
         ...japanese,
         play: 'limit-' + mode,
-        preparationWidth: mode === 'serial' ? 1 : 2,
+        preparationWidth: 2,
         signal: stop.signal,
         torrents: true,
         independent: () => mode !== 'network',
@@ -4600,10 +4621,38 @@ test.each(['network', 'dub', 'unknown', 'serial', 'blocked'])(
   },
 )
 
+test('one at a time, a ready peer takes the place of a pending UHD link (#6242)', async () => {
+  const quick = held('quick')
+  const peer = stream('b', { audio: ['ja'], index: 0 })
+  quick.answer(originalLink('a', 2160), peer)
+  let probe: AbortSignal | undefined
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    probe = init.signal!
+    return new Promise<never>(() => {})
+  })
+  const playing = resolveAddon(
+    film,
+    [key('one-at-a-time')],
+    {
+      ...japanese,
+      play: 'one-at-a-time',
+      preparationWidth: 1,
+      torrents: true,
+      independent: () => true,
+    },
+    allow,
+    [quick.addon],
+  )
+  expect(await playing).toMatchObject({
+    independent: { hash: peer.hash, route: 'torrent' },
+  })
+  expect(probe?.aborted).not.toBe(false)
+})
+
 test.each([true, false])(
   'a peer-only continuation keeps the first numbering without debrid (catalog first: %s)',
   async (catalog) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -4688,7 +4737,7 @@ test.each(['initial', 'cumulative', 'network', 'dub'])(
       pending: !eligible,
       cancelled: eligible,
     })
-    expect(authorize).toHaveBeenCalledTimes(eligible ? 1 : 0)
+    expect(authorize).toHaveBeenCalledOnce()
     expect(add).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
   },
@@ -4704,7 +4753,7 @@ test.each([
 ] as const)(
   'HD inventory survives a later 720p episode listing (catalog first: %s, %s)',
   async (catalog, mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -4721,7 +4770,9 @@ test.each([
     const url = 'https://cdn.example/episode.mp4'
     client.open = async () => ({ url, position: 0, episodeIdentity })
     client.ready = async () => ({ link: url, position: 0, episodeIdentity })
-    const add = vi.spyOn(client, 'add')
+    const add = vi
+      .spyOn(client, 'add')
+      .mockRejectedValue(new DebridFailure('file_not_ready'))
     const download = vi.spyOn(client, 'fetch')
     const authorize = vi.fn<typeof allow>(allow)
     const video = await (await japaneseVideo()).arrayBuffer()
@@ -4771,7 +4822,8 @@ test.each([
     expect(early).toEqual([])
     expect(pending).toBe(true)
     expect(authorize).toHaveBeenCalledOnce()
-    expect(add).not.toHaveBeenCalled()
+    // Nothing else is left, and the account said nothing for a while.
+    expect(add).toHaveBeenCalledTimes(mode === '404' ? 1 : 0)
     expect(download).not.toHaveBeenCalled()
   },
 )
@@ -4784,7 +4836,7 @@ test.each([
 ] as const)(
   'a failed racing numbering preserves HD inventory (catalog first: %s, cancelled: %s)',
   async (catalog, cancelled) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -4846,14 +4898,14 @@ test.each([
     })
     expect(lookup?.aborted).toBe(true)
     expect(calls).toEqual(['5:13', '2:13'])
-    expect(authorize).toHaveBeenCalledTimes(cancelled ? 0 : 1)
+    expect(authorize).toHaveBeenCalledOnce()
     expect(add).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
   },
 )
 
 test.each(['initial', 'late', 'opening', 'cancelled'])(
-  'only a ready inventory link takes the opening turn (%s) (#6242)',
+  'only a link that is ready takes the player (%s) (#6242)',
   async (mode) => {
     const [quick, slow] = [held('quick'), held('slow')]
     const client = key('inventory-turn-' + mode, 'b', 'c')
@@ -4874,7 +4926,8 @@ test.each(['initial', 'late', 'opening', 'cancelled'])(
     const opening = vi
       .spyOn(client, 'open')
       .mockImplementation(async (file) => {
-        if (mode === 'opening' || mode === 'cancelled') await release.promise
+        const hangs = mode === 'opening' && file.link!.endsWith('/c.mp4')
+        if (hangs || mode === 'cancelled') await release.promise
         return { url: file.link!, position: 0 }
       })
     const add = vi.spyOn(client, 'add')
@@ -4905,23 +4958,19 @@ test.each(['initial', 'late', 'opening', 'cancelled'])(
     release.resolve()
     const result = await playing
     expect(reading.mock.calls.map(([id]) => id)).toEqual(['c', 'b'])
-    expect(before).toEqual([
-      mode === 'opening'
-        ? 'https://cdn.example/c.mp4'
-        : 'https://cdn.example/b.mp4',
-    ])
-    expect(pending).toBe(mode === 'opening' || mode === 'cancelled')
-    expect(aborted).toBe(mode !== 'opening')
+    const hdLink = 'https://cdn.example/b.mp4'
+    // A UHD that is opening and does not answer holds nobody.
+    expect(before).toEqual(
+      mode === 'opening' ? ['https://cdn.example/c.mp4', hdLink] : [hdLink],
+    )
+    expect(pending).toBe(mode === 'cancelled')
+    expect(aborted).toBe(true)
     expect(result).toMatchObject(
       mode === 'cancelled'
         ? { error: 'provider_unavailable' }
-        : {
-            url: before[0],
-            resolution: mode === 'opening' ? 2160 : 1080,
-            audio: ['ja'],
-          },
+        : { url: hdLink, resolution: 1080, audio: ['ja'] },
     )
-    expect(opening).toHaveBeenCalledOnce()
+    expect(opening).toHaveBeenCalledTimes(before.length)
     expect(add).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
     expect(authorize).toHaveBeenCalledOnce()
@@ -4929,7 +4978,7 @@ test.each(['initial', 'late', 'opening', 'cancelled'])(
 )
 
 test.each(['queued', 'late', 'late-key', 'retry', 'cancelled'])(
-  'a refused UHD releases the opening turn before the next service reads state (%s) (#6242)',
+  'a refused UHD holds neither the HD that opens nor the other service (%s) (#6242)',
   async (mode) => {
     const [quick, slow] = [held('quick'), held('slow')]
     const first = key('first-' + mode, 'c', 'b')
@@ -5018,10 +5067,12 @@ test.each(['queued', 'late', 'late-key', 'retry', 'cancelled'])(
     const hd = 'https://cdn.example/b.mp4'
     const retry = 'https://cdn.example/second.mp4'
     expect(before).toEqual(['https://cdn.example/c.mp4', hd])
-    expect(during).toEqual(before)
-    expect(calls).toEqual(mode === 'retry' ? [...before, retry] : before)
+    // The UHD of the other service opens beside the HD, and the first one plays.
+    expect(during).toEqual(mode === 'retry' ? [...before, retry] : before)
+    expect(calls).toEqual(during)
     expect(pending).toBe(mode === 'retry' || mode === 'cancelled')
-    expect(aborted).toBe(mode !== 'retry')
+    // The HD played before the other service was asked for the refused UHD.
+    expect(aborted).toBe(mode === 'queued' ? undefined : mode !== 'retry')
     expect(result).toMatchObject(
       mode === 'cancelled'
         ? { error: 'provider_unavailable' }
@@ -5044,7 +5095,7 @@ test.each([
 ])(
   'a late inventory refills beside a pending UHD state (%s) (#6242)',
   async (mode) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     onTestFinished(() => {
       vi.useRealTimers()
     })
@@ -5084,6 +5135,10 @@ test.each([
     const download = vi.fn<NonNullable<DebridClient['fetch']>>(
       async () => 'unexpected',
     )
+    // What the accounts no longer have is asked for again, and is nowhere.
+    if (mode === 'exhausted')
+      for (const ask of [add, download])
+        ask.mockRejectedValue(new DebridFailure('file_not_found'))
     for (const client of [fast, slow]) {
       client.add = add
       client.fetch = download
@@ -5120,23 +5175,24 @@ test.each([
     expect(cancelled).toBe(!pending)
     expect(result).toMatchObject(
       exhausted
-        ? { error: 'no_source' }
+        ? { advance: { reason: 'no_source', remaining: 0 } }
         : { resolution: firstWins ? 2160 : 1080, audio: ['ja'] },
     )
     expect(samples).toMatchObject([
       {
         peak: firstWins ? 1 : 2,
-        started: firstWins ? 1 : direct ? 3 : 2,
+        started: firstWins ? 1 : exhausted ? 4 : direct ? 3 : 2,
         outcome: exhausted ? 'exhausted' : 'ready',
       },
     ])
     expect(known).toHaveBeenCalledOnce()
     expect(lookup).toHaveBeenCalledOnce()
-    expect(firstRead).toHaveBeenCalledOnce()
-    expect(secondRead).toHaveBeenCalledTimes(firstWins ? 0 : 1)
+    // Asked for anew, each of them is read once more.
+    expect(firstRead).toHaveBeenCalledTimes(exhausted ? 2 : 1)
+    expect(secondRead).toHaveBeenCalledTimes(firstWins ? 0 : exhausted ? 2 : 1)
     expect(firstOpen).toHaveBeenCalledTimes(firstWins ? 1 : 0)
     expect(secondOpen).toHaveBeenCalledTimes(firstWins || exhausted ? 0 : 1)
-    expect(add).not.toHaveBeenCalled()
+    expect(add).toHaveBeenCalledTimes(exhausted ? 2 : 0)
     expect(download).not.toHaveBeenCalled()
     expect(authorize).toHaveBeenCalledOnce()
   },
@@ -5144,7 +5200,7 @@ test.each([
 
 /** A search deadline that the fake clock reaches too. */
 function clockedSearch() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const timeout = AbortSignal.timeout.bind(AbortSignal)
   const deadlines = vi
     .spyOn(AbortSignal, 'timeout')
@@ -5496,6 +5552,7 @@ test.each(['account', 'link'])(
       trackers: ['udp://tracker.example:1337/announce'],
     }
     const account = mode === 'account'
+    vi.stubGlobal('fetch', async () => japaneseVideo())
     quick.answer(uhd, account ? withTracks('b', [ja]) : originalLink('b'))
     const ready = key('counts-' + mode, ...(account ? ['b'] : []))
     const playing = resolveAddon(

@@ -51,7 +51,7 @@ import {
   torrentSources,
   type Preparation,
 } from '../../server/debrid-playback'
-import { atLastHeight } from '../../server/last-height'
+import { lastHeightFirst } from '../../server/last-height'
 import { takeUses } from '../../server/debrid-files'
 import { learnBeside } from '../../server/learn-tracks'
 import { keptPlace } from '../../server/side-search'
@@ -3832,7 +3832,7 @@ async function torrentAttempt(
   const own = choices.filter((c) => mayOpen(c, options))
   if (!own.length) return {}
   const eligible = (files: typeof own, minimum = 0) => {
-    const allowed = atLastHeight(
+    const allowed = lastHeightFirst(
       files.filter(
         (c) =>
           (c.resolution ?? 0) >= minimum &&
@@ -3846,10 +3846,11 @@ async function torrentAttempt(
   }
   let current = found
   const listed = new Set(choices.map(playbackFile))
-  async function refill(work: AbortSignal) {
-    if (!current.more || !current.recover) return undefined
-    const next = await current.recover('refill')
-    work.throwIfAborted()
+  async function more(
+    recover: NonNullable<TorrentSources['recover']>,
+    cold: boolean,
+  ) {
+    const next = await recover(cold ? undefined : 'refill')
     if (next.error !== undefined) {
       console.warn('Finder resolver preparation discovery', next.error)
       return undefined
@@ -3862,12 +3863,19 @@ async function torrentAttempt(
     choices.push(...fresh)
     const available = fresh.filter((file) => mayOpen(file, options))
     own.push(...available)
-    return eligible(available, next.minimum)
+    return eligible(available, 0)
   }
   const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
     eligible(own, found.minimum),
     options,
-    refill,
+    {
+      opensAt: found.opensAt ?? 0,
+      // Nobody began the other numbering while this one still answers.
+      more: (cold) =>
+        current.recover && cold !== Boolean(current.more)
+          ? more(current.recover, cold)
+          : undefined,
+    },
   )
   const step = {
     remaining: filesToTry(options, current, options.step ? left : own),

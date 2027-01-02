@@ -42,10 +42,20 @@ export function lateFiles<F, A>() {
       }
     }
   }
+  function stop() {
+    over.abort()
+    for (const late of going) late.stop()
+  }
   return {
     /** Ends what goes on once the request has its answer. */
     over: over.signal,
     pending: () => going.size > 0,
+    /** Resolves with the first that opens, whichever list it came from. */
+    came: opened.promise,
+    isHere: () => first !== undefined,
+    /** Resolves once each of them opened or did not. */
+    settled: () => Promise.allSettled([...going].map(({ opens }) => opens)),
+    stop,
     /** `opens` goes on. One that fails says no more than that it was slow. */
     keep(late: Late<F, A>) {
       going.add(late)
@@ -65,10 +75,20 @@ export function lateFiles<F, A>() {
     async beside<B>(
       work: Promise<B>,
       goesBefore: (file: F, it: B | undefined) => boolean | number,
+      /** Whether another list has its turn after one that failed, or that gave no
+       * film: the slow ones go on beside that one too. */
+      goesOn: (it?: B) => boolean = () => false,
     ) {
+      let isLeft = false
       const own = work.then(
-        async (it) => (await rest((file) => goesBefore(file, it))) ?? it,
+        async (it) => {
+          isLeft = goesOn(it)
+          if (isLeft) return it
+          return (await rest((file) => goesBefore(file, it))) ?? it
+        },
         async (error: unknown) => {
+          isLeft = goesOn()
+          if (isLeft) throw error
           const late = await rest((file) => goesBefore(file, undefined))
           if (late === undefined) throw error
           return late
@@ -77,8 +97,7 @@ export function lateFiles<F, A>() {
       try {
         return await Promise.race([own, opened.promise])
       } finally {
-        over.abort()
-        for (const { stop } of going) stop()
+        if (!isLeft) stop()
         // Once a file has won, cancellation of the losing work is expected.
         own.catch(() => {})
       }

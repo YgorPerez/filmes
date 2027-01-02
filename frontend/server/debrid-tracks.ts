@@ -225,9 +225,12 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether nobody is to read the unstated file any more. */
+  /** Whether nobody is to read the unstated file any more. One that is prepared
+   * plays only by what its tracks say, so the time of the play is its one limit
+   * (#6242). */
   #late(file: F): boolean {
     return (
+      this.asked.preparationWidth === undefined &&
       this.#toRead(file) &&
       (this.#reads >= MOST_READ ||
         this.search.enough.aborted ||
@@ -247,6 +250,12 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
       !this.search.unread.has(playbackFile(file)) &&
       this.search.over()
     )
+  }
+
+  /** Whether its tracks say that the play leaves it out: no other language was asked
+   * for. */
+  leftOut(file: F) {
+    return this.asked.requestedAudio !== undefined && this.#behind.has(file)
   }
 
   /** Whether the search ended during this list, before it came to the file: the
@@ -545,6 +554,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
   /** When an unstated file that is opened to be read is given up: undefined once
    * the search is over, for what is left then is all there is. */
   limitOf(file: F) {
+    if (this.asked.preparationWidth !== undefined) return undefined
     if (!this.#toRead(file) || this.search.over()) return undefined
     const limit = this.search.limit()
     if (!this.#othersMay(file)) return limit
@@ -591,10 +601,10 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
    * have her language, and it would play all the same. */
   #reading(file: F) {
     if (!this.#doubts(file) || this.#behind.has(file)) return false
-    if (this.#unread.has(file) || this.#late(file)) return false
-    if (this.#reads >= MOST_READ) return false
+    if (this.#unread.has(file)) return false
+    if (this.asked.preparationWidth !== undefined) return true
+    if (this.#late(file) || this.#reads >= MOST_READ) return false
     return (
-      this.asked.preparationWidth !== undefined ||
       this.asked.requestedAudio !== undefined ||
       this.#othersMay(file) ||
       this.#givesWay(file)

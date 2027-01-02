@@ -423,6 +423,7 @@ export async function discoverUntil(
   cancelled?: AbortSignal,
   usable: (streams: Stream[]) => boolean = (streams) => streams.length > 0,
   preferWarm = false,
+  release?: AbortSignal,
 ): Promise<Listing> {
   // Only the provider deadline ends a listing shared by other viewers.
   signal.throwIfAborted()
@@ -444,6 +445,7 @@ export async function discoverUntil(
     enough,
     undefined,
     () => slow.resolve(null),
+    release,
   )
   const mapping = episodeMapping(media)
   if (!mapping) return primary
@@ -459,6 +461,8 @@ export async function discoverUntil(
       cancelled,
       enough,
       mapping,
+      undefined,
+      release,
     )
   }
   // Race only a complete warm listing. A partial hit would start cold requests.
@@ -497,13 +501,23 @@ async function available(list: Promise<Answer>) {
   }
 }
 
+/** Resolves once `signal` aborts, and never rejects. */
+export const aborted = (signal: AbortSignal) =>
+  new Promise<'aborted'>((resolve) => {
+    const end = () => resolve('aborted')
+    if (signal.aborted) end()
+    else signal.addEventListener('abort', end, { once: true })
+  })
+
 /** A failed probe must not release a lower file while another addon or
  * episode numbering can still supply HD. Partial listings keep every reply
- * in their next snapshot. A complete numbering needs its own fallback. */
+ * in their next snapshot. A complete numbering needs its own fallback. After
+ * `release` the lower file waits no more. */
 export async function atOpeningHeight(
   list: Listing,
   minimum: number,
   usable: (streams: Stream[]) => boolean,
+  release: AbortSignal,
 ): Promise<Listing> {
   const meets = (file: Stream) => (file.resolution ?? 0) >= minimum
   const { streams, remaining } = list
@@ -518,7 +532,10 @@ export async function atOpeningHeight(
     racing: undefined,
   }
   const compare = async (): Promise<Listing> => {
-    const other = await available(remaining())
+    const asked = remaining()
+    const other = await Promise.race([available(asked), aborted(release)])
+    // The other one goes on, for when none of these opens.
+    if (other === 'aborted') return { ...reserve, remaining: () => asked }
     if (!other || !usable(other.streams)) return reserve
     if (usable(other.streams.filter(meets)))
       return { ...other, remaining: async () => reserve }
@@ -598,6 +615,8 @@ async function discoverListing(
   mapping?: ReturnType<typeof episodeMapping>,
   /** Called once each addon answered or had its time, with no list yet. */
   spent?: () => void,
+  /** Once it aborts, a list that is only usable ends the wait too. */
+  release?: AbortSignal,
 ) {
   const began = performance.now()
   if (mapping) observed('mapped')
@@ -652,6 +671,7 @@ async function discoverListing(
       enough ? patienceLeft(addon, media, canonical) : PATIENCE_MS,
     ),
   )
+  release?.addEventListener('abort', look, { once: true })
   const others = from.some((addon) => isKept(addon, media))
   let changed = Promise.withResolvers<void>()
   const answered = Promise.all(
@@ -710,6 +730,7 @@ async function discoverListing(
   const found = await Promise.race([early.promise, every]).finally(() => {
     over = true
     cancelled?.removeEventListener('abort', stop)
+    release?.removeEventListener('abort', look)
     for (const timer of patience) clearTimeout(timer)
     finishProviders(
       counts,
@@ -733,18 +754,27 @@ async function discoverListing(
   function snapshot(streams: Stream[], left: number): Answer {
     rememberListing(media.film, streams)
     if (!left || !enough) return { streams, waiting: left, useListing }
+    // The release gives what is here once. After it, only a new file counts.
+    let released = release?.aborted !== false
     const next = async (): Promise<Answer> => {
       const seen = new Set(streams.map(listedFile))
       while (true) {
         cancelled?.throwIfAborted()
         const count = waiting()
         if (!count) return snapshot((await every).streams, 0)
+        if (!released && release?.aborted) {
+          released = true
+          return snapshot(listing(replies, counts, files), count)
+        }
         if (count < left) {
           const all = listing(replies, counts, files)
           const fresh = all.filter((s) => !seen.has(listedFile(s)))
           if (enough(fresh, late())) return snapshot(all, count)
         }
-        const reply = changed.promise
+        const reply =
+          release && !released
+            ? Promise.race([changed.promise, aborted(release)])
+            : changed.promise
         await (cancelled ? addonUntil(reply, cancelled) : reply)
       }
     }
