@@ -424,7 +424,24 @@ export function tabMove(
 
 type RouterState = {
   type?: string
+  key?: string
   routes: readonly { key?: string; name: string; state?: object }[]
+}
+
+/** What puts the title of `path` over the pages of her shell, as `router.push`
+ * does, for a dispatch that skips the router's queue (#4871). None for any
+ * other page, and when her shell is not the one on top. */
+export function titlePush(
+  state: RouterState & { index?: number },
+  path: string,
+) {
+  const [, kind, id] = /^\/(filme|serie)\/([\w-]+)$/.exec(path) ?? []
+  const shell = state.routes[state.index ?? -1]
+  const pages = shell?.state as RouterState | undefined
+  if (!id || shell?.name !== '(abas)' || pages?.type !== 'stack' || !pages.key)
+    return undefined
+  const payload = { name: `${kind}/[id]`, params: { id } }
+  return { type: 'PUSH', payload, target: pages.key }
 }
 
 /** The router's state on the tab of `path`, without the pages over it; none
