@@ -14,6 +14,8 @@ const nothing = () => ({
     read: null as Error | null,
     write: null as Error | null,
   },
+  /** How many of the next transactions the browser aborts. */
+  aborts: 0,
   /** The browser never answers. */
   silent: false,
 })
@@ -22,7 +24,15 @@ let disk = nothing()
 /** The disk of a new browser. */
 export const newDisk = () => (disk = nothing())
 
+function mayAbort() {
+  if (disk.aborts > 0) {
+    disk.aborts--
+    throw new DOMException('', 'AbortError')
+  }
+}
+
 async function write(change: () => void) {
+  mayAbort()
   if (disk.refuses.write) throw disk.refuses.write
   change()
 }
@@ -31,6 +41,7 @@ export async function openFakeEdits() {
   if (disk.refuses.open) throw disk.refuses.open
   return {
     read: async (): Promise<Held> => {
+      mayAbort()
       if (disk.refuses.read) throw disk.refuses.read
       return structuredClone({
         rows: [...disk.edits.values()],
