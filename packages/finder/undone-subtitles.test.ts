@@ -6,6 +6,10 @@ import { keepUndone, undoneIn, undoneKey } from './undone-subtitles.ts'
 function storage() {
   const values = new Map<string, string>()
   return {
+    get length() {
+      return values.size
+    },
+    key: (n: number) => [...values.keys()][n] ?? null,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => void values.set(key, value),
     removeItem: (key: string) => void values.delete(key),

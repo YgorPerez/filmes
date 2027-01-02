@@ -414,3 +414,53 @@ test('the settings left open show the code of the next episode this tab sent', a
   expect(await screen.findByText(next)).toBeTruthy()
   expect(screen.queryByText(first)).toBeNull()
 })
+
+test.each([
+  { act: 'confirms', code: next },
+  { act: 'closes it', code: undefined },
+  { act: 'plays another before it', code: next },
+])(
+  'with no space to reserve a Cast window, she $act',
+  async ({ act, code }) => {
+    const player = playbackCodes()
+    player.rememberCode(first, 'one')
+    expect((await latestCode('one'))?.code).toBe(first)
+    vi.setSystemTime(Date.now() + 1)
+    const spy = vi.spyOn(FakeStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('', 'QuotaExceededError')
+    })
+    const confirm = player.pendingChoice('one')
+    expect((await latestCode('one'))?.code).toBe(first)
+    if (act === 'plays another before it') {
+      spy.mockRestore()
+      vi.setSystemTime(Date.now() + 1)
+      player.rememberCode(fresh, 'one')
+      vi.setSystemTime(Date.now() + 1)
+    }
+    confirm(code)
+    const left = { confirms: undefined, 'closes it': first }
+    await vi.waitFor(async () =>
+      expect((await latestCode('one'))?.code).toBe(
+        act === 'plays another before it'
+          ? fresh
+          : left[act as keyof typeof left],
+      ),
+    )
+  },
+)
+
+test('a Cast window that found no space to reserve still keeps its code once there is some', async () => {
+  const player = playbackCodes()
+  player.rememberCode(first, 'one')
+  await latestCode('one')
+  vi.setSystemTime(Date.now() + 1)
+  const spy = vi.spyOn(FakeStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException('', 'QuotaExceededError')
+  })
+  const confirm = player.pendingChoice('one')
+  await latestCode('one')
+  spy.mockRestore()
+  vi.setSystemTime(Date.now() + 1)
+  confirm(next)
+  expect((await latestCode('one'))?.code).toBe(next)
+})

@@ -5,11 +5,13 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import {
   engineRun,
+  keepStart,
   loginAs,
   openFaces,
   ownCasa,
   reactHydrated,
   snap,
+  startsKept,
   type OwnCasa,
 } from './support'
 
@@ -148,8 +150,18 @@ test('Sair leaves from the picker and from another profile', async ({
   await isOf(page, teo.person)
   await page.goto('/voce')
   await reactHydrated(page.getByRole('button', { name: 'Sair' }))
+  // A play the server does not have: one try, which here nobody answers (#6262).
+  await page.route('**/api/tv/desfecho', () => undefined)
+  await keepStart(page, 'site')
+  const told = page.waitForRequest('**/api/tv/desfecho')
   await page.getByRole('button', { name: 'Sair' }).click()
+  expect((await told).headers()['x-finder-profile']).toBe(teo.person)
   await expect(page).toHaveURL(/\/entrar$/)
+  expect(await startsKept(page)).toEqual([])
+  // As does a login that ended with no Sair, which only opens this page.
+  await keepStart(page, 'site')
+  await page.reload()
+  await expect.poll(() => startsKept(page)).toEqual([])
 })
 
 /** Enters `casa` with its password, as nobody's Conta. */

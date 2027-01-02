@@ -17,6 +17,8 @@ type Start = {
 }
 type Entry = Start & { code: string | null }
 type Picker = Start & { marker: string }
+/** `lost`: no space to write the reservation, which only this tab knows of. */
+type Choice = Picker & { lost?: boolean }
 /** `pickers`: the Cast windows open, one for each tab. */
 type History = { entries: Entry[]; pickers?: Picker[] }
 type CodeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -147,6 +149,16 @@ export async function forgetCodes(storage: CodeStorage, base = webKey) {
   }
 }
 
+/** As a page opens: what passed its seven days leaves the disk, also with no
+ * play and no settings to read it. A browser that kept no code has no key. */
+export function expireCodes(storage: CodeStorage) {
+  for (const base of [webKey, tvKey])
+    measure(() => {
+      if (typeof indexedDB !== 'undefined' && generation(base, storage))
+        void update(base, () => {}, storage).catch(notMeasured)
+    })
+}
+
 export const forgetTvCodes = () =>
   measure(() => forgetCodes(localStorage, tvKey))
 
@@ -188,7 +200,7 @@ export function playbackCodes(tv = false) {
   function rememberCode(
     code: string,
     profile: string,
-    condition?: { previous: string } | { marker: string },
+    condition?: { previous: string } | { choice: Choice },
   ) {
     if (!slot || !profile || !isPlaybackCode(code)) return code
     measure(() => {
@@ -200,17 +212,23 @@ export function playbackCodes(tv = false) {
           const { entries, pickers = [] } = history
           const index = entries.findIndex((entry) => entry.profile === profile)
           const current = entries[index]
+          const choice =
+            condition && 'choice' in condition ? condition.choice : undefined
+          // Its own write came before this one, so `lost` is known by now.
           const picker =
-            condition &&
-            'marker' in condition &&
-            pickers.find(({ marker }) => marker === condition.marker)
+            choice &&
+            (choice.lost
+              ? choice
+              : pickers.find(({ marker }) => marker === choice.marker))
           if (
             condition &&
-            ('marker' in condition
+            ('choice' in condition
               ? !picker
               : current?.code !== condition.previous)
           )
             return
+          // Without a reservation, only the code itself says she played since.
+          if (choice?.lost && current && compare(current, choice) > 0) return
           if (
             current?.code === code ||
             (current && compare(current, intent) > 0)
@@ -262,7 +280,7 @@ export function playbackCodes(tv = false) {
   function pendingChoice(profile: string) {
     const choice = measure(() => {
       if (!slot || !profile) return
-      const intent = { ...start(profile, slot), marker: nonce() }
+      const intent: Choice = { ...start(profile, slot), marker: nonce() }
       void update(base, (history, active, now) => {
         if (active !== slot || intent.expires <= now) return
         if (
@@ -275,7 +293,10 @@ export function playbackCodes(tv = false) {
           ...(history.pickers ?? []).filter((item) => item.tab !== intent.tab),
           intent,
         ]
-      }).catch(notMeasured)
+      }).catch((error: unknown) => {
+        intent.lost = true
+        notMeasured(error)
+      })
       return intent
     })
     let done = false
@@ -283,7 +304,7 @@ export function playbackCodes(tv = false) {
       measure(() => {
         if (!choice || done) return
         done = true
-        if (code) rememberCode(code, profile, { marker: choice.marker })
+        if (code) rememberCode(code, profile, { choice })
         else
           void update(base, (history) => {
             history.pickers = history.pickers?.filter(

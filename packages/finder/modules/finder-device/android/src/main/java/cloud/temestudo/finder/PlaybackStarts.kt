@@ -535,7 +535,9 @@ internal class PlaybackStarts(
         private const val HELD_MS = 500L
 
         /** The starts of the player in [context], told by [post] on [worker]. */
-        fun of(context: Context, main: Handler, worker: Executor, newStart: (String?, Executor) -> Unit, post: (JSONObject) -> Int): PlaybackStarts {
+        fun of(context: Context, main: Handler, worker: Executor, newStart: (String?, Executor) -> Unit,
+               signedIn: () -> Boolean = { true }, post: (JSONObject) -> Int): PlaybackStarts {
+            val login = StartOutbox.login
             // The player makes this one: whatever may break waits for a start.
             val outbox by lazy { StartOutbox(context.applicationContext) }
             val disk = InOrder(worker)
@@ -545,7 +547,8 @@ internal class PlaybackStarts(
                 newStart = { newStart(it, disk) },
                 keep = { report, leaves ->
                     disk.execute {
-                        outbox.keep(report)
+                        // A Download can play with no login, and then nobody sends it.
+                        if (signedIn()) outbox.keep(report, login)
                         // The disk does not wait for the network.
                         if (leaves) worker.execute { StartGuard.measure { outbox.send(report.getString("id"), post = post) } }
                     }

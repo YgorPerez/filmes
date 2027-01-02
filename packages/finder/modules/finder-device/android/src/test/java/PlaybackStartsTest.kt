@@ -715,18 +715,14 @@ class PlaybackStartsTest {
         return saved.single()
     }
 
-    @Test fun revocationWhileAskedEndsThePlayAsRefused() {
-        val original = question()
+    @Test fun revocationWhileAskedLeavesNothingOfThePlay() {
+        question()
         assertTrue(screen.store.revoke("fixture"))
         idle(0)
         assertTrue(screen.isFinishing)
-        // Revocation may prevent delivery until the next authorized opening.
+        // The access ended, and its play with it: the next one finds none of it (#6262).
         StartOutbox(RuntimeEnvironment.getApplication()).send { told += it.getJSONObject("start"); 204 }
-        assertEquals(listOf(original), ids())
-        assertEquals(listOf("question", "failed"), timelineTypes().takeLast(2))
-        val entries = told.last().getJSONObject("timeline").getJSONArray("entries")
-        assertEquals("refused", entries.getJSONObject(entries.length() - 1).getString("why"))
-        assertEquals(StartVerdict.INCONCLUSIVE, outcome().verdict)
+        assertEquals(emptyList<JSONObject>(), told)
     }
 
     @Test fun leavingAQuestionClosesTheOriginalPlay() {

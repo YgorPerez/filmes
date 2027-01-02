@@ -181,7 +181,7 @@ open class ViewingActivity : Activity() {
                     disk.execute { StartGuard.measure { remember() } }
                 }
             }
-        }) { said ->
+        }, signedIn = { token != null }) { said ->
             val device = token ?: throw java.io.IOException("No access")
             requests.request("desfecho", device, said.toString()).first
         }

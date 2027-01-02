@@ -268,6 +268,10 @@ function memoryStorage() {
   return { stored, storage }
 }
 
+/** What waits for the server, without the key of the login. */
+const waitingIn = (stored: Map<string, string>) =>
+  [...stored.keys()].filter((key) => key.startsWith('finder.pending-start'))
+
 void test('a crash before ACK preserves only the latest snapshot and drops expired or foreign data', async () => {
   const { stored, storage } = memoryStorage()
   const received: StartReport[] = []
@@ -297,17 +301,17 @@ void test('a crash before ACK preserves only the latest snapshot and drops expir
     },
   })
   await ack
-  assert.equal(stored.size, 1)
+  assert.equal(waitingIn(stored).length, 1)
   await restart().resumed
   assert.equal(received.at(-1)?.timeline?.entries[0]?.order, 2)
-  assert.equal(stored.size, 0)
+  assert.equal(waitingIn(stored).length, 0)
   for (let i = 0; i < 20; i++) first.keep(report(startId()))
-  assert.equal(stored.size, 16)
+  assert.equal(waitingIn(stored).length, 16)
   const foreign = { ...report(startId()), media: 'excluded' }
   first.keep(foreign)
   assert.ok(![...stored.values()].join('').includes('excluded'))
   await restart('2026-11-27').resumed
-  assert.equal(stored.size, 0)
+  assert.equal(waitingIn(stored).length, 0)
   assert.equal(received.length, 2)
 })
 
@@ -353,11 +357,11 @@ void test('offline Cast halves retry separately until acknowledged', async (t) =
       },
     })
   }
-  assert.equal(entries.size, 2)
+  assert.equal(waitingIn(entries).length, 2)
   online = true
   t.mock.timers.tick(60000)
   await settle()
-  assert.equal(entries.size, 0)
+  assert.equal(waitingIn(entries).length, 0)
   t.mock.timers.tick(60000)
   await settle()
   assert.deepEqual(attempts, ['sender', 'receiver', 'sender', 'receiver'])
@@ -406,7 +410,7 @@ void test('a tab from before this version deletes nothing of this one, and what 
   storage.setItem(`${prefix}site.${theirs}.whole`, left)
   await open().resumed
   assert.deepEqual(new Set(sent), new Set([mine, theirs]))
-  assert.equal(stored.size, 0)
+  assert.equal(waitingIn(stored).length, 0)
 })
 
 void test('a full outbox lets go of the oldest play, whatever the order of the browser keys', (t) => {

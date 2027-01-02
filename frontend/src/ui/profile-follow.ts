@@ -1,14 +1,15 @@
 import type { ProfileChange } from '@filmes/finder/profile-menu-words'
 import { forgetLinks } from '@filmes/finder/forget-links'
+import { forgetSiteStarts, forgetStarts } from '@filmes/finder/pending-starts'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { loginBack, signInPath } from '#/content/paths'
 import { SEEN_KEY } from './intro'
 import { openStorage } from './open-storage'
 
 // Every tab of the browser is in one profile (#3678, spec #3671). Each page of a profile leaves its name here, and a
 // tab that finds another loads its page again, as the profile open now. What the last one left on the device goes: its
-// pages for the offline reader, its links, and where she was.
+// pages for the offline reader, its links, its playback starts, and where she was.
 
 const OPEN = 'finder.profile'
 const PAGES = 'finder.pages.v1'
@@ -27,7 +28,11 @@ function tabStorage() {
 export function noteProfile(person: string) {
   const kept = openStorage()
   if (!kept) return
-  if ((kept.getItem(OPEN) ?? person) !== person) forgetProfile()
+  if ((kept.getItem(OPEN) ?? person) !== person) {
+    forgetProfile()
+    // Not in the tabs that only follow: by then the next profile plays here.
+    void forgetStarts(['site', 'shared'], kept)
+  }
   kept.setItem(OPEN, person)
 }
 
@@ -58,6 +63,11 @@ export const leaving =
   async (face: F, pin?: string) => {
     const answer = await change(face, pin)
     if ('href' in answer) {
+      // They go while this login can still send them, by the profile open now.
+      void forgetSiteStarts(
+        openStorage() ?? undefined,
+        later ? undefined : face.person,
+      )
       if (!later) noteProfile(face.person)
       window.addEventListener('pagehide', hidePage, { once: true })
     }
@@ -76,6 +86,8 @@ function follow(person: string) {
 /** Keeps this tab in the profile the browser has open; `person` is whose page
  * it is, '' on the picker. */
 export function useProfileFollow(person: string) {
+  // Before what is in the page renders: a player in it opens with this profile.
+  useState(() => noteProfile(person))
   useEffect(() => {
     noteProfile(person)
     const stop = new AbortController()

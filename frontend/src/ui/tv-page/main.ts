@@ -14,7 +14,12 @@ import { pageMessages } from './words'
 import { wait } from './wait'
 // Load the player before diagnostics. Otherwise Rolldown extracts the shared
 // playback guard and player into a third chunk fetched at startup.
-import { forgetTvCodes } from '@filmes/finder/playback-code'
+import { expireCodes, forgetTvCodes } from '@filmes/finder/playback-code'
+import {
+  deviceStorage,
+  expireStarts,
+  forgetStarts,
+} from '@filmes/finder/pending-starts'
 import { diagnostics, tvProfile } from './diagnostics'
 
 // The script of `/tv` in a TV's own browser (#4024, `platform/tv-page.ts`).
@@ -140,7 +145,8 @@ async function browses(page: Page) {
       await live(casa, page)
       continue
     }
-    await forgetTvCodes()
+    // The Casa took this TV out, so its access sends nothing more.
+    await Promise.all([forgetStarts(['tv'], kept), forgetTvCodes()])
     if (confirmed) return show.forgetful()
     confirmed =
       (await pairing(
@@ -156,6 +162,9 @@ const awake = screenAwake()
 const root = document.getElementById('tv')!
 const show = screens(root)
 const shown = picture()
+const kept = deviceStorage()
+expireStarts(kept)
+if (kept) expireCodes(kept)
 void (root.dataset['cast'] === undefined
   ? browses({ ...shown, show, keys: followKeys(shown.video) })
   : casts(shown, show))

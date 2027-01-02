@@ -1012,7 +1012,8 @@ it('a player already open at sign-out cannot store a later play', async () => {
   const old = open()
   await forgetFiles(localStorage)
   await old.play()
-  expect(told.size).toBe(1)
-  expect(await latestCode(film.person)).toBeUndefined()
   await old.leave()
+  // Nor tell it: whoever signed in by then would be the one telling.
+  expect(told.size).toBe(0)
+  expect(await latestCode(film.person)).toBeUndefined()
 })

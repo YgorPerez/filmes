@@ -29,6 +29,9 @@ import { Intro } from '#/ui/intro'
 import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
 import { LoadFailed } from '#/ui/lost-page'
 import { reportSheet } from '#/ui/report-sheet'
+import { openStorage } from '#/ui/open-storage'
+import { expireStarts, FORGET_SITE_STARTS } from '@filmes/finder/pending-starts'
+import { expireCodes } from '@filmes/finder/playback-code'
 import { useTrackCameFrom } from '#/ui/came-from'
 import {
   HIDE_ANDROID_PROMPT,
@@ -172,6 +175,14 @@ const readsFirst = (pathname: string, visitor: boolean) =>
   (visitor && pathname === '/') ||
   /^\/(explorar$|filme\/|serie\/)/.test(pathname)
 
+/** What a play left here past its seven days. */
+function expirePlays() {
+  const storage = openStorage()
+  if (!storage) return
+  expireStarts(storage)
+  expireCodes(storage)
+}
+
 function Root() {
   const { owner } = Route.useRouteContext()
   const { pathname } = useLocation()
@@ -179,6 +190,7 @@ function Root() {
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   useEffect(pageReady, [])
+  useEffect(expirePlays, [])
   useEffect(followPlayTaps, [])
   return (
     // The Casa's page names whom it shows, which may not be who was open.
@@ -245,7 +257,7 @@ function Document({
         <script suppressHydrationWarning>{EARLY_PRESS_SCRIPT}</script>
         {children}
         {staticLogin ? (
-          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} ${FORGET_SITE_STARTS} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}
