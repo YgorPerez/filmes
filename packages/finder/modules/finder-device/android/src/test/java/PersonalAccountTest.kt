@@ -727,6 +727,99 @@ class PersonalAccountTest {
         store.selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
     }
 
+    @Test fun refusalStaysWithItsProfileWhileAnotherProfileIsOpen() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        phone.store.refusedCode(StartOutbox.newId())()
+        val refusal = StartOutbox.newId()
+        val delayed = phone.store.refusedCode(refusal)
+        phone.choose("caio", pin = false)
+        val other = StartOutbox.newId()
+        phone.store.refusedCode(other)()
+        delayed()
+        assertEquals(other, phone.store.latestCode("caio").getString("code"))
+        assertEquals(0, phone.store.latestCode("bruno").length())
+        phone.choose("bruno", pin = false)
+        assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
+    }
+
+    @Test fun reselectingTheSameProfileKeepsTheRefusalUntilSignOut() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        phone.store.refusedCode(StartOutbox.newId())()
+        val refusal = StartOutbox.newId()
+        val delayed = phone.store.refusedCode(refusal)
+        phone.choose("bruno", pin = false)
+        delayed()
+        assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
+        val afterLogout = phone.store.refusedCode(StartOutbox.newId())
+        phone.account.signOut()
+        phone.choose("bruno", pin = false)
+        afterLogout()
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
+    @Test fun delayedRefusalCannotReplaceALaterPlayOnAnotherWorker() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        val delayed = phone.store.refusedCode(StartOutbox.newId())
+        val player = FinderStore(app, key = { key })
+        val latest = StartOutbox.newId()
+        player.playCode(phone.token, "bruno", latest)()
+        delayed()
+        assertEquals(latest, phone.store.latestCode("bruno").getString("code"))
+        val restarted = FinderStore(app, key = { key })
+        restarted.rememberLocks(phone.token, restarted.bearer(phone.token), JSONObject(phone.roster(null)))
+        restarted.selectViewers(JSONObject("""{"household":"home","people":["bruno"],"chooser":"bruno"}"""))
+        assertEquals(latest, restarted.latestCode("bruno").getString("code"))
+
+        val delayedPlay = player.playCode(phone.token, "bruno", StartOutbox.newId())
+        val refusal = StartOutbox.newId()
+        phone.store.refusedCode(refusal)()
+        delayedPlay()
+        assertEquals(refusal, phone.store.latestCode("bruno").getString("code"))
+    }
+
+    @Test fun signingOutOfTheAccountInvalidatesPendingCodesWhileTheCasaStaysPaired() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.choose("bruno", pin = false)
+        val player = FinderStore(app, key = { key })
+        player.playCode(phone.token, "bruno", StartOutbox.newId())()
+        assertTrue(records.read(DeviceRecord.PLAYBACK_CODES) != null)
+        val delayed = player.playCode(phone.token, "bruno", StartOutbox.newId())
+
+        phone.account.signOut()
+        assertEquals(phone.token, phone.store.deviceToken())
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+        delayed()
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
+    @Test fun onlyTheOpenProfileRecoversItsLatestCode() {
+        var time = 1000L
+        val phone = SharedPhone(lockedPerson = null, now = { time })
+        phone.choose("bruno", pin = false)
+        val first = StartOutbox.newId()
+        val next = StartOutbox.newId()
+        phone.store.playCode(phone.token, "bruno", first)()
+        phone.store.playCode(phone.token, "bruno", next)()
+        phone.choose("caio", pin = false)
+        assertEquals(0, phone.store.latestCode("bruno").length())
+        assertEquals(0, phone.store.latestCode("caio").length())
+        phone.choose("bruno", pin = false)
+        assertEquals(next, phone.store.latestCode("bruno").getString("code"))
+        time += 7 * 86400000L
+        val reopened = FinderStore(app, now = { time }, key = { key })
+        reopened.rememberLocks(phone.token, reopened.bearer(phone.token), JSONObject(phone.roster(null)))
+        reopened.selectViewers(JSONObject("""{"household":"home","people":["bruno"],"chooser":"bruno"}"""))
+        assertEquals(0, reopened.latestCode("bruno").length())
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+        phone.store.playCode(phone.token, "bruno", first)()
+        phone.store.signOut()
+        phone.store.playCode(phone.token, "bruno", next)()
+        assertEquals(null, records.read(DeviceRecord.PLAYBACK_CODES))
+    }
+
     private fun SharedPhone.approvals() = site.seen.count { it.first == "/api/pessoal/autorizar-perfil" }
 
     @Test fun theContaApprovesByItselfOnlyTheProfileInUse() {

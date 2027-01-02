@@ -1,3 +1,4 @@
+import { playbackCodes } from '@filmes/finder/playback-code'
 import {
   playbackStarts,
   type PlaybackStarts,
@@ -15,10 +16,14 @@ import type { NoSource } from './sources'
 // whatever `PlaybackStarts` its stage was given, and to none when it got none:
 // the receiver of a Cast gives one that opens its half.
 
-export const tvStarts = (ask: Asking): PlaybackStarts =>
-  playbackStarts(
+export const tvStarts = (
+  ask: Asking,
+  profile?: () => string | undefined,
+): PlaybackStarts => {
+  const { rememberCode } = playbackCodes(true)
+  return playbackStarts(
     (sample) => ({
-      id: startId(),
+      id: rememberCode(startId(), profile?.() ?? ''),
       mode: 'tv-browser',
       // A browser a test drives is no real start.
       sample: navigator.webdriver ? 'controlled' : sample,
@@ -28,6 +33,7 @@ export const tvStarts = (ask: Asking): PlaybackStarts =>
       isTold((await ask('desfecho', { start }))?.status),
     ),
   )
+}
 
 /** `recoveryKind` would bring its whole table to this page. */
 const REFUSED = [

@@ -42,7 +42,7 @@ internal class PlaybackStarts(
     private val clock: () -> Long,
     /** Keeps a report on the device; `leaves`: and sends it. */
     private val keep: (report: JSONObject, leaves: Boolean) -> Unit,
-    private val newStart: () -> Unit,
+    private val newStart: (String?) -> Unit,
 ) {
     private enum class Stall { BUFFERING, RECOVERING }
 
@@ -204,7 +204,7 @@ internal class PlaybackStarts(
         next.own = own
         asked = null
         start = next
-        newStart()
+        newStart(next.id.takeIf { pending == null })
         if (now > at) next.tell(StartEvent.Stage(now, at, StartStage.PLAYER))
         keep(next.report(), false)
     }
@@ -535,14 +535,14 @@ internal class PlaybackStarts(
         private const val HELD_MS = 500L
 
         /** The starts of the player in [context], told by [post] on [worker]. */
-        fun of(context: Context, main: Handler, worker: Executor, newStart: () -> Unit, post: (JSONObject) -> Int): PlaybackStarts {
+        fun of(context: Context, main: Handler, worker: Executor, newStart: (String?, Executor) -> Unit, post: (JSONObject) -> Int): PlaybackStarts {
             // The player makes this one: whatever may break waits for a start.
             val outbox by lazy { StartOutbox(context.applicationContext) }
             val disk = InOrder(worker)
             val mode by lazy { context.startMode() }
             val controlled by lazy { context.controlledStarts() }
             return PlaybackStarts({ mode }, { controlled }, main, SystemClock::elapsedRealtime,
-                newStart = newStart,
+                newStart = { newStart(it, disk) },
                 keep = { report, leaves ->
                     disk.execute {
                         outbox.keep(report)

@@ -791,7 +791,9 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             StartGuard.measure {
                 StartIntent.read(body)?.let { intent ->
                     val report = PlaybackStarts.refused(reactApplicationContext, intent)
+                    val remember = store.refusedCode(report.getString("id"))
                     failureWorker.execute {
+                        StartGuard.measure { remember() }
                         StartGuard.measure { starts.keep(report) }
                         sendStarts()
                     }
@@ -931,6 +933,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 }
                 if (action == "cache") {
                     promise.resolve(VideoCache.configure(reactApplicationContext, JSONObject(body ?: "{}")).toString())
+                    return@execute
+                }
+                if (action == "codigo-reproducao") {
+                    promise.resolve(store.latestCode(JSONObject(requireNotNull(body)).getString("person")).toString())
                     return@execute
                 }
                 if (action == "qualidade") {

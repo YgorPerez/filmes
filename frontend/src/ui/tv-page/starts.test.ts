@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../../test/playback-clock'
 // A start on the page of a TV (#4326), from the title that arrives to ten
 // steady seconds of film, as the server gets it.
+import { latestCode } from '@filmes/finder/playback-code'
+import { tvProfile } from './diagnostics'
 import { startOutcome, type StartReport } from '@filmes/finder/playback-start'
 import type { TvReply } from '@filmes/finder/live'
 import { receiver } from '@filmes/finder/receiver'
@@ -17,7 +20,7 @@ import { receiverStarts } from './receiver-starts'
 import { readMessages } from './words'
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  playbackClock()
   vi.spyOn(console, 'warn').mockReturnValue(undefined)
   Object.defineProperty(navigator, 'webdriver', {
     value: false,
@@ -78,7 +81,11 @@ function tv(
   screen.film.opens = true
   const machine = receiver(casa.household)
   const player = new VideoPlayer(screen.video, document.createElement('span'))
+  let profile = ''
   const on = new Stage({
+    openedProfile: (person) => {
+      profile = tvProfile(casa.household, person)
+    },
     ...(casting && { kind: 'chromecast' as const }),
     readMessages,
     receiver: machine,
@@ -116,7 +123,7 @@ function tv(
         },
       }
     },
-    ...(measured && { starts: tvStarts(asking) }),
+    ...(measured && { starts: tvStarts(asking, () => profile) }),
     changed: () => undefined,
   })
   const hears = (frame: TvReply) => {
@@ -153,10 +160,13 @@ function tv(
 }
 
 test('a silent frame callback leaves the advancing counter in charge', async () => {
-  const { video, send, run, outcomes, starts } = tv()
+  const { video, send, run, outcomes, starts, told } = tv()
   video.requestVideoFrameCallback = () => 1
   await send()
   await run(17_000)
+  expect((await latestCode(tvProfile('casa-do-bruno', 'bruno')))?.code).toBe(
+    [...told.keys()][0],
+  )
   expect(outcomes).toMatchObject([{ played: true }])
   expect(starts()).toMatchObject([{ verdict: 'passed' }])
 })

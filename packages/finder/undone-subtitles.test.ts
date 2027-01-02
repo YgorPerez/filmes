@@ -32,12 +32,12 @@ void test('is known by where it was found, whatever its time, or by its track', 
   assert.equal(undoneKey(undefined, 'track:1: a'), 'track:track%3A1%3A%20a')
 })
 
-void test('keeps the 300 newest, and none after signing out', () => {
+void test('keeps the 300 newest, and none after signing out', async () => {
   const kept = storage()
   for (let n = 0; n < 301; n++) keepUndone(kept, id(n), 'a', true, n)
   assert.equal(undoneIn(kept, id(0), 301).size, 0)
   assert.equal(undoneIn(kept, id(1), 301).size, 1)
-  forgetFiles(kept)
+  await forgetFiles(kept)
   assert.equal(undoneIn(kept, id(1), 301).size, 0)
 })
 

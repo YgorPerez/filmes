@@ -259,7 +259,7 @@ export function screens(root: HTMLElement) {
     trouble: (why: NoCode) => show('trouble', panelText(why)),
     /** The browser did not keep the cookie: it would pair for ever. */
     forgetful: () => show('trouble', panelText('forgetful')),
-    waiting: ({ name }: Casa, state: ReceiverState) =>
+    waiting: ({ name }: Casa, state: ReceiverState, diagnostic?: HTMLElement) =>
       show(
         'waiting',
         text('h1', state.open ? 'Pronta para assistir' : 'Conectando…'),
@@ -279,6 +279,7 @@ export function screens(root: HTMLElement) {
             codeText(state.invite.code),
           ),
         remotesLine(state),
+        diagnostic,
       ),
     /** On a Chromecast (#4029), with nothing playing. */
     casting: (opening = false) =>

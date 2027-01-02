@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { playbackClock } from '../../test/playback-clock'
 // Transmitir by Finder's receiver (#4029), over a fake Cast API: from the tap
 // to the remote, and what a lost session leaves here.
+import { forgetFiles } from '@filmes/finder/forget-links'
+import { latestCode, playbackCodes } from '@filmes/finder/playback-code'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { liveController } from '@filmes/finder/live'
 import type { PanelFrame } from '@filmes/finder/remote-panels'
@@ -25,7 +28,7 @@ let refuses: boolean
 beforeEach(() => {
   asked = []
   refuses = false
-  vi.useFakeTimers()
+  playbackClock()
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => {
     if (isStart(body)) return new Response(null, { status: 204 })
     asked.push(JSON.parse(body) as object)
@@ -109,6 +112,40 @@ async function playing(cast = fakeCast()) {
   }
   return { ...set, cast, link, remote, now }
 }
+
+it.each(['logout', 'new play', 'cancelled'] as const)(
+  'a delayed Cast selection cannot restore a code after %s',
+  async (change) => {
+    await forgetFiles(localStorage)
+    onTestFinished(() => forgetFiles(localStorage))
+    const cast = fakeCast()
+    const boot = Promise.withResolvers<void>()
+    cast.device.boots = boot.promise
+    const sender = castLink(viewer, cast.context, () => undefined)
+    onTestFinished(sender.connection.watch())
+    const pending = sender.connect()
+    if (change === 'cancelled') sender.gaveUp()
+    if (change === 'logout') await forgetFiles(localStorage)
+    if (change === 'new play')
+      playbackCodes().rememberCode('b'.repeat(32), viewer.person)
+    const expected = await latestCode(viewer.person)
+    boot.resolve()
+    await pending
+    expect(await latestCode(viewer.person)).toEqual(expected)
+  },
+)
+
+it('an old sender opening the picker after logout cannot write into a new login', async () => {
+  const cast = fakeCast()
+  const sender = castLink(viewer, cast.context, () => undefined)
+  onTestFinished(sender.connection.watch())
+  await forgetFiles(localStorage)
+  onTestFinished(() => forgetFiles(localStorage))
+  const fresh = 'c'.repeat(32)
+  playbackCodes().rememberCode(fresh, viewer.person)
+  expect(await sender.connect()).toEqual({ is: 'connected' })
+  expect((await latestCode(viewer.person))?.code).toBe(fresh)
+})
 
 it('rejects a late Web Receiver launch after cancellation (#5590)', async () => {
   const cast = fakeCast()

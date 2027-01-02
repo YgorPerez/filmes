@@ -66,6 +66,7 @@ internal enum class DeviceRecord(val number: Int) {
     WHOLE_TVS(14),
     /** The sign-in that waits for the browser (#3198): its proof key and state. */
     RETURN(15),
+    PLAYBACK_CODES(16),
 }
 
 /** Finder 1085 disk format. Authenticate the origin and slot as well as the

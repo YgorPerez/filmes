@@ -35,6 +35,10 @@ export const DevicePage = memo(function DevicePage({
         />
       )}
       <DeviceQuality />
+      <PlaybackDiagnostic
+        key={screen.menu.back?.chooser.person}
+        person={screen.menu.back?.chooser.person}
+      />
       <StorageSettings television={device.television} />
       {signOut(
         { open, lastShelf, setPlayback },
@@ -225,4 +229,38 @@ function DeviceQuality() {
       )}
     </>
   )
+}
+
+function PlaybackDiagnostic({ person }: { person?: string }) {
+  const [code, show] = useState<string>()
+  const [expanded, expand] = useState(false)
+  useEffect(() => {
+    if (!person) return
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    void network('codigo-reproducao', { person }).then(
+      ({ code, expires }) => {
+        if (!active || !code || expires <= Date.now()) return
+        show(code)
+        timer = setTimeout(() => show(undefined), expires - Date.now())
+      },
+      () => console.warn('playback code: local read failed'),
+    )
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [person])
+  return code ? (
+    <>
+      <Choice quiet onPress={() => expand(!expanded)}>
+        <Text className={link}>Diagnóstico da última reprodução</Text>
+      </Choice>
+      {expanded && (
+        <Text selectable className={body}>
+          {code}
+        </Text>
+      )}
+    </>
+  ) : null
 }
