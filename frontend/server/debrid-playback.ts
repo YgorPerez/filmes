@@ -1738,9 +1738,9 @@ async function openAnew(
       (way, signal) => {
         // Every download begins here, whatever brought the play to the file: none once
         // another one plays.
-        signal.throwIfAborted()
-        if (way.fetches && !way.going && opening.isEarly?.(selected, true))
-          throw new TooEarly()
+        const isNew = way.fetches && !way.going
+        if (isNew && opening.isEarly?.(selected, true)) throw new TooEarly()
+        if (isNew && opening.isEarly) signal.throwIfAborted()
         observeCandidate(selected, 'attempted')
         return open(way, signal)
       },
