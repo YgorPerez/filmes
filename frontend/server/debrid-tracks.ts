@@ -259,10 +259,25 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
     )
   }
 
+  /** Whether the play leaves the file out because the search ended before it: it
+   * plays only what is known to have the language. */
+  tooLate(file: F) {
+    return (
+      this.asked.requestedAudio !== undefined &&
+      (this.missed(file) ||
+        (this.asked.verifyOriginal === true && this.#late(file)))
+    )
+  }
+
   /** Whether its tracks say that the play leaves it out: no other language was asked
-   * for. */
+   * for. Where only proof will do, so does one that opened and nobody could tell. */
   leftOut(file: F) {
-    return this.asked.requestedAudio !== undefined && this.#behind.has(file)
+    return (
+      this.asked.requestedAudio !== undefined &&
+      (this.#behind.has(file) ||
+        (this.asked.verifyOriginal === true &&
+          this.search.unread.has(playbackFile(file))))
+    )
   }
 
   /** Leaves out again one that an earlier list, or play, read. */
@@ -275,7 +290,10 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
    * or its listing names another one. One that says nothing is not. */
   speaksAnother(file: F) {
     if (!this.#languages || this.#proven.has(file)) return false
-    if (this.#behind.has(file)) return true
+    // A slow one comes from an earlier list, and was read since.
+    const tracks = this.#yields(file) && tracksByFile([file]).get(file)
+    if (this.#behind.has(file) || (tracks && this.#heard(tracks) === 'lacks'))
+      return true
     const isGuess = file.assumedAudio || file.saysMulti || isUnstated(file)
     const said = linkAudio(file) ?? file.heard ?? (isGuess ? [] : file.audio)
     return said.length > 0 && !speaksAny(said, this.#languages)
@@ -367,8 +385,8 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
         ? files
         : files.filter((file) => {
             if (
-              this.asked.verifyOriginal &&
-              (this.#unread.has(file) || this.#late(file))
+              (this.asked.verifyOriginal && this.#unread.has(file)) ||
+              this.tooLate(file)
             ) {
               observeCandidate(file, 'missedInspection')
               return false
@@ -377,10 +395,7 @@ export class FileTrackChecks<F extends Listed, O extends Opened> {
               observeCandidate(file, 'wrongLanguage')
               return false
             }
-            if (this.#forPeers.has(file)) return false
-            if (!this.missed(file)) return true
-            observeCandidate(file, 'missedInspection')
-            return false
+            return !this.#forPeers.has(file)
           })
     const sunk = sink(
       kept,
