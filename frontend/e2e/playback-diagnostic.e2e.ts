@@ -230,15 +230,9 @@ test(
     const everywhere = (await kept(page)) + told.join('\n')
     for (const secret of [PLAY, CAST]) expect(everywhere).not.toContain(secret)
 
-    // Another profile opened in this browser since: not hers to ask, and no
-    // failure of the connection.
-    await openProfile(page, 'iara')
-    await look()
-    await nothingLeft('O seu perfil não está mais aberto')
-    await snap(page, info, 'diagnostico-outro-perfil', panel)
-    await openProfile(page, 'bruno')
-
-    await openBoth()
+    // Room for both questions between the bars that stay on the screen.
+    const { width } = page.viewportSize()!
+    await page.setViewportSize({ width, height: 1800 })
     const login = await page.context().cookies()
     await page.context().clearCookies()
     await groups.getByRole('button', { name: 'Ver os totais' }).click()
@@ -250,5 +244,14 @@ test(
     await page.context().clearCookies()
     await look()
     await nothingLeft('Só para administradores.')
+
+    await page.context().addCookies(login)
+    await openBoth()
+    // Another profile opened in this browser since: not hers to ask, and no
+    // failure of the connection.
+    await openProfile(page, 'iara')
+    await look()
+    await nothingLeft('O seu perfil não está mais aberto')
+    await snap(page, info, 'diagnostico-outro-perfil', panel)
   },
 )
