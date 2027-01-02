@@ -294,7 +294,7 @@ void test('the route says what the page it ends on shows', () => {
   ] as const) {
     const { end } = pagesRun({ kinds: kinds && [...kinds] })
     for (const each of [shelf, list, you, settings])
-      assert.equal(end?.test(each), each === page, `${kinds} ${each}`)
+      assert.equal(end?.test(each), each === page, `${kinds?.join()} ${each}`)
   }
 })
 
